@@ -9,7 +9,7 @@ import { LVP, MBP, PLAN, STAGES, STAGES4, isWStep, type Line } from "./layout";
 import { LOG_COLS, inputRecords } from "./inputs/tables";
 import { mtrCounted, mtrSupplyOf, soiBomsOf } from "./mtr";
 import { ek, fgBomS, onLine, pctTxt, stack } from "./report/format";
-import type { OrderStage, Order, OrderParts, MtrReview, TrackInputs, Sums, CalcNum, PlanLinks, MonthScope, DashRaw, ReportDay, LogView, LineFigures, DashBlock, DashLine } from "./types";
+import type { OrderStage, Order, OrderParts, MtrReview, WeekCompDue, TrackInputs, Sums, CalcNum, PlanLinks, MonthScope, DashRaw, ReportDay, LogView, LineFigures, DashBlock, DashLine } from "./types";
 import { machineLogsReport } from "./report/machineLogs";
 import { dashLayoutReport } from "./report/dashLayout";
 import { weeklyPlanOf } from "./weeklyPlan";
@@ -61,7 +61,7 @@ function computeAll(inp: TrackInputs) {
   const { dayLoose, pcsDone, pcsGot } = piecesDoneOf({ ...day, bucketState, byZ, cumThrough, cumWin, legKey, pBucketList, pBuckets, routeOf, wholeU });
   const { txStatus, planOut } = planCellsOf({ calc, inp, naCells });
   const { mof, mofOut } = orderFiguresOf({ I, calcByKey, minifs, orders, txDone, txStatus });
-  const { wkCur, wkCurStart, WCOMP } = weeklyPlanOf({ ...day, I, calcByKey, compAch, minifs, mof, mofOut, orders, target, weekend });
+  const { wkCur, wkCurStart, WCOMP, weekComps } = weeklyPlanOf({ ...day, I, calcByKey, compAch, minifs, mof, mofOut, orders, target, weekend });
   // ---------- Details (D160) ----------
   const { detailsTab, orderParts } = detailsReport({ ...logView, calc, fgBom, legName, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap, partStages, routing });
   const detOut = detailsTab();
@@ -295,7 +295,7 @@ function computeAll(inp: TrackInputs) {
   };
   // each Log row as the engine read it (#974, the paper facts): its stage (a meter box's Pressing = Bending) and its pieces
   const logRows: LogRowRead[] = log.map(function (r, i) { return { stage: str(logX[i].stage), pieces: isNum(r.qty) ? paperPieces(N(r.qty), logX[i].partNos) : 0 }; });
-  const details: RunDetails = { figures: calc.map(traceFigureOf), parts: orderParts(), pieceRows, mtr: mtrDetails, logRows };
+  const details: RunDetails = { figures: calc.map(traceFigureOf), parts: orderParts(), pieceRows, mtr: mtrDetails, logRows, weekComps };
   Object.defineProperty(out, DETAILS, { value: details });
   return out;
 }
@@ -320,7 +320,7 @@ export interface MtrDetails {
 }
 /** A Log row as the run read it (#974): the stage it counts at and its pieces (qty x the Parts # it names). */
 export interface LogRowRead { stage: string; pieces: number }
-interface RunDetails { figures: TraceFigure[]; parts: OrderParts[]; pieceRows: PieceSource[]; mtr: MtrDetails; logRows: LogRowRead[] }
+interface RunDetails { figures: TraceFigure[]; parts: OrderParts[]; pieceRows: PieceSource[]; mtr: MtrDetails; logRows: LogRowRead[]; weekComps: WeekCompDue[] }
 function detailsOf(out: object) {
   return (out as { [DETAILS]?: RunDetails })[DETAILS];
 }
@@ -345,6 +345,11 @@ function mtrDetailsOf(out: object): MtrDetails | null {
   return detailsOf(out)?.mtr ?? null;
 }
 
+/** Each TX order's components as the weekly sheet in force dates them (#1083). */
+function weekCompsOf(out: object): readonly WeekCompDue[] {
+  return detailsOf(out)?.weekComps ?? [];
+}
+
 /** One MO x component x stage for Trace. Unrelated objects have no figures. */
 function traceFiguresOf(out: object): readonly TraceFigure[] {
   return detailsOf(out)?.figures ?? [];
@@ -356,4 +361,4 @@ function logDays(inp: { log?: Grid }, today?: number, max?: number) {
   return Object.keys(seen).map(Number).sort(function (a, b) { return b - a; }).slice(0, max || 1e9);
 }
 
-export { computeAll, logDays, logRowsOf, mtrDetailsOf, orderPartsOf, traceFiguresOf, VER };
+export { computeAll, logDays, logRowsOf, mtrDetailsOf, orderPartsOf, traceFiguresOf, weekCompsOf, VER };

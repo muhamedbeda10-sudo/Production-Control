@@ -275,8 +275,12 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
       const c = key(r[p.cols]), slot = slotOf(r);
       if (c && !seen.some((x) => x.slot === slot)) seen.push({ slot, label: c, ...(p.group ? { group: key(r[p.group]) || "—" } : {}) });
     }
+    const vf = p.format ?? formats[p.value] ?? "num";
     const values = p.values ?? [{ field: p.value, label: "" }];
-    const cols = values.flatMap((val) => seen.map((x) => ({ ...x, field: val.field, ...(p.values ? { group: val.label } : {}) })));
+    // nest (#1083): each column value a group holding the values (a component's Due / Late / QTY), each in its own format
+    const cols = p.nest
+      ? seen.flatMap((x) => values.map((val) => ({ ...x, field: val.field, label: val.label, group: x.label, format: formats[val.field] ?? vf })))
+      : values.flatMap((val) => seen.map((x) => ({ ...x, field: val.field, ...(p.values ? { group: val.label } : {}), format: vf })));
     const groups = new Map<string, Row[]>();
     for (const r of rows) {
       const k = p.rows.map((f) => key(r[f])).join("\u0000");
@@ -285,10 +289,9 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
     }
     const head = p.rows.map((f) => b.columns.find((c) => c.field === f));
     const tail = (p.after ?? []).map((f) => b.columns.find((c) => c.field === f) ?? { field: f });
-    const vf = p.format ?? formats[p.value] ?? "num";
     columns = [
       ...p.rows.map((f, i) => ({ key: f, label: head[i]?.label ?? labelOf(b.query, f), format: head[i]?.format ?? formats[f] ?? "text", numeric: false })),
-      ...cols.map((c) => ({ key: `col:${p.values ? `${c.field}:` : ""}${c.slot.replace("\u0000", " · ")}`, label: c.label, format: vf, meter: p.meter, numeric: NUMERIC.includes(vf), ...(c.group ? { group: c.group } : {}), ...(p.rules ? { rules: p.rules, shared: true } : {}) })),
+      ...cols.map((c) => ({ key: `col:${p.values ? `${c.field}:` : ""}${c.slot.replace("\u0000", " · ")}`, label: c.label, format: c.format, meter: p.meter, numeric: NUMERIC.includes(c.format), ...(c.group ? { group: c.group } : {}), ...(p.rules ? { rules: p.rules, shared: true } : {}) })),
       ...tail.map((c) => colView(c, b.query, formats)),
     ];
     body = [...groups.values()].map((g) => {
@@ -297,8 +300,8 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
       for (const c of cols) {
         const r = g.find((x) => slotOf(x) === c.slot);
         if (!r) { cells.push({ v: null, t: "—" }); continue; }
-        const f = (p.formatField ? (r[p.formatField] as Format | undefined) : undefined) ?? vf;
-        cells.push({ ...cellOf(r[c.field], f, r, ctx, formats, { tone: p.tone, link: p.link, sub: p.sub }, src(r, c.field)), ...(f !== vf ? { f } : {}) });
+        const f = (p.formatField ? (r[p.formatField] as Format | undefined) : undefined) ?? c.format;
+        cells.push({ ...cellOf(r[c.field], f, r, ctx, formats, { tone: p.tone, link: p.link, sub: p.sub }, src(r, c.field)), ...(f !== c.format ? { f } : {}) });
       }
       tail.forEach((c, i) => cells.push(cellOf(first[c.field], columns[p.rows.length + cols.length + i].format, first, ctx, formats, c, src(first, c.field))));
       return { cells, ...keysOf(first) };

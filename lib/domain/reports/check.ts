@@ -345,7 +345,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
           const p = v.pivot, a = `${at}.pivot`;
           if (!isObj(p)) err(a, "must be {rows, cols, value, …}");
           else {
-            unknownKeys(p, a, ["rows", "cols", "value", "format", "formatField", "tone", "sub", "meter", "link", "colLabel", "after", "rules", "group", "values", "spark"]);
+            unknownKeys(p, a, ["rows", "cols", "value", "format", "formatField", "tone", "sub", "meter", "link", "colLabel", "after", "rules", "group", "values", "nest", "spark"]);
             const rows = strings(p.rows, `${a}.rows`, PIVOT_ROWS).filter((f, i) => fieldIn(f, q.fields, `${a}.rows[${i}]`));
             const after = p.after === undefined ? [] : strings(p.after, `${a}.after`, 4).filter((f, i) => fieldIn(f, q.fields, `${a}.after[${i}]`));
             const cols = fieldIn(p.cols, q.fields, `${a}.cols`), value = fieldIn(p.value, q.fields, `${a}.value`);
@@ -385,6 +385,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
                 else if (vals[0].field !== value) err(`${a}.values`, "its first field is the pivot's value");
                 else out.pivot.values = vals;
               }
+              if (bool(p.nest, `${a}.nest`)) { if (out.pivot.values) out.pivot.nest = true; else err(`${a}.nest`, "nests values: give values"); }
             }
           }
         }

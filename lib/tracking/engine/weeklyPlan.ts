@@ -6,7 +6,7 @@ import { workdayIntl } from "./dates";
 import { moKey, weeklyBalance } from "./inputs/text";
 import { WEEK_COMPONENT_NAME, weekBacklogOf } from "./weekBacklog";
 import { weeksInForce } from "./weeks";
-import type { OrderStage, Order, WeekMO, WeekMissing, UnitField, ReportDay } from "./types";
+import type { OrderStage, Order, WeekCompDue, WeekMO, WeekMissing, UnitField, ReportDay } from "./types";
 import type { InputRecords, MoFollowUp, WeeklyPlanLine } from "./inputs/tables";
 
 /** How many working days ahead of its due day an open order is judged at risk (ADR 0062, Beda 12-12: three). */
@@ -83,6 +83,7 @@ export function weeklyPlanOf(ctx: WeeklyPlanOfDeps) {
     });
   });
   const wkUsed: Record<string, 1> = {};
+  const weekComps: WeekCompDue[] = []; // each TX order's components as the sheet in force dates them (#1083, beside the result)
   orders.forEach(function (o) {
     o.week = null; if (o.tab !== 'TX') return;
     const m = wkBy[moKey(o.mo)]; if (!m) return;
@@ -96,7 +97,9 @@ export function weeklyPlanOf(ctx: WeeklyPlanOfDeps) {
       const { req, made } = finishOf(o, c); let ahead = 0, since = x.bal ? x.balDue : null;
       x.days.forEach(function (dq) { if (rdNum && dq[0] >= RD) ahead += dq[1]; else if (since === null || dq[0] < since) since = dq[0]; });
       if (!rdNum && since === null) since = x.due;
-      if (req > 0 && since !== null && (!rdNum || since < RD) && req - made > ahead) { short = true; if (lateDue === null || since < lateDue) lateDue = since; }
+      const lateC = req > 0 && since !== null && (!rdNum || since < RD) && req - made > ahead;
+      if (lateC) { short = true; if (lateDue === null || since! < lateDue) lateDue = since; }
+      weekComps.push({ key: o.key, component: WCOMP[c] ?? c, due: x.due, since: lateC ? since : null });
     });
     if (lateDue !== null) due = lateDue; // late since the first component that missed its day
     o.week = { due: due, w0: wkCur, last: wkCur, lastDay: m.lastDay, short: short };
@@ -171,5 +174,5 @@ export function weeklyPlanOf(ctx: WeeklyPlanOfDeps) {
     if (o.week && isNum(o.week.lastDay) && rdNum && o.week.lastDay >= RD) { o.expectedDelivery = o.week.lastDay; return; } // newest weekly sheet
     o.expectedDelivery = o.projectedFinish;
   });
-  return { wkCur, wkCurStart, WCOMP };
+  return { wkCur, wkCurStart, WCOMP, weekComps };
 }

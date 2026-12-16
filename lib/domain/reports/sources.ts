@@ -55,6 +55,16 @@ export const REPORT_SOURCES = [
     columns: [c("day", "Day", "day"), c("label", "Day", "text", "the day in short (8 Dec), as a chart's axis writes it"), ...LINE, c("state", "State", "text", "made, unrecorded or off"), c("made", "Units made", "int"), c("target", "Target", "int"), c("diff", "Vs target", "sign", "Units made − target", { op: "sub", of: ["made", "target"] })],
   },
   {
+    id: "delayedBoms", title: "Delayed BoMs", grain: "day", takes: ["day"],
+    about: "The Delayed MOs page a row per BoM (#1083, Beda's layout): per line, status and BoM, each component (a transformer's Tank TN, Top Cover TC, Cable Box CB, Core CF; LV / MB their own) with its earliest due day, most days late, units left and the stage it waits at, over the BoM's MOs of that status; every BoM holds all its line's components (an absent one empty). Pivot rows [bom], cols comp, values due / daysLate / left / waitingAt with nest.",
+    columns: [...LINE, c("status", "Status"), c("bom", "BoM"), c("product", "Product"), c("mos", "MOs", "int"), c("mosList", "MO list"),
+      c("component", "Component"), c("comp", "Component (short)", "text", "TN, TC, CB, CF for a transformer; the name else"), c("compRank", "Component order", "int"),
+      c("due", "Due", "day", "the earliest due day of the component over the BoM's MOs (a transformer's: the weekly sheet in force, the day it is late since)"),
+      c("daysLate", "Late", "int", "the most days late of the component (calendar days)"), c("left", "QTY", "int", "units of the component still left (its last stage)"),
+      c("waitingAt", "Waiting on", "text", "the earliest stage the component waits at (a transformer's Delivery = MTR)"),
+      c("bomLate", "BoM days late", "int", "the BoM's most days late over its components"), c("cause", "Why"), c("expected", "Expected", "text", "the days typed on the delay notes"), c("action", "Action")],
+  },
+  {
     id: "orders", title: "Orders", grain: "day", takes: ["day"],
     about: "Every MO of the three lines open or worked on the day (the Dashboard's orders table): planned, made on the day by shift, done, supplied (TR), remaining, status, achievement and shortage, due and expected days, the delay note. Delayed first.",
     columns: [...LINE, c("sub", "Plan line", "text", "The plan's own line word: transformers, USS, PSS or MB"), c("so", "SO"), c("soi", "SOI"), c("mo", "MO"), c("product", "Product"), c("fg", "FG / BoM"), c("status", "Status"),
