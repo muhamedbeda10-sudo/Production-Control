@@ -133,7 +133,7 @@ export function HoverSelect({
   useEffect(() => () => { if (leave.current) clearTimeout(leave.current); }, []);
   // a cell edited in place opens its list at once, its search box taking the typing
   // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
-  useEffect(() => { if (startOpen) search.current?.focus({ preventScroll: true }); }, []);
+  useEffect(() => { if (startOpen) (search.current ?? trigger.current)?.focus({ preventScroll: true }); }, []);
   // near the screen's right edge the list opens leftwards, never off the screen
   const menu = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {

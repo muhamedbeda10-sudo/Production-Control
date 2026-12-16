@@ -47,9 +47,9 @@ import { lineParam } from "@/lib/domain/lines";
 type Kind = "prod" | "extra";
 type Change =
   | { kind: "fix"; row: LogEntry; preset?: LogFix }
-  | { kind: "fixes"; rows: LogEntry[]; fixes?: { id: number; fix: LogFix }[] }
-  | { kind: "void"; ids: number[]; what: string; reason?: string }
-  | { kind: "restore"; ids: number[]; what: string };
+  | { kind: "fixes"; rows: LogEntry[]; fixes?: { id: number; fix: LogFix }[]; undo?: true }
+  | { kind: "void"; ids: number[]; what: string; reason?: string; undo?: true }
+  | { kind: "restore"; ids: number[]; what: string; undo?: true };
 
 /** The shift as a switch (#842): both, or one of them. */
 const SHIFT_OPTIONS = SHIFT_NAMES.map((s) => ({ value: s, label: s }));
@@ -61,10 +61,10 @@ const rowsWord = (n: number) => `${n} row${n === 1 ? "" : "s"}`;
 
 /** What undoes a change just saved (Ctrl + Z): a fix fixed back, a void put back, a put-back voided again. */
 function undoOf(c: Change): Change | null {
-  if (c.kind === "fix") return { kind: "fixes", rows: [c.row], fixes: [{ id: c.row.id, fix: fixOf(c.row) }] };
-  if (c.kind === "fixes") return { kind: "fixes", rows: c.rows, fixes: c.rows.map((r) => ({ id: r.id, fix: fixOf(r) })) };
-  if (c.kind === "void") return { kind: "restore", ids: c.ids, what: c.what };
-  return { kind: "void", ids: c.ids, what: c.what, reason: "Undo of a put-back" };
+  if (c.kind === "fix") return { kind: "fixes", rows: [c.row], fixes: [{ id: c.row.id, fix: fixOf(c.row) }], undo: true };
+  if (c.kind === "fixes") return { kind: "fixes", rows: c.rows, fixes: c.rows.map((r) => ({ id: r.id, fix: fixOf(r) })), undo: true };
+  if (c.kind === "void") return { kind: "restore", ids: c.ids, what: c.what, undo: true };
+  return { kind: "void", ids: c.ids, what: c.what, reason: "Undo of a put-back", undo: true };
 }
 
 export function RecordingLog({ from, to, today, days, entries, att, extra, files, texts, counted, canFix, reviewed: reviewedIn, strip }: {
@@ -145,7 +145,10 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, files
   const paperOrder = useMemo(() => recordings.map((r) => r.id), [recordings]);
   const reviewedCount = paperOrder.filter((id) => reviewed[id]).length;
 
-  const onDone = (c: Change) => { setLastDone(c); router.refresh(); };
+  // Ctrl + Z undoes the last change once (an undo is not undone again), on the day or period it was made on
+  const onDone = (c: Change) => { setLastDone("undo" in c && c.undo ? null : c); router.refresh(); };
+  const [doneOn, setDoneOn] = useState(`${from}|${to}`);
+  if (doneOn !== `${from}|${to}`) { setDoneOn(`${from}|${to}`); setLastDone(null); }
   const mark = (recording: number, on: boolean) => {
     setMarks((m) => ({ ...m, [recording]: on ? { at: new Date().toISOString(), by: "you" } : null }));
     void markReviewed({ recording, on }).then((r) => { if (!r.ok) setMarks((m) => ({ ...m, [recording]: on ? null : reviewed[recording] ?? null })); });

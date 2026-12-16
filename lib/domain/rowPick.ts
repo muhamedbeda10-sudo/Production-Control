@@ -1,7 +1,11 @@
 // Picking rows in a list table as in Excel (#931, Beda 16-12): a click picks one row, Ctrl / ⌘ + click adds or takes
 // one off, Shift + click picks the run from the last row clicked; ↑ ↓ move the current row. Pure: ids in, ids out.
 
-export interface RowPick { picked: readonly number[]; anchor: number | null }
+export interface RowPick {
+  picked: readonly number[]; anchor: number | null;
+  /** picked by the paper opened (all its rows), not by the person: the keys (E, Delete) act on the row clicked only */
+  auto?: boolean;
+}
 
 export const NO_PICK: RowPick = { picked: [], anchor: null };
 

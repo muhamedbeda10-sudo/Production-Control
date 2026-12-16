@@ -1393,6 +1393,8 @@ async function logChangePlan(change: LogChange, may: ReadonlySet<ProductLine>): 
       const { block } = logIssues(fixDraft(cells, fix), rules.vocab, rules.now);
       if (block.length) return { error: `${ids.length > 1 ? logRowWords(cells) : "The row"}: ${block.join(", ")}.` };
       const after = fixedLogCells(cells, fix, serialOf(fix.day)!);
+      // a row the fix leaves as it is stays out: no write, no Fixed mark, no empty history entry
+      if (JSON.stringify(after) === JSON.stringify(cells)) continue;
       // and the same line on another live row (the rows fixed with it as they will be): flagged as Confirm flags it,
       // saved with its own tick
       const others = [...order.filter((o) => o.tab === "log" && !o.voidedAt && !fixes.has(o.id)).map((o) => o.cells as Cell[]), ...rows.map((r) => r.after)];
@@ -1403,6 +1405,7 @@ async function logChangePlan(change: LogChange, may: ReadonlySet<ProductLine>): 
       if (!voided) rows.push({ id, tab, at, before: cells, after: voidedCells(cells) });
     } else if (voided) rows.push({ id, tab, at, before: voidedCells(cells), after: cells });
   }
+  if (fixing && !rows.length) return { error: "Nothing to change: the rows already read so." };
   if (change.kind === "restore") {
     // a department's shift is counted once (D218): an attendance row comes back only when no live row holds its shift
     const back = rows.filter((r) => r.tab === "att"), keys = new Set<string>();

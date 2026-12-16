@@ -36,7 +36,7 @@ export interface RowPickOptions<T> {
 const OWN = "a, button, input, select, textarea, label, [contenteditable], [data-own-click]";
 const ownTarget = (t: EventTarget | null) => t instanceof Element && !!t.closest(OWN);
 /** A dialog or a menu open over the page has the keys. */
-const overlayOpen = () => !!document.querySelector('[aria-modal="true"], [role="menu"]');
+const overlayOpen = () => !!document.querySelector('[aria-modal="true"], [role="menu"], [role="listbox"]');
 
 export function useRowPick<T extends { id: number }>(rows: readonly T[], o: RowPickOptions<T>) {
   const [pick, setPick] = useState<RowPick>(NO_PICK);
@@ -48,7 +48,7 @@ export function useRowPick<T extends { id: number }>(rows: readonly T[], o: RowP
   if (o.follow && o.follow.key !== followed) {
     setFollowed(o.follow.key);
     const ids = o.follow.ids;
-    if (o.follow.key !== null && ids.length) setPick({ picked: ids, anchor: pick.anchor !== null && ids.includes(pick.anchor) ? pick.anchor : ids[0] });
+    if (o.follow.key !== null && ids.length) setPick({ picked: ids, anchor: pick.anchor !== null && ids.includes(pick.anchor) ? pick.anchor : ids[0], auto: true });
   }
   const m = useContextMenu<null>();
   // the latest options for the key listener, set after each render (the listener is added once)
@@ -68,6 +68,8 @@ export function useRowPick<T extends { id: number }>(rows: readonly T[], o: RowP
         if (row && !e.shiftKey) o.onOpen?.(row);
         document.querySelector<HTMLElement>(`tr[data-row-id="${id}"]`)?.scrollIntoView({ block: "nearest" });
       };
+      // the rows a paper picked by itself: the keys work on the row clicked, the menu on them all
+      const keyed = pick.auto && pick.anchor !== null && byId.has(pick.anchor) ? [byId.get(pick.anchor)!] : picked;
       let done = true;
       if (key === "ArrowDown") go(1);
       else if (key === "ArrowUp") go(-1);
@@ -77,8 +79,8 @@ export function useRowPick<T extends { id: number }>(rows: readonly T[], o: RowP
       else if (mod && key === "a") setPick({ picked: order, anchor: order[0] ?? null });
       else if (key === "Escape" && pick.picked.length) setPick(NO_PICK);
       else if (mod || e.altKey) done = false;
-      else if ((key === "e" || key === "Enter") && picked.length === 1 && o.onEdit) o.onEdit(picked[0]);
-      else if ((key === "Delete" || key === "Backspace") && picked.length && o.onVoid) o.onVoid(picked);
+      else if ((key === "e" || key === "Enter") && keyed.length === 1 && o.onEdit) o.onEdit(keyed[0]);
+      else if ((key === "Delete" || key === "Backspace") && keyed.length && o.onVoid) o.onVoid(keyed);
       else if (o.keys?.[key]) o.keys[key]();
       else done = false;
       if (done) e.preventDefault();
