@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Reports: a column in the `text` format shows a number as written (a SEC item 908513006, not 908,513,006; #900 plan pages).
 - Paper photos open upright (#930): the viewer's Turn is kept on the paper (`RecordedFile.turn`, Change history), so a sideways photo opens upright next time on every screen; Claude / Hermes set it with the new API card `propose_paper_turn`. The mouse wheel over a photo zooms around the pointer (fit to 6×), drag pans, a click toggles fit / 2×. No migration (the turn sits in the recording's files).
 - Sidebar never opens any more (#927, Beda 16-12): only the strip of named icons, divided into coloured categories (Reports + Plan Tracker green, LOG blue, SETUP amber), the page on screen lit in its colour.
 
