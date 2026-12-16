@@ -5,6 +5,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 - Reports: what the old production file held, so the Production report's definition can match Beda's 14-12 file (#900): up to 20 pages; a query's `window: "month"` (month to date); a pivot's `group` (two-row heads) and `values` (several figures side by side); a `search` block (a box on the screen, a Search sheet in Excel that finds a word on every page by formulas and links each hit); a look's `bands` (dark title and section bands, white capitals) and the Poppins font; source `planLines` (the TX / MB / LV plan files' rows with each part's stage cells); `moStages` gains the order's done / achievement, a short stage name and today's day / night made; `moParts` the loose pieces. No figure changed (number and screen locks unchanged).
+- Log: the open paper's rows are highlighted clearly (green wash, frame, bold; the other rows quieter) and scrolled into view by themselves, and the table runs down to the window's foot beside the paper panel (#902).
 
 ## 2026-12-16 morning, Riyadh (master `7342247`, dev `738b834`: a paper docked beside the Log's rows, #895)
 
