@@ -22,6 +22,7 @@ Recording production and attendance (propose_record_papers)
 The Log (get_log_rows, propose_log_change)
 - "Send me day X's production" = get_day_papers: each recording of the day with its photo (GET its photo address with the token), the words it was read from and its rows. When recording, send the words the rows came from as source_text so they stay with the paper.
 - A paper or words that came after its rows were recorded (a photo sent in the project chat) = propose_recording_paper on that recording (get_day_papers finds it): the rows stay, nothing is recorded again; only rows not in the Log yet go on propose_record_papers.
+- A photo kept sideways or upside down (a landscape form shot in portrait): right after recording it, propose_paper_turn {recording_id, file_name, turn} with the degrees to the right that make it read upright (#930), so every viewer opens it upright.
 - A wrong recorded row is fixed (one production row at a time: only the fields named in set change), a row that should not count is voided (never deleted: kept struck through and left out of every figure; the person's reason is required) and a voided row can be put back (restore). Find the rows with get_log_rows (a day or a period, narrowed by MO, machine, stage or line; rows: voided to see the voided ones), then propose the change with their ids. "Delete" / "امسح" a recorded row means void it.
 - The card shows each row before → after and the MOs whose figures move; it runs only while nothing was recorded since.
 
