@@ -358,6 +358,12 @@ async function moParts(a: SourceArgs): Promise<Row[]> {
   })));
 }
 
+/** A part's pieces done split: in the whole units made (units x pieces a unit, up to what is done) and the rest. */
+const piecesOf = (done: number, inMade: number) => {
+  const inUnits = Math.min(done, inMade);
+  return { inUnits: inUnits || null, loose: done - inUnits || null };
+};
+
 /** The pieces beyond whole units per BoM (#1051, Beda 16-12): the Parts window's BoM sum (`partsOfBom`) over the MOs of each BoM on
  *  the run, a row per component x stage x part: its pieces in whole units already and loose, the pieces short for the
  *  next unit, and per stage the whole units its pieces beyond whole units make together and the parts still missing for the next. */
@@ -379,12 +385,12 @@ async function bomParts(a: SourceArgs): Promise<Row[]> {
       const hasLoose = st.parts.some((x) => x.loose > 0) ? "yes" : "";
       const keys = st.parts.filter((x) => x.key && x.perUnit > 0);
       const together = st.stage && keys.length ? Math.min(Math.max(Math.min(...keys.map((x) => Math.floor(x.done / x.perUnit))) - st.done, 0), st.left) : 0;
-      const needs = st.parts.filter((x) => (x.next ?? 0) > 0).map((x) => `${x.no !== null ? `#${x.no} ` : ""}${x.name} ×${x.next}`).join(" · ");
+      const needs = st.parts.filter((x) => Math.round(x.next ?? 0) > 0).map((x) => `${x.no !== null ? `#${x.no} ` : ""}${x.name} ×${Math.round(x.next!)}`).join(" · ");
       for (const x of st.parts) out.push({
         ...head, component: c.component, stage: st.stage || "All stages", plan: st.plan, made: st.done, left: st.left,
         together: together || null, needs: needs || null, hasLoose,
         partsNo: x.no, part: x.name, key: x.key ? "yes" : "", perUnit: x.perUnit, needed: x.needed, done: x.done,
-        inUnits: Math.max(x.done - x.loose, 0) || null, loose: x.loose || null, next: x.next, missing: x.missing ? "yes" : "",
+        ...piecesOf(x.done, st.done * x.perUnit), next: x.next, missing: x.missing ? "yes" : "",
       });
     }
   }
