@@ -7,9 +7,10 @@ import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import { CHART_FORMS } from "./charts";
 import { LOOK_FONTS, LOOK_RANGES } from "./look";
 import { badParams, isLinkTarget, LINK_TARGETS } from "./links";
+import { specFor } from "./output";
 import { sourceOf } from "./sources";
 import {
-  ACCENTS, AGGS, BLOCK_KINDS, CONDITION_OPS, FILTER_KINDS, FORMATS, ICON_SETS, PERIOD_DEFAULTS, REPORT_LIMITS as L, REPORT_SPEC_V, RULE_KINDS, SCHEDULE_EVERY, SEND_TO, SLUG_RE, TILE_ICONS, TONES, WEEKDAYS,
+  ACCENTS, AGGS, BLOCK_KINDS, CONDITION_OPS, FILTER_KINDS, FORMATS, ICON_SETS, OUTPUTS, PERIOD_DEFAULTS, REPORT_LIMITS as L, REPORT_SPEC_V, RULE_KINDS, SCHEDULE_EVERY, SEND_TO, SLUG_RE, TILE_ICONS, TONES, WEEKDAYS,
   type Block, type FilterKind, type PresetSpec, type ScheduleSpec, type CellRule, type ColumnSpec, type Condition, type FilterSpec, type LinkSpec, type Measure, type PageSpec, type Query, type ReportLook, type ReportSpec, type SectionSpec,
 } from "./spec";
 import { slotsOf } from "./template";
@@ -160,7 +161,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
 
   const column = (c: unknown, fields: Set<string>, at: string): ColumnSpec | null => {
     if (!isObj(c)) { err(at, "must be {field, label?, …}"); return null; }
-    unknownKeys(c, at, ["field", "label", "format", "tone", "badge", "link", "pick", "sub", "width", "empty", "hint", "meter", "screenOnly", "group", "rules"]);
+    unknownKeys(c, at, ["field", "label", "format", "tone", "badge", "link", "pick", "sub", "width", "empty", "hint", "meter", "screenOnly", "show", "group", "rules"]);
     const field = fieldIn(c.field, fields, `${at}.field`);
     if (!field) return null;
     const out: ColumnSpec = { field };
@@ -181,6 +182,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
     const hint = text(c.hint, `${at}.hint`, 400); if (hint) out.hint = hint;
     if (bool(c.meter, `${at}.meter`)) out.meter = true;
     if (bool(c.screenOnly, `${at}.screenOnly`)) out.screenOnly = true;
+    const show = oneOf(c.show, OUTPUTS, `${at}.show`); if (show) out.show = show;
     const group = text(c.group, `${at}.group`, 60); if (group) out.group = group;
     const pk = pickOf(c.pick, `${at}.pick`); if (pk) out.pick = pk;
     const rules = list(c.rules, `${at}.rules`, 4).flatMap((r, i) => rule(r, fields, `${at}.rules[${i}]`) ?? []); if (rules.length) out.rules = rules;
@@ -234,13 +236,14 @@ export function checkReportSpec(raw: unknown): CheckResult {
     return v;
   };
 
-  /** A block, and its tab when it names one (#828: the blocks of a section shown a tab at a time). */
+  /** A block, its tab when it names one (#828: the blocks of a section shown a tab at a time) and where it shows (#943). */
   const block = (v: unknown, at: string): Block | null => {
-    if (!isObj(v) || v.tab === undefined) return blockBody(v, at);
-    const { tab: t, ...rest } = v;
-    const tab = text(t, `${at}.tab`, 40, true);
+    if (!isObj(v) || (v.tab === undefined && v.show === undefined)) return blockBody(v, at);
+    const { tab: t, show: w, ...rest } = v;
+    const tab = t === undefined ? undefined : text(t, `${at}.tab`, 40, true);
+    const show = oneOf(w, OUTPUTS, `${at}.show`);
     const b = blockBody(rest, at);
-    return b && tab ? { ...b, tab } : b;
+    return b ? { ...b, ...(tab ? { tab } : {}), ...(show ? { show } : {}) } : null;
   };
   const blockBody = (v: unknown, at: string): Block | null => {
     if (!isObj(v)) { err(at, "must be an object {kind, …}"); return null; }
@@ -609,7 +612,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
   const pages = list(raw.pages, "pages", L.pages, true).flatMap((p, i): PageSpec[] => {
     const a = `pages[${i}]`;
     if (!isObj(p)) { err(a, "must be {id, title, sections}"); return []; }
-    unknownKeys(p, a, ["id", "title", "sections"]);
+    unknownKeys(p, a, ["id", "title", "show", "sections"]);
     const id = typeof p.id === "string" && /^[a-z][a-z0-9-]{0,30}$/.test(p.id) ? p.id : (err(`${a}.id`, "must be a short id (lower-case letters, digits, -)"), "");
     if (id && pageIds.has(id)) err(`${a}.id`, `"${id}" is used twice`);
     pageIds.add(id);
@@ -618,7 +621,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
     const sections = list(p.sections, `${a}.sections`, L.sections, true).flatMap((s, j): SectionSpec[] => {
       const b = `${a}.sections[${j}]`;
       if (!isObj(s)) { err(b, "must be {title?, blocks}"); return []; }
-      unknownKeys(s, b, ["id", "title", "note", "span", "cols", "frame", "accent", "blocks"]);
+      unknownKeys(s, b, ["id", "title", "note", "span", "cols", "frame", "accent", "show", "blocks"]);
       const out: SectionSpec = { blocks: [] };
       const sid = blockId(s.id, `${b}.id`); if (sid) out.id = sid;
       const st = text(s.title, `${b}.title`, L.title); slots(st, new Set(), `${b}.title`); if (st) out.title = st;
@@ -627,11 +630,14 @@ export function checkReportSpec(raw: unknown): CheckResult {
       const cols = int(s.cols, `${b}.cols`, 1, 3); if (cols && cols > 1) out.cols = cols;
       if (bool(s.frame, `${b}.frame`)) out.frame = true;
       const accent = oneOf(s.accent, ACCENTS, `${b}.accent`); if (accent) out.accent = accent;
+      const show = oneOf(s.show, OUTPUTS, `${b}.show`); if (show) out.show = show;
       out.blocks = list(s.blocks, `${b}.blocks`, L.blocks, true).flatMap((x, k) => { blocks++; return block(x, `${b}.blocks[${k}]`) ?? []; });
       return [out];
     });
-    return id && pt ? [{ id, title: pt, sections }] : [];
+    const show = oneOf(p.show, OUTPUTS, `${a}.show`);
+    return id && pt ? [{ id, title: pt, ...(show ? { show } : {}), sections }] : [];
   });
+  for (const o of OUTPUTS) if (pages.length && !specFor({ pages }, o).pages.length) err("pages", `none shows in ${o === "screen" ? "the screen" : "the Excel file"}`);
   if (blocks > L.blocks * 3) err("pages", `holds ${blocks} blocks; at most ${L.blocks * 3}`);
   // saved filter sets and the file's schedules (#832): only the filters the report offers, its pages and its slicers
   const names = new Set<string>();

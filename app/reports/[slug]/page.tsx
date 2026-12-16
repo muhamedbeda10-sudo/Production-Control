@@ -6,6 +6,7 @@ import { Info } from "lucide-react";
 import { getCurrentUser, guardTab } from "@/lib/server/auth";
 import { userCan } from "@/lib/server/access";
 import { listReports } from "@/lib/server/reports/store";
+import { specFor } from "@/lib/domain/reports/output";
 import { ctxOf, reportArgs, sectionView, sliceChoices, type ReportArgs } from "@/lib/server/reports/view";
 import { scopeOf } from "@/lib/server/reports/export";
 import type { Ctx } from "@/lib/domain/reports/template";
@@ -57,7 +58,7 @@ export default async function ReportPage({ params, searchParams }: { params: Pro
       </>
     );
   }
-  const spec = report.spec;
+  const spec = specFor(report.spec, "screen");
   const args = await reportArgs(spec, sp);
   if (!args) return <><PageHead title="Reports" />{tabs}<TableEmpty framed title="No production data yet" hint="The recorded production and the plans could not be loaded." /></>;
   const asked = typeof sp.page === "string" ? sp.page : "";

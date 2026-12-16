@@ -3,7 +3,8 @@ import { checkReportSpec, checkSlug } from "@/lib/domain/reports/check";
 import { scheduleTimes } from "@/lib/domain/reports/presets";
 import { reportCatalog } from "@/lib/domain/reports/guide";
 import type { BlockView } from "@/lib/domain/reports/run";
-import type { ReportSpec } from "@/lib/domain/reports/spec";
+import { specFor } from "@/lib/domain/reports/output";
+import { OUTPUTS, type Output, type ReportSpec } from "@/lib/domain/reports/spec";
 import { UserError } from "@/lib/server/errors";
 import { getReport, listReports, removeReport, saveReport } from "@/lib/server/reports/store";
 import { ctxOf, pageView, reportArgs } from "@/lib/server/reports/view";
@@ -68,15 +69,15 @@ function compact(v: BlockView): unknown {
   return v;
 }
 
-interface RunIn { slug?: string; spec?: unknown; page?: string; day?: string; from?: string; to?: string; shift?: string; month?: string; line?: string }
+interface RunIn { slug?: string; spec?: unknown; page?: string; output?: Output; day?: string; from?: string; to?: string; shift?: string; month?: string; line?: string }
 
 export const runReport: ReadTool<RunIn> = {
   kind: "read", name: "run_report", title: "Running a report", access: "report.read", serial: true,
-  description: "Runs a report as the screen does and gives back what it shows: a stored report by slug, or a draft definition (spec) before it is proposed, with the check's errors if it fails. Filters as the address takes them (day, from, to, shift full | day | night, month = a plan month, line TR | LV | MB; the rest at the report's defaults); page = one page's id (all pages when left out). Tables come back as their first 30 rows of shown text, charts as their first 40 points, and each section names a source that could not be read.",
+  description: "Runs a report as the screen does and gives back what it shows: a stored report by slug, or a draft definition (spec) before it is proposed, with the check's errors if it fails. Filters as the address takes them (day, from, to, shift full | day | night, month = a plan month, line TR | LV | MB; the rest at the report's defaults); page = one page's id (all pages when left out); output = screen (default) | excel: the pages, sections, blocks and columns that output shows. Tables come back as their first 30 rows of shown text, charts as their first 40 points, and each section names a source that could not be read.",
   schema: {
     type: "object", additionalProperties: false,
     properties: {
-      slug: SLUG, spec: SPEC, page: { type: "string", maxLength: 40 },
+      slug: SLUG, spec: SPEC, page: { type: "string", maxLength: 40 }, output: { type: "string", enum: [...OUTPUTS] },
       day: { type: "string", format: "date" }, from: { type: "string", format: "date" }, to: { type: "string", format: "date" },
       shift: { type: "string", enum: ["full", "day", "night"] }, month: { type: "string", maxLength: 20 }, line: { type: "string", enum: ["TR", "LV", "MB"] },
     },
@@ -93,6 +94,7 @@ export const runReport: ReadTool<RunIn> = {
       if (!r.spec) return { ok: false, text: `${r.title} no longer passes the check: ${r.errors.join("; ")}` };
       spec = r.spec; slug = r.slug;
     }
+    spec = specFor(spec, i.output ?? "screen");
     const sp = Object.fromEntries(Object.entries({ day: i.day, from: i.from, to: i.to, shift: i.shift, month: i.month, line: i.line }).filter(([, v]) => v !== undefined)) as Record<string, string>;
     const a = await reportArgs(spec, sp, ctx.now);
     if (!a) return { ok: true, text: "No production is recorded in the app yet." };

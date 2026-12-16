@@ -7,7 +7,8 @@ import { fill, holds } from "./template";
 import { totalOf } from "./total";
 import { presetLinks, scheduleTimes } from "./presets";
 import { DEFAULT_EXCEL_LOOK, accentHex, excelLookOf } from "./look";
-import type { TableBlock } from "./spec";
+import { specFor } from "./output";
+import type { ReportSpec, TableBlock } from "./spec";
 
 // ADR 0107 (#802): a report is a definition kept as data, checked against the catalogue and run by one runner.
 
@@ -324,5 +325,42 @@ describe("#900: the old report file's pages by definition", () => {
     if (!c.ok) return;
     expect(blockViews(c.spec.pages[0].sections[0].blocks[0], () => [], ctx, "s")).toEqual([{ kind: "search", title: "Search the whole file", param: "q" }]);
     expect(excelLookOf(c.spec.look)).toMatchObject({ font: "Poppins", bands: true });
+  });
+});
+
+describe("#943: the screen and the Excel file apart, by definition", () => {
+  const two = {
+    v: 1, title: "Test", filters: [{ kind: "day" }],
+    pages: [
+      { id: "main", title: "Main", sections: [
+        { title: "Both", blocks: [{ kind: "table", query: { source: "orders" }, columns: [{ field: "mo" }, { field: "line", show: "screen" }, { field: "status", show: "excel" }] }] },
+        { title: "Screen", blocks: [{ kind: "text", text: "On screen", show: "screen", tab: "A" }] },
+        { title: "File", show: "excel", blocks: [{ kind: "text", text: "In the file" }] },
+      ] },
+      { id: "data", title: "Data", show: "excel", sections: [{ blocks: [{ kind: "text", text: "Rows" }] }] },
+    ],
+  };
+
+  it("keeps show on a page, section, block and column, and each output gets only its own", () => {
+    const c = checkReportSpec(two);
+    expect(c.ok ? [] : c.errors).toEqual([]);
+    const s = c.ok ? c.spec : ({} as ReportSpec);
+    expect(s.pages[0].sections[1].blocks[0]).toMatchObject({ show: "screen", tab: "A" });
+    const screen = specFor(s, "screen"), excel = specFor(s, "excel");
+    expect(screen.pages.map((p) => p.id)).toEqual(["main"]);
+    expect(screen.pages[0].sections.map((x) => x.title)).toEqual(["Both", "Screen"]);
+    expect((screen.pages[0].sections[0].blocks[0] as TableBlock).columns.map((x) => x.field)).toEqual(["mo", "line"]);
+    expect(excel.pages.map((p) => p.id)).toEqual(["main", "data"]);
+    expect(excel.pages[0].sections.map((x) => x.title)).toEqual(["Both", "File"]);
+    expect((excel.pages[0].sections[0].blocks[0] as TableBlock).columns.map((x) => x.field)).toEqual(["mo", "status"]);
+    const onlyScreen = specFor({ pages: [{ id: "p", title: "P", sections: [{ blocks: [{ kind: "table", query: { source: "orders" }, columns: [{ field: "mo", show: "screen" }] }, { kind: "text", text: "x" }] }] }] } as ReportSpec, "excel");
+    expect(onlyScreen.pages[0].sections[0].blocks.map((b) => b.kind)).toEqual(["text"]);
+  });
+
+  it("refuses a wrong output and a report one output would show nothing of", () => {
+    const bad = checkReportSpec({ ...two, pages: [{ ...two.pages[1], show: "pdf" }] });
+    expect(bad.ok ? [] : bad.errors.join("\n")).toMatch(/pages\[0\]\.show: must be one of screen, excel/);
+    const none = checkReportSpec({ ...two, pages: [two.pages[1]] });
+    expect(none.ok ? [] : none.errors).toContain("pages: none shows in the screen");
   });
 });
