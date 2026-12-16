@@ -4,9 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-16 morning, Riyadh (master: this release, dev `14adc69`: a paper docked beside the Log's rows, #895)
+## 2026-12-16 morning, Riyadh (master `7342247`, dev `738b834`: a paper docked beside the Log's rows, #895)
 
-Deploy notes: no migration, no figure changed (screen only).
+Deploy notes: no migration, no figure changed (screen only). The release PR's CI first timed out on a plant-settings engine test at 5 s; it got the engine tests' 30 s (#898, test only).
 
 - Log: a paper opens in a panel docked beside the rows on a wide screen (#895): the table stays usable, another row's paper swaps it, its edge is dragged to size it (kept on the device), the paper's rows are marked; a phone keeps the full-screen viewer.
 
