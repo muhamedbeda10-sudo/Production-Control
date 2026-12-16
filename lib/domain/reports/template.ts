@@ -25,6 +25,8 @@ export function formatValue(v: unknown, f: Format | undefined, empty = "—"): s
     case "hours": return isNum(v) ? `${formatFigure(Math.round(v * 10) / 10)} h` : String(v);
     case "sign": return isNum(v) ? (v > 0 ? `+${formatFigure(v)}` : v < 0 ? `−${formatFigure(-v)}` : "0") : String(v);
     case "line": return typeof v === "string" && isProductLine(v) ? LINE_LABEL[v] : String(v);
+    // a code that is a number (SEC item, SN) reads as written, no thousands mark
+    case "text": return String(v);
     default: return isNum(v) ? formatFigure(v) : String(v);
   }
 }

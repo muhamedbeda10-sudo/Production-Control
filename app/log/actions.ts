@@ -3,11 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { action } from "@/lib/server/action";
 import { UserError } from "@/lib/server/errors";
-import { reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
+import { markPaperReviewed, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
 import { fixPicksInForce } from "@/lib/server/intakeVocab";
 import { fixLines } from "@/lib/server/paperRights";
 import { noInput } from "@/lib/schemas/common";
-import { reviewLogSchema, saveLogSchema, turnPaperSchema } from "@/lib/schemas/log";
+import { markReviewedSchema, reviewLogSchema, saveLogSchema, turnPaperSchema } from "@/lib/schemas/log";
 import { turnRecordingPaper } from "@/lib/server/paperIntake";
 
 // Fix / void on the Log (H4): never deletes. Review first (the MOs whose figures move), then Confirm, refused when the
@@ -39,6 +39,13 @@ export const fixVocab = action(noInput, { can: "papers.fix" }, async () => {
   if (!inp) throw new UserError(NO_INPUTS);
   return fixPicksInForce(inp);
 }, "read the lists");
+
+/** A paper's review mark (#931): who looked at all its rows and when; moves no figure, kept in Change history. */
+export const markReviewed = action(markReviewedSchema, { can: "papers.fix" }, async ({ recording, on }, { user }) => {
+  if (!(await markPaperReviewed(recording, on, { id: user.id, name: user.name ?? user.email ?? null }))) throw new UserError("This paper is no longer recorded: refresh the page.");
+  revalidatePath("/log");
+  return on;
+}, "mark the paper reviewed");
 
 /** A kept photo's turn, saved from the viewer's Turn button so it opens upright next time, on every screen (#930). */
 export const turnPaper = action(turnPaperSchema, { can: "papers.fix" }, async ({ recording, index, name, turn }, { user }) =>

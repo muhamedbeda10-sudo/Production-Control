@@ -13,6 +13,28 @@ const WIDTH = 12; // the Part group column (P.group) is written only on a row th
 export const norm = (v: Cell | undefined) => String(v ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 const yes = (v: Cell | undefined) => norm(v) === "yes";
 
+/** Each Parts # of a paper row named off the parts map, as the engine's Machine Logs write them ("3 Top plate · 5 Side
+ *  wall"; Beda 16-12, #931): the row's own BoM's (else FG's) map first, else any map of its component; a number on no map
+ *  stays a number. Words only: no figure reads it. */
+export function partsNamesOf(pmap: Grid): (r: { bom: string; fg: string; part: string; partsNo: string }) => string {
+  const own = new Map<string, string>(), any = new Map<string, string>();
+  for (const r of pmap) {
+    const name = String(r[P.name] ?? "").trim(), n = Number(r[P.partNo]);
+    if (!name || !Number.isInteger(n)) continue;
+    own.set(`${norm(r[P.model])}|${norm(r[P.component])}|${n}`, name);
+    if (!any.has(`${norm(r[P.component])}|${n}`)) any.set(`${norm(r[P.component])}|${n}`, name);
+  }
+  return (r) => {
+    const nos = r.partsNo ? partNos(r.partsNo) : null;
+    if (!nos?.length) return "";
+    const c = norm(r.part), models = [r.bom, r.fg].filter(Boolean).map(norm);
+    return nos.map((n) => {
+      const name = models.map((m) => own.get(`${m}|${c}|${n}`)).find(Boolean) ?? any.get(`${c}|${n}`);
+      return name ? `${n} ${name}` : String(n);
+    }).join(" · ");
+  };
+}
+
 /** The models (BoMs, FGs or a line's generic rows: USS, MB) the Parts Map has lines for, lower case. */
 export function mappedModels(pmap: Grid): Set<string> {
   const out = new Set<string>();
