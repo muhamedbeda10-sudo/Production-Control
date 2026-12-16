@@ -1,6 +1,7 @@
 // The parse layer (H5 S2): the stored input tables (rows of cells, lib/tracking/inputs.ts) as typed records. This is the
 // ONLY place in the engine that knows which column holds what. A field keeps the cell exactly as stored (Cell): the
 // rules read blanks, text and numbers as the planning sheet did, and the number lock proves nothing moved.
+import type { TargetKey } from "../../../domain/rules/targets";
 import { blank, col, eq, type Cell, type Grid, type Row } from "../values";
 import { planStageOf } from "../layout";
 import { DEFAULT_ROUTING, type RouteStep } from "../../../domain/rules/routing";
@@ -70,8 +71,9 @@ export interface TrackSettings {
   readonly lvParts: readonly string[];
   /** Pieces of a component in one unit of a plan line (TX, MB, USS, PSS); the first of a line + part counts. */
   readonly perUnit: readonly { line: string; part: string; perUnit: Cell }[];
-  /** A plan line's daily target in units ('' = none set). */
-  readonly targets: readonly { line: string; target: Cell }[];
+  /** The targets a day ('' = none set): a plan line's, or narrower (a stage, a component, a machine; blank = any),
+   *  valid from a day to a day ("YYYY-MM-DD", blank = no bound); read through lib/domain/rules/targets.ts (ADR 0123). */
+  readonly targets: readonly (TargetKey & { target: Cell })[];
   /** The off days, WORKDAY.INTL's mask Monday -> Sunday ('0000100' = Friday). */
   readonly offDays: Cell;
   /** An MTR item as the MTR sheet writes it and the component it supplies ('Accessory' = none), with its pair part

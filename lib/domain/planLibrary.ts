@@ -1,7 +1,7 @@
 // The planning library's tables (ADR 0043, #418): the gaps the BoMs still have (the temporary parts maps among them),
 // kept in the app's database. The models and their cut parts left the app 15-12 (#848: the parts maps are the one
 // parts list; the cutting planner keeps its own copy, ADR 0110). Beside them the factory's settings the engine reads (ADR 0083, #629: once the sheet's Lists
-// tab): departments and the papers they send, the machines (the one list, ADR 0114), line targets, components, MTR items, paper BoM
+// tab): departments and the papers they send, the machines (the one list, ADR 0114), dated targets (ADR 0123), components, MTR items, paper BoM
 // corrections, routing (#762). One editor, review and Change history for both groups (`groupOf`).
 // Each table is described once here: its columns in order, the field each is kept in, and how a cell reads and is
 // written. The checks and the screen read these specs.
@@ -14,8 +14,9 @@ import { ROSTER_DEPTS } from "./shifts";
  *  - `int`: a whole number;
  *  - `float`: a number written as pandas writes a float column (a whole number keeps ".0": 3 -> "3.0");
  *  - `num`: a number written as short as it reads (3 -> "3", 0.25 -> "0.25"), the hand-written files' way;
- *  - `bool`: yes / no (a factory setting's tick). */
-export type LibCellKind = "text" | "int" | "float" | "num" | "bool";
+ *  - `bool`: yes / no (a factory setting's tick);
+ *  - `date`: a day, kept as "YYYY-MM-DD" (typed so, or as dd-mm-yyyy / dd/mm/yyyy). */
+export type LibCellKind = "text" | "int" | "float" | "num" | "bool" | "date";
 
 export interface LibColumn {
   /** The column's header, as the screen and the API name it (the library file's, ADR 0043). */
@@ -37,7 +38,7 @@ export interface LibColumn {
 }
 
 export type LibTableId = "gaps"
-  | "depts" | "deptPapers" | "machines" | "lineTargets" | "components" | "mtrItems" | "bomRoutes" | "routing";
+  | "depts" | "deptPapers" | "machines" | "targets" | "components" | "mtrItems" | "bomRoutes" | "routing";
 
 /** The two groups of tables: the BoM tables, and the factory's settings the engine reads (ADR 0083). */
 export type LibGroup = "bom" | "settings";
@@ -49,7 +50,7 @@ export interface LibTableSpec {
   group: LibGroup;
   /** The Prisma model. */
   model: "LibGap"
-    | "PlantDept" | "PlantDeptPaper" | "Machine" | "LineTarget" | "LibComponent" | "LibMtrItem" | "LibBomRoute" | "LibRouting";
+    | "PlantDept" | "PlantDeptPaper" | "Machine" | "Target" | "LibComponent" | "LibMtrItem" | "LibBomRoute" | "LibRouting";
   /** The field that keeps the rows' order, a new row last (null: the order they were added in). */
   order: "ord" | "sortOrder" | null;
   /** The field that names a row (null: a row is its place in the file). */
@@ -74,6 +75,7 @@ export const MACHINE_CENTRES = ["Cutting", "Bending", "Fins"] as const;
 export const BOOL_CELLS = ["yes", "no"] as const;
 
 const t = (header: string, field: string, required = false): LibColumn => ({ header, field, kind: "text", required });
+const d = (header: string, field: string): LibColumn => ({ header, field, kind: "date" });
 const yes = (header: string, field: string): LibColumn => ({ header, field, kind: "bool", required: true, oneOf: BOOL_CELLS });
 const n = (header: string, field: string, kind: "int" | "float" | "num", required = false, min = 0): LibColumn => ({ header, field, kind, required, min });
 
@@ -108,8 +110,15 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
     ],
   },
   {
-    id: "lineTargets", title: "Line targets", group: "settings", model: "LineTarget", key: "line", order: "sortOrder",
-    columns: [{ ...t("Plan line", "line", true), oneOf: SETTING_LINES }, n("Units a day", "perDay", "num")],
+    // targets a day (#1011, ADR 0123): a line's, or a stage's / component's / machine's own (blank = any), valid from a
+    // day to a day (blank = no bound); the most specific row valid on a day judges it (lib/domain/rules/targets.ts)
+    id: "targets", title: "Targets", group: "settings", model: "Target", key: null, unique: ["line", "stage", "component", "machine", "fromDay"], order: "sortOrder",
+    columns: [
+      { ...t("Plan line", "line", true), oneOf: SETTING_LINES }, { ...t("Stage (blank = any)", "stage"), oneOf: RECORD_STAGES, blank: "" },
+      { ...t("Component (blank = any)", "component"), blank: "" }, { ...t("Machine (blank = any)", "machine"), blank: "" },
+      n("Target a day", "perDay", "num"), { ...d("From (blank = always)", "fromDay"), blank: "" }, { ...d("To (blank = open)", "toDay"), blank: "" },
+      { ...t("Note", "note"), blank: "" },
+    ],
   },
   {
     id: "components", title: "Components", group: "settings", model: "LibComponent", key: null, unique: ["line", "name"], order: "sortOrder",
@@ -150,6 +159,14 @@ export type LibRow = Record<string, unknown>;
 const DECIMAL = /^-?\d+(\.\d+)?$/;
 const NUM = { int: /^-?\d+$/, float: DECIMAL, num: DECIMAL } as const;
 
+/** A typed day as "YYYY-MM-DD" (also read from dd-mm-yyyy or dd/mm/yyyy), or null when it is no real day. */
+function dayOfCell(raw: string): string | null {
+  const s = raw.trim(), iso = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s), dmy = /^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/.exec(s);
+  const [y, m, dd] = iso ? [+iso[1], +iso[2], +iso[3]] : dmy ? [+dmy[3], +dmy[2], +dmy[1]] : [0, 0, 0];
+  const at = new Date(Date.UTC(y, m - 1, dd));
+  return y && at.getUTCFullYear() === y && at.getUTCMonth() === m - 1 && at.getUTCDate() === dd ? at.toISOString().slice(0, 10) : null;
+}
+
 /** One cell of the file as the app keeps it; a cell that is not of its kind is an error, never guessed. */
 export function readCell(col: LibColumn, raw: string): { value: string | number | boolean | null } | { error: string } {
   if (raw === "") return col.required ? { error: `${col.header} is empty` } : { value: col.blank ?? null };
@@ -157,6 +174,7 @@ export function readCell(col: LibColumn, raw: string): { value: string | number 
     const v = raw.trim().toLowerCase();
     return v === BOOL_CELLS[0] ? { value: true } : v === BOOL_CELLS[1] ? { value: false } : { error: `${col.header}: "${raw}" is not ${BOOL_CELLS.join(" or ")}` };
   }
+  if (col.kind === "date") { const v = dayOfCell(raw); return v ? { value: v } : { error: `${col.header}: "${raw}" is not a day (YYYY-MM-DD)` }; }
   if (col.kind === "text") return col.oneOf && !col.oneOf.includes(raw) ? { error: `${col.header}: "${raw}" is not one of ${col.oneOf.join(", ")}` } : { value: raw };
   if (!NUM[col.kind].test(raw.trim())) return { error: `${col.header}: "${raw}" is not ${col.kind === "int" ? "a whole number" : "a number"}` };
   const v = Number(raw);
@@ -169,7 +187,7 @@ export function readCell(col: LibColumn, raw: string): { value: string | number 
 export function writeCell(col: LibColumn, v: unknown): string {
   if (v === null || v === undefined || v === "") return "";
   if (col.kind === "bool") return v ? BOOL_CELLS[0] : BOOL_CELLS[1];
-  if (col.kind === "text") return String(v);
+  if (col.kind === "text" || col.kind === "date") return String(v);
   const s = String(v);
   if (col.kind === "int") return String(Math.trunc(Number(s)));
   return col.kind === "float" && /^-?\d+$/.test(s) ? `${s}.0` : s;

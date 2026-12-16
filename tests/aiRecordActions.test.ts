@@ -61,7 +61,7 @@ vi.mock("@/lib/server/planLibrary", () => ({
   libraryRowOf: async () => h.libRow,
   libraryView: async () => null,
   reviewLibraryChange: async (c: { cells: string[] | null }) => ({ changes: c.cells ? [{ header: "Units a day", from: "30", to: c.cells[1] }] : [{ header: "Plan line", from: "TX", to: "" }] }),
-  saveLibraryChange: async (c: unknown) => { h.libSaved.push(c); return { saved: "Saved in Line targets." }; },
+  saveLibraryChange: async (c: unknown) => { h.libSaved.push(c); return { saved: "Saved in Targets." }; },
 }));
 
 import { AI_ACTIONS } from "@/lib/server/ai/tools";
@@ -242,15 +242,15 @@ describe("propose_parts_map_change", () => {
 
 describe("propose_library_change", () => {
   const lib = action("propose_library_change");
-  const row = ["TX", "30"];
+  const row = ["TX", "", "", "", "30", "", "", ""];
 
   it("changes only the columns named, on the row as read, and is out of date once the row changed", async () => {
     h.libRow = { version: "v1", cells: row };
-    const input = { table: "lineTargets", key: "TX", set: [{ column: "Units a day", value: "35" }] };
+    const input = { table: "targets", key: "7", set: [{ column: "Target a day", value: "35" }, { column: "From (blank = always)", value: "20-12-2026" }] };
     const p = (await lib.prepare(input, ctx)) as Proposal;
     const change = p.snapshot.change as { cells: string[]; version: string };
     expect(change.version).toBe("v1");
-    expect(change.cells).toEqual(["TX", "35"]);
+    expect(change.cells).toEqual(["TX", "", "", "", "35", "20-12-2026", "", ""]); // read into a day when saved
     expect(await lib.recheck!(input, p.snapshot)).toBeNull();
     await lib.execute(input, beda, p.snapshot);
     expect(h.libSaved).toEqual([change]);
@@ -259,12 +259,12 @@ describe("propose_library_change", () => {
   });
   it("names the columns when one is not the table's", async () => {
     h.libRow = { version: "v1", cells: row };
-    expect(await lib.prepare({ table: "lineTargets", key: "TX", set: [{ column: "colour", value: "red" }] }, ctx)).toMatch(/not a column of Line targets: Plan line/);
+    expect(await lib.prepare({ table: "targets", key: "7", set: [{ column: "colour", value: "red" }] }, ctx)).toMatch(/not a column of Targets: Plan line/);
   });
   it("deletes a row named by its key", async () => {
     h.libRow = { version: "v1", cells: row };
-    const p = (await lib.prepare({ table: "lineTargets", key: "TX", delete: true }, ctx)) as Proposal;
-    expect(p).toMatchObject({ title: "Delete TX in Line targets", risk: "high", snapshot: { change: { cells: null, version: "v1" } } });
+    const p = (await lib.prepare({ table: "targets", key: "7", delete: true }, ctx)) as Proposal;
+    expect(p).toMatchObject({ title: "Delete 7 in Targets", risk: "high", snapshot: { change: { cells: null, version: "v1" } } });
   });
 });
 

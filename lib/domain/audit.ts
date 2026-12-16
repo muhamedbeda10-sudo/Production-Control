@@ -96,6 +96,7 @@ export const AUDIT_TABLE_LABEL: Record<string, string> = {
   PlantDept: "Department",
   PlantDeptPaper: "Expected paper",
   LineTarget: "Line daily target",
+  Target: "Target",
   LibFinRate: "Fin machine rate",
   MachineDowntime: "Machine stop",
   ShiftEntry: "Attendance row",

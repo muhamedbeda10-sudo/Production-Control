@@ -570,13 +570,24 @@ model PlantDeptPaper {
   @@unique([deptId, line])
 }
 
-/// A plan line's daily target in units (TX, MB, USS, PSS; null = none set). Phase 2 (#628) works it out from Capacity.
-model LineTarget {
-  line      String   @id
+/// A target a day (#1011, ADR 0123): a plan line's (TX, MB, USS, PSS), or narrower: a stage, a component, a machine (''
+/// = any), valid from a day to a day ('' = no bound, "YYYY-MM-DD"); each day is judged by the one valid on it, the most
+/// specific match winning (lib/domain/rules/targets.ts). A machine's target counts pieces as the papers write them.
+model Target {
+  id        Int      @id @default(autoincrement())
+  line      String
+  stage     String   @default("")
+  component String   @default("")
+  machine   String   @default("")
   perDay    Float?
+  fromDay   String   @default("")
+  toDay     String   @default("")
+  note      String   @default("")
   sortOrder Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@unique([line, stage, component, machine, fromDay])
 }
 
 /// A component of a plan line's unit (Planning library › Components): what papers and parts maps name, and its pieces

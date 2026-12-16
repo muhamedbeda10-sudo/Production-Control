@@ -11,7 +11,7 @@ import { eq, isNum } from "./values";
 import { msnBom, mtrCounted, mtrItemsOf, near1 } from "./mtr";
 import { DEFAULT_ROUTING, routingOf } from "../../domain/rules/routing";
 const txFinish = (p: string) => routingOf(DEFAULT_ROUTING).finishOf("TX", p);
-import { eomonth, monthValue } from "./dates";
+import { eomonth, isoDay, monthValue } from "./dates";
 import { STAGES } from "./layout";
 import { weekBacklogOf } from "./weekBacklog";
 
@@ -746,6 +746,25 @@ describe("ADR 0062: an open order due within three working days and projected af
     noTarget.settings = { ...base.settings, targets: base.settings.targets.map((t) => ({ ...t, target: "" })) };
     const out = run(noTarget).result.orders;
     expect(out.some((o) => o.atRisk)).toBe(false);
+  });
+});
+
+describe("ADR 0123 (#1011): dated targets", () => {
+  const depts = (inp: TrackInputs) => run(inp).result.production.depts.filter((c) => c.group === "TX" && c.stage === "Welding");
+  const tx = base.settings.targets.find((t) => t.line === "TX")!.target as number;
+  it("a component's own target at a stage judges its cell; the rest keep the line's", () => {
+    const inp = structuredClone(base);
+    inp.settings = { ...base.settings, targets: [...base.settings.targets, { line: "TX", stage: "Welding", component: "Tank", target: tx + 7 }] };
+    const cells = depts(inp);
+    expect(cells.find((c) => c.component === "Tank")!.target).toBe(tx + 7);
+    expect(cells.find((c) => c.component === "Core")!.target).toBe(tx);
+  });
+  it("a target dated after the report day does not judge it; one ended before it neither", () => {
+    const day = isoDay(RD), inp = structuredClone(base);
+    inp.settings = { ...base.settings, targets: [...base.settings.targets, { line: "TX", target: tx + 9, from: "2099-01-01" }, { line: "TX", stage: "Welding", target: 1, to: "2000-01-01" }] };
+    expect(depts(inp).every((c) => c.target === tx)).toBe(true);
+    inp.settings = { ...base.settings, targets: [...base.settings.targets, { line: "TX", target: tx + 9, from: day }] };
+    expect(depts(inp).every((c) => c.target === tx + 9)).toBe(true);
   });
 });
 
