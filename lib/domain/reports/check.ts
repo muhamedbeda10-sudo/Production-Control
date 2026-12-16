@@ -20,6 +20,8 @@ const BADGE_TONES = ["success", "warning", "danger", "info", "neutral"] as const
 /** The filter words a text may read: {$day} … */
 /** The address words a report's own filters use (a field filter names another). */
 const RESERVED_PARAMS = ["day", "from", "to", "shift", "month", "line", "page", "q", "x", "fig", "mc"];
+/** A pivot's row fields: an old plan tab heads each order with its 22 cells (#900). */
+const PIVOT_ROWS = 24;
 export const CTX_VARS = ["day", "from", "to", "shift", "shiftLabel", "month", "trackerMonth", "today", "line", "slug", "page"] as const;
 
 export type CheckResult = { ok: true; spec: ReportSpec } | { ok: false; errors: string[] };
@@ -312,7 +314,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
           if (!isObj(p)) err(a, "must be {rows, cols, value, …}");
           else {
             unknownKeys(p, a, ["rows", "cols", "value", "format", "formatField", "tone", "sub", "meter", "link", "colLabel", "after", "rules", "group", "values"]);
-            const rows = strings(p.rows, `${a}.rows`, 4).filter((f, i) => fieldIn(f, q.fields, `${a}.rows[${i}]`));
+            const rows = strings(p.rows, `${a}.rows`, PIVOT_ROWS).filter((f, i) => fieldIn(f, q.fields, `${a}.rows[${i}]`));
             const after = p.after === undefined ? [] : strings(p.after, `${a}.after`, 4).filter((f, i) => fieldIn(f, q.fields, `${a}.after[${i}]`));
             const cols = fieldIn(p.cols, q.fields, `${a}.cols`), value = fieldIn(p.value, q.fields, `${a}.value`);
             if (!rows.length) err(`${a}.rows`, "names at least one field");
