@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Plus, X } from "lucide-react";
 import { HoverSelect } from "@/components/HoverSelect";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
@@ -99,13 +99,14 @@ export function TypedModal({ rows, into, onClose, onSaved }: { rows: TypedRow[];
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
   const formId = useId();
-  const [asked, setAsked] = useState(false);
+  const asked = useRef(false);
   const doReview = () => start(async () => {
     setError("");
     const r = await reviewTyped({ rows: send }).catch(() => ({ ok: false as const, error: "The review could not be made: try again." }));
     if (r.ok) { setReview(r.data); setAnyway(new Set()); } else setError(r.error);
   });
-  if (!asked) { setAsked(true); if (send.length) doReview(); }
+  // the first review runs once the modal is up (never during a render)
+  useEffect(() => { if (asked.current) return; asked.current = true; if (send.length) doReview(); });
   const undecided = review?.flags.filter((f, i) => f && !anyway.has(i)).length ?? 0;
   const doSave = () => review && start(async () => {
     setError("");

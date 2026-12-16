@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { blankTyped, typedEmpty, typedOfPaste } from "./logTyping";
 
-describe("rows typed on the Log (#941)", () => {
+describe("ADR 0118: rows typed on the Log (#941)", () => {
   it("reads a paste in the Log's column order", () => {
     const rows = typedOfPaste("Day\tCutting\tHegstar\tTX-14003\tTank\t7\t12\tPF01/MO/47920\n\n", "2026-12-16", 5);
     expect(rows).toEqual([{ key: 5, date: "2026-12-16", shift: "Day", stage: "Cutting", machine: "Hegstar", fg: "TX-14003", bom: "", part: "Tank", partsNo: "7", qty: 12, mo: "PF01/MO/47920" }]);
