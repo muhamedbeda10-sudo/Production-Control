@@ -4,6 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 afternoon 12, Riyadh (dev `e0940c7`: Requests one line a request #1023, #1026)
+
+Deploy notes: no migration. No figure changed.
+
+- Requests one line each (#1023, Beda 16-12): priority, due (today / late stand out), from, subject on one line, the orders as coloured counts, status; a click opens the request beside the table in the paper panel (Request: the ask, the numbers as chips by their orders' state, the orders; Reply: the draft + Copy; the email). An order named by two numbers (its SOI and its MO) counts once and is said once in the draft reply. Through the API, `propose_request` `remove_files` takes a kept screenshot off (by its place in `get_requests`' files) to replace a re-shot one.
+- Rule (#1026, Beda 16-12): a note written on a Log row (production, attendance, extra work, a fix / void reason) is one short line; CLAUDE.md **How work is done**.
+
 ## 2026-12-16 afternoon 11, Riyadh (dev `d5be4c4`: the Log's paper #1019)
 
 Deploy notes: no migration. No figure changed (extra work is no longer a "needs a look" reason; it was never counted).

@@ -9,7 +9,7 @@ import { isoOf, parseISODate, toISODate } from "@/lib/domain/dates";
 import { linesOf, refsOf } from "@/lib/domain/requests";
 import type { ProductLine } from "@/lib/domain/lines";
 import { orderStates, type OrderState } from "@/lib/tracking/managementReport";
-import { draftReply, itemsSummary, requestItems, type RequestItem } from "@/lib/tracking/requests";
+import { draftReply, itemsCounts, itemsSummary, requestItems, type ItemCounts, type RequestItem } from "@/lib/tracking/requests";
 import type { RequestInput } from "@/lib/schemas/requests";
 
 // Requests (#998, Beda 16-12): what management asks of Beda, kept one row each (Request), with the state now of the
@@ -41,10 +41,14 @@ export interface RequestView {
   items: RequestItem[];
   /** The orders in short ("3 MOs: 1 delayed, 2 in progress"). */
   summary: string;
+  /** The orders counted once each, and the numbers on no plan (#1023). */
+  counts: ItemCounts;
   /** The reply written from the figures, for Beda to review and send. */
   draft: string;
 }
 
+/** A kept request's files, in order. */
+export const filesOfRequest = (r: Pick<Request, "files">): RecordedFile[] => filesOf(r.files);
 const filesOf = (v: unknown): RecordedFile[] => (Array.isArray(v) ? v.filter((f): f is RecordedFile => !!f && typeof f === "object" && typeof (f as RecordedFile).name === "string") : []);
 
 function viewOf(r: Request, orders: readonly OrderState[], asOf: string | null): RequestView {
@@ -53,7 +57,7 @@ function viewOf(r: Request, orders: readonly OrderState[], asOf: string | null):
     id: r.id, received: toISODate(r.received), fromName: r.fromName, subject: r.subject, ask: r.ask, kind: r.kind, priority: r.priority,
     due: r.due ? toISODate(r.due) : null, status: r.status, lines: linesOf(r.lines), refs: r.refs, answer: r.answer, sourceText: r.sourceText,
     files: filesOf(r.files), createdAt: r.createdAt.toISOString(), updatedAt: r.updatedAt.toISOString(), createdBy: r.createdBy, updatedBy: r.updatedBy,
-    items, summary: itemsSummary(items), draft: draftReply({ fromName: r.fromName, subject: r.subject, answer: r.answer, items }, asOf),
+    items, summary: itemsSummary(items), counts: itemsCounts(items), draft: draftReply({ fromName: r.fromName, subject: r.subject, answer: r.answer, items }, asOf),
   };
 }
 
@@ -89,8 +93,9 @@ export async function keepRequestFiles(userId: number, fileIds: readonly number[
   return out;
 }
 
-/** Saves a request (made when it has no id, else changed whole), with files added to those it keeps; its id. */
-export async function saveRequest(input: RequestInput, by: string | null, files: readonly RecordedFile[] = []): Promise<{ id: number; made: boolean }> {
+/** Saves a request (made when it has no id, else changed whole), with files added to those it keeps and the kept ones at
+ *  `remove` (1 = the first) taken off it (a screenshot re-shot, #1023); its id. */
+export async function saveRequest(input: RequestInput, by: string | null, files: readonly RecordedFile[] = [], remove: readonly number[] = []): Promise<{ id: number; made: boolean }> {
   const received = parseISODate(input.received)!, due = input.due ? parseISODate(input.due) : null;
   const data = {
     received, fromName: input.fromName, subject: input.subject, ask: input.ask, kind: input.kind, priority: input.priority, status: input.status, due,
@@ -103,8 +108,9 @@ export async function saveRequest(input: RequestInput, by: string | null, files:
   }
   const was = await prisma.request.findUnique({ where: { id: input.id }, select: { files: true } });
   if (!was) throw new UserError(`Request #${input.id} is not there any more: reload the page.`, "stale");
-  const kept = filesOf(was.files);
+  const all = filesOf(was.files), kept = all.filter((_, n) => !remove.includes(n + 1));
   const added = files.filter((f) => !kept.some((k) => k.url === f.url));
-  await prisma.request.update({ where: { id: input.id }, data: { ...data, ...(added.length ? { files: [...kept, ...added] as object[] } : {}) } });
+  const changed = added.length > 0 || kept.length !== all.length;
+  await prisma.request.update({ where: { id: input.id }, data: { ...data, ...(changed ? { files: [...kept, ...added] as object[] } : {}) } });
   return { id: input.id, made: false };
 }

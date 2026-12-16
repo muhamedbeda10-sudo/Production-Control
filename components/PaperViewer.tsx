@@ -50,21 +50,30 @@ type ViewerProps = {
   focus?: { file: number; top: number; bottom: number } | null;
   /** The page's own buttons in the papers' bar (the review mark). */
   actions?: ReactNode;
+  /** The page's own pages, shown first, before the files and the words (a request's Request and Reply, #1023). */
+  pages?: readonly PaperPage[];
+  /** The panel's title in place of the file's name (a request's subject). */
+  title?: string;
 };
 
+/** A page's own page in the viewer: its tab's name and what it shows. */
+export type PaperPage = { key: string; name: string; icon?: ReactNode; body: ReactNode };
+
 /** The viewer's papers: each kept file, then the words. */
-function usePapers({ files, text, start = 0, focus }: ViewerProps) {
-  const items = [...files.map((f, i) => ({ key: String(i), name: f.name, file: f as RecordedFile | null })), ...(text ? [{ key: WORDS, name: "Words", file: null }] : [])];
-  const [pick, setPick] = useState(items[Math.min(start, items.length - 1)]?.key ?? WORDS);
-  // another file asked of the same paper (its link) brings it up
+function usePapers({ files, text, start = 0, focus, pages = [] }: ViewerProps) {
+  const kept = [...files.map((f, i) => ({ key: String(i), name: f.name, file: f as RecordedFile | null, page: null as PaperPage | null })), ...(text ? [{ key: WORDS, name: "Words", file: null, page: null }] : [])];
+  const items = [...pages.map((g) => ({ key: `page:${g.key}`, name: g.name, file: null, page: g as PaperPage | null })), ...kept];
+  // the page's own first page opens first; a file asked (its link, a row's place) brings that file up
+  const firstOf = (at: number) => (pages.length && !focus ? `page:${pages[0].key}` : kept[Math.min(at, kept.length - 1)]?.key ?? items[0]?.key ?? WORDS);
+  const [pick, setPick] = useState(() => firstOf(start));
   const [startWas, setStartWas] = useState(start);
-  if (start !== startWas) { setStartWas(start); setPick(items[Math.min(start, items.length - 1)]?.key ?? WORDS); }
+  if (start !== startWas) { setStartWas(start); setPick(firstOf(start)); }
   // a row's place on another file of the paper brings that file up
   const [focusFile, setFocusFile] = useState(focus?.file);
-  if (focus && focus.file !== focusFile) { setFocusFile(focus.file); if (items[focus.file]?.file) setPick(String(focus.file)); }
+  if (focus && focus.file !== focusFile) { setFocusFile(focus.file); if (kept[focus.file]?.file) setPick(String(focus.file)); }
   const item = items.find((i) => i.key === pick) ?? items[0];
   const f = item?.file ?? null;
-  const icon = f ? (kindOf(f.name) === "sheet" ? FileSpreadsheet : kindOf(f.name) === "image" ? FileImage : FileText) : MessageSquareText;
+  const icon = f ? (kindOf(f.name) === "sheet" ? FileSpreadsheet : kindOf(f.name) === "image" ? FileImage : FileText) : item?.page ? FileText : MessageSquareText;
   return { items, pick, setPick, item, f, icon };
 }
 
@@ -72,7 +81,7 @@ function usePapers({ files, text, start = 0, focus }: ViewerProps) {
 export function PaperViewer(props: ViewerProps) {
   const p = usePapers(props);
   return (
-    <Modal title={p.item?.name ?? "Paper"} sub={props.sub} icon={p.icon} width="max-w-6xl" focusField={false} onClose={props.onClose}>
+    <Modal title={props.title ?? p.item?.name ?? "Paper"} sub={props.sub} icon={p.icon} width="max-w-6xl" focusField={false} onClose={props.onClose}>
       <PaperBody {...p} text={props.text} onTurn={props.onTurn} focus={props.focus} actions={props.actions} />
     </Modal>
   );
@@ -141,13 +150,13 @@ export function PaperDock(props: ViewerProps) {
   };
   const Icon = p.icon;
   return (
-    <aside ref={panel} className="paper-dock" style={{ width }} {...{ [FILL_BESIDE]: "" }} aria-label={`Paper: ${p.item?.name ?? "Paper"}`}>
+    <aside ref={panel} className="paper-dock" style={{ width }} {...{ [FILL_BESIDE]: "" }} aria-label={`Paper: ${props.title ?? p.item?.name ?? "Paper"}`}>
       <div role="separator" aria-orientation="vertical" aria-label="Paper panel width" aria-valuenow={width} aria-valuemin={DOCK_MIN} tabIndex={0}
         className="paper-dock-edge" title="Drag to widen or narrow the paper" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key} />
       <div className="paper-dock-head">
         <Icon size={16} aria-hidden className="shrink-0 text-brand-ink" />
         <div className="min-w-0">
-          <div className="paper-dock-title" role="heading" aria-level={2}>{p.item?.name ?? "Paper"}</div>
+          <div className="paper-dock-title" role="heading" aria-level={2}>{props.title ?? p.item?.name ?? "Paper"}</div>
           {props.sub && <div className="text-fine text-muted">{props.sub}</div>}
         </div>
         <IconButton className="ms-auto" icon={X} label="Close the paper" onClick={props.onClose} />
@@ -166,12 +175,13 @@ function PaperBody({ items, pick, setPick, item, f, text, onTurn, focus, actions
         {items.length > 1 && (
           <Segmented className="max-w-full overflow-x-auto" label="The papers of this recording" value={pick} onChange={setPick} options={items.map((i) => ({
             value: i.key, label: i.name, word: <span className="paper-tab">{i.name}</span>,
-            icon: i.file ? <PaperIcon name={i.name} /> : <MessageSquareText size={14} aria-hidden />,
+            icon: i.page ? i.page.icon : i.file ? <PaperIcon name={i.name} /> : <MessageSquareText size={14} aria-hidden />,
           }))} />
         )}
         {f?.url && <a href={f.url} download={f.name} className="btn btn-secondary btn-sm ms-auto"><Download size={13} aria-hidden />Download</a>}
       </div>
       {!item ? <TableEmpty title="Nothing kept for this recording" />
+        : item.page ? item.page.body
         : !f ? <PaperWordsView text={text ?? ""} />
           : !f.url ? <TableEmpty title="This file was not kept" hint="Only its name was recorded." />
             : <FileView key={f.url} url={f.url} name={f.name} turn={f.turn} band={band} onTurn={onTurn && item ? (t) => onTurn(Number(item.key), t) : undefined} />}

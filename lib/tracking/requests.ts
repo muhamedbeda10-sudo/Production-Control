@@ -54,10 +54,15 @@ export function draftReply(r: ReplyOf, asOf: string | null): string {
   const lines: string[] = [`Dear ${first},`, ""];
   if (r.items.length) {
     lines.push(`Please find below the status${asOf ? ` as of ${emailDay(asOf)}` : ""}:`, "");
+    // an order two numbers name (its SOI and its MO) is said once, under the first (#1023)
+    const said = new Set<string>();
     for (const i of r.items) {
       if (!i.orders.length) { lines.push(`- ${i.ref}: not on the current plans.`); continue; }
-      if (i.orders.length > 1 || i.kind !== "mo") lines.push(`${i.ref} (${i.orders.length} MO${i.orders.length === 1 ? "" : "s"}):`);
-      for (const o of i.orders) lines.push(`- ${orderLine(o)}`);
+      const fresh = i.orders.filter((o) => !said.has(o.key));
+      for (const o of fresh) said.add(o.key);
+      if (!fresh.length) continue;
+      if (fresh.length > 1 || i.kind !== "mo") lines.push(`${i.ref} (${fresh.length} MO${fresh.length === 1 ? "" : "s"}):`);
+      for (const o of fresh) lines.push(`- ${orderLine(o)}`);
     }
     lines.push("");
   }
@@ -66,14 +71,19 @@ export function draftReply(r: ReplyOf, asOf: string | null): string {
   return lines.join("\n");
 }
 
-/** A request's orders in short, for a list or a report cell: "3 MOs: 1 delayed, 1 in progress, 1 completed · 1 not on the plans". */
-export function itemsSummary(items: readonly RequestItem[]): string {
-  const orders = items.flatMap((i) => i.orders);
-  const missing = items.filter((i) => !i.orders.length).length;
+/** A request's orders counted once each (an order two numbers name counts once, #1023), and its numbers on no plan. */
+export interface ItemCounts { orders: number; delayed: number; doing: number; done: number; missing: number }
+export function itemsCounts(items: readonly RequestItem[]): ItemCounts {
+  const orders = [...new Map(items.flatMap((i) => i.orders).map((o) => [o.key, o])).values()];
   const count = (s: OrderState["status"]) => orders.filter((o) => o.status === s).length;
-  const parts = [["delayed", count("Delayed")], ["in progress", count("In Progress")], ["completed", count("Completed")]].filter(([, n]) => n).map(([w, n]) => `${n} ${w}`);
-  return [orders.length ? `${orders.length} MO${orders.length === 1 ? "" : "s"}: ${parts.join(", ")}` : "", missing ? `${missing} not on the plans` : ""].filter(Boolean).join(" · ");
+  return { orders: orders.length, delayed: count("Delayed"), doing: count("In Progress"), done: count("Completed"), missing: items.filter((i) => !i.orders.length).length };
 }
 
+/** A request's orders in short, for a list or a report cell: "3 MOs: 1 delayed, 1 in progress, 1 completed · 1 not on the plans". */
+export function itemsSummary(items: readonly RequestItem[]): string {
+  const c = itemsCounts(items);
+  const parts = ([["delayed", c.delayed], ["in progress", c.doing], ["completed", c.done]] as const).filter(([, n]) => n).map(([w, n]) => `${n} ${w}`);
+  return [c.orders ? `${c.orders} MO${c.orders === 1 ? "" : "s"}: ${parts.join(", ")}` : "", c.missing ? `${c.missing} not on the plans` : ""].filter(Boolean).join(" · ");
+}
 /** The lines a request's orders are on, each once. */
 export const itemLines = (items: readonly RequestItem[]): ProductLine[] => [...new Set(items.flatMap((i) => i.orders.map((o) => o.line)))];
