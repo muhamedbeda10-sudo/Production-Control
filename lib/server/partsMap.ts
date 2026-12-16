@@ -8,7 +8,7 @@ import { PMAP_COLS, type Cell, type Grid, type TrackInputs } from "@/lib/trackin
 import { COUNTED, voidedCells } from "@/lib/tracking/inputs";
 import { APP_ROW0 } from "@/lib/tracking/intake";
 import { auditLineOf, rowSubject, type MovedMo } from "@/lib/tracking/recordingLog";
-import { PMAP_LINES, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, groupIssues, hasPartsMap, holderOf, mapLineFields, mapLineIssues, mappedModels, norm, planBoms, planFgs, takePartNo, typedMapCells, type LinkCheck, type MapLineFields, type PartsMapChange } from "@/lib/tracking/partsMap";
+import { PMAP_LINES, byMapOrder, changedMapFields, editedMapCells, groupIssues, hasPartsMap, holderOf, mapLineFields, mapLineIssues, mappedModels, norm, planBoms, planFgs, takePartNo, typedMapCells, type LinkCheck, type MapLineFields, type PartsMapChange } from "@/lib/tracking/partsMap";
 import { groupPush, type MapLine } from "@/lib/tracking/bomMap";
 import type { CheckLine } from "@/lib/tracking/bomPartsCheck";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
@@ -18,16 +18,6 @@ import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 // inputs' lock, a Change history row per line, and the report recomputed (TrackMeta.importedAt). The parts maps are
 // the transformers' (TX): the LV panels' and the meter boxes' papers number their parts by the line's form legend,
 // whose generic map lines (USS, MB) are there. The cutting library maps were once seeded from left the app (#848).
-
-/** The TX plan's BoMs (and `extra`, the new orders of a file under review) that have no map lines, with their
- *  orders. */
-export async function partsMapGaps(extra: readonly string[] = []): Promise<{ boms: { bom: string; orders: number }[] } | null> {
-  const inp = await trackingInputs();
-  if (!inp) return null;
-  const plan = planBoms(inp.plans.TX);
-  const orders = (bom: string) => plan.filter((b) => b.toLowerCase() === bom.toLowerCase()).length;
-  return { boms: bomsWithoutMap(inp.pmap, [...plan, ...extra]).map((bom) => ({ bom, orders: orders(bom) })) };
-}
 
 /** Whether a TX BoM has map lines (Trace's badge); null when the inputs are not loaded. */
 export async function bomHasPartsMap(bom: string): Promise<boolean | null> {
