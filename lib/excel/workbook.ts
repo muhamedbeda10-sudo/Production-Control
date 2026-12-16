@@ -5,7 +5,7 @@ import { sheetNamesOf } from "@/lib/domain/aiFiles";
 import { lookColumnOf, type CellLook } from "@/lib/domain/sheetLook";
 import { TONE_LOOK, bandRuns, markPlan, marksFill, type BandRun, type SheetDress } from "@/lib/domain/sheetBands";
 import { rowCalc } from "@/lib/domain/reports/formulas";
-import { DEFAULT_EXCEL_LOOK as THEME } from "@/lib/domain/reports/look";
+import { EXCEL_THEME as THEME } from "@/lib/domain/excelTheme";
 
 // Every Excel file the app writes, in the house style (lib/domain/sheetStyle.ts)
 // — the assistant's files on the server (streamed, lib/server/excel.ts), the
