@@ -123,7 +123,7 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, files
   // one search over every column the row shows (#1003)
   const words = (e: LogEntry) => [e.day, e.shift, e.stage, e.machine, e.fg, e.bom, e.part, e.partsNo, e.partsName ?? "", String(e.qty ?? ""), e.mo, e.placed, e.extra ?? "", countedOf(e).word, e.source, e.note, e.by ?? "", ...(e.review ?? [])];
   const rows = allRows.filter((e) => (!pieceRows || pieceRows[e.id] !== undefined) && (!line || e.line === line) && (!shift || e.shift.toLowerCase() === shift.toLowerCase()) && filterMatch(stage, e.stage)
-    && (!onlyChanged || e.changed) && (!onlyVoided || e.voided) && (!onlyReview || needsLook(e)) && (!onlyUnreviewed || unreviewed(e)) && hit(...words(e)));
+    && (!onlyChanged || e.changed) && (onlyVoided ? !!e.voided : !e.voided) && (!onlyReview || needsLook(e)) && (!onlyUnreviewed || unreviewed(e)) && hit(...words(e)));
   const hasActive = !!(line || shift || stage || pieceRows || onlyChanged || onlyVoided || onlyReview || onlyUnreviewed || q);
   const reset = () => { setOutput(""); setLine(""); setShift(""); setStage(""); setOnlyChanged(false); setOnlyVoided(false); setOnlyReview(false); setOnlyUnreviewed(false); setQ(""); };
 
@@ -202,7 +202,7 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, files
         <FilterSelect label="Shift" value={shift} onChange={setShift} allLabel="Day + Night" options={SHIFT_OPTIONS} />
         <FilterSelect multi label="Stage" value={stage} onChange={setStage} options={stages.map((s) => ({ value: s, label: s }))} />
         {/* the rows of one state (Beda 16-12: the Log is rows only, no strip above them, #977) */}
-        <FilterSelect label="Show" value={onlyReview ? "review" : onlyUnreviewed ? "unreviewed" : onlyChanged ? "fixed" : onlyVoided ? "voided" : ""} allLabel="All rows"
+        <FilterSelect label="Show" value={onlyReview ? "review" : onlyUnreviewed ? "unreviewed" : onlyChanged ? "fixed" : onlyVoided ? "voided" : ""} allLabel="Live rows"
           onChange={(v) => { setOnlyReview(v === "review"); setOnlyUnreviewed(v === "unreviewed"); setOnlyChanged(v === "fixed"); setOnlyVoided(v === "voided"); }}
           options={[
             { value: "review", label: `Needs a look (${allRows.filter(needsLook).length})` },
