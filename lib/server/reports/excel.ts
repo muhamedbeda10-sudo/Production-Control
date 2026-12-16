@@ -64,6 +64,8 @@ const sparkText = (v: readonly (number | null)[] | undefined): string => {
   return v!.map((n) => (n === null ? " " : BARS[hi === lo ? 3 : Math.round(((n - lo) / (hi - lo)) * 7)])).join("");
 };
 const quoted = (sheet: string) => `'${sheet.replace(/'/g, "''")}'`;
+/** How many rows a search lists per page (#900), and its hidden sheet of running match counts. */
+const SEARCH_HITS = 40, SEARCH_SHEET = "Search rows";
 
 /** The file's inputs (#890, Beda 16-12: a Data sheet at the end of the file): each query's rows a figure reads, once, as
  *  its source gave them (a derived column a formula over its row), one block under the other; every figure of the
@@ -104,7 +106,7 @@ class DataSheet {
     for (const b of this.blocks.values()) {
       const src = sourceOf(b.q.source);
       const title = ws.getCell(b.top, 1);
-      title.value = `${src?.title ?? b.q.source}${b.q.window ? ` · last ${b.q.window} days` : ""}${b.q.offset ? ` · ${-b.q.offset} before` : ""}`;
+      title.value = `${src?.title ?? b.q.source}${b.q.window === "month" ? " · month to date" : b.q.window ? ` · last ${b.q.window} days` : ""}${b.q.offset ? ` · ${-b.q.offset} before` : ""}`;
       title.font = { bold: true, size: L.size + 1, color: { argb: argb(L.brand) } };
       b.cols.forEach((c, i) => {
         const h = ws.getCell(b.top + 1, i + 1), col = src?.columns.find((x) => x.id === c);
@@ -149,6 +151,8 @@ interface Written { page: string; id: string; params: string[]; head: number; co
 class Book {
   drills: Drill[] = [];
   tables: Written[] = [];
+  /** The search blocks as written (#900): their sheet and the row of their input, filled once every sheet is. */
+  searches: { ws: ExcelJS.Worksheet; r: number }[] = [];
   sheets = new Map<string, string>();
   readonly data: DataSheet;
   constructor(readonly base: string, readonly slug: string, readonly look: ExcelLook, rowsOf: Map<Query, Row[]> = new Map()) { this.data = new DataSheet(rowsOf); }
@@ -228,8 +232,9 @@ class SheetWriter {
 
   section(text: string, note?: string, accent?: string) {
     const c = this.ws.getCell(this.row, 1);
-    c.value = text;
-    c.font = { bold: true, size: this.L.size + 3, color: { argb: argb(accent ?? INK) } };
+    c.value = this.L.bands ? text.toUpperCase() : text;
+    c.font = { bold: true, size: this.L.size + (this.L.bands ? 1 : 3), color: { argb: argb(this.L.bands ? this.L.headInk : accent ?? INK) } };
+    if (this.L.bands) c.alignment = { vertical: "middle", indent: 1 };
     this.ws.getRow(this.row).height = 22;
     this.bands.push({ r: this.row++, kind: "section", ...(accent ? { accent } : {}) });
     if (note) { const n = this.ws.getCell(this.row++, 1); n.value = note; n.font = { italic: true, size: this.L.size - 1, color: { argb: argb(MUTED) } }; }
@@ -585,8 +590,17 @@ class SheetWriter {
     }
   }
 
+  /** A search (#900): its input and its places, filled once every sheet is written (Book.search). */
+  search(title?: string) {
+    if (title) this.heading(title);
+    this.book.searches.push({ ws: this.ws, r: this.row });
+    this.widths[1] = Math.max(this.widths[1] ?? 8, 18);
+    this.row += 5 + SEARCH_HITS;
+  }
+
   block(v: BlockView) {
     switch (v.kind) {
+      case "search": return this.search(v.title);
       case "table": return this.table(v);
       case "tree": return this.tree(v);
       case "chart": return this.chart(v);
@@ -658,8 +672,10 @@ class SheetWriter {
     for (const b of this.bands)
       for (let c = 1; c <= last; c++) {
         const x = this.ws.getCell(b.r, c);
-        if (b.kind === "section") x.border = { bottom: ruleOf(b.accent ?? this.L.brand) };
-        else x.fill = solid(b.kind === "title" ? this.L.brand : this.L.band);
+        // the old report file's look (#900): the title and each section's heading a dark band, an accent its left edge
+        if (b.kind === "section" && this.L.bands) { x.fill = solid(this.L.brandDark); if (c === 1 && b.accent) x.border = { left: { style: "thick", color: { argb: argb(b.accent) } } }; }
+        else if (b.kind === "section") x.border = { bottom: ruleOf(b.accent ?? this.L.brand) };
+        else x.fill = solid(b.kind === "title" ? (this.L.bands ? this.L.brandDark : this.L.brand) : this.L.band);
       }
     this.widths.forEach((wd, i) => { if (i > 0) this.ws.getColumn(i).width = this.fixed[i] ?? Math.max(wd, i === 1 ? 16 : 9); });
     this.fixed.forEach((wd, i) => { if (i > 0 && wd) this.ws.getColumn(i).width = wd; });
@@ -688,6 +704,66 @@ export function waterfallOf(changes: readonly number[]): [number, number | null,
   });
 }
 
+/** The file's search (#900, the old report file's Search tab): a word typed in its yellow cell lists, page by page, the
+ *  rows that hold it, each a link to that row. A hidden sheet keeps, per page, the running count of the rows so far that
+ *  hold the word (SEARCH over the row's cells); the n-th hit of a page is the row where that count reaches n. Formulas
+ *  only, so Excel works it out as the word is typed. */
+function writeSearch(wb: ExcelJS.Workbook, book: Book, pages: ExcelJS.Worksheet[], L: ExcelLook) {
+  const helper = wb.addWorksheet(SEARCH_SHEET, { state: "hidden" });
+  // each search its own run of the hidden sheet's columns
+  for (const [si, { ws, r }] of book.searches.entries()) {
+    const off = si * pages.length;
+    const input = `${quoted(ws.name)}!$B$${r}`;
+    const targets = pages.filter((p) => p !== ws);
+    const label = ws.getCell(r, 1);
+    label.value = "Search  ▸";
+    label.font = { bold: true, name: L.font, size: L.size + 1, color: { argb: argb(L.brandDark) } };
+    const box = ws.getCell(r, 2);
+    box.fill = solid("FFF2CC");
+    box.border = { top: ruleOf(L.brand), bottom: ruleOf(L.brand), left: ruleOf(L.brand), right: ruleOf(L.brand) };
+    box.font = { bold: true, name: L.font, size: L.size + 2 };
+    if (targets.length > 2) ws.mergeCells(r, 2, r, Math.min(4, targets.length));
+    const note = ws.getCell(r + 1, 1);
+    note.value = "Type an MO, SOI, FG, BoM, part, machine or MTR number in the yellow box: each page below lists the rows that hold it; tap one to open it.";
+    note.font = { italic: true, name: L.font, size: L.size - 1, color: { argb: argb(MUTED) } };
+    const head = r + 3, count = r + 4, first = r + 5;
+    targets.forEach((p, i) => {
+      const col = i + 1, H = columnLetter(off + col), last = Math.max(1, p.rowCount), wide = columnLetter(Math.max(1, p.columnCount));
+      const page = quoted(p.name);
+      // the hidden sheet: row k+1 = the rows up to the page's row k that hold the word
+      helper.getCell(1, off + col).value = 0;
+      for (let k = 1; k <= last; k++)
+        helper.getCell(k + 1, off + col).value = { formula: `IF(${input}="",0,${H}${k}+(SUMPRODUCT(--ISNUMBER(SEARCH(${input},${page}!A${k}:${wide}${k})))>0))`, result: 0 } as ExcelJS.CellFormulaValue;
+      const hits = `${quoted(SEARCH_SHEET)}!$${H}$${last + 1}`, list = `${quoted(SEARCH_SHEET)}!$${H}$1:$${H}$${last + 1}`;
+      const h = ws.getCell(head, col);
+      h.value = { formula: `HYPERLINK(${literal(`#${page}!A1`)},${literal(`${p.name}  ▸`)})`, result: `${p.name}  ▸` } as ExcelJS.CellFormulaValue;
+      h.font = { bold: true, name: L.font, size: L.size, color: { argb: argb(L.headInk) } };
+      h.fill = solid(L.brand);
+      h.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+      h.border = boxed;
+      const c = ws.getCell(count, col);
+      c.value = { formula: `IF(${input}="","",${hits}&" rows")`, result: "" } as ExcelJS.CellFormulaValue;
+      c.font = { bold: true, name: L.font, size: L.size - 1, color: { argb: argb(L.brandDark) } };
+      c.alignment = { horizontal: "center" };
+      c.fill = solid(L.band);
+      for (let n = 1; n <= SEARCH_HITS; n++) {
+        const at = `(MATCH(${n},${list},0)-1)`;
+        const words = `LEFT(TRIM(INDEX(${page}!$A$1:$A$${last},${at})&"  "&INDEX(${page}!$B$1:$B$${last},${at})&"  "&INDEX(${page}!$C$1:$C$${last},${at})),60)`;
+        const x = ws.getCell(first + n - 1, col);
+        x.value = { formula: `IF(OR(${input}="",${n}>${hits}),"",HYPERLINK("#${page.replace(/"/g, '""')}!A"&${at}&":${wide}"&${at},"row "&${at}&"   "&${words}))`, result: "" } as ExcelJS.CellFormulaValue;
+        x.font = { name: L.font, size: L.size - 1, color: { argb: argb(L.brandDark) } };
+        x.border = boxed;
+        if (n % 2 === 0 && L.zebra !== "FFFFFF") x.fill = solid(L.zebra);
+      }
+      ws.getColumn(col).width = Math.max(ws.getColumn(col).width ?? 9, 24);
+    });
+    ws.getRow(head).height = L.headHeight;
+    const total = ws.getCell(r, Math.min(4, targets.length) + 2);
+    total.value = { formula: `IF(${input}="","",SUM(${targets.map((p, i) => `${quoted(SEARCH_SHEET)}!$${columnLetter(off + i + 1)}$${Math.max(1, p.rowCount) + 1}`).join(",")})&" rows found")`, result: "" } as ExcelJS.CellFormulaValue;
+    total.font = { bold: true, name: L.font, size: L.size, color: { argb: argb(L.brandDark) } };
+  }
+}
+
 export async function reportWorkbookOf(a: { title: string; slug: string; scope: string; filters: string; pages: readonly BookPage[]; base: string; madeAt: Date; by: string | null; look?: ReportLook }): Promise<Uint8Array> {
   const look = excelLookOf(a.look);
   const wb = new ExcelJS.Workbook();
@@ -695,7 +771,7 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
   wb.created = a.madeAt;
   wb.calcProperties.fullCalcOnLoad = true; // the formulas (#883) read afresh when Excel opens the file
   const rowsOf = new Map(a.pages.flatMap((p) => p.sections.flatMap((s) => [...(s.data ?? new Map<Query, Row[]>())])));
-  const book = new Book(a.base, a.slug, look, rowsOf), used = new Set<string>([DATA_SHEET.toLowerCase()]), charts = new Map<string, NativeChart[]>();
+  const book = new Book(a.base, a.slug, look, rowsOf), used = new Set<string>([DATA_SHEET.toLowerCase(), SEARCH_SHEET.toLowerCase()]), charts = new Map<string, NativeChart[]>();
   const names = a.pages.map((p) => sheetName(p.title, used));
   a.pages.forEach((p, i) => book.sheets.set(p.id, names[i]));
   a.pages.forEach((p, i) => {
@@ -718,6 +794,7 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
     charts.set(names[i], w.charts);
   });
   book.resolve();
+  if (book.searches.length) writeSearch(wb, book, names.map((n) => wb.getWorksheet(n)!), look);
   // the inputs the figures read, last (#890)
   if (book.data.blocks.size) {
     const ws = wb.addWorksheet(DATA_SHEET, { views: [{ showGridLines: false }], properties: { tabColor: { argb: argb("9CA3AF") } } });

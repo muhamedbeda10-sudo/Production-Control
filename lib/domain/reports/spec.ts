@@ -40,8 +40,9 @@ export interface Sort { by: string; desc?: boolean }
 export interface Query {
   source: string;
   where?: Condition[];
-  /** The days ending on the filter's last day (a chart of the last 7 days on a one-day report). */
-  window?: number;
+  /** The days ending on the filter's last day (a chart of the last 7 days on a one-day report); `"month"` = its month
+   *  from the first day to that day (month to date, #900). */
+  window?: number | "month";
   groupBy?: string[];
   measures?: Measure[];
   sort?: Sort[];
@@ -102,7 +103,11 @@ export interface TableBlock {
     /** Fields of the row shown after the value columns (its group's first row: a department's target and achievement), drawn as `columns` name them. */
     after?: string[];
     /** Colouring rules over all the value cells as one range: a scale makes a heat map (#832). */
-    rules?: CellRule[] };
+    rules?: CellRule[];
+    /** A heading over the value columns that share this field's value (#900: a plan's component over its stages). */
+    group?: string;
+    /** Several values, a group of columns each, in this order (#900: MO Items' Today and Done to date); `value` is the first. */
+    values?: { field: string; label: string }[] };
   /** A Total row: the sum of the named number columns (all number columns when true). */
   total?: boolean | string[];
   /** The fields the search box looks in (the address's ?q=, or `searchParam`). */
@@ -196,6 +201,9 @@ export interface NotesBlock { kind: "notes"; query: Query; text: string; lead?: 
 /** `tab` on any block (#828): the blocks of a section that name a tab show one tab at a time (the screen), each tab's
  *  blocks under its name in the Excel file. */
 export interface TextBlock { kind: "text"; text: string; tab?: string }
+/** One search over the whole report (#900): the screen's box sets the address's `q`, which every table with `search`
+ *  fields reads; the Excel file's sheet takes a word and lists, page by page, the rows that hold it (each a link). */
+export interface SearchBlock { kind: "search"; title?: string; tab?: string }
 
 /** A level of a tree: its nodes are the rows grouped by `by` under their parent node (#828, the BoM map's look): a title
  *  and a line under it (templates over the node's first row), a badge (a field's value), the node's colour by `tone` over the badge field (else `by`), up to three
@@ -209,8 +217,8 @@ export interface TreeBlock { kind: "tree"; id?: string; title?: string; query: Q
   /** How many levels show open at first (1: the first level's children shown). */
   open?: number; empty?: string; tab?: string }
 
-export type Block = TableBlock | TilesBlock | CardsBlock | MetersBlock | ChartBlock | NotesBlock | TextBlock | TreeBlock;
-export const BLOCK_KINDS = ["table", "tiles", "cards", "meters", "chart", "notes", "text", "tree"] as const;
+export type Block = TableBlock | TilesBlock | CardsBlock | MetersBlock | ChartBlock | NotesBlock | TextBlock | TreeBlock | SearchBlock;
+export const BLOCK_KINDS = ["table", "tiles", "cards", "meters", "chart", "notes", "text", "tree", "search"] as const;
 export type BlockKind = Block["kind"];
 
 /** A page's part: a heading over its blocks. `span` = its width in fifths of the page (5, the whole width, when none: two
@@ -230,6 +238,8 @@ export interface ReportLook {
     font: import("./look").LookFont; size: number; titleSize: number; tileSize: number;
     brand: string; brandDark: string; headInk: string; band: string; zebra: string;
     rowHeight: number; headHeight: number; wrapAt: number; series: string[];
+    /** The title and each section's heading as a dark band, white words (#900: the old report file's look). */
+    bands: boolean;
   }> & { lines?: Partial<Record<ProductLine, string>> };
 }
 
@@ -268,7 +278,7 @@ export interface ReportDef { slug: string; title: string; position: number; spec
 
 /** What a definition may hold at most: a page stays fast and its file stays light. */
 export const REPORT_LIMITS = {
-  pages: 12, sections: 24, blocks: 40, columns: 40, measures: 24, where: 16, groupBy: 6, tiles: 12, cardStats: 8, targets: 3,
+  pages: 20, sections: 24, blocks: 40, columns: 40, measures: 24, where: 16, groupBy: 6, tiles: 12, cardStats: 8, targets: 3,
   limit: 5000, pageSize: 500, window: 31, periodDays: 31, text: 2000, title: 80, slug: 40, specBytes: 200_000, sparkPoints: 14, presets: 12, schedules: 6,
 } as const;
 

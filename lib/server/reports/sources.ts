@@ -9,6 +9,9 @@ import type { SourceId } from "@/lib/domain/reports/sources";
 import { delayedMosHref } from "@/lib/domain/reports/links";
 import type { Row } from "@/lib/domain/reports/template";
 import { ENG, orderPartsOf } from "@/lib/tracking/engine";
+import type { PlanOrderLine } from "@/lib/tracking/engine/result";
+import { TX_PART } from "@/lib/tracking/engine/inputs/tables";
+import { monthLabel } from "@/lib/tracking/engine/dates";
 import { DAY_STEPS, DASH_STAGES, dashMonths, dashView, trackerStagePick, type DashLine } from "@/lib/tracking/dashboard";
 import { daysLateOf, managementReport, reasonOf, reportRows } from "@/lib/tracking/managementReport";
 import { kpiRows } from "@/lib/tracking/kpis";
@@ -313,20 +316,76 @@ async function moBlocks(a: SourceArgs) {
   return orderPartsOf(run.rep.out).filter((b) => !run.month || b.month === run.month).map((b) => ({ b, line: DASH_LINE[b.line as DashLine] ?? null }));
 }
 
+/** A stage's short word on the plans' heads (the old MO Items and plan tabs). */
+const STAGE_SHORT: Record<string, string> = { Cutting: "CUT", Bending: "BEND", Pressing: "PRESS", Welding: "WELD", Painting: "PAINT", Delivery: "DLV" };
+
 async function moStages(a: SourceArgs): Promise<Row[]> {
-  return (await moBlocks(a)).flatMap(({ b, line }) => b.components.flatMap((c) => c.stages.map((st) => ({
-    line, lineName: line ? lineName(line) : null, month: b.month, mo: b.mo, soi: b.soi || null, fg: b.fgBom, bom: b.bom || null, status: b.status, planned: b.plannedQty,
-    component: c.component, stage: st.stage || "All stages", plan: st.plan, done: st.done, left: st.left, progress: st.plan > 0 ? st.done / st.plan : null,
-    nextUnit: st.nextUnit, missing: st.parts.filter((x) => x.missing).length || null,
-  }))));
+  const run = await dayRun(a);
+  // the MO's own figures (done, achievement) by its key, as the engine gives them
+  const orders = new Map((run?.rep.out.result?.orders ?? []).map((o) => [String(o.key), o]));
+  return (await moBlocks(a)).flatMap(({ b, line }) => {
+    const o = orders.get(b.key);
+    return b.components.flatMap((c) => c.stages.map((st) => {
+      // the day's additions of the shift picked (the other shift's empty)
+      const madeDay = a.shift === "night" ? null : st.madeDay || null, madeNight = a.shift === "day" ? null : st.madeNight || null;
+      return {
+        line, lineName: line ? lineName(line) : null, month: b.month, mo: b.mo, soi: b.soi || null, fg: b.fgBom, bom: b.bom || null, status: b.status, planned: b.plannedQty,
+        orderDone: typeof o?.done === "number" ? o.done : null, achievement: typeof o?.achievement === "number" ? o.achievement : null,
+        component: c.component, stage: st.stage || "All stages", stageShort: st.stage ? STAGE_SHORT[st.stage] ?? st.stage : "ALL", plan: st.plan, done: st.done, left: st.left, progress: st.plan > 0 ? st.done / st.plan : null,
+        nextUnit: st.nextUnit, missing: st.parts.filter((x) => x.missing).length || null,
+        madeDay, madeNight, today: (madeDay ?? 0) + (madeNight ?? 0) || null,
+      };
+    }));
+  });
 }
 
 async function moParts(a: SourceArgs): Promise<Row[]> {
-  return (await moBlocks(a)).flatMap(({ b, line }) => b.components.flatMap((c) => c.stages.flatMap((st) => st.parts.map((x) => ({
-    line, lineName: line ? lineName(line) : null, month: b.month, mo: b.mo, fg: b.fgBom, status: b.status, component: c.component, stage: st.stage || "All stages",
-    partsNo: x.no, part: x.name, key: x.key ? "yes" : "", perUnit: x.perUnit, needed: x.needed, done: x.done, left: x.left, next: x.next, missing: x.missing ? "yes" : "",
-  })))));
+  return (await moBlocks(a)).flatMap(({ b, line }) => b.components.flatMap((c) => c.stages.flatMap((st) => {
+    const hasLoose = st.parts.some((x) => x.loose > 0) ? "yes" : "";
+    return st.parts.map((x) => ({
+      line, lineName: line ? lineName(line) : null, month: b.month, mo: b.mo, fg: b.fgBom, status: b.status, component: c.component, stage: st.stage || "All stages",
+      partsNo: x.no, part: x.name, key: x.key ? "yes" : "", perUnit: x.perUnit, needed: x.needed, done: x.done, left: x.left, next: x.next, missing: x.missing ? "yes" : "",
+      loose: x.loose || null, hasLoose,
+    }));
+  })));
 }
+
+/** The three plans' order lines (#900, the old plan tabs): each MO's order cells as the plan holds them, its figures, and
+ *  a row per part x stage cell with its pieces done to date or the plan's mark. */
+async function planLines(a: SourceArgs): Promise<Row[]> {
+  const run = await dayRun(a);
+  const plans = run?.rep.out.result?.plans;
+  if (!plans) return [];
+  const txt = (v: unknown) => (v === null || v === undefined || v === "" ? null : typeof v === "number" ? v : String(v).trim() || null);
+  const monthOf = (v: unknown) => (typeof v === "number" ? monthLabel(v) : txt(v));
+  const fig = (c: { v: unknown } | unknown) => { const v = (c as { v?: unknown })?.v ?? c; return typeof v === "number" ? v : null; };
+  const out: Row[] = [];
+  for (const plan of ["TX", "MB", "LV"] as const) {
+    const line = DASH_LINE[plan];
+    for (const l of plans[plan] as PlanOrderLine[]) {
+      const month = monthOf(l.month);
+      if (run!.month && month !== run!.month) continue;
+      const tx = l.line === "TX" ? l : null, box = l.line !== "TX" ? l : null;
+      const head = {
+        line, lineName: lineName(line), plan, month, status: tx ? tx.status || null : null, sn: txt(l.sn), soi: txt(l.soi), urgent: txt(tx?.urgent), customer: txt(tx?.customer),
+        fg: txt(l.fg), mo: txt(l.mo), bom: txt(tx ? tx.bom : box!.design), product: txt(box?.product), kva: txt(tx?.kva), rating: txt(tx?.rating), type: txt(tx?.type), pt: txt(tx?.pt),
+        secItem: txt(l.secItem), qty: fig(l.qty), ospFins: txt(tx?.fins), ospTank: txt(tx?.ospTank), ospCore: txt(tx?.ospCore), sfm: txt(tx?.sfm), ral: txt(tx?.ral), crc: txt(tx?.crc),
+        remarks: txt(tx?.remarks), planned: fig(l.planned), done: fig(l.done), remaining: fig(l.remaining), achievement: fig(l.achievement),
+      };
+      for (const p of l.parts) for (const cell of p.stages) {
+        const mark = cell.mark === "osp" ? "OSP" : cell.mark === "none" ? "-" : null;
+        const value = mark ?? (typeof cell.value === "number" ? cell.done : txt(cell.value));
+        out.push({ ...head, part: p.part, partLabel: partLabelOf(plan, p.part), stage: cell.stage, stageShort: STAGE_SHORT[cell.stage] ?? cell.stage, cell: value, cellFormat: typeof value === "number" ? "int" : "text" });
+      }
+    }
+  }
+  return out;
+}
+
+/** A part as its plan heads it: a TX part by its code and name ('CF · Core Frame'), the others by their name. */
+const TX_CODE_OF: Record<string, string> = Object.fromEntries(Object.entries(TX_PART).map(([code, part]) => [part, code]));
+const partLabelOf = (plan: "TX" | "MB" | "LV", part: string) =>
+  plan === "TX" && TX_CODE_OF[part] ? `${TX_CODE_OF[part]} · ${part === "Core" ? "Core Frame" : part}` : part;
 
 /** A watch's orders of every line, with the line's name. */
 const watchRows = <T extends { line: ProductLine }>(byLine: ByLine<T> | undefined, row: (o: T) => Row): Row[] =>
@@ -382,7 +441,7 @@ async function mtrAlloc(): Promise<Row[]> {
 const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
   lines, shiftStages, shiftRun, unitsByDay, orders, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
   departments, deptAttendance, machineLog, records, mtrWeek, checks, quality,
-  moStages, moParts, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc,
+  moStages, moParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc,
 };
 
 /** A source's rows for the report's filters; [] when the data cannot be read (the block says it is empty). */

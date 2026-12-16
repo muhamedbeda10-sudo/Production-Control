@@ -73,9 +73,9 @@ describe("partsOfMo", () => {
 // a block as the engine gives it, small enough to sum by hand
 const block = (mo: string, plan: number, units: number, d1: number, d2: number): OrderParts => ({
   key: mo, line: "TX", mo, soi: "", fgBom: "FG-1", bom: "B1", month: "Dec", plannedQty: plan, status: "", outside: [],
-  components: [{ component: "Core frame", stages: [{ stage: "Cutting", plan, done: units, left: plan - units, nextUnit: units < plan ? units + 1 : null, parts: [
-    { no: 1, name: "Leg", key: true, perUnit: 2, needed: plan * 2, done: d1, left: plan * 2 - d1, next: null, missing: false },
-    { no: 2, name: "Yoke", key: true, perUnit: 4, needed: plan * 4, done: d2, left: plan * 4 - d2, next: null, missing: false },
+  components: [{ component: "Core frame", stages: [{ stage: "Cutting", plan, done: units, left: plan - units, nextUnit: units < plan ? units + 1 : null, madeDay: 0, madeNight: 0, parts: [
+    { no: 1, name: "Leg", key: true, perUnit: 2, needed: plan * 2, done: d1, left: plan * 2 - d1, next: null, missing: false, loose: 0 },
+    { no: 2, name: "Yoke", key: true, perUnit: 4, needed: plan * 4, done: d2, left: plan * 4 - d2, next: null, missing: false, loose: 0 },
   ] }] }],
 });
 
@@ -90,7 +90,7 @@ describe("partsOfBom", () => {
     expect([leg.next, leg.missing, yoke.next, yoke.missing, s.nextUnit]).toEqual([0, false, 2, true, null]);
   });
   it("keeps the MOs that finished a component at every stage on its own line, out of the pool", () => {
-    const done: OrderParts = { ...block("MO-C", 3, 3, 6, 12), components: [{ component: "Core frame", stages: [{ stage: "", plan: 3, done: 3, left: 0, nextUnit: null, parts: [] }] }] };
+    const done: OrderParts = { ...block("MO-C", 3, 3, 6, 12), components: [{ component: "Core frame", stages: [{ stage: "", plan: 3, done: 3, left: 0, nextUnit: null, parts: [], madeDay: 0, madeNight: 0 }] }] };
     const [cut, all] = partsOfBom("B1", [done, block("MO-B", 6, 1, 5, 6)])!.components[0].stages;
     expect([cut.stage, cut.plan, cut.done, all.stage, all.plan]).toEqual(["Cutting", 6, 1, "", 3]);
     expect(cut.parts[1].next).toBe(2); // MO-B alone: unit 2 needs 8 Yoke pieces, 6 made

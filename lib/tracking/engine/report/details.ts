@@ -69,7 +69,7 @@ export function detailsReport(ctx: DetailsReportDeps) {
         // 05-12, the MO's status reads it so): the tab keeps its rows, the Parts window shows it apart, information only (#871)
         const inUnit = function (c: OrderStage) { return o.tab !== 'TX' || routing.finishOf('TX', c.part) !== ''; };
         function stageOf(c: OrderStage, allDone: boolean): OrderPartsStage {
-          const st: OrderPartsStage = { stage: allDone ? '' : str(c.stage), plan: c.qty, done: allDone ? c.qty : N(c.pcsToDate), left: allDone ? 0 : Math.max(c.qty - N(c.pcsToDate), 0), nextUnit: !allDone && N(c.pcsToDate) < c.qty ? Math.max(N(c.pcsToDate), 0) + 1 : null, parts: [] };
+          const st: OrderPartsStage = { stage: allDone ? '' : str(c.stage), plan: c.qty, done: allDone ? c.qty : N(c.pcsToDate), left: allDone ? 0 : Math.max(c.qty - N(c.pcsToDate), 0), nextUnit: !allDone && N(c.pcsToDate) < c.qty ? Math.max(N(c.pcsToDate), 0) + 1 : null, parts: [], madeDay: N(c.todayDayShift), madeNight: N(c.todayNightShift) };
           if (!inUnit(c)) { // its last stage alone (Delivery: supplied per the MTR)
             const was = typed.outside.findIndex(function (x) { return eq(x.component, c.part); });
             const row = { component: str(c.part), stage: str(c.stage), plan: c.qty, done: N(c.pcsToDate) };
@@ -104,8 +104,8 @@ export function detailsReport(ctx: DetailsReportDeps) {
           if (!map) return;
           const required = new Set(numsOf({ map, stage: c.stage }));
           Object.keys(map).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) {
-            const p = map[n].pcs, need = c.qty * p, d = pcsDone(c, map, n, units, g ? g.loose[n] : 0, 1e12), conv = !!(g && g.conv);
-            const part: OrderPart = { no: conv ? null : n, name: conv ? str(c.part) : map[n].name || legName[lc(str(c.part) + '|' + n)] || '', key: required.has(n), perUnit: p, needed: need, done: d, left: need - d, next: null, missing: false };
+            const p = map[n].pcs, need = c.qty * p, l = g ? g.loose[n] || 0 : 0, d = pcsDone(c, map, n, units, l, 1e12), conv = !!(g && g.conv);
+            const part: OrderPart = { no: conv ? null : n, name: conv ? str(c.part) : map[n].name || legName[lc(str(c.part) + '|' + n)] || '', key: required.has(n), perUnit: p, needed: need, done: d, left: need - d, next: null, missing: false, loose: l };
             push(['D', '', '', '', '', '', part.no ?? '', conv ? part.name : part.name + keyMark(map, n), p, need, d, need - d], canC(c.part));
             st.parts.push(part);
           });
