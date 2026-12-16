@@ -594,7 +594,13 @@ export async function factsSource(): Promise<{ at: number; days: number[]; log: 
   if (!held) return null;
   const rows = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: "log" }, select: { rowNo: true }, orderBy: { rowNo: "asc" } });
   const rowNos = rows.length === held.inp.log.length ? rows.map((r) => r.rowNo) : [];
-  const run = (rd: number) => held.runs.get(`${rd}|${WHOLE_DAY}`) ?? timed("engine", () => Promise.resolve().then(() => ENG.computeAll({ ...held.inp, rd, shift: WHOLE_DAY })));
+  const run = (rd: number) => {
+    const out = held.runs.get(`${rd}|${WHOLE_DAY}`) ?? timed("engine-day", () => Promise.resolve().then(() => ENG.computeAll({ ...held.inp, rd, shift: WHOLE_DAY })));
+    // the same run gives the day's figures the Dashboard reads (#976): one run of a day per inputs serves both
+    const kept = (held.dayFigures ??= new Map());
+    if (!kept.has(rd)) { const got = out.then((o) => figuresOfRun(o, rd)); kept.set(rd, got); got.catch(() => kept.delete(rd)); }
+    return out;
+  };
   return { at: held.at, days: held.days, log: held.inp.log as Cell[][], rowNos, run };
 }
 
@@ -868,6 +874,9 @@ export async function madeOnRecordedDay(rd: number): Promise<Partial<Record<Prod
   return (await dayFigures(held, rd)).made;
 }
 
+/** The recorded days the facts' pass keeps current (#974, lib/server/facts.ts), newest first. */
+export const FACTS_EAGER_DAYS = 45;
+
 /** The past days the Dashboard reads a run each of, made one after another in the background after every change of
  *  the inputs (and at the server's start), so it opens on them made (#976): the last 7 days of the newest recorded day
  *  (its trend), the delivery KPIs' oven days of the month, then the rest of the month to date (the Production report's
@@ -879,7 +888,10 @@ function warmDayFigures(held: Held, now = new Date()) {
   const week = held.days.filter((d) => d > newest - 7);
   const due = dueDays(weekDueLines(weeklyPlanLines(held.inp.weekly)), monthStart, today).slice().reverse();
   const month = held.days.filter((d) => d >= ownMonth);
-  const days = [...new Set([...week, ...due, ...month])].filter((d) => !held.dayFigures?.has(d));
+  // a recorded day's run is the facts' pass's (#974), which fills its figures from the run it flattens: only the oven
+  // days with no paper are run here
+  const recorded = new Set(held.days.slice(0, FACTS_EAGER_DAYS));
+  const days = [...new Set([...week, ...due, ...month])].filter((d) => !recorded.has(d) && !held.dayFigures?.has(d));
   const next = (i: number) => {
     if (S.cache !== held || i >= days.length) return;
     void dayFigures(held, days[i]).catch(() => {}).finally(() => setTimeout(() => next(i + 1), WARM_GAP_MS));
