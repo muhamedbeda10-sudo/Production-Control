@@ -4,13 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-16 afternoon 15, Riyadh (dev `0478910`: Requests' short replies, BoM numbers #1037)
+## 2026-12-16 afternoon 15, Riyadh (dev `b84cc06`: Requests, no generated reply, BoM numbers #1043 #1037)
 
-Deploy notes: no migration. No figure changed.
+Deploy notes: one migration, an added column `Request.reply` (expand only; VPS snapshot before). No figure changed.
 
-- Requests' draft replies short, as a manager reads them (#1037, Beda 16-12): the open and late orders one line each (MO number, left, late or due, expected, reason) under the number that names them, at most 12 then counted; the numbers all done in one line, the numbers on no plan in one line. A BoM number (44003E19M14) now names its MOs on every plan and the reply says, per BoM, what is left and what each component is still short and when.
+- Requests: the app writes no reply any more (#1043, #1037, Beda 16-12): when Beda asks, Claude prepares the reply from the API's figures and keeps it on the request (`propose_request` `reply`, one migration: an added column `Request.reply`); the request's Reply page shows it (Copy) only when there is one. A BoM number (44003E19M14) now names its MOs on every plan, and `get_requests` gives an open order's BoM and each component's whole sets made.
 
-## 2026-12-16 afternoon 14, Riyadh (dev `83a3aa1`: the Log, a paper's empty tab and the tables to the foot #1034)
+## 2026-12-16 afternoon 14, Riyadh (master `0a2f3e0`, dev `83a3aa1`: the Log, a paper's empty tab and the tables to the foot #1034)
 
 Deploy notes: no migration. No figure changed.
 
