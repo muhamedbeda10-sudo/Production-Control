@@ -2673,15 +2673,16 @@ button.log-file:hover > span { text-decoration: underline; }
 .paper-dock-body .paper-image, .paper-dock-body .paper-frame { flex: 1 1 0; min-height: 12rem; height: auto; }
 .paper-dock-body .paper-sheet { max-height: none; }
 /* the rows of the paper shown */
-/* a row fixed in the app (#904): the whole row in the warn tint, its bar at the start; the open paper's rows win */
+/* a row fixed in the app (#904): the whole row in the warn tint, its bar at the start; the open paper's rows win
+   (Log and Shifts' attendance, #914) */
 .log-table tr.log-edited > td:first-child { box-shadow: inset 3px 0 0 var(--warn-fg); }
 .log-table tr.log-edited > td { background: color-mix(in srgb, var(--warn-bg) 75%, transparent); }
-.log-table tr.log-paper-shown > td { background: color-mix(in srgb, var(--brand) 16%, var(--surface)); box-shadow: inset 0 1px 0 var(--brand), inset 0 -1px 0 var(--brand); font-weight: 600; }
-.log-table tr.log-paper-shown > td:first-child { box-shadow: inset 5px 0 0 var(--brand), inset 0 1px 0 var(--brand), inset 0 -1px 0 var(--brand); }
-.log-table tr.log-paper-shown > td:last-child { box-shadow: inset -1px 0 0 var(--brand), inset 0 1px 0 var(--brand), inset 0 -1px 0 var(--brand); }
-html.dark .log-table tr.log-paper-shown > td { background: color-mix(in srgb, var(--brand) 30%, var(--surface)); }
+.dt tr.paper-shown > td { background: color-mix(in srgb, var(--brand) 16%, var(--surface)); box-shadow: inset 0 1px 0 var(--brand), inset 0 -1px 0 var(--brand); font-weight: 600; }
+.dt tr.paper-shown > td:first-child { box-shadow: inset 5px 0 0 var(--brand), inset 0 1px 0 var(--brand), inset 0 -1px 0 var(--brand); }
+.dt tr.paper-shown > td:last-child { box-shadow: inset -1px 0 0 var(--brand), inset 0 1px 0 var(--brand), inset 0 -1px 0 var(--brand); }
+html.dark .dt tr.paper-shown > td { background: color-mix(in srgb, var(--brand) 30%, var(--surface)); }
 /* the other rows step back while a paper is open */
-.log-table:has(tr.log-paper-shown) > tbody > tr:not(.log-paper-shown) > td { color: var(--muted); }
+table:has(tr.paper-shown) > tbody > tr:not(.paper-shown) > td { color: var(--muted); }
 .seg > .seg-icon .seg-label { font-size: var(--fs-sm); font-weight: 650; }
 .seg > .seg-icon > b { font-size: 11px; color: var(--muted); }
 .seg > .seg-icon.on > b { color: inherit; }

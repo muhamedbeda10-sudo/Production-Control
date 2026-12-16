@@ -8,6 +8,9 @@ import { attendanceHours } from "@/lib/domain/attendanceFigures";
 import type { EngineAttRow } from "@/lib/tracking/oldTracker";
 import type { AttFigures } from "@/lib/tracking/intake";
 import { TableFrame } from "@/components/DataTable";
+import { PaperRow } from "@/components/PaperPanel";
+import { AttSources } from "@/components/AttSources";
+import { recordingsOf, type DeptSources } from "@/lib/domain/attSources";
 
 // One shift's attendance typed by hand (Beda 09-12 18:01: manual and Record papers both), in the old attendance table's
 // look: the sheet's departments, Present / Absent / Overtime per department, saved into the same count the papers go
@@ -29,6 +32,8 @@ type Props = {
   hrs: { short: number; overtime: number };
   /** the inputs' load time: the form starts again from the saved figures when it moves */
   at: number;
+  /** where each department's recorded attendance came from (#914) */
+  sources?: DeptSources;
 };
 type Msg = { ok: boolean; text: string } | null;
 
@@ -38,7 +43,7 @@ export function AttendanceTyping(props: Props) {
   return <TypingForm key={props.at} {...props} msg={msg} setMsg={setMsg} />;
 }
 
-function TypingForm({ groups, dayISO, shift, prefill, editable, hrs, msg, setMsg }: Props & { msg: Msg; setMsg: (m: Msg) => void }) {
+function TypingForm({ groups, dayISO, shift, prefill, editable, hrs, sources, msg, setMsg }: Props & { msg: Msg; setMsg: (m: Msg) => void }) {
   const allRows = groups.flatMap((g) => g.rows);
   const start = () => Object.fromEntries(allRows.map((r) => {
     const p = prefill[r.dept];
@@ -99,7 +104,7 @@ function TypingForm({ groups, dayISO, shift, prefill, editable, hrs, msg, setMsg
                   </td>
                 );
                 return (
-                  <tr key={r.dept} className="border-t align-top">
+                  <PaperRow key={r.dept} recordings={recordingsOf({ [shift]: sources?.[r.dept]?.[shift] })} className="border-t align-top">
                     <td className="p-2 font-semibold">{r.dept}</td>
                     {cell("present")}
                     {cell("absent")}
@@ -112,8 +117,9 @@ function TypingForm({ groups, dayISO, shift, prefill, editable, hrs, msg, setMsg
                         ? <span className="font-semibold text-warn-fg">{filled ? "Not saved" : p ? "Will be cleared" : "Type Present to save"}</span>
                         : p ? <span className="inline-flex items-center gap-1 text-ok-fg"><CheckCircle2 size={13} aria-hidden /> {p.from}</span>
                           : <span className="text-muted">Not recorded</span>}
+                      {!changed(r.dept) && <AttSources sources={sources?.[r.dept]?.[shift]} />}
                     </td>
-                  </tr>
+                  </PaperRow>
                 );
               })}
             </tbody>
