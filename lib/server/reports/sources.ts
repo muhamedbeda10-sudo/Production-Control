@@ -10,6 +10,7 @@ import { delayedMosHref } from "@/lib/domain/reports/links";
 import type { Row } from "@/lib/domain/reports/template";
 import { ENG, orderPartsOf } from "@/lib/tracking/engine";
 import { partsOfBom } from "@/lib/tracking/orderParts";
+import { partsNamesOf } from "@/lib/tracking/partsMap";
 import type { PlanOrderLine, TrackingResult } from "@/lib/tracking/engine/result";
 import type { OrderParts } from "@/lib/tracking/engine/types";
 import { TX_PART } from "@/lib/tracking/engine/inputs/tables";
@@ -254,13 +255,20 @@ async function deptAttendance(a: SourceArgs): Promise<Row[]> {
 }
 
 async function machineLog(a: SourceArgs): Promise<Row[]> {
-  const r = await dayResult(a);
+  const rep = await reportFor(a.day, a.shift);
+  const r = rep?.out.result && rep.rd !== null && isoOf(rep.rd) === a.day ? rep.out.result : null;
   if (!r) return [];
   const title = titlesOf(r.production.records);
+  // the Parts # by their names off the parts maps, as the Log names them (#1061, Beda 16-12: what each machine made by name)
+  const named = partsNamesOf(rep!.inp.pmap);
   return r.production.machines.map((m) => {
     const line = screenLineOf(m.line);
+    const fgBom = String(m.fgBom ?? ""), [fg, bom] = fgBom.includes("·") ? fgBom.split("·").map((x) => x.trim()) : [fgBom, fgBom.replace(/^[A-Z]+-/, "")];
+    const nos = String(m.parts ?? "").trim(), whole = !nos || /^whole$/i.test(nos);
+    const partNames = whole ? null : named({ bom, fg, part: String(m.part), partsNo: nos, stage: m.stage }) || nos;
     return {
       stage: m.stage, machine: m.machine, line, lineName: line ? lineName(line) : null, sub: m.line, fgBom: m.fgBom, mo: m.mo || null, component: m.part, parts: m.parts,
+      partNames, item: `${m.part}${partNames ? ` · ${partNames}` : " · whole"}`,
       day: m.day || null, night: m.night || null, total: m.day + m.night, key: m.key, figTitle: title.get(m.key) ?? null,
     };
   });
@@ -333,17 +341,23 @@ async function moStages(a: SourceArgs): Promise<Row[]> {
   const orders = new Map((run?.rep.out.result?.orders ?? []).map((o) => [String(o.key), o]));
   return (await moBlocks(a)).flatMap(({ b, line }) => {
     const o = orders.get(b.key);
-    return b.components.flatMap((c) => c.stages.map((st) => {
-      // the day's additions of the shift picked (the other shift's empty)
-      const madeDay = a.shift === "night" ? null : st.madeDay || null, madeNight = a.shift === "day" ? null : st.madeNight || null;
-      return {
-        line, lineName: line ? lineName(line) : null, month: b.month, mo: b.mo, soi: b.soi || null, fg: b.fgBom, bom: b.bom || null, status: b.status, planned: b.plannedQty,
-        orderDone: typeof o?.done === "number" ? o.done : null, achievement: typeof o?.achievement === "number" ? o.achievement : null,
-        component: c.component, stage: st.stage || "All stages", stageShort: st.stage ? STAGE_SHORT[st.stage] ?? st.stage : "ALL", plan: st.plan, done: st.done, left: st.left, progress: st.plan > 0 ? st.done / st.plan : null,
-        nextUnit: st.nextUnit, missing: st.parts.filter((x) => x.missing).length || null,
-        madeDay, madeNight, today: (madeDay ?? 0) + (madeNight ?? 0) || null,
-      };
-    }));
+    return b.components.flatMap((c) => {
+      // where the component waits (#1064, Beda 16-12): its first stage, in order, with units still left
+      const at = c.stages.find((st) => st.stage && st.left > 0);
+      const stuckAt = at ? `${at.stage} (${at.left} left)` : null;
+      return c.stages.map((st) => {
+        // the day's additions of the shift picked (the other shift's empty)
+        const madeDay = a.shift === "night" ? null : st.madeDay || null, madeNight = a.shift === "day" ? null : st.madeNight || null;
+        return {
+          line, lineName: line ? lineName(line) : null, month: b.month, mo: b.mo, soi: b.soi || null, fg: b.fgBom, bom: b.bom || null, status: b.status, planned: b.plannedQty,
+          orderDone: typeof o?.done === "number" ? o.done : null, achievement: typeof o?.achievement === "number" ? o.achievement : null,
+          component: c.component, stage: st.stage || "All stages", stageShort: st.stage ? STAGE_SHORT[st.stage] ?? st.stage : "ALL", plan: st.plan, done: st.done, left: st.left, progress: st.plan > 0 ? st.done / st.plan : null,
+          nextUnit: st.nextUnit, missing: st.parts.filter((x) => x.missing).length || null,
+          madeDay, madeNight, today: (madeDay ?? 0) + (madeNight ?? 0) || null,
+          doneOf: st.plan ? `${st.done}/${st.plan}` : null, stuckAt,
+        };
+      });
+    });
   });
 }
 
@@ -357,6 +371,12 @@ async function moParts(a: SourceArgs): Promise<Row[]> {
     }));
   })));
 }
+
+/** A part's pieces done split: in the whole units made (units x pieces a unit, up to what is done) and the rest. */
+const piecesOf = (done: number, inMade: number) => {
+  const inUnits = Math.min(done, inMade);
+  return { inUnits: inUnits || null, loose: done - inUnits || null };
+};
 
 /** The pieces beyond whole units per BoM (#1051, Beda 16-12): the Parts window's BoM sum (`partsOfBom`) over the MOs of each BoM on
  *  the run, a row per component x stage x part: its pieces in whole units already and loose, the pieces short for the
@@ -379,12 +399,12 @@ async function bomParts(a: SourceArgs): Promise<Row[]> {
       const hasLoose = st.parts.some((x) => x.loose > 0) ? "yes" : "";
       const keys = st.parts.filter((x) => x.key && x.perUnit > 0);
       const together = st.stage && keys.length ? Math.min(Math.max(Math.min(...keys.map((x) => Math.floor(x.done / x.perUnit))) - st.done, 0), st.left) : 0;
-      const needs = st.parts.filter((x) => (x.next ?? 0) > 0).map((x) => `${x.no !== null ? `#${x.no} ` : ""}${x.name} ×${x.next}`).join(" · ");
+      const needs = st.parts.filter((x) => Math.round(x.next ?? 0) > 0).map((x) => `${x.no !== null ? `#${x.no} ` : ""}${x.name} ×${Math.round(x.next!)}`).join(" · ");
       for (const x of st.parts) out.push({
         ...head, component: c.component, stage: st.stage || "All stages", plan: st.plan, made: st.done, left: st.left,
         together: together || null, needs: needs || null, hasLoose,
         partsNo: x.no, part: x.name, key: x.key ? "yes" : "", perUnit: x.perUnit, needed: x.needed, done: x.done,
-        inUnits: Math.max(x.done - x.loose, 0) || null, loose: x.loose || null, next: x.next, missing: x.missing ? "yes" : "",
+        ...piecesOf(x.done, st.done * x.perUnit), next: x.next, missing: x.missing ? "yes" : "",
       });
     }
   }

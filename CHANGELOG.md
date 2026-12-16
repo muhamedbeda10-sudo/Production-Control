@@ -4,26 +4,34 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-16 afternoon 18, Riyadh (dev `1d51608`: Map gaps the one list of BoMs with no parts map #1054)
+## 2026-12-16 afternoon 19, Riyadh (dev `840cc02`: Delayed MOs where each waits #1064, Machine Logs by part name #1061, Sources left-over pieces #1051)
+
+Deploy notes: no migration. No figure changed.
+
+- Reports `moStages`: `doneOf` (a stage's units done / plan) and `stuckAt` (the component's first stage with units left) for the Delayed MOs page's where-each-MO-waits grid (#1064, Beda 16-12).
+- Reports `machineLog`: `partNames` (the Parts # by their names on the parts map, as the Log names them) and `item` (component · parts) so Machine Logs show what each machine made by name (#1061, Beda 16-12).
+- Reports `bomParts`: a part's pieces in whole units = units made x pieces a unit (up to the pieces done) and the rest left over, also for the parts that do not make the unit; the missing-for-next-unit words in whole pieces (#1051).
+
+## 2026-12-16 afternoon 18, Riyadh (master `33d5e9f`, dev `1d51608`: Map gaps the one list of BoMs with no parts map #1054)
 
 Deploy notes: no migration. No figure changed.
 
 - Planning library: the BoMs with no parts map are listed once, on Gaps › Map gaps (active BoMs only); the "BOMs with no parts map" block under Parts maps left (it listed closed orders' BoMs too), and `get_parts_map missing: true` reads the Map gaps check. The Parts maps BoM pick lists the BoM codes only, searched as typed (#1054, Beda 16-12).
 
-## 2026-12-16 afternoon 17, Riyadh (dev `426fc82`: Sources page per BoM #1051, Delayed MOs' Expected as typed #1047)
+## 2026-12-16 afternoon 17, Riyadh (master `acffda7`, dev `426fc82`: Sources page per BoM #1051, Delayed MOs' Expected as typed #1047)
 
 Deploy notes: no migration. No figure changed.
 
 - Reports: source `bomParts`, the pieces beyond whole units per BoM (its MOs pooled): per part its pieces in whole units already, loose, short for the next unit, and per stage the units those pieces make together and the parts still missing (#1051, Beda 16-12); a table's `groupRows.band` tints every other group (screen and Excel).
 - Reports: source `orders` gives `expectedTyped`, the expected day only when typed on the delay note (#1047, Beda 16-12: the Delayed MOs page's Expected is manual).
 
-## 2026-12-16 afternoon 16, Riyadh (dev `c65a783`: Log › Stops typed in one grid row #1045)
+## 2026-12-16 afternoon 16, Riyadh (master `3cb289d`, dev `c65a783`: Log › Stops typed in one grid row #1045)
 
 Deploy notes: no migration. No figure changed.
 
 - Log › Stops: a stop typed or edited in one plain grid row as Production (Beda 16-12): columns Shift · Machine · Centre · Start · End · Hours · Why · By, one cell each (the Why cell holds its note), no buttons: Enter saves, Escape cancels, a missing field named above the table; Hours from Start and End, or typed with the Shift when the paper has no clock time; an End before the Start is the next day.
 
-## 2026-12-16 afternoon 15, Riyadh (dev `b84cc06`: Requests, no generated reply, BoM numbers #1043 #1037)
+## 2026-12-16 afternoon 15, Riyadh (master `aa5d7b2`, dev `b84cc06`: Requests, no generated reply, BoM numbers #1043 #1037)
 
 Deploy notes: one migration, an added column `Request.reply` (expand only; VPS snapshot before). No figure changed.
 
