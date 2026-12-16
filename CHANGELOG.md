@@ -3,6 +3,7 @@
 What reached production (`master`), newest first. Each merge of `dev` into `master` moves the **Unreleased** items into a dated section with its commit; the PRs, issues and ADRs say more. Older history: `git log`.
 
 ## Unreleased (on `dev`)
+- Reports: the bar shows only the filters a page uses (a slicer of the Machine Logs no longer on the plan pages), and Excel / PDF once: a report table's own filters no longer add the screen-export icons (#1097).
 
 - Production report (#1094, Beda 16-12): a pivot's `rowTotal` (a Total column per row, in Excel a SUM over the row: Machine Logs as tables, a machine's pieces over its items) and `mtrWeek.sentItems` (the items the MTR sent on the day for the plan row, with their pieces).
 
