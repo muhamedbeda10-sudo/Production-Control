@@ -8,8 +8,8 @@ import {mapFor,numsOf} from "./engine/stages";
 import type { OrderParts, OrderPartsStage } from "./engine";
 
 function stage(counts:number[]): OrderPartsStage {
-  return {stage:"Cutting",plan:100,done:100,left:0,nextUnit:null,parts:counts.map((done,i)=>({
-    no:i+1,name:"",perUnit:1,needed:100,done,left:100-done,next:null,key:true,missing:false
+  return {stage:"Cutting",plan:100,done:100,left:0,nextUnit:null,madeDay:0,madeNight:0,parts:counts.map((done,i)=>({
+    no:i+1,name:"",perUnit:1,needed:100,done,left:100-done,next:null,key:true,missing:false,loose:0
   }))};
 }
 describe("assembly",()=>{

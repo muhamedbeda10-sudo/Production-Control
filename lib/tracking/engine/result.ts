@@ -25,6 +25,9 @@ interface PlanOrderLineBase {
 export interface TxOrderLine extends PlanOrderLineBase {
   line: "TX"; bom: Value;
   urgent: Value; customer: Value; kva: Value; rating: Value; fins: Value; sfm: Value; ral: Value; crc: Value;
+  /** The plan's other order cells as they are (#900: the report's TX Plan page): its SN#, type, PT, SEC item, OSP tank /
+   *  core and remarks. Left out of the number lock until it is next re-taken (`PLAN_LINE_ADDED`). */
+  sn: Value; type: Value; pt: Value; secItem: Value; ospTank: Value; ospCore: Value; remarks: Value;
   /** Finished / In Progress / Not Started (D139). */
   status: string;
   /** Shot blasting to date per part (shotBlastToDate). */
@@ -34,7 +37,11 @@ export interface BoxOrderLine extends PlanOrderLineBase {
   line: "MB" | "LV";
   /** The design number (the panels' and boxes' BoM). */
   design: Value; product: Value; secItem: Value;
+  /** The plan's SN (#900; out of the number lock until it is next re-taken, `PLAN_LINE_ADDED`). */
+  sn: Value;
 }
+/** The plan line fields added after the number lock was taken (#900), per plan: the lock leaves them out until it is re-taken. */
+export const PLAN_LINE_ADDED = { TX: ["sn", "type", "pt", "secItem", "ospTank", "ospCore", "remarks"], MB: ["sn"], LV: ["sn"] } as const;
 export type PlanOrderLine = TxOrderLine | BoxOrderLine;
 type OwnFields<T> = Omit<T, Exclude<keyof PlanOrderLineBase, "mo" | "fg" | "soi" | "month" | "qty">>;
 
@@ -234,11 +241,12 @@ export function trackingResultOf(ctx: TrackingResultOfDeps): TrackingResult {
   const TX = orderLines<TxOrderLine>(ctx, "TX", (row, r) => {
     const h = txPlanRow(row);
     return { line: "TX", mo: h.mo, bom: h.bom, fg: h.fg, soi: h.soi, month: h.month, qty: h.qty, urgent: h.urgent, customer: h.customer,
-      kva: h.kva, rating: h.rating, fins: h.fins, sfm: h.sfm, ral: h.ral, crc: h.crc, status: txStatus[r] ?? "", shotBlast: {} };
+      kva: h.kva, rating: h.rating, fins: h.fins, sfm: h.sfm, ral: h.ral, crc: h.crc, status: txStatus[r] ?? "", shotBlast: {},
+      sn: h.sn, type: h.type, pt: h.pt, secItem: h.secItem, ospTank: h.ospTank, ospCore: h.ospCore, remarks: h.remarks };
   });
   const box = (line: "MB" | "LV") => orderLines<BoxOrderLine>(ctx, line, (row) => {
     const h = boxPlanRow(row);
-    return { line, mo: h.mo, design: h.design, fg: h.fg, soi: h.soi, month: h.month, qty: h.qty, product: h.product, secItem: h.secItem };
+    return { line, mo: h.mo, design: h.design, fg: h.fg, soi: h.soi, month: h.month, qty: h.qty, product: h.product, secItem: h.secItem, sn: h.sn };
   });
   shotBlastToDate(inp, logIJ, TX, routing);
   return {

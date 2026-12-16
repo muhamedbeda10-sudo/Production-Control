@@ -94,6 +94,7 @@ function argsFor(q: Query, a: ReportArgs, now: Date): SourceArgs {
   const src = sourceOf(q.source)!;
   if (q.offset) return argsFor({ ...q, offset: undefined }, before(a, q.offset), now);
   if (src.grain !== "period") return { day: a.day, from: a.day, to: a.day, shift: a.shift, month: a.month, now };
+  if (q.window === "month") return { day: a.day, from: `${a.day.slice(0, 8)}01`, to: a.day, shift: a.shift, month: a.month, now };
   if (q.window) return { day: a.day, from: addDaysISO(a.day, -(q.window - 1)), to: a.day, shift: a.shift, month: a.month, now };
   return { day: a.day, from: a.from, to: a.to, shift: a.shift, month: a.month, now };
 }

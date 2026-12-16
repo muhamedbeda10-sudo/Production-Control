@@ -144,8 +144,8 @@ export const productionRecords = (rows: Grid | undefined): ProductionRecord[] =>
 
 /** The plans' order rows (from the 4th row on), by line: the order fields the screens show. The done cells after them
  *  are read by planBands. (layout.ts PLAN keeps the columns the rules count by; a test pins that both agree.) */
-export const TX_PLAN_COLS = { month: 0, planStatus: 1, soi: 3, urgent: 4, customer: 5, fg: 6, mo: 7, bom: 8, kva: 9, rating: 10, qty: 14, fins: 15, sfm: 18, ral: 19, crc: 20 } as const;
-export const BOX_PLAN_COLS = { month: 1, soi: 2, product: 3, fg: 4, mo: 5, design: 6, secItem: 7, qty: 8 } as const;
+export const TX_PLAN_COLS = { month: 0, planStatus: 1, sn: 2, soi: 3, urgent: 4, customer: 5, fg: 6, mo: 7, bom: 8, kva: 9, rating: 10, type: 11, pt: 12, secItem: 13, qty: 14, fins: 15, ospTank: 16, ospCore: 17, sfm: 18, ral: 19, crc: 20, remarks: 54 } as const;
+export const BOX_PLAN_COLS = { sn: 0, month: 1, soi: 2, product: 3, fg: 4, mo: 5, design: 6, secItem: 7, qty: 8 } as const;
 export type TxPlanRow = RawRecordOf<typeof TX_PLAN_COLS>;
 export type BoxPlanRow = RawRecordOf<typeof BOX_PLAN_COLS>;
 export const txPlanRow = (row: Row): TxPlanRow => recordOf(TX_PLAN_COLS, row, rawCell);

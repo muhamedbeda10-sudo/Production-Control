@@ -5,8 +5,8 @@ import type { Accent, ReportLook } from "./spec";
 // font, size, row height or how many findings show is an API edit, never a release. Every value has its default here;
 // the screen's colours stay the design system's (docs/design-system.md), the Excel file's are these.
 
-/** The fonts a file may name: each on Windows and Office as installed. */
-export const LOOK_FONTS = ["Calibri", "Aptos", "Arial", "Segoe UI", "Tahoma", "Verdana"] as const;
+/** The fonts a file may name: each on Windows and Office as installed (Poppins: the old report file's, Excel falls back where it is not installed, #900). */
+export const LOOK_FONTS = ["Calibri", "Aptos", "Arial", "Segoe UI", "Tahoma", "Verdana", "Poppins"] as const;
 export type LookFont = (typeof LOOK_FONTS)[number];
 
 /** The Excel file's look, every value filled. Colours are RRGGBB. */
@@ -33,6 +33,8 @@ export interface ExcelLook {
   /** The charts' series colours, in order; a line's own colour for its small chart. */
   series: string[];
   lines: Record<ProductLine, string>;
+  /** The title and the sections' headings as dark bands (brandDark, headInk words). */
+  bands: boolean;
 }
 
 export const DEFAULT_EXCEL_LOOK: ExcelLook = {
@@ -41,6 +43,7 @@ export const DEFAULT_EXCEL_LOOK: ExcelLook = {
   rowHeight: 18, headHeight: 30, wrapAt: 48,
   series: ["1A8150", "2A78D6", "EB6834", "4A3AA7", "EDA100", "E87BA4"],
   lines: { TR: "1A8150", LV: "2A78D6", MB: "4A3AA7" },
+  bands: false,
 };
 
 /** The limits of each number of the look. */
