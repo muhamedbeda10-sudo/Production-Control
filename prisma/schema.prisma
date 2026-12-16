@@ -463,6 +463,11 @@ model TrackRecording {
   files  Json       @default("[]")
   // the words the rows were read from (a supervisor's message, the caption sent with the photo), as sent; null: none (#673)
   text   String?
+  // the review mark of all its rows on the Log (#931): who and when; null = not reviewed yet
+  reviewedAt DateTime?
+  reviewedBy String?
+  // where each row was written on its photo, as the reader saw it: { "<row id>": { file, top, bottom } } (0-1)
+  places Json       @default("{}")
   rows   TrackRow[]
 
   @@index([at])

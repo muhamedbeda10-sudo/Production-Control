@@ -364,15 +364,20 @@ export function KpiStrip({ children, label, tight = false, className = "" }: { c
  *  the hover should say more). `tone` colours the figure (text-bad-fg,
  *  text-warn-fg, text-ok-fg). `children` sit under the
  *  figure (a meter). */
-export function Kpi({ label, value, sub, hint, tone = "", children }: { label: ReactNode; value: ReactNode; sub?: string; hint?: string; tone?: string; children?: ReactNode }) {
-  return (
-    <div className="kpi" title={hint ?? sub}>
+export function Kpi({ label, value, sub, hint, tone = "", children, onPress, pressed }: { label: ReactNode; value: ReactNode; sub?: string; hint?: string; tone?: string; children?: ReactNode;
+  /** A figure that narrows the list under it (#931): a button, lit (`pressed`) while its filter is on. */
+  onPress?: () => void; pressed?: boolean }) {
+  const body = (
+    <>
       <div className="kpi-label">{label}</div>
       <div className={`kpi-value ${tone}`}>{typeof value === "number" ? formatFigure(value) : value}</div>
       {children}
       {sub && <div className="kpi-sub">{sub}</div>}
-    </div>
+    </>
   );
+  return onPress
+    ? <button type="button" className="kpi kpi-press" title={hint ?? sub} aria-pressed={pressed} onClick={onPress}>{body}</button>
+    : <div className="kpi" title={hint ?? sub}>{body}</div>;
 }
 
 /** A wait in days, in short: "Today", "6 d". */

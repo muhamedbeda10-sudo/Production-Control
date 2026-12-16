@@ -75,6 +75,8 @@ export interface LogEntry {
   part: string;
   /** The Parts # as the paper wrote it ("1, 3-5"; "" when the row is not a part row, #453). */
   partsNo: string;
+  /** Its Parts # with their names off the parts map ("3 Top plate · 5 Side wall", #931); "" when not a part row. */
+  partsName?: string;
   qty: number | null;
   mo: string;
   bom: string;
@@ -94,6 +96,10 @@ export interface LogEntry {
   voided: { at: string; by: string | null; reason: string | null } | null;
   /** Extra work (ADR 0090): the kind of a row that is on no plan (Recut, Repair…); absent on a production row. */
   extra?: string;
+  /** Why it needs a person's look on the Log (lib/tracking/logReview.ts, #931); set by the Log's view only. */
+  review?: string[];
+  /** Where it was written on its paper's photo, when the reader said (#931). */
+  place?: { file: number; top: number; bottom: number };
 }
 
 /** The database row the Log is built from. */
@@ -369,6 +375,9 @@ export interface AttEntry {
   source: string;
   recording: number | null;
   voided: { at: string; by: string | null; reason: string | null } | null;
+  /** Why it needs a look (#931, lib/tracking/logReview.ts): set by the Log's view only. */
+  review?: string[];
+  place?: { file: number; top: number; bottom: number };
 }
 
 /** Who recorded a row, when, from what, and its void: the same on every tab the Log lists. */

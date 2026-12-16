@@ -42,12 +42,22 @@ type ViewerProps = {
   onClose: () => void;
   /** keeps a photo's turn (its index in `files`) so it opens upright next time (#930); none: the turn is not kept */
   onTurn?: (index: number, turn: number) => void;
+  /** The row's place on the paper (#931): its file shown, zoomed onto the row's band and the band marked. */
+  focus?: { file: number; top: number; bottom: number } | null;
+  /** The page's own buttons in the papers' bar (the review mark). */
+  actions?: ReactNode;
 };
 
 /** The viewer's papers: each kept file, then the words. */
-function usePapers({ files, text, start = 0 }: ViewerProps) {
+function usePapers({ files, text, start = 0, focus }: ViewerProps) {
   const items = [...files.map((f, i) => ({ key: String(i), name: f.name, file: f as RecordedFile | null })), ...(text ? [{ key: WORDS, name: "Words", file: null }] : [])];
   const [pick, setPick] = useState(items[Math.min(start, items.length - 1)]?.key ?? WORDS);
+  // another file asked of the same paper (its link) brings it up
+  const [startWas, setStartWas] = useState(start);
+  if (start !== startWas) { setStartWas(start); setPick(items[Math.min(start, items.length - 1)]?.key ?? WORDS); }
+  // a row's place on another file of the paper brings that file up
+  const [focusFile, setFocusFile] = useState(focus?.file);
+  if (focus && focus.file !== focusFile) { setFocusFile(focus.file); if (items[focus.file]?.file) setPick(String(focus.file)); }
   const item = items.find((i) => i.key === pick) ?? items[0];
   const f = item?.file ?? null;
   const icon = f ? (kindOf(f.name) === "sheet" ? FileSpreadsheet : kindOf(f.name) === "image" ? FileImage : FileText) : MessageSquareText;
@@ -59,7 +69,7 @@ export function PaperViewer(props: ViewerProps) {
   const p = usePapers(props);
   return (
     <Modal title={p.item?.name ?? "Paper"} sub={props.sub} icon={p.icon} width="max-w-6xl" focusField={false} onClose={props.onClose}>
-      <PaperBody {...p} text={props.text} onTurn={props.onTurn} />
+      <PaperBody {...p} text={props.text} onTurn={props.onTurn} focus={props.focus} actions={props.actions} />
     </Modal>
   );
 }
@@ -137,15 +147,17 @@ export function PaperDock(props: ViewerProps) {
         </div>
         <IconButton className="ms-auto" icon={X} label="Close the paper" onClick={props.onClose} />
       </div>
-      <div className="paper-dock-body"><PaperBody {...p} text={props.text} onTurn={props.onTurn} /></div>
+      <div className="paper-dock-body"><PaperBody {...p} text={props.text} onTurn={props.onTurn} focus={props.focus} actions={props.actions} /></div>
     </aside>
   );
 }
 
-function PaperBody({ items, pick, setPick, item, f, text, onTurn }: ReturnType<typeof usePapers> & { text?: string | null; onTurn?: ViewerProps["onTurn"] }) {
+function PaperBody({ items, pick, setPick, item, f, text, onTurn, focus, actions }: ReturnType<typeof usePapers> & Pick<ViewerProps, "text" | "onTurn" | "focus" | "actions">) {
+  const band = focus && String(focus.file) === pick ? focus : null;
   return (
     <>
       <div className="mb-3 flex flex-wrap items-center gap-2">
+        {actions}
         {items.length > 1 && (
           <Segmented className="max-w-full overflow-x-auto" label="The papers of this recording" value={pick} onChange={setPick} options={items.map((i) => ({
             value: i.key, label: i.name, word: <span className="paper-tab">{i.name}</span>,
@@ -157,14 +169,16 @@ function PaperBody({ items, pick, setPick, item, f, text, onTurn }: ReturnType<t
       {!item ? <TableEmpty title="Nothing kept for this recording" />
         : !f ? <pre className="paper-words">{text}</pre>
           : !f.url ? <TableEmpty title="This file was not kept" hint="Only its name was recorded." />
-            : <FileView key={f.url} url={f.url} name={f.name} turn={f.turn} onTurn={onTurn && item ? (t) => onTurn(Number(item.key), t) : undefined} />}
+            : <FileView key={f.url} url={f.url} name={f.name} turn={f.turn} band={band} onTurn={onTurn && item ? (t) => onTurn(Number(item.key), t) : undefined} />}
     </>
   );
 }
 
-function FileView({ url, name, turn, onTurn }: { url: string; name: string; turn?: number; onTurn?: (turn: number) => void }) {
+type Band = { top: number; bottom: number } | null;
+
+function FileView({ url, name, turn, band, onTurn }: { url: string; name: string; turn?: number; band: Band; onTurn?: (turn: number) => void }) {
   const k = kindOf(name);
-  if (k === "image") return <ImageView url={url} name={name} turn={turn} onTurn={onTurn} />;
+  if (k === "image") return <ImageView url={url} name={name} turn={turn} band={band} onTurn={onTurn} />;
   if (k === "pdf") return (
     <>
       <iframe src={url} title={name} className="paper-frame" />
@@ -182,7 +196,7 @@ const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(1, z));
  *  drag or scroll to move, turn it when it was taken sideways: the turn is kept on the paper (`onTurn`, #930) so it opens
  *  upright next time. Its size is laid out turned (a CSS turn alone keeps the unturned box, so a corner could not be
  *  scrolled to). The browser already reads a photo's own EXIF orientation. */
-function ImageView({ url, name, turn: turn0 = 0, onTurn }: { url: string; name: string; turn?: number; onTurn?: (turn: number) => void }) {
+function ImageView({ url, name, turn: turn0 = 0, band, onTurn }: { url: string; name: string; turn?: number; /** a row's band on the photo: zoomed onto and marked (#931) */ band: Band; onTurn?: (turn: number) => void }) {
   const [zoom, setZoom] = useState(1); // 1 = fit
   const [turn, setTurn] = useState(turn0);
   const [nat, setNat] = useState<{ w: number; h: number } | null>(null);
@@ -230,12 +244,22 @@ function ImageView({ url, name, turn: turn0 = 0, onTurn }: { url: string; name: 
     return () => el.removeEventListener("wheel", wheel);
   }, []);
   const sideways = turn % 180 !== 0;
+  // a row's band: the photo at 2× (when it is fitted), its band brought to the middle
+  const bandKey = band ? `${band.top}|${band.bottom}` : "";
+  const [zoomedFor, setZoomedFor] = useState("");
+  if (bandKey && bandKey !== zoomedFor) { setZoomedFor(bandKey); if (zoom === 1) setZoom(2); }
   // the turned photo's size on screen: fitted to the box, then zoomed
   const size = nat && room ? (() => {
     const w = sideways ? nat.h : nat.w, h = sideways ? nat.w : nat.h;
     const scale = Math.min(room.w / w, room.h / h, 1) * zoom;
     return { w: w * scale, h: h * scale, imgW: nat.w * scale, imgH: nat.h * scale };
   })() : null;
+  const showBand = !!band && turn === 0;
+  useEffect(() => {
+    const el = box.current;
+    if (showBand && size && band && el) el.scrollTo({ left: Math.max(0, (size.w - el.clientWidth) / 2), top: Math.max(0, ((band.top + band.bottom) / 2) * size.h - el.clientHeight / 2), behavior: "smooth" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new band (or the photo's size once read), not each zoom
+  }, [bandKey, size?.h === undefined]);
   const down = (e: ReactPointerEvent<HTMLDivElement>) => {
     // a finger scrolls the box itself; a press on the scroll bar is not a drag
     if (e.pointerType !== "mouse" || !box.current || !(e.target instanceof HTMLImageElement)) return;
@@ -272,6 +296,7 @@ function ImageView({ url, name, turn: turn0 = 0, onTurn }: { url: string; name: 
           {/* eslint-disable-next-line @next/next/no-img-element -- a kept paper behind the app's own check, not an optimised asset */}
           <img src={url} alt={name} draggable={false} onLoad={(e) => setNat({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
             style={size ? { width: size.imgW, height: size.imgH, transform: `translate(-50%, -50%) rotate(${turn}deg)` } : { visibility: "hidden" }} />
+          {showBand && size && band && <div className="paper-band" style={{ top: `${band.top * 100}%`, height: `${(band.bottom - band.top) * 100}%` }} aria-hidden />}
         </div>
       </div>
     </>
