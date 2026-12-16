@@ -674,6 +674,8 @@ model PaperForm {
   codes     PaperFormCode[]
   createdAt DateTime        @default(now())
   updatedAt DateTime        @updatedAt
+
+  @@index([deptId])
 }
 
 /// One code or legend number written on a form (#1059) and what it counts as: plan line, component, Parts # (0 = whole

@@ -44,6 +44,9 @@ CREATE TABLE "PaperFormCode" (
 CREATE UNIQUE INDEX "PaperForm_name_key" ON "PaperForm"("name");
 
 -- CreateIndex
+CREATE INDEX "PaperForm_deptId_idx" ON "PaperForm"("deptId");
+
+-- CreateIndex
 CREATE UNIQUE INDEX "PaperFormCode_formId_code_name_fg_key" ON "PaperFormCode"("formId", "code", "name", "fg");
 
 -- AddForeignKey
