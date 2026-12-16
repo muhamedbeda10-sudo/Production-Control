@@ -43,6 +43,7 @@ import { boxLineOf, rowsOfLine } from "@/lib/domain/lv";
 import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { moLines, OFF_LINE, offLine } from "@/lib/tracking/paperLine";
 import { timed } from "@/lib/server/timing";
+import type { AttSource } from "@/lib/domain/attSources";
 
 // The tracking engine's inputs in the database, and the engine run on them (app cutover from the planning sheet, S1).
 // The sheet's last state (an inputs file, taken once at cutover) and the rows recorded in the app since (papers, typed
@@ -1132,7 +1133,7 @@ const LOG_ROW_SELECT = { id: true, rowNo: true, cells: true, origin: true, recor
 /** The Log page: a day's production rows (with the MO the engine placed each on), attendance rows and "No production"
  *  ticks (Zero Papers, #335), the papers of their recordings, and the days that hold a row (newest first). The newest
  *  recorded day when none is asked; a period (`day` to `toDay`, #455) lists every day of it, newest first. */
-export async function logView(day: string | null, toDay: string | null = day, output?: string): Promise<{ counted?: Record<number, number>; at: number; from: string; to: string; days: string[]; entries: LogEntry[]; att: AttEntry[]; zero: ZeroEntry[]; extra: LogEntry[]; files: Record<number, RecordedFile[]>; texts: Record<number, string>; live: Record<number, number[]> } | null> {
+export async function logView(day: string | null, toDay: string | null = day, output?: string): Promise<{ counted?: Record<number, number>; at: number; from: string; to: string; days: string[]; entries: LogEntry[]; att: AttEntry[]; zero: ZeroEntry[]; extra: LogEntry[]; files: Record<number, RecordedFile[]>; texts: Record<number, string> } | null> {
   const held = await inputsInForce();
   if (!held) return null;
   const [rows, attRows, zeroRows, extraRows, out] = await Promise.all([
@@ -1172,11 +1173,7 @@ export async function logView(day: string | null, toDay: string | null = day, ou
   const files: Record<number, RecordedFile[]> = Object.fromEntries(kept.map((r) => [r.id, r.files as unknown as RecordedFile[]]));
   // the words each paper's rows were read from (#673), shown in the Log's paper viewer
   const texts: Record<number, string> = Object.fromEntries(kept.filter((r) => r.text?.trim()).map((r) => [r.id, r.text!]));
-  // each of the day's papers' rows still counted, on every day it holds (one paper may hold a night that began the day before)
-  const live: Record<number, number[]> = {};
-  const ofDay = new Set(recs);
-  for (const e of [...all, ...allAtt, ...allExtra]) if (e.recording !== null && ofDay.has(e.recording) && !e.voided) (live[e.recording] ??= []).push(e.id);
-  return { at: held.at, from, to, days, entries, att, zero, extra, files, texts, live, counted };
+  return { at: held.at, from, to, days, entries, att, zero, extra, files, texts, counted };
 }
 
 /** The papers of a day (#673): each recording that holds a live row of the day, with who recorded it and when, the words
@@ -1195,6 +1192,23 @@ export async function dayPapers(day: string) {
     const r = id === null ? null : recs.get(id);
     return [{ recording: id, at: r?.at ?? null, by: r?.byName ?? null, text: r?.text ?? null, files: (r?.files ?? []) as unknown as RecordedFile[], log: l, att: a, extra: x }];
   });
+}
+
+/** Where a day's attendance came from (#914): each department shift's live attendance row, keyed `shift|dept` (trimmed,
+ *  inner spaces collapsed, any case: as the engine matches them), with its recording and its note (who counted it, a
+ *  copy from another day); and those recordings' papers (kept files, words, who recorded them, when). Shifts shows them
+ *  beside the engine's count. Reads the rows only, no engine run. */
+export interface RecordingPapers { files: RecordedFile[]; text: string | null; by: string | null; at: string }
+export const attSourceKey = (shift: string, dept: string) => `${shift.trim().toLowerCase()}|${dept.trim().replace(/\s+/g, " ").toLowerCase()}`;
+export async function attSourcesOf(day: string): Promise<{ sources: Record<string, AttSource[]>; papers: Record<number, RecordingPapers> }> {
+  const rows = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: "att", voidedAt: null }, select: LOG_ROW_SELECT, orderBy: { rowNo: "asc" } });
+  const sources: Record<string, AttSource[]> = {};
+  for (const e of attEntries(rows as unknown as LogSourceRow[])) {
+    if (e.day === day) (sources[attSourceKey(e.shift, e.dept)] ??= []).push({ recording: e.recording, note: e.note === TYPED_NOTE ? "" : e.note });
+  }
+  const ids = [...new Set(Object.values(sources).flat().map((s) => s.recording).filter((x): x is number => x !== null))];
+  const kept = ids.length ? await prisma.trackRecording.findMany({ where: { id: { in: ids } }, select: { id: true, files: true, text: true, byName: true, at: true } }) : [];
+  return { sources, papers: Object.fromEntries(kept.map((r) => [r.id, { files: r.files as unknown as RecordedFile[], text: r.text?.trim() ? r.text : null, by: r.byName, at: r.at.toISOString() }])) };
 }
 
 /** Machine output (#454; its screen left the Log 16-12, #910, the report source `machineOutput` reads it): the counted production rows of a period (not voided, a number, dated), summed on the screen

@@ -3,10 +3,10 @@
 import { filterMatch } from "@/lib/domain/filterAddress";
 import { useEffect, useId, useMemo, useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, ChevronDown, ClipboardList, History, MessageSquareText, Pencil, Undo2, Factory, LayoutList, PackagePlus } from "lucide-react";
+import { Ban, History, MessageSquareText, Pencil, Undo2, Factory, PackagePlus } from "lucide-react";
 import { FilterBar, FilterSelect, IconToggle, MoreFilters, SearchBox, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { HistoryModal } from "@/components/HistoryModal";
-import { PaperDock, PaperIcon, PaperViewer, usePaperDockRoom } from "@/components/PaperViewer";
+import { FileLink, PaperPanel, usePaperPanel, type PaperSet } from "@/components/PaperPanel";
 import { MovedMos } from "@/components/MovedMos";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { Button, DateInput, IconButton, Checkbox } from "@/components/primitives";
@@ -44,21 +44,12 @@ type Change =
 const SHIFT_OPTIONS = SHIFT_NAMES.map((s) => ({ value: s, label: s }));
 const timeOf = (iso: string | null) => (iso ? formatDateTime(iso) : "");
 
-/** Open a recording's papers in the viewer, on one of its files (an index) or its words (-1). */
-type OnView = (recording: number, start: number) => void;
-
-/** A kept paper opens in the app's own viewer (Beda 14-12: never another tab); one not kept shows its name only. */
-function FileLink({ f, onOpen }: { f: RecordedFile; onOpen: () => void }) {
-  return f.url
-    ? <button type="button" className="log-file" onClick={onOpen} title={`Show ${f.name}`}><PaperIcon name={f.name} /><span>{f.name}</span></button>
-    : <span className="log-file log-file-off" title="Not kept"><PaperIcon name={f.name} /><span>{f.name}</span></span>;
-}
-
 /** A production row in words, as a confirm names it. */
 const whatOf = (e: LogEntry) => `${formatQty(e.qty)} × ${e.part || "units"} at ${e.stage}`;
 
 /** The paper(s) a row came from: a link to each kept file, else its name. */
-function Source({ e, files, texts, onView }: { e: { origin: string; source: string; recording: number | null; note: string }; files: Record<number, RecordedFile[]>; texts: Record<number, string>; onView: OnView }) {
+function Source({ e, files, texts }: { e: { origin: string; source: string; recording: number | null; note: string }; files: Record<number, RecordedFile[]>; texts: Record<number, string> }) {
+  const onView = usePaperPanel().open;
   // a sheet-era row names its paper in its note
   if (e.origin !== "app") return <span className="text-muted" title="Taken from the planning sheet at the cutover (09-12)">Sheet{e.note && <small className="log-note" title={e.note}>{e.note}</small>}</span>;
   const kept = e.recording !== null ? files[e.recording] ?? [] : [];
@@ -72,7 +63,7 @@ function Source({ e, files, texts, onView }: { e: { origin: string; source: stri
   );
 }
 
-export function RecordingLog({ from, to, today, days, entries, att, extra, files, texts, live, counted, canFix }: {
+export function RecordingLog({ from, to, today, days, entries, att, extra, files, texts, counted, canFix }: {
   /** The day shown, or the period (from < to, #455). */
   from: string;
   to: string;
@@ -87,8 +78,6 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, files
   files: Record<number, RecordedFile[]>;
   /** the words each recording's rows were read from, when kept (#673) */
   texts: Record<number, string>;
-  /** each paper's rows still counted, on every day it holds */
-  live: Record<number, number[]>;
   /** The selected dashboard stage's pieces by log row ID. */
   counted?: Record<number, number>;
   canFix: boolean;
@@ -107,51 +96,32 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, files
   const [onlyChanged, setOnlyChanged] = useSavedToggle("log.changed");
   const [onlyVoided, setOnlyVoided] = useSavedToggle("log.voided");
   const [q, setQ] = useSavedFilter("log.q");
-  const [pickedRec, setRec] = useState<number | null>(null); // one paper's rows only
-  // a paper picked on another day holds nothing here
-  const rec = pickedRec !== null && [...entries, ...att, ...extra].some((e) => e.recording === pickedRec) ? pickedRec : null;
   const [historyOf, setHistoryOf] = useState<{ id: number; title: string } | null>(null);
   const [change, setChange] = useState<Change | null>(null);
-  const [viewing, setViewing] = useState<{ recording: number; start: number } | null>(null);
-  const onView: OnView = (recording, start) => setViewing({ recording, start });
-  const docked = usePaperDockRoom(); // a wide screen reads the paper beside the rows (#895), a phone over them
-  // the open paper's rows come into the table's view by themselves when they are not in it (#902)
-  const shownRec = viewing?.recording ?? null;
-  useEffect(() => {
-    if (shownRec === null) return;
-    const row = document.querySelector<HTMLElement>("table.log-table tr.log-paper-shown");
-    const frame = row?.closest<HTMLElement>(".dt");
-    if (!row || !frame) return;
-    const r = row.getBoundingClientRect(), f = frame.getBoundingClientRect(), head = row.closest("table")?.tHead?.getBoundingClientRect().height ?? 0;
-    if (r.top < f.top + head || r.bottom > f.bottom) row.scrollIntoView({ block: "center", behavior: "smooth" });
-  }, [shownRec, kind]);
-
   const stages = useMemo(() => [...new Set((kind === "extra" ? extra : entries).filter((e) => !line || e.line === line).map((e) => e.stage).filter(Boolean))].sort(), [kind, extra, entries, line]);
   const needle = q.trim().toLowerCase();
   const hit = (...xs: string[]) => !needle || xs.some((x) => x.toLowerCase().includes(needle));
-  const prod = entries.filter((e) => (!pieceRows || pieceRows[e.id] !== undefined) && (rec === null || e.recording === rec) && (!line || e.line === line) && (!shift || e.shift.toLowerCase() === shift.toLowerCase()) && filterMatch(stage, e.stage)
+  const prod = entries.filter((e) => (!pieceRows || pieceRows[e.id] !== undefined) && (!line || e.line === line) && (!shift || e.shift.toLowerCase() === shift.toLowerCase()) && filterMatch(stage, e.stage)
     && (!onlyChanged || e.changed) && (!onlyVoided || e.voided) && hit(e.mo, e.fg, e.bom, e.machine, e.part, e.partsNo, e.placed, e.source, e.note, e.by ?? ""));
-  const xtra = extra.filter((e) => (rec === null || e.recording === rec) && (!line || e.line === line) && (!shift || e.shift.toLowerCase() === shift.toLowerCase()) && filterMatch(stage, e.stage)
+  const xtra = extra.filter((e) => (!line || e.line === line) && (!shift || e.shift.toLowerCase() === shift.toLowerCase()) && filterMatch(stage, e.stage)
     && (!onlyVoided || e.voided) && hit(e.machine, e.part, e.stage, e.mo, e.extra ?? "", e.source, e.note, e.by ?? ""));
   const shown = kind === "prod" ? prod.length : xtra.length, total = kind === "prod" ? entries.length : extra.length;
-  const hasActive = !!(line || shift || stage || (kind === "prod" && (onlyChanged || pieceRows)) || onlyVoided || q || rec !== null);
-  const reset = () => { setOutput(""); setLine(""); setShift(""); setStage(""); setOnlyChanged(false); setOnlyVoided(false); setQ(""); setRec(null); };
+  const hasActive = !!(line || shift || stage || (kind === "prod" && (onlyChanged || pieceRows)) || onlyVoided || q);
+  const reset = () => { setOutput(""); setLine(""); setShift(""); setStage(""); setOnlyChanged(false); setOnlyVoided(false); setQ(""); };
 
-  // the papers of the day: one chip a recording (one Confirm), newest first
+  // who recorded each paper, when, its rows and its kept files: what the viewer opens
   const recordings = useMemo(() => {
-    const by = new Map<number, { id: number; by: string | null; at: string | null; source: string; rows: number; live: number[]; files: RecordedFile[]; what: Set<string> }>();
+    const by = new Map<number, Recording>();
     for (const e of [...entries, ...att, ...extra]) {
       if (e.recording === null) continue;
-      let r = by.get(e.recording);
-      if (!r) by.set(e.recording, (r = { id: e.recording, by: e.by, at: e.at, source: e.source, rows: 0, live: [], files: files[e.recording] ?? [], what: new Set() }));
+      const r = by.get(e.recording) ?? { id: e.recording, by: e.by, at: e.at, rows: 0, files: files[e.recording] ?? [] };
       r.rows++;
-      if (!e.voided) r.live.push(e.id);
-      // what the paper holds: its shifts, and its lines' stages or departments
-      r.what.add(e.shift);
-      r.what.add("dept" in e ? e.dept : `${e.line} ${e.stage}${e.extra ? " (extra)" : ""}`);
+      by.set(e.recording, r);
     }
-    return [...by.values()].map((r) => ({ ...r, all: live[r.id] ?? r.live })).sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
-  }, [entries, att, extra, files, live]);
+    return [...by.values()];
+  }, [entries, att, extra, files]);
+  // what the viewer opens for each paper of the rows shown: its files, words, who recorded it, when, how many rows
+  const papers = useMemo<Record<number, PaperSet>>(() => Object.fromEntries(recordings.map((r) => [r.id, { files: r.files, text: texts[r.id], by: r.by, at: r.at, rows: r.rows }])), [recordings, texts]);
 
   // another day or period keeps the filters picked (they are in the address): one day is ?day=, a period ?from=&to=
   const periodHref = (f: string | null, t: string | null) => (f && t && f !== t ? hrefWith({ day: null, from: f, to: t, output: null }) : hrefWith({ day: f ?? days[0] ?? null, from: null, to: null }));
@@ -182,7 +152,7 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, files
       {/* one row of tabs: Production / Extra work (Beda 15-12; Machine output left 16-12, #910) */}
       <ViewTabs faces={ENTRY_FACES.log} label="Log" here={{ value: kind, onChange: (v) => {
         if (v === kind) return;
-        setTab(v); setOutput(""); setStage(""); setOnlyChanged(false); setQ(""); setRec(null);
+        setTab(v); setOutput(""); setStage(""); setOnlyChanged(false); setQ("");
       }, options: [
         { value: "prod", label: "Production rows", icon: <Factory size={15} aria-hidden />, word: "Production", count: entries.length },
         { value: "extra", label: "Extra work: lines on no plan", icon: <PackagePlus size={15} aria-hidden />, word: "Extra work", count: extra.length },
@@ -195,85 +165,26 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, files
           <Button className="ms-auto" size="sm" variant="ghost" onClick={() => setOutput("")}>Clear output filter</Button>
         </div>
       )}
-      <div className={viewing && docked ? "paper-split" : undefined}>
-        <div className={viewing && docked ? "paper-split-main space-y-3" : "space-y-3"}>
-        {recordings.length > 0 && <Papers key={`${from}|${to}`} recordings={recordings} texts={texts} rec={rec} canFix={canFix} onPick={(id) => setRec((v) => (v === id ? null : id))} onView={onView} onVoid={(r) => setChange({ kind: "void", ids: r.all, what: `all ${r.all.length} rows of this paper${r.all.length > r.live.length ? " (on every day it holds)" : ""}` })} />}
+      <PaperPanel papers={papers} className="space-y-3">
 
         {kind === "extra" ? (
-          <ExtraTable rows={xtra} dated={isPeriod} files={files} texts={texts} onView={onView} shownRec={shownRec} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={extra.length === 0 ? { title: isPeriod ? "No extra work recorded in this period" : "No extra work recorded on this day" } : NO_MATCH} />
+          <ExtraTable rows={xtra} dated={isPeriod} files={files} texts={texts} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={extra.length === 0 ? { title: isPeriod ? "No extra work recorded in this period" : "No extra work recorded on this day" } : NO_MATCH} />
         ) : (
-          <ProductionTable counted={pieceRows} rows={prod} dated={isPeriod} files={files} texts={texts} onView={onView} shownRec={shownRec} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={entries.length === 0 ? { title: isPeriod ? "Nothing recorded in this period" : "Nothing recorded on this day" } : NO_MATCH} />
+          <ProductionTable counted={pieceRows} rows={prod} dated={isPeriod} files={files} texts={texts} canFix={canFix} onHistory={setHistoryOf} onChange={setChange} empty={entries.length === 0 ? { title: isPeriod ? "Nothing recorded in this period" : "Nothing recorded on this day" } : NO_MATCH} />
         )}
-        </div>
-        {viewing && docked && <ViewRecording docked key={`${viewing.recording}:${viewing.start}`} recording={recordings.find((r) => r.id === viewing.recording)} files={files[viewing.recording] ?? []} text={texts[viewing.recording]} start={viewing.start} onClose={() => setViewing(null)} />}
-      </div>
+      </PaperPanel>
 
       {historyOf && <HistoryModal title={historyOf.title} query={`table=TrackRow&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
       {change && <ChangeModal change={change} onClose={() => setChange(null)} />}
-      {viewing && !docked && <ViewRecording recording={recordings.find((r) => r.id === viewing.recording)} files={files[viewing.recording] ?? []} text={texts[viewing.recording]} start={viewing.start} onClose={() => setViewing(null)} />}
     </>
   );
 }
 
-/** One recording (one Confirm) of the rows shown: its papers, who and when, its rows and what they hold. */
-type Recording = { id: number; by: string | null; at: string | null; source: string; rows: number; live: number[]; all: number[]; files: RecordedFile[]; what: Set<string> };
-
-/** What a recording came from when no file was kept: the words sent, else how its rows were typed. */
-const typedAs = (r: Recording) => (r.source === "the API" ? "Typed through the API" : r.source || "Typed");
-
-/** The papers of the rows shown, folded into one line when there are many (Beda 14-12: a strip of chips wrapped into
- *  rows above the table): a small table, a recording a row, with its papers opening in the viewer, Its rows and Void all. */
-function Papers({ recordings, texts, rec, canFix, onPick, onView, onVoid }: { recordings: Recording[]; texts: Record<number, string>; rec: number | null; canFix: boolean; onPick: (id: number) => void; onView: OnView; onVoid: (r: Recording) => void }) {
-  const [open, setOpen] = useState(recordings.length <= 3);
-  const rows = recordings.reduce((t, r) => t + r.rows, 0), voided = recordings.reduce((t, r) => t + r.rows - r.live.length, 0);
-  const picked = recordings.find((r) => r.id === rec);
-  return (
-    <details className="fold log-papers" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary>
-        <ClipboardList size={15} aria-hidden className="shrink-0 text-brand-ink" />
-        <b>Papers</b><span className="tabnum text-muted">{recordings.length} · {formatQty(rows)} rows{voided ? ` · ${formatQty(voided)} voided` : ""}</span>
-        {picked && <span className="log-papers-on">Showing one paper&apos;s rows · {picked.by ?? "—"} {timeOf(picked.at)}</span>}
-        <ChevronDown size={16} aria-hidden className="fold-chevron ms-auto" />
-      </summary>
-      <TableFrame card className="mt-2 log-papers-frame">
-        <table className="table-cards erp-table grid-lines w-full border-collapse log-papers-table">
-          <thead><tr><th>Paper</th><th>Recorded</th><th>Rows</th><th>Holds</th><th><span className="sr-only">Actions</span></th></tr></thead>
-          <tbody>
-            {recordings.map((r) => {
-              const words = texts[r.id];
-              const holds = [...r.what].filter(Boolean).join(" · ");
-              return (
-                <tr key={r.id} className={rec === r.id ? "on" : ""}>
-                  <td><span className="log-paper-files">
-                    {r.files.map((f, i) => <FileLink key={f.name} f={f} onOpen={() => onView(r.id, i)} />)}
-                    {words && <button type="button" className="log-file" onClick={() => onView(r.id, r.files.length)} title={words}><MessageSquareText size={14} aria-hidden /><span>{r.files.length ? "Words" : "Message"}</span></button>}
-                    {!r.files.length && !words && <span className="log-file log-file-off"><ClipboardList size={14} aria-hidden /><span>{typedAs(r)}</span></span>}
-                  </span></td>
-                  <td className="whitespace-nowrap"><b>{r.by ?? "—"}</b> <span className="text-muted tabnum">{timeOf(r.at)}</span></td>
-                  <td className="tabnum whitespace-nowrap">{r.rows}{r.live.length < r.rows && <small className="text-bad-fg"> · {r.rows - r.live.length} voided</small>}</td>
-                  <td className="log-paper-what" title={holds}>{holds}</td>
-                  <td className="whitespace-nowrap">
-                    <Button variant="ghost" size="sm" icon={LayoutList} aria-pressed={rec === r.id} onClick={() => onPick(r.id)} title="Show only this paper's rows">{rec === r.id ? "All rows" : "Its rows"}</Button>
-                    {canFix && r.all.length > 0 && <IconButton icon={Ban} danger label="Void every row of this paper" title="Void all (kept, struck through, left out of the figures)" onClick={() => onVoid(r)} />}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </TableFrame>
-    </details>
-  );
-}
-
-/** A recording's papers and words in the viewer, named by who recorded them and when. */
-function ViewRecording({ recording, files, text, start, docked = false, onClose }: { recording?: Recording; files: RecordedFile[]; text?: string; start: number; docked?: boolean; onClose: () => void }) {
-  const sub = recording ? `${recording.by ?? "—"} · ${timeOf(recording.at)} · ${recording.rows} row${recording.rows === 1 ? "" : "s"}` : undefined;
-  return docked ? <PaperDock files={files} text={text} start={start} sub={sub} onClose={onClose} /> : <PaperViewer files={files} text={text} start={start} sub={sub} onClose={onClose} />;
-}
+/** One recording (one Confirm) of the rows shown: who recorded it, when, its rows and its kept files. */
+type Recording = { id: number; by: string | null; at: string | null; rows: number; files: RecordedFile[] };
 
 const NO_MATCH = { title: "No row matches the filters", filtered: true };
-type RowProps<T> = { rows: T[]; /** a period: each row says its day (#455) */ dated: boolean; files: Record<number, RecordedFile[]>; texts: Record<number, string>; onView: OnView; /** the recording whose paper is open: its rows are marked */ shownRec: number | null; canFix: boolean; empty: { title: string; filtered?: boolean }; onHistory: (h: { id: number; title: string }) => void; onChange: (c: Change) => void };
+type RowProps<T> = { rows: T[]; /** a period: each row says its day (#455) */ dated: boolean; files: Record<number, RecordedFile[]>; texts: Record<number, string>; canFix: boolean; empty: { title: string; filtered?: boolean }; onHistory: (h: { id: number; title: string }) => void; onChange: (c: Change) => void };
 
 function VoidNote({ v }: { v: NonNullable<LogEntry["voided"]> }) {
   return <div className="log-void-note">Voided by {v.by ?? "—"} · {timeOf(v.at)}{v.reason ? ` — ${v.reason}` : ""}</div>;
@@ -301,7 +212,8 @@ export const EXTRA_COLS: SheetCols<LogEntry> = {
   kind: (e) => e.extra ?? "", qty: (e) => e.qty, mo: (e) => e.mo, source: (e) => e.source,
 };
 
-function ProductionTable({ rows: all, dated, files, texts, onView, shownRec, canFix, empty, onHistory, onChange, counted }: RowProps<LogEntry> & { counted?: Record<number, number> }) {
+function ProductionTable({ rows: all, dated, files, texts, canFix, empty, onHistory, onChange, counted }: RowProps<LogEntry> & { counted?: Record<number, number> }) {
+  const shownRec = usePaperPanel().shown;
   const sheet = useSheet(all, PROD_COLS, "log.production");
   const rows = sheet.rows;
   return (
@@ -315,7 +227,7 @@ function ProductionTable({ rows: all, dated, files, texts, onView, shownRec, can
           {rows.map((e) => {
             const what = whatOf(e);
             return (
-              <tr key={e.id} className={[e.voided && "log-voided", e.changed && !e.voided && "log-edited", shownRec !== null && e.recording === shownRec && "log-paper-shown"].filter(Boolean).join(" ") || undefined}
+              <tr key={e.id} className={[e.voided && "log-voided", e.changed && !e.voided && "log-edited", shownRec !== null && e.recording === shownRec && "paper-shown"].filter(Boolean).join(" ") || undefined}
                 title={e.changed && !e.voided ? "Fixed in the app: its History shows before and after" : undefined}>
                 {dated && <td className="tabnum whitespace-nowrap">{formatDate(e.day)}</td>}
                 <td>{e.shift || "—"}</td>
@@ -331,7 +243,7 @@ function ProductionTable({ rows: all, dated, files, texts, onView, shownRec, can
                       : <span className={e.placedOk ? "" : "text-warn-fg"} title={e.placedOk ? undefined : "The engine flagged this row"}>{e.placed}</span>}
                   {e.voided && <VoidNote v={e.voided} />}
                 </td>
-                <td className="log-src"><Source e={e} files={files} texts={texts} onView={onView} />{e.by && <small>{e.by} · {timeOf(e.at)}</small>}</td>
+                <td className="log-src"><Source e={e} files={files} texts={texts} />{e.by && <small>{e.by} · {timeOf(e.at)}</small>}</td>
                 <td><RowActions id={e.id} title={`${e.day} ${e.shift} · ${e.stage} · ${e.fg}`} voided={!!e.voided} canFix={canFix} what={what} fix={() => onChange({ kind: "fix", row: e })} onHistory={onHistory} onChange={onChange} /></td>
               </tr>
             );
@@ -344,7 +256,8 @@ function ProductionTable({ rows: all, dated, files, texts, onView, shownRec, can
 
 /** Extra work (ADR 0090): a paper's lines on no plan, kept with the paper; void / put back only (a wrong line is voided
  *  and sent again), in no figure. */
-function ExtraTable({ rows: all, dated, files, texts, onView, shownRec, canFix, empty, onHistory, onChange }: RowProps<LogEntry>) {
+function ExtraTable({ rows: all, dated, files, texts, canFix, empty, onHistory, onChange }: RowProps<LogEntry>) {
+  const shownRec = usePaperPanel().shown;
   const sheet = useSheet(all, EXTRA_COLS, "log.extra");
   const rows = sheet.rows;
   return (
@@ -359,7 +272,7 @@ function ExtraTable({ rows: all, dated, files, texts, onView, shownRec, canFix, 
           {rows.map((e) => {
             const what = `the extra work ${e.qty ?? ""} × ${e.part}`.trim();
             return (
-              <tr key={e.id} className={[e.voided && "log-voided", shownRec !== null && e.recording === shownRec && "log-paper-shown"].filter(Boolean).join(" ") || undefined}>
+              <tr key={e.id} className={[e.voided && "log-voided", shownRec !== null && e.recording === shownRec && "paper-shown"].filter(Boolean).join(" ") || undefined}>
                 {dated && <td className="tabnum whitespace-nowrap">{formatDate(e.day)}</td>}
                 <td>{e.shift || "—"}</td>
                 <td>{e.line}</td>
@@ -369,7 +282,7 @@ function ExtraTable({ rows: all, dated, files, texts, onView, shownRec, canFix, 
                 <td>{e.extra}</td>
                 <td className="tabnum font-bold">{formatQty(e.qty)}</td>
                 <td className="log-code">{e.mo ? <a href={traceHref({ mo: e.mo, line: e.line })}>{e.mo}</a> : "—"}</td>
-                <td className="log-src"><Source e={e} files={files} texts={texts} onView={onView} />{e.by && <small>{e.by} · {timeOf(e.at)}</small>}</td>
+                <td className="log-src"><Source e={e} files={files} texts={texts} />{e.by && <small>{e.by} · {timeOf(e.at)}</small>}</td>
                 <td><RowActions id={e.id} title={`${e.day} ${e.shift} · ${e.part} · Extra work`} voided={!!e.voided} canFix={canFix} what={what} onHistory={onHistory} onChange={onChange} /></td>
               </tr>
             );
