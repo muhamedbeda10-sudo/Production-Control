@@ -24,6 +24,8 @@ export interface HoverOption {
   label: string;
   /** A heading the option sits under (the options of one group come together). */
   group?: string;
+  /** Words beside the label, muted (an MO's FG · BOM); the search finds them too. */
+  hint?: string;
 }
 
 export function HoverSelect({
@@ -39,6 +41,7 @@ export function HoverSelect({
   onActive,
   multi = false,
   emptyValue = "",
+  hover = true,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -60,6 +63,8 @@ export function HoverSelect({
    *  MULTI_SEP, in the list's order; the choice of `emptyValue` ("All") clears them. */
   multi?: boolean;
   emptyValue?: string;
+  /** Opens when the mouse rests on it (a filter's bar); false in a form, where it opens on a click or the keyboard. */
+  hover?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
@@ -75,7 +80,7 @@ export function HoverSelect({
   const [query, setQuery] = useState("");
   const searchable = options.length > SEARCH_FROM;
   const needle = query.trim().toLowerCase();
-  const shown = needle ? options.filter((o) => o.value === emptyValue || o.label.toLowerCase().includes(needle)) : options;
+  const shown = needle ? options.filter((o) => o.value === emptyValue || `${o.label} ${o.hint ?? ""}`.toLowerCase().includes(needle)) : options;
   const chosen = shown.findIndex(isOn);
   const search = useRef<HTMLInputElement>(null);
 
@@ -125,6 +130,19 @@ export function HoverSelect({
   useLayoutEffect(() => {
     const m = menu.current;
     if (!open || !m) return;
+    // in a popup the list is laid over it (fixed), below the control or above it when the room is there, so the
+    // popup's own scroll never cuts it; a scroll of the popup closes it
+    const box = m.closest(".modal-body"), t = trigger.current;
+    if (box && t) {
+      const r = t.getBoundingClientRect(), below = window.innerHeight - r.bottom - 12, up = below < 240 && r.top > below;
+      Object.assign(m.style, { position: "fixed", left: `${r.left}px`, minWidth: `${r.width}px`, top: up ? "auto" : `${r.bottom + 4}px`,
+        bottom: up ? `${window.innerHeight - r.top + 4}px` : "auto", maxHeight: `${Math.min(352, up ? r.top - 12 : below)}px` });
+      const over = m.getBoundingClientRect().right - (document.documentElement.clientWidth - 8);
+      if (over > 0) m.style.left = `${Math.max(8, r.left - over)}px`;
+      const away = () => hide();
+      box.addEventListener("scroll", away, { passive: true });
+      return () => box.removeEventListener("scroll", away);
+    }
     m.removeAttribute("data-end");
     if (m.getBoundingClientRect().right > document.documentElement.clientWidth - 8) m.setAttribute("data-end", "");
   }, [open]);
@@ -181,12 +199,12 @@ export function HoverSelect({
       className={`hs ${className}`}
       // only a mouse opens it by resting on it — a tap would open and close it at once
       onPointerEnter={(e) => {
-        if (e.pointerType !== "mouse") return;
+        if (e.pointerType !== "mouse" || !hover) return;
         // back over it before the leave timer ran (the gap above the list): stay open
         if (leave.current) { clearTimeout(leave.current); leave.current = null; }
         if (!open) { byHover.current = clock(); show(false); }
       }}
-      onPointerLeave={(e) => { if (e.pointerType === "mouse" && open) leave.current = setTimeout(hide, 180); }}
+      onPointerLeave={(e) => { if (e.pointerType === "mouse" && open && hover) leave.current = setTimeout(hide, 180); }}
     >
       {/* the APG "select-only combobox": the trigger is the combobox, its name the filter's and its value what it
           reads, so a screen reader follows the choice the arrows are on (aria-activedescendant) — a plain button
@@ -236,7 +254,7 @@ export function HoverSelect({
                 onClick={() => pick(i)}
               >
                 {multi && <span className={`hs-tick ${isOn(o) ? "hs-tick-on" : ""}`} aria-hidden />}
-                {o.label}
+                {o.hint ? <><span className="hs-label">{o.label}</span><span className="hs-hint">{o.hint}</span></> : o.label}
               </li>,
             ];
           })}

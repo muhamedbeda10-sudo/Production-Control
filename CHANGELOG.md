@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Log › Recorded, a row's Fix (#904): every field is the app's one dropdown, sorted with its search box (no browser list): Part lists the row's BoM's parts (its parts map) first, then the rest of its line's; MO the open orders of the row's line first, each with its FG · BOM, and picking one fills its FG and BOM; FG, BOM, machine, stage, shift alike. A row fixed in the app is highlighted whole (warn tint) instead of the pencil mark. No figure changed.
+
 ## 2026-12-16 morning, Riyadh (master `7342247`, dev `738b834`: a paper docked beside the Log's rows, #895)
 
 Deploy notes: no migration, no figure changed (screen only). The release PR's CI first timed out on a plant-settings engine test at 5 s; it got the engine tests' 30 s (#898, test only).

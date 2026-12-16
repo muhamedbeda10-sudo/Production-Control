@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { action } from "@/lib/server/action";
 import { UserError } from "@/lib/server/errors";
 import { reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
-import { intakeVocabInForce } from "@/lib/server/intakeVocab";
+import { fixPicksInForce } from "@/lib/server/intakeVocab";
 import { fixLines } from "@/lib/server/paperRights";
 import { noInput } from "@/lib/schemas/common";
 import { reviewLogSchema, saveLogSchema } from "@/lib/schemas/log";
@@ -32,9 +32,9 @@ export const saveLog = action(saveLogSchema, { can: "papers.fix" }, async ({ cha
   return r.rows;
 }, "save the change");
 
-/** The lists a fix picks from (stages, machines, FGs, parts, MOs, BOMs), as Record papers offers them. */
+/** The lists a fix picks from (#904): stages, machines, the open orders by line, the parts by line and by parts map. */
 export const fixVocab = action(noInput, { can: "papers.fix" }, async () => {
   const inp = await trackingInputs();
   if (!inp) throw new UserError(NO_INPUTS);
-  return intakeVocabInForce(inp);
+  return fixPicksInForce(inp);
 }, "read the lists");
