@@ -77,7 +77,7 @@ export function TypedRows({ rows, set, picks, line, dated, day, onReview }: {
         </tr>
       ))}
       <tr className="row-typed-new" data-own-click="">
-        <td colSpan={dated ? 9 : 8}>
+        <td colSpan={dated ? 10 : 9}>
           <span className="inline-flex flex-wrap items-center gap-2">
             <Button size="sm" variant="ghost" icon={Plus} onClick={() => add()}>New row</Button>
             <span className="text-muted text-sm">or paste rows from Excel (Shift, Stage, Machine, FG, Part, Parts #, Qty, MO) · Ctrl + D duplicates the rows picked</span>

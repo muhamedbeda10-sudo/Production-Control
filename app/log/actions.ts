@@ -66,9 +66,9 @@ export const saveTyped = action(saveTypedSchema, { can: "papers.record" }, async
   return r;
 }, "save the rows");
 
-/** An attendance row added to the paper open on Log › Attendance (Beda 16-12), as that paper's own row. */
-export const addPaperAtt = action(addPaperAttSchema, { can: "papers.record" }, async ({ recording, date, shift, dept, fix }, { user }) => {
-  const r = await addPaperAttendance({ date, shift, dept, fix }, recording, user);
+/** Attendance rows typed on Log › Attendance (Beda 16-12): the open paper's own rows, else a typed recording's. */
+export const addPaperAtt = action(addPaperAttSchema, { can: "papers.record" }, async ({ recording, rows }, { user }) => {
+  const r = await addPaperAttendance(rows, recording, user);
   revalidatePath("/shifts");
   revalidatePath("/log");
   return r;

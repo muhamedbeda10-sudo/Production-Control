@@ -49,7 +49,7 @@ export const ACTIONS = {
   "closeout.write": { label: "Change Closing rows: the ERP MO typed, the status, a note (the rows' line Closing key; the API's propose_closing_rows)", screen: "/closeout" },
   "closeout.read": { label: "Read Closing: the orders' closing status and notes (the assistant's closing reads)", screen: "/closeout" },
   "shifts.noProduction": { label: "Tick or untick a department shift's No production on Shifts (the department's attendance right; the API's propose_no_production)", screen: "/shifts" },
-  "shifts.stops": { label: "Record or end a machine stop on Shifts (the department's shift key; the API's propose_machine_stop / propose_stop_end)", screen: "/shifts" },
+  "shifts.stops": { label: "Record, end, fix or delete a machine stop on Shifts (the department's shift key; the API's propose_machine_stop / propose_stop_end / propose_stop_fix / propose_stop_delete)", screen: "/shifts" },
   "shifts.read": { label: "Read Shifts: the attendance and the machines' stops (the assistant's shift reads)", screen: "/shifts" },
   // ---- Reports (ADR 0107) ----
   "report.read": { label: "Read the reports (Reports: the Dashboard and every report, their Excel and PDF; the API's get_reports, run_report)", screen: "/reports" },

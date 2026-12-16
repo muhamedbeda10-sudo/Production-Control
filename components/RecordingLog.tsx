@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Ban, CheckCheck, Copy, FileImage, History, Pencil, Undo2, SkipForward } from "lucide-react";
 import { FilterBar, FilterSelect, SearchBox, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { HistoryModal } from "@/components/HistoryModal";
-import { PaperPanel, usePaperPanel, type PaperSet } from "@/components/PaperPanel";
+import { PaperPanel, usePaperOnly, usePaperPanel, type PaperSet } from "@/components/PaperPanel";
 import { Button } from "@/components/primitives";
 import { LogTabs, type LogTabCounts } from "@/components/LogTabs";
 import { HoverSelect } from "@/components/HoverSelect";
@@ -259,7 +259,7 @@ function VoidNote({ v }: { v: NonNullable<LogEntry["voided"]> }) {
 /** The heads' sort and filter of the Log's tables (Beda 15-12: every table filters from its column heads). */
 export const PROD_COLS: SheetCols<LogEntry> = {
   day: (e) => e.day, shift: (e) => e.shift, stage: (e) => e.stage, machine: (e) => e.machine, fg: (e) => (e.extra !== undefined ? `Extra · ${e.extra}` : e.fg), part: (e) => e.part,
-  partsNo: (e) => e.partsNo, qty: (e) => e.qty, placed: (e) => e.placed || e.placedMo, counted: (e) => countedOf(e).word, paper: (e) => (e.recording !== null ? "Paper" : "None"),
+  partsNo: (e) => e.partsNo, qty: (e) => e.qty, placed: (e) => e.placed || e.placedMo,
 };
 
 /** A cell a double click edits in place (#931): the quantity typed, a stage / machine / part / MO picked from the fix's
@@ -317,7 +317,8 @@ function LogTable({ rows: all, dated, canFix, empty, counted, paperOrder, review
   };
   const isExtra = (e: LogEntry) => e.extra !== undefined;
   const { shown: shownRec, open, close } = usePaperPanel();
-  const sheet = useSheet(all, PROD_COLS, "log.production");
+  const paperOnly = usePaperOnly(all, (r) => r.recording);
+  const sheet = useSheet(paperOnly.rows, PROD_COLS, "log.production");
   const rows = sheet.rows;
   const picks = useFixPicks(canFix || !!typing);
   const openPaper = (e: LogEntry) => { if (e.recording !== null) open(e.recording, 0, e.place ?? null); else close(); };
@@ -336,7 +337,7 @@ function LogTable({ rows: all, dated, canFix, empty, counted, paperOrder, review
     onVoid: voidRows,
     onUndo,
     onDuplicate: typing ? duplicate : undefined,
-    onPaper: (dir) => { const id = stepPaper(rows.map((r) => r.recording).filter((x): x is number => x !== null), shownRec, dir); if (id !== null) open(id, 0); },
+    onPaper: (dir) => { const id = stepPaper(all.map((r) => r.recording).filter((x): x is number => x !== null), shownRec, dir); if (id !== null) open(id, 0); },
     keys: {
       n: () => { const next = nextToReview(paperOrder.map((id) => ({ id })), reviewed, shownRec); if (next) open(next.id, 0); },
       r: () => { if (canFix && shownRec !== null) onMark(shownRec, !reviewed[shownRec]); },
@@ -370,9 +371,9 @@ function LogTable({ rows: all, dated, canFix, empty, counted, paperOrder, review
     const pcs = sumOf(rs.filter((r) => !isExtra(r)), (r) => (counted ? counted[r.id] : r.partsNo ? recordedPieces(r) : null));
     return (
       <>
-        <td colSpan={qtyBefore}>{which === "total" ? "Total" : "Picked"} · {rowsWord(rs.length)}</td>
+        <td colSpan={qtyBefore}>{which === "total" ? (paperOnly.only ? "This paper" : "Total") : "Picked"} · {rowsWord(rs.length)}{which === "total" && paperOnly.toggle}</td>
         <td className="tabnum">{formatQty(sumOf(rs, (r) => r.qty))}{pcs ? <small className="block text-brand-ink">{formatQty(pcs)} pcs</small> : null}</td>
-        <td colSpan={3} />
+        <td />
       </>
     );
   };
@@ -381,15 +382,16 @@ function LogTable({ rows: all, dated, canFix, empty, counted, paperOrder, review
       <TableFrame card density="own" sheet={sheet}>
         <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
           <thead>
-            <tr>{dated && <ColTh col="day" name="Day" />}<ColTh col="shift" name="Shift" /><ColTh col="stage" name="Stage" /><ColTh col="machine" name="Machine" /><ColTh col="fg" name="FG · BOM" title="The FG and BoM; extra work (on no plan) says so here" /><ColTh col="part" name="Part" /><ColTh col="partsNo" name="Parts #" title="The Parts # the paper wrote, each with its name on the parts map" /><ColTh col="qty" name="Qty" title="Original paper quantity per part" /><ColTh col="placed" name="Placed on" /><ColTh col="counted" name="Counted?" title="Whether the row counts in the figures: hover a row's word for why" /><ColTh col="paper" name="Paper" title="The paper the row was read from: a click opens it" /></tr>
+            <tr>{dated && <ColTh col="day" name="Day" />}<ColTh col="shift" name="Shift" /><ColTh col="stage" name="Stage" /><ColTh col="machine" name="Machine" /><ColTh col="fg" name="FG · BOM" title="The FG and BoM; extra work (on no plan) says so here" /><ColTh col="part" name="Part" /><ColTh col="partsNo" name="Parts #" title="The Parts # the paper wrote, each with its name on the parts map" /><ColTh col="qty" name="Qty" title="Original paper quantity per part" /><ColTh col="placed" name="Placed on" title="The MO the engine counted it on; a row it counts nowhere is greyed with a red edge, its hover says why" /></tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <EmptyRow span={dated ? 12 : 11}><TableEmpty {...empty} /></EmptyRow>}
+            {rows.length === 0 && <EmptyRow span={dated ? 10 : 9}><TableEmpty {...empty} /></EmptyRow>}
             {rows.map((e) => {
               const rp = pick.rowProps(e), look = !!e.review?.length;
-              const cls = [rp.className, e.voided && "log-voided", e.changed && !e.voided && "log-edited", look && "row-review", shownRec !== null && e.recording === shownRec && "paper-shown"].filter(Boolean).join(" ") || undefined;
-              const title = [look && `Needs a look: ${e.review!.join(" · ")}`, e.changed && !e.voided && "Fixed in the app: its History shows before and after", e.by && `Recorded by ${e.by} ${timeOf(e.at)}${e.source ? ` from ${e.source}` : ""}`].filter(Boolean).join("\n") || undefined;
-              const extra = isExtra(e), counts = countedOf(e);
+              const counts = countedOf(e), notCounted = counts.word === "Not counted" || counts.word === "Over plan";
+              const cls = [rp.className, e.voided && "log-voided", e.changed && !e.voided && "log-edited", notCounted && "log-not-counted", look && "row-review", shownRec !== null && e.recording === shownRec && "paper-shown"].filter(Boolean).join(" ") || undefined;
+              const title = [notCounted && `${counts.word}: ${counts.why}`, look && `Needs a look: ${e.review!.join(" · ")}`, e.changed && !e.voided && "Fixed in the app: its History shows before and after", e.by && `Recorded by ${e.by} ${timeOf(e.at)}${e.source ? ` from ${e.source}` : ""}`].filter(Boolean).join("\n") || undefined;
+              const extra = isExtra(e);
               return (
                 <tr key={e.id} {...rp} className={cls} title={title}>
                   {dated && <td className="tabnum whitespace-nowrap">{formatDate(e.day)}</td>}
@@ -410,10 +412,6 @@ function LogTable({ rows: all, dated, canFix, empty, counted, paperOrder, review
                     {e.offWeek && <small className="block text-warn-fg" title="Its MO is not on the weekly plan in force on its day: work off the week's plan">off the week plan</small>}
                     {e.voided && <VoidNote v={e.voided} />}
                   </td>
-                  <td className={`log-counted log-counted-${counts.word.replace(/ /g, "-").toLowerCase()}`} title={counts.why}>{counts.word}</td>
-                  <td>{e.recording !== null
-                    ? <button type="button" className="icon-btn" onClick={(ev) => { ev.stopPropagation(); openPaper(e); }} title="Open its paper" aria-label="Open its paper"><FileImage size={15} aria-hidden /></button>
-                    : <span className="text-muted" title={e.origin === "sheet" ? "From the planning sheet: no paper kept" : "Typed in the app: no paper"}>—</span>}</td>
                 </tr>
               );
             })}

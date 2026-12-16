@@ -98,7 +98,7 @@ export const getMachineStopsTool: ReadTool<{ day: string }> = {
   name: "get_machine_stops",
   title: "Reading the day's machine stops",
   access: "shifts.read",
-  description: "A day's machine stops as Shifts lists them (every stop that touches the day, the open ones first): id, machine, department, start / end, still open, hours that day, reason; and the active machines a stop can be recorded on (name as papers write it, department). Read it before propose_machine_stop (the machine's name) or propose_stop_end (the open stop's id).",
+  description: "A day's machine stops as Shifts lists them (every stop that touches the day, the open ones first): id, machine, department, start / end (none: a stop the paper gave no clock time, with its shift), still open, hours that day, reason; and the active machines a stop can be recorded on (name as papers write it, department). Read it before propose_machine_stop (the machine's name) or propose_stop_end (the open stop's id).",
   schema: { type: "object", additionalProperties: false, required: ["day"], properties: { day: { type: "string", format: "date", description: "The day, YYYY-MM-DD." } } },
   status: () => "Reading the day's machine stops",
   async run({ day }) {
@@ -107,7 +107,7 @@ export const getMachineStopsTool: ReadTool<{ day: string }> = {
       ok: true,
       text: JSON.stringify({
         day,
-        stops: d.rows.map((r) => ({ id: r.id, machine: r.machineName, dept: r.dept, from: `${r.dateISO} ${r.startTime ?? ""}`.trim(), to: r.isOpen ? null : r.endTime ? `${r.endDateISO ?? r.dateISO} ${r.endTime}` : null, open: !!r.isOpen, hoursThatDay: r.dayHours, reason: downtimeLabel(r.reasonCode, r.reason) })),
+        stops: d.rows.map((r) => ({ id: r.id, machine: r.machineName, dept: r.dept, from: `${r.dateISO} ${r.startTime ?? ""}`.trim(), to: r.isOpen ? null : r.endTime ? `${r.endDateISO ?? r.dateISO} ${r.endTime}` : null, open: !!r.isOpen, hoursThatDay: r.dayHours, ...(r.startTime ? {} : { shift: r.shift ?? null }), reason: downtimeLabel(r.reasonCode, r.reason) })),
         machines: d.machines.map((m) => `${m.name} (${m.dept})`),
       }),
       links: [{ label: "Shifts", href: `/shifts?day=${day}` }],

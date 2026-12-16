@@ -13,7 +13,7 @@ const sent = z.preprocess((v) => {
 
 /** The duration and the reason (a stop added or edited). */
 const stopFields = {
-  startTime: sent, endTime: sent, isOpen: sent, endDate: sent, endsNextDay: sent, hours: sent,
+  startTime: sent, endTime: sent, isOpen: sent, endDate: sent, endsNextDay: sent, hours: sent, shift: sent,
   reasonCode: sent, reason: sent,
 };
 
