@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- The Log's other pages work as Recorded does (#952, Beda 16-12): Attendance, Machine stops, MTR and Data quality pick rows with a click (Ctrl / Shift for more), a right click opens the menu over the rows picked (Machine stops: Resolve, Edit, Delete several together; Data quality: correct it, open its MO; MTR: open its MO on Trace), a sticky Total and the picked rows' sum; a double click edits a stop, opens an issue's fix, edits a Closing row; no row buttons left (Machine stops' Edit / Delete, Closing's ⋯). Log › Recorded: the paper open beside the rows shows its attendance (edited on Attendance with a double click) and its extra work above the rows.
 - The table that fills the window (the Log, every list page) measures again when a block above it grows or shrinks (a strip wrapping while a paper is docked, a tab switched, the paper closed): it ran short of the window's foot until a refresh.
 
 ## 2026-12-16 midday 2, Riyadh (dev `b275645`: the Excel file's own sheets, index, print, period cells, protection, variants and name #948, the Reports catalog + Excel preview #953)
