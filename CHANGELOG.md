@@ -4,6 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 morning, Riyadh (master `7d5eadf`, dev `a4d63fc`: every Excel the app gives is formulas, #890)
+
+Deploy notes: no migration, no figure changed (the engine's department cell gains `counted`; number lock green). Live 07:52 Riyadh after one re-run of the deploy job (Coolify call timed out); the live Production report file (15-12) has 7,652 formulas and a Data sheet, and LibreOffice's recalculation matched every cached figure.
+
 - **Every Excel the app gives is formulas** (#890, ADR 0107 §12): a report's file ends with a **Data** sheet holding each source row its figures read; every tile, card, meter, grouped table, pivot (Daily Report departments and their Achieved), chart figure and tree figure is a formula over it, so an edited Data value recalculates every page. The screens' Excel icon writes its Total row and its derived columns (Closing's To add, Machine output's A day, Shifts' Man-hours) as formulas. No figure changed, no migration.
 
 ## 2026-12-15 night, 20:35 Riyadh (master `0209d8d`, dev `8c819c2`: a linked derived figure in Reports' Excel shows its formula, #883 follow-up)
