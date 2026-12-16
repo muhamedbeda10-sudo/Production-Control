@@ -353,6 +353,8 @@ describe("#943: the screen and the Excel file apart, by definition", () => {
     expect(excel.pages.map((p) => p.id)).toEqual(["main", "data"]);
     expect(excel.pages[0].sections.map((x) => x.title)).toEqual(["Both", "File"]);
     expect((excel.pages[0].sections[0].blocks[0] as TableBlock).columns.map((x) => x.field)).toEqual(["mo", "status"]);
+    const onlyScreen = specFor({ pages: [{ id: "p", title: "P", sections: [{ blocks: [{ kind: "table", query: { source: "orders" }, columns: [{ field: "mo", show: "screen" }] }, { kind: "text", text: "x" }] }] }] } as ReportSpec, "excel");
+    expect(onlyScreen.pages[0].sections[0].blocks.map((b) => b.kind)).toEqual(["text"]);
   });
 
   it("refuses a wrong output and a report one output would show nothing of", () => {
