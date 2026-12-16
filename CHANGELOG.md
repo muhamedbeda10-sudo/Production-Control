@@ -4,7 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 late morning, Riyadh (dev `46004f3`: the Log's keys work again, #931 follow-up)
+
+Deploy notes: no migration, no figure changed (one screen helper).
+
 - Log › Recorded: the keys (↑ ↓ ← → E Delete Ctrl+Z N R) work again: a dropdown closed on the page (always kept in it, hidden) was read as one open, so every key was left to it (#931 follow-up).
+
 ## 2026-12-16 morning, 11:03 Riyadh (master `82cb21e`, dev `2178fe8`: the Log worked as in Excel #931, Reports' text format #900)
 
 Deploy notes: one migration (`20270112150000_paper_review`: TrackRecording gains `reviewedAt`, `reviewedBy`, `places`; columns added only), VPS snapshot taken before the merge. No figure changed (screens, the API's record card, LogChange `fixes`).
