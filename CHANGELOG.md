@@ -4,6 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 afternoon 8, Riyadh (dev `a0bf274`: delays as a record #1006, drawing in the Excel file #999)
+
+Deploy notes: no migration. No figure changed.
+
 - Delays as a record (#1006, Beda 16-12): Log › Delays lists every delay note ever typed, each with its MO as it stands now (Open / Recovered / Closed), its due day, the day it finished and days late against the due day and the note's expected day; a delayed MO with no note yet is a row too. A right click types a new note (the same write as the report's Delayed MOs page). Trace shows an MO's delay history; report source `delays`.
 - Drawing in the Excel file (#999, Beda 16-12): a report definition can draw Excel's own shapes and text boxes (banners, KPI cards, buttons that open a sheet, arrows), give a column its own fill / font / border, colour a column's Top / Bottom N, add a Trend column of Excel sparklines to a pivot and size a chart; all by the API, no release. Charts now also land on a sheet whose name holds an apostrophe.
 
