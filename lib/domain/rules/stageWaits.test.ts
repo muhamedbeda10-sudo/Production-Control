@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stageWaits, type WaitStage } from "./stageWaits";
+import { moWaitsOn, stageWaits, type WaitStage } from "./stageWaits";
 
 const st = (stage: string, plan: number, done: number, parts: WaitStage["parts"] = []): WaitStage => ({ stage, plan, done, parts });
 const part = (no: number, missing: boolean, next: number | null) => ({ no, name: `P${no}`, missing, next });
@@ -24,5 +24,20 @@ describe("stageWaits (#475)", () => {
   it("no part marked missing (all even): every part still short for the next unit holds it back", () => {
     const w = stageWaits([st("Cutting", 21, 14, [part(1, false, 1), part(6, false, null), part(7, false, 2)])]);
     expect(w[0]).toEqual({ kind: "waits", on: "Cutting", parts: [{ no: 1, name: "P1", short: 1 }, { no: 7, name: "P7", short: 2 }] });
+  });
+});
+
+describe("moWaitsOn (#1078)", () => {
+  const comp = (component: string, ...st: [string, number, number][]) => ({ component, stages: st.map(([stage, plan, done]) => ({ stage, plan, done })) });
+  it("groups the components by the stage they wait at, the earliest stage first", () => {
+    expect(moWaitsOn([
+      comp("Tank", ["Cutting", 1, 1], ["Painting", 1, 1], ["Delivery", 1, 0]),
+      comp("Core", ["Cutting", 1, 0], ["Welding", 1, 0]),
+      comp("Top Cover", ["Cutting", 1, 1], ["Delivery", 1, 0]),
+      comp("Fins", ["Welding", 1, 1]),
+    ], ["Cutting", "Welding", "Painting", "Delivery"])).toBe("Cutting: Core 0/1 | Delivery: Tank 0/1 · Top Cover 0/1");
+  });
+  it("is null when every component is done", () => {
+    expect(moWaitsOn([comp("Tank", ["", 1, 1])], [])).toBeNull();
   });
 });

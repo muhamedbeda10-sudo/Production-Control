@@ -61,7 +61,7 @@ export const REPORT_SOURCES = [
       c("planned", "Planned", "int"), c("dayShift", "Made · day", "int"), c("nightShift", "Made · night", "int"), c("madeOnDay", "Made on the day", "int"), c("done", "Done", "int"),
       c("suppliedOnDay", "Supplied on the day", "int"), c("suppliedToDate", "Supplied to date", "int"), c("remaining", "Remaining", "int"),
       c("achievement", "Achievement", "pct"), c("shortage", "Shortage", "pct"), c("due", "Due", "day"), c("daysLate", "Days late", "int"), c("expected", "Expected", "day"),
-      c("expectedHow", "Expected from", "text", "typed (on the delay note) or computed"), c("expectedTyped", "Expected (typed)", "day", "only the day typed on the delay note; empty when none is typed"), c("reason", "Delay reason", "text", "as typed on the delay note"),
+      c("expectedHow", "Expected from", "text", "typed (on the delay note) or computed"), c("expectedTyped", "Expected (typed)", "day", "only the day typed on the delay note; empty when none is typed"), c("waitingOn", "Waiting on", "text", "each component not done at its first stage with units left, e.g. Painting: Mono Box 0/18 · Cable Box 10/18"), c("bom", "BoM", "text", "a transformer order's BoM, else its FG"), c("bomWaitingOn", "BoM waiting on", "text", "Waiting on over the BoM's MOs of the same status, pooled"), c("reason", "Delay reason", "text", "as typed on the delay note"),
       c("cause", "Why late", "text", "a Delayed MO's reason, No reason recorded when none is typed; empty on the others"), c("action", "Recovery plan"), c("moKey", "MO key")],
   },
   {

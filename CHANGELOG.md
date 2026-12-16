@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Report source `orders` (#1078, Beda 16-12): `waitingOn` = what holds the MO, each component not done at its first stage with units left, grouped by stage ("Painting: Mono Box 0/18 · Cable Box 10/18"), one rule `moWaitsOn` in `lib/domain/rules/stageWaits.ts`; `bom` and `bomWaitingOn` (the same over the BoM's MOs of the same status, pooled) so the Delayed MOs page can be a row per BoM.
 - Setup › Forms (#1076, Beda 16-12): the list is Form | Line | Rev | Files; a click opens the form in the panel beside it (as the Log's papers): its Content (codes, read only), Details, then its PDF and Excel inside the app, downloaded under the form's name ("MB painting rev 3.xlsx"). Library spec keys `shown`, `content`, `fileName`. A form changes by asking Claude, who makes it again (no in-app editing). The forms' Excel copies were re-made so the app's sheet viewer reads them.
 
 ## 2026-12-16 afternoon 21, Riyadh (master `7461413`, dev `55a4ac1`: Machine Logs charts upright, names wrapped #1072)

@@ -9,6 +9,8 @@ import type { SourceId } from "@/lib/domain/reports/sources";
 import { delayedMosHref } from "@/lib/domain/reports/links";
 import type { Row } from "@/lib/domain/reports/template";
 import { ENG, orderPartsOf } from "@/lib/tracking/engine";
+import { moWaitsOn } from "@/lib/domain/rules/stageWaits";
+import { RECORD_STAGES } from "@/lib/domain/rules/routing";
 import { partsOfBom } from "@/lib/tracking/orderParts";
 import { partsNamesOf } from "@/lib/tracking/partsMap";
 import type { PlanOrderLine, TrackingResult } from "@/lib/tracking/engine/result";
@@ -127,8 +129,23 @@ async function unitsByDay(a: SourceArgs): Promise<Row[]> {
 async function orders(a: SourceArgs): Promise<Row[]> {
   const rep = await reportFor(a.day, "full");
   if (!rep?.out.result || rep.rd === null || isoOf(rep.rd) !== a.day) return [];
-  return reportRows(managementReport(rep.out)).map((r) => ({
-    ...r, lineName: lineName(r.line), daysLate: r.status === "Delayed" ? daysLateOf(r, a.day) : null,
+  // where each MO waits (#1078): its components' first stage with units left, off the whole day's Parts window; per BoM
+  // (Beda 16-12: the Delayed MOs page a row per BoM) the same over the BoM's MOs of the same status, pooled (`partsOfBom`)
+  const blocks = new Map(orderPartsOf(rep.out).map((b) => [b.key, b]));
+  const rows = reportRows(managementReport(rep.out)).map((r) => {
+    const b = blocks.get(r.key.slice(r.key.indexOf("|") + 1));
+    return { r, b, bom: (b?.bom || b?.fgBom || r.fg || "").trim() || null };
+  });
+  const pools = new Map<string, OrderParts[]>();
+  for (const { r, b, bom } of rows) if (b && bom && r.status !== "Completed") {
+    const k = `${r.line}\u0000${r.status}\u0000${bom.toLowerCase()}`;
+    pools.set(k, [...pools.get(k) ?? [], b]);
+  }
+  const bomWaits = new Map([...pools].map(([k, bs]) => [k, moWaitsOn(partsOfBom(k, bs)?.components ?? [], RECORD_STAGES)]));
+  return rows.map(({ r, b, bom }) => ({
+    ...r, lineName: lineName(r.line), daysLate: r.status === "Delayed" ? daysLateOf(r, a.day) : null, bom,
+    waitingOn: r.status === "Completed" ? null : moWaitsOn(b?.components ?? [], RECORD_STAGES),
+    bomWaitingOn: bom ? bomWaits.get(`${r.line}\u0000${r.status}\u0000${bom.toLowerCase()}`) ?? null : null,
     expectedHow: r.expected ? (r.expectedTyped ? "typed" : "computed") : null, expectedTyped: r.expectedTyped ? r.expected : null, cause: r.status === "Delayed" ? reasonOf(r) : null,
   }));
 }
