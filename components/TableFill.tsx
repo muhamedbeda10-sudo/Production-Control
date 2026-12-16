@@ -26,6 +26,18 @@ function scrollsInside(el: HTMLElement, main: HTMLElement): boolean {
   return false;
 }
 
+/** A block that stands beside the page's content down to the window's foot (the paper docked beside the Log,
+ *  components/PaperViewer PaperDock): it carries nothing under the table, so it is not measured. */
+export const FILL_BESIDE = "data-fill-beside";
+
+/** Where a block of the page ends, leaving out a block beside the content inside it. */
+function bottomOf(el: Element): number {
+  // fixed windows (the assistant, the inbox) and hidden blocks have no offsetParent
+  if (!(el instanceof HTMLElement) || el.offsetParent === null || el.hasAttribute(FILL_BESIDE)) return -Infinity;
+  if (!el.querySelector(`[${FILL_BESIDE}]`)) return el.getBoundingClientRect().bottom;
+  return Math.max(-Infinity, ...[...el.children].map(bottomOf));
+}
+
 /** Sizes the page's last frame; true when it is still waiting to be hydrated. */
 function fit(main: HTMLElement, force: boolean): boolean {
   const frames = [...main.querySelectorAll<HTMLElement>(FRAME)];
@@ -40,10 +52,7 @@ function fit(main: HTMLElement, force: boolean): boolean {
   // where the page's content ends — main itself stretches to the window when
   // the page is short, so its own bottom would only measure the stretch
   let contentBottom = main.getBoundingClientRect().top;
-  for (const c of main.children) {
-    // fixed windows (the assistant, the inbox) and hidden blocks have no offsetParent
-    if (c instanceof HTMLElement && c.offsetParent !== null) contentBottom = Math.max(contentBottom, c.getBoundingClientRect().bottom);
-  }
+  for (const c of main.children) contentBottom = Math.max(contentBottom, bottomOf(c));
   const padBottom = parseFloat(getComputedStyle(main).paddingBottom) || 0;
   const r = last.getBoundingClientRect();
   // with the page scrolled to its top: the window under the frame's top,
