@@ -11,7 +11,7 @@ import { HALO } from "@/components/charts/labels";
 import { Meter } from "@/components/Meter";
 import { formatPercent } from "@/lib/domain/format";
 import {
-  ChartFrame, ChartPalette, PlotText, TICK, Tip, ToneIcon, fits, insideLabel, perSlot, pointLabel, textWidth, tipLabel, unitOf, useWidth, valueText, type TipProps,
+  ChartFrame, ChartPalette, PlotText, TICK, Tip, ToneIcon, WrapTick, fits, insideLabel, perSlot, pointLabel, textWidth, tipLabel, unitOf, useWidth, valueText, wrapWords, type TipProps,
 } from "@/components/AiChartFrame";
 import {
   BoxplotFigure, CalendarFigure, ControlFigure, DumbbellFigure, FunnelFigure, GanttFigure, GaugeFigure, HeatmapFigure, ProgressFigure, SankeyFigure, ScatterFigure, TreemapFigure, WaterfallFigure,
@@ -152,7 +152,10 @@ function XYFigure({ spec }: { spec: AiXYSpec }) {
   const barSeries = spec.series.filter((s) => spec.kinds[s] === "bar");
   const bars = barSeries.length;
   const lines = spec.series.filter((s) => spec.kinds[s] !== "bar");
-  const height = h ? Math.max(140, spec.data.length * (bars > 1 && !spec.stacked ? 14 * bars + 12 : 28) + 40) : 280;
+  // upright bars whose names do not fit across their category: every name shown, wrapped under its bar (#1061)
+  const slotChars = Math.max(6, Math.floor(perSlot(width, spec.data.length) / 6.4) - 1);
+  const wrapped = !h && longest > slotChars ? Math.max(...spec.data.map((d) => wrapWords(d.name, slotChars).length)) : 0;
+  const height = h ? Math.max(140, spec.data.length * (bars > 1 && !spec.stacked ? 14 * bars + 12 : 28) + 40) : 280 + (wrapped ? wrapped * 12 : 0);
 
   // the values on the marks — each where it has the room, never clipped
   const shareOf = (v: number, i: number) => {
@@ -200,7 +203,11 @@ function XYFigure({ spec }: { spec: AiXYSpec }) {
               </>
             ) : (
               <>
-                <XAxis dataKey="name" tick={TICK} axisLine={{ stroke: "var(--border-strong)" }} tickLine={false} interval="preserveStartEnd" minTickGap={16} />
+                {wrapped ? (
+                  <XAxis dataKey="name" tick={<WrapTick chars={slotChars} />} height={wrapped * 12 + 12} axisLine={{ stroke: "var(--border-strong)" }} tickLine={false} interval={0} />
+                ) : (
+                  <XAxis dataKey="name" tick={TICK} axisLine={{ stroke: "var(--border-strong)" }} tickLine={false} interval="preserveStartEnd" minTickGap={16} />
+                )}
                 <YAxis {...valueAxis} />
               </>
             )}
