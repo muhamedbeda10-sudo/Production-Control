@@ -116,3 +116,43 @@ describe("#890 the report file's figures as formulas over its Data sheet", () =>
     expect(before.length).toBeGreaterThan(30);
   }, 180_000);
 });
+
+describe("#900 the file's Search sheet (the old report file's): formulas only", () => {
+  it("lists, page by page, the rows that hold the word typed, each a link to its row", async (t) => {
+    if (!existsSync("/usr/bin/soffice")) return t.skip();
+    const data = new Map<Query, Row[]>();
+    const rowsOf = (q: Query) => { const r = ROWS[q.source] ?? []; data.set(q, r); return r; };
+    const table: Block = { kind: "table", query: { source: "orders" }, columns: [{ field: "mo" }, { field: "status" }, { field: "planned" }] };
+    const bytes = await reportWorkbookOf({ title: "Production", slug: "production", scope: "14 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-15T10:00:00Z"), by: null,
+      look: { excel: { bands: true, font: "Poppins" } },
+      pages: [
+        { id: "search", title: "Search", sections: [{ views: blockViews({ kind: "search" }, rowsOf, ctx, "s", true), failed: [], data: new Map() }] },
+        { id: "orders", title: "Orders", sections: [{ title: "Orders", views: blockViews(table, rowsOf, ctx, "o", true), failed: [], data }] },
+      ] });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(Buffer.from(bytes) as unknown as ExcelJS.Buffer);
+    expect(wb.worksheets.map((w) => [w.name, w.state])).toEqual([["Search", "visible"], ["Orders", "visible"], ["Search rows", "hidden"], ["Data", "visible"]]);
+    // the section's heading a dark band (the look's bands)
+    const band = wb.getWorksheet("Orders")!.getColumn(1).values.findIndex((v) => v === "ORDERS");
+    expect(band).toBeGreaterThan(0);
+    // type the word, then let LibreOffice work the formulas out as Excel would
+    const input = wb.getWorksheet("Search")!.getCell("B4");
+    input.value = "M1";
+    const dir = mkdtempSync(join(tmpdir(), "rep900-"));
+    writeFileSync(join(dir, "r.xlsx"), Buffer.from(await wb.xlsx.writeBuffer()));
+    const user = join(dir, "lo", "user");
+    mkdirSync(user, { recursive: true });
+    writeFileSync(join(user, "registrymodifications.xcu"), `<?xml version="1.0" encoding="UTF-8"?><oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><item oor:path="/org.openoffice.Office.Calc/Formula/Load"><prop oor:name="OOXMLRecalcMode" oor:op="fuse"><value>0</value></prop></item></oor:items>`);
+    execFileSync("soffice", [`-env:UserInstallation=file://${join(dir, "lo")}`, "--headless", "--convert-to", "xlsx:Calc MS Excel 2007 XML", "--outdir", join(dir, "out"), join(dir, "r.xlsx")], { stdio: "ignore", timeout: 120_000 });
+    const after = new ExcelJS.Workbook();
+    await after.xlsx.load(readFileSync(join(dir, "out", "r.xlsx")) as unknown as ExcelJS.Buffer);
+    const ws = after.getWorksheet("Search")!;
+    // ExcelJS reads a formula's "" result as none
+    const val = (a: string) => { const v = ws.getCell(a).value; return v && typeof v === "object" && "formula" in v ? (v as { result?: unknown }).result ?? "" : v; };
+    const orders = after.getWorksheet("Orders")!;
+    const m1 = orders.getColumn(1).values.findIndex((v) => v === "M1");
+    expect(val("A8")).toBe("1 rows");
+    expect(String(val("A9"))).toMatch(new RegExp(`^row ${m1}\\s+M1`));
+    expect(val("A10")).toBe("");
+  }, 180_000);
+});

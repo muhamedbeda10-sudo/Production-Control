@@ -54,13 +54,13 @@ export function partsOfBom(bom: string, blocks: readonly OrderParts[]): OrderPar
     if (!comp) comps.set(lc(c.component), comp = { component: c.component, stages: new Map() });
     for (const s of c.stages) {
       let pool = comp.stages.get(lc(s.stage));
-      if (!pool) comp.stages.set(lc(s.stage), pool = { stage: { stage: s.stage, plan: 0, done: 0, left: 0, nextUnit: null, parts: [] }, parts: new Map() });
-      pool.stage.plan += s.plan; pool.stage.done += s.done; pool.stage.left += s.left;
+      if (!pool) comp.stages.set(lc(s.stage), pool = { stage: { stage: s.stage, plan: 0, done: 0, left: 0, nextUnit: null, parts: [], madeDay: 0, madeNight: 0 }, parts: new Map() });
+      pool.stage.plan += s.plan; pool.stage.done += s.done; pool.stage.left += s.left; pool.stage.madeDay += s.madeDay; pool.stage.madeNight += s.madeNight;
       const units = Math.min(s.done, s.plan);
       for (const p of s.parts) {
         const k = `${p.no !== null ? `#${p.no}` : lc(p.name)}|${p.perUnit}`;
         const got = pool.parts.get(k);
-        if (got) { got.part.needed += p.needed; got.part.done += p.done; got.part.left += Math.max(p.left, 0); got.units += units; got.plan += s.plan; }
+        if (got) { got.part.needed += p.needed; got.part.done += p.done; got.part.left += Math.max(p.left, 0); got.part.loose += p.loose; got.units += units; got.plan += s.plan; }
         else pool.parts.set(k, { part: { ...p, left: Math.max(p.left, 0), next: null, missing: false }, units, plan: s.plan });
       }
     }

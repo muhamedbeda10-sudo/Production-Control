@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Download, FileImage, FileSpreadsheet, FileText, MessageSquareText, Minus, Plus, RotateCw, Scan, X } from "lucide-react";
 import { Modal } from "@/components/Modal";
+import { FILL_BESIDE } from "@/components/TableFill";
 import { IconButton, Segmented } from "@/components/primitives";
 import { TableFrame, TableEmpty } from "@/components/DataTable";
 import { uploadExt } from "@/lib/domain/uploadFiles";
@@ -91,7 +92,12 @@ export function PaperDock(props: ViewerProps) {
   useEffect(() => {
     const el = panel.current;
     if (!el) return;
-    const fit = () => { el.style.height = `${Math.max(240, window.innerHeight - Math.max(0, el.getBoundingClientRect().top) - 12)}px`; };
+    // its foot on the line a table let down to the window ends on (components/TableFill: the page's bottom padding)
+    const main = el.closest("main");
+    const fit = () => {
+      const pad = main ? parseFloat(getComputedStyle(main).paddingBottom) || 0 : 12;
+      el.style.height = `${Math.max(240, window.innerHeight - Math.max(0, el.getBoundingClientRect().top) - pad)}px`;
+    };
     fit();
     window.addEventListener("scroll", fit, { passive: true, capture: true });
     window.addEventListener("resize", fit);
@@ -118,7 +124,7 @@ export function PaperDock(props: ViewerProps) {
   };
   const Icon = p.icon;
   return (
-    <aside ref={panel} className="paper-dock" style={{ width }} aria-label={`Paper: ${p.item?.name ?? "Paper"}`}>
+    <aside ref={panel} className="paper-dock" style={{ width }} {...{ [FILL_BESIDE]: "" }} aria-label={`Paper: ${p.item?.name ?? "Paper"}`}>
       <div role="separator" aria-orientation="vertical" aria-label="Paper panel width" aria-valuenow={width} aria-valuemin={DOCK_MIN} tabIndex={0}
         className="paper-dock-edge" title="Drag to widen or narrow the paper" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key} />
       <div className="paper-dock-head">
