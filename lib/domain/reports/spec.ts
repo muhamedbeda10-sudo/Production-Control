@@ -285,7 +285,10 @@ export interface ReportLook {
 export interface ReportSpec {
   v: typeof REPORT_SPEC_V;
   title: string;
+  /** The catalog's card (#953): what the report is for, who it is for, and how it is used. */
   about?: string;
+  audience?: string;
+  kind?: ReportKind;
   look?: ReportLook;
   excelNav?: ExcelNav;
   variants?: VariantSpec[];
@@ -296,6 +299,11 @@ export interface ReportSpec {
   /** When its Excel file goes out by itself (#832): read by Hermes over the API, which sends it on. */
   schedules?: ScheduleSpec[];
 }
+
+/** How a report is used (#953): followed on the screen, sent as its Excel file (by Beda, by hand), or both. */
+export const REPORT_KINDS = ["follow", "send", "both"] as const;
+export type ReportKind = (typeof REPORT_KINDS)[number];
+export const REPORT_KIND_LABEL: Record<ReportKind, string> = { follow: "Follow on screen", send: "Send as Excel", both: "Screen and Excel" };
 
 /** A saved filter set: its name and what it picks (a period by its quick pick, so it moves with the days). */
 export interface PresetSpec {
@@ -326,3 +334,5 @@ export const REPORT_LIMITS = {
 } as const;
 
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$/;
+/** Words of Reports' own screens (/reports/catalog, #953): no report takes them. */
+export const RESERVED_SLUGS: readonly string[] = ["catalog"];
