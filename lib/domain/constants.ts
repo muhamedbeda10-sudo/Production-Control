@@ -19,9 +19,6 @@ export const ITEM_PART: Record<Item, { product: string; partCode: string | null 
   MB: { product: "Mono Box", partCode: null },
 };
 
-/** The mono box's part (the "LV Link Box (… Monoblock)"). */
-export const MONO_BOX_PART = "FB-052";
-
 /** Each component's name in full, for the places that have room to say it. */
 export const ITEM_NAME: Record<Item, string> = {
   CF: "Core Frame",

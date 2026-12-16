@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { PLAN_IMPORT_MAX_BYTES } from "@/lib/domain/planImport";
 import { lineParam } from "@/lib/domain/lines";
 import { serialOf } from "@/lib/domain/dates";
 
@@ -35,34 +34,17 @@ export const isoDay = (message: string) => z.string({ error: message }).refine((
 /** A file picked in a form. */
 export const file = (message: string) => z.instanceof(File, { error: message });
 
-/** An Excel file picked in a form, not empty and at most 4 MB (`message` when none was picked). */
-export const excelFile = (message: string) => file(message)
-  .refine((f) => f.size > 0, { error: message })
-  .refine((f) => f.size <= PLAN_IMPORT_MAX_BYTES, { error: "The file is larger than 4 MB." });
-
 /** A row's id when it is there (a new row sends none; a field sent twice: its first): null otherwise. */
 export const optionalId = z.preprocess((v) => {
   const n = Number(Array.isArray(v) ? v[0] : v);
   return Number.isInteger(n) && n > 0 ? n : null;
 }, z.number().nullable());
 
-/** A form's field sent as JSON (absent: `absent`), read by `inner`; text that is not JSON fails as `inner` does. */
-export const formJson = <T extends z.ZodType>(inner: T, absent = "") => z.preprocess((v) => {
-  try {
-    return JSON.parse(String(v ?? absent));
-  } catch {
-    return undefined;
-  }
-}, inner);
-
 /** A form's field sent more than once (ticked boxes, `getAll`): every value as text (none: an empty list). */
 export const formList = z.preprocess((v) => (v == null ? [] : (Array.isArray(v) ? v : [v]).map(String)), z.array(z.string()));
 
 /** A form's tick or switch: on when its (first) value is one of `yes` ("on" by default). */
 export const formTick = (...yes: string[]) => z.preprocess((v) => (yes.length ? yes : ["on"]).includes(String((Array.isArray(v) ? v[0] : v) ?? "")), z.boolean());
-
-/** A form's field read as its first value when it is sent twice (a ticked box before its hidden default). */
-export const formFirst = <T extends z.ZodType>(inner: T) => z.preprocess((v) => (Array.isArray(v) ? v[0] : v), inner);
 
 /** A product line (TR, LV, MB) the screen sends; anything else is refused. */
 export const productLine = z.unknown().transform(lineParam).refine((l) => l !== null, { error: "Pick a line." }).transform((l) => l!);

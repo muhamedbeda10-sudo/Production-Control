@@ -43,10 +43,9 @@ Settings: `97_App/config.json` (all paths relative to `97_App`).
 
 ## Server (Hostinger VPS, D083)
 
-The same app runs on the server in one container (`Dockerfile`), behind the login proxy (Authelia), so it is never
-open to the internet without a login. With `PLANNING_SHARED_KEY` set it answers only calls that carry that key (audit H1;
-`/api/ping` and `/api/busy` stay open for the start/stop scripts): Production-Control's `/planning` route signs the person
-in and adds the key, so the screens are reached only through it. Inside the container it listens on `0.0.0.0:8765` (`ATC_HOST`, `ATC_PORT`). It is published at
+The same app runs on the server in one container (`Dockerfile`), at `planner.bedaaps.tech` behind the login proxy (Authelia, ADR 0110),
+so it is never open to the internet without a login. With `PLANNING_SHARED_KEY` set it answers only calls that carry that key (audit H1,
+`core/access_key.py`; `/api/ping` and `/api/busy` stay open for the start/stop scripts): a lock kept until Authelia in front of it is verified. Inside the container it listens on `0.0.0.0:8765` (`ATC_HOST`, `ATC_PORT`). It is published at
 `atc.bedaaps.tech/planning` behind Production-Control's login: the proxy strips `/planning` (stripPrefix) and the
 screens are built for that prefix (D084, `ATC_BASE_PATH` / `NEXT_PUBLIC_BASE_PATH`, default `/planning`).
 
@@ -56,18 +55,9 @@ screens are built for that prefix (D084, `ATC_BASE_PATH` / `NEXT_PUBLIC_BASE_PAT
 - LibreOffice (headless) recalculates the plan Excel; Nestbolt (Linux x64) is downloaded during the image build.
 - Limit the container (for example 1.5 CPU, 4 GB) so a nesting run never slows Production-Control on the same server.
 
-### Connection to Production-Control (D085-D088)
+### No connection to Production-Control (ADR 0110)
 
-Set the same secret on both apps: `PLANNING_SHARED_KEY` (sent as `X-Planning-Key`), and on the planner `ATC_APP_URL`
-(default `http://127.0.0.1:3000`; `ATC_PUBLIC_URL` = where a browser reaches it, when not the same address: a screen
-opened on the planner's own port is sent there). Then Production-Control is the one source of:
-- library: `GET /api/planning/library` (ADR 0043): models, cut parts, gaps, laser cut parameters and fin rates live in the app; `core/main_app.sync_library` writes them over `10_TX_Library/` / `02_Machines/` files before every engine run (`runner.engine_env`) and capacity read,
-- machines: `GET /api/planning/machines` (Plant setup; `planCode` = library `machine_id`; `machines.csv` keeps the capacity),
-- the week's plan: `GET /api/planning/weekly-plan` (New plan → "Take the weekly plan from Production Control"),
-- actual cuts (D191): the planner reads them live, `GET /api/planning/actuals?plan=<id>&plan=<id>` (one call: each
-  accepted plan's complete units from its own machine records, and each part's pieces cut beyond them, which the next
-  build takes off its plan, ADR 0071), at every build and when the New plan page or a plan's Actual cuts tab opens;
-  nothing posts them and the Actual cuts screen is read-only. A build waits while Production Control does not answer
-  or an accepted plan is not on its machines yet. A re-plan (ADR 0072) comes onto the machines there on its first day:
-  until then its cuts are read through the nearest plan of its chain that is on the machines, so a build does not wait for it.
-Without the key the planner works alone on its library files and uploads, as before.
+The planner reads nothing from Production-Control and the app sends it nothing: its library, machines (`02_Machines/machines.csv`),
+weekly plan (uploaded file) and actual cuts (typed on a plan's Actual cuts tab) are its own. The old connected mode
+(`core/main_app.py`: library sync, Plant setup machines, the weekly plan, live actuals, Free nesting from orders and its
+filler) was removed 16-12 (#1105).

@@ -22,7 +22,6 @@ export const LINK_TARGETS = {
   report: { path: "/reports", params: ["slug", "page", "hash"], about: "A report (slug; page = its page id, a row's field too: an empty one = no link; hash = a block id) with the report's filters (day, from, to, shift, month, line) and a table's filter words. A link to a page of the same report leads inside its Excel file too (to the rows its filter words pick)" },
 } as const satisfies Record<string, Target>;
 export type LinkTarget = keyof typeof LINK_TARGETS;
-export const LINK_NAMES = Object.keys(LINK_TARGETS) as LinkTarget[];
 export const isLinkTarget = (t: string): t is LinkTarget => t in LINK_TARGETS;
 
 /** A report link's own parameters beside the filters: a table filter's word or the search. */
@@ -69,10 +68,4 @@ export function pickHref(ctx: Ctx, param: string, value: string): string | null 
   if (qs.get(param) === value) qs.delete(param); else qs.set(param, value);
   const q = qs.toString();
   return `/reports/${ctx.slug}${q ? `?${q}` : ""}`;
-}
-
-/** A day's delayed MOs, where their delay notes are typed: the Production report's Delayed MOs page (#819; the
- *  Dashboard report that held the orders table was removed 15-12). The app's own links to them go through here. */
-export function delayedMosHref(day?: string | null): string {
-  return `/reports/production?${new URLSearchParams({ ...(day ? { day } : {}), page: "delayed" })}#delayed-mos`;
 }

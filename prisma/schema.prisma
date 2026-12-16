@@ -740,6 +740,7 @@ model FactDay {
   day       DateTime @id @db.Date
   ver       DateTime
   engineVer String
+  shiftVer  DateTime? // the stamp the Day / Night facts were built from (#1104); current when it equals ver
   createdAt DateTime @default(now()) // when the day was built
   ms        Int
   rows      Int
@@ -835,6 +836,127 @@ model FactPaper {
 
   @@index([day])
   @@index([mo])
+}
+
+// The report day's facts of each shift (#1104): shift '' = Day + Night (built with the day's run), 'Day' / 'Night' = the
+// engine's run of that shift. What the Daily Report, Machine Logs, their records, the attendance and the day block read.
+model FactShift {
+  id         Int      @id @default(autoincrement())
+  day        DateTime @db.Date
+  shift      String
+  machines   Float
+  entries    Float
+  issues     Float
+  weldSteps  Float
+  supplied   Float
+  mtrLines   Float
+  present    Float
+  presentTR  Float
+  presentLV  Float
+  absent     Float
+  createdAt  DateTime @default(now())
+
+  @@index([day, shift])
+}
+
+model FactShiftStage {
+  id          Int      @id @default(autoincrement())
+  day         DateTime @db.Date
+  shift       String
+  stage       String
+  pieces      Float
+  dayPieces   Float
+  nightPieces Float
+  createdAt   DateTime @default(now())
+
+  @@index([day, shift])
+}
+
+model FactDept {
+  id        Int      @id @default(autoincrement())
+  day       DateTime @db.Date
+  shift     String
+  group     String
+  dept      String
+  stage     String
+  component String
+  label     String
+  units     Float?
+  pieces    Float
+  shownNum  Float?
+  shownText String?
+  counted   Float?
+  target    Float?
+  achieved  Float?
+  fig       String
+  figTitle  String?
+  createdAt DateTime @default(now())
+
+  @@index([day, shift])
+}
+
+model FactMachine {
+  id        Int      @id @default(autoincrement())
+  day       DateTime @db.Date
+  shift     String
+  stage     String
+  machine   String
+  line      String
+  fgBom     String
+  mo        String
+  part      String
+  parts     String
+  dayPcs    Float
+  nightPcs  Float
+  key       String
+  figTitle  String?
+  partNames String?
+  createdAt DateTime @default(now())
+
+  @@index([day, shift])
+}
+
+model FactRecord {
+  id        Int      @id @default(autoincrement())
+  day       DateTime @db.Date
+  shift     String
+  kind      String
+  fig       String
+  title     String
+  logRow    Int
+  recShift  String
+  stage     String
+  machine   String
+  mo        String
+  kva       String
+  fgBom     String
+  partsNo   String
+  part      String
+  parts     String
+  qty       Float?
+  pieces    Float
+  counted   String
+  createdAt DateTime @default(now())
+
+  @@index([day, shift])
+}
+
+model FactAttendance {
+  id        Int      @id @default(autoincrement())
+  day       DateTime @db.Date
+  shift     String
+  area      String
+  dept      String
+  total     Float
+  present   Float
+  absent    Float
+  vacation  Float
+  rental    Float
+  overtime  Float
+  leadman   Float
+  createdAt DateTime @default(now())
+
+  @@index([day, shift])
 }
 
 // ---- Requests (#998, Beda 16-12): what management asks of Beda (an email, a message), one row each, linked to the

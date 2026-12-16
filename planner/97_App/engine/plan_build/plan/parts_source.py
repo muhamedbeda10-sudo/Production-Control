@@ -1,6 +1,5 @@
 # The plan's parts list = the library's cut parts (ADR 0053, #462).
-# The library is Production Control's (ADR 0043): its tables are written over 10_TX_Library/*.csv before every engine run
-# (core/main_app.sync_library) and the release check compares the plan with tx_cut_parts.csv (item 12). The build used to
+# The library is the planner's own 10_TX_Library/*.csv (ADR 0110) and the release check compares the plan with tx_cut_parts.csv (item 12). The build used to
 # read a frozen pickle of the same list (P.pkl) that no library edit reached: on 12-12 it lacked 151 laser parts of 43
 # models. load() is the ONE reader of the parts list: every script that needs it (plan.py, the scheduler's missing-quantity
 # check) calls it, so a part added, corrected or taken out of the cut set in the app is in the next build.

@@ -1,6 +1,6 @@
 // #378 Free nesting (ADR 0039): the list of parts to nest, as the page keeps it. The server takes the same lines and adds
 // a part given twice the same way (core/free_nest.lines_value); the engine reads every figure.
-import type { FreeLine, FreeOrder, FreePart } from "./api.ts";
+import type { FreeLine, FreePart } from "./api.ts";
 
 /** A part's identity: model, plan group, part name, thickness, material, sheet size. */
 export const lineKey = (l: Pick<FreeLine, "model" | "assy" | "part" | "thk" | "mat" | "size">) => [l.model, l.assy, l.part, l.thk, l.mat, l.size].join("|");
@@ -32,12 +32,3 @@ export function countValue(v: string, max = MAX_QTY): number | null {
   const n = v.trim() === "" ? NaN : Number(v);
   return Number.isInteger(n) && n >= 1 && n <= max ? n : null;
 }
-
-/** #392 the orders whose SO, MO, BoM or month hold every word typed (case left out). */
-export function ordersMatching(orders: FreeOrder[], text: string): FreeOrder[] {
-  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-  return words.length ? orders.filter((o) => { const t = `${o.so} ${o.mo} ${o.bom} ${o.month}`.toLowerCase(); return words.every((w) => t.includes(w)); }) : orders;
-}
-
-/** #392 an order's components still to cut, in a few words: "Cable Box 7 · Tank 3" (whole units left at Cutting). */
-export const leftWords = (o: FreeOrder) => o.components.map((c) => `${c.component} ${c.left}`).join(" · ");
