@@ -7,7 +7,7 @@ import { chartInputOf, NATIVE_FORMS, type ChartForm } from "./charts";
 import { hrefOf, pickHref } from "./links";
 import { sourceOf, type Calc } from "./sources";
 import { progressTone } from "@/lib/domain/viewSettings";
-import type { Accent, Block, CardsBlock, CellRule, ChartBlock, ColumnSpec, Condition, Format, LinkSpec, MetersBlock, NotesBlock, Query, TableBlock, TileIcon, TilesBlock, TileSpec, Tone, TreeBlock } from "./spec";
+import type { Accent, Block, CardsBlock, CellRule, ChartBlock, ColumnSpec, Condition, Format, LinkSpec, MetersBlock, NotesBlock, Query, ShapeSpec, SparkSpec, TableBlock, TileIcon, TilesBlock, TileSpec, Tone, TreeBlock, XlStyle } from "./spec";
 import { fill, fillRaw, formatValue, holds, isEmpty, type Ctx, type Row } from "./template";
 import { totalOf } from "./total";
 import { resolvedWhere, type Src } from "./formulas";
@@ -165,7 +165,9 @@ export interface ColumnView { key: string; label: string; format: Format; hint?:
   /** Its rules read over all the pivot's value columns together, not its own (a heat map, #832). */
   shared?: boolean;
   /** How it derives from other columns of its row (#883): the Excel file writes it as a formula over them. */
-  calc?: Calc }
+  calc?: Calc;
+  /** Its cells' own look in the Excel file (#999). */
+  xl?: XlStyle }
 export interface TableFilterView { param: string; label: string; options: { value: string; label: string }[] }
 /** A table's row: its cells, what its filters and search read, its group (an index of `groups`), a delay note's row. */
 export interface TableRow { cells: Cell[]; f: Record<string, string>; s: string; g?: number; action?: Row }
@@ -178,6 +180,8 @@ export interface TableView {
   groups?: RowGroup[];
   /** Excel's AutoFilter on its head (the column filters). */
   autoFilter?: boolean;
+  /** A pivot's Trend column (#999, the file only): Excel's sparkline over each row's value cells, columns `from`..`to`. */
+  spark?: SparkSpec & { from: number; to: number };
 }
 export interface TileView { label: string; icon?: TileIcon; t: string; v: unknown; format: Format; n: CellTone; sub?: string; alert?: string; h?: string; hint?: string; accent?: Accent;
   /** Its change against the day or period before: the change in words, its way (1 up, -1 down, 0 none), its colour, the words of what it is set against. */
@@ -197,6 +201,8 @@ export interface NoteView { t: string; lead?: string; b?: string; h?: string; n:
 export interface MeterView { label: string; line?: string; v: number | null; t: string; text?: string; sub?: string; h?: string; n: CellTone; src?: Src }
 export interface ChartView {
   kind: "chart"; id: string; title?: string; form: ChartForm; native: boolean; unit?: string; height?: number; empty: string; colors?: Accent[];
+  /** Its size in the Excel file, in columns and rows (#999). */
+  xl?: { cols?: number; rows?: number };
   charts: { title: string; input: string; hrefs: Record<string, string>; line?: string;
     /** The values split by a field: `data` rows are [category, series, value]. */
     split: boolean;
@@ -208,6 +214,8 @@ export interface ChartView {
 /** A node of a tree: its title, the line under it, its badge and colour, its figures, its link, its children, whether it
  *  shows them at first. */
 export interface TreeNode { t: string; sub?: string; b?: string; n: CellTone; h?: string; stats: { label: string; t: string; v?: number; src?: Src }[]; kids: TreeNode[]; open: boolean }
+/** A drawing's shapes (#999, the file only), their texts filled from its query's first row. */
+export interface DrawingView { kind: "drawing"; id: string; title?: string; rows: number; items: ShapeSpec[] }
 export interface TreeView { kind: "tree"; id: string; title?: string; nodes: TreeNode[]; empty: string; depth: number }
 export type BlockView = (
   | TableView | ChartView | TreeView
@@ -217,6 +225,7 @@ export type BlockView = (
   | { kind: "notes"; items: NoteView[]; empty: string; shown: number }
   | { kind: "text"; t: string }
   | { kind: "search"; title?: string; param: string }
+  | DrawingView
 ) & { /** The section's tab it shows under (#828). */ tab?: string };
 
 /** What the runner is handed: each query's rows as its source read them for this report's filters. */
@@ -334,6 +343,7 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
     search: b.search?.length ? { param: b.searchParam ?? "q" } : null, ...(b.rowAction ? { rowAction: b.rowAction } : {}),
     pageSize: b.pageSize ?? 100, empty: b.empty ?? "Nothing to show for these filters", ...(b.density === "compact" ? { density: "compact" as const } : {}),
     ...(groups ? { groups: groups.groups, rows: groups.body } : {}), ...(b.columnFilters ? { autoFilter: true } : {}),
+    ...(b.pivot?.spark ? { spark: { ...b.pivot.spark, from: b.pivot.rows.length, to: columns.length - 1 - (b.pivot.after?.length ?? 0) } } : {}),
   };
 }
 
@@ -377,16 +387,25 @@ function markRange(cells: readonly { cell: Cell; row: Row }[], rules: readonly C
       else if (rule.kind === "scale") x.scale = span ? (n - lo) / span : 0.5;
       // icons by the third of the range it falls in (Excel's icon set reads the same: percent 33 / 67)
       else if (rule.kind === "icons") { const at = span ? (n - lo) / span : 0.5, up = at >= 2 / 3 ? 2 : at < 1 / 3 ? 0 : 1; x.icon = (rule.reverse ? 2 - up : up) as 0 | 1 | 2; }
+      else if (rule.kind === "top" && inTop(n, vals, rule)) x.accent = rule.accent;
     }
     if (Object.keys(x).length) cell.x = x;
   });
+}
+
+/** Whether a figure is among the range's n highest (lowest when `bottom`), or its n % when `percent`: Excel's own Top 10
+ *  rule, ties kept. */
+function inTop(n: number, sorted: readonly number[], r: { n?: number; bottom?: boolean; percent?: boolean }): boolean {
+  const k = Math.max(1, r.percent ? Math.floor((sorted.length * (r.n ?? 10)) / 100) : (r.n ?? 10));
+  if (!sorted.length) return false;
+  return r.bottom ? n <= sorted[Math.min(k, sorted.length) - 1] : n >= sorted[Math.max(0, sorted.length - k)];
 }
 
 function colView(c: ColumnSpec, q: Query, formats: Record<string, Format>): ColumnView {
   const format = c.format ?? formats[c.field] ?? "text";
   const calc = calcsOf(q)[c.field];
   return { key: c.field, label: c.label ?? labelOf(q, c.field), format, numeric: NUMERIC.includes(format), ...(c.hint ? { hint: c.hint } : {}), ...(c.meter ? { meter: true } : {}), ...(c.screenOnly ? { screenOnly: true } : {}), ...(c.width ? { width: c.width } : {}),
-    ...(c.group ? { group: c.group } : {}), ...(c.rules ? { rules: c.rules } : {}), ...(calc ? { calc } : {}) };
+    ...(c.group ? { group: c.group } : {}), ...(c.rules ? { rules: c.rules } : {}), ...(calc ? { calc } : {}), ...(c.xl ? { xl: c.xl } : {}) };
 }
 
 function tilesView(b: TilesBlock, rowsOf: RowsOf, ctx: Ctx, trace: Trace): BlockView {
@@ -516,7 +535,7 @@ export function chartView(b: ChartBlock, rows: readonly Row[], ctx: Ctx, at: str
   });
   return {
     kind: "chart", id: b.id ?? at, ...(b.title ? { title: fill(b.title, {}, ctx) } : {}), form: b.form, native: NATIVE_FORMS.includes(b.form),
-    ...(b.unit ? { unit: b.unit } : {}), ...(b.height ? { height: b.height } : {}), ...(b.colors ? { colors: b.colors } : {}), empty: b.empty ?? "Nothing to draw for these filters", charts: rows.length ? charts : [],
+    ...(b.unit ? { unit: b.unit } : {}), ...(b.height ? { height: b.height } : {}), ...(b.colors ? { colors: b.colors } : {}), ...(b.xl ? { xl: b.xl } : {}), empty: b.empty ?? "Nothing to draw for these filters", charts: rows.length ? charts : [],
   };
 }
 
@@ -590,12 +609,18 @@ function viewsOf(b: Block, rowsOf: RowsOf, ctx: Ctx, at: string, trace: Trace): 
     case "text": return [{ kind: "text", t: fill(b.text, {}, ctx) }];
     case "search": return [{ kind: "search", ...(b.title ? { title: fill(b.title, {}, ctx) } : {}), param: "q" }];
     case "tree": return [treeView(b, runQuery(rowsOf(b.query), b.query, ctx), ctx, at, trace)];
+    case "drawing": {
+      const row = b.query ? runQuery(rowsOf(b.query), b.query, ctx)[0] ?? {} : {};
+      return [{ kind: "drawing", id: b.id ?? at, ...(b.title ? { title: fill(b.title, {}, ctx) } : {}), rows: b.rows,
+        items: b.items.map((s) => (s.text ? { ...s, text: fill(s.text, row, ctx, b.query ? formatsOf(b.query) : {}) } : s)) }];
+    }
   }
 }
 
 /** Every query a block reads (the server loads their sources once each). */
 export function queriesOf(b: Block): Query[] {
   if (b.kind === "text" || b.kind === "search") return [];
+  if (b.kind === "drawing") return b.query ? [b.query] : [];
   if (b.kind === "tiles") return b.items.flatMap((t) => [t.query, ...(t.compare ? [compareQuery(t)] : []), ...(t.spark ? sparkQueries(t) : [])]);
   return [b.query];
 }

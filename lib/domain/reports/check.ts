@@ -12,6 +12,7 @@ import { sourceOf } from "./sources";
 import {
   ACCENTS, AGGS, BLOCK_KINDS, CONDITION_OPS, FILTER_KINDS, FORMATS, ICON_SETS, OUTPUTS, PERIOD_DEFAULTS, REPORT_KINDS, REPORT_LIMITS as L, REPORT_SPEC_V, RESERVED_SLUGS, RULE_KINDS, SCHEDULE_EVERY, SEND_TO, SLUG_RE, TILE_ICONS, TONES, WEEKDAYS,
   type Block, type FilterKind, type PresetSpec, type ScheduleSpec, type CellRule, type ColumnSpec, type Condition, type FilterSpec, type LinkSpec, type Measure, type PageSpec, type Query, type ReportLook, type ReportSpec, type SectionSpec, type SheetSpec, type ExcelNav, type PrintSpec, type VariantSpec, PAPERS, OPEN_CELLS, DATE_FORMATS,
+  SHAPES, SPARK_KINDS, XL_ALIGNS, XL_BORDERS, XL_VALIGNS, type ShapeSpec, type SparkSpec, type XlColor, type XlStyle,
 } from "./spec";
 import { slotsOf } from "./template";
 
@@ -158,10 +159,32 @@ export function checkReportSpec(raw: unknown): CheckResult {
 
   const format = (v: unknown, at: string) => oneOf(v, FORMATS, at);
   const tone = (v: unknown, at: string) => oneOf(v, TONES, at);
+  /** An Excel-only colour (#999): an accent or #RRGGBB ("none" where `none`). */
+  const xlColor = (v: unknown, at: string, none = false): XlColor | "none" | undefined => {
+    if (v === undefined) return undefined;
+    if (typeof v === "string" && (/^#[0-9A-Fa-f]{6}$/.test(v) || (ACCENTS as readonly string[]).includes(v) || (none && v === "none"))) return v as XlColor | "none";
+    err(at, `must be #RRGGBB or one of ${ACCENTS.join(", ")}${none ? ", none" : ""}`); return undefined;
+  };
+  const xlStyle = (v: unknown, at: string): XlStyle | undefined => {
+    if (v === undefined) return undefined;
+    if (!isObj(v)) { err(at, "must be {fill?, color?, bold?, italic?, underline?, size?, align?, wrap?, border?, borderColor?}"); return undefined; }
+    unknownKeys(v, at, ["fill", "color", "bold", "italic", "underline", "size", "align", "wrap", "border", "borderColor"]);
+    const out: XlStyle = {};
+    const fill = xlColor(v.fill, `${at}.fill`); if (fill && fill !== "none") out.fill = fill;
+    const color = xlColor(v.color, `${at}.color`); if (color && color !== "none") out.color = color;
+    for (const k of ["bold", "italic", "underline", "wrap"] as const) if (bool(v[k], `${at}.${k}`)) out[k] = true;
+    const size = int(v.size, `${at}.size`, 6, 36); if (size) out.size = size;
+    const align = oneOf(v.align, XL_ALIGNS, `${at}.align`); if (align) out.align = align;
+    const border = oneOf(v.border, XL_BORDERS, `${at}.border`); if (border) out.border = border;
+    const bc = xlColor(v.borderColor, `${at}.borderColor`); if (bc && bc !== "none") out.borderColor = bc;
+    return out;
+  };
+  /** The pages a shape's click opens (checked once the pages are known). */
+  const gos: { at: string; page: string }[] = [];
 
   const column = (c: unknown, fields: Set<string>, at: string): ColumnSpec | null => {
     if (!isObj(c)) { err(at, "must be {field, label?, …}"); return null; }
-    unknownKeys(c, at, ["field", "label", "format", "tone", "badge", "link", "pick", "sub", "width", "empty", "hint", "meter", "screenOnly", "show", "group", "rules"]);
+    unknownKeys(c, at, ["field", "label", "format", "tone", "badge", "link", "pick", "sub", "width", "empty", "hint", "meter", "screenOnly", "show", "group", "rules", "xl"]);
     const field = fieldIn(c.field, fields, `${at}.field`);
     if (!field) return null;
     const out: ColumnSpec = { field };
@@ -186,6 +209,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
     const group = text(c.group, `${at}.group`, 60); if (group) out.group = group;
     const pk = pickOf(c.pick, `${at}.pick`); if (pk) out.pick = pk;
     const rules = list(c.rules, `${at}.rules`, 4).flatMap((r, i) => rule(r, fields, `${at}.rules[${i}]`) ?? []); if (rules.length) out.rules = rules;
+    const xl = xlStyle(c.xl, `${at}.xl`); if (xl && Object.keys(xl).length) out.xl = xl;
     return out;
   };
 
@@ -222,6 +246,11 @@ export function checkReportSpec(raw: unknown): CheckResult {
           || (Array.isArray(val) && val.length <= 50 && val.every((x) => typeof x === "string" || typeof x === "number"));
         if (!okVal) err(`${at}.value`, "must be text, a number or a list of up to 50");
         return op && accent && okVal ? { kind, op, accent, ...(val !== undefined ? { value: val as string | number | (string | number)[] } : {}), ...(field ? { field } : {}) } : null;
+      }
+      case "top": {
+        unknownKeys(r, at, ["kind", "n", "bottom", "percent", "accent"]);
+        const accent = oneOf(r.accent, ACCENTS, `${at}.accent`, true), n = int(r.n, `${at}.n`, 1, 100);
+        return accent ? { kind, accent, ...(n ? { n } : {}), ...(bool(r.bottom, `${at}.bottom`) ? { bottom: true } : {}), ...(bool(r.percent, `${at}.percent`) ? { percent: true } : {}) } : null;
       }
       default: return null;
     }
@@ -316,7 +345,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
           const p = v.pivot, a = `${at}.pivot`;
           if (!isObj(p)) err(a, "must be {rows, cols, value, …}");
           else {
-            unknownKeys(p, a, ["rows", "cols", "value", "format", "formatField", "tone", "sub", "meter", "link", "colLabel", "after", "rules", "group", "values"]);
+            unknownKeys(p, a, ["rows", "cols", "value", "format", "formatField", "tone", "sub", "meter", "link", "colLabel", "after", "rules", "group", "values", "spark"]);
             const rows = strings(p.rows, `${a}.rows`, PIVOT_ROWS).filter((f, i) => fieldIn(f, q.fields, `${a}.rows[${i}]`));
             const after = p.after === undefined ? [] : strings(p.after, `${a}.after`, 4).filter((f, i) => fieldIn(f, q.fields, `${a}.after[${i}]`));
             const cols = fieldIn(p.cols, q.fields, `${a}.cols`), value = fieldIn(p.value, q.fields, `${a}.value`);
@@ -338,6 +367,19 @@ export function checkReportSpec(raw: unknown): CheckResult {
                 const field = fieldIn(x.field, q.fields, `${va}.field`), label = text(x.label, `${va}.label`, 60, true);
                 return field && label ? [{ field, label }] : [];
               });
+              if (p.spark !== undefined) {
+                const sa = `${a}.spark`, sp = p.spark;
+                if (!isObj(sp)) err(sa, "must be {kind?, color?, label?, markers?}");
+                else {
+                  unknownKeys(sp, sa, ["kind", "color", "label", "markers"]);
+                  const spark: SparkSpec = {};
+                  const k = oneOf(sp.kind, SPARK_KINDS, `${sa}.kind`); if (k) spark.kind = k;
+                  const c = xlColor(sp.color, `${sa}.color`); if (c && c !== "none") spark.color = c;
+                  const lb = text(sp.label, `${sa}.label`, 40); if (lb) spark.label = lb;
+                  if (bool(sp.markers, `${sa}.markers`)) spark.markers = true;
+                  out.pivot.spark = spark;
+                }
+              }
               if (vals.length) {
                 if (g) err(`${a}.values`, "a pivot takes values or group, not both");
                 else if (vals[0].field !== value) err(`${a}.values`, "its first field is the pivot's value");
@@ -465,7 +507,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
         return out;
       }
       case "chart": {
-        unknownKeys(v, at, ["kind", "id", "title", "form", "query", "x", "y", "series", "each", "targets", "stacked", "horizontal", "labels", "curve", "unit", "height", "colors", "link", "pick", "empty"]);
+        unknownKeys(v, at, ["kind", "id", "title", "form", "query", "x", "y", "series", "each", "targets", "stacked", "horizontal", "labels", "curve", "unit", "height", "colors", "link", "pick", "empty", "xl"]);
         const q = query(v.query, `${at}.query`); if (!q) return null;
         const form = oneOf(v.form, CHART_FORMS, `${at}.form`, true);
         const x = fieldIn(v.x, q.fields, `${at}.x`), y = strings(v.y, `${at}.y`, 6).filter((f, i) => fieldIn(f, q.fields, `${at}.y[${i}]`));
@@ -496,6 +538,56 @@ export function checkReportSpec(raw: unknown): CheckResult {
         const l = link(v.link, q.fields, `${at}.link`); if (l) out.link = l;
         const pk = pickOf(v.pick, `${at}.pick`); if (pk) out.pick = pk;
         const empty = text(v.empty, `${at}.empty`, 200); if (empty) out.empty = empty;
+        if (v.xl !== undefined) {
+          if (!isObj(v.xl)) err(`${at}.xl`, "must be {cols?, rows?}");
+          else {
+            unknownKeys(v.xl, `${at}.xl`, ["cols", "rows"]);
+            const cols = int(v.xl.cols, `${at}.xl.cols`, 3, 30), rows = int(v.xl.rows, `${at}.xl.rows`, 6, 60);
+            if (cols || rows) out.xl = { ...(cols ? { cols } : {}), ...(rows ? { rows } : {}) };
+          }
+        }
+        return out;
+      }
+      case "drawing": {
+        unknownKeys(v, at, ["kind", "id", "title", "query", "rows", "items"]);
+        const q = v.query === undefined ? null : query(v.query, `${at}.query`);
+        const fields = q?.fields ?? new Set<string>();
+        const rows = int(v.rows, `${at}.rows`, 1, 60);
+        if (rows === undefined) err(`${at}.rows`, "is required (the rows it takes, 1–60)");
+        const items = list(v.items, `${at}.items`, L.shapes, true).flatMap((x, i): ShapeSpec[] => {
+          const a = `${at}.items[${i}]`;
+          if (!isObj(x)) { err(a, "must be {shape, at, …}"); return []; }
+          unknownKeys(x, a, ["shape", "at", "fill", "line", "lineWidth", "shadow", "rotate", "text", "size", "bold", "italic", "color", "align", "valign", "go"]);
+          const shape = oneOf(x.shape, SHAPES, `${a}.shape`, true);
+          let place: ShapeSpec["at"] | undefined;
+          if (!isObj(x.at)) err(`${a}.at`, "must be {col, row, cols, rows} (0-based cells under the block)");
+          else {
+            unknownKeys(x.at, `${a}.at`, ["col", "row", "cols", "rows"]);
+            const col = int(x.at.col, `${a}.at.col`, 0, 40), row = int(x.at.row, `${a}.at.row`, 0, 59), cols = int(x.at.cols, `${a}.at.cols`, 1, 40), rs = int(x.at.rows, `${a}.at.rows`, 1, 60);
+            if ([col, row, cols, rs].some((n) => n === undefined)) err(`${a}.at`, "needs col, row, cols and rows");
+            else { place = { col: col!, row: row!, cols: cols!, rows: rs! }; if (rows !== undefined && row! + rs! > rows) err(`${a}.at`, `reaches row ${row! + rs!}; the drawing takes ${rows}`); }
+          }
+          if (!shape || !place) return [];
+          const out: ShapeSpec = { shape, at: place };
+          const fill = xlColor(x.fill, `${a}.fill`, true); if (fill) out.fill = fill;
+          const line = xlColor(x.line, `${a}.line`, true); if (line) out.line = line;
+          if (x.lineWidth !== undefined) { if (typeof x.lineWidth === "number" && x.lineWidth >= 0.25 && x.lineWidth <= 6) out.lineWidth = x.lineWidth; else err(`${a}.lineWidth`, "must be 0.25–6 (points)"); }
+          if (bool(x.shadow, `${a}.shadow`)) out.shadow = true;
+          const rot = int(x.rotate, `${a}.rotate`, -360, 360); if (rot) out.rotate = rot;
+          const t = text(x.text, `${a}.text`, 400); slots(t, fields, `${a}.text`); if (t) out.text = t;
+          const size = int(x.size, `${a}.size`, 6, 72); if (size) out.size = size;
+          if (bool(x.bold, `${a}.bold`)) out.bold = true;
+          if (bool(x.italic, `${a}.italic`)) out.italic = true;
+          const color = xlColor(x.color, `${a}.color`); if (color && color !== "none") out.color = color;
+          const align = oneOf(x.align, XL_ALIGNS, `${a}.align`); if (align) out.align = align;
+          const valign = oneOf(x.valign, XL_VALIGNS, `${a}.valign`); if (valign) out.valign = valign;
+          if (x.go !== undefined) { if (typeof x.go === "string" && x.go) { out.go = x.go; gos.push({ at: `${a}.go`, page: x.go }); } else err(`${a}.go`, "must be a page's id"); }
+          return [out];
+        });
+        if (rows === undefined || !items.length) return null;
+        const out: Extract<Block, { kind: "drawing" }> = { kind, rows, items, ...(q ? { query: q.q } : {}) };
+        const id = blockId(v.id, `${at}.id`); if (id) out.id = id;
+        const title = text(v.title, `${at}.title`, L.title); slots(title, new Set(), `${at}.title`); if (title) out.title = title;
         return out;
       }
       case "search": {
@@ -722,6 +814,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
     if (!to || to === p) err(`pages[${i}].sheet.into`, `"${into}" is no other page of the report`);
     else if (to.sheet?.into) err(`pages[${i}].sheet.into`, `"${into}" is itself written on another sheet`);
   }
+  for (const g of gos) if (!pageIds.has(g.page)) err(g.at, `"${g.page}" is no page of the report`);
   for (const o of OUTPUTS) if (pages.length && !specFor({ pages }, o).pages.length) err("pages", `none shows in ${o === "screen" ? "the screen" : "the Excel file"}`);
   if (blocks > L.blocks * 3) err("pages", `holds ${blocks} blocks; at most ${L.blocks * 3}`);
   // saved filter sets and the file's schedules (#832): only the filters the report offers, its pages and its slicers

@@ -11,7 +11,8 @@ export function specFor<S extends Pick<ReportSpec, "pages">>(spec: S, out: Outpu
   const pages = spec.pages.filter(shows).flatMap((p) => {
     const sections = p.sections.filter(shows).flatMap((s) => {
       // a table whose columns all show on the other output goes too
-      const blocks = s.blocks.filter(shows).flatMap((b) => {
+      // a drawing is the Excel file's own (#999): never on the screen
+      const blocks = s.blocks.filter((b) => shows(b) && !(out === "screen" && b.kind === "drawing")).flatMap((b) => {
         if (b.kind !== "table" || !b.columns.some((c) => c.show)) return [b];
         const columns = b.columns.filter(shows);
         return columns.length ? [{ ...b, columns }] : [];

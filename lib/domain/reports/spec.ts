@@ -89,17 +89,33 @@ export interface ColumnSpec {
   /** How its cells are coloured beyond its tone (#828): judged by the runner, drawn by the screen and Excel's own
    *  conditional formats. */
   rules?: CellRule[];
+  /** Its cells' own look in the Excel file (#999): fill, font, alignment, border. */
+  xl?: XlStyle;
+}
+
+/** A colour of the Excel file's own keys (#999): one of the look's accents, or any colour as #RRGGBB. The screen keeps
+ *  the design system's colours, so a free colour is for the file only. */
+export type XlColor = Accent | `#${string}`;
+export const XL_ALIGNS = ["left", "center", "right"] as const;
+export const XL_VALIGNS = ["top", "middle", "bottom"] as const;
+export const XL_BORDERS = ["none", "thin", "medium", "thick", "dashed", "double"] as const;
+/** A cell's look in the Excel file (#999). */
+export interface XlStyle {
+  fill?: XlColor; color?: XlColor; bold?: boolean; italic?: boolean; underline?: boolean; size?: number;
+  align?: (typeof XL_ALIGNS)[number]; wrap?: boolean; border?: (typeof XL_BORDERS)[number]; borderColor?: XlColor;
 }
 
 /** A column's colouring rule: a bar of the cell's size in its column, a colour scale low → high, an arrow / light icon by
  *  its third of the column, or a colour when the cell meets a condition. */
-export const RULE_KINDS = ["bar", "scale", "icons", "when"] as const;
+export const RULE_KINDS = ["bar", "scale", "icons", "when", "top"] as const;
 export const ICON_SETS = ["arrows", "lights", "flags"] as const;
 export type CellRule =
   | { kind: "bar"; accent?: Accent }
   | { kind: "scale"; low?: Accent; high?: Accent }
   | { kind: "icons"; set?: (typeof ICON_SETS)[number]; reverse?: boolean }
   | { kind: "when"; op: ConditionOp; value?: string | number | (string | number)[]; accent: Accent; field?: string }
+  /** The n highest (lowest when `bottom`) cells of the range, or the n % of them when `percent` (#999). */
+  | { kind: "top"; n?: number; bottom?: boolean; percent?: boolean; accent: Accent }
 
 export interface TableFilterSpec { field: string; label?: string; param?: string }
 
@@ -114,7 +130,9 @@ export interface TableBlock {
     /** A heading over the value columns that share this field's value (#900: a plan's component over its stages). */
     group?: string;
     /** Several values, a group of columns each, in this order (#900: MO Items' Today and Done to date); `value` is the first. */
-    values?: { field: string; label: string }[] };
+    values?: { field: string; label: string }[];
+    /** A Trend column after the values: Excel's own sparkline across each row's value cells (#999; the file only). */
+    spark?: SparkSpec };
   /** A Total row: the sum of the named number columns (all number columns when true). */
   total?: boolean | string[];
   /** The fields the search box looks in (the address's ?q=, or `searchParam`). */
@@ -176,6 +194,10 @@ export interface MetersBlock {
   kind: "meters"; query: Query; label: string; value: string; text?: string; sub?: string; link?: LinkSpec; tone?: Tone; tab?: string;
 }
 
+/** An Excel sparkline (#999): a line, columns, or win / loss, in a colour. */
+export const SPARK_KINDS = ["line", "column", "winloss"] as const;
+export interface SparkSpec { kind?: (typeof SPARK_KINDS)[number]; color?: XlColor; label?: string; markers?: boolean }
+
 export interface ChartBlock {
   kind: "chart"; id?: string; title?: string; form: ChartForm; query: Query;
   /** The category (bars' axis, a slice's name, a heatmap's column, a gantt's row). */
@@ -197,6 +219,8 @@ export interface ChartBlock {
    *  (cross-filtering, #832); in place of `link`. */
   pick?: string;
   empty?: string;
+  /** Its size in the Excel file, in columns and rows (#999). */
+  xl?: { cols?: number; rows?: number };
   tab?: string;
 }
 
@@ -208,6 +232,22 @@ export interface NotesBlock { kind: "notes"; query: Query; text: string; lead?: 
 /** `tab` on any block (#828): the blocks of a section that name a tab show one tab at a time (the screen), each tab's
  *  blocks under its name in the Excel file. */
 export interface TextBlock { kind: "text"; text: string; tab?: string }
+/** Excel's own shapes (#999, DrawingML preset names). */
+export const SHAPES = ["rect", "roundRect", "ellipse", "triangle", "diamond", "rightArrow", "leftArrow", "upArrow", "downArrow", "leftRightArrow",
+  "chevron", "homePlate", "star5", "ribbon2", "wedgeRectCallout", "wedgeRoundRectCallout", "flowChartProcess", "plaque", "line", "textBox"] as const;
+export type ShapeKind = (typeof SHAPES)[number];
+/** One shape of a drawing: where it sits on the block's grid (0-based column and row, its size in columns and rows),
+ *  its fill and outline ("none" = none), its text (a template over the drawing's first row; lines by \n), and `go` = a
+ *  page of the report its click opens (that page's sheet). */
+export interface ShapeSpec {
+  shape: ShapeKind; at: { col: number; row: number; cols: number; rows: number };
+  fill?: XlColor | "none"; line?: XlColor | "none"; lineWidth?: number; shadow?: boolean; rotate?: number;
+  text?: string; size?: number; bold?: boolean; italic?: boolean; color?: XlColor;
+  align?: (typeof XL_ALIGNS)[number]; valign?: (typeof XL_VALIGNS)[number]; go?: string;
+}
+/** Shapes and text boxes drawn over the cells (#999): the Excel file only (the screen shows none). `rows` = the rows it
+ *  takes on the sheet; `query` = where its texts' slots read (its first row). */
+export interface DrawingBlock { kind: "drawing"; id?: string; title?: string; query?: Query; rows: number; items: ShapeSpec[]; tab?: string }
 /** One search over the whole report (#900): the screen's box sets the address's `q`, which every table with `search`
  *  fields reads; the Excel file's sheet takes a word and lists, page by page, the rows that hold it (each a link). */
 export interface SearchBlock { kind: "search"; title?: string; tab?: string }
@@ -224,8 +264,8 @@ export interface TreeBlock { kind: "tree"; id?: string; title?: string; query: Q
   /** How many levels show open at first (1: the first level's children shown). */
   open?: number; empty?: string; tab?: string }
 
-export type Block = (TableBlock | TilesBlock | CardsBlock | MetersBlock | ChartBlock | NotesBlock | TextBlock | TreeBlock | SearchBlock) & { show?: Output };
-export const BLOCK_KINDS = ["table", "tiles", "cards", "meters", "chart", "notes", "text", "tree", "search"] as const;
+export type Block = (TableBlock | TilesBlock | CardsBlock | MetersBlock | ChartBlock | NotesBlock | TextBlock | TreeBlock | SearchBlock | DrawingBlock) & { show?: Output };
+export const BLOCK_KINDS = ["table", "tiles", "cards", "meters", "chart", "notes", "text", "tree", "search", "drawing"] as const;
 export type BlockKind = Block["kind"];
 
 /** A page's part: a heading over its blocks. `span` = its width in fifths of the page (5, the whole width, when none: two
@@ -330,7 +370,7 @@ export interface ReportDef { slug: string; title: string; position: number; spec
 /** What a definition may hold at most: a page stays fast and its file stays light. */
 export const REPORT_LIMITS = {
   pages: 20, sections: 24, blocks: 40, columns: 40, measures: 24, where: 16, groupBy: 6, tiles: 12, cardStats: 8, targets: 3,
-  limit: 5000, pageSize: 500, window: 31, periodDays: 31, text: 2000, title: 80, slug: 40, specBytes: 200_000, sparkPoints: 14, presets: 12, schedules: 6,
+  limit: 5000, pageSize: 500, window: 31, periodDays: 31, text: 2000, title: 80, slug: 40, specBytes: 200_000, sparkPoints: 14, presets: 12, schedules: 6, shapes: 40,
 } as const;
 
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$/;

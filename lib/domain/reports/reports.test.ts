@@ -415,3 +415,23 @@ describe("#948: the Excel file's own sheets, print, protection, variants and nam
     expect(fileNameOf(undefined, { title: "Production report", day: "2026-12-15", from: "2026-12-01", to: "2026-12-15", variant: "mgmt" })).toBe("Production-report_mgmt_2026-12-01_2026-12-15.xlsx");
   });
 });
+
+describe("#999 drawing keys", () => {
+  it("takes a drawing, a column's xl, a top rule, a pivot's spark and a chart's xl; refuses a shape off its block or a page that is none", () => {
+    const ok = checkReportSpec(spec([
+      { kind: "drawing", query: { source: "lines" }, rows: 4, items: [{ shape: "roundRect", at: { col: 0, row: 0, cols: 3, rows: 3 }, text: "{lineName}", fill: "#1F7A4D", go: "main" }] },
+      { kind: "table", query: { source: "lines" }, columns: [{ field: "lineName", xl: { fill: "warn", bold: true, border: "thin" } }, { field: "madeOnDay", rules: [{ kind: "top", n: 3, accent: "ok" }] }], pivot: { rows: ["line"], cols: "lineName", value: "madeOnDay", spark: { kind: "column" } } },
+    ]));
+    expect(ok.ok ? [] : ok.errors).toEqual([]);
+    const bad = checkReportSpec(spec([{ kind: "drawing", rows: 2, items: [{ shape: "cloud", at: { col: 0, row: 1, cols: 2, rows: 2 } }, { shape: "rect", at: { col: 0, row: 0, cols: 1, rows: 1 }, go: "nowhere", fill: "pink" }] }]));
+    const text = bad.ok ? "" : bad.errors.join("\n");
+    expect(text).toMatch(/items\[0\]\.shape/);
+    expect(text).toMatch(/items\[1\]\.fill/);
+    expect(text).toMatch(/items\[1\]\.go/);
+  });
+  it("leaves a drawing out of the screen's definition", () => {
+    const c = checkReportSpec(spec([{ kind: "drawing", rows: 2, items: [{ shape: "rect", at: { col: 0, row: 0, cols: 1, rows: 1 } }] }, { kind: "text", text: "x" }]));
+    if (!c.ok) throw new Error(c.errors.join("\n"));
+    expect(specFor(c.spec, "screen").pages[0].sections[0].blocks.map((b) => b.kind)).toEqual(["text"]);
+  });
+});

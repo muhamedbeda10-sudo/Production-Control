@@ -88,7 +88,7 @@ export async function ReportScreen({ slug, sp }: { slug: string; sp: Search }) {
           action={<Link className="btn btn-primary" href={`${base}?${new URLSearchParams({ ...Object.fromEntries(query), day: newest })}`}>View {formatDate(newest)}</Link>} />
       ) : (
         <>
-          {offers.includes("day") && args.day !== args.today && spec.pages.some((p) => p.sections.some((s) => s.blocks.some((b) => "query" in b && b.query.source === "delivery"))) && (
+          {offers.includes("day") && args.day !== args.today && spec.pages.some((p) => p.sections.some((s) => s.blocks.some((b) => "query" in b && b.query?.source === "delivery"))) && (
             <p className="flex items-start gap-1.5 text-xs text-muted" role="note">
               <Info size={14} className="shrink-0 mt-0.5" aria-hidden />
               Reviewing {formatDate(args.day)}: every figure is that day&apos;s, except the readings marked Now, which are as of today ({formatDate(args.today)}).
