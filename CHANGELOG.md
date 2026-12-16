@@ -4,9 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-16 afternoon 6, Riyadh (dev `e2aa6c0`: attendance per paper and the Log as plain rows #977, no Dashboard #993, #996)
+## 2026-12-16 afternoon 6, Riyadh (master `44943a8`, dev `e2aa6c0`: attendance per paper and the Log as plain rows #977, no Dashboard #993, #996)
 
-Deploy notes: one migration (`20270112180000_stop_papers`: links the six stops recorded before #969 to their papers by file name, data only). No figure changed.
+Deploy notes: one migration (`20270112180000_stop_papers`: links the six stops recorded before #969 to their papers by file name, data only), VPS snapshot taken before the merge. No figure changed.
 
 - No Dashboard (#993, Beda 16-12): the Dashboard menu entry and screen (#960) and its report are gone; the app opens on Reports, `/dashboard` opens Reports.
 - Attendance per paper (#977, ADR 0120, Beda 16-12): each paper keeps its own attendance rows, a department shift is their sum; a second paper adds up (only a figure typed on Shifts is replaced); the paper's attendance on the Log shows all its columns and is edited in place (double click, menu Edit / Void / Put back / History; `propose_log_fix` takes attendance rows too).
