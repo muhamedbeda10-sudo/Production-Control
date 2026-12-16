@@ -90,6 +90,11 @@ A shift paper from the floor (production per machine, or attendance), photograph
 _Avoid_: sheet, form (the printed blank is the form)
 _Arabic_: الورقة
 
+**Closed without papers**:
+An MO's stage (or a part that is not key) counted done because a later stage or the MTR shows it done, while its own **Papers** show less since tracking started: the papers its department still owes (report "Closed without papers", #1115). Not a figure of its own: the floors of the roll-back, listed.
+_Avoid_: below a later stage (the old Data quality list), stage order
+_Arabic_: اتقفل من غير ورق
+
 **Facts**:
 The engine's own figures of each recorded day stored as rows (an MO's stages, its parts' pieces, each paper row and what counted of it), rebuilt whenever the inputs change: what a report or a query reads so its numbers are the app's, never a rule of their own (ADR 0119).
 _Avoid_: fact table (alone), snapshot, cache
@@ -265,6 +270,21 @@ _Arabic_: الوحدة
 The pieces of K **Units** of one model nested once and cut again and again; K is the **Kit size**.
 _Avoid_: unit nest, template
 _Arabic_: الطقم المتكرر
+
+**Pace**:
+What a **Component** makes at a stage a day on its line: its output over the line's last 10 recorded days, ÷ those days (a day off is no day). When the papers give none, the component's own **Target**, marked as such (ADR 0125).
+_Avoid_: rate, speed, capacity
+_Arabic_: المعدل الفعلي
+
+**Waiting between departments**:
+Units of a **Component** done at one stage of its route and not yet at the next, over the open **MO**s; TR's last step is the MTR (painted, not supplied). The step whose queue takes longest at its **Pace** is the component's bottleneck (ADR 0125).
+_Avoid_: WIP (in prose), backlog (that is ADR 0049's)
+_Arabic_: الواقف بين الأقسام
+
+**Finish at the pace**:
+The day an open **MO**'s **Component** finishes at the floor's **Pace**: what the MOs up to it in plan order owe each stage, over that stage's pace, the slowest stage setting the day. Not the engine's **Projected finish** (the line's target) (ADR 0125).
+_Avoid_: ETA, forecast (alone)
+_Arabic_: الانتهاء المتوقع بالمعدل الفعلي
 
 **Kit size**:
 How many **Units** one **Repeat kit** holds. The operator chooses it so the kit fills its sheets (3 units per sheet, or 3 units on 2 sheets).

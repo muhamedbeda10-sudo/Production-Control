@@ -1,7 +1,9 @@
 // Assembly readiness (brief phase 3, parts 05 and 09): per open order, the whole kits its components make to date, the
 // kits free for transfer, the first step that holds the next kit back, and each component's stage balance (the Batch
 // Balance). Read off the engine's orders and its Parts window (`orderPartsOf`), never worked out here: a kit is the
-// engine's whole unit, a component's stage figure is the engine's. Pure.
+// engine's whole unit, a component's stage figure is the engine's. A component is ready at its finish step (Routing,
+// #1109): a stage after it (Delivery, which LV / MB never record; TR's is the MTR, shown as transferred) never holds a kit.
+// Pure.
 import { isoOf } from "@/lib/domain/dates";
 import { orderHref } from "@/lib/domain/links";
 import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
@@ -10,8 +12,21 @@ import type { OrderParts, OrderPartsStage, TrackOutput } from "./engine";
 
 /** A component's stage balance on one order: whole sets made of the plan, left, and over. */
 export interface StageBalance { stage: string; plan: number; done: number; left: number }
-/** A component of an order: its stages in route order and the whole sets it has through its last stage. */
-export interface ComponentBalance { component: string; ready: number; stages: StageBalance[] }
+/** A component of an order: its stages in route order, the whole sets ready (done at its finish step), whether it holds
+ *  the next kit back (ready = the kits made, the order not made in full) and the first stage it waits at. */
+export interface ComponentBalance { component: string; ready: number; holds: boolean; waitsAt: string | null; stages: StageBalance[] }
+
+/** The plan stage a component is finished at (Routing's `finishOf`). */
+export type FinishOf = (line: string, component: string) => string;
+
+/** A component's stages up to its finish step: a stage after it is not making it. With no finish step known, every
+ *  stage but Delivery. */
+export function stagesToFinish(line: string, c: OrderParts["components"][number], finishOf?: FinishOf): OrderPartsStage[] {
+  const finish = finishOf?.(line, c.component).trim().toLowerCase() ?? "";
+  const at = finish ? c.stages.findIndex((s) => s.stage.trim().toLowerCase() === finish) : -1;
+  return at >= 0 ? c.stages.slice(0, at + 1) : c.stages.filter((s) => s.stage !== "Delivery");
+}
+const readyOf = (stages: readonly OrderPartsStage[]) => (stages.length ? Math.min(...stages.map((s) => s.done)) : 0);
 
 /** What holds the next kit back: the component, the earliest stage of its route at the kits made (a later stage not
  *  started is not the cause), the parts short at that stage and the kits that making it would release. */
@@ -54,9 +69,9 @@ const stageBalance = (s: OrderPartsStage): StageBalance => ({ stage: s.stage || 
 
 /** The first step holding kit `kits + 1` back, over the components of one order (null when every component allows it,
  *  or the order is made in full). */
-export function kitBlocker(parts: OrderParts, kits: number, planned: number): KitBlocker | null {
+export function kitBlocker(parts: OrderParts, kits: number, planned: number, finishOf?: FinishOf): KitBlocker | null {
   if (kits >= planned) return null;
-  const comps = parts.components.filter((c) => c.stages.length).map((c) => ({ c, ready: Math.min(...c.stages.map((s) => s.done)) }));
+  const comps = parts.components.map((c) => ({ c: { ...c, stages: stagesToFinish(parts.line, c, finishOf) } })).filter((x) => x.c.stages.length).map((x) => ({ ...x, ready: readyOf(x.c.stages) }));
   if (!comps.length) return null;
   const low = comps.reduce((m, x) => (x.ready < m.ready ? x : m));
   if (low.ready > kits) return null;
@@ -71,7 +86,7 @@ export function kitBlocker(parts: OrderParts, kits: number, planned: number): Ki
 }
 
 /** Every open order's readiness, per line, earliest due first. */
-export function assemblyReadinessOf(out: TrackOutput, partsOf: readonly OrderParts[], rd: number | null): AssemblyReadiness {
+export function assemblyReadinessOf(out: TrackOutput, partsOf: readonly OrderParts[], rd: number | null, finishOf?: FinishOf): AssemblyReadiness {
   const byKey = new Map(partsOf.map((p) => [p.key, p]));
   const byLine = Object.fromEntries(PRODUCT_LINES.map((l) => [l, [] as OrderReadiness[]])) as Record<ProductLine, OrderReadiness[]>;
   for (const o of out.result.orders) {
@@ -83,8 +98,11 @@ export function assemblyReadinessOf(out: TrackOutput, partsOf: readonly OrderPar
       line, mo, bom: parts?.bom || text(o.fgCode), planned, kits, transferred,
       free: Math.max(kits - (transferred ?? 0), 0),
       due: typeof o.dueDay === "number" ? isoOf(o.dueDay) : null,
-      blocker: parts ? kitBlocker(parts, kits, planned) : null,
-      components: (parts?.components ?? []).map((c) => ({ component: c.component, ready: c.stages.length ? Math.min(...c.stages.map((s) => s.done)) : 0, stages: c.stages.map(stageBalance) })),
+      blocker: parts ? kitBlocker(parts, kits, planned, finishOf) : null,
+      components: (parts?.components ?? []).map((c) => {
+        const own = stagesToFinish(parts!.line, c, finishOf), ready = readyOf(own);
+        return { component: c.component, ready, holds: ready <= kits && kits < planned, waitsAt: own.find((s) => s.stage && s.done <= kits && s.left > 0)?.stage ?? null, stages: c.stages.map(stageBalance) };
+      }),
       href: orderHref({ mo, line }),
     });
   }

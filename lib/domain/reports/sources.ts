@@ -65,6 +65,16 @@ export const REPORT_SOURCES = [
       c("bomLate", "BoM days late", "int", "the BoM's most days late over its components"), c("cause", "Why"), c("expected", "Expected", "text", "the days typed on the delay notes"), c("action", "Action")],
   },
   {
+    id: "closedNoPaper", title: "Closed without papers", grain: "day", takes: ["day"],
+    about: "What a later stage or the MTR closed while its own papers show less (the engine's closed list): an MO component at a stage (units), its TR shot blasting (units under painting) and a part that is not key (pieces), with the department that owes the paper, what its papers show, what counts, the papers missing since tracking started, what the day added and the stage that closed it. Whole day, through the day picked. Left out: TR bending (= its cutting) and fins (= the tank painted).",
+    columns: [...LINE, c("planLine", "Plan line", "text", "transformers, USS, PSS or MB as the plan writes it"), c("mo", "MO"), c("fgBom", "FG / BoM"), c("component", "Component"),
+      c("partsNo", "Parts #", "int", "a not-key part's row; empty on a component's row"), c("part", "Part"), c("stage", "Stage", "text", "the stage whose papers are missing"), c("dept", "Department", "text", "the department that records that stage"),
+      c("unit", "Unit", "text", "units or pcs"), c("papers", "On papers", "int"), c("counted", "Counted", "int", "what the figures count: the later stage's floor"),
+      c("short", "Papers missing", "int", "counted − on papers, since tracking started"), c("newOnDay", "New on the day", "int", "what the day picked added to it (component rows)"),
+      c("closedBy", "Closed by", "text", "the later stage, or MTR"), c("closedByQty", "Recorded there", "int", "units recorded at the later stage (MTR: units supplied)"),
+      c("since", "Later stage since", "day", "the first day a paper of the later stage put units of the component on this MO (empty for MTR)"), c("kind", "Row", "text", "component, part or shot blasting")],
+  },
+  {
     id: "orders", title: "Orders", grain: "day", takes: ["day"],
     about: "Every MO of the three lines open or worked on the day (the Dashboard's orders table): planned, made on the day by shift, done, supplied (TR), remaining, status, achievement and shortage, due and expected days, the delay note. Delayed first.",
     columns: [...LINE, c("sub", "Plan line", "text", "The plan's own line word: transformers, USS, PSS or MB"), c("so", "SO"), c("soi", "SOI"), c("mo", "MO"), c("product", "Product"), c("fg", "FG / BoM"), c("status", "Status"),
@@ -308,6 +318,38 @@ export const REPORT_SOURCES = [
       c("check", "Check", "text", "✓ = valid, else why not"), c("counted", "Counted", "text", "yes when the engine counted the row"), c("mo", "Placed on MO", "text", "empty when on no MO"),
       c("units", "Units given", "num", "Units the row gave the MO by itself"), c("unitsWith", "Units with its parts", "num", "A unit made with its other part rows (each lists it: never add)"),
       c("placed", "Placed", "text", "The engine's words: the MOs and units, or why not"), c("note", "Note", "text", "Why it gave no units of its own (unit not complete yet, n not placed)"), c("rowNo", "Log row #", "int")],
+  },
+  // ── the component flow (#1109, ADR 0125): each component's stages over the facts, at the floor's own pace ──
+  {
+    id: "bottlenecks", title: "Bottlenecks by component", grain: "day", takes: ["day"],
+    about: "Where work waits between departments on the day, per line x component x step: units done at the stage before and not at it, over the open MOs (TR's last step: painted, not yet on the MTR), the stage's pace (units a day over the line's last 10 recorded days; a component's own target when the papers give none), the working days the queue takes at it, the last day the stage made the component and the oldest last move of the MOs waiting. worst = the component's stage that takes longest.",
+    columns: [...LINE, c("component", "Component"), c("from", "From stage"), c("stage", "Waits before"), c("step", "Step", "text", "From stage → the stage it waits before (TR's last: Painting → MTR, finished not supplied)"),
+      c("stepOrder", "Step order", "int", "The step's place on the route, to order the steps"), c("waiting", "Units waiting", "int"), c("mos", "MOs", "int"), c("mosList", "MOs (units)"),
+      c("pace", "Pace a day", "num", "Units a day the stage made the component over the line's last 10 recorded days"), c("byTarget", "By target", "text", "yes when the pace is the component's target"),
+      c("daysToClear", "Days to clear", "num", "Units waiting ÷ pace, working days"), c("lastMoved", "Stage last moved", "day"), c("stalledSince", "Oldest wait since", "day", "The oldest last move of the stage on the MOs waiting; empty = none since the facts begin (03-12)"),
+      c("worst", "Bottleneck", "text", "yes on the component's step that takes longest at its pace")],
+  },
+  {
+    id: "componentFinish", title: "Component finish at the pace", grain: "day", takes: ["day"],
+    about: "Each open MO's component not finished on the day: the day it finishes at the floor's own pace (for each stage with units left, what the MOs up to it in plan order still owe it, over the stage's pace; the slowest stage sets the day, on working days), its due day (TR: the component's last oven day on the weekly sheet in force, else the order's; LV / MB: the plan month's end) and the working days it runs past it. basis: pace, target (a stage's pace is the component's target) or no pace.",
+    columns: [...LINE, c("mo", "MO"), c("component", "Component"), c("planned", "Planned", "int"), c("left", "Left to finish", "int"), c("holdStage", "Held at stage"), c("queue", "Queued up to it", "int"),
+      c("pace", "Pace a day", "num"), c("workdays", "Working days", "int"), c("finish", "Finishes", "day"), c("due", "Due", "day"),
+      c("lateBy", "Days after due", "int", "Working days the finish runs past the due day (negative: before)"), c("late", "Late projected", "text", "yes when it finishes after its due day"),
+      c("basis", "Basis", "text", "pace, target or no pace"), c("href", "Plan Tracker link")],
+  },
+  {
+    id: "kitComponents", title: "Kit readiness by component", grain: "now", takes: [],
+    about: "Each open order's components now: the whole sets ready (done at the component's finish step, Routing; never Delivery), the kits made (the engine's complete units), whether the component holds the next kit back, and the first stage it waits at. TR: kits transferred on the MTR.",
+    columns: [...LINE, c("mo", "MO"), c("bom", "BoM"), c("planned", "Planned", "int"), c("kits", "Kits made", "int"), c("transferred", "Transferred", "int"), c("due", "Due", "day"),
+      c("component", "Component"), c("ready", "Ready", "int", "Whole sets done at its finish step"), c("missing", "Missing", "int", "Planned less ready", { op: "left", of: ["planned", "ready"] }),
+      c("holds", "Holds the next kit", "text", "yes when it is what the next kit waits for"), c("waitsAt", "Waits at"), c("href", "Plan Tracker link")],
+  },
+  {
+    id: "forecastChecks", title: "Forecast vs actual finish", grain: "period", takes: ["period"],
+    about: "Each component that finished in the period (its last 31 days at most; the first recorded day done at its finish step) with the finish forecast made 3 and 7 working days before (from that day's facts): the forecast day, the working days it really finished after it (negative: before), its size and whether within ±1 day (avg of within1 = the share).",
+    columns: [...LINE, c("mo", "MO"), c("component", "Component"), c("horizon", "Forecast made (days before)", "int"), c("finished", "Finished", "day"), c("madeOn", "Forecast made on", "day"),
+      c("forecast", "Forecast", "day"), c("basis", "Basis"), c("deviation", "Deviation (days)", "int", "Finished after the forecast (+) or before it (-), working days"),
+      c("absDeviation", "Deviation size", "int"), c("within1", "Within ±1 day", "int", "1 or 0; its average = the share")],
   },
 ] as const satisfies readonly SourceDef[];
 

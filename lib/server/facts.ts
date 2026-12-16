@@ -175,6 +175,16 @@ export async function factPaperRows(from: string, to: string) {
   return days.length ? prisma.factPaper.findMany({ ...PERIOD(days), omit: { id: true, logRow: true, createdAt: true } }) : [];
 }
 
+/** The stage facts of a period as the component flow reads them (#1109): one row per MO x component x stage a day,
+ *  with the order's key and what the day made. */
+export async function factStageFlow(from: string, to: string) {
+  const days = await freshDays(from, to);
+  return days.length ? prisma.factStage.findMany({
+    where: { day: { in: days } }, orderBy: [{ day: "asc" }, { id: "asc" }],
+    select: { day: true, line: true, orderKey: true, mo: true, status: true, planned: true, component: true, stage: true, plan: true, done: true, madeDay: true, madeNight: true },
+  }) : [];
+}
+
 /** A recorded day's MO facts (stages and parts, with their order key) in the run's order, current; null when the day is
  *  not recorded. What the Plan Tracker's sources of one day read (#1104). */
 export async function dayFacts(day: string) {

@@ -7,11 +7,12 @@ import { DOWNTIME_REASONS, stopsPareto } from "@/lib/domain/downtime";
 import { LINE_LABEL, PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import type { SourceId } from "@/lib/domain/reports/sources";
 import type { Row } from "@/lib/domain/reports/template";
-import { ENG, orderPartsOf, weekCompsOf } from "@/lib/tracking/engine";
+import { ENG, closedNoPaperOf, orderPartsOf, weekCompsOf } from "@/lib/tracking/engine";
 import { delayedBomRows } from "@/lib/tracking/delayedBoms";
 import { moWaitsOn } from "@/lib/domain/rules/stageWaits";
 import { RECORD_STAGES } from "@/lib/domain/rules/routing";
 import { partsOfBom } from "@/lib/tracking/orderParts";
+import { FACT_SHIFT } from "@/lib/tracking/facts";
 import type { PlanOrderLine, TrackingResult } from "@/lib/tracking/engine/result";
 import type { OrderParts } from "@/lib/tracking/engine/types";
 import { TX_PART } from "@/lib/tracking/engine/inputs/tables";
@@ -35,6 +36,7 @@ import { kpisOf } from "@/lib/server/kpis";
 import { dataQualityKept } from "@/lib/server/dataQuality";
 import { machineOutput } from "@/lib/tracking/machineOutput";
 import { dayFacts, factPaperRows, factPartRows, factStageRows, shiftFacts } from "@/lib/server/facts";
+import { bottlenecksView, componentFinishView, forecastAccuracyView } from "@/lib/server/componentFlow";
 import type { ByLine } from "@/lib/tracking/watchList";
 import { requestsView } from "@/lib/server/requests";
 import { delaysView } from "@/lib/server/delays";
@@ -50,7 +52,6 @@ export interface SourceArgs { day: string; from: string; to: string; shift: "ful
 
 const DASH_LINE: Record<DashLine, ProductLine> = { TX: "TR", LV: "LV", MB: "MB" };
 const lineName = (l: ProductLine) => LINE_LABEL[l];
-const SHIFT_WORD = { full: "", day: "Day", night: "Night" } as const;
 
 /** The day's run (whole day: the run its facts are built from), its plan month (null = all) and its views: the to-date
  *  figures of the day sources of one report. A shift's own figures are the facts' (#1104): no source runs a shift. */
@@ -92,21 +93,21 @@ async function lines(a: SourceArgs): Promise<Row[]> {
 }
 
 async function shiftStages(a: SourceArgs): Promise<Row[]> {
-  const f = await shiftFacts(a.day, SHIFT_WORD[a.shift]);
+  const f = await shiftFacts(a.day, FACT_SHIFT[a.shift]);
   if (!f) return [];
   const by = new Map(f.stages.map((x) => [x.stage, x]));
   return DAY_STEPS.map(([stage, word]) => {
     const x = by.get(stage), day = x?.dayPieces ?? 0, night = x?.nightPieces ?? 0;
-    return { stage, word, pieces: x?.pieces ?? 0, day, night, split: a.shift === "full" ? `Day ${day} · Night ${night}` : `${SHIFT_WORD[a.shift]} shift` };
+    return { stage, word, pieces: x?.pieces ?? 0, day, night, split: a.shift === "full" ? `Day ${day} · Night ${night}` : `${FACT_SHIFT[a.shift]} shift` };
   });
 }
 
 async function shiftRun(a: SourceArgs): Promise<Row[]> {
-  const f = await shiftFacts(a.day, SHIFT_WORD[a.shift]);
+  const f = await shiftFacts(a.day, FACT_SHIFT[a.shift]);
   if (!f) return [];
   const [stops, noAtt] = await Promise.all([
     stopHoursIn(a.day, a.day, a.now).catch(() => null),
-    noAttendanceOfDay(a.day, a.shift === "full" ? undefined : SHIFT_WORD[a.shift]).catch(() => []),
+    noAttendanceOfDay(a.day, a.shift === "full" ? undefined : FACT_SHIFT[a.shift]).catch(() => []),
   ]);
   const d = f.summary;
   return [{
@@ -189,6 +190,18 @@ async function kpis(a: SourceArgs): Promise<Row[]> {
   });
 }
 
+/** The engine's closed list of the day (whole day): what a later stage or the MTR closed with its own papers short. */
+async function closedNoPaper(a: SourceArgs): Promise<Row[]> {
+  const run = await dayRun(a);
+  if (!run) return [];
+  return closedNoPaperOf(run.rep.out).map((r) => ({
+    line: DASH_LINE[r.line], lineName: lineName(DASH_LINE[r.line]), planLine: r.lineLabel, mo: r.mo, fgBom: r.fgBom, component: r.component,
+    partsNo: r.partsNo, part: r.part || null, stage: r.stage, dept: r.dept, unit: r.unit, papers: r.papers, counted: r.counted, short: r.short,
+    newOnDay: r.newOnDay === "" ? null : r.newOnDay, closedBy: r.closedBy || null, closedByQty: r.closedByQty === "" ? null : r.closedByQty,
+    since: r.since === "" ? null : isoOf(r.since), kind: r.partsNo !== null ? "part" : r.stage === "Shot Blasting" ? "shot blasting" : "component",
+  }));
+}
+
 async function stageDone(a: SourceArgs): Promise<Row[]> {
   const run = await dayRun(a);
   if (!run) return [];
@@ -208,7 +221,7 @@ async function componentProgress(a: SourceArgs): Promise<Row[]> {
   });
 }
 
-const shiftKept = (a: SourceArgs, shift: string) => a.shift === "full" || shift === SHIFT_WORD[a.shift];
+const shiftKept = (a: SourceArgs, shift: string) => a.shift === "full" || shift === FACT_SHIFT[a.shift];
 
 async function papers(a: SourceArgs): Promise<Row[]> {
   const v = await logView(a.from, a.to);
@@ -252,7 +265,7 @@ async function dayResult(a: SourceArgs) {
 }
 
 async function departments(a: SourceArgs): Promise<Row[]> {
-  const f = await shiftFacts(a.day, SHIFT_WORD[a.shift]);
+  const f = await shiftFacts(a.day, FACT_SHIFT[a.shift]);
   return (f?.depts ?? []).map((d) => {
     const line = DASH_LINE[d.group as DashLine], shown = d.shownNum ?? d.shownText;
     return {
@@ -267,12 +280,12 @@ async function departments(a: SourceArgs): Promise<Row[]> {
 const AREA_NAME = { TR: "Transformers", LV: "LV panels & meter boxes" } as const;
 
 async function deptAttendance(a: SourceArgs): Promise<Row[]> {
-  const f = await shiftFacts(a.day, SHIFT_WORD[a.shift]);
+  const f = await shiftFacts(a.day, FACT_SHIFT[a.shift]);
   return (f?.attendance ?? []).map(({ area, ...d }) => ({ area, areaName: AREA_NAME[area as keyof typeof AREA_NAME], ...d }));
 }
 
 async function machineLog(a: SourceArgs): Promise<Row[]> {
-  const f = await shiftFacts(a.day, SHIFT_WORD[a.shift]);
+  const f = await shiftFacts(a.day, FACT_SHIFT[a.shift]);
   // the Parts # named off the parts maps, as the Log names them (#1061, Beda 16-12: what each machine made by name)
   return (f?.machines ?? []).map((m) => {
     const line = screenLineOf(m.line);
@@ -285,7 +298,7 @@ async function machineLog(a: SourceArgs): Promise<Row[]> {
 }
 
 async function records(a: SourceArgs): Promise<Row[]> {
-  const f = await shiftFacts(a.day, SHIFT_WORD[a.shift]);
+  const f = await shiftFacts(a.day, FACT_SHIFT[a.shift]);
   return (f?.records ?? []).map(({ recShift, ...x }) => ({ ...x, shift: recShift, mo: x.mo || null, kva: x.kva || null, partsNo: x.partsNo || null }));
 }
 
@@ -325,7 +338,7 @@ async function checks(a: SourceArgs): Promise<Row[]> {
   const ok = !!whole?.out.result && ran === a.day;
   const [chips, noAtt, quality] = ok ? await Promise.all([
     papersOfDay(a.day).catch(() => null),
-    noAttendanceOfDay(a.day, a.shift === "full" ? undefined : SHIFT_WORD[a.shift]).catch(() => []),
+    noAttendanceOfDay(a.day, a.shift === "full" ? undefined : FACT_SHIFT[a.shift]).catch(() => []),
     dataQualityKept(a.now).catch(() => null),
   ]) : [null, [], null] as const;
   const rows = ok ? reportRows(managementReport(whole!.out)) : [];
@@ -533,6 +546,25 @@ async function assembly(a: SourceArgs): Promise<Row[]> {
   }));
 }
 
+async function kitComponents(a: SourceArgs): Promise<Row[]> {
+  const r = await engineAssemblyReadiness(a.now);
+  return !r ? [] : PRODUCT_LINES.flatMap((l) => r.byLine[l].flatMap((o) => o.components.map((c) => ({
+    line: o.line, lineName: lineName(o.line), mo: o.mo, bom: o.bom, planned: o.planned, kits: o.kits, transferred: o.transferred, due: o.due,
+    component: c.component, ready: c.ready, holds: yes(c.holds), waitsAt: c.waitsAt, href: o.href,
+  }))));
+}
+
+// ── the component flow (#1109, ADR 0125) ──
+async function bottlenecks(a: SourceArgs): Promise<Row[]> {
+  return ((await bottlenecksView(a.day))?.rows ?? []).map((b) => ({ ...b, lineName: lineName(b.line), byTarget: yes(b.byTarget), worst: yes(b.worst) }));
+}
+async function componentFinish(a: SourceArgs): Promise<Row[]> {
+  return ((await componentFinishView(a.day))?.rows ?? []).map((f) => ({ ...f, lineName: lineName(f.line), late: yes(f.late) }));
+}
+async function forecastChecks(a: SourceArgs): Promise<Row[]> {
+  return ((await forecastAccuracyView(a.from, a.to))?.checks ?? []).map((c) => ({ ...c, lineName: lineName(c.line) }));
+}
+
 async function machineOutputRows(a: SourceArgs): Promise<Row[]> {
   const [v, settings] = await Promise.all([machineOutputView(a.from, a.to), plantSettings()]);
   if (!v) return [];
@@ -601,17 +633,17 @@ async function factParts(a: SourceArgs): Promise<Row[]> {
 }
 
 async function factPapers(a: SourceArgs): Promise<Row[]> {
-  const shift = SHIFT_WORD[a.shift];
+  const shift = FACT_SHIFT[a.shift];
   return (await factPaperRows(a.from, a.to)).filter((r) => !shift || r.shift === shift).map(({ day, line, counted, ...r }) => ({
     ...r, day: dayOf(day), ...withLine(line), counted: yes(counted), mo: r.mo || null,
   }));
 }
 
 const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
-  lines, shiftStages, shiftRun, unitsByDay, orders, delayedBoms, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
+  lines, shiftStages, shiftRun, unitsByDay, closedNoPaper, orders, delayedBoms, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
   departments, deptAttendance, machineLog, records, mtrWeek, checks, quality,
   moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, requests, delays, targets,
-  factStages, factParts, factPapers,
+  factStages, factParts, factPapers, bottlenecks, componentFinish, kitComponents, forecastChecks,
 };
 
 /** A source's rows for the report's filters; [] when the data cannot be read (the block says it is empty). */

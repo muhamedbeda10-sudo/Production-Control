@@ -42,3 +42,15 @@ describe("on the recorded inputs", () => {
     expect([...r.byLine.TR, ...r.byLine.LV, ...r.byLine.MB].every((o) => o.kits < o.planned)).toBe(true);
   });
 });
+
+describe("#1109: a component is ready at its finish step, never at Delivery", () => {
+  const finishOf = (_l: string, c: string) => (c === "Core" ? "Welding" : "Painting");
+  it("a meter box component painted in full is ready though Delivery is never recorded", () => {
+    const o = { ...order(comp("BODY", [["Cutting", 6], ["Welding", 6], ["Painting", 6], ["Delivery", 0]]), comp("M. D.", [["Cutting", 6], ["Welding", 6], ["Painting", 4], ["Delivery", 0]])), line: "MB" as const };
+    expect(kitBlocker(o, 4, 6, finishOf)).toMatchObject({ component: "M. D.", stage: "Painting", releases: 2 });
+  });
+  it("the core is ready at welding", () => {
+    const o = order(comp("Core", [["Cutting", 6], ["Welding", 6], ["Painting", 0], ["Delivery", 0]]), comp("Tank", [["Cutting", 6], ["Welding", 6], ["Painting", 5], ["Delivery", 0]]));
+    expect(kitBlocker(o, 5, 6, finishOf)).toMatchObject({ component: "Tank", stage: "Painting" });
+  });
+});
