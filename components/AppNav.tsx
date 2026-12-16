@@ -5,7 +5,7 @@ import { BrandLogo } from "@/components/BrandLogo";
 import { pageTone } from "@/lib/domain/pageTone";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useRef, useState } from "react";
-import { Menu, X, LogOut, Search, ChevronDown } from "lucide-react";
+import { Menu, X, LogOut, Search } from "lucide-react";
 import { appNav, navHere, navSearchPages, type NavIcon, type NavPage, type NavSection, type SectionId } from "@/lib/domain/appNav";
 import { mainHref } from "@/lib/domain/navBar";
 import { carryPeriod } from "@/lib/domain/filterCarry";
@@ -54,8 +54,8 @@ function PageRows({ pages, go, views = false }: { pages: NavPage[]; go: (href: s
   ));
 }
 
-/** One entry of the sidebar (#842): a Tracking page, its views folded under it (the Log), or a section (Setup) with
- *  its pages folded under it. */
+/** One entry of the sidebar (#842): a Tracking page, its views listed under it (the Log), or a section (Setup) with
+ *  its pages listed under it (always open, #901). */
 interface SideEntry { id: string; label: string; icon: NavIcon; href: string; on: boolean; items: { href: string; label: string; icon: NavIcon; on: boolean }[] }
 
 function PageIcon({ icon }: { icon: NavPage["icon"] }) {
@@ -86,16 +86,10 @@ export function AppNav({ user }: { user: NavUser }) {
   // The sidebar rests as a strip of icons and opens over the page while the
   // pointer is on it — after a breath, so a pointer only crossing it opens
   // nothing (a quarter second: a pointer heading for a table's first column passes by), and it stays a moment after the pointer leaves. A keyboard opens
-  // it by tabbing in; a touch screen by a first tap on it.
+  // it by tabbing in. Every page is named in the strip too (#901), so a tap there picks at once.
   const [peek, setPeek] = useState(false);
-  // the sidebar's tree: the entry on screen stands open unless shut by its arrow; another opens by its arrow
-  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
-  const [shut, setShut] = useState<ReadonlySet<string>>(new Set());
-  const flip = (set: ReadonlySet<string>, id: string) => { const n = new Set(set); if (n.has(id)) n.delete(id); else n.add(id); return n; };
-  const toggleEntry = (e: SideEntry) => (e.on ? setShut((v) => flip(v, e.id)) : setOpened((v) => flip(v, e.id)));
   const [hover, setHover] = useState(false);
   const peekTimer = useRef<number | null>(null);
-  const touched = useRef(false);
   const clearPeek = () => {
     if (peekTimer.current !== null) window.clearTimeout(peekTimer.current);
     peekTimer.current = null;
@@ -168,25 +162,16 @@ export function AppNav({ user }: { user: NavUser }) {
   const bottomEntries = entries.filter((e) => sections.find((s) => s.id === FLAT_SECTION)?.pages.some((p) => p.id === e.id));
   const sideEntry = (e: SideEntry) => {
     const Icon = NAV_ICON[e.icon];
-    const tree = e.items.length > 0;
-    const open = tree && (e.on ? !shut.has(e.id) : opened.has(e.id));
     const lit = e.on && !e.items.some((i) => i.on);
     return (
       <li key={e.id}>
-        <div className="side-row">
-          <Link href={e.href} className={`side-item ${e.on ? "side-item-on" : ""}`} aria-current={lit ? "page" : e.on ? "true" : undefined}>
-            <Icon size={18} className="side-icon" />
-            <span className="side-text">{e.label}</span>
-          </Link>
-          {tree && (
-            <button type="button" className="side-fold" aria-expanded={open} aria-controls={`side-sub-${e.id}`} aria-label={`${e.label} — ${open ? "hide" : "show"} its pages`}
-              onClick={() => toggleEntry(e)}>
-              <ChevronDown size={14} className={open ? "rotate-180" : ""} aria-hidden />
-            </button>
-          )}
-        </div>
-        {open && (
-          <ul id={`side-sub-${e.id}`} className="side-sub">
+        <Link href={e.href} className={`side-item ${e.on ? "side-item-on" : ""}`} aria-current={lit ? "page" : e.on ? "true" : undefined}>
+          <Icon size={18} className="side-icon" />
+          <span className="side-text">{e.label}</span>
+        </Link>
+        {/* a group's pages always stand open, in the rail too (Beda 16-12, #901): every page one click away */}
+        {e.items.length > 0 && (
+          <ul className="side-sub" aria-label={e.label}>
             {e.items.map((i) => (
               <li key={i.href}>
                 <Link href={i.href} className={`side-subitem ${i.on ? "side-subitem-on" : ""}`} aria-current={i.on ? "page" : undefined}>
@@ -210,14 +195,6 @@ export function AppNav({ user }: { user: NavUser }) {
       data-open={peek || undefined}
       onPointerEnter={(e) => { if (e.pointerType === "mouse") { setHover(true); peekSoon(true, 250); } }}
       onPointerLeave={(e) => { if (e.pointerType === "mouse") { setHover(false); peekSoon(false, 200); } }}
-      onPointerDown={(e) => { touched.current = e.pointerType !== "mouse"; }}
-      onClickCapture={(e) => {
-        // a touch screen has no hover: its first tap opens the strip, the next one picks
-        if (peek || !touched.current) return;
-        e.preventDefault();
-        e.stopPropagation();
-        setPeek(true);
-      }}
       onFocus={(e) => { if (e.target.matches(":focus-visible")) { clearPeek(); setPeek(true); } }}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null) && !hover) setPeek(false); }}
     >

@@ -2453,16 +2453,7 @@ main table thead th[data-col-selected] {
 .side-icon { flex: none; opacity: 0.9; }
 .side-item-on .side-icon { color: var(--nav-active); opacity: 1; }
 .side-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-/* the tree under a section (Beda 08-12: the page and view lists live in the sidebar, not the top bar) */
-.side-row { position: relative; display: flex; align-items: center; }
-.side-fold {
-  position: absolute; inset-inline-end: 4px; top: 7px; width: 24px; height: 24px; display: grid; place-items: center;
-  border-radius: 5px; color: var(--nav-dim);
-}
-.side-fold:hover { background: var(--nav-hover); color: #fff; }
-.side-fold:focus-visible { outline: 2px solid var(--nav-active); outline-offset: -2px; }
-.side-fold svg { transition: transform 0.15s ease; }
-.side-row .side-item { padding-inline-end: 32px; }
+/* a group's pages under it, always open (Beda 08-12: the page and view lists live in the sidebar; #901: never folded) */
 .side-sub { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 6px; padding: 0 0 0 31px; list-style: none; }
 .side-subitem {
   position: relative; display: flex; align-items: center; height: 30px; padding: 0 10px; border-radius: 6px;
@@ -2475,7 +2466,6 @@ main table thead th[data-col-selected] {
 .side-subitem-on::before {
   content: ""; position: absolute; inset-inline-start: 0; top: 7px; bottom: 7px; width: 2px; border-radius: 2px; background: var(--nav-active);
 }
-.app-side:not([data-open]) .side-sub, .app-side:not([data-open]) .side-fold { display: none; }
 /* the drawer: a page's views indented under it */
 .drawer-view { padding-inline-start: 36px; }
 /* Keep the four destinations labelled even with the navigation folded. */
