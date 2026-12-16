@@ -4,27 +4,26 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 afternoon, Riyadh (master `5c9c3ee`, dev `54aee14`: machine stops shown with their paper on the Log #969, Reports' Excel preview removed #966)
+
+Deploy notes: one migration (`20270112160000_stop_recording`: MachineDowntime gains `recordingId`, add-only, back-filled for the stops already recorded), VPS snapshot taken before the merge. No figure changed.
+
 - Log › Recorded: the paper open shows its machine stops too, beside its attendance and extra work (#969, Beda 16-12): a stop keeps the paper it was read from (`MachineDowntime.recordingId`; `propose_machine_stop` takes `paper`); the stops recorded before were matched to the same person's paper recorded within 15 minutes with rows of the stop's day. Double click = edit on Machine stops.
 - Reports: the Excel preview is gone (#966, Beda 16-12: it made the file again on every opening): no Preview button on a report or the catalog's cards, its page, file routes and kept files removed; the Excel button downloads straight away as before.
 
-## 2026-12-16 midday 4, Riyadh (master `e4d156d`, dev `9974962`: the Dashboard as its own menu entry #960, Attendance in the side strip #963)
+## 2026-12-16 midday 3, Riyadh (dev `9974962`: the Dashboard as its own menu entry #960, Attendance in the side strip #963)
 
 Deploy notes: no migration, no figure changed; the Dashboard's definition goes in through the API after the deploy (until then /dashboard sends on to Reports).
 
 - Attendance in the side strip no longer jumps to Machine stops (#963): each Shifts view names itself in its link and keeps its own last visit.
 - **Dashboard** back as a menu entry of its own, first, beside Reports (#960, Beda 16-12): today at a glance (each line against its daily target, the shift's production, the Now readings, the most late MOs and those at risk, the work that stopped, the day's machine stops, the papers missing, the last 7 days, the month's plan status), the report `dashboard` changed through the API with no release, no Excel file; the app opens on it. Reports keeps the period reports, their Excel, preview and Catalog.
 
-## 2026-12-16 midday 3, Riyadh (master `1138684`, dev `7e14498`: the Log's other pages as in Excel + the open paper's attendance #952, table fills the window again #956)
+## 2026-12-16 midday 2, Riyadh (dev `7e14498`: the Log's other pages as in Excel + the open paper's attendance #952, table fills the window again #956, Reports catalog + Excel preview #953, the Excel file's own sheets #948)
 
 Deploy notes: no migration, no figure changed.
 
 - The Log's other pages work as Recorded does (#952, Beda 16-12): Attendance, Machine stops, MTR and Data quality pick rows with a click (Ctrl / Shift for more), a right click opens the menu over the rows picked (Machine stops: Resolve, Edit, Delete several together; Data quality: correct it, open its MO; MTR: open its MO on Trace), a sticky Total and the picked rows' sum; a double click edits a stop, opens an issue's fix, edits a Closing row; no row buttons left (Machine stops' Edit / Delete, Closing's ⋯). Log › Recorded: the paper open beside the rows shows its attendance (edited on Attendance with a double click) and its extra work above the rows.
 - The table that fills the window (the Log, every list page) measures again when a block above it grows or shrinks (a strip wrapping while a paper is docked, a tab switched, the paper closed): it ran short of the window's foot until a refresh.
-
-## 2026-12-16 midday 2, Riyadh (master `6076474`, dev `b275645`: the Excel file's own sheets, index, print, period cells, protection, variants and name #948, the Reports catalog + Excel preview #953)
-
-Deploy notes: no migration, no figure changed.
-
 - Reports: a **Catalog** (Reports › Catalog, #953, Beda 16-12): a card per report with its purpose, who it is for and how it is used (Follow on screen / Send as Excel / both: the definition's `about`, `audience`, `kind`, set through the API with no release), its pages, variants and last change, with Open, Preview Excel and Download. **Excel preview** before a download (a report's Preview button, `/reports/<slug>/excel`): the file is made once for the filters on screen, shown sheet by sheet with the day's Report readiness, and its Download hands back those very bytes (kept a day under `uploads/reports`). Beda sends the files himself: no sending from the app.
 - Reports: the Excel file's own way, set per report through the API with no release (#948, Beda 16-12): each page's sheet named, ordered, coloured, frozen, or written on another page's sheet; an index sheet linking every sheet and a link back on each; the print (paper, way round, fit, header / footer with the title, date and page numbers; the print area); From / To cells on the index that every figure over a period's papers follows; the sheets locked with chosen cells open (the Data sheet's values, the search box, the period cells); variants of one report (a management summary, a detailed one), each its own pages (`?variant=`, a schedule may name one); the file's name by a pattern (Production_report_15-12-2026.xlsx).
 
