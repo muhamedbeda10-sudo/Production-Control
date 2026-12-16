@@ -2,15 +2,16 @@
 // who recorded it, the MO the engine placed it on, and its fixes and voids. Pure: the rows in, the view out
 // (lib/server/tracking.ts reads the database; app/log shows it).
 // the engine's inner file, not its entry: the Log screen loads this file in the browser (#291)
-import type { Cell, LogCheck, OrderFigures, OrderParts, TrackOutput } from "./engine";
-import { ATT_COLS as ATT_COL, LOG_COLS as LOG, PMAP_COLS, WEEKLY_COLS as WEEK, ZERO_COLS as ZERO } from "./engine/inputs/tables";
+import type { Cell, LogCheck, OrderFigures, OrderParts, TrackInputs, TrackOutput } from "./engine";
+import { ATT_COLS as ATT_COL, LOG_COLS as LOG, PMAP_COLS, WEEKLY_COLS as WEEK, ZERO_COLS as ZERO, partsMapLines } from "./engine/inputs/tables";
 import { paperPieces, partNos } from "@/lib/domain/rules/partNumbers";
 import { isoOf } from "@/lib/domain/dates";
 import { fgLine, paperRowLine } from "./paperLine";
-import { SHIFT_NAMES, type LogDraft } from "./intake";
-import { mapRowSubject, norm } from "./partsMap";
+import { RECORD_STAGES } from "./engine/layout";
+import { SHIFT_NAMES, type LogDraft, type OpenOrder } from "./intake";
+import { PMAP_LINES, mapRowSubject, norm } from "./partsMap";
 import { EXTRA_TAB, extraLineOf, extraSubject } from "./extraWork";
-import { linesOfShop, screenLineOf, type ShopLine, type ProductLine } from "@/lib/domain/lines";
+import { LINE_LABEL, PRODUCT_LINES, linesOfShop, screenLineOf, type ShopLine, type ProductLine } from "@/lib/domain/lines";
 
 const text = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
 const dayOf = (c: Cell | undefined) => (typeof c === "number" ? isoOf(Math.floor(c)) : text(c));
@@ -150,6 +151,73 @@ export function logEntries(rows: readonly LogSourceRow[], checks: readonly LogCh
 
 /** A fix of a production row: the fields the Log lets change. */
 export interface LogFix { day: string; shift: string; stage: string; machine: string; fg: string; part: string; qty: number | null; mo: string; bom: string }
+
+/** What the Log's Fix form picks from (#904): the stages, the machines, the orders open in the plans with their line,
+ *  each line's parts (its components and its parts maps' names) and each parts map's own (by its model: a BoM, a box
+ *  design or a plan FG; its components and part names). */
+export interface FixPicks {
+  stages: string[];
+  machines: string[];
+  orders: OpenOrder[];
+  lineParts: Record<ProductLine, string[]>;
+  /** a map's model (norm) -> its components and part names */
+  bomParts: Record<string, string[]>;
+}
+
+const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+const sortedUniq = (xs: Iterable<string>) => [...new Set([...xs].map((x) => x.trim()).filter(Boolean))].sort(byName);
+
+export function fixPicks(inp: Pick<TrackInputs, "settings" | "pmap">, orders: readonly OpenOrder[]): FixPicks {
+  const lineOfPlan = new Map<string, ProductLine>(PRODUCT_LINES.flatMap((l) => PMAP_LINES[l].map((p) => [norm(p), l] as const)));
+  const line: Record<ProductLine, string[]> = { TR: [...inp.settings.txParts], LV: [], MB: [] };
+  for (const u of inp.settings.perUnit) { const l = lineOfPlan.get(norm(u.line)); if (l) line[l].push(u.part); }
+  const bom = new Map<string, string[]>();
+  for (const m of partsMapLines(inp.pmap).slice(1)) { // row 0 = the map's header
+    const names = [String(m.component ?? ""), String(m.name ?? "")], l = lineOfPlan.get(norm(m.line));
+    if (l) line[l].push(...names);
+    const k = norm(m.model);
+    if (k) bom.set(k, [...(bom.get(k) ?? []), ...names]);
+  }
+  return {
+    stages: [...RECORD_STAGES],
+    machines: sortedUniq(inp.settings.machines),
+    orders: [...orders].sort((a, b) => byName(a.mo, b.mo)),
+    lineParts: { TR: sortedUniq(line.TR), LV: sortedUniq(line.LV), MB: sortedUniq(line.MB) },
+    bomParts: Object.fromEntries([...bom].map(([k, v]) => [k, sortedUniq(v)])),
+  };
+}
+
+/** One choice of a Fix form's pick (the app's dropdown's option): `hint` is the words beside it (an MO's FG · BOM). */
+export interface FixOption { value: string; label: string; group?: string; hint?: string }
+export type FixField = "stage" | "machine" | "fg" | "part" | "mo" | "bom";
+
+/** The choices of each pick of a row's Fix form (#904): sorted, the row's own line first; the part's the row's BoM's
+ *  parts first (by its BOM, else its FG), then the rest of its line's (Beda 16-12); a value the lists do not hold is
+ *  kept as the row's own; FG, BOM, MO and machine may be left blank (the engine picks the MO). */
+export function fixOptions(p: FixPicks, fix: LogFix, line: ProductLine): Record<FixField, FixOption[]> {
+  const lines = [line, ...PRODUCT_LINES.filter((l) => l !== line)];
+  const kept = (opts: FixOption[], v: string): FixOption[] => (v.trim() && !opts.some((o) => o.value === v) ? [{ value: v, label: v, group: "This row" }, ...opts] : opts);
+  const ordersOf = (l: ProductLine) => p.orders.filter((o) => (o.line ?? line) === l);
+  const ofOrders = (key: "fg" | "bom", blank: string): FixOption[] => kept([{ value: "", label: blank },
+    ...lines.flatMap((l) => sortedUniq(ordersOf(l).map((o) => o[key])).map((v) => ({ value: v, label: v, group: LINE_LABEL[l] })))
+      .filter((o, i, all) => all.findIndex((x) => x.value === o.value) === i)], fix[key]);
+  const own = p.bomParts[norm(fix.bom)] ?? p.bomParts[norm(fix.fg)] ?? [];
+  const ownSet = new Set(own.map(norm));
+  const bomName = fix.bom || fix.fg;
+  return {
+    stage: kept(p.stages.map((s) => ({ value: s, label: s })), fix.stage),
+    machine: kept([{ value: "", label: "—" }, ...p.machines.map((m) => ({ value: m, label: m }))], fix.machine),
+    fg: ofOrders("fg", "—"),
+    bom: ofOrders("bom", "—"),
+    part: kept([
+      ...own.map((x) => ({ value: x, label: x, group: `This BoM · ${bomName}` })),
+      ...p.lineParts[line].filter((x) => !ownSet.has(norm(x))).map((x) => ({ value: x, label: x, group: `${LINE_LABEL[line]} parts` })),
+    ], fix.part),
+    mo: kept([{ value: "", label: "The engine picks" },
+      ...lines.flatMap((l) => ordersOf(l).map((o) => ({ value: o.mo, label: o.mo, group: LINE_LABEL[l], hint: [o.fg, o.bom !== o.fg ? o.bom : ""].filter(Boolean).join(" · ") })))
+        .filter((o, i, all) => all.findIndex((x) => x.value === o.value) === i)], fix.mo),
+  };
+}
 
 /** A production row as a fix starts from it: its fields as they are (the Log's Fix form opens on the same). */
 export function logFixOf(cells: readonly Cell[]): LogFix {
