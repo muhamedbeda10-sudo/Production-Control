@@ -39,3 +39,18 @@ export const turnPaperSchema = z.object({
   name: text(300),
   turn: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)], { error: "A turn is 0, 90, 180 or 270 degrees." }),
 });
+
+/** Production rows typed on the Log (#941): a row as the Fix form has it, with its Parts #; the rules (the lists, a
+ *  whole quantity above 0, a machine on Cutting…) are the server's, as for a paper's rows. */
+const typedRow = z.object({
+  date: text(10), shift: text(10), stage: text(120), machine: text(120), fg: text(120), part: text(120), partsNo: text(61),
+  qty: z.number().finite().nullable().catch(null), mo: text(120), bom: text(120),
+});
+const typedRows = z.array(typedRow, { error: "Type a row first." }).min(1, { error: "Type a row first." }).max(200, { error: "At most 200 rows at once." });
+export const reviewTypedSchema = z.object({ rows: typedRows });
+export const saveTypedSchema = z.object({
+  rows: typedRows,
+  at: z.number().finite().nullable(),
+  anyway: z.array(z.number().int().min(0)).max(200).optional().transform((l) => l ?? []),
+  into: z.number().int().positive().nullable().optional().transform((v) => v ?? null),
+});
