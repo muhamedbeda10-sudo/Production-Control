@@ -1,0 +1,90 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import ExcelJS from "exceljs";
+import { blockViews } from "@/lib/domain/reports/run";
+import type { Block, ExcelNav, Query, SheetSpec } from "@/lib/domain/reports/spec";
+import type { Row } from "@/lib/domain/reports/template";
+
+// #948 (Beda 16-12): the Excel file walked, printed and handed out in its own way: sheets named, ordered, coloured,
+// frozen, merged; an index with links and back links; the print; period cells the figures follow; protection.
+
+vi.mock("server-only", () => ({}));
+const { reportWorkbookOf, headerFooterOf } = await import("./excel");
+
+const ctx = { day: "2026-12-15", from: "2026-12-14", to: "2026-12-15", shift: "full", shiftLabel: "", month: "", trackerMonth: "", today: "2026-12-16", line: "", slug: "production", page: "a", addr: "" };
+const ROWS: Record<string, Row[]> = {
+  papers: [{ day: "2026-12-14", line: "TR", stage: "Cutting", qty: 5 }, { day: "2026-12-15", line: "TR", stage: "Cutting", qty: 7 }, { day: "2026-12-15", line: "LV", stage: "Welding", qty: 4 }],
+};
+const tile: Block = { kind: "tiles", items: [{ label: "Pieces", query: { source: "papers", measures: [{ id: "pcs", agg: "sum", field: "qty" }] }, value: "pcs" }] };
+const table: Block = { kind: "table", query: { source: "papers" }, columns: [{ field: "day" }, { field: "stage" }, { field: "qty" }] };
+
+async function book(nav: ExcelNav, sheets: Record<string, SheetSpec> = {}) {
+  const data = new Map<Query, Row[]>();
+  const rowsOf = (q: Query) => { const r = ROWS[q.source] ?? []; data.set(q, r); return r; };
+  const page = (id: string, title: string, b: Block) => ({ id, title, ...(sheets[id] ? { sheet: sheets[id] } : {}), sections: [{ title: `${title} part`, views: blockViews(b, rowsOf, { ...ctx, page: id }, id, true), failed: [], data }] });
+  return reportWorkbookOf({ title: "Production", slug: "production", scope: "14-15 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-16T08:00:00Z"), by: null,
+    nav, period: { from: "2026-12-14", to: "2026-12-15" },
+    pages: [page("a", "A", tile), page("b", "B", table), page("c", "C", table)] });
+}
+const load = async (bytes: Uint8Array) => { const wb = new ExcelJS.Workbook(); await wb.xlsx.load(Buffer.from(bytes) as unknown as ExcelJS.Buffer); return wb; };
+
+describe("#948 the Excel file's own navigation, print and protection", () => {
+  it("names, orders, merges, colours and freezes the sheets; an index links them and each links back", async () => {
+    const wb = await load(await book({ index: "Index", period: true, protect: { edit: ["data", "period"] }, print: { paper: "A3" } }, {
+      b: { order: 1, name: "B sheet", color: "C00000", freeze: { rows: 4, cols: 1 }, print: { orientation: "portrait", header: "{title} | {date}" } },
+      c: { into: "a" },
+    }));
+    expect(wb.worksheets.map((w) => w.name)).toEqual(["Index", "B sheet", "A", "Data"]);
+    const b = wb.getWorksheet("B sheet")!, a = wb.getWorksheet("A")!, index = wb.getWorksheet("Index")!;
+    expect(b.views[0]).toMatchObject({ state: "frozen", ySplit: 4, xSplit: 1 });
+    expect(b.properties.tabColor).toEqual({ argb: "FFC00000" });
+    expect(b.pageSetup).toMatchObject({ paperSize: 8, orientation: "portrait" });
+    expect(a.pageSetup).toMatchObject({ paperSize: 8, orientation: "landscape" });
+    expect(b.headerFooter.oddHeader).toBe("&L&8Production · B sheet — 14-15 Dec&R&8&D");
+    // C written on A's sheet, under its own heading
+    const words = (ws: ExcelJS.Worksheet) => { const t: string[] = []; ws.eachRow((r) => r.eachCell((c) => { if (typeof c.value === "string") t.push(c.value); })); return t; };
+    expect(words(a)).toContain("C");
+    expect(words(a)).toContain("C part");
+    // the index: a link per sheet; each sheet a link back
+    const links: string[] = [];
+    index.eachRow((r) => r.eachCell((c) => { const v = c.value as { formula?: string }; if (v?.formula?.startsWith("HYPERLINK")) links.push(v.formula); }));
+    expect(links).toEqual([`HYPERLINK("#'B sheet'!A1","B sheet")`, `HYPERLINK("#'A'!A1","A")`]);
+    const back: string[] = [];
+    a.getRow(2).eachCell((c) => { const v = c.value as { formula?: string }; if (v?.formula) back.push(v.formula); });
+    expect(back).toEqual([`HYPERLINK("#'Index'!A1","◂ Index")`]);
+    // locked, with the period cells and the Data sheet's values open
+    expect((a as unknown as { sheetProtection?: { sheet?: boolean } }).sheetProtection?.sheet).toBe(true);
+    expect(index.getCell("B4").protection?.locked).toBe(false);
+    expect(a.getCell("A1").protection?.locked).not.toBe(false);
+    const open: string[] = [];
+    wb.getWorksheet("Data")!.eachRow((r) => r.eachCell((c) => { if (c.protection?.locked === false) open.push(String(c.value)); }));
+    expect(open).toEqual(expect.arrayContaining(["2026-12-14", "Cutting", "5"]));
+  });
+
+  it("writes a header / footer's parts and codes", () => {
+    expect(headerFooterOf("Factory & Co | {title} | Page {page} of {pages}", "R&D")).toBe("&L&8Factory && Co&C&8R&&D&R&8Page &P of &N");
+    expect(headerFooterOf("{sheet}", "x")).toBe("&C&8&A");
+  });
+
+  it("recalculates the period's figures from the index's From / To cells (LibreOffice here)", async (t) => {
+    if (!existsSync("/usr/bin/soffice")) return t.skip();
+    const dir = mkdtempSync(join(tmpdir(), "rep948-"));
+    const wb = await load(await book({ period: true }));
+    // the tile's figure: the sum over both days, then over the 15th only
+    const tileCell = () => { let at = ""; wb.getWorksheet("A")!.eachRow((r) => r.eachCell((c) => { const v = c.value as { formula?: string; result?: unknown }; if (!at && v?.formula?.includes("SUMPRODUCT") && v.result === 16) at = c.address; })); return at; };
+    const at = tileCell();
+    expect(at).not.toBe("");
+    wb.getWorksheet("Index")!.getCell("B4").value = new Date("2026-12-15T00:00:00Z");
+    writeFileSync(join(dir, "r.xlsx"), Buffer.from(await wb.xlsx.writeBuffer()));
+    const user = join(dir, "lo", "user");
+    mkdirSync(user, { recursive: true });
+    writeFileSync(join(user, "registrymodifications.xcu"), `<?xml version="1.0" encoding="UTF-8"?><oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><item oor:path="/org.openoffice.Office.Calc/Formula/Load"><prop oor:name="OOXMLRecalcMode" oor:op="fuse"><value>0</value></prop></item></oor:items>`);
+    execFileSync("soffice", [`-env:UserInstallation=file://${join(dir, "lo")}`, "--headless", "--convert-to", "xlsx:Calc MS Excel 2007 XML", "--outdir", join(dir, "out"), join(dir, "r.xlsx")], { stdio: "ignore", timeout: 120_000 });
+    const after = await load(readFileSync(join(dir, "out", "r.xlsx")));
+    const v = after.getWorksheet("A")!.getCell(at).value as { result?: unknown };
+    expect(v.result).toBe(11);
+  }, 180_000);
+});

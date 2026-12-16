@@ -6,8 +6,8 @@ import { columnLetter } from "@/lib/domain/sheetStyle";
 import { formatDateTime } from "@/lib/domain/format";
 import { isProductLine } from "@/lib/domain/lines";
 import type { BlockView, Cell, CellTone, ChartView, ColumnView, TableView, TileView, TreeNode, TreeView } from "@/lib/domain/reports/run";
-import type { CellRule, Format, Query, ReportLook } from "@/lib/domain/reports/spec";
-import { cappedCalc, literal, rowCalc, srcFormula, type DataRefs, type Src } from "@/lib/domain/reports/formulas";
+import type { CellRule, ExcelNav, Format, PrintSpec, Query, ReportLook, SheetSpec } from "@/lib/domain/reports/spec";
+import { cappedCalc, DAY_DATE, dateOfText, literal, periodField, rowCalc, srcFormula, type DataRefs, type Src } from "@/lib/domain/reports/formulas";
 import { sourceOf } from "@/lib/domain/reports/sources";
 import { isEmpty, type Row } from "@/lib/domain/reports/template";
 import { accentHex, excelLookOf, type ExcelLook } from "@/lib/domain/reports/look";
@@ -65,6 +65,18 @@ const sparkText = (v: readonly (number | null)[] | undefined): string => {
   return v!.map((n) => (n === null ? " " : BARS[hi === lo ? 3 : Math.round(((n - lo) / (hi - lo)) * 7)])).join("");
 };
 const quoted = (sheet: string) => `'${sheet.replace(/'/g, "''")}'`;
+
+/** Excel's paper size numbers (#948). */
+const PAPER_SIZE = { A4: 9, A3: 8, letter: 1 } as const;
+/** A print header / footer (#948): "left | centre | right", each part's {title} {sheet} {date} {page} {pages} as
+ *  Excel's own codes, a small font, an "&" of the text doubled. */
+export function headerFooterOf(template: string, title: string): string {
+  const parts = template.split("|").map((x) => x.trim());
+  const code = (t: string) => t.replace(/&/g, "&&").replace(/\{(title|sheet|date|page|pages)\}/g, (_m, k: string) =>
+    k === "title" ? title.replace(/&/g, "&&") : k === "sheet" ? "&A" : k === "date" ? "&D" : k === "page" ? "&P" : "&N");
+  const at = parts.length === 1 ? ["", parts[0], ""] : parts.length === 2 ? [parts[0], "", parts[1]] : parts.slice(0, 3);
+  return ["&L", "&C", "&R"].map((p, i) => (at[i] ? `${p}&8${code(at[i])}` : "")).join("");
+}
 /** How many rows a search lists per page (#900), and its hidden sheet of running match counts. */
 const SEARCH_HITS = 40, SEARCH_SHEET = "Search rows";
 
@@ -76,6 +88,8 @@ interface DataBlock { q: Query; rows: readonly Row[]; top: number; cols: string[
 class DataSheet {
   blocks = new Map<readonly Row[], DataBlock>();
   next = 1;
+  /** The file's period cells (#948), when it has them: a period source's figures follow them. */
+  period: { from: string; to: string } | null = null;
   constructor(readonly rowsOf: Map<Query, Row[]>) {}
 
   /** Where a query's rows sit (placed on first use), or null when it read none. */
@@ -87,6 +101,9 @@ class DataSheet {
     const src = sourceOf(q.source);
     const cols = [...(src?.columns.map((c) => c.id) ?? [])];
     for (const r of rows) for (const [k, v] of Object.entries(r)) if (!cols.includes(k) && (v === null || ["string", "number", "boolean"].includes(typeof v))) cols.push(k);
+    // the day as a date, for the period cells (#948)
+    const day = this.period ? periodField(q) : null;
+    if (day && cols.includes(day)) cols.push(DAY_DATE);
     const top = this.next, first = top + 2, last = first + rows.length - 1;
     const at = new Map(cols.map((c, i) => [c, columnLetter(i + 1)]));
     const idx = new Map(rows.map((r, i) => [r, first + i]));
@@ -95,6 +112,7 @@ class DataSheet {
       rows: rows.length,
       range: (f) => (at.has(f) ? `${sheet}!$${at.get(f)}$${first}:$${at.get(f)}$${last}` : null),
       cell: (r, f) => (at.has(f) && idx.has(r) ? `${sheet}!$${at.get(f)}$${idx.get(r)}` : null),
+      ...(day && at.has(DAY_DATE) && this.period ? { period: { field: DAY_DATE, ...this.period } } : {}),
     };
     this.blocks.set(rows, { q, rows, top, cols, at, idx, refs });
     this.next = last + 3;
@@ -111,7 +129,7 @@ class DataSheet {
       title.font = { bold: true, size: L.size + 1, color: { argb: argb(L.brand) } };
       b.cols.forEach((c, i) => {
         const h = ws.getCell(b.top + 1, i + 1), col = src?.columns.find((x) => x.id === c);
-        h.value = col?.label ?? c;
+        h.value = c === DAY_DATE ? "Day (date)" : col?.label ?? c;
         h.font = { bold: true, size: L.size, color: { argb: argb(L.headInk) } };
         h.fill = solid(L.brand);
         h.border = boxed;
@@ -121,6 +139,14 @@ class DataSheet {
         const R = b.top + 2 + n;
         b.cols.forEach((c, i) => {
           const x = ws.getCell(R, i + 1), v = r[c], col = src?.columns.find((y) => y.id === c);
+          if (c === DAY_DATE) {
+            const day = periodField(b.q), at = day ? b.at.get(day) : undefined;
+            x.value = at ? ({ formula: dateOfText(`${at}${R}`), result: "" } as ExcelJS.CellFormulaValue) : null;
+            x.numFmt = NUM_FMT.day!;
+            x.font = { size: L.size, color: { argb: argb(L.brandDark) } };
+            x.border = boxed;
+            return;
+          }
           const ops = col?.calc?.of.map((o) => (b.at.has(o) ? `${b.at.get(o)}${R}` : null)) ?? [];
           const f = !col?.calc ? null : col.calc.op === "capped" ? cappedCalc(col.calc, r, b.refs) : ops.every(Boolean) ? rowCalc(col.calc, ops as string[]) : null;
           // a value as the runner reads it (a yes / no as its words): the conditions compare the same words
@@ -139,7 +165,7 @@ class DataSheet {
 }
 
 /** A page of the report as the file writes it. */
-export interface BookPage { id: string; title: string; sections: SectionView[] }
+export interface BookPage { id: string; title: string; sheet?: SheetSpec; sections: SectionView[] }
 
 /** A link to a page of the same report, written once every sheet is (its rows are known then). */
 interface Drill { ws: ExcelJS.Worksheet; r: number; col: number; v: unknown; t: string; page: string; params: [string, string][]; hash: string;
@@ -211,7 +237,7 @@ class SheetWriter {
   /** A finding's words, spread from their column to the sheet's last and wrapped (its lines counted then). */
   spreads: { r: number; col: number; text: string }[] = [];
   readonly L: ExcelLook;
-  constructor(readonly ws: ExcelJS.Worksheet, readonly book: Book, readonly page: string) { this.L = book.look; }
+  constructor(readonly ws: ExcelJS.Worksheet, readonly book: Book, public page: string) { this.L = book.look; }
 
   width(col: number, text: string, cap = 48) { this.widths[col] = Math.max(this.widths[col] ?? 8, Math.min(cap, text.length + 2)); }
 
@@ -668,7 +694,7 @@ class SheetWriter {
   }
 
   /** The title band and the sections' rules across the sheet's width, the columns' widths, the print set-up. */
-  finish(title: string) {
+  finish(title: string, o: { print?: PrintSpec; back?: string } = {}) {
     const last = Math.max(6, this.widths.length - 1);
     for (const b of this.bands)
       for (let c = 1; c <= last; c++) {
@@ -688,7 +714,23 @@ class SheetWriter {
     for (const b of this.bodyRows) if (!this.wrapped.has(b.r)) this.ws.getRow(b.r).height = b.compact ? Math.max(12, this.L.rowHeight - 3) : this.L.rowHeight;
     // one font on every cell
     this.ws.eachRow((row) => row.eachCell((c) => { if (!c.font?.name) c.font = { ...c.font, name: this.L.font }; }));
-    this.ws.headerFooter.oddFooter = `&L&8ATC Production Control&C&8${title.replace(/&/g, "&&")}&R&8Page &P of &N`;
+    // the way back to the index (#948), at the right end of the band under the title
+    if (o.back) {
+      const x = this.ws.getCell(2, last);
+      x.value = { formula: `HYPERLINK(${literal(`#${quoted(o.back)}!A1`)},${literal(`◂ ${o.back}`)})`, result: `◂ ${o.back}` } as ExcelJS.CellFormulaValue;
+      x.font = { bold: true, underline: true, size: this.L.size - 1, color: { argb: argb(this.L.brandDark) } };
+      x.alignment = { horizontal: "right", vertical: "middle" };
+    }
+    const pr = o.print ?? {};
+    this.ws.pageSetup.orientation = pr.orientation ?? "landscape";
+    this.ws.pageSetup.paperSize = PAPER_SIZE[pr.paper ?? "A4"] as unknown as ExcelJS.PaperSize;
+    const wide = pr.fitWide ?? 1, tall = pr.fitTall ?? 0;
+    this.ws.pageSetup.fitToPage = wide > 0 || tall > 0;
+    this.ws.pageSetup.fitToWidth = wide;
+    this.ws.pageSetup.fitToHeight = tall;
+    this.ws.pageSetup.printArea = `A1:${columnLetter(last)}${Math.max(1, this.ws.rowCount)}`;
+    if (pr.header) this.ws.headerFooter.oddHeader = headerFooterOf(pr.header, title);
+    this.ws.headerFooter.oddFooter = headerFooterOf(pr.footer ?? "ATC Production Control | {title} | Page {page} of {pages}", title);
     this.ws.pageSetup.printTitlesRow = "1:2";
   }
 }
@@ -766,42 +808,121 @@ function writeSearch(wb: ExcelJS.Workbook, book: Book, pages: ExcelJS.Worksheet[
   }
 }
 
-export async function reportWorkbookOf(a: { title: string; slug: string; scope: string; filters: string; pages: readonly BookPage[]; base: string; madeAt: Date; by: string | null; look?: ReportLook }): Promise<Uint8Array> {
-  const look = excelLookOf(a.look);
+export async function reportWorkbookOf(a: { title: string; slug: string; scope: string; filters: string; pages: readonly BookPage[]; base: string; madeAt: Date; by: string | null; look?: ReportLook;
+  nav?: ExcelNav; period?: { from: string; to: string } }): Promise<Uint8Array> {
+  const look = excelLookOf(a.look), nav = a.nav ?? {};
   const wb = new ExcelJS.Workbook();
   wb.creator = "ATC Production Control";
   wb.created = a.madeAt;
   wb.calcProperties.fullCalcOnLoad = true; // the formulas (#883) read afresh when Excel opens the file
   const rowsOf = new Map(a.pages.flatMap((p) => p.sections.flatMap((s) => [...(s.data ?? new Map<Query, Row[]>())])));
   const book = new Book(a.base, a.slug, look, rowsOf), used = new Set<string>([DATA_SHEET.toLowerCase(), SEARCH_SHEET.toLowerCase()]), charts = new Map<string, NativeChart[]>();
-  const names = a.pages.map((p) => sheetName(p.title, used));
-  a.pages.forEach((p, i) => book.sheets.set(p.id, names[i]));
-  a.pages.forEach((p, i) => {
+  // the sheets (#948): in the order the pages ask, a page written on another's sheet joining it
+  // (a sheet's order first, then the page's place: one named 1 comes before the first page that names none)
+  const order = [...a.pages].map((p, i) => ({ p, k: p.sheet?.order ?? i + 1, own: p.sheet?.order === undefined ? 1 : 0, i }))
+    .sort((x, y) => x.k - y.k || x.own - y.own || x.i - y.i).map((x) => x.p);
+  const hostOf = (p: BookPage) => { const to = p.sheet?.into; return to && to !== p.id && order.some((x) => x.id === to && !x.sheet?.into) ? to : p.id; };
+  const hosts = order.filter((p) => hostOf(p) === p.id);
+  const period = nav.period && a.period ? a.period : null;
+  const indexName = nav.index || period ? sheetName(nav.index ?? "Index", used) : null;
+  const index = indexName ? wb.addWorksheet(indexName, { views: [{ showGridLines: false }], properties: { tabColor: { argb: argb(look.brandDark) } } }) : null;
+  if (index && period) book.data.period = { from: `${quoted(indexName!)}!$B$4`, to: `${quoted(indexName!)}!$B$5` };
+  const names = hosts.map((p) => sheetName(p.sheet?.name ?? p.title, used));
+  hosts.forEach((p, i) => book.sheets.set(p.id, names[i]));
+  for (const p of order) if (hostOf(p) !== p.id) book.sheets.set(p.id, book.sheets.get(hostOf(p))!);
+  const many = a.pages.length > 1;
+  hosts.forEach((host, i) => {
+    const sheet = host.sheet ?? {}, rows = sheet.freeze?.rows ?? 2, cols = sheet.freeze?.cols ?? 0;
     const ws = wb.addWorksheet(names[i], {
-      views: [{ state: "frozen", ySplit: 2, showGridLines: false }],
-      properties: { tabColor: { argb: argb(i === 0 ? look.brand : "9CA3AF") } },
-      pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, paperSize: 9, margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.3, footer: 0.3 } },
+      views: [rows || cols ? { state: "frozen", ySplit: rows, xSplit: cols, showGridLines: false } : { showGridLines: false }],
+      properties: { tabColor: { argb: argb(sheet.color ?? (i === 0 ? look.brand : "9CA3AF")) } },
+      pageSetup: { margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.3, footer: 0.3 } },
     });
-    const w = new SheetWriter(ws, book, p.id);
-    const title = `${a.title}${a.pages.length > 1 ? ` · ${p.title}` : ""} — ${a.scope}`;
+    const w = new SheetWriter(ws, book, host.id);
+    const guests = order.filter((p) => p !== host && hostOf(p) === host.id);
+    const title = `${a.title}${many ? ` · ${sheet.name ?? host.title}` : ""} — ${a.scope}`;
     w.title(title, `${a.filters} · made ${formatDateTime(a.madeAt)}${a.by ? ` by ${a.by}` : ""} · ATC Production Control`);
-    for (const s of p.sections) {
-      if (s.title) w.section(s.title, s.note, s.accent ? accentHex(look, s.accent) : undefined);
-      if (s.failed.length) { const x = ws.getCell(w.row++, 1); x.value = `Could not be read: ${s.failed.join(", ")}`; x.font = { bold: true, color: { argb: argb("9C2006") } }; }
-      // a section's tabs one after another, each under its name (#828)
-      let tab: string | undefined;
-      for (const v of s.views) { if (v.tab && v.tab !== tab) w.heading(v.tab); tab = v.tab; w.block(v); }
+    for (const p of [host, ...guests]) {
+      w.page = p.id;
+      if (p !== host) w.section(p.title);
+      for (const s of p.sections) {
+        if (s.title) w.section(s.title, s.note, s.accent ? accentHex(look, s.accent) : undefined);
+        if (s.failed.length) { const x = ws.getCell(w.row++, 1); x.value = `Could not be read: ${s.failed.join(", ")}`; x.font = { bold: true, color: { argb: argb("9C2006") } }; }
+        // a section's tabs one after another, each under its name (#828)
+        let tab: string | undefined;
+        for (const v of s.views) { if (v.tab && v.tab !== tab) w.heading(v.tab); tab = v.tab; w.block(v); }
+      }
     }
-    w.finish(title);
+    const print = { ...nav.print, ...sheet.print };
+    w.finish(title, { ...(Object.keys(print).length ? { print } : {}), ...(indexName && nav.back !== false ? { back: indexName } : {}) });
     charts.set(names[i], w.charts);
   });
+  if (index) writeIndex(index, { title: a.title, scope: a.scope, note: `${a.filters} · made ${formatDateTime(a.madeAt)}${a.by ? ` by ${a.by}` : ""}`, period,
+    sheets: hosts.map((h, i) => ({ name: names[i], holds: [h, ...order.filter((p) => p !== h && hostOf(p) === h.id)] })) }, look);
   book.resolve();
-  if (book.searches.length) writeSearch(wb, book, names.map((n) => wb.getWorksheet(n)!), look);
+  const pageSheets = names.map((n) => wb.getWorksheet(n)!);
+  if (book.searches.length) writeSearch(wb, book, pageSheets, look);
   // the inputs the figures read, last (#890)
-  if (book.data.blocks.size) {
-    const ws = wb.addWorksheet(DATA_SHEET, { views: [{ showGridLines: false }], properties: { tabColor: { argb: argb("9CA3AF") } } });
-    book.data.write(ws, look);
-  }
+  const data = book.data.blocks.size ? wb.addWorksheet(DATA_SHEET, { views: [{ showGridLines: false }], properties: { tabColor: { argb: argb("9CA3AF") } } }) : null;
+  if (data) book.data.write(data, look);
+  if (nav.protect) await protect(nav.protect.edit ?? [], { index, period: !!period, pages: pageSheets, data, blocks: book.data.blocks.values(), searches: book.searches });
   const bytes = new Uint8Array(await wb.xlsx.writeBuffer());
   return addNativeCharts(await fixSheetPr(bytes), charts);
+}
+
+/** The index sheet (#948): the report's title band, its period cells when the file has them, then every sheet a link
+ *  with what it holds (its pages, or its sections' headings). */
+function writeIndex(ws: ExcelJS.Worksheet, a: { title: string; scope: string; note: string; period: { from: string; to: string } | null; sheets: { name: string; holds: BookPage[] }[] }, L: ExcelLook) {
+  const band = (r: number, text: string, size: number, fill: string, ink: string) => {
+    for (let c = 1; c <= 2; c++) ws.getCell(r, c).fill = solid(fill);
+    const x = ws.getCell(r, 1); x.value = text; x.font = { bold: true, name: L.font, size, color: { argb: argb(ink) } }; x.alignment = { vertical: "middle", indent: 1 };
+  };
+  band(1, `${a.title} — ${a.scope}`, L.titleSize, L.bands ? L.brandDark : L.brand, L.headInk);
+  ws.getRow(1).height = Math.max(24, L.titleSize * 1.9);
+  band(2, a.note, L.size - 1, L.band, L.brandDark);
+  let r = 4;
+  if (a.period) {
+    for (const [k, label, day] of [[4, "From", a.period.from], [5, "To", a.period.to]] as const) {
+      const l = ws.getCell(k, 1); l.value = label; l.font = { bold: true, name: L.font, size: L.size + 1, color: { argb: argb(L.brandDark) } };
+      const v = ws.getCell(k, 2); v.value = new Date(`${day}T00:00:00Z`); v.numFmt = NUM_FMT.day!;
+      v.fill = solid("FFF2CC"); v.border = { top: ruleOf(L.brand), bottom: ruleOf(L.brand), left: ruleOf(L.brand), right: ruleOf(L.brand) };
+      v.font = { bold: true, name: L.font, size: L.size + 1 };
+    }
+    const n = ws.getCell(6, 1);
+    n.value = "Type other days in the yellow cells: every figure over the period's papers counts only the days between them (the rows listed stay as exported).";
+    n.font = { italic: true, name: L.font, size: L.size - 1, color: { argb: argb(MUTED) } };
+    r = 8;
+  }
+  for (const [c, h] of ["Sheet", "Holds"].entries()) {
+    const x = ws.getCell(r, c + 1); x.value = h; x.fill = solid(L.brand); x.border = boxed;
+    x.font = { bold: true, name: L.font, size: L.size, color: { argb: argb(L.headInk) } };
+  }
+  for (const [n, s] of a.sheets.entries()) {
+    const R = r + 1 + n, link = ws.getCell(R, 1);
+    link.value = { formula: `HYPERLINK(${literal(`#${quoted(s.name)}!A1`)},${literal(s.name)})`, result: s.name } as ExcelJS.CellFormulaValue;
+    link.font = { bold: true, underline: true, name: L.font, size: L.size, color: { argb: argb(L.brandDark) } };
+    link.border = boxed;
+    const holds = s.holds.length > 1 ? s.holds.map((p) => p.title) : s.holds[0].sections.flatMap((x) => (x.title ? [x.title] : []));
+    const h = ws.getCell(R, 2); h.value = holds.slice(0, 8).join(" · "); h.font = { name: L.font, size: L.size - 1 }; h.border = boxed;
+    if (n % 2 === 1 && L.zebra !== "FFFFFF") for (let c = 1; c <= 2; c++) ws.getCell(R, c).fill = solid(L.zebra);
+  }
+  ws.getColumn(1).width = 28; ws.getColumn(2).width = 80;
+  ws.eachRow((row) => row.eachCell((c) => { if (!c.font?.name) c.font = { ...c.font, name: L.font }; }));
+}
+
+/** The sheets locked against a slip (#948, no password), the cell groups `edit` names left open: the Data sheet's
+ *  values (the figures recalc over them, #883), the search boxes, the period cells. Folding rows, sorting and filtering
+ *  stay allowed. */
+async function protect(edit: readonly string[], a: { index: ExcelJS.Worksheet | null; period: boolean; pages: ExcelJS.Worksheet[]; data: ExcelJS.Worksheet | null; blocks: Iterable<DataBlock>; searches: { ws: ExcelJS.Worksheet; r: number }[] }) {
+  const open = (c: ExcelJS.Cell) => { c.protection = { locked: false }; };
+  // the Data sheet's source rows, not their heads, nor a derived column (a formula)
+  if (edit.includes("data") && a.data)
+    for (const b of a.blocks) for (let n = 0; n < b.rows.length; n++) for (let c = 1; c <= b.cols.length; c++) {
+      const x = a.data.getCell(b.top + 2 + n, c);
+      if (x.type !== ExcelJS.ValueType.Formula) open(x);
+    }
+  if (edit.includes("search")) for (const s of a.searches) open(s.ws.getCell(s.r, 2));
+  if (edit.includes("period") && a.index && a.period) { open(a.index.getCell(4, 2)); open(a.index.getCell(5, 2)); }
+  const opts: Partial<ExcelJS.WorksheetProtection> = { selectLockedCells: true, selectUnlockedCells: true, formatColumns: true, formatRows: true, autoFilter: true, sort: true };
+  for (const ws of [a.index, ...a.pages, a.data]) if (ws) await ws.protect("", opts);
 }

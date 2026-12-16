@@ -7,7 +7,7 @@ import { fill, holds } from "./template";
 import { totalOf } from "./total";
 import { presetLinks, scheduleTimes } from "./presets";
 import { DEFAULT_EXCEL_LOOK, accentHex, excelLookOf } from "./look";
-import { specFor } from "./output";
+import { fileNameOf, specFor, variantOf } from "./output";
 import type { ReportSpec, TableBlock } from "./spec";
 
 // ADR 0107 (#802): a report is a definition kept as data, checked against the catalogue and run by one runner.
@@ -362,5 +362,48 @@ describe("#943: the screen and the Excel file apart, by definition", () => {
     expect(bad.ok ? [] : bad.errors.join("\n")).toMatch(/pages\[0\]\.show: must be one of screen, excel/);
     const none = checkReportSpec({ ...two, pages: [two.pages[1]] });
     expect(none.ok ? [] : none.errors).toContain("pages: none shows in the screen");
+  });
+});
+
+describe("#948: the Excel file's own sheets, print, protection, variants and name, by definition", () => {
+  const def = {
+    v: 1, title: "Test", filters: [{ kind: "period" }],
+    excelNav: { index: "Index", period: true, protect: { edit: ["data", "period"] }, print: { paper: "A3", footer: "{title} | Page {page} of {pages}" }, fileName: "Production_report_{to}", dateFormat: "dd-mm-yyyy" },
+    variants: [{ id: "mgmt", name: "Management summary", pages: ["main"] }, { id: "full", name: "Detailed", pages: ["main", "data"] }],
+    pages: [
+      { id: "main", title: "Main", sheet: { name: "Summary", order: 2, color: "1A8150", freeze: { rows: 3, cols: 1 }, print: { orientation: "portrait", fitWide: 1, fitTall: 0 } }, sections: [{ blocks: [{ kind: "text", text: "x" }] }] },
+      { id: "data", title: "Data rows", sheet: { into: "main" }, sections: [{ blocks: [{ kind: "text", text: "y" }] }] },
+    ],
+    schedules: [{ every: "day", at: "07:30", to: ["whatsapp"], variant: "mgmt" }],
+  };
+
+  it("keeps the file's keys and refuses what Excel or the report cannot take", () => {
+    const c = checkReportSpec(def);
+    expect(c.ok ? [] : c.errors).toEqual([]);
+    const s = c.ok ? c.spec : ({} as ReportSpec);
+    expect(s.excelNav).toEqual(def.excelNav);
+    expect(s.pages[0].sheet).toEqual(def.pages[0].sheet);
+    expect(s.variants).toEqual(def.variants);
+    expect(s.schedules?.[0].variant).toBe("mgmt");
+    const bad = checkReportSpec({
+      ...def,
+      excelNav: { index: "a/b", protect: { edit: ["all"] }, fileName: "x_{week}", print: { paper: "A5", header: "{time}" } },
+      variants: [{ id: "x", name: "X", pages: ["nope"] }],
+      pages: [{ ...def.pages[0], sheet: { into: "main", color: "red", freeze: { rows: 99 } } }, { ...def.pages[1], sheet: { into: "ghost" } }],
+      schedules: [{ every: "day", at: "07:30", to: ["email"], variant: "y" }],
+    });
+    const text = bad.ok ? "" : bad.errors.join("\n");
+    for (const w of ["excelNav.index", "excelNav.protect.edit[0]", "excelNav.fileName", "excelNav.print.paper", "excelNav.print.header", "variants[0].pages[0]",
+      "pages[0].sheet.color", "pages[0].sheet.freeze.rows", "pages[0].sheet.into", "pages[1].sheet.into", "schedules[0].variant"]) expect(text).toContain(w);
+  });
+
+  it("cuts a variant's pages and names the file by its pattern", () => {
+    const c = checkReportSpec(def), s = c.ok ? c.spec : ({} as ReportSpec);
+    expect(variantOf(s, "mgmt")?.pages.map((p) => p.id)).toEqual(["main"]);
+    expect(variantOf(s, undefined)?.pages.length).toBe(2);
+    expect(variantOf(s, "other")).toBeNull();
+    expect(fileNameOf(s.excelNav, { title: "Production report", day: "2026-12-15", from: "2026-12-01", to: "2026-12-15" })).toBe("Production_report_15-12-2026.xlsx");
+    expect(fileNameOf(undefined, { title: "Production report", day: "2026-12-15", from: "2026-12-15", to: "2026-12-15" })).toBe("Production-report_2026-12-15.xlsx");
+    expect(fileNameOf(undefined, { title: "Production report", day: "2026-12-15", from: "2026-12-01", to: "2026-12-15", variant: "mgmt" })).toBe("Production-report_mgmt_2026-12-01_2026-12-15.xlsx");
   });
 });
