@@ -17,7 +17,7 @@ import { LIB_TABLES, groupOf, libTable } from "./planLibrary";
 export type NavIcon =
   | "dashboard"
   | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log" | "mtr" | "quality" | "management"
-  | "attendance" | "stops" | "requests"
+  | "attendance" | "stops" | "requests" | "delays"
   | "admin" | "library" | "database" | "users" | "history";
 
 export type SectionId = "tracking" | "setup";
@@ -142,7 +142,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   // ---- Log: one entry, its views Recorded, Closing, MTR, Data quality. Recorded's tabs are Production (/log), Attendance
   // and Stops (the Shifts page, ?view=), components/LogTabs.tsx (#1003); Closing holds two screens (ENTRY_FACES).
   const sees = (faces: readonly EntryFace[]) => faces.filter((f) => a.canSee(f.href));
-  const onMtr = under("/log/mtr"), onQuality = under("/log/quality");
+  const onMtr = under("/log/mtr"), onQuality = under("/log/quality"), onDelays = under("/log/delays");
   const onShifts = under("/shifts");
   const faceView = (faces: readonly EntryFace[], on: boolean, v: Omit<ViewDraft, "href" | "open" | "on">): ViewDraft => {
     const seen = sees(faces);
@@ -150,15 +150,16 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   };
   const logPage = page({ id: "log", label: "Log", icon: "log", views: [
     // one Log entry (#1003, Beda 16-12): Production | Attendance | Stops are its tabs (components/LogTabs.tsx)
-    faceView(ENTRY_FACES.log, (under("/log") && !onMtr && !onQuality) || onShifts, { label: "Recorded", full: "Log", icon: "log", title: "Everything recorded from the papers, day by day: production, attendance and machine stops, one tab each" }),
+    faceView(ENTRY_FACES.log, (under("/log") && !onMtr && !onQuality && !onDelays) || onShifts, { label: "Recorded", full: "Log", icon: "log", title: "Everything recorded from the papers, day by day: production, attendance and machine stops, one tab each" }),
     faceView(ENTRY_FACES.closing, ENTRY_FACES.closing.some((f) => under(f.href)), { label: "Closing", full: "Closing", icon: "closing", title: "What still waits to be closed on the ERP (Odoo), and what was closed" }),
     { href: "/log/mtr", label: "MTR", full: "MTR deliveries", icon: "mtr", title: "The MTR rows the hourly sync takes from the MTR sheet, and its runs", open: a.canSee("/log"), on: onMtr },
+    { href: "/log/delays", label: "Delays", full: "Delays", icon: "delays", title: "Every delay noted: why, the day expected, and how late the MO ran", open: a.canSee("/log"), on: onDelays },
     { href: "/log/quality", label: "Data quality", full: "Data quality", icon: "quality", title: "What needs correcting in the records: each source's health, the issues and the engine's reconciliation", open: a.canSee("/log"), on: onQuality },
   ], search: [
     ...sees(ENTRY_FACES.log).map((f) => ({ href: f.href, label: f.full, also: `Log ${f.label}` })),
     ...(a.canSee("/shifts") ? [{ href: "/shifts?view=attendance", label: "Daily attendance", also: "Log Attendance Shifts" }, { href: "/shifts?view=downtime", label: "Machine stops", also: "Log Shifts downtime" }] : []),
     ...sees(ENTRY_FACES.closing).map((f) => ({ href: f.href, label: f.full, also: `Log Closing ${f.label}` })),
-    ...(a.canSee("/log") ? [{ href: "/log/mtr", label: "MTR deliveries", also: "Log MTR" }, { href: "/log/quality", label: "Data quality", also: "Log" }] : []),
+    ...(a.canSee("/log") ? [{ href: "/log/mtr", label: "MTR deliveries", also: "Log MTR" }, { href: "/log/delays", label: "Delays", also: "Log delay notes late MOs" }, { href: "/log/quality", label: "Data quality", also: "Log" }] : []),
   ] });
 
   // ---- Requests (#998): what management asks of Beda, each linked to the orders it names, with a draft reply

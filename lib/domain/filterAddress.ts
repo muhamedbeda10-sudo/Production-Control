@@ -26,6 +26,8 @@ export const FILTER_PARAMS = {
   quality: { q: "q", source: "source", severity: "severity", line: "lineOf" },
   // Requests (#998)
   requests: { q: "q", status: "status", kind: "kind", from: "from" },
+  // the Log's Delays view (#1006)
+  delays: { q: "q", state: "state", line: "lineOf", reason: "reason" },
   // Trace's landing: the active BoMs (#536)
   trace: { q: "q", state: "state", plan: "in" },
   // the Dashboard's orders table (the Management report's, #511, #782); its day is ?day= (the Dashboard's own)

@@ -30,6 +30,7 @@ import { machineOutput } from "@/lib/tracking/machineOutput";
 import { factPaperRows, factPartRows, factStageRows } from "@/lib/server/facts";
 import type { ByLine } from "@/lib/tracking/watchList";
 import { requestsView } from "@/lib/server/requests";
+import { delaysView } from "@/lib/server/delays";
 import { isOpenRequest, isOverdue, requestKindLabel, requestPriorityLabel, requestStatusLabel } from "@/lib/domain/requests";
 
 // The report sources' loaders (ADR 0107, #802): each reads what the engine and the screens already compute (the
@@ -462,6 +463,14 @@ async function requests(a: SourceArgs): Promise<Row[]> {
 
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
 const yes = (b: boolean) => (b ? "yes" : "");
+
+async function delays(): Promise<Row[]> {
+  return (await delaysView()).rows.map((r) => ({
+    ...withLine(r.line), noted: r.noted, mo: r.mo, soi: r.soi, so: r.so, fg: r.fg, product: r.product, reason: r.reason, action: r.action, expected: r.expected,
+    revision: r.revision, before: r.before, latest: yes(r.latest), state: r.state, status: r.status, due: r.due, finished: r.finished,
+    lateDue: r.lateDue, lateExpected: r.lateExpected, by: r.by,
+  }));
+}
 const withLine = (l: string | null) => { const line = (PRODUCT_LINES as readonly string[]).includes(l ?? "") ? (l as ProductLine) : null; return { line, lineName: line ? lineName(line) : null }; };
 
 async function factStages(a: SourceArgs): Promise<Row[]> {
@@ -486,7 +495,7 @@ async function factPapers(a: SourceArgs): Promise<Row[]> {
 const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
   lines, shiftStages, shiftRun, unitsByDay, orders, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
   departments, deptAttendance, machineLog, records, mtrWeek, checks, quality,
-  moStages, moParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, requests,
+  moStages, moParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, requests, delays,
   factStages, factParts, factPapers,
 };
 
