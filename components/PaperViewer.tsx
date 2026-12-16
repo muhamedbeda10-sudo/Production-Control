@@ -12,6 +12,10 @@ import { SheetGrid } from "@/components/SheetGrid";
 import type { RecordedFile } from "@/lib/server/tracking";
 import type { PaperPreview } from "@/lib/server/paperPreview";
 
+// the words view loads when a recording's words are shown (most papers open on their photo)
+const PaperWordsView = dynamic(() => import("@/components/PaperWords").then((m) => m.PaperWordsView));
+import dynamic from "next/dynamic";
+
 // A recording's papers shown inside the app (Beda 14-12: never a new browser tab): a photo to zoom, pan and turn, a PDF
 // in a frame, a sheet (.xlsx / .csv) as a table, and the words the rows were read from; Download stays beside it.
 
@@ -168,7 +172,7 @@ function PaperBody({ items, pick, setPick, item, f, text, onTurn, focus, actions
         {f?.url && <a href={f.url} download={f.name} className="btn btn-secondary btn-sm ms-auto"><Download size={13} aria-hidden />Download</a>}
       </div>
       {!item ? <TableEmpty title="Nothing kept for this recording" />
-        : !f ? <pre className="paper-words">{text}</pre>
+        : !f ? <PaperWordsView text={text ?? ""} />
           : !f.url ? <TableEmpty title="This file was not kept" hint="Only its name was recorded." />
             : <FileView key={f.url} url={f.url} name={f.name} turn={f.turn} band={band} onTurn={onTurn && item ? (t) => onTurn(Number(item.key), t) : undefined} />}
     </>

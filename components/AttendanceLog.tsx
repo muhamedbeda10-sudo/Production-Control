@@ -3,9 +3,10 @@
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { Ban, FileImage, History, Pencil, Undo2, Users } from "lucide-react";
+import { Ban, FileImage, History, Pencil, Plus, Undo2, Users } from "lucide-react";
 import { attendanceHours } from "@/lib/domain/attendanceFigures";
 import { TableFrame } from "@/components/DataTable";
+import { Button } from "@/components/primitives";
 import { useSavedFilter } from "@/components/FilterControls";
 import { usePaperPanel } from "@/components/PaperPanel";
 import { PickFoot, useRowPick } from "@/components/RowPick";
@@ -25,12 +26,14 @@ const HistoryModal = dynamic(() => import("@/components/HistoryModal").then((m) 
 const HEAD: Record<(typeof ATT_FIGURES)[number], string> = { present: "Present", absent: "Absent", vacation: "Vacation", rental: "Rental", overtime: "Overtime", leadman: "Leadman" };
 const whatOf = (a: AttEntry) => `${a.day} ${a.shift} · ${a.dept} · attendance`;
 
-export function AttendanceLog({ rows: all, hrs, canFix, caption, empty, search = false }: {
+export function AttendanceLog({ rows: all, hrs, canFix, caption, empty, search = false, addTo }: {
   rows: readonly AttEntry[]; hrs: { short: number; overtime: number }; canFix: boolean;
   /** A caption above the heads (the paper's block); none on Log › Attendance, where the page says it. */
   caption?: string; empty?: string;
   /** Log › Attendance: the Log's one search over every column, and the Paper column (#1003) */
   search?: boolean;
+  /** A row added to the paper open beside (Beda 16-12: what the reader missed): the page's day and its departments */
+  addTo?: { day: string; depts: readonly string[] };
 }) {
   const router = useRouter();
   const [q] = useSavedFilter("log.q");
@@ -38,6 +41,7 @@ export function AttendanceLog({ rows: all, hrs, canFix, caption, empty, search =
   const rows = needle ? all.filter((a) => [a.shift, a.dept, a.note, ...ATT_FIGURES.map((k) => String(a[k] ?? ""))].some((x) => x.toLowerCase().includes(needle))) : all;
   const { shown, open } = usePaperPanel();
   const [fixing, setFixing] = useState<AttEntry | null>(null);
+  const [adding, setAdding] = useState(false);
   const [change, setChange] = useState<Change | null>(null);
   const [historyOf, setHistoryOf] = useState<AttEntry | null>(null);
   const hours = (a: AttEntry) => attendanceHours({ present: a.present ?? 0, overtime: a.overtime ?? 0 }, hrs.short, hrs.overtime).hours;
@@ -93,6 +97,13 @@ export function AttendanceLog({ rows: all, hrs, canFix, caption, empty, search =
               );
             })}
           </tbody>
+          {addTo && shown !== null && (
+            <tbody>
+              <tr className="row-typed-new" data-own-click=""><td colSpan={search ? 11 : 10}>
+                <Button size="sm" variant="ghost" icon={Plus} onClick={() => setAdding(true)} title="An attendance row the reader missed, kept as this paper's own">Add attendance to this paper</Button>
+              </td></tr>
+            </tbody>
+          )}
           {rows.length > 1 && (
             <PickFoot shown={rows.length} picked={pick.picked.length}>{(which) => {
               const rs = which === "total" ? rows : pick.picked;
@@ -110,6 +121,7 @@ export function AttendanceLog({ rows: all, hrs, canFix, caption, empty, search =
       </TableFrame>
       {pick.menu}
       {fixing && <AttFixModal row={fixing} onClose={() => setFixing(null)} onDone={done} />}
+      {adding && addTo && shown !== null && <AttFixModal add={{ recording: shown, day: addTo.day, depts: addTo.depts }} onClose={() => setAdding(false)} onDone={done} />}
       {change && <ChangeModal change={change} onClose={() => setChange(null)} onDone={done} />}
       {historyOf && <HistoryModal title={whatOf(historyOf)} query={`table=TrackRow&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
     </>

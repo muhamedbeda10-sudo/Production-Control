@@ -1257,7 +1257,7 @@ export async function logView(day: string | null, toDay: string | null = day, ou
   const allAtt = attEntries(attRows as unknown as LogSourceRow[]);
   const allZero = zeroEntries(zeroRows as unknown as LogSourceRow[]);
   const allExtra = extraEntries(extraRows as unknown as LogSourceRow[]);
-  for (const e of allExtra) e.review = reviewReasons({ check: "", note: e.note, voided: !!e.voided, extra: true });
+  for (const e of allExtra) e.review = reviewReasons({ check: "", note: e.note, voided: !!e.voided });
   for (const a of allAtt) a.review = reviewReasons({ check: "", note: a.note, voided: !!a.voided });
   const days = [...new Set([...all, ...allAtt, ...allZero, ...allExtra].map((e) => e.day).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort().reverse();
   // Only an unspecified day defaults to the newest. An explicit empty day must stay empty.

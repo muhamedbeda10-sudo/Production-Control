@@ -7,8 +7,8 @@ import { markPaperReviewed, reviewLogChange, saveLogChange, trackingInputs } fro
 import { fixPicksInForce } from "@/lib/server/intakeVocab";
 import { fixLines } from "@/lib/server/paperRights";
 import { noInput } from "@/lib/schemas/common";
-import { markReviewedSchema, reviewLogSchema, reviewTypedSchema, saveLogSchema, saveTypedSchema, turnPaperSchema } from "@/lib/schemas/log";
-import { recordTypedRows, reviewTypedRows, turnRecordingPaper } from "@/lib/server/paperIntake";
+import { addPaperAttSchema, markReviewedSchema, reviewLogSchema, reviewTypedSchema, saveLogSchema, saveTypedSchema, turnPaperSchema } from "@/lib/schemas/log";
+import { addPaperAttendance, recordTypedRows, reviewTypedRows, turnRecordingPaper } from "@/lib/server/paperIntake";
 import { logDraftOf } from "@/lib/tracking/intake";
 
 // Fix / void on the Log (H4): never deletes. Review first (the MOs whose figures move), then Confirm, refused when the
@@ -65,3 +65,11 @@ export const saveTyped = action(saveTypedSchema, { can: "papers.record" }, async
   revalidatePath("/tracker");
   return r;
 }, "save the rows");
+
+/** An attendance row added to the paper open on Log › Attendance (Beda 16-12), as that paper's own row. */
+export const addPaperAtt = action(addPaperAttSchema, { can: "papers.record" }, async ({ recording, date, shift, dept, fix }, { user }) => {
+  const r = await addPaperAttendance({ date, shift, dept, fix }, recording, user);
+  revalidatePath("/shifts");
+  revalidatePath("/log");
+  return r;
+}, "add the attendance row");

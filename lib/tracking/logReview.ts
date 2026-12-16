@@ -19,8 +19,6 @@ export interface ReviewInput {
   offRoute?: string | null;
   /** the paper flags on it (Possible duplicate, Unreadable Parts #: paperFlags) */
   flags?: readonly string[];
-  /** extra work (ADR 0090): a line on no plan */
-  extra?: boolean;
   /** fixed on the Log since: a person read it again, so the reader's "hard to read" is answered */
   fixed?: boolean;
 }
@@ -28,11 +26,11 @@ export interface ReviewInput {
 /** The engine's words that make a row counted in pieces only, never in units: it waits for a parts map or a name. */
 const PIECES_ONLY = /^(pieces only|no parts map|Part # .* not in the parts map)/;
 
-/** Why a recorded row needs a look; empty when it does not (a voided row never does: it counts nowhere). */
+/** Why a recorded row needs a look; empty when it does not (a voided row never does: it counts nowhere). Extra work is
+ *  no reason by itself (Beda 16-12): its Extra mark and Counted? say so, a tint on every extra row drowned the rest. */
 export function reviewReasons(r: ReviewInput): ReviewWhy[] {
   if (r.voided) return [];
   const out: ReviewWhy[] = [];
-  if (r.extra) out.push("On no plan (extra work)");
   const check = r.check.trim();
   if (check.startsWith("⚠")) out.push(check.slice(1).trim());
   for (const said of check.startsWith("✓ · ") ? check.slice(4).split(" · ") : []) if (PIECES_ONLY.test(said.trim())) out.push(said.trim());
