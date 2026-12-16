@@ -8,13 +8,14 @@ import { TableFrame } from "@/components/DataTable";
 import { usePaperPanel } from "@/components/PaperPanel";
 import { PickFoot, useRowPick } from "@/components/RowPick";
 import type { MenuEntry } from "@/components/ContextMenu";
+import type { ProductLine } from "@/lib/domain/lines";
 
 /** A department's attendance as the engine counts it (EngineAttendance draws its state on the server). */
 export interface AttRow { dept: string; total: number; present: number; absent: number; overtime: number; noPaper: boolean; recs: readonly number[]; state: ReactNode }
 
 /** One line's departments, worked as on Log › Recorded (#952): a click picks the row and opens its paper, Ctrl / Shift
  *  pick more, the right click's menu, the foot's Total and the picked rows' sums. */
-export function AttendanceRows({ line, rows, hrs }: { line: "TR" | "LV"; rows: AttRow[]; hrs: { short: number; overtime: number } }) {
+export function AttendanceRows({ line, rows, hrs }: { line: ProductLine; rows: AttRow[]; hrs: { short: number; overtime: number } }) {
   const hours = (r: AttRow) => attendanceHours({ present: r.present, overtime: r.overtime }, hrs.short, hrs.overtime).hours;
   const { shown, open } = usePaperPanel();
   const items = rows.map((r, id) => ({ ...r, id }));
