@@ -1,7 +1,7 @@
 import "server-only";
 import type { Request } from "@prisma/client";
 import { keptFile } from "@/lib/server/ai/apiFiles";
-import { keepRequestFiles, requestOf, requestsView, saveRequest } from "@/lib/server/requests";
+import { filesOfRequest, keepRequestFiles, requestOf, requestsView, saveRequest } from "@/lib/server/requests";
 import { UserError } from "@/lib/server/errors";
 import { factoryDayISO, toISODate } from "@/lib/domain/dates";
 import { PRODUCT_LINES } from "@/lib/domain/lines";
@@ -43,7 +43,7 @@ export const getRequests: ReadTool<GetIn> = {
         asOf,
         requests: shown.map((r) => ({
           id: r.id, received: r.received, from: r.fromName, subject: r.subject, ask: r.ask, kind: requestKindLabel(r.kind), priority: r.priority, due: r.due,
-          status: requestStatusLabel(r.status), lines: r.lines, refs: r.refs, answer: r.answer, files: r.files.length, emailText: r.sourceText || undefined,
+          status: requestStatusLabel(r.status), lines: r.lines, refs: r.refs, answer: r.answer, files: r.files.map((f) => f.name), emailText: r.sourceText || undefined,
           orders: r.items.map((it) => ({ ref: it.ref, kind: it.kind, found: it.orders.length, orders: it.orders.map((o) => ({
             line: o.line, mo: o.mo, soi: o.soi, fg: o.fg, product: o.product, status: o.status, planned: o.planned, done: o.done, remaining: o.remaining,
             due: o.due, expected: o.expected, projected: o.projected, atRisk: o.atRisk || undefined, reason: o.reason || undefined, action: o.action || undefined,
@@ -57,7 +57,7 @@ export const getRequests: ReadTool<GetIn> = {
 
 interface ProposeIn {
   id?: number; received?: string; from?: string; subject?: string; ask?: string; kind?: RequestInput["kind"]; priority?: RequestInput["priority"];
-  due?: string; status?: RequestInput["status"]; lines?: RequestInput["lines"]; refs?: string[]; answer?: string; email_text?: string; photo_file_ids?: number[];
+  due?: string; status?: RequestInput["status"]; lines?: RequestInput["lines"]; refs?: string[]; answer?: string; email_text?: string; photo_file_ids?: number[]; remove_files?: number[];
 }
 
 /** The request as it will be saved: what is sent over what it was (a new one: over the defaults); why not, a sentence. */
@@ -81,7 +81,7 @@ const requestCard: ActionDef<ProposeIn> = {
   name: "propose_request", title: "Add or change a request", access: "requests.edit", screens: ["/requests"],
   description: "PROPOSE adding a request management sent Beda (an email, a message) to Requests, or changing one (give its id from get_requests; only the fields sent change). " +
     `For a new one: received (the email's day), from (who asked, e.g. Hatem Aldawi), subject, ask (what is asked, in short), kind (${REQUEST_KINDS.map((k) => `${k.id} = ${k.label}`).join(", ")}), priority (high, normal, low), due (the day an answer or action is due; "" clears it), ` +
-    "lines (TR / LV / MB it is about), refs (every SOI, MO, FG or other number the email names, as written: S01433-10, SF01/MO/20099-003, FG-LIB-PSC-AQ-AF-001), the email's words (email_text) and its screenshots (photo_file_ids from POST /api/v1/files, kept and shown beside the row). " +
+    "lines (TR / LV / MB it is about), refs (every SOI, MO, FG or other number the email names, as written: S01433-10, SF01/MO/20099-003, FG-LIB-PSC-AQ-AF-001), the email's words (email_text) and its screenshots (photo_file_ids from POST /api/v1/files, kept and shown beside the row; remove_files takes kept ones off by their place in get_requests' files, 1 = the first: to replace a screenshot, remove it and send the new one). " +
     "status: new, doing (in progress), answered, closed; answer: the reply given or what was done. The numbers' state and the draft reply come from the plans by themselves. " +
     "It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve, as them.",
   schema: {
@@ -95,6 +95,7 @@ const requestCard: ActionDef<ProposeIn> = {
       refs: { type: "array", items: { type: "string", maxLength: REQUEST_MAX.ref }, maxItems: REQUEST_MAX.refs },
       answer: { type: "string", maxLength: REQUEST_MAX.answer }, email_text: { type: "string", maxLength: REQUEST_MAX.source },
       photo_file_ids: { type: "array", items: { type: "integer", minimum: 1 }, maxItems: 10, description: "The email's screenshots (or a PDF) sent with POST /api/v1/files." },
+      remove_files: { type: "array", items: { type: "integer", minimum: 1 }, maxItems: 20, description: "Kept screenshots to take off, by their place in get_requests' files (1 = the first)." },
     },
   },
   async prepare(i, ctx) {
@@ -103,6 +104,9 @@ const requestCard: ActionDef<ProposeIn> = {
     const form = formOf(i, was, ctx.todayISO);
     if (typeof form === "string") return form;
     for (const id of i.photo_file_ids ?? []) if (!(await keptFile(ctx.user.id, id, ["image", "pdf"]))) return `File #${id} is not a photo or PDF this account sent (POST /api/v1/files).`;
+    const wasFiles = was ? filesOfRequest(was) : [];
+    if (i.remove_files?.length && !was) return "remove_files is for a request kept already (give its id).";
+    for (const n of i.remove_files ?? []) if (!wasFiles[n - 1]) return `Request #${i.id} has no file ${n} (it keeps ${wasFiles.length}).`;
     const before: Record<string, unknown> = was ? { received: toISODate(was.received), fromName: was.fromName, subject: was.subject, ask: was.ask, kind: was.kind, priority: was.priority,
       status: was.status, due: was.due ? toISODate(was.due) : null, lines: was.lines, refs: was.refs, answer: was.answer } : {};
     const LABEL: Record<string, string> = { received: "Received", fromName: "From", subject: "Subject", ask: "Request", kind: "Kind", priority: "Priority", status: "Status", due: "Due", lines: "Lines", refs: "Numbers", answer: "Answer" };
@@ -110,6 +114,7 @@ const requestCard: ActionDef<ProposeIn> = {
     if (was) { before.kind = requestKindLabel(was.kind); before.status = requestStatusLabel(was.status); }
     const changes = Object.keys(LABEL).filter((k) => !was || show(before[k]) !== show(after[k])).map((k) => ({ label: LABEL[k], ...(was ? { before: show(before[k]) } : {}), after: show(after[k]) }));
     if (i.email_text !== undefined) changes.push({ label: "Email text", after: `${i.email_text.length} characters` });
+    if (i.remove_files?.length) changes.push({ label: "Email screenshots taken off", before: i.remove_files.map((n) => wasFiles[n - 1].name).join(", "), after: "—" });
     if (i.photo_file_ids?.length) changes.push({ label: "Email screenshots", after: `${i.photo_file_ids.length} file(s)` });
     if (was && !changes.length) return "Nothing to change: the request already reads so.";
     return {
@@ -130,7 +135,7 @@ const requestCard: ActionDef<ProposeIn> = {
     if (typeof form === "string") throw new UserError(form);
     const files = i.photo_file_ids?.length ? await keepRequestFiles(by.id, i.photo_file_ids) : [];
     if (typeof files === "string") throw new UserError(files);
-    const saved = await saveRequest(form, by.name ?? by.email ?? null, files);
+    const saved = await saveRequest(form, by.name ?? by.email ?? null, files, i.remove_files ?? []);
     return `Request #${saved.id} ${saved.made ? "added" : "changed"} by ${by.name} through the API.`;
   },
 };
