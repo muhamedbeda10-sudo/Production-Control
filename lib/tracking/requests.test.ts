@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { draftReply, emailDay, itemsSummary, orderNamed, requestItems, requestOrdersOf, type RequestOrder } from "./requests";
+import { itemsCounts, itemsSummary, orderNamed, requestItems, requestOrdersOf, type RequestOrder } from "./requests";
 import { isDueBy, isOverdue, refKindOf, refsOf, requestsDueMarkdown } from "@/lib/domain/requests";
 
 const order = (o: Partial<RequestOrder>): RequestOrder => ({
@@ -32,33 +32,10 @@ describe("#998 a request's numbers", () => {
     expect([refKindOf("SF01/MO/20101-001"), refKindOf("S01433-10"), refKindOf("FG-PSC-AL-AA-001"), refKindOf("TX-44003"), refKindOf("SLP")]).toEqual(["mo", "soi", "fg", "fg", "other"]);
     expect(refsOf([" a ", "A", "", "b"])).toEqual(["A", "B"]);
   });
-  it("the draft reply is short: open and late orders one line each, the done and the missing numbers one line each (Beda 16-12)", () => {
-    const text = draftReply({ fromName: "Hatem Aldawi", subject: "LV plan", answer: "We added a night shift.", items: requestItems(["S01372-8", "S01433-10", "X1", "SF01/MO/20999"], [A, B, C]) }, "2026-12-16");
-    expect(text.split("\n")).toEqual([
-      "Dear Hatem,", "",
-      "Status as of 16-Dec-2026:",
-      "S01372-8:",
-      "  - 20099-003 (LV): 6 left, late (due 10-Dec), expected 22-Dec. Material shortage.",
-      "  - 20099-002 (LV): 6 left, expected 19-Dec.",
-      "- Completed: S01433-10 (1 MO).",
-      "- Not on our plans: X1, 20999.",
-      "", "We added a night shift.", "", "Best regards,",
-    ]);
-    expect(emailDay(null)).toBe("—");
-    // an order its SOI and its MO both name is said once (#1023)
-    const twice = draftReply({ fromName: "Hatem", subject: "x", answer: "", items: requestItems(["S01372-8", "SF01/MO/20099-002"], [A, B]) }, null);
-    expect(twice.split("20099-002").length - 1).toBe(1);
-    // a number with done and open orders says how many are done, one open order on its line
-    const mixed = draftReply({ fromName: "Hatem", subject: "x", answer: "", items: requestItems(["S01433-10"], [C, order({ key: "d", mo: "PF01/MO/45406-003", soi: "S01433-10", line: "TR" })]) }, null);
-    expect(mixed).toContain("- S01433-10 (1 of 2 MOs done): 45406-003: 6 left, expected 19-Dec.");
+  it("an order two numbers name (its SOI and its MO) counts once (#1023)", () => {
+    expect(itemsCounts(requestItems(["S01372-8", "SF01/MO/20099-002", "X1"], [A, B]))).toEqual({ orders: 2, delayed: 1, doing: 1, done: 0, missing: 1 });
   });
-  it("a long list keeps REPLY_MO_LINES open MOs and counts the rest", () => {
-    const many = Array.from({ length: 15 }, (_, n) => order({ key: `m${n}`, mo: `PF01/MO/1000${n}`, fg: "TX-14002", line: "TR" }));
-    const text = draftReply({ fromName: "Hatem", subject: "x", answer: "", items: requestItems(["TX-14002"], many) }, null);
-    expect(text).toContain("- 3 more open MOs: in the app.");
-    expect(text.split("\n").filter((l) => l.startsWith("  - ")).length).toBe(12);
-  });
-  it("a BoM number names its MOs and the reply says per component what is still short (#1037)", () => {
+  it("a BoM number names its MOs, each with its components' whole sets made (#1037)", () => {
     expect(refKindOf("44003E19M14")).toBe("bom");
     const parts = [{ key: "k1", bom: "44003E19M14", components: [
       { component: "Core frame", stages: [{ stage: "Cutting", plan: 10, done: 6, left: 4, parts: [] }, { stage: "Welding", plan: 10, done: 4, left: 6, parts: [] }] },
@@ -67,9 +44,7 @@ describe("#998 a request's numbers", () => {
     const [o] = requestOrdersOf([order({ key: "TR|k1", mo: "PF01/MO/1", line: "TR", status: "Delayed", reason: "Material shortage", expected: "2026-12-24" })], parts);
     expect(o.bom).toBe("44003E19M14");
     expect(o.parts).toEqual([{ component: "Core frame", ready: 4 }, { component: "Tank", ready: 10 }]);
-    const text = draftReply({ fromName: "Hatem", subject: "x", answer: "", items: requestItems(["44003E19M14", "44004E13M12"], [o]) }, null);
-    expect(text).toContain("- 44003E19M14: 6 left (short: Core frame 6), expected 24-Dec. Material shortage.");
-    expect(text).toContain("- Not on our plans: 44004E13M12.");
+    expect(requestItems(["44003E19M14", "44004E13M12"], [o]).map((i) => [i.ref, i.kind, i.orders.length])).toEqual([["44003E19M14", "bom", 1], ["44004E13M12", "bom", 0]]);
   });
   it("overdue and due by the day: open requests only", () => {
     expect(isOverdue({ status: "new", due: "2026-12-15" }, "2026-12-16")).toBe(true);
