@@ -556,7 +556,7 @@ async function kitComponents(a: SourceArgs): Promise<Row[]> {
   const r = await engineAssemblyReadiness(a.now);
   return !r ? [] : PRODUCT_LINES.flatMap((l) => r.byLine[l].flatMap((o) => o.components.map((c) => ({
     line: o.line, lineName: lineName(o.line), mo: o.mo, bom: o.bom, planned: o.planned, kits: o.kits, transferred: o.transferred, due: o.due,
-    component: c.component, ready: c.ready, holds: yes(c.holds), waitsAt: c.waitsAt, href: o.href,
+    component: c.component, ready: c.ready, missing: Math.max(0, o.planned - c.ready), holds: yes(c.holds), waitsAt: c.waitsAt, href: o.href,
   }))));
 }
 
