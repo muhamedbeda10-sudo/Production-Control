@@ -6,10 +6,11 @@ import Link from "next/link";
 import { useHrefWith } from "@/components/useSetParam";
 import { LinePicker } from "@/components/LinePicker";
 import dynamic from "next/dynamic";
-import { FileSpreadsheet, FileText, History, Pencil, Plus, Trash2 } from "lucide-react";
+import { FileSpreadsheet, FileText, History, Info, ListTree, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button, IconButton, Note, Tabs, type TabItem } from "@/components/primitives";
 import { FilterBar, FilterSelect, SearchBox, useSavedFilter } from "@/components/FilterControls";
 import { ColTh, EmptyRow, TableFrame, useSheet } from "@/components/DataTable";
+import { PaperPanel, usePaperPanel, type PaperSet } from "@/components/PaperPanel";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { Badge } from "@/components/Badge";
 import type { RowChange } from "@/components/PlanLibraryRowModal";
@@ -36,7 +37,7 @@ const PartsMaps = dynamic(() => import("@/components/report/PartsMaps").then((m)
 
 type TableTab = LibTableId | "maps" | "hours";
 
-export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine, mapModel, gap, gapLine, partsGaps, hours }: {
+export function PlanLibrary({ table, first, content, canRead, canEdit, mapLines, mapLine, mapModel, gap, gapLine, partsGaps, hours }: {
   table: TableTab;
   /** The shift hours and days off (Factory settings › Shift hours), for whoever may set them; null: no such tab. */
   hours: ShiftHours | null;
@@ -45,6 +46,8 @@ export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine,
   gapLine: ProductLine;
   partsGaps: { boms: number; gaps: PartsGap[] } | null;
   first: LibraryView | null;
+  /** The rows that are the content of `first`'s rows (a form's codes), shown in a row's panel; null: none. */
+  content: LibraryView | null;
   /** Sees the library's tables (Planning); without it, the parts maps alone. */
   canRead: boolean;
   canEdit: boolean;
@@ -84,7 +87,7 @@ export function PlanLibrary({ table, first, canRead, canEdit, mapLines, mapLine,
         <ShiftHoursForm short={hours.short} long={hours.long} overtime={hours.overtime} nightOvertime={hours.nightOvertime} offDays={hours.offDays} />
       ) : table === "gaps" && gap === "maps" ? (
         <MapGaps line={gapLine} found={partsGaps} busy={busy} onLine={(l) => go({ line: l })} />
-      ) : first && <LibraryTable key={`${first.table}:${first.model ?? ""}`} view={first} busy={busy} canEdit={canEdit} onModel={(m) => go({ model: m || null })} onSaved={() => router.refresh()} />}
+      ) : first && <LibraryTable key={`${first.table}:${first.model ?? ""}`} view={first} content={content} busy={busy} canEdit={canEdit} onModel={(m) => go({ model: m || null })} onSaved={() => router.refresh()} />}
     </div>
   );
 }
@@ -135,11 +138,81 @@ function MapGaps({ line, found, busy, onLine }: { line: ProductLine; found: { bo
   );
 }
 
-function LibraryTable({ view, busy, canEdit, onModel, onSaved }: { view: LibraryView; busy: boolean; canEdit: boolean; onModel: (m: string) => void; onSaved: () => void }) {
+type LibraryTableProps = { view: LibraryView; content?: LibraryView | null; busy: boolean; canEdit: boolean; onModel: (m: string) => void; onSaved: () => void };
+
+/** A table that keeps files or content (Setup › Forms, Beda 16-12) opens a row in the paper panel beside the rows, as
+ *  the Log's papers: its content (a form's codes), its other cells, then its files (PDF and Excel, named by the row so
+ *  a download reads "MB painting rev 3.xlsx"). Read only there: a form changes by asking Claude, who makes it again. */
+function LibraryTable(props: LibraryTableProps) {
+  const { view, content } = props;
+  const spec = libTable(view.table)!;
+  const shownCols = useMemo(() => view.columns.map((_, i) => i).filter((i) => !spec.shown || spec.shown.includes(spec.columns[i].field)), [view.columns, spec]);
+  const papers = useMemo(() => {
+    if (!spec.files && !spec.content) return {};
+    const hidden = spec.shown ? view.columns.map((c, i) => [c, i] as const).filter(([, i]) => !spec.shown!.includes(spec.columns[i].field)) : [];
+    return Object.fromEntries(view.rows.map((r): [number, PaperSet] => [Number(r.key), {
+      files: (r.files ?? []).map((f) => ({ name: f.name, url: f.url, size: f.size })), title: r.cells[0],
+      // under the title: the list's other cells (a form: its line and rev)
+      by: shownCols.slice(1).map((i) => r.cells[i]).filter(Boolean).join(" · ") || null,
+      pages: [
+        ...(content && spec.content ? [{ key: "content", name: "Content", icon: <ListTree size={14} aria-hidden />,
+          body: <RowContent view={content} by={spec.content.by} owner={r.cells[0]} /> }] : []),
+        ...(hidden.length ? [{ key: "details", name: "Details", icon: <Info size={14} aria-hidden />,
+          body: <RowDetails view={view} row={r} cols={hidden.map(([, i]) => i)} /> }] : []),
+      ],
+    }]));
+  }, [view, content, spec, shownCols]);
+  if (!spec.files && !spec.content) return <LibraryRows {...props} shownCols={shownCols} />;
+  return <PaperPanel papers={papers} keepTurn={false}><LibraryRows {...props} shownCols={shownCols} /></PaperPanel>;
+}
+
+/** A row's content (a form's codes): the content table's rows of this row. */
+function RowContent({ view, by, owner }: { view: LibraryView; by: string; owner: string }) {
+  const spec = libTable(view.table)!;
+  const byAt = spec.columns.findIndex((c) => c.field === by);
+  const rows = view.rows.filter((r) => r.cells[byAt] === owner);
+  const cols = view.columns.map((c, i) => [c, i] as const).filter(([, i]) => i !== byAt);
+  return (
+    <div className="space-y-2 p-2">
+      <p className="text-xs text-muted">{rows.length} line{rows.length === 1 ? "" : "s"} printed on the form</p>
+      <TableFrame card enlarge={false} className="overflow-x-auto"><table className="erp-table grid-lines log-table w-full border-collapse text-xs">
+        <thead><tr>{cols.map(([c]) => <th key={c.header}>{c.header}</th>)}</tr></thead>
+        <tbody>
+          {rows.length === 0 && <EmptyRow span={cols.length}>No codes on this form yet.</EmptyRow>}
+          {rows.map((r) => (
+            <tr key={r.key}>{cols.map(([c, i]) => <LibCell key={c.header} col={c} value={r.cells[i]} />)}</tr>
+          ))}
+        </tbody>
+      </table></TableFrame>
+    </div>
+  );
+}
+
+/** A row's cells the list does not show (a form's department, stage, machines…). */
+function RowDetails({ view, row, cols }: { view: LibraryView; row: LibraryRowView; cols: number[] }) {
+  return (
+    <div className="space-y-2 p-2">
+      <TableFrame card enlarge={false}><table className="erp-table grid-lines log-table w-full border-collapse text-xs">
+        <tbody>
+          {cols.map((i) => (
+            <tr key={i}><th className="text-left w-40">{view.columns[i].header}</th>
+              <LibCell col={view.columns[i]} value={row.cells[i]} wrap /></tr>
+          ))}
+        </tbody>
+      </table></TableFrame>
+    </div>
+  );
+}
+
+function LibraryRows({ view, shownCols, busy, canEdit, onModel, onSaved }: LibraryTableProps & {
+  /** The list's columns, by index (a form: its name, line and rev; the rest in its panel). */ shownCols: number[] }) {
   const [done, setDone] = useState("");
+  const { shown: paperShown, open: openPaper } = usePaperPanel();
   const [change, setChange] = useState<RowChange | null>(null);
   const [historyOf, setHistoryOf] = useState<{ key: string; title: string } | null>(null);
   const spec = libTable(view.table)!, byModel = spec.byModel;
+  const panel = !!(spec.files || spec.content);
+  const hasFiles = !!spec.files;
   // a table picked by one of its columns (Routing: its plan line), on the rows the server sent
   const pickAt = spec.pickBy ? spec.columns.findIndex((c) => c.field === spec.pickBy) : -1;
   const [pick, setPick] = useSavedFilter("library.pick");
@@ -187,24 +260,24 @@ function LibraryTable({ view, busy, canEdit, onModel, onSaved }: { view: Library
           <thead className="sticky top-0 z-10">
             <tr>
               {/* the kept files (a form's PDF and Excel copy) right after the row's name, where the eye starts */}
-              {view.columns.map((c, i) => <Fragment key={c.header}><ColTh col={String(i)} name={c.header} />{i === 0 && spec.files && <th>Files</th>}</Fragment>)}
+              {shownCols.map((i) => <Fragment key={view.columns[i].header}><ColTh col={String(i)} name={view.columns[i].header} />{i === 0 && hasFiles && <th>Files</th>}</Fragment>)}
               <th><span className="sr-only">Actions</span></th>
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <EmptyRow span={view.columns.length + (spec.files ? 2 : 1)}>{view.rows.length ? "No row matches the search." : "No rows."}</EmptyRow>}
+            {rows.length === 0 && <EmptyRow span={shownCols.length + (hasFiles ? 2 : 1)}>{view.rows.length ? "No row matches the search." : "No rows."}</EmptyRow>}
             {sheet.rows.map((r) => (
-              <tr key={r.key}>
-                {r.cells.map((v, i) => (
+              <tr key={r.key} className={panel ? `cursor-pointer${paperShown === Number(r.key) ? " paper-shown" : ""}` : undefined}
+                onClick={panel ? () => openPaper(Number(r.key), 0) : undefined}>
+                {shownCols.map((i) => (
                   <Fragment key={i}>
-                    <td className={view.columns[i].kind === "text" ? "max-w-72 truncate" : "tabnum"} title={v.length > 40 ? v : undefined}>
-                      {v || <span className="text-muted">—</span>}
-                    </td>
-                    {i === 0 && spec.files && (
+                    <LibCell col={view.columns[i]} value={r.cells[i]} />
+                    {i === 0 && hasFiles && (
                       <td className="text-center whitespace-nowrap">
-                        {/* the printable form (the browser's PDF viewer prints or downloads it) and its Excel copy */}
+                        {/* the printable form and its Excel copy, opened in the panel beside the rows (Download there) */}
                         {r.files?.length
-                          ? r.files.map((f) => <a key={f.label} className="btn btn-ghost btn-sm" href={f.url} target="_blank" rel="noopener" title={`Open ${f.name} to print or download`}>{f.label === "Excel" ? <FileSpreadsheet size={14} aria-hidden /> : <FileText size={14} aria-hidden />} {f.label}</a>)
+                          ? r.files.map((f, j) => <button key={f.label} type="button" className="btn btn-ghost btn-sm" title={`Open ${f.name}`}
+                              onClick={(e) => { e.stopPropagation(); openPaper(Number(r.key), j, { file: j, top: 0, bottom: 1 }); }}>{f.label === "Excel" ? <FileSpreadsheet size={14} aria-hidden /> : <FileText size={14} aria-hidden />} {f.label}</button>)
                           : <span className="text-muted">—</span>}
                       </td>
                     )}
@@ -225,5 +298,14 @@ function LibraryTable({ view, busy, canEdit, onModel, onSaved }: { view: Library
       {change && <RowModal view={view} change={change} onClose={() => setChange(null)} onSaved={saved} />}
       {historyOf && <HistoryModal title={historyOf.title} query={`table=${libTable(view.table)!.model}&id=${encodeURIComponent(historyOf.key)}`} onClose={() => setHistoryOf(null)} />}
     </section>
+  );
+}
+
+/** A cell of the library's table as written (a long text whole on hover, or on its lines in a panel). */
+function LibCell({ col, value, wrap = false }: { col: LibraryView["columns"][number]; value: string; /** the whole text on its lines (a panel's details) */ wrap?: boolean }) {
+  return (
+    <td className={col.kind === "text" ? (wrap ? "log-wrap" : "max-w-72 truncate") : "tabnum"} title={!wrap && value.length > 40 ? value : undefined}>
+      {value || <span className="text-muted">—</span>}
+    </td>
   );
 }
