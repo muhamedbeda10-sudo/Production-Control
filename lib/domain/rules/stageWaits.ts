@@ -42,3 +42,24 @@ export function stageWaits(stages: readonly WaitStage[]): StageWait[] {
 /** The parts holding a unit back in a few words ("#3 ×2, #7 ×1"), as every screen and the assistant say them. */
 export const shortWords = (parts: readonly ShortPart[], qty: (n: number) => string = String): string =>
   parts.map((p) => `${p.no !== null ? `#${p.no}` : p.name} ×${qty(p.short)}`).join(", ");
+
+/** A component as `moWaitsOn` reads it: its stages in route order (stage '' = done at every stage). */
+export interface WaitComponent { component: string; stages: readonly { stage: string; plan: number; done: number }[] }
+
+/** Where an MO waits, in a line (#1078, Beda 16-12: the item that holds the order, on its own row): each component not
+ *  done at its first stage with units left, grouped by that stage, the earliest stage first ("Cutting: Core 0/1 |
+ *  Painting: Tank 0/1 · Top Cover 0/1"); `order` = the stage words in route order (`RECORD_STAGES`); null when nothing is left. */
+export function moWaitsOn(components: readonly WaitComponent[], order: readonly string[]): string | null {
+  const rankOf = (stage: string) => { const k = order.indexOf(stage); return k < 0 ? order.length : k; };
+  const at = new Map<string, { rank: number; items: string[] }>();
+  for (const c of components) {
+    const k = c.stages.findIndex((s) => s.stage && s.done < s.plan);
+    if (k < 0) continue;
+    const s = c.stages[k];
+    const g = at.get(s.stage) ?? { rank: rankOf(s.stage), items: [] };
+    g.items.push(`${c.component} ${s.done}/${s.plan}`);
+    at.set(s.stage, g);
+  }
+  if (!at.size) return null;
+  return [...at].sort((a, b) => a[1].rank - b[1].rank).map(([stage, g]) => `${stage}: ${g.items.join(" · ")}`).join(" | ");
+}

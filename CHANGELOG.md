@@ -4,6 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 afternoon 23, Riyadh (dev `f083a30`: Delayed MOs a row per BoM with what holds it #1078)
+
+Deploy notes: no migration. No figure changed (new report source fields only). After the deploy: Production report definition v13 by API (Delayed MOs a row per BoM, "Waiting on").
+
+- Report source `orders` (#1078, Beda 16-12): `waitingOn` = what holds the MO, each component not done at its first stage with units left, grouped by stage ("Painting: Mono Box 0/18 · Cable Box 10/18"), one rule `moWaitsOn` in `lib/domain/rules/stageWaits.ts`; `bom` and `bomWaitingOn` (the same over the BoM's MOs of the same status, pooled) so the Delayed MOs page can be a row per BoM.
+
 ## 2026-12-16 afternoon 22, Riyadh (dev `82e202b`: Setup › Forms opened inside the app #1076)
 
 Deploy notes: no migration. No figure changed. After the deploy: the forms' Excel copies uploaded again (the app's sheet viewer reads them).
