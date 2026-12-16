@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 afternoon 7, Riyadh (dev `2e2b134`: Requests #998)
+
 Deploy notes: one migration (`20270112190000_requests`: a new table `Request`, nothing dropped). No figure changed.
 
 - Requests (#998, Beda 16-12): a new screen, `/requests` (sidebar after Log), for what management asks of Beda: one row per request (from, received, subject, ask, kind, priority, due, status, lines, the numbers it names, answer, the email's screenshots / words opened beside the row). Each number (SOI, MO, FG …) shows its orders on the plans now (done, left, status, due, expected, the delay note's reason and recovery plan, all three lines) and a draft reply in English is written from them, for Beda to copy and send. Added and changed through the API (`get_requests`, card `propose_request`), status / due / answer on the screen; in the 07:00 alerts when due; report source `requests`.
