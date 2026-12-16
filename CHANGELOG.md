@@ -3,6 +3,7 @@
 What reached production (`master`), newest first. Each merge of `dev` into `master` moves the **Unreleased** items into a dated section with its commit; the PRs, issues and ADRs say more. Older history: `git log`.
 
 ## Unreleased (on `dev`)
+- Reports: the bar shows only the filters a page uses (a slicer of the Machine Logs no longer on the plan pages), and Excel / PDF once: a report table's own filters no longer add the screen-export icons (#1097).
 
 ## 2026-12-16 afternoon 26, Riyadh (dev `3e10690`: Machine Logs as tables, MTR items sent per row #1094)
 

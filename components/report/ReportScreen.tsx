@@ -6,7 +6,7 @@ import { Info } from "lucide-react";
 import { getCurrentUser } from "@/lib/server/auth";
 import { userCan } from "@/lib/server/access";
 import { listReports } from "@/lib/server/reports/store";
-import { specFor } from "@/lib/domain/reports/output";
+import { pageFilters, specFor } from "@/lib/domain/reports/output";
 import { ctxOf, reportArgs, sectionView, sliceChoices, type ReportArgs } from "@/lib/server/reports/view";
 import { scopeOf } from "@/lib/server/reports/export";
 import type { Ctx } from "@/lib/domain/reports/template";
@@ -67,7 +67,9 @@ export async function ReportScreen({ slug, sp }: { slug: string; sp: Search }) {
   const query = new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : [])));
   const scope = offers.includes("period") ? formatPeriod(args.from, args.to) : formatDate(args.day);
   const canNote = !!user && userCan(user, "report.delays");
-  const slicers = await sliceChoices(spec, args);
+  // the bar offers only the filters that do something on this page (Beda 16-12)
+  const shown = pageFilters(spec.filters, page);
+  const slicers = await sliceChoices({ ...spec, filters: shown }, args);
   return (
     <ReportFrame>
       <PrintHeader title={`${report.title} — ${scope}`} stamped />
@@ -77,7 +79,7 @@ export async function ReportScreen({ slug, sp }: { slug: string; sp: Search }) {
           scope={((s) => [s.scope, ...s.filters].join(" · "))(scopeOf(args, offers.includes("period")))}
           pages={spec.pages.map((p) => p.title)} page={page.title} />
       </>}>
-        <ReportBar reports={picks} report={slug} offers={offers} days={args.days} today={args.today} months={args.months} value={value} defaults={defaults} slicers={slicers} presets={presetLinks(spec, slug, args.today)} />
+        <ReportBar reports={picks} report={slug} offers={shown.map((f) => f.kind)} days={args.days} today={args.today} months={args.months} value={value} defaults={defaults} slicers={slicers} presets={presetLinks(spec, slug, args.today)} />
       </PageHead>
       {spec.pages.length > 1 && (
         <Segmented tabs label={`${report.title} pages`} value={page.id} scroll={false} className="no-print"
