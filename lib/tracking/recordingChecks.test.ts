@@ -7,7 +7,7 @@ import { overPlanOf } from "./paperChecks";
 import { serialOf } from "@/lib/domain/dates";
 import {
   attCells, attDraftOf, attIssues, dayBefore, flagStops, intakeVocab, logCells, logDraftOf, logIssues, paperFlags, shiftDay, shiftStarted,
-  typedAttIssue, PAPER_AGAIN, type AttDraft, type LogDraft,
+  typedAttIssue, PAPER_AGAIN, TYPED_NOTE, type AttDraft, type LogDraft,
 } from "./intake";
 
 // Recording correctness (audit 10-12: LOG-1, LOG-3, LOG-4, LOG-9, AI-5): what Record papers flags, refuses and moves,
@@ -81,22 +81,21 @@ describe("LOG-3: a department's shift is counted once", () => {
   const row = inp.att.find((r) => r[0] === day && lvDept(r))!;
   const run = (a: Cell[][]) => ENG.computeAll({ ...inp, att: a, rd: day, shift: "Shift: Day + Night" }).dash.raw.att as Record<string, [number, number]>;
 
-  it("the paper's row recorded a second time doubled the line's people (audit: LV 91 -> 116); the review now flags it to replace", () => {
+  it("each paper keeps its own row and the department adds them up (ADR 0119); only a figure typed on Shifts is replaced", () => {
     const before = run(inp.att);
-    const again = [...row.slice(0, 9), "read by AI from photo2.jpg"] as Cell[];
-    const twice = run([...inp.att, again]);
-    expect(twice.LV[0]).toBe(before.LV[0] + Number(row[3]));
+    const other = [...row.slice(0, 9), "from photo2.jpg"] as Cell[];
+    // a second paper of that department shift: not flagged, counted on top
+    expect(paperFlags({ log: [], att: inp.att }, [], [other]).att[0]).toBeNull();
+    expect(run([...inp.att, other]).LV[0]).toBe(before.LV[0] + Number(row[3]));
     expect(before.LV).toEqual([91, 4]);
-    expect(twice.LV).toEqual([116, 7]);
-    const f = paperFlags({ log: [], att: inp.att }, [], [again]);
+    // a figure typed on Shifts: flagged, and the paper's row replaces it
+    const typed = [...row.slice(0, 9), TYPED_NOTE] as Cell[];
+    const f = paperFlags({ log: [], att: [typed] }, [], [other]);
     expect(f.att[0]).toMatchObject({ hard: false, replaces: true });
-    expect(f.att[0]!.why[0]).toMatch(/^already recorded: \d+ present \(from a paper\), recording this replaces it$/);
-    // replaced: the old row voided (blank in its place), the paper's row added: counted once, with the new figures
+    expect(f.att[0]!.why[0]).toMatch(/^already typed on Shifts: \d+ present, recording this paper's replaces it$/);
     const i = inp.att.indexOf(row);
     const replaced = inp.att.map((r, k) => (k === i ? voidedCells(r) : r));
-    expect(run([...replaced, again]).LV).toEqual(before.LV);
-    const fewer = [...row.slice(0, 3), Number(row[3]) - 1, ...row.slice(4, 9), "read by AI"] as Cell[];
-    expect(run([...replaced, fewer]).LV[0]).toBe(before.LV[0] - 1);
+    expect(run([...replaced, other]).LV).toEqual(before.LV);
   }, 30_000);
 
   it("two rows of one department's shift in one review can never both be recorded (TR and LV)", () => {

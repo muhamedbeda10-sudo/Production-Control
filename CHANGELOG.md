@@ -4,6 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+Deploy notes: one migration (`20270112170000_stop_papers`: links the six stops recorded before #969 to their papers by file name, data only). No figure changed.
+
+- Attendance per paper (#977, ADR 0120, Beda 16-12): each paper keeps its own attendance rows, a department shift is their sum; a second paper adds up (only a figure typed on Shifts is replaced); the paper's attendance on the Log shows all its columns and is edited in place (double click, menu Edit / Void / Put back / History; `propose_log_fix` takes attendance rows too).
+- The Log = plain record rows (#977, Beda's rule 16-12): Log › Attendance lists every attendance row of the day (no department summary, 30-day strip or Day + Night summary); the Recorded strip became a "Show" filter (needs a look / fixed / voided); Machine stops without the lost-time line and cause badges, each stop with a Paper column and a click opens its paper; MTR without the Allocation / Reconciliation views (still the report source `mtrAlloc`); Data quality without Overview. Summaries live in Reports and the Dashboard.
+- Log colours (#977): picked rows blue with a bar, the paper's rows green, edited violet, needs a look amber, voided red; the open paper's blocks framed apart from the Log's rows.
+
 ## 2026-12-16 afternoon, Riyadh (master `5c9c3ee`, dev `54aee14`: machine stops shown with their paper on the Log #969, Reports' Excel preview removed #966)
 
 Deploy notes: one migration (`20270112160000_stop_recording`: MachineDowntime gains `recordingId`, add-only, back-filled for the stops already recorded), VPS snapshot taken before the merge. No figure changed.

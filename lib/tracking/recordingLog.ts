@@ -8,7 +8,7 @@ import { paperPieces, partNos } from "@/lib/domain/rules/partNumbers";
 import { isoOf } from "@/lib/domain/dates";
 import { fgLine, paperRowLine } from "./paperLine";
 import { RECORD_STAGES } from "./engine/layout";
-import { SHIFT_NAMES, type LogDraft, type OpenOrder } from "./intake";
+import { MAX_PEOPLE, SHIFT_NAMES, type LogDraft, type OpenOrder } from "./intake";
 import { PMAP_LINES, mapRowSubject, norm } from "./partsMap";
 import { EXTRA_TAB, extraLineOf, extraSubject } from "./extraWork";
 import { LINE_LABEL, PRODUCT_LINES, linesOfShop, screenLineOf, type ShopLine, type ProductLine } from "@/lib/domain/lines";
@@ -370,7 +370,10 @@ export interface AttEntry {
   dept: string;
   present: number | null;
   absent: number | null;
+  vacation: number | null;
+  rental: number | null;
   overtime: number | null;
+  leadman: number | null;
   note: string;
   origin: "sheet" | "app";
   by: string | null;
@@ -382,6 +385,34 @@ export interface AttEntry {
   review?: string[];
   place?: { file: number; top: number; bottom: number };
 }
+
+/** A paper's own attendance row fixed on the Log (ADR 0119, #975): its figures and note; the day, shift and department
+ *  stay (a wrong department is voided and recorded again). */
+export interface AttFix { present: number | null; absent: number | null; vacation: number | null; rental: number | null; overtime: number | null; leadman: number | null; note: string }
+/** The figures of an attendance row, in the order of its cells. */
+export const ATT_FIGURES = ["present", "absent", "vacation", "rental", "overtime", "leadman"] as const;
+/** What blocks an attendance fix: a figure that is no whole number from 0 to MAX_PEOPLE, or no figure at all. */
+export function attFixIssue(f: AttFix): string | null {
+  if (ATT_FIGURES.every((k) => f[k] === null)) return "no figures";
+  if (ATT_FIGURES.some((k) => f[k] !== null && (!Number.isInteger(f[k]) || (f[k] as number) < 0 || (f[k] as number) > MAX_PEOPLE))) return `figures must be whole numbers from 0 to ${MAX_PEOPLE}`;
+  return null;
+}
+/** An attendance row's fix as it starts: the row's own figures and note. */
+export const attFixOf = (cells: readonly Cell[]): AttFix => {
+  const n = (c: Cell | undefined) => (typeof c === "number" ? c : null);
+  return { ...Object.fromEntries(ATT_FIGURES.map((k) => [k, n(cells[ATT_COL[k]])])) as Omit<AttFix, "note">, note: text(cells[ATT_COL.note]) };
+};
+/** The row's cells with the fix's figures and note (a blank figure an empty cell, as a paper's). */
+export function attFixedCells(cells: readonly Cell[], f: AttFix): Cell[] {
+  const out = [...cells];
+  while (out.length <= ATT_COL.note) out.push("");
+  for (const k of ATT_FIGURES) out[ATT_COL[k]] = f[k] ?? "";
+  out[ATT_COL.note] = f.note.trim();
+  return out;
+}
+/** The fields an attendance fix changed (Change history's list). */
+export const attFixedFields = (before: readonly Cell[], after: readonly Cell[]): string[] =>
+  ([...ATT_FIGURES, "note"] as const).filter((k) => text(before[ATT_COL[k]]) !== text(after[ATT_COL[k]]));
 
 /** Who recorded a row, when, from what, and its void: the same on every tab the Log lists. */
 function recordedOf(r: LogSourceRow) {
@@ -398,7 +429,8 @@ export function attEntries(rows: readonly LogSourceRow[]): AttEntry[] {
     const c = r.cells;
     return {
       id: r.id, day: dayOf(c[ATT_COL.date]), shift: text(c[ATT_COL.shift]), dept: text(c[ATT_COL.dept]),
-      present: n(c[ATT_COL.present]), absent: n(c[ATT_COL.absent]), overtime: n(c[ATT_COL.overtime]), note: text(c[ATT_COL.note]),
+      present: n(c[ATT_COL.present]), absent: n(c[ATT_COL.absent]), vacation: n(c[ATT_COL.vacation]), rental: n(c[ATT_COL.rental]),
+      overtime: n(c[ATT_COL.overtime]), leadman: n(c[ATT_COL.leadman]), note: text(c[ATT_COL.note]),
       ...recordedOf(r),
     };
   });

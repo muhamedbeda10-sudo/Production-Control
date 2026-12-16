@@ -278,10 +278,17 @@ export type AttFigures = AttSeen & { from: string };
 const figure = (c: Cell | undefined) => (typeof c === "number" ? c : null);
 /** An attendance row's figures as the Shifts form shows them. */
 export const attFiguresOf = (cells: readonly Cell[]): AttSeen => ({ present: figure(cells[3]), absent: figure(cells[4]), overtime: figure(cells[7]) });
+/** A department shift's figures over its rows (each paper's own add up, ADR 0119): a figure no row gives stays null. */
+export const sumFigures = (xs: readonly AttSeen[]): AttSeen => {
+  const add = (k: keyof AttSeen) => (xs.every((x) => x[k] === null) ? null : xs.reduce((t, x) => t + (x[k] ?? 0), 0));
+  return { present: add("present"), absent: add("absent"), overtime: add("overtime") };
+};
 /** Whether two sets of shown figures are the same (null: nothing recorded). */
 export const sameFigures = (a: AttSeen | null, b: AttSeen | null) => (a === null || b === null ? a === b : a.present === b.present && a.absent === b.absent && a.overtime === b.overtime);
 /** The note on an attendance row typed on Shifts (what tells it apart from a paper's row). */
 export const TYPED_NOTE = "typed on Shifts";
+/** Whether an attendance row is a figure typed on Shifts (a stand-in for the papers, ADR 0119), not a paper's own. */
+export const isTypedAtt = (cells: readonly Cell[]) => String(cells[ATT.note] ?? "") === TYPED_NOTE;
 /** A department's attendance typed on the Shifts tab (Beda 09-12 18:01: manual and Record papers both): its Attendance row,
  *  keeping the figures the form does not show (vacation, rental, leadman) from the row it replaces. */
 export function typedAttCells(t: TypedAtt, was?: readonly Cell[]): Cell[] {
@@ -333,8 +340,8 @@ export const PAPER_AGAIN = "this paper was recorded before";
  *  - production: the same line with the same quantity already recorded ("already recorded"), the same line recorded
  *    with another quantity ("possible re-read": a paper read again with one figure read differently), the same line and
  *    quantity earlier in this review (a photo and a PDF of one paper);
- *  - attendance: the department's day + shift already recorded (counted once: recording it replaces the old figures),
- *    or twice in this review (never: remove one);
+ *  - attendance: each paper's figures add to the other papers' of the department's day + shift (ADR 0119); a figure
+ *    typed on Shifts for it stood in for the papers ("recording this replaces it"); twice in this review: never, remove one;
  *  - either: its paper (the file's hash) was recorded before and is still counted (`samePaper`).
  *  Two lines of one review that differ only in quantity are two lines of a paper, never a re-read. */
 export function paperFlags(held: HeldRows, log: readonly (readonly Cell[])[], att: readonly (readonly Cell[])[], samePaper: { log: readonly boolean[]; att: readonly boolean[] } = { log: [], att: [] }): PaperFlags {
@@ -373,11 +380,11 @@ export function paperFlags(held: HeldRows, log: readonly (readonly Cell[])[], at
     return flag(why);
   });
   const attHeld = new Map<string, readonly Cell[]>();
-  for (const r of held.att) if (typeof r[ATT.date] === "number") attHeld.set(attKeyOf(r), r);
+  for (const r of held.att) if (typeof r[ATT.date] === "number" && isTypedAtt(r)) attHeld.set(attKeyOf(r), r);
   const inAtt = new Set<string>();
   const attFlags = att.map((c, i) => {
     const why: string[] = [], k = attKeyOf(c), was = attHeld.get(k), twice = inAtt.has(k);
-    if (was) why.push(`already recorded: ${blankCell(was[3]) ? "no" : was[3]} present (${String(was[9] ?? "") === TYPED_NOTE ? "typed on Shifts" : "from a paper"}), recording this replaces it`);
+    if (was) why.push(`already typed on Shifts: ${blankCell(was[3]) ? "no" : was[3]} present, recording this paper's replaces it`);
     if (twice) why.push("this department's shift is twice in this review: remove one");
     inAtt.add(k);
     if (samePaper.att[i]) why.push(PAPER_AGAIN);
