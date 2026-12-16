@@ -9,7 +9,7 @@ import type { SourceId } from "@/lib/domain/reports/sources";
 import { delayedMosHref } from "@/lib/domain/reports/links";
 import type { Row } from "@/lib/domain/reports/template";
 import { ENG, orderPartsOf } from "@/lib/tracking/engine";
-import type { PlanOrderLine } from "@/lib/tracking/engine/result";
+import type { PlanOrderLine, TrackingResult } from "@/lib/tracking/engine/result";
 import { TX_PART } from "@/lib/tracking/engine/inputs/tables";
 import { monthLabel } from "@/lib/tracking/engine/dates";
 import { DAY_STEPS, DASH_STAGES, dashMonths, dashView, trackerStagePick, type DashLine } from "@/lib/tracking/dashboard";
@@ -384,7 +384,7 @@ async function planLines(a: SourceArgs): Promise<Row[]> {
 
 /** A part as its plan heads it: a TX part by its code and name ('CF · Core Frame'), the others by their name. */
 const TX_CODE_OF: Record<string, string> = Object.fromEntries(Object.entries(TX_PART).map(([code, part]) => [part, code]));
-const partLabelOf = (plan: "TX" | "MB" | "LV", part: string) =>
+const partLabelOf = (plan: keyof TrackingResult["plans"], part: string) =>
   plan === "TX" && TX_CODE_OF[part] ? `${TX_CODE_OF[part]} · ${part === "Core" ? "Core Frame" : part}` : part;
 
 /** A watch's orders of every line, with the line's name. */
