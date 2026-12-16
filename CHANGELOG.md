@@ -4,12 +4,21 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Requests' draft replies short, as a manager reads them (#1037, Beda 16-12): the open and late orders one line each (MO number, left, late or due, expected, reason) under the number that names them, at most 12 then counted; the numbers all done in one line, the numbers on no plan in one line. A BoM number (44003E19M14) now names its MOs on every plan and the reply says, per BoM, what is left and what each component is still short and when.
+
+## 2026-12-16 afternoon 14, Riyadh (master `0a2f3e0`, dev `83a3aa1`: the Log, a paper's empty tab and the tables to the foot #1034)
+
+Deploy notes: no migration. No figure changed.
+
 - The Log (#1034, Beda 16-12): a paper with no row on a tab shows none there (never the whole day under it), and the Log's tables run to the window's foot however few their rows.
+
+## 2026-12-16 afternoon 13, Riyadh (master `ca759ad`, dev `20ed41d`: the Log, every tab as Production #1034, stops with no clock time)
+
+Deploy notes: one migration, an added nullable column `MachineDowntime.shift` (expand only; VPS snapshot taken before). No figure changed.
 
 - The Log, every tab worked as Production (#1034, Beda 16-12): a paper open shows only its rows (Production, Attendance, Stops; the Total row's Show all gives every row back); the tables reach the window's foot; Production has no Paper or Counted? column (a row the figures do not count is greyed with a red edge, its hover says why); Attendance's heads sort, filter and size, a figure double-clicked changes in its cell, rows typed at the foot (New row, Enter, Ctrl + D, a paste from Excel) join the open paper; Stops are added (New row) and edited (double click) in their own row, no form above the table.
 - Machine stops with no clock time (#1034, rule #1031): a stop is its hours and shift when the paper gives no time (`MachineDowntime.shift`, one migration: an added column); the API's `propose_machine_stop` takes `hours` + `shift` with no `start`, new cards `propose_stop_fix` and `propose_stop_delete`, `get_machine_stops` gives the shift.
 - Every page's first load ~10 kB lighter: the error pages carry only their message, not the table kit (#1034).
-- Requests' draft replies short, as a manager reads them (#1037, Beda 16-12): the open and late orders one line each (MO number, left, late or due, expected, reason) under the number that names them, at most 12 then counted; the numbers all done in one line, the numbers on no plan in one line. A BoM number (44003E19M14) now names its MOs on every plan and the reply says, per BoM, what is left and what each component is still short and when.
 - Rule (#1031, Beda 16-12): a machine stop read from a paper with no clock time gets no time window, only its hours and reason; CLAUDE.md **How work is done**.
 
 ## 2026-12-16 afternoon 12, Riyadh (master `9d6600b`, dev `e0940c7`: Requests one line a request #1023, #1026)
@@ -19,7 +28,7 @@ Deploy notes: no migration. No figure changed.
 - Requests one line each (#1023, Beda 16-12): priority, due (today / late stand out), from, subject on one line, the orders as coloured counts, status; a click opens the request beside the table in the paper panel (Request: the ask, the numbers as chips by their orders' state, the orders; Reply: the draft + Copy; the email). An order named by two numbers (its SOI and its MO) counts once and is said once in the draft reply. Through the API, `propose_request` `remove_files` takes a kept screenshot off (by its place in `get_requests`' files) to replace a re-shot one.
 - Rule (#1026, Beda 16-12): a note written on a Log row (production, attendance, extra work, a fix / void reason) is one short line; CLAUDE.md **How work is done**.
 
-## 2026-12-16 afternoon 11, Riyadh (dev `d5be4c4`: the Log's paper #1019)
+## 2026-12-16 afternoon 11, Riyadh (master `4ec1600`, dev `d5be4c4`: the Log's paper #1019)
 
 Deploy notes: no migration. No figure changed (extra work is no longer a "needs a look" reason; it was never counted).
 
