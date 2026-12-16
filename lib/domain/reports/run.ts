@@ -178,6 +178,8 @@ export interface TableView {
   total: Cell[] | null; filters: TableFilterView[]; search: { param: string } | null; rowAction?: "delayNote"; pageSize: number; empty: string;
   density?: "compact";
   groups?: RowGroup[];
+  /** Every other group's rows tinted (`groupRows.band`, #1051). */
+  band?: true;
   /** Excel's AutoFilter on its head (the column filters). */
   autoFilter?: boolean;
   /** A pivot's Trend column (#999, the file only): Excel's sparkline over each row's value cells, columns `from`..`to`. */
@@ -342,7 +344,7 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
     kind: "table", id, ...(b.title ? { title: fill(b.title, {}, ctx) } : {}), columns, rows: body, total, filters,
     search: b.search?.length ? { param: b.searchParam ?? "q" } : null, ...(b.rowAction ? { rowAction: b.rowAction } : {}),
     pageSize: b.pageSize ?? 100, empty: b.empty ?? "Nothing to show for these filters", ...(b.density === "compact" ? { density: "compact" as const } : {}),
-    ...(groups ? { groups: groups.groups, rows: groups.body } : {}), ...(b.columnFilters ? { autoFilter: true } : {}),
+    ...(groups ? { groups: groups.groups, rows: groups.body, ...(b.groupRows?.band ? { band: true as const } : {}) } : {}), ...(b.columnFilters ? { autoFilter: true } : {}),
     ...(b.pivot?.spark ? { spark: { ...b.pivot.spark, from: b.pivot.rows.length, to: columns.length - 1 - (b.pivot.after?.length ?? 0) } } : {}),
   };
 }

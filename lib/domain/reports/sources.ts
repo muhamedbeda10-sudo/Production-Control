@@ -61,7 +61,7 @@ export const REPORT_SOURCES = [
       c("planned", "Planned", "int"), c("dayShift", "Made · day", "int"), c("nightShift", "Made · night", "int"), c("madeOnDay", "Made on the day", "int"), c("done", "Done", "int"),
       c("suppliedOnDay", "Supplied on the day", "int"), c("suppliedToDate", "Supplied to date", "int"), c("remaining", "Remaining", "int"),
       c("achievement", "Achievement", "pct"), c("shortage", "Shortage", "pct"), c("due", "Due", "day"), c("daysLate", "Days late", "int"), c("expected", "Expected", "day"),
-      c("expectedHow", "Expected from", "text", "typed (on the delay note) or computed"), c("reason", "Delay reason", "text", "as typed on the delay note"),
+      c("expectedHow", "Expected from", "text", "typed (on the delay note) or computed"), c("expectedTyped", "Expected (typed)", "day", "only the day typed on the delay note; empty when none is typed"), c("reason", "Delay reason", "text", "as typed on the delay note"),
       c("cause", "Why late", "text", "a Delayed MO's reason, No reason recorded when none is typed; empty on the others"), c("action", "Recovery plan"), c("moKey", "MO key")],
   },
   {
@@ -181,6 +181,17 @@ export const REPORT_SOURCES = [
       c("partsNo", "Parts #", "int"), c("part", "Part"), c("key", "Key part", "text", "yes when the part makes the unit"), c("perUnit", "Pieces a unit", "int"),
       c("needed", "Needed", "int"), c("done", "Done", "int"), c("left", "Left", "int"), c("next", "Short for the next unit", "int"), c("missing", "Holds the next unit", "text", "yes or empty"),
       c("loose", "Loose pcs", "int", "Its pieces given to the MO that make no whole unit yet"), c("hasLoose", "Stage has pieces short of a unit", "text", "yes when a part of the same MO, component and stage has pieces that make no whole unit yet (the old Pieces tab's rows)")],
+  },
+  {
+    id: "bomParts", title: "BoM parts", grain: "day", takes: ["day", "planMonth"],
+    about: "The MO Parts window per BoM (its MOs pooled, #1051): each BoM x component x stage x part # with the stage's units planned, made and left, and per part its pieces a unit, needed, done, in whole units already, loose, short for the next unit and whether it holds that unit; per stage the whole units its pieces beyond whole units make together and the parts still missing for the next unit.",
+    columns: [...LINE, c("bom", "BoM"), c("mos", "MOs", "int", "The BoM's MOs on the plan"), c("mosList", "MO list"), c("component", "Component"), c("stage", "Stage"),
+      c("plan", "Units planned", "int"), c("made", "Units made", "int", "The stage's whole units over the BoM's MOs"), c("left", "Units left", "int"),
+      c("together", "Units the loose pcs make", "int", "Whole units the stage's pieces beyond whole units make together across the BoM's MOs"),
+      c("needs", "Missing for next unit", "text", "The parts still short for the next whole unit, Parts # name × pieces"), c("hasLoose", "Stage has loose pcs", "text", "yes when a part of the stage has pieces that make no whole unit yet"),
+      c("partsNo", "Parts #", "int"), c("part", "Part"), c("key", "Key part", "text", "yes when the part makes the unit"), c("perUnit", "Pcs a unit", "int"),
+      c("needed", "Pcs needed", "int"), c("done", "Pcs done", "int"), c("inUnits", "Pcs in whole units", "int", "Its pieces that went into whole units already"),
+      c("loose", "Loose pcs", "int", "Its pieces beyond the whole units"), c("next", "Short for next unit", "int"), c("missing", "Holds the unit", "text", "yes or empty")],
   },
   {
     id: "planLines", title: "Plans: order lines", grain: "day", takes: ["day", "shift", "planMonth"],

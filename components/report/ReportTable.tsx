@@ -63,7 +63,7 @@ export function ReportTable({ view, day, canNote }: { view: TableView; day: stri
   const row = (r: TableRow, i: number) => {
     const a = r.action as Partial<NoteRow & { status: string }> | undefined;
     return (
-      <tr key={i}>
+      <tr key={i} className={view.band && (r.g ?? 0) % 2 === 1 ? "report-band" : undefined}>
         {r.cells.map((c, k) => (
           <td key={k} className={`${toneClass(c.n)} ${cols[k].numeric ? "tabnum" : "text-xs"}`} style={markStyle(c.x, cols[k])}>
             <CellBody c={c} meter={cols[k].meter} col={cols[k]} />

@@ -416,12 +416,12 @@ export function checkReportSpec(raw: unknown): CheckResult {
         const empty = text(v.empty, `${at}.empty`, 200); if (empty) out.empty = empty;
         if (v.groupRows !== undefined) {
           const g = v.groupRows, a = `${at}.groupRows`;
-          if (!isObj(g)) err(a, "must be {by, open?, total?}");
+          if (!isObj(g)) err(a, "must be {by, open?, total?, band?}");
           else {
-            unknownKeys(g, a, ["by", "open", "total"]);
+            unknownKeys(g, a, ["by", "open", "total", "band"]);
             const by = fieldIn(g.by, q.fields, `${a}.by`);
             if (by && out.pivot) err(a, "a pivot's rows are grouped already");
-            else if (by) out.groupRows = { by, ...(bool(g.open, `${a}.open`) ? { open: true } : {}), ...(bool(g.total, `${a}.total`) ? { total: true } : {}) };
+            else if (by) out.groupRows = { by, ...(bool(g.open, `${a}.open`) ? { open: true } : {}), ...(bool(g.total, `${a}.total`) ? { total: true } : {}), ...(bool(g.band, `${a}.band`) ? { band: true } : {}) };
           }
         }
         if (bool(v.columnFilters, `${at}.columnFilters`)) out.columnFilters = true;

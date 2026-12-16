@@ -193,6 +193,11 @@ describe("#828: tables like the Plan Tracker, trees, compare tiles, tabs and sli
     expect(v.autoFilter).toBe(true);
   });
 
+  it("bands every other group when asked (#1051)", () => {
+    expect(tableView(table({ groupRows: { by: "line", band: true } }), rows, ctx, "t").band).toBe(true);
+    expect(tableView(table({ groupRows: { by: "line" } }), rows, ctx, "t").band).toBeUndefined();
+  });
+
   it("gives a tile its change against the day before, coloured by the better way", () => {
     const c = checkReportSpec(spec([{ kind: "tiles", items: [{ label: "Made", query: { source: "orders", measures: [{ id: "made", agg: "sum", field: "madeOnDay" }] }, value: "made", compare: { better: "up" } }] }]));
     expect(c.ok ? [] : c.errors).toEqual([]);
