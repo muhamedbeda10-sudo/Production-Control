@@ -31,7 +31,7 @@ const ROWS: Record<string, Row[]> = {
     { line: "TR", mo: "M1", status: "Delayed", cause: "Parts", planned: 4, done: 1 },
     { line: "TR", mo: "M2", status: "In Progress", cause: "", planned: 6, done: 2 },
     { line: "LV", mo: "M3", status: "Delayed", cause: "Parts", planned: 2, done: 0 },
-    { line: "MB", mo: "M4", status: "Delayed", cause: "Paint", planned: 9, done: 3 },
+    { line: "MB", mo: "45409", status: "Delayed", cause: "Paint", planned: 9, done: null },
   ],
   departments: [
     { line: "TR", dept: "Welding", label: "Core Frame", units: 35, counted: 35, shown: 35, target: 30, achieved: (30 + 10) / 60 },

@@ -526,7 +526,8 @@ function notesView(b: NotesBlock, rows: readonly Row[], ctx: Ctx): BlockView {
 const TREE_NODES = 1500;
 
 export function treeView(b: TreeBlock, rows: readonly Row[], ctx: Ctx, at: string, trace: Trace = null): TreeView {
-  const formats = formatsOf(b.query), where = trace ? resolvedWhere(b.query, trace) : null;
+  // a node's sum is a formula over every Data row of its path: not when the query cuts its rows (limit)
+  const formats = formatsOf(b.query), where = trace && !b.query.limit ? resolvedWhere(b.query, trace) : null;
   let count = 0;
   const nodes = (rs: readonly Row[], depth: number, path: readonly [string, unknown][] = []): TreeNode[] => {
     const l = b.levels[depth];
@@ -544,7 +545,7 @@ export function treeView(b: TreeBlock, rows: readonly Row[], ctx: Ctx, at: strin
         stats: (l.stats ?? []).map((x) => {
           const nums = g.map((r) => num(r[x.value])).filter((n): n is number => n !== null);
           const v = nums.length ? nums.reduce((a, z) => a + z, 0) : first[x.value];
-          const sum = nums.length && trace ? { v: v as number, src: { q: b.query, field: x.value, eq: [...path, [l.by, k]] as [string, unknown][], where } } : {};
+          const sum = nums.length && where ? { v: v as number, src: { q: b.query, field: x.value, eq: [...path, [l.by, k]] as [string, unknown][], where } } : {};
           return { label: x.label, t: formatValue(v, x.format ?? formats[x.value]), ...sum };
         }),
         kids: depth + 1 < b.levels.length ? nodes(g, depth + 1, [...path, [l.by, k]]) : [], open: depth < (b.open ?? 1),

@@ -18,11 +18,10 @@ export type Src =
   | { q: Query; field: string; row: Row; where: Condition[] | null }
   | { q: Query; field: string; eq: readonly [string, unknown][]; where: Condition[] | null };
 
-/** Where the Data sheet holds a query's rows: a field's cells as one range, a row's cell, whether a field holds figures. */
+/** Where the Data sheet holds a query's rows: a field's cells as one range, a row's cell. */
 export interface DataRefs {
   range(field: string): string | null;
   cell(row: Row, field: string): string | null;
-  numeric(field: string): boolean;
   /** How many rows it holds (none: a figure over them stays the app's value). */
   rows: number;
 }
@@ -47,17 +46,14 @@ export function rowCalc(c: Calc, refs: readonly string[]): string | null {
  *  Σ min(first, second) ÷ Σ second (the engine's done ÷ need of a department row); empty when the second is 0 or empty. */
 export function cappedCalc(c: Calc, row: Row, d: DataRefs): string | null {
   const [u, t] = c.of.map((f) => d.range(f)), tc = d.cell(row, c.of[1]);
-  const by = (c.by ?? []).map((f) => ({ r: d.range(f), v: row[f], n: d.numeric(f) }));
+  const by = (c.by ?? []).map((f) => ({ r: d.range(f), v: row[f] }));
   if (!u || !t || !tc || by.some((b) => !b.r)) return null;
-  const mask = [...by.map((b) => (isEmpty(b.v) ? `(${b.r}="")` : `(${b.r}=${valueOf(b.v, b.n)})`)), `(${u}<>"")`].join("*");
+  const mask = [...by.map((b) => same(b.r!, b.v)), `(${u}<>"")`].join("*");
   return `IF(N(${tc})=0,"",SUMPRODUCT(${mask},(${u}<${t})*${u}+(${u}>=${t})*${t})/(SUMPRODUCT(${mask}*1)*${tc}))`;
 }
 
-/** A value as the Data sheet holds it: a figure as a number where its field holds figures, else a text. */
-function valueOf(v: unknown, numeric: boolean): string {
-  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null;
-  return numeric && n !== null ? String(n) : literal(String(v));
-}
+/** Whether a range's cells equal a value as the runner compares them: by their words (a figure and its text alike). */
+const same = (R: string, v: unknown) => (isEmpty(v) ? `(${R}="")` : `((${R}&"")=${literal(String(v))})`);
 
 /** One condition as a 0/1 array over the rows (`arr`) and, where COUNTIFS can take it, as a range and its criterion. */
 interface Term { arr: string; crit: [string, string] | null }
@@ -65,12 +61,12 @@ interface Term { arr: string; crit: [string, string] | null }
 function termOf(c: Condition, d: DataRefs): Term | null {
   const R = d.range(c.field);
   if (!R) return null;
-  const n = d.numeric(c.field), v = c.value;
-  const one = (x: unknown) => (isEmpty(x) ? `(${R}="")` : `(${R}=${valueOf(x, n)})`);
-  const crit = (op: "=" | "<>", x: unknown): string => (isEmpty(x) ? (op === "=" ? '""' : '"<>"') : typeof x === "number" || (n && valueOf(x, n) !== literal(String(x))) ? literal(`${op}${valueOf(x, n)}`) : literal(`${op}${plain(String(x))}`));
+  const v = c.value;
+  const one = (x: unknown) => same(R, x);
+  const crit = (op: "=" | "<>", x: unknown): string => (isEmpty(x) ? (op === "=" ? '""' : '"<>"') : literal(`${op}${plain(String(x))}`));
   switch (c.op) {
     case "eq": return { arr: one(v), crit: [R, crit("=", v)] };
-    case "ne": return { arr: isEmpty(v) ? `(${R}<>"")` : `(${R}<>${valueOf(v, n)})`, crit: [R, crit("<>", v)] };
+    case "ne": return { arr: `(1-${one(v)})`, crit: [R, crit("<>", v)] };
     case "empty": return { arr: `(${R}="")`, crit: [R, '""'] };
     case "notEmpty": return { arr: `(${R}<>"")`, crit: [R, '"<>"'] };
     case "in": case "notIn": {
@@ -118,7 +114,7 @@ export function srcFormula(src: Src, d: DataRefs): string | null {
       const a = q.measures.find((x) => x.id === m.of), b = q.measures.find((x) => x.id === m.to);
       const fa = a && a.agg !== "ratio" ? aggregate(a.agg, a.field, [...src.where, ...eqConds(eq)], d) : null;
       const fb = b && b.agg !== "ratio" ? aggregate(b.agg, b.field, [...src.where, ...eqConds(eq)], d) : null;
-      return fa && fb ? `IF(OR((${fb})="",N(${fb})=0),"",(${fa})/(${fb}))` : null;
+      return fa && fb ? `IF(OR((${fa})="",(${fb})="",N(${fb})=0),"",(${fa})/(${fb}))` : null;
     }
     return aggregate(m.agg, m.field, [...src.where, ...eqConds(eq)], d);
   }
@@ -152,7 +148,7 @@ function aggregate(agg: string, field: string | undefined, conds: readonly Condi
     case "min": case "max":
       return `IFERROR(_xlfn.AGGREGATE(${agg === "max" ? 14 : 15},6,${R}/(${mask ? `${mask}*` : ""}ISNUMBER(${R})),1),"")`;
     case "first":
-      return `IFERROR(INDEX(${R},MATCH(1,INDEX(${mask ? `${mask}*` : ""}(${R}<>""),0),0)),"")`;
+      return `IFERROR(INDEX(${R},MATCH(1,INDEX(${mask ? `${mask}*` : ""}(${R}<>"")*1,0),0)),"")`;
     case "last":
       return `IFERROR(LOOKUP(2,1/(${mask ? `${mask}*` : ""}(${R}<>"")),${R}),"")`;
     case "distinct": {

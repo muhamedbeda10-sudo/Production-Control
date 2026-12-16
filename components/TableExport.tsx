@@ -49,7 +49,7 @@ function readRows(rows: Iterable<HTMLTableRowElement>): ReadCell[][] {
       rowSpan: cell.rowSpan,
       hidden: cell.hasAttribute("data-col-hidden"),
       // a head's column key and its calc (#890): the sheet writes a derived column as a formula
-      ...(cell.dataset.col ? { col: cell.dataset.col } : {}),
+      ...(cell.dataset.exportCol || cell.dataset.col ? { col: cell.dataset.exportCol || cell.dataset.col } : {}),
       ...(cell.dataset.calc ? { calc: cell.dataset.calc } : {}),
     })));
   }

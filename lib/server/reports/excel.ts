@@ -64,7 +64,6 @@ const sparkText = (v: readonly (number | null)[] | undefined): string => {
   return v!.map((n) => (n === null ? " " : BARS[hi === lo ? 3 : Math.round(((n - lo) / (hi - lo)) * 7)])).join("");
 };
 const quoted = (sheet: string) => `'${sheet.replace(/'/g, "''")}'`;
-const NUMERIC_FORMATS: readonly Format[] = ["int", "num", "pct", "hours", "sign"];
 
 /** The file's inputs (#890, Beda 16-12: a Data sheet at the end of the file): each query's rows a figure reads, once, as
  *  its source gave them (a derived column a formula over its row), one block under the other; every figure of the
@@ -89,12 +88,10 @@ class DataSheet {
     const at = new Map(cols.map((c, i) => [c, columnLetter(i + 1)]));
     const idx = new Map(rows.map((r, i) => [r, first + i]));
     const sheet = quoted(DATA_SHEET);
-    const fmt = (f: string) => src?.columns.find((c) => c.id === f)?.format;
     const refs: DataRefs = {
       rows: rows.length,
       range: (f) => (at.has(f) ? `${sheet}!$${at.get(f)}$${first}:$${at.get(f)}$${last}` : null),
       cell: (r, f) => (at.has(f) && idx.has(r) ? `${sheet}!$${at.get(f)}$${idx.get(r)}` : null),
-      numeric: (f) => { const x = fmt(f); return x ? NUMERIC_FORMATS.includes(x) : rows.some((r) => typeof r[f] === "number"); },
     };
     this.blocks.set(rows, { q, rows, top, cols, at, idx, refs });
     this.next = last + 3;
@@ -123,7 +120,8 @@ class DataSheet {
           const x = ws.getCell(R, i + 1), v = r[c], col = src?.columns.find((y) => y.id === c);
           const ops = col?.calc?.of.map((o) => (b.at.has(o) ? `${b.at.get(o)}${R}` : null)) ?? [];
           const f = !col?.calc ? null : col.calc.op === "capped" ? cappedCalc(col.calc, r, b.refs) : ops.every(Boolean) ? rowCalc(col.calc, ops as string[]) : null;
-          const val = isEmpty(v) ? null : typeof v === "boolean" ? (v ? "yes" : "no") : (v as string | number);
+          // a value as the runner reads it (a yes / no as its words): the conditions compare the same words
+          const val = isEmpty(v) ? null : typeof v === "boolean" ? String(v) : (v as string | number);
           x.value = f ? ({ formula: f, result: typeof val === "number" ? val : "" } as ExcelJS.CellFormulaValue) : val;
           if (col && NUM_FMT[col.format] && col.format !== "day") x.numFmt = NUM_FMT[col.format]!;
           x.font = { size: L.size, ...(f ? { color: { argb: argb(L.brandDark) } } : {}) };
@@ -251,7 +249,8 @@ class SheetWriter {
     const inside = c.h && !empty ? this.book.inside(c.h) : null;
     const url = c.h && !inside ? `${this.book.base}${c.h}` : null;
     // a figure from its source: a formula over the Data sheet (#890), the app's figure its cached result
-    const expr = typeof c.v === "number" || empty ? this.book.formula(c.src) : null;
+    // (an empty figure that reads words of its own, "no target", keeps them)
+    const expr = typeof c.v === "number" || (empty && (c.t === "—" || c.t === "")) ? this.book.formula(c.src) : null;
     if (empty && expr) {
       x.value = { formula: url ? `HYPERLINK(${literal(url)},${expr})` : expr, result: "" } as ExcelJS.CellFormulaValue;
       if (NUM_FMT[format]) x.numFmt = NUM_FMT[format]!;

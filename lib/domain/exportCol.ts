@@ -6,6 +6,7 @@ import type { Calc } from "./reports/sources";
 
 /** A head's column key and its calc for the Excel icon (#890): a derived column is written as a formula over the
  *  columns its calc names (their keys), read back by screenSheet. */
-export function exportCol(col: string, calc?: Calc): { "data-col": string; "data-calc"?: string } {
-  return { "data-col": col, ...(calc ? { "data-calc": JSON.stringify(calc) } : {}) };
+export function exportCol(col: string, calc?: Calc): { "data-export-col": string; "data-calc"?: string } {
+  // its own attribute: data-col keys a table's saved column layout (columnOrderEngine), which must not move
+  return { "data-export-col": col, ...(calc ? { "data-calc": JSON.stringify(calc) } : {}) };
 }
