@@ -6,6 +6,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 - Reports: a page, a section, a block or a table column can show on the screen only or in the Excel file only (`show: "screen" | "excel"`, #943, Beda 16-12), so the screen and the file can hold a different content and layout, set through the API with no release; `run_report` takes `output` to show either.
 - Log › Recorded: the keys (↑ ↓ ← → E Delete Ctrl+Z N R) work again: a dropdown closed on the page (always kept in it, hidden) was read as one open, so every key was left to it (#931 follow-up).
+
 ## 2026-12-16 morning, 11:03 Riyadh (master `82cb21e`, dev `2178fe8`: the Log worked as in Excel #931, Reports' text format #900)
 
 Deploy notes: one migration (`20270112150000_paper_review`: TrackRecording gains `reviewedAt`, `reviewedBy`, `places`; columns added only), VPS snapshot taken before the merge. No figure changed (screens, the API's record card, LogChange `fixes`).
