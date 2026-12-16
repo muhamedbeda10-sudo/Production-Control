@@ -4,8 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Log › Attendance: each department shift lists the papers its attendance came from (photo / sheet and the words) and its row's note (who counted it, a copy from another day); a paper opens in the same side panel as Log › Recorded and the departments it gave are highlighted. The "Who recorded it" button is gone (#914).
 - Log › Recorded: the Papers list above the rows is gone (Beda 16-12, #918): a paper opens from its row's "Recorded from" beside the rows; a paper's rows are voided one by one (no "Void all"). No figure changed.
 - Reports: source `planLines` gains what the day (the shift picked) added to each part at each stage (`madeDay`, `madeNight`, `today`), so the Production report's MO Items reads like the old file's TODAY · DONE TO DATE in the plan's own part and stage order (#900 follow-up).
+
+## 2026-12-16 morning, 10:25 Riyadh (master `befd200`, dev `d5803ba`: the Log's Fix form picks from full sorted lists #904, Log › Machine output removed #910, a report pivot up to 24 row fields #900, column widths as in Excel #908)
+
+Deploy notes: no migration, no figure changed (screens and the report runner only).
 
 - Every table's columns widen and narrow as in Excel (#908, Beda 16-12): drag a head's right edge, double-click it (or the head's menu "Fit column width") to fit the column to its content, "Reset column widths" puts them back; a resized table keeps each column at its width with the text that does not fit cut with "…" (whole on hover), kept on the account per table (`tables:width:`, `lib/domain/columnWidths.ts`, `components/columnWidthEngine.ts`). Log › Recorded's Parts # no longer takes a 10rem floor.
 - Log › Machine output removed (#910, Beda 16-12: the Recorded rows hold it): its tab, page and screen; `/log/machines` opens Log › Recorded; the sums stay as the report source `machineOutput`. No figure changed.
@@ -18,7 +23,6 @@ Deploy notes: no migration, no figure changed (number and screen locks green).
 
 - Reports: what the old production file held, so the Production report's definition can match Beda's 14-12 file (#900): up to 20 pages; a query's `window: "month"` (month to date); a pivot's `group` (two-row heads) and `values` (several figures side by side); a `search` block (a box on the screen, a Search sheet in Excel that finds a word on every page by formulas and links each hit); a look's `bands` (dark title and section bands, white capitals) and the Poppins font; source `planLines` (the TX / MB / LV plan files' rows with each part's stage cells); `moStages` gains the order's done / achievement, a short stage name and today's day / night made; `moParts` the loose pieces. No figure changed (number and screen locks unchanged).
 - Log: the open paper's rows are highlighted clearly (green wash, frame, bold; the other rows quieter) and scrolled into view by themselves, and the table runs down to the window's foot beside the paper panel (#902).
-- Log › Attendance: each department shift lists the papers its attendance came from (photo / sheet and the words) and its row's note (who counted it, a copy from another day); a paper opens in the same side panel as Log › Recorded and the departments it gave are highlighted. The "Who recorded it" button is gone (#914).
 - Sidebar: Log's views and Setup's pages always shown (no fold arrows), in the icon strip too as small named icons; strip 78px, labels wrap (#901).
 
 ## 2026-12-16 morning, Riyadh (master `7342247`, dev `738b834`: a paper docked beside the Log's rows, #895)
