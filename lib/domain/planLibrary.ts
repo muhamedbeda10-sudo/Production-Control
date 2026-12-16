@@ -38,10 +38,12 @@ export interface LibColumn {
 }
 
 export type LibTableId = "gaps"
-  | "depts" | "deptPapers" | "machines" | "targets" | "components" | "mtrItems" | "bomRoutes" | "routing";
+  | "depts" | "deptPapers" | "machines" | "targets" | "components" | "mtrItems" | "bomRoutes" | "routing"
+  | "forms" | "formCodes";
 
-/** The two groups of tables: the BoM tables, and the factory's settings the engine reads (ADR 0083). */
-export type LibGroup = "bom" | "settings";
+/** The groups of tables: the BoM tables, the factory's settings the engine reads (ADR 0083), and the paper forms with
+ *  their code maps (Setup › Forms, #1059: no engine input). */
+export type LibGroup = "bom" | "settings" | "forms";
 
 export interface LibTableSpec {
   id: LibTableId;
@@ -50,7 +52,8 @@ export interface LibTableSpec {
   group: LibGroup;
   /** The Prisma model. */
   model: "LibGap"
-    | "PlantDept" | "PlantDeptPaper" | "Machine" | "Target" | "LibComponent" | "LibMtrItem" | "LibBomRoute" | "LibRouting";
+    | "PlantDept" | "PlantDeptPaper" | "Machine" | "Target" | "LibComponent" | "LibMtrItem" | "LibBomRoute" | "LibRouting"
+    | "PaperForm" | "PaperFormCode";
   /** The field that keeps the rows' order, a new row last (null: the order they were added in). */
   order: "ord" | "sortOrder" | null;
   /** The field that names a row (null: a row is its place in the file). */
@@ -59,8 +62,10 @@ export interface LibTableSpec {
   unique?: readonly string[];
   /** Read one model (BoM) at a time on the screen: its rows name one (`modelId`). */
   byModel?: boolean;
-  /** The field of a `oneOf` column the screen picks the rows by (Routing: its plan line). */
+  /** The field of a column the screen picks the rows by (Routing: its plan line; Form codes: the form). */
   pickBy?: string;
+  /** The field holding a kept file ({ sha256, name, size } in the papers' store): the screen opens it (a form's PDF). */
+  file?: string;
   columns: readonly LibColumn[];
 }
 
@@ -71,6 +76,8 @@ export const SETTING_LINES = ["TX", "MB", "USS", "PSS"] as const;
 export const MTR_PAIR_PARTS = ["HV", "LV"] as const;
 /** A Cut machine's work centre, as the shift log counts its stops (`machineWorkCentre`). */
 export const MACHINE_CENTRES = ["Cutting", "Bending", "Fins"] as const;
+/** A paper form's line: the app's three product lines (TR, LV, MB). */
+export const FORM_LINES = ["TR", "LV", "MB"] as const;
 /** A yes / no cell (`bool`), as it is written. */
 export const BOOL_CELLS = ["yes", "no"] as const;
 
@@ -142,6 +149,25 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
       { ...t("Plan line", "line", true), oneOf: ROUTING_LINES }, t("Component", "component", true), n("Parts # (0 = the whole component)", "partNo", "int", true, 0),
       n("Step", "step", "int", true, 1), { ...t("Stage", "stage", true), oneOf: RECORD_STAGES }, { ...t("Machines (as papers write them)", "machines"), blank: "" },
       yes("Finished here (TR)", "finish"), { ...t("Note", "note"), blank: "" },
+    ],
+  },
+  // Setup › Forms (#1059, Beda 16-12): the printed papers and what each code on them counts as, the one map Hermes and
+  // Claude read papers by; a form's PDF is kept by the API card propose_form_file
+  {
+    id: "forms", title: "Forms", group: "forms", model: "PaperForm", key: null, unique: ["name"], order: "sortOrder", file: "file",
+    columns: [
+      t("Form", "name", true), { ...t("Line", "line", true), oneOf: FORM_LINES }, { ...t("Department (attendance)", "dept.name"), ref: "depts" },
+      { ...t("Stage (blank = by code)", "stage"), oneOf: RECORD_STAGES, blank: "" }, { ...t("Machines (as papers write them)", "machines"), blank: "" },
+      { ...t("Rev", "rev"), blank: "" }, { ...t("Qty columns", "columns"), blank: "" }, yes("Active", "active"), { ...t("Note", "note"), blank: "" },
+    ],
+  },
+  {
+    id: "formCodes", title: "Form codes", group: "forms", model: "PaperFormCode", key: null, unique: ["formId", "code", "name", "fg"], order: "sortOrder", pickBy: "form.name",
+    columns: [
+      { ...t("Form", "form.name", true), ref: "forms" }, t("Code on the paper", "code", true), { ...t("Name", "name"), blank: "" },
+      { ...t("Plan line", "line", true), oneOf: SETTING_LINES }, { ...t("Component", "component"), blank: "" },
+      n("Parts # (0 = whole units)", "partNo", "int", true, 0), { ...t("Stage (blank = the form's)", "stage"), oneOf: RECORD_STAGES, blank: "" },
+      { ...t("FG (blank = as written)", "fg"), blank: "" }, { ...t("Note", "note"), blank: "" },
     ],
   },
 ];

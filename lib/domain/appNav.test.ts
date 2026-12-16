@@ -26,7 +26,7 @@ describe("appNav: the approved map (spec #103)", () => {
     // the Shifts page's two views are two entries of the Log
     expect(views("Log")).toEqual(["Recorded", "Closing", "MTR", "Delays", "Data quality"]); // Attendance and Stops are Recorded's tabs (#1003)
     // two entries (Beda 15-12: no stacked tab rows): the parts maps + gaps, and the factory settings
-    expect(views("Planning library")).toEqual(["Planning library", "Factory settings"]);
+    expect(views("Planning library")).toEqual(["Planning library", "Factory settings", "Forms"]);
     expect(views("Users & Permissions")).toEqual([]); // Feature flags left the app (Beda 15-12)
   });
 
@@ -65,7 +65,7 @@ describe("appNav: what an account may open", () => {
     const nav = appNav({ canSee: () => true, isAdmin: false, isOwner: false, perms: [] }, at("/tracker"));
     const admin = nav.find((s) => s.id === "setup")!;
     expect(admin.pages.map((p) => p.label)).toEqual(["Planning library"]);
-    expect(admin.pages.find((p) => p.label === "Planning library")!.views.map((v) => v.href)).toEqual(["/admin/library", "/admin/library?table=depts"]);
+    expect(admin.pages.find((p) => p.label === "Planning library")!.views.map((v) => v.href)).toEqual(["/admin/library", "/admin/library?table=depts", "/admin/library?table=forms"]);
   });
 
   it("with the Planning library closed to the account, its page is gone", () => {
@@ -92,6 +92,7 @@ describe("navHere: the section, page and view of an address", () => {
     expect(here(at("/admin/library", { search: "table=gaps&gap=maps" }))).toEqual(["setup", "Planning library", "Planning library"]);
     expect(here(at("/admin/library", { search: "table=routing" }))).toEqual(["setup", "Planning library", "Factory settings"]);
     expect(here(at("/admin/library", { search: "table=hours" }))).toEqual(["setup", "Planning library", "Factory settings"]);
+    expect(here(at("/admin/library", { search: "table=formCodes" }))).toEqual(["setup", "Planning library", "Forms"]);
   });
 
   it("lights the Planning library", () => {

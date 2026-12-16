@@ -17,7 +17,7 @@ export const NAV_ICON: Record<NavIcon, IconType> = {
   dashboard: LayoutDashboard,
   tracking: Table2, tracker: Table2, closing: Boxes, closed: ChartColumn, trace: Route, log: ScrollText, mtr: Truck, quality: ShieldCheck, management: FileText,
   attendance: ClipboardCheck, stops: Wrench, requests: Mail, delays: CalendarClock,
-  admin: Settings, library: Library, database: Database, users: Users, history: History,
+  admin: Settings, library: Library, database: Database, users: Users, history: History, forms: FileText,
 };
 
 /** A row of a menu in the assistant's tiles' look: a tile in its own

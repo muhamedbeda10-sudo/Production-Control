@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Setup › **Forms** (#1059, Beda 16-12): every printed daily-output paper is a row (line, attendance department, stage, machines, rev, what its qty columns mean, its PDF to print / download) and its **Form codes** say what each code or legend number on it counts as (plan line, component, Parts #, stage, FG): the one map Hermes and Claude read papers by (`get_library_table forms` / `formCodes`, changed with `propose_library_change`, a form's PDF kept with the new card `propose_form_file`). Tables `PaperForm` + `PaperFormCode` (migration `20270112230000_paper_forms`, seeded with the 21 forms in use and their 208 codes; expand only). New forms (rev 1) for the shops that sent Excel / hand sheets: TX full welding, TX fin folding, TX angle line, USS / PSS panel welding, USS / PSS painting, LV busbar (`/mnt/project-files/forms/new-forms-1059/`). After the deploy: upload each form's PDF with `propose_form_file`.
 - Planning library: the BoMs with no parts map are listed once, on Gaps › Map gaps (active BoMs only); the "BOMs with no parts map" block under Parts maps left (it listed closed orders' BoMs too), and `get_parts_map missing: true` reads the Map gaps check. The Parts maps BoM pick lists the BoM codes only, searched as typed (#1054, Beda 16-12).
 
 ## 2026-12-16 afternoon 17, Riyadh (master `acffda7`, dev `426fc82`: Sources page per BoM #1051, Delayed MOs' Expected as typed #1047)
