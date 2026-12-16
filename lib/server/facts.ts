@@ -3,17 +3,18 @@ import { prisma } from "@/lib/db";
 import { isoOf, serialOf } from "@/lib/domain/dates";
 import { ENG } from "@/lib/tracking/engine";
 import { factsOf, type DayFacts } from "@/lib/tracking/facts";
-import { factsSource, inputsStamp } from "@/lib/server/tracking";
+import { FACTS_EAGER_DAYS, factsSource, inputsStamp } from "@/lib/server/tracking";
 
 // The facts (#974, ADR 0119): each recorded day's engine run (whole day) flattened (lib/tracking/facts.ts) and stored, so
 // a report over a period, a drill and a SQL query read the app's own numbers. A day is current when its FactDay `ver` is
 // the inputs' stamp (TrackMeta.importedAt) and its engine is this one. After every write the days are built again in the
-// background (newest first, one at a time, a pause between them: a run holds the server for about half a second); a
+// background (newest first, one at a time, a pause between them: a run holds the server for about half a second; the
+// same run fills the Dashboard's day figures, #976); a
 // reader asking for a stale day builds it first, so a report never reads an old figure.
 
-/** The days the background pass keeps current; an older day is built when a reader asks for it. */
-const EAGER_DAYS = 45;
-const SETTLE_MS = 15_000, GAP_MS = 300;
+// The pass keeps the newest FACTS_EAGER_DAYS current (an older day is built when a reader asks for it) and fills the
+// Dashboard's day figures from the same runs (#976): it starts soon after a write, so those are ready when it opens.
+const SETTLE_MS = 2_000, GAP_MS = 250;
 
 type FactsState = { timer: ReturnType<typeof setTimeout> | null; pass: Promise<void> | null; again: boolean; building: Map<string, Promise<void>> };
 const G = globalThis as { __facts?: FactsState };
@@ -47,7 +48,7 @@ async function pass(): Promise<void> {
   const src = await factsSource();
   if (!src) return;
   const done = await currentDays(src.at);
-  for (const rd of src.days.slice(0, EAGER_DAYS)) {
+  for (const rd of src.days.slice(0, FACTS_EAGER_DAYS)) {
     if (done.has(rd)) continue;
     if ((await inputsStamp()) !== src.at) return; // a newer write: its own pass starts over once the writes settle
     await buildDay(src, rd);
