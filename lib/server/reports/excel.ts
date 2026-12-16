@@ -1,5 +1,6 @@
 import "server-only";
 import ExcelJS from "exceljs";
+import { fixSheetPr } from "@/lib/excel/sheetPr";
 import { addNativeCharts, type NativeChart, type NativeSeries } from "@/lib/excel/nativeCharts";
 import { columnLetter } from "@/lib/domain/sheetStyle";
 import { formatDateTime } from "@/lib/domain/format";
@@ -802,5 +803,5 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
     book.data.write(ws, look);
   }
   const bytes = new Uint8Array(await wb.xlsx.writeBuffer());
-  return addNativeCharts(bytes, charts);
+  return addNativeCharts(await fixSheetPr(bytes), charts);
 }
