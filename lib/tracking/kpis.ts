@@ -1,7 +1,8 @@
 // One KPI module (#628 phase 3, ADR 0089): the factory's standard production KPIs per line over a period (the week and
 // the month to the report day), read by the Management report's screen and its Excel file alike. It adds no figure of
 // its own: units made = the engine's done to date at the period's last recorded day less at the day before it (as the
-// week's summary); the target = the line's management target a day (ADR 0088) × the period's working days; plan
+// week's summary); the target = the line's management target of each working day of the period, summed (ADR 0088,
+// dated by ADR 0123); plan
 // attainment, Delayed and at risk are the engine's; man-hours are the engine's attendance rows by the department's area
 // (Factory settings); stops are Shifts' machine stops. Quality is not recorded in the app. Pure: lib/server/kpis.ts reads.
 import type { LineDelivery } from "./deliveryKpis";
@@ -12,6 +13,9 @@ import { LINE_LABEL, PRODUCT_LINES, isShopLine, type ProductLine, type ShopLine 
 import { attendanceRecords, isOff, type Cell, type TrackSettings } from "./engine";
 import { cellKey, cellNum } from "./cells";
 import type { MgmtReport } from "./managementReport";
+import { targetRows } from "./plantSettings";
+import { targetOn } from "@/lib/domain/rules/targets";
+import { serialOf as serialOfISO } from "@/lib/domain/dates";
 
 export type KpiPeriodKind = "week" | "month";
 
@@ -42,11 +46,25 @@ export function areaManHours(att: readonly (readonly Cell[])[], depts: TrackSett
   return out;
 }
 
-/** A line's target a day from the plan lines' management targets: TR = TX, LV = USS + PSS, MB = MB; null = none set. */
-export function lineTarget(line: ProductLine, targets: TrackSettings["targets"]): number | null {
-  const of = (l: string) => { const t = targets.find((x) => x.line.toUpperCase() === l)?.target; return typeof t === "number" ? t : null; };
+/** A line's target on a day from the plan lines' targets valid on it (ADR 0123): TR = TX, LV = USS + PSS, MB = MB; null =
+ *  none set. */
+export function lineTarget(line: ProductLine, targets: TrackSettings["targets"], day: string): number | null {
+  const rows = targetRows(targets);
+  const of = (l: string) => targetOn(rows, { line: l }, day);
   const parts = (line === "TR" ? ["TX"] : line === "LV" ? ["USS", "PSS"] : ["MB"]).map(of).filter((t): t is number => t !== null);
   return parts.length ? parts.reduce((s, t) => s + t, 0) : null;
+}
+
+/** A line's target over `from`..`to`: each working day's own target summed; null when no day has one. */
+export function periodTarget(line: ProductLine, from: string, to: string, targets: TrackSettings["targets"], offDays: string): number | null {
+  let sum: number | null = null;
+  for (let d = from; d <= to; d = addDaysISO(d, 1)) {
+    const s = serialOfISO(d);
+    if (s === null || isOff(s, offDays)) continue;
+    const t = lineTarget(line, targets, d);
+    if (t !== null) sum = (sum ?? 0) + t;
+  }
+  return sum;
 }
 
 export interface KpiLine {
@@ -91,13 +109,14 @@ export function kpiPeriodOf(a: {
   kind: KpiPeriodKind; from: string; to: string; workingDays: number; asOf: string | null; countedFrom: string | null;
   end: MgmtReport; before: MgmtReport | null; atRisk: Partial<Record<ProductLine, number>>; wip?: Partial<Record<ProductLine, { open: number; oldestDays: number | null }>>;
   delivery?: Partial<Record<ProductLine, KpiDelivery>>;
-  targets: TrackSettings["targets"]; manHours: Record<ShopLine, number>; stops: KpiPeriod["stops"];
+  /** the targets and the off days: the period's target = the sum of each working day's own (ADR 0123) */
+  targets: TrackSettings["targets"]; offDays: string; manHours: Record<ShopLine, number>; stops: KpiPeriod["stops"];
 }): KpiPeriod {
   const doneBefore = new Map(a.before?.lines.map((l) => [l.summary.line, l.summary.done]) ?? []);
   const lines = PRODUCT_LINES.map((line): KpiLine => {
     const s = a.end.lines.find((l) => l.summary.line === line)?.summary;
-    const before = doneBefore.get(line), perDay = lineTarget(line, a.targets);
-    const made = s && before !== undefined ? s.done - before : null, target = perDay === null ? null : perDay * a.workingDays;
+    const before = doneBefore.get(line), target = periodTarget(line, a.from, a.to, a.targets, a.offDays);
+    const made = s && before !== undefined ? s.done - before : null;
     return {
       line, name: LINE_LABEL[line], none: !s || s.none, made, target, outputVsTarget: made === null ? null : share(made, target),
       planned: s?.planned ?? 0, done: s?.done ?? 0, attainment: s?.achievement ?? null,
@@ -130,7 +149,7 @@ export function kpiRows(p: KpiPeriod): KpiRow[] {
   const days = `${p.workingDays} working day${p.workingDays === 1 ? "" : "s"}`;
   return [
     { kpi: "Units made", how: "Whole units finished in the period (done to date at its end less before it)", format: "integer", values: by((l) => l.made) },
-    { kpi: "Target", how: `The line's management target a day × ${days} (Factory settings › Line targets)`, format: "integer", values: by((l) => l.target) },
+    { kpi: "Target", how: `The line's target of each of the ${days}, summed (Factory settings › Targets: a dated target holds on its own days)`, format: "integer", values: by((l) => l.target) },
     { kpi: "Output vs target", how: "Units made ÷ target", format: "percent", values: by((l) => l.outputVsTarget) },
     { kpi: "Plan attainment", how: "Every plan MO's progress, weighted by its quantity (the Dashboard's Achievement)", format: "percent", values: by((l) => l.attainment) },
     { kpi: "Done / planned", how: "Whole units done to date of the plan's units", format: "integer", values: by((l) => `${formatQty(l.done)} / ${formatQty(l.planned)}`) },

@@ -50,7 +50,7 @@ export interface DashboardReportDeps extends ReportDay, LogView {
   srcDeptKey: (lines: string[], stage: string, part: Cell, shot?: boolean) => string;
   /** The department tables' cells by name (the production report's, #802): filled as the tables are made. */
   deptCells: DeptCell[];
-  tgtOrBlank: (l: Cell) => Cell;
+  tgtOrBlank: (l: Cell, ask?: { stage?: string; component?: string }) => Cell;
   workedToday: (o: Order) => boolean;
 }
 
@@ -93,13 +93,14 @@ export function dashboardReport(ctx: DashboardReportDeps) {
     return out;
   }
   // one department row's cells by name, beside the grid's row: what the cell shows, its units and loose pieces, its Sources block
-  function deptRow(group: DashLine, dept: string, stage: string, tg: Cell, done: number, need: number, cells: Omit<DeptCell, 'group' | 'dept' | 'stage' | 'target' | 'achieved'>[]) {
-    cells.forEach(function (c) { deptCells.push({ group, dept, stage, ...c, target: N(tg) || null, achieved: need ? done / need : null }); });
+  // each cell carries its own target (a component's own at the stage, else the stage's, else the line's: ADR 0123)
+  function deptRow(group: DashLine, dept: string, stage: string, done: number, need: number, cells: (Omit<DeptCell, 'group' | 'dept' | 'stage' | 'target' | 'achieved'> & { tg: Cell })[]) {
+    cells.forEach(function ({ tg, ...c }) { deptCells.push({ group, dept, stage, ...c, target: N(tg) || null, achieved: need ? done / need : null }); });
   }
   function shownOf(v: Cell): number | string | null { return v === '-' ? null : isNum(v) ? v : str(v); }
   function loose(lefts: PartsProgress['left']) { return lefts.reduce(function (t, x) { return t + x.q; }, 0); }
   function deptSection() { // TX: what each department finished on the report day, whole components, vs the daily target per item
-    const items = ['Core', 'Top Cover', 'Tank', 'Cable Box', 'Mono Box', 'Arrester Bracket', 'Fins'], tg = tgtOrBlank('TX');
+    const items = ['Core', 'Top Cover', 'Tank', 'Cable Box', 'Mono Box', 'Arrester Bracket', 'Fins'];
     const out: Grid = [['S', 'TRANSFORMERS  ·  DEPARTMENTS' + SHT],
       (['H', 'Department'] as Cell[]).concat(items.map(function (p) { return p === 'Core' ? 'Core Frame' : p; }), ['Target / day', 'Achieved'])];
     const mtrDay: Sums = {}; // Delivery = what the MTR sheet shows supplied to Area 2 on the report date (Beda 05-12)
@@ -112,26 +113,26 @@ export function dashboardReport(ctx: DashboardReportDeps) {
     // TX bending = its cutting (ADR 0018): one row 'Cutting / Bending', never a copied Bending row (Beda 14-12, #717)
     ['Cutting', 'Welding', SHOT].concat(STAGES.slice(3)).forEach(function (s) {
       let done = 0, need = 0;
-      const cells: Parameters<typeof deptRow>[6] = [];
+      const cells: Parameters<typeof deptRow>[5] = [], tg = tgtOrBlank('TX', { stage: s });
       const v = items.map(function (p): Cell {
-        const label = p === 'Core' ? 'Core Frame' : p, na = { component: p, label, units: null, pieces: 0, shown: null, counted: null, fig: '' };
+        const label = p === 'Core' ? 'Core Frame' : p, tg = tgtOrBlank('TX', { stage: s, component: p }), na = { component: p, label, units: null, pieces: 0, shown: null, counted: null, fig: '', tg };
         if (s === SHOT) {
           if (!combos[lc('TX|Welding|' + p)] || p === 'Fins') { cells.push(na); return '-'; }
           const u = shotQ[lc(p) + '|u'] || 0, pc = shotQ[lc(p) + '|p'] || 0; done += Math.min(u, N(tg) || u); need += N(tg);
           const shown = pc ? pcsCell(u, [{ q: pc, nm: '' }]) : u, c = srcDept(['TX'], s, p, label, shown, true);
-          cells.push({ component: p, label, units: u, pieces: pc, shown: shownOf(shown), counted: u, fig: srcDeptKey(['TX'], s, p, true) });
+          cells.push({ component: p, label, units: u, pieces: pc, shown: shownOf(shown), counted: u, fig: srcDeptKey(['TX'], s, p, true), tg });
           return c;
         }
         if (!combos[lc('TX|' + s + '|' + p)]) { cells.push(na); return '-'; }
         const q = s === 'Delivery' ? (mtrDay[lc(p)] || 0) : lineShift('TX', s, p, SHF || '*'); done += Math.min(q, N(tg) || q); need += N(tg);
-        if (s === 'Delivery') { cells.push({ component: p, label, units: q, pieces: 0, shown: q, counted: q, fig: '' }); return srcDelivery(p, label, q); }
+        if (s === 'Delivery') { cells.push({ component: p, label, units: q, pieces: 0, shown: q, counted: q, fig: '', tg }); return srcDelivery(p, label, q); }
         let lefts: PartsProgress['left'] = []; partsProgress().forEach(function (x) { if (x.line === 'TX' && qSh(x.q) > 0 && eq(x.stage, s) && eq(x.part, p)) lefts = lefts.concat(x.left); });
         const shown = pcsCell(q, lefts), c = srcDept(['TX'], s, p, label, shown); // units + pieces that made no whole unit; the cell links to its records (D202)
-        cells.push({ component: p, label, units: q, pieces: loose(lefts), shown: shownOf(shown), counted: q, fig: srcDeptKey(['TX'], s, p) });
+        cells.push({ component: p, label, units: q, pieces: loose(lefts), shown: shownOf(shown), counted: q, fig: srcDeptKey(['TX'], s, p), tg });
         return c;
       });
       const dept = s === 'Cutting' ? 'Cutting / Bending' : s;
-      deptRow('TX', dept, s, tg, done, need, cells);
+      deptRow('TX', dept, s, done, need, cells);
       out.push((['K', dept] as Cell[]).concat(v, [tg, need ? pctTxt(done / need) : '']));
     });
     return out;
@@ -139,15 +140,15 @@ export function dashboardReport(ctx: DashboardReportDeps) {
   // Meter box / LV (USS, PSS): the same department table (Beda 07-12 07:41), stages Cutting..Painting, vs the line's daily target
   function lineDeptSection(title: string, ls: string[], items: string[], stages: string[], tl: string) {
     // tag 'L': items in C..J (blank slots padded), Target in K, Achieved in L (the colours read $K)
-    const tg = tgtOrBlank(tl), pad: string[] = []; for (let k = items.length; k < 8; k++) pad.push('');
+    const pad: string[] = []; for (let k = items.length; k < 8; k++) pad.push('');
     const out: Grid = [['S', title + SHT], (['H', 'Department'] as Cell[]).concat(items, pad, ['Target / day', 'Achieved'])];
     stages.forEach(function (s) {
       let done = 0, need = 0;
-      const cells: Parameters<typeof deptRow>[6] = [];
+      const cells: Parameters<typeof deptRow>[5] = [], tg = tgtOrBlank(tl, { stage: s });
       const rs = str(planStageOf(s)); // MB press = the Bending slot of BODY / BOTT (planStageOf)
       const st = function (l: Cell) { return reportStageOf(l, rs); }; // USS: the Bending row reads its Cutting (ADR 0104); PSS its own bending
       const v = items.map(function (p): Cell {
-        const na = { component: p, label: p, units: null, pieces: 0, shown: null, counted: null, fig: '' };
+        const tg = tgtOrBlank(tl, { stage: s, component: p }), na = { component: p, label: p, units: null, pieces: 0, shown: null, counted: null, fig: '', tg };
         if (tl === 'MB' && (s === 'Pressing' ? !routing.pressed('MB', p) : (s === 'Bending' && routing.pressed('MB', p)))) { cells.push(na); return '-'; }
         const on = ls.filter(function (l) { return combos[lc(l + '|' + st(l) + '|' + p)]; }); if (!on.length) { cells.push(na); return '-'; }
         let q = 0, lefts: PartsProgress['left'] = [];
@@ -158,12 +159,12 @@ export function dashboardReport(ctx: DashboardReportDeps) {
         if (cv) { let pc = 0; log.forEach(function (r, i) {
           if (isOk(i) && rdNum && r.date === RD && isNum(r.qty) && !logX[i].step && eq(logX[i].stage, rs) && eq(r.part, p) && eq(logIJ[i][1], 'MB') && (!SHF || eq(r.shift, SHF))) pc += N(r.qty);
         }); const c = srcDept(ls, rs, p, p, pc ? fmtInt(pc) + ' pcs' : 0);
-          cells.push({ component: p, label: p, units: null, pieces: pc, shown: pc ? fmtInt(pc) + ' pcs' : 0, counted: q, fig: srcDeptKey(ls, rs, p) }); return c; }
+          cells.push({ component: p, label: p, units: null, pieces: pc, shown: pc ? fmtInt(pc) + ' pcs' : 0, counted: q, fig: srcDeptKey(ls, rs, p), tg }); return c; }
         const shown = pcsCell(q, lefts), c = srcDept(ls, rs, p, p, shown);
-        cells.push({ component: p, label: p, units: q, pieces: loose(lefts), shown: shownOf(shown), counted: q, fig: srcDeptKey(ls, rs, p) });
+        cells.push({ component: p, label: p, units: q, pieces: loose(lefts), shown: shownOf(shown), counted: q, fig: srcDeptKey(ls, rs, p), tg });
         return c;
       });
-      deptRow(dashLineOf(ls), s, rs, tg, done, need, cells);
+      deptRow(dashLineOf(ls), s, rs, done, need, cells);
       out.push((['L', s] as Cell[]).concat(v, pad, [tg, need ? pctTxt(done / need) : '']));
     });
     return out;

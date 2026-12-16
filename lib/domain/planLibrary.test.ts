@@ -17,7 +17,7 @@ describe("a cell", () => {
     expect(readCell({ header: "q", field: "q", kind: "int" }, "2.5")).toEqual({ error: 'q: "2.5" is not a whole number' });
   });
   it("takes a oneOf cell only from its list", () => {
-    const line = libTable("lineTargets")!.columns.find((c) => c.oneOf)!;
+    const line = libTable("targets")!.columns.find((c) => c.oneOf)!;
     expect(readCell(line, line.oneOf![0])).toEqual({ value: line.oneOf![0] });
     expect("error" in readCell(line, "nope")).toBe(true);
   });

@@ -67,7 +67,7 @@ describe("the checks of a report day (#784, #802)", () => {
       noTarget: ["PSS"],
     });
     expect(r.items.map((i) => [i.source, i.count, i.href])).toEqual([
-      ["Delay notes", 1, "/dashboard#orders"], ["Delay notes", 1, "/dashboard#orders"], ["Targets", 1, "/admin/library?table=lineTargets"],
+      ["Delay notes", 1, "/dashboard#orders"], ["Delay notes", 1, "/dashboard#orders"], ["Targets", 1, "/admin/library?table=targets"],
     ]);
   });
 

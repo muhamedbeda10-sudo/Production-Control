@@ -227,7 +227,9 @@ export const REPORT_SOURCES = [
     id: "machineOutput", title: "Machine output", grain: "period", takes: ["period"],
     about: "Log › Machine output: each machine's pieces per part over the period (shop, machine, stage, part, Parts #, FGs, pieces, rows, days with a row, pieces a day); extra work on its own rows.",
     columns: [c("shop", "Shop", "line"), c("machine", "Machine"), c("stage", "Stage"), c("part", "Part"), c("partsNo", "Parts #"), c("fgs", "FGs"), c("pieces", "Pieces", "int"),
-      c("rows", "Rows", "int"), c("days", "Days", "int"), c("perDay", "Pieces a day", "num", undefined, { op: "div", of: ["pieces", "days"] }), c("extra", "Extra work", "text", "its kind, empty on plan work"), c("machinePieces", "Machine pieces", "int"), c("machineShifts", "Machine shifts", "int")],
+      c("rows", "Rows", "int"), c("days", "Days", "int"), c("perDay", "Pieces a day", "num", undefined, { op: "div", of: ["pieces", "days"] }), c("extra", "Extra work", "text", "its kind, empty on plan work"), c("machinePieces", "Machine pieces", "int"), c("machineShifts", "Machine shifts", "int"),
+      c("target", "Target a day", "num", "the machine's target valid on the period's last day (its stage's / part's own when set), Factory settings › Targets"),
+      c("vsTarget", "Pieces a day vs target", "pct", undefined, { op: "div", of: ["perDay", "target"] })],
   },
   {
     id: "mtrAlloc", title: "MTR allocation", grain: "now", takes: [],
@@ -242,6 +244,12 @@ export const REPORT_SOURCES = [
       c("expected", "Expected", "day"), c("revision", "Revision", "int", "1 = the MO's first note; 0 = no note yet"), c("before", "Expected before", "day"), c("latest", "Latest", "text", "yes on the MO's newest note"),
       c("state", "State", "text", "Open, Recovered, Closed, Not on the plans"), c("status", "MO status now"), c("due", "Due", "day"), c("finished", "Finished", "day"),
       c("lateDue", "Days late vs due", "int"), c("lateExpected", "Days late vs expected", "int"), c("by", "Noted by")],
+  },
+  {
+    id: "targets", title: "Targets", grain: "period", takes: ["period"],
+    about: "Every target a day (Factory settings › Targets, #1011): the line, and the stage / component / machine it is narrowed to (Any = all), the target a day, from and to (empty = no bound), its state on the period's last day (in force, ended, future) and its note: the targets' history, what each period was held to.",
+    columns: [c("line", "Line"), c("stage", "Stage"), c("component", "Component"), c("machine", "Machine"), c("perDay", "Target a day", "num"),
+      c("from", "From", "day"), c("to", "To", "day"), c("state", "State", "text", "in force, ended or future on the period's last day"), c("note", "Note")],
   },
   {
     id: "requests", title: "Requests", grain: "now", takes: [],

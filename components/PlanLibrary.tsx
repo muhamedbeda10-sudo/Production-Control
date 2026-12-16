@@ -155,7 +155,7 @@ function LibraryTable({ view, busy, canEdit, onModel, onSaved }: { view: Library
   }, [view.rows, q, pick, pickAt]);
   const modelFilter = !!byModel && !!view.model;
   // every head sorts and filters its column (Beda 15-12)
-  const cols = useMemo<SheetCols<LibraryRowView>>(() => Object.fromEntries(view.columns.map((c, i) => [String(i), c.kind === "text" ? (r: LibraryRowView) => r.cells[i] : (r: LibraryRowView) => (r.cells[i] === "" || Number.isNaN(Number(r.cells[i])) ? r.cells[i] : Number(r.cells[i]))])), [view.columns]);
+  const cols = useMemo<SheetCols<LibraryRowView>>(() => Object.fromEntries(view.columns.map((c, i) => [String(i), c.kind === "text" || c.kind === "date" ? (r: LibraryRowView) => r.cells[i] : (r: LibraryRowView) => (r.cells[i] === "" || Number.isNaN(Number(r.cells[i])) ? r.cells[i] : Number(r.cells[i]))])), [view.columns]);
   const sheet = useSheet(rows, cols);
   const modelOptions = useMemo(() => view.models.map((m) => ({ value: m, label: m })), [view.models]);
 

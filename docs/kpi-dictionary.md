@@ -2,7 +2,7 @@
 
 Every KPI the app shows, where it lives and how it is counted (brief part 14). One code place per KPI; screens only display.
 Zero denominator = **Not applicable** ("Nothing due"); a line or input the factory does not record = **Not available**. No
-target is invented: targets are the management targets in Factory settings › Line targets (ADR 0088).
+target is invented: targets are the management targets in Factory settings › Targets, each day judged by the target valid on it (ADR 0088, ADR 0123).
 
 ## Executive overview (Dashboard, top) — `lib/tracking/deliveryKpis.ts`, server `engineDelivery`
 

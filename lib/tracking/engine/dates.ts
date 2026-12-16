@@ -12,6 +12,8 @@ export const pad2 = (n: number): string => (n < 10 ? "0" : "") + n;
 /** dd-Mon */
 export function fmtDM(s: number): string { const a = ymd(s); return pad2(a[2]) + "-" + MON[a[1]]; }
 /** dd-mm-yyyy */
+/** A serial as "YYYY-MM-DD". */
+export function isoDay(s: number): string { const a = ymd(s); return a[0] + "-" + pad2(a[1] + 1) + "-" + pad2(a[2]); }
 export function fmtDMY(s: number): string { const a = ymd(s); return pad2(a[2]) + "-" + pad2(a[1] + 1) + "-" + a[0]; }
 /** The last day of the month of s. */
 export function eomonth(s: number): number { const a = ymd(s); return serialOfYmd(a[0], a[1] + 1, 0); }

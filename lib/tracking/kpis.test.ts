@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
 import { managementReport } from "./managementReport";
-import { areaManHours, kpiDeliveryOf, kpiPeriodOf, kpiRows, lineTarget, periodStartISO, workingDays } from "./kpis";
+import { areaManHours, kpiDeliveryOf, kpiPeriodOf, kpiRows, lineTarget, periodStartISO, periodTarget, workingDays } from "./kpis";
 import { serialOf } from "@/lib/domain/dates";
 
 // ADR 0089 (#628 phase 3): one KPI module for the Management report's screen and its Excel file, read off the engine's
@@ -23,14 +23,21 @@ describe("ADR 0089: the KPIs of a period", () => {
     expect(workingDays("2026-12-01", "2026-12-08", "0000100", serialOf)).toBe(7); // Fri 04-12 off
   });
   it("a line's target a day is its plan lines' management targets: TR = TX, LV = USS + PSS, none set = null", () => {
-    expect(lineTarget("TR", targets)).toBe(40);
-    expect(lineTarget("LV", targets)).toBe(10);
-    expect(lineTarget("MB", targets)).toBeNull();
+    expect(lineTarget("TR", targets, "2026-12-08")).toBe(40);
+    expect(lineTarget("LV", targets, "2026-12-08")).toBe(10);
+    expect(lineTarget("MB", targets, "2026-12-08")).toBeNull();
+  });
+  it("ADR 0123: a dated target judges its own days; the period sums each working day's own", () => {
+    const dated = [...targets, { line: "TX", target: 50, from: "2026-12-07" }, { line: "TX", stage: "Welding", target: 99 }];
+    expect(lineTarget("TR", dated, "2026-12-06")).toBe(40);
+    expect(lineTarget("TR", dated, "2026-12-07")).toBe(50); // a stage's own target is no line target
+    expect(periodTarget("TR", "2026-12-05", "2026-12-08", dated, "0000100")).toBe(40 + 40 + 50 + 50);
+    expect(periodTarget("MB", "2026-12-05", "2026-12-08", dated, "0000100")).toBeNull();
   });
   it("units made = done to date at the end less before the period; output vs target = made ÷ target × working days", () => {
     const p = kpiPeriodOf({
       kind: "week", from: "2026-12-05", to: "2026-12-08", workingDays: 4, asOf: "2026-12-08", countedFrom: "2026-12-03",
-      end, before, atRisk: { TR: 3 }, targets, manHours: { TR: 1000, LV: 400 }, stops: { hours: 5, topCause: "Other", topMachine: "Bodor 1" },
+      end, before, atRisk: { TR: 3 }, targets, offDays: "0000100", manHours: { TR: 1000, LV: 400 }, stops: { hours: 5, topCause: "Other", topMachine: "Bodor 1" },
     });
     const tr = p.lines.find((l) => l.line === "TR")!, s = end.lines[0].summary, b = before.lines[0].summary;
     expect(tr).toMatchObject({ made: s.done - b.done, target: 160, planned: s.planned, done: s.done, attainment: s.achievement, delayed: s.delayed, atRisk: 3 });
@@ -41,7 +48,7 @@ describe("ADR 0089: the KPIs of a period", () => {
     expect(rows.map((r) => r.kpi)).toContain("Quality (scrap / rework)");
     expect(rows.find((r) => r.kpi === "Man-hours")!.values).toEqual({ TR: 1000, LV: 400, MB: "with LV" });
     // no day before the period recorded: nothing to count units from
-    expect(kpiPeriodOf({ ...p, end, before: null, targets, manHours: { TR: 0, LV: 0 }, atRisk: {} }).lines[0].made).toBeNull();
+    expect(kpiPeriodOf({ ...p, end, before: null, targets, offDays: "0000100", manHours: { TR: 0, LV: 0 }, atRisk: {} }).lines[0].made).toBeNull();
   });
   it("man-hours are the attendance rows of the period by the department's area", () => {
     const depts = [{ dept: "Welding", area: "TR" }, { dept: "Cut", area: "TR" }, { dept: "Punching", area: "LV" }];
@@ -50,7 +57,7 @@ describe("ADR 0089: the KPIs of a period", () => {
   });
   it("brief phase 5: delivery now beside each period, on-time not available where there is no receipt source", () => {
     const delivery = { TR: { onTime: 0.9, known: true, overdue: 12, kits: 0.5 }, LV: { onTime: null, known: false, overdue: 3, kits: null } };
-    const p = kpiPeriodOf({ kind: "week", from: "2026-12-05", to: "2026-12-08", workingDays: 3, asOf: "2026-12-08", countedFrom: null, end, before: null, atRisk: {}, delivery, targets, manHours: { TR: 0, LV: 0 }, stops: { hours: 0, topCause: null, topMachine: null } });
+    const p = kpiPeriodOf({ kind: "week", from: "2026-12-05", to: "2026-12-08", workingDays: 3, asOf: "2026-12-08", countedFrom: null, end, before: null, atRisk: {}, delivery, targets, offDays: "0000100", manHours: { TR: 0, LV: 0 }, stops: { hours: 0, topCause: null, topMachine: null } });
     const row = (k: string) => kpiRows(p).find((r) => r.kpi === k)!.values;
     expect(row("On-time delivery").TR).toBe(0.9);
     expect(row("Overdue units").TR).toBe(12);
