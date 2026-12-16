@@ -4,6 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-16 afternoon 25, Riyadh (dev `9e7d0ac`: paper files save under their own name #1088)
+
+Deploy notes: no migration. No figure changed.
+
+- Paper files save under their own name (#1088, Beda 16-12): the papers' file route takes `?as=` for its Content-Disposition (`savedName`, the stored extension kept) and the paper panel's Download and PDF frame ask with the file's name (`namedFileUrl`), so a form saves as "MB painting rev 3.pdf", not its stored hash (Chrome takes the header's name over the link's `download`).
+
 ## 2026-12-16 afternoon 24, Riyadh (dev `95da1a4`: Delayed MOs in Beda's layout #1083, MTR sent today + plan colours #1086)
 
 Deploy notes: no migration. No figure changed (the engine keeps a side detail outside the locks; new report source). After the deploy: Production report definition by API (Delayed MOs a row per BoM, components side by side).

@@ -10,6 +10,7 @@ import { formatQty } from "@/lib/domain/format";
 import { uploadExt } from "@/lib/domain/uploadFiles";
 import { SheetGrid } from "@/components/SheetGrid";
 import type { RecordedFile } from "@/lib/server/tracking";
+import { namedFileUrl } from "@/lib/domain/download";
 import type { PaperPreview } from "@/lib/server/paperPreview";
 
 // the words view loads when a recording's words are shown (most papers open on their photo)
@@ -178,7 +179,7 @@ function PaperBody({ items, pick, setPick, item, f, text, onTurn, focus, actions
             icon: i.page ? i.page.icon : i.file ? <PaperIcon name={i.name} /> : <MessageSquareText size={14} aria-hidden />,
           }))} />
         )}
-        {f?.url && <a href={f.url} download={f.name} className="btn btn-secondary btn-sm ms-auto"><Download size={13} aria-hidden />Download</a>}
+        {f?.url && <a href={namedFileUrl(f.url, f.name)} download={f.name} className="btn btn-secondary btn-sm ms-auto"><Download size={13} aria-hidden />Download</a>}
       </div>
       {!item ? <TableEmpty title="Nothing kept for this recording" />
         : item.page ? item.page.body
@@ -196,7 +197,7 @@ function FileView({ url, name, turn, band, onTurn }: { url: string; name: string
   if (k === "image") return <ImageView url={url} name={name} turn={turn} band={band} onTurn={onTurn} />;
   if (k === "pdf") return (
     <>
-      <iframe src={url} title={name} className="paper-frame" />
+      <iframe src={namedFileUrl(url, name)} title={name} className="paper-frame" />
       <p className="mt-2 text-fine text-muted">A phone that does not show the PDF here opens it with Download.</p>
     </>
   );
