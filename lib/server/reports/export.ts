@@ -8,7 +8,10 @@ import { audited } from "@/lib/server/audited";
 import { getReport } from "./store";
 import { fileNameOf, specFor, variantOf } from "@/lib/domain/reports/output";
 import { ctxOf, pageView, reportArgs, type ReportArgs } from "./view";
-import { reportWorkbookOf } from "./excel";
+import { queriesOf } from "@/lib/domain/reports/run";
+import { sourceOf } from "@/lib/domain/reports/sources";
+import type { PageSpec } from "@/lib/domain/reports/spec";
+import { reportWorkbookOf, SHIFTS, type BookPage } from "./excel";
 import { XLSX_TYPE } from "@/lib/excel/workbook";
 
 // A report's Excel export (ADR 0107, #802): the same views the screen shows, every page, made at once from the report
@@ -49,7 +52,15 @@ export async function exportReport(user: User, slug: string, sp: Search, base: s
   if (args.missingDay) return { ok: false, status: 404, error: `No production recorded on ${formatDate(args.missingDay)}.` };
   const period = spec.filters.some((f) => f.kind === "period");
   const { scope, filters } = scopeOf(args, period);
-  const pages = await Promise.all(spec.pages.map(async (p) => ({ id: p.id, title: p.title, ...(p.sheet ? { sheet: p.sheet } : {}), sections: await pageView(p, args, ctxOf(args, slug, p.id), now, true) })));
+  // a Shift cell (#1099): a page whose sources read a shift holds the other shifts' views too, its tables' figures follow the cell
+  const shifted = (p: PageSpec) => !!spec.excelNav?.shift && !period && spec.filters.some((f) => f.kind === "shift")
+    && p.sections.some((s) => s.blocks.some((b) => queriesOf(b).some((q) => sourceOf(q.source)?.takes.includes("shift"))));
+  const pages = await Promise.all(spec.pages.map(async (p) => {
+    const ctx = ctxOf(args, slug, p.id);
+    const sections = await pageView(p, args, ctx, now, true);
+    const shifts = shifted(p) ? Object.fromEntries(await Promise.all(SHIFTS.map(async (s) => [s, s === args.shift ? sections : await pageView(p, { ...args, shift: s }, ctxOf({ ...args, shift: s }, slug, p.id), now)] as const))) as BookPage["shifts"] : undefined;
+    return { id: p.id, title: p.title, ...(p.sheet ? { sheet: p.sheet } : {}), sections, ...(shifts ? { shifts, shift: args.shift } : {}) };
+  }));
   const by = user.name ?? user.email ?? null;
   const bytes = await reportWorkbookOf({ title: report.title, slug, scope, filters: filters.join(" · "), pages, base, madeAt: now, by, ...(spec.look ? { look: spec.look } : {}),
     ...(spec.excelNav ? { nav: spec.excelNav } : {}), ...(period ? { period: { from: args.from, to: args.to } } : {}) });

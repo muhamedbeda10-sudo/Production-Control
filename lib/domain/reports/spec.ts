@@ -117,6 +117,10 @@ export type CellRule =
   /** The n highest (lowest when `bottom`) cells of the range, or the n % of them when `percent` (#999). */
   | { kind: "top"; n?: number; bottom?: boolean; percent?: boolean; accent: Accent }
 
+/** One of a pivot's values (#900): its field and heading, and its own cells' look as a column's (#1097, Beda 16-12: a
+ *  component's Late coloured by how late, its Waiting on a badge): badge, Excel width, colouring rules, Excel look. */
+export type PivotValue = { field: string; label: string } & Pick<ColumnSpec, "badge" | "width" | "rules" | "xl">;
+
 export interface TableFilterSpec { field: string; label?: string; param?: string }
 
 export interface TableBlock {
@@ -130,7 +134,7 @@ export interface TableBlock {
     /** A heading over the value columns that share this field's value (#900: a plan's component over its stages). */
     group?: string;
     /** Several values, a group of columns each, in this order (#900: MO Items' Today and Done to date); `value` is the first. */
-    values?: { field: string; label: string }[];
+    values?: PivotValue[];
     /** With `values`: each column value a group holding the values side by side (#1083: a component's Due / Late / QTY),
      *  each value in its own field's format; else each value a group holding the column values. */
     nest?: boolean;
@@ -306,6 +310,9 @@ export interface ExcelNav {
   print?: PrintSpec;
   /** From / To cells on the index sheet: every figure over a period source counts only the days between them (#948). */
   period?: boolean;
+  /** A Shift cell (Day + Night / Day / Night) on top of each sheet whose tables read a shift (#1099, Beda 16-12): its
+   *  tables' figures follow it (the file holds the three shifts' figures). A one-day report with a shift filter only. */
+  shift?: boolean;
   /** The sheets locked (no password: against a slip), the groups in `edit` left open to typing. */
   protect?: { edit?: (typeof OPEN_CELLS)[number][] };
   /** The file's name: a text with {title} {day} {from} {to} {variant}, its dates written as `dateFormat`. */
