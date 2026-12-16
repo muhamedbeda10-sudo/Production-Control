@@ -18,7 +18,9 @@ import { shiftCoverage } from "@/lib/domain/shiftCoverage";
 import { addDaysISO, DAY_PRESETS, slicerMin } from "@/lib/domain/dateSlicer";
 import { parseRosterFilter, rosterDepts } from "@/lib/domain/roster";
 import { ROSTER_DEPT_LINE } from "@/lib/domain/shifts";
-import { attOfDay, engineShifts } from "@/lib/server/tracking";
+import { attOfDay, attSourceKey, attSourcesOf, engineShifts } from "@/lib/server/tracking";
+import { PaperPanel } from "@/components/PaperPanel";
+import type { DeptSources } from "@/lib/domain/attSources";
 import { canTypeAtt } from "@/lib/server/attTyping";
 import { AttendanceTyping } from "@/components/AttendanceTyping";
 import { NoProductionTicks } from "@/components/NoProductionTicks";
@@ -27,7 +29,6 @@ import Link from "next/link";
 import { ATT_ROSTER } from "@/lib/tracking/oldTracker";
 import { SHIFT_START, dayBefore, factoryNow, shiftDay, shiftStarted, type FactoryNow, type ShiftName } from "@/lib/tracking/intake";
 import { EngineAttendance } from "@/components/EngineAttendance";
-import { RecordedHistoryButton } from "@/components/RecordedHistoryButton";
 
 export const metadata = { title: "Shifts — ATC" };
 export const dynamic = "force-dynamic";
@@ -53,9 +54,10 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
   const rec = sp.rec === "day" ? "Day" : sp.rec === "night" ? "Night" : null; // typing one shift's attendance
   // attendance is the tracking engine's count (Beda 09-12): from Record papers or typed here (18:01, both). When the
   // engine cannot give the day the page says so: no fallback form (the old one saved into a table nothing reads).
-  const [shiftHours, history, downtime, att, typed] = await Promise.all([
+  const [shiftHours, history, downtime, att, typed, attSrc] = await Promise.all([
     getShiftHours(), getShiftHistory(depts), getDowntimeDay(day), engineAttendanceOf(day),
     attOfDay(day).catch(() => null), // its departments decide the Type buttons; cheap (no engine run)
+    attSourcesOf(day), // the papers each department shift's attendance came from (#914)
   ]);
   const { eng, error: engError } = att;
   const lines = new Set(depts.map((d) => ROSTER_DEPT_LINE[d]));
@@ -63,6 +65,10 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
     .filter((g) => lines.has(g.line))
     .map((g) => ({ ...g, rows: g.rows.filter((r) => { const d = ATT_ROSTER[r.dept.toLowerCase()]; return !d || depts.includes(d); }) }))
     .filter((g) => g.rows.length);
+  const sources: DeptSources = Object.fromEntries(engGroups.flatMap((g) => g.rows).map((r) => [r.dept, Object.fromEntries((["Day", "Night"] as const).flatMap((sh) => {
+    const xs = attSrc.sources[attSourceKey(sh, r.dept)];
+    return xs ? [[sh, xs]] : [];
+  }))]));
   // only departments the engine's list knows (the save refuses any other) and the user records
   const typable = engGroups.flatMap((g) => g.rows.map((r) => r.dept)).filter((d) => typed?.depts.includes(d) && canTypeAtt(me, d));
   const canType = typable.length > 0;
@@ -100,11 +106,10 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
           />
         }
         tools={view === "attendance" && canType ? <AttendanceModes day={day} sec={sp.sec} rec={rec} now={now} /> : undefined}
-        actions={view === "attendance" ? <RecordedHistoryButton query={`att=${day}`} title={`Attendance recorded for ${day}`} label="Who recorded it" /> : undefined}
         view={view}
         attendance={
-          /* the forms are keyed on the day (and shift) so a draft starts fresh on every navigation */
-          <div className="space-y-4">
+          /* the forms are keyed on the day (and shift) so a draft starts fresh on every navigation; a paper opens beside them (#914) */
+          <PaperPanel papers={attSrc.papers} className="space-y-4">
             {engError
               ? <p className="alert alert-bad" role="alert">{engError}</p>
               : engGroups.length === 0
@@ -116,10 +121,10 @@ export default async function ShiftsPage({ searchParams }: { searchParams: Promi
                     </p>
                 : rec && typed && canType
                   ? <AttendanceTyping key={`${day}|${rec}`} at={typed.at} groups={engGroups} dayISO={day} shift={rec} hrs={shiftHours} editable={typable}
-                      prefill={Object.fromEntries(engGroups.flatMap((g) => g.rows).flatMap((r) => { const f = typed.rows[`${rec.toLowerCase()}|${r.dept.trim().toLowerCase()}`]; return f ? [[r.dept, f]] : []; }))} />
-                  : <EngineAttendance groups={engGroups} hrs={shiftHours} />}
+                      prefill={Object.fromEntries(engGroups.flatMap((g) => g.rows).flatMap((r) => { const f = typed.rows[`${rec.toLowerCase()}|${r.dept.trim().toLowerCase()}`]; return f ? [[r.dept, f]] : []; }))} sources={sources} />
+                  : <EngineAttendance groups={engGroups} hrs={shiftHours} sources={sources} />}
             {!engError && rec && noProd && <NoProductionTicks key={`${day}|${rec}`} dayISO={day} shift={rec} rows={noProd} editable={noProd.filter((r) => canTypeAtt(me, r.dept)).map((r) => r.dept)} />}
-          </div>
+          </PaperPanel>
         }
         downtime={<ShiftDowntime key={`${day}:${filter}`} data={scopedDowntime} editableDepts={editableDepts.filter((d) => depts.includes(d))} />}
       />
