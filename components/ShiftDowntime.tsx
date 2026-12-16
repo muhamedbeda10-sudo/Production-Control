@@ -253,7 +253,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
         <>
           <section className="bg-surface border rounded-xl overflow-hidden">
             <TableFrame sheet={sheet}>
-              <table className="table-cards w-full text-sm">
+              <table className="table-cards w-full text-sm log-fill">
                 <thead>
                   <tr>
                     <Th label="Machine" col="machine" />
@@ -266,7 +266,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.length === 0 && !adding && <EmptyRow span={7}><span className="text-muted">No machine stopped this day.</span></EmptyRow>}
+                  {rows.length === 0 && !adding && <EmptyRow span={7}>{paperOnly.none ?? <span className="text-muted">No machine stopped this day.</span>}</EmptyRow>}
                   {rows.map((r) => editing?.id === r.id ? formRow(`edit-${r.id}`) : (
                     <tr key={r.id} {...pick.rowProps(r)} title={[r.reasonCode ? r.reason : null, r.recording != null ? "A click opens its paper" : null].filter(Boolean).join(" · ") || undefined} className={[pick.rowProps(r).className, shown !== null && r.recording === shown && "paper-shown"].filter(Boolean).join(" ") || undefined}>
                       <td className="px-2 whitespace-nowrap"><span className="code-chip">{r.machineName}</span>{(r.machineId === null || r.machineCode) && <span className="text-muted ms-1">{r.machineId === null ? "Not on the list" : r.machineCode}</span>}{r.isOpen && canRecord(r.dept) && <div className="md:hidden py-1"><button type="button" className="btn btn-sm btn-primary" disabled={pending} aria-label={`Resolve stop of ${r.machineName}`} onClick={() => editStop(r, true)}>Resolve</button></div>}</td>
