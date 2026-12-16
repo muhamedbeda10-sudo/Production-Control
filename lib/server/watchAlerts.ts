@@ -7,6 +7,9 @@ import { weekSummaryMarkdown, type WeekSummary } from "@/lib/tracking/weekSummar
 import { engineDayOff } from "./tracking";
 import { WATCHES, linesSeen } from "./watches";
 import { weekSummary } from "./weekSummary";
+import { prisma } from "@/lib/db";
+import { toISODate } from "@/lib/domain/dates";
+import { requestsDueMarkdown } from "@/lib/domain/requests";
 
 // The day's alerts (#628 phase 5; Beda 14-12: the inbox is gone, Hermes sends them on WhatsApp): every watch of
 // lib/server/watches.ts (#522 orders at risk, #523 work that stopped, finished not on the MTR), on Saturdays the summary
@@ -32,7 +35,15 @@ export async function alertsOf(hidden: ReadonlySet<string>, now: Date): Promise<
     const byLine = w.byLine(r.value), lines = seen.filter((l) => byLine[l].length > 0);
     if (lines.length) out.push({ tag: w.tag, title: w.title(day), kind: "alert", markdown: w.markdown(r.value, lines) });
   });
+  const requests = canSee(hidden, "requests.read") ? await requestsDue(day).catch((e) => { console.error("alerts: the requests read failed", e); return ""; }) : "";
+  if (requests) out.push({ tag: "requests-due", title: `Requests due · ${formatDayShort(day)}`, kind: "alert", markdown: requests });
   return out;
+}
+
+/** The open requests due by the day (#998), in the alert's words; "" when none. */
+async function requestsDue(day: string): Promise<string> {
+  const rows = await prisma.request.findMany({ where: { status: { in: ["new", "doing"] }, due: { not: null } }, select: { id: true, fromName: true, subject: true, due: true, status: true, priority: true } });
+  return requestsDueMarkdown(rows.map((r) => ({ ...r, due: r.due ? toISODate(r.due) : null })), day);
 }
 
 interface WeekReport { tag: string; title: string; s: WeekSummary }

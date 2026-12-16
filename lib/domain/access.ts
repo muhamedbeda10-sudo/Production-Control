@@ -55,6 +55,9 @@ export const ACTIONS = {
   "report.read": { label: "Read the reports (Reports: the Dashboard and every report, their Excel and PDF; the API's get_reports, run_report)", screen: "/reports" },
   "report.delays": { label: "Type a delayed MO's delay reason, recovery plan and expected date on a report's orders table", screen: "/reports", key: "report.delays" },
   "report.define": { label: "Add, change, order or remove a report: its definition (the API's propose_report / propose_report_remove cards)", screen: "/reports", who: "owner" },
+  // ---- Requests (#998): what management asks of Beda, linked to the orders it names ----
+  "requests.read": { label: "Read the requests management sent, with their orders' state and draft reply (Requests; the API's get_requests)", screen: "/requests" },
+  "requests.edit": { label: "Add or change a request: its status, due day, answer, numbers (Requests; the API's propose_request card)", screen: "/requests", who: "owner" },
   "views.define": { label: "Set the screens' looks kept as data: a table's opening sort, filters and saved views, the progress colour limits, a table's column order (the API's propose_table_view / propose_colour_limits / propose_table_layout cards, ADR 0115)", screen: "/admin/users", who: "owner" },
   // ---- the app's own setup (ADR 0080: the owner's Claude works these through the API too) ----
   "accounts.manage": { label: "Manage the accounts: make one, change its admin standing, keys and screens, deactivate, delete or set its password (Admin › Users & Permissions)", screen: "/admin/users", who: "owner" },

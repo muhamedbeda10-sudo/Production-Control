@@ -46,6 +46,8 @@ export const TABS: TabDef[] = [
   { id: "shifts", label: "Shifts", paths: ["/shifts"] },
   // the recording log (H4): every paper, production row and attendance row, fix / void
   { id: "log", label: "Log", paths: ["/log"] },
+  // what management asks of Beda (#998), linked to the orders it names
+  { id: "requests", label: "Requests", paths: ["/requests"] },
 
   // the id stays "tracker": the transformers' sheets (monthly and weekly), and the route when the address names no line
   { id: "tracker", label: "Plan Tracker — Transformers", paths: ["/tracker"] },
