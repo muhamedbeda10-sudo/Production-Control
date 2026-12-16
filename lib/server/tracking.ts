@@ -1433,7 +1433,7 @@ type PlannedRow = { id: number; tab: RecordedTab; at: number; before: Cell[]; af
 type RecordedTab = "log" | "att" | typeof EXTRA_TAB;
 type LogPlan = { rows: PlannedRow[]; flags: LogFlag[] };
 async function logChangePlan(change: LogChange, may: ReadonlySet<ProductLine>): Promise<LogPlan | { error: string }> {
-  if (change.kind === "att") return attChangePlan(change);
+  if (change.kind === "att") return attChangePlan(change, may);
   const fixes = fixesOf(change), fixing = change.kind === "fix" || change.kind === "fixes";
   const ids = fixing ? [...fixes.keys()] : change.ids;
   if (!ids.length || ids.length > 500) return { error: "Pick the rows to change." };
@@ -1496,7 +1496,7 @@ async function logChangePlan(change: LogChange, may: ReadonlySet<ProductLine>): 
 }
 
 /** An attendance row's fix (ADR 0119): a live row of the Log's attendance, its figures checked as a paper's. */
-async function attChangePlan(change: Extract<LogChange, { kind: "att" }>): Promise<LogPlan | { error: string }> {
+async function attChangePlan(change: Extract<LogChange, { kind: "att" }>, may: ReadonlySet<ProductLine>): Promise<LogPlan | { error: string }> {
   const issue = attFixIssue(change.fix);
   if (issue) return { error: `The attendance: ${issue}.` };
   const order = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: "att" }, select: { id: true, voidedAt: true, cells: true }, orderBy: { rowNo: "asc" } });
@@ -1505,7 +1505,10 @@ async function attChangePlan(change: Extract<LogChange, { kind: "att" }>): Promi
   if (r.voidedAt) return { error: "Put the row back before fixing it." };
   const before = r.cells as Cell[], after = attFixedCells(before, change.fix);
   if (JSON.stringify(after) === JSON.stringify(before)) return { error: "Nothing to change: the row already reads so." };
-  return { rows: [{ id: r.id, tab: "att", at, before, after }], flags: [] };
+  const rows: PlannedRow[] = [{ id: r.id, tab: "att", at, before, after }];
+  // the same line check as a void of the row (its department's line)
+  const off = PRODUCT_LINES.some((l) => !may.has(l)) ? rowsOffLines(rows, may, new Map()) : null;
+  return off ? { error: off } : { rows, flags: [] };
 }
 
 /** A counted attendance row's cells, by its id. */
