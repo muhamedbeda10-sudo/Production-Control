@@ -284,3 +284,44 @@ describe("#832: the screens as sources, sparklines, heat maps, cross-filters, sa
     expect(text).toMatch(/schedules\[0\]\.at: must be a Riyadh time/);
   });
 });
+
+describe("#900: the old report file's pages by definition", () => {
+  it("takes a month-to-date window on a period source only", () => {
+    const ok = checkReportSpec(spec([{ kind: "chart", form: "bar", query: { source: "papers", window: "month" }, x: "stage", y: ["qty"] }]));
+    expect(ok.ok ? [] : ok.errors).toEqual([]);
+    const bad = checkReportSpec(spec([{ kind: "table", query: { source: "orders", window: "month" }, columns: [{ field: "mo" }] }]));
+    expect(bad.ok ? "" : bad.errors.join("\n")).toMatch(/not read by period/);
+  });
+
+  it("groups a pivot's columns by a field (a plan's part over its stages)", () => {
+    const rows = [
+      { mo: "A", partLabel: "CF · Core Frame", stageShort: "CUT", cell: 4 },
+      { mo: "A", partLabel: "CF · Core Frame", stageShort: "WELD", cell: "OSP" },
+      { mo: "A", partLabel: "TN · Tank", stageShort: "CUT", cell: 2 },
+    ];
+    const c = checkReportSpec(spec([{ kind: "table", query: { source: "planLines" }, columns: [{ field: "mo" }], pivot: { rows: ["mo"], cols: "stageShort", group: "partLabel", value: "cell", formatField: "cellFormat" } }]));
+    expect(c.ok ? [] : c.errors).toEqual([]);
+    const v = tableView({ kind: "table", query: { source: "planLines" }, columns: [{ field: "mo" }], pivot: { rows: ["mo"], cols: "stageShort", group: "partLabel", value: "cell" } }, rows, ctx, "t");
+    expect(v.columns.map((x) => [x.label, x.group ?? ""])).toEqual([["MO", ""], ["CUT", "CF · Core Frame"], ["WELD", "CF · Core Frame"], ["CUT", "TN · Tank"]]);
+    expect(v.rows[0].cells.map((x) => x.t)).toEqual(["A", "4", "OSP", "2"]);
+  });
+
+  it("writes several values of a pivot as a column group each (MO Items' today and done to date)", () => {
+    const rows = [{ mo: "A", stageShort: "CUT", today: 1, done: 4 }, { mo: "A", stageShort: "WELD", today: null, done: 3 }];
+    const b: TableBlock = { kind: "table", query: { source: "moStages" }, columns: [{ field: "mo" }], pivot: { rows: ["mo"], cols: "stageShort", value: "today", values: [{ field: "today", label: "Today" }, { field: "done", label: "Done to date" }] } };
+    expect(checkReportSpec(spec([b])).ok).toBe(true);
+    const v = tableView(b, rows, ctx, "t");
+    expect(v.columns.map((x) => `${x.group ?? ""}/${x.label}`)).toEqual(["/mo", "Today/CUT", "Today/WELD", "Done to date/CUT", "Done to date/WELD"].map((x) => (x === "/mo" ? `/${v.columns[0].label}` : x)));
+    expect(v.rows[0].cells.slice(1).map((x) => x.v)).toEqual([1, null, 4, 3]);
+    const both = checkReportSpec(spec([{ ...b, pivot: { ...b.pivot, group: "stage" } }]));
+    expect(both.ok ? "" : both.errors.join("\n")).toMatch(/values or group/);
+  });
+
+  it("takes one search block, its box the address's q", () => {
+    const c = checkReportSpec(spec([{ kind: "search", title: "Search the whole file" }], { look: { excel: { font: "Poppins", bands: true } } }));
+    expect(c.ok ? [] : c.errors).toEqual([]);
+    if (!c.ok) return;
+    expect(blockViews(c.spec.pages[0].sections[0].blocks[0], () => [], ctx, "s")).toEqual([{ kind: "search", title: "Search the whole file", param: "q" }]);
+    expect(excelLookOf(c.spec.look)).toMatchObject({ font: "Poppins", bands: true });
+  });
+});

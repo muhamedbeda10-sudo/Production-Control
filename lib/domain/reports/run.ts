@@ -216,6 +216,7 @@ export type BlockView = (
   | { kind: "meters"; items: MeterView[] }
   | { kind: "notes"; items: NoteView[]; empty: string; shown: number }
   | { kind: "text"; t: string }
+  | { kind: "search"; title?: string; param: string }
 ) & { /** The section's tab it shows under (#828). */ tab?: string };
 
 /** What the runner is handed: each query's rows as its source read them for this report's filters. */
@@ -255,8 +256,16 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
   });
   if (b.pivot) {
     const p = b.pivot;
-    const cols: string[] = [];
-    for (const r of rows) { const c = key(r[p.cols]); if (c && !cols.includes(c)) cols.push(c); }
+    // its value columns: one per value of `cols` (in the order met), under its `group` value when it has one (#900), and
+    // the whole set once per value of `values` (#900)
+    const slotOf = (r: Row) => (p.group ? `${key(r[p.group])}\u0000${key(r[p.cols])}` : key(r[p.cols]));
+    const seen: { slot: string; label: string; group?: string }[] = [];
+    for (const r of rows) {
+      const c = key(r[p.cols]), slot = slotOf(r);
+      if (c && !seen.some((x) => x.slot === slot)) seen.push({ slot, label: c, ...(p.group ? { group: key(r[p.group]) || "—" } : {}) });
+    }
+    const values = p.values ?? [{ field: p.value, label: "" }];
+    const cols = values.flatMap((val) => seen.map((x) => ({ ...x, field: val.field, ...(p.values ? { group: val.label } : {}) })));
     const groups = new Map<string, Row[]>();
     for (const r of rows) {
       const k = p.rows.map((f) => key(r[f])).join("\u0000");
@@ -268,17 +277,17 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
     const vf = p.format ?? formats[p.value] ?? "num";
     columns = [
       ...p.rows.map((f, i) => ({ key: f, label: head[i]?.label ?? labelOf(b.query, f), format: head[i]?.format ?? formats[f] ?? "text", numeric: false })),
-      ...cols.map((c) => ({ key: `col:${c}`, label: c, format: vf, meter: p.meter, numeric: NUMERIC.includes(vf), ...(p.rules ? { rules: p.rules, shared: true } : {}) })),
+      ...cols.map((c) => ({ key: `col:${p.values ? `${c.field}:` : ""}${c.slot.replace("\u0000", " · ")}`, label: c.label, format: vf, meter: p.meter, numeric: NUMERIC.includes(vf), ...(c.group ? { group: c.group } : {}), ...(p.rules ? { rules: p.rules, shared: true } : {}) })),
       ...tail.map((c) => colView(c, b.query, formats)),
     ];
     body = [...groups.values()].map((g) => {
       const first = g[0];
       const cells = p.rows.map((f, i) => cellOf(first[f], head[i]?.format ?? formats[f] ?? "text", first, ctx, formats, { link: head[i]?.link, tone: head[i]?.tone }));
       for (const c of cols) {
-        const r = g.find((x) => key(x[p.cols]) === c);
+        const r = g.find((x) => slotOf(x) === c.slot);
         if (!r) { cells.push({ v: null, t: "—" }); continue; }
         const f = (p.formatField ? (r[p.formatField] as Format | undefined) : undefined) ?? vf;
-        cells.push({ ...cellOf(r[p.value], f, r, ctx, formats, { tone: p.tone, link: p.link, sub: p.sub }, src(r, p.value)), ...(f !== vf ? { f } : {}) });
+        cells.push({ ...cellOf(r[c.field], f, r, ctx, formats, { tone: p.tone, link: p.link, sub: p.sub }, src(r, c.field)), ...(f !== vf ? { f } : {}) });
       }
       tail.forEach((c, i) => cells.push(cellOf(first[c.field], columns[p.rows.length + cols.length + i].format, first, ctx, formats, c, src(first, c.field))));
       return { cells, ...keysOf(first) };
@@ -287,7 +296,7 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
       // the value cells as one range (a heat map): each cell read with the row it came from
       const gs = [...groups.values()], at = p.rows.length;
       markRange(body.flatMap((r, i) => cols.flatMap((c, j) => {
-        const src = gs[i].find((x) => key(x[p.cols]) === c);
+        const src = gs[i].find((x) => slotOf(x) === c.slot);
         return src ? [{ cell: r.cells[at + j], row: src }] : [];
       })), p.rules, p.value, ctx);
     }
@@ -579,13 +588,14 @@ function viewsOf(b: Block, rowsOf: RowsOf, ctx: Ctx, at: string, trace: Trace): 
     case "meters": return [metersView(b, runQuery(rowsOf(b.query), b.query, ctx), ctx, trace)];
     case "notes": return [notesView(b, runQuery(rowsOf(b.query), b.query, ctx), ctx)];
     case "text": return [{ kind: "text", t: fill(b.text, {}, ctx) }];
+    case "search": return [{ kind: "search", ...(b.title ? { title: fill(b.title, {}, ctx) } : {}), param: "q" }];
     case "tree": return [treeView(b, runQuery(rowsOf(b.query), b.query, ctx), ctx, at, trace)];
   }
 }
 
 /** Every query a block reads (the server loads their sources once each). */
 export function queriesOf(b: Block): Query[] {
-  if (b.kind === "text") return [];
+  if (b.kind === "text" || b.kind === "search") return [];
   if (b.kind === "tiles") return b.items.flatMap((t) => [t.query, ...(t.compare ? [compareQuery(t)] : []), ...(t.spark ? sparkQueries(t) : [])]);
   return [b.query];
 }
