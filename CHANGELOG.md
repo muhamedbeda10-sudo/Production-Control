@@ -4,7 +4,14 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-16 evening 30, Riyadh (master: this merge, dev `f9cbd6a`: Closed without papers report #1115, component flow #1109, production report tool from the facts #1118)
+## 2026-12-16 evening 31, Riyadh (master: this merge, dev `eb32fba`: Machine Logs per machine #1121, report tables scroll sideways #1123)
+
+Deploy notes: no migration. No figure changed. After the deploy: Production report definition v17 by API (Machine Logs a table per line, a group per machine).
+
+- Reports (#1123, Beda 16-12): a wide report table scrolls sideways inside its card (it was cut at the screen edge) and its first column stays pinned.
+- Production report Machine Logs (#1121, Beda 16-12): source `machineLog` gets `station` (stage · machine) and its `item` drops the drawing codes, so the page reads a group per machine and a row per item.
+
+## 2026-12-16 evening 30, Riyadh (master `b82e344`, dev `f9cbd6a`: Closed without papers report #1115, component flow #1109, production report tool from the facts #1118)
 
 Deploy notes: no migration. No engine figure changed (number lock green); the report "Closed without papers" is added through the API after the deploy.
 
