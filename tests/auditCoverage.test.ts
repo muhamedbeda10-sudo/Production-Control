@@ -32,6 +32,12 @@ const NOT_AUDITED: Record<string, string> = {
   FactStage: "the facts: the engine's MO stage figures per day, rebuilt from the audited inputs",
   FactPart: "the facts: the engine's part pieces per day, rebuilt from the audited inputs",
   FactPaper: "the facts: each Log row as the engine counted it per day, rebuilt from the audited inputs",
+  FactShift: "the facts of a shift: the report day's headline per shift, rebuilt from the audited inputs",
+  FactShiftStage: "the facts of a shift: pieces per day step per shift, rebuilt from the audited inputs",
+  FactDept: "the facts of a shift: the Daily Report's department cells per shift, rebuilt from the audited inputs",
+  FactMachine: "the facts of a shift: Machine Logs rows per shift, rebuilt from the audited inputs",
+  FactRecord: "the facts of a shift: the Log rows behind each figure per shift, rebuilt from the audited inputs",
+  FactAttendance: "the facts of a shift: department attendance per shift, rebuilt from the audited inputs",
   // the retired worklists' tables: nothing writes them any more
 };
 

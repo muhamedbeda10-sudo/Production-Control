@@ -20,7 +20,7 @@ describe.skipIf(!URL)("facts on a real database", () => {
     iso = (await import("@/lib/domain/dates")).isoOf;
     const { readInputsFile } = await import("@/lib/tracking/numberLock");
     const { ENG } = await import("@/lib/tracking/engine");
-    await db.$executeRawUnsafe(`TRUNCATE "TrackRow", "TrackRecording", "TrackMeta", "ImportFile", "AuditLog", "FactDay", "FactStage", "FactPart", "FactPaper" RESTART IDENTITY CASCADE`);
+    await db.$executeRawUnsafe(`TRUNCATE "TrackRow", "TrackRecording", "TrackMeta", "ImportFile", "AuditLog", "FactDay", "FactStage", "FactPart", "FactPaper", "FactShift", "FactShiftStage", "FactDept", "FactMachine", "FactRecord", "FactAttendance" RESTART IDENTITY CASCADE`);
     const inp = readInputsFile("tests/fixtures/tracking/inputs-2026-12-09.json.gz");
     await T.saveInputs(inp, "file", "test", { replaceMtr: true, mtrReadAt: null });
     days = ENG.logDays(inp).slice(0, 2);
@@ -53,5 +53,21 @@ describe.skipIf(!URL)("facts on a real database", () => {
     await F.factStageRows(iso(newest), iso(newest));
     const d = (await db.factDay.findMany({ orderBy: { day: "desc" } }))[0];
     expect(d.ver.getTime()).toBe(stamp.getTime());
+  }, 120_000);
+
+  it("a shift's facts are its own run's (#1104), and the whole day's come with the day", async () => {
+    const { shiftFactsOf } = await import("@/lib/tracking/facts");
+    const src = (await (await import("@/lib/server/tracking")).factsSource())!;
+    const [newest] = days;
+    for (const shift of ["", "Day", "Night"] as const) {
+      const got = (await F.shiftFacts(iso(newest), shift))!;
+      const want = shiftFactsOf(shift ? await src.runShift(newest, shift) : await src.run(newest), shift, src.pmap);
+      expect(got.depts.map((d) => [d.dept, d.component, d.units, d.shownNum ?? d.shownText])).toEqual(want.depts.map((d) => [d.dept, d.component, d.units, d.shownNum ?? d.shownText]));
+      expect(got.machines.length).toBe(want.machines.length);
+      expect(got.records.length).toBe(want.records.length);
+      expect(got.summary.entries).toBe(want.summary.entries);
+    }
+    const d = (await db.factDay.findMany({ orderBy: { day: "desc" } }))[0];
+    expect(d.shiftVer?.getTime()).toBe(d.ver.getTime());
   }, 120_000);
 });

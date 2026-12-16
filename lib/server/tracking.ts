@@ -573,11 +573,8 @@ const PREVIOUS_DAYS = 5, WARM_GAP_MS = 250;
 function warmRecentDays(held: Held) {
   if (held.warmed) return;
   held.warmed = true;
-  // the newest day's day and night shifts (the Dashboard's Shift filter), then the previous days' whole days
-  const runs = [
-    ...(held.days[0] !== undefined ? SHIFTS.slice(1).map((sh) => ({ rd: held.days[0], shift: sh.engine as string })) : []),
-    ...held.days.slice(1, 1 + PREVIOUS_DAYS).map((rd) => ({ rd, shift: WHOLE_DAY as string })),
-  ].filter((r) => !held.runs.has(`${r.rd}|${r.shift}`));
+  // the previous days' whole days (a day's Day / Night figures are the facts', #1104: their pass runs those shifts)
+  const runs = held.days.slice(1, 1 + PREVIOUS_DAYS).map((rd) => ({ rd, shift: WHOLE_DAY as string })).filter((r) => !held.runs.has(`${r.rd}|${r.shift}`));
   const next = (i: number) => {
     if (S.cache !== held || i >= runs.length) return;
     void runOf(held, runs[i]).out.catch(() => {}).finally(() => setTimeout(() => next(i + 1), WARM_GAP_MS));
@@ -604,7 +601,9 @@ export async function warmTracking(): Promise<void> {
  *  Log, the stored row number of each Log row (empty when the rows moved since the inputs were loaded), and a whole-day
  *  run of a recorded day: the screens' own when it is kept, else one made apart and not kept (a pass over every day must
  *  not push the screens' runs out). Null when there are no inputs. */
-export async function factsSource(): Promise<{ at: number; days: number[]; log: Cell[][]; rowNos: number[]; run: (rd: number) => Promise<TrackOutput> } | null> {
+export async function factsSource(): Promise<{
+  at: number; days: number[]; log: Cell[][]; rowNos: number[]; pmap: TrackInputs["pmap"]; run: (rd: number) => Promise<TrackOutput>; runShift: (rd: number, shift: "Day" | "Night") => Promise<TrackOutput>;
+} | null> {
   const held = await inputsInForce();
   if (!held) return null;
   const rows = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: "log" }, select: { rowNo: true }, orderBy: { rowNo: "asc" } });
@@ -616,7 +615,10 @@ export async function factsSource(): Promise<{ at: number; days: number[]; log: 
     if (!kept.has(rd)) { const got = out.then((o) => figuresOfRun(o, rd)); kept.set(rd, got); got.catch(() => kept.delete(rd)); }
     return out;
   };
-  return { at: held.at, days: held.days, log: held.inp.log as Cell[][], rowNos, run };
+  // a shift's own run (#1104): its facts are what the report day's Day / Night figures read; not kept, the facts are
+  const runShift = (rd: number, shift: "Day" | "Night") =>
+    timed("engine-shift", () => Promise.resolve().then(() => ENG.computeAll({ ...held.inp, rd, shift: SHIFTS[shift === "Day" ? 1 : 2].engine })));
+  return { at: held.at, days: held.days, log: held.inp.log as Cell[][], rowNos, pmap: held.inp.pmap, run, runShift };
 }
 
 // ---------- a monthly plan file into the plan list (TX: Beda 09-12 18:01, D219; LV / MB: #243) ----------
