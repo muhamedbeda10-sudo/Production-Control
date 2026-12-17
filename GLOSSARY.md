@@ -90,6 +90,10 @@ A shift paper from the floor (production per machine, or attendance), photograph
 _Avoid_: sheet, form (the printed blank is the form)
 _Arabic_: الورقة
 
+**Missing parts**:
+What an MO started and not finished still lacks to finish the order at each stage of its components, up to the finish step: the units left, and at a stage recorded by Parts # each part's pieces left and short for the next unit (report "Missing parts", #1130). Read off the **Parts window**; Delivery / the MTR is not a stage of it.
+_Avoid_: shortages, gaps (Gaps are the parts maps')
+
 **Closed without papers**:
 An MO's stage (or a part that is not key) counted done because a later stage or the MTR shows it done, while its own **Papers** show less since tracking started: the papers its department still owes (report "Closed without papers", #1115). Not a figure of its own: the floors of the roll-back, listed.
 _Avoid_: below a later stage (the old Data quality list), stage order
