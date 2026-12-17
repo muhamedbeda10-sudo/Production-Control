@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- MB opening from Beda's sheet of 17-12 (#1149): what his DMB sheet has more than the app on 12 part x stage cells (mostly painting: M. D. +377, Glass +380 boxes, BOTT +208; also BOTT bending +630, IN. D. B welding +465, M. D. cutting +396 ...) goes on the 09-12 count (ADR 0055) as opening, no day's production, every paper kept. Migration `count_mb_opening_17_12` (data only: 12 count rows + their Change history, moves the inputs' stamp).
 - Production report Excel (#1146, Beda 17-12): a figure's link (Daily Report) lands on only its rows on the Sources sheet (the report's Part / Stage slicers read in the file as on the screen; was the whole table), and the Sources rows no longer mix when the Shift cell changes.
 
 ## 2026-12-17 morning 35, Riyadh (master `f8da940`, dev `bce086c`: Daily Report units = its per-MO drill #1141)
