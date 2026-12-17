@@ -1117,8 +1117,9 @@ div.overflow-x-auto:has(> table) {
   max-height: var(--fill-h, 78vh);
   overflow-y: auto;
 }
-/* the Log's tables run to the window's foot however few their rows (Beda 16-12: as a sheet in Excel) */
-div.overflow-x-auto:has(> table.log-table, > table.log-fill) { min-height: var(--fill-h, 0px); }
+/* the page's table runs to the window's foot however few its rows, on every screen (Beda 16-12 the Log, 17-12 #1185
+   every page: as a sheet in Excel) */
+div.overflow-x-auto:has(> table) { min-height: var(--fill-h, 0px); }
 /* A tracker pins its view to the window (--page-fill) and its table takes
    what the view has left, scrolling there — the view is the bound. The cap
    above would stop the table short of the window's foot: a share of the
@@ -1126,7 +1127,7 @@ div.overflow-x-auto:has(> table.log-table, > table.log-fill) { min-height: var(-
    the table settled (the view never changes size, so it is not measured
    again). Under 768px the view is not pinned and the cap stands. */
 @media screen and (min-width: 768px) {
-  .view-pinned > div.overflow-x-auto:has(> table) { max-height: none; }
+  .view-pinned > div.overflow-x-auto:has(> table) { max-height: none; flex-grow: 1; }
 }
 /* ---- enlarge a table (components/DataTable.tsx TableFrame): a button pinned
    in the frame's top corner; pressed, the frame covers the window — under

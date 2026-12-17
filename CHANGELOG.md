@@ -3,6 +3,7 @@
 What reached production (`master`), newest first. Each merge of `dev` into `master` moves the **Unreleased** items into a dated section with its commit; the PRs, issues and ADRs say more. Older history: `git log`.
 
 ## Unreleased (on `dev`)
+- Every page's table runs to the window's foot however few its rows, with its own scroll (#1185, Beda 17-12): the Configuration tables' and Trace's own height caps are gone, a pinned tracker's table grows to its view.
 - The top bar shows no page title on any page (#1182, Beda 17-12): its room goes to the page's filters; the sidebar lights the page, a screen reader still hears its name.
 - LV / MB Plan Tracker Detailed: the parts are back as column groups on top, each part with its stages under it and its fold to Made % (#1181, Beda 17-12: #1175's parts as rows under an order undone).
 
