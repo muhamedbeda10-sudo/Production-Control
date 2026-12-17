@@ -31,8 +31,10 @@
   --surface-2: #f6f7f9; /* table headers, filter bars, subtle wells */
   --foreground: #18212d;
   --muted: #566170; /* ≥ 4.5:1 on every light surface, surface-3 included */
-  --border: #e2e5ea;
-  --border-strong: #c8ced7;
+  --border: #d6dbe2; /* a row's line, a quiet edge (Beda 17-12, #1158: a step firmer, so nothing floats) */
+  --border-strong: #bcc4ce;
+  --frame: #bfc7d1; /* the edge of a card, a framed table, a panel */
+  --col-rule: #e6e9ee; /* the hairline between a table's columns, quieter than a row's line */
   /* a control's own edge (inputs, selects, the filter dropdowns): ≥ 3:1 on every light surface (WCAG 1.4.11);
      --border-strong stays for table rules and quiet frames */
   --ctl-border: #818b9a;
@@ -243,8 +245,10 @@ html.dark {
   --series-fin: #c47a22;
   --foreground: #e8ecf1;
   --muted: #a1abb8;
-  --border: #2d343e;
-  --border-strong: #434c58;
+  --border: #363e49;
+  --border-strong: #4e5866;
+  --frame: #46505d;
+  --col-rule: #2c333c;
   --ctl-border: #6b7584; /* ≥ 3:1 on every dark surface */
   --brand: #1f9660; /* ATC green, a step brighter for dark surfaces */
   --brand-dark: #146a42;
@@ -355,6 +359,7 @@ html.dark {
   --color-muted: var(--muted);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
+  --color-frame: var(--frame);
   --color-brand: var(--brand);
   --color-brand-dark: var(--brand-dark);
   --color-brand-light: var(--brand-light);
@@ -526,6 +531,12 @@ main table tbody td {
 main table tbody td.stage-split { padding: 0; }
 main table tbody tr:last-child td {
   border-bottom: none;
+}
+/* #1158, Beda 17-12 (frames and lines everywhere): a hairline between a list table's columns, so a figure is read under
+   its head. Zero specificity (:where), so a cell's own border utility still wins; the trackers' stage grids (.print-fit,
+   .grid-lines) keep their own lines, a table shown as cards has none. */
+:where(main .dt:not(.print-fit) > table:not(.grid-lines, [data-cards="on"])) > :where(thead, tbody, tfoot) > tr > :where(th, td) + :where(th, td) {
+  border-inline-start: 1px solid var(--col-rule);
 }
 /* every table reads centred — the heads and the values under them, text and
    figures alike (the owner's call); unlayered and !important so a cell's own
@@ -917,8 +928,10 @@ html.dark .recharts-legend-item-text { color: #aab5ae !important; }
     --surface: #ffffff;
     --surface-2: #f2f4f3;
     --foreground: #1a2420;
-    --border: #e4e8e6;
-    --border-strong: #cdd5d1;
+    --border: #d6dbe2;
+    --border-strong: #bcc4ce;
+    --frame: #bfc7d1;
+    --col-rule: #e6e9ee;
     --ctl-border: #818b9a;
     --brand: #1a8150;
     --brand-dark: #136041;
@@ -1296,7 +1309,7 @@ div.overflow-x-auto > table thead {
 .page-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); min-height: 32px; margin-bottom: var(--sp-3); }
 
 /* ---- toolbar: one surface holding the page's controls in rows ---- */
-.toolbar { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); margin-bottom: var(--sp-3); box-shadow: var(--shadow-sm); }
+.toolbar { background: var(--surface); border: 1px solid var(--frame); border-radius: var(--r-md); margin-bottom: var(--sp-3); box-shadow: var(--shadow-sm); }
 .toolbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-3); }
 .toolbar-row + .toolbar-row { border-top: 1px solid var(--border); background: var(--surface-2); border-radius: 0 0 var(--r-md) var(--r-md); }
 
@@ -1321,7 +1334,7 @@ main select.ctl, .top-slot select.ctl, .top-actions select.ctl { padding-right: 
 .chip-icon-count { display: inline-flex; align-items: center; gap: var(--sp-1); width: auto; padding: 0 0.45rem; }
 
 /* ---- KPI card: the figure dominates, the bar shows the distance left ---- */
-.kpi { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); min-width: 0; }
+.kpi { background: var(--surface); border: 1px solid var(--frame); border-radius: var(--r-md); padding: var(--sp-3) var(--sp-4); min-width: 0; }
 .kpi-head { display: flex; align-items: baseline; gap: 0.4rem; min-width: 0; }
 .kpi-code { font-size: var(--fs-body); font-weight: 750; letter-spacing: 0.02em; color: var(--foreground); }
 .kpi-name { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1698,7 +1711,7 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
 .tracker-view > .print-keep, .tracker-view > .toolbar { flex-shrink: 0; }
 /* The same component swatch and scale on the monthly and weekly summaries. */
 .tracker-progress {
-  border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-sm);
+  border: 1px solid var(--frame); border-radius: var(--r-lg); box-shadow: var(--shadow-sm);
   background: var(--surface); overflow: hidden; gap: 0;
 }
 /* compact (Beda 15-12): code, name and % on one line, the bar, then done / left: one low row over the table */
@@ -1823,7 +1836,7 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
 .switch:disabled { opacity: 0.5; cursor: not-allowed; }
 
 /* ---- settings rows and section cards ---- */
-.section-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); }
+.section-card { background: var(--surface); border: 1px solid var(--frame); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); }
 .section-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; padding: 16px 16px 12px; }
 @media (min-width: 768px) { .section-head { padding: 18px 20px 12px; } }
 /* a section's title is its own, not the quiet uppercase label of `main h2` */
@@ -1856,7 +1869,7 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
 
 /* ---- a strip of figures: one card, hairlines between the cells; any number of cells ---- */
 /* compact (Beda 15-12: no tall blocks over a table): a laptop keeps up to eight figures on one row */
-.kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 1px; background: var(--surface); border: 1px solid var(--border); border-top: 2px solid var(--page-accent); border-radius: var(--r-lg); overflow: hidden; box-shadow: var(--shadow-sm); }
+.kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 1px; background: var(--surface); border: 1px solid var(--frame); border-top: 2px solid var(--page-accent); border-radius: var(--r-lg); overflow: hidden; box-shadow: var(--shadow-sm); }
 /* a cell of the strip is a .kpi without its own frame — the strip is the frame */
 .kpi-strip > .kpi { padding: 7px 14px; min-width: 0; background: var(--surface); border: 0; border-radius: 0; box-shadow: -1px -1px 0 0 var(--border); }
 .kpi-strip .kpi-label { font-size: var(--fs-label); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 650; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1928,13 +1941,14 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
 
 /* Dashboard: a comparable summary for each line and a single strip for the shift. */
 .dash-section > h2 {
-  border: 0; padding: 0; margin-bottom: 6px; font-size: var(--fs-read); font-weight: 680;
+  /* a rule under each section's heading sets the sections apart (#1158) */
+  border: 0; border-bottom: 1px solid var(--border); padding: 0 0 6px; margin-bottom: 8px; font-size: var(--fs-read); font-weight: 680;
   text-transform: none; letter-spacing: -.025em; color: var(--foreground);
 }
 .dash-section > h2 span { letter-spacing: normal; }
 .dash-plan, .dash-chart {
   min-width: 0; background: var(--surface); padding: var(--sp-4);
-  border-radius: var(--r-lg); border: 1px solid var(--border); box-shadow: var(--shadow-sm);
+  border-radius: var(--r-lg); border: 1px solid var(--frame); box-shadow: var(--shadow-sm);
 }
 .dash-plan { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
 .dash-icon {
@@ -1972,8 +1986,8 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
 /* a definition's look (#823): tiles as separate cards, a tile's or a section's colour bar, a framed section, compact rows */
 .dash-day .kpi { border-top: 3px solid var(--tile-accent, transparent); }
 .dash-day-cards.kpi-strip { gap: 12px; background: transparent; border: 0; box-shadow: none; border-radius: 0; overflow: visible; }
-.dash-day-cards.kpi-strip > .dash-tile .kpi, .dash-day-cards.kpi-strip > .kpi { border: 1px solid var(--border); border-top: 3px solid var(--tile-accent, var(--brand)); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); background: var(--surface); }
-.report-frame { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); padding: var(--sp-4); }
+.dash-day-cards.kpi-strip > .dash-tile .kpi, .dash-day-cards.kpi-strip > .kpi { border: 1px solid var(--frame); border-top: 3px solid var(--tile-accent, var(--brand)); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); background: var(--surface); }
+.report-frame { background: var(--surface); border: 1px solid var(--frame); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); padding: var(--sp-4); }
 .dash-section > h2.report-accent { border-inline-start: 4px solid var(--section-accent); padding-inline-start: 10px; }
 /* a report table's cells keep a gap from their rules (#864): the app's tables get theirs from .log-table */
 .report-table :is(td, th) { padding-inline: 8px; }
@@ -1997,6 +2011,18 @@ main table.report-table tbody tr.report-total > td:first-child { background: var
 .report-sort:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; border-radius: 2px; }
 tr.report-group > th { text-align: start; background: var(--surface-2); }
 tr.report-group > td { background: var(--surface-2); font-weight: 700; }
+/* #1158, Beda 17-12: a group stands apart from its rows: a darker band over a firm rule (its pinned first cell keeps the band),
+   and its rows step in under it */
+main table.report-table tbody tr.report-group > :is(th, td) { background: var(--surface-3); border-top: 2px solid var(--border-strong); border-bottom: 1px solid var(--border-strong); }
+main table.report-table tbody tr.report-group:first-child > :is(th, td) { border-top: 0; }
+main table.report-table tbody tr.report-group ~ tr:not(.report-group, .report-total) > td:first-child { padding-inline-start: 26px; }
+/* an order's own rows under it (a meter box's parts on Trace, #1158): the order over a firm rule, its parts on a band
+   with a rule down their edge, so each reads as the order's */
+main table tbody tr.trace-mo > td { border-top: 2px solid var(--border-strong); }
+main table tbody tr.trace-mo:first-child > td { border-top: 0; }
+main table tbody tr.trace-mo-parts > td { border-bottom-color: var(--border); }
+main table tbody tr.trace-sub > td { background: var(--surface-2); }
+main table tbody tr.trace-sub > td:first-child { box-shadow: inset 3px 0 0 var(--border-strong); }
 tr.report-band > td { background: color-mix(in srgb, var(--brand) 9%, transparent); }
 tr.report-group button { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-weight: 700; background: none; border: 0; padding: 0; cursor: pointer; color: var(--foreground); }
 tr.report-group button svg { transition: transform .15s; }
@@ -2005,7 +2031,7 @@ tr.report-group button svg { transition: transform .15s; }
 .report-tabs { margin-bottom: var(--sp-2); }
 /* a notes block (the day's checks): a count per level, one row per finding, the rest folded */
 .report-findings {
-  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); overflow: hidden;
+  background: var(--surface); border: 1px solid var(--frame); border-radius: var(--r-lg); box-shadow: var(--shadow-sm); overflow: hidden;
 }
 .report-findings ul { margin: 0; padding: 0; list-style: none; }
 .report-findings-head { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
@@ -2117,7 +2143,7 @@ main:has(> .login-shell) { padding: 0; }
 .code-chip { display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; font-weight: 700; line-height: 1.2; padding: 3px 6px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border); direction: ltr; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ---- a column of people (the workers by section) ---- */
-.col-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; display: flex; flex-direction: column; }
+.col-card { background: var(--surface); border: 1px solid var(--frame); border-radius: var(--r-lg); overflow: hidden; display: flex; flex-direction: column; }
 .col-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--surface-2); font-size: var(--fs-sm); font-weight: 700; }
 .col-head-warn { background: var(--warn-bg); color: var(--warn-fg); }
 .col-row { display: block; width: 100%; text-align: start; padding: 7px 12px; transition: background-color 0.12s ease; }
@@ -2624,7 +2650,7 @@ div.paper-words { white-space: normal; }
    working, the paper stays on the right under the bar; its left edge is dragged to size it ---- */
 .paper-split { display: flex; align-items: flex-start; gap: var(--sp-3); }
 .paper-split > .paper-split-main { flex: 1 1 0; min-width: 0; }
-.paper-dock { position: sticky; top: calc(var(--bar-h) + var(--sp-2)); flex: none; display: flex; flex-direction: column; height: calc(100dvh - var(--bar-h) - var(--sp-4)); /* fitted to the window by PaperDock */ max-width: 70vw; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); }
+.paper-dock { position: sticky; top: calc(var(--bar-h) + var(--sp-2)); flex: none; display: flex; flex-direction: column; height: calc(100dvh - var(--bar-h) - var(--sp-4)); /* fitted to the window by PaperDock */ max-width: 70vw; background: var(--surface); border: 1px solid var(--frame); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); }
 .paper-dock-edge { position: absolute; left: -5px; top: 0; bottom: 0; width: 10px; cursor: col-resize; touch-action: none; z-index: 1; }
 .paper-dock-edge::after { content: ""; position: absolute; left: 4px; top: 50%; width: 2px; height: 40px; margin-top: -20px; border-radius: 2px; background: var(--border-strong); }
 .paper-dock-edge:hover::after, .paper-dock-edge:focus-visible::after { background: var(--brand-ink); }

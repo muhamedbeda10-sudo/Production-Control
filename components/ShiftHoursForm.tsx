@@ -91,7 +91,7 @@ export function ShiftHoursForm({ short, long, overtime, nightOvertime = 3, offDa
   if (compact) return body;
 
   return (
-    <section className="bg-surface border rounded-xl p-4">
+    <section className="bg-surface border border-frame rounded-xl p-4">
       <h2 className="text-base font-bold"><Clock size={15} className="inline -mt-0.5 me-1.5" aria-hidden />Shift hours</h2>
       <p className="explain text-xs text-muted mt-0.5 mb-3">
         Net working hours after the one-hour break, plus optional overtime: day 16:00–19:00, night 04:00–07:00. Every man-hour the app counts uses

@@ -151,7 +151,7 @@ function DatePeriod({ mode, from, to, min, max, presets, allLabel, marks, onChan
       {panel && (
         <div
           id={`${ids}-panel`} role="group" aria-label={day ? "Pick a day" : "Pick a day or a period"}
-          className="nav-drop nav-drop-left menu-panel date-panel absolute top-[calc(100%+6px)] z-40 bg-surface border rounded-xl"
+          className="nav-drop nav-drop-left menu-panel date-panel absolute top-[calc(100%+6px)] z-40 bg-surface border border-frame rounded-xl"
           style={{ left, width: `min(${PANEL_W}px, calc(100vw - ${2 * GUTTER}px))` }}
         >
           <div role="group" aria-label="Quick dates" className="date-quick">

@@ -81,29 +81,6 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
         <TraceStat label="Remaining" value={Math.max(0, t.requiredPanels - delivered)} sub="panels to deliver" tone={t.requiredPanels > delivered ? "text-warn-fg" : "text-ok-fg"} />
       </div>
 
-      {/* the chain, over every order in scope: one row, a cell a stage */}
-      <section className="rounded-card bg-surface border overflow-hidden">
-        <div className="px-3 py-2 border-b border-border/40 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h2 className="text-sm font-extrabold uppercase tracking-wide">Progress</h2>
-          <span className="text-xs text-muted">panels through each stage</span>
-        </div>
-        <TableFrame enlarge={false}>
-          <table className="w-full text-sm border-collapse">
-            <thead>
-              <tr>
-                {t.pipeline.map((p) => {
-                  const Icon = STAGE_ICON[p.stage];
-                  return <th key={p.stage} className="px-3 py-2 text-right whitespace-nowrap" title={LV_STAGE_LABEL[p.stage]}><span className="inline-flex items-center gap-1.5">{Icon && <Icon size={13} aria-hidden />}{LV_STAGE_SHORT[p.stage]}</span></th>;
-                })}
-              </tr>
-            </thead>
-            <tbody>
-              <tr>{t.pipeline.map((p) => <StageCell key={p.stage} done={p.done} of={p.required} strong />)}</tr>
-            </tbody>
-          </table>
-        </TableFrame>
-      </section>
-
       {/* the orders */}
       <TableFrame card sheet={members}>
         <table className="w-full text-sm border-collapse">
@@ -114,7 +91,7 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
               <th className="p-2">Customer<SheetButton col="customer" name="Customer" /></th>
               <th className="p-2 text-center">Product<SheetButton col="product" name="Product" /></th>
               <th className="p-2 text-center">Required<SheetButton col="required" name="Required" /></th>
-              {LV_CHAIN.map((s) => <th key={s} className="p-2 text-center">{LV_STAGE_SHORT[s]}<SheetButton col={`stage:${s}`} name={LV_STAGE_LABEL[s]} /></th>)}
+              {LV_CHAIN.map((s) => { const Icon = STAGE_ICON[s]; return <th key={s} className="p-2 text-center" title={LV_STAGE_LABEL[s]}><span className="inline-flex items-center gap-1">{Icon && <Icon size={13} aria-hidden />}{LV_STAGE_SHORT[s]}</span><SheetButton col={`stage:${s}`} name={LV_STAGE_LABEL[s]} /></th>; })}
               <th className="p-2">Months<SheetButton col="months" name="Months" /></th>
               <th className="p-2">Status<SheetButton col="status" name="Status" /></th>
               <th className="p-2">Remarks<SheetButton col="remarks" name="Remarks" /></th>
@@ -124,7 +101,7 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
             {t.members.length === 0 && <tr><td colSpan={13} className="p-4 text-center text-muted"><div className="dt-note">No panel order carries this code — only recorded papers.</div></td></tr>}
             {members.rows.map((m) => (
               <Fragment key={m.mo}>
-              <tr className={`border-t ${m.status === "closed" ? "opacity-60" : ""}`}>
+              <tr className={`trace-mo ${m.parts?.length ? "trace-mo-parts" : ""} ${m.status === "closed" ? "opacity-60" : ""}`}>
                 <td className="p-2 font-bold whitespace-nowrap text-xs">
                   <Link href={traceHref({ mo: m.mo, line: t.line })} className="text-brand-ink hover:underline">{m.mo}</Link>
                   {m.urgent && <IconTag kind="urgent" className="ms-1" />}
@@ -140,8 +117,10 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
               </tr>
               {/* a meter box's parts, each on its own chain — the box above stands where the slowest does */}
               {m.parts?.map((p) => (
-                <tr key={p.item} className={`border-t text-xs ${m.status === "closed" ? "opacity-60" : ""}`}>
-                  <td className="p-2 ps-6 text-muted whitespace-nowrap" colSpan={4}><span aria-hidden>↳ </span>{mbPartName(p.part, m.mbKind)}<PartPerBoxTag part={p.part} kind={m.mbKind} /></td>
+                <tr key={p.item} className={`trace-sub text-xs ${m.status === "closed" ? "opacity-60" : ""}`}>
+                  {/* the part's name under the MO, its own cell (a cell over several columns would centre) */}
+                  <td className="p-2 ps-6 text-muted whitespace-nowrap"><span aria-hidden>↳ </span>{mbPartName(p.part, m.mbKind)}<PartPerBoxTag part={p.part} kind={m.mbKind} /></td>
+                  <td /><td /><td />
                   <td className="p-2 text-center tabnum text-muted">{p.state.required}</td>
                   {LV_CHAIN.map((s) =>
                     // pressed after its punch: the cell is its two steps, as the tracker draws it
@@ -166,6 +145,17 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
               </Fragment>
             ))}
           </tbody>
+          {/* the chain over every order in scope, under the stage columns it sums (Beda 17-12, #1158: was a strip of its own
+              whose stages did not line up with the table's) */}
+          {t.members.length > 0 && <tfoot>
+            <tr>
+              <th scope="row" className="p-2 text-start whitespace-nowrap">All orders</th>
+              <td /><td /><td />
+              <td className="p-2 tabnum">{t.requiredPanels}</td>
+              {LV_CHAIN.map((s) => { const p = t.pipeline.find((x) => x.stage === s); return <StageCell key={s} done={p?.done ?? 0} of={p?.required ?? 0} strong />; })}
+              <td /><td /><td />
+            </tr>
+          </tfoot>}
         </table>
       </TableFrame>
 
@@ -178,7 +168,7 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
         ]} />
       </div>
       {tab === "map" ? <BomMapPanel key={`${t.line}|${t.scope}|${t.key}`} line={t.line} of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} canEdit={canEditMap} /> : tab === "parts" ? <OrderPartsPanel line={t.line} of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} /> : (
-      <section className="bg-surface border rounded-card overflow-hidden">
+      <section className="bg-surface border border-frame rounded-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b bg-surface-2/60">
           <h2 className="text-sm font-extrabold uppercase tracking-wide">Ledger</h2>
           <span className="text-xs text-muted tabnum">{t.timeline.length} row{t.timeline.length === 1 ? "" : "s"}</span>

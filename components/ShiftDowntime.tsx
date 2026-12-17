@@ -246,7 +246,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
         </div>
       ) : (
         <>
-          <section className="bg-surface border rounded-xl overflow-hidden">
+          <section className="bg-surface border border-frame rounded-xl overflow-hidden">
             <TableFrame sheet={sheet}>
               <table className="table-cards w-full text-sm log-fill">
                 <thead>
