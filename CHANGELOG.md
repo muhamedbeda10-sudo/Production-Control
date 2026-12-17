@@ -4,10 +4,29 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-- Frames and dividing lines across the app (#1158, Beda 17-12: "everything floats"): firmer row lines and edges in both themes, a frame (`--frame`) on every card, framed table and panel, a hairline between every list table's columns, report group rows (Machine Logs' stations) as a darker band over a firm rule with their rows stepped in, a rule under each report section's heading; LV / MB Trace: the stage progress is the orders table's foot ("All orders") under the stage columns it sums, a part's rows sit on a band under their MO. CSS and screens only, no figure.
+## 2026-12-17 midday 39, Riyadh (master: this merge, dev `466c7c2`: frames and dividing lines #1158)
+
+Deploy notes: no migration. CSS and screens only, no figure changed.
+
+- Frames and dividing lines across the app (#1158, Beda 17-12: "everything floats"): firmer row lines and edges in both themes, a frame (`--frame`) on every card, framed table and panel, a hairline between every list table's columns, report group rows (Machine Logs' stations) as a darker band over a firm rule with their rows stepped in, a rule under each report section's heading; LV / MB Trace: the stage progress is the orders table's foot ("All orders") under the stage columns it sums, a part's rows sit on a band under their MO.
+
+## 2026-12-17 midday 38, Riyadh (master: this merge, dev `1f7f530`: CT / Triple / Modular MB by hand #1154)
+
+Deploy notes: no migration. No figure changed (number lock green).
+
 - Meter Box plan: a CT / Triple / Modular MB order can be added one by hand, tracked with the DMB parts (pieces a box as a DMB); the Meter Box file still brings DMB / SMB only (#1154).
+
+## 2026-12-17 morning 37, Riyadh (master: this merge, dev `ef8715c`: LSS panel #1150, MB opening from the check sheet #1149)
+
+Deploy notes: two data migrations, add / update only: `count_mb_opening_17_12` (12 MB count rows of 09-12 raised, each in Change history) and `lss_panel` (LSS components and route copied from PSS). Both move the inputs' stamp, so the facts rebuild in the background. Number lock re-taken for Sources block titles only (no figure moved by code); MB DMB figures move by the count rows. After the deploy: the Sub-Station Rev 2.0 file's LSS order SF01/MO/24375 (2) is brought in through the API.
+
 - **LSS**, a third LV panel product, made as PSS (#1150, Beda 17-12): a Sub-Station plan file's LSS orders load (was refused), and LSS is on the LV Plan Tracker, Reports, KPIs, Closing, routing and settings like PSS; one list of the panels `LV_PANELS` (`lib/domain/rules/routing.ts`) read everywhere that named USS / PSS. Migration `lss_panel` (add only: LSS components and route copied from PSS). Number lock re-taken: only the Sources block titles now read "USS / PSS / LSS", no figure moved. The Dashboard summary lists LSS only in a month that plans it.
 - MB opening from the MB check sheet of 17-12 (#1149; someone else's record Beda checks the app against): what it has more than the app on 12 DMB part x stage cells (mostly painting: M. D. +377, Glass +380 boxes, BOTT +208; also BOTT bending +630, IN. D. B welding +465, M. D. cutting +396 ...) goes on the 09-12 count (ADR 0055) as opening, no day's production, every paper kept. Migration `count_mb_opening_17_12` (data only: 12 count rows + their Change history, moves the inputs' stamp).
+
+## 2026-12-17 morning 36, Riyadh (master `4bc8a75`, dev `469850c`: Excel drill to its own rows #1146)
+
+Deploy notes: no migration. No figure changed.
+
 - Production report Excel (#1146, Beda 17-12): a figure's link (Daily Report) lands on only its rows on the Sources sheet (the report's Part / Stage slicers read in the file as on the screen; was the whole table), and the Sources rows no longer mix when the Shift cell changes.
 
 ## 2026-12-17 morning 35, Riyadh (master `f8da940`, dev `bce086c`: Daily Report units = its per-MO drill #1141)
