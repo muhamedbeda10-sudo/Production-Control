@@ -6,12 +6,17 @@
 /** What an order made part by part is: a Double or Single meter box, or a USS panel. */
 export type MbKind = "D" | "S" | "U";
 
-/** The kind an order's product names: "DMB GI V2.3" a double, "SMB …" a single meter box, "USS" a USS panel; anything
- *  else (an LSS panel, a meter box whose product names neither) has no kind. A meter box's parts are counted by its
- *  plan, not by this (#273), but for the pieces a kind takes apart (`perKind`). */
+/** A meter box made with the double box's parts (Beda 17-12, #1154): CT, Triple (the file writes "Tripple") or
+ *  Modular MB. */
+export const madeAsDmb = (product: unknown): boolean => /^(CT|TRIP+LE|MODULAR)\s*MB\b/i.test(String(product ?? "").trim());
+
+/** The kind an order's product names: "DMB GI V2.3" a double, "SMB …" a single meter box (a CT / Triple / Modular MB
+ *  a double, `madeAsDmb`), "USS" a USS panel; anything else (an LSS panel, a meter box whose product names none) has
+ *  no kind. A meter box's parts are counted by its plan, not by this (#273), but for the pieces a kind takes apart
+ *  (`perKind`). */
 export function mbKindOfProduct(product: string | null | undefined): MbKind | null {
   const p = (product ?? "").toUpperCase();
-  if (/(^|[^A-Z])DMB/.test(p)) return "D";
+  if (/(^|[^A-Z])DMB/.test(p) || madeAsDmb(p)) return "D";
   if (/(^|[^A-Z])SMB/.test(p)) return "S";
   if (/(^|[^A-Z])USS([^A-Z]|$)/.test(p)) return "U";
   return null;

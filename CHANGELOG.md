@@ -4,6 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-17 midday 38, Riyadh (master: this merge, dev `1f7f530`: CT / Triple / Modular MB by hand #1154)
+
+Deploy notes: no migration. No figure changed (number lock green).
+
+- Meter Box plan: a CT / Triple / Modular MB order can be added one by hand, tracked with the DMB parts (pieces a box as a DMB); the Meter Box file still brings DMB / SMB only (#1154).
+
 ## 2026-12-17 morning 37, Riyadh (master: this merge, dev `ef8715c`: LSS panel #1150, MB opening from the check sheet #1149)
 
 Deploy notes: two data migrations, add / update only: `count_mb_opening_17_12` (12 MB count rows of 09-12 raised, each in Change history) and `lss_panel` (LSS components and route copied from PSS). Both move the inputs' stamp, so the facts rebuild in the background. Number lock re-taken for Sources block titles only (no figure moved by code); MB DMB figures move by the count rows. After the deploy: the Sub-Station Rev 2.0 file's LSS order SF01/MO/24375 (2) is brought in through the API.

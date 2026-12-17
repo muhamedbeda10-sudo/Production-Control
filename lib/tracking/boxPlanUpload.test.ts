@@ -149,7 +149,8 @@ describe("one order by hand", () => {
 
   it("a new order is checked and goes into its month; an order of the list takes the quantity and its model typed", () => {
     const months = boxPlanMonthsOf("MB", inp.plans.MB);
-    expect(typedBoxOrderFile("MB", { month: "Jan-2027", mo: "SF01/MO/99999", product: "CT MB", fg: "FG-SDMB-8421033", qty: 50 }, null, months).issues).toEqual([expect.stringMatching(/DMB or SMB/)]);
+    expect(typedBoxOrderFile("MB", { month: "Jan-2027", mo: "SF01/MO/99999", product: "Remote MB", fg: "FG-SDMB-8421033", qty: 50 }, null, months).issues).toEqual([expect.stringMatching(/DMB or SMB/)]);
+    expect(typedBoxOrderFile("MB", { month: "Jan-2027", mo: "SF01/MO/99999", product: "Tripple MB", fg: "FG-LV-PROTO", qty: 1 }, null, months).issues).toEqual([]); // by hand, made as a DMB (#1154)
     const f = typedBoxOrderFile("MB", { month: "Jan-2027", mo: "sf01/mo/99999", product: "DMB GI V2.3", fg: "FG-LV-B-DMB-000002", qty: 50 }, null, months);
     expect(f.issues).toEqual([]);
     const d = boxPlanDiff(f, inp.plans.MB, inp.calc);
@@ -175,7 +176,7 @@ describe("one order by hand", () => {
     expect(typedBoxOrderFile("LV", { ...o, product: "FP" }, o).issues).toEqual(["the product is USS, PSS or LSS"]);
     expect(typedBoxOrderFile("LV", { ...o, product: "LSS" }, o).issues).toEqual([]); // LSS, a panel made as PSS (#1150)
     const m = boxOrderOf("MB", inp.plans.MB, boxOrderOf("MB", inp.plans.MB, String(inp.plans.MB.slice(3).find((r) => String(r[MB.mo]).includes("/MO/"))![MB.mo]))!.mo)!;
-    expect(typedBoxOrderFile("MB", { ...m, product: "CT MB" }, m).issues).toEqual([expect.stringMatching(/DMB or SMB/)]);
+    expect(typedBoxOrderFile("MB", { ...m, product: "Remote MB" }, m).issues).toEqual([expect.stringMatching(/DMB or SMB/)]);
   });
 
   it("an order cancelled by hand (#400): quantity 0, a cancel; the engine counts it closed on the Plan Tracker", () => {

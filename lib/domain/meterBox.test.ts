@@ -8,7 +8,9 @@ describe("which orders are made part by part", () => {
     expect(mbKindOfProduct("DMB Repair")).toBe("D");
     expect(mbKindOfProduct("SMB GI V2.1")).toBe("S");
     expect(mbKindOfProduct("smb repair")).toBe("S");
-    expect(mbKindOfProduct("CTMB")).toBeNull();
+    expect(mbKindOfProduct("CT MB")).toBe("D"); // CT / Triple / Modular MB: made with the DMB parts (#1154)
+    expect(mbKindOfProduct("Tripple MB ")).toBe("D");
+    expect(mbKindOfProduct("Modular MB")).toBe("D");
     expect(mbKindOfProduct("Remote MB")).toBeNull();
     expect(mbKindOfProduct("USS")).toBe("U");
     expect(mbKindOfProduct("LSS")).toBeNull();
