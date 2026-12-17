@@ -24,10 +24,18 @@ export interface MtrEntry {
   mo: string;
   /** The sheet no longer has it: kept, not counted. */
   gone: boolean;
+  /** Voided on the Log (#1135: an older batch's supply): kept, not counted; its reason. */
+  voided: string | null;
 }
 
+/** A stored MTR row as read for the page. */
+export interface StoredMtrRow { id: number; rowNo: number; cells: Cell[]; origin: string; voidedAt?: Date | string | null; voidReason?: string | null }
+
+/** Whether an entry counts: neither gone from the sheet nor voided (the engine reads both as no supply). */
+export const mtrLive = (e: Pick<MtrEntry, "gone" | "voided">): boolean => !e.gone && e.voided === null;
+
 /** The stored MTR rows (rowNo order) as entries. */
-export function mtrEntries(rows: readonly { id: number; rowNo: number; cells: Cell[]; origin: string }[]): MtrEntry[] {
+export function mtrEntries(rows: readonly StoredMtrRow[]): MtrEntry[] {
   return [...rows].sort((a, b) => a.rowNo - b.rowNo).map((r) => {
     const c = r.cells, d = c[MTR_COLS.date];
     return {
@@ -44,6 +52,7 @@ export function mtrEntries(rows: readonly { id: number; rowNo: number; cells: Ce
       status: cellText(c[MTR_COLS.status]),
       mo: cellText(c[MTR_COLS.mo]),
       gone: !counted(r),
+      voided: r.voidedAt ? r.voidReason?.trim() || "voided" : null,
     };
   });
 }
@@ -55,7 +64,7 @@ export function mtrInPeriod(entries: readonly MtrEntry[], from: string | null, t
 }
 
 /** The pieces on some rows (the live ones with a day and a number): the rows added up, not the engine's count per order. */
-export const mtrCounted = (entries: readonly MtrEntry[]): number => entries.reduce((t, e) => t + (!e.gone && e.day && e.qty !== null ? e.qty : 0), 0);
+export const mtrCounted = (entries: readonly MtrEntry[]): number => entries.reduce((t, e) => t + (mtrLive(e) && e.day && e.qty !== null ? e.qty : 0), 0);
 
 /** Where a sync run's rows came from, as the MTR page says it (ADR 0086). */
 export const mtrRunFrom = (r: { source: string; by: string | null }): string => {

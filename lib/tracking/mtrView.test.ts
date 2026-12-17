@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isoOf } from "@/lib/domain/dates";
-import { mtrCounted, mtrEntries, mtrInPeriod, mtrRunFrom } from "./mtrView";
+import { mtrCounted, mtrEntries, mtrInPeriod, mtrLive, mtrRunFrom } from "./mtrView";
 import { MTR_GONE } from "./inputs";
 
 // The MTR page (#456): the stored rows of the hourly pull, the gone ones marked and added up nowhere.
@@ -31,6 +31,14 @@ describe("mtrView", () => {
 
   it("adds up the live, dated, numeric rows only", () => {
     expect(mtrCounted(rows)).toBe(6);
+  });
+
+  it("keeps a voided row with its reason and counts it nowhere (#1135)", () => {
+    const [v] = mtrEntries([{ id: 6, rowNo: 6, cells: cells(D, 4), origin: "sheet", voidedAt: new Date(), voidReason: "older batch" }]);
+    expect(v).toMatchObject({ voided: "older batch", gone: false });
+    expect(mtrLive(v)).toBe(false);
+    expect(mtrCounted([...rows, v])).toBe(6);
+    expect(rows.filter(mtrLive).map((r) => r.id)).toEqual([1, 3, 4, 5]);
   });
 });
 

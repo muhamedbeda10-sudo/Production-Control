@@ -5,7 +5,7 @@
 // reading is information beside it. Pure: lib/server/mtrReconcile.ts reads.
 import { isoOf } from "@/lib/domain/dates";
 import type { MtrDetails } from "./engine";
-import type { MtrEntry } from "./mtrView";
+import { mtrLive, type MtrEntry } from "./mtrView";
 
 /** One destination order of a project's component supply. */
 export interface MtrDest { mo: string; bom: string; need: number; supplied: number }
@@ -66,7 +66,7 @@ export function mtrAllocationOf(d: MtrDetails): MtrAllocRow[] {
 }
 
 export function mtrBalanceOf(d: MtrDetails, entries: readonly MtrEntry[], cutoff: string): MtrBalance {
-  const live = entries.filter((e) => !e.gone);
+  const live = entries.filter(mtrLive);
   const onRows = live.reduce((t, e) => t + (e.day && e.day <= cutoff && e.qty !== null ? e.qty : 0), 0);
   const counted = sum(d.counted), unmapped = sum(d.unmapped), accessory = sum(d.accessory);
   const allocRows = mtrAllocationOf(d);
@@ -82,7 +82,7 @@ export function mtrBalanceOf(d: MtrDetails, entries: readonly MtrEntry[], cutoff
 export function mtrStatusSplit(entries: readonly MtrEntry[]): MtrStatusSplit {
   const s: MtrStatusSplit = { ready: 0, readyRows: 0, done: 0, doneRows: 0, other: 0, otherRows: 0 };
   for (const e of entries) {
-    if (e.gone || !e.day || e.qty === null) continue;
+    if (!mtrLive(e) || !e.day || e.qty === null) continue;
     const st = e.status.trim().toLowerCase();
     if (st === "ready") { s.ready += e.qty; s.readyRows++; } else if (st === "done") { s.done += e.qty; s.doneRows++; } else { s.other += e.qty; s.otherRows++; }
   }

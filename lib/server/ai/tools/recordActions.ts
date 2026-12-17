@@ -1,6 +1,6 @@
 import "server-only";
 import { actorOf } from "@/lib/server/access";
-import { dayPapers, extraRowFlags, attRowCells, inputsStamp, logRowCells, logView, reviewInputsChange, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
+import { dayPapers, extraRowFlags, attRowCells, inputsStamp, logRowCells, logView, mtrPageView, reviewInputsChange, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
 import { intakeVocabInForce } from "@/lib/server/intakeVocab";
 import { addRecordingPaper, turnRecordingPaper, checkPaperRows, paperRowFlags, recordingPapers, paperRowWarnings, paperSourceOf, recordPaperRows, type PaperFile, type RowPlaces } from "@/lib/server/paperIntake";
 import { fixLines } from "@/lib/server/paperRights";
@@ -66,7 +66,7 @@ const getRecordingLists: ReadTool<{ search?: string; reading_rules?: boolean }> 
 const VOIDED = ["live", "voided", "all"] as const;
 const getLogRows: ReadTool<{ from: string; to?: string; mo?: string; machine?: string; stage?: string; line?: string; rows?: (typeof VOIDED)[number] }> = {
   kind: "read", name: "get_log_rows", title: "Reading the Log", access: "log.read", cacheable: true,
-  description: "The recorded rows of a day or a period, as the Log page lists them — production rows (id, day, shift, stage, machine, FG, part, Parts #, qty, MO, BOM, line, where the engine placed it, who recorded it and from what, voided or not) attendance rows (id, day, shift, department, present, absent, overtime) and extra work (lines on no plan: id, line, stage, machine, item, qty, kind, MO). The ids are what propose_log_change fixes, voids or puts back (extra work: void / put back only). At most 31 days at once; narrow with mo / machine / stage / line.",
+  description: "The recorded rows of a day or a period, as the Log page lists them — production rows (id, day, shift, stage, machine, FG, part, Parts #, qty, MO, BOM, line, where the engine placed it, who recorded it and from what, voided or not) attendance rows (id, day, shift, department, present, absent, overtime) and extra work (lines on no plan: id, line, stage, machine, item, qty, kind, MO), and the MTR rows of the period (TR supply: id, day, SOI, MSN, product, qty, MTR #, status, MO). The ids are what propose_log_change fixes, voids or puts back (extra work and MTR rows: void / put back only; an MTR row of an older batch that its SOI would count on a newer MO is voided, #1135). `mo` also matches an MTR row's SOI. At most 31 days at once; narrow with mo / machine / stage / line.",
   schema: {
     type: "object", additionalProperties: false, required: ["from"],
     properties: {
@@ -86,11 +86,14 @@ const getLogRows: ReadTool<{ from: string; to?: string; mo?: string; machine?: s
     const log = v.entries.filter((e) => shown(e.voided) && (has(e.mo, i.mo) || has(e.placedMo, i.mo)) && has(e.machine, i.machine) && has(e.stage, i.stage) && (!i.line || e.line === i.line));
     const att = i.mo || i.machine || i.stage || i.line ? [] : v.att.filter((a) => shown(a.voided));
     const extra = v.extra.filter((e) => shown(e.voided) && has(e.mo, i.mo) && has(e.machine, i.machine) && has(e.stage, i.stage) && (!i.line || e.line === i.line));
+    // the MTR rows (TR's supply) of the period; a gone row (not in the sheet) is never counted and not listed
+    const mtr = i.machine || i.stage || (i.line && i.line !== "TR") ? [] : (await mtrPageView(v.from, v.to)).rows.filter((e) => !e.gone && shown(e.voided) && (has(e.mo, i.mo) || has(e.soi, i.mo)));
     return json({
       from: v.from, to: v.to,
       production: { count: log.length, ...capped(log, (e) => ({ id: e.id, day: e.day, shift: e.shift, stage: e.stage, machine: e.machine, fg: e.fg, part: e.part, partsNo: e.partsNo || undefined, qty: e.qty, mo: e.mo, bom: e.bom, line: e.line, placed: e.placed, note: e.note || undefined, by: e.by, source: e.source, voided: e.voided ?? undefined })) },
       attendance: { count: att.length, ...capped(att, (a) => ({ id: a.id, day: a.day, shift: a.shift, dept: a.dept, present: a.present, absent: a.absent, vacation: a.vacation ?? undefined, rental: a.rental ?? undefined, overtime: a.overtime, leadman: a.leadman ?? undefined, recording: a.recording ?? undefined, by: a.by, voided: a.voided ?? undefined })) },
       extra: { count: extra.length, ...capped(extra, (e) => ({ id: e.id, day: e.day, shift: e.shift, line: e.line, stage: e.stage, machine: e.machine, item: e.part, qty: e.qty, kind: e.extra, mo: e.mo || undefined, note: e.note || undefined, by: e.by, voided: e.voided ?? undefined })) },
+      mtr: { count: mtr.length, ...capped(mtr, (e) => ({ id: e.id, day: e.day, soi: e.soi, msn: e.msn, product: e.product, qty: e.qty, mtrNo: e.mtrNo, status: e.status, mo: e.mo || undefined, voided: e.voided ?? undefined })) },
     }, [{ label: "Log", href: `/log?day=${v.from}${v.to !== v.from ? `&to=${v.to}` : ""}` }]);
   }, "read the Log"),
 };
@@ -454,7 +457,7 @@ const FIX_FIELDS = {
 
 const logChange: ActionDef<LogIn> = {
   name: "propose_log_change", title: "Change recorded rows", access: "papers.fix", screens: TRACKING_SCREENS,
-  description: "PROPOSE a change to rows already recorded, as the Log page makes it: fix ONE production row's fields (day, shift, stage, machine, FG, part, qty, MO, BOM — only the fields in `set` change; the Parts # and note stay) or ONE attendance row's figures (present, absent, vacation, rental, overtime, leadman, note: a paper's own attendance; the department's shift = the sum of its papers' rows), void rows (production or attendance — never deleted: kept struck through, left out of every figure; needs the person's reason), or put voided rows back. It changes nothing by itself: it shows an approval card with each row before → after and the MOs whose figures move; it is saved only when they tap Approve, as them, and only while nothing was recorded since. Read the rows' ids with get_log_rows first. A fixed or put-back row that meets one already recorded is flagged: ask the person, and send their yes in record_anyway_ids.",
+  description: "PROPOSE a change to rows already recorded, as the Log page makes it: fix ONE production row's fields (day, shift, stage, machine, FG, part, qty, MO, BOM — only the fields in `set` change; the Parts # and note stay) or ONE attendance row's figures (present, absent, vacation, rental, overtime, leadman, note: a paper's own attendance; the department's shift = the sum of its papers' rows), void rows (production, attendance, extra work or MTR rows — never deleted: kept struck through, left out of every figure; needs the person's reason), or put voided rows back. It changes nothing by itself: it shows an approval card with each row before → after and the MOs whose figures move; it is saved only when they tap Approve, as them, and only while nothing was recorded since. Read the rows' ids with get_log_rows first. A fixed or put-back row that meets one already recorded is flagged: ask the person, and send their yes in record_anyway_ids.",
   schema: {
     type: "object", additionalProperties: false, required: ["kind", "row_ids"],
     properties: {
