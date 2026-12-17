@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, useTransition, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useId, useRef, useState, useTransition, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { ImportMap } from "./ImportMap";
-import { Ban, History, Pencil, Plus, Undo2 } from "lucide-react";
+import { Ban, ChevronDown, ChevronRight, History, Pencil, Plus, Undo2 } from "lucide-react";
 import { FilterSelect } from "@/components/FilterControls";
 import { LiftedBar, TopActions } from "@/components/LiftedBar";
 import { HistoryModal } from "@/components/HistoryModal";
@@ -16,7 +16,7 @@ import { useLeaveGuard } from "@/components/useUnsaved";
 import { readPartsMap, reviewMapLine, saveMapLine } from "@/app/tracker/partsMapActions";
 import { formatDateTime } from "@/lib/domain/format";
 import { LINE_WORD, type ProductLine } from "@/lib/domain/lines";
-import { TYPED_SOURCE, type MapLineFields, type PartsMapChange } from "@/lib/tracking/partsMap";
+import { TYPED_SOURCE, mapTreeOf, type MapLineFields, type PartsMapChange } from "@/lib/tracking/partsMap";
 import type { MapRowView, PartsMapView } from "@/lib/server/partsMap";
 
 // Setup › Configuration › Parts maps (#386; moved from Plan orders by ADR 0043): any map of the line — a transformer BOM's, or the LV panels' / meter boxes' generic
@@ -38,6 +38,8 @@ export const MAP_COLS: SheetCols<MapRowView> = {
   key: (r) => yesNo(r.key), bent: (r) => yesNo(r.bent), confidence: (r) => r.confidence, from: fromOf,
 };
 const NO_ROWS: MapRowView[] = [];
+/** Adds `v` to a set state, or takes it out. */
+function flip<T>(set: Dispatch<SetStateAction<Set<T>>>, v: T) { set((s) => { const n = new Set(s); if (n.has(v)) n.delete(v); else n.add(v); return n; }); }
 export const yesNo = (v: boolean) => (v ? "Yes" : "No");
 /** A map line's confidence as a badge: the old library seed's High / Medium / Low, or Typed (a person said so). */
 export const CONFIDENCE_TONE: Record<string, "success" | "warning" | "neutral" | "info"> = { High: "success", Medium: "neutral", Low: "warning", Typed: "info" };
@@ -73,6 +75,45 @@ export function PartsMaps({ line, initialModel = "", head, inline = false }: { l
   const sheet = useSheet(view?.rows ?? NO_ROWS, MAP_COLS, "library.maps");
   const open = (c: Change) => { setDone(""); setChange(c); };
   const Bar = inline ? InlineBar : LiftedBar, Actions = inline ? InlineActions : TopActions;
+  // the tree (#1194): the components shut and the groups whose fold was flipped from its start (shut, or open when a
+  // filter kept only some of its parts)
+  const [closed, setClosed] = useState<Set<string>>(new Set());
+  const [toggled, setToggled] = useState<Set<number>>(new Set());
+  const span = withDrawings ? 10 : 9;
+  /** One map line's row; a Part group's with its fold, a group's single part (`under` = its group) indented under it. */
+  const lineRow = (r: MapRowView, fold: { open: boolean; count: number; toggle: () => void } | null, under?: number) => {
+    const what = lineWords(r), Fold = fold?.open ? ChevronDown : ChevronRight;
+    return (
+      <tr key={under ? `${under}|${r.id}` : r.id} className={`${under ? "trace-sub " : ""}${r.voided ? "log-voided" : ""}`}>
+        <td />
+        <td className={`tabnum ${under ? "" : "font-bold"}`}>{r.partNo ?? "—"}</td>
+        <td className={`log-wrap ${under ? "ps-8" : ""}`}>
+          {fold
+            ? <button type="button" className="inline-flex items-center gap-1 text-left hover:underline" aria-expanded={fold.open} onClick={fold.toggle} title={`A Part group (ADR 0100): its papers count on its single parts by their pieces a unit. ${fold.open ? "Hide" : "Show"} its parts`}><Fold size={14} aria-hidden className="shrink-0" />{r.name || "—"}<span className="text-xs text-muted font-normal">· {fold.count} part{fold.count === 1 ? "" : "s"}</span></button>
+            : <>{under && <span aria-hidden>↳ </span>}{r.name || "—"}</>}
+          {r.changed && <IconTag kind="edited" className="ml-1" title="Changed in the app: its history shows before and after" />}
+        </td>
+        {withDrawings && <td className="log-wrap text-fine">{r.libNames.join(" / ") || "—"}</td>}
+        <td className="tabnum">{r.pcs ?? "—"}</td>
+        <td>{yesNo(r.key)}</td>
+        <td>{yesNo(r.bent)}</td>
+        <td>{r.confidence ? <Badge tone={CONFIDENCE_TONE[r.confidence] ?? "neutral"}>{r.confidence}</Badge> : "—"}</td>
+        <td className="log-wrap" title={r.source || undefined}>
+          {fromOf(r)}
+          {r.voided && <div className="log-void-note">Voided by {r.voided.by ?? "—"} · {formatDateTime(r.voided.at)}{r.voided.reason ? ` — ${r.voided.reason}` : ""}</div>}
+        </td>
+        <td>
+          <span className="inline-flex items-center gap-0.5">
+            <IconButton icon={History} title="History" label={`History of ${what}`} onClick={() => setHistoryOf({ id: r.id, title: `${view?.model ?? ""} · ${what}` })} />
+            {!r.voided && <IconButton icon={Pencil} title="Edit" label={`Edit ${what}`} onClick={() => open({ kind: "edit", row: r })} />}
+            {r.voided
+              ? <IconButton icon={Undo2} title="Put back" label={`Put back ${what}`} onClick={() => open({ kind: "restore", row: r })} />
+              : <IconButton icon={Ban} danger title="Void (kept, struck through, left out of the figures)" label={`Void ${what}`} onClick={() => open({ kind: "void", row: r })} />}
+          </span>
+        </td>
+      </tr>
+    );
+  };
 
   return (
     <div className="flex flex-col gap-3">
@@ -98,33 +139,30 @@ export function PartsMaps({ line, initialModel = "", head, inline = false }: { l
                 <tr><ColTh col="component" name="Component" /><ColTh col="partNo" name="Part #" /><ColTh col="name" name="Name" />{withDrawings && <ColTh col="drawings" name="Drawings" title="The drawings (parts) this line is, by name" />}<ColTh col="pcs" name="Pcs per unit" /><ColTh col="key" name="Key part" /><ColTh col="bent" name="Bent" /><ColTh col="confidence" name="Confidence" /><ColTh col="from" name="From" /><th><span className="sr-only">Actions</span></th></tr>
               </thead>
               <tbody>
-                {view.rows.length === 0 && <EmptyRow span={withDrawings ? 10 : 9}><TableEmpty title="This map has no lines yet" hint={line === "TR" ? "Add its lines here, or paste the approved map above." : "Add its lines here."} /></EmptyRow>}
-                {sheet.rows.map((r) => {
-                  const what = lineWords(r);
+                {view.rows.length === 0 && <EmptyRow span={span}><TableEmpty title="This map has no lines yet" hint={line === "TR" ? "Add its lines here, or paste the approved map above." : "Add its lines here."} /></EmptyRow>}
+                {mapTreeOf(view.rows, sheet.rows).map((c) => {
+                  const shut = closed.has(c.component);
+                  const Chevron = shut ? ChevronRight : ChevronDown;
                   return (
-                    <tr key={r.id} className={r.voided ? "log-voided" : ""}>
-                      <td>{r.component}</td>
-                      <td className="tabnum font-bold">{r.partNo ?? "—"}</td>
-                      <td className="log-wrap">{r.name || "—"}{r.changed && <IconTag kind="edited" className="ml-1" title="Changed in the app: its history shows before and after" />}{r.group.length > 0 && <div className="text-xs text-muted" title="A Part group (ADR 0100): its papers count on these single parts by their pieces a unit; it is no part of the unit itself">Group of #{r.group.join(", #")}</div>}</td>
-                      {withDrawings && <td className="log-wrap text-fine">{r.libNames.join(" / ") || "—"}</td>}
-                      <td className="tabnum">{r.pcs ?? "—"}</td>
-                      <td>{yesNo(r.key)}</td>
-                      <td>{yesNo(r.bent)}</td>
-                      <td>{r.confidence ? <Badge tone={CONFIDENCE_TONE[r.confidence] ?? "neutral"}>{r.confidence}</Badge> : "—"}</td>
-                      <td className="log-wrap" title={r.source || undefined}>
-                        {fromOf(r)}
-                        {r.voided && <div className="log-void-note">Voided by {r.voided.by ?? "—"} · {formatDateTime(r.voided.at)}{r.voided.reason ? ` — ${r.voided.reason}` : ""}</div>}
-                      </td>
-                      <td>
-                        <span className="inline-flex items-center gap-0.5">
-                          <IconButton icon={History} title="History" label={`History of ${what}`} onClick={() => setHistoryOf({ id: r.id, title: `${view.model} · ${what}` })} />
-                          {!r.voided && <IconButton icon={Pencil} title="Edit" label={`Edit ${what}`} onClick={() => open({ kind: "edit", row: r })} />}
-                          {r.voided
-                            ? <IconButton icon={Undo2} title="Put back" label={`Put back ${what}`} onClick={() => open({ kind: "restore", row: r })} />
-                            : <IconButton icon={Ban} danger title="Void (kept, struck through, left out of the figures)" label={`Void ${what}`} onClick={() => open({ kind: "void", row: r })} />}
-                        </span>
-                      </td>
-                    </tr>
+                    <Fragment key={c.component}>
+                      <tr className="trace-mo">
+                        <th scope="rowgroup" className="text-left font-bold whitespace-nowrap">
+                          <button type="button" className="inline-flex items-center gap-1 hover:underline" aria-expanded={!shut} onClick={() => flip(setClosed, c.component)} title={shut ? "Show its lines" : "Hide its lines"}>
+                            <Chevron size={14} aria-hidden />{c.component}<span className="text-xs text-muted font-normal">· {c.lines.length} line{c.lines.length === 1 ? "" : "s"}</span>
+                          </button>
+                        </th>
+                        <td colSpan={span - 1} />
+                      </tr>
+                      {!shut && c.lines.map((l) => {
+                        const isGroup = l.row.group.length > 0, unfolded = l.viaParts !== toggled.has(l.row.id);
+                        return (
+                          <Fragment key={l.row.id}>
+                            {lineRow(l.row, isGroup ? { open: unfolded, count: l.parts.length, toggle: () => flip(setToggled, l.row.id) } : null)}
+                            {(unfolded || !isGroup) && l.parts.map((p) => lineRow(p, null, l.row.id))}
+                          </Fragment>
+                        );
+                      })}
+                    </Fragment>
                   );
                 })}
               </tbody>

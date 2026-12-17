@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- A parts map shows as a tree on all three lines (Configuration › Parts maps, Trace's Parts map tab, the Parts window): a component folds, a Part group unfolds into its single parts; a head filter that keeps a part opens its group (#1194, `mapTreeOf`).
+
 ## 2026-12-17 afternoon 45, Riyadh (master `b1bfd0a`, dev `fe24cfc`: speed, facts rebuilt once writes settle #1187; many map lines in one API card #1190)
 
 Deploy notes: migration `20270117090000_fact_day_hash` (expand only: two nullable columns on `FactDay`).
