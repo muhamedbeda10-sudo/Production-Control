@@ -24,11 +24,11 @@
 | `mtr.sync` | Send the MTR sheet's rows (the API's POST /api/v1/mtr, the same sync and checks as n8n's hourly call), and read the sync's runs | `/log` | `mtr.sync` | TR, LV, MB |
 | `log.read` | Read the Log: the recorded rows and their kept papers | `/log` | none | TR, LV, MB |
 | `tracker.read` | Read a line's Plan Tracker: its figures (the assistant's too) and an MO's parts (made / left / missing) | `/tracker` | none | TR, LV, MB |
-| `planLibrary.read` | Read the planning library: the gaps and the factory settings (Admin › Planning library) | `/admin/library` | none | TR, LV, MB |
-| `planLibrary.edit` | Change the planning library: add, change or delete a row of its tables (Admin › Planning library) | `/admin/library` | `planLibrary.edit` | TR, LV, MB |
+| `planLibrary.read` | Read the configuration: the gaps and the factory settings (Setup › Configuration) | `/admin/library` | none | TR, LV, MB |
+| `planLibrary.edit` | Change the configuration: add, change or delete a row of its tables (Setup › Configuration) | `/admin/library` | `planLibrary.edit` | TR, LV, MB |
 | `plans.file` | Bring a line's monthly plan file into its plan: review, then save (the API's propose_plan_file and propose_plan_order) | `/tracker` | `plans.import` / `lv.plans` / `mb.plans` | TR, LV, MB |
 | `plans.weekly` | Import the TR weekly delivery plan: a dry run, then the import (the API's propose_weekly_plan; the Orders screen left 15-12) | `/tracker` | an admin | TR, LV, MB |
-| `partsMap.edit` | Read and change a line's parts maps: edit, add, void or put back a map line (Admin › Planning library › Parts maps) | `/tracker` | `plans.import` / `lv.plans` / `mb.plans` | TR, LV, MB |
+| `partsMap.edit` | Read and change a line's parts maps: edit, add, void or put back a map line (Setup › Configuration › Parts maps) | `/tracker` | `plans.import` / `lv.plans` / `mb.plans` | TR, LV, MB |
 | `trace.read` | Read Trace: an order's papers, placements and figures, explained | `/trace` | none | TR, LV, MB |
 | `closeout.write` | Change Closing rows: the ERP MO typed, the status, a note (the rows' line Closing key; the API's propose_closing_rows) | `/closeout` | none | TR, LV, MB |
 | `closeout.read` | Read Closing: the orders' closing status and notes (the assistant's closing reads) | `/closeout` | none | TR, LV, MB |
@@ -42,5 +42,5 @@
 | `requests.edit` | Add or change a request: its status, due day, answer, numbers (Requests; the API's propose_request card) | `/requests` | the owner only | TR, LV, MB |
 | `views.define` | Set the screens' looks kept as data: a table's opening sort, filters and saved views, the progress colour limits, a table's column order (the API's propose_table_view / propose_colour_limits / propose_table_layout cards, ADR 0115) | `/admin/users` | the owner only | TR, LV, MB |
 | `accounts.manage` | Manage the accounts: make one, change its admin standing, keys and screens, deactivate, delete or set its password (Admin › Users & Permissions) | `/admin/users` | the owner only | TR, LV, MB |
-| `settings.shiftHours` | Set what the plant's shifts and their overtime are worth in hours, and the days off (Planning library › Factory settings › Shift hours) | `/admin/library` | an admin | TR, LV, MB |
+| `settings.shiftHours` | Set what the plant's shifts and their overtime are worth in hours, and the days off (Configuration › Factory settings › Shift hours) | `/admin/library` | an admin | TR, LV, MB |
 <!-- end of the access matrix -->
