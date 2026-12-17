@@ -3,7 +3,7 @@
 **The shell** (`components/AppNav.tsx`, `.app-side` / `.app-top` in `app/globals.css`) is an enterprise one: a deep slate **sidebar** down the left and a white **top bar** over the page.
 **Three levels, one home each** (Beda, 3 Dec 2026, spec #103; the model is `lib/domain/appNav.ts`, tested — the sidebar, the top bar, the phone's bar and drawer and the search all draw it):
 - a **section** groups pages (ADR 0078, #513): **Tracking**, and **Setup** for whoever has tools; `/` opens the first screen the person sees. The sidebar is flat (#842, Beda 15-12): Tracking's pages are entries of their own (Reports, Plan Tracker, Log) with no wrapper and no headers, and every other section (Setup) is one entry at the bottom, its pages folded under it;
-- A **page** is a sidebar entry (Tracking) or a row under its section (Setup). The active link is highlighted. The top bar's first row names it (`TopPlace`: "Log › Attendance").
+- A **page** is a sidebar entry (Tracking) or a row under its section (Setup). The active link is highlighted. The top bar shows no title (Beda 17-12, #1182): its room goes to the page's filters; `TopPlace` names the page for a screen reader only ("Log › Attendance").
 - A **view** belongs to a page; the sidebar folds a page's views under it (the Log's six).
 A page left with one view an account may open is that view under its own name, and one left with none is not listed.
 A new screen joins a page as a view or a control; a new menu entry needs the owner.
