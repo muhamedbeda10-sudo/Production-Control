@@ -4,6 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-17 midday 39, Riyadh (master: this merge, dev `466c7c2`: frames and dividing lines #1158)
+
+Deploy notes: no migration. CSS and screens only, no figure changed.
+
+- Frames and dividing lines across the app (#1158, Beda 17-12: "everything floats"): firmer row lines and edges in both themes, a frame (`--frame`) on every card, framed table and panel, a hairline between every list table's columns, report group rows (Machine Logs' stations) as a darker band over a firm rule with their rows stepped in, a rule under each report section's heading; LV / MB Trace: the stage progress is the orders table's foot ("All orders") under the stage columns it sums, a part's rows sit on a band under their MO.
+
 ## 2026-12-17 midday 38, Riyadh (master: this merge, dev `1f7f530`: CT / Triple / Modular MB by hand #1154)
 
 Deploy notes: no migration. No figure changed (number lock green).

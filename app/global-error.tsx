@@ -34,7 +34,7 @@ export default function GlobalError({ error, unstable_retry }: { error: Error & 
       </head>
       <body className="min-h-full flex flex-col antialiased">
         <main className="flex-1 w-full px-3 py-3 md:px-5 md:py-4">
-          <div className="bg-surface border rounded-[10px]">
+          <div className="bg-surface border border-frame rounded-[10px]">
             {stale ? (
               <ErrorState title="A new version of the app was installed" detail="Nothing was changed. Reload the page to continue." onRetry={() => window.location.reload()} />
             ) : (
