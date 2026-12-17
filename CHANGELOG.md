@@ -3,7 +3,19 @@
 What reached production (`master`), newest first. Each merge of `dev` into `master` moves the **Unreleased** items into a dated section with its commit; the PRs, issues and ADRs say more. Older history: `git log`.
 
 ## Unreleased (on `dev`)
+
 - Production report: the Daily Report's units = its drill "Units made · per MO" (#1141, Beda 17-12): an MO whose component was already done at every stage shows its day's units under the stage (was hidden in "All stages"), and units made over an MO's plan are counted and shown as one "Over plan" row (Beda's card). Engine: `DeptCell.overDay` / `overNight` (output only, number lock unchanged), the Parts window's done-everywhere entry keeps `madeAt` per stage. Migration `fact_dept_over` (add-only, marks the facts stale so they rebuild). LV Bending (USS reads its cutting, ADR 0104) still drills to the Bending rows.
+
+## 2026-12-17 morning 34, Riyadh (master `347460b`, dev `26aed15`: Log paper panel Back button #1138)
+
+Deploy notes: no migration. No figure changed.
+
+- Log paper panel: a Back button beside Next, the paper before the one shown (as ←) (#1138, Beda 17-12).
+
+## 2026-12-17 morning 33, Riyadh (master `22fee7f`, dev `31a0ce9`: void an MTR row #1135)
+
+Deploy notes: no migration. No engine rule changed. After the deploy: the 5 "August Plan 2026" MTR rows of SOI S01211-13 are voided through the API (older batch, Beda 17-12).
+
 - **Void an MTR row** (#1135, Beda 17-12): an MTR row of an older batch that its SOI would count on a newer MO is voided (or put back) like a Log row, with its reason, through `propose_log_change` (ids from `get_log_rows`, which now lists the period's MTR rows); kept struck through on Log › MTR with a Voided badge, left out of every figure (the engine reads it blank) and of the MTR totals, reconciliation, data quality and report rows (`mtrLive`); the hourly sync keeps the mark. No migration.
 
 ## 2026-12-17 morning 32, Riyadh (master `1b731c3`, dev `d65afb6`: Missing parts source #1130, kitComponents Missing #1126)
