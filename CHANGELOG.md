@@ -9,6 +9,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 Deploy notes: migration `20270117090000_fact_day_hash` (expand only: two nullable columns on `FactDay`).
 
+- API (#1190): `propose_parts_map_changes` changes up to 400 lines of one line's parts maps in one card, checked in order by the same rules, saved in one write (one move of the inputs instead of one per line); the single card is the batch of one.
 - Speed (#1187): the facts are rebuilt once the writes have been quiet 30 s (was 2 s after each write), a day whose facts come out the same keeps its rows (only the stamp moves), and the day figures' warm runs follow that pass. A run of writes (cards approved one after another) no longer holds the server: live 17-12 a write every 15 s had pages at 1-3.6 s and the VPS at 75% CPU; local burst test: event loop busy 54% -> 18%, p99 lag 397 ms -> 11 ms.
 
 ## 2026-12-17 afternoon 42, Riyadh (master `0c4ebc0`, dev `bf060de`: Trace rebuilt simple #1172, LV / MB Plan Tracker Detailed #1175, box design maps #1165)

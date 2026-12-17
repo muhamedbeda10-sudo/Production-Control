@@ -45,7 +45,8 @@ describe.skipIf(!URL)("#386: a parts map's lines by hand on a real database", ()
     expect(lv.parts).toContain("ENCLOSURE");
     const mb = (await M.partsMapView("MB", "MB"))!;
     expect(mb.rows.length).toBe(12);
-    expect(mb.models.map((m) => m.model)).toEqual(["MB"]);
+    // the generic map, then the plan's FGs (a box design's own map, #731)
+    expect(mb.models.map((m) => m.model)).toEqual(["MB", "FG-LV-B-DMB-000001", "FG-LV-B-DMB-000002"]);
   });
 
   it("adds a line: reviewed first, then saved as an app row with its history", async () => {
@@ -115,5 +116,32 @@ describe.skipIf(!URL)("#386: a parts map's lines by hand on a real database", ()
     expect([a.line, a.subject]).toEqual(["LV", `Parts map USS · ${first.component} #${first.partNo}`]);
     expect(await M.partsMapRowLine(first.id)).toBe("LV");
     expect(await M.partsMapRowLine(Number.NaN)).toBeNull();
+  });
+
+  it("saves many changes as one write: in order, each checked on the maps the ones before leave (#1190)", async () => {
+    const BOM2 = BOM; // the map started above
+    const before = await at();
+    const audits = await db.auditLog.count();
+    const adds = [2, 3, 4].map((n) => ({ kind: "add" as const, line: "TR" as const, model: BOM2, fields: { ...line, partNo: n, name: `Side ${n}` } }));
+    // a part # twice in one batch: the second sees the first
+    expect(await M.reviewMapChanges([...adds, { ...adds[0], fields: { ...adds[0].fields, name: "again" } }])).toMatchObject({ error: expect.stringMatching(/^Change 4: /) });
+    const review = await M.reviewMapChanges(adds);
+    if ("error" in review) throw new Error(review.error);
+    expect(await M.saveMapChanges(adds, review.at, by, "")).toEqual({ lines: 3 });
+    expect(await at()).toBeGreaterThan(before);
+    expect(await db.auditLog.count()).toBe(audits + 3);
+    const rows = (await M.partsMapView("TR", BOM2))!.rows.filter((r) => r.name.startsWith("Side"));
+    expect(rows.map((r) => r.partNo)).toEqual([2, 3, 4]);
+    // one line named twice is refused; an edit and a void together go in one write, the void with its reason
+    const [a, b] = rows;
+    const edit = { kind: "edit" as const, line: "TR" as const, id: a.id, fields: { ...line, partNo: 2, name: "Side 2 (left)" } };
+    expect(await M.reviewMapChanges([edit, { kind: "void", line: "TR", id: a.id }])).toEqual({ error: `Change 2: line ${a.id} is changed twice: one change per line in a batch.` });
+    const two = [edit, { kind: "void" as const, line: "TR" as const, id: b.id }];
+    expect(await M.saveMapChanges(two, await at(), by, "")).toEqual({ error: "Say why the line is voided." });
+    expect(await M.saveMapChanges(two, (await at()) - 1, by, "not on it")).toEqual({ stale: true });
+    expect(await M.saveMapChanges(two, await at(), by, "not on it")).toEqual({ lines: 2 });
+    const after = (await M.partsMapView("TR", BOM2))!.rows;
+    expect(after.find((r) => r.id === a.id)!.name).toBe("Side 2 (left)");
+    expect(after.find((r) => r.id === b.id)!.voided).toMatchObject({ reason: "not on it" });
   });
 });
