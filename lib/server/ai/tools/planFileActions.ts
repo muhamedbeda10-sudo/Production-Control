@@ -92,7 +92,7 @@ async function reviewed(i: MonthlyIn, userId: number): Promise<{ name: string; r
 const monthlyCard: ActionDef<MonthlyIn> = {
   name: "propose_plan_file", title: "Bring in a monthly plan file", access: "plans.file", screens: SCREENS,
   line: (i) => (i.plan === "TX" ? "TR" : i.plan),
-  description: "PROPOSE bringing a line's monthly plan file into its plan, as the plan file is saved: the transformers', the LV panels' (Sub-Station file) or the meter boxes' (DMB / SMB). Send the .xlsx first by POST /api/v1/files?name=<its file name> (the month's sheet is picked by the name's MM-YYYY, else the one month sheet); file_id is its fileId. The file is read by its layout and compared with the plan list: the card shows the orders it adds, the ones it changes or cancels (quantity 0), an order of an earlier month it moves into its month with its production (#739), the ones not in the file, the units of the month before and after, and the orders whose figures move. fix: the MOs whose model differences (BoM / FG) the file corrects, as the screen's ticks; without them a model difference is only shown. It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve, as them, and only while the plan list reads as it did.",
+  description: "PROPOSE bringing a line's monthly plan file into its plan, as the plan file is saved: the transformers', the LV panels' (Sub-Station file) or the meter boxes' (DMB / SMB; a CT / Triple / Modular MB only one by hand). Send the .xlsx first by POST /api/v1/files?name=<its file name> (the month's sheet is picked by the name's MM-YYYY, else the one month sheet); file_id is its fileId. The file is read by its layout and compared with the plan list: the card shows the orders it adds, the ones it changes or cancels (quantity 0), an order of an earlier month it moves into its month with its production (#739), the ones not in the file, the units of the month before and after, and the orders whose figures move. fix: the MOs whose model differences (BoM / FG) the file corrects, as the screen's ticks; without them a model difference is only shown. It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve, as them, and only while the plan list reads as it did.",
   schema: {
     type: "object", additionalProperties: false, required: ["file_id", "plan"],
     properties: {
@@ -202,7 +202,7 @@ const SOURCE = "typed through the API";
 const orderCard: ActionDef<OrderIn> = {
   name: "propose_plan_order", title: "Add or change one plan order", access: "plans.file", screens: SCREENS,
   line: (i) => (i.plan === "TX" ? "TR" : i.plan),
-  description: "PROPOSE one order of a line's monthly plan typed by hand: a new order (month like Dec-2026, MO, quantity and its model: bom for the transformers, product USS / PSS / DMB / SMB and fg for the LV panels and meter boxes), or an order of the list by its MO (in month, else its first month): its quantity (0 = cancelled), a transformer's remark, or its model corrected (bom / fg / product / design). A cancel or a model corrected needs reason (kept in Change history). The card shows the order added or what changes, the month's orders and units before and after, and the orders whose figures move. It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve, as them, and only while the plan list reads as it did.",
+  description: "PROPOSE one order of a line's monthly plan typed by hand: a new order (month like Dec-2026, MO, quantity and its model: bom for the transformers, product USS / PSS / DMB / SMB (or CT / Triple / Modular MB, tracked as a DMB) and fg for the LV panels and meter boxes), or an order of the list by its MO (in month, else its first month): its quantity (0 = cancelled), a transformer's remark, or its model corrected (bom / fg / product / design). A cancel or a model corrected needs reason (kept in Change history). The card shows the order added or what changes, the month's orders and units before and after, and the orders whose figures move. It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve, as them, and only while the plan list reads as it did.",
   schema: {
     type: "object", additionalProperties: false, required: ["plan", "mo", "qty"],
     properties: {
@@ -218,7 +218,7 @@ const orderCard: ActionDef<OrderIn> = {
       kv: TEXT("Transformers: a new order's KV.", 40),
       type: { type: "string", enum: ["-", "Dry"], description: "Transformers: a new order's type." },
       remark: TEXT("Transformers: the order's remark.", 1000),
-      product: TEXT("LV panels / meter boxes: USS or PSS, DMB or SMB (a new order's, or the corrected one).", 200),
+      product: TEXT("LV panels / meter boxes: USS or PSS, DMB or SMB, CT / Triple / Modular MB (a new order's, or the corrected one).", 200),
       design: TEXT("LV panels / meter boxes: the design (the BOM), a new order's or the corrected one.", 200),
       sec: TEXT("LV panels / meter boxes: a new order's SEC.", 120),
     },
