@@ -190,8 +190,11 @@ const operand = (c: Cell | null | undefined) => (!c || isEmpty(c.v) ? (c && c.t 
 interface Drill { ws: ExcelJS.Worksheet; r: number; col: number; v: unknown; t: string; page: string; params: [string, string][]; hash: string;
   /** The figure as a formula over its row (a column's calc, #883), shown by the link in place of the number. */
   expr?: string }
-/** A table as written: its page, its id, its filter words and each row's values of them with its sheet row. */
-interface Written { page: string; id: string; params: string[]; head: number; cols: number; rows: { f: Record<string, string>; r: number }[] }
+/** A table as written: its page, its id, its filter words and each row's values of them with its sheet row (and its
+ *  source row, which the report's slicers read, #1146). */
+interface Written { page: string; id: string; params: string[]; head: number; cols: number; rows: { f: Record<string, string>; r: number; row?: Row }[] }
+/** A report's field filter (a slicer): its address word and the field it narrows a source by. */
+export interface Slicer { param: string; field: string }
 
 /** What every sheet of one file shares: the app's address, the report's word, its pages' sheets and the links inside it. */
 class Book {
@@ -201,7 +204,7 @@ class Book {
   searches: { ws: ExcelJS.Worksheet; r: number }[] = [];
   sheets = new Map<string, string>();
   readonly data: DataSheet;
-  constructor(readonly base: string, readonly slug: string, readonly look: ExcelLook, rowsOf: Map<Query, Row[]> = new Map()) { this.data = new DataSheet(rowsOf); }
+  constructor(readonly base: string, readonly slug: string, readonly look: ExcelLook, rowsOf: Map<Query, Row[]> = new Map(), readonly slicers: readonly Slicer[] = []) { this.data = new DataSheet(rowsOf); }
 
   /** A figure's formula over the Data sheet, or null (it stays the app's value). */
   formula(src: Src | undefined): string | null {
@@ -219,17 +222,22 @@ class Book {
   }
 
   /** Each drill to the rows its words pick on the target page: the table named by the link (else the first whose
-   *  filters take its words), the matching rows as a range when they stand together, else the first; no match = the table. */
+   *  filters or source rows take its words), the matching rows as a range when they stand together, else the first; no
+   *  match = the table. A slicer's word picks the rows whose field holds it, as on the screen (#1146). */
   resolve() {
+    const slicer = new Map(this.slicers.map((s) => [s.param, s.field]));
+    // a word a table reads: one of its filters, or a slicer whose field its rows hold
+    const reads = (t: Written, k: string) => t.params.includes(k) || (slicer.has(k) && !!t.rows[0]?.row && slicer.get(k)! in t.rows[0].row!);
+    const valueOf = (t: Written, r: Written["rows"][number], k: string) => (t.params.includes(k) ? r.f[k] : String(r.row?.[slicer.get(k)!] ?? ""));
     for (const d of this.drills) {
       const sheet = this.sheets.get(d.page)!, tables = this.tables.filter((t) => t.page === d.page);
       const keys = d.params.map(([k]) => k);
       const t = (d.hash ? tables.find((x) => x.id === d.hash || x.id.startsWith(`${d.hash}-`)) : undefined)
-        ?? tables.find((x) => keys.some((k) => x.params.includes(k))) ?? tables[0];
+        ?? tables.find((x) => keys.some((k) => reads(x, k))) ?? tables[0];
       let at = "A1";
       if (t) {
-        const want = d.params.filter(([k]) => t.params.includes(k));
-        const hits = t.rows.filter((r) => want.every(([k, v]) => r.f[k] === v));
+        const want = d.params.filter(([k]) => reads(t, k));
+        const hits = t.rows.filter((r) => want.every(([k, v]) => valueOf(t, r, k) === v));
         const last = columnLetter(Math.max(1, t.cols)), a = hits[0]?.r, z = hits[hits.length - 1]?.r;
         at = !hits.length ? `A${t.head}` : z - a + 1 === hits.length ? `A${a}:${last}${z}` : `A${a}`;
       }
@@ -411,8 +419,11 @@ class SheetWriter {
     this.row++;
     if (!v.rows.length) { this.ws.getCell(this.row, 1).value = v.empty; this.ws.getCell(this.row, 1).font = { italic: true, color: { argb: argb(MUTED) } }; this.row++; }
     const bodyAt: number[] = [], groupAt: { r: number; total: Cell[] | null; rows: number[] }[] = [];
-    // the same table in the other shifts (#1099): a row by its first cell's words, a cell by its column's key
-    const keyOf = (row: { cells: Cell[] }) => row.cells[0]?.t ?? "";
+    // the same table in the other shifts (#1099): a row by its first cell's words, a cell by its column's key; when the
+    // first cell names several rows (Sources' Line), by the words of all its text columns (#1146)
+    const textAt = v.columns.flatMap((c, i) => (c.numeric ? [] : [i]));
+    const firstOnly = new Set(v.rows.map((row) => row.cells[0]?.t ?? "")).size === v.rows.length;
+    const keyOf = (row: { cells: Cell[] }) => (firstOnly ? row.cells[0]?.t ?? "" : textAt.map((i) => row.cells[i]?.t ?? "").join("\u0000"));
     const alts = this.shift && this.alt ? SHIFTS.flatMap((s) => {
       const t = this.alt![s];
       if (!t || t.kind !== "table") return [];
@@ -459,7 +470,8 @@ class SheetWriter {
       }
       bodyAt.push(this.row);
       groupAt.at(-1)?.rows.push(this.row);
-      written.rows.push({ f: r.f, r: this.row });
+      const src = r.cells.map((c) => c.src).find((x) => !!x && "row" in x), row = src && "row" in src ? src.row : undefined;
+      written.rows.push({ f: r.f, r: this.row, ...(row ? { row } : {}) });
       this.bodyRows.push({ r: this.row, compact: v.density === "compact" });
       this.row++;
     });
@@ -946,14 +958,14 @@ function writeSearch(wb: ExcelJS.Workbook, book: Book, pages: ExcelJS.Worksheet[
 }
 
 export async function reportWorkbookOf(a: { title: string; slug: string; scope: string; filters: string; pages: readonly BookPage[]; base: string; madeAt: Date; by: string | null; look?: ReportLook;
-  nav?: ExcelNav; period?: { from: string; to: string } }): Promise<Uint8Array> {
+  nav?: ExcelNav; period?: { from: string; to: string }; slicers?: readonly Slicer[] }): Promise<Uint8Array> {
   const look = excelLookOf(a.look), nav = a.nav ?? {};
   const wb = new ExcelJS.Workbook();
   wb.creator = "ATC Production Control";
   wb.created = a.madeAt;
   wb.calcProperties.fullCalcOnLoad = true; // the formulas (#883) read afresh when Excel opens the file
   const rowsOf = new Map(a.pages.flatMap((p) => p.sections.flatMap((s) => [...(s.data ?? new Map<Query, Row[]>())])));
-  const book = new Book(a.base, a.slug, look, rowsOf), used = new Set<string>([DATA_SHEET.toLowerCase(), SEARCH_SHEET.toLowerCase()]), charts = new Map<string, SheetDrawing>();
+  const book = new Book(a.base, a.slug, look, rowsOf, a.slicers ?? []), used = new Set<string>([DATA_SHEET.toLowerCase(), SEARCH_SHEET.toLowerCase()]), charts = new Map<string, SheetDrawing>();
   // the sheets (#948): in the order the pages ask, a page written on another's sheet joining it
   // (a sheet's order first, then the page's place: one named 1 comes before the first page that names none)
   const order = [...a.pages].map((p, i) => ({ p, k: p.sheet?.order ?? i + 1, own: p.sheet?.order === undefined ? 1 : 0, i }))

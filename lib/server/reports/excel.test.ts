@@ -113,3 +113,43 @@ describe("#1103 the app's one Excel theme", () => {
     expect(t.border?.top).toMatchObject({ style: "medium" });
   });
 });
+
+describe("#1146 a figure's link inside the file picks its rows by the report's slicers", () => {
+  it("lands on the rows whose fields hold the link's Part and Stage, not the whole table", async () => {
+    const made = [
+      { line: "TR", lineName: "Transformers", component: "Cable Box", stage: "Cutting", mo: "A", today: 8 },
+      { line: "TR", lineName: "Transformers", component: "Core", stage: "Cutting", mo: "B", today: 30 },
+      { line: "TR", lineName: "Transformers", component: "Core", stage: "Cutting", mo: "C", today: 24 },
+      { line: "TR", lineName: "Transformers", component: "Core", stage: "Welding", mo: "B", today: 5 },
+    ];
+    const behind = tableView({ kind: "table", query: { source: "moStages" }, columns: [{ field: "lineName" }, { field: "component" }, { field: "stage" }, { field: "mo" }, { field: "today" }] }, made, ctx, "u", ctx);
+    const fig = tableView({ kind: "table", query: { source: "lines" }, columns: [{ field: "lineName" }, { field: "madeOnDay" }] }, rows.slice(0, 1), ctx, "t");
+    fig.rows[0].cells[1].h = "/reports/production?page=rec&mPart=Core&mStage=Cutting";
+    const bytes = await reportWorkbookOf({ title: "Production", slug: "production", scope: "14 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-15T10:00:00Z"), by: null,
+      slicers: [{ param: "mPart", field: "component" }, { param: "mStage", field: "stage" }],
+      pages: [{ id: "main", title: "Summary", sections: [{ views: [fig], failed: [] }] }, { id: "rec", title: "Sources", sections: [{ views: [behind], failed: [] }] }] });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(Buffer.from(bytes) as unknown as ExcelJS.Buffer);
+    const link = cells(wb.getWorksheet("Summary")!).find((c) => c.f?.startsWith("HYPERLINK"))!.f!;
+    const src = cells(wb.getWorksheet("Sources")!), rowOf = (mo: string, stage: string) => Number(src.find((c) => c.v === mo && src.some((x) => x.a === `C${c.a.slice(1)}` && x.v === stage))!.a.slice(1));
+    expect(link).toBe(`HYPERLINK("#'Sources'!A${rowOf("B", "Cutting")}:E${rowOf("C", "Cutting")}",18)`);
+  });
+});
+
+describe("#1146 a table whose first column names several rows follows the Shift cell row by row", () => {
+  it("matches each row to the same row of the other shifts by its words, never another row's", async () => {
+    const all = [
+      { line: "TR", lineName: "Transformers", component: "Cable Box", mo: "A", today: 8 },
+      { line: "TR", lineName: "Transformers", component: "Core", mo: "B", today: 30 },
+    ];
+    const view = (r: typeof all) => [{ views: [tableView({ kind: "table", query: { source: "moStages" }, columns: [{ field: "lineName" }, { field: "component" }, { field: "mo" }, { field: "today" }] }, r, ctx, "u")], failed: [] }];
+    const bytes = await reportWorkbookOf({ title: "Production", slug: "production", scope: "14 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-15T10:00:00Z"), by: null,
+      pages: [{ id: "rec", title: "Sources", sections: view(all), shifts: { full: view(all), day: view([{ ...all[1], today: 12 }]), night: view([all[0], { ...all[1], today: 18 }]) }, shift: "full" }] });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(Buffer.from(bytes) as unknown as ExcelJS.Buffer);
+    const got = cells(wb.getWorksheet("Sources")!);
+    // a row keeps its own words in every shift it is in, and is empty in a shift it is not in
+    expect(got.filter((c) => /^[BC]/.test(c.a) && c.f).map((c) => c.f!.replace(/^.*0\),/, ""))).toEqual(['"Cable Box","","Cable Box")', '"A","","A")']);
+    expect(got.filter((c) => c.a.startsWith("D") && c.f).map((c) => c.f!.replace(/^.*0\),/, ""))).toEqual(['8,"",8)', "30,12,18)"]);
+  });
+});
