@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-17 morning 32, Riyadh (dev `d65afb6`: Missing parts source #1130, kitComponents Missing #1126)
+## 2026-12-17 morning 32, Riyadh (master `1b731c3`, dev `d65afb6`: Missing parts source #1130, kitComponents Missing #1126)
 
 Deploy notes: no migration. No engine figure changed. After the deploy: the report "Missing parts" is added through the API.
 
