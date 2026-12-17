@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-17 afternoon 47, Riyadh (master pending, dev `d95e6ff`: Trace bar code + chips only, no Delivery stage on LV / MB orders #1198)
+
 - Trace: a traced BoM / MO's bar shows only the code and its chips on all three lines: the BOM / MO search, the Trace button, refresh and back left it (Trace's landing and the not-found page keep their search). An LV / MB order has no Delivery stage anywhere (Trace Progress, the Parts window, Missing parts): the engine's details report skips it, as the plan cells already did; no figure moved, the number lock re-taken for the Details tab's rows and their links only (#1198).
 
 ## 2026-12-17 afternoon 46, Riyadh (master `9dd8f30`, dev `9c8ab8d`: parts map as a tree #1194; MB part rows count every MO, plain next-unit wording #1195)
