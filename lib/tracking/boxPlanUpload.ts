@@ -3,6 +3,7 @@ import { clean, differences, doneOf, MONTH_FIELD, monthOfName, rowKey, rowToMove
 import { MONTH_SHORT } from "@/lib/domain/dates";
 import { normMo, typedMo as typedMoOf, isMoNumber } from "@/lib/domain/mo";
 import { LV_PANELS } from "@/lib/domain/rules/routing";
+import { madeAsDmb } from "@/lib/domain/rules/meterBoxPieces";
 
 // The LV panels' and meter boxes' monthly plan files into the engine's LV and MB plans (#243, Beda 10-12): the planning
 // department's "Sub-Station Production Plan MM-YYYY" (USS / PSS panels -> the LV plan) and "Meter Box Production Plan
@@ -27,8 +28,8 @@ export const NEEDS: Record<BoxLine, Field[]> = { LV: ["soi", "product", "fg", "m
 /** The LV plan holds panels only: its line is the product (LV_PANELS). */
 const LV_PRODUCTS: readonly string[] = LV_PANELS;
 const LV_PRODUCT_WORDS = `${LV_PRODUCTS.slice(0, -1).join(", ")} or ${LV_PRODUCTS[LV_PRODUCTS.length - 1]}`;
-/** The meter boxes tracked (Beda 10-12): the DMB and SMB models; CT MB, Remote MB and the rest of the Meter Box file
- *  stay out of the app. */
+/** The meter boxes a Meter Box file brings (Beda 10-12): the DMB and SMB models; CT MB, Remote MB and the rest stay out.
+ *  A CT / Triple / Modular MB order comes in one by hand, made with the DMB parts (`madeAsDmb`, Beda 17-12, #1154). */
 const MB_TRACKED = /^(DMB|SMB)\b/i;
 const LABEL: Record<BoxLine, string> = { LV: "LV panels (Sub-Station)", MB: "Meter Box" };
 /** A field's header, for a file that lacks it. */
@@ -229,7 +230,7 @@ export function typedBoxOrderFile(line: BoxLine, typed: TypedBoxOrder, inList: T
   // the product is checked when it is typed: a new order's, or a correction (an order of the list keeps its own)
   if (!inList || o.product !== inList.product) {
     if (line === "LV" && !LV_PRODUCTS.includes(String(o.product ?? "").trim().toUpperCase())) issues.push(`the product is ${LV_PRODUCT_WORDS}`);
-    if (line === "MB" && !MB_TRACKED.test(String(o.product ?? "").trim())) issues.push("the product is a DMB or SMB model (the other meter boxes are not tracked)");
+    if (line === "MB" && !MB_TRACKED.test(String(o.product ?? "").trim()) && !madeAsDmb(o.product)) issues.push("the product is a DMB or SMB model, or a CT / Triple / Modular MB (made with the DMB parts)");
   }
   const c = planRow(line, {
     month: o.month, soi: String(o.soi ?? "").trim(), product: line === "LV" ? String(o.product ?? "").trim().toUpperCase() : String(o.product ?? "").trim(),
