@@ -600,8 +600,9 @@ export async function warmTracking(): Promise<void> {
 /** The background runs that can wait until the writes settle (#1187): the day figures' oven days with no paper. The
  *  facts' pass calls it at its end (it waits for the writes to be quiet), so a run of writes does not run them after
  *  each one. */
-export function warmAfterWrites(): void {
-  if (S.cache) warmDayFigures(S.cache);
+export async function warmAfterWrites(): Promise<void> {
+  const held = await inputsInForce().catch(() => null);
+  if (held) warmDayFigures(held);
 }
 
 /** What the facts are built from (#974, lib/server/facts.ts): the inputs' stamp, the recorded days (newest first), the

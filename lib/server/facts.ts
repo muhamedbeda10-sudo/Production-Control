@@ -39,6 +39,7 @@ function runPass(): Promise<void> {
   F.pass = pass().catch((e) => console.error("facts: the pass stopped", e)).finally(() => {
     F.pass = null;
     if (F.again) { F.again = false; void runPass(); }
+    else void warmAfterWrites(); // the rest of the background runs, once the facts are done
   });
   return F.pass;
 }
@@ -73,7 +74,6 @@ async function pass(): Promise<void> {
     prisma.factRecord.deleteMany({ where: { day: { in: gone } } }), prisma.factAttendance.deleteMany({ where: { day: { in: gone } } }),
     prisma.factDay.deleteMany({ where: { day: { in: gone } } }),
   ]);
-  if ((await inputsStamp()) === src.at) warmAfterWrites(); // the rest of the background runs, once the facts are done
 }
 
 type Source = NonNullable<Awaited<ReturnType<typeof factsSource>>>;
