@@ -4,19 +4,25 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-17 morning 35, Riyadh (master: this merge, dev `bce086c`: Daily Report units = its per-MO drill #1141)
+## 2026-12-17 morning 36, Riyadh (master: this merge, dev `469850c`: Excel drill to its own rows #1146)
+
+Deploy notes: no migration. No figure changed.
+
+- Production report Excel (#1146, Beda 17-12): a figure's link (Daily Report) lands on only its rows on the Sources sheet (the report's Part / Stage slicers read in the file as on the screen; was the whole table), and the Sources rows no longer mix when the Shift cell changes.
+
+## 2026-12-17 morning 35, Riyadh (master `f8da940`, dev `bce086c`: Daily Report units = its per-MO drill #1141)
 
 Deploy notes: migration `fact_dept_over` (add-only: two columns on FactDept, the stored facts marked stale and rebuilt in the background, a few minutes of extra engine load). No engine figure changed (number lock green).
 
 - Production report: the Daily Report's units = its drill "Units made · per MO" (#1141, Beda 17-12): an MO whose component was already done at every stage shows its day's units under the stage (was hidden in "All stages"), and units made over an MO's plan are counted and shown as one "Over plan" row (Beda's card). Engine: `DeptCell.overDay` / `overNight` (output only, number lock unchanged), the Parts window's done-everywhere entry keeps `madeAt` per stage. Migration `fact_dept_over` (add-only, marks the facts stale so they rebuild). LV Bending (USS reads its cutting, ADR 0104) still drills to the Bending rows.
 
-## 2026-12-17 morning 34, Riyadh (dev `26aed15`: Log paper panel Back button #1138)
+## 2026-12-17 morning 34, Riyadh (master `347460b`, dev `26aed15`: Log paper panel Back button #1138)
 
 Deploy notes: no migration. No figure changed.
 
 - Log paper panel: a Back button beside Next, the paper before the one shown (as ←) (#1138, Beda 17-12).
 
-## 2026-12-17 morning 33, Riyadh (dev `31a0ce9`: void an MTR row #1135)
+## 2026-12-17 morning 33, Riyadh (master `22fee7f`, dev `31a0ce9`: void an MTR row #1135)
 
 Deploy notes: no migration. No engine rule changed. After the deploy: the 5 "August Plan 2026" MTR rows of SOI S01211-13 are voided through the API (older batch, Beda 17-12).
 
