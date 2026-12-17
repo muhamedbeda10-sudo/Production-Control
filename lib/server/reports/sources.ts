@@ -397,6 +397,16 @@ const madeOf = (a: SourceArgs, st: { madeDay: number; madeNight: number }) => {
   return { madeDay, madeNight, today: (madeDay ?? 0) + (madeNight ?? 0) || null };
 };
 
+/** The Daily Report cells' units that moved no MO's stage (over an MO's plan, Beda 17-12, #1141), one row each off the
+ *  whole day's run like the MO rows, so the day's rows per MO + these sum to the cell. */
+async function overPlanRows(a: SourceArgs): Promise<Row[]> {
+  const f = await shiftFacts(a.day, FACT_SHIFT.full);
+  return (f?.depts ?? []).flatMap((d) => {
+    const line = DASH_LINE[d.group as DashLine], made = madeOf(a, { madeDay: d.overDay, madeNight: d.overNight });
+    return made.today ? [{ line, lineName: lineName(line), mo: "Over plan", status: "Over plan", component: d.component, stage: d.stage, ...made }] : [];
+  });
+}
+
 async function moStages(a: SourceArgs): Promise<Row[]> {
   const f = await moFacts(a);
   if (!f) return [];
@@ -408,7 +418,7 @@ async function moStages(a: SourceArgs): Promise<Row[]> {
     const k = [st.orderKey, st.component].join("\u0000");
     if (st.stage && st.left > 0 && !waits.has(k)) waits.set(k, `${st.stage} (${st.left} left)`);
   }
-  return f.stages.map((st) => {
+  const rows: Row[] = f.stages.map((st) => {
     const line = st.line as ProductLine | null;
     return {
       line, lineName: line ? lineName(line) : null, month: st.month, mo: st.mo, soi: st.soi || null, fg: st.fg, bom: st.bom || null, status: st.status, planned: st.planned,
@@ -419,6 +429,7 @@ async function moStages(a: SourceArgs): Promise<Row[]> {
       doneOf: st.plan ? `${st.done}/${st.plan}` : null, stuckAt: waits.get([st.orderKey, st.component].join("\u0000")) ?? null,
     };
   });
+  return rows.concat(await overPlanRows(a));
 }
 
 async function moParts(a: SourceArgs): Promise<Row[]> {

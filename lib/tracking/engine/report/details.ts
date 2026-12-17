@@ -88,10 +88,15 @@ export function detailsReport(ctx: DetailsReportDeps) {
         const full: Record<string, boolean> = {}; cOrd.forEach(function (g) { const cg = list.filter(function (c) { return eq(c.part, g); }); full[lc(g)] = cg.length > 1 && cg.every(function (c) { return N(c.pcsToDate) >= c.qty && c.qty === cg[0].qty; }); });
         list.forEach(function (c) {
           const k = lc(o.key + '|' + str(c.part)), one = full[lc(str(c.part))];
-          if (one && k in at) { at[lc(o.key + '|' + str(c.part) + '|' + str(c.stage))] = at[k]; return; } // a component done at every stage: one row
+          if (one && k in at) { // a component done at every stage: one row, the day's units kept per stage (#1141)
+            at[lc(o.key + '|' + str(c.part) + '|' + str(c.stage))] = at[k];
+            const all = comps[lc(str(c.part))]?.stages.find(function (x) { return x.stage === ''; });
+            if (all) (all.madeAt = all.madeAt || []).push({ stage: str(c.stage), madeDay: N(c.todayDayShift), madeNight: N(c.todayNightShift) });
+            return;
+          }
           if (!(k in at)) at[k] = DET_R0 + out.length;
           at[lc(o.key + '|' + str(c.part) + '|' + str(c.stage))] = DET_R0 + out.length;
-          if (one) { push(['C', str(c.part), 'All stages done', c.qty, c.qty, 0], canC(c.part)); stageOf(c, true); return; }
+          if (one) { push(['C', str(c.part), 'All stages done', c.qty, c.qty, 0], canC(c.part)); stageOf(c, true).madeAt = [{ stage: str(c.stage), madeDay: N(c.todayDayShift), madeNight: N(c.todayNightShift) }]; return; }
           const done = N(c.pcsToDate), units = Math.min(done, c.qty);
           push(['C', str(c.part), str(c.stage), c.qty, done, Math.max(c.qty - done, 0)], canC(c.part));
           const st = stageOf(c, false);
