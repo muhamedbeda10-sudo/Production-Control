@@ -5,12 +5,43 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 - **A box order's design has its own parts map** (#1165, Beda 17-12: the two Triple MB orders share one FG, FG-LV-PROTO, but are Type 1 and Type 2): where one FG's orders on the LV / MB plan carry two or more designs (the plan's design column), each design is a map on Parts maps (`planDesigns`), and the engine reads an order's design map before its FG's (`BOX_DESIGN`; Log rows, Parts window, Closed without papers). No map named by a design before: number lock unchanged. The per-FG LV maps (USS, PSS, SLP) and the CT MB map from Beda's design folder come in as data through the API.
+## 2026-12-17 midday 41, Riyadh (master `591bb57`, dev `01ee50d`: deploy fix #1164, Target line check #1166, carries releases 36-40)
+
+Deploy notes: the first deploy since release 35 that goes live: it carries releases 36-40 (none of them ran: release 37's `lss_panel` broke a line check, #1164). Migrations on start: `panel_lines_check` (line checks widened), then `lss_panel` again (marked rolled back by the start), `slp_panel`, `target_panel_lines`; `count_mb_opening_17_12` already applied on the server.
+
+- Targets a day for LSS / SLP (#1166): the database's `Target` line check still held the four lines of before, so saving an LSS or SLP target was refused; migration `target_panel_lines` adds both (check only, no data moved). No constraint naming the panel lines is left without them.
+- Deploy fix (#1164): the LSS panel migration broke the library tables' line check, so no deploy since release 37 went live; migration `panel_lines_check` lets LSS and SLP into the line checks and the container start re-runs the failed migration.
+
+## 2026-12-17 midday 40, Riyadh (master `eec1ed2`, dev `f081f58`: Trace + Parts window clear, SLP panel #1156)
+
+Deploy notes: migration `slp_panel` (add only: SLP components and route copied from PSS; moves the inputs' stamp). Number lock re-taken: only the Sources block titles read "USS / PSS / LSS / SLP", no figure moved.
+
 - **Trace and Parts window of a BoM, clear on every line** (#1156, Beda 17-12: "the page is confusing"): an LV / MB Trace shows the Plan Tracker's stages (Weld now shown; Press where pressed); its Progress lists each part (Case, Skid…) under the whole, which stands where its slowest part does; the Ledger (TR, LV, MB) lists the papers first, then the lines no paper made marked "No paper" (opening, a later stage done, the MTR), then the orders' extra work marked "Extra" (not counted). The Parts window of a BoM / MO with no part lines reads in whole units: Units left, no Pieces left / Missing / Pcs per unit / Next unit tiles or columns; a Parts map button on the BoM's window too.
 - **SLP**, a fourth LV panel product, made as PSS (#1156, Beda 17-12): Enclosure + Skid base, Cutting -> Bending -> Welding -> Painting -> Delivery; on every place `LV_PANELS` reaches (plan file, one order by hand, Plan Tracker, Reports, KPIs, routing, settings). Migration `slp_panel` (add only: SLP components and route copied from PSS). Number lock re-taken: only the Sources block titles read "USS / PSS / LSS / SLP", no figure moved.
-- Frames and dividing lines across the app (#1158, Beda 17-12: "everything floats"): firmer row lines and edges in both themes, a frame (`--frame`) on every card, framed table and panel, a hairline between every list table's columns, report group rows (Machine Logs' stations) as a darker band over a firm rule with their rows stepped in, a rule under each report section's heading; LV / MB Trace: the stage progress is the orders table's foot ("All orders") under the stage columns it sums, a part's rows sit on a band under their MO. CSS and screens only, no figure.
+
+## 2026-12-17 midday 39, Riyadh (master `b972354`, dev `466c7c2`: frames and dividing lines #1158)
+
+Deploy notes: no migration. CSS and screens only, no figure changed.
+
+- Frames and dividing lines across the app (#1158, Beda 17-12: "everything floats"): firmer row lines and edges in both themes, a frame (`--frame`) on every card, framed table and panel, a hairline between every list table's columns, report group rows (Machine Logs' stations) as a darker band over a firm rule with their rows stepped in, a rule under each report section's heading; LV / MB Trace: the stage progress is the orders table's foot ("All orders") under the stage columns it sums, a part's rows sit on a band under their MO.
+
+## 2026-12-17 midday 38, Riyadh (master `5adb1f9`, dev `1f7f530`: CT / Triple / Modular MB by hand #1154)
+
+Deploy notes: no migration. No figure changed (number lock green).
+
 - Meter Box plan: a CT / Triple / Modular MB order can be added one by hand, tracked with the DMB parts (pieces a box as a DMB); the Meter Box file still brings DMB / SMB only (#1154).
+
+## 2026-12-17 morning 37, Riyadh (master `6eb4ad0`, dev `ef8715c`: LSS panel #1150, MB opening from the check sheet #1149)
+
+Deploy notes: two data migrations, add / update only: `count_mb_opening_17_12` (12 MB count rows of 09-12 raised, each in Change history) and `lss_panel` (LSS components and route copied from PSS). Both move the inputs' stamp, so the facts rebuild in the background. Number lock re-taken for Sources block titles only (no figure moved by code); MB DMB figures move by the count rows. After the deploy: the Sub-Station Rev 2.0 file's LSS order SF01/MO/24375 (2) is brought in through the API.
+
 - **LSS**, a third LV panel product, made as PSS (#1150, Beda 17-12): a Sub-Station plan file's LSS orders load (was refused), and LSS is on the LV Plan Tracker, Reports, KPIs, Closing, routing and settings like PSS; one list of the panels `LV_PANELS` (`lib/domain/rules/routing.ts`) read everywhere that named USS / PSS. Migration `lss_panel` (add only: LSS components and route copied from PSS). Number lock re-taken: only the Sources block titles now read "USS / PSS / LSS", no figure moved. The Dashboard summary lists LSS only in a month that plans it.
 - MB opening from the MB check sheet of 17-12 (#1149; someone else's record Beda checks the app against): what it has more than the app on 12 DMB part x stage cells (mostly painting: M. D. +377, Glass +380 boxes, BOTT +208; also BOTT bending +630, IN. D. B welding +465, M. D. cutting +396 ...) goes on the 09-12 count (ADR 0055) as opening, no day's production, every paper kept. Migration `count_mb_opening_17_12` (data only: 12 count rows + their Change history, moves the inputs' stamp).
+
+## 2026-12-17 morning 36, Riyadh (master `4bc8a75`, dev `469850c`: Excel drill to its own rows #1146)
+
+Deploy notes: no migration. No figure changed.
+
 - Production report Excel (#1146, Beda 17-12): a figure's link (Daily Report) lands on only its rows on the Sources sheet (the report's Part / Stage slicers read in the file as on the screen; was the whole table), and the Sources rows no longer mix when the Shift cell changes.
 
 ## 2026-12-17 morning 35, Riyadh (master `f8da940`, dev `bce086c`: Daily Report units = its per-MO drill #1141)
