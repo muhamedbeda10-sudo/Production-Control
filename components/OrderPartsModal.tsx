@@ -1,8 +1,8 @@
 "use client";
 
 import { Fragment, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { ListTree, Puzzle } from "lucide-react";
+import dynamic from "next/dynamic";
+import { Puzzle } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import { Button, EmptyState, Kpi, KpiStrip, Segmented } from "@/components/primitives";
 import { ErrorState, TableFrame } from "@/components/DataTable";
@@ -12,18 +12,17 @@ import { partsState, partsSummary } from "@/lib/tracking/orderPartsSummary";
 import { formatDate, formatQty } from "@/lib/domain/format";
 import type { OrderParts, OrderPartsStage } from "@/lib/tracking/engine/types";
 import type { ProductLine } from "@/lib/domain/lines";
-import { partsMapHref } from "@/lib/domain/links";
 import { shortWords, stageWaits, type StageWait } from "@/lib/domain/rules/stageWaits";
 
 // The Parts window: an MO's (#390) or a BoM's over all its MOs (#404). Each component's stages to date (plan, whole units
 // done, left) and, where a stage is recorded by Parts #, every part of the BoM's Parts Map: pieces per unit, needed, done,
 // left, the pieces short for the next whole unit and the parts that hold it back. Opened from the Plan Tracker's menus
-// (monthly and weekly), from Trace's Parts button and as Trace's Parts tab (#453). The figures are the engine's (the Details tab's blocks by name) and a BoM's their
+// (monthly and weekly), its figures also Trace's Progress tab (#1172). The figures are the engine's (the Details tab's blocks by name) and a BoM's their
 // sum (lib/tracking/orderParts.ts); this only shows them.
 
 /** Whose parts the window shows. */
 export type PartsOf = { mo: string } | { bom: string };
-type Show = "all" | "left";
+type Show = "all" | "left" | "map";
 
 function StateBadge({ of }: { of: { left: number; done: number; missing?: boolean } }) {
   return <PartsStateBadge state={partsState(of)} title={of.missing ? "This part holds the next whole unit back" : undefined} />;
@@ -32,7 +31,7 @@ function StateBadge({ of }: { of: { left: number; done: number; missing?: boolea
 const stageWord = (s: OrderPartsStage) => s.stage || "All stages done";
 
 /** A stage's wait in words (#475): units ready from the stage before, or the stage (and its parts) it waits on. */
-function WaitCell({ w, lead = false }: { w: StageWait; lead?: boolean }) {
+export function WaitCell({ w, lead = false }: { w: StageWait; lead?: boolean }) {
   if (w.kind === "done") return <span className="text-muted">—</span>;
   if (w.kind === "ready") return <span className="text-ok-fg font-semibold" title={`Made at ${w.from}, not here yet: ready to work`}>{formatQty(w.units)} ready from {w.from}</span>;
   const parts = shortWords(w.parts, formatQty);
@@ -99,16 +98,16 @@ function PartsTable({ block, show, pieces }: { block: OrderParts; show: Show; /*
 }
 
 /** What the unit does not count (#871: a TR Mono Frame, Drain Valve, made outside): one line, information only. */
-function OutsideNote({ block }: { block: OrderParts }) {
+export function OutsideNote({ block }: { block: OrderParts }) {
   if (!block.outside.length) return null;
   const said = block.outside.map((x) => `${x.component} ${formatQty(x.done)} of ${formatQty(x.plan)} ${x.stage === "Delivery" ? "supplied" : x.stage.toLowerCase()}`);
   return <p className="text-fine text-muted">Not counted in the unit (made outside), for information: {said.join(" · ")}{block.outside.some((x) => x.stage === "Delivery") && " per the MTR"}.</p>;
 }
 
 /** A stage still open whose parts no Parts # line lists: the note on why its parts are not shown. */
-const openWithoutParts = (b: OrderParts) => b.components.some((c) => c.stages.some((s) => s.left > 0 && !s.parts.length && s.stage !== "Delivery"));
+export const openWithoutParts = (b: OrderParts) => b.components.some((c) => c.stages.some((s) => s.left > 0 && !s.parts.length && s.stage !== "Delivery"));
 
-type Summed = { b: OrderParts; t: ReturnType<typeof partsSummary> };
+export type Summed = { b: OrderParts; t: ReturnType<typeof partsSummary> };
 const summed = (b: OrderParts): Summed => ({ b, t: partsSummary(b) });
 
 /** A block's head figures; a BoM's (`mos`) counts its MOs where an MO's names its month and status. With no part line
@@ -126,41 +125,38 @@ function BlockHead({ b, t, label, mos, pieces }: Summed & { label: string; mos?:
   );
 }
 
-const NO_PARTS_NOTE = "Whole units only: this BoM has no parts map yet and no paper named a Parts #, so no pieces are counted.";
+export const NO_PARTS_NOTE = "Whole units only: this BoM has no parts map yet and no paper named a Parts #, so no pieces are counted.";
 
 /** An MO's blocks (one per plan month), with the way to its BoM's window. */
 function MoParts({ line, blocks, bom, show, showPick, onBom }: { line: ProductLine; blocks: Summed[]; bom: string | null; show: Show; showPick: React.ReactNode; onBom: (bom: string) => void }) {
-  const router = useRouter();
   if (!blocks.length) return <EmptyState icon={Puzzle} title="This MO is not on the plan" hint="Only an MO of this line's plan has parts to show." />;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         {showPick}
         {bom && <Button size="sm" variant="ghost" icon={Puzzle} onClick={() => onBom(bom)} title="The parts of every MO of this BoM, summed">Whole BoM</Button>}
-        {bom && <Button size="sm" variant="ghost" icon={ListTree} onClick={() => router.push(partsMapHref(line, bom))} title="This BoM's parts map on Admin › Planning library">Parts map</Button>}
       </div>
-      {blocks.map(({ b, t }) => (
+      {show === "map" ? <MapHere line={line} bom={bom} /> : blocks.map(({ b, t }) => (
         <section key={b.key} className="flex flex-col gap-2" aria-label={`${b.month} plan`}>
           <BlockHead b={b} t={t} label={`${b.mo} ${b.month}`} pieces={t.partLines > 0} />
           <PartsTable block={b} show={show} pieces={t.partLines > 0} />
         </section>
       ))}
-      {!blocks.some(({ t }) => t.partLines) && blocks.some(({ b }) => openWithoutParts(b)) && <p className="text-fine text-muted">{NO_PARTS_NOTE}</p>}
+      {show !== "map" && !blocks.some(({ t }) => t.partLines) && blocks.some(({ b }) => openWithoutParts(b)) && <p className="text-fine text-muted">{NO_PARTS_NOTE}</p>}
     </div>
   );
 }
 
 /** A BoM's sum over its MOs, and its MOs, each opening its own window. */
 function BomParts({ line, bom, total, blocks, show, showPick, onMo }: { line: ProductLine; bom: string; total: Summed | null; blocks: Summed[]; show: Show; showPick: React.ReactNode; onMo: (mo: string) => void }) {
-  const router = useRouter();
   if (!total) return <EmptyState icon={Puzzle} title="This BoM has no MO on the plan" hint="Only a BoM with MOs on this line's plan has parts to show." />;
   const pieces = total.t.partLines > 0;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         {showPick}
-        <Button size="sm" variant="ghost" icon={ListTree} onClick={() => router.push(partsMapHref(line, bom))} title="This BoM's parts map on Admin › Planning library">Parts map</Button>
       </div>
+      {show === "map" ? <MapHere line={line} bom={bom} /> : <>
       <section className="flex flex-col gap-2" aria-label="The whole BoM">
         <BlockHead {...total} label={`${total.b.fgBom} all MOs`} mos={blocks.length} pieces={pieces} />
         <p className="text-fine text-muted">{pieces ? "Every MO's figures summed. A part counts only the MOs that list it (recorded by Parts #), and its next unit pools their pieces, as if any of them could take them." : "Every MO's figures summed, in whole units."}</p>
@@ -191,42 +187,61 @@ function BomParts({ line, bom, total, blocks, show, showPick, onMo }: { line: Pr
           </table>
         </TableFrame>
       </section>
+      </>}
     </div>
   );
 }
 
-type Loaded =
+// the parts maps' editor, loaded when the map is asked for (docs/performance.md 3)
+const PartsMaps = dynamic(() => import("@/components/report/PartsMaps").then((m) => m.PartsMaps), {
+  loading: () => <p className="text-sm text-muted" role="status">Reading the parts map…</p>,
+});
+
+/** The BoM's parts map inside the window (Beda 17-12, #1172: shown here, not on another page), edited as on
+ *  Configuration › Parts maps. */
+export function MapHere({ line, bom }: { line: ProductLine; bom: string | null }) {
+  return bom ? <PartsMaps inline line={line} initialModel={bom} /> : <EmptyState compact icon={Puzzle} title="No BoM to show the map of" />;
+}
+
+export type Loaded =
   | { kind: "mo"; blocks: Summed[]; bom: string | null; countedTo: string | null }
   | { kind: "bom"; total: Summed | null; blocks: Summed[]; countedTo: string | null }
   | { error: string } | null;
 
-/** The window's content for `start` and what it heads with: an MO's or a BoM's, the way to the other kept inside. */
-function usePartsView(line: ProductLine, start: PartsOf) {
-  const [of, setOf] = useState<PartsOf>(start);
-  const [data, setData] = useState<Loaded>(null);
+/** An MO's or a BoM's parts as the server reads them (the engine's blocks, a BoM's summed), and a way to read them again. */
+export function usePartsData(line: ProductLine, of: PartsOf): { data: Loaded; retry: () => void } {
+  const [got, setGot] = useState<{ key: string; data: Loaded } | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const [show, setShow] = useState<Show>("all");
   const [isMo, target] = "mo" in of ? [true, of.mo] : [false, of.bom];
+  // what is asked: an answer to anything else (an earlier pick, an earlier attempt) reads as not loaded yet
+  const key = `${line}|${isMo ? "mo" : "bom"}|${target}|${attempt}`;
   useEffect(() => {
     let live = true;
     const read: Promise<Loaded> = isMo
       ? orderPartsAction({ line, mo: target }).then((r) => (r.ok ? { kind: "mo", ...r.data, blocks: r.data.blocks.map(summed) } : { error: r.error }))
       : bomPartsAction({ line, bom: target }).then((r) => (r.ok ? { kind: "bom", ...r.data, total: r.data.total && summed(r.data.total), blocks: r.data.blocks.map(summed) } : { error: r.error }));
-    read.then((d) => { if (live) setData(d); })
-      .catch(() => { if (live) setData({ error: "Could not read the parts — try again." }); });
+    read.then((d) => { if (live) setGot({ key, data: d }); })
+      .catch(() => { if (live) setGot({ key, data: { error: "Could not read the parts — try again." } }); });
     return () => { live = false; };
-  }, [line, isMo, target, attempt]);
+  }, [line, isMo, target, key]);
+  return { data: got?.key === key ? got.data : null, retry: () => setAttempt((a) => a + 1) };
+}
 
-  const go = (next: PartsOf) => { setData(null); setOf(next); };
+/** The window's content for `start` and what it heads with: an MO's or a BoM's, the way to the other kept inside. */
+function usePartsView(line: ProductLine, start: PartsOf) {
+  const [of, setOf] = useState<PartsOf>(start);
+  const { data, retry } = usePartsData(line, of);
+  const [show, setShow] = useState<Show>("all");
+  const [isMo, target] = "mo" in of ? [true, of.mo] : [false, of.bom];
   const head = data && "kind" in data ? (data.kind === "mo" ? data.blocks[0]?.b : data.total?.b) : undefined;
   const sub = data && "kind" in data
     ? [data.kind === "mo" ? head?.fgBom : "every MO of this BoM", head?.soi && `SOI ${head.soi}`, data.countedTo ? `papers to ${formatDate(data.countedTo)}` : ""].filter(Boolean).join(" · ")
     : "";
-  const showPick = <Segmented<Show> tabs label="Show" value={show} onChange={setShow} options={[{ value: "all", label: "Everything" }, { value: "left", label: "What is left" }]} />;
+  const showPick = <Segmented<Show> tabs label="Show" value={show} onChange={setShow} options={[{ value: "all", label: "Everything" }, { value: "left", label: "What is left" }, { value: "map", label: "Parts map" }]} />;
   const body = data === null ? <p className="text-muted" role="status">Reading the parts…</p>
-    : "error" in data ? <ErrorState title="The parts could not be read" detail={data.error} onRetry={() => { setData(null); setAttempt((a) => a + 1); }} />
-    : data.kind === "mo" ? <MoParts line={line} blocks={data.blocks} bom={data.bom} show={show} showPick={showPick} onBom={(bom) => go({ bom })} />
-    : <BomParts line={line} bom={target} total={data.total} blocks={data.blocks} show={show} showPick={showPick} onMo={(mo) => go({ mo })} />;
+    : "error" in data ? <ErrorState title="The parts could not be read" detail={data.error} onRetry={retry} />
+    : data.kind === "mo" ? <MoParts line={line} blocks={data.blocks} bom={data.bom} show={show} showPick={showPick} onBom={(bom) => setOf({ bom })} />
+    : <BomParts line={line} bom={target} total={data.total} blocks={data.blocks} show={show} showPick={showPick} onMo={(mo) => setOf({ mo })} />;
   return { title: isMo ? `Parts — ${target}` : `BoM parts — ${target}`, sub, body };
 }
 
@@ -236,16 +251,5 @@ export function OrderPartsModal({ line, of, onClose }: { line: ProductLine; of: 
     <Modal title={v.title} sub={v.sub || undefined} icon={Puzzle} onClose={onClose} width="max-w-5xl" focusField={false}>
       {v.body}
     </Modal>
-  );
-}
-
-/** The same window as a tab of Trace (Beda 12-12, #453): each part made and left, under the ledger's tabs. */
-export function OrderPartsPanel({ line, of }: { line: ProductLine; of: PartsOf }) {
-  const v = usePartsView(line, of);
-  return (
-    <section className="bg-surface border border-frame rounded-card p-3 flex flex-col gap-3" aria-label={v.title}>
-      {v.sub && <p className="text-xs text-muted">{v.sub}</p>}
-      {v.body}
-    </section>
   );
 }

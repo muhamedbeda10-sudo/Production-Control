@@ -72,9 +72,9 @@ export const ACCESS_AREAS: AccessArea[] = [
   {
     id: "planning",
     title: "Planning",
-    hint: "The Planning library (the BoM tables, the factory settings and the parts maps). The cutting planner is a separate application (ADR 0110); Capacity left the app 15-12.",
-    see: [s("planning", "Planning library")],
-    edit: [s("planLibrary.edit", "Planning library — edit")],
+    hint: "Configuration (the BoM tables, the factory settings and the parts maps). The cutting planner is a separate application (ADR 0110); Capacity left the app 15-12.",
+    see: [s("planning", "Configuration")],
+    edit: [s("planLibrary.edit", "Configuration — edit")],
   },
   {
     id: "admin",

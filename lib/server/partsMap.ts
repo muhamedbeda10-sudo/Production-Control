@@ -60,7 +60,7 @@ async function insertMap(key:string,rows:Grid,at:number,by:{id:number|null;name:
   return { lines: rows.length };
 }
 
-// ---- A map's lines by hand (#386): Admin › Planning library › Parts maps shows any map of a line and changes one line at a time ----
+// ---- A map's lines by hand (#386): Setup › Configuration › Parts maps shows any map of a line and changes one line at a time ----
 // (edit, add, void, put back), never deleting (ADR 0007): an edit keeps its before / after in Change history, a void
 // marks the row and the engine reads a blank row in its place. Each change is reviewed first (the MOs whose figures
 // move), then saved under the tracking lock, refused when the inputs moved since the review. The transformers' maps are
@@ -122,7 +122,7 @@ function modelsOf(line: ProductLine, rows: readonly StoredRow[], inp: TrackInput
   return [...out.values()].sort((a, b) => b.lines - a.lines || a.model.localeCompare(b.model));
 }
 
-/** The line's components (Planning library › Components, ADR 0083): a map line's component is one of them. */
+/** The line's components (Configuration › Components, ADR 0083): a map line's component is one of them. */
 const partsOf = (line: ProductLine, inp: TrackInputs): string[] => [...new Set((line === "TR" ? inp.settings.txParts : inp.settings.lvParts).map((p) => p.trim()).filter(Boolean))];
 
 const rowView = (r: StoredRow): MapRowView => ({

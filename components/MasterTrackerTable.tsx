@@ -251,7 +251,7 @@ export function MasterTrackerTable({ account, focus,
   );
   const noMapRows = useMemo(() => noPartsMapRows(listed, noMap), [listed, noMap]);
   const filtered = noMapOnly ? noMapRows : listed;
-  const noMapTag = (bom: string) => hasNoPartsMap(bom, noMap) && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${bom}: its Parts # papers are counted as pieces, never as units — add it on Admin › Planning library › Parts maps`} />;
+  const noMapTag = (bom: string) => hasNoPartsMap(bom, noMap) && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${bom}: its Parts # papers are counted as pieces, never as units — add it on Setup › Configuration › Parts maps`} />;
 
   const extraCount = [month, week, scoped, hideDone, noMapOnly].filter(Boolean).length;
 
@@ -303,7 +303,7 @@ export function MasterTrackerTable({ account, focus,
       const e: MenuEntry[] = [{ heading: `${t.bom} — ${t.members.length} MOs` }];
       e.push({ key: "parts", icon: Puzzle, label: "Parts of this BoM…", hint: "Every MO of this BoM summed, all plan months", onSelect: () => setPartsOf({ bom: t.bom }) });
       e.push({ key: "trace", icon: Search, label: "Open trace for this BOM", href: traceHref({ bom: t.bom, line: "TR" }) });
-      e.push({ key: "map", icon: ListTree, label: "Parts map", hint: "This BoM's parts map on Admin › Planning library", href: partsMapHref("TR", t.bom) });
+      e.push({ key: "map", icon: ListTree, label: "Parts map", hint: "This BoM's parts map on Setup › Configuration", href: partsMapHref("TR", t.bom) });
       return e;
     }
     const r = t.row;

@@ -3,24 +3,18 @@
 import Link from "next/link";
 import { traceHref, trackerHref } from "@/lib/domain/links";
 import { Soi } from "@/components/ui";
-import { LedgerQty, LedgerWhen, StageCell, TraceStat, TraceToolbar, ledgerRowClass } from "@/components/TraceView";
+import { LedgerQty, LedgerWhen, TAB_LOOK, TraceStat, TraceTabs, TraceToolbar, ledgerRowClass } from "@/components/TraceView";
 import { STAGE_ICON } from "@/components/icons";
 import { SheetButton, useSheet, TableFrame } from "@/components/DataTable";
 import { LV_STAGE_LABEL, LV_STAGE_SHORT } from "@/lib/domain/lv";
-import { mbPartName } from "@/lib/domain/meterBox";
 import { lvTraceValue, type LvTraceCol } from "@/lib/domain/trackerView";
 import { LEDGER_NO_PAPER } from "@/lib/domain/traceLedger";
 import { LINE_UNIT } from "@/lib/domain/lines";
-import { PartPerBoxTag } from "@/components/PartPerBoxTag";
 import type { SheetCols } from "@/lib/domain/sheet";
 import { Fragment, useMemo, useState } from "react";
-import { ListTree, Puzzle, ScrollText } from "lucide-react";
-import { Segmented } from "@/components/primitives";
 import type { LvTraceEvent, LvTraceResult } from "@/lib/server/lvTrace";
 import { Badge, IconTag } from "@/components/Badge";
-import { OrderPartsButton } from "@/components/OrderPartsButton";
-import { OrderPartsPanel } from "@/components/OrderParts";
-import { BomMapPanel } from "@/components/BomMap";
+import { TraceMap, TraceProgress } from "@/components/OrderParts";
 import { formatDate, formatQty } from "@/lib/domain/format";
 
 // One LV panel order, or one panel code, through its whole life: the orders
@@ -55,7 +49,9 @@ const EVENT_COLS: SheetCols<LvTraceEvent> = {
   source: (r) => r.source,
 };
 
-export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** May fix the line's parts maps from the Map tab (#536). */ canEditMap?: boolean }) {
+type Tab = "progress" | "orders" | "papers" | "map";
+
+export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** May see and fix the parts maps: the Parts map tab. */ canEditMap?: boolean }) {
   const open = t.members.filter((m) => m.status === "open");
   const urgent = t.members.filter((m) => m.urgent).length;
   const { whole } = t.progress, units = `${LINE_UNIT[t.line]}s`;
@@ -66,8 +62,11 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
   const hasMachine = t.timeline.some((e) => e.machine);
   const members = useSheet(t.members, useMemo(() => memberCols(t.cols), [t.cols]));
   const events = useSheet(t.timeline, EVENT_COLS);
-  // the Map draws an order of the plans only: one known from the papers alone opens on its Ledger
-  const [tab, setTab] = useState<"map" | "ledger" | "parts">(t.members.length ? "map" : "ledger");
+  // an order known from the papers alone has no plan to draw: it opens on its Papers
+  const [tab, setTab] = useState<Tab>(t.members.length ? "progress" : "papers");
+  const of = t.scope === "mo" ? { mo: t.key } : { bom: t.key };
+  const tabs: Tab[] = ["progress", "orders", "papers", ...(canEditMap && t.bom ? ["map" as const] : [])];
+  const counts: Partial<Record<Tab, number>> = { orders: t.members.length, papers: t.timeline.length };
   const cell = (v: number | null, key: string) => <td key={key} className="p-2 text-center tabnum">{v ?? <span className="text-muted" title="No such step">—</span>}</td>;
 
   return (
@@ -78,7 +77,6 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
           {urgent > 0 && <IconTag kind="urgent" />}
           {[...new Set(t.members.map((m) => m.product).filter(Boolean))].map((p) => <Badge key={p}>{p}</Badge>)}
         </>}
-        end={<OrderPartsButton line={t.line} of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} />}
       />
 
       <div className="kpi-strip kpi-strip-line" role="group" aria-label="The order in panels">
@@ -87,8 +85,12 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
         <TraceStat label="Remaining" value={Math.max(0, whole.required - whole.delivered)} sub={`${units} to deliver`} tone={whole.required > whole.delivered ? "text-warn-fg" : "text-ok-fg"} />
       </div>
 
-      {/* the orders */}
-      <TableFrame card sheet={members}>
+      <TraceTabs value={tab} onChange={setTab} options={tabs.map((k) => ({ value: k, ...TAB_LOOK[k], count: counts[k] }))} />
+      {tab === "progress" && <TraceProgress key={`${t.line}|${t.scope}|${t.key}`} line={t.line} of={of} />}
+      {tab === "map" && <TraceMap key={`${t.line}|${t.bom}`} line={t.line} bom={t.bom} />}
+
+      {/* the orders, one row each with its stages (each where its slowest part stands); the parts are on Progress */}
+      {tab === "orders" && <TableFrame card sheet={members}>
         <table className="w-full text-sm border-collapse">
           <thead>
             <tr className="text-left">
@@ -107,7 +109,7 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
             {t.members.length === 0 && <tr><td colSpan={8 + t.cols.length} className="p-4 text-center text-muted"><div className="dt-note">No panel order carries this code — only recorded papers.</div></td></tr>}
             {members.rows.map((m) => (
               <Fragment key={m.mo}>
-              <tr className={`trace-mo ${m.parts?.length ? "trace-mo-parts" : ""} ${m.status === "closed" ? "opacity-60" : ""}`}>
+              <tr className={`trace-mo ${m.status === "closed" ? "opacity-60" : ""}`}>
                 <td className="p-2 font-bold whitespace-nowrap text-xs">
                   <Link href={traceHref({ mo: m.mo, line: t.line })} className="text-brand-ink hover:underline">{m.mo}</Link>
                   {m.urgent && <IconTag kind="urgent" className="ms-1" />}
@@ -121,55 +123,16 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
                 <td className="p-2"><Badge tone={m.status === "closed" ? "neutral" : "success"}>{m.status}</Badge></td>
                 <td className="p-2 text-xs max-w-[16rem]">{[m.remarks, m.materialsRemarks].filter(Boolean).join(" · ") || <span className="text-muted">—</span>}</td>
               </tr>
-              {/* a meter box's parts, each on its own chain — the box above stands where the slowest does */}
-              {m.parts?.map((p) => (
-                <tr key={p.item} className={`trace-sub text-xs ${m.status === "closed" ? "opacity-60" : ""}`}>
-                  {/* the part's name under the MO, its own cell (a cell over several columns would centre) */}
-                  <td className="p-2 ps-6 text-muted whitespace-nowrap"><span aria-hidden>↳ </span>{mbPartName(p.part, m.mbKind)}<PartPerBoxTag part={p.part} kind={m.mbKind} /></td>
-                  <td /><td /><td />
-                  <td className="p-2 text-center tabnum text-muted">{p.state.required}</td>
-                  {t.cols.map((c) => cell(lvTraceValue(p.state, c), c))}
-                  <td colSpan={3} />
-                </tr>
-              ))}
               </Fragment>
             ))}
           </tbody>
-          {/* the stages over every order in scope, under the columns they sum (#1158): the orders as wholes (each where its
-              slowest part stands), then each part over them (#1156), so every figure is read where it comes from */}
-          {t.members.length > 0 && <tfoot>
-            <tr>
-              <th scope="row" className="p-2 text-start whitespace-nowrap" title={t.progress.parts.length ? "Each order where its slowest part stands" : undefined}>All orders{t.progress.parts.length > 0 && <span className="text-xs text-muted font-normal"> · slowest part</span>}</th>
-              <td /><td /><td />
-              <td className="p-2 text-center tabnum">{whole.required}</td>
-              {t.cols.map((c) => { const v = lvTraceValue(whole, c, true); return v === null ? <td key={c} /> : <StageCell key={c} done={v} of={whole.required} strong />; })}
-              <td /><td /><td />
-            </tr>
-            {t.progress.parts.map(({ part, state }) => (
-              <tr key={part} className="trace-sub">
-                <th scope="row" className="p-2 ps-6 text-start whitespace-nowrap text-muted font-normal"><span aria-hidden>↳ </span>{mbPartName(part, t.members.find((m) => m.parts?.some((p) => p.part === part))?.mbKind ?? null)}</th>
-                <td /><td /><td />
-                <td className="p-2 text-center tabnum text-muted">{state.required}</td>
-                {t.cols.map((c) => { const v = lvTraceValue(state, c); return v === null ? <td key={c} className="p-2 text-center text-muted" title="No such step">—</td> : <StageCell key={c} done={v} of={state.required} />; })}
-                <td /><td /><td />
-              </tr>
-            ))}
-          </tfoot>}
         </table>
-      </TableFrame>
+      </TableFrame>}
 
-      {/* the records: every ledger row, newest first, or each part made and left (#453), as the transformers' Trace */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
-        <Segmented tabs label="Records" value={tab} onChange={setTab} options={[
-          { value: "map", label: "Map — the BoM drawn down to each part", icon: <ListTree size={14} aria-hidden /> },
-          { value: "ledger", label: "Ledger — the papers, then what no paper made, then extra work", icon: <ScrollText size={14} aria-hidden />, count: t.timeline.length },
-          { value: "parts", label: "Parts — each part made, left and missing", icon: <Puzzle size={14} aria-hidden /> },
-        ]} />
-      </div>
-      {tab === "map" ? <BomMapPanel key={`${t.line}|${t.scope}|${t.key}`} line={t.line} of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} canEdit={canEditMap} /> : tab === "parts" ? <OrderPartsPanel line={t.line} of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} /> : (
+      {tab === "papers" && (
       <section className="bg-surface border border-frame rounded-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b bg-surface-2/60">
-          <h2 className="text-sm font-extrabold uppercase tracking-wide">Ledger</h2>
+          <h2 className="text-sm font-extrabold uppercase tracking-wide">Papers</h2>
           <span className="text-xs text-muted tabnum">{t.timeline.length} row{t.timeline.length === 1 ? "" : "s"}</span>
         </div>
         {t.timeline.length === 0 ? (

@@ -1,4 +1,4 @@
-// The plant's settings as the engine reads them (TrackSettings) from Plant setup's and the Planning library's tables,
+// The plant's settings as the engine reads them (TrackSettings) from Plant setup's and the Configuration's tables,
 // and back (ADR 0083, #629: they were the planning sheet's Lists tab). Pure: lib/server/plantSettings.ts reads and
 // writes the tables.
 import type { TrackSettings } from "./engine/inputs/tables";

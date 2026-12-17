@@ -78,7 +78,7 @@ export interface NavLocation {
   line: ProductLine;
 }
 
-/** The Planning library (Setup): the BoM tables and the factory settings the engine reads, and the parts maps. */
+/** Configuration (Setup; was the Configuration): the BoM tables and the factory settings the engine reads, and the parts maps. */
 const PLAN_LIBRARY_PAGE = "/admin/library";
 /** Factory settings opens on its first table. */
 const FIRST_SETTING = LIB_TABLES.find((s) => groupOf(s) === "settings")!.id;
@@ -176,14 +176,14 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   const adminPages = [
     // Plant setup left the app (Beda 15-12, #850, ADR 0114): the machines and the shift hours are Factory settings
     // two entries of one page (Beda 15-12, #865: no stacked tab rows): the parts maps + gaps, and the factory settings
-    page({ id: "library", label: "Planning library", icon: "library", views: [
-      { href: PLAN_LIBRARY_PAGE, label: "Planning library", full: "Planning library", icon: "library", title: "The parts maps and their gaps (ADR 0043)", open: a.canSee(PLAN_LIBRARY_PAGE), on: under(PLAN_LIBRARY_PAGE) && !onSettings && !onForms },
+    // one Setup entry, Configuration (Beda 17-12: was Configuration): every setting the app is set up by, one view each
+    // (one tab row each, Beda 15-12 #865): the parts maps + their gaps, the factory settings, the paper forms, the accounts
+    page({ id: "library", label: "Configuration", icon: "library", views: [
+      { href: PLAN_LIBRARY_PAGE, label: "Parts maps", full: "Parts maps", icon: "library", title: "The parts maps and their gaps (ADR 0043)", open: a.canSee(PLAN_LIBRARY_PAGE), on: under(PLAN_LIBRARY_PAGE) && !onSettings && !onForms },
       { href: `${PLAN_LIBRARY_PAGE}?table=${FIRST_SETTING}`, label: "Factory settings", full: "Factory settings", icon: "database", title: "What the engine reads: departments, machines, shift hours, targets, components, MTR items, routing (ADR 0083, ADR 0114)", open: a.canSee(PLAN_LIBRARY_PAGE), on: onSettings },
       // the printed papers and their code maps (#1059): the one map Hermes and Claude read papers by
       { href: `${PLAN_LIBRARY_PAGE}?table=forms`, label: "Forms", full: "Paper forms", icon: "forms", title: "The printed daily-output papers: each form's PDF and what every code on it counts as", open: a.canSee(PLAN_LIBRARY_PAGE), on: onForms },
-    ] }),
-    page({ id: "users", label: "Users", icon: "users", views: [
-      { href: "/admin/users", label: "Accounts", full: "Users & Permissions", icon: "users", title: "Accounts, passwords & what each can edit", open: a.isOwner, on: under("/admin/users") },
+      { href: "/admin/users", label: "Users", full: "Users & Permissions", icon: "users", title: "Accounts, passwords, API tokens & what each can edit", open: a.isOwner, on: under("/admin/users") },
       // Feature flags left the app (ADR 0105, Beda 15-12)
     ] }),
     page({ id: "history", href: "/admin/history", label: "Change history", icon: "history", title: "Who changed what, and when — and deleted rows put back", open: adminOpen("/admin/history"), on: under("/admin/history") }),

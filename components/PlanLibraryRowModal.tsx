@@ -10,7 +10,7 @@ import { reviewLibraryRow, saveLibraryRow } from "@/app/admin/library/actions";
 import { libTable } from "@/lib/domain/planLibrary";
 import type { LibraryReview, LibraryRowView, LibraryView } from "@/lib/server/planLibrary";
 
-// Admin › Planning library's row change (ADR 0043, #418; the factory's settings too, ADR 0083), loaded only when a row
+// Setup › Configuration's row change (ADR 0043, #418; the factory's settings too, ADR 0083), loaded only when a row
 // is changed (components/PlanLibrary.tsx).
 
 export type RowChange = { kind: "add" } | { kind: "edit" | "delete"; row: LibraryRowView };

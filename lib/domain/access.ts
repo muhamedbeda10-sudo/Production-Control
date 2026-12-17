@@ -40,11 +40,11 @@ export const ACTIONS = {
   "log.read": { label: "Read the Log: the recorded rows and their kept papers", screen: "/log" },
   // ---- the Plan Tracker ----
   "tracker.read": { label: "Read a line's Plan Tracker: its figures (the assistant's too) and an MO's parts (made / left / missing)", screen: "/tracker" },
-  "planLibrary.read": { label: "Read the planning library: the gaps and the factory settings (Admin › Planning library)", screen: "/admin/library" },
-  "planLibrary.edit": { label: "Change the planning library: add, change or delete a row of its tables (Admin › Planning library)", screen: "/admin/library", key: "planLibrary.edit" },
+  "planLibrary.read": { label: "Read the configuration: the gaps and the factory settings (Setup › Configuration)", screen: "/admin/library" },
+  "planLibrary.edit": { label: "Change the configuration: add, change or delete a row of its tables (Setup › Configuration)", screen: "/admin/library", key: "planLibrary.edit" },
   "plans.file": { label: "Bring a line's monthly plan file into its plan: review, then save (the API's propose_plan_file and propose_plan_order)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
   "plans.weekly": { label: "Import the TR weekly delivery plan: a dry run, then the import (the API's propose_weekly_plan; the Orders screen left 15-12)", screen: "/tracker", key: "plans.import", who: "admin" },
-  "partsMap.edit": { label: "Read and change a line's parts maps: edit, add, void or put back a map line (Admin › Planning library › Parts maps)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
+  "partsMap.edit": { label: "Read and change a line's parts maps: edit, add, void or put back a map line (Setup › Configuration › Parts maps)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
   "trace.read": { label: "Read Trace: an order's papers, placements and figures, explained", screen: "/trace" },
   "closeout.write": { label: "Change Closing rows: the ERP MO typed, the status, a note (the rows' line Closing key; the API's propose_closing_rows)", screen: "/closeout" },
   "closeout.read": { label: "Read Closing: the orders' closing status and notes (the assistant's closing reads)", screen: "/closeout" },
@@ -61,7 +61,7 @@ export const ACTIONS = {
   "views.define": { label: "Set the screens' looks kept as data: a table's opening sort, filters and saved views, the progress colour limits, a table's column order (the API's propose_table_view / propose_colour_limits / propose_table_layout cards, ADR 0115)", screen: "/admin/users", who: "owner" },
   // ---- the app's own setup (ADR 0080: the owner's Claude works these through the API too) ----
   "accounts.manage": { label: "Manage the accounts: make one, change its admin standing, keys and screens, deactivate, delete or set its password (Admin › Users & Permissions)", screen: "/admin/users", who: "owner" },
-  "settings.shiftHours": { label: "Set what the plant's shifts and their overtime are worth in hours, and the days off (Planning library › Factory settings › Shift hours)", screen: "/admin/library", who: "admin" },
+  "settings.shiftHours": { label: "Set what the plant's shifts and their overtime are worth in hours, and the days off (Configuration › Factory settings › Shift hours)", screen: "/admin/library", who: "admin" },
 } as const satisfies Record<string, ActionDef>;
 
 export type Action = keyof typeof ACTIONS;
