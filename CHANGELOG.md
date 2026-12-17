@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-17 midday 41, Riyadh (master: this merge, dev `01ee50d`: deploy fix #1164, Target line check #1166, carries releases 36-40)
+## 2026-12-17 midday 41, Riyadh (master `591bb57`, dev `01ee50d`: deploy fix #1164, Target line check #1166, carries releases 36-40)
 
 Deploy notes: the first deploy since release 35 that goes live: it carries releases 36-40 (none of them ran: release 37's `lss_panel` broke a line check, #1164). Migrations on start: `panel_lines_check` (line checks widened), then `lss_panel` again (marked rolled back by the start), `slp_panel`, `target_panel_lines`; `count_mb_opening_17_12` already applied on the server.
 
