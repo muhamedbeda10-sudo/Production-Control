@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-17 afternoon 42, Riyadh (master pending, dev `bf060de`: Trace rebuilt simple #1172, LV / MB Plan Tracker Detailed #1175, box design maps #1165)
+## 2026-12-17 afternoon 42, Riyadh (master `0c4ebc0`, dev `bf060de`: Trace rebuilt simple #1172, LV / MB Plan Tracker Detailed #1175, box design maps #1165)
 
 Deploy notes: no migration; the engine reads a box order's design map first (#1165, number lock unchanged).
 
