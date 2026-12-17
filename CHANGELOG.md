@@ -4,10 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-17 midday 41, Riyadh (master: this merge, dev `baadb29`: deploy fix #1164, carries releases 36-40)
+## 2026-12-17 midday 41, Riyadh (master: this merge, dev `01ee50d`: deploy fix #1164, Target line check #1166, carries releases 36-40)
 
-Deploy notes: the first deploy since release 35 that goes live: it carries releases 36-40 (none of them ran: release 37's `lss_panel` broke a line check, #1164). Migrations on start: `panel_lines_check` (line checks widened), then `lss_panel` again (marked rolled back by the start), `slp_panel`; `count_mb_opening_17_12` already applied on the server.
+Deploy notes: the first deploy since release 35 that goes live: it carries releases 36-40 (none of them ran: release 37's `lss_panel` broke a line check, #1164). Migrations on start: `panel_lines_check` (line checks widened), then `lss_panel` again (marked rolled back by the start), `slp_panel`, `target_panel_lines`; `count_mb_opening_17_12` already applied on the server.
 
+- Targets a day for LSS / SLP (#1166): the database's `Target` line check still held the four lines of before, so saving an LSS or SLP target was refused; migration `target_panel_lines` adds both (check only, no data moved). No constraint naming the panel lines is left without them.
 - Deploy fix (#1164): the LSS panel migration broke the library tables' line check, so no deploy since release 37 went live; migration `panel_lines_check` lets LSS and SLP into the line checks and the container start re-runs the failed migration.
 
 ## 2026-12-17 midday 40, Riyadh (master `eec1ed2`, dev `f081f58`: Trace + Parts window clear, SLP panel #1156)
