@@ -351,7 +351,7 @@ export const REPORT_SOURCES = [
     columns: [...LINE, c("month", "Plan month"), c("mo", "MO"), c("soi", "SOI"), c("fgBom", "FG / BoM"), c("status", "Status", "text", "In Progress or Delayed"), c("due", "Due", "day"),
       c("planned", "Planned", "int"), c("orderDone", "MO done", "int", "The MO's whole units done to date"),
       c("component", "Component"), c("waitsAt", "Waits at", "text", "The component's first stage with units left"), c("stage", "Stage"),
-      c("stageOrder", "Stage order", "int", "The stage's place on the component's route, to order the stages"), c("kind", "Row", "text", "stage or part"),
+      c("stageOrder", "Step #", "int", "The step's place on the component's route, to sort by"), c("kind", "Row", "text", "stage or part"),
       c("unitsPlan", "Units planned", "int", "The stage's plan (stage rows)"), c("unitsDone", "Units done", "int", "Whole units done at the stage (stage rows)"),
       c("unitsLeft", "Units left", "int", "Units the stage still owes the order (stage rows)"), c("partsShort", "Parts short", "int", "Parts of the stage with pieces left (stage rows)"),
       c("partsNo", "Parts #", "int"), c("part", "Part"), c("key", "Key part", "text", "yes when the part makes the unit"), c("perUnit", "Pcs a unit", "int"),
