@@ -741,6 +741,8 @@ model FactDay {
   ver       DateTime
   engineVer String
   shiftVer  DateTime? // the stamp the Day / Night facts were built from (#1104); current when it equals ver
+  hash      String? // the whole day's facts as one fingerprint: a build that comes out the same keeps the rows (#1187)
+  shiftHash String? // the Day / Night facts' fingerprint (#1187)
   createdAt DateTime @default(now()) // when the day was built
   ms        Int
   rows      Int
