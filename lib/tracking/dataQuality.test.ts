@@ -12,7 +12,7 @@ const base = (x: Partial<DqInputs> = {}): DqInputs => ({
   mtr: { lastRun: { at: "2026-12-14T05:30:00.000Z", result: "ok", message: null }, readAt: null, lastDay: "2026-12-13", rows: 10, textQty: 0, noMtrNo: 0, textDate: 0, identicalGroups: 0 },
   parts: { TR: { boms: 3, issues: [] } }, orders: [], paperFlags: [], ...x,
 });
-const mtr = (p: Partial<MtrEntry>): MtrEntry => ({ id: 1, day: "2026-12-13", dateText: "", soi: "S", msn: "M", product: "P", code: "C", mtrNo: "1", qty: 5, status: "Done", mo: "", gone: false, ...p });
+const mtr = (p: Partial<MtrEntry>): MtrEntry => ({ id: 1, day: "2026-12-13", dateText: "", soi: "S", msn: "M", product: "P", code: "C", mtrNo: "1", qty: 5, status: "Done", mo: "", gone: false, voided: null, ...p });
 
 describe("dataQualityOf", () => {
   it("all clean: every source healthy, no issues", () => {

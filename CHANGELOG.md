@@ -4,7 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-17 morning 32, Riyadh (dev `d65afb6`: Missing parts source #1130, kitComponents Missing #1126)
+## 2026-12-17 morning 33, Riyadh (dev `31a0ce9`: void an MTR row #1135)
+
+Deploy notes: no migration. No engine rule changed. After the deploy: the 5 "August Plan 2026" MTR rows of SOI S01211-13 are voided through the API (older batch, Beda 17-12).
+
+- **Void an MTR row** (#1135, Beda 17-12): an MTR row of an older batch that its SOI would count on a newer MO is voided (or put back) like a Log row, with its reason, through `propose_log_change` (ids from `get_log_rows`, which now lists the period's MTR rows); kept struck through on Log › MTR with a Voided badge, left out of every figure (the engine reads it blank) and of the MTR totals, reconciliation, data quality and report rows (`mtrLive`); the hourly sync keeps the mark. No migration.
+
+## 2026-12-17 morning 32, Riyadh (master `1b731c3`, dev `d65afb6`: Missing parts source #1130, kitComponents Missing #1126)
 
 Deploy notes: no migration. No engine figure changed. After the deploy: the report "Missing parts" is added through the API.
 

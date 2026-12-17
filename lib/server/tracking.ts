@@ -45,7 +45,7 @@ import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrColsOf, mt
 import { UserError } from "@/lib/server/errors";
 import { SHIFTS, shiftOf } from "@/lib/tracking/days";
 import { isOutputRow } from "@/lib/tracking/machineOutput";
-import { mtrEntries, mtrInPeriod, type MtrEntry } from "@/lib/tracking/mtrView";
+import { mtrEntries, mtrInPeriod, type MtrEntry, type StoredMtrRow } from "@/lib/tracking/mtrView";
 import { doneOnlyDiffs, mtrAllocationOf, mtrBalanceOf, mtrStatusSplit, type DoneOnlyDiff, type MtrAllocRow, type MtrBalance, type MtrStatusSplit } from "@/lib/tracking/mtrReconcile";
 import { boxLineOf, rowsOfLine } from "@/lib/domain/lv";
 import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
@@ -1420,11 +1420,11 @@ export async function extraWorkOf(from: string, to: string): Promise<LogEntry[]>
 export async function mtrPageView(from: string | null, to: string | null): Promise<{ rows: MtrEntry[]; days: string[]; readAt: string | null; runs: MtrRunView[] }> {
   const [stored, meta, runs] = await Promise.all([
     // every origin: the rows the sheet no longer has are listed too, marked gone (mtrEntries), and counted nowhere
-    prisma.trackRow.findMany({ where: { tab: "mtr" }, select: { id: true, rowNo: true, cells: true, origin: true } }),
+    prisma.trackRow.findMany({ where: { tab: "mtr" }, select: { id: true, rowNo: true, cells: true, origin: true, voidedAt: true, voidReason: true } }),
     prisma.trackMeta.findFirst({ select: { mtrReadAt: true } }),
     prisma.mtrSyncRun.findMany({ orderBy: { at: "desc" }, take: 20, select: { id: true, at: true, source: true, by: true, result: true, read: true, added: true, changed: true, gone: true, revived: true, missing: true, badQty: true, datesSkipped: true, tookMs: true, message: true } }),
   ]);
-  const all = mtrEntries(stored as unknown as { id: number; rowNo: number; cells: Cell[]; origin: string }[]);
+  const all = mtrEntries(stored as unknown as StoredMtrRow[]);
   return {
     rows: mtrInPeriod(all, from, to),
     days: [...new Set(all.map((e) => e.day).filter(Boolean))].sort(),
@@ -1442,8 +1442,8 @@ export async function mtrReconcileView(): Promise<{ cutoff: string; alloc: MtrAl
   if (!held) return null;
   const run = toDateRun(held), out = await run.out, d = mtrDetailsOf(out);
   if (!d || typeof run.inp.rd !== "number") return null;
-  const stored = await prisma.trackRow.findMany({ where: { tab: "mtr" }, select: { id: true, rowNo: true, cells: true, origin: true } });
-  const entries = mtrEntries(stored as unknown as { id: number; rowNo: number; cells: Cell[]; origin: string }[]);
+  const stored = await prisma.trackRow.findMany({ where: { tab: "mtr" }, select: { id: true, rowNo: true, cells: true, origin: true, voidedAt: true, voidReason: true } });
+  const entries = mtrEntries(stored as unknown as StoredMtrRow[]);
   const done = run.inp.mtr.filter((r) => /^done$/i.test(String(r[MTR_COLS.status] ?? "").trim()));
   const doneOut = await whatIfRun(held, `mtr-done-only|${run.inp.rd}`, () => ({ ...run.inp, mtr: done }));
   const deliveredOf = (o: TrackOutput) => new Map(o.result.orders.filter((x) => x.tab === "TX" && x.mo).map((x) => [x.mo, Number(x.deliveredToDate) || 0] as const));
@@ -1473,7 +1473,8 @@ export type LogFlag = { id: number; what: string; why: string[] };
 
 /** The Log rows a change touches, with their place in the engine's Log (rowNo order) and the cells each would hold. */
 type PlannedRow = { id: number; tab: RecordedTab; at: number; before: Cell[]; after: Cell[] };
-type RecordedTab = "log" | "att" | typeof EXTRA_TAB;
+/** The tabs a void / put-back takes (an MTR row too, #1135: an older batch's supply the SOI would count on a newer MO). */
+type RecordedTab = "log" | "att" | "mtr" | typeof EXTRA_TAB;
 type LogPlan = { rows: PlannedRow[]; flags: LogFlag[] };
 async function logChangePlan(change: LogChange, may: ReadonlySet<ProductLine>): Promise<LogPlan | { error: string }> {
   if (change.kind === "att") return attChangePlan(change, may);
@@ -1483,8 +1484,9 @@ async function logChangePlan(change: LogChange, may: ReadonlySet<ProductLine>): 
   // the inputs a fix is checked against, and the plans that say a row's line (only when the person lacks a line)
   const partial = PRODUCT_LINES.some((l) => !may.has(l));
   const held = fixing || partial ? await inputsInForce() : null;
-  // a fix is a production row's; a void or a put-back may also take attendance rows (the day's summary)
-  const tabs: RecordedTab[] = fixing ? ["log"] : ["log", "att", EXTRA_TAB];
+  // a fix is a production row's; a void or a put-back may also take attendance rows (the day's summary), extra work and
+  // MTR rows (#1135)
+  const tabs: RecordedTab[] = fixing ? ["log"] : ["log", "att", EXTRA_TAB, "mtr"];
   // the engine's rows (COUNTED), so a row's place here is its place in the engine's Log
   const order = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: { in: tabs } }, select: { id: true, tab: true, cells: true, voidedAt: true, recordingId: true }, orderBy: { rowNo: "asc" } });
   const place = new Map<number, { tab: RecordedTab; at: number; r: (typeof order)[number] }>();
@@ -1609,10 +1611,10 @@ export async function reviewLogChange(change: LogChange, may: ReadonlySet<Produc
   if ("error" in plan) return plan;
   if (!plan.rows.length) { const held = await inputsInForce(); return held && { at: held.at, rows: 0, moved: [], flags: [] }; }
   const r = await reviewInputsChange(`log|${JSON.stringify(plan.rows.map((x) => [x.tab, x.at, x.after]))}`, (inp) => {
-    const log = [...inp.log], att = [...inp.att];
+    const grids = { log: [...inp.log], att: [...inp.att], mtr: [...inp.mtr] };
     // extra work is no engine input: its void moves no figure
-    for (const x of plan.rows) if (x.tab !== EXTRA_TAB) (x.tab === "log" ? log : att)[x.at] = x.after;
-    return { log, att };
+    for (const x of plan.rows) if (x.tab !== EXTRA_TAB) grids[x.tab][x.at] = x.after;
+    return grids;
   });
   return r && { ...r, rows: plan.rows.length, flags: plan.flags, lines: plan.rows.map((x) => ({ id: x.id, before: rowWords(x.tab, x.before), after: rowWords(x.tab, x.after) })) };
 }
