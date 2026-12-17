@@ -257,3 +257,32 @@ export function mapRowSubject(cells: readonly Cell[]): string {
 export function byMapOrder<T extends { component: string; partNo: number | null }>(a: T, b: T): number {
   return order(a.component) - order(b.component) || a.component.localeCompare(b.component) || (a.partNo ?? 0) - (b.partNo ?? 0);
 }
+
+/** A map line as the tree places it (#1194): a line of its component, with a Part group's single parts under it. */
+export interface MapTreeLine<T> { row: T; parts: T[]; /** Shown only for parts a filter kept: opened at first. */ viaParts: boolean }
+/** A map's lines as a tree (#1194, Beda 17-12): component -> its lines -> a Part group's single parts (ADR 0100). `shown`
+ *  = the lines the table's heads keep, in their order; a single part sits under every group that holds it, and at the
+ *  component's level only when no live group does. A group a filter kept keeps all its parts; a group shown only for a
+ *  part the filter kept shows those parts. Places lines, counts nothing. */
+export function mapTreeOf<T extends { id: number; component: string; partNo: number | null; group: readonly number[]; voided: unknown }>(all: readonly T[], shown: readonly T[]): { component: string; lines: MapTreeLine<T>[] }[] {
+  const key = (component: string, no: number | null) => `${norm(component)}|${no ?? ""}`;
+  const groups = all.filter((r) => r.group.length);
+  const holders = new Map<string, T[]>();
+  for (const g of groups) for (const n of g.group) { const k = key(g.component, n); holders.set(k, [...(holders.get(k) ?? []), g]); }
+  const membersOf = (g: T) => all.filter((r) => norm(r.component) === norm(g.component) && r.partNo !== null && g.group.includes(r.partNo)).sort((a, b) => (a.partNo ?? 0) - (b.partNo ?? 0));
+  const lines = new Map<number, MapTreeLine<T> & { self: boolean }>(), order: number[] = [];
+  const lineOf = (r: T) => { let l = lines.get(r.id); if (!l) { l = { row: r, parts: [], viaParts: false, self: false }; lines.set(r.id, l); order.push(r.id); } return l; };
+  for (const r of shown) {
+    const held = r.group.length ? [] : holders.get(key(r.component, r.partNo)) ?? [];
+    for (const g of held) lineOf(g).parts.push(r);
+    if (r.group.length || !held.some((g) => !g.voided)) lineOf(r).self = true;
+  }
+  const out: { component: string; lines: MapTreeLine<T>[] }[] = [];
+  for (const id of order) {
+    const l = lines.get(id)!, r = l.row;
+    const line: MapTreeLine<T> = l.self && r.group.length ? { row: r, parts: membersOf(r), viaParts: false } : { row: r, parts: l.parts, viaParts: !l.self };
+    const c = out.find((o) => norm(o.component) === norm(r.component));
+    if (c) c.lines.push(line); else out.push({ component: r.component, lines: [line] });
+  }
+  return out;
+}
