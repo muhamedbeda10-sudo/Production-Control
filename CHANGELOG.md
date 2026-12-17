@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-17 afternoon 45, Riyadh (master pending, dev `f31ffda`: speed, facts rebuilt once writes settle #1187)
+## 2026-12-17 afternoon 45, Riyadh (master pending, dev `fe24cfc`: speed, facts rebuilt once writes settle #1187; many map lines in one API card #1190)
 
 Deploy notes: migration `20270117090000_fact_day_hash` (expand only: two nullable columns on `FactDay`).
 
