@@ -200,7 +200,7 @@ export function Modal({
   return createPortal(
     <div className="fixed inset-0 z-50 grid place-items-center p-3 no-print" role="dialog" aria-modal="true" aria-labelledby={titleId}>
       <button type="button" aria-label="Close" tabIndex={-1} onClick={() => { if (!busy) onClose(); }} className="modal-scrim cursor-default" />
-      <div ref={box} tabIndex={-1} className={`modal-box modal-tone-${tone} relative w-full ${width} max-h-[92dvh] flex flex-col overflow-hidden bg-surface border rounded-xl shadow-lg outline-none`}>
+      <div ref={box} tabIndex={-1} className={`modal-box modal-tone-${tone} relative w-full ${width} max-h-[92dvh] flex flex-col overflow-hidden bg-surface border border-frame rounded-xl shadow-lg outline-none`}>
         <div className="modal-head">
           {Icon && <span className="modal-icon" aria-hidden><Icon size={18} /></span>}
           <div className="min-w-0 flex-1">

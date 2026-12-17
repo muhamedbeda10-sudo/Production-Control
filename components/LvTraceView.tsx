@@ -87,39 +87,6 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
         <TraceStat label="Remaining" value={Math.max(0, whole.required - whole.delivered)} sub={`${units} to deliver`} tone={whole.required > whole.delivered ? "text-warn-fg" : "text-ok-fg"} />
       </div>
 
-      {/* the stages over every order in scope: the whole (where its slowest part stands), then each part (#1156) */}
-      <section className="rounded-card bg-surface border overflow-hidden">
-        <div className="px-3 py-2 border-b border-border/40 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h2 className="text-sm font-extrabold uppercase tracking-wide">Progress</h2>
-          <span className="text-xs text-muted">{units} through each stage{t.progress.parts.length > 0 && ": a whole one stands where its slowest part does"}</span>
-        </div>
-        <TableFrame enlarge={false}>
-          <table className="w-full text-sm border-collapse">
-            <thead>
-              <tr>
-                <th className="px-3 py-2 text-left">What</th>
-                {t.cols.map((c) => {
-                  const Icon = STAGE_ICON[c];
-                  return <th key={c} className="px-3 py-2 text-center whitespace-nowrap" title={colName(c)}><span className="inline-flex items-center gap-1.5">{Icon && <Icon size={13} aria-hidden />}{colShort(c)}</span></th>;
-                })}
-              </tr>
-            </thead>
-            <tbody>
-              <tr className="border-t">
-                <td className="px-3 py-1.5 font-bold whitespace-nowrap" title={t.progress.parts.length ? "Each order where its slowest part stands" : undefined}>{units}{t.progress.parts.length > 0 && <span className="text-xs text-muted font-normal"> · slowest part</span>}</td>
-                {t.cols.map((c) => { const v = lvTraceValue(whole, c, true); return v === null ? <td key={c} /> : <StageCell key={c} done={v} of={whole.required} strong />; })}
-              </tr>
-              {t.progress.parts.map(({ part, state }) => (
-                <tr key={part} className="border-t">
-                  <td className="px-3 py-1.5 ps-6 whitespace-nowrap text-muted"><span aria-hidden>↳ </span>{mbPartName(part, t.members.find((m) => m.parts?.some((p) => p.part === part))?.mbKind ?? null)}</td>
-                  {t.cols.map((c) => { const v = lvTraceValue(state, c); return v === null ? <td key={c} className="px-3 py-1.5 text-center text-muted" title="No such step">—</td> : <StageCell key={c} done={v} of={state.required} />; })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableFrame>
-      </section>
-
       {/* the orders */}
       <TableFrame card sheet={members}>
         <table className="w-full text-sm border-collapse">
@@ -130,7 +97,7 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
               <th className="p-2">Customer<SheetButton col="customer" name="Customer" /></th>
               <th className="p-2 text-center">Product<SheetButton col="product" name="Product" /></th>
               <th className="p-2 text-center">Required<SheetButton col="required" name="Required" /></th>
-              {t.cols.map((c) => <th key={c} className="p-2 text-center" title={colName(c)}>{colShort(c)}<SheetButton col={`stage:${c}`} name={colName(c)} /></th>)}
+              {t.cols.map((c) => { const Icon = STAGE_ICON[c]; return <th key={c} className="p-2 text-center" title={colName(c)}><span className="inline-flex items-center gap-1">{Icon && <Icon size={13} aria-hidden />}{colShort(c)}</span><SheetButton col={`stage:${c}`} name={colName(c)} /></th>; })}
               <th className="p-2">Months<SheetButton col="months" name="Months" /></th>
               <th className="p-2">Status<SheetButton col="status" name="Status" /></th>
               <th className="p-2">Remarks<SheetButton col="remarks" name="Remarks" /></th>
@@ -140,7 +107,7 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
             {t.members.length === 0 && <tr><td colSpan={8 + t.cols.length} className="p-4 text-center text-muted"><div className="dt-note">No panel order carries this code — only recorded papers.</div></td></tr>}
             {members.rows.map((m) => (
               <Fragment key={m.mo}>
-              <tr className={`border-t ${m.status === "closed" ? "opacity-60" : ""}`}>
+              <tr className={`trace-mo ${m.parts?.length ? "trace-mo-parts" : ""} ${m.status === "closed" ? "opacity-60" : ""}`}>
                 <td className="p-2 font-bold whitespace-nowrap text-xs">
                   <Link href={traceHref({ mo: m.mo, line: t.line })} className="text-brand-ink hover:underline">{m.mo}</Link>
                   {m.urgent && <IconTag kind="urgent" className="ms-1" />}
@@ -156,8 +123,10 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
               </tr>
               {/* a meter box's parts, each on its own chain — the box above stands where the slowest does */}
               {m.parts?.map((p) => (
-                <tr key={p.item} className={`border-t text-xs ${m.status === "closed" ? "opacity-60" : ""}`}>
-                  <td className="p-2 ps-6 text-muted whitespace-nowrap" colSpan={4}><span aria-hidden>↳ </span>{mbPartName(p.part, m.mbKind)}<PartPerBoxTag part={p.part} kind={m.mbKind} /></td>
+                <tr key={p.item} className={`trace-sub text-xs ${m.status === "closed" ? "opacity-60" : ""}`}>
+                  {/* the part's name under the MO, its own cell (a cell over several columns would centre) */}
+                  <td className="p-2 ps-6 text-muted whitespace-nowrap"><span aria-hidden>↳ </span>{mbPartName(p.part, m.mbKind)}<PartPerBoxTag part={p.part} kind={m.mbKind} /></td>
+                  <td /><td /><td />
                   <td className="p-2 text-center tabnum text-muted">{p.state.required}</td>
                   {t.cols.map((c) => cell(lvTraceValue(p.state, c), c))}
                   <td colSpan={3} />
@@ -166,6 +135,26 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
               </Fragment>
             ))}
           </tbody>
+          {/* the stages over every order in scope, under the columns they sum (#1158): the orders as wholes (each where its
+              slowest part stands), then each part over them (#1156), so every figure is read where it comes from */}
+          {t.members.length > 0 && <tfoot>
+            <tr>
+              <th scope="row" className="p-2 text-start whitespace-nowrap" title={t.progress.parts.length ? "Each order where its slowest part stands" : undefined}>All orders{t.progress.parts.length > 0 && <span className="text-xs text-muted font-normal"> · slowest part</span>}</th>
+              <td /><td /><td />
+              <td className="p-2 text-center tabnum">{whole.required}</td>
+              {t.cols.map((c) => { const v = lvTraceValue(whole, c, true); return v === null ? <td key={c} /> : <StageCell key={c} done={v} of={whole.required} strong />; })}
+              <td /><td /><td />
+            </tr>
+            {t.progress.parts.map(({ part, state }) => (
+              <tr key={part} className="trace-sub">
+                <th scope="row" className="p-2 ps-6 text-start whitespace-nowrap text-muted font-normal"><span aria-hidden>↳ </span>{mbPartName(part, t.members.find((m) => m.parts?.some((p) => p.part === part))?.mbKind ?? null)}</th>
+                <td /><td /><td />
+                <td className="p-2 text-center tabnum text-muted">{state.required}</td>
+                {t.cols.map((c) => { const v = lvTraceValue(state, c); return v === null ? <td key={c} className="p-2 text-center text-muted" title="No such step">—</td> : <StageCell key={c} done={v} of={state.required} />; })}
+                <td /><td /><td />
+              </tr>
+            ))}
+          </tfoot>}
         </table>
       </TableFrame>
 
@@ -178,7 +167,7 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
         ]} />
       </div>
       {tab === "map" ? <BomMapPanel key={`${t.line}|${t.scope}|${t.key}`} line={t.line} of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} canEdit={canEditMap} /> : tab === "parts" ? <OrderPartsPanel line={t.line} of={t.scope === "mo" ? { mo: t.key } : { bom: t.key }} /> : (
-      <section className="bg-surface border rounded-card overflow-hidden">
+      <section className="bg-surface border border-frame rounded-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b bg-surface-2/60">
           <h2 className="text-sm font-extrabold uppercase tracking-wide">Ledger</h2>
           <span className="text-xs text-muted tabnum">{t.timeline.length} row{t.timeline.length === 1 ? "" : "s"}</span>

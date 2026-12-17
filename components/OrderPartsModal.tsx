@@ -243,7 +243,7 @@ export function OrderPartsModal({ line, of, onClose }: { line: ProductLine; of: 
 export function OrderPartsPanel({ line, of }: { line: ProductLine; of: PartsOf }) {
   const v = usePartsView(line, of);
   return (
-    <section className="bg-surface border rounded-card p-3 flex flex-col gap-3" aria-label={v.title}>
+    <section className="bg-surface border border-frame rounded-card p-3 flex flex-col gap-3" aria-label={v.title}>
       {v.sub && <p className="text-xs text-muted">{v.sub}</p>}
       {v.body}
     </section>

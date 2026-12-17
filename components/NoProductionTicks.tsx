@@ -46,7 +46,7 @@ export function NoProductionTicks({ dayISO, shift, rows, editable }: Props) {
   }
 
   return (
-    <section className="rounded-card border" aria-labelledby="no-production-title">
+    <section className="rounded-card border border-frame" aria-labelledby="no-production-title">
       <TableFrame enlarge={false}>
       <table className="w-full min-w-[560px] border-collapse text-sm">
         <caption id="no-production-title" className="bg-surface-2 px-3 py-2 text-left font-bold">

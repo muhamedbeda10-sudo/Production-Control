@@ -65,7 +65,7 @@ export function ChartCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className={`chart-card bg-surface border rounded-xl p-4 min-w-0 ${className}`}>
+    <section className={`chart-card bg-surface border border-frame rounded-xl p-4 min-w-0 ${className}`}>
       <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
         <div className="min-w-0">
           <h2 className="font-bold leading-tight"><ChartAbout title={title} about={about} /></h2>

@@ -305,7 +305,7 @@ function Progress({ t }: { t: TraceResult }) {
   const active = t.pipeline.filter((p) => p.active);
   const idle = t.pipeline.filter((p) => !p.active).map((p) => p.item);
   return (
-    <section className="rounded-card bg-surface border overflow-hidden">
+    <section className="rounded-card bg-surface border border-frame overflow-hidden">
       <div className="px-3 py-2 border-b border-border/40 flex flex-wrap items-center gap-x-3 gap-y-1">
         <h2 className="text-sm font-extrabold uppercase tracking-wide">Progress</h2>
         <span className="text-xs text-muted">by item and stage — a set is through a stage once every item it needs is</span>
@@ -510,7 +510,7 @@ function PlanOrders({ t }: { t: TraceResult }) {
 
 function Card({ title, sub, actions, children }: { title: string; sub?: string; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="rounded-card bg-surface border overflow-hidden">
+    <section className="rounded-card bg-surface border border-frame overflow-hidden">
       <div className="px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border/40">
         <h2 className="text-sm font-extrabold uppercase tracking-wide">{title}</h2>
         {sub && <span className="text-xs text-muted">{sub}</span>}
@@ -542,7 +542,7 @@ function OnCloseout({ rows }: { rows: TraceCloseoutRow[] }) {
     byItem.set(k, v);
   }
   return (
-    <section id="on-closeout" className="rounded-card bg-surface border overflow-hidden scroll-mt-28">
+    <section id="on-closeout" className="rounded-card bg-surface border border-frame overflow-hidden scroll-mt-28">
       <div className="px-3 py-2 border-b border-border/40 flex flex-wrap items-center gap-x-3 gap-y-1">
         <div>
           <h2 className="text-sm font-extrabold uppercase tracking-wide">On Close-out</h2>
@@ -597,7 +597,7 @@ function OnCloseout({ rows }: { rows: TraceCloseoutRow[] }) {
 
 function SideCard({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-card bg-surface border overflow-hidden">
+    <section className="rounded-card bg-surface border border-frame overflow-hidden">
       <div className="px-3 py-2 border-b border-border/40">
         <h3 className="text-label font-extrabold uppercase tracking-wide text-muted">{title}</h3>
       </div>
