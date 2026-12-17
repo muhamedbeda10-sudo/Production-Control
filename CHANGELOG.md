@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Targets a day for LSS / SLP (#1166): the database's `Target` line check still held the four lines of before, so saving an LSS or SLP target was refused; migration `target_panel_lines` adds both (check only, no data moved). No constraint naming the panel lines is left without them.
 - Deploy fix (#1164): the LSS panel migration broke the library tables' line check, so no deploy since release 37 went live; migration `panel_lines_check` lets LSS and SLP into the line checks and the container start re-runs the failed migration.
 
 ## 2026-12-17 midday 40, Riyadh (master `eec1ed2`, dev `f081f58`: Trace + Parts window clear, SLP panel #1156)
