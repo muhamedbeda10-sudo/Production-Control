@@ -7,7 +7,7 @@ Each term gives the words to avoid (_Avoid_) and its one Arabic word (_Arabic_),
 ## Lines and orders
 
 **Line**:
-One of the three product lines: transformers (**TR**), the LV panels USS, PSS and LSS (**LV**; LSS is made as PSS) and meter boxes (**MB**) (ADR 0026). Every feature applies to all three unless a line has nothing it applies to. LV and MB share one attendance paper.
+One of the three product lines: transformers (**TR**), the LV panels USS, PSS, LSS and SLP (**LV**; LSS and SLP are made as PSS) and meter boxes (**MB**) (ADR 0026). Every feature applies to all three unless a line has nothing it applies to. LV and MB share one attendance paper.
 _Avoid_: TX in prose (the code's name for TR), product family
 _Arabic_: الخط
 

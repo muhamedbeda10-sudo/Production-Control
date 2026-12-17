@@ -41,7 +41,7 @@ function WaitCell({ w, lead = false }: { w: StageWait; lead?: boolean }) {
 
 /** The rows of one block: a row per component x stage, its parts under it (only what is left when `show` is "left"). On a
  *  phone the red Next unit stands for the State column and the wait sits under the stage's name. */
-function PartsTable({ block, show }: { block: OrderParts; show: Show }) {
+function PartsTable({ block, show, pieces }: { block: OrderParts; show: Show; /** Whether any part line is listed: with none, the table reads in whole units only (#1156). */ pieces: boolean }) {
   const name = block.mo || block.soi || block.fgBom;
   const rows = block.components.flatMap((c) => {
     const waits = stageWaits(c.stages);
@@ -56,10 +56,10 @@ function PartsTable({ block, show }: { block: OrderParts; show: Show }) {
         <thead>
           <tr>
             <th scope="col">Component · stage / part</th>
-            <th data-align="num" scope="col" className="hidden sm:table-cell" title="Pieces of the part in one unit">Pcs / unit</th>
+            {pieces && <th data-align="num" scope="col" className="hidden sm:table-cell" title="Pieces of the part in one unit">Pcs / unit</th>}
             <th data-align="num" scope="col" className="hidden sm:table-cell">Needed</th><th data-align="num" scope="col" className="hidden sm:table-cell">Done</th>
-            <th data-align="num" scope="col" title="Pieces still to make for every unit left">Left</th>
-            <th data-align="num" scope="col" title="Pieces still short to finish the next whole unit">Next unit</th>
+            <th data-align="num" scope="col" title={pieces ? "Units (a part: pieces) still to make for every unit left" : "Units still to make"}>Left</th>
+            {pieces && <th data-align="num" scope="col" title="Pieces still short to finish the next whole unit">Next unit</th>}
             <th scope="col" className="hidden sm:table-cell" title="Units the stage before made that this stage can work now, or the stage and the parts it waits on">Waits on</th>
             <th data-align="mid" scope="col" className="hidden sm:table-cell">State</th>
           </tr>
@@ -69,11 +69,11 @@ function PartsTable({ block, show }: { block: OrderParts; show: Show }) {
             <Fragment key={`${c.component}|${s.stage}`}>
               <tr className="font-semibold">
                 <td className="log-wrap">{c.component} · {stageWord(s)}{wait.kind !== "done" && <span className="sm:hidden block text-xs font-normal"><WaitCell w={wait} lead /></span>}</td>
-                <td data-align="num" className="hidden sm:table-cell text-muted">units</td>
+                {pieces && <td data-align="num" className="hidden sm:table-cell" aria-hidden />}
                 <td data-align="num" className="hidden sm:table-cell tabnum">{formatQty(s.plan)}</td>
                 <td data-align="num" className="hidden sm:table-cell tabnum">{formatQty(s.done)}</td>
                 <td data-align="num" className="tabnum">{formatQty(s.left)}</td>
-                <td data-align="num" className="tabnum text-muted">{s.nextUnit === null ? "—" : `unit ${formatQty(s.nextUnit)}`}</td>
+                {pieces && <td data-align="num" className="tabnum text-muted">{s.nextUnit === null ? "" : `unit ${formatQty(s.nextUnit)}`}</td>}
                 <td className="hidden sm:table-cell log-wrap text-xs font-normal"><WaitCell w={wait} /></td>
                 <td data-align="mid" className="hidden sm:table-cell"><StateBadge of={s} /></td>
               </tr>
@@ -111,20 +111,22 @@ const openWithoutParts = (b: OrderParts) => b.components.some((c) => c.stages.so
 type Summed = { b: OrderParts; t: ReturnType<typeof partsSummary> };
 const summed = (b: OrderParts): Summed => ({ b, t: partsSummary(b) });
 
-/** A block's head figures; a BoM's (`mos`) counts its MOs where an MO's names its month and status. */
-function BlockHead({ b, t, label, mos }: Summed & { label: string; mos?: number }) {
+/** A block's head figures; a BoM's (`mos`) counts its MOs where an MO's names its month and status. With no part line
+ *  (`pieces` false) it reads in whole units: no pieces to count (#1156). */
+function BlockHead({ b, t, label, mos, pieces }: Summed & { label: string; mos?: number; pieces: boolean }) {
   return (
     <KpiStrip tight label={label}>
       {mos !== undefined ? <Kpi label="MOs" value={mos} /> : <Kpi label="Plan month" value={b.month || "—"} />}
       <Kpi label="Plan qty" value={b.plannedQty} />
       {mos === undefined && <Kpi label="Status" value={b.status || "—"} />}
-      <Kpi label="Pieces left" value={t.left} hint="Pieces of the parts recorded by Parts # still to make, every stage" />
-      <Kpi label="Missing" value={t.missing} tone={t.missing ? "text-bad-fg" : ""} hint="Parts that hold the next whole unit back" />
+      <Kpi label="Units left" value={t.unitsLeft} hint="Units not through their last stage yet: the component furthest behind" />
+      {pieces && <Kpi label="Pieces left" value={t.left} hint="Pieces of the parts recorded by Parts # still to make, every stage" />}
+      {pieces && <Kpi label="Missing" value={t.missing} tone={t.missing ? "text-bad-fg" : ""} hint="Parts that hold the next whole unit back" />}
     </KpiStrip>
   );
 }
 
-const NO_PARTS_NOTE = "The open stages list no parts yet: a stage's parts show once a paper names them by Parts #, or once its BoM has a parts map.";
+const NO_PARTS_NOTE = "Whole units only: this BoM has no parts map yet and no paper named a Parts #, so no pieces are counted.";
 
 /** An MO's blocks (one per plan month), with the way to its BoM's window. */
 function MoParts({ line, blocks, bom, show, showPick, onBom }: { line: ProductLine; blocks: Summed[]; bom: string | null; show: Show; showPick: React.ReactNode; onBom: (bom: string) => void }) {
@@ -139,8 +141,8 @@ function MoParts({ line, blocks, bom, show, showPick, onBom }: { line: ProductLi
       </div>
       {blocks.map(({ b, t }) => (
         <section key={b.key} className="flex flex-col gap-2" aria-label={`${b.month} plan`}>
-          <BlockHead b={b} t={t} label={`${b.mo} ${b.month}`} />
-          <PartsTable block={b} show={show} />
+          <BlockHead b={b} t={t} label={`${b.mo} ${b.month}`} pieces={t.partLines > 0} />
+          <PartsTable block={b} show={show} pieces={t.partLines > 0} />
         </section>
       ))}
       {!blocks.some(({ t }) => t.partLines) && blocks.some(({ b }) => openWithoutParts(b)) && <p className="text-fine text-muted">{NO_PARTS_NOTE}</p>}
@@ -149,15 +151,20 @@ function MoParts({ line, blocks, bom, show, showPick, onBom }: { line: ProductLi
 }
 
 /** A BoM's sum over its MOs, and its MOs, each opening its own window. */
-function BomParts({ total, blocks, show, showPick, onMo }: { total: Summed | null; blocks: Summed[]; show: Show; showPick: React.ReactNode; onMo: (mo: string) => void }) {
+function BomParts({ line, bom, total, blocks, show, showPick, onMo }: { line: ProductLine; bom: string; total: Summed | null; blocks: Summed[]; show: Show; showPick: React.ReactNode; onMo: (mo: string) => void }) {
+  const router = useRouter();
   if (!total) return <EmptyState icon={Puzzle} title="This BoM has no MO on the plan" hint="Only a BoM with MOs on this line's plan has parts to show." />;
+  const pieces = total.t.partLines > 0;
   return (
     <div className="flex flex-col gap-4">
-      {showPick}
+      <div className="flex flex-wrap items-center gap-2">
+        {showPick}
+        <Button size="sm" variant="ghost" icon={ListTree} onClick={() => router.push(partsMapHref(line, bom))} title="This BoM's parts map on Admin › Planning library">Parts map</Button>
+      </div>
       <section className="flex flex-col gap-2" aria-label="The whole BoM">
-        <BlockHead {...total} label={`${total.b.fgBom} all MOs`} mos={blocks.length} />
-        <p className="text-fine text-muted">Every MO&apos;s figures summed. A part counts only the MOs that list it (recorded by Parts #), and its next unit pools their pieces, as if any of them could take them.</p>
-        <PartsTable block={total.b} show={show} />
+        <BlockHead {...total} label={`${total.b.fgBom} all MOs`} mos={blocks.length} pieces={pieces} />
+        <p className="text-fine text-muted">{pieces ? "Every MO's figures summed. A part counts only the MOs that list it (recorded by Parts #), and its next unit pools their pieces, as if any of them could take them." : "Every MO's figures summed, in whole units."}</p>
+        <PartsTable block={total.b} show={show} pieces={pieces} />
         {!total.t.partLines && openWithoutParts(total.b) && <p className="text-fine text-muted">{NO_PARTS_NOTE}</p>}
       </section>
       <section className="flex flex-col gap-2" aria-label="Its MOs">
@@ -166,7 +173,7 @@ function BomParts({ total, blocks, show, showPick, onMo }: { total: Summed | nul
           <table className="erp-table grid-lines log-table w-full border-collapse">
             <caption className="sr-only">The BoM&apos;s MOs</caption>
             <thead>
-              <tr><th scope="col">MO</th><th scope="col" className="hidden sm:table-cell">Plan month</th><th scope="col">Plan qty</th><th scope="col" className="hidden sm:table-cell">Status</th><th scope="col">Pieces left</th><th scope="col">Missing</th></tr>
+              <tr><th scope="col">MO</th><th scope="col" className="hidden sm:table-cell">Plan month</th><th scope="col">Plan qty</th><th scope="col" className="hidden sm:table-cell">Status</th><th scope="col" title="Units not through their last stage yet">Units left</th>{pieces && <th scope="col">Pieces left</th>}{pieces && <th scope="col">Missing</th>}</tr>
             </thead>
             <tbody>
               {blocks.map(({ b, t }) => (
@@ -175,8 +182,9 @@ function BomParts({ total, blocks, show, showPick, onMo }: { total: Summed | nul
                   <td className="hidden sm:table-cell">{b.month || "—"}</td>
                   <td className="tabnum">{formatQty(b.plannedQty)}</td>
                   <td className="hidden sm:table-cell">{b.status || "—"}</td>
-                  <td className="tabnum">{formatQty(t.left)}</td>
-                  <td className={`tabnum ${t.missing ? "text-bad-fg font-semibold" : ""}`}>{formatQty(t.missing)}</td>
+                  <td className="tabnum">{formatQty(t.unitsLeft)}</td>
+                  {pieces && <td className="tabnum">{formatQty(t.left)}</td>}
+                  {pieces && <td className={`tabnum ${t.missing ? "text-bad-fg font-semibold" : ""}`}>{formatQty(t.missing)}</td>}
                 </tr>
               ))}
             </tbody>
@@ -218,7 +226,7 @@ function usePartsView(line: ProductLine, start: PartsOf) {
   const body = data === null ? <p className="text-muted" role="status">Reading the parts…</p>
     : "error" in data ? <ErrorState title="The parts could not be read" detail={data.error} onRetry={() => { setData(null); setAttempt((a) => a + 1); }} />
     : data.kind === "mo" ? <MoParts line={line} blocks={data.blocks} bom={data.bom} show={show} showPick={showPick} onBom={(bom) => go({ bom })} />
-    : <BomParts total={data.total} blocks={data.blocks} show={show} showPick={showPick} onMo={(mo) => go({ mo })} />;
+    : <BomParts line={line} bom={target} total={data.total} blocks={data.blocks} show={show} showPick={showPick} onMo={(mo) => go({ mo })} />;
   return { title: isMo ? `Parts — ${target}` : `BoM parts — ${target}`, sub, body };
 }
 

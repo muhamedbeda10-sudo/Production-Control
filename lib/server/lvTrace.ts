@@ -1,9 +1,12 @@
 import "server-only";
 import { isoOf } from "@/lib/domain/dates";
-import { LV_CHAIN, boxLineOf, lvStageOf, rowsOfLine, type LvChainStage } from "@/lib/domain/lv";
+import { boxLineOf, rowsOfLine, type LvState } from "@/lib/domain/lv";
+import { lvTraceCols, lvTraceProgress, type LvTraceCol } from "@/lib/domain/trackerView";
+import { ledgerKindOf, ledgerOrdered, type LedgerKind } from "@/lib/domain/traceLedger";
+import type { MbPart } from "@/lib/domain/meterBox";
 import type { BoxLine } from "@/lib/domain/lines";
 import type { LvTrackerRow } from "@/lib/tracking/trackerRows";
-import { engineTraceLines, engineTracker } from "./tracking";
+import { engineTraceLines, engineTracker, extraWorkOfMos } from "./tracking";
 import { normMo } from "@/lib/domain/mo";
 
 // The trace of one LV panel order (MO) or one panel code (BoM) — the
@@ -13,8 +16,10 @@ import { normMo } from "@/lib/domain/mo";
 // before 09-12 are no longer read, #417).
 
 export interface LvTraceEvent {
-  ts: number;
   dateISO: string;
+  shift: string;
+  /** A paper, a line no paper made (opening, carried from a later stage), or the order's extra work (#1156). */
+  kind: LedgerKind;
   mo: string | null;
   stage: string;
   /** The part the row moved ("DM Box assy", "Skid"), null for a panel. */
@@ -36,9 +41,10 @@ export interface LvTraceResult {
   bom: string;
   exists: boolean;
   members: LvTrackerRow[];
-  /** Σ over the members, per stage, capped at each order's quantity. */
-  pipeline: { stage: LvChainStage; done: number; required: number }[];
-  requiredPanels: number;
+  /** The columns the orders have: the Plan Tracker's steps (#1156). */
+  cols: LvTraceCol[];
+  /** The orders as wholes (capped at each order's quantity) and each part over them (#1156). */
+  progress: { whole: LvState; parts: { part: MbPart; state: LvState }[] };
   timeline: LvTraceEvent[];
 }
 
@@ -59,33 +65,29 @@ export async function getLvTrace(scopeIn: { mo?: string; bom?: string }, line: B
   // the papers as the engine placed them on these orders, and where the rest of each part's figure comes from (audit
   // LOG-5): the ledger adds up to the plan's figures, part by part and stage by stage
   const mos = new Set([...members.map((r) => r.mo.toUpperCase()), ...(isMo && !otherMos.has(mo) ? [mo] : [])]);
-  const paperRows = await engineTraceLines(mos, "LV").catch(() => []);
+  const [paperRows, extra] = await Promise.all([engineTraceLines(mos, "LV").catch(() => []), extraWorkOfMos(mos).catch(() => [])]);
 
-  const pipeline = LV_CHAIN.map((stage) => ({
-    stage,
-    required: members.reduce((s, r) => s + r.state.required, 0),
-    done: members.reduce((s, r) => s + Math.min(lvStageOf(r.state, stage), r.state.required || Infinity), 0),
-  }));
-
-  // the papers recorded (the Log), newest first; the lines no paper made (the opening, what a later stage carries)
-  // have no day and come last
-  const timeline: LvTraceEvent[] = paperRows.map((r) => {
-    const dateISO = r.day === null ? "" : isoOf(r.day);
-    return {
-      ts: dateISO ? Date.parse(dateISO) + (r.shift === "Night" ? 12 * 3_600_000 : 0) : 0, dateISO, mo: r.mo,
+  // the Ledger: the papers counted, then the lines no paper made, then the orders' extra work (lib/domain/traceLedger.ts)
+  const timeline = ledgerOrdered<LvTraceEvent>([
+    ...paperRows.map((r): LvTraceEvent => ({
+      dateISO: r.day === null ? "" : isoOf(r.day), shift: r.shift, kind: ledgerKindOf(r.kind), mo: r.mo,
       stage: r.stage, part: r.part || null, qty: r.qty, partsNo: r.partsNo, pieces: r.pieces, machine: r.machine, source: r.source,
-    };
-  }).sort((a, b) => b.ts - a.ts);
+    })),
+    ...extra.map((e): LvTraceEvent => ({
+      dateISO: e.day, shift: e.shift, kind: "extra", mo: normMo(e.mo), stage: e.stage, part: e.part || null, qty: e.qty ?? 0,
+      partsNo: "", pieces: null, machine: e.machine, source: [e.shift, `Extra work (${e.extra})`, e.note].filter(Boolean).join(" · "),
+    })),
+  ]);
 
   return {
     line,
     scope: isMo ? "mo" : "bom",
     key: isMo ? mo : bom,
     bom: members[0]?.bom ?? bom,
-    exists: members.length > 0 || paperRows.length > 0,
+    exists: members.length > 0 || paperRows.length > 0 || extra.length > 0,
     members,
-    pipeline,
-    requiredPanels: pipeline[0]?.required ?? 0,
+    cols: lvTraceCols(members),
+    progress: lvTraceProgress(members),
     timeline,
   };
 }

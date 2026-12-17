@@ -48,6 +48,7 @@ import { isOutputRow } from "@/lib/tracking/machineOutput";
 import { mtrEntries, mtrInPeriod, type MtrEntry, type StoredMtrRow } from "@/lib/tracking/mtrView";
 import { doneOnlyDiffs, mtrAllocationOf, mtrBalanceOf, mtrStatusSplit, type DoneOnlyDiff, type MtrAllocRow, type MtrBalance, type MtrStatusSplit } from "@/lib/tracking/mtrReconcile";
 import { boxLineOf, rowsOfLine } from "@/lib/domain/lv";
+import { normMo } from "@/lib/domain/mo";
 import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { moLines, OFF_LINE, offLine } from "@/lib/tracking/paperLine";
 import { timed } from "@/lib/server/timing";
@@ -1413,6 +1414,14 @@ export async function extraRowFlags(extra: readonly ExtraDraft[]): Promise<(stri
 export async function extraWorkOf(from: string, to: string): Promise<LogEntry[]> {
   const rows = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: EXTRA_TAB, voidedAt: null }, select: LOG_ROW_SELECT });
   return extraEntries(rows as unknown as LogSourceRow[]).filter((e) => e.day >= from && e.day <= to);
+}
+
+/** The live extra work (ADR 0090) that names one of `mos` (normalised): shown on the orders' Trace, counted in no
+ *  figure (#1156). */
+export async function extraWorkOfMos(mos: ReadonlySet<string>): Promise<LogEntry[]> {
+  if (!mos.size) return [];
+  const rows = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: EXTRA_TAB, voidedAt: null }, select: LOG_ROW_SELECT });
+  return extraEntries(rows as unknown as LogSourceRow[]).filter((e) => mos.has(normMo(e.mo)));
 }
 
 /** The MTR page (#456): the stored MTR rows of a period, the gone ones too (marked, never counted), and the hourly

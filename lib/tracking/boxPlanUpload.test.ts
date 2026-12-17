@@ -173,8 +173,9 @@ describe("one order by hand", () => {
     expect(c.set.map((s) => [s.field, s.was, s.now])).toEqual([["FG", o.fg, "FG-NEW-1"], ["Product", "USS", "PSS"], ["Design", o.design, "D-9"]]);
     expect([c.next[LV.product!], c.next[LV.fg], c.next[6], c.next[LV.qty]]).toEqual(["PSS", "FG-NEW-1", "D-9", o.qty]);
     expect(changeKinds(c.set)).toEqual({ cancel: false, model: true });
-    expect(typedBoxOrderFile("LV", { ...o, product: "FP" }, o).issues).toEqual(["the product is USS, PSS or LSS"]);
+    expect(typedBoxOrderFile("LV", { ...o, product: "FP" }, o).issues).toEqual(["the product is USS, PSS, LSS or SLP"]);
     expect(typedBoxOrderFile("LV", { ...o, product: "LSS" }, o).issues).toEqual([]); // LSS, a panel made as PSS (#1150)
+    expect(typedBoxOrderFile("LV", { ...o, product: "SLP" }, o).issues).toEqual([]); // SLP, a panel made as PSS (#1156)
     const m = boxOrderOf("MB", inp.plans.MB, boxOrderOf("MB", inp.plans.MB, String(inp.plans.MB.slice(3).find((r) => String(r[MB.mo]).includes("/MO/"))![MB.mo]))!.mo)!;
     expect(typedBoxOrderFile("MB", { ...m, product: "Remote MB" }, m).issues).toEqual([expect.stringMatching(/DMB or SMB/)]);
   });
