@@ -2,8 +2,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type Cell, type TrackInputs } from "./engine";
-import { TYPED_SOURCE, groupIssues, holderOf, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, mapLineFields, mapLineIssues, mapRowSubject, mappedModels, planFgs, typedMapCells, type MapLineFields } from "./partsMap";
+import { TYPED_SOURCE, groupIssues, holderOf, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, mapLineFields, mapLineIssues, mapRowSubject, mappedModels, planDesigns, planFgs, typedMapCells, type MapLineFields } from "./partsMap";
 import { auditLineOf, rowSubject } from "./recordingLog";
+import { BOX_DESIGN } from "./engine/layout";
 
 // The Parts Map (#268, #386): which BoMs have one, and its lines typed by hand. The fixture is the inputs of 09-12 (16 of the TX plan's 70 BoMs have no map, among them 12011E18M14).
 
@@ -62,6 +63,31 @@ describe("a BoM gains a map and its Parts # rows count as units (through the eng
     const after = ENG.computeAll({ ...withPaper, pmap: [...inp.pmap, typed] });
     expect(after.result.logChecks.at(-1)!.check).toBe("✓");
     expect(cutOf(after)).toBe(cutOf(before) + 1);
+  });
+});
+
+describe("a box order's design map (#1165)", () => {
+  const P = ENG.PLAN.MB;
+  const row = (mo: string, fg: string, design: string): Cell[] => { const r: Cell[] = Array(P.key + 1).fill(""); r[P.mo] = mo; r[P.fg] = fg; r[BOX_DESIGN] = design; return r; };
+  const plan = (...rows: Cell[][]): Cell[][] => [[], [], [], ...rows];
+
+  it("only the designs that split one FG are maps of their own", () => {
+    expect(planDesigns(plan(row("M1", "FG-P", "TMB-1"), row("M2", "fg-p", "TMB-2"), row("M3", "FG-D", "D1"), row("M4", "FG-D", "d1 ")), "MB"))
+      .toEqual([{ design: "TMB-1", line: "MB" }, { design: "TMB-2", line: "MB" }]);
+    expect(planDesigns(plan(row("", "FG-P", "TMB-1"), row("M2", "FG-P", "TMB-2")), "MB")).toEqual([]);
+  });
+
+  it("a Parts # paper of the order reads its design's map before its FG's", () => {
+    const rd = inp.rd as number, at = inp.plans.MB.findIndex((r, i) => i > 2 && String(r[P.mo]).trim() && String(r[P.fg]).trim());
+    const order = inp.plans.MB[at], mo = String(order[P.mo]).trim();
+    const plans = { ...inp.plans, MB: inp.plans.MB.map((r, i) => (i === at ? Object.assign([...r], { [BOX_DESIGN]: "TMB-1" }) : r)) };
+    const paper: Cell[] = [rd, "Day", "Cutting", "GF", order[P.fg], "BODY", 1, "", "99", mo, ""];
+    const base: TrackInputs = { ...inp, plans, rd, shift: "Day", log: [...inp.log, paper] };
+    expect(ENG.computeAll(base).result.logChecks.at(-1)!.check).toMatch(/Part # 99 not in the parts map/);
+    const typed = typedMapCells("MB", "TMB-1", { component: "BODY", partNo: 99, name: "TMB main box", pcs: 1, key: true, bent: false }, "BODY");
+    const after = ENG.computeAll({ ...base, pmap: [...inp.pmap, typed] }).result.logChecks.at(-1)!.check;
+    expect(after).toMatch(/^✓/);
+    expect(after).not.toMatch(/not in the parts map|no parts map/);
   });
 });
 

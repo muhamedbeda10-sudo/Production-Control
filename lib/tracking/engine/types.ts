@@ -38,6 +38,8 @@ export interface WeekStatus { due: number | null; w0: number | null; last: numbe
 export interface Order {
   key: string | number; tab: Line; rowIdx: number; row: Row; fg: Cell; qtyRaw: Cell; line: Cell; seq: number;
   bom: string;
+  /** A box order's design (the plan's design column; '' for TX): its own parts map's name, before its FG's (#1165). */
+  design: string;
   soi: Cell; project: Cell; mo: string; fgCode: Cell; plannedQty: number; moKey: string; product: Cell; planMonth: Cell; dueDate: number | ""; planStatus: string;
   doneAtOpening: number; doneAtDayStart: number; done: number; doneThisMonth: number; finishedDayShift: number; finishedNightShift: number; finishedOnDay: number; suppliedNoRecord: number; doneBySupplyOnly: number; openingOverSupply: [number, number];
   area: string; deliveredOnDay: number | string; deliveredToDate: number | string; rank: number; loosePieces: number; looseParts: string; lineLabel: Cell;

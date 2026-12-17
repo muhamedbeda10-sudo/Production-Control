@@ -2,7 +2,7 @@
 // effects on the MO stages (TX bending = cutting, D148; tank painted = fins welded, D131), part-level buckets for records
 // of some parts only (D098), and the review text of each record (H5 S2).
 import { addTo, blank, ceil, col, eq, isNum, lc, stableSort, str, trimS, type Cell } from "./values";
-import { PLAN, SHOT, isWStep, type Line } from "./layout";
+import { BOX_DESIGN, PLAN, SHOT, isWStep, type Line } from "./layout";
 import type { Routing } from "../../domain/rules/routing";
 import { invalidComponents } from "../../domain/rules/mapIntegrity";
 import { MB_PIECES, mbKindOfProduct, mbPiecesOfPlanPart, type MbKind } from "../../domain/rules/meterBoxPieces";
@@ -46,6 +46,7 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
     if (o.tab === 'MB' && !blank(o.fg) && !(lc(str(o.fg)) in fgKind)) fgKind[lc(str(o.fg))] = kindOf(o);
     const P = PLAN[o.tab], m = moKey(col(o.row, P.mo));
     o.bom = o.tab === 'TX' ? trimS(col(o.row, P.bom as number)) : '';
+    o.design = o.tab === 'TX' ? '' : trimS(col(o.row, BOX_DESIGN));
     if (o.bom) { (fgBoms[lc(str(o.fg))] = fgBoms[lc(str(o.fg))] || {})[lc(o.bom)] = o.bom; (bomFgs[lc(o.bom)] = bomFgs[lc(o.bom)] || {})[lc(str(o.fg))] = o.fg; }
     if (o.bom && !blank(o.fg) && !(lc(o.bom) in bomOpenFg) && !eq(col(o.row, PLAN.TX.status), 'Finished')) bomOpenFg[lc(o.bom)] = o.fg; // TX orders come in plan-row order = the queue (ADR 0081); cancelled ones are no orders
     if (!m) return;
@@ -128,7 +129,7 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
       if (x.order) x.pinMO = lc(x.order.key);
       else if (x.bom && bl.length > 1) x.pinBOM = lc(str(E) + '|' + x.bom);
       if (x.partNos.length) {
-        const mk = mapKeyFor(pmap, x.model, E, Jl, F);
+        const mk = mapKeyFor(pmap, x.bom || (x.order && x.order.design) || x.model, E, Jl, F); // a box order's design map first (#1165)
         x.map = mk === null ? null : pmap[mk];
         if (mk !== null && pgroups[mk]) x.groups = pgroups[mk];
         x.counts = countedParts(x.map, x.groups, x.partNos);
