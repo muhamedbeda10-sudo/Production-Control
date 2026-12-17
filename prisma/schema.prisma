@@ -890,6 +890,9 @@ model FactDept {
   achieved  Float?
   fig       String
   figTitle  String?
+  /// units the cell counts that moved no MO's stage, per shift (over an MO's plan, #1141)
+  overDay   Float    @default(0)
+  overNight Float    @default(0)
   createdAt DateTime @default(now())
 
   @@index([day, shift])
