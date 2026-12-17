@@ -9,6 +9,7 @@ import { StageCell } from "@/components/TraceCells";
 import { NO_PARTS_NOTE, OutsideNote, WaitCell, openWithoutParts, usePartsData, type PartsOf, type Summed } from "@/components/OrderPartsModal";
 import { progressGrid, partsState, type GridRow } from "@/lib/tracking/orderPartsSummary";
 import { formatDate, formatQty } from "@/lib/domain/format";
+import { morePcs } from "@/lib/domain/rules/stageWaits";
 import type { ProductLine } from "@/lib/domain/lines";
 import { SHOT_BLAST } from "@/lib/domain/terms";
 
@@ -43,15 +44,17 @@ function Grid({ block, show }: { block: Summed; show: Show }) {
           </tr>
         </thead>
         <tbody>
-          {shown.map((r) => <Row key={r.component} r={r} stages={stages} open={open.has(r.component)} onToggle={() => toggle(r.component)} span={span} />)}
+          {shown.map((r) => <Row key={r.component} r={r} stages={stages} show={show} open={open.has(r.component)} onToggle={() => toggle(r.component)} span={span} />)}
         </tbody>
       </table>
     </TableFrame>
   );
 }
 
-function Row({ r, stages, open, onToggle, span }: { r: GridRow; stages: string[]; open: boolean; onToggle: () => void; span: number }) {
-  const has = r.parts.length > 0;
+function Row({ r, stages, show, open, onToggle, span }: { r: GridRow; stages: string[]; show: Show; open: boolean; onToggle: () => void; span: number }) {
+  // "What is left" hides the parts with nothing left at any stage too (#1195), as it hides the components done
+  const parts = show === "left" ? r.parts.filter((p) => Object.values(p.cells).some((c) => c.left > 0)) : r.parts;
+  const has = parts.length > 0;
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <Fragment>
@@ -59,7 +62,7 @@ function Row({ r, stages, open, onToggle, span }: { r: GridRow; stages: string[]
         <th scope="row" className="px-3 py-1.5 text-left font-bold whitespace-nowrap">
           {has ? (
             <button type="button" className="inline-flex items-center gap-1 hover:underline" aria-expanded={open} onClick={(e) => { e.stopPropagation(); onToggle(); }} title={open ? "Hide its parts" : "Show its parts"}>
-              <Chevron size={14} aria-hidden />{r.component}<span className="text-xs text-muted font-normal">· {r.parts.length} part{r.parts.length === 1 ? "" : "s"}</span>
+              <Chevron size={14} aria-hidden />{r.component}<span className="text-xs text-muted font-normal">· {parts.length} part{parts.length === 1 ? "" : "s"}</span>
             </button>
           ) : <span className="ps-[18px]">{r.component}</span>}
         </th>
@@ -69,22 +72,22 @@ function Row({ r, stages, open, onToggle, span }: { r: GridRow; stages: string[]
         <td className="px-3 py-1.5 text-xs"><WaitCell w={r.wait} /></td>
         <td className="px-3 py-1.5 text-center"><PartsStateBadge state={r.state} /></td>
       </tr>
-      {open && r.parts.map((p) => {
+      {open && parts.map((p) => {
         const name = `${p.no !== null ? `#${p.no} ` : ""}${p.name || "—"}`;
         const missing = Object.values(p.cells).some((c) => c.missing);
         const left = Math.max(0, ...Object.values(p.cells).map((c) => c.left));
         const done = Object.values(p.cells).some((c) => c.done > 0) ? 1 : 0;
-        const short = Object.entries(p.cells).filter(([, c]) => c.missing && (c.next ?? 0) > 0).map(([s, c]) => `${formatQty(c.next ?? 0)} short at ${s}`);
+        const short = Object.entries(p.cells).filter(([, c]) => c.missing && (c.next ?? 0) > 0).map(([s, c]) => `${morePcs(c.next ?? 0, formatQty)} at ${s}`);
         return (
           <tr key={`${r.component}|${p.no ?? p.name}|${p.perUnit}`} className="trace-sub text-xs">
             <td className="px-3 py-1.5 ps-9 whitespace-nowrap"><span aria-hidden>↳ </span>{name}<span className="text-muted"> · ×{formatQty(p.perUnit)}{!p.key && " · not key"}</span></td>
             {r.allDone ? <td colSpan={stages.length} /> : stages.map((s) => { const c = p.cells[s]; return c ? <StageCell key={s} done={c.done} of={c.plan} title="Pieces done / needed" /> : <td key={s} className="px-3 py-1.5 text-center text-muted">—</td>; })}
-            <td className={`px-3 py-1.5 ${short.length ? "text-bad-fg font-semibold" : "text-muted"}`} title="Pieces still short for the next whole unit">{short.join(" · ") || "—"}</td>
+            <td className={`px-3 py-1.5 ${short.length ? "text-bad-fg font-semibold" : "text-muted"}`} title="This part holds the next whole unit back: the stage counts it only when these pieces are made">{short.length ? `Holds the next unit: ${short.join(" · ")}` : "—"}</td>
             <td className="px-3 py-1.5 text-center"><PartsStateBadge state={partsState({ left, done, missing })} /></td>
           </tr>
         );
       })}
-      {open && !r.parts.length && <tr className="trace-sub"><td colSpan={span} className="px-3 py-1.5 ps-9 text-xs text-muted">No part lines.</td></tr>}
+      {open && !parts.length && <tr className="trace-sub"><td colSpan={span} className="px-3 py-1.5 ps-9 text-xs text-muted">No part lines.</td></tr>}
     </Fragment>
   );
 }

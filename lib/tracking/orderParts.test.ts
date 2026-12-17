@@ -17,11 +17,21 @@ describe("orderPartsOf", () => {
     expect(new Set(all.map((b) => b.line))).toEqual(new Set(["TX", "MB", "LV"]));
   });
 
-  it("gives the Details tab's part lines, figure for figure", () => {
+  it("gives the Details tab's part lines of the open stages, figure for figure", () => {
     const det = (out.det as { rows: Grid }).rows.filter((r) => r[0] === "D");
-    const parts = all.flatMap((b) => b.components.flatMap((c) => c.stages.flatMap((s) => s.parts)));
+    const parts = all.flatMap((b) => b.components.flatMap((c) => c.stages.filter((s) => s.stage && s.left > 0).flatMap((s) => s.parts)));
     expect(parts.length).toBe(det.length);
     parts.forEach((p, i) => expect([p.perUnit, p.needed, p.done, p.left]).toEqual(det[i].slice(8, 12)));
+  });
+
+  it("lists a finished stage's parts (its key parts made), so a BoM's part rows sum the MOs its stage sums (#1195)", () => {
+    let seen = 0;
+    for (const b of all) for (const c of b.components) for (const s of c.stages) {
+      if (s.left > 0 || !s.parts.length) continue;
+      seen++;
+      for (const p of s.parts) if (p.key) expect(p.done).toBe(p.needed); // a not-key part keeps its own papers (partPieces.ts)
+    }
+    expect(seen).toBeGreaterThan(0);
   });
 
   it("needs plan qty x pieces per unit of every part, and stage figures add up", () => {
