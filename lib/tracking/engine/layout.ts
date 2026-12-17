@@ -27,6 +27,8 @@ export interface PlanCols {
 }
 /** TX plan: BoM, status, month and kVA columns and the cells that decide 'Finished'. */
 export interface TxPlanCols extends PlanCols { bom: number; status: number; month: number; kva: number; rating: number; statusCells: number[] }
+/** MB / LV plans: the design column (the order's BOM as its file gives it, `boxPlanUpload`; its own parts map, #1165). */
+export const BOX_DESIGN = 6;
 /** MB / LV plans: week, product and the total row's columns. */
 export interface BoxPlanCols extends PlanCols { week: number; product: number; totFrom: number; totTo: number }
 /** TX: Cut | Bend | Weld | Paint | Delivery per component; sumCol = Plan qty | Done | Remaining | Achievement. MB / LV: the
