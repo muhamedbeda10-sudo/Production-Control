@@ -591,11 +591,18 @@ export async function warmTracking(): Promise<void> {
   const held = await inputsInForce().catch(() => null), rd = held?.days[0];
   if (!held || rd === undefined) return;
   const out = await runOf(held, { rd, shift: WHOLE_DAY }).out.catch(() => null);
-  warmDayFigures(held);
   const failed = out?.result.checks.filter((c) => !c.ok) ?? [];
   if (failed.length) console.error(`tracking ${isoOf(rd)}: ${failed.length} of the engine's consistency checks failed: ${failed.map((c) => `${c.name} (${c.what})`).join("; ")}`);
   // the facts follow the inputs (#974): rebuilt in the background once the writes settle (imported here: facts.ts reads this file)
   void import("./facts").then((f) => f.factsChanged()).catch(() => {});
+}
+
+/** The background runs that can wait until the writes settle (#1187): the day figures' oven days with no paper. The
+ *  facts' pass calls it at its end (it waits for the writes to be quiet), so a run of writes does not run them after
+ *  each one. */
+export async function warmAfterWrites(): Promise<void> {
+  const held = await inputsInForce().catch(() => null);
+  if (held) warmDayFigures(held);
 }
 
 /** What the facts are built from (#974, lib/server/facts.ts): the inputs' stamp, the recorded days (newest first), the
@@ -895,8 +902,8 @@ export async function madeOnRecordedDay(rd: number): Promise<Partial<Record<Prod
 /** The recorded days the facts' pass keeps current (#974, lib/server/facts.ts), newest first. */
 export const FACTS_EAGER_DAYS = 45;
 
-/** The past days the Dashboard reads a run each of, made one after another in the background after every change of
- *  the inputs (and at the server's start), so it opens on them made (#976): the last 7 days of the newest recorded day
+/** The past days the Dashboard reads a run each of, made one after another in the background once the writes after a
+ *  change of the inputs settle (the facts' pass, warmAfterWrites, #1187), so it opens on them made (#976): the last 7 days of the newest recorded day
  *  (its trend), the delivery KPIs' oven days of the month, then the rest of the month to date (the Production report's
  *  month-to-date chart). A newer change of the inputs stops the chain; a screen asking a day meanwhile shares its run. */
 function warmDayFigures(held: Held, now = new Date()) {
