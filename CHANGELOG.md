@@ -4,6 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-17 morning 34, Riyadh (dev `26aed15`: Log paper panel Back button #1138)
+
+Deploy notes: no migration. No figure changed.
+
+- Log paper panel: a Back button beside Next, the paper before the one shown (as ←) (#1138, Beda 17-12).
+
 ## 2026-12-17 morning 33, Riyadh (dev `31a0ce9`: void an MTR row #1135)
 
 Deploy notes: no migration. No engine rule changed. After the deploy: the 5 "August Plan 2026" MTR rows of SOI S01211-13 are voided through the API (older batch, Beda 17-12).
