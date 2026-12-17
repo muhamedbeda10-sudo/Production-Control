@@ -170,7 +170,7 @@ export function AppNav({ user }: { user: NavUser }) {
 
     {/* ===== the top bar: where you are, page tools, search and account ===== */}
     <header className="app-top no-print">
-      {/* three rows (#842): the page's title and its actions with the search and the account; the page's filters
+      {/* (#842, #1182) no title on screen: the page's actions with the search and the account; the page's filters
           (components/LiftedBar) as this bar's second row; the page's tabs first in the page */}
       <TopPlace here={here} />
       <div id="top-slot" className="top-slot" />
