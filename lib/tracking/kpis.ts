@@ -15,6 +15,7 @@ import { cellKey, cellNum } from "./cells";
 import type { MgmtReport } from "./managementReport";
 import { targetRows } from "./plantSettings";
 import { targetOn } from "@/lib/domain/rules/targets";
+import { LV_PANELS } from "@/lib/domain/rules/routing";
 import { serialOf as serialOfISO } from "@/lib/domain/dates";
 
 export type KpiPeriodKind = "week" | "month";
@@ -51,7 +52,7 @@ export function areaManHours(att: readonly (readonly Cell[])[], depts: TrackSett
 export function lineTarget(line: ProductLine, targets: TrackSettings["targets"], day: string): number | null {
   const rows = targetRows(targets);
   const of = (l: string) => targetOn(rows, { line: l }, day);
-  const parts = (line === "TR" ? ["TX"] : line === "LV" ? ["USS", "PSS"] : ["MB"]).map(of).filter((t): t is number => t !== null);
+  const parts = (line === "TR" ? ["TX"] : line === "LV" ? LV_PANELS : ["MB"]).map(of).filter((t): t is number => t !== null);
   return parts.length ? parts.reduce((s, t) => s + t, 0) : null;
 }
 

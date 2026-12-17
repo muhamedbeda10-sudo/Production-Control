@@ -4,7 +4,7 @@ import { paperPieces } from "../../../domain/rules/partNumbers";
 import { N, eq, isNum, lc, stableSort, str, fmtInt, type Cell, type Grid, type Row } from "../values";
 import type { MtrCounted } from "../mtr";
 import { fmtDM } from "../dates";
-import { LVP, MBP, SHOT, STAGES, STAGES4, TXP, planStageOf } from "../layout";
+import { LVP, LV_PANELS, MBP, SHOT, STAGES, STAGES4, TXP, planStageOf } from "../layout";
 import type { Routing } from "../../../domain/rules/routing";
 import { bandPQ, bandRows, onLine, pcsCell, pctTxt, reportStageOf, DASH_DEL, DONE_W, dashPad } from "./format";
 import type { OrderStage, Order, Sums, Rows, UnitField, CalcNum, MonthScope, LineFigures, DashBlock, PartsProgress, Shift, ReportDay, LogView, DashLine, DashStageShares, DashHeat, DashHeatRow, DashDelayedList, DashDelayedMo } from "../types";
@@ -220,7 +220,7 @@ export function dashboardReport(ctx: DashboardReportDeps) {
   function planHeat(): DashHeat {
     const TX = heat(TXP.filter(function (p) { return p !== 'Mono Frame' && p !== 'Drain Valve'; }).map(function (p): [string, string, string] { return [p === 'Core' ? 'Core Frame' : p, 'TX', p]; }), STAGES);
     const MB = heat(MBP.map(function (p): [string, string, string] { return [p, 'MB', p]; }), STAGES4);
-    const lvItems: [string, string, string][] = []; ['USS', 'PSS'].forEach(function (l) { if (!noOrd([l])) LVP.forEach(function (p) { lvItems.push([l + '  ·  ' + p, l, p]); }); });
+    const lvItems: [string, string, string][] = []; LV_PANELS.forEach(function (l) { if (!noOrd([l])) LVP.forEach(function (p) { lvItems.push([l + '  ·  ' + p, l, p]); }); });
     return { TX, MB, LV: heat(lvItems, STAGES4) };
   }
   // 5. delayed MOs (rows 78-90), oldest due date first
