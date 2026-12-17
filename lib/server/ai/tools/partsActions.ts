@@ -1,5 +1,5 @@
 import "server-only";
-import { mapLineOf, partsMapView, reviewMapChange, saveMapChange, NOT_LOADED } from "@/lib/server/partsMap";
+import { mapLineOf, partsMapView, reviewMapChange, reviewMapChanges, saveMapChange, saveMapChanges, MAX_MAP_CHANGES, NOT_LOADED } from "@/lib/server/partsMap";
 import { bomPartsCheck } from "@/lib/server/bomPartsCheck";
 import { countByKind } from "@/lib/tracking/bomPartsCheck";
 import { libraryRowOf, libraryView, paperFormOf, reviewLibraryChange, saveLibraryChange, savePaperFormFile, type FormFile, type FormFileKind } from "@/lib/server/planLibrary";
@@ -18,6 +18,7 @@ import { proposeTool } from "../actions";
 import { movedLines, TEXT, TRACKING_SCREENS } from "./recordActions";
 import { capped, guarded, json } from "./result";
 import type { ActionDef, ReadTool } from "./types";
+import type { ObjectSchema } from "@/lib/domain/aiInput";
 
 // A BoM's parts, as the assistant keeps them for the person (ADR 0061): the Parts maps (which part # of which
 // component a paper's piece is, how many make a unit, the key parts, the drawings typed on a TR line) and the Planning
@@ -93,7 +94,7 @@ interface MapIn {
 }
 
 /** The change the screen would send: an edit keeps every field the person did not name. */
-async function mapChangeOf(i: MapIn): Promise<{ change: PartsMapChange; before: MapLineFields | null } | string> {
+async function mapChangeOf(i: MapIn, lineOf: typeof mapLineOf = mapLineOf): Promise<{ change: PartsMapChange; before: MapLineFields | null } | string> {
   const typed = (base: Partial<MapLineFields>): MapLineFields => {
     const s = i.set ?? {};
     return {
@@ -109,7 +110,7 @@ async function mapChangeOf(i: MapIn): Promise<{ change: PartsMapChange; before: 
     raw = { kind: "add", line: i.line, model: i.map, fields: typed({}) };
   } else {
     if (!i.line_id) return "Name the map line (line_id, from get_parts_map).";
-    const row = await mapLineOf(i.line_id);
+    const row = await lineOf(i.line_id);
     if (!row) return `Line ${i.line_id} is not on a parts map — read the ids with get_parts_map.`;
     if (row.line !== i.line) return `Line ${i.line_id} is on a ${row.line ?? "other"} map, not ${i.line}.`;
     before = row.fields;
@@ -119,9 +120,21 @@ async function mapChangeOf(i: MapIn): Promise<{ change: PartsMapChange; before: 
   return parsed.success ? { change: parsed.data, before } : parsed.error.issues.map((x) => x.message).join("; ");
 }
 
+/** A map line's fields as a change gives them. */
+const SET = {
+  type: "object", additionalProperties: false, description: "edit: the fields that change; add: the whole line.",
+  properties: {
+    component: TEXT("The component, one of the line's parts (get_parts_map parts)."), part_no: { type: ["integer", "null"], minimum: 1, maximum: 999, description: "The part #." },
+    name: TEXT("The part's name."), pcs: { type: ["number", "null"], minimum: 0, maximum: 9999, description: "Pieces in one unit." },
+    key: { type: "boolean", description: "A key part (a unit counts only when every key part has its pieces)." }, bent: { type: "boolean", description: "The part is bent." },
+    drawings: { type: "array", maxItems: 60, items: TEXT("A drawing name.", 300), description: "TR: the drawing names this line is made from (the whole list)." },
+    group: { type: "array", maxItems: 60, items: { type: "integer", minimum: 1, maximum: 999 }, description: "Part group (ADR 0100): an old pooled line kept for the papers on its part #, its pieces counted on these single parts (lines of the same component on this map) by their pieces a unit; it is no part of the unit itself and has no drawings of its own. [] = a part of its own again." },
+  },
+} satisfies ObjectSchema;
+
 const mapChange: ActionDef<MapIn> = {
   name: "propose_parts_map_change", title: "Change a parts map line", access: "partsMap.edit", line: (i) => i.line, screens: MAP_SCREENS,
-  description: "PROPOSE one change to a parts map, as Parts maps makes it, on any line's map (TR BoM, LV USS / PSS, MB): edit a line (only the fields in `set` change), add a line to a map, void a line (never deleted; kept struck through and left out; needs the person's reason) or put a voided line back. It changes nothing by itself: it shows the person an approval card with the line before → after and the MOs whose figures move; it is saved only when they tap Approve, as them, and only while the maps and the papers stay as they were. The line's component must be one of the line's parts, a part # once per component on a map; a TR line's drawings are the drawing names typed on it (one name on one line of a map). A BoM with no map starts with its first add. For many lines, one card per line, one after another.",
+  description: "PROPOSE one change to a parts map, as Parts maps makes it, on any line's map (TR BoM, LV USS / PSS, MB): edit a line (only the fields in `set` change), add a line to a map, void a line (never deleted; kept struck through and left out; needs the person's reason) or put a voided line back. It changes nothing by itself: it shows the person an approval card with the line before → after and the MOs whose figures move; it is saved only when they tap Approve, as them, and only while the maps and the papers stay as they were. The line's component must be one of the line's parts, a part # once per component on a map; a TR line's drawings are the drawing names typed on it (one name on one line of a map). A BoM with no map starts with its first add. For more than one line use propose_parts_map_changes (one card, one write).",
   schema: {
     type: "object", additionalProperties: false, required: ["kind", "line"],
     properties: {
@@ -129,16 +142,7 @@ const mapChange: ActionDef<MapIn> = {
       line: LINE,
       line_id: { type: "integer", minimum: 1, description: "edit / void / restore: the map line's id (get_parts_map)." },
       map: TEXT("add: the map (a TR BoM, or USS / PSS / MB)."),
-      set: {
-        type: "object", additionalProperties: false, description: "edit: the fields that change; add: the whole line.",
-        properties: {
-          component: TEXT("The component, one of the line's parts (get_parts_map parts)."), part_no: { type: ["integer", "null"], minimum: 1, maximum: 999, description: "The part #." },
-          name: TEXT("The part's name."), pcs: { type: ["number", "null"], minimum: 0, maximum: 9999, description: "Pieces in one unit." },
-          key: { type: "boolean", description: "A key part (a unit counts only when every key part has its pieces)." }, bent: { type: "boolean", description: "The part is bent." },
-          drawings: { type: "array", maxItems: 60, items: TEXT("A drawing name.", 300), description: "TR: the drawing names this line is made from (the whole list)." },
-          group: { type: "array", maxItems: 60, items: { type: "integer", minimum: 1, maximum: 999 }, description: "Part group (ADR 0100): an old pooled line kept for the papers on its part #, its pieces counted on these single parts (lines of the same component on this map) by their pieces a unit; it is no part of the unit itself and has no drawings of its own. [] = a part of its own again." },
-        },
-      },
+      set: SET,
       reason: TEXT("Why (void: required; kept in Change history).", 300),
     },
   },
@@ -171,6 +175,73 @@ const mapChange: ActionDef<MapIn> = {
     if ("stale" in r) throw new UserError("The parts maps or the papers changed since the card was made: ask again.");
     if ("error" in r) throw new UserError(r.error);
     return `Parts map line ${input.kind === "add" ? "added" : input.kind === "edit" ? "edited" : input.kind === "void" ? "voided" : "put back"} by ${by.name} through the assistant.`;
+  },
+};
+
+// ---------------------------------------------------------------- many map lines at once (#1190)
+
+interface MapsIn { line: ProductLine; changes: Omit<MapIn, "line">[]; reason?: string }
+
+const mapChanges: ActionDef<MapsIn> = {
+  name: "propose_parts_map_changes", title: "Change many parts map lines", access: "partsMap.edit", line: (i) => i.line, screens: MAP_SCREENS,
+  description: `PROPOSE many changes to one line's parts maps in ONE card (a whole map, a renumbering, a run of fixes; up to ${MAX_MAP_CHANGES}): each change as propose_parts_map_change takes it (edit / add / void / restore, line_id or map, set), applied in order, each checked by the same rules on the maps as the changes before it leave them (a map's first adds start it; one change per line). One approval card with the count of each kind, the lines and the MOs whose figures move; approved, all are saved in one write (the figures are worked out once, not once per line). Use it instead of one card per line whenever there is more than one change. A void needs the person's reason (one reason for the batch).`,
+  schema: {
+    type: "object", additionalProperties: false, required: ["line", "changes"],
+    properties: {
+      line: LINE,
+      changes: {
+        type: "array", minItems: 1, maxItems: MAX_MAP_CHANGES, description: "The changes, in order.",
+        items: {
+          type: "object", additionalProperties: false, required: ["kind"],
+          properties: {
+            kind: { type: "string", enum: [...KINDS], description: "edit, add, void or restore (put back)." },
+            line_id: { type: "integer", minimum: 1, description: "edit / void / restore: the map line's id (get_parts_map)." },
+            map: TEXT("add: the map (a TR BoM, or USS / PSS / MB)."),
+            set: SET,
+          },
+        },
+      },
+      reason: TEXT("Why (a void: required; kept in Change history on every line).", 300),
+    },
+  },
+  async prepare(input) {
+    const ids = input.changes.flatMap((c) => (c.line_id ? [c.line_id] : []));
+    // the lines named are read once (a batch names hundreds)
+    const known = new Map<number, Awaited<ReturnType<typeof mapLineOf>>>();
+    for (const id of new Set(ids)) known.set(id, await mapLineOf(id));
+    const changes: PartsMapChange[] = [], words: { label: string; before: string | null; after: string }[] = [];
+    for (const [n, c] of input.changes.entries()) {
+      const got = await mapChangeOf({ ...c, line: input.line }, async (id) => known.get(id) ?? null);
+      if (typeof got === "string") return `Change ${n + 1}: ${got}`;
+      changes.push(got.change);
+      const { change, before } = got;
+      words.push({ label: `${n + 1}. ${change.kind === "add" ? `Add to ${change.model}` : `Line ${c.line_id}`}`, before: before && change.kind !== "add" ? (change.kind === "restore" ? "voided" : lineWords(before)) : null, after: "fields" in change ? lineWords(change.fields) : change.kind === "void" ? "voided" : lineWords(before!) });
+    }
+    if (changes.some((c) => c.kind === "void") && !input.reason?.trim()) return "A void needs the person's reason: ask why, and send it as reason.";
+    const r = await reviewMapChanges(changes);
+    if ("error" in r) return r.error;
+    const count = KINDS.map((k) => [k, changes.filter((c) => c.kind === k).length] as const).filter(([, n]) => n).map(([k, n]) => `${n} ${{ edit: "edited", add: "added", void: "voided", restore: "put back" }[k]}`).join(", ");
+    const SHOWN = 60;
+    return {
+      title: `${changes.length} parts map line${changes.length === 1 ? "" : "s"} (${input.line}): ${count}`,
+      summary: `Saved in one write as Parts maps saves each line, by the person through the assistant. ${r.moved.length ? `${r.moved.length} MO${r.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."}`,
+      changes: [
+        ...words.slice(0, SHOWN), ...(words.length > SHOWN ? [{ label: "More", after: `${words.length - SHOWN} more lines` }] : []),
+        ...movedLines(r.moved), ...(input.reason ? [{ label: "Reason", after: input.reason }] : []),
+      ],
+      risk: changes.some((c) => c.kind === "void") ? "high" : "low",
+      snapshot: { at: r.at, changes } as unknown as Record<string, unknown>,
+    };
+  },
+  async recheck(_input, snapshot) {
+    const r = await reviewMapChanges(snapshot.changes as PartsMapChange[]);
+    return "error" in r ? r.error : r.at === snapshot.at ? null : "The parts maps or the papers changed since the card was made: ask again.";
+  },
+  async execute(input, by, snapshot) {
+    const r = await saveMapChanges(snapshot.changes as PartsMapChange[], snapshot.at as number, actorOf(by), input.reason ?? "");
+    if ("stale" in r) throw new UserError("The parts maps or the papers changed since the card was made: ask again.");
+    if ("error" in r) throw new UserError(r.error);
+    return `${r.lines} parts map lines saved in one write by ${by.name} through the assistant.`;
   },
 };
 
@@ -266,4 +337,4 @@ const formFile: ActionDef<{ form: string; file_id: number }> = {
   },
 };
 
-export const PARTS_TOOLS = [getPartsMap, checkBomPartsTool, getLibraryTable, proposeTool(mapChange), proposeTool(libraryChange), proposeTool(formFile)] as const;
+export const PARTS_TOOLS = [getPartsMap, checkBomPartsTool, getLibraryTable, proposeTool(mapChange), proposeTool(mapChanges), proposeTool(libraryChange), proposeTool(formFile)] as const;
