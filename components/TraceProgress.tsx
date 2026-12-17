@@ -9,6 +9,7 @@ import { StageCell } from "@/components/TraceCells";
 import { NO_PARTS_NOTE, OutsideNote, WaitCell, openWithoutParts, usePartsData, type PartsOf, type Summed } from "@/components/OrderPartsModal";
 import { progressGrid, partsState, type GridRow } from "@/lib/tracking/orderPartsSummary";
 import { formatDate, formatQty } from "@/lib/domain/format";
+import { morePcs } from "@/lib/domain/rules/stageWaits";
 import type { ProductLine } from "@/lib/domain/lines";
 import { SHOT_BLAST } from "@/lib/domain/terms";
 
@@ -76,12 +77,12 @@ function Row({ r, stages, show, open, onToggle, span }: { r: GridRow; stages: st
         const missing = Object.values(p.cells).some((c) => c.missing);
         const left = Math.max(0, ...Object.values(p.cells).map((c) => c.left));
         const done = Object.values(p.cells).some((c) => c.done > 0) ? 1 : 0;
-        const short = Object.entries(p.cells).filter(([, c]) => c.missing && (c.next ?? 0) > 0).map(([s, c]) => `${formatQty(c.next ?? 0)} short at ${s}`);
+        const short = Object.entries(p.cells).filter(([, c]) => c.missing && (c.next ?? 0) > 0).map(([s, c]) => `${morePcs(c.next ?? 0, formatQty)} at ${s}`);
         return (
           <tr key={`${r.component}|${p.no ?? p.name}|${p.perUnit}`} className="trace-sub text-xs">
             <td className="px-3 py-1.5 ps-9 whitespace-nowrap"><span aria-hidden>↳ </span>{name}<span className="text-muted"> · ×{formatQty(p.perUnit)}{!p.key && " · not key"}</span></td>
             {r.allDone ? <td colSpan={stages.length} /> : stages.map((s) => { const c = p.cells[s]; return c ? <StageCell key={s} done={c.done} of={c.plan} title="Pieces done / needed" /> : <td key={s} className="px-3 py-1.5 text-center text-muted">—</td>; })}
-            <td className={`px-3 py-1.5 ${short.length ? "text-bad-fg font-semibold" : "text-muted"}`} title="Pieces still short for the next whole unit">{short.join(" · ") || "—"}</td>
+            <td className={`px-3 py-1.5 ${short.length ? "text-bad-fg font-semibold" : "text-muted"}`} title="This part holds the next whole unit back: the stage counts it only when these pieces are made">{short.length ? `Holds the next unit: ${short.join(" · ")}` : "—"}</td>
             <td className="px-3 py-1.5 text-center"><PartsStateBadge state={partsState({ left, done, missing })} /></td>
           </tr>
         );

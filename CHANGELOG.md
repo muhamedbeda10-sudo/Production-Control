@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-- Trace Progress / Parts window: a stage an MO finished lists its parts (key parts made), and an MO done at every stage adds its parts too, so a BoM's part rows sum the same MOs as its component row (the DMB BoM's cut read below its bending); "What is left" hides the parts with nothing left. Output only, the Details tab and the number lock unchanged (#1195).
+- Trace Progress / Parts window: a stage an MO finished lists its parts (key parts made), and an MO done at every stage adds its parts too, so a BoM's part rows sum the same MOs as its component row (the DMB BoM's cut read below its bending); "What is left" hides the parts with nothing left. The next-unit wording is plain: "Cutting needs #1 (1 more pc) for its next unit", a part's row "Holds the next unit: 1 more pc at Cutting". Output only, the Details tab and the number lock unchanged (#1195).
 - A parts map shows as a tree on all three lines (Configuration › Parts maps, Trace's Parts map tab, the Parts window): a component folds, a Part group unfolds into its single parts; a head filter that keeps a part opens its group (#1194, `mapTreeOf`).
 
 ## 2026-12-17 afternoon 45, Riyadh (master `b1bfd0a`, dev `fe24cfc`: speed, facts rebuilt once writes settle #1187; many map lines in one API card #1190)

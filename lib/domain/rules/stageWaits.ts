@@ -39,9 +39,11 @@ export function stageWaits(stages: readonly WaitStage[]): StageWait[] {
   });
 }
 
-/** The parts holding a unit back in a few words ("#3 ×2, #7 ×1"), as every screen and the assistant say them. */
+/** The pieces still to make, plainly ("1 more pc", "2 more pcs"; Beda 17-12, #1195: "×1" read as nothing). */
+export const morePcs = (n: number, qty: (n: number) => string = String): string => `${qty(n)} more pc${n === 1 ? "" : "s"}`;
+/** The parts holding a unit back in a few words ("#3 (2 more pcs), #7 (1 more pc)"), as every screen and the assistant say them. */
 export const shortWords = (parts: readonly ShortPart[], qty: (n: number) => string = String): string =>
-  parts.map((p) => `${p.no !== null ? `#${p.no}` : p.name} ×${qty(p.short)}`).join(", ");
+  parts.map((p) => `${p.no !== null ? `#${p.no}` : p.name} (${morePcs(p.short, qty)})`).join(", ");
 
 /** A component as `moWaitsOn` reads it: its stages in route order (stage '' = done at every stage). */
 export interface WaitComponent { component: string; stages: readonly { stage: string; plan: number; done: number }[] }
