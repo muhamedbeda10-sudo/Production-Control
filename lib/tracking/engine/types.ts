@@ -250,7 +250,9 @@ export interface OrderPart { no: number | null; name: string; key: boolean; perU
  *  A component done at every stage is one entry with stage ''. */
 export interface OrderPartsStage { stage: string; plan: number; done: number; left: number; nextUnit: number | null; parts: OrderPart[];
   /** What the report day added, per shift (the old MO Items tab's TODAY cells, #900). */
-  madeDay: number; madeNight: number }
+  madeDay: number; madeNight: number;
+  /** On the one entry of a component done at every stage: what the report day added at each of its stages (#1141). */
+  madeAt?: { stage: string; madeDay: number; madeNight: number }[] }
 export interface OrderPartsComponent { component: string; stages: OrderPartsStage[] }
 /** A TR component its route finishes nowhere (not made here: Mono Frame, Drain Valve): no part of the unit (the MO's
  *  status leaves it out), shown for information only, its last stage's units (Delivery = supplied per the MTR). */

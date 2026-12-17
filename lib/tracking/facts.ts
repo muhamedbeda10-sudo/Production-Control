@@ -54,6 +54,8 @@ export interface ShiftStageFact { stage: string; pieces: number; dayPieces: numb
 export interface DeptFact {
   group: DashLine; dept: string; stage: string; component: string; label: string; units: number | null; pieces: number;
   shownNum: number | null; shownText: string | null; counted: number | null; target: number | null; achieved: number | null; fig: string; figTitle: string | null;
+  /** Units counted that moved no MO's stage, per shift (over an MO's plan, #1141). */
+  overDay: number; overNight: number;
 }
 /** A Machine Logs row of the shift (the engine's MachineCell) with its Parts # named off the parts maps. */
 export interface MachineFact {
@@ -82,10 +84,12 @@ export function factsOf(out: TrackOutput, log: readonly unknown[][], rd: number,
     const line = screenLineOf(b.line), o = orders.get(b.key);
     const head = { line, month: b.month, orderKey: b.key, mo: b.mo, fg: b.fgBom, status: b.status };
     for (const c of b.components) for (const st of c.stages) {
-      stages.push({
-        ...head, soi: b.soi, bom: b.bom, planned: b.plannedQty, orderDone: numOrNull(o?.done), achievement: numOrNull(o?.achievement),
-        component: c.component, stage: st.stage, plan: st.plan, done: st.done, left: st.left, nextUnit: st.nextUnit, madeDay: st.madeDay, madeNight: st.madeNight,
-      });
+      const row = { ...head, soi: b.soi, bom: b.bom, planned: b.plannedQty, orderDone: numOrNull(o?.done), achievement: numOrNull(o?.achievement), component: c.component };
+      // a component done at every stage: its one '' row, and a row of each stage the day added units at, so every
+      // per-stage reading sums to the Daily Report's cell (#1141)
+      const at = st.stage === "" ? st.madeAt ?? [] : [];
+      stages.push({ ...row, stage: st.stage, plan: st.plan, done: st.done, left: st.left, nextUnit: st.nextUnit, madeDay: at.length ? 0 : st.madeDay, madeNight: at.length ? 0 : st.madeNight });
+      for (const m of at) if (m.madeDay || m.madeNight) stages.push({ ...row, stage: m.stage, plan: st.plan, done: st.plan, left: 0, nextUnit: null, madeDay: m.madeDay, madeNight: m.madeNight });
       for (const x of st.parts) parts.push({
         ...head, component: c.component, stage: st.stage, partsNo: x.no, part: x.name, key: x.key, perUnit: x.perUnit, needed: x.needed, done: x.done, left: x.left,
         next: x.next, missing: x.missing, loose: x.loose,
@@ -129,7 +133,7 @@ export function shiftFactsOf(out: TrackOutput, shift: FactShiftWord, pmap: Parts
     depts: prod.depts.map((d) => ({
       group: d.group, dept: d.dept, stage: d.stage, component: d.component, label: d.label, units: d.units, pieces: d.pieces,
       shownNum: typeof d.shown === "number" ? d.shown : null, shownText: typeof d.shown === "string" ? d.shown : null,
-      counted: d.counted, target: d.target, achieved: d.achieved, fig: d.fig, figTitle: (d.fig && title.get(d.fig)) || null,
+      counted: d.counted, target: d.target, achieved: d.achieved, fig: d.fig, figTitle: (d.fig && title.get(d.fig)) || null, overDay: d.overDay ?? 0, overNight: d.overNight ?? 0,
     })),
     machines: prod.machines.map((m) => {
       // the Parts # by their names off the parts maps, as the Log names them (#1061)

@@ -13,8 +13,18 @@ describe("factsOf (ADR 0119)", () => {
     const f = factsOf(out, inp.log, rd);
     const blocks = orderPartsOf(out);
     const stages = blocks.flatMap((b) => b.components.flatMap((c) => c.stages));
-    expect(f.stages.length).toBe(stages.length);
-    expect(f.stages.reduce((n, s) => n + s.done + s.madeDay + s.madeNight, 0)).toBe(stages.reduce((n, s) => n + s.done + s.madeDay + s.madeNight, 0));
+    // a component done at every stage: its '' row, and a row of each stage the day added units at (#1141)
+    const made = (m: { madeDay: number; madeNight: number }) => m.madeDay + m.madeNight;
+    const atStages = stages.flatMap((s) => (s.stage === "" ? s.madeAt ?? [] : []).filter((m) => made(m) > 0).map((m) => ({ ...m, plan: s.plan })));
+    expect(f.stages.length).toBe(stages.length + atStages.length);
+    expect(f.stages.reduce((n, s) => n + s.done + made(s), 0)).toBe(stages.reduce((n, s) => n + s.done + (s.stage === "" && s.madeAt ? 0 : made(s)), 0) + atStages.reduce((n, m) => n + m.plan + made(m), 0));
+    // the day's units per line x stage x component, MO rows + the Daily Report's over plan = the Daily Report's cell
+    const cellOf = new Map<string, number>(), mosOf = new Map<string, number>();
+    const DASH: Record<string, string> = { TX: "TR", LV: "LV", MB: "MB" };
+    for (const d of out.result.production.depts) if (d.units !== null && d.stage !== "Delivery" && d.dept !== "Shot Blasting") cellOf.set([DASH[d.group], d.stage, d.component].join("|"), d.units);
+    for (const d of f.whole.depts) { const k = [DASH[d.group], d.stage, d.component].join("|"); if (cellOf.has(k)) mosOf.set(k, (mosOf.get(k) ?? 0) + d.overDay + d.overNight); }
+    for (const s of f.stages) { const k = [s.line, s.stage, s.component].join("|"); if (cellOf.has(k)) mosOf.set(k, (mosOf.get(k) ?? 0) + made(s)); }
+    for (const [k, v] of cellOf) if (!k.startsWith("LV|Bending")) expect([k, mosOf.get(k) ?? 0]).toEqual([k, v]);
     expect(f.parts.length).toBe(stages.reduce((n, s) => n + s.parts.length, 0));
     // every Log row of the day is there, at least once (once per MO it went on)
     const dayRows = inp.log.map((r, i) => [r, i] as const).filter(([r]) => typeof r[0] === "number" && Math.floor(r[0]) === rd && r[6] !== "").map(([, i]) => i);

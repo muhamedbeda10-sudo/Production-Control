@@ -133,6 +133,9 @@ export interface DeptCell {
   /** The units the row's Achieved counts for this component (capped at the target), null where it has no such stage (#890). */
   counted: number | null;
   target: number | null; achieved: number | null; fig: string;
+  /** Units the cell counts that moved no MO's stage, per shift: made over an MO's plan (Beda 17-12, #1141); 0 where the
+   *  cell is not read by MO (pieces, shot blasting, delivery). A shift's units = its MOs' units of the shift + this. */
+  overDay: number; overNight: number;
 }
 /** One machine x line x FG / BoM x MO x part # row of Machine Logs: pieces per shift, the key of its records. */
 export interface MachineCell { stage: string; machine: string; line: string; fgBom: string; mo: string; part: string; parts: string; day: number; night: number; key: string }

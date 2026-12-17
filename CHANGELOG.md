@@ -4,6 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-17 morning 35, Riyadh (master: this merge, dev `bce086c`: Daily Report units = its per-MO drill #1141)
+
+Deploy notes: migration `fact_dept_over` (add-only: two columns on FactDept, the stored facts marked stale and rebuilt in the background, a few minutes of extra engine load). No engine figure changed (number lock green).
+
+- Production report: the Daily Report's units = its drill "Units made · per MO" (#1141, Beda 17-12): an MO whose component was already done at every stage shows its day's units under the stage (was hidden in "All stages"), and units made over an MO's plan are counted and shown as one "Over plan" row (Beda's card). Engine: `DeptCell.overDay` / `overNight` (output only, number lock unchanged), the Parts window's done-everywhere entry keeps `madeAt` per stage. Migration `fact_dept_over` (add-only, marks the facts stale so they rebuild). LV Bending (USS reads its cutting, ADR 0104) still drills to the Bending rows.
+
 ## 2026-12-17 morning 34, Riyadh (dev `26aed15`: Log paper panel Back button #1138)
 
 Deploy notes: no migration. No figure changed.
