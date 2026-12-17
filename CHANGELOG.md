@@ -4,7 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-17 afternoon 43, Riyadh (master pending, dev `d5593143`: LV / MB Plan Tracker parts on top #1181, no page titles #1182)
+## 2026-12-17 afternoon 44, Riyadh (master pending, dev `afa4c66`: tables run to the window's foot #1185)
+
+Deploy notes: screens only (CSS), no migration, no engine change.
+
+- Every page's table runs to the window's foot however few its rows, with its own scroll (#1185, Beda 17-12): the Configuration tables' and Trace's own height caps are gone, a pinned tracker's table grows to its view.
+
+## 2026-12-17 afternoon 43, Riyadh (master `8489cc7`, dev `d5593143`: LV / MB Plan Tracker parts on top #1181, no page titles #1182)
 
 Deploy notes: screens only, no migration, no engine change.
 
