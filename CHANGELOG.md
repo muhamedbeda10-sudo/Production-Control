@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Trace: a traced BoM / MO's bar shows only the code and its chips on all three lines: the BOM / MO search, the Trace button, refresh and back left it (Trace's landing and the not-found page keep their search). An LV / MB order has no Delivery stage anywhere (Trace Progress, the Parts window, Missing parts): the engine's details report skips it, as the plan cells already did; no figure moved, the number lock re-taken for the Details tab's rows and their links only (#1198).
+
 ## 2026-12-17 afternoon 46, Riyadh (master `9dd8f30`, dev `9c8ab8d`: parts map as a tree #1194; MB part rows count every MO, plain next-unit wording #1195)
 
 - Trace Progress / Parts window: a stage an MO finished lists its parts (key parts made), and an MO done at every stage adds its parts too, so a BoM's part rows sum the same MOs as its component row (the DMB BoM's cut read below its bending); "What is left" hides the parts with nothing left. The next-unit wording is plain: "Cutting needs #1 (1 more pc) for its next unit", a part's row "Holds the next unit: 1 more pc at Cutting". Output only, the Details tab and the number lock unchanged (#1195).
