@@ -81,6 +81,16 @@ export function detailsReport(ctx: DetailsReportDeps) {
           comp.stages.push(st);
           return st;
         }
+        // a stage recorded by Parts # (TX cutting, and any stage of its line some paper records by Parts #)
+        const byPartsOf = function (c: OrderStage) { return o.tab === 'TX' && eq(c.stage, 'Cutting') || partStages[lc(o.tab + '|' + str(c.stage) + '|' + str(c.part))] === true; };
+        // a stage's parts off its map: the pieces each needs and has done to date (the engine's pcsDone)
+        const partsOf = function (c: OrderStage, map: PartsMap, g: PcsGot | null | undefined, units: number): OrderPart[] {
+          const required = new Set(numsOf({ map, stage: c.stage })), conv = !!(g && g.conv);
+          return Object.keys(map).map(Number).sort(function (a, b) { return a - b; }).map(function (n) {
+            const p = map[n].pcs, need = c.qty * p, l = g ? g.loose[n] || 0 : 0, d = pcsDone(c, map, n, units, l, 1e12);
+            return { no: conv ? null : n, name: conv ? str(c.part) : map[n].name || legName[lc(str(c.part) + '|' + n)] || '', key: required.has(n), perUnit: p, needed: need, done: d, left: need - d, next: null, missing: false, loose: l };
+          });
+        };
         push(['H', 'Component', 'Stage', 'Plan', 'Done', 'Left', 'Part #', 'Part  ·  KEY = makes the unit', 'Pcs / unit', 'Needed pcs', 'Done pcs', 'Left pcs']);
         const list = cs[o.key].filter(function (c) { const v = cellOf(c); return isNum(c.planCol) && isNum(c.qty) && v !== '-' && v !== 'OSP'; }), cOrd: string[] = [];
         list.forEach(function (c) { if (cOrd.indexOf(str(c.part)) < 0) cOrd.push(str(c.part)); });
@@ -96,23 +106,30 @@ export function detailsReport(ctx: DetailsReportDeps) {
           }
           if (!(k in at)) at[k] = DET_R0 + out.length;
           at[lc(o.key + '|' + str(c.part) + '|' + str(c.stage))] = DET_R0 + out.length;
-          if (one) { push(['C', str(c.part), 'All stages done', c.qty, c.qty, 0], canC(c.part)); stageOf(c, true).madeAt = [{ stage: str(c.stage), madeDay: N(c.todayDayShift), madeNight: N(c.todayNightShift) }]; return; }
+          if (one) {
+            push(['C', str(c.part), 'All stages done', c.qty, c.qty, 0], canC(c.part));
+            const all = stageOf(c, true);
+            all.madeAt = [{ stage: str(c.stage), madeDay: N(c.todayDayShift), madeNight: N(c.todayNightShift) }];
+            // its parts as made, the Parts window only (#1195: a BoM's part rows sum the MOs its component row sums)
+            if (list.some(function (x) { return eq(x.part, c.part) && byPartsOf(x); })) {
+              const map = mapFor(pmap, o.bom || o.design || o.fg, o.fg, o.line, c.part);
+              if (map) all.parts = partsOf(c, map, null, c.qty);
+            }
+            return;
+          }
           const done = N(c.pcsToDate), units = Math.min(done, c.qty);
           push(['C', str(c.part), str(c.stage), c.qty, done, Math.max(c.qty - done, 0)], canC(c.part));
           const st = stageOf(c, false);
           if (o.tab === 'TX' && eq(c.stage, 'Bending')) return; // TX Bending = Cutting (D148): the parts are under Cutting
           const g = got[lc(c.moKey) + '|' + str(c.stage) + '|' + str(c.part)];
-          // an open stage recorded by Parts # lists its whole map, the parts not started too (Beda 12-12, #474): TX cutting, and
-          // any stage of its line some paper records by Parts #
-          const byParts = o.tab === 'TX' && eq(c.stage, 'Cutting') || partStages[lc(o.tab + '|' + str(c.stage) + '|' + str(c.part))] === true;
-          const map = g ? g.map : (byParts && units < c.qty ? mapFor(pmap, o.bom || o.design || o.fg, o.fg, o.line, c.part) : null);
+          // a stage recorded by Parts # lists its whole map, the parts not started too (Beda 12-12, #474), and a stage the MO
+          // finished too, as made (#1195: else a BoM's part rows at that stage leave the MO out); the tab keeps open stages only
+          const tab = !!g || units < c.qty;
+          const map = g ? g.map : (byPartsOf(c) ? mapFor(pmap, o.bom || o.design || o.fg, o.fg, o.line, c.part) : null);
           if (!map) return;
-          const required = new Set(numsOf({ map, stage: c.stage }));
-          Object.keys(map).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) {
-            const p = map[n].pcs, need = c.qty * p, l = g ? g.loose[n] || 0 : 0, d = pcsDone(c, map, n, units, l, 1e12), conv = !!(g && g.conv);
-            const part: OrderPart = { no: conv ? null : n, name: conv ? str(c.part) : map[n].name || legName[lc(str(c.part) + '|' + n)] || '', key: required.has(n), perUnit: p, needed: need, done: d, left: need - d, next: null, missing: false, loose: l };
-            push(['D', '', '', '', '', '', part.no ?? '', conv ? part.name : part.name + keyMark(map, n), p, need, d, need - d], canC(c.part));
-            st.parts.push(part);
+          st.parts = partsOf(c, map, g, units);
+          if (tab) st.parts.forEach(function (part) {
+            push(['D', '', '', '', '', '', part.no ?? '', part.no === null ? part.name : part.name + keyMark(map, part.no), part.perUnit, part.needed, part.done, part.left], canC(c.part));
           });
           // output only, no figure: the parts that hold the next whole unit back and the pieces short for it
           // (lib/domain/rules/nextUnit.ts, shared with the Parts window's BoM view)

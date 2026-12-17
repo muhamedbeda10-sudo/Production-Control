@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type Cell, type TrackInputs } from "./engine";
-import { TYPED_SOURCE, groupIssues, holderOf, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, mapLineFields, mapLineIssues, mapRowSubject, mappedModels, planDesigns, planFgs, typedMapCells, type MapLineFields } from "./partsMap";
+import { TYPED_SOURCE, groupIssues, holderOf, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, mapTreeOf, mapLineFields, mapLineIssues, mapRowSubject, mappedModels, planDesigns, planFgs, typedMapCells, type MapLineFields } from "./partsMap";
 import { auditLineOf, rowSubject } from "./recordingLog";
 import { BOX_DESIGN } from "./engine/layout";
 
@@ -186,5 +186,29 @@ describe("a Part group (ADR 0100, #772): an old pooled line kept for its papers,
     expect(mapLineFields(kept).group).toEqual([14, 15]);
     expect(changedMapFields(row, editedMapCells(row, { ...f(1), group: [] }, "Core"))).toContain("group");
     expect(holderOf(15, "core", [mapLineFields(row)])?.partNo).toBe(1);
+  });
+});
+
+describe("mapTreeOf (#1194): component -> lines -> a Part group's parts", () => {
+  const L = (id: number, component: string, partNo: number, group: number[] = [], voided: unknown = null) => ({ id, component, partNo, group, voided });
+  const rows = [L(1, "ENCLOSURE", 1, [101, 102]), L(2, "ENCLOSURE", 3), L(3, "ENCLOSURE", 101), L(4, "ENCLOSURE", 102), L(5, "SKID", 1)];
+  const ids = (t: ReturnType<typeof mapTreeOf<(typeof rows)[number]>>) => t.map((c) => [c.component, c.lines.map((l) => [l.row.id, l.parts.map((p) => p.id), l.viaParts])]);
+
+  it("puts a group's parts under it, never at the component's level", () => {
+    expect(ids(mapTreeOf(rows, rows))).toEqual([["ENCLOSURE", [[1, [3, 4], false], [2, [], false]]], ["SKID", [[5, [], false]]]]);
+  });
+  it("a filter that keeps only a part shows its group, opened, with that part", () => {
+    expect(ids(mapTreeOf(rows, [rows[3]]))).toEqual([["ENCLOSURE", [[1, [4], true]]]]);
+  });
+  it("a filter that keeps the group keeps all its parts", () => {
+    expect(ids(mapTreeOf(rows, [rows[0]]))).toEqual([["ENCLOSURE", [[1, [3, 4], false]]]]);
+  });
+  it("a part in two groups shows under each", () => {
+    const two = [...rows, L(6, "ENCLOSURE", 4, [102])];
+    expect(ids(mapTreeOf(two, two))[0][1]).toEqual([[1, [3, 4], false], [2, [], false], [6, [4], false]]);
+  });
+  it("a part held only by a voided group stays at the component's level too", () => {
+    const v = [L(1, "ENCLOSURE", 1, [101], { at: "" }), L(3, "ENCLOSURE", 101)];
+    expect(ids(mapTreeOf(v, v))).toEqual([["ENCLOSURE", [[1, [3], false], [3, [], false]]]]);
   });
 });

@@ -35,7 +35,7 @@ export function WaitCell({ w, lead = false }: { w: StageWait; lead?: boolean }) 
   if (w.kind === "done") return <span className="text-muted">—</span>;
   if (w.kind === "ready") return <span className="text-ok-fg font-semibold" title={`Made at ${w.from}, not here yet: ready to work`}>{formatQty(w.units)} ready from {w.from}</span>;
   const parts = shortWords(w.parts, formatQty);
-  return <span title={parts ? `${w.on}'s next unit is held back by these parts (pieces short)` : `Nothing ready from ${w.on} yet`}>{lead && "Waits on "}{w.on}{parts && <span className="text-bad-fg font-semibold">: {parts}</span>}</span>;
+  return <span title={parts ? `${w.on} counts its next whole unit only when these parts are made` : `Nothing ready from ${w.on} yet`}>{lead && !parts && "Waits on "}{w.on}{parts && <span className="text-bad-fg font-semibold"> needs {parts} for its next unit</span>}</span>;
 }
 
 /** The rows of one block: a row per component x stage, its parts under it (only what is left when `show` is "left"). On a
