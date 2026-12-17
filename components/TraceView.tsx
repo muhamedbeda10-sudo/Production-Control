@@ -4,23 +4,20 @@ import { LiftedBar } from "@/components/LiftedBar";
 import { formatDate, formatDateTime, formatFigure, formatQty } from "@/lib/domain/format";
 import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
-  RotateCw, Star, FileText,
-  ScrollText, Boxes, CalendarRange, ArrowLeft, Layers, ListTree,
+  Star, FileText,
+  ScrollText, Boxes, CalendarRange, Layers, ListTree,
 } from "lucide-react";
 import { IconTag, Badge, STATUS_TONE } from "@/components/Badge";
 import { TraceMap, TraceProgress } from "@/components/OrderParts";
 import { StageCell, TraceBar } from "@/components/TraceCells";
 import { isCancelledStatus } from "@/lib/domain/closeout";
 import type { TraceResult, TraceCloseoutRow } from "@/lib/server/trace";
-import { trackerHref, traceHref } from "@/lib/domain/links";
+import { traceHref } from "@/lib/domain/links";
 import { deptLabel } from "@/lib/domain/terms";
-import { TraceSearch } from "@/components/TraceSearch";
 import { Soi } from "@/components/ui";
 import { SheetButton, useSheet, TableFrame } from "@/components/DataTable";
 import type { SheetCols } from "@/lib/domain/sheet";
-import type { ProductLine } from "@/lib/domain/lines";
 import { Segmented } from "@/components/primitives";
 import { DayText } from "@/components/DateText";
 import { LEDGER_KIND_HINT, LEDGER_NO_PAPER, type LedgerKind } from "@/lib/domain/traceLedger";
@@ -91,7 +88,7 @@ export function TraceView({ t, planNo, view = "", closeout = true, noPartsMap = 
 
   return (
     <div className="space-y-3">
-      <TraceToolbar scope={t.scope} name={t.key} line="TR" back={trackerHref(planNo, view, "TR")}
+      <TraceToolbar scope={t.scope} name={t.key}
         chips={<>
           {t.members.length > 0 && (openOrders > 0 ? <Chip tone="ok">Open</Chip> : <Chip tone="muted">Closed</Chip>)}
           {t.scope === "mo" && <Link href={trace({ bom: t.bom })} className="text-sm font-bold text-brand-ink hover:underline ltr" title="This MO's BoM">{t.bom}</Link>}
@@ -173,12 +170,11 @@ function Orders({ t, trace }: { t: TraceResult; trace: (target: { mo?: string | 
   );
 }
 
-/** The page's one bar, on both lines' traces: what is traced, the search, and
- *  the actions at its end. */
-export function TraceToolbar({ scope, name, line, back, chips, end }: {
-  scope: "mo" | "bom"; name: string; line: ProductLine; back: string; chips?: React.ReactNode; end?: React.ReactNode;
+/** The page's one bar, on both lines' traces: what is traced and the actions at its end (no search, refresh or back
+ *  since #1198: another code opens from the page's own links, the Plan Tracker or Trace's landing). */
+export function TraceToolbar({ scope, name, chips, end }: {
+  scope: "mo" | "bom"; name: string; chips?: React.ReactNode; end?: React.ReactNode;
 }) {
-  const router = useRouter();
   return (
     <>
     <h1 className="sr-only">Trace — {name}</h1>
@@ -186,19 +182,10 @@ export function TraceToolbar({ scope, name, line, back, chips, end }: {
       <div className="toolbar-row">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
           <span className="filter-label">{scope === "mo" ? "MO" : "BOM"}</span>
-          <h2 className="text-base font-extrabold leading-tight tracking-tight ltr select-all">{name}</h2>
+          <h2 data-bar-content className="text-base font-extrabold leading-tight tracking-tight ltr select-all">{name}</h2>
           {chips}
         </div>
-        <div className="ms-auto flex flex-wrap items-center gap-2">
-          <TraceSearch initialMode={scope} line={line} />
-          <button type="button" onClick={() => router.refresh()} className="btn btn-ghost btn-sm" title="Refresh the data" aria-label="Refresh the data">
-            <RotateCw size={14} aria-hidden />
-          </button>
-          <Link href={back} className="btn btn-ghost btn-sm" title="Back to the tracker" aria-label="Back to the tracker">
-            <ArrowLeft size={14} aria-hidden />
-          </Link>
-          {end}
-        </div>
+        {end && <div className="ms-auto flex flex-wrap items-center gap-2">{end}</div>}
       </div>
     </LiftedBar>
     </>

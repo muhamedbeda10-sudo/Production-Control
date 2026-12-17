@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { traceHref, trackerHref } from "@/lib/domain/links";
+import { traceHref } from "@/lib/domain/links";
 import { Soi } from "@/components/ui";
 import { LedgerQty, LedgerWhen, TAB_LOOK, TraceStat, TraceTabs, TraceToolbar, ledgerRowClass } from "@/components/TraceView";
 import { STAGE_ICON } from "@/components/icons";
@@ -71,7 +71,7 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
 
   return (
     <div className="space-y-3">
-      <TraceToolbar scope={t.scope} name={t.key} line={t.line} back={trackerHref(0, undefined, t.line)}
+      <TraceToolbar scope={t.scope} name={t.key}
         chips={<>
           {t.members.length > 0 && <Badge tone={open.length > 0 ? "success" : "neutral"}>{open.length > 0 ? "Open" : "Closed"}</Badge>}
           {urgent > 0 && <IconTag kind="urgent" />}
