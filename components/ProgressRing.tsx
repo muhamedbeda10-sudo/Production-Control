@@ -132,7 +132,7 @@ export function RingCard({
   return (
     // a fixed width so the cards tile evenly however many there are — the row
     // centres them rather than stretching them to fill
-    <div className="bg-surface border rounded-xl px-2.5 py-1.5 flex items-center gap-2 w-[9.5rem]">
+    <div className="bg-surface border border-frame rounded-xl px-2.5 py-1.5 flex items-center gap-2 w-[9.5rem]">
       <Ring pct={pct} />
       <div className="min-w-0 leading-tight">
         <div className="text-xs font-extrabold">{label}</div>

@@ -675,7 +675,7 @@ export function CloseoutClient({
       {entries.length > 0 && picked.length > 0 && elsewhereLink && (
         <div className="text-sm no-print">{elsewhereLink}</div>
       )}
-      <section className="bg-surface border rounded-xl overflow-hidden">
+      <section className="bg-surface border border-frame rounded-xl overflow-hidden">
         {entries.length === 0 ? (
           <TableEmpty
             title={day === "all" ? "Nothing is waiting to be closed" : singleDayOf(day) ? `Nothing waiting from ${formatDate(singleDayOf(day))}` : `Nothing waiting ${closeoutScopeLabel(day)}`}

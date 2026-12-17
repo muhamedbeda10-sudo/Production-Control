@@ -67,7 +67,7 @@ export function TableFrame({ children, className = "", style, sheet, density = "
   const label = max ? "Back to the page (Esc)" : "Enlarge the table to fill the window";
   return (
     <SheetProvider sheet={sheet}>
-      <div className={`overflow-x-auto erp-scroll dt ${card ? "bg-surface border rounded-card" : ""} ${max ? "dt-max-on" : ""} ${className}`} data-density={density} style={style}>
+      <div className={`overflow-x-auto erp-scroll dt ${card ? "bg-surface border border-frame rounded-card" : ""} ${max ? "dt-max-on" : ""} ${className}`} data-density={density} style={style}>
         {enlarge && <div className="dt-max no-print">
           <button type="button" onClick={() => setMax((v) => !v)} title={label} aria-label={label} aria-pressed={max}>
             {max ? <Minimize2 size={13} aria-hidden /> : <Maximize2 size={13} aria-hidden />}
@@ -300,7 +300,7 @@ export function TableEmpty({ title, hint, action, filtered = false, onClear, fra
   framed?: boolean;
 }) {
   return (
-    <div role="status" className={`dt-note ${framed ? "bg-surface border rounded-card" : ""}`}>
+    <div role="status" className={`dt-note ${framed ? "bg-surface border border-frame rounded-card" : ""}`}>
       <EmptyState icon={filtered ? SearchX : Inbox} title={title} hint={hint}
         action={action ?? (onClear && <button type="button" className="btn btn-sm btn-secondary" onClick={onClear}>Clear the filters</button>)} />
       {filtered && <span className="sr-only">Filters are hiding rows.</span>}
