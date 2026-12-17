@@ -20,9 +20,11 @@ const isText = (s: unknown, w: string): boolean => typeof s === "string" && s.to
  *  Welding; any other stage itself. */
 export const planStageOf = <T>(s: T): T | "Bending" | "Welding" => (isText(s, "Pressing") ? "Bending" : isWStep(s) === "Grinding" ? "Welding" : s);
 
-/** The LV plan's panel products, each a plan line of the engine (its word for the line), in their order. LSS is made as
- *  PSS (Beda 17-12, #1150). The one list: every place that names the panels reads it. */
-export const LV_PANELS = ["USS", "PSS", "LSS"] as const;
+/** The LV plan's panel products, each a plan line of the engine (its word for the line), in their order. LSS (#1150) and
+ *  SLP (#1156) are made as PSS (Beda 17-12). The one list: every place that names the panels reads it. */
+export const LV_PANELS = ["USS", "PSS", "LSS", "SLP"] as const;
+/** The panels every month's summary lists; the others only in a month that plans them. */
+export const LV_PANELS_ALWAYS: readonly string[] = ["USS", "PSS"];
 /** The plan lines routing is kept for (the engine's words; the panels are the LV line). */
 export const ROUTING_LINES = ["TX", "MB", ...LV_PANELS] as const;
 

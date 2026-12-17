@@ -2,7 +2,7 @@
 
 import { LiftedBar } from "@/components/LiftedBar";
 import { formatDate, formatDateTime, formatFigure, formatQty } from "@/lib/domain/format";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -27,6 +27,8 @@ import { SheetButton, useSheet, TableFrame } from "@/components/DataTable";
 import type { SheetCols } from "@/lib/domain/sheet";
 import type { ProductLine } from "@/lib/domain/lines";
 import { Segmented } from "@/components/primitives";
+import { DayText } from "@/components/DateText";
+import { LEDGER_KIND_HINT, LEDGER_NO_PAPER, type LedgerKind } from "@/lib/domain/traceLedger";
 
 /* ============================================================================
    Trace — one order's (or one code's) record.
@@ -257,6 +259,25 @@ export function StageCell({ done, of, strong = false }: { done: number; of: numb
   );
 }
 
+/** A Ledger line's tint by where it comes from (#1156): a line no paper made, or extra work, reads apart from the papers. */
+export const ledgerRowClass = (kind: LedgerKind) => (kind === "paper" ? "" : kind === "extra" ? "bg-warn-bg/30" : "bg-surface-2/60 text-muted");
+
+/** A Ledger line's day: the paper's, or "No paper" on a line no paper made; extra work marked Extra. */
+export function LedgerWhen({ kind, dateISO }: { kind: LedgerKind; dateISO: string }) {
+  if (kind === "noPaper" || !dateISO) return <span className="text-muted italic" title={LEDGER_KIND_HINT.noPaper}>{LEDGER_NO_PAPER}</span>;
+  return <span className="inline-flex items-center gap-1.5"><DayText day={dateISO} />{kind === "extra" && <Badge tone="warning" title={LEDGER_KIND_HINT.extra}>Extra</Badge>}</span>;
+}
+
+/** A Ledger line's units: what it counted toward the order's figure; extra work's quantity counts nowhere. */
+export function LedgerQty({ kind, qty }: { kind: LedgerKind; qty: number }) {
+  if (kind === "extra") return <span className="tabnum text-muted" title="Not counted in the order's figures">({formatQty(qty)})</span>;
+  return (
+    <span className={`inline-block min-w-9 rounded-md px-1.5 py-0.5 font-bold tabnum text-xs ${qty < 0 ? "bg-bad-bg text-bad-fg" : qty === 0 ? "text-muted" : "bg-brand-light text-brand-ink"}`}>
+      {qty > 0 ? `+${qty}` : qty}
+    </span>
+  );
+}
+
 /** One figure of the strip on top: its name, the figure (of its whole, with
  *  the share and a bar, when it has one) and what it counts. */
 export function TraceStat({ label, value, of, sub, tone = "" }: { label: string; value: number; of?: number; sub: string; tone?: string }) {
@@ -354,7 +375,7 @@ type PlanOrderRow = TraceResult["orders"][number];
 
 // the heads sort and filter like a spreadsheet's (components/SheetHead.tsx)
 const LEDGER_COLS: SheetCols<LedgerRow> = {
-  date: { get: (r) => r.dateISO, text: (v) => (typeof v === "string" ? formatDate(v) : "") },
+  date: { get: (r) => r.dateISO, text: (v) => (typeof v === "string" && v ? formatDate(v) : LEDGER_NO_PAPER) },
   mo: (r) => r.mo,
   stage: { get: (r) => r.dept, text: (v) => (typeof v === "string" ? deptLabel(v) : "") },
   machine: (r) => r.machine || null,
@@ -387,8 +408,8 @@ const CLOSEOUT_COLS: SheetCols<TraceCloseoutRow> = {
 
 /** Every record the floor wrote for it, newest first. */
 function Ledger({ t }: { t: TraceResult }) {
-  // newest first — what happened last is what the page is opened for
-  const ledger = useMemo(() => [...t.ledger].reverse(), [t.ledger]);
+  // the papers newest first, then what no paper made, then extra work (lib/domain/traceLedger.ts, ordered on the server)
+  const ledger = t.ledger;
   const ledgerSheet = useSheet(ledger, LEDGER_COLS);
   // a code's page spans several orders: each record says which
   const byOrder = t.scope === "bom";
@@ -398,7 +419,7 @@ function Ledger({ t }: { t: TraceResult }) {
   const hasMachine = t.ledger.some((l) => l.machine);
   const span = 5 + (byOrder ? 1 : 0) + (hasParts ? 2 : 0) + (hasMachine ? 1 : 0);
   return (
-    <Card title="Ledger" sub="the papers on it as the Plan Tracker counts them, with its opening and what a later stage carries: an item's rows of a stage add up to its figure">
+    <Card title="Ledger" sub="the papers counted on it, then what no paper made (opening, a later stage done), then its extra work: an item's counted rows of a stage add up to its figure">
         <TableFrame sheet={ledgerSheet} className="max-h-[34rem] overflow-y-auto">
           <table className="w-full text-sm border-collapse">
             <thead className="sticky top-0 z-10">
@@ -418,8 +439,8 @@ function Ledger({ t }: { t: TraceResult }) {
                 <tr><td colSpan={span} className="p-8 text-center text-muted"><div className="dt-note">No records yet.</div></td></tr>
               )}
               {ledgerSheet.rows.map((l, i) => (
-                <tr key={l.id} className={`border-b border-border/30 last:border-0 hover:bg-brand-light/25 transition-colors ${i % 2 ? "bg-brand-light/[0.06]" : ""}`}>
-                  <td className="px-4 py-1.5 whitespace-nowrap tabnum text-muted">{formatDate(l.dateISO)}</td>
+                <tr key={l.id} className={`border-b border-border/30 last:border-0 hover:bg-brand-light/25 transition-colors ${ledgerRowClass(l.kind) || (i % 2 ? "bg-brand-light/[0.06]" : "")}`}>
+                  <td className="px-4 py-1.5 whitespace-nowrap tabnum text-muted"><LedgerWhen kind={l.kind} dateISO={l.dateISO} /></td>
                   {byOrder && (
                     <td className="px-3 py-1.5 text-xs whitespace-nowrap ltr">
                       <Link href={traceHref({ mo: l.mo, line: "TR" })} className="text-brand-ink hover:underline">{l.mo}</Link>
@@ -430,11 +451,7 @@ function Ledger({ t }: { t: TraceResult }) {
                   <td className="px-3 py-1.5 text-center font-bold">{l.item}</td>
                   {hasParts && <td className="px-3 py-1.5 text-center tabnum">{l.partsNo || "—"}</td>}
                   {hasParts && <td className="px-3 py-1.5 text-center tabnum">{l.partsNo && l.pieces !== null ? formatQty(l.pieces) : "—"}</td>}
-                  <td className="px-3 py-1.5 text-center">
-                    <span className={`inline-block min-w-9 rounded-md px-1.5 py-0.5 font-bold tabnum text-xs ${l.qty < 0 ? "bg-bad-bg text-bad-fg" : l.qty === 0 ? "text-muted" : "bg-brand-light text-brand-ink"}`}>
-                      {l.qty > 0 ? `+${l.qty}` : l.qty}
-                    </span>
-                  </td>
+                  <td className="px-3 py-1.5 text-center"><LedgerQty kind={l.kind} qty={l.qty} /></td>
                   <td className="px-3 py-1.5 pr-4 text-xs text-muted">{l.source}</td>
                 </tr>
               ))}

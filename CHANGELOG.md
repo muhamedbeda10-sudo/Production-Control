@@ -4,6 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-17 midday 40, Riyadh (master: this merge, dev `f081f58`: Trace + Parts window clear, SLP panel #1156)
+
+Deploy notes: migration `slp_panel` (add only: SLP components and route copied from PSS; moves the inputs' stamp). Number lock re-taken: only the Sources block titles read "USS / PSS / LSS / SLP", no figure moved.
+
+- **Trace and Parts window of a BoM, clear on every line** (#1156, Beda 17-12: "the page is confusing"): an LV / MB Trace shows the Plan Tracker's stages (Weld now shown; Press where pressed); its Progress lists each part (Case, Skid…) under the whole, which stands where its slowest part does; the Ledger (TR, LV, MB) lists the papers first, then the lines no paper made marked "No paper" (opening, a later stage done, the MTR), then the orders' extra work marked "Extra" (not counted). The Parts window of a BoM / MO with no part lines reads in whole units: Units left, no Pieces left / Missing / Pcs per unit / Next unit tiles or columns; a Parts map button on the BoM's window too.
+- **SLP**, a fourth LV panel product, made as PSS (#1156, Beda 17-12): Enclosure + Skid base, Cutting -> Bending -> Welding -> Painting -> Delivery; on every place `LV_PANELS` reaches (plan file, one order by hand, Plan Tracker, Reports, KPIs, routing, settings). Migration `slp_panel` (add only: SLP components and route copied from PSS). Number lock re-taken: only the Sources block titles read "USS / PSS / LSS / SLP", no figure moved.
+
 ## 2026-12-17 midday 39, Riyadh (master: this merge, dev `466c7c2`: frames and dividing lines #1158)
 
 Deploy notes: no migration. CSS and screens only, no figure changed.

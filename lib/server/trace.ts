@@ -2,7 +2,8 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
 import { shotClosedByPainting } from "@/lib/tracking/oldTracker";
-import { engineTraceLines, engineTracker } from "./tracking";
+import { engineTraceLines, engineTracker, extraWorkOfMos } from "./tracking";
+import { ledgerKindOf, ledgerOrdered, type LedgerKind } from "@/lib/domain/traceLedger";
 import { weeklyPlans } from "./weeklyPlans";
 import { ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
 import { groupKey } from "@/lib/domain/bom";
@@ -67,7 +68,10 @@ export interface TraceResult {
     item: string; requiredQty: number; plannerBalance: number | null; targetQty: number; remark: string;
   }[];
   ledger: {
-    id: number; dateISO: string; dept: string; item: string; qty: number; source: string;
+    id: number; dateISO: string; shift: string;
+    /** A paper, a line no paper made (opening, carried), or the order's extra work (#1156). */
+    kind: LedgerKind;
+    dept: string; item: string; qty: number; source: string;
     /** A paper's Parts # and the pieces it wrote ("" / null on a line no paper made, #453). */
     partsNo: string; pieces: number | null;
     /** The machine the paper names ("" when none, #475). */
@@ -135,8 +139,9 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
   // the papers as the engine placed them on these orders, and where the rest of each figure comes from (audit LOG-5):
   // Trace's ledger adds up to the Plan Tracker's figures, stage by stage; the Close-out log's rows kept under these
   // orders (by the order on the row, #417), read at the same time
-  const [traceLines, closeoutRows] = await Promise.all([
+  const [traceLines, extra, closeoutRows] = await Promise.all([
     engineTraceLines(new Set(mosInScope), "TX").catch(() => []),
+    extraWorkOfMos(new Set(mosInScope)).catch(() => []),
     mosInScope.length && opts.closeout !== false
       ? prisma.closeoutEntry.findMany({
           // the plans' spelling as kept on the row, and its normal form
@@ -201,7 +206,7 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
     scope: isMo ? "mo" : "bom",
     key: isMo ? mo : bom,
     bom: resolvedBom,
-    exists: rows.length > 0 || paperRows.length > 0 || orders.length > 0,
+    exists: rows.length > 0 || paperRows.length > 0 || orders.length > 0 || extra.length > 0,
     members,
     kva: members.find((m) => m.kva)?.kva ?? null,
     rating: members.find((m) => m.rating)?.rating ?? null,
@@ -217,11 +222,12 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
       item: o.item, requiredQty: o.requiredQty, plannerBalance: o.plannerBalance ?? null, targetQty: o.targetQty,
       remark: (o.remark ?? "").trim(),
     })),
-    // the papers by day (the screen shows the newest first); the lines no paper made (the opening, what a later stage
-    // or the MTR carries) have no day and come first
-    ledger: paperRows
-      .map((r, i) => ({ id: i + 1, dateISO: r.day === null ? "" : isoOf(r.day), dept: r.stage, item: r.part, qty: r.qty, partsNo: r.partsNo, pieces: r.pieces, machine: r.machine, source: r.source, mo: r.mo }))
-      .sort((a, b) => a.dateISO.localeCompare(b.dateISO)),
+    // the papers newest first, then the lines no paper made (the opening, what a later stage or the MTR carries), then
+    // the orders' extra work (lib/domain/traceLedger.ts)
+    ledger: ledgerOrdered([
+      ...paperRows.map((r) => ({ dateISO: r.day === null ? "" : isoOf(r.day), shift: r.shift, kind: ledgerKindOf(r.kind), dept: r.stage, item: r.part, qty: r.qty, partsNo: r.partsNo, pieces: r.pieces, machine: r.machine, source: r.source, mo: r.mo })),
+      ...extra.map((e) => ({ dateISO: e.day, shift: e.shift, kind: "extra" as const, dept: e.stage, item: e.part, qty: e.qty ?? 0, partsNo: "", pieces: null, machine: e.machine, source: [e.shift, `Extra work (${e.extra})`, e.note].filter(Boolean).join(" · "), mo: normMo(e.mo) })),
+    ]).map((r, i) => ({ id: i + 1, ...r })),
     orderPlans: [...new Set(orders.map((o) => o.planNo))].sort((a, b) => a - b).map(planLabel),
     closeout,
   };
