@@ -83,28 +83,31 @@ describe("LV tracker view", () => {
     expect(html).toContain('aria-label="Clear Status"');
   });
 
-  it("shows the three making stages in the cards — a panel is not welded — and a column per stage, the parts folded under the order (#1172)", () => {
+  it("shows the three making stages in the cards — a panel is not welded — and each part on top with its stages (#619)", () => {
     const html = render();
     expect(cards.mock.calls.map(([props]) => props.label)).toEqual(["Punch", "Bend", "Paint"]);
     expect(html).not.toMatch(/Weld/);
     expect(html).not.toMatch(/Dlvd/);
-    // one Punch, Bend, Paint column each; no part is pressed; the parts wait folded under each order
-    expect((html.match(/>Punch<\/span>/g) ?? []).length).toBe(1);
-    expect(html).not.toMatch(/>Press<\/span>/);
-    expect(html).toContain('aria-label="Show the 2 parts of A"');
-    expect(html).not.toContain(">Case<");
+    // the parts as the transformers' components: Case, then Skid, each with Punch, Bend, Paint; no part is pressed
+    expect(html.indexOf(">Case<")).toBeLessThan(html.indexOf(">Skid<"));
+    expect((html.match(/>Punch<button/g) ?? []).length).toBe(2);
+    expect(html).not.toMatch(/>Press<button/);
     expect(paintCard()).toMatchObject({ done: 25, need: 30 });
   });
 
-  it("puts a pressed step's Press right after its Punch, and outlines the order's slowest step", () => {
+  it("puts a pressed part's Press right after its Punch, and hatches a part not on an order's plan", () => {
     const box = { required: 10, punched: 8, punch: 6, bend: 4, paint: 0, delivered: 0 };
     const html = renderToStaticMarkup(createElement(LvTrackerTable, { line: "MB", rows: [
-      row("M", 10, 0, { family: "MB", product: "DMB", mbKind: "D", state: { required: 10, punch: 6, bend: 4, paint: 0, delivered: 0 }, parts: [{ part: "BOX", item: "MB-BOX", state: box }, { part: "HNG", item: "MB-HNG", state: { required: 30, punch: 30, bend: 9, paint: 0, delivered: 0 } }] }),
+      row("M", 10, 0, { family: "MB", product: "DMB", mbKind: "D", parts: [{ part: "BOX", item: "MB-BOX", state: box }, { part: "HNG", item: "MB-HNG", state: { required: 30, punch: 30, bend: 9, paint: 0, delivered: 0 } }] }),
+      row("N", 10, 0, { family: "MB", product: "DMB", mbKind: "D", parts: [{ part: "BOX", item: "MB-BOX", state: box }] }),
     ], hasClosed: false, closedTotal: 0 }));
-    expect(html.indexOf(">Punch</span>")).toBeLessThan(html.indexOf(">Press</span>"));
-    expect(html.indexOf(">Press</span>")).toBeLessThan(html.indexOf(">Bend</span>"));
-    // the order's row: where its slowest part stands, the bottleneck's step outlined
-    expect(html).toContain('title="M · Punching: 6 of 10 — 4 left · the stage holding this order back · recorded from the papers"');
+    expect(html.indexOf(">Box assy<")).toBeLessThan(html.indexOf(">Hinge cover<"));
+    expect(html.indexOf(">Punch<button")).toBeLessThan(html.indexOf(">Press<button"));
+    expect(html.indexOf(">Press<button")).toBeLessThan(html.indexOf(">Bend<button"));
+    // the punch still short of the order carries the outline, as the parts' rows did
+    expect(html).toContain('title="Box assy · Punching: 8 of 10 — 2 left · the stage holding this order back · recorded from the papers"');
+    expect(html).toContain('title="Box assy · Pressing: 6 of 10 — 4 left · recorded from the papers"');
+    expect(html).toContain('title="Hinge cover is not on this order&#x27;s plan"');
   });
 
   it.each([
@@ -124,7 +127,7 @@ describe("LV tracker view", () => {
     const onHold = { onHold: true, holdNote: "no enclosure", holdSinceISO: "2026-11-10", holdBy: "Sara" };
     const punched = (mo: string, extra: Partial<LvTrackerRow> = {}) => row(mo, 10, 0, { state: { required: 10, punch: 4, bend: 0, paint: 0, delivered: 0 }, ...extra });
     const html = renderToStaticMarkup(createElement(LvTrackerTable, { line: "LV", rows: [punched("H", { hold: onHold }), punched("F")], hasClosed: false, closedTotal: 0 }));
-    expect(html).toContain('title="H · Punching: 4 of 10 — 6 left · on hold: nothing is recorded on it until the hold is released · recorded from the papers"');
+    expect(html).toContain('title="Case · Punching: 4 of 10 — 6 left · on hold: nothing is recorded on it until the hold is released · recorded from the papers"');
     expect(html).not.toMatch(/type the new total/);
     expect(html).not.toMatch(/<input[^>]*type="number"/);
   });
@@ -133,7 +136,7 @@ describe("LV tracker view", () => {
     const html = renderToStaticMarkup(createElement(LvTrackerTable, { line: "LV", rows: [row("F", 10, 5)], hasClosed: false, closedTotal: 0 }));
     expect(html).toContain("recorded from the papers");
     expect(html).toContain("recorded from the papers");
-    expect(html).toContain('title="F · Painting: 5 of 10 — 5 left · the stage holding this order back · recorded from the papers"');
+    expect(html).toContain('title="Case · Painting: 5 of 10 — 5 left · the stage holding this order back · recorded from the papers"');
   });
 
   it("combines filters instead of adding their scopes together", () => {

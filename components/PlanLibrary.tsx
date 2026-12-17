@@ -114,7 +114,7 @@ function MapGaps({ line, found, busy, onLine }: { line: ProductLine; found: { bo
         head={<><LinePicker mode="filter" all={false} lines={PRODUCT_LINES} value={line} onChange={(l) => l && onLine(l)} /><SearchBox value={q} onChange={setQ} placeholder="BoM, part or fix…" /></>}>
         <FilterSelect label="Kind" value={kind} onChange={setKind} options={kinds} />
       </FilterBar>
-      <TableFrame card className="max-h-[70vh] overflow-auto" sheet={sheet}>
+      <TableFrame card sheet={sheet}>
         <table className="erp-table grid-lines log-table w-full border-collapse">
           <thead className="sticky top-0 z-10">
             <tr><ColTh col="severity" name="Severity" /><ColTh col="map" name="BoM / map" /><ColTh col="kind" name="Kind" /><ColTh col="what" name="What" /><ColTh col="fix" name="Fix" /><th><span className="sr-only">Open</span></th></tr>
@@ -255,7 +255,7 @@ function LibraryRows({ view, shownCols, busy, canEdit, onModel, onSaved }: Libra
         )}
       </FilterBar>
       {done && <Note msg={{ ok: true, text: done }} />}
-      <TableFrame card className="max-h-[70vh] overflow-auto" sheet={sheet}>
+      <TableFrame card sheet={sheet}>
         <table className="erp-table grid-lines log-table w-full border-collapse">
           <thead className="sticky top-0 z-10">
             <tr>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lvPartGroups, lvPartValue, lvRowBottleneck, lvStageCols, lvTraceCols, lvTraceProgress, lvTraceValue } from "./trackerView";
+import { lvPartGroups, lvPartValue, lvRowBottleneck, lvTraceCols, lvTraceProgress, lvTraceValue } from "./trackerView";
 import { lvPartSum } from "./meterBox";
 import type { LvState } from "./lv";
 import type { MbPart, MbPartState } from "./meterBox";
@@ -51,14 +51,5 @@ describe("LV / MB Trace columns and progress (#1156)", () => {
     const p = lvTraceProgress([a, b]);
     expect(p.whole).toMatchObject({ required: 25, punch: 5, bend: 0, weld: 10 });
     expect(p.parts.map(({ part, state }) => [part, state.punch, state.bend, lvTraceValue(state, "Welding")])).toEqual([["CASE", 10, 10, 10], ["SKID", 5, 0, null]]);
-  });
-});
-
-describe("LV / MB Plan Tracker: a column per stage, the parts rows under the order (#1172)", () => {
-  it("takes every step any part has, in the making order; the stages picked when no row has parts", () => {
-    const rows = [{ state: st(10, 0, 0, 0), parts: [part("HNG", st(30, 30, 9, 0)), part("BOX", st(10, 6, 4, 0, { punched: 8, weld: 2 }))] }];
-    expect(lvStageCols(rows, ["Punching", "Bending", "Painting"])).toEqual(["Punching", "Pressing", "Bending", "Welding", "Painting"]);
-    expect(lvStageCols(rows, ["Painting"])).toEqual(["Painting"]);
-    expect(lvStageCols([{ state: st(5, 1, 1, 0, { weld: 1 }), parts: null }], ["Punching", "Bending", "Painting"])).toEqual(["Punching", "Bending", "Welding", "Painting"]);
   });
 });
