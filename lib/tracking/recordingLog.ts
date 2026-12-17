@@ -3,7 +3,7 @@
 // (lib/server/tracking.ts reads the database; app/log shows it).
 // the engine's inner file, not its entry: the Log screen loads this file in the browser (#291)
 import type { Cell, LogCheck, OrderFigures, OrderParts, TrackInputs, TrackOutput } from "./engine";
-import { ATT_COLS as ATT_COL, LOG_COLS as LOG, PMAP_COLS, WEEKLY_COLS as WEEK, ZERO_COLS as ZERO, partsMapLines } from "./engine/inputs/tables";
+import { ATT_COLS as ATT_COL, LOG_COLS as LOG, MTR_COLS as MTR, PMAP_COLS, WEEKLY_COLS as WEEK, ZERO_COLS as ZERO, partsMapLines } from "./engine/inputs/tables";
 import { paperPieces, partNos } from "@/lib/domain/rules/partNumbers";
 import { isoOf } from "@/lib/domain/dates";
 import { fgLine, paperRowLine } from "./paperLine";
@@ -24,6 +24,7 @@ export function rowSubject(tab: string, cells: readonly Cell[]): string {
   if (tab === "weekly") return `Weekly plan ${text(cells[WEEK.week])} ${text(cells[WEEK.mo])}`.trim();
   if (tab === "pmap") return mapRowSubject(cells);
   if (tab === EXTRA_TAB) return extraSubject(cells);
+  if (tab === "mtr") return `MTR ${dayOf(cells[MTR.date])} ${text(cells[MTR.soi])} ${text(cells[MTR.item])} ×${text(cells[MTR.qty])}`.trim();
   return tab;
 }
 
@@ -35,13 +36,15 @@ export function auditLineOf(tab: string, cells: readonly Cell[]): ProductLine | 
   if (tab === "zero") return lineOfDept(text(cells[ZERO.dept]));
   if (tab === "pmap") return screenLineOf(cells[PMAP_COLS.line]);
   if (tab === EXTRA_TAB) return extraLineOf(cells);
+  if (tab === "mtr") return "TR"; // the MTR is the transformers' supply
   return null;
 }
 
 /** The lines a recorded row is on, for the Log's fix / void right (#635): a production row's line when it is known for
  *  sure (its MO's plan, else its FG: paperRowLine), an attendance row's shop's lines (the box shop: LV and MB); none
  *  when nothing says (such a row needs the right on some line only, as Record papers does). */
-export function rowLines(tab: "log" | "att" | typeof EXTRA_TAB, cells: readonly Cell[], mos: ReadonlyMap<string, ProductLine>): ProductLine[] {
+export function rowLines(tab: "log" | "att" | "mtr" | typeof EXTRA_TAB, cells: readonly Cell[], mos: ReadonlyMap<string, ProductLine>): ProductLine[] {
+  if (tab === "mtr") return ["TR"];
   if (tab === "att") return linesOfShop(lineOfDept(text(cells[ATT_COL.dept])));
   if (tab === EXTRA_TAB) { const l = extraLineOf(cells); return l ? [l] : []; }
   const line = paperRowLine({ mo: text(cells[LOG.mo]), fg: text(cells[LOG.fg]) }, mos);

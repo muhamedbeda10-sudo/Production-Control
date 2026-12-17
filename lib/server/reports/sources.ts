@@ -9,6 +9,7 @@ import type { SourceId } from "@/lib/domain/reports/sources";
 import type { Row } from "@/lib/domain/reports/template";
 import { ENG, closedNoPaperOf, orderPartsOf, weekCompsOf } from "@/lib/tracking/engine";
 import { delayedBomRows } from "@/lib/tracking/delayedBoms";
+import { mtrLive } from "@/lib/tracking/mtrView";
 import { moWaitsOn } from "@/lib/domain/rules/stageWaits";
 import { RECORD_STAGES, routingOf } from "@/lib/domain/rules/routing";
 import { partsOfBom } from "@/lib/tracking/orderParts";
@@ -250,7 +251,7 @@ async function stops(a: SourceArgs): Promise<Row[]> {
 
 async function mtr(a: SourceArgs): Promise<Row[]> {
   const v = await mtrPageView(a.from, a.to);
-  return v.rows.filter((r) => !r.gone).map((r) => ({ day: r.day || null, soi: r.soi, msn: r.msn, product: r.product, code: r.code, mtrNo: r.mtrNo, qty: r.qty, status: r.status, mo: r.mo }));
+  return v.rows.filter(mtrLive).map((r) => ({ day: r.day || null, soi: r.soi, msn: r.msn, product: r.product, code: r.code, mtrNo: r.mtrNo, qty: r.qty, status: r.status, mo: r.mo }));
 }
 
 async function extraWork(a: SourceArgs): Promise<Row[]> {
@@ -318,7 +319,7 @@ async function mtrWeek(a: SourceArgs): Promise<Row[]> {
   // what the MTR sent on the day itself, per MO, else per SOI + BoM (an MTR row often has no MO): the rows to light (#1086)
   const k = (...xs: unknown[]) => xs.map((x) => String(x ?? "").trim().toLowerCase()).join("\u0000");
   const sent = new Map<string, Map<string, number>>(); // key -> item (the MTR's product) -> pieces
-  for (const r of (await mtrPageView(a.day, a.day)).rows) if (!r.gone) {
+  for (const r of (await mtrPageView(a.day, a.day)).rows) if (mtrLive(r)) {
     const key = r.mo ? k("mo", r.mo) : k("sb", r.soi, r.msn); // MSN = the BoM
     const items = sent.get(key) ?? new Map<string, number>();
     items.set(r.product, (items.get(r.product) ?? 0) + (Number(r.qty) || 0));

@@ -10,7 +10,7 @@ import { isCriticalPartsIssue, type PartsIssue } from "./bomPartsCheck";
 import { gapsHref } from "@/lib/domain/gaps";
 import { trackerFindHref } from "@/lib/domain/links";
 import type { PaperFlag } from "./recordingLog";
-import type { MtrEntry } from "./mtrView";
+import { mtrLive, type MtrEntry } from "./mtrView";
 
 export type Health = "Healthy" | "Requires review" | "Critical" | "Stale" | "Missing" | "Not applicable" | "Unable to evaluate";
 export type Severity = "critical" | "review" | "info";
@@ -222,7 +222,7 @@ export function dataQualityOf(x: DqInputs): DataQuality {
 
 /** What the counted MTR rows hold that a person must read (the gone rows are counted nowhere and left out). */
 export function mtrRowQuality(entries: readonly MtrEntry[]): Pick<DqMtr, "rows" | "textQty" | "noMtrNo" | "textDate" | "identicalGroups" | "lastDay"> {
-  const live = entries.filter((e) => !e.gone);
+  const live = entries.filter(mtrLive);
   const same = new Map<string, number>();
   for (const e of live) { const k = JSON.stringify([e.day, e.dateText, e.soi, e.msn, e.product, e.code, e.mtrNo, e.qty, e.status, e.mo]); same.set(k, (same.get(k) ?? 0) + 1); }
   const days = live.map((e) => e.day).filter(Boolean).sort();

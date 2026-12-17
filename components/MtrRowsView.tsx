@@ -15,7 +15,7 @@ import { formatDate, formatDateTime, formatFigure, formatQty } from "@/lib/domai
 import { PERIOD_PRESETS, formatPeriod } from "@/lib/domain/dateSlicer";
 import { mtrStatusWord } from "@/lib/tracking/mtrReconcile";
 import type { SheetCols } from "@/lib/domain/sheet";
-import { mtrRunFrom, type MtrEntry } from "@/lib/tracking/mtrView";
+import { mtrLive, mtrRunFrom, type MtrEntry } from "@/lib/tracking/mtrView";
 import type { MtrRunView } from "@/lib/server/tracking";
 
 // The MTR page (Beda 12-12, #456): the MTR rows of a period as the hourly sync stored them (ADR 0008), the gone ones
@@ -89,10 +89,10 @@ export function MtrRowsView({ rows, runs, readAt, from, to, today, month, min, m
     },
   });
   const mtrFoot = (which: "total" | "picked") => {
-    const rs = (which === "total" ? sheet.rows : pick.picked).filter((r) => !r.gone);
+    const rs = (which === "total" ? sheet.rows : pick.picked).filter(mtrLive);
     return (
       <>
-        <td colSpan={6}>{which === "total" ? "Total" : "Picked"} · {formatFigure(rs.length)} row{rs.length === 1 ? "" : "s"}{which === "total" ? " (gone left out)" : ""}</td>
+        <td colSpan={6}>{which === "total" ? "Total" : "Picked"} · {formatFigure(rs.length)} row{rs.length === 1 ? "" : "s"}{which === "total" ? " (gone and voided left out)" : ""}</td>
         <td className="tabnum font-bold">{formatQty(sumOf(rs, (r) => r.qty))}</td>
         <td colSpan={2} className="max-sm:hidden" />
       </>
@@ -141,11 +141,11 @@ export function MtrRowsView({ rows, runs, readAt, from, to, today, month, min, m
               <tbody>
                 {limit.shown.length === 0 && <EmptyRow span={9}><TableEmpty title={`No MTR rows in ${period}`} filtered={!!(q || gone)} onClear={() => { setQ(""); setGone(false); }} /></EmptyRow>}
                 {limit.shown.map((r) => { const rp = pick.rowProps(r); return (
-                  <tr key={r.id} {...rp} className={[rp.className, r.gone && "log-voided"].filter(Boolean).join(" ") || undefined}>
+                  <tr key={r.id} {...rp} className={[rp.className, !mtrLive(r) && "log-voided"].filter(Boolean).join(" ") || undefined}>
                     <td className="tabnum whitespace-nowrap">{r.day ? formatDate(r.day) : <span className="text-warn-fg" title="Not a day the engine counts">{r.dateText || "—"}</span>}</td>
                     <td className="log-code">{r.soi || "—"}</td>
                     <td className="log-code max-sm:hidden">{r.msn || "—"}</td>
-                    <td className="log-wrap">{r.product || "—"}{r.gone && <> <Badge tone="warning" title="The MTR sheet no longer has this row: kept, not counted">Gone</Badge></>}</td>
+                    <td className="log-wrap">{r.product || "—"}{r.gone && <> <Badge tone="warning" title="The MTR sheet no longer has this row: kept, not counted">Gone</Badge></>}{r.voided && <> <Badge tone="neutral" title={`Voided: ${r.voided} (kept, not counted)`}>Voided</Badge></>}</td>
                     <td className="log-code max-sm:hidden">{r.code || "—"}</td>
                     <td className="log-code max-sm:hidden">{r.mtrNo || "—"}</td>
                     <td className="tabnum font-bold">{r.qty === null ? "—" : formatQty(r.qty)}</td>
