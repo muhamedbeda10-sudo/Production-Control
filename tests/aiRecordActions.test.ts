@@ -51,7 +51,10 @@ vi.mock("@/lib/server/ai/apiFiles", () => ({ keptFile: async (...a: unknown[]) =
 vi.mock("@/lib/server/uploads", () => ({ storePaper: async (...a: unknown[]) => { h.stored.push(a); return "/uploads/papers/x.png"; } }));
 vi.mock("@/lib/server/partsMap", () => ({
   NOT_LOADED: "not loaded",
+  MAX_MAP_CHANGES: 400,
   mapLineOf: async () => h.mapLine,
+  reviewMapChanges: async () => h.mapReview,
+  saveMapChanges: async (...a: unknown[]) => { h.mapSaved.push(a); return { ok: true }; },
   partsMapView: async () => null,
   reviewMapChange: async () => h.mapReview,
   saveMapChange: async (...a: unknown[]) => { h.mapSaved.push(a); return { ok: true }; },

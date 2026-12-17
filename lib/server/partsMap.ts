@@ -156,6 +156,11 @@ type MapPlan = { at: number; key: string; grid: (pmap: Grid) => Grid } & (
 async function mapChangePlan(change: PartsMapChange): Promise<MapPlan | { error: string }> {
   const [inp, { at, rows }] = await Promise.all([trackingInputs(), storedRows()]);
   if (!inp || at === null) return { error: NOT_LOADED };
+  return planOn(change, inp, at, rows);
+}
+
+/** A change planned on the maps as `rows` hold them (the stored ones, or as earlier changes of a batch leave them). */
+function planOn(change: PartsMapChange, inp: TrackInputs, at: number, rows: readonly StoredRow[]): MapPlan | { error: string } {
   /** The part numbers of a map's live lines by component, but row `except`'s. */
   const taken = (model: string, except: number | null) => {
     const out = new Map<string, Set<number>>();
@@ -234,34 +239,87 @@ export async function reviewMapChange(change: PartsMapChange): Promise<{ at: num
 
 /** Saves a reviewed change: refused when the inputs moved since the review (`at`). A void needs its reason. */
 export async function saveMapChange(change: PartsMapChange, at: number, by: { id: number | null; name: string | null }, reason: string): Promise<{ ok: true } | { stale: true } | { error: string }> {
+  const r = await saveMapChanges([change], at, by, reason);
+  return "lines" in r ? { ok: true } : r;
+}
+
+// ---- Many changes at once (#1190): a whole map, or a run of fixes, through one card. Planned in order, each on the
+// maps as the changes before it leave them, by the same rules as one change; reviewed by one engine run and saved by
+// one write, so the inputs move once (a run of single cards moved them, and rebuilt the figures, once per line).
+
+/** The most changes one batch takes. */
+export const MAX_MAP_CHANGES = 400;
+
+type BatchPlan = { at: number; key: string; plans: MapPlan[]; grid: (pmap: Grid) => Grid };
+
+/** The rows as a planned change leaves them (an added line gets a stand-in id below 0: nothing else of the batch names it). */
+function applied(rows: readonly StoredRow[], p: MapPlan, line: ProductLine): StoredRow[] {
+  if (p.kind === "add") return [...rows, { id: -(rows.length + 1), cells: p.after, line, model: norm(p.after[PMAP_COLS.model]), origin: "app", changedAt: null, voidedAt: null, voidedBy: null, voidReason: null }];
+  return rows.map((r) => r.id !== p.id ? r : p.kind === "edit" ? { ...r, cells: p.after, changedAt: new Date() } : { ...r, voidedAt: p.kind === "void" ? new Date() : null });
+}
+
+async function mapChangesPlan(changes: readonly PartsMapChange[]): Promise<BatchPlan | { error: string }> {
+  if (!changes.length) return { error: "No change was given." };
+  if (changes.length > MAX_MAP_CHANGES) return { error: `At most ${MAX_MAP_CHANGES} changes at once: send the rest in another batch.` };
+  const [inp, { at, rows }] = await Promise.all([trackingInputs(), storedRows()]);
+  if (!inp || at === null) return { error: NOT_LOADED };
+  let work: StoredRow[] = rows;
+  const plans: MapPlan[] = [], touched = new Set<number>();
+  for (const [n, c] of changes.entries()) {
+    const at1 = changes.length > 1 ? `Change ${n + 1}: ` : "";
+    if ("id" in c && touched.has(c.id)) return { error: `${at1}line ${c.id} is changed twice: one change per line in a batch.` };
+    const p = planOn(c, inp, at, work);
+    if ("error" in p) return { error: at1 + p.error };
+    if ("id" in c) touched.add(c.id);
+    plans.push(p);
+    work = applied(work, p, c.line);
+  }
+  return { at, plans, key: createHash("sha1").update(JSON.stringify(plans.map((p) => p.key))).digest("base64"), grid: (g) => plans.reduce((acc, p) => p.grid(acc), g) };
+}
+
+/** What a batch would move, before it is saved (the MOs whose figures move), and how many lines of each kind. */
+export async function reviewMapChanges(changes: readonly PartsMapChange[]): Promise<{ at: number; moved: MovedMo[] } | { error: string }> {
+  const plan = await mapChangesPlan(changes);
+  if ("error" in plan) return plan;
+  const r = await reviewInputsChange(`pmaps|${plan.at}|${plan.key}`, (inp) => ({ pmap: plan.grid(inp.pmap) }));
+  if (!r) return { error: NOT_LOADED };
+  return r.at === plan.at ? { at: r.at, moved: r.moved } : { error: "The parts maps or the papers changed just now: review it again." };
+}
+
+/** Saves a reviewed batch in one write: refused when the inputs moved since the review (`at`); a void needs the reason. */
+export async function saveMapChanges(changes: readonly PartsMapChange[], at: number, by: { id: number | null; name: string | null }, reason: string): Promise<{ lines: number } | { stale: true } | { error: string }> {
   const why = reason.trim().slice(0, 300) || null;
-  if (change.kind === "void" && !why) return { error: "Say why the line is voided." };
-  const plan = await mapChangePlan(change);
+  if (changes.some((c) => c.kind === "void") && !why) return { error: "Say why the line is voided." };
+  const plan = await mapChangesPlan(changes);
   if ("error" in plan) return plan;
   if (plan.at !== at) return { stale: true };
-  const cells = "cells" in plan ? plan.cells : plan.after;
+  const adds = plan.plans.filter((p) => p.kind === "add").length;
   const stale = await trackingWrite(async (tx, { prev, now }) => {
     if (prev !== at) return true;
-    const entry = { entity: "TrackRow" as const, subject: rowSubject("pmap", cells), reason: why, line: auditLineOf("pmap", cells) };
-    if (plan.kind === "add") {
-      // every origin: a new row's rowNo comes after every stored one
-      const last = await tx.trackRow.aggregate({ where: { tab: "pmap" }, _max: { rowNo: true } });
-      const made = await tx.trackRow.create({ data: { tab: "pmap", rowNo: Math.max(APP_ROW0, (last._max.rowNo ?? 0) + 1), cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile: TYPED_FROM }, select: { id: true } });
-      await audited(tx, { ...entry, id: made.id, action: "insert", after: { cells, file: TYPED_FROM } }, by);
-    } else if (plan.kind === "edit") {
-      await tx.trackRow.update({ where: { id: plan.id }, data: { cells, changedAt: now } });
-      await audited(tx, { ...entry, id: plan.id, action: "update", changed: changedMapFields(plan.before, cells), before: { cells: plan.before }, after: { cells } }, by);
-    } else {
-      const voiding = plan.kind === "void";
-      await tx.trackRow.update({ where: { id: plan.id }, data: voiding ? { voidedAt: now, voidedBy: by.name, voidReason: why } : { voidedAt: null, voidedBy: null, voidReason: null } });
-      await audited(tx, { ...entry, id: plan.id, action: "update", changed: [voiding ? "voided" : "restored"], before: { cells, voided: !voiding }, after: { cells, voided: voiding } }, by);
+    // every origin: a new row's rowNo comes after every stored one
+    const last = await tx.trackRow.aggregate({ where: { tab: "pmap" }, _max: { rowNo: true } });
+    let rowNo = Math.max(APP_ROW0, (last._max.rowNo ?? 0) + 1);
+    for (const p of plan.plans) {
+      const cells = "cells" in p ? p.cells : p.after;
+      const entry = { entity: "TrackRow" as const, subject: rowSubject("pmap", cells), reason: why, line: auditLineOf("pmap", cells) };
+      if (p.kind === "add") {
+        const made = await tx.trackRow.create({ data: { tab: "pmap", rowNo: rowNo++, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile: TYPED_FROM }, select: { id: true } });
+        await audited(tx, { ...entry, id: made.id, action: "insert", after: { cells, file: TYPED_FROM } }, by);
+      } else if (p.kind === "edit") {
+        await tx.trackRow.update({ where: { id: p.id }, data: { cells, changedAt: now } });
+        await audited(tx, { ...entry, id: p.id, action: "update", changed: changedMapFields(p.before, cells), before: { cells: p.before }, after: { cells } }, by);
+      } else {
+        const voiding = p.kind === "void";
+        await tx.trackRow.update({ where: { id: p.id }, data: voiding ? { voidedAt: now, voidedBy: by.name, voidReason: why } : { voidedAt: null, voidedBy: null, voidReason: null } });
+        await audited(tx, { ...entry, id: p.id, action: "update", changed: [voiding ? "voided" : "restored"], before: { cells, voided: !voiding }, after: { cells, voided: voiding } }, by);
+      }
     }
-    await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, ...(plan.kind === "add" ? { rows: { increment: 1 } } : {}) } });
+    await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, ...(adds ? { rows: { increment: adds } } : {}) } });
     return false;
   });
   if (stale) return { stale: true };
   inputsChanged();
-  return { ok: true };
+  return { lines: plan.plans.length };
 }
 
 /** A line's maps as the BoM parts check reads them (#529): each map's live lines in the engine's order, by its model
