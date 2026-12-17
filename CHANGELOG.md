@@ -3,6 +3,7 @@
 What reached production (`master`), newest first. Each merge of `dev` into `master` moves the **Unreleased** items into a dated section with its commit; the PRs, issues and ADRs say more. Older history: `git log`.
 
 ## Unreleased (on `dev`)
+- Report **Missing parts** (#1130, Beda 17-12): every MO started and not finished (TR, LV, MB) with what each component's stages still lack to finish the order, up to its finish step: units left per stage, and per Parts # the pieces left and short for the next unit (TR / MB cutting and bending; LV by component). New source `missingParts` (`lib/tracking/missingParts.ts`, no figure of its own); the report is added through the API after the deploy.
 - Reports source `kitComponents` (#1126): its Missing column (planned less ready) is filled on the screen too (was empty; Excel had it by formula).
 
 ## 2026-12-16 evening 31, Riyadh (master `6d8c787`, dev `eb32fba`: Machine Logs per machine #1121, report tables scroll sideways #1123)
