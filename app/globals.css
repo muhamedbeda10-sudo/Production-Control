@@ -2490,22 +2490,18 @@ main table thead th[data-col-selected] {
   border-bottom: 1px solid var(--border);
 }
 @media (min-width: 768px) { .app-top { --top-pad: var(--sp-5); gap: var(--sp-3); } }
-.top-place { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; min-height: 48px; flex: 1 1 0; }
 .top-end { display: flex; align-items: center; gap: 4px; flex: none; min-height: 48px; margin-left: auto; }
 @media (min-width: 768px) { .top-end { gap: 6px; } }
 
-/* the top bar's three parts (#842): the first row the page's title, its actions (TopActions), the search and the
+/* the top bar's parts (#842; no title on screen since #1182, Beda 17-12): the first row the page's actions (TopActions), the search and the
    account; the second row the page's own bar of filters (components/LiftedBar), edge to edge under them and in sight
    with them; the page's tabs come first in the page itself. --bar-h follows the bar's real height
    (components/LiftedBar syncBarHeight). */
-.top-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-md); font-weight: 700; }
-.top-title-view { color: var(--muted); font-weight: 600; }
 .top-actions { display: flex; align-items: center; gap: var(--sp-2); flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 /* a pick among the actions (a table's saved views, ADR 0115) opens its list below the bar: nothing clips it on a wide screen */
 @media (min-width: 768px) { .top-actions { overflow: visible; } }
-/* a phone keeps the screen's name readable; the actions scroll sideways beside it */
+/* a phone: the actions scroll sideways */
 @media (max-width: 767px) {
-  .top-place { min-width: min(9rem, 40vw); }
   .top-actions { flex: 1 1 0; }
   /* the actions row scrolls, so a pick's list hangs from the bar itself instead of inside the row */
   .top-actions .hs-menu { position: fixed; top: 52px; inset-inline: var(--sp-3); min-width: 0; max-width: none; }
@@ -2516,7 +2512,6 @@ main table thead th[data-col-selected] {
    the filters take the room between it and the actions; only a bar that does not fit goes to a second row (data-wrap,
    components/LiftedBar settle) */
 .top-slot { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; align-self: stretch; overflow-x: clip; overflow-y: visible; }
-.app-top:has(.top-slot > :not([hidden], [data-wrap])) .top-place { flex: none; }
 /* in the title's row the bar's search gives its width up first */
 .top-slot > :not([data-wrap]) .bar-search { flex: 1 1 8rem; width: auto; min-width: 7rem; max-width: 20rem; }
 .top-slot > :not([data-wrap]) .bar-search > input { width: 100%; }
@@ -2532,7 +2527,6 @@ main table thead th[data-col-selected] {
 .top-slot > [data-wrap] { flex-wrap: wrap; min-width: 0; gap: 6px var(--sp-2); padding-block: 6px; }
 .top-slot > [data-wrap] > .toolbar-row { flex-wrap: wrap; row-gap: var(--sp-2); }
 .app-top:has(.top-slot > [data-wrap]) { height: auto; min-height: 49px; flex-wrap: wrap; row-gap: 0; }
-.app-top:has(.top-slot > [data-wrap]) .top-place { flex: 1 1 0; }
 .top-slot:has(> [data-wrap]) {
   overflow: visible;
   order: 9; flex: 1 0 100%; margin-inline: calc(-1 * var(--top-pad)); padding-inline: var(--top-pad);

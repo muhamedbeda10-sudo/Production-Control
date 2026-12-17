@@ -4,7 +4,14 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-17 afternoon 42, Riyadh (master pending, dev `bf060de`: Trace rebuilt simple #1172, LV / MB Plan Tracker Detailed #1175, box design maps #1165)
+## 2026-12-17 afternoon 43, Riyadh (master pending, dev `d5593143`: LV / MB Plan Tracker parts on top #1181, no page titles #1182)
+
+Deploy notes: screens only, no migration, no engine change.
+
+- The top bar shows no page title on any page (#1182, Beda 17-12): its room goes to the page's filters; the sidebar lights the page, a screen reader still hears its name.
+- LV / MB Plan Tracker Detailed: the parts are back as column groups on top, each part with its stages under it and its fold to Made % (#1181, Beda 17-12: #1175's parts as rows under an order undone).
+
+## 2026-12-17 afternoon 42, Riyadh (master `0c4ebc0`, dev `bf060de`: Trace rebuilt simple #1172, LV / MB Plan Tracker Detailed #1175, box design maps #1165)
 
 Deploy notes: no migration; the engine reads a box order's design map first (#1165, number lock unchanged).
 
