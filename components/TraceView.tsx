@@ -299,7 +299,7 @@ function Ledger({ t }: { t: TraceResult }) {
   const span = 5 + (byOrder ? 1 : 0) + (hasParts ? 2 : 0) + (hasMachine ? 1 : 0);
   return (
     <Card title="Papers" sub="the papers counted on it, then what no paper made (opening, a later stage done), then its extra work: an item's counted rows of a stage add up to its figure">
-        <TableFrame sheet={ledgerSheet} className="max-h-[34rem] overflow-y-auto">
+        <TableFrame sheet={ledgerSheet}>
           <table className="w-full text-sm border-collapse">
             <thead className="sticky top-0 z-10">
               <tr className="text-left">
@@ -348,7 +348,7 @@ function PlanOrders({ t }: { t: TraceResult }) {
   const orderSheet = useSheet(t.orders, ORDER_COLS);
   return (
     <Card title="Plan rows" sub={t.orderPlans.length ? t.orderPlans.join(" · ") : undefined}>
-        <TableFrame sheet={orderSheet} className="max-h-[34rem] overflow-y-auto">
+        <TableFrame sheet={orderSheet}>
           <table className="w-full text-sm border-collapse">
             <thead className="sticky top-0 z-10">
               <tr className="text-left">
