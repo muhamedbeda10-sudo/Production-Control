@@ -5,7 +5,7 @@ import { paperPieces } from "../../domain/rules/partNumbers";
 import { N, blank, col, eq, isNum, lc, padRow, str, type Cell, type Grid } from "./values";
 import { fmtDMY, isoDay, monthLabel, monthValue, ymd } from "./dates";
 import { serialOfYmd } from "../../domain/rules/calendar";
-import { LVP, LV_PANELS, MBP, PLAN, STAGES, STAGES4, isWStep, type Line } from "./layout";
+import { LVP, LV_PANELS, LV_PANELS_ALWAYS, MBP, PLAN, STAGES, STAGES4, isWStep, type Line } from "./layout";
 import { LOG_COLS, inputRecords } from "./inputs/tables";
 import { mtrCounted, mtrSupplyOf, soiBomsOf } from "./mtr";
 import { ek, fgBomS, onLine, pctTxt, stack } from "./report/format";
@@ -111,8 +111,8 @@ function computeAll(inp: TrackInputs) {
   }
   drTop.J2 = inp.mtrError ? 'Not linked yet' : 'Linked · last MTR ' + fmtDMY(mtrMax === null ? 0 : mtrMax);
   const summary: Cell[][] = [];
-  // USS and PSS always; LSS (#1150, planned now and then) when the month plans it
-  ['TX', ...LV_PANELS.filter(function (l) { return l !== 'LSS' || !noOrd([l]); }), 'MB'].forEach(function (l) {
+  // USS and PSS always; LSS (#1150) and SLP (#1156), planned now and then, when the month plans them
+  ['TX', ...LV_PANELS.filter(function (l) { return LV_PANELS_ALWAYS.includes(l) || !noOrd([l]); }), 'MB'].forEach(function (l) {
     const ls = [l];
     const G = so('plannedQty', ls), H = so('done', ls), I = G === 0 ? '' : Math.min(1, so('achievementWeight', ls) / G);
     const K = so('finishedDayShift', ls), L = so('finishedNightShift', ls), Nt = tgtOrBlank(l);

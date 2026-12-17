@@ -1,6 +1,6 @@
 // The factory's fixed facts the engine counts by: stages, lines, parts, the day tracking started, and where each field
 // sits in a plan row (the plan files keep their columns; this is the one place that knows them).
-import { LV_PANELS, MB_WSTEPS, SHOT, RECORD_STAGES, isWStep, planStageOf } from "../../domain/rules/routing";
+import { LV_PANELS, LV_PANELS_ALWAYS, MB_WSTEPS, SHOT, RECORD_STAGES, isWStep, planStageOf } from "../../domain/rules/routing";
 
 export type Line = "TX" | "MB" | "LV";
 export const LINES: readonly Line[] = ["TX", "MB", "LV"];
@@ -9,7 +9,7 @@ export const LINES: readonly Line[] = ["TX", "MB", "LV"];
 export const STAGES = ["Cutting", "Bending", "Welding", "Painting", "Delivery"];
 export const STAGES4 = STAGES.slice(0, 4);
 // the stage words and the plan stage a recorded stage moves are routing's (#762): one home, read here by name
-export { LV_PANELS, MB_WSTEPS, SHOT, RECORD_STAGES, isWStep, planStageOf };
+export { LV_PANELS, LV_PANELS_ALWAYS, MB_WSTEPS, SHOT, RECORD_STAGES, isWStep, planStageOf };
 export const STAGE_ORDER = ["Cutting", "Bending", "Welding", ...MB_WSTEPS, SHOT, "Painting", "Delivery"];
 export const LINE_ORDER = ["TX", "MB", ...LV_PANELS];
 /** Tracking starts Thu 03-12-2026 (Beda 05-12 16:59): the plans carry the opening balance, the records everything since. */

@@ -1,6 +1,6 @@
 import { ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
 import { lvComplete, lvStepOf, type LvStage, type LvState } from "@/lib/domain/lv";
-import { byPlanOrder, type MbPart, type MbPartState } from "@/lib/domain/meterBox";
+import { byPlanOrder, lvPartSum, type MbPart, type MbPartState } from "@/lib/domain/meterBox";
 
 // How the Plan Tracker reads a row at a glance. Display only: the figures are
 // the tracker's own; this only says which cell to draw the eye to.
@@ -120,4 +120,39 @@ export function lvRowBottleneck(parts: readonly MbPartState[]): { part: MbPart; 
     best = { part: p.part, col, share, at };
   }
   return best && { part: best.part, col: best.col };
+}
+
+/** A column of an LV / MB order's Trace (#1156): the Plan Tracker's steps (Press only where a part is pressed, Weld only
+ *  where a plan counts it), then delivery. */
+export type LvTraceCol = LvPartCol | "Delivered";
+type TraceOrder = { state: LvState; parts: readonly MbPartState[] | null };
+
+/** Trace's columns over the orders traced: the same steps the Plan Tracker shows for them. */
+export function lvTraceCols(rows: readonly TraceOrder[]): LvTraceCol[] {
+  const states = rows.flatMap((r) => [r.state, ...(r.parts ?? []).map((p) => p.state)]);
+  const pressed = states.some((s) => s.punched !== undefined), welded = states.some((s) => s.weld !== undefined);
+  return ["Punching", ...(pressed ? ["Pressing" as const] : []), "Bending", ...(welded ? ["Welding" as const] : []), "Painting", "Delivered"];
+}
+
+/** An order's (`whole`) or a part's figure in a Trace column; null where it has no such step. A whole box or panel is
+ *  through punching once pressed, so its Press is its punch. */
+export function lvTraceValue(s: LvState, col: LvTraceCol, whole = false): number | null {
+  if (col === "Delivered") return s.delivered;
+  if (whole && col === "Pressing") return s.punch;
+  return lvPartValue(s, col);
+}
+
+/** Trace's Progress (#1156): the orders summed as wholes (each where its slowest part stands, capped at its quantity),
+ *  and each part summed over the orders, in the plan's order, so every figure is read where it comes from. */
+export function lvTraceProgress(rows: readonly TraceOrder[]): { whole: LvState; parts: { part: MbPart; state: LvState }[] } {
+  const cap = (s: LvState): LvState => {
+    const c = (v: number) => (s.required > 0 ? Math.min(v, s.required) : v);
+    return { ...s, punch: c(s.punch), bend: c(s.bend), paint: c(s.paint), delivered: c(s.delivered), ...(s.weld !== undefined ? { weld: c(s.weld) } : {}), ...(s.punched !== undefined ? { punched: c(s.punched) } : {}) };
+  };
+  const byPart = new Map<MbPart, LvState[]>();
+  for (const r of rows) for (const p of r.parts ?? []) byPart.set(p.part, [...(byPart.get(p.part) ?? []), p.state]);
+  return {
+    whole: lvPartSum(rows.map((r) => cap(r.state))),
+    parts: [...byPart].sort(([a], [b]) => byPlanOrder(a, b)).map(([part, states]) => ({ part, state: lvPartSum(states) })),
+  };
 }

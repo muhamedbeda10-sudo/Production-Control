@@ -597,7 +597,7 @@ model Target {
 /// in one unit (null = not counted per unit: the transformer's Mono Frame and Drain Valve).
 model LibComponent {
   id        Int      @id @default(autoincrement())
-  line      String // TX | MB | USS | PSS | LSS
+  line      String // TX | MB | USS | PSS | LSS | SLP
   name      String
   perUnit   Float?
   sortOrder Int      @default(0)
@@ -639,7 +639,7 @@ model LibBomRoute {
 /// stage and its press from here (lib/domain/rules/routing.ts); papers off it are flagged.
 model LibRouting {
   id        Int      @id @default(autoincrement())
-  line      String // TX | MB | USS | PSS | LSS
+  line      String // TX | MB | USS | PSS | LSS | SLP
   component String
   partNo    Int      @default(0)
   step      Int
@@ -688,7 +688,7 @@ model PaperFormCode {
   form      PaperForm @relation(fields: [formId], references: [id], onDelete: Cascade)
   code      String
   name      String    @default("")
-  line      String // TX | MB | USS | PSS | LSS
+  line      String // TX | MB | USS | PSS | LSS | SLP
   component String    @default("")
   partNo    Int       @default(0)
   stage     String    @default("")
