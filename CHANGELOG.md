@@ -3,14 +3,26 @@
 What reached production (`master`), newest first. Each merge of `dev` into `master` moves the **Unreleased** items into a dated section with its commit; the PRs, issues and ADRs say more. Older history: `git log`.
 
 ## Unreleased (on `dev`)
-- Every page's table runs to the window's foot however few its rows, with its own scroll (#1185, Beda 17-12): the Configuration tables' and Trace's own height caps are gone, a pinned tracker's table grows to its view.
-- The top bar shows no page title on any page (#1182, Beda 17-12): its room goes to the page's filters; the sidebar lights the page, a screen reader still hears its name.
-- LV / MB Plan Tracker Detailed: the parts are back as column groups on top, each part with its stages under it and its fold to Made % (#1181, Beda 17-12: #1175's parts as rows under an order undone).
+
+## 2026-12-17 afternoon 45, Riyadh (master `b1bfd0a`, dev `fe24cfc`: speed, facts rebuilt once writes settle #1187; many map lines in one API card #1190)
 
 Deploy notes: migration `20270117090000_fact_day_hash` (expand only: two nullable columns on `FactDay`).
 
 - API (#1190): `propose_parts_map_changes` changes up to 400 lines of one line's parts maps in one card, checked in order by the same rules, saved in one write (one move of the inputs instead of one per line); the single card is the batch of one.
 - Speed (#1187): the facts are rebuilt once the writes have been quiet 30 s (was 2 s after each write), a day whose facts come out the same keeps its rows (only the stamp moves), and the day figures' warm runs follow that pass. A run of writes (cards approved one after another) no longer holds the server: live 17-12 a write every 15 s had pages at 1-3.6 s and the VPS at 75% CPU; local burst test: event loop busy 54% -> 18%, p99 lag 397 ms -> 11 ms.
+
+## 2026-12-17 afternoon 44, Riyadh (master `a623f84`, dev `afa4c66`: tables run to the window's foot #1185)
+
+Deploy notes: screens only (CSS), no migration, no engine change.
+
+- Every page's table runs to the window's foot however few its rows, with its own scroll (#1185, Beda 17-12): the Configuration tables' and Trace's own height caps are gone, a pinned tracker's table grows to its view.
+
+## 2026-12-17 afternoon 43, Riyadh (master `8489cc7`, dev `d5593143`: LV / MB Plan Tracker parts on top #1181, no page titles #1182)
+
+Deploy notes: screens only, no migration, no engine change.
+
+- The top bar shows no page title on any page (#1182, Beda 17-12): its room goes to the page's filters; the sidebar lights the page, a screen reader still hears its name.
+- LV / MB Plan Tracker Detailed: the parts are back as column groups on top, each part with its stages under it and its fold to Made % (#1181, Beda 17-12: #1175's parts as rows under an order undone).
 
 ## 2026-12-17 afternoon 42, Riyadh (master `0c4ebc0`, dev `bf060de`: Trace rebuilt simple #1172, LV / MB Plan Tracker Detailed #1175, box design maps #1165)
 
