@@ -59,9 +59,15 @@ export function progressGrid(o: OrderParts): { stages: string[]; rows: GridRow[]
     }
     // the parts of the MOs that finished the component at every stage, added to each stage that lists the part, as the
     // units are added to the component's cells (#1195)
+    const listing = open.filter((s) => s.parts.length).map((s) => s.stage);
     for (const p of all?.parts ?? []) {
-      const got = parts.get(`${p.no ?? p.name}|${p.perUnit}`);
-      if (got) for (const c of Object.values(got.cells)) { c.plan += p.needed; c.done += p.done; }
+      const k = `${p.no ?? p.name}|${p.perUnit}`;
+      let got = parts.get(k);
+      if (!got) { // a part only the finished MOs' maps have: a row of its own at each stage that lists parts
+        parts.set(k, got = { no: p.no, name: p.name, perUnit: p.perUnit, key: p.key, cells: {} });
+        for (const st of listing) got.cells[st] = { plan: 0, done: 0, left: 0, next: null, missing: false };
+      }
+      for (const c of Object.values(got.cells)) { c.plan += p.needed; c.done += p.done; }
     }
     const waits = stageWaits(c.stages);
     const wait = waits.find((w) => w.kind !== "done") ?? { kind: "done" as const };
