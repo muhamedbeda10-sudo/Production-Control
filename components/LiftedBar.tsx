@@ -14,8 +14,9 @@ import { BAR_MOVED } from "@/components/barMoved";
  *  one go, so nothing is painted in between; the element that had the focus
  *  (the search box, typing) keeps it. With `measure` off a bar already in its
  *  place is left as it is: nothing that decides its fit changed. */
-/** What makes a bar worth its row: a control, a link, the row count. */
-const BAR_CONTENT = "input, select, textarea, button, a, [aria-live], [role=status]";
+/** What makes a bar worth its row: a control, a link, the row count, or what a page marks as its bar's content
+ *  (`data-bar-content`: Trace's traced code, #1198). */
+const BAR_CONTENT = "input, select, textarea, button, a, [aria-live], [role=status], [data-bar-content]";
 
 function settle(el: HTMLElement, anchor: HTMLElement, className?: string, measure = true) {
   const parent = anchor.parentNode;
