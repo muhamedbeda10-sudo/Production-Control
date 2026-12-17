@@ -4,6 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-17 afternoon 42, Riyadh (master `0c4ebc0`, dev `bf060de`: Trace rebuilt simple #1172, LV / MB Plan Tracker Detailed #1175, box design maps #1165)
+
+Deploy notes: no migration; the engine reads a box order's design map first (#1165, number lock unchanged).
+
+- The engine time budget test reads the best of 10 runs, not 3 (#1179): the first runs after its warm-up pay the GC and read high on a slow runner.
 - Trace rebuilt simple, the same on all three lines (#1172, Beda 17-12): the top bar (code, state, search, refresh, back), the figures, then ONE tab row: **Progress** (one table: a row per component, a column per stage, Waits on, State; a click unfolds its parts; `progressGrid` over the Parts window's figures), **Orders** (one row per MO; TR also its plan rows and family), **Papers** (the Ledger), **Parts map** (the BoM's map shown and edited right there), Close-out only on a TR order with closing rows. Gone: the top bar's Parts button, the details sidebar, the Map tree tab and the Parts tab. The Parts window opens its parts map inside the window (Show › Parts map) instead of leaving for the library.
 - LV / MB Plan Tracker Detailed simplified (#1175, Beda 17-12): a row per order and a column per stage (where its slowest part stands), the order's parts unfold as rows under it with the same columns (as Trace's Progress); the ~40 part x stage columns and the parts' column fold are gone. Summary unchanged.
 - Setup's Planning library is **Configuration** (#1172): one entry holding Parts maps (with its gaps) · Factory settings · Forms · Users; Change history stays its own entry.
