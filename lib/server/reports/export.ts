@@ -63,7 +63,8 @@ export async function exportReport(user: User, slug: string, sp: Search, base: s
   }));
   const by = user.name ?? user.email ?? null;
   const bytes = await reportWorkbookOf({ title: report.title, slug, scope, filters: filters.join(" · "), pages, base, madeAt: now, by, ...(spec.look ? { look: spec.look } : {}),
-    ...(spec.excelNav ? { nav: spec.excelNav } : {}), ...(period ? { period: { from: args.from, to: args.to } } : {}) });
+    ...(spec.excelNav ? { nav: spec.excelNav } : {}), ...(period ? { period: { from: args.from, to: args.to } } : {}),
+    slicers: spec.filters.flatMap((f) => (f.kind === "field" && f.field ? [{ param: f.param ?? f.field, field: f.field }] : [])) });
   const name = fileNameOf(spec.excelNav, { title: report.title, day: args.day, from: period ? args.from : args.day, to: period ? args.to : args.day, ...(variant ? { variant } : {}) });
   const failed = [...new Set(pages.flatMap((p) => p.sections.flatMap((s) => s.failed)))];
   await audited(prisma, {
