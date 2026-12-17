@@ -4,6 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 - **Void an MTR row** (#1135, Beda 17-12): an MTR row of an older batch that its SOI would count on a newer MO is voided (or put back) like a Log row, with its reason, through `propose_log_change` (ids from `get_log_rows`, which now lists the period's MTR rows); kept struck through on Log › MTR with a Voided badge, left out of every figure (the engine reads it blank) and of the MTR totals, reconciliation, data quality and report rows (`mtrLive`); the hourly sync keeps the mark. No migration.
+
+## 2026-12-17 morning 32, Riyadh (master `1b731c3`, dev `d65afb6`: Missing parts source #1130, kitComponents Missing #1126)
+
+Deploy notes: no migration. No engine figure changed. After the deploy: the report "Missing parts" is added through the API.
+
 - Report **Missing parts** (#1130, Beda 17-12): every MO started and not finished (TR, LV, MB) with what each component's stages still lack to finish the order, up to its finish step: units left per stage, and per Parts # the pieces left and short for the next unit (TR / MB cutting and bending; LV by component). New source `missingParts` (`lib/tracking/missingParts.ts`, no figure of its own); the report is added through the API after the deploy.
 - Reports source `kitComponents` (#1126): its Missing column (planned less ready) is filled on the screen too (was empty; Excel had it by formula).
 
