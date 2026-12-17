@@ -34,7 +34,7 @@ export function UnplacedShotNote({ unplaced }: { unplaced: Partial<Record<Item, 
 }
 
 /** How many of the orders listed have a BoM with no Parts Map (their Parts # papers make no units, #403), and a switch that shows
- *  them alone; the BoMs' maps are made on Admin › Planning library › Parts maps (ADR 0043). */
+ *  them alone; the BoMs' maps are made on Setup › Configuration › Parts maps (ADR 0043). */
 export function NoPartsMapNote({ rows, only, toggle }: { rows: readonly { bom: string }[]; only: boolean; toggle: () => void }) {
   if (!rows.length && !only) return null;
   const boms = new Set(rows.map((r) => partsMapKey(r.bom))).size;

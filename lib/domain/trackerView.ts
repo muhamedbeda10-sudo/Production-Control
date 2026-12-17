@@ -1,5 +1,5 @@
 import { ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
-import { lvComplete, lvStepOf, type LvStage, type LvState } from "@/lib/domain/lv";
+import { lvStepOf, type LvStage, type LvState } from "@/lib/domain/lv";
 import { byPlanOrder, lvPartSum, type MbPart, type MbPartState } from "@/lib/domain/meterBox";
 
 // How the Plan Tracker reads a row at a glance. Display only: the figures are
@@ -103,8 +103,16 @@ export function lvPartValue(s: LvState, col: LvPartCol): number | null {
   return col === "Pressing" && s.punched === undefined ? null : lvStepOf(s, col);
 }
 
-/** A part made through its last stage (painted), 0–1: the folded group's Made %; null when none is owed. */
-export const lvPartMade = (s: LvState): number | null => (s.required > 0 ? lvComplete(s) / s.required : null);
+/** The box lines' Plan Tracker stage columns (#1175, Beda 17-12: a row per order, a column per stage, the parts
+ *  unfolded under it): every step any order's part has, of the stages picked, in the making order; with no part on any
+ *  row, the stages picked (Weld beside Bend where a row's plan counts it). */
+export function lvStageCols(rows: readonly { state: LvState; parts: readonly MbPartState[] | null }[], stages: readonly LvStage[]): LvPartCol[] {
+  const groups = lvPartGroups(rows, stages);
+  const order: LvPartCol[] = ["Punching", "Pressing", "Bending", "Welding", "Painting"];
+  if (groups.length) return order.filter((c) => groups.some((g) => g.cols.includes(c)));
+  const welded = rows.some((r) => r.state.weld !== undefined);
+  return stages.flatMap((st): LvPartCol[] => (st === "Bending" && welded ? ["Bending", "Welding"] : [st]));
+}
 
 /** The one cell holding an order back, as a transformer row's (rowBottleneck): of the parts still owed, the one least
  *  painted, at its first step short of the order (lvBottleneck; its punching split into Punch and Press where the part

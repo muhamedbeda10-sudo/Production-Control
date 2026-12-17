@@ -22,7 +22,7 @@ export const AI_GUIDE_TOPICS: Readonly<Record<Exclude<AiDomain, "core">, string>
   floor:
     "production (what was made per day, shift, machine and department, done against the plans, the delayed MOs), where each stage is recorded (Record papers), machine stops, shifts and attendance, workers, the Closing page (what waits to be closed on the ERP, kept by hand)",
   records:
-    "changing the app's data for the person: recording production and attendance they type, fixing, voiding or putting back recorded rows (the Log), a BoM's parts maps (line by line) and the Planning library's tables (gaps, the factory settings)",
+    "changing the app's data for the person: recording production and attendance they type, fixing, voiding or putting back recorded rows (the Log), a BoM's parts maps (line by line) and the Configuration's tables (gaps, the factory settings)",
 };
 
 export type AiGuideName = keyof typeof AI_GUIDE_TOPICS;

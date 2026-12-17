@@ -1,4 +1,4 @@
-// Gaps (#714): what a BoM's parts map still lacks, on ONE tab (Admin › Planning library › Gaps) from two sources: the
+// Gaps (#714): what a BoM's parts map still lacks, on ONE tab (Setup › Configuration › Gaps) from two sources: the
 // parts check of the active BoMs (lib/tracking/bomPartsCheck.ts, computed afresh, never stored) and the gap rows kept
 // by hand (LibGap: a map copied from another BoM until the real one comes, a "Temporary parts map" row; the library's
 // other gap notes left with its cut parts, #848). Every other screen shows a count or a row tag and links here. Not the engine's

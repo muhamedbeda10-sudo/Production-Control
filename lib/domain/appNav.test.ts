@@ -12,7 +12,7 @@ describe("appNav: the approved map (spec #103)", () => {
   it("ADR 0078: offers the owner Tracking, then Setup, and no assistant (Planning left 15-12)", () => {
     expect(pagesOf(owner)).toEqual([
       ["tracking", ["Reports", "Plan Tracker", "Log", "Requests"]],
-      ["setup", ["Planning library", "Users & Permissions", "Change history"]],
+      ["setup", ["Configuration", "Change history"]],
     ]);
   });
 
@@ -25,9 +25,8 @@ describe("appNav: the approved map (spec #103)", () => {
     // Beda 15-12: Closing's two screens are of the Log's views, switched on the screen (ENTRY_FACES);
     // the Shifts page's two views are two entries of the Log
     expect(views("Log")).toEqual(["Recorded", "Closing", "MTR", "Delays", "Data quality"]); // Attendance and Stops are Recorded's tabs (#1003)
-    // two entries (Beda 15-12: no stacked tab rows): the parts maps + gaps, and the factory settings
-    expect(views("Planning library")).toEqual(["Planning library", "Factory settings", "Forms"]);
-    expect(views("Users & Permissions")).toEqual([]); // Feature flags left the app (Beda 15-12)
+    // Configuration (Beda 17-12, was the Planning library): every setting, one view each (no stacked tab rows)
+    expect(views("Configuration")).toEqual(["Parts maps", "Factory settings", "Forms", "Users"]);
   });
 
   it("ADR 0110, ADR 0111: the planner's pages are not in the app; nor are Orders and Capacity (Beda 15-12)", () => {
@@ -45,7 +44,8 @@ describe("appNav: the approved map (spec #103)", () => {
 describe("appNav: what an account may open", () => {
   it("an admin who is not the owner has no Users page", () => {
     const admin = appNav({ ...owner, isOwner: false }, at("/tracker")).find((s) => s.id === "setup")!;
-    expect(admin.pages.map((p) => p.label)).toEqual(["Planning library", "Change history"]);
+    expect(admin.pages.map((p) => p.label)).toEqual(["Configuration", "Change history"]);
+    expect(admin.pages[0].views.map((v) => v.label)).not.toContain("Users");
   });
 
   it("leaves out a screen switched off, and a page opens on the view that is left", () => {
@@ -61,14 +61,14 @@ describe("appNav: what an account may open", () => {
     expect(nav.find((s) => s.id === "tracking")!.pages[1]).toMatchObject({ label: "Plan Tracker", href: "/tracker?line=LV" });
   });
 
-  it("a non-admin sees the Planning library, open to whoever opens it (ADR 0043)", () => {
+  it("a non-admin sees Configuration, open to whoever opens it (ADR 0043)", () => {
     const nav = appNav({ canSee: () => true, isAdmin: false, isOwner: false, perms: [] }, at("/tracker"));
     const admin = nav.find((s) => s.id === "setup")!;
-    expect(admin.pages.map((p) => p.label)).toEqual(["Planning library"]);
-    expect(admin.pages.find((p) => p.label === "Planning library")!.views.map((v) => v.href)).toEqual(["/admin/library", "/admin/library?table=depts", "/admin/library?table=forms"]);
+    expect(admin.pages.map((p) => p.label)).toEqual(["Configuration"]);
+    expect(admin.pages.find((p) => p.label === "Configuration")!.views.map((v) => v.href)).toEqual(["/admin/library", "/admin/library?table=depts", "/admin/library?table=forms"]);
   });
 
-  it("with the Planning library closed to the account, its page is gone", () => {
+  it("with the parts maps and settings closed to the account, Configuration holds Users alone", () => {
     const nav = appNav({ ...owner, canSee: hiding("/admin/library") }, at("/tracker"));
     expect(nav.find((s) => s.id === "setup")!.pages.map((p) => p.label)).toEqual(["Users & Permissions", "Change history"]);
   });
@@ -88,15 +88,15 @@ describe("navHere: the section, page and view of an address", () => {
     expect(here(at("/log/quality"))).toEqual(["tracking", "Log", "Data quality"]);
     // Trace opens from the Plan Tracker and lights it (no entry of its own, Beda 15-12)
     expect(here(at("/trace", { search: "mo=MO-1" }))).toEqual(["tracking", "Plan Tracker", null]);
-    expect(here(at("/admin/library"))).toEqual(["setup", "Planning library", "Planning library"]);
-    expect(here(at("/admin/library", { search: "table=gaps&gap=maps" }))).toEqual(["setup", "Planning library", "Planning library"]);
-    expect(here(at("/admin/library", { search: "table=routing" }))).toEqual(["setup", "Planning library", "Factory settings"]);
-    expect(here(at("/admin/library", { search: "table=hours" }))).toEqual(["setup", "Planning library", "Factory settings"]);
-    expect(here(at("/admin/library", { search: "table=formCodes" }))).toEqual(["setup", "Planning library", "Forms"]);
+    expect(here(at("/admin/library"))).toEqual(["setup", "Configuration", "Parts maps"]);
+    expect(here(at("/admin/library", { search: "table=gaps&gap=maps" }))).toEqual(["setup", "Configuration", "Parts maps"]);
+    expect(here(at("/admin/library", { search: "table=routing" }))).toEqual(["setup", "Configuration", "Factory settings"]);
+    expect(here(at("/admin/library", { search: "table=hours" }))).toEqual(["setup", "Configuration", "Factory settings"]);
+    expect(here(at("/admin/library", { search: "table=formCodes" }))).toEqual(["setup", "Configuration", "Forms"]);
   });
 
-  it("lights the Planning library", () => {
-    expect(here(at("/admin/library"))?.slice(0, 2)).toEqual(["setup", "Planning library"]);
+  it("lights Configuration", () => {
+    expect(here(at("/admin/library"))?.slice(0, 2)).toEqual(["setup", "Configuration"]);
   });
 
   it("lights the page of an address under it, and nothing outside the menu", () => {
@@ -122,7 +122,7 @@ describe("navSearchPages: every page and view by a name of its own", () => {
     expect(hrefOf("Assembly readiness")).toBeUndefined(); // left the app: the Plan Tracker's statuses (Beda 15-12)
     expect(hrefOf("Trace")).toBe("/trace");
     expect(hrefOf("Feature flags")).toBeUndefined(); // left the app (Beda 15-12)
-    expect(hrefOf("Planning library")).toBe("/admin/library");
+    expect(hrefOf("Parts maps")).toBe("/admin/library");
     expect(hrefOf("LV Punching")).toBeUndefined(); // the Floor left the app (Beda 09-12 17:29)
     expect(hrefOf("AI assistant settings")).toBeUndefined(); // the assistant left the app (ADR 0077)
   });

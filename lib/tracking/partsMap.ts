@@ -4,7 +4,7 @@
 import type { Cell, Grid } from "./engine";
 import type { BoxLine, ProductLine } from "@/lib/domain/lines";
 import { PMAP_COLS as P } from "./engine/inputs/tables";
-import { PLAN } from "./engine/layout";
+import { BOX_DESIGN, PLAN } from "./engine/layout";
 import { partNos } from "@/lib/domain/rules/partNumbers";
 import { LV_PANELS } from "@/lib/domain/rules/routing";
 
@@ -70,8 +70,8 @@ export function planBoms(planTx: Grid): string[] {
 }
 
 /** The FG of each order of a box line's plan (MB, LV: its rows with an MO, up to the total row) and the map line its
- *  papers read (MB; an LV order's own USS / PSS). A box BoM's own map is named by its FG, the engine's second look-up
- *  (`hasPartsMap`; a box order carries no BoM): one map per meter box design (#731). */
+ *  papers read (MB; an LV order's own USS / PSS). A box BoM's own map is named by its FG, the engine's look-up after
+ *  the order's design (`hasPartsMap`, `planDesigns`): one map per meter box design (#731). */
 export function planFgs(plan: Grid, tab: BoxLine): { fg: string; line: string }[] {
   const C = PLAN[tab], out: { fg: string; line: string }[] = [];
   for (const r of plan.slice(3)) {
@@ -80,6 +80,22 @@ export function planFgs(plan: Grid, tab: BoxLine): { fg: string; line: string }[
     if (fg && String(r[C.mo] ?? "").trim()) out.push({ fg, line: tab === "LV" ? String(r[C.line as number] ?? "").trim() : tab });
   }
   return out;
+}
+
+/** The designs of a box line's plan that name a map of their own (#1165): where one FG's orders carry two or more
+ *  designs (two Triple MB types under one prototype FG), each design is a map, the engine's first look-up for its
+ *  orders (an order's design before its FG). Each design once, with the map line its papers read. */
+export function planDesigns(plan: Grid, tab: BoxLine): { design: string; line: string }[] {
+  const C = PLAN[tab], byFg = new Map<string, Map<string, string>>(), lineOf = new Map<string, string>();
+  for (const r of plan.slice(3)) {
+    if (String(r[0] ?? "").trim() === "TOT") break;
+    const fg = String(r[C.fg] ?? "").trim(), d = String(r[BOX_DESIGN] ?? "").trim();
+    if (!fg || !d || !String(r[C.mo] ?? "").trim()) continue;
+    const m = byFg.get(norm(fg)) ?? new Map<string, string>();
+    m.set(norm(d), d); byFg.set(norm(fg), m);
+    lineOf.set(norm(d), tab === "LV" ? String(r[C.line as number] ?? "").trim() : tab);
+  }
+  return [...byFg.values()].filter((m) => m.size > 1).flatMap((m) => [...m.values()].map((design) => ({ design, line: lineOf.get(norm(design)) ?? tab })));
 }
 
 /** The BoMs that have no map lines at all, each once, in the order given (original spelling). */
@@ -98,7 +114,7 @@ export function bomsWithoutMap(pmap: Grid, boms: readonly Cell[]): string[] {
 const COMPONENT_ORDER = ["Core", "Top Cover", "Tank", "Cable Box", "Mono Box", "Arrester Bracket"];
 const order = (c: string) => { const i = COMPONENT_ORDER.indexOf(c); return i < 0 ? COMPONENT_ORDER.length : i; };
 
-// ---- A map's lines by hand (#386): shown, edited, added, voided / put back on Admin › Planning library › Parts maps ----
+// ---- A map's lines by hand (#386): shown, edited, added, voided / put back on Setup › Configuration › Parts maps ----
 
 /** The Parts Map's `line` column of each product line (a row's product line is `screenLineOf` its line column): the
  *  transformers' BoM maps (TX), the LV panels' generic maps (USS, PSS: their papers number parts by the form legend,
@@ -173,7 +189,7 @@ export interface LinkCheck { elsewhere: ReadonlySet<string> }
 
 /**
  * Why a map line cannot be saved (none: it can), with the component in its parts-list spelling. `parts` = the line's
- * parts list (the line's components, Planning library: the papers' part column the engine keys the map by); `taken` =
+ * parts list (the line's components, Configuration: the papers' part column the engine keys the map by); `taken` =
  * the part numbers of the map's other live lines, by component, lower case (the engine keeps one line per model +
  * component + part #: a second would silently replace the first).
  */

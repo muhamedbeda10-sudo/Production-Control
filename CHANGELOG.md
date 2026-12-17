@@ -4,7 +4,18 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-17 midday 41, Riyadh (master: this merge, dev `01ee50d`: deploy fix #1164, Target line check #1166, carries releases 36-40)
+## 2026-12-17 afternoon 42, Riyadh (master pending, dev `bf060de`: Trace rebuilt simple #1172, LV / MB Plan Tracker Detailed #1175, box design maps #1165)
+
+Deploy notes: no migration; the engine reads a box order's design map first (#1165, number lock unchanged).
+
+- The engine time budget test reads the best of 10 runs, not 3 (#1179): the first runs after its warm-up pay the GC and read high on a slow runner.
+- Trace rebuilt simple, the same on all three lines (#1172, Beda 17-12): the top bar (code, state, search, refresh, back), the figures, then ONE tab row: **Progress** (one table: a row per component, a column per stage, Waits on, State; a click unfolds its parts; `progressGrid` over the Parts window's figures), **Orders** (one row per MO; TR also its plan rows and family), **Papers** (the Ledger), **Parts map** (the BoM's map shown and edited right there), Close-out only on a TR order with closing rows. Gone: the top bar's Parts button, the details sidebar, the Map tree tab and the Parts tab. The Parts window opens its parts map inside the window (Show › Parts map) instead of leaving for the library.
+- LV / MB Plan Tracker Detailed simplified (#1175, Beda 17-12): a row per order and a column per stage (where its slowest part stands), the order's parts unfold as rows under it with the same columns (as Trace's Progress); the ~40 part x stage columns and the parts' column fold are gone. Summary unchanged.
+- Setup's Planning library is **Configuration** (#1172): one entry holding Parts maps (with its gaps) · Factory settings · Forms · Users; Change history stays its own entry.
+- The one-off `migrate resolve` of `lss_panel` left the container start (#1171): release 41 applied it on the server.
+- **A box order's design has its own parts map** (#1165, Beda 17-12: the two Triple MB orders share one FG, FG-LV-PROTO, but are Type 1 and Type 2): where one FG's orders on the LV / MB plan carry two or more designs (the plan's design column), each design is a map on Parts maps (`planDesigns`), and the engine reads an order's design map before its FG's (`BOX_DESIGN`; Log rows, Parts window, Closed without papers). No map named by a design before: number lock unchanged. The per-FG LV maps (USS, PSS, SLP) and the CT MB map from Beda's design folder come in as data through the API.
+
+## 2026-12-17 midday 41, Riyadh (master `591bb57`, dev `01ee50d`: deploy fix #1164, Target line check #1166, carries releases 36-40)
 
 Deploy notes: the first deploy since release 35 that goes live: it carries releases 36-40 (none of them ran: release 37's `lss_panel` broke a line check, #1164). Migrations on start: `panel_lines_check` (line checks widened), then `lss_panel` again (marked rolled back by the start), `slp_panel`, `target_panel_lines`; `count_mb_opening_17_12` already applied on the server.
 

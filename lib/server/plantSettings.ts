@@ -6,7 +6,7 @@ import { settingsOfTables, tablesOfSettings, type PlantSettingsRows } from "@/li
 import { DEFAULT_OFF_DAYS } from "@/lib/domain/shifts";
 
 // The plant's settings the engine reads (ADR 0083, #629): the departments with their papers, the machines' names as
-// papers write them (the one machine list, ADR 0114), the dated targets (ADR 0123) and off days, and the Planning library's components, MTR items and paper BoM corrections. They were
+// papers write them (the one machine list, ADR 0114), the dated targets (ADR 0123) and off days, and the Configuration's components, MTR items and paper BoM corrections. They were
 // the planning sheet's Lists tab; read here on every load of the inputs (lib/server/tracking.ts loadInputs).
 
 type Db = Prisma.TransactionClient | typeof prisma;

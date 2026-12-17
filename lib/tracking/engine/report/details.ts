@@ -105,7 +105,7 @@ export function detailsReport(ctx: DetailsReportDeps) {
           // an open stage recorded by Parts # lists its whole map, the parts not started too (Beda 12-12, #474): TX cutting, and
           // any stage of its line some paper records by Parts #
           const byParts = o.tab === 'TX' && eq(c.stage, 'Cutting') || partStages[lc(o.tab + '|' + str(c.stage) + '|' + str(c.part))] === true;
-          const map = g ? g.map : (byParts && units < c.qty ? mapFor(pmap, o.bom || o.fg, o.fg, o.line, c.part) : null);
+          const map = g ? g.map : (byParts && units < c.qty ? mapFor(pmap, o.bom || o.design || o.fg, o.fg, o.line, c.part) : null);
           if (!map) return;
           const required = new Set(numsOf({ map, stage: c.stage }));
           Object.keys(map).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) {

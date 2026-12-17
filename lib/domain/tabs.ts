@@ -68,9 +68,9 @@ export const TABS: TabDef[] = [
   // and Plant setup (Beda 15-12, #850: its machines and shift hours are Factory settings)
 
   { id: "history", label: "Change history", paths: ["/admin/history"] },
-  // the Planning library (the id stays for the screens already ticked; the cutting planner it once opened is a separate
+  // the Configuration (the id stays for the screens already ticked; the cutting planner it once opened is a separate
   // application since 15-12, ADR 0110, and the Machine plan left with it)
-  { id: "planning", label: "Planning library", paths: ["/admin/library"] },
+  { id: "planning", label: "Configuration", paths: ["/admin/library"] },
 ];
 
 /** Tabs that open only with a key of their own as well (lib/domain/permissions.ts):

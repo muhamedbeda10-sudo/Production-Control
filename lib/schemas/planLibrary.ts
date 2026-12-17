@@ -2,7 +2,7 @@ import { z } from "zod";
 import { LIB_TABLES, type LibTableId } from "@/lib/domain/planLibrary";
 import { text } from "./common";
 
-// Admin › Planning library (app/admin/library/actions.ts, ADR 0043).
+// Setup › Configuration (app/admin/library/actions.ts, ADR 0043).
 
 const TABLE_IDS = LIB_TABLES.map((s) => s.id) as [LibTableId, ...LibTableId[]];
 export const libTableId = z.enum(TABLE_IDS, { error: "Pick a table of the library." });

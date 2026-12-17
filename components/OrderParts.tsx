@@ -6,5 +6,7 @@ import dynamic from "next/dynamic";
 // budget (docs/performance.md 3).
 export const OrderPartsModal = dynamic(() => import("./OrderPartsModal").then((m) => m.OrderPartsModal), { ssr: false });
 
-/** The Parts window's content as a tab of Trace (#453), loaded when the tab opens. */
-export const OrderPartsPanel = dynamic(() => import("./OrderPartsModal").then((m) => m.OrderPartsPanel), { ssr: false });
+/** Trace's Progress tab (#1172), loaded when the tab opens. */
+export const TraceProgress = dynamic(() => import("./TraceProgress").then((m) => m.TraceProgress), { ssr: false });
+/** Trace's Parts map tab (#1172): the BoM's map, edited in place. */
+export const TraceMap = dynamic(() => import("./OrderPartsModal").then((m) => m.MapHere), { ssr: false });

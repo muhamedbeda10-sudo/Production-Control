@@ -130,7 +130,7 @@ export function dataQualityOf(x: DqInputs): DataQuality {
   x.log.forEach((r, i) => {
     if (!r?.offRoute) return;
     add({ id: `off-route:${i}`, severity: "review", source: "Off route", line: x.logChecks[i]?.line ?? "", mo: r.mo, stage: r.stage, qty: r.qty, unit: "pcs", day: r.day,
-      what: `${r.qty} × ${r.part} at ${r.stage}: ${r.offRoute}`, fix: "Correct the machine or stage on the Log, or add it to the part's route (Planning library › Routing)", href: logHref(r.day) });
+      what: `${r.qty} × ${r.part} at ${r.stage}: ${r.offRoute}`, fix: "Correct the machine or stage on the Log, or add it to the part's route (Configuration › Routing)", href: logHref(r.day) });
   });
   for (const f of x.paperFlags) {
     add({ id: `paper-flag:${f.reason}:${f.row}`, severity: "review", source: "Production papers", line: f.line, mo: f.mo, model: f.bom, qty: f.pieces, unit: "pcs", day: f.day || null,
@@ -194,7 +194,7 @@ export function dataQualityOf(x: DqInputs): DataQuality {
     note: x.papers ? `${x.papers.received} of ${x.papers.expected} expected papers of ${x.papers.day} recorded` : "No working day judged yet",
   });
   src("Attendance", { lastUpdate: null, effectiveDay: x.paperDay, total: null, note: "Department shifts with production and no attendance paper, newest paper day" });
-  src("Off route", { lastUpdate: null, effectiveDay: x.paperDay, total: x.log.filter(Boolean).length, note: "Rows on a stage or machine their part's route (Planning library › Routing) does not have" });
+  src("Off route", { lastUpdate: null, effectiveDay: x.paperDay, total: x.log.filter(Boolean).length, note: "Rows on a stage or machine their part's route (Configuration › Routing) does not have" });
   src("Orders", { lastUpdate: null, effectiveDay: x.paperDay, total: x.orders.length, note: "Orders closed below their plan, above their plan, or with no stage detail" });
   src("Allocation", { lastUpdate: null, effectiveDay: x.paperDay, total: x.log.filter(Boolean).length, note: "Rows counted on no order (pieces only)" });
   const mtrAge = m.lastRun ? hoursBetween(m.lastRun.at, x.now) : null;
@@ -210,7 +210,7 @@ export function dataQualityOf(x: DqInputs): DataQuality {
     source: "Parts maps", issues: mapIssues.length, href: gapsHref("maps", mapped.find(([, r]) => r.issues.length)?.[0] as ProductLine | undefined),
     health: !mapped.length ? "Unable to evaluate" : health({ critical: mapCritical, review: mapIssues.length - mapCritical }),
     lastUpdate: null, effectiveDay: x.today, total: mapped.reduce((t, [, r]) => t + r.boms, 0),
-    note: "Active BoMs checked (an open MO on the plans or the weekly sheet in force); the findings are on Planning library › Gaps",
+    note: "Active BoMs checked (an open MO on the plans or the weekly sheet in force); the findings are on Configuration › Gaps",
   });
   src("Reconciliation", { lastUpdate: null, effectiveDay: x.paperDay, total: x.checks.length, note: "The engine's consistency checks and each line's Plan Tracker, Dashboard and Trace totals: the same figure wherever it shows" });
   for (const s of ["Material cost", "Scrap", "Machine receipt of plans", "ERP closing dates"]) {

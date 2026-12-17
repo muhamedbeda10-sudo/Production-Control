@@ -8,7 +8,7 @@ import { PMAP_COLS, type Cell, type Grid, type TrackInputs } from "@/lib/trackin
 import { COUNTED, voidedCells } from "@/lib/tracking/inputs";
 import { APP_ROW0 } from "@/lib/tracking/intake";
 import { auditLineOf, rowSubject, type MovedMo } from "@/lib/tracking/recordingLog";
-import { PMAP_LINES, byMapOrder, changedMapFields, editedMapCells, groupIssues, hasPartsMap, holderOf, mapLineFields, mapLineIssues, mappedModels, norm, planBoms, planFgs, takePartNo, typedMapCells, type LinkCheck, type MapLineFields, type PartsMapChange } from "@/lib/tracking/partsMap";
+import { PMAP_LINES, byMapOrder, changedMapFields, editedMapCells, groupIssues, hasPartsMap, holderOf, mapLineFields, mapLineIssues, mappedModels, norm, planBoms, planDesigns, planFgs, takePartNo, typedMapCells, type LinkCheck, type MapLineFields, type PartsMapChange } from "@/lib/tracking/partsMap";
 import { groupPush, type MapLine } from "@/lib/tracking/bomMap";
 import type { CheckLine } from "@/lib/tracking/bomPartsCheck";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
@@ -60,7 +60,7 @@ async function insertMap(key:string,rows:Grid,at:number,by:{id:number|null;name:
   return { lines: rows.length };
 }
 
-// ---- A map's lines by hand (#386): Admin › Planning library › Parts maps shows any map of a line and changes one line at a time ----
+// ---- A map's lines by hand (#386): Setup › Configuration › Parts maps shows any map of a line and changes one line at a time ----
 // (edit, add, void, put back), never deleting (ADR 0007): an edit keeps its before / after in Change history, a void
 // marks the row and the engine reads a blank row in its place. Each change is reviewed first (the MOs whose figures
 // move), then saved under the tracking lock, refused when the inputs moved since the review. The transformers' maps are
@@ -102,10 +102,11 @@ async function storedRows(): Promise<{ at: number | null; rows: StoredRow[] }> {
   }, { isolationLevel: "RepeatableRead" });
 }
 
-/** The plan's models of a line, one per order: TR its BoMs, a box line its FGs (`planFgs`) with the map line a new map
- *  of it takes. */
+/** The plan's models of a line, one per order: TR its BoMs, a box line its FGs (`planFgs`) and the designs that split
+ *  one FG (`planDesigns`, #1165), with the map line a new map of it takes. */
 function planModelsOf(line: ProductLine, inp: TrackInputs): { model: string; line: string }[] {
-  return line === "TR" ? planBoms(inp.plans.TX).map((model) => ({ model, line: PMAP_LINES.TR[0] })) : planFgs(inp.plans[line], line).map((f) => ({ model: f.fg, line: f.line }));
+  if (line === "TR") return planBoms(inp.plans.TX).map((model) => ({ model, line: PMAP_LINES.TR[0] }));
+  return [...planFgs(inp.plans[line], line).map((f) => ({ model: f.fg, line: f.line })), ...planDesigns(inp.plans[line], line).map((d) => ({ model: d.design, line: d.line }))];
 }
 
 /** The maps `line` shows: its generic ones (LV, MB), every model its rows name, and the plan's BoMs (TR) or FGs (LV,
@@ -121,7 +122,7 @@ function modelsOf(line: ProductLine, rows: readonly StoredRow[], inp: TrackInput
   return [...out.values()].sort((a, b) => b.lines - a.lines || a.model.localeCompare(b.model));
 }
 
-/** The line's components (Planning library › Components, ADR 0083): a map line's component is one of them. */
+/** The line's components (Configuration › Components, ADR 0083): a map line's component is one of them. */
 const partsOf = (line: ProductLine, inp: TrackInputs): string[] => [...new Set((line === "TR" ? inp.settings.txParts : inp.settings.lvParts).map((p) => p.trim()).filter(Boolean))];
 
 const rowView = (r: StoredRow): MapRowView => ({

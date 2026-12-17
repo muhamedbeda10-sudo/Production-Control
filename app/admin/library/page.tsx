@@ -9,10 +9,10 @@ import { gapTabOf } from "@/lib/domain/gaps";
 import { PlanLibrary } from "@/components/PlanLibrary";
 import { getShiftHours } from "@/lib/server/data";
 
-export const metadata = { title: "Planning library — ATC" };
+export const metadata = { title: "Configuration — ATC" };
 export const dynamic = "force-dynamic";
 
-// Admin › Planning library (ADR 0043, #418): the tables every plan is built from, kept in this app. Whoever sees
+// Setup › Configuration (ADR 0043, #418): the tables every plan is built from, kept in this app. Whoever sees
 // Planning reads them; the planLibrary.edit key (the admins) changes them. The parts maps open first, with their own
 // right (partsMap.edit, which a person may hold without Planning: they see the maps alone); a BoM's map opens here from
 // the Plan Tracker, the MO Parts window and the "no parts map" note (?table=maps&line=TR&bom=…). Gaps is the one tab of

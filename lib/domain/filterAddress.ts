@@ -32,7 +32,7 @@ export const FILTER_PARAMS = {
   trace: { q: "q", state: "state", plan: "in" },
   // the Dashboard's orders table (the Management report's, #511, #782); its day is ?day= (the Dashboard's own)
   mgmt: { line: "lineOf", status: "status", reason: "reason", q: "q" },
-  // Admin › Planning library's table (its table and model are ?table=&model=, the server's own)
+  // Setup › Configuration's table (its table and model are ?table=&model=, the server's own)
   library: { q: "q", kind: "kind", pick: "pick" },
 } as const satisfies Record<string, Record<string, string>>;
 

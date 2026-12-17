@@ -22,9 +22,9 @@ import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import type { LibraryRowView, LibraryView } from "@/lib/server/planLibrary";
 import type { PartsGap } from "@/lib/tracking/bomPartsCheck";
 
-// Admin › Planning library (ADR 0043, #418): the BoM tables, the parts maps (their own right) and the gaps (the models
+// Setup › Configuration (ADR 0043, #418): the BoM tables, the parts maps (their own right) and the gaps (the models
 // and cut parts left the app 15-12, #848; the cutting planner keeps its own copy, ADR 0110), read by whoever sees the
-// Planning library; with the planLibrary.edit key a row is added, changed or deleted: the form, then the review (each
+// Configuration; with the planLibrary.edit key a row is added, changed or deleted: the form, then the review (each
 // cell old -> new), then Confirm, kept in Change history. The factory's settings the engine reads (ADR 0083: departments and their papers, the machines (ADR 0114), dated targets,
 // components, MTR items, paper BoM corrections) are a second group of tables, changed the same way. Gaps is the one
 // tab of what a parts map lacks (#714): the parts check of a line's active BoMs and the temporary maps, each a sub-tab; every other screen counts them and links here.
@@ -61,7 +61,7 @@ export function PlanLibrary({ table, first, content, canRead, canEdit, mapLines,
   const go = (q: Record<string, string | null>) => start(() => router.replace(hrefWith(q), { scroll: false }));
   // two groups: the BoM tables (the parts maps first, then the gaps) and the factory's settings
   const spec = libTable(table), group: LibGroup = table === "hours" ? "settings" : spec ? groupOf(spec) : "bom";
-  // ONE row of tabs (Beda 15-12: no stacked rows): the group is the menu entry (Planning library / Factory settings,
+  // ONE row of tabs (Beda 15-12: no stacked rows): the group is the menu entry (Configuration / Factory settings,
   // lib/domain/appNav), and the Gaps' two sub-tabs are tabs of the row
   const tabs: TabItem[] = group === "bom" ? [
     ...(mapLines.length ? [{ id: "maps", label: "Parts maps" }] : []),
@@ -70,7 +70,7 @@ export function PlanLibrary({ table, first, content, canRead, canEdit, mapLines,
     ...(canRead ? LIB_TABLES : []).filter((s) => groupOf(s) === group).map((s) => ({ id: s.id, label: s.title })),
     ...(hours && group === "settings" ? [{ id: "hours", label: "Shift hours" }] : []),
   ];
-  const groupTitle = group === "settings" ? "Factory settings" : group === "forms" ? "Forms" : "Planning library";
+  const groupTitle = group === "settings" ? "Factory settings" : group === "forms" ? "Forms" : "Parts maps";
   const tabOn = table === "gaps" ? `gaps:${gap}` : table;
   const pickTab = (id: string) => {
     const [t, g] = id.split(":");

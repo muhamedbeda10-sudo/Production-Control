@@ -85,7 +85,7 @@ export function orderLanding(
   return { to: "tracker", line: target.line, text, closed: found.open === 0 };
 }
 
-/** A line's parts maps on Admin › Planning library (ADR 0043): a transformer BoM's map opened on it; the LV panels' and
+/** A line's parts maps on Setup › Configuration (ADR 0043): a transformer BoM's map opened on it; the LV panels' and
  *  meter boxes' maps are per product line, so theirs open on the line. */
 export function partsMapHref(line: ProductLine, bom?: string | null): string {
   const q = new URLSearchParams({ table: "maps", line });
