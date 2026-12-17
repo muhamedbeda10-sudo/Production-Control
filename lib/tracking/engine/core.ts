@@ -5,7 +5,7 @@ import { paperPieces } from "../../domain/rules/partNumbers";
 import { N, blank, col, eq, isNum, lc, padRow, str, type Cell, type Grid } from "./values";
 import { fmtDMY, isoDay, monthLabel, monthValue, ymd } from "./dates";
 import { serialOfYmd } from "../../domain/rules/calendar";
-import { LVP, MBP, PLAN, STAGES, STAGES4, isWStep, type Line } from "./layout";
+import { LVP, LV_PANELS, MBP, PLAN, STAGES, STAGES4, isWStep, type Line } from "./layout";
 import { LOG_COLS, inputRecords } from "./inputs/tables";
 import { mtrCounted, mtrSupplyOf, soiBomsOf } from "./mtr";
 import { ek, fgBomS, onLine, pctTxt, stack } from "./report/format";
@@ -111,7 +111,8 @@ function computeAll(inp: TrackInputs) {
   }
   drTop.J2 = inp.mtrError ? 'Not linked yet' : 'Linked · last MTR ' + fmtDMY(mtrMax === null ? 0 : mtrMax);
   const summary: Cell[][] = [];
-  ['TX', 'USS', 'PSS', 'MB'].forEach(function (l) {
+  // USS and PSS always; LSS (#1150, planned now and then) when the month plans it
+  ['TX', ...LV_PANELS.filter(function (l) { return l !== 'LSS' || !noOrd([l]); }), 'MB'].forEach(function (l) {
     const ls = [l];
     const G = so('plannedQty', ls), H = so('done', ls), I = G === 0 ? '' : Math.min(1, so('achievementWeight', ls) / G);
     const K = so('finishedDayShift', ls), L = so('finishedNightShift', ls), Nt = tgtOrBlank(l);
@@ -121,7 +122,7 @@ function computeAll(inp: TrackInputs) {
   });
   const tot = [0, 1, 2, 3, 4, 5].map(function (i) { return summary.reduce(function (s, r) { return s + N(r[i]); }, 0); });
   // the Total's achievement is weighted by the planned quantity, as each line's (#628 phase 3; was done ÷ planned)
-  const Ti = tot[4] === 0 ? '' : Math.min(1, so('achievementWeight', ['TX', 'USS', 'PSS', 'MB']) / tot[4]);
+  const Ti = tot[4] === 0 ? '' : Math.min(1, so('achievementWeight', ['TX', ...LV_PANELS, 'MB']) / tot[4]);
   summary.push((tot as Cell[]).concat([Ti, Ti === '' ? '' : 1 - Ti,
     summary.reduce(function (s, r) { return s + N(r[8]); }, 0), summary.reduce(function (s, r) { return s + N(r[9]); }, 0), summary.reduce(function (s, r) { return s + N(r[10]); }, 0),
     '', '', summary.reduce(function (s, r) { return s + N(r[13]); }, 0), summary.reduce(function (s, r) { return s + N(r[14]); }, 0)]));
@@ -173,23 +174,23 @@ function computeAll(inp: TrackInputs) {
   // each attendance table beside its production table (Beda 07-12 07:43). The meter-box welding steps are not here
   // (Beda 07-12 14:41): they stay recorded in the Log and show as their own groups on Machine Logs only.
   // the product lines of the Dashboard, and the order field of the units finished in the shift picked
-  const LN3: [string, string[]][] = [['Transformers', ['TX']], ['LV panels', ['USS', 'PSS']], ['Meter boxes', ['MB']]];
+  const LN3: [string, string[]][] = [['Transformers', ['TX']], ['LV panels', [...LV_PANELS]], ['Meter boxes', ['MB']]];
   const mkF: keyof Order = SHF === 'Day' ? 'finishedDayShift' : (SHF === 'Night' ? 'finishedNightShift' : 'finishedOnDay');
   const heatLog: Grid = []; // heat()'s all-MOs cells, for the consistency check
   const deptCells: DeptCell[] = []; // the department tables' cells by name (the production report's, #802)
   const { deptSection, lineDeptSection, partSection, planLines, planShares, planDone, planHeat, planDelayed, planFixed } = dashboardReport({ ...logView, ...day, HEAD6, LN3, MB_CUT_PARTS, get MSCOPE() { return MSCOPE; }, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, minifs, mkF, moHead, mtr, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, routing, so, srcDelivery, srcDept, srcDeptKey, tgtOrBlank, workedToday, deptCells });
   const drB = stack([side(deptSection(), attSection('ATTENDANCE  ·  TR', 'TR')), E,
-    side(lineDeptSection('LV PANELS  ·  DEPARTMENTS', ['USS', 'PSS'], LVP, STAGES4, 'USS').concat(E,
+    side(lineDeptSection('LV PANELS  ·  DEPARTMENTS', [...LV_PANELS], LVP, STAGES4, 'USS').concat(E,
       lineDeptSection('METER BOXES  ·  DEPARTMENTS', ['MB'], MBP, ['Cutting', 'Pressing'].concat(STAGES4.slice(1)), 'MB')), attSection('ATTENDANCE  ·  LV / MB', 'LV'))]);
   const moB = stack([partSection('TRANSFORMERS  (TR)' + SHT, ['TX'], TXORD, STAGES, { 'Core': 'Core Frame' }), E,
     partSection('METER BOXES  (SMB / DMB)' + SHT, ['MB'], MBP, STAGES4), E,
-    partSection('LV PANELS  (USS / PSS)' + SHT, ['USS', 'PSS'], LVP, STAGES4)]);
+    partSection('LV PANELS  (USS / PSS)' + SHT, [...LV_PANELS], LVP, STAGES4)]);
   const body = drB.body;
   const { mcMach, mcTop, mc, machineCells } = machineLogsReport({ ...logView, ...day, PCS_ONLY, SHF, SHT, isOk, partsLabel, pieceWork, routing });
 
   // The lines the Delayed MOs list covers: the blocks of the old management report (Tank, USS / PSS, Meter Box; Feeder
   // Pillar dropped, Beda 06-12 13:33). SOI_NAME: the product names of the weekly plan vs supplied table.
-  const DELAY_LINES = ['TX', 'USS', 'PSS', 'MB'], SOI_NAME: Record<string, string> = { Core: 'Core Frame', 'Arrester Bracket': 'Arrester' };
+  const DELAY_LINES = ['TX', ...LV_PANELS, 'MB'], SOI_NAME: Record<string, string> = { Core: 'Core Frame', 'Arrester Bracket': 'Arrester' };
   const { delayedTab } = delayedReport({ ...day, DELAY_LINES, SHOW_REVIEW, detLink, fgBom, isOk, log, logX, notPlacedWhy, openOf, orders, placedRow });
   const { mtrTab, mtrWeek } = mtrReport({ ...day, I, MTR_NAME, MTR_REV_MAX, REV_FROM, SHOW_REVIEW, SOI_NAME, WCOMP, bomName, findMO, inp, mtr, mtrItems, mtrOver, mtrRev, orders, soiBoms, wkCur, wkCurStart });
 

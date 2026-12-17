@@ -4,7 +4,14 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-17 morning 36, Riyadh (master: this merge, dev `469850c`: Excel drill to its own rows #1146)
+## 2026-12-17 morning 37, Riyadh (master: this merge, dev `ef8715c`: LSS panel #1150, MB opening from the check sheet #1149)
+
+Deploy notes: two data migrations, add / update only: `count_mb_opening_17_12` (12 MB count rows of 09-12 raised, each in Change history) and `lss_panel` (LSS components and route copied from PSS). Both move the inputs' stamp, so the facts rebuild in the background. Number lock re-taken for Sources block titles only (no figure moved by code); MB DMB figures move by the count rows. After the deploy: the Sub-Station Rev 2.0 file's LSS order SF01/MO/24375 (2) is brought in through the API.
+
+- **LSS**, a third LV panel product, made as PSS (#1150, Beda 17-12): a Sub-Station plan file's LSS orders load (was refused), and LSS is on the LV Plan Tracker, Reports, KPIs, Closing, routing and settings like PSS; one list of the panels `LV_PANELS` (`lib/domain/rules/routing.ts`) read everywhere that named USS / PSS. Migration `lss_panel` (add only: LSS components and route copied from PSS). Number lock re-taken: only the Sources block titles now read "USS / PSS / LSS", no figure moved. The Dashboard summary lists LSS only in a month that plans it.
+- MB opening from the MB check sheet of 17-12 (#1149; someone else's record Beda checks the app against): what it has more than the app on 12 DMB part x stage cells (mostly painting: M. D. +377, Glass +380 boxes, BOTT +208; also BOTT bending +630, IN. D. B welding +465, M. D. cutting +396 ...) goes on the 09-12 count (ADR 0055) as opening, no day's production, every paper kept. Migration `count_mb_opening_17_12` (data only: 12 count rows + their Change history, moves the inputs' stamp).
+
+## 2026-12-17 morning 36, Riyadh (master `4bc8a75`, dev `469850c`: Excel drill to its own rows #1146)
 
 Deploy notes: no migration. No figure changed.
 

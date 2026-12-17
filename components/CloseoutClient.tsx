@@ -12,7 +12,7 @@ import { Badge, IconTag, STATUS_TONE } from "@/components/Badge";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useMemo, useState, Fragment } from "react";
 import { CLOSEOUT_PRODUCTS, CLOSEOUT_STATUSES, CLOSEOUT_OPEN_STATUS, CLOSEOUT_DONE_STATUS, CLOSEOUT_CANCELLED_STATUS, CANCEL_NEEDS_NOTE, cancelLocked, reasonNotes, isCancelledStatus, isDoneStatus, isOpenStatus, EMPTY_CLOSEOUT_FILTERS, parseStoredCloseoutFilters, filterCloseoutEntries, visibleCloseoutEntries, groupCloseoutEntries, splitRowsUnderParents, clusterBySoi, closeoutItemTotals, closeoutScopeLabel, singleDayOf, type CloseoutEntryView, type CloseoutGroup, type CloseoutFilters } from "@/lib/domain/closeout";
-import { LV_PRODUCTS } from "@/lib/domain/lv";
+import { LV_PANELS } from "@/lib/domain/rules/routing";
 import { PRODUCT_LINES, isProductLine, resolveLine, type ProductLine } from "@/lib/domain/lines";
 import { useActiveLine, useLineKey } from "@/components/LineContext";
 import { OrderLink, Soi } from "@/components/ui";
@@ -43,7 +43,7 @@ const F = "px-2 py-1.5 text-sm font-semibold";
  *  types. Suggestions only — the field takes anything typed. */
 const PRODUCTS_OF: Record<ProductLine, readonly string[]> = {
   TR: CLOSEOUT_PRODUCTS,
-  LV: LV_PRODUCTS,
+  LV: LV_PANELS,
   MB: ["DMB", "SMB"], // the meter box models tracked (ADR 0027)
 };
 

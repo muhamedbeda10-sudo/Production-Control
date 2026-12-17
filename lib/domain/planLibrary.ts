@@ -5,7 +5,7 @@
 // corrections, routing (#762). One editor, review and Change history for both groups (`groupOf`).
 // Each table is described once here: its columns in order, the field each is kept in, and how a cell reads and is
 // written. The checks and the screen read these specs.
-import { RECORD_STAGES, ROUTING_LINES } from "./rules/routing";
+import { LV_PANELS, RECORD_STAGES, ROUTING_LINES } from "./rules/routing";
 import { SHOP_LINES } from "./lines";
 import { ROSTER_DEPTS } from "./shifts";
 
@@ -79,7 +79,7 @@ export interface LibTableSpec {
 
 /** The plan lines the factory's settings name (the engine's words: a transformer plan, a meter box plan, the LV
  *  panels' two). */
-export const SETTING_LINES = ["TX", "MB", "USS", "PSS"] as const;
+export const SETTING_LINES = ["TX", "MB", ...LV_PANELS] as const;
 /** An MTR item's pair parts (ADR 0108): an HV and an LV cable box make one Cable Box. */
 export const MTR_PAIR_PARTS = ["HV", "LV"] as const;
 /** A Cut machine's work centre, as the shift log counts its stops (`machineWorkCentre`). */

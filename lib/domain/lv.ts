@@ -29,10 +29,6 @@ import type { BoxLine } from "./lines";
 /** The ledger's item code for a whole panel — the panel is its own component. */
 export const LV_ITEM = "PNL";
 
-/** The panel types the plan sheet names — the Product column on this line, where the transformers' Tank / Top Cover / Core Frame mean
- *  nothing. Free text is still accepted, so a new type needs no code change. */
-export const LV_PRODUCTS = ["USS", "LSS"] as const;
-
 /** The engine's two box plans, each a line of its own since ADR 0026: a tracker row's `family` ("" the panels' plan,
  *  "MB" the meter boxes') is its line. They share the tracker table, the stages and the trace. */
 export const boxLineOf = (family: string): BoxLine => (family === "MB" ? "MB" : "LV");

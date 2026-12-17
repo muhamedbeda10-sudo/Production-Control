@@ -2,6 +2,7 @@ import { CALC_COLS as C, ENG, type Cell } from "./engine";
 import { clean, differences, doneOf, MONTH_FIELD, monthOfName, rowKey, rowToMove, sameCell, typedOr, withChanges, type MovedOrder, type PlanDiff } from "./planUpload";
 import { MONTH_SHORT } from "@/lib/domain/dates";
 import { normMo, typedMo as typedMoOf, isMoNumber } from "@/lib/domain/mo";
+import { LV_PANELS } from "@/lib/domain/rules/routing";
 
 // The LV panels' and meter boxes' monthly plan files into the engine's LV and MB plans (#243, Beda 10-12): the planning
 // department's "Sub-Station Production Plan MM-YYYY" (USS / PSS panels -> the LV plan) and "Meter Box Production Plan
@@ -23,8 +24,9 @@ export const HEAD: Record<Field, RegExp> = {
 };
 /** The fields each file must have (the panels' BoM is their design number; a meter box's file has none). */
 export const NEEDS: Record<BoxLine, Field[]> = { LV: ["soi", "product", "fg", "mo", "bom", "sec", "qty"], MB: ["soi", "product", "fg", "mo", "sec", "qty"] };
-/** The LV plan holds panels only: its line is the product (USS / PSS). */
-const LV_PRODUCTS = ["USS", "PSS"];
+/** The LV plan holds panels only: its line is the product (LV_PANELS). */
+const LV_PRODUCTS: readonly string[] = LV_PANELS;
+const LV_PRODUCT_WORDS = `${LV_PRODUCTS.slice(0, -1).join(", ")} or ${LV_PRODUCTS[LV_PRODUCTS.length - 1]}`;
 /** The meter boxes tracked (Beda 10-12): the DMB and SMB models; CT MB, Remote MB and the rest of the Meter Box file
  *  stay out of the app. */
 const MB_TRACKED = /^(DMB|SMB)\b/i;
@@ -87,7 +89,7 @@ export function readBoxPlanSheet(line: BoxLine, grid: readonly (readonly unknown
     const qty = at(src, "qty"), product = at(src, "product");
     if (line === "MB" && !MB_TRACKED.test(String(product))) { skipped.push({ mo, product: String(product), qty }); continue; }
     if (typeof qty !== "number" || !Number.isInteger(qty) || qty < 0) issues.push(`row ${i + 1} (${mo}): the quantity "${qty}" is not a whole number`);
-    if (line === "LV" && !LV_PRODUCTS.includes(String(product).toUpperCase())) issues.push(`row ${i + 1} (${mo}): the product "${product}" is not a panel (USS or PSS)`);
+    if (line === "LV" && !LV_PRODUCTS.includes(String(product).toUpperCase())) issues.push(`row ${i + 1} (${mo}): the product "${product}" is not a panel (${LV_PRODUCT_WORDS})`);
     if (seen.has(mo)) issues.push(`row ${i + 1}: ${mo} is also on row ${seen.get(mo)}`);
     seen.set(mo, i + 1);
     const c = planRow(line, { month, soi: at(src, "soi"), product: line === "LV" ? String(product).toUpperCase() : product, fg: at(src, "fg"), mo, design: at(src, "bom"), sec: at(src, "sec"), qty });
@@ -226,7 +228,7 @@ export function typedBoxOrderFile(line: BoxLine, typed: TypedBoxOrder, inList: T
   }
   // the product is checked when it is typed: a new order's, or a correction (an order of the list keeps its own)
   if (!inList || o.product !== inList.product) {
-    if (line === "LV" && !LV_PRODUCTS.includes(String(o.product ?? "").trim().toUpperCase())) issues.push("the product is USS or PSS");
+    if (line === "LV" && !LV_PRODUCTS.includes(String(o.product ?? "").trim().toUpperCase())) issues.push(`the product is ${LV_PRODUCT_WORDS}`);
     if (line === "MB" && !MB_TRACKED.test(String(o.product ?? "").trim())) issues.push("the product is a DMB or SMB model (the other meter boxes are not tracked)");
   }
   const c = planRow(line, {
