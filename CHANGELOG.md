@@ -4,6 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-17 morning 36, Riyadh (master: this merge, dev `469850c`: Excel drill to its own rows #1146)
+
+Deploy notes: no migration. No figure changed.
+
 - Production report Excel (#1146, Beda 17-12): a figure's link (Daily Report) lands on only its rows on the Sources sheet (the report's Part / Stage slicers read in the file as on the screen; was the whole table), and the Sources rows no longer mix when the Shift cell changes.
 
 ## 2026-12-17 morning 35, Riyadh (master `f8da940`, dev `bce086c`: Daily Report units = its per-MO drill #1141)
