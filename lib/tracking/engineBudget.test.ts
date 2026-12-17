@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ENG, type TrackInputs } from "./engine";
 import { readInputsFile } from "./numberLock";
 
-// Performance budget of the engine (docs/performance.md, #281): computeAll on the repo fixture, the best of 3 runs, may
+// Performance budget of the engine (docs/performance.md, #281): computeAll on the repo fixture, the best of 10 runs, may
 // take at most 1.3x its stored baseline. Time is machine-dependent, so it is CPU time measured against a fixed workload
 // run beside it in the same process (the ratio engine / workload is stored; other processes do not count). Raising the
 // baseline needs an ADR (docs/performance.md); re-take it with ENGINE_BUDGET_WRITE=1 npx vitest run lib/tracking/engineBudget.test.ts.
@@ -37,10 +37,12 @@ function ms(fn: () => unknown): number {
   return (d.user + d.system) / 1000;
 }
 
-/** The engine's time over the machine's unit: the lowest of 3 runs, since noise (another process, a GC) only adds. */
+/** The engine's time over the machine's unit: the lowest of 10 runs, since noise (another process, a GC) only adds; the
+ *  first runs after the warm-up pay its GC and read high, so 3 runs were noise on a slow runner (#1179). */
+const RUNS = 10;
 function measure(): { ratio: number; engineMs: number } {
   let best = { ratio: Infinity, engineMs: 0 };
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < RUNS; i++) {
     const unit = ms(() => workload(inputs));
     const run = ms(() => ENG.computeAll(structuredClone(inputs)));
     if (run / unit < best.ratio) best = { ratio: run / unit, engineMs: run };
@@ -49,7 +51,7 @@ function measure(): { ratio: number; engineMs: number } {
 }
 
 describe("engine time budget (docs/performance.md)", () => {
-  it(`computeAll on the fixture: the best of 3 runs <= ${BUDGET}x the baseline, against the machine's unit`, () => {
+  it(`computeAll on the fixture: the best of ${RUNS} runs <= ${BUDGET}x the baseline, against the machine's unit`, () => {
     for (let i = 0; i < 2; i++) { // warm up (JIT), so the measured runs are steady
       ENG.computeAll(structuredClone(inputs));
       workload(inputs);
