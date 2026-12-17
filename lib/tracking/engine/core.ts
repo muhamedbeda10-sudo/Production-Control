@@ -111,8 +111,8 @@ function computeAll(inp: TrackInputs) {
   }
   drTop.J2 = inp.mtrError ? 'Not linked yet' : 'Linked · last MTR ' + fmtDMY(mtrMax === null ? 0 : mtrMax);
   const summary: Cell[][] = [];
-  // a panel product shows when the month plans it (LSS, #1150, is planned now and then)
-  ['TX', ...LV_PANELS.filter(function (l) { return !noOrd([l]); }), 'MB'].forEach(function (l) {
+  // USS and PSS always; LSS (#1150, planned now and then) when the month plans it
+  ['TX', ...LV_PANELS.filter(function (l) { return l !== 'LSS' || !noOrd([l]); }), 'MB'].forEach(function (l) {
     const ls = [l];
     const G = so('plannedQty', ls), H = so('done', ls), I = G === 0 ? '' : Math.min(1, so('achievementWeight', ls) / G);
     const K = so('finishedDayShift', ls), L = so('finishedNightShift', ls), Nt = tgtOrBlank(l);
