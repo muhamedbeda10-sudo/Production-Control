@@ -43,15 +43,17 @@ function Grid({ block, show }: { block: Summed; show: Show }) {
           </tr>
         </thead>
         <tbody>
-          {shown.map((r) => <Row key={r.component} r={r} stages={stages} open={open.has(r.component)} onToggle={() => toggle(r.component)} span={span} />)}
+          {shown.map((r) => <Row key={r.component} r={r} stages={stages} show={show} open={open.has(r.component)} onToggle={() => toggle(r.component)} span={span} />)}
         </tbody>
       </table>
     </TableFrame>
   );
 }
 
-function Row({ r, stages, open, onToggle, span }: { r: GridRow; stages: string[]; open: boolean; onToggle: () => void; span: number }) {
-  const has = r.parts.length > 0;
+function Row({ r, stages, show, open, onToggle, span }: { r: GridRow; stages: string[]; show: Show; open: boolean; onToggle: () => void; span: number }) {
+  // "What is left" hides the parts with nothing left at any stage too (#1195), as it hides the components done
+  const parts = show === "left" ? r.parts.filter((p) => Object.values(p.cells).some((c) => c.left > 0)) : r.parts;
+  const has = parts.length > 0;
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <Fragment>
@@ -59,7 +61,7 @@ function Row({ r, stages, open, onToggle, span }: { r: GridRow; stages: string[]
         <th scope="row" className="px-3 py-1.5 text-left font-bold whitespace-nowrap">
           {has ? (
             <button type="button" className="inline-flex items-center gap-1 hover:underline" aria-expanded={open} onClick={(e) => { e.stopPropagation(); onToggle(); }} title={open ? "Hide its parts" : "Show its parts"}>
-              <Chevron size={14} aria-hidden />{r.component}<span className="text-xs text-muted font-normal">· {r.parts.length} part{r.parts.length === 1 ? "" : "s"}</span>
+              <Chevron size={14} aria-hidden />{r.component}<span className="text-xs text-muted font-normal">· {parts.length} part{parts.length === 1 ? "" : "s"}</span>
             </button>
           ) : <span className="ps-[18px]">{r.component}</span>}
         </th>
@@ -69,7 +71,7 @@ function Row({ r, stages, open, onToggle, span }: { r: GridRow; stages: string[]
         <td className="px-3 py-1.5 text-xs"><WaitCell w={r.wait} /></td>
         <td className="px-3 py-1.5 text-center"><PartsStateBadge state={r.state} /></td>
       </tr>
-      {open && r.parts.map((p) => {
+      {open && parts.map((p) => {
         const name = `${p.no !== null ? `#${p.no} ` : ""}${p.name || "—"}`;
         const missing = Object.values(p.cells).some((c) => c.missing);
         const left = Math.max(0, ...Object.values(p.cells).map((c) => c.left));
@@ -84,7 +86,7 @@ function Row({ r, stages, open, onToggle, span }: { r: GridRow; stages: string[]
           </tr>
         );
       })}
-      {open && !r.parts.length && <tr className="trace-sub"><td colSpan={span} className="px-3 py-1.5 ps-9 text-xs text-muted">No part lines.</td></tr>}
+      {open && !parts.length && <tr className="trace-sub"><td colSpan={span} className="px-3 py-1.5 ps-9 text-xs text-muted">No part lines.</td></tr>}
     </Fragment>
   );
 }

@@ -38,7 +38,7 @@ export interface GridRow {
 /** A block as Trace's Progress grid (#1172, Beda 17-12: one table, a row per component, a column per stage): the stage
  *  columns in route order, each component's
  *  stage figures with its "All stages done" units (MOs that finished it) added to every stage it has, and its parts by
- *  stage. The figures are the block's own (the engine's); this only lays them out. */
+ *  stage, the finished MOs' pieces added the same way. The figures are the block's own (the engine's); this only lays them out. */
 export function progressGrid(o: OrderParts): { stages: string[]; rows: GridRow[] } {
   // the stage words in route order (RECORD_STAGES); a word it does not know after them, as first met
   const seen = [...new Set(o.components.flatMap((c) => c.stages.map((s) => s.stage).filter(Boolean)))];
@@ -56,6 +56,12 @@ export function progressGrid(o: OrderParts): { stages: string[]; rows: GridRow[]
       const got = parts.get(k) ?? { no: p.no, name: p.name, perUnit: p.perUnit, key: p.key, cells: {} };
       got.cells[s.stage] = { plan: p.needed, done: p.done, left: Math.max(p.left, 0), next: p.next, missing: p.missing };
       parts.set(k, got);
+    }
+    // the parts of the MOs that finished the component at every stage, added to each stage that lists the part, as the
+    // units are added to the component's cells (#1195)
+    for (const p of all?.parts ?? []) {
+      const got = parts.get(`${p.no ?? p.name}|${p.perUnit}`);
+      if (got) for (const c of Object.values(got.cells)) { c.plan += p.needed; c.done += p.done; }
     }
     const waits = stageWaits(c.stages);
     const wait = waits.find((w) => w.kind !== "done") ?? { kind: "done" as const };

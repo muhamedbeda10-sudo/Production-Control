@@ -40,4 +40,12 @@ describe("Trace's Progress grid (#1172)", () => {
     expect(cable.state).toBe("missing");
     expect(cable.left).toBe(8);
   });
+  it("adds the parts of the MOs done at every stage to each stage that lists the part (#1195)", () => {
+    const done = { components: [
+      { component: "Cable Box", stages: [st("Cutting", 18, 18, [part(1, 36, 36)]), st("Painting", 18, 10, [part(1, 36, 20)]), st("", 8, 8, [part(1, 16, 16)])] },
+    ] } as unknown as OrderParts;
+    const p = progressGrid(done).rows[0].parts[0];
+    expect(p.cells.Cutting).toMatchObject({ plan: 52, done: 52 });
+    expect(p.cells.Painting).toMatchObject({ plan: 52, done: 36, left: 16 });
+  });
 });
