@@ -98,7 +98,7 @@ export function bomsWithoutMap(pmap: Grid, boms: readonly Cell[]): string[] {
 const COMPONENT_ORDER = ["Core", "Top Cover", "Tank", "Cable Box", "Mono Box", "Arrester Bracket"];
 const order = (c: string) => { const i = COMPONENT_ORDER.indexOf(c); return i < 0 ? COMPONENT_ORDER.length : i; };
 
-// ---- A map's lines by hand (#386): shown, edited, added, voided / put back on Admin › Planning library › Parts maps ----
+// ---- A map's lines by hand (#386): shown, edited, added, voided / put back on Setup › Configuration › Parts maps ----
 
 /** The Parts Map's `line` column of each product line (a row's product line is `screenLineOf` its line column): the
  *  transformers' BoM maps (TX), the LV panels' generic maps (USS, PSS: their papers number parts by the form legend,
@@ -173,7 +173,7 @@ export interface LinkCheck { elsewhere: ReadonlySet<string> }
 
 /**
  * Why a map line cannot be saved (none: it can), with the component in its parts-list spelling. `parts` = the line's
- * parts list (the line's components, Planning library: the papers' part column the engine keys the map by); `taken` =
+ * parts list (the line's components, Configuration: the papers' part column the engine keys the map by); `taken` =
  * the part numbers of the map's other live lines, by component, lower case (the engine keeps one line per model +
  * component + part #: a second would silently replace the first).
  */

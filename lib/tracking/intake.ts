@@ -51,7 +51,7 @@ export function shiftNow(now: FactoryNow): { date: string; shift: ShiftName } {
 
 /** The lists a read row is checked against (ADR 0083: none of them is the retired Lists tab). Stages: the engine's;
  *  departments: Plant setup's (what attendance counts by); machines: the one machine list's active names (Factory settings › Machines);
- *  parts: the lines' components (Planning library), the parts maps' part names and the library's cut parts; MOs, BOMs
+ *  parts: the lines' components (Configuration), the parts maps' part names and the library's cut parts; MOs, BOMs
  *  and FGs: the orders open in the plans in force (FLOW-3); null when they are not known (a row's MO and FG are then
  *  not checked). */
 export interface IntakeVocab {

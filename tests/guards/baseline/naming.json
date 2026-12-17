@@ -9,7 +9,7 @@
   "carry-over": {},
   "close-out": {
     "components/CloseoutClient.tsx": 2,
-    "components/TraceView.tsx": 3,
+    "components/TraceView.tsx": 1,
     "lib/server/ai/guides/core.ts": 2,
     "lib/server/ai/guides/floor.ts": 1
   },
@@ -107,7 +107,6 @@
   "shot blast": {
     "components/MasterTrackerTable.tsx": 2,
     "components/MtrNote.tsx": 1,
-    "components/TraceView.tsx": 1,
     "components/WeeklyPlanTrackerTable.tsx": 1,
     "lib/domain/shifts.ts": 1,
     "lib/domain/terms.ts": 1,

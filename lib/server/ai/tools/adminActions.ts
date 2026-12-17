@@ -96,7 +96,7 @@ const getAccounts: ReadTool<{ id?: number }> = {
 
 const getShiftHoursTool: ReadTool<Record<string, never>> = {
   kind: "read", name: "get_shift_hours", title: "Reading the shift hours", access: "settings.shiftHours", cacheable: true,
-  description: "What the plant's shifts and the \"+OT\" button are worth in hours (Planning library › Factory settings › Shift hours): the day shift, the night shift, day overtime and night overtime; and the plant's days off, which every working-day count reads (the due-day warning, the paper gaps). Every man-hour the app counts is measured with them. Read it before propose_shift_hours.",
+  description: "What the plant's shifts and the \"+OT\" button are worth in hours (Configuration › Factory settings › Shift hours): the day shift, the night shift, day overtime and night overtime; and the plant's days off, which every working-day count reads (the due-day warning, the paper gaps). Every man-hour the app counts is measured with them. Read it before propose_shift_hours.",
   schema: { type: "object", additionalProperties: false, properties: {} },
   run: guarded(async () => {
     const h = await getShiftHours();

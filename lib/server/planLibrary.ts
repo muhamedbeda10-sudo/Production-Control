@@ -9,7 +9,7 @@ import type { LibraryChangeInput } from "@/lib/schemas/planLibrary";
 import { TEMPORARY_MAP, type GapTab } from "@/lib/domain/gaps";
 
 // The planning library as the app keeps it (ADR 0043, #418; the planner keeps its own copy, ADR 0110): a table's rows in
-// their order, and Admin › Planning library's reads and changes (each reviewed, then confirmed; the audit triggers keep who, when, old and new in Change history). The factory's settings tables (ADR 0083)
+// their order, and Setup › Configuration's reads and changes (each reviewed, then confirmed; the audit triggers keep who, when, old and new in Change history). The factory's settings tables (ADR 0083)
 // are read and changed the same way; a change to one moves the engine's inputs stamp (their trigger), so it counts at once.
 
 type Delegate = {

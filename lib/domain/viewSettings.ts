@@ -23,8 +23,8 @@ export const VIEW_TABLES = {
   "delays": { screen: "/log/delays", title: "Log · Delays", cols: { noted: "Noted", line: "Line", mo: "MO", fg: "FG", reason: "Reason", expected: "Expected", revision: "Revision", state: "State", due: "Due", finished: "Finished", lateDue: "Late vs due", lateExpected: "Late vs expected" } },
   "trace.boms": { screen: "/trace", title: "Trace · Active BoMs", cols: { bom: "BOM", mos: "Open MOs", done: "Complete", qty: "Qty", at: "At", missing: "Missing", delayed: "Delayed", due: "Due" } },
   "users": { screen: "/admin/users", title: "Users", cols: { person: "Person", standing: "Standing", rights: "Rights", status: "Status", screens: "Screens", channels: "Channels", added: "Added" } },
-  "library.gaps": { screen: "/admin/library", title: "Planning library · Map gaps", cols: { severity: "Severity", map: "Map", kind: "Kind", what: "What", fix: "Fix" } },
-  "library.maps": { screen: "/admin/library", title: "Planning library · Parts maps", cols: { component: "Component", partNo: "Parts #", name: "Name", drawings: "Drawings", pcs: "Pcs", key: "Key", bent: "Bent", confidence: "Confidence", from: "From" } },
+  "library.gaps": { screen: "/admin/library", title: "Configuration · Map gaps", cols: { severity: "Severity", map: "Map", kind: "Kind", what: "What", fix: "Fix" } },
+  "library.maps": { screen: "/admin/library", title: "Configuration · Parts maps", cols: { component: "Component", partNo: "Parts #", name: "Name", drawings: "Drawings", pcs: "Pcs", key: "Key", bent: "Bent", confidence: "Confidence", from: "From" } },
 } as const satisfies Record<string, { screen: string; title: string; cols: Record<string, string> }>;
 
 export type ViewTableId = keyof typeof VIEW_TABLES;

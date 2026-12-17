@@ -19,10 +19,10 @@ import { LINE_WORD, type ProductLine } from "@/lib/domain/lines";
 import { TYPED_SOURCE, type MapLineFields, type PartsMapChange } from "@/lib/tracking/partsMap";
 import type { MapRowView, PartsMapView } from "@/lib/server/partsMap";
 
-// Admin › Planning library › Parts maps (#386; moved from Plan orders by ADR 0043): any map of the line — a transformer BOM's, or the LV panels' / meter boxes' generic
+// Setup › Configuration › Parts maps (#386; moved from Plan orders by ADR 0043): any map of the line — a transformer BOM's, or the LV panels' / meter boxes' generic
 // map their papers number parts by — with its lines; each line edited, voided (kept, struck through) or put back, and a
 // line added, one change at a time: the form, then the review (every MO whose figures move), then Confirm, kept in
-// Change history. The BoMs with no map are listed once, on Planning library › Gaps › Map gaps (#714, #1054).
+// Change history. The BoMs with no map are listed once, on Configuration › Gaps › Map gaps (#714, #1054).
 
 /** One change of a map line: a new line (`initial`: fields to start from, #536), or an edit, void or put back of a
  *  line. */
@@ -42,7 +42,9 @@ export const yesNo = (v: boolean) => (v ? "Yes" : "No");
 /** A map line's confidence as a badge: the old library seed's High / Medium / Low, or Typed (a person said so). */
 export const CONFIDENCE_TONE: Record<string, "success" | "warning" | "neutral" | "info"> = { High: "success", Medium: "neutral", Low: "warning", Typed: "info" };
 
-export function PartsMaps({ line, initialModel = "", head }: { line: ProductLine; initialModel?: string; /** The page's line switch, first in the bar. */ head?: React.ReactNode }) {
+export function PartsMaps({ line, initialModel = "", head, inline = false }: { line: ProductLine; initialModel?: string; /** The page's line switch, first in the bar. */ head?: React.ReactNode;
+  /** Shown inside another screen (Trace's Parts map tab, the Parts window; #1172): its bar is its own row, not lifted into the top bar. */
+  inline?: boolean }) {
   const [model, setModel] = useState(initialModel);
   const [view, setView] = useState<PartsMapView | null>(null);
   const [error, setError] = useState("");
@@ -70,16 +72,20 @@ export function PartsMaps({ line, initialModel = "", head }: { line: ProductLine
   const withDrawings = line === "TR"; // a TR map: each line's drawings by name (#391)
   const sheet = useSheet(view?.rows ?? NO_ROWS, MAP_COLS, "library.maps");
   const open = (c: Change) => { setDone(""); setChange(c); };
+  const Bar = inline ? InlineBar : LiftedBar, Actions = inline ? InlineActions : TopActions;
 
   return (
     <div className="flex flex-col gap-3">
       {/* the map's picker is the page's filter bar (the top bar's second row) and Add a line its action: no header card (Beda 15-12) */}
-      <LiftedBar className="no-print toolbar toolbar-row">
+      <Bar className="no-print toolbar toolbar-row">
         {head}
-        <FilterSelect label={line === "TR" ? "BOM" : "Map"} required value={view?.model ?? model} onChange={(m) => { setDone(""); setModel(m); }} options={options} allLabel="pick one" disabled={busy && !view} />
+        {inline
+          // inside Trace / the Parts window the map is the order's: named, not picked; a BoM with no map of its own shows the map its papers count by
+          ? view?.model && <span className="text-sm font-bold ltr">{view.model}{initialModel && view.model.toUpperCase() !== initialModel.trim().toUpperCase() && <span className="ms-2 text-xs font-normal text-muted">{initialModel} has no map of its own: its papers count by this one</span>}</span>
+          : <FilterSelect label={line === "TR" ? "BOM" : "Map"} required value={view?.model ?? model} onChange={(m) => { setDone(""); setModel(m); }} options={options} allLabel="pick one" disabled={busy && !view} />}
         {view?.model && <span className="text-xs text-muted whitespace-nowrap" title={line === "TR" ? "A BOM's Parts # papers count as units by these lines" : `The ${LINE_WORD[line]}' papers number their parts by this map`}>{live} line{live === 1 ? "" : "s"}{picked?.orders ? ` · ${picked.orders} plan order${picked.orders === 1 ? "" : "s"}` : ""}</span>}
-        {view?.model && <TopActions><Button size="sm" variant="primary" icon={Plus} onClick={() => open({ kind: "add" })} disabled={busy}>Add a line</Button></TopActions>}
-      </LiftedBar>
+        {view?.model && <Actions><Button size="sm" variant="primary" icon={Plus} onClick={() => open({ kind: "add" })} disabled={busy}>Add a line</Button></Actions>}
+      </Bar>
       <section className="overflow-hidden rounded-lg border" aria-label={`Parts map${view?.model ? ` ${view.model}` : ""}`}>
         {error && <p role="alert" className="bg-bad-bg px-3 py-2 text-sm font-semibold text-bad-fg">{error}</p>}
         {done && <p role="status" className="bg-ok-bg px-3 py-2 text-sm font-semibold text-ok-fg">{done}</p>}
@@ -130,6 +136,14 @@ export function PartsMaps({ line, initialModel = "", head }: { line: ProductLine
       {historyOf && <HistoryModal title={historyOf.title} query={`table=TrackRow&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
     </div>
   );
+}
+
+/** The bar of a map shown inside another screen: one row of its own, the action at its end. */
+function InlineBar({ className, children }: { className?: string; children: React.ReactNode }) {
+  return <div className={`${className ?? ""} flex flex-wrap items-center gap-2`}>{children}</div>;
+}
+function InlineActions({ children }: { children: React.ReactNode }) {
+  return <span className="ms-auto">{children}</span>;
 }
 
 /** Each kind of change: its icon, its words before (the popup's title) and after (the note once saved). */

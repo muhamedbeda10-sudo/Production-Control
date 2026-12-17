@@ -294,7 +294,7 @@ export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTo
       const e: MenuEntry[] = [{ heading: `${t.bom} — ${t.members.length} MOs` }];
       e.push({ key: "parts", icon: Puzzle, label: "Parts of this BoM…", hint: "Every MO of this BoM summed, all plan months", onSelect: () => setPartsOf({ bom: t.bom }) });
       e.push({ key: "trace", icon: Search, label: "Open trace for this code", href: traceHref({ bom: t.bom, line }) });
-      e.push({ key: "map", icon: ListTree, label: "Parts map", hint: "The line's parts maps on Admin › Planning library", href: partsMapHref(line) });
+      e.push({ key: "map", icon: ListTree, label: "Parts map", hint: "The line's parts maps on Setup › Configuration", href: partsMapHref(line) });
       return e;
     }
     const r = t.row;

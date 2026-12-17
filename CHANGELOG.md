@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Trace rebuilt simple, the same on all three lines (#1172, Beda 17-12): the top bar (code, state, search, refresh, back), the figures, then ONE tab row: **Progress** (one table: a row per component, a column per stage, Waits on, State; a click unfolds its parts; `progressGrid` over the Parts window's figures), **Orders** (one row per MO; TR also its plan rows and family), **Papers** (the Ledger), **Parts map** (the BoM's map shown and edited right there), Close-out only on a TR order with closing rows. Gone: the top bar's Parts button, the details sidebar, the Map tree tab and the Parts tab. The Parts window opens its parts map inside the window (Show › Parts map) instead of leaving for the library.
+- Setup's Planning library is **Configuration** (#1172): one entry holding Parts maps (with its gaps) · Factory settings · Forms · Users; Change history stays its own entry.
+
 ## 2026-12-17 midday 41, Riyadh (master `591bb57`, dev `01ee50d`: deploy fix #1164, Target line check #1166, carries releases 36-40)
 
 Deploy notes: the first deploy since release 35 that goes live: it carries releases 36-40 (none of them ran: release 37's `lss_panel` broke a line check, #1164). Migrations on start: `panel_lines_check` (line checks widened), then `lss_panel` again (marked rolled back by the start), `slp_panel`, `target_panel_lines`; `count_mb_opening_17_12` already applied on the server.

@@ -38,7 +38,7 @@ const lineWords = (f: MapLineFields) => `${f.component} #${f.partNo ?? "—"} ${
 
 const getPartsMap: ReadTool<{ line: ProductLine; model?: string; missing?: boolean }> = {
   kind: "read", name: "get_parts_map", title: "Reading the parts maps", access: "partsMap.edit", cacheable: true,
-  description: "A line's parts maps, as Admin › Planning library › Parts maps shows them: the maps (a TR BoM each; USS, PSS for LV; MB) with their live lines and orders, and the lines of one map — each line's id, component, part #, name, pieces a unit, key part, bent, its drawings (TR, typed names) and voided or not — with the line's parts list. missing: true lists instead the active TR BoMs with no map, as Planning library › Gaps › Map gaps does (a BoM whose orders are all closed needs none). Read it before propose_parts_map_change.",
+  description: "A line's parts maps, as Setup › Configuration › Parts maps shows them: the maps (a TR BoM each; USS, PSS for LV; MB) with their live lines and orders, and the lines of one map — each line's id, component, part #, name, pieces a unit, key part, bent, its drawings (TR, typed names) and voided or not — with the line's parts list. missing: true lists instead the active TR BoMs with no map, as Configuration › Gaps › Map gaps does (a BoM whose orders are all closed needs none). Read it before propose_parts_map_change.",
   schema: { type: "object", additionalProperties: false, required: ["line"], properties: { line: LINE, model: TEXT("The map: a TR BoM, or USS / PSS / MB. Left out: the list of maps and the first one's lines."), missing: { type: "boolean", description: "TR only: the active BoMs with no parts map (Gaps › Map gaps)." } } },
   run: guarded(async (i, ctx) => {
     if (!userCan(ctx.user, "partsMap.edit", i.missing ? "TR" : i.line)) return { ok: false, text: forbiddenText("partsMap.edit") };
@@ -57,8 +57,8 @@ const getPartsMap: ReadTool<{ line: ProductLine; model?: string; missing?: boole
 };
 
 const getLibraryTable: ReadTool<{ table: LibTableId; model?: string; key?: string }> = {
-  kind: "read", name: "get_library_table", title: "Reading the planning library", access: "planLibrary.read", cacheable: true,
-  description: `A table of the Planning library (Admin › Planning library), as the screen shows it: the gaps, the factory's settings the engine reads (${LIB_TABLES.filter((t) => groupOf(t) === "settings").map((t) => t.id).join(", ")}: once the sheet's Lists tab, ADR 0083), and Setup › Forms (forms = the printed papers: line, department, stage, machines, rev, what the qty columns mean, the PDF and Excel copy; formCodes = every code or legend number on a form and what it counts as: plan line, component, Parts #, stage, FG — read a paper by its form's codes). Its columns (name, kind, required, the values a column takes), and its rows — each row's key and its cells by column. Gaps are read one BoM (model) at a time. key: one row only. Read it before propose_library_change: a change names the columns as this answer does.`,
+  kind: "read", name: "get_library_table", title: "Reading the configuration", access: "planLibrary.read", cacheable: true,
+  description: `A table of the Configuration (Setup › Configuration), as the screen shows it: the gaps, the factory's settings the engine reads (${LIB_TABLES.filter((t) => groupOf(t) === "settings").map((t) => t.id).join(", ")}: once the sheet's Lists tab, ADR 0083), and Setup › Forms (forms = the printed papers: line, department, stage, machines, rev, what the qty columns mean, the PDF and Excel copy; formCodes = every code or legend number on a form and what it counts as: plan line, component, Parts #, stage, FG — read a paper by its form's codes). Its columns (name, kind, required, the values a column takes), and its rows — each row's key and its cells by column. Gaps are read one BoM (model) at a time. key: one row only. Read it before propose_library_change: a change names the columns as this answer does.`,
   schema: { type: "object", additionalProperties: false, required: ["table"], properties: { table: TABLE, model: TEXT("Gaps: the BoM (model) whose rows to read."), key: TEXT("One row's key.") } },
   run: guarded(async (i) => {
     const v = await libraryView(i.table, i.model ?? null);
@@ -67,8 +67,8 @@ const getLibraryTable: ReadTool<{ table: LibTableId; model?: string; key?: strin
       table: v.title, keyColumn: v.keyHeader, columns: v.columns.map((c) => `${c.header}${c.required ? " (required)" : ""}: ${c.oneOf ? c.oneOf.join(" / ") : c.kind}`),
       ...(v.models.length ? { models: capped(v.models, (m) => m), model: v.model } : {}),
       total: v.total, rows: capped(rows, (r) => ({ key: r.key, ...Object.fromEntries(v.columns.map((c, j) => [c.header, r.cells[j]]).filter(([, x]) => x !== "")), ...Object.fromEntries((r.files ?? []).map((f) => [f.label.toLowerCase(), f.url])) })),
-    }, [{ label: "Planning library", href: `/admin/library?table=${i.table}${v.model ? `&model=${encodeURIComponent(v.model)}` : ""}` }]);
-  }, "read the planning library"),
+    }, [{ label: "Configuration", href: `/admin/library?table=${i.table}${v.model ? `&model=${encodeURIComponent(v.model)}` : ""}` }]);
+  }, "read the configuration"),
 };
 
 const checkBomPartsTool: ReadTool<{ line: ProductLine; bom?: string }> = {
@@ -174,7 +174,7 @@ const mapChange: ActionDef<MapIn> = {
   },
 };
 
-// ---------------------------------------------------------------- the planning library: add, change, delete a row
+// ---------------------------------------------------------------- the configuration: add, change, delete a row
 
 interface LibIn { table: LibTableId; key?: string; set?: { column: string; value: string }[]; delete?: boolean }
 
@@ -195,8 +195,8 @@ async function libraryChangeOf(i: LibIn): Promise<{ table: LibTableId; key: stri
 }
 
 const libraryChange: ActionDef<LibIn> = {
-  name: "propose_library_change", title: "Change the planning library", access: "planLibrary.edit", screens: ["/admin/library"],
-  description: "PROPOSE one change to a row of the Planning library, as Admin › Planning library makes it (a gap row or a factory setting the engine reads: a department, its expected papers, a paper machine name, a target a day (table targets: a line, or a stage / component / machine, From / To days YYYY-MM-DD, blank = always / open; to change a target from a day on, add a dated row or give the old one a To, so past days keep theirs), a component and its pieces per unit, an MTR item, a paper BoM correction): add a row (no key; `set` gives its columns — e.g. an expected paper: Department, Plan line, Day paper yes/no, Night paper yes/no), change a row's columns (key + `set`: only those columns change), or delete a row (key + delete). It changes nothing by itself: it shows the person an approval card with each column before → after; it is saved only when they tap Approve, as them, and only while the row stays as it was. Column names as get_library_table gives them. For many rows, one card per row.",
+  name: "propose_library_change", title: "Change the configuration", access: "planLibrary.edit", screens: ["/admin/library"],
+  description: "PROPOSE one change to a row of the Configuration, as Setup › Configuration makes it (a gap row or a factory setting the engine reads: a department, its expected papers, a paper machine name, a target a day (table targets: a line, or a stage / component / machine, From / To days YYYY-MM-DD, blank = always / open; to change a target from a day on, add a dated row or give the old one a To, so past days keep theirs), a component and its pieces per unit, an MTR item, a paper BoM correction): add a row (no key; `set` gives its columns — e.g. an expected paper: Department, Plan line, Day paper yes/no, Night paper yes/no), change a row's columns (key + `set`: only those columns change), or delete a row (key + delete). It changes nothing by itself: it shows the person an approval card with each column before → after; it is saved only when they tap Approve, as them, and only while the row stays as it was. Column names as get_library_table gives them. For many rows, one card per row.",
   schema: {
     type: "object", additionalProperties: false, required: ["table"],
     properties: {
@@ -211,7 +211,7 @@ const libraryChange: ActionDef<LibIn> = {
     const spec = libTable(input.table)!;
     return {
       title: `${change.cells === null ? "Delete" : change.key === null ? "Add" : "Change"} ${change.key ?? "a row"} in ${spec.title}`,
-      summary: "Saved as the Planning library saves it, by the person through the assistant.",
+      summary: "Saved as the Configuration saves it, by the person through the assistant.",
       changes: r.changes.map((c) => ({ label: c.header, before: c.from || null, after: c.to || "(empty)" })),
       risk: change.cells === null ? "high" : "low",
       snapshot: { change } as unknown as Record<string, unknown>,
