@@ -16,7 +16,7 @@ const h = vi.hoisted(() => {
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
 // no engine run: no tracker rows, no paper rows and no weekly plan
-vi.mock("@/lib/server/tracking", () => ({ engineTracker: async () => null, engineTraceLines: async () => [], trackingInputs: async () => null }));
+vi.mock("@/lib/server/tracking", () => ({ engineTracker: async () => null, engineTraceLines: async () => [], extraWorkOfMos: async () => [], trackingInputs: async () => null }));
 
 import { getTrace } from "@/lib/server/trace";
 import { formatDateTime } from "@/lib/domain/format";
