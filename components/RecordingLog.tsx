@@ -3,7 +3,7 @@
 import { filterMatch } from "@/lib/domain/filterAddress";
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, CheckCheck, Copy, FileImage, History, Pencil, Undo2, SkipForward } from "lucide-react";
+import { Ban, CheckCheck, Copy, FileImage, History, Pencil, Undo2, SkipBack, SkipForward } from "lucide-react";
 import { FilterBar, FilterSelect, SearchBox, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { HistoryModal } from "@/components/HistoryModal";
 import { PaperPanel, usePaperOnly, usePaperPanel, type PaperSet } from "@/components/PaperPanel";
@@ -237,14 +237,17 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, files
 /** One recording (one Confirm) of the rows shown: who recorded it, when, its rows and its kept files. */
 type Recording = { id: number; by: string | null; at: string | null; rows: number; files: RecordedFile[] };
 
-/** The paper panel's own buttons on the Log: the review mark of the paper shown and the next paper not reviewed. */
+/** The paper panel's own buttons on the Log: the review mark of the paper shown, the paper before it (Beda 17-12) and
+ *  the next paper not reviewed. */
 function ReviewButtons({ id, reviewed, canFix, onMark, order, all }: { id: number; reviewed?: Reviewed; canFix: boolean; onMark: (id: number, on: boolean) => void; order: number[]; all: Record<number, Reviewed | undefined> }) {
   const { open } = usePaperPanel();
   const next = nextToReview(order.map((x) => ({ id: x })), all, id);
+  const back = order.length > 1 ? stepPaper(order, id, -1) : null;
   return (
     <span className="inline-flex items-center gap-1">
       {canFix && <Button size="sm" variant={reviewed ? "primary" : "secondary"} icon={CheckCheck} aria-pressed={!!reviewed} onClick={() => onMark(id, !reviewed)}
         title={reviewed ? `Reviewed by ${reviewed.by ?? "—"} ${timeOf(reviewed.at)}: press to take the mark off` : "Mark every row of this paper reviewed (R)"}>{reviewed ? "Reviewed" : "Mark reviewed"}</Button>}
+      {back !== null && back !== id && <Button size="sm" variant="ghost" icon={SkipBack} onClick={() => open(back, 0)} title="The paper before (←)">Back</Button>}
       {next && <Button size="sm" variant="ghost" icon={SkipForward} onClick={() => open(next.id, 0)} title="The next paper not reviewed (N)">Next</Button>}
     </span>
   );
