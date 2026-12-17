@@ -20,8 +20,11 @@ const isText = (s: unknown, w: string): boolean => typeof s === "string" && s.to
  *  Welding; any other stage itself. */
 export const planStageOf = <T>(s: T): T | "Bending" | "Welding" => (isText(s, "Pressing") ? "Bending" : isWStep(s) === "Grinding" ? "Welding" : s);
 
-/** The plan lines routing is kept for (the engine's words; USS and PSS are the LV panels). */
-export const ROUTING_LINES = ["TX", "MB", "USS", "PSS"] as const;
+/** The LV plan's panel products, each a plan line of the engine (its word for the line), in their order. LSS is made as
+ *  PSS (Beda 17-12, #1150). The one list: every place that names the panels reads it. */
+export const LV_PANELS = ["USS", "PSS", "LSS"] as const;
+/** The plan lines routing is kept for (the engine's words; the panels are the LV line). */
+export const ROUTING_LINES = ["TX", "MB", ...LV_PANELS] as const;
 
 /** One step of a route: a component's (`partNo` 0) or one part's of it (its Parts #, the same on every map of the
  *  line: a meter box's DMB and SMB maps number their parts alike). `machines`: the paper machine names allowed, comma
@@ -63,10 +66,10 @@ export interface Routing {
 }
 
 const key = (x: unknown) => String(x ?? "").trim().toLowerCase();
-/** The routing lines a line word reads: TR is the engine's TX, LV its two panels. */
+/** The routing lines a line word reads: TR is the engine's TX, LV its panels. */
 export function routingLines(line: unknown): string[] {
   const l = key(line).toUpperCase();
-  return l === "TR" ? ["TX"] : l === "LV" ? ["USS", "PSS"] : [l];
+  return l === "TR" ? ["TX"] : l === "LV" ? [...LV_PANELS] : [l];
 }
 /** A machine cell as its names: a paper may write two ("B5-23 / B5-22"). */
 export const machineNames = (m: string): string[] => m.split(/[,/]/).map((x) => x.trim()).filter(Boolean);
@@ -206,5 +209,5 @@ export const DEFAULT_ROUTING: readonly RouteStep[] = [
     ...rowsOf(line, c, 0, s),
     ...(line === "MB" ? MB_PARTS.filter(([pc]) => pc === c).flatMap(([, n, ps]) => rowsOf(line, c, n, ps)) : []),
   ])),
-  ...["USS", "PSS"].flatMap((line) => Object.entries(LV_SEED).flatMap(([c, s]) => rowsOf(line, c, 0, s))),
+  ...LV_PANELS.flatMap((line) => Object.entries(LV_SEED).flatMap(([c, s]) => rowsOf(line, c, 0, s))),
 ];

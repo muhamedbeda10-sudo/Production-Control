@@ -11,7 +11,7 @@ import { ENG, closedNoPaperOf, orderPartsOf, weekCompsOf } from "@/lib/tracking/
 import { delayedBomRows } from "@/lib/tracking/delayedBoms";
 import { mtrLive } from "@/lib/tracking/mtrView";
 import { moWaitsOn } from "@/lib/domain/rules/stageWaits";
-import { RECORD_STAGES, routingOf } from "@/lib/domain/rules/routing";
+import { LV_PANELS, RECORD_STAGES, routingOf } from "@/lib/domain/rules/routing";
 import { partsOfBom } from "@/lib/tracking/orderParts";
 import { FACT_SHIFT } from "@/lib/tracking/facts";
 import type { PlanOrderLine, TrackingResult } from "@/lib/tracking/engine/result";
@@ -612,7 +612,7 @@ async function machineOutputRows(a: SourceArgs): Promise<Row[]> {
   // the machine's target a day valid on the period's last day (#1011, ADR 0123): its part's / stage's own when set
   const rows = targetRows(settings.targets);
   const targetOf = (shop: string, machine: string, stage: string, part: string) =>
-    (shop === "TR" ? ["TX"] : ["MB", "USS", "PSS"]).map((line) => targetOn(rows, { line, machine, stage, component: part }, a.to)).find((t) => t !== null) ?? null;
+    (shop === "TR" ? ["TX"] : ["MB", ...LV_PANELS]).map((line) => targetOn(rows, { line, machine, stage, component: part }, a.to)).find((t) => t !== null) ?? null;
   return machineOutput(v.entries, { from: a.from, to: a.to }).machines.flatMap((m) => m.parts.map((p) => ({
     shop: m.shop, machine: m.machine, stage: p.stage, part: p.part, partsNo: p.partsNo || null, fgs: p.fgs.join(", "), pieces: p.pieces, rows: p.rows, days: p.days,
     perDay: p.days ? p.pieces / p.days : null, extra: p.extra ?? "", machinePieces: m.pieces, machineShifts: m.shifts, ...vsTarget(p.days ? p.pieces / p.days : null, targetOf(m.shop, m.machine, p.stage, p.part)),

@@ -6,6 +6,7 @@ import type { BoxLine, ProductLine } from "@/lib/domain/lines";
 import { PMAP_COLS as P } from "./engine/inputs/tables";
 import { PLAN } from "./engine/layout";
 import { partNos } from "@/lib/domain/rules/partNumbers";
+import { LV_PANELS } from "@/lib/domain/rules/routing";
 
 const WIDTH = 12; // the Part group column (P.group) is written only on a row that has one
 
@@ -102,7 +103,7 @@ const order = (c: string) => { const i = COMPONENT_ORDER.indexOf(c); return i < 
 /** The Parts Map's `line` column of each product line (a row's product line is `screenLineOf` its line column): the
  *  transformers' BoM maps (TX), the LV panels' generic maps (USS, PSS: their papers number parts by the form legend,
  *  the engine's last look-up) and the meter boxes' (MB). */
-export const PMAP_LINES: Record<ProductLine, readonly string[]> = { TR: ["TX"], LV: ["USS", "PSS"], MB: ["MB"] };
+export const PMAP_LINES: Record<ProductLine, readonly string[]> = { TR: ["TX"], LV: LV_PANELS, MB: ["MB"] };
 
 /** What a person types on a map line. `libNames`: the drawings (parts) the line is, by name (#391; the column "BOM
  *  parts"): kept as typed, one drawing on one line of a map. */
