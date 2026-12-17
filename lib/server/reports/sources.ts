@@ -10,7 +10,7 @@ import type { Row } from "@/lib/domain/reports/template";
 import { ENG, closedNoPaperOf, orderPartsOf, weekCompsOf } from "@/lib/tracking/engine";
 import { delayedBomRows } from "@/lib/tracking/delayedBoms";
 import { moWaitsOn } from "@/lib/domain/rules/stageWaits";
-import { RECORD_STAGES } from "@/lib/domain/rules/routing";
+import { RECORD_STAGES, routingOf } from "@/lib/domain/rules/routing";
 import { partsOfBom } from "@/lib/tracking/orderParts";
 import { FACT_SHIFT } from "@/lib/tracking/facts";
 import type { PlanOrderLine, TrackingResult } from "@/lib/tracking/engine/result";
@@ -39,6 +39,7 @@ import { dayFacts, factPaperRows, factPartRows, factStageRows, shiftFacts } from
 import { bottlenecksView, componentFinishView, forecastAccuracyView } from "@/lib/server/componentFlow";
 import type { ByLine } from "@/lib/tracking/watchList";
 import { requestsView } from "@/lib/server/requests";
+import { missingPartsOf } from "@/lib/tracking/missingParts";
 import { delaysView } from "@/lib/server/delays";
 import { isOpenRequest, isOverdue, requestKindLabel, requestPriorityLabel, requestStatusLabel } from "@/lib/domain/requests";
 
@@ -556,8 +557,30 @@ async function kitComponents(a: SourceArgs): Promise<Row[]> {
   const r = await engineAssemblyReadiness(a.now);
   return !r ? [] : PRODUCT_LINES.flatMap((l) => r.byLine[l].flatMap((o) => o.components.map((c) => ({
     line: o.line, lineName: lineName(o.line), mo: o.mo, bom: o.bom, planned: o.planned, kits: o.kits, transferred: o.transferred, due: o.due,
-    component: c.component, ready: c.ready, holds: yes(c.holds), waitsAt: c.waitsAt, href: o.href,
+    component: c.component, ready: c.ready, missing: Math.max(0, o.planned - c.ready), holds: yes(c.holds), waitsAt: c.waitsAt, href: o.href,
   }))));
+}
+
+/** Every MO started and not finished with what its stages still lack (#1130): a row per stage with units left, then a
+ *  row per part of it with pieces left (`missingPartsOf`, over the day's whole-day run). */
+async function missingParts(a: SourceArgs): Promise<Row[]> {
+  const run = await dayRun(a);
+  if (!run) return [];
+  const routing = routingOf(run.rep.inp.settings.routing);
+  const orders = missingPartsOf(run.rep.out, orderPartsOf(run.rep.out), (line, component) => routing.finishOf(line, component)).filter((o) => !run.month || o.month === run.month);
+  return orders.flatMap((o) => {
+    const head = { line: o.line, lineName: lineName(o.line), month: o.month, mo: o.mo, soi: o.soi || null, fgBom: o.fgBom || null, status: o.status, due: o.due, planned: o.planned, orderDone: o.done, href: o.href };
+    return o.components.flatMap((c) => c.stages.flatMap((s, i) => {
+      const at = { ...head, component: c.component, waitsAt: c.waitsAt, stage: s.stage, stageOrder: i + 1 };
+      return [
+        { ...at, kind: "stage", unitsPlan: s.plan, unitsDone: s.done, unitsLeft: s.left, partsShort: s.parts.length || null },
+        ...s.parts.map((p) => ({
+          ...at, kind: "part", partsNo: p.no, part: p.name || null, key: yes(p.key), perUnit: p.perUnit, needed: p.needed, piecesDone: p.done, piecesLeft: p.left,
+          next: p.next || null, holds: yes(p.missing),
+        })),
+      ];
+    }));
+  });
 }
 
 // ── the component flow (#1109, ADR 0125) ──
@@ -649,7 +672,7 @@ const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
   lines, shiftStages, shiftRun, unitsByDay, closedNoPaper, orders, delayedBoms, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
   departments, deptAttendance, machineLog, records, mtrWeek, checks, quality,
   moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, requests, delays, targets,
-  factStages, factParts, factPapers, bottlenecks, componentFinish, kitComponents, forecastChecks,
+  factStages, factParts, factPapers, bottlenecks, componentFinish, kitComponents, forecastChecks, missingParts,
 };
 
 /** A source's rows for the report's filters; [] when the data cannot be read (the block says it is empty). */

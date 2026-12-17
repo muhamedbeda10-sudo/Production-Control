@@ -4,7 +4,14 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-16 evening 31, Riyadh (master: this merge, dev `eb32fba`: Machine Logs per machine #1121, report tables scroll sideways #1123)
+## 2026-12-17 morning 32, Riyadh (dev `d65afb6`: Missing parts source #1130, kitComponents Missing #1126)
+
+Deploy notes: no migration. No engine figure changed. After the deploy: the report "Missing parts" is added through the API.
+
+- Report **Missing parts** (#1130, Beda 17-12): every MO started and not finished (TR, LV, MB) with what each component's stages still lack to finish the order, up to its finish step: units left per stage, and per Parts # the pieces left and short for the next unit (TR / MB cutting and bending; LV by component). New source `missingParts` (`lib/tracking/missingParts.ts`, no figure of its own); the report is added through the API after the deploy.
+- Reports source `kitComponents` (#1126): its Missing column (planned less ready) is filled on the screen too (was empty; Excel had it by formula).
+
+## 2026-12-16 evening 31, Riyadh (master `6d8c787`, dev `eb32fba`: Machine Logs per machine #1121, report tables scroll sideways #1123)
 
 Deploy notes: no migration. No figure changed. After the deploy: Production report definition v17 by API (Machine Logs a table per line, a group per machine).
 
@@ -19,7 +26,7 @@ Deploy notes: no migration. No engine figure changed (number lock green); the re
 - Report **Closed without papers** (#1115, Beda 16-12): what welding, painting or the MTR closed while the stages before it have no or short papers, all three lines: each MO component x stage (units), TR shot blasting under painting (units) and each not-key part (pieces), with the department that owes the paper, on papers, counted, missing since tracking started, new on the day, closed by and since when. Engine: the closed list in the run's details (`closedNoPaperOf`, `report/closedNoPaper.ts`; output only, number lock unchanged), plan lines' `shotPapers`; report source `closedNoPaper`; the report itself is a definition added through the API. No migration, no figure changed.
 - Component flow per component, all three lines (#1109, ADR 0125, Beda 16-12): where work waits between departments (units done at a stage and not the next, days to clear at the floor's own pace, last move; TR's last step Painting → MTR), each open MO's component finish day at the pace of the line's last 10 recorded days against its due day (TR: its oven day on the weekly in force), and the forecasts checked against the real finish (3 and 7 working days before). Kit readiness fixed: a component is ready at its Routing finish step, never Delivery (LV / MB were never ready). Report sources `bottlenecks`, `componentFinish`, `kitComponents`, `forecastChecks`; tools `get_bottlenecks`, `get_component_finish`, `get_forecast_accuracy`; the 07:00 alerts add the components finishing after their due day. No engine figure changes.
 
-## 2026-12-16 evening 29, Riyadh (master: this merge, dev `33b9f630`: shift figures from the facts #1104, dead code and old links #1105)
+## 2026-12-16 evening 29, Riyadh (master `f60c933`, dev `33b9f630`: shift figures from the facts #1104, dead code and old links #1105)
 
 Deploy notes: migration `facts_shift` (add-only; marks the stored FactDay rows stale so the background pass rebuilds them, a few minutes of extra engine load). VPS snapshot before the merge. The planner image changes too (connected mode removed): it stays locked while PLANNING_SHARED_KEY is set.
 
