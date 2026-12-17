@@ -1,9 +1,10 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { isoOf, serialOf } from "@/lib/domain/dates";
 import { ENG } from "@/lib/tracking/engine";
 import { factsOf, shiftFactsOf, type DayFacts, type FactShiftWord, type ShiftFacts } from "@/lib/tracking/facts";
-import { FACTS_EAGER_DAYS, factsSource, inputsStamp } from "@/lib/server/tracking";
+import { FACTS_EAGER_DAYS, factsSource, inputsStamp, warmAfterWrites } from "@/lib/server/tracking";
 
 // The facts (#974, ADR 0119): each recorded day's engine run (whole day) flattened (lib/tracking/facts.ts) and stored, so
 // a report over a period, a drill and a SQL query read the app's own numbers. A day is current when its FactDay `ver` is
@@ -15,7 +16,7 @@ import { FACTS_EAGER_DAYS, factsSource, inputsStamp } from "@/lib/server/trackin
 // The pass keeps the newest FACTS_EAGER_DAYS current (an older day is built when a reader asks for it) and fills the
 // Dashboard's day figures from the same runs (#976): it starts soon after a write, so those are ready when it opens. The
 // newest SHIFT_EAGER_DAYS also get their Day and Night facts (#1104: a run of each shift); an older day's when asked.
-const SETTLE_MS = 2_000, GAP_MS = 250, SHIFT_EAGER_DAYS = 7;
+const QUIET_MS = 30_000, GAP_MS = 250, SHIFT_EAGER_DAYS = 7;
 
 type FactsState = { timer: ReturnType<typeof setTimeout> | null; pass: Promise<void> | null; again: boolean; building: Map<string, Promise<void>> };
 const G = globalThis as { __facts?: FactsState };
@@ -24,17 +25,21 @@ const F = (G.__facts ??= { timer: null, pass: null, again: false, building: new 
 const dayDate = (rd: number) => new Date(`${isoOf(rd)}T00:00:00Z`);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** The inputs moved (or the server started): the facts are built again once the writes settle. */
+/** The inputs moved (or the server started): the facts are built again once the writes have been quiet for QUIET_MS. */
 export function factsChanged(): void {
   if (F.timer) clearTimeout(F.timer);
-  F.timer = setTimeout(() => { F.timer = null; void runPass(); }, SETTLE_MS);
+  F.timer = setTimeout(() => { F.timer = null; void runPass(); }, QUIET_MS);
 }
+
+/** A day's facts as one fingerprint: the same means the same rows (a write elsewhere moved only the stamp). */
+const hashOf = (f: unknown) => createHash("sha1").update(JSON.stringify(f)).digest("base64");
 
 function runPass(): Promise<void> {
   if (F.pass) { F.again = true; return F.pass; }
   F.pass = pass().catch((e) => console.error("facts: the pass stopped", e)).finally(() => {
     F.pass = null;
     if (F.again) { F.again = false; void runPass(); }
+    else void warmAfterWrites(); // the rest of the background runs, once the facts are done
   });
   return F.pass;
 }
@@ -89,12 +94,14 @@ function buildDay(src: Source, rd: number): Promise<void> {
 }
 
 async function save(rd: number, f: DayFacts, at: number, ms: number): Promise<void> {
-  const day = dayDate(rd), ver = new Date(at);
+  const day = dayDate(rd), ver = new Date(at), hash = hashOf(f);
   await prisma.$transaction(async (tx) => {
     // the day's row is locked: two builds of one day never interleave, and an older stamp never replaces a newer one
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(974, ${rd}::int)`;
-    const had = await tx.factDay.findUnique({ where: { day }, select: { ver: true } });
+    const had = await tx.factDay.findUnique({ where: { day }, select: { ver: true, engineVer: true, hash: true } });
     if (had && had.ver.getTime() > at) return;
+    // the Day / Night facts are built again either way (their own hash keeps their rows when they did not move)
+    if (had?.hash === hash && had.engineVer === ENG.VER) { await tx.factDay.update({ where: { day }, data: { ver, shiftVer: null, ms } }); return; }
     await tx.factStage.deleteMany({ where: { day } });
     await tx.factPart.deleteMany({ where: { day } });
     await tx.factPaper.deleteMany({ where: { day } });
@@ -102,7 +109,8 @@ async function save(rd: number, f: DayFacts, at: number, ms: number): Promise<vo
     await tx.factPart.createMany({ data: f.parts.map((p) => ({ day, ...p })) });
     await tx.factPaper.createMany({ data: f.papers.map((p) => ({ day, ...p })) });
     const rows = f.stages.length + f.parts.length + f.papers.length + await saveShifts(tx, day, [f.whole]);
-    await tx.factDay.upsert({ where: { day }, create: { day, ver, engineVer: ENG.VER, ms, rows }, update: { ver, engineVer: ENG.VER, shiftVer: null, ms, rows, createdAt: new Date() } });
+    const built = { ver, engineVer: ENG.VER, hash, shiftHash: null, ms, rows };
+    await tx.factDay.upsert({ where: { day }, create: { day, ...built }, update: { ...built, shiftVer: null, createdAt: new Date() } });
   }, { timeout: 60_000, maxWait: 30_000 });
 }
 
@@ -135,13 +143,14 @@ function buildShifts(src: Source, rd: number): Promise<void> {
     got = (async () => {
       const all: ShiftFacts[] = [];
       for (const shift of ["Day", "Night"] as const) all.push(shiftFactsOf(await src.runShift(rd, shift), shift, src.pmap));
-      const day = dayDate(rd);
+      const day = dayDate(rd), shiftHash = hashOf(all);
       await prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(974, ${rd}::int)`;
-        const had = await tx.factDay.findUnique({ where: { day }, select: { ver: true } });
+        const had = await tx.factDay.findUnique({ where: { day }, select: { ver: true, shiftHash: true } });
         if (!had || had.ver.getTime() !== src.at) return; // the day's facts moved on (or are not built): its next build makes them
+        if (had.shiftHash === shiftHash) { await tx.factDay.update({ where: { day }, data: { shiftVer: new Date(src.at) } }); return; }
         const rows = await saveShifts(tx, day, all);
-        await tx.factDay.update({ where: { day }, data: { shiftVer: new Date(src.at), rows: { increment: rows } } });
+        await tx.factDay.update({ where: { day }, data: { shiftVer: new Date(src.at), shiftHash, rows: { increment: rows } } });
       }, { timeout: 60_000, maxWait: 30_000 });
     })().finally(() => F.building.delete(k));
     F.building.set(k, got);
