@@ -84,7 +84,7 @@ export function closedListOf(ctx: ClosedNoPaperDeps, tx: readonly TxOrderLine[])
     grp.forEach((c, at) => {
       if (c.mtrKey !== "" || skip(c) || !c.closedLater || !(c.closedLater.pcsDayEnd > 0)) return;
       const byParts = c.order.tab === "TX" && eq(c.stage, "Cutting") || partStages[lc(c.order.tab + "|" + str(c.stage) + "|" + str(c.part))] === true;
-      const map = byParts ? mapFor(pmap, c.order.bom || c.order.fg, c.order.fg, c.order.line, c.part) : null;
+      const map = byParts ? mapFor(pmap, c.order.bom || c.order.design || c.order.fg, c.order.fg, c.order.line, c.part) : null;
       if (!map) return;
       let by: OrderStage | null = null; // the stage that closed it: the most done from Welding on
       grp.slice(0, at).forEach((d) => { if (STAGES.indexOf(str(d.stage)) >= W_AT && (!by || d.pcsDayEnd > by.pcsDayEnd)) by = d; });
