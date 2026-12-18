@@ -1,4 +1,5 @@
-Closes #
+<!-- The release PR (dev -> master, after Beda's "انشر"); work lands on dev straight, no PR per issue. -->
+Issues in this release: #
 
 ## What / why
 
@@ -8,7 +9,7 @@ TR / LV / MB each handled, or why a line has nothing here (ADR 0026):
 ## Checklist
 - [ ] Tests with a real factory case; number / screen locks green (a RULE PR: locks re-taken + its ADR)
 - [ ] Light checks pass: `tsc`, lint, build, the tests of the changed area (the planner suite when `planner/` changed); the number lock + W50 before / after only when the engine or a calculation changed
-- [ ] One `/code-review` pass, simplifying included
+- [ ] The release's one review: `/code-review low` over the whole `dev` -> `master` diff, simplifying included; findings fixed on `dev`
 - [ ] UI: one screenshot when a screen changed; kit components only (`docs/design-system.md`)
 - [ ] Logic in its one place (`docs/architecture.md`); figures from the engine's result by name
 - [ ] Access: every new action goes through `requireCan` as the guards ask (`docs/permissions.md`); no per-user permission or filtering work (Beda is the only user)
