@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-20 morning 53, Riyadh (master `PENDING`, dev `1bf30b2`: Day cell group subtotals #1212)
+## 2026-12-20 morning 53, Riyadh (master `02bd04b`, dev `1bf30b2`: Day cell group subtotals #1212)
 
 - A report file's Day cell: a group's subtotals (Machine Logs' stations) follow the day picked, also for a group the day asked does not hold (#1212).
 
