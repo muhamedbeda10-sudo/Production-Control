@@ -197,4 +197,23 @@ describe("#1212 a Day cell beside the Shift cell: the sheet's tables follow both
     // same), so each day's total is its own; Old MO, only on the 14th, joins the table
     expect(rows.slice(0, 3)).toEqual([["Recut", `CHOOSE(${pick},4,4,6)`], ["Recut", `CHOOSE(${pick},6,"","")`], ["Old MO", `CHOOSE(${pick},"",2,"")`]]);
   });
+
+  it("adds a group only another day holds, its heading and rows empty on the other days", async () => {
+    const t: Block = { kind: "table", query: { source: "papers" }, groupRows: { by: "bom", open: true }, columns: [{ field: "part" }, { field: "qty" }] };
+    const rowsBy: Record<string, Row[]> = {
+      "|full": [{ bom: "A1", part: "Tank", qty: 3 }],
+      "2026-12-14|full": [{ bom: "A1", part: "Tank", qty: 1 }, { bom: "B2", part: "Core", qty: 2 }],
+      "2026-12-15|full": [{ bom: "A1", part: "Tank", qty: 3 }],
+    };
+    const v = (k: string) => [{ views: blockViews(t, () => rowsBy[k], ctx, "x", false), failed: [] }];
+    const wb = await load(await reportWorkbookOf({ title: "Production", slug: "production", scope: "14-15 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-16T08:00:00Z"), by: null,
+      pages: [{ id: "x", title: "Loose", sections: v("|full"), picks: { days: ["2026-12-14", "2026-12-15"], shifts: false, own: { day: "", shift: "full" }, views: Object.fromEntries(Object.keys(rowsBy).map((k) => [k, v(k)])) } }] }));
+    const rows: unknown[][] = [];
+    wb.getWorksheet("Loose")!.eachRow((r, n) => { if (n > 4) rows.push([1, 2].map((c) => (r.getCell(c).value as { formula?: string })?.formula ?? r.getCell(c).value)); });
+    const pick = "MATCH($B$3,'Lists'!$A$1:$A$3,0)";
+    expect(rows.slice(0, 4)).toEqual([
+      ["A1 (1)", ""], ["Tank", `CHOOSE(${pick},3,1,3)`],
+      [`CHOOSE(${pick},"","B2 (1)","")`, ""], ["Core", `CHOOSE(${pick},"",2,"")`],
+    ]);
+  });
 });

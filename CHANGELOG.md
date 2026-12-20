@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- A report file's Day cell: a group only another day holds (a BoM's loose pieces on the Sources page) joins its table too, its heading and rows empty on the other days (#1212).
+
 - A report file's Day / Shift cells: a row only another day holds (a week's MO, a BoM's loose pieces, an order finished since) joins its table, empty on the other days; rows of the same words pair one to one (a day's row is never read twice, so each day's total is its own); a note follows too (#1212).
 
 ## 2026-12-20 morning 50, Riyadh (master `bb2fd34`, dev `76399fd`: the Day / Shift cells: tiles, cards, groups, split tables #1212)

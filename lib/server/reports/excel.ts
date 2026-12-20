@@ -419,7 +419,7 @@ class SheetWriter {
     // column's key; when the first cell names several rows (Sources' Line), by its leading text cells (MO, stage …: a
     // status further on changes by day), else by all its text columns (#1146). Rows of the same words pair in order (a
     // day's row is never read twice), and a row only another pick holds (a week's MO of an earlier day) joins the
-    // table, empty in the picks without it (an ungrouped table's).
+    // table, empty in the picks without it.
     type Body = TableView["rows"][number];
     const groupOf = (t: TableView, row: Body) => (row.g !== undefined ? t.groups?.[row.g]?.label ?? "" : "");
     const lead = own.columns.findIndex((c) => c.numeric);
@@ -432,19 +432,31 @@ class SheetWriter {
       if (t?.kind === "table") for (const row of t.rows) { const k = wordsOf(t, row, by); rows.set(k, [...(rows.get(k) ?? []), row]); }
       return { s, t: t?.kind === "table" ? t : null, rows, at: new Map(t?.kind === "table" ? t.columns.map((c, i) => [c.key, i] as const) : []) };
     }) : [];
+    // a grouped table's row joins its group by its label, a group only another pick holds after the table's own
+    const groups = own.groups ? [...own.groups] : undefined;
     const extra: Body[] = [];
-    if (others.length && !own.groups) {
+    if (others.length) {
       const has = new Map<string, number>();
       for (const row of own.rows) { const k = wordsOf(own, row, by); has.set(k, (has.get(k) ?? 0) + 1); }
       for (const o of others) for (const [k, rows] of o.rows) {
         for (const row of rows.slice(has.get(k) ?? 0)) {
+          let g: number | undefined;
+          if (groups && o.t && row.g !== undefined) {
+            const label = groupOf(o.t, row);
+            g = groups.findIndex((x) => x.label === label);
+            if (g < 0) { groups.push({ label, open: o.t.groups?.[row.g]?.open ?? false, total: null }); g = groups.length - 1; }
+          }
           // its words where its columns are this table's, the rest filled in by the picks
-          extra.push({ cells: own.columns.map((c, i) => { const j = o.at.get(c.key); return by.includes(i) && j !== undefined ? { v: row.cells[j]?.v ?? null, t: row.cells[j]?.t ?? "" } : { v: null, t: "" }; }), f: {}, s: "" });
+          extra.push({ cells: own.columns.map((c, i) => { const j = o.at.get(c.key); return by.includes(i) && j !== undefined ? { v: row.cells[j]?.v ?? null, t: row.cells[j]?.t ?? "" } : { v: null, t: "" }; }), f: {}, s: "", ...(g !== undefined ? { g } : {}) });
           has.set(k, (has.get(k) ?? 0) + 1);
         }
       }
     }
-    const v: TableView = extra.length ? { ...own, rows: [...own.rows, ...extra] } : own;
+    // a group's rows stay together: the table's own, then those of the other picks
+    const merged = !extra.length ? own.rows : groups
+      ? groups.flatMap((_, i) => [...own.rows, ...extra].filter((row) => (row.g ?? 0) === i))
+      : [...own.rows, ...extra];
+    const v: TableView = extra.length ? { ...own, rows: merged, ...(groups ? { groups } : {}) } : own;
     const nth = new Map<Body, number>(), seen = new Map<string, number>();
     for (const row of v.rows) { const k = wordsOf(v, row, by); nth.set(row, seen.get(k) ?? 0); seen.set(k, (seen.get(k) ?? 0) + 1); }
     const altOf = (row: Body, key: string) => (others.length
@@ -494,11 +506,11 @@ class SheetWriter {
       // a group's heading row, its subtotals beside it; its rows one outline level in, folded unless it opens (#828)
       if (v.groups && r.g !== undefined && r.g !== group) {
         group = r.g;
-        const g = v.groups[group], count = v.rows.filter((x) => x.g === group).length;
+        const g = v.groups[group], count = own.rows.filter((x) => groupOf(own, x) === g.label).length;
         groupAt.push({ r: this.row, total: g.total, rows: [] });
         cols.forEach(({ c, k, sub }, i) => {
           const t = g.total?.[k];
-          this.cell(this.row, i + 1, i === 0 ? { v: `${g.label} (${count})`, t: `${g.label} (${count})` } : t && !sub && typeof t.v === "number" ? t : { v: null, t: "" }, i === 0 ? "text" : c.format, false, i === 0 ? groupAlt(g.label) : undefined);
+          this.cell(this.row, i + 1, i === 0 ? (count ? { v: `${g.label} (${count})`, t: `${g.label} (${count})` } : { v: null, t: "" }) : t && !sub && typeof t.v === "number" ? t : { v: null, t: "" }, i === 0 ? "text" : c.format, false, i === 0 ? groupAlt(g.label) : undefined);
           const x = this.ws.getCell(this.row, i + 1);
           x.font = { ...x.font, bold: true };
           x.fill = solid(this.L.band);
