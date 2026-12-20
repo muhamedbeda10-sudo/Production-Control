@@ -160,4 +160,22 @@ describe("#1212 a Day cell beside the Shift cell: the sheet's tables follow both
     const after = await load(readFileSync(join(dir, "out", "r.xlsx")));
     expect((after.getWorksheet("Daily")!.getCell(at).value as { result?: unknown }).result).toBe(3);
   }, 180_000);
+
+  it("matches a line's table by its title when a day has no table of another line, and a group's heading by its label", async () => {
+    const t: Block = { kind: "table", query: { source: "papers" }, splitBy: "line", groupRows: { by: "stage", open: true }, columns: [{ field: "item" }, { field: "qty" }] };
+    const rowsBy: Record<string, Row[]> = {
+      "|full": [{ line: "LV", stage: "Cutting", item: "Body", qty: 5 }, { line: "MB", stage: "Cutting", item: "Body", qty: 9 }],
+      "2026-12-14|full": [{ line: "MB", stage: "Cutting", item: "Body", qty: 9 }],
+      "2026-12-15|full": [{ line: "LV", stage: "Cutting", item: "Body", qty: 5 }],
+    };
+    const v = (k: string) => [{ views: blockViews(t, () => rowsBy[k], ctx, "m", false), failed: [] }];
+    const wb = await load(await reportWorkbookOf({ title: "Production", slug: "production", scope: "14-15 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-16T08:00:00Z"), by: null,
+      pages: [{ id: "m", title: "Machines", sections: v("|full"), picks: { days: ["2026-12-14", "2026-12-15"], shifts: false, own: { day: "", shift: "full" }, views: Object.fromEntries(Object.keys(rowsBy).map((k) => [k, v(k)])) } }] }));
+    const f: string[] = [];
+    wb.getWorksheet("Machines")!.eachRow((r) => r.eachCell((c) => { const x = c.value as { formula?: string }; if (x?.formula?.startsWith("CHOOSE")) f.push(x.formula); }));
+    // the LV table: its row 5 on All days and the 15th, nothing on the 14th; the MB table the other way round
+    expect(f.filter((x) => x.endsWith(',5,"",5)'))).toHaveLength(1);
+    expect(f.filter((x) => x.endsWith(',9,9,"")'))).toHaveLength(1);
+    expect(f.some((x) => x.includes('"Cutting (1)","","Cutting (1)"'))).toBe(true);
+  });
 });

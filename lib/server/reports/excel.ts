@@ -447,21 +447,31 @@ class SheetWriter {
     this.row++;
     if (!v.rows.length) { this.ws.getCell(this.row, 1).value = v.empty; this.ws.getCell(this.row, 1).font = { italic: true, color: { argb: argb(MUTED) } }; this.row++; }
     const bodyAt: number[] = [], groupAt: { r: number; total: Cell[] | null; rows: number[] }[] = [];
-    // the same table in the other picks (#1099, #1212): a row by its first cell's words, a cell by its column's key; when the
-    // first cell names several rows (Sources' Line), by the words of all its text columns (#1146)
-    const textAt = v.columns.flatMap((c, i) => (c.numeric ? [] : [i]));
-    const firstOnly = new Set(v.rows.map((row) => row.cells[0]?.t ?? "")).size === v.rows.length;
-    const keyOf = (row: { cells: Cell[] }) => (firstOnly ? row.cells[0]?.t ?? "" : textAt.map((i) => row.cells[i]?.t ?? "").join("\u0000"));
+    // the same table in the other picks (#1099, #1212): a row by its group and its first cell's words, a cell by its
+    // column's key; when the first cell names several rows (Sources' Line), by its leading text cells (MO, stage …: a
+    // status further on changes by day), else by all its text columns (#1146)
+    const groupOf = (t: TableView, row: TableView["rows"][number]) => (row.g !== undefined ? t.groups?.[row.g]?.label ?? "" : "");
+    const lead = v.columns.findIndex((c) => c.numeric);
+    const ways = [[0], v.columns.slice(0, lead < 0 ? undefined : lead).map((_, i) => i), v.columns.flatMap((c, i) => (c.numeric ? [] : [i]))];
+    const wordsOf = (t: TableView, row: TableView["rows"][number], at: number[]) => [groupOf(t, row), ...at.map((i) => row.cells[i]?.t ?? "")].join("\u0000");
+    const by = ways.find((at) => new Set(v.rows.map((row) => wordsOf(v, row, at))).size === v.rows.length) ?? ways[2];
     const alts = this.pick && this.alt ? this.pick.keys.flatMap((s) => {
       const t = this.alt![s];
       if (!t || t.kind !== "table") return [{ s, rows: new Map<string, { cells: Cell[] }>(), at: new Map<string, number>() }]; // nothing on that day
       const rows = new Map<string, { cells: Cell[] }>();
-      for (const row of t.rows) if (!rows.has(keyOf(row))) rows.set(keyOf(row), row);
+      for (const row of t.rows) { const k = wordsOf(t, row, by); if (!rows.has(k)) rows.set(k, row); }
       return [{ s, rows, at: new Map(t.columns.map((c, i) => [c.key, i])) }];
     }) : [];
-    const altOf = (row: { cells: Cell[] }, key: string) => (alts.length
-      ? Object.fromEntries(alts.map((a) => { const x = a.rows.get(keyOf(row)), i = a.at.get(key); return [a.s, x && i !== undefined ? x.cells[i] ?? null : null]; })) as Record<string, Cell | null>
+    const altOf = (row: TableView["rows"][number], key: string) => (alts.length
+      ? Object.fromEntries(alts.map((a) => { const x = a.rows.get(wordsOf(v, row, by)), i = a.at.get(key); return [a.s, x && i !== undefined ? x.cells[i] ?? null : null]; })) as Record<string, Cell | null>
       : undefined);
+    // a group's heading in the other picks: its label and how many rows it holds there (#1212)
+    const groupAlt = (label: string) => (alts.length && this.pick ? Object.fromEntries(this.pick.keys.map((k) => {
+      const t = this.alt![k];
+      if (!t || t.kind !== "table") return [k, null];
+      const n = t.rows.filter((row) => groupOf(t, row) === label).length;
+      return [k, n ? { v: `${label} (${n})`, t: `${label} (${n})` } : null];
+    })) as Record<string, Cell | null> : undefined);
     let group = -1;
     v.rows.forEach((r, n) => {
       // a group's heading row, its subtotals beside it; its rows one outline level in, folded unless it opens (#828)
@@ -471,7 +481,7 @@ class SheetWriter {
         groupAt.push({ r: this.row, total: g.total, rows: [] });
         cols.forEach(({ c, k, sub }, i) => {
           const t = g.total?.[k];
-          this.cell(this.row, i + 1, i === 0 ? { v: `${g.label} (${count})`, t: `${g.label} (${count})` } : t && !sub && typeof t.v === "number" ? t : { v: null, t: "" }, i === 0 ? "text" : c.format);
+          this.cell(this.row, i + 1, i === 0 ? { v: `${g.label} (${count})`, t: `${g.label} (${count})` } : t && !sub && typeof t.v === "number" ? t : { v: null, t: "" }, i === 0 ? "text" : c.format, false, i === 0 ? groupAlt(g.label) : undefined);
           const x = this.ws.getCell(this.row, i + 1);
           x.font = { ...x.font, bold: true };
           x.fill = solid(this.L.band);
@@ -634,7 +644,12 @@ class SheetWriter {
   /** (The screen's separate cards and joined strip are one row of boxed tiles here: the sheet's columns are its tables'.) */
   tiles(items: TileView[]) {
     const r = this.row;
+    // a tile in the other picks (#1212): the same label's figure and detail line there
+    const others = this.pick && this.alt ? Object.fromEntries(this.pick.keys.map((k) => { const x = this.alt![k]; return [k, x?.kind === "tiles" ? x.items : []]; })) : null;
+    const detailOf = (t: TileView) => [sparkText(t.sp?.v), t.d && t.d.t !== "—" ? `${t.d.way > 0 ? "▲" : t.d.way < 0 ? "▼" : "■"} ${t.d.t} ${t.d.label}` : "", t.sub, t.alert].filter(Boolean).join(" · ");
     items.forEach((t, i) => {
+      const alt = others ? Object.fromEntries(Object.entries(others).map(([k, xs]) => { const x = xs.find((y) => y.label === t.label); return [k, x ? { v: x.v, t: x.t } : null]; })) as Record<string, Cell | null> : undefined;
+      const altDetail = others ? Object.fromEntries(Object.entries(others).map(([k, xs]) => { const x = xs.find((y) => y.label === t.label), d = x ? detailOf(x) : ""; return [k, { v: d || null, t: d }]; })) as Record<string, Cell | null> : undefined;
       const col = i + 1;
       const accent = t.accent ? accentHex(this.L, t.accent) : this.L.brand;
       const label = this.ws.getCell(r, col);
@@ -642,15 +657,14 @@ class SheetWriter {
       label.font = { bold: true, size: this.L.size - 1, color: { argb: argb(MUTED) } };
       label.fill = solid(this.L.card);
       label.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-      this.cell(r + 1, col, { v: t.v, t: t.t, ...(t.h ? { h: t.h } : {}), n: t.n, ...(t.src ? { src: t.src } : {}) }, t.format);
+      this.cell(r + 1, col, { v: t.v, t: t.t, ...(t.h ? { h: t.h } : {}), n: t.n, ...(t.src ? { src: t.src } : {}) }, t.format, false, alt);
       const v = this.ws.getCell(r + 1, col);
       // the figure big in its accent's colour (#1103: the reference file's cards), a tone's own ink kept
       v.font = { ...v.font, bold: true, size: this.L.tileSize, ...(t.n ? {} : { color: { argb: argb(t.accent ? accent : this.L.brandDark) } }) };
       v.alignment = { horizontal: "center", vertical: "middle" };
-      const change = t.d && t.d.t !== "—" ? `${t.d.way > 0 ? "▲" : t.d.way < 0 ? "▼" : "■"} ${t.d.t} ${t.d.label}` : "";
-      const detail = [sparkText(t.sp?.v), change, t.sub, t.alert].filter(Boolean).join(" · ");
+      const detail = detailOf(t);
+      this.cell(r + 2, col, { v: detail || null, t: detail }, "text", false, altDetail);
       const s = this.ws.getCell(r + 2, col);
-      s.value = detail || null;
       s.font = { size: this.L.size - 1, color: { argb: argb(t.alert ? "9C2006" : MUTED) } };
       s.alignment = { horizontal: "center", vertical: "top", wrapText: true };
       // a card: its fill, its accent's rule over it, a white gap to the next card
@@ -805,11 +819,14 @@ class SheetWriter {
       case "cards": {
         const stats = v.cards[0]?.stats.map((s) => s.label) ?? [], meters = v.cards[0]?.meters.map((m) => m.label) ?? [];
         this.head(this.row, ["", ...stats, ...meters, "Notes"]); this.row++;
+        // a card in the other picks (#1212): the same title's figures there
+        const others = this.pick && this.alt ? Object.fromEntries(this.pick.keys.map((k) => { const x = this.alt![k]; return [k, x?.kind === "cards" ? x.cards : []]; })) : null;
+        const altOf = (title: string, i: number) => (others ? Object.fromEntries(Object.entries(others).map(([k, cs]) => { const s = cs.find((y) => y.title === title)?.stats[i]; return [k, s ? { v: s.v, t: s.t } : null]; })) as Record<string, Cell | null> : undefined);
         v.cards.forEach((c, n) => {
           this.cell(this.row, 1, { v: c.title, t: c.title, ...(c.h ? { h: c.h } : {}) }, "text", n % 2 === 1);
           const t = this.ws.getCell(this.row, 1);
           t.font = { ...t.font, bold: true, ...(c.line && isProductLine(c.line) ? { color: { argb: argb(this.L.lines[c.line]) } } : {}) };
-          c.stats.forEach((s, i) => this.cell(this.row, 2 + i, { v: s.v, t: s.t, ...(s.h ? { h: s.h } : {}), n: s.n, ...(s.src ? { src: s.src } : {}) }, s.format, n % 2 === 1));
+          c.stats.forEach((s, i) => this.cell(this.row, 2 + i, { v: s.v, t: s.t, ...(s.h ? { h: s.h } : {}), n: s.n, ...(s.src ? { src: s.src } : {}) }, s.format, n % 2 === 1, altOf(c.title, i)));
           c.meters.forEach((m, i) => this.cell(this.row, 2 + stats.length + i, { v: m.v, t: m.t, ...(m.h ? { h: m.h } : {}), ...(m.src ? { src: m.src } : {}) }, "pct", n % 2 === 1));
           const notes = [c.sub, c.badge?.t, ...c.notes, ...c.links.map((l) => l.t)].filter(Boolean).join(" · ");
           this.cell(this.row, 2 + stats.length + meters.length, { v: notes || null, t: notes }, "text", n % 2 === 1);
@@ -1032,7 +1049,7 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
         s.views.forEach((v, vi) => {
           if (v.tab && v.tab !== tab) w.heading(v.tab);
           tab = v.tab;
-          w.alt = p.picks ? Object.fromEntries(Object.entries(p.picks.views).map(([k, x]) => [k, x[si]?.views[vi]])) : null;
+          w.alt = p.picks ? Object.fromEntries(Object.entries(p.picks.views).map(([k, x]) => [k, sameView(v, x[si]?.views ?? [], vi)])) : null;
           w.block(v);
         });
         w.alt = null;
@@ -1054,6 +1071,14 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
   if (nav.protect) await protect(nav.protect.edit ?? [], { index, period: !!period, pages: pageSheets, data, blocks: book.data.blocks.values(), searches: book.searches });
   const bytes = new Uint8Array(await wb.xlsx.writeBuffer());
   return addNativeCharts(await fixSheetPr(bytes), charts);
+}
+
+/** A view in another pick's section (#1212): a split table by its title (a pick may lack a line's table), else the
+ *  view at the same place. */
+function sameView(v: BlockView, views: readonly BlockView[], at: number): BlockView | undefined {
+  if (v.kind !== "table" || !v.title) return views[at];
+  const base = (id: string) => id.replace(/-\d+$/, "");
+  return views.find((x) => x.kind === "table" && x.title === v.title && base(x.id) === base(v.id));
 }
 
 /** The Day cell's list (#1212): All days, then each recorded day, on the hidden Lists sheet (made once per file); its

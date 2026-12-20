@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- A report file's Day / Shift cells: tiles, cards and a group's heading (its row count) follow them too; a line's split table is matched by its line (a day without one line's table no longer shifts the others), a row by its leading words (a status that changes by day no longer loses it). Checked on the live Production report 14-19 Dec (#1212).
 
 ## 2026-12-20 morning 49, Riyadh (master `93cb96f`, dev `7ba1aba`: a period report keeps its Shift cell #1212)
 
