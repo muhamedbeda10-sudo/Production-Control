@@ -414,7 +414,42 @@ class SheetWriter {
     this.ws.getRow(r).height = this.L.headHeight;
   }
 
-  table(v: TableView) {
+  table(own: TableView) {
+    // the same table in the other picks (#1099, #1212): a row by its group and its first cell's words, a cell by its
+    // column's key; when the first cell names several rows (Sources' Line), by its leading text cells (MO, stage …: a
+    // status further on changes by day), else by all its text columns (#1146). Rows of the same words pair in order (a
+    // day's row is never read twice), and a row only another pick holds (a week's MO of an earlier day) joins the
+    // table, empty in the picks without it (an ungrouped table's).
+    type Body = TableView["rows"][number];
+    const groupOf = (t: TableView, row: Body) => (row.g !== undefined ? t.groups?.[row.g]?.label ?? "" : "");
+    const lead = own.columns.findIndex((c) => c.numeric);
+    const ways = [[0], own.columns.slice(0, lead < 0 ? undefined : lead).map((_, i) => i), own.columns.flatMap((c, i) => (c.numeric ? [] : [i]))];
+    const wordsOf = (t: TableView, row: Body, at: number[]) => [groupOf(t, row), ...at.map((i) => row.cells[i]?.t ?? "")].join("\u0000");
+    const by = ways.find((at) => new Set(own.rows.map((row) => wordsOf(own, row, at))).size === own.rows.length) ?? ways[2];
+    const others = this.pick && this.alt ? this.pick.keys.map((s) => {
+      const t = this.alt![s];
+      const rows = new Map<string, Body[]>();
+      if (t?.kind === "table") for (const row of t.rows) { const k = wordsOf(t, row, by); rows.set(k, [...(rows.get(k) ?? []), row]); }
+      return { s, t: t?.kind === "table" ? t : null, rows, at: new Map(t?.kind === "table" ? t.columns.map((c, i) => [c.key, i] as const) : []) };
+    }) : [];
+    const extra: Body[] = [];
+    if (others.length && !own.groups) {
+      const has = new Map<string, number>();
+      for (const row of own.rows) { const k = wordsOf(own, row, by); has.set(k, (has.get(k) ?? 0) + 1); }
+      for (const o of others) for (const [k, rows] of o.rows) {
+        for (const row of rows.slice(has.get(k) ?? 0)) {
+          // its words where its columns are this table's, the rest filled in by the picks
+          extra.push({ cells: own.columns.map((c, i) => { const j = o.at.get(c.key); return by.includes(i) && j !== undefined ? { v: row.cells[j]?.v ?? null, t: row.cells[j]?.t ?? "" } : { v: null, t: "" }; }), f: {}, s: "" });
+          has.set(k, (has.get(k) ?? 0) + 1);
+        }
+      }
+    }
+    const v: TableView = extra.length ? { ...own, rows: [...own.rows, ...extra] } : own;
+    const nth = new Map<Body, number>(), seen = new Map<string, number>();
+    for (const row of v.rows) { const k = wordsOf(v, row, by); nth.set(row, seen.get(k) ?? 0); seen.set(k, (seen.get(k) ?? 0) + 1); }
+    const altOf = (row: Body, key: string) => (others.length
+      ? Object.fromEntries(others.map((a) => { const x = a.rows.get(wordsOf(v, row, by))?.[nth.get(row) ?? 0], i = a.at.get(key); return [a.s, x && i !== undefined ? x.cells[i] ?? null : null]; })) as Record<string, Cell | null>
+      : undefined);
     if (v.title) this.heading(v.title);
     // a column's detail line (the SOI under the MO) goes in its own column beside it
     const cols: { c: ColumnView; k: number; sub: boolean }[] = [];
@@ -447,26 +482,8 @@ class SheetWriter {
     this.row++;
     if (!v.rows.length) { this.ws.getCell(this.row, 1).value = v.empty; this.ws.getCell(this.row, 1).font = { italic: true, color: { argb: argb(MUTED) } }; this.row++; }
     const bodyAt: number[] = [], groupAt: { r: number; total: Cell[] | null; rows: number[] }[] = [];
-    // the same table in the other picks (#1099, #1212): a row by its group and its first cell's words, a cell by its
-    // column's key; when the first cell names several rows (Sources' Line), by its leading text cells (MO, stage …: a
-    // status further on changes by day), else by all its text columns (#1146)
-    const groupOf = (t: TableView, row: TableView["rows"][number]) => (row.g !== undefined ? t.groups?.[row.g]?.label ?? "" : "");
-    const lead = v.columns.findIndex((c) => c.numeric);
-    const ways = [[0], v.columns.slice(0, lead < 0 ? undefined : lead).map((_, i) => i), v.columns.flatMap((c, i) => (c.numeric ? [] : [i]))];
-    const wordsOf = (t: TableView, row: TableView["rows"][number], at: number[]) => [groupOf(t, row), ...at.map((i) => row.cells[i]?.t ?? "")].join("\u0000");
-    const by = ways.find((at) => new Set(v.rows.map((row) => wordsOf(v, row, at))).size === v.rows.length) ?? ways[2];
-    const alts = this.pick && this.alt ? this.pick.keys.flatMap((s) => {
-      const t = this.alt![s];
-      if (!t || t.kind !== "table") return [{ s, rows: new Map<string, { cells: Cell[] }>(), at: new Map<string, number>() }]; // nothing on that day
-      const rows = new Map<string, { cells: Cell[] }>();
-      for (const row of t.rows) { const k = wordsOf(t, row, by); if (!rows.has(k)) rows.set(k, row); }
-      return [{ s, rows, at: new Map(t.columns.map((c, i) => [c.key, i])) }];
-    }) : [];
-    const altOf = (row: TableView["rows"][number], key: string) => (alts.length
-      ? Object.fromEntries(alts.map((a) => { const x = a.rows.get(wordsOf(v, row, by)), i = a.at.get(key); return [a.s, x && i !== undefined ? x.cells[i] ?? null : null]; })) as Record<string, Cell | null>
-      : undefined);
     // a group's heading in the other picks: its label and how many rows it holds there (#1212)
-    const groupAlt = (label: string) => (alts.length && this.pick ? Object.fromEntries(this.pick.keys.map((k) => {
+    const groupAlt = (label: string) => (others.length && this.pick ? Object.fromEntries(this.pick.keys.map((k) => {
       const t = this.alt![k];
       if (!t || t.kind !== "table") return [k, null];
       const n = t.rows.filter((row) => groupOf(t, row) === label).length;
@@ -863,7 +880,9 @@ class SheetWriter {
             const fill = LEVEL_FILL[n.n]; if (fill) this.ws.getCell(r, 1).fill = solid(fill);
           }
           if (lead) { this.cell(r, badge ? 2 : 1, { v: n.lead ?? null, t: n.lead ?? "" }, "text", k % 2 === 1); const x = this.ws.getCell(r, badge ? 2 : 1); x.font = { ...x.font, bold: true }; }
-          this.cell(r, at, { v: n.t, t: n.t, ...(n.h ? { h: n.h } : {}) }, "text", k % 2 === 1);
+          // a note in the other picks (#1212): the note at its place there
+          const alt = this.pick && this.alt ? Object.fromEntries(this.pick.keys.map((p) => { const x = this.alt![p], m = x?.kind === "notes" ? x.items[k] : undefined; return [p, m ? { v: m.t, t: m.t } : null]; })) as Record<string, Cell | null> : undefined;
+          this.cell(r, at, { v: n.t, t: n.t, ...(n.h ? { h: n.h } : {}) }, "text", k % 2 === 1, alt);
           const x = this.ws.getCell(r, at);
           x.font = { size: 10, color: { argb: argb(INK) } };
           x.alignment = { horizontal: "left", vertical: "middle", wrapText: true, indent: 1 };

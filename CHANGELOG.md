@@ -4,8 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-20 morning 51, Riyadh (master `PENDING`, dev `63831f7`: Day cell rows of other days, one-to-one pairing, notes #1212)
 
-## 2026-12-20 morning 50, Riyadh (dev `76399fd`: the Day / Shift cells: tiles, cards, groups, split tables #1212)
+- A report file's Day / Shift cells: a row only another day holds (a week's MO, a BoM's loose pieces, an order finished since) joins its table, empty on the other days; rows of the same words pair one to one (a day's row is never read twice, so each day's total is its own); a note follows too (#1212).
+
+## 2026-12-20 morning 50, Riyadh (master `bb2fd34`, dev `76399fd`: the Day / Shift cells: tiles, cards, groups, split tables #1212)
 
 - A report file's Day / Shift cells: tiles, cards and a group's heading (its row count) follow them too; a line's split table is matched by its line (a day without one line's table no longer shifts the others), a row by its leading words (a status that changes by day no longer loses it). Found checking the live Production report file of 14-19 Dec (#1212).
 
