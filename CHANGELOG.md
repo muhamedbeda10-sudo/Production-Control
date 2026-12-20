@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- A report file's Day cell: a group's subtotals (Machine Logs' stations) follow the day picked, also for a group the day asked does not hold (#1212).
+
 - A report file of one day carries the 6 recorded days before it too: its Day cell lists them and opens on the day asked (Beda 20-12: he could not find the Day pick in the one-day file). A row of another day stands beside its siblings and keeps its filter words, so a Daily Report figure's link selects all its rows on the Sources sheet (#1212).
 
 - A report file's Day cell: a group only another day holds (a BoM's loose pieces on the Sources page) joins its table too, its heading and rows empty on the other days (#1212).
