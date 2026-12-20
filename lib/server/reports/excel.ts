@@ -444,7 +444,10 @@ class SheetWriter {
           if (groups && o.t && row.g !== undefined) {
             const label = groupOf(o.t, row);
             g = groups.findIndex((x) => x.label === label);
-            if (g < 0) { groups.push({ label, open: o.t.groups?.[row.g]?.open ?? false, total: null }); g = groups.length - 1; }
+            // its subtotals: the other pick's, so the heading's SUBTOTAL over its rows is written (and follows the cells)
+            const og = o.t.groups?.[row.g], total = og?.total ? own.columns.map((c) => { const j = o.at.get(c.key); return j === undefined ? { v: null, t: "" } : og.total![j] ?? { v: null, t: "" }; }) : null;
+            if (g < 0) { groups.push({ label, open: og?.open ?? false, total }); g = groups.length - 1; }
+            else if (!groups[g].total && total) groups[g] = { ...groups[g], total };
           }
           // its words where its columns are this table's, the rest filled in by the picks
           extra.push({ cells: own.columns.map((c, i) => { const j = o.at.get(c.key); return by.includes(i) && j !== undefined ? { v: row.cells[j]?.v ?? null, t: row.cells[j]?.t ?? "" } : { v: null, t: "" }; }), f: row.f, s: "", ...(g !== undefined ? { g } : {}) });

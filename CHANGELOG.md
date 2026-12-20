@@ -4,7 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-20 morning 52, Riyadh (master `PENDING`, dev `6f861b3`: Day cell in a one-day file, groups of other days, drills keep one range #1212)
+## 2026-12-20 morning 53, Riyadh (master `PENDING`, dev `1bf30b2`: Day cell group subtotals #1212)
+
+- A report file's Day cell: a group's subtotals (Machine Logs' stations) follow the day picked, also for a group the day asked does not hold (#1212).
+
+## 2026-12-20 morning 52, Riyadh (master `a557984`, dev `6f861b3`: Day cell in a one-day file, groups of other days, drills keep one range #1212)
 
 - A report file of one day carries the 6 recorded days before it too: its Day cell lists them and opens on the day asked (Beda 20-12: he could not find the Day pick in the one-day file). A row of another day stands beside its siblings and keeps its filter words, so a Daily Report figure's link selects all its rows on the Sources sheet (#1212).
 
