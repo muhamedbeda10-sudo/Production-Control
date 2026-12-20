@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- A report's Shift cell (`excelNav.shift`) works with a period too, beside its Day cell (the check refused it on a period report; #1212).
 
 ## 2026-12-20 morning 48, Riyadh (master `94a3d7b`, dev `9f52b73`: Production report by period, a Day pick in its Excel file #1212; Trace Progress switch gone #1211)
 

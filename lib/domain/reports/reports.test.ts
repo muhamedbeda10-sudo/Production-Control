@@ -491,3 +491,13 @@ describe("pageFilters (Beda 16-12: only the filters a page uses)", () => {
     expect(pageFilters(filters, { sections: [] }).map((f) => f.kind)).toEqual(["day"]);
   });
 });
+
+describe("#1212 a period report's file: a Shift cell beside its Day cell, opening on the newest day", () => {
+  it("takes excelNav.shift with a period and a shift filter, and the period default newest", () => {
+    const blocks = [{ kind: "table", query: { source: "departments" }, columns: [{ field: "dept" }] }];
+    const ok = checkReportSpec(spec(blocks, { filters: [{ kind: "period", default: "newest" }, { kind: "shift" }], excelNav: { shift: true } }));
+    expect(ok.ok).toBe(true);
+    const no = checkReportSpec(spec(blocks, { filters: [{ kind: "period" }], excelNav: { shift: true } }));
+    expect(!no.ok && no.errors.join(" ")).toContain("a Shift cell needs a shift filter");
+  });
+});

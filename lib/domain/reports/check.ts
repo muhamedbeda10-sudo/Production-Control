@@ -782,7 +782,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
     return [out];
   });
   if (kinds.has("day") && kinds.has("period")) err("filters", "a report reads one day or a period, not both");
-  if (excelNav?.shift && !(kinds.has("day") && kinds.has("shift"))) err("excelNav.shift", "a Shift cell needs a one-day report with a shift filter");
+  if (excelNav?.shift && !kinds.has("shift")) err("excelNav.shift", "a Shift cell needs a shift filter");
   const pageIds = new Set<string>();
   let blocks = 0;
   const pages = list(raw.pages, "pages", L.pages, true).flatMap((p, i): PageSpec[] => {

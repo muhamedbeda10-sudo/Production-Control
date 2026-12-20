@@ -313,7 +313,7 @@ export interface ExcelNav {
   /** From / To cells on the index sheet: every figure over a period source counts only the days between them (#948). */
   period?: boolean;
   /** A Shift cell (Day + Night / Day / Night) on top of each sheet whose tables read a shift (#1099, Beda 16-12): its
-   *  tables' figures follow it (the file holds the three shifts' figures). A one-day report with a shift filter only. */
+   *  tables' figures follow it (the file holds the three shifts' figures). A report with a shift filter only (a period file pairs it with its Day cell, #1212). */
   shift?: boolean;
   /** The sheets locked (no password: against a slip), the groups in `edit` left open to typing. */
   protect?: { edit?: (typeof OPEN_CELLS)[number][] };
