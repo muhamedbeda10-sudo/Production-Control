@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-20 afternoon 54, Riyadh (master `PENDING`, dev `347bec5`: a chart's own average line, a measure's own format #1220)
+## 2026-12-20 afternoon 54, Riyadh (master `a1d5fde`, dev `347bec5`: a chart's own average line, a measure's own format #1220)
 
 - Reports: a chart target `{ avg: true }` draws each chart's own average line (each small chart of `each` its own), and a measure may carry its own `format` (a pieces-a-day ratio as a number). For the new report Machine performance (#1220).
 
