@@ -4,7 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-20 morning 52, Riyadh (master `PENDING`, dev `f3ceff2`: Day cell groups of other days #1212)
+## 2026-12-20 morning 52, Riyadh (master `PENDING`, dev `6f861b3`: Day cell in a one-day file, groups of other days, drills keep one range #1212)
+
+- A report file of one day carries the 6 recorded days before it too: its Day cell lists them and opens on the day asked (Beda 20-12: he could not find the Day pick in the one-day file). A row of another day stands beside its siblings and keeps its filter words, so a Daily Report figure's link selects all its rows on the Sources sheet (#1212).
 
 - A report file's Day cell: a group only another day holds (a BoM's loose pieces on the Sources page) joins its table too, its heading and rows empty on the other days (#1212).
 

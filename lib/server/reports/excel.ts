@@ -447,15 +447,27 @@ class SheetWriter {
             if (g < 0) { groups.push({ label, open: o.t.groups?.[row.g]?.open ?? false, total: null }); g = groups.length - 1; }
           }
           // its words where its columns are this table's, the rest filled in by the picks
-          extra.push({ cells: own.columns.map((c, i) => { const j = o.at.get(c.key); return by.includes(i) && j !== undefined ? { v: row.cells[j]?.v ?? null, t: row.cells[j]?.t ?? "" } : { v: null, t: "" }; }), f: {}, s: "", ...(g !== undefined ? { g } : {}) });
+          extra.push({ cells: own.columns.map((c, i) => { const j = o.at.get(c.key); return by.includes(i) && j !== undefined ? { v: row.cells[j]?.v ?? null, t: row.cells[j]?.t ?? "" } : { v: null, t: "" }; }), f: row.f, s: "", ...(g !== undefined ? { g } : {}) });
           has.set(k, (has.get(k) ?? 0) + 1);
         }
       }
     }
-    // a group's rows stay together: the table's own, then those of the other picks
-    const merged = !extra.length ? own.rows : groups
-      ? groups.flatMap((_, i) => [...own.rows, ...extra].filter((row) => (row.g ?? 0) === i))
-      : [...own.rows, ...extra];
+    // a row of the other picks stands beside the rows it shares the most leading words with (the same line, component,
+    // stage: a drill's rows stay one range, #1146), a group's rows together
+    const merged = [...own.rows];
+    const partsOf = (row: Body) => [String(row.g ?? 0), ...by.map((i) => row.cells[i]?.t ?? "")];
+    for (const row of extra) {
+      const p = partsOf(row);
+      let at = -1, best = 0;
+      merged.forEach((x, i) => {
+        const q = partsOf(x);
+        if (q[0] !== p[0]) return;
+        let n = 1; while (n < p.length && q[n] === p[n]) n++;
+        if (n >= best) { best = n; at = i; }
+      });
+      merged.splice(at < 0 ? merged.length : at + 1, 0, row);
+    }
+    if (groups) merged.sort((a, b) => (a.g ?? 0) - (b.g ?? 0));
     const v: TableView = extra.length ? { ...own, rows: merged, ...(groups ? { groups } : {}) } : own;
     const nth = new Map<Body, number>(), seen = new Map<string, number>();
     for (const row of v.rows) { const k = wordsOf(v, row, by); nth.set(row, seen.get(k) ?? 0); seen.set(k, (seen.get(k) ?? 0) + 1); }
