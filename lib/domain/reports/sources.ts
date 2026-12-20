@@ -18,7 +18,14 @@ export interface Calc { op: "sum" | "sub" | "left" | "div" | "capped"; of: reado
   /** Rounded to this many decimals (as the screen shows it). */
   round?: number }
 export interface SourceColumn { id: string; label: string; format: Format; about?: string; calc?: Calc }
-export interface SourceDef { id: string; title: string; about: string; grain: SourceGrain; takes: readonly SourceInput[]; columns: readonly SourceColumn[] }
+/** How a day source's rows of several days add up when a report reads a period (#1212): `sum` groups the days' rows by
+ *  `key`, adds the `add` fields, keeps every other field as the latest day's that holds one and rebuilds the derived
+ *  columns and a units + pieces `cell` ("21 units + 54 pcs", as the engine writes it); `stack` lists each day's rows with
+ *  their day (`onDay`). A day source without it reads the period's last recorded day (a state). */
+export type DaysRule =
+  | { kind: "sum"; key: readonly string[]; add: readonly string[]; cell?: { field: string; units: string; pieces: string; format: string } }
+  | { kind: "stack" };
+export interface SourceDef { id: string; title: string; about: string; grain: SourceGrain; takes: readonly SourceInput[]; columns: readonly SourceColumn[]; days?: DaysRule }
 
 const c = (id: string, label: string, format: Format = "text", about?: string, calc?: Calc): SourceColumn => ({ id, label, format, ...(about ? { about } : {}), ...(calc ? { calc } : {}) });
 const LINE = [c("line", "Line", "line", "TR, LV or MB"), c("lineName", "Line name")] as const;
@@ -137,6 +144,7 @@ export const REPORT_SOURCES = [
   },
   {
     id: "departments", title: "Departments", grain: "day", takes: ["day", "shift"],
+    days: { kind: "sum", key: ["line", "dept", "stage", "component", "label"], add: ["units", "pieces", "target", "counted"], cell: { field: "shown", units: "units", pieces: "pieces", format: "shownFormat" } },
     about: "The Daily Report's department tables (the engine's): per line group (Transformers; LV panels USS + PSS; Meter boxes), department and component, the whole units the department finished on the day (shift), the pieces that made no whole unit, the cell as the report shows it (\"21 units + 54 pcs\"; empty where the component has no such stage), the line's target a day and the department's achievement. TR Bending is its Cutting (one Cutting / Bending row), USS Bending reads its Cutting here (ADR 0104); Delivery = the MTR of the day.",
     columns: [...LINE, c("dept", "Department"), c("stage", "Stage", "text", "the plan stage the row reads"), c("component", "Component key", "text", "as the papers write it (Core)"), c("label", "Component"),
       c("units", "Units", "int", "whole units finished"), c("pieces", "Pieces", "int", "pieces that made no whole unit (a box part's pieces)"), c("shown", "Made", "text", "the cell as the report shows it"),
@@ -148,12 +156,14 @@ export const REPORT_SOURCES = [
   },
   {
     id: "deptAttendance", title: "Department attendance", grain: "day", takes: ["day", "shift"],
+    days: { kind: "sum", key: ["area", "dept"], add: ["present", "absent", "vacation", "rental", "overtime", "leadman"] },
     about: "Each department's heads on the day (shift) as the attendance papers give them, per attendance area (TR; LV / MB), in Plant setup's order. Total = present + absent + vacation.",
     columns: [c("area", "Area", "text", "TR or LV"), c("areaName", "Area name"), c("dept", "Department"), c("total", "Total", "int", undefined, { op: "sum", of: ["present", "absent", "vacation"] }), c("present", "Present", "int"), c("absent", "Absent", "int"),
       c("vacation", "Vacation", "int"), c("rental", "Rental", "int"), c("overtime", "Overtime", "int"), c("leadman", "Leadman", "int")],
   },
   {
     id: "machineLog", title: "Machine logs", grain: "day", takes: ["day", "shift"],
+    days: { kind: "sum", key: ["stage", "machine", "line", "sub", "fgBom", "mo", "component", "parts"], add: ["day", "night"] },
     about: "What each machine / station made on the day (the engine's Machine Logs): per stage (MB pressed parts under Pressing), machine, line, FG / BoM, MO, component and Parts # (whole = all parts), the pieces of the day and night shifts. Only work done by the piece on a machine.",
     columns: [c("stage", "Stage"), c("machine", "Machine"), ...LINE, c("sub", "Plan line", "text", "the plan's own line word"), c("fgBom", "FG / BoM"), c("mo", "MO"), c("component", "Component"),
       c("parts", "Parts #", "text", "whole = all parts"), c("partNames", "Parts", "text", "the Parts # by their names on the parts map (empty = the whole unit)"),
@@ -162,9 +172,9 @@ export const REPORT_SOURCES = [
       c("key", "Records key", "text", "the key of its records on the records source (kind machine)"), c("figTitle", "Records title", "text", "its records' Figure on the records source")],
   },
   {
-    id: "records", title: "Records behind the figures", grain: "day", takes: ["day", "shift"],
+    id: "records", title: "Records behind the figures", grain: "day", takes: ["day", "shift"], days: { kind: "stack" },
     about: "The Log rows of the day (shift) behind each department cell (kind dept, key = the cell's Records key) and each Machine Logs row (kind machine): the figure's title, shift, machine, MO and kVA it went to, FG · BoM, Parts # with KEY / not key, the paper's qty, its pieces (qty x parts) and whether the engine counted it. A row behind two figures is listed under each.",
-    columns: [c("kind", "Kind", "text", "dept or machine"), c("fig", "Records key"), c("title", "Figure"), c("logRow", "Log row", "int"), c("shift", "Shift"), c("stage", "Stage"), c("machine", "Machine"),
+    columns: [c("onDay", "Day", "day", "the recorded day (a period's rows one day under the other)"), c("kind", "Kind", "text", "dept or machine"), c("fig", "Records key"), c("title", "Figure"), c("logRow", "Log row", "int"), c("shift", "Shift"), c("stage", "Stage"), c("machine", "Machine"),
       c("mo", "MO"), c("kva", "kVA"), c("fgBom", "FG · BoM"), c("partsNo", "Parts #"), c("part", "Component"), c("parts", "Parts (KEY = makes the unit)"),
       c("qty", "Qty", "int", "as on the paper"), c("pieces", "Pieces", "int", "qty x the Parts # given"), c("counted", "Counted", "text", "yes, or no with why")],
   },
@@ -188,6 +198,7 @@ export const REPORT_SOURCES = [
   },
   {
     id: "moStages", title: "Plan Tracker: MO stages", grain: "day", takes: ["day", "shift", "planMonth"],
+    days: { kind: "sum", key: ["line", "month", "mo", "component", "stage"], add: ["madeDay", "madeNight"] },
     about: "The Plan Tracker's grid as rows: each MO (all three lines, the plan month picked, all when none) x component x stage, its plan, whole units done to date, left, the next unit's number and the key parts holding the next unit back, and what the day (shift) added (the old MO Items tab's TODAY; a component done at every stage gives its row All stages and a row of each stage the day added units at). Plus one row Over plan (MO and status) per Daily Report cell whose units moved no MO's stage (made over an MO's plan, #1141): the day's rows of a stage x component sum to its Daily Report cell. Pivot it (rows MO, columns stage) for the Plan Tracker's look; pivot values [today, done] for MO Items.",
     columns: [...LINE, c("month", "Plan month"), c("mo", "MO"), c("soi", "SOI"), c("fg", "FG / BoM"), c("bom", "BoM"), c("status", "Status"), c("planned", "Planned", "int"),
       c("orderDone", "MO done", "int", "The MO's whole units done to date"), c("achievement", "Achieved", "pct", "The MO's achievement (every component, every stage)"),

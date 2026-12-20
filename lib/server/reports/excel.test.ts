@@ -144,7 +144,7 @@ describe("#1146 a table whose first column names several rows follows the Shift 
     ];
     const view = (r: typeof all) => [{ views: [tableView({ kind: "table", query: { source: "moStages" }, columns: [{ field: "lineName" }, { field: "component" }, { field: "mo" }, { field: "today" }] }, r, ctx, "u")], failed: [] }];
     const bytes = await reportWorkbookOf({ title: "Production", slug: "production", scope: "14 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-15T10:00:00Z"), by: null,
-      pages: [{ id: "rec", title: "Sources", sections: view(all), shifts: { full: view(all), day: view([{ ...all[1], today: 12 }]), night: view([all[0], { ...all[1], today: 18 }]) }, shift: "full" }] });
+      pages: [{ id: "rec", title: "Sources", sections: view(all), picks: { days: null, shifts: true, own: { day: "", shift: "full" }, views: { "|full": view(all), "|day": view([{ ...all[1], today: 12 }]), "|night": view([all[0], { ...all[1], today: 18 }]) } } }] });
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(Buffer.from(bytes) as unknown as ExcelJS.Buffer);
     const got = cells(wb.getWorksheet("Sources")!);

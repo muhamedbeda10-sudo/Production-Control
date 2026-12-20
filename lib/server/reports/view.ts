@@ -3,8 +3,9 @@ import { addDaysISO, daysBetweenISO, periodFromAddress } from "@/lib/domain/date
 import { factoryDayISO, isoOf, parseISODate } from "@/lib/domain/dates";
 import { lineParam, type ProductLine } from "@/lib/domain/lines";
 import { blockViews, queriesOf, type BlockView } from "@/lib/domain/reports/run";
-import { REPORT_LIMITS, type Accent, type PageSpec, type Query, type ReportSpec, type SectionSpec } from "@/lib/domain/reports/spec";
+import { NEWEST_DAY, REPORT_LIMITS, type Accent, type PageSpec, type Query, type ReportSpec, type SectionSpec } from "@/lib/domain/reports/spec";
 import { sourceOf, type SourceId } from "@/lib/domain/reports/sources";
+import { sumDays } from "@/lib/domain/reports/days";
 import { fill, formatValue, isEmpty, type Ctx, type Row } from "@/lib/domain/reports/template";
 import { ENG } from "@/lib/tracking/engine";
 import { dashMonths } from "@/lib/tracking/dashboard";
@@ -51,10 +52,12 @@ export async function reportArgs(spec: ReportSpec, sp: Search, now = new Date())
     from = to = day;
   } else if (offers.has("period")) {
     const def = spec.filters.find((f) => f.kind === "period")?.default ?? "last7";
-    const p = periodFromAddress({ from: one(sp.from), to: one(sp.to) }, def as Parameters<typeof periodFromAddress>[1], today);
-    periodDefault = p.fallback.key;
-    to = p.to;
-    from = daysBetweenISO(p.from, p.to) >= REPORT_LIMITS.periodDays ? addDaysISO(to, -(REPORT_LIMITS.periodDays - 1)) : p.from;
+    // the newest recorded day alone (#1212) unless the address asks a period
+    const newestOnly = def === NEWEST_DAY && !(parseISODate(one(sp.from)) && parseISODate(one(sp.to)));
+    const p = periodFromAddress({ from: one(sp.from), to: one(sp.to) }, (def === NEWEST_DAY ? "today" : def) as Parameters<typeof periodFromAddress>[1], today);
+    periodDefault = newestOnly ? null : p.fallback.key;
+    to = newestOnly ? newest : p.to;
+    from = newestOnly ? newest : daysBetweenISO(p.from, p.to) >= REPORT_LIMITS.periodDays ? addDaysISO(to, -(REPORT_LIMITS.periodDays - 1)) : p.from;
     day = days.find((d) => d <= to) ?? newest; // the day sources read the period's last recorded day
   }
   let months: string[] = [], month: string | null = null;
@@ -87,13 +90,14 @@ export function ctxOf(a: ReportArgs, slug: string, page: string): Ctx {
 
 // ---- the rows, kept a minute per data version
 
-const TTL = 60_000, KEEP = 60;
+const TTL = 60_000, KEEP = 120; // a period's days are kept one by one (#1212)
 const kept = new Map<string, { at: number; rows: Promise<Row[]> }>();
 
 function argsFor(q: Query, a: ReportArgs, now: Date): SourceArgs {
   const src = sourceOf(q.source)!;
   if (q.offset) return argsFor({ ...q, offset: undefined }, before(a, q.offset), now);
-  if (src.grain !== "period") return { day: a.day, from: a.day, to: a.day, shift: a.shift, month: a.month, now };
+  // a day source that adds up over days (#1212) reads the period; another reads its last recorded day (a state)
+  if (src.grain !== "period") return src.days ? { day: a.day, from: a.from, to: a.to, shift: a.shift, month: a.month, now } : { day: a.day, from: a.day, to: a.day, shift: a.shift, month: a.month, now };
   if (q.window === "month") return { day: a.day, from: `${a.day.slice(0, 8)}01`, to: a.day, shift: a.shift, month: a.month, now };
   if (q.window) return { day: a.day, from: addDaysISO(a.day, -(q.window - 1)), to: a.day, shift: a.shift, month: a.month, now };
   return { day: a.day, from: a.from, to: a.to, shift: a.shift, month: a.month, now };
@@ -114,7 +118,11 @@ async function rowsOf(q: Query, a: ReportArgs, now: Date): Promise<Row[]> {
   const k = [a.importedAt, src.id, src.grain === "now" ? "" : `${s.from}~${s.to}`, src.takes.includes("shift") ? s.shift : "", src.takes.includes("planMonth") ? s.month : ""].join("|");
   const t = now.getTime(), hit = kept.get(k);
   if (hit && t - hit.at < TTL) return hit.rows;
-  const rows = loadSource(src.id as SourceId, s).catch((e: unknown) => { console.error(`report source ${src.id} failed`, e); kept.delete(k); throw e; });
+  // a day source over a period (#1212): each recorded day's rows (each kept as that day's), added up by its rule
+  const days = src.grain === "day" && src.days && s.from !== s.to ? a.days.filter((d) => d >= s.from && d <= s.to) : null;
+  const rows = (days
+    ? Promise.all(days.map(async (d) => ({ day: d, rows: await rowsOf({ ...q, offset: undefined }, { ...a, day: d, from: d, to: d }, now) }))).then((per) => sumDays(src, per) ?? [])
+    : loadSource(src.id as SourceId, s)).catch((e: unknown) => { console.error(`report source ${src.id} failed`, e); kept.delete(k); throw e; });
   kept.set(k, { at: t, rows });
   if (kept.size > KEEP) kept.delete(kept.keys().next().value!);
   return rows;

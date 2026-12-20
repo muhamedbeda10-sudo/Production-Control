@@ -99,7 +99,7 @@ describe("#1099 a Shift cell the sheet's tables follow", () => {
     const b: Block = { kind: "table", query: { source: "papers" }, columns: [{ field: "dept" }, { field: "made" }, { field: "qty" }] };
     const views = (s: string) => [{ views: blockViews(b, () => by[s], ctx, "d", false), failed: [] }];
     const wb = await load(await reportWorkbookOf({ title: "Production", slug: "production", scope: "15 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-16T08:00:00Z"), by: null,
-      pages: [{ id: "daily", title: "Daily", sections: views("full"), shifts: { full: views("full"), day: views("day"), night: views("night") }, shift: "full" }] }));
+      pages: [{ id: "daily", title: "Daily", sections: views("full"), picks: { days: null, shifts: true, own: { day: "", shift: "full" }, views: { "|full": views("full"), "|day": views("day"), "|night": views("night") } } }] }));
     const ws = wb.getWorksheet("Daily")!;
     expect(ws.getCell("B3").value).toBe("Day + Night");
     expect(ws.getCell("B3").dataValidation?.formulae).toEqual(['"Day + Night,Day,Night"']);
@@ -110,4 +110,54 @@ describe("#1099 a Shift cell the sheet's tables follow", () => {
     // Cutting's made and qty differ by shift; Welding made nothing at night (empty), its figures the same day and full
     expect(f).toEqual([`${pick},"3 units + 2 pcs",2,"1 units + 2 pcs")`, `${pick},5,3,2)`, `${pick},4,4,"")`, `${pick},4,4,"")`]);
   });
+});
+
+describe("#1212 a Day cell beside the Shift cell: the sheet's tables follow both", () => {
+  const by: Record<string, Row[]> = {
+    "|full": [{ dept: "Cutting", made: "5 units + 2 pcs", qty: 9 }, { dept: "Welding", made: 7, qty: 7 }],
+    "|day": [{ dept: "Cutting", made: 3, qty: 6 }, { dept: "Welding", made: 7, qty: 7 }],
+    "|night": [{ dept: "Cutting", made: "2 units + 2 pcs", qty: 3 }],
+    "2026-12-14|full": [{ dept: "Cutting", made: 2, qty: 4 }],
+    "2026-12-14|day": [{ dept: "Cutting", made: 2, qty: 4 }],
+    "2026-12-14|night": [],
+    "2026-12-15|full": [{ dept: "Cutting", made: "3 units + 2 pcs", qty: 5 }, { dept: "Welding", made: 7, qty: 7 }],
+    "2026-12-15|day": [{ dept: "Cutting", made: 1, qty: 2 }, { dept: "Welding", made: 7, qty: 7 }],
+    "2026-12-15|night": [{ dept: "Cutting", made: "2 units + 2 pcs", qty: 3 }],
+  };
+  const b: Block = { kind: "table", query: { source: "papers" }, columns: [{ field: "dept" }, { field: "made" }, { field: "qty" }] };
+  const views = (k: string) => [{ views: blockViews(b, () => by[k], ctx, "d", false), failed: [] }];
+  const file = () => reportWorkbookOf({ title: "Production", slug: "production", scope: "14-15 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-16T08:00:00Z"), by: null,
+    pages: [{ id: "daily", title: "Daily", sections: views("|full"), picks: { days: ["2026-12-14", "2026-12-15"], shifts: true, own: { day: "", shift: "full" }, views: Object.fromEntries(Object.keys(by).map((k) => [k, views(k)])) } }] });
+
+  it("lists All days and each day on a hidden sheet, and picks each figure by day x shift", async () => {
+    const wb = await load(await file());
+    const ws = wb.getWorksheet("Daily")!;
+    expect([ws.getCell("A3").value, ws.getCell("B3").value, ws.getCell("C3").value, ws.getCell("D3").value]).toEqual(["Day", "All days", "Shift", "Day + Night"]);
+    expect(ws.getCell("B3").dataValidation?.formulae).toEqual(["'Lists'!$A$1:$A$3"]);
+    const lists = wb.getWorksheet("Lists")!;
+    expect(lists.state).toBe("hidden");
+    expect([1, 2, 3].map((r) => lists.getCell(r, 1).value)).toEqual(["All days", "Mon 14-12", "Tue 15-12"]);
+    const f: string[] = [];
+    ws.eachRow((r) => r.eachCell((c) => { const v = c.value as { formula?: string }; if (v?.formula?.startsWith("CHOOSE")) f.push(v.formula); }));
+    const pick = `CHOOSE((MATCH($B$3,'Lists'!$A$1:$A$3,0)-1)*3+MATCH($D$3,{"Day + Night","Day","Night"},0)`;
+    expect(f[0]).toBe(`${pick},"5 units + 2 pcs",3,"2 units + 2 pcs",2,2,"","3 units + 2 pcs",1,"2 units + 2 pcs")`);
+    expect(f[1]).toBe(`${pick},9,6,3,4,4,"",5,2,3)`);
+  });
+
+  it.skipIf(!existsSync("/usr/bin/soffice"))("recalculates to the day and shift picked (LibreOffice)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "daycell-"));
+    const wb = await load(await file());
+    const ws = wb.getWorksheet("Daily")!;
+    let at = "";
+    ws.eachRow((r) => r.eachCell((c) => { const v = c.value as { formula?: string }; if (!at && v?.formula?.includes(",9,6,3,")) at = c.address; }));
+    ws.getCell("B3").value = "Tue 15-12";
+    ws.getCell("D3").value = "Night";
+    writeFileSync(join(dir, "r.xlsx"), Buffer.from(await wb.xlsx.writeBuffer()));
+    const user = join(dir, "lo", "user");
+    mkdirSync(user, { recursive: true });
+    writeFileSync(join(user, "registrymodifications.xcu"), `<?xml version="1.0" encoding="UTF-8"?><oor:items xmlns:oor="http://openoffice.org/2001/registry" xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><item oor:path="/org.openoffice.Office.Calc/Formula/Load"><prop oor:name="OOXMLRecalcMode" oor:op="fuse"><value>0</value></prop></item></oor:items>`);
+    execFileSync("soffice", [`-env:UserInstallation=file://${join(dir, "lo")}`, "--headless", "--convert-to", "xlsx:Calc MS Excel 2007 XML", "--outdir", join(dir, "out"), join(dir, "r.xlsx")], { stdio: "ignore", timeout: 120_000 });
+    const after = await load(readFileSync(join(dir, "out", "r.xlsx")));
+    expect((after.getWorksheet("Daily")!.getCell(at).value as { result?: unknown }).result).toBe(3);
+  }, 180_000);
 });

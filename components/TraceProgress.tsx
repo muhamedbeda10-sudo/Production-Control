@@ -2,7 +2,7 @@
 
 import { Fragment, useState } from "react";
 import { ChevronDown, ChevronRight, Puzzle } from "lucide-react";
-import { EmptyState, Segmented } from "@/components/primitives";
+import { EmptyState } from "@/components/primitives";
 import { ErrorState, TableFrame } from "@/components/DataTable";
 import { PartsStateBadge } from "@/components/PartsStateBadge";
 import { StageCell } from "@/components/TraceCells";
@@ -18,17 +18,14 @@ import { SHOT_BLAST } from "@/lib/domain/terms";
 // the pieces short for the next unit). The figures are the Parts window's (the engine's blocks, a BoM's summed); the grid
 // is laid out by `progressGrid` (lib/tracking/orderPartsSummary.ts).
 
-type Show = "all" | "left";
-
 /** A stage's word in a column head. */
 const SHORT: Record<string, string> = { Cutting: "Cut", Bending: "Bend", Pressing: "Press", Welding: "Weld", "Shot Blasting": SHOT_BLAST, Painting: "Paint" };
 
-function Grid({ block, show }: { block: Summed; show: Show }) {
+function Grid({ block }: { block: Summed }) {
   const { stages, rows } = progressGrid(block.b);
   const [open, setOpen] = useState<Set<string>>(new Set());
-  const shown = show === "left" ? rows.filter((r) => r.state !== "done") : rows;
   const toggle = (c: string) => setOpen((o) => { const n = new Set(o); if (n.has(c)) n.delete(c); else n.add(c); return n; });
-  if (!shown.length) return <EmptyState compact icon={Puzzle} title={show === "left" ? "Nothing left to make" : "No components on the plan"} />;
+  if (!rows.length) return <EmptyState compact icon={Puzzle} title="No components on the plan" />;
   const span = stages.length + 3;
   return (
     <TableFrame enlarge={false}>
@@ -44,16 +41,15 @@ function Grid({ block, show }: { block: Summed; show: Show }) {
           </tr>
         </thead>
         <tbody>
-          {shown.map((r) => <Row key={r.component} r={r} stages={stages} show={show} open={open.has(r.component)} onToggle={() => toggle(r.component)} span={span} />)}
+          {rows.map((r) => <Row key={r.component} r={r} stages={stages} open={open.has(r.component)} onToggle={() => toggle(r.component)} span={span} />)}
         </tbody>
       </table>
     </TableFrame>
   );
 }
 
-function Row({ r, stages, show, open, onToggle, span }: { r: GridRow; stages: string[]; show: Show; open: boolean; onToggle: () => void; span: number }) {
-  // "What is left" hides the parts with nothing left at any stage too (#1195), as it hides the components done
-  const parts = show === "left" ? r.parts.filter((p) => Object.values(p.cells).some((c) => c.left > 0)) : r.parts;
+function Row({ r, stages, open, onToggle, span }: { r: GridRow; stages: string[]; open: boolean; onToggle: () => void; span: number }) {
+  const parts = r.parts;
   const has = parts.length > 0;
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
@@ -94,7 +90,6 @@ function Row({ r, stages, show, open, onToggle, span }: { r: GridRow; stages: st
 
 export function TraceProgress({ line, of }: { line: ProductLine; of: PartsOf }) {
   const { data, retry } = usePartsData(line, of);
-  const [show, setShow] = useState<Show>("all");
   if (data === null) return <p className="text-sm text-muted p-3" role="status">Reading the progress…</p>;
   if ("error" in data) return <ErrorState title="The progress could not be read" detail={data.error} onRetry={retry} />;
   const blocks = data.kind === "mo" ? data.blocks : data.total ? [data.total] : [];
@@ -103,13 +98,12 @@ export function TraceProgress({ line, of }: { line: ProductLine; of: PartsOf }) 
   return (
     <section className="flex flex-col gap-2" aria-label="Progress">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Segmented<Show> label="Show" value={show} onChange={setShow} options={[{ value: "all", label: "Everything" }, { value: "left", label: "What is left" }]} />
         <span className="text-xs text-muted">{data.kind === "bom" ? `every MO of this BoM summed · ` : ""}{data.countedTo ? `papers to ${formatDate(data.countedTo)}` : ""}</span>
       </div>
       {blocks.map((b) => (
         <div key={b.b.key} className="flex flex-col gap-1">
           {blocks.length > 1 && <h3 className="text-sm font-semibold">{b.b.month} plan · {formatQty(b.b.plannedQty)}</h3>}
-          <Grid block={b} show={show} />
+          <Grid block={b} />
           <OutsideNote block={b.b} />
         </div>
       ))}

@@ -41,7 +41,7 @@ export function fileNameOf(nav: ExcelNav | undefined, a: { title: string; day: s
   const period = a.from !== a.to;
   const name = nav?.fileName
     ? nav.fileName.replace(/\{(title|day|from|to|variant)\}/g, (_m, k: string) =>
-      k === "title" ? a.title : k === "variant" ? a.variant ?? "" : date(k === "day" ? a.day : k === "from" ? a.from : a.to))
+      k === "title" ? a.title : k === "variant" ? a.variant ?? "" : k === "day" && period ? `${date(a.from)}_${date(a.to)}` : date(k === "day" ? a.day : k === "from" ? a.from : a.to)) // {day} of a period file = its days (#1212)
     : `${safe(a.title)}${a.variant ? `_${a.variant}` : ""}_${period ? `${date(a.from)}_${date(a.to)}` : date(a.day)}`;
   return `${safe(name) || "report"}.xlsx`;
 }

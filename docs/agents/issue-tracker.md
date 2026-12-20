@@ -2,7 +2,7 @@
 
 Issues and specs for this repo live as GitHub issues. Use the `gh` CLI for all operations.
 
-**This is where all planned work lives** (no handoff files): a spec is an issue (often the parent, with its tickets as sub-issues), every task or bug is an issue, and the PR that does it says `Closes #<n>`. `dev` is the default branch (Beda 10-12), so merging the PR into `dev` closes the issue; if it is still open after the merge, close it with a comment that links the PR. Every open issue is on the GitHub Projects board **Production Control** (Backlog -> In Progress -> Review -> Done). Triage labels: `docs/agents/triage-labels.md`.
+**This is where all planned work lives** (no handoff files): a spec is an issue (often the parent, with its tickets as sub-issues), every task or bug is an issue, and its work is committed straight on `dev` with `Refs #<n>` in the message (Beda 18-12: no branch or PR per issue); after the push the issue is closed with a comment naming the commit(s). `dev` is the default branch (Beda 10-12). Every open issue is on the GitHub Projects board **Production Control** (Backlog -> In Progress -> Review -> Done). Triage labels: `docs/agents/triage-labels.md`.
 
 > **Cloud sessions:** where `gh issue …` / `gh pr …` are refused, do the same through the REST API: `gh api repos/{owner}/{repo}/issues` (create with `-f title=… -f body=…`, read with `repos/{owner}/{repo}/issues/<n>`, comment with `repos/{owner}/{repo}/issues/<n>/comments`, labels with `repos/{owner}/{repo}/issues/<n>/labels`, close with `-X PATCH … -f state=closed`).
 

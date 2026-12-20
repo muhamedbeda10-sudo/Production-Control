@@ -4,7 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-17 afternoon 47, Riyadh (master pending, dev `d95e6ff`: Trace bar code + chips only, no Delivery stage on LV / MB orders #1198)
+
+## 2026-12-20 morning 48, Riyadh (dev `9f52b73`: Production report by period, a Day pick in its Excel file #1212; Trace Progress switch gone #1211)
+
+- Reports by period (all three lines; #1212, ADR 0126): a day source over a period adds up its recorded days by its own rule (departments' units / pieces / target and Achieved again, attendance heads, Machine Logs pieces, an MO stage's made; the Log rows behind the figures one day under the other); another day source reads the period's last day. A period filter may open on the newest recorded day (`default: "newest"`). A report file over a period gets a **Day** cell (All days + each recorded day, a drop-down) beside the Shift cell on each sheet that follows the period, its tables' figures picked by day x shift. Every report file's Data sheet (and its day list) is hidden. The Production report's definition moves to the period by the API (no Index page).
+- Trace Progress (all three lines): the Everything / What is left switch is gone (it changed nothing with no component done); every component and part is shown, a done one keeps its Done state (#1211).
+
+## 2026-12-17 afternoon 47, Riyadh (master `1e97bd7`, dev `d95e6ff`: Trace bar code + chips only, no Delivery stage on LV / MB orders #1198)
 
 - Trace: a traced BoM / MO's bar shows only the code and its chips on all three lines: the BOM / MO search, the Trace button, refresh and back left it (Trace's landing and the not-found page keep their search). An LV / MB order has no Delivery stage anywhere (Trace Progress, the Parts window, Missing parts): the engine's details report skips it, as the plan cells already did; no figure moved, the number lock re-taken for the Details tab's rows and their links only (#1198).
 

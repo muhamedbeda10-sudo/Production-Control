@@ -7,11 +7,11 @@ import { LINE_LABEL } from "@/lib/domain/lines";
 import { audited } from "@/lib/server/audited";
 import { getReport } from "./store";
 import { fileNameOf, specFor, variantOf } from "@/lib/domain/reports/output";
-import { ctxOf, pageView, reportArgs, type ReportArgs } from "./view";
+import { ctxOf, pageView, reportArgs, type ReportArgs, type SectionView } from "./view";
 import { queriesOf } from "@/lib/domain/reports/run";
 import { sourceOf } from "@/lib/domain/reports/sources";
 import type { PageSpec } from "@/lib/domain/reports/spec";
-import { reportWorkbookOf, SHIFTS, type BookPage } from "./excel";
+import { pickKey, reportWorkbookOf, SHIFTS } from "./excel";
 import { XLSX_TYPE } from "@/lib/excel/workbook";
 
 // A report's Excel export (ADR 0107, #802): the same views the screen shows, every page, made at once from the report
@@ -52,14 +52,25 @@ export async function exportReport(user: User, slug: string, sp: Search, base: s
   if (args.missingDay) return { ok: false, status: 404, error: `No production recorded on ${formatDate(args.missingDay)}.` };
   const period = spec.filters.some((f) => f.kind === "period");
   const { scope, filters } = scopeOf(args, period);
-  // a Shift cell (#1099): a page whose sources read a shift holds the other shifts' views too, its tables' figures follow the cell
-  const shifted = (p: PageSpec) => !!spec.excelNav?.shift && !period && spec.filters.some((f) => f.kind === "shift")
-    && p.sections.some((s) => s.blocks.some((b) => queriesOf(b).some((q) => sourceOf(q.source)?.takes.includes("shift"))));
+  // a Shift cell (#1099): a page whose sources read a shift holds the other shifts' views too; a Day cell (#1212): a page
+  // whose sources follow the period holds each recorded day's views; its tables' figures follow the cells
+  const queries = (p: PageSpec) => p.sections.flatMap((s) => s.blocks.flatMap(queriesOf));
+  const shifted = (p: PageSpec) => !!spec.excelNav?.shift && spec.filters.some((f) => f.kind === "shift") && queries(p).some((q) => sourceOf(q.source)?.takes.includes("shift"));
+  const periodDays = period ? args.days.filter((d) => d >= args.from && d <= args.to).sort() : [];
+  const dayed = (p: PageSpec) => periodDays.length > 1 && queries(p).some((q) => { const s = sourceOf(q.source); return !!s && !q.offset && q.window === undefined && (s.grain === "period" || !!s.days); });
   const pages = await Promise.all(spec.pages.map(async (p) => {
-    const ctx = ctxOf(args, slug, p.id);
-    const sections = await pageView(p, args, ctx, now, true);
-    const shifts = shifted(p) ? Object.fromEntries(await Promise.all(SHIFTS.map(async (s) => [s, s === args.shift ? sections : await pageView(p, { ...args, shift: s }, ctxOf({ ...args, shift: s }, slug, p.id), now)] as const))) as BookPage["shifts"] : undefined;
-    return { id: p.id, title: p.title, ...(p.sheet ? { sheet: p.sheet } : {}), sections, ...(shifts ? { shifts, shift: args.shift } : {}) };
+    const sections = await pageView(p, args, ctxOf(args, slug, p.id), now, true);
+    const shifts = shifted(p), days = dayed(p) ? periodDays : null;
+    if (!shifts && !days) return { id: p.id, title: p.title, ...(p.sheet ? { sheet: p.sheet } : {}), sections };
+    // every pick's views, one day at a time (a day's facts are built once when first read)
+    const views: Record<string, SectionView[]> = {};
+    for (const day of ["", ...(days ?? [])]) {
+      const at = day ? { ...args, day, from: day, to: day } : args;
+      await Promise.all((shifts ? SHIFTS : [args.shift]).map(async (s) => {
+        views[pickKey(day, s)] = !day && s === args.shift ? sections : await pageView(p, { ...at, shift: s }, ctxOf({ ...at, shift: s }, slug, p.id), now);
+      }));
+    }
+    return { id: p.id, title: p.title, ...(p.sheet ? { sheet: p.sheet } : {}), sections, picks: { days, shifts, own: { day: "", shift: args.shift }, views } };
   }));
   const by = user.name ?? user.email ?? null;
   const bytes = await reportWorkbookOf({ title: report.title, slug, scope, filters: filters.join(" · "), pages, base, madeAt: now, by, ...(spec.look ? { look: spec.look } : {}),
