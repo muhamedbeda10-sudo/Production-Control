@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { madeCell, sumDays } from "./days";
 import { sourceOf } from "./sources";
 
-describe("#1212 a day source over a period", () => {
+describe("ADR 0126: #1212 a day source over a period adds up its days", () => {
   it("adds a department's units, pieces and target, rebuilds its Made cell and Achieved", () => {
     const row = (units: number, pieces: number | null, counted: number, achieved: number, fig: string | null) =>
       ({ line: "TR", lineName: "Transformers", dept: "Cutting", stage: "Cutting", component: "Core", label: "Core Frame", units, pieces, shown: pieces ? `${units} units + ${pieces} pcs` : units, shownFormat: pieces ? "text" : "int", target: 30, counted, achieved, fig, figTitle: fig, behind: fig ? "records" : null });
