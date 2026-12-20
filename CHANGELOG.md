@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-20 morning 52, Riyadh (master `PENDING`, dev `f3ceff2`: Day cell groups of other days #1212)
+
 - A report file's Day cell: a group only another day holds (a BoM's loose pieces on the Sources page) joins its table too, its heading and rows empty on the other days (#1212).
 
 ## 2026-12-20 morning 51, Riyadh (master `7020a47`, dev `63831f7`: Day cell rows of other days, one-to-one pairing, notes #1212)
