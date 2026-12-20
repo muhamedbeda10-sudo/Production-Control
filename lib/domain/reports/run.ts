@@ -101,7 +101,7 @@ export function formatsOf(q: Query): Record<string, Format> {
   const src = sourceOf(q.source);
   const f: Record<string, Format> = Object.fromEntries((src?.columns ?? []).map((c) => [c.id, c.format]));
   for (const m of q.measures ?? []) {
-    f[m.id] = m.agg === "count" || m.agg === "distinct" ? "int" : m.agg === "ratio" ? "pct" : m.field ? f[m.field] ?? "num" : "num";
+    f[m.id] = m.format ? m.format : m.agg === "count" || m.agg === "distinct" ? "int" : m.agg === "ratio" ? "pct" : m.field ? f[m.field] ?? "num" : "num";
   }
   return f;
 }
@@ -525,6 +525,13 @@ function metersView(b: MetersBlock, rows: readonly Row[], ctx: Ctx, trace: Trace
   };
 }
 
+/** The mean over the x values of the first y summed per x (all its series): a chart's own average line (#1220). */
+function meanOverX(rows: readonly Row[], x: string, y: string): number | null {
+  const sums = new Map<string, number>();
+  for (const r of rows) { const v = num(r[y]); if (v !== null) sums.set(key(r[x]), (sums.get(key(r[x])) ?? 0) + v); }
+  return sums.size ? Math.round(([...sums.values()].reduce((a, b) => a + b, 0) / sums.size) * 10) / 10 : null;
+}
+
 export function chartView(b: ChartBlock, rows: readonly Row[], ctx: Ctx, at: string, trace: Trace = null): ChartView {
   const formats = formatsOf(b.query), src = tracer(b.query, trace);
   const labels = Object.fromEntries(b.y.map((f) => [f, labelOf(b.query, f)]));
@@ -535,7 +542,7 @@ export function chartView(b: ChartBlock, rows: readonly Row[], ctx: Ctx, at: str
   const charts = [...groups].map(([k, rs]) => {
     const title = b.each ? formatValue(k, eachFormat) : b.title ? fill(b.title, {}, ctx) : `${b.y.map((f) => labels[f]).join(", ")} by ${labelOf(b.query, b.x).toLowerCase()}`;
     const targets = (b.targets ?? []).flatMap((t) => {
-      const v = t.value ?? num(rs.find((r) => num(r[t.field ?? ""]) !== null)?.[t.field ?? ""]);
+      const v = t.avg ? meanOverX(rs, b.x, b.y[0]) : t.value ?? num(rs.find((r) => num(r[t.field ?? ""]) !== null)?.[t.field ?? ""]);
       return v === null || v === undefined ? [] : [{ value: v, label: t.label }];
     });
     const input = chartInputOf(rs, { form: b.form, title: b.each && b.title ? `${title} · ${fill(b.title, {}, ctx)}` : title, unit: b.unit, x: b.x, y: b.y, labels, series: b.series,

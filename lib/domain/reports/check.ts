@@ -125,7 +125,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
     const measures = list(v.measures, `${at}.measures`, L.measures).flatMap((m, i): Measure[] => {
       const a = `${at}.measures[${i}]`;
       if (!isObj(m)) { err(a, "must be {id, agg, field?}"); return []; }
-      unknownKeys(m, a, ["id", "agg", "field", "of", "to", "label"]);
+      unknownKeys(m, a, ["id", "agg", "field", "of", "to", "label", "format"]);
       const id = typeof m.id === "string" && /^[A-Za-z][A-Za-z0-9]{0,30}$/.test(m.id) ? m.id : (err(`${a}.id`, "must be a short word (letters and digits)"), "");
       const agg = oneOf(m.agg, AGGS, `${a}.agg`, true);
       const out: Measure = { id, agg: agg ?? "sum" };
@@ -138,6 +138,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
       }
       const label = text(m.label, `${a}.label`, L.title);
       if (label) out.label = label;
+      const mf = oneOf(m.format, FORMATS, `${a}.format`); if (mf) out.format = mf;
       return id && agg ? [out] : [];
     });
     for (const m of measures) if (m.agg === "ratio") for (const r of [m.of, m.to]) if (!measures.some((x) => x.id === r && x.agg !== "ratio")) err(`${at}.measures.${m.id}`, `"${r}" is no measure of this query`);
@@ -520,11 +521,15 @@ export function checkReportSpec(raw: unknown): CheckResult {
         const title = text(v.title, `${at}.title`, L.title); slots(title, new Set(), `${at}.title`); if (title) out.title = title;
         const series = fieldIn(v.series, q.fields, `${at}.series`, false); if (series) out.series = series;
         const each = fieldIn(v.each, q.fields, `${at}.each`, false); if (each) out.each = each;
-        const targets = list(v.targets, `${at}.targets`, L.targets).flatMap((t, i): { value?: number; field?: string; label: string }[] => {
+        const targets = list(v.targets, `${at}.targets`, L.targets).flatMap((t, i): { value?: number; field?: string; avg?: true; label: string }[] => {
           const a = `${at}.targets[${i}]`;
-          if (!isObj(t)) { err(a, "must be {value | field, label}"); return []; }
-          unknownKeys(t, a, ["value", "field", "label"]);
+          if (!isObj(t)) { err(a, "must be {value | field | avg, label}"); return []; }
+          unknownKeys(t, a, ["value", "field", "avg", "label"]);
           const label = text(t.label, `${a}.label`, 40, true) ?? "";
+          if (t.avg !== undefined) {
+            if (t.avg !== true || t.value !== undefined || t.field !== undefined) { err(a, "avg must be true, without value or field"); return []; }
+            return [{ avg: true, label }];
+          }
           if (typeof t.value === "number") return [{ value: t.value, label }];
           const field = fieldIn(t.field, q.fields, `${a}.field`);
           return field ? [{ field, label }] : [];
