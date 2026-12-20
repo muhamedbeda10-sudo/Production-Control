@@ -501,3 +501,35 @@ describe("#1212 a period report's file: a Shift cell beside its Day cell, openin
     expect(!no.ok && no.errors.join(" ")).toContain("a Shift cell needs a shift filter");
   });
 });
+
+describe("#1220: a chart's own average line", () => {
+  it("each small chart gets the mean a category of its stacked values; avg goes alone", () => {
+    const c = checkReportSpec(spec([{ kind: "chart", form: "bar", query: { source: "papers" }, x: "day", y: ["qty"], series: "shift", each: "machine", stacked: true, targets: [{ avg: true, label: "Average a day" }] }]));
+    expect(c.ok ? [] : c.errors).toEqual([]);
+    if (!c.ok) return;
+    const chart = c.spec.pages[0].sections[0].blocks[0];
+    const rows = [
+      { machine: "GF", day: "2026-12-01", shift: "Day", qty: 10 }, { machine: "GF", day: "2026-12-01", shift: "Night", qty: 20 },
+      { machine: "GF", day: "2026-12-02", shift: "Day", qty: 15 }, { machine: "B5-19", day: "2026-12-01", shift: "Day", qty: 7 },
+    ];
+    const [v] = blockViews(chart, () => rows, ctx, "c") as unknown as { charts: { title: string; input: string }[] }[];
+    expect(v.charts.map((ch) => [ch.title, JSON.parse(ch.input).targets])).toEqual([
+      ["GF", [{ value: 22.5, label: "Average a day" }]], ["B5-19", [{ value: 7, label: "Average a day" }]],
+    ]);
+    const bad = checkReportSpec(spec([{ kind: "chart", form: "bar", query: { source: "papers" }, x: "day", y: ["qty"], targets: [{ avg: true, value: 3, label: "x" }] }]));
+    expect(bad.ok ? "" : bad.errors.join("\n")).toMatch(/avg must be true, without value or field/);
+  });
+});
+
+describe("#1220: a measure's own format", () => {
+  it("a ratio may show as a number a day, a wrong format is refused", () => {
+    const q = { source: "papers", groupBy: ["machine"], measures: [{ id: "pcs", agg: "sum", field: "qty" }, { id: "days", agg: "distinct", field: "day" }, { id: "perDay", agg: "ratio", of: "pcs", to: "days", format: "int" }] };
+    const c = checkReportSpec(spec([{ kind: "table", query: q, columns: [{ field: "machine" }, { field: "perDay" }] }]));
+    expect(c.ok ? [] : c.errors).toEqual([]);
+    if (!c.ok) return;
+    const [v] = blockViews(c.spec.pages[0].sections[0].blocks[0], () => [{ machine: "GF", day: "2026-12-01", qty: 10 }, { machine: "GF", day: "2026-12-02", qty: 15 }], ctx, "t") as TableView[];
+    expect(v.rows[0].cells.map((x) => x.t)).toEqual(["GF", "13"]);
+    const bad = checkReportSpec(spec([{ kind: "table", query: { ...q, measures: [{ id: "n", agg: "count", format: "kg" }] }, columns: [{ field: "n" }] }]));
+    expect(bad.ok ? "" : bad.errors.join("\n")).toMatch(/format/);
+  });
+});

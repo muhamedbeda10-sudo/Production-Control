@@ -41,7 +41,8 @@ export interface Condition { field: string; op: ConditionOp; value?: string | nu
 export const AGGS = ["sum", "count", "distinct", "avg", "min", "max", "first", "last", "ratio"] as const;
 export type Agg = (typeof AGGS)[number];
 /** One figure of a grouped query: an aggregate of a field, or `of` ÷ `to` (two measures of the same query). */
-export interface Measure { id: string; agg: Agg; field?: string; of?: string; to?: string; label?: string }
+/** A measure; format = how its figure shows (else a count / distinct int, a ratio pct, the rest its field's), #1220. */
+export interface Measure { id: string; agg: Agg; field?: string; of?: string; to?: string; label?: string; format?: Format }
 
 export interface Sort { by: string; desc?: boolean }
 export interface Query {
@@ -219,7 +220,8 @@ export interface ChartBlock {
   series?: string;
   /** One small chart per value of this field (the Dashboard's last 7 days, one per line). */
   each?: string;
-  targets?: { value?: number; field?: string; label: string }[];
+  /** A dashed line each: a fixed value, a row field's value, or avg = the mean over x of the summed first y (each small chart its own, #1220). */
+  targets?: { value?: number; field?: string; avg?: true; label: string }[];
   stacked?: boolean | "percent"; horizontal?: boolean; labels?: boolean; curve?: "smooth" | "linear" | "step";
   unit?: string; height?: number;
   /** The series' colours, in order (else the chart palette's). */
