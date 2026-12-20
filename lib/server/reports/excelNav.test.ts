@@ -178,4 +178,23 @@ describe("#1212 a Day cell beside the Shift cell: the sheet's tables follow both
     expect(f.filter((x) => x.endsWith(',9,9,"")'))).toHaveLength(1);
     expect(f.some((x) => x.includes('"Cutting (1)","","Cutting (1)"'))).toBe(true);
   });
+
+  it("pairs rows of the same words one to one, and adds a row only another day holds", async () => {
+    const t: Block = { kind: "table", query: { source: "papers" }, columns: [{ field: "part" }, { field: "qty" }], total: ["qty"] };
+    const rowsBy: Record<string, Row[]> = {
+      "|full": [{ part: "Recut", qty: 4 }, { part: "Recut", qty: 6 }],
+      "2026-12-14|full": [{ part: "Recut", qty: 4 }, { part: "Old MO", qty: 2 }],
+      "2026-12-15|full": [{ part: "Recut", qty: 6 }],
+    };
+    const v = (k: string) => [{ views: blockViews(t, () => rowsBy[k], ctx, "x", false), failed: [] }];
+    const wb = await load(await reportWorkbookOf({ title: "Production", slug: "production", scope: "14-15 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-16T08:00:00Z"), by: null,
+      pages: [{ id: "x", title: "Extra", sections: v("|full"), picks: { days: ["2026-12-14", "2026-12-15"], shifts: false, own: { day: "", shift: "full" }, views: Object.fromEntries(Object.keys(rowsBy).map((k) => [k, v(k)])) } }] }));
+    const ws = wb.getWorksheet("Extra")!;
+    const rows: unknown[][] = [];
+    ws.eachRow((r, n) => { if (n > 4) rows.push([r.getCell(1).value, (r.getCell(2).value as { formula?: string })?.formula ?? r.getCell(2).value]); });
+    const pick = "MATCH($B$3,'Lists'!$A$1:$A$3,0)";
+    // rows of the same words pair in order: a day's Recut is read once (the 15th's on the first Recut row, its words the
+    // same), so each day's total is its own; Old MO, only on the 14th, joins the table
+    expect(rows.slice(0, 3)).toEqual([["Recut", `CHOOSE(${pick},4,4,6)`], ["Recut", `CHOOSE(${pick},6,"","")`], ["Old MO", `CHOOSE(${pick},"",2,"")`]]);
+  });
 });
