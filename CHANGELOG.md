@@ -5,7 +5,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 
-## 2026-12-20 morning 49, Riyadh (dev `7ba1aba`: a period report keeps its Shift cell #1212)
+## 2026-12-20 morning 49, Riyadh (master `93cb96f`, dev `7ba1aba`: a period report keeps its Shift cell #1212)
 
 - A report's Shift cell (`excelNav.shift`) works with a period too, beside its Day cell (the check refused it on a period report; #1212).
 
