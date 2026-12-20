@@ -10,7 +10,7 @@ import { badParams, isLinkTarget, LINK_TARGETS } from "./links";
 import { specFor } from "./output";
 import { sourceOf } from "./sources";
 import {
-  ACCENTS, AGGS, BLOCK_KINDS, CONDITION_OPS, FILTER_KINDS, FORMATS, ICON_SETS, OUTPUTS, PERIOD_DEFAULTS, REPORT_KINDS, REPORT_LIMITS as L, REPORT_SPEC_V, RESERVED_SLUGS, RULE_KINDS, SCHEDULE_EVERY, SEND_TO, SLUG_RE, TILE_ICONS, TONES, WEEKDAYS,
+  ACCENTS, AGGS, BLOCK_KINDS, CONDITION_OPS, FILTER_KINDS, FORMATS, ICON_SETS, OUTPUTS, NEWEST_DAY, PERIOD_DEFAULTS, REPORT_KINDS, REPORT_LIMITS as L, REPORT_SPEC_V, RESERVED_SLUGS, RULE_KINDS, SCHEDULE_EVERY, SEND_TO, SLUG_RE, TILE_ICONS, TONES, WEEKDAYS,
   type Block, type FilterKind, type PresetSpec, type ScheduleSpec, type CellRule, type ColumnSpec, type Condition, type FilterSpec, type LinkSpec, type Measure, type PageSpec, type Query, type ReportLook, type ReportSpec, type SectionSpec, type SheetSpec, type ExcelNav, type PrintSpec, type VariantSpec, PAPERS, OPEN_CELLS, DATE_FORMATS,
   SHAPES, SPARK_KINDS, XL_ALIGNS, XL_BORDERS, XL_VALIGNS, type ShapeSpec, type SparkSpec, type XlColor, type XlStyle,
 } from "./spec";
@@ -775,7 +775,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
     } else for (const k of ["field", "source", "param"]) if (f[k] !== undefined) err(`${a}.${k}`, "only a field filter names a field");
     const label = text(f.label, `${a}.label`, 40); if (label) out.label = label;
     if (f.default !== undefined) {
-      if (kind === "period") { const d = oneOf(f.default, PERIOD_DEFAULTS, `${a}.default`); if (d) out.default = d; }
+      if (kind === "period") { const d = oneOf(f.default, [...PERIOD_DEFAULTS, NEWEST_DAY] as const, `${a}.default`); if (d) out.default = d; }
       else if (kind === "shift") { const d = oneOf(f.default, ["full", "day", "night"] as const, `${a}.default`); if (d) out.default = d; }
       else err(`${a}.default`, `a ${kind} filter has no default`);
     }

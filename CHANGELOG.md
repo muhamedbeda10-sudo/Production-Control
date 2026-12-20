@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Reports by period (all three lines; #1212, ADR 0126): a day source over a period adds up its recorded days by its own rule (departments' units / pieces / target and Achieved again, attendance heads, Machine Logs pieces, an MO stage's made; the Log rows behind the figures one day under the other); another day source reads the period's last day. A period filter may open on the newest recorded day (`default: "newest"`). A report file over a period gets a **Day** cell (All days + each recorded day, a drop-down) beside the Shift cell on each sheet that follows the period, its tables' figures picked by day x shift. Every report file's Data sheet (and its day list) is hidden. The Production report's definition moves to the period by the API (no Index page).
 - Trace Progress (all three lines): the Everything / What is left switch is gone (it changed nothing with no component done); every component and part is shown, a done one keeps its Done state (#1211).
 
 ## 2026-12-17 afternoon 47, Riyadh (master `1e97bd7`, dev `d95e6ff`: Trace bar code + chips only, no Delivery stage on LV / MB orders #1198)

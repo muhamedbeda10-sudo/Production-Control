@@ -131,7 +131,7 @@ describe("#900 the file's Search sheet (the old report file's): formulas only", 
       ] });
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(Buffer.from(bytes) as unknown as ExcelJS.Buffer);
-    expect(wb.worksheets.map((w) => [w.name, w.state])).toEqual([["Search", "visible"], ["Orders", "visible"], ["Search rows", "hidden"], ["Data", "visible"]]);
+    expect(wb.worksheets.map((w) => [w.name, w.state])).toEqual([["Search", "visible"], ["Orders", "visible"], ["Search rows", "hidden"], ["Data", "hidden"]]);
     // the section's heading a dark band (the look's bands)
     const band = wb.getWorksheet("Orders")!.getColumn(1).values.findIndex((v) => v === "ORDERS");
     expect(band).toBeGreaterThan(0);

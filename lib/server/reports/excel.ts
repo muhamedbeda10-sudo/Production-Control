@@ -172,17 +172,26 @@ class DataSheet {
   }
 }
 
-/** A page of the report as the file writes it. */
-export interface BookPage { id: string; title: string; sheet?: SheetSpec; sections: SectionView[];
-  /** The page's views for each shift (#1099): its sheet gets a Shift cell its tables' figures follow; `shift` = the views' own. */
-  shifts?: Record<Shift, SectionView[]>; shift?: Shift }
-
 /** The shifts a Shift cell picks (#1099), in its formulas' order, and their words in the cell. */
 export const SHIFTS = ["full", "day", "night"] as const;
 export type Shift = (typeof SHIFTS)[number];
 const SHIFT_WORD: Record<Shift, string> = { full: "Day + Night", day: "Day", night: "Night" };
-/** A figure's three shifts as one formula over the Shift cell. */
-const chooseShift = (ref: string, parts: Record<Shift, string>) => `CHOOSE(MATCH(${ref},{${SHIFTS.map((x) => `"${SHIFT_WORD[x]}"`).join(",")}},0),${SHIFTS.map((x) => parts[x]).join(",")})`;
+/** The Day cell's first choice: the whole period (#1212). */
+export const ALL_DAYS = "All days";
+
+/** What a sheet's Day and Shift cells pick (#1099, #1212): the recorded days of the file's period (null: no Day cell;
+ *  "" = all of them), whether it has a Shift cell, the pick its own views are, and the views of every pick by `pickKey`. */
+export interface PagePicks { days: readonly string[] | null; shifts: boolean; own: { day: string; shift: Shift }; views: Record<string, SectionView[]> }
+export const pickKey = (day: string, shift: Shift) => `${day}|${shift}`;
+/** A page of the report as the file writes it. */
+export interface BookPage { id: string; title: string; sheet?: SheetSpec; sections: SectionView[];
+  /** The page's views for each pick of its sheet's Day / Shift cells: its tables' figures follow them. */
+  picks?: PagePicks }
+
+/** A recorded day as the Day cell lists it ("Thu 17-12"). */
+const dayWord = (iso: string) => `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(`${iso}T00:00:00Z`).getUTCDay()]} ${iso.slice(8, 10)}-${iso.slice(5, 7)}`;
+/** The hidden sheet holding the Day cell's list (longer than a list typed in the cell may be). */
+const LISTS_SHEET = "Lists";
 /** A figure as a formula's operand: a number, a text, or "" (nothing). */
 const operand = (c: Cell | null | undefined) => (!c || isEmpty(c.v) ? (c && c.t && c.t !== "—" ? literal(c.t) : '""') : typeof c.v === "number" ? String(c.v) : literal(c.t));
 
@@ -267,28 +276,47 @@ class SheetWriter {
   /** A finding's words, spread from their column to the sheet's last and wrapped (its lines counted then). */
   spreads: { r: number; col: number; text: string }[] = [];
   readonly L: ExcelLook;
-  /** The sheet's Shift cell (#1099) and the shift its views are, when it has one. */
-  shift: { ref: string; own: Shift } | null = null;
-  /** The block being written in the other shifts (set per view by the book). */
-  alt: Partial<Record<Shift, BlockView | undefined>> | null = null;
+  /** The sheet's Day / Shift cells (#1099, #1212): every pick's key in its formulas' order, the index of the pick as
+   *  a formula over the cells, and the key of its own views. */
+  pick: { keys: string[]; index: string; own: string } | null = null;
+  /** The block being written in the other picks (set per view by the book), by pick key. */
+  alt: Record<string, BlockView | undefined> | null = null;
   /** A table cell's frame in the look. */
   readonly frame: Partial<ExcelJS.Borders>;
   constructor(readonly ws: ExcelJS.Worksheet, readonly book: Book, public page: string) { this.L = book.look; this.frame = frameOf(this.L); }
 
-  /** The Shift cell (#1099) on the blank row under the title: Day + Night / Day / Night, the tables below follow it. */
-  shiftCell(own: Shift) {
-    const r = 3, label = this.ws.getCell(r, 1), x = this.ws.getCell(r, 2), note = this.ws.getCell(r, 3);
-    label.value = "Shift"; label.font = { bold: true, size: this.L.size, color: { argb: argb(this.L.brandDark) } };
-    label.alignment = { horizontal: "right", vertical: "middle" };
-    x.value = SHIFT_WORD[own];
-    x.dataValidation = { type: "list", allowBlank: false, formulae: [`"${SHIFTS.map((k) => SHIFT_WORD[k]).join(",")}"`], showErrorMessage: true, errorTitle: "Shift", error: "Pick Day + Night, Day or Night" };
-    x.font = { bold: true, size: this.L.size, color: { argb: argb(this.L.brandDark) } };
-    x.fill = solid("FFF2CC"); x.border = boxOf(ruleOf(this.L.brand)); x.alignment = { horizontal: "center", vertical: "middle" };
-    x.protection = { locked: false };
-    note.value = "pick Day or Night: every table on this sheet shows that shift";
-    note.font = { italic: true, size: this.L.size - 1, color: { argb: argb(MUTED) } };
+  /** The Day cell (#1212: All days or one recorded day, its list on the hidden Lists sheet) and the Shift cell (#1099:
+   *  Day + Night / Day / Night) on the blank row under the title; the tables below follow them. */
+  pickCells(p: PagePicks, list: string | null) {
+    const r = 3, L = this.L;
+    let col = 1;
+    const put = (name: string, value: string, formula: string, error: string) => {
+      const label = this.ws.getCell(r, col), x = this.ws.getCell(r, col + 1);
+      label.value = name; label.font = { bold: true, size: L.size, color: { argb: argb(L.brandDark) } };
+      label.alignment = { horizontal: "right", vertical: "middle" };
+      x.value = value;
+      x.dataValidation = { type: "list", allowBlank: false, formulae: [formula], showErrorMessage: true, errorTitle: name, error };
+      x.font = { bold: true, size: L.size, color: { argb: argb(L.brandDark) } };
+      x.fill = solid("FFF2CC"); x.border = boxOf(ruleOf(L.brand)); x.alignment = { horizontal: "center", vertical: "middle" };
+      x.protection = { locked: false };
+      this.width(col + 1, value);
+      col += 2;
+      return `$${columnLetter(col - 1)}$${r}`;
+    };
+    const days = p.days && list ? ["", ...p.days] : null, shifts = p.shifts ? [...SHIFTS] : [p.own.shift];
+    const dayRef = days ? put("Day", p.own.day ? dayWord(p.own.day) : ALL_DAYS, list!, "Pick All days or a day of the list") : null;
+    const shiftRef = p.shifts ? put("Shift", SHIFT_WORD[p.own.shift], `"${SHIFTS.map((k) => SHIFT_WORD[k]).join(",")}"`, "Pick Day + Night, Day or Night") : null;
+    const note = this.ws.getCell(r, col);
+    note.value = `pick ${[dayRef ? "a day" : "", shiftRef ? "a shift" : ""].filter(Boolean).join(" and ")}: every table on this sheet shows it`;
+    note.font = { italic: true, size: L.size - 1, color: { argb: argb(MUTED) } };
     this.ws.getRow(r).height = 20;
-    this.shift = { ref: "$B$3", own };
+    const dayAt = dayRef ? `MATCH(${dayRef},${list},0)` : null;
+    const shiftAt = shiftRef ? `MATCH(${shiftRef},{${SHIFTS.map((x) => `"${SHIFT_WORD[x]}"`).join(",")}},0)` : null;
+    this.pick = {
+      keys: (days ?? [p.own.day]).flatMap((d) => shifts.map((s) => pickKey(d, s))),
+      index: dayAt && shiftAt ? `(${dayAt}-1)*${SHIFTS.length}+${shiftAt}` : (dayAt ?? shiftAt)!,
+      own: pickKey(p.own.day, p.own.shift),
+    };
   }
 
   width(col: number, text: string, cap = 48) { this.widths[col] = Math.max(this.widths[col] ?? 8, Math.min(cap, text.length + 2)); }
@@ -327,7 +355,7 @@ class SheetWriter {
   }
 
   /** One figure in its format, its tone and its link (a screen of the app, or a page of the report: a drill). */
-  cell(r: number, col: number, c: Cell, format: Format, zebra = false, alt?: Partial<Record<Shift, Cell | null>>) {
+  cell(r: number, col: number, c: Cell, format: Format, zebra = false, alt?: Record<string, Cell | null>) {
     const x = this.ws.getCell(r, col);
     const empty = c.v === null || c.v === undefined || c.v === "";
     const inside = c.h && !empty ? this.book.inside(c.h) : null;
@@ -347,14 +375,14 @@ class SheetWriter {
       x.value = new Date(`${c.v}T00:00:00Z`);
       x.numFmt = NUM_FMT.day!;
     } else x.value = url ? linkValue(url, c.t) : c.t;
-    // the figure in each shift, picked by the sheet's Shift cell (#1099); left as is when the shifts agree
+    // the figure in each day x shift, picked by the sheet's Day / Shift cells (#1099, #1212); left as is when they agree
     let shifted: string | null = null;
-    if (alt && this.shift) {
-      const own = this.shift.own, cur = x.value as ExcelJS.CellValue;
+    if (alt && this.pick) {
+      const { own, keys, index } = this.pick, cur = x.value as ExcelJS.CellValue;
       const main = inside ? (expr ?? operand(c)) : cur && typeof cur === "object" && "formula" in cur ? cur.formula : operand(c);
-      const parts = Object.fromEntries(SHIFTS.map((s) => [s, s === own ? main : operand(alt[s])])) as Record<Shift, string>;
-      if (SHIFTS.some((s) => s !== own && parts[s] !== operand(c))) {
-        shifted = chooseShift(this.shift.ref, parts);
+      const parts = keys.map((k) => (k === own ? main : operand(alt[k])));
+      if (keys.some((k, i) => k !== own && parts[i] !== operand(c))) {
+        shifted = `CHOOSE(${index},${parts.join(",")})`;
         if (!inside) x.value = { formula: shifted, result: typeof c.v === "number" ? c.v : empty ? "" : c.t } as ExcelJS.CellFormulaValue;
       }
     }
@@ -419,20 +447,20 @@ class SheetWriter {
     this.row++;
     if (!v.rows.length) { this.ws.getCell(this.row, 1).value = v.empty; this.ws.getCell(this.row, 1).font = { italic: true, color: { argb: argb(MUTED) } }; this.row++; }
     const bodyAt: number[] = [], groupAt: { r: number; total: Cell[] | null; rows: number[] }[] = [];
-    // the same table in the other shifts (#1099): a row by its first cell's words, a cell by its column's key; when the
+    // the same table in the other picks (#1099, #1212): a row by its first cell's words, a cell by its column's key; when the
     // first cell names several rows (Sources' Line), by the words of all its text columns (#1146)
     const textAt = v.columns.flatMap((c, i) => (c.numeric ? [] : [i]));
     const firstOnly = new Set(v.rows.map((row) => row.cells[0]?.t ?? "")).size === v.rows.length;
     const keyOf = (row: { cells: Cell[] }) => (firstOnly ? row.cells[0]?.t ?? "" : textAt.map((i) => row.cells[i]?.t ?? "").join("\u0000"));
-    const alts = this.shift && this.alt ? SHIFTS.flatMap((s) => {
+    const alts = this.pick && this.alt ? this.pick.keys.flatMap((s) => {
       const t = this.alt![s];
-      if (!t || t.kind !== "table") return [];
+      if (!t || t.kind !== "table") return [{ s, rows: new Map<string, { cells: Cell[] }>(), at: new Map<string, number>() }]; // nothing on that day
       const rows = new Map<string, { cells: Cell[] }>();
       for (const row of t.rows) if (!rows.has(keyOf(row))) rows.set(keyOf(row), row);
       return [{ s, rows, at: new Map(t.columns.map((c, i) => [c.key, i])) }];
     }) : [];
     const altOf = (row: { cells: Cell[] }, key: string) => (alts.length
-      ? Object.fromEntries(alts.map((a) => { const x = a.rows.get(keyOf(row)), i = a.at.get(key); return [a.s, x && i !== undefined ? x.cells[i] ?? null : null]; })) as Partial<Record<Shift, Cell | null>>
+      ? Object.fromEntries(alts.map((a) => { const x = a.rows.get(keyOf(row)), i = a.at.get(key); return [a.s, x && i !== undefined ? x.cells[i] ?? null : null]; })) as Record<string, Cell | null>
       : undefined);
     let group = -1;
     v.rows.forEach((r, n) => {
@@ -965,7 +993,7 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
   wb.created = a.madeAt;
   wb.calcProperties.fullCalcOnLoad = true; // the formulas (#883) read afresh when Excel opens the file
   const rowsOf = new Map(a.pages.flatMap((p) => p.sections.flatMap((s) => [...(s.data ?? new Map<Query, Row[]>())])));
-  const book = new Book(a.base, a.slug, look, rowsOf, a.slicers ?? []), used = new Set<string>([DATA_SHEET.toLowerCase(), SEARCH_SHEET.toLowerCase()]), charts = new Map<string, SheetDrawing>();
+  const book = new Book(a.base, a.slug, look, rowsOf, a.slicers ?? []), used = new Set<string>([DATA_SHEET.toLowerCase(), SEARCH_SHEET.toLowerCase(), LISTS_SHEET.toLowerCase()]), charts = new Map<string, SheetDrawing>();
   // the sheets (#948): in the order the pages ask, a page written on another's sheet joining it
   // (a sheet's order first, then the page's place: one named 1 comes before the first page that names none)
   const order = [...a.pages].map((p, i) => ({ p, k: p.sheet?.order ?? i + 1, own: p.sheet?.order === undefined ? 1 : 0, i }))
@@ -982,8 +1010,8 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
   const many = a.pages.length > 1;
   hosts.forEach((host, i) => {
     const guests = order.filter((p) => p !== host && hostOf(p) === host.id);
-    const shifted = [host, ...guests].some((p) => p.shifts);
-    const sheet = host.sheet ?? {}, rows = sheet.freeze?.rows ?? (shifted ? 3 : 2), cols = sheet.freeze?.cols ?? 0;
+    const picks = [host, ...guests].find((p) => p.picks)?.picks;
+    const sheet = host.sheet ?? {}, rows = sheet.freeze?.rows ?? (picks ? 3 : 2), cols = sheet.freeze?.cols ?? 0;
     const ws = wb.addWorksheet(names[i], {
       views: [rows || cols ? { state: "frozen", ySplit: rows, xSplit: cols, showGridLines: false } : { showGridLines: false }],
       properties: { tabColor: { argb: argb(sheet.color ?? (i === 0 ? look.brand : "9CA3AF")) } },
@@ -992,8 +1020,7 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
     const w = new SheetWriter(ws, book, host.id);
     const title = `${a.title}${many ? ` · ${sheet.name ?? host.title}` : ""} — ${a.scope}`;
     w.title(title, `${a.filters} · made ${formatDateTime(a.madeAt)}${a.by ? ` by ${a.by}` : ""} · ATC Production Control`);
-    const own = [host, ...guests].find((p) => p.shifts)?.shift;
-    if (own) w.shiftCell(own);
+    if (picks) w.pickCells(picks, picks.days ? dayList(wb, picks.days) : null);
     for (const p of [host, ...guests]) {
       w.page = p.id;
       if (p !== host) w.section(p.title);
@@ -1005,7 +1032,7 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
         s.views.forEach((v, vi) => {
           if (v.tab && v.tab !== tab) w.heading(v.tab);
           tab = v.tab;
-          w.alt = p.shifts ? Object.fromEntries(SHIFTS.map((x) => [x, p.shifts![x][si]?.views[vi]])) : null;
+          w.alt = p.picks ? Object.fromEntries(Object.entries(p.picks.views).map(([k, x]) => [k, x[si]?.views[vi]])) : null;
           w.block(v);
         });
         w.alt = null;
@@ -1021,11 +1048,20 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
   const pageSheets = names.map((n) => wb.getWorksheet(n)!);
   if (book.searches.length) writeSearch(wb, book, pageSheets, look);
   // the inputs the figures read, last (#890)
-  const data = book.data.blocks.size ? wb.addWorksheet(DATA_SHEET, { views: [{ showGridLines: false }], properties: { tabColor: { argb: argb("9CA3AF") } } }) : null;
+  // hidden (Beda 20-12, #1212: the file opens on the report; Excel's Unhide shows it)
+  const data = book.data.blocks.size ? wb.addWorksheet(DATA_SHEET, { state: "hidden", views: [{ showGridLines: false }], properties: { tabColor: { argb: argb("9CA3AF") } } }) : null;
   if (data) book.data.write(data, look);
   if (nav.protect) await protect(nav.protect.edit ?? [], { index, period: !!period, pages: pageSheets, data, blocks: book.data.blocks.values(), searches: book.searches });
   const bytes = new Uint8Array(await wb.xlsx.writeBuffer());
   return addNativeCharts(await fixSheetPr(bytes), charts);
+}
+
+/** The Day cell's list (#1212): All days, then each recorded day, on the hidden Lists sheet (made once per file); its
+ *  range as the cell's list and its MATCH read it. */
+function dayList(wb: ExcelJS.Workbook, days: readonly string[]): string {
+  const ws = wb.getWorksheet(LISTS_SHEET) ?? wb.addWorksheet(LISTS_SHEET, { state: "hidden" });
+  if (!ws.getCell(1, 1).value) [ALL_DAYS, ...days.map(dayWord)].forEach((w, i) => { ws.getCell(i + 1, 1).value = w; });
+  return `${quoted(LISTS_SHEET)}!$A$1:$A$${days.length + 1}`;
 }
 
 /** The index sheet (#948): the report's title band, its period cells when the file has them, then every sheet a link

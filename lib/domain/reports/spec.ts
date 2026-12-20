@@ -26,6 +26,8 @@ export type Output = (typeof OUTPUTS)[number];
 export const FILTER_KINDS = ["day", "period", "shift", "planMonth", "line", "field"] as const;
 export type FilterKind = (typeof FILTER_KINDS)[number];
 /** A period filter's starting choice: one of the date filter's quick picks (lib/domain/dateSlicer.ts). */
+/** A period filter's default that opens on the newest recorded day alone (#1212: the Production report by period). */
+export const NEWEST_DAY = "newest";
 export const PERIOD_DEFAULTS = ["today", "yesterday", "last7", "thisWeek", "lastWeek", "last14", "thisMonth", "lastMonth", "last30"] as const;
 /** A filter of the report's bar. Kind `field` (#828) = a slicer on any field: its choices are that field's values in
  *  `source`'s rows, its pick narrows every block whose rows hold the field (screen and Excel); in the address as `param`
