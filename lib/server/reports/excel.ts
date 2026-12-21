@@ -195,6 +195,30 @@ const LISTS_SHEET = "Lists";
 /** A figure as a formula's operand: a number, a text, or "" (nothing). */
 const operand = (c: Cell | null | undefined) => (!c || isEmpty(c.v) ? (c && c.t && c.t !== "—" ? literal(c.t) : '""') : typeof c.v === "number" ? String(c.v) : literal(c.t));
 
+/** A `when` rule over the cell's own value as an Excel formula over the range's first cell (#1225: Excel's own conditional
+ *  format, so the colour follows the sheet's Day / Shift pick as the figure does), or null: it reads another field, a
+ *  template or a list, which the runner judges and the cell is painted with. Same reading as the runner's `matches`:
+ *  contains ignores case (SEARCH), a compare needs a number. */
+export function liveWhen(rule: CellRule): ((cell: string) => string) | null {
+  if (rule.kind !== "when" || rule.field) return null;
+  const v = rule.value;
+  if (Array.isArray(v) || (typeof v === "string" && v.includes("{"))) return null;
+  const n = typeof v === "number" ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null;
+  const cmp = { gt: ">", gte: ">=", lt: "<", lte: "<=" } as const;
+  switch (rule.op) {
+    case "contains": return v === undefined || v === "" ? null : (c) => `NOT(ISERROR(SEARCH(${literal(String(v))},${c})))`;
+    case "empty": return (c) => `LEN(${c}&"")=0`;
+    case "notEmpty": return (c) => `LEN(${c}&"")>0`;
+    case "eq": case "ne": {
+      if (v === undefined) return null;
+      const same = (c: string) => (n !== null ? `AND(ISNUMBER(${c}),${c}=${n})` : `(${c}&"")=${literal(String(v))}`);
+      return rule.op === "eq" ? same : (c) => `NOT(${same(c)})`;
+    }
+    case "gt": case "gte": case "lt": case "lte": return n === null ? null : (c) => `AND(ISNUMBER(${c}),${c}${cmp[rule.op as keyof typeof cmp]}${n})`;
+    default: return null;
+  }
+}
+
 /** A link to a page of the same report, written once every sheet is (its rows are known then). */
 interface Drill { ws: ExcelJS.Worksheet; r: number; col: number; v: unknown; t: string; page: string; params: [string, string][]; hash: string;
   /** The figure as a formula over its row (a column's calc, #883), shown by the link in place of the number. */
@@ -243,11 +267,18 @@ class Book {
       const keys = d.params.map(([k]) => k);
       const t = (d.hash ? tables.find((x) => x.id === d.hash || x.id.startsWith(`${d.hash}-`)) : undefined)
         ?? tables.find((x) => keys.some((k) => reads(x, k))) ?? tables[0];
+      const hitsOf = (x: Written) => { const want = d.params.filter(([k]) => reads(x, k)); return x.rows.filter((r) => want.every(([k, v]) => valueOf(x, r, k) === v)); };
       let at = "A1";
       if (t) {
-        const want = d.params.filter(([k]) => reads(t, k));
-        const hits = t.rows.filter((r) => want.every(([k, v]) => valueOf(t, r, k) === v));
-        const last = columnLetter(Math.max(1, t.cols)), a = hits[0]?.r, z = hits[hits.length - 1]?.r;
+        // no row of its table: the page's next table that reads its words and has them (#1225: a figure of pieces only
+        // has no unit rows, its pieces are in the table of pieces short of a whole unit)
+        let on = t, hits = hitsOf(t);
+        if (!hits.length) for (const x of tables) {
+          if (x === t || !keys.some((k) => reads(x, k))) continue;
+          const h = hitsOf(x);
+          if (h.length) { on = x; hits = h; break; }
+        }
+        const last = columnLetter(Math.max(1, on.cols)), a = hits[0]?.r, z = hits[hits.length - 1]?.r;
         at = !hits.length ? `A${t.head}` : z - a + 1 === hits.length ? `A${a}:${last}${z}` : `A${a}`;
       }
       const x = d.ws.getCell(d.r, d.col), to = `#${quoted(sheet)}!${at}`;
@@ -539,7 +570,8 @@ class SheetWriter {
         // every other group's rows tinted (#1051), a tone's own fill kept
         if (v.band && (r.g ?? 0) % 2 === 1 && !(cell.n && TONE_FILL[cell.n])) this.ws.getCell(this.row, i + 1).fill = solid(tint(this.L.brand, 0.86));
         if (!sub && c.xl) this.styled(this.ws.getCell(this.row, i + 1), c.xl);
-        if (!sub && cell.x?.accent) {
+        // a condition over the cell's own value is Excel's own format (it follows the Day / Shift pick, #1225), not paint
+        if (!sub && cell.x?.accent && !c.rules?.some((rule) => rule.kind === "when" && rule.accent === cell.x!.accent && liveWhen(rule) !== null)) {
           const x = this.ws.getCell(this.row, i + 1), hex = accentHex(this.L, cell.x.accent);
           x.fill = solid(tint(hex, 0.82));
           x.font = { ...x.font, bold: true, color: { argb: argb(hex) } };
@@ -644,6 +676,12 @@ class SheetWriter {
         else if (rule.kind === "top") {
           const hex = accentHex(this.L, rule.accent);
           this.ws.addConditionalFormatting({ ref, rules: [{ type: "top10", priority: 1, rank: rule.n ?? 10, percent: !!rule.percent, bottom: !!rule.bottom, style: { fill: { type: "pattern", pattern: "solid", bgColor: { argb: argb(tint(hex, 0.82)) } }, font: { bold: true, color: { argb: argb(hex) } } } } as ExcelJS.ConditionalFormattingRule] });
+        }
+        else if (rule.kind === "when") {
+          const test = liveWhen(rule);
+          if (test === null) continue;
+          const hex = accentHex(this.L, rule.accent), tl = ref.split(/[ :]/)[0];
+          this.ws.addConditionalFormatting({ ref, rules: [{ type: "expression", priority: 1, formulae: [test(tl)], style: { fill: { type: "pattern", pattern: "solid", bgColor: { argb: argb(tint(hex, 0.82)) } }, font: { bold: true, color: { argb: argb(hex) } } } } as ExcelJS.ConditionalFormattingRule] });
         }
         else if (rule.kind === "icons") this.ws.addConditionalFormatting({ ref, rules: [{ type: "iconSet", priority: 1, iconSet: rule.set === "lights" ? "3TrafficLights1" : rule.set === "flags" ? "3Flags" : "3Arrows", reverse: !!rule.reverse, showValue: true, cfvo: [{ type: "percent", value: 0 }, { type: "percent", value: 33.34 }, { type: "percent", value: 66.67 }] } as ExcelJS.ConditionalFormattingRule] });
       }
