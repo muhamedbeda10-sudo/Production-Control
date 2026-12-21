@@ -307,7 +307,8 @@ async function machineLog(a: SourceArgs): Promise<Row[]> {
 
 async function records(a: SourceArgs): Promise<Row[]> {
   const f = await shiftFacts(a.day, FACT_SHIFT[a.shift]);
-  return (f?.records ?? []).map(({ recShift, ...x }) => ({ ...x, shift: recShift, mo: x.mo || null, kva: x.kva || null, partsNo: x.partsNo || null }));
+  // component = its part's component under the name the report's Part slicer reads (a Daily cell's drill to its rows, #1225)
+  return (f?.records ?? []).map(({ recShift, ...x }) => ({ ...x, shift: recShift, mo: x.mo || null, kva: x.kva || null, partsNo: x.partsNo || null, component: x.part || null }));
 }
 
 const MTR_COMP: Record<string, string> = { Core: "core", "Top Cover": "topCover", Tank: "tank", "Cable Box": "cableBox" };
