@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Missing papers: a row of an LV panel product the department's expected list does not name (PSS, LSS, SLP) fills the panel paper it does name (USS), so a PSS-only day no longer shows the USS cutting / bending / welding paper as not received (Beda 21-12, #1222; `paperLine` in the engine's `report/gaps.ts`).
+
 ## 2026-12-20 afternoon 54, Riyadh (master `a1d5fde`, dev `347bec5`: a chart's own average line, a measure's own format #1220)
 
 - Reports: a chart target `{ avg: true }` draws each chart's own average line (each small chart of `each` its own), and a measure may carry its own `format` (a pieces-a-day ratio as a number). For the new report Machine performance (#1220).
