@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-21 morning 56, Riyadh (master pending, dev `c02ce7d`: report Excel pcs colour + pieces-only drill #1225)
+## 2026-12-21 morning 56, Riyadh (master `2cbddfe`, dev `c02ce7d`: report Excel pcs colour + pieces-only drill #1225)
 
 - Report Excel: a `when` colouring rule over a cell's own value (contains, =, <>, a number compare, empty) is written as Excel's own conditional format, so the colour follows the sheet's Day / Shift pick; the Production report's Daily Report shows its pieces figures (`pcs`) in their own colour (definition card #6006). A figure's link whose table has no matching row lands on the page's next table that holds its words (a meter box pieces-only figure on its rows of "Pieces short of a whole unit", not the units table's top) (#1225).
 
