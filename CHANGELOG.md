@@ -4,7 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-21 morning 58, Riyadh (master pending, dev `e827b79`: a drill's range spans rows empty in the file's own pick #1225)
+## 2026-12-21 morning 59, Riyadh (master pending, dev `f220c09`: MB press cell = the day's pressed pieces, ADR 0127)
+
+- Production report (Daily Report): the meter box Pressing cell shows the pieces the day's papers pressed, a BODY one box each ("751 Box"), and its Achieved reads them; no more units built with earlier days' pieces there (ADR 0127). Number and screen locks re-taken: only the MB Pressing report cells moved.
+
+## 2026-12-21 morning 58, Riyadh (master `0b246ae`, dev `e827b79`: a drill's range spans rows empty in the file's own pick #1225)
 
 - Report Excel: a figure's link keeps its whole range when the rows between its own are empty in the file's Day / Shift pick (another day's rows), so a Shot Blasting figure selects all its papers (#1225).
 

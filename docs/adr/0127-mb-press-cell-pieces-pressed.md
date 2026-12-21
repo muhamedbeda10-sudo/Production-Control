@@ -1,0 +1,12 @@
+# 0127 · The meter box press cell = the pieces pressed on the day
+
+Date: 2026-12-21 · Status: accepted · Beda 21-12 ("انا عايزك تكتب هنا 751 بوكس بس")
+
+The Daily Report's MB Pressing cell showed whole units made (with earlier days' pieces of the box's other parts) plus the
+loose pieces ("111 units + 640 pcs") for a day that pressed 751 boxes. It now shows the pieces the day's papers pressed,
+a BODY one box each ("751 Box", BOTT "N pcs"), and its Achieved reads those pieces against the target. The units the
+press moved on each MO are unchanged (Plan Tracker, Trace, the drill's MO rows). Rule: the engine's
+`lineDeptSection` (`lib/tracking/engine/report/dashboard.ts`), beside the hinge cover / glass pieces (D119). Number and
+screen locks re-taken: only the report's MB Pressing cells moved.
+
+_No rule test: the number and screen locks pin the cell (lib/tracking/numberLock.test.ts, screenLock.test.ts)._
