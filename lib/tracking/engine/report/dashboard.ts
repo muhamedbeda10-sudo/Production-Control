@@ -167,12 +167,14 @@ export function dashboardReport(ctx: DashboardReportDeps) {
         partsProgress().forEach(function (x) { if (ls.some(function (l) { return eq(x.line, l); }) && qSh(x.q) > 0 && eq(x.stage, st(x.line)) && eq(x.part, p)) lefts = lefts.concat(x.left); });
         done += Math.min(q, N(tg) || q); need += N(tg);
         const cv = tl === 'MB' && MB_CUT_PARTS.has(lc(p)); // hinge covers / glass holders: the pieces as on the shift papers (Beda 07-12 11:04, D119); target counts boxes
-        // the press (Beda 21-12): the pieces pressed on the day's papers, a BODY one box each ("751 Box"), never units made
+        // the press (Beda 21-12): the pieces pressed on the day's papers, a BODY key part one box each ("751 Box"), never units made
         // with pieces of earlier days; its Achieved reads them too
-        const press = tl === 'MB' && s === 'Pressing';
+        const press = tl === 'MB' && s === 'Pressing', box = press && eq(p, 'BODY');
+        // a box = the BODY's key part pressed (the DM box itself); its other Parts # (brackets, members) are no box (Beda 21-12)
+        const boxPieces = function (i: number, qty: number) { const x = logX[i]; if (!x.partNos.length) return qty; const m = x.map; return m ? x.counts.reduce(function (a, [n, share]) { return a + (m[n] && m[n].key ? qty * share : 0); }, 0) : 0; };
         if (cv || press) { let pc = 0; log.forEach(function (r, i) {
-          if (isOk(i) && rdNum && r.date === RD && isNum(r.qty) && !logX[i].step && eq(logX[i].stage, rs) && eq(r.part, p) && eq(logIJ[i][1], 'MB') && (!SHF || eq(r.shift, SHF))) pc += N(r.qty);
-        }); const word = press && eq(p, 'BODY') ? ' Box' : ' pcs', shown = pc ? fmtInt(pc) + word : 0, c = srcDept(ls, rs, p, p, shown);
+          if (isOk(i) && rdNum && r.date === RD && isNum(r.qty) && !logX[i].step && eq(logX[i].stage, rs) && eq(r.part, p) && eq(logIJ[i][1], 'MB') && (!SHF || eq(r.shift, SHF))) pc += box ? boxPieces(i, N(r.qty)) : N(r.qty);
+        }); const word = box ? ' Box' : ' pcs', shown = pc ? fmtInt(pc) + word : 0, c = srcDept(ls, rs, p, p, shown);
           if (press) { done += Math.min(pc, N(tg) || pc) - Math.min(q, N(tg) || q); }
           cells.push({ component: p, label: p, units: null, pieces: pc, shown, counted: press ? pc : q, fig: srcDeptKey(ls, rs, p), tg, ...NO_OVER }); return c; }
         const shown = pcsCell(q, lefts), c = srcDept(ls, rs, p, p, shown);

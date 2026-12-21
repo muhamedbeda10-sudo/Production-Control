@@ -4,7 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-21 morning 60, Riyadh (master pending, dev `4d2d383`: engine version B22, report facts rebuilt)
+## 2026-12-21 morning 61, Riyadh (master pending, dev `2cbcffb`: MB press box = the BODY's key part, ADR 0127)
+
+- Production report (Daily Report): the MB Pressing BODY cell counts only the box itself (the BODY's key part, "751 Box" on 20-12), not the brackets and members other presses made (it read 1,260); engine version B23 so stored facts rebuild (ADR 0127).
+
+## 2026-12-21 morning 60, Riyadh (master `f1b1260`, dev `4d2d383`: engine version B22, report facts rebuilt)
 
 - Engine version B22: the stored report facts are built again on the next read, so a report cell whose rule changed (ADR 0127's MB Pressing) shows the new rule on past days too.
 
