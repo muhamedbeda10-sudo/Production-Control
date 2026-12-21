@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Report source `records`: each row also carries `component` (its part's component), so the report's Part slicer and an Excel figure's link pick its paper rows; the Production report's Sources page lists TR shot blasting papers, where a Daily Report Shot Blasting figure now lands (#1225).
+
 ## 2026-12-21 morning 56, Riyadh (master `2cbddfe`, dev `c02ce7d`: report Excel pcs colour + pieces-only drill #1225)
 
 - Report Excel: a `when` colouring rule over a cell's own value (contains, =, <>, a number compare, empty) is written as Excel's own conditional format, so the colour follows the sheet's Day / Shift pick; the Production report's Daily Report shows its pieces figures (`pcs`) in their own colour (definition card #6006). A figure's link whose table has no matching row lands on the page's next table that holds its words (a meter box pieces-only figure on its rows of "Pieces short of a whole unit", not the units table's top) (#1225).
