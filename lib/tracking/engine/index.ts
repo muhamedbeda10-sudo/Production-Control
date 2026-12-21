@@ -22,7 +22,7 @@ export type TrackOutput = ReturnType<typeof computeAll>;
 export type { Cell, Grid, Row } from "./values";
 export type { TrackInputs } from "./types";
 export type { PlanCols } from "./layout";
-export type { AreaAttendance, BoxOrderLine, DashboardResult, DashScope, DashToday, LogCheck, LogPlacement, OrderFigures, PlanCell, ConsistencyCheck, PlanOrderLine, PlanPart, TrackingResult, TxOrderLine } from "./result";
+export type { AreaAttendance, BoxOrderLine, DashboardResult, DashScope, DashToday, LogCheck, LogPlacement, OrderFigures, PlanCell, ConsistencyCheck, DeptPiece, PlanOrderLine, PlanPart, TrackingResult, TxOrderLine } from "./result";
 export type { DeptAttendance } from "./report/att";
 export { ATT_COLS, CALC_COLS, COUNT_COLS, LOG_COLS, MOF_COLS, MTR_COLS, NO_SETTINGS, PMAP_COLS, settingsFromLists, TX_PART, WEEKLY_COLS, ZERO_COLS, attendanceRecords, logLines, productionRecords, weeklyPlanLines, type LogLine, type PlanStage, type ProductionRecord, type TrackSettings, type WeeklyPlanLine } from "./inputs/tables";
 export type { ClosedNoPaper, ExpectedPaper, NoAttendance, OrderPart, OrderParts, OrderPartsComponent, OrderPartsOutside, OrderPartsStage, PaperGaps, PaperSlot, StageBelow, WeekCompDue } from "./types";

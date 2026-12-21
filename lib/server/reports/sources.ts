@@ -275,8 +275,18 @@ async function departments(a: SourceArgs): Promise<Row[]> {
       units: d.units, pieces: d.pieces || null, shown, shownFormat: typeof shown === "number" ? "int" : "text", target: d.target, counted: d.counted, achieved: d.achieved,
       // a figure opens its paper rows only when it has some
       fig: d.fig || null, figTitle: d.figTitle, behind: d.figTitle ? "records" : d.stage === "Delivery" && shown !== null ? "mtr" : null,
+      // the Sources table of its units (its pieces short of a whole unit are on day-pcs, Beda 21-12)
+      drill: d.figTitle ? (d.units === null ? "day-pcs" : d.stage === "Shot Blasting" ? "shot-units" : "units-mos") : null,
     };
   });
+}
+
+async function deptPieces(a: SourceArgs): Promise<Row[]> {
+  const f = await shiftFacts(a.day, FACT_SHIFT[a.shift]);
+  return (f?.depts ?? []).flatMap((d) => d.loose.map((x) => {
+    const line = DASH_LINE[d.group as DashLine];
+    return { onDay: a.day, line, lineName: lineName(line), dept: d.dept, stage: d.stage, component: d.component, label: d.label, mo: x.ref || null, part: x.part, pieces: x.pcs };
+  }));
 }
 
 const AREA_NAME = { TR: "Transformers", LV: "LV panels & meter boxes" } as const;
@@ -683,7 +693,7 @@ async function factPapers(a: SourceArgs): Promise<Row[]> {
 
 const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
   lines, shiftStages, shiftRun, unitsByDay, closedNoPaper, orders, delayedBoms, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
-  departments, deptAttendance, machineLog, records, mtrWeek, checks, quality,
+  departments, deptPieces, deptAttendance, machineLog, records, mtrWeek, checks, quality,
   moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, requests, delays, targets,
   factStages, factParts, factPapers, bottlenecks, componentFinish, kitComponents, forecastChecks, missingParts,
 };

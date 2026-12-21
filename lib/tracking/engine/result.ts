@@ -136,7 +136,12 @@ export interface DeptCell {
   /** Units the cell counts that moved no MO's stage, per shift: made over an MO's plan (Beda 17-12, #1141); 0 where the
    *  cell is not read by MO (pieces, shot blasting, delivery). A shift's units = its MOs' units of the shift + this. */
   overDay: number; overNight: number;
+  /** The pieces of the cell's `pieces`, each with the MO (else the BoM) and the part it is of: they sum to `pieces`
+   *  (Beda 21-12: a pcs figure opens its own rows). */
+  loose: DeptPiece[];
 }
+/** Pieces of a department cell that made no whole unit: the MO (else BoM) they went on, the part, how many. */
+export interface DeptPiece { ref: string; part: string; pcs: number }
 /** One machine x line x FG / BoM x MO x part # row of Machine Logs: pieces per shift, the key of its records. */
 export interface MachineCell { stage: string; machine: string; line: string; fgBom: string; mo: string; part: string; parts: string; day: number; night: number; key: string }
 /** One Log row behind a figure (`kind` dept = a department cell `fig`, machine = a Machine Logs row): its paper's fields,
