@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Production report (Daily Report): the meter box Pressing cell shows the pieces the day's papers pressed, a BODY one box each ("751 Box"), and its Achieved reads them; no more units built with earlier days' pieces there (ADR 0127). Number and screen locks re-taken: only the MB Pressing report cells moved.
+
 - Report Excel: a figure's link keeps its whole range when the rows between its own are empty in the file's Day / Shift pick (another day's rows), so a Shot Blasting figure selects all its papers (#1225).
 
 - Report source `records`: each row also carries `component` (its part's component), so the report's Part slicer and an Excel figure's link pick its paper rows; the Production report's Sources page lists TR shot blasting papers, where a Daily Report Shot Blasting figure now lands (#1225).
