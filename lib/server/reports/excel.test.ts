@@ -136,6 +136,35 @@ describe("#1146 a figure's link inside the file picks its rows by the report's s
   });
 });
 
+describe("#1225 a pieces-only figure's link lands on its pieces rows; a pcs cell's colour is Excel's own format", () => {
+  it("tries the page's next table that holds the figure's words when its own table has none", async () => {
+    const units = tableView({ kind: "table", query: { source: "moStages" }, columns: [{ field: "lineName" }, { field: "component" }, { field: "stage" }, { field: "mo" }, { field: "today" }] },
+      [{ line: "MB", lineName: "Meter boxes", component: "M. D.", stage: "Cutting", mo: "A", today: 4 }], ctx, "units-mos", ctx);
+    const pieces = tableView({ kind: "table", query: { source: "bomParts" }, columns: [{ field: "lineName" }, { field: "bom" }, { field: "component" }, { field: "stage" }, { field: "pcs" }] },
+      [{ line: "MB", lineName: "Meter boxes", bom: "DMB-1", component: "M. D.", stage: "Cutting", pcs: 3 }, { line: "MB", lineName: "Meter boxes", bom: "DMB-1", component: "BODY", stage: "Cutting", pcs: 488 }], ctx, "loose-parts", ctx);
+    const fig = tableView({ kind: "table", query: { source: "lines" }, columns: [{ field: "lineName" }, { field: "madeOnDay" }] }, rows.slice(0, 1), ctx, "t");
+    fig.rows[0].cells[1].h = "/reports/production?page=rec&mPart=BODY&mStage=Cutting";
+    const bytes = await reportWorkbookOf({ title: "Production", slug: "production", scope: "14 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-15T10:00:00Z"), by: null,
+      slicers: [{ param: "mPart", field: "component" }, { param: "mStage", field: "stage" }],
+      pages: [{ id: "main", title: "Summary", sections: [{ views: [fig], failed: [] }] }, { id: "rec", title: "Sources", sections: [{ views: [units, pieces], failed: [] }] }] });
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(Buffer.from(bytes) as unknown as ExcelJS.Buffer);
+    const link = cells(wb.getWorksheet("Summary")!).find((c) => c.f?.startsWith("HYPERLINK"))!.f!;
+    const body = cells(wb.getWorksheet("Sources")!).find((c) => c.v === 488)!.a.slice(1);
+    expect(link).toBe(`HYPERLINK("#'Sources'!A${body}:E${body}",18)`);
+  });
+
+  it("writes a when-contains rule over the cell's own value as a conditional format, not paint", async () => {
+    const v = tableView({ kind: "table", query: { source: "departments" }, columns: [{ field: "dept" }, { field: "shown", rules: [{ kind: "when", op: "contains", value: "pcs", accent: "warn" }] }] },
+      [{ dept: "Cutting", shown: "12 units + 4 pcs" }, { dept: "Bending", shown: 7 }], ctx, "d");
+    const ws = (await sheetOf(v)).worksheets[0];
+    const cf = (ws as unknown as { conditionalFormattings: { ref: string; rules: { type: string; formulae?: string[] }[] }[] }).conditionalFormattings;
+    const at = cells(ws).find((c) => c.v === "12 units + 4 pcs")!.a;
+    expect(cf.some((x) => x.rules.some((r) => r.type === "expression" && r.formulae?.[0] === `NOT(ISERROR(SEARCH("pcs",${x.ref.split(/[ :]/)[0]})))`))).toBe(true);
+    expect(ws.getCell(at).font?.bold).not.toBe(true);
+  });
+});
+
 describe("#1146 a table whose first column names several rows follows the Shift cell row by row", () => {
   it("matches each row to the same row of the other shifts by its words, never another row's", async () => {
     const all = [
