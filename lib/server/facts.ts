@@ -2,7 +2,8 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { isoOf, serialOf } from "@/lib/domain/dates";
-import { ENG } from "@/lib/tracking/engine";
+import { ENG, type DeptPiece } from "@/lib/tracking/engine";
+import type { Prisma } from "@prisma/client";
 import { factsOf, shiftFactsOf, type DayFacts, type FactShiftWord, type ShiftFacts } from "@/lib/tracking/facts";
 import { FACTS_EAGER_DAYS, factsSource, inputsStamp, warmAfterWrites } from "@/lib/server/tracking";
 
@@ -126,7 +127,7 @@ async function saveShifts(tx: Tx, day: Date, all: ShiftFacts[]): Promise<number>
     const at = { day, shift: f.shift };
     await tx.factShift.create({ data: { ...at, ...f.summary } });
     await tx.factShiftStage.createMany({ data: f.stages.map((x) => ({ ...at, ...x })) });
-    await tx.factDept.createMany({ data: f.depts.map((x) => ({ ...at, ...x })) });
+    await tx.factDept.createMany({ data: f.depts.map((x) => ({ ...at, ...x, loose: x.loose as unknown as Prisma.InputJsonValue })) });
     await tx.factMachine.createMany({ data: f.machines.map((x) => ({ ...at, ...x })) });
     await tx.factRecord.createMany({ data: f.records.map((x) => ({ ...at, ...x })) });
     await tx.factAttendance.createMany({ data: f.attendance.map((x) => ({ ...at, ...x })) });
@@ -224,7 +225,7 @@ export async function shiftFacts(day: string, shift: FactShiftWord) {
       prisma.factShift.findFirst(one), prisma.factShiftStage.findMany(one), prisma.factDept.findMany(one),
       prisma.factMachine.findMany(one), prisma.factRecord.findMany(one), prisma.factAttendance.findMany(one),
     ], { isolationLevel: "RepeatableRead" });
-    return summary ? { summary, stages, depts, machines, records, attendance } : null;
+    return summary ? { summary, stages, depts: depts.map((d) => ({ ...d, loose: (Array.isArray(d.loose) ? d.loose : []) as unknown as DeptPiece[] })), machines, records, attendance } : null;
   }
   return null;
 }

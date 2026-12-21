@@ -8,6 +8,7 @@ import { cellText } from "./cells";
 import { DAY_STEPS, dashView } from "./dashboard";
 import { partsNamesOf } from "./partsMap";
 import type { DashLine } from "./engine/types";
+import type { DeptPiece } from "./engine";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 
 /** An MO x component x stage of the day: whole units to date and what the day added. Stage '' = the component is done
@@ -56,6 +57,8 @@ export interface DeptFact {
   shownNum: number | null; shownText: string | null; counted: number | null; target: number | null; achieved: number | null; fig: string; figTitle: string | null;
   /** Units counted that moved no MO's stage, per shift (over an MO's plan, #1141). */
   overDay: number; overNight: number;
+  /** Its pieces that made no whole unit by MO (else BoM) and part (Beda 21-12). */
+  loose: DeptPiece[];
 }
 /** A Machine Logs row of the shift (the engine's MachineCell) with its Parts # named off the parts maps. */
 export interface MachineFact {
@@ -133,7 +136,7 @@ export function shiftFactsOf(out: TrackOutput, shift: FactShiftWord, pmap: Parts
     depts: prod.depts.map((d) => ({
       group: d.group, dept: d.dept, stage: d.stage, component: d.component, label: d.label, units: d.units, pieces: d.pieces,
       shownNum: typeof d.shown === "number" ? d.shown : null, shownText: typeof d.shown === "string" ? d.shown : null,
-      counted: d.counted, target: d.target, achieved: d.achieved, fig: d.fig, figTitle: (d.fig && title.get(d.fig)) || null, overDay: d.overDay ?? 0, overNight: d.overNight ?? 0,
+      counted: d.counted, target: d.target, achieved: d.achieved, fig: d.fig, figTitle: (d.fig && title.get(d.fig)) || null, overDay: d.overDay ?? 0, overNight: d.overNight ?? 0, loose: d.loose ?? [],
     })),
     machines: prod.machines.map((m) => {
       // the Parts # by their names off the parts maps, as the Log names them (#1061)

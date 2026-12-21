@@ -222,7 +222,9 @@ export function liveWhen(rule: CellRule): ((cell: string) => string) | null {
 /** A link to a page of the same report, written once every sheet is (its rows are known then). */
 interface Drill { ws: ExcelJS.Worksheet; r: number; col: number; v: unknown; t: string; page: string; params: [string, string][]; hash: string;
   /** The figure as a formula over its row (a column's calc, #883), shown by the link in place of the number. */
-  expr?: string }
+  expr?: string;
+  /** Its sheet's Day / Shift cells (#1212): a drill to a figure's own rows leads to the rows of the pick shown. */
+  pick?: { keys: string[]; index: string; own: string } }
 /** A table as written: its page, its id, its filter words and each row's values of them with its sheet row (and its
  *  source row, which the report's slicers read, #1146). */
 interface Written { page: string; id: string; params: string[]; head: number; cols: number; rows: { f: Record<string, string>; r: number; row?: Row }[] }
@@ -236,6 +238,8 @@ class Book {
   /** The search blocks as written (#900): their sheet and the row of their input, filled once every sheet is. */
   searches: { ws: ExcelJS.Worksheet; r: number }[] = [];
   sheets = new Map<string, string>();
+  /** The report's pages as written (their views in every Day / Shift pick): a figure's own rows are read off them. */
+  pages: readonly BookPage[] = [];
   readonly data: DataSheet;
   constructor(readonly base: string, readonly slug: string, readonly look: ExcelLook, rowsOf: Map<Query, Row[]> = new Map(), readonly slicers: readonly Slicer[] = []) { this.data = new DataSheet(rowsOf); }
 
@@ -257,8 +261,9 @@ class Book {
   /** Each drill to the rows its words pick on the target page: the table named by the link (else the first whose
    *  filters or source rows take its words), the matching rows as a range when they stand together, else the first; no
    *  match = the table. A slicer's word picks the rows whose field holds it, as on the screen (#1146). */
-  resolve() {
+  resolve(wb?: ExcelJS.Workbook) {
     const slicer = new Map(this.slicers.map((s) => [s.param, s.field]));
+    const figures = wb ? new FigureRows(wb, this, slicer) : null;
     // a word a table reads: one of its filters, or a slicer whose field its rows hold
     const reads = (t: Written, k: string) => t.params.includes(k) || (slicer.has(k) && !!t.rows[0]?.row && slicer.get(k)! in t.rows[0].row!);
     const valueOf = (t: Written, r: Written["rows"][number], k: string) => (t.params.includes(k) ? r.f[k] : String(r.row?.[slicer.get(k)!] ?? ""));
@@ -283,11 +288,129 @@ class Book {
         const span = hits.length > 0 && on.rows.every((r) => r.r < a || r.r > z || hits.includes(r) || !r.row);
         at = !hits.length ? `A${t.head}` : span ? `A${a}:${last}${z}` : `A${a}`;
       }
+      // a Daily Report figure (#1225 follow-up, Beda 21-12): its own block of rows, its units on top and its pieces under
+      // them, as the app's drill shows them, in the Day / Shift pick the sheet shows
+      const own = figures?.links(d);
+      if (own) {
+        const x = d.ws.getCell(d.r, d.col), fig = d.expr ?? (typeof d.v === "number" ? String(d.v) : literal(d.t));
+        x.value = { formula: `HYPERLINK(${own},${fig})`, result: typeof d.v === "number" ? d.v : d.expr && isEmpty(d.v) ? "" : d.t };
+        continue;
+      }
       const x = d.ws.getCell(d.r, d.col), to = `#${quoted(sheet)}!${at}`;
       // a formula's text is at most 255 characters: a longer one (a finding) stays a link of the cell
       x.value = typeof d.v !== "number" && d.t.length > 250 ? { text: d.t, hyperlink: to }
         : { formula: `HYPERLINK(${literal(to)},${d.expr ?? (typeof d.v === "number" ? d.v : literal(d.t))})`, result: typeof d.v === "number" ? d.v : d.expr && isEmpty(d.v) ? "" : d.t };
     }
+  }
+}
+
+/** The tables a figure's own rows are read from (Beda 21-12): its units (by MO; shot blasting by paper) and its pieces
+ *  that made no whole unit (`day-pcs`, the source deptPieces). */
+const UNIT_TABLES = ["units-mos", "shot-units"], PCS_TABLE = "day-pcs";
+/** The sheet of the figures' own rows, after the report's pages. */
+const FIGURE_SHEET = "Figure rows";
+
+/** Each Daily Report figure's own rows (Beda 21-12: "like the app: a click gives a table of the units on top and the
+ *  pieces under it, for what I clicked"): a block per figure and Day / Shift pick on the sheet Figure rows, its units
+ *  table then its pieces table with their totals; the figure's link leads to the block of the pick its sheet shows. A
+ *  figure whose link names no such table keeps the plain drill. */
+class FigureRows {
+  private ws: ExcelJS.Worksheet | null = null;
+  private row = 1;
+  private cols = 1;
+  /** Blocks already written, by their words: the same rows in two picks are one block. */
+  private made = new Map<string, string>();
+  constructor(private readonly wb: ExcelJS.Workbook, private readonly book: Book, private readonly slicer: Map<string, string>) {}
+
+  /** The link location of the figure's blocks (a CHOOSE over its sheet's pick), or null: not such a figure. */
+  links(d: Drill): string | null {
+    const page = this.book.pages.find((p) => p.id === d.page);
+    if (!page || (d.hash !== PCS_TABLE && !UNIT_TABLES.includes(d.hash)) || !this.tables(page, null, PCS_TABLE)) return null;
+    const keys = d.pick?.keys ?? [null];
+    const at = keys.map((k) => literal(`#${quoted(FIGURE_SHEET)}!${this.block(d, page, k)}`));
+    return at.length === 1 || at.every((x) => x === at[0]) ? at[0] : `CHOOSE(${d.pick!.index},${at.join(",")})`;
+  }
+
+  /** The page's tables of an id (a split table's parts too) in a pick (null = the page's own views). */
+  private tables(page: BookPage, key: string | null, id: string): TableView[] | null {
+    const own = page.picks ? pickKey(page.picks.own.day, page.picks.own.shift) : null;
+    const sections = key === null || key === own || !page.picks ? page.sections : page.picks.views[key] ?? [];
+    const out = sections.flatMap((x) => x.views).filter((v): v is TableView => v.kind === "table" && (v.id === id || v.id.startsWith(`${id}-`)));
+    return out.length ? out : null;
+  }
+
+  /** A table's rows the figure's words pick: each word its filter reads, or a slicer whose field its rows hold. */
+  private rowsOf(d: Drill, ts: TableView[] | null): { t: TableView; rows: TableView["rows"] } | null {
+    if (!ts) return null;
+    const rows = ts.flatMap((t) => t.rows.filter((r) => {
+      const src = r.cells.map((c) => c.src).find((x) => !!x && "row" in x) as { row: Row } | undefined;
+      return d.params.every(([k, v]) => {
+        if (t.filters.some((f) => f.param === k)) return r.f[k] === v;
+        const field = this.slicer.get(k);
+        return !field || !src || !(field in src.row) || String(src.row[field] ?? "") === v;
+      });
+    }));
+    return { t: ts[0], rows };
+  }
+
+  /** The block of the figure in a pick, written once: its range. */
+  private block(d: Drill, page: BookPage, key: string | null): string {
+    const units = d.hash === PCS_TABLE ? null : this.rowsOf(d, this.tables(page, key, d.hash)), pcs = this.rowsOf(d, this.tables(page, key, PCS_TABLE));
+    const title = d.params.find(([k]) => k === "fig")?.[1] ?? d.t;
+    const pick = key ? key.split("|") : null, when = pick ? `${pick[0] || ALL_DAYS} · ${pick[1] || "Day + Night"}` : "";
+    const parts = [units && { name: "Units", ...units }, pcs && { name: "Pieces short of a whole unit", ...pcs }].filter((x): x is NonNullable<typeof x> => !!x);
+    const words = JSON.stringify([title, parts.map((p) => [p.name, p.rows.map((r) => r.cells.map((c) => c.t))])]);
+    const had = this.made.get(words);
+    if (had) return had;
+    const ws = this.ws ??= this.wb.addWorksheet(FIGURE_SHEET, { views: [{ showGridLines: false }], properties: { tabColor: { argb: argb("9CA3AF") } } });
+    const L = this.book.look, start = this.row;
+    const t = ws.getCell(this.row++, 1);
+    t.value = `${title}${when ? ` · ${when}` : ""}`;
+    t.font = { bold: true, size: L.size + 2, color: { argb: argb(L.brandDark) } };
+    for (const p of parts) {
+      const cols = p.t.columns.map((c, k) => ({ c, k })).filter(({ c }) => !c.screenOnly);
+      this.cols = Math.max(this.cols, cols.length);
+      const h = ws.getCell(this.row++, 1);
+      h.value = `${p.name} (${p.rows.length})`;
+      h.font = { bold: true, size: L.size + 1, color: { argb: argb(L.brand) } };
+      const head = this.row++;
+      cols.forEach(({ c }, i) => {
+        const x = ws.getCell(head, i + 1);
+        x.value = c.label;
+        x.font = { bold: true, size: L.size, color: { argb: argb(L.brandDark) } };
+        x.fill = solid(L.band);
+        x.border = { bottom: ruleOf(L.brand) };
+      });
+      if (!p.rows.length) { const x = ws.getCell(this.row++, 1); x.value = "none"; x.font = { italic: true, color: { argb: argb(MUTED) } }; }
+      const first = this.row;
+      for (const r of p.rows) {
+        cols.forEach(({ c, k }, i) => {
+          const cell = r.cells[k], x = ws.getCell(this.row, i + 1);
+          x.value = typeof cell?.v === "number" ? cell.v : cell?.t || null;
+          if (typeof cell?.v === "number") { const nf = fmtOf(L, c.format); if (nf) x.numFmt = nf; }
+          x.font = { size: L.size };
+          x.border = { bottom: { style: "hair", color: { argb: argb("D1D5DB") } } };
+        });
+        this.row++;
+      }
+      // the total of each figure column the table totals
+      if (p.rows.length && p.t.total) {
+        cols.forEach(({ c, k }, i) => {
+          const x = ws.getCell(this.row, i + 1), tot = p.t.total![k];
+          if (i === 0) x.value = "Total";
+          else if (c.numeric && tot && typeof tot.v === "number") x.value = { formula: `SUM(${columnLetter(i + 1)}${first}:${columnLetter(i + 1)}${this.row - 1})`, result: p.rows.reduce((a, r) => a + (typeof r.cells[k]?.v === "number" ? (r.cells[k].v as number) : 0), 0) } as ExcelJS.CellFormulaValue;
+          x.font = { bold: true, size: L.size, color: { argb: argb(L.brandDark) } };
+          x.fill = solid(L.total);
+        });
+        this.row++;
+      }
+      this.row++;
+    }
+    const range = `A${start}:${columnLetter(Math.max(this.cols, 1))}${this.row - 2}`;
+    this.row++;
+    for (let i = 1; i <= this.cols; i++) ws.getColumn(i).width = Math.max(ws.getColumn(i).width ?? 10, i === 1 ? 26 : 14);
+    this.made.set(words, range);
+    return range;
   }
 }
 
@@ -419,7 +542,7 @@ class SheetWriter {
         if (!inside) x.value = { formula: shifted, result: typeof c.v === "number" ? c.v : empty ? "" : c.t } as ExcelJS.CellFormulaValue;
       }
     }
-    if (inside) this.book.drills.push({ ws: this.ws, r, col, v: c.v, t: c.t, ...inside, ...(shifted ?? expr ? { expr: shifted ?? expr! } : {}) });
+    if (inside) this.book.drills.push({ ws: this.ws, r, col, v: c.v, t: c.t, ...inside, ...(shifted ?? expr ? { expr: shifted ?? expr! } : {}), ...(this.pick ? { pick: this.pick } : {}) });
     const linked = !!(url || inside);
     const ink = c.b ? BADGE_INK[c.b] : c.n ? TONE_INK[c.n] : linked ? this.L.brandDark : undefined;
     x.font = { size: this.L.size, ...(ink ? { color: { argb: argb(ink) } } : {}), ...(c.b || c.n === "ok" || c.n === "bad" || (linked && typeof c.v === "number") ? { bold: true } : {}) };
@@ -1096,7 +1219,9 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
   wb.created = a.madeAt;
   wb.calcProperties.fullCalcOnLoad = true; // the formulas (#883) read afresh when Excel opens the file
   const rowsOf = new Map(a.pages.flatMap((p) => p.sections.flatMap((s) => [...(s.data ?? new Map<Query, Row[]>())])));
-  const book = new Book(a.base, a.slug, look, rowsOf, a.slicers ?? []), used = new Set<string>([DATA_SHEET.toLowerCase(), SEARCH_SHEET.toLowerCase(), LISTS_SHEET.toLowerCase()]), charts = new Map<string, SheetDrawing>();
+  const book = new Book(a.base, a.slug, look, rowsOf, a.slicers ?? []);
+  book.pages = a.pages;
+  const used = new Set<string>([DATA_SHEET.toLowerCase(), SEARCH_SHEET.toLowerCase(), LISTS_SHEET.toLowerCase(), FIGURE_SHEET.toLowerCase()]), charts = new Map<string, SheetDrawing>();
   // the sheets (#948): in the order the pages ask, a page written on another's sheet joining it
   // (a sheet's order first, then the page's place: one named 1 comes before the first page that names none)
   const order = [...a.pages].map((p, i) => ({ p, k: p.sheet?.order ?? i + 1, own: p.sheet?.order === undefined ? 1 : 0, i }))
@@ -1147,7 +1272,7 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
   });
   if (index) writeIndex(index, { title: a.title, scope: a.scope, note: `${a.filters} · made ${formatDateTime(a.madeAt)}${a.by ? ` by ${a.by}` : ""}`, period,
     sheets: hosts.map((h, i) => ({ name: names[i], holds: [h, ...order.filter((p) => p !== h && hostOf(p) === h.id)] })) }, look);
-  book.resolve();
+  book.resolve(wb);
   const pageSheets = names.map((n) => wb.getWorksheet(n)!);
   if (book.searches.length) writeSearch(wb, book, pageSheets, look);
   // the inputs the figures read, last (#890)

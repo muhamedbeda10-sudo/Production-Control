@@ -152,7 +152,14 @@ export const REPORT_SOURCES = [
       c("counted", "Counted units", "int", "the units Achieved counts for the component (empty where it has no such stage)"),
       c("achieved", "Achieved", "pct", "the department row's: units up to the target ÷ the target, per component", { op: "capped", of: ["counted", "target"], by: ["line", "dept"] }),
       c("fig", "Records key", "text", "the key of its records on the records source (kind dept); empty when none"), c("figTitle", "Records title", "text", "its records' Figure on the records source"),
-      c("behind", "Behind it", "text", "what is behind the cell: records (its paper rows), mtr (Delivery: the MTR of the day), or empty")],
+      c("behind", "Behind it", "text", "what is behind the cell: records (its paper rows), mtr (Delivery: the MTR of the day), or empty"),
+      c("drill", "Units table", "text", "the Sources table holding its units: units-mos (units by MO), shot-units (shot blasting units), day-pcs for a figure of pieces only; its pieces short of a whole unit are on day-pcs (Beda 21-12)")],
+  },
+  {
+    id: "deptPieces", title: "Department pieces of the day", grain: "day", takes: ["day", "shift"], days: { kind: "stack" },
+    about: "Each Daily Report cell's pieces that made no whole unit on the day (shift), by the MO they went on (else the BoM) and the part: a cell's rows sum to its pcs figure (Beda 21-12).",
+    columns: [c("onDay", "Day", "day", "the recorded day (a period's rows one day under the other)"), ...LINE, c("dept", "Department"), c("stage", "Stage"), c("component", "Component"), c("label", "Component (as shown)"),
+      c("mo", "MO / BoM"), c("part", "Part"), c("pieces", "Pieces", "int")],
   },
   {
     id: "deptAttendance", title: "Department attendance", grain: "day", takes: ["day", "shift"],

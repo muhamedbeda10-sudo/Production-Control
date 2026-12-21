@@ -895,6 +895,8 @@ model FactDept {
   /// units the cell counts that moved no MO's stage, per shift (over an MO's plan, #1141)
   overDay   Float    @default(0)
   overNight Float    @default(0)
+  /// the cell's pieces that made no whole unit by MO (else BoM) and part: they sum to `pieces` (Beda 21-12)
+  loose     Json     @default("[]")
   createdAt DateTime @default(now())
 
   @@index([day, shift])
