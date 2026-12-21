@@ -175,7 +175,7 @@ export const REPORT_SOURCES = [
     id: "records", title: "Records behind the figures", grain: "day", takes: ["day", "shift"], days: { kind: "stack" },
     about: "The Log rows of the day (shift) behind each department cell (kind dept, key = the cell's Records key) and each Machine Logs row (kind machine): the figure's title, shift, machine, MO and kVA it went to, FG · BoM, Parts # with KEY / not key, the paper's qty, its pieces (qty x parts) and whether the engine counted it. A row behind two figures is listed under each.",
     columns: [c("onDay", "Day", "day", "the recorded day (a period's rows one day under the other)"), c("kind", "Kind", "text", "dept or machine"), c("fig", "Records key"), c("title", "Figure"), c("logRow", "Log row", "int"), c("shift", "Shift"), c("stage", "Stage"), c("machine", "Machine"),
-      c("mo", "MO"), c("kva", "kVA"), c("fgBom", "FG · BoM"), c("partsNo", "Parts #"), c("part", "Component"), c("parts", "Parts (KEY = makes the unit)"),
+      c("mo", "MO"), c("kva", "kVA"), c("fgBom", "FG · BoM"), c("partsNo", "Parts #"), c("part", "Component"), c("component", "Component (Part pick)", "text", "the same component, under the field the report's Part slicer reads (#1225)"), c("parts", "Parts (KEY = makes the unit)"),
       c("qty", "Qty", "int", "as on the paper"), c("pieces", "Pieces", "int", "qty x the Parts # given"), c("counted", "Counted", "text", "yes, or no with why")],
   },
   {
