@@ -4,7 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-21 morning 57, Riyadh (master pending, dev `e5995fa`: Shot Blasting figures drill to their papers #1225)
+## 2026-12-21 morning 58, Riyadh (master pending, dev `e827b79`: a drill's range spans rows empty in the file's own pick #1225)
+
+- Report Excel: a figure's link keeps its whole range when the rows between its own are empty in the file's Day / Shift pick (another day's rows), so a Shot Blasting figure selects all its papers (#1225).
+
+## 2026-12-21 morning 57, Riyadh (master `c90cfd6`, dev `e5995fa`: Shot Blasting figures drill to their papers #1225)
 
 - Report source `records`: each row also carries `component` (its part's component), so the report's Part slicer and an Excel figure's link pick its paper rows; the Production report's Sources page lists TR shot blasting papers, where a Daily Report Shot Blasting figure now lands (#1225).
 

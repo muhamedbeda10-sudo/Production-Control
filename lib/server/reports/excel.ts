@@ -279,7 +279,9 @@ class Book {
           if (h.length) { on = x; hits = h; break; }
         }
         const last = columnLetter(Math.max(1, on.cols)), a = hits[0]?.r, z = hits[hits.length - 1]?.r;
-        at = !hits.length ? `A${t.head}` : z - a + 1 === hits.length ? `A${a}:${last}${z}` : `A${a}`;
+        // the rows between that are empty in the file's own Day / Shift pick (another pick's rows, #1212) keep the range
+        const span = hits.length > 0 && on.rows.every((r) => r.r < a || r.r > z || hits.includes(r) || !r.row);
+        at = !hits.length ? `A${t.head}` : span ? `A${a}:${last}${z}` : `A${a}`;
       }
       const x = d.ws.getCell(d.r, d.col), to = `#${quoted(sheet)}!${at}`;
       // a formula's text is at most 255 characters: a longer one (a finding) stays a link of the cell
