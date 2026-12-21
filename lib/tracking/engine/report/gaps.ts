@@ -6,7 +6,7 @@ import { WEEKDAY_SHORT as DWD } from "../../../domain/rules/calendar";
 import { fmtDM, fmtDMY, isOff, ymd } from "../dates";
 import { TRACK_START } from "../layout";
 import { deptOf, stageDept } from "../stages";
-import type { Routing } from "../../../domain/rules/routing";
+import { LV_PANELS, type Routing } from "../../../domain/rules/routing";
 import type { InputRecords, TrackSettings } from "../inputs/tables";
 
 export interface GapsReportDeps extends ReportDay, Pick<LogView, 'log' | 'logIJ'> {
@@ -55,11 +55,21 @@ export function gapsReport(ctx: GapsReportDeps) {
       const d = trimS(p.dept); if (!d) continue;
       exp.push({ d: d, l: trimS(p.line), on: [p.day, p.night] }); nLine[lc(d)] = (nLine[lc(d)] || 0) + 1;
     }
+    // one LV panel paper a department (Beda 21-12): a panel product the department's list does not name (PSS, LSS, SLP)
+    // hands in the paper of the panel line it does name (USS), so a PSS day's rows fill the USS paper
+    const panel = (l: Cell) => (LV_PANELS as readonly string[]).indexOf(trimS(l).toUpperCase()) >= 0;
+    function paperLine(dp: string, l: Cell): Cell {
+      if (!panel(l)) return l;
+      const ls = exp.filter(function (e) { return lc(e.d) === lc(dp); });
+      if (ls.some(function (e) { return lc(e.l) === lc(str(l)); })) return l;
+      const own = ls.find(function (e) { return panel(e.l); });
+      return own ? own.l : l;
+    }
     log.forEach(function (r, i) {
       if (r.date !== RD || !isNum(r.qty)) return;
       const s = shIdx(r.shift); if (s < 0) return;
       const dp = deptOf(r, logIJ[i][1]); if (!dp) return;
-      const k = lc(dp + '|' + logIJ[i][1]); (got[k] = got[k] || [0, 0, dp, str(logIJ[i][1])])[s as 0 | 1]++; (gotD[lc(dp)] = gotD[lc(dp)] || [0, 0])[s]++;
+      const ln = paperLine(dp, logIJ[i][1]), k = lc(dp + '|' + ln); (got[k] = got[k] || [0, 0, dp, str(ln)])[s as 0 | 1]++; (gotD[lc(dp)] = gotD[lc(dp)] || [0, 0])[s]++;
     });
     I.att.forEach(function (r) {
       const s = shIdx(r.shift), m = CARRIED_NOTE.exec(str(r.note)), dt = r.date; if (!isNum(dt) || s < 0 || blank(r.dept) || dt < TRACK_START || dt > RD) return;
