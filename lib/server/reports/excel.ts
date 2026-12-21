@@ -343,11 +343,13 @@ class FigureRows {
   private rowsOf(d: Drill, ts: TableView[] | null): { t: TableView; rows: TableView["rows"] } | null {
     if (!ts) return null;
     const rows = ts.flatMap((t) => t.rows.filter((r) => {
+      // its field's value: off its source row when the run traced it (the file's own pick), else its column's words
       const src = r.cells.map((c) => c.src).find((x) => !!x && "row" in x) as { row: Row } | undefined;
+      const valueOf = (field: string) => (src && field in src.row ? String(src.row[field] ?? "") : (() => { const i = t.columns.findIndex((c) => c.key === field); return i < 0 ? null : r.cells[i]?.t ?? ""; })());
       return d.params.every(([k, v]) => {
         if (t.filters.some((f) => f.param === k)) return r.f[k] === v;
-        const field = this.slicer.get(k);
-        return !field || !src || !(field in src.row) || String(src.row[field] ?? "") === v;
+        const field = this.slicer.get(k), got = field ? valueOf(field) : null;
+        return got === null || got === v;
       });
     }));
     return { t: ts[0], rows };
