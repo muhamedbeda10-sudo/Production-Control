@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-21 morning 55, Riyadh (master pending, dev `bc33242`: LV panel rows fill the USS expected paper #1222)
+## 2026-12-21 morning 55, Riyadh (master `048f2ac`, dev `bc33242`: LV panel rows fill the USS expected paper #1222)
 
 - Missing papers: a row of an LV panel product the department's expected list does not name (PSS, LSS, SLP) fills the panel paper it does name (USS), so a PSS-only day no longer shows the USS cutting / bending / welding paper as not received (Beda 21-12, #1222; `paperLine` in the engine's `report/gaps.ts`).
 
