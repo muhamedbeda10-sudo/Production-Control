@@ -4,7 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-21 morning 59, Riyadh (master pending, dev `f220c09`: MB press cell = the day's pressed pieces, ADR 0127)
+- Engine version B22: the stored report facts are built again on the next read, so a report cell whose rule changed (ADR 0127's MB Pressing) shows the new rule on past days too.
+
+## 2026-12-21 morning 59, Riyadh (master `d985f37`, dev `f220c09`: MB press cell = the day's pressed pieces, ADR 0127)
 
 - Production report (Daily Report): the meter box Pressing cell shows the pieces the day's papers pressed, a BODY one box each ("751 Box"), and its Achieved reads them; no more units built with earlier days' pieces there (ADR 0127). Number and screen locks re-taken: only the MB Pressing report cells moved.
 
