@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-21 morning 62, Riyadh (master pending, dev `b049d5c`: a figure opens its own units + pieces tables #1237)
+
+- Deploy note: migration `fact_dept_loose` adds a column only (no backup needed); engine B24 rebuilds the facts.
 - Production report Excel: a Daily Report figure's link leads to its own block on the sheet Figure rows, its units table on top and its pieces short of a whole unit under it, in the Day / Shift pick the sheet shows (a CHOOSE over the pick); the engine keeps each cell's pieces by MO and part (FactDept.loose, migration expand only, engine B24), source `deptPieces` (#1237).
 
 ## 2026-12-21 morning 61, Riyadh (master `068c62a`, dev `2cbcffb`: MB press box = the BODY's key part, ADR 0127)
