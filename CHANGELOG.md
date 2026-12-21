@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Report Excel: a figure's link keeps its whole range when the rows between its own are empty in the file's Day / Shift pick (another day's rows), so a Shot Blasting figure selects all its papers (#1225).
+
 - Report source `records`: each row also carries `component` (its part's component), so the report's Part slicer and an Excel figure's link pick its paper rows; the Production report's Sources page lists TR shot blasting papers, where a Daily Report Shot Blasting figure now lands (#1225).
 
 ## 2026-12-21 morning 56, Riyadh (master `2cbddfe`, dev `c02ce7d`: report Excel pcs colour + pieces-only drill #1225)
