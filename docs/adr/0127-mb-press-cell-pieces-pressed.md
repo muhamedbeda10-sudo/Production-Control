@@ -8,3 +8,5 @@ a BODY one box each ("751 Box", BOTT "N pcs"), and its Achieved reads those piec
 press moved on each MO are unchanged (Plan Tracker, Trace, the drill's MO rows). Rule: the engine's
 `lineDeptSection` (`lib/tracking/engine/report/dashboard.ts`), beside the hinge cover / glass pieces (D119). Number and
 screen locks re-taken: only the report's MB Pressing cells moved.
+
+_No rule test: the number and screen locks pin the cell (lib/tracking/numberLock.test.ts, screenLock.test.ts)._
