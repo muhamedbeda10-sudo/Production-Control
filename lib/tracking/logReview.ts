@@ -42,6 +42,39 @@ export function reviewReasons(r: ReviewInput): ReviewWhy[] {
   return [...new Set(out)];
 }
 
+/** The kinds a reason to look falls in, and how a count of them reads ("32 are not a plan part") (#1256). */
+export const REVIEW_KINDS = {
+  "Not a plan part": "are not a plan part", "No parts map": "miss a parts map", "Over the plan": "are over the plan",
+  "Unusual quantity": "have an unusual quantity", "Hard to read": "are hard to read", "Off route": "are off the route",
+  "Possible duplicate": "may be duplicates", "Parts # unreadable": "have an unreadable Parts #", "Other": "need a look",
+} as const;
+export type ReviewKind = keyof typeof REVIEW_KINDS;
+
+/** The kind of one reason, by its own first words. */
+export function reviewKindOf(why: ReviewWhy): ReviewKind {
+  if (/^pieces only/i.test(why)) return "Not a plan part";
+  if (/^(no parts map|Part # .* not in the parts map)/i.test(why)) return "No parts map";
+  if (why.startsWith("More than the plan needs")) return "Over the plan";
+  if (why.startsWith("Unusual quantity")) return "Unusual quantity";
+  if (why.startsWith("Hard to read")) return "Hard to read";
+  if (why.startsWith("Off route")) return "Off route";
+  if (why.startsWith("Possible duplicate")) return "Possible duplicate";
+  if (/^Unreadable Parts #/i.test(why)) return "Parts # unreadable";
+  return "Other";
+}
+
+/** The rows that need a look by kind, the most first: a row with two reasons is counted under each. */
+export function reviewCounts(rows: readonly { review?: readonly ReviewWhy[] }[]): { rows: number; kinds: { kind: ReviewKind; count: number }[] } {
+  const n = new Map<ReviewKind, number>();
+  let looks = 0;
+  for (const r of rows) {
+    if (!r.review?.length) continue;
+    looks++;
+    for (const k of new Set(r.review.map(reviewKindOf))) n.set(k, (n.get(k) ?? 0) + 1);
+  }
+  return { rows: looks, kinds: [...n].map(([kind, count]) => ({ kind, count })).sort((a, b) => b.count - a.count) };
+}
+
 /** Where a row was written on its paper's photo, as the reader saw it: the file and the row's band (0 = the top, 1 = the
  *  bottom of the photo as taken). */
 export interface RowPlace { file: number; top: number; bottom: number }

@@ -39,7 +39,7 @@ export function idleColumns(rows: readonly OrderSummary[]): ReadonlySet<keyof Or
 }
 
 /** The engine's due day and delivery word of each order, by MO. */
-export type OrderDues = Readonly<Record<string, { status: string; due: string | null }>>;
+export type OrderDues = Readonly<Record<string, { status: string; due: string | null; reason?: string; recovery?: string }>>;
 
 const MAKE_WORD: Record<MakeStage, string> = { Cut: "Cutting", Welding: "Welding", ShotBlast: "Shot blasting", Finish: "Finish" };
 

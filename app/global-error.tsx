@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { Inter } from "next/font/google";
+import { Archivo } from "next/font/google";
 import { ErrorState } from "@/components/ErrorState";
 import { THEME_INIT_SCRIPT } from "@/components/themeInit";
 import { isStaleDeployError, reloadForNewBuild } from "@/lib/domain/staleDeploy";
@@ -13,7 +13,7 @@ import "./globals.css";
 // have applied. Same words as app/error.tsx — plain, the digest to quote, the
 // retry. The detail stays in the server log.
 
-const inter = Inter({
+const archivo = Archivo({
   variable: "--font-sans-latin",
   subsets: ["latin"],
   display: "swap",
@@ -26,7 +26,7 @@ export default function GlobalError({ error, unstable_retry }: { error: Error & 
     else console.error(error);
   }, [error, stale]);
   return (
-    <html lang="en" dir="ltr" className={`${inter.variable} h-full`} suppressHydrationWarning>
+    <html lang="en" dir="ltr" className={`${archivo.variable} h-full`} suppressHydrationWarning>
       <head>
         <title>Steel Fabrication</title>
         {/* The layout's theme script, repeated because the layout is gone. */}

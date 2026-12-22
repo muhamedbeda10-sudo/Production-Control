@@ -1,16 +1,15 @@
 "use client";
 
-import { LiftedBar } from "@/components/LiftedBar";
 import { formatDate, formatDateTime, formatFigure, formatQty } from "@/lib/domain/format";
-import { useState, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import Link from "next/link";
 import {
   Star, FileText,
-  ScrollText, Boxes, CalendarRange, Layers, ListTree,
+  ScrollText, Boxes, CalendarRange, ListTree,
 } from "lucide-react";
 import { IconTag, Badge, STATUS_TONE } from "@/components/Badge";
-import { TraceMap, TraceProgress } from "@/components/OrderParts";
-import { StageCell, TraceBar } from "@/components/TraceCells";
+import { TraceMap } from "@/components/OrderParts";
+import { StageCell } from "@/components/TraceCells";
 import { isCancelledStatus } from "@/lib/domain/closeout";
 import type { TraceResult, TraceCloseoutRow } from "@/lib/server/trace";
 import { traceHref } from "@/lib/domain/links";
@@ -18,103 +17,65 @@ import { deptLabel } from "@/lib/domain/terms";
 import { Soi } from "@/components/ui";
 import { SheetButton, useSheet, TableFrame } from "@/components/DataTable";
 import type { SheetCols } from "@/lib/domain/sheet";
-import { Segmented } from "@/components/primitives";
+import { OrderShell, type OrderFrame, type OrderPanel } from "@/components/flow/OrderShell";
+import { dayHref } from "@/lib/domain/pageDay";
 import { DayText } from "@/components/DateText";
 import { LEDGER_KIND_HINT, LEDGER_NO_PAPER, type LedgerKind } from "@/lib/domain/traceLedger";
 
 /* ============================================================================
-   Trace — one order's (or one code's) record, the same shape on all three lines
-   (#1172, Beda 17-12: "very simple and complete"): one bar (what is traced ·
-   search · refresh · back) → the figures → ONE row of tabs: Progress (each
-   component at each stage, its parts unfolded), Orders, Papers, Parts map
-   (and Close-out when the order has closing rows). Every figure comes from
-   lib/server/trace and the Parts window's read (the engine's); a trace counts
+   One order's (or one BoM's) record of the transformers (#1172, #1256): the page's frame is components/flow/OrderShell
+   (its name, figures and what finishes it), and here are the records its buttons open: the papers, the orders with their
+   plan rows, the parts map and the closing rows. Every figure comes from lib/server/trace (the engine's); a trace counts
    sets and items, never pieces added up across items.
    ========================================================================== */
 
-const pctOf = (v: number, req: number) => (req > 0 ? Math.round((v / req) * 100) : 0);
-
-type Tab = "progress" | "orders" | "papers" | "map" | "closeout";
-
-function onHash(cb: () => void) {
+const onHash = (cb: () => void) => {
   window.addEventListener("hashchange", cb);
   return () => window.removeEventListener("hashchange", cb);
-}
+};
 
-/** Trace's one row of tabs, the same on all three lines (#1172, Beda 17-12): Progress, Orders, Papers, Parts map (and
- *  Close-out on a transformer order that has closing rows). */
-export function TraceTabs<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: string; icon: React.ReactNode; count?: number; hint: string }[] }) {
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
-      <Segmented tabs label="Trace" value={value} onChange={onChange} options={options.map((o) => ({ value: o.value, label: o.label, word: o.label, icon: o.icon, count: o.count, title: o.hint }))} />
-    </div>
-  );
-}
-
-/** The tabs' words, the same on every line. */
-export const TAB_LOOK = {
-  progress: { label: "Progress", icon: <Layers size={14} aria-hidden />, hint: "Each component at each stage; click one for its parts" },
-  orders: { label: "Orders", icon: <CalendarRange size={14} aria-hidden />, hint: "The orders and their plan rows" },
-  papers: { label: "Papers", icon: <ScrollText size={14} aria-hidden />, hint: "The papers counted on it, then what no paper made, then its extra work" },
-  map: { label: "Parts map", icon: <ListTree size={14} aria-hidden />, hint: "The BoM's parts map: its papers count parts by these lines" },
-  closeout: { label: "Close-out", icon: <Boxes size={14} aria-hidden />, hint: "Its closing rows, waiting or closed on the ERP" },
+/** The records a button of the order's page opens, the same words on every line. */
+export const PANEL_LOOK = {
+  orders: { icon: <CalendarRange size={15} aria-hidden />, title: "The orders and their plan rows" },
+  papers: { icon: <ScrollText size={15} aria-hidden />, title: "The papers counted on it, then what no paper made, then its extra work" },
+  map: { label: "Parts map", icon: <ListTree size={15} aria-hidden />, title: "The BoM's parts map: its papers count parts by these lines" },
+  closeout: { label: "Closing rows", icon: <Boxes size={15} aria-hidden />, title: "Its closing rows, waiting or closed on the ERP" },
 } as const;
+export const papersLabel = (n: number) => `${formatFigure(n)} paper${n === 1 ? "" : "s"}`;
+export const ordersLabel = (scope: "mo" | "bom", n: number) => (scope === "bom" ? `${formatFigure(n)} order${n === 1 ? "" : "s"}` : "Plan rows");
 
-export function TraceView({ t, planNo, view = "", closeout = true, noPartsMap = false, canEditMap = false }: {
-  t: TraceResult; planNo: number; view?: string;
-  /** The person may see and fix the parts maps (matrix partsMap.edit): the Parts map tab. */
+export function TraceView({ t, frame, closeout = true, noPartsMap = false, canEditMap = false, facts = "" }: {
+  t: TraceResult; frame: OrderFrame;
+  /** What the plan says of the order (rating, SOI, customer, fins…), one line. */
+  facts?: string;
+  /** The person may see and fix the parts maps (matrix partsMap.edit): the Parts map button. */
   canEditMap?: boolean;
   /** The BOM has no Parts Map lines: its Parts # papers make no units (#268). */
   noPartsMap?: boolean;
-  /** Whether the person sees the Close-out log — its tab is theirs only then. */
+  /** Whether the person sees the Close-out log: its button is theirs only then. */
   closeout?: boolean;
 }) {
-  // a link that names a record (the tracker's Close-out cell → #on-closeout) opens on it, until a tab is picked here
+  // a link that names a record (#on-closeout) opens on it, until another is picked here
   const hash = useSyncExternalStore(onHash, () => window.location.hash, () => "");
-  const [picked, setTab] = useState<Tab | null>(null);
   const hasCloseout = closeout && t.closeout.length > 0;
-  // an order known from the papers alone has no plan to draw: it opens on its Papers
-  const tab: Tab = picked ?? (hash === "#on-closeout" && hasCloseout ? "closeout" : t.members.length ? "progress" : "papers");
-
-  // every link out of here keeps the origin, so hopping BOM → sibling → MO and then back still lands on the tracker
-  // table the reader started from
-  const trace = (target: { mo?: string | null; bom?: string | null }) => traceHref({ ...target, line: "TR" }, planNo, view);
-
-  const remaining = Math.max(0, t.requiredSets - t.completeSets);
-  const openOrders = t.members.filter((m) => m.status === "open").length;
-  const of = t.scope === "mo" ? { mo: t.key } : { bom: t.key };
-  const tabs: Tab[] = ["progress", "orders", "papers", ...(canEditMap && t.bom ? ["map" as const] : []), ...(hasCloseout ? ["closeout" as const] : [])];
-  const counts: Partial<Record<Tab, number>> = { orders: t.members.length, papers: t.ledger.length, closeout: t.closeout.length };
-
+  const trace = (target: { mo?: string | null; bom?: string | null }) => dayHref(traceHref({ ...target, line: "TR" }), frame.d);
+  const open = t.members.some((m) => m.status === "open");
+  const panels: OrderPanel[] = [
+    { key: "papers", ...PANEL_LOOK.papers, label: papersLabel(t.ledger.length), body: <Ledger t={t} /> },
+    { key: "orders", ...PANEL_LOOK.orders, label: ordersLabel(t.scope, t.members.length), body: <Orders t={t} trace={trace} /> },
+    ...(canEditMap && t.bom ? [{ key: "map", ...PANEL_LOOK.map, body: <TraceMap key={`TR|${t.bom}`} line="TR" bom={t.bom} /> }] : []),
+    ...(hasCloseout ? [{ key: "closeout", ...PANEL_LOOK.closeout, body: <OnCloseout rows={t.closeout} /> }] : []),
+  ];
   return (
-    <div className="space-y-3">
-      <TraceToolbar scope={t.scope} name={t.key}
-        chips={<>
-          {t.members.length > 0 && (openOrders > 0 ? <Chip tone="ok">Open</Chip> : <Chip tone="muted">Closed</Chip>)}
-          {t.scope === "mo" && <Link href={trace({ bom: t.bom })} className="text-sm font-bold text-brand-ink hover:underline ltr" title="This MO's BoM">{t.bom}</Link>}
-          {t.kva && <Badge>{t.kva} KVA</Badge>}
-          {t.rating && <Badge>{t.rating}</Badge>}
-          {t.anyUrgent && <IconTag kind="urgent" />}
-          {noPartsMap && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${t.bom}: its Parts # papers are counted as pieces, never as units — add it on the Parts map tab`} />}
-          {t.members.some((m) => m.priority) && <Badge tone="warning" icon={<Star size={11} />}>Priority</Badge>}
-        </>}
-      />
-
-      {/* the figures, in sets */}
-      <div className="kpi-strip kpi-strip-line" role="group" aria-label="The order in sets">
-        <TraceStat label="Ordered" value={t.requiredSets} sub={t.scope === "bom" ? `sets · ${t.members.length} order${t.members.length === 1 ? "" : "s"}` : "sets"} />
-        <TraceStat label="Complete" value={t.completeSets} of={t.requiredSets} sub="every item finished" />
-        <TraceStat label="Delivered" value={t.deliveredSets} of={t.requiredSets} sub="every item handed on" />
-        <TraceStat label="Remaining" value={remaining} sub="sets to complete" tone={remaining > 0 ? "text-warn-fg" : "text-ok-fg"} />
-      </div>
-
-      <TraceTabs value={tab} onChange={setTab} options={tabs.map((k) => ({ value: k, ...TAB_LOOK[k], count: counts[k] }))} />
-      {tab === "progress" && <TraceProgress key={`TR|${t.scope}|${t.key}`} line="TR" of={of} />}
-      {tab === "orders" && <Orders t={t} trace={trace} />}
-      {tab === "papers" && <Ledger t={t} />}
-      {tab === "map" && <TraceMap key={`TR|${t.bom}`} line="TR" bom={t.bom} />}
-      {tab === "closeout" && <OnCloseout rows={t.closeout} />}
-    </div>
+    // an order known from the papers alone has no plan to draw: it opens on its Papers
+    <OrderShell key={`${t.scope}|${t.key}|${hash}`} frame={frame} name={t.key} panels={panels} start={hash === "#on-closeout" && hasCloseout ? "closeout" : t.members.length ? null : "papers"}
+      sub={<>{t.scope === "mo" && t.bom && <Link href={trace({ bom: t.bom })} className="fl-link" title="Every order of this BoM">{t.bom}</Link>}{t.scope === "bom" && `${formatFigure(t.members.length)} order${t.members.length === 1 ? "" : "s"}`}{t.kva && `, ${t.kva} kVA`}{facts && `, ${facts}`}</>}
+      marks={(!open || t.anyUrgent || noPartsMap || t.members.some((m) => m.priority)) && <>
+        {t.members.length > 0 && !open && <Chip tone="muted">Closed</Chip>}
+        {t.anyUrgent && <IconTag kind="urgent" />}
+        {noPartsMap && <IconTag kind="notLinked" label="No parts map" title={`No parts map for ${t.bom}: its Parts # papers are counted as pieces, never as units. Add it on its Parts map`} />}
+        {t.members.some((m) => m.priority) && <Badge tone="warning" icon={<Star size={11} />}>Priority</Badge>}
+      </>} />
   );
 }
 
@@ -170,28 +131,6 @@ function Orders({ t, trace }: { t: TraceResult; trace: (target: { mo?: string | 
   );
 }
 
-/** The page's one bar, on both lines' traces: what is traced and the actions at its end (no search, refresh or back
- *  since #1198: another code opens from the page's own links, the Plan Tracker or Trace's landing). */
-export function TraceToolbar({ scope, name, chips, end }: {
-  scope: "mo" | "bom"; name: string; chips?: React.ReactNode; end?: React.ReactNode;
-}) {
-  return (
-    <>
-    <h1 className="sr-only">Trace — {name}</h1>
-    <LiftedBar className="toolbar md:sticky md:top-16 z-20">
-      <div className="toolbar-row">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-          <span className="filter-label">{scope === "mo" ? "MO" : "BOM"}</span>
-          <h2 data-bar-content className="text-base font-extrabold leading-tight tracking-tight ltr select-all">{name}</h2>
-          {chips}
-        </div>
-        {end && <div className="ms-auto flex flex-wrap items-center gap-2">{end}</div>}
-      </div>
-    </LiftedBar>
-    </>
-  );
-}
-
 /** A Ledger line's tint by where it comes from (#1156): a line no paper made, or extra work, reads apart from the papers. */
 export const ledgerRowClass = (kind: LedgerKind) => (kind === "paper" ? "" : kind === "extra" ? "bg-warn-bg/30" : "bg-surface-2/60 text-muted");
 
@@ -208,29 +147,6 @@ export function LedgerQty({ kind, qty }: { kind: LedgerKind; qty: number }) {
     <span className={`inline-block min-w-9 rounded-md px-1.5 py-0.5 font-bold tabnum text-xs ${qty < 0 ? "bg-bad-bg text-bad-fg" : qty === 0 ? "text-muted" : "bg-brand-light text-brand-ink"}`}>
       {qty > 0 ? `+${qty}` : qty}
     </span>
-  );
-}
-
-/** One figure of the strip on top: its name, the figure (of its whole, with
- *  the share and a bar, when it has one) and what it counts. */
-export function TraceStat({ label, value, of, sub, tone = "" }: { label: string; value: number; of?: number; sub: string; tone?: string }) {
-  const pct = of !== undefined ? pctOf(Math.min(value, of), of) : null;
-  const done = of !== undefined && of > 0 && value >= of;
-  return (
-    <div className="kpi">
-      <div className="flex items-baseline justify-between gap-2">
-        <div className="kpi-label">{label}</div>
-        {pct !== null && <span className={`text-xs font-bold tabnum ${done ? "text-ok-fg" : "text-muted"}`}>{pct}%</span>}
-      </div>
-      <div className="kpi-line">
-        <span className={`kpi-value ${done ? "text-ok-fg" : tone}`}>
-          {formatFigure(value)}
-          {of !== undefined && <span className="text-muted text-sm font-semibold"> / {formatFigure(of)}</span>}
-        </span>
-        <span className="kpi-sub">{sub}</span>
-      </div>
-      {pct !== null && <TraceBar pct={pct} className="mt-1.5" />}
-    </div>
   );
 }
 

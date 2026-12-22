@@ -4,7 +4,17 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-22 afternoon 70, Riyadh (screens tidied after the review #1254)
+## 2026-12-22 evening 71, Riyadh (the five pages, part 1: Today, Orders, one order #1256)
+
+- Deploy note: no migration, no facts rebuild.
+- The app in five pages, part 1 of 3 (#1256, Beda 22-12, ADR 0130): the menu opens with two new pages, on the three lines; the old screens stay until part 3.
+  - **Today** (where the app opens): the day's four steps (papers in, rows to check, the report, the handover), where the work is waiting on each line with the last 7 days against the target, the late orders by what holds them, why they are late, and the shift.
+  - **Orders**: every open order under the station it waits at (or its week, or its due day), each component a bar of its stages, the stage that holds the order amber; search, late only, status, plan month, saved filters, Excel with every stage.
+  - **One order** (Trace's address): the orders waiting where it waits beside it, its figures, what each component needs next, its delay notes (a note that says done while units are open is said) and its handover; its papers, plan rows, parts map and closing rows behind buttons.
+  - One day and shift for these pages, in the address and on every link; the app's colours and font are the new look's (Archivo, a white page).
+  - No figure changed. A known difference: an order due on the day itself is not late here, while the Plan Tracker calls it Delayed.
+
+## 2026-12-22 afternoon 70, Riyadh (master `4a7d255`: screens tidied after the review #1254)
 
 - Deploy note: migration `quality_accepted` adds a table only (no backup needed); no facts rebuild; the Production report's Search page goes last on the screen by the API after the deploy.
 - Screens tidied after the 22-12 review (#1254, Beda "كل تعديلات الشاشات"):

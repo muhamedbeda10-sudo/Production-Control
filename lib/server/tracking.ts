@@ -21,7 +21,7 @@ import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf, toISODate } from "@/lib/domain/dates";
 import { downtimeLabel } from "@/lib/domain/downtime";
 import { ATT_COLS, dashboardPieceRows, ENG, LOG_COLS, isOff, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, weeklyPlanLines, RISK_WORKDAYS, workdayIntl, mtrDetailsOf, MTR_COLS } from "@/lib/tracking/engine";
-import { dashView, type DashLineView } from "@/lib/tracking/dashboard";
+import { dashView, type DashLineView, type DashView } from "@/lib/tracking/dashboard";
 import { orderDuesOf, type OrderDue } from "@/lib/tracking/bomMap";
 import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
 import { APP_ROW0, TYPED_NOTE, attendanceDeptNames, attFiguresOf, attKeyOf, isTypedAtt, sumFigures, factoryNow, flagStops, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
@@ -497,10 +497,10 @@ async function loadInputs(meta: { rd: number | null; shift: string; mtrError: bo
 // The inputs in force and the engine's result for a few report days + shifts (a run takes about half a second), kept
 // in memory until the inputs change (TrackMeta.importedAt): reading 20,000 input rows again per screen is the slow part.
 // A load or a run already under way is shared by the requests that arrive meanwhile.
-type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>>; whatIf: Map<string, Promise<TrackOutput>>; warmed?: boolean; dayFigures?: Map<number, Promise<DayFigures>> };
+type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>>; whatIf: Map<string, Promise<TrackOutput>>; warmed?: boolean; dayFigures?: Map<number, Promise<DayFigures>>; dayRows?: Map<number, Promise<TrackerRun>> };
 /** The Plan Tracker's run, as engineTracker keeps it. */
 /** An order's status and due day as the engine reads them (by its plan key, as the Parts window's blocks carry it). */
-export type TrackerRun = { dashboard: DashLineView[]; tr: MasterTrackerRow[]; lv: LvTrackerRow[]; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; checks: LogCheck[]; parts: readonly OrderParts[]; dues: ReadonlyMap<string, OrderDue>; pmap: Grid; mtrTo: string | null; papersTo: string | null; countedTo: string | null };
+export type TrackerRun = { dashboard: DashLineView[]; stages: DashView["stages"]; tr: MasterTrackerRow[]; lv: LvTrackerRow[]; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; checks: LogCheck[]; parts: readonly OrderParts[]; dues: ReadonlyMap<string, OrderDue>; pmap: Grid; mtrTo: string | null; papersTo: string | null; countedTo: string | null };
 type TrackerRows = { at: number; got: Promise<TrackerRun> };
 type TrackState = { ver: string; cache: Held | null; loading: { at: number; got: Promise<Held> } | null; trackerRows: TrackerRows | null; seeding: Promise<boolean> | null; writing: Promise<unknown>; seedRefused?: boolean };
 // One copy per server process: Next builds the pages, the API routes and the start-up hook as separate bundles, each
@@ -951,22 +951,39 @@ export async function reportFor(day?: string | null, shift?: string | null) {
 /** The Plan Tracker's rows (transformers; panels and meter boxes) from the engine's plans, to date (the newest recorded
  *  day, whole day: the screens' own run), with what Trace and the notes beside the figures read off the same run: where
  *  the engine placed each paper (`placed`), where the app put the shot blasting (`shot`), the Log and the engine's
- *  words on it, and the last day the MTR has a delivery on (`mtrTo`, ISO). Made once per change of the inputs. Null
- *  when there are no inputs. */
-export async function engineTracker(): Promise<TrackerRun | null> {
+ *  words on it, and the last day the MTR has a delivery on (`mtrTo`, ISO). Made once per change of the inputs. `day` =
+ *  a day before the newest recorded one: that day's own run (the last few kept). Null when there are no inputs. */
+export async function engineTracker(day?: string | null): Promise<TrackerRun | null> {
   const held = await inputsInForce();
   if (!held) return null;
+  const past = day ? serialOf(day) : null;
+  // an older day (the five pages carry one day, #1256) reads that day's own run; the newest, or none, reads to date
+  if (past !== null && held.days[0] !== undefined && past < held.days[0]) {
+    const kept = (held.dayRows ??= new Map());
+    let got = kept.get(past);
+    if (!got) {
+      got = trackerRunOf(held, runOf(held, { rd: past, shift: WHOLE_DAY }));
+      kept.set(past, got);
+      got.catch(() => kept.delete(past));
+      if (kept.size > DAY_ROWS_KEEP) kept.delete(kept.keys().next().value as number);
+    }
+    return got;
+  }
   if (S.trackerRows?.at !== held.at) {
-    const run = toDateRun(held);
-    const got = run.out.then((out): TrackerRun => {
-      const mtr = lastMtrDay(run.inp);
-      return { dashboard: dashView(out,null).lines, tr: trTrackerRows(out), lv: lvTrackerRows(out), shot: txShotPlacement(run.inp, out), placed: engineAllocation(out), log: run.inp.log, checks: out.result.logChecks, parts: orderPartsOf(out), dues: orderDuesOf(out.result.orders), pmap: run.inp.pmap, mtrTo: mtr === null ? null : isoOf(mtr), papersTo: held.days[0] !== undefined ? isoOf(held.days[0]) : null, countedTo: typeof run.inp.rd === "number" ? isoOf(run.inp.rd) : null };
-    });
+    const got = trackerRunOf(held, toDateRun(held));
     S.trackerRows = { at: held.at, got };
     got.catch(() => { if (S.trackerRows?.got === got) S.trackerRows = null; });
   }
   return S.trackerRows.got;
 }
+
+const DAY_ROWS_KEEP = 3;
+/** One run read as the Plan Tracker's rows. */
+const trackerRunOf = (held: Held, run: { out: Promise<TrackOutput>; inp: TrackInputs }): Promise<TrackerRun> => run.out.then((out): TrackerRun => {
+  const mtr = lastMtrDay(run.inp);
+  const dash = dashView(out, null);
+  return { dashboard: dash.lines, stages: dash.stages, tr: trTrackerRows(out), lv: lvTrackerRows(out), shot: txShotPlacement(run.inp, out), placed: engineAllocation(out), log: run.inp.log, checks: out.result.logChecks, parts: orderPartsOf(out), dues: orderDuesOf(out.result.orders), pmap: run.inp.pmap, mtrTo: mtr === null ? null : isoOf(mtr), papersTo: held.days[0] !== undefined ? isoOf(held.days[0]) : null, countedTo: typeof run.inp.rd === "number" ? isoOf(run.inp.rd) : null };
+});
 
 /** The Plan Tracker's rows as recorded before a moment (Closing's cutover, #275, taken once): the last recorded day
  *  before `before` (a serial), whole day, from the rows as they were at `recordedBefore` as far as the rows tell: an app
@@ -1102,8 +1119,8 @@ export async function engineOrders(): Promise<{ line: ProductLine; mo: string; b
 
 /** An MO's Parts window (#390): its components, stages and parts to date on a line's plan, from the Plan Tracker's own
  *  run; with the day the papers are counted to. Null when there are no inputs. */
-export async function engineOrderParts(line: ProductLine, mo: string): Promise<{ blocks: OrderParts[]; bom: string | null; countedTo: string | null } | null> {
-  const t = await engineTracker();
+export async function engineOrderParts(line: ProductLine, mo: string, day?: string | null): Promise<{ blocks: OrderParts[]; bom: string | null; countedTo: string | null } | null> {
+  const t = await engineTracker(day);
   return t && { blocks: partsOfMo(t.parts, line, mo), bom: bomOfMo(lineRows(t, line), mo), countedTo: t.countedTo };
 }
 
@@ -1112,8 +1129,8 @@ const lineRows = (t: TrackerRun, line: ProductLine): readonly { mo: string; bom:
 
 /** A BoM's Parts window (#404): its MOs' blocks on a line's plan and their sum, from the Plan Tracker's own run (its rows
  *  say which MOs are the BoM's); with the day the papers are counted to. Null when there are no inputs. */
-export async function engineBomParts(line: ProductLine, bom: string): Promise<{ total: OrderParts | null; blocks: OrderParts[]; countedTo: string | null } | null> {
-  const t = await engineTracker();
+export async function engineBomParts(line: ProductLine, bom: string, day?: string | null): Promise<{ total: OrderParts | null; blocks: OrderParts[]; countedTo: string | null } | null> {
+  const t = await engineTracker(day);
   if (!t) return null;
   const blocks = blocksOfBom(t.parts, line, bom, lineRows(t, line));
   return { total: partsOfBom(bom, blocks), blocks, countedTo: t.countedTo };
@@ -1122,8 +1139,8 @@ export async function engineBomParts(line: ProductLine, bom: string): Promise<{ 
 /** Trace's lines of some orders of one side (upper-case MOs): the papers the engine placed on them (the transformers'
  *  shot blasting as the engine places it, txShotPlacement), and where the rest of each figure comes from, so they add
  *  up to the Plan Tracker's figures (audit LOG-5; lib/tracking/placedLog.ts). The order's own run: the Plan Tracker's. */
-export async function engineTraceLines(mos: ReadonlySet<string>, side: "TX" | "LV"): Promise<TraceEntry[]> {
-  const t = await engineTracker();
+export async function engineTraceLines(mos: ReadonlySet<string>, side: "TX" | "LV", day?: string | null): Promise<TraceEntry[]> {
+  const t = await engineTracker(day);
   if (!t || !mos.size) return [];
   const shot = side === "TX" ? t.shot.placed.map((p) => ({ i: p.i, mo: p.mo, part: String(t.log[p.i]?.[LOG_COLS.part] ?? ""), qty: p.qty })) : [];
   return traceEntries(t.placed, t.log, t.checks, mos, side, shot);

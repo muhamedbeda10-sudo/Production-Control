@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countedOf, nextToReview, placeOf, reviewReasons, unusualQtyOf, weekPlanMosOf } from "./logReview";
+import { countedOf, nextToReview, placeOf, reviewCounts, reviewKindOf, reviewReasons, unusualQtyOf, weekPlanMosOf } from "./logReview";
 import { nameAtStage, partsNamesOf } from "./partsMap";
 import { NO_PICK, pickRow, stepPaper, stepRow, sumOf } from "@/lib/domain/rowPick";
 
@@ -76,4 +76,10 @@ describe("the Log's review helpers (#1003)", () => {
     expect(weekPlanMosOf(plans, "2026-12-01")).toBeNull();
     expect(weekPlanMosOf(plans, "2026-12-25")).toBeNull();
   });
+});
+
+it("counts the rows that need a look once, and by reason (#1256)", () => {
+  const c = reviewCounts([{ review: ["Hard to read on the paper"] }, { review: ["Hard to read on the paper"] }, { review: [] }, {}]);
+  expect(c.rows).toBe(2);
+  expect(c.kinds).toEqual([{ kind: reviewKindOf("Hard to read on the paper"), count: 2 }]);
 });

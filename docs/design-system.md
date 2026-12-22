@@ -21,6 +21,17 @@ Group planned, done and remaining units by line. Keep achievement separate becau
 
 Keep the paper quantity visible when showing its piece count. For a row with several part numbers, show the multiplier during review and the resulting pieces in the Log. Keep the reset action visible when phone filters fold.
 
+## The five pages
+
+Today, Orders, One order, Records, Handover and Report (ADR 0130). Parts in `components/flow/parts.tsx`, classes `fl-*` in `app/flow.css`; every other rule above still holds.
+
+- **Surface:** the page is the background colour itself. No cards, no shadows; a section is its title, an ink rule under it and thin rules between its rows. Corners of 4 px on controls only.
+- **Figures** are large and condensed (`Figure`, `fl-fig`) over a small label; a figure is shown once, and is a link when it opens its rows.
+- **Colour is meaning:** green = made, amber = needs action or holds the order, red = late. The rest is ink and grey. A bar's key is on the page (`BarKey`).
+- **Tables** are `FlowTable`: a quiet head over an ink rule, no frame, no column lines; a wide one scrolls inside itself. The Log's working tables (picked, edited, typed in) keep `TableFrame`.
+- **Order of a page:** its steps or its groups, then the rows, then the detail. The first step not done is amber and says "Start here" (`StepStrip`).
+- **The day and shift** are `DayBar`, once a page, in the top bar.
+
 ## Checks
 
 - ESLint (`eslint.config.mjs`): `no-restricted-syntax` UI rules (warnings until a family reaches 0, then errors).

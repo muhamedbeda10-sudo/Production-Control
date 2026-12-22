@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { delaysOf, delaysOfMo } from "./delays";
+import { delaysOf, delaysOfMo, noteSaysDone } from "./delays";
 import { serialOf } from "@/lib/domain/dates";
 import type { OrderFigures } from "./engine";
 
@@ -30,4 +30,11 @@ describe("#1006 delaysOf", () => {
     expect(rows.find((r) => r.mo === "MO-9")).toMatchObject({ state: "Not on the plans", soi: "", lateExpected: null });
     expect(delaysOfMo(rows, "mo-1").map((r) => r.id)).toEqual([1]);
   });
+});
+
+it("hears a note that says the order is done (#1256)", () => {
+  expect(noteSaysDone({ reason: "", action: "DOne , Today delivery" })).toBe(true);
+  expect(noteSaysDone({ reason: "", action: "Not finished, waiting for steel" })).toBe(false);
+  expect(noteSaysDone({ reason: "", action: "Will be completed Sunday" })).toBe(false);
+  expect(noteSaysDone({ reason: "Material", action: "Welding stud" })).toBe(false);
 });

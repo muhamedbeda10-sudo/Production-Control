@@ -4,19 +4,20 @@ import Link from "next/link";
 import { componentName } from "@/lib/domain/componentName";
 import { traceHref } from "@/lib/domain/links";
 import { Soi } from "@/components/ui";
-import { LedgerQty, LedgerWhen, TAB_LOOK, TraceStat, TraceTabs, TraceToolbar, ledgerRowClass } from "@/components/TraceView";
+import { LedgerQty, LedgerWhen, PANEL_LOOK, ledgerRowClass, ordersLabel, papersLabel } from "@/components/TraceView";
 import { STAGE_ICON } from "@/components/icons";
 import { SheetButton, useSheet, TableFrame } from "@/components/DataTable";
 import { LV_STAGE_LABEL, LV_STAGE_SHORT } from "@/lib/domain/lv";
 import { lvTraceValue, type LvTraceCol } from "@/lib/domain/trackerView";
 import { LEDGER_NO_PAPER } from "@/lib/domain/traceLedger";
-import { LINE_UNIT } from "@/lib/domain/lines";
 import type { SheetCols } from "@/lib/domain/sheet";
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useMemo } from "react";
 import type { LvTraceEvent, LvTraceResult } from "@/lib/server/lvTrace";
 import { Badge, IconTag } from "@/components/Badge";
-import { TraceMap, TraceProgress } from "@/components/OrderParts";
-import { formatDate, formatQty } from "@/lib/domain/format";
+import { TraceMap } from "@/components/OrderParts";
+import { OrderShell, type OrderFrame, type OrderPanel } from "@/components/flow/OrderShell";
+import { dayHref } from "@/lib/domain/pageDay";
+import { formatDate, formatFigure, formatQty } from "@/lib/domain/format";
 
 // One LV panel order, or one panel code, through its whole life: the orders
 // on the chain, the stages' totals, every ledger row that moved them, and
@@ -50,12 +51,9 @@ const EVENT_COLS: SheetCols<LvTraceEvent> = {
   source: (r) => r.source,
 };
 
-type Tab = "progress" | "orders" | "papers" | "map";
-
-export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** May see and fix the parts maps: the Parts map tab. */ canEditMap?: boolean }) {
-  const open = t.members.filter((m) => m.status === "open");
-  const urgent = t.members.filter((m) => m.urgent).length;
-  const { whole } = t.progress, units = `${LINE_UNIT[t.line]}s`;
+export function LvTraceView({ t, frame, canEditMap = false, facts = "" }: { t: LvTraceResult; frame: OrderFrame; /** May see and fix the parts maps: the Parts map button. */ canEditMap?: boolean; /** What the plan says of the order, one line. */ facts?: string }) {
+  const open = t.members.some((m) => m.status === "open");
+  const trace = (target: { mo?: string; bom?: string }) => dayHref(traceHref({ ...target, line: t.line }), frame.d);
   const hasParts = t.timeline.some((e) => e.part);
   // papers written by Parts # (#453): the part numbers and the pieces each paper wrote
   const hasPartsNo = t.timeline.some((e) => e.partsNo);
@@ -63,35 +61,10 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
   const hasMachine = t.timeline.some((e) => e.machine);
   const members = useSheet(t.members, useMemo(() => memberCols(t.cols), [t.cols]));
   const events = useSheet(t.timeline, EVENT_COLS);
-  // an order known from the papers alone has no plan to draw: it opens on its Papers
-  const [tab, setTab] = useState<Tab>(t.members.length ? "progress" : "papers");
-  const of = t.scope === "mo" ? { mo: t.key } : { bom: t.key };
-  const tabs: Tab[] = ["progress", "orders", "papers", ...(canEditMap && t.bom ? ["map" as const] : [])];
-  const counts: Partial<Record<Tab, number>> = { orders: t.members.length, papers: t.timeline.length };
   const cell = (v: number | null, key: string) => <td key={key} className="p-2 text-center tabnum">{v ?? <span className="text-muted" title="No such step">—</span>}</td>;
 
-  return (
-    <div className="space-y-3">
-      <TraceToolbar scope={t.scope} name={t.key}
-        chips={<>
-          {t.members.length > 0 && <Badge tone={open.length > 0 ? "success" : "neutral"}>{open.length > 0 ? "Open" : "Closed"}</Badge>}
-          {urgent > 0 && <IconTag kind="urgent" />}
-          {[...new Set(t.members.map((m) => m.product).filter(Boolean))].map((p) => <Badge key={p}>{p}</Badge>)}
-        </>}
-      />
-
-      <div className="kpi-strip kpi-strip-line" role="group" aria-label="The order in panels">
-        <TraceStat label="Ordered" value={whole.required} sub={`${units} · ${t.members.length} order${t.members.length === 1 ? "" : "s"}, ${open.length} open`} />
-        <TraceStat label="Delivered" value={whole.delivered} of={whole.required} sub={`${units} handed on`} />
-        <TraceStat label="Remaining" value={Math.max(0, whole.required - whole.delivered)} sub={`${units} to deliver`} tone={whole.required > whole.delivered ? "text-warn-fg" : "text-ok-fg"} />
-      </div>
-
-      <TraceTabs value={tab} onChange={setTab} options={tabs.map((k) => ({ value: k, ...TAB_LOOK[k], count: counts[k] }))} />
-      {tab === "progress" && <TraceProgress key={`${t.line}|${t.scope}|${t.key}`} line={t.line} of={of} />}
-      {tab === "map" && <TraceMap key={`${t.line}|${t.bom}`} line={t.line} bom={t.bom} />}
-
-      {/* the orders, one row each with its stages (each where its slowest part stands); the parts are on Progress */}
-      {tab === "orders" && <TableFrame card sheet={members}>
+  const orders = (
+      <TableFrame card sheet={members}>
         <table className="w-full text-sm border-collapse">
           <thead>
             <tr className="text-left">
@@ -112,7 +85,7 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
               <Fragment key={m.mo}>
               <tr className={`trace-mo ${m.status === "closed" ? "opacity-60" : ""}`}>
                 <td className="p-2 font-bold whitespace-nowrap text-xs">
-                  <Link href={traceHref({ mo: m.mo, line: t.line })} className="text-brand-ink hover:underline">{m.mo}</Link>
+                  <Link href={trace({ mo: m.mo })} className="text-brand-ink hover:underline">{m.mo}</Link>
                   {m.urgent && <IconTag kind="urgent" className="ms-1" />}
                 </td>
                 <td className="p-2 whitespace-nowrap"><Soi soi={m.soi} /></td>
@@ -128,9 +101,9 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
             ))}
           </tbody>
         </table>
-      </TableFrame>}
-
-      {tab === "papers" && (
+      </TableFrame>
+  );
+  const papers = (
       <section className="bg-surface border border-frame rounded-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b bg-surface-2/60">
           <h2 className="text-sm font-extrabold uppercase tracking-wide">Papers</h2>
@@ -173,7 +146,20 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
           </TableFrame>
         )}
       </section>
-      )}
-    </div>
+  );
+  const products = [...new Set(t.members.map((m) => m.product).filter(Boolean))].join(", ");
+  const panels: OrderPanel[] = [
+    { key: "papers", ...PANEL_LOOK.papers, label: papersLabel(t.timeline.length), body: papers },
+    { key: "orders", ...PANEL_LOOK.orders, label: ordersLabel(t.scope, t.members.length), body: orders },
+    ...(canEditMap && t.bom ? [{ key: "map", ...PANEL_LOOK.map, body: <TraceMap key={`${t.line}|${t.bom}`} line={t.line} bom={t.bom} /> }] : []),
+  ];
+  return (
+    // an order known from the papers alone has no plan to draw: it opens on its Papers
+    <OrderShell key={`${t.scope}|${t.key}`} frame={frame} name={t.key} panels={panels} start={t.members.length ? null : "papers"}
+      sub={<>{t.scope === "mo" && t.bom ? <Link href={trace({ bom: t.bom })} className="fl-link" title="Every order of this BoM">{t.bom}</Link> : `${formatFigure(t.members.length)} order${t.members.length === 1 ? "" : "s"}`}{products && `, ${products}`}{facts && `, ${facts}`}</>}
+      marks={(!open || t.members.some((m) => m.urgent)) && <>
+        {t.members.length > 0 && !open && <Badge tone="neutral">Closed</Badge>}
+        {t.members.some((m) => m.urgent) && <IconTag kind="urgent" />}
+      </>} />
   );
 }

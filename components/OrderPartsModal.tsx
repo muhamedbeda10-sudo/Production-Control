@@ -1,5 +1,6 @@
 "use client";
 
+import { NO_PARTS_NOTE } from "@/lib/domain/trackerView";
 import { componentName } from "@/lib/domain/componentName";
 import { Fragment, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
@@ -126,7 +127,6 @@ function BlockHead({ b, t, label, mos, pieces }: Summed & { label: string; mos?:
   );
 }
 
-export const NO_PARTS_NOTE = "Whole units only: this BoM has no parts map yet and no paper named a Parts #, so no pieces are counted.";
 
 /** An MO's blocks (one per plan month), with the way to its BoM's window. */
 function MoParts({ line, blocks, bom, show, showPick, onBom }: { line: ProductLine; blocks: Summed[]; bom: string | null; show: Show; showPick: React.ReactNode; onBom: (bom: string) => void }) {

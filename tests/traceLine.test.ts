@@ -1,5 +1,4 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import type { ReactElement } from "react";
 vi.mock("server-only", () => ({}));
 const h = vi.hoisted(() => ({ guard: vi.fn(), line: vi.fn(), withLine: vi.fn(), tr: vi.fn(), lv: vi.fn(), order: vi.fn(), me: vi.fn(), can: vi.fn(), active: vi.fn() }));
 vi.mock("@/lib/server/auth", () => ({ guardTab: h.guard, getCurrentUser: h.me, hiddenTabsOf: (u: { hiddenTabs?: string } | null) => new Set((u?.hiddenTabs ?? "").split(",").filter(Boolean)) }));
@@ -15,14 +14,18 @@ vi.mock("@/lib/server/access", () => ({ userCan: h.can }));
 vi.mock("@/lib/server/bomMap", () => ({ engineActiveBoms: h.active }));
 vi.mock("@/components/BomMap", () => ({ ActiveBomsList: () => null }));
 vi.mock("@/components/TraceSearch", () => ({ TraceSearch: () => null }));
+vi.mock("@/lib/server/oneOrder", () => ({ oneOrder: async () => null }));
+vi.mock("@/lib/server/pageDay", () => ({ pageDay: async () => ({ day: "2026-12-08", shift: "full", days: ["2026-12-08"], newest: "2026-12-08", today: "2026-12-09", picked: false }) }));
+vi.mock("@/lib/server/delays", () => ({ delaysView: async () => ({ rows: [] }) }));
+vi.mock("@/components/flow/DayBar", () => ({ DayBar: () => null }));
 vi.mock("@/components/ui", () => ({ PageHeader: () => null }));
 import TracePage from "@/app/trace/page";
 beforeEach(() => {
   vi.resetAllMocks();
   h.line.mockResolvedValue("TR");
   h.withLine.mockImplementation((_line, run) => run());
-  h.tr.mockResolvedValue({ exists: true, members: [{ mo: "MO-1", soi: "S1" }], bom: "B-1", scope: "bom" });
-  h.lv.mockResolvedValue({ exists: true, members: [], bom: "B-1", scope: "bom" });
+  h.tr.mockResolvedValue({ exists: true, closeout: [], members: [{ mo: "MO-1", soi: "S1" }], bom: "B-1", scope: "bom" });
+  h.lv.mockResolvedValue({ exists: true, progress: { whole: { required: 1, paint: 0, delivered: 0 } }, members: [], bom: "B-1", scope: "bom" });
   h.order.mockResolvedValue(null);
   h.me.mockResolvedValue({ id: 1, hiddenTabs: "" });
   h.can.mockReturnValue(true);
@@ -32,7 +35,7 @@ it("opens the cited panel record even when the screen is on the transformers", a
   await TracePage({ searchParams: Promise.resolve({ mo: "LV-A", line: "LV" }) });
   expect(h.guard).toHaveBeenCalledWith("/trace");
   expect(h.withLine).toHaveBeenCalledWith("LV", expect.any(Function));
-  expect(h.lv).toHaveBeenCalledWith({ mo: "LV-A", bom: "" }, "LV");
+  expect(h.lv).toHaveBeenCalledWith({ mo: "LV-A", bom: "" }, "LV", "2026-12-08");
   expect(h.tr).not.toHaveBeenCalled();
 });
 it("opens an order on its own line when the link names none", async () => {

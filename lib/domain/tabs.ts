@@ -48,15 +48,15 @@ export const TABS: TabDef[] = [
   { id: "log", label: "Log", paths: ["/log"] },
 
   // the id stays "tracker": the transformers' sheets (monthly and weekly), and the route when the address names no line
-  { id: "tracker", label: "Plan Tracker — Transformers", paths: ["/tracker"] },
+  { id: "tracker", label: "Plan Tracker — Transformers", paths: ["/tracker", "/orders"] },
   // a part of the transformers' sheets, switched off on its own (trackerPartsSeen) — no screen of its own
   { id: TRACKER_DELIVERED_TAB, label: "Plan Tracker — the Delivered column", paths: [] },
   // the panels' Plan Tracker is the same route on ?line=LV — a screen of its own
-  { id: TRACKER_LV_TAB, label: "Plan Tracker — LV Panels", paths: ["/tracker"], line: "LV" },
+  { id: TRACKER_LV_TAB, label: "Plan Tracker — LV Panels", paths: ["/tracker", "/orders"], line: "LV" },
   // the meter boxes' Plan Tracker: the same route on ?line=MB (ADR 0026)
-  { id: TRACKER_MB_TAB, label: "Plan Tracker — Meter Boxes", paths: ["/tracker"], line: "MB" },
+  { id: TRACKER_MB_TAB, label: "Plan Tracker — Meter Boxes", paths: ["/tracker", "/orders"], line: "MB" },
   // Reports (was the Dashboard; the id stays for the rights already given); the old addresses are sent on in next.config.ts
-  { id: "report.production", label: "Reports", paths: ["/reports"] },
+  { id: "report.production", label: "Today and Reports", paths: ["/today", "/reports"] },
   // an order or a code stage by stage (its log rows, who recorded them): a screen of its own since the audit of
   // 10-12 — an account made before keeps it (it is not in their hidden list), a new one starts with it closed
   { id: "trace", label: "Trace", paths: ["/trace"] },

@@ -136,8 +136,13 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   // with this line's off and the other's on, its link opens the other's. Trace is no menu entry (Beda 15-12): the Plan
   // Tracker's MO / BoM links open it, so it lights the Plan Tracker. Assembly readiness left the app: its statuses are the Plan Tracker's.
   const trackerTo = a.canSee("/tracker") ? "/tracker" : PRODUCT_LINES.map((l) => hrefWithLine("/tracker", l)).find(a.canSee) ?? null;
-  const trackerPage = page({ id: "tracker", href: trackerTo ?? "/tracker", label: "Plan Tracker", icon: "tracker", title: "One row per order, every stage", open: trackerTo !== null, on: under("/tracker") || under("/trace"),
+  const trackerPage = page({ id: "tracker", href: trackerTo ?? "/tracker", label: "Plan Tracker", icon: "tracker", title: "One row per order, every stage", open: trackerTo !== null, on: under("/tracker"),
     search: trackerTo === null ? [] : [{ href: trackerTo, label: "Plan Tracker" }, ...(a.canSee("/trace") ? [{ href: "/trace", label: "Trace", also: "Plan Tracker active BoMs" }] : [])] });
+
+  // ---- the five pages (#1256): Today and Orders first; the screens they replace stay until the last of the five is in
+  const ordersTo = a.canSee("/orders") ? "/orders" : PRODUCT_LINES.map((l) => hrefWithLine("/orders", l)).find(a.canSee) ?? null;
+  const todayPage = page({ id: "today", href: "/today", label: "Today", icon: "tracking", main: true, allLines: true, title: "The day's steps, where the work is waiting, the late orders and the shift", open: a.canSee("/today"), on: under("/today") });
+  const ordersPage = page({ id: "orders", href: ordersTo ?? "/orders", label: "Orders", icon: "trace", title: "Every open order by the station it waits at", open: ordersTo !== null, on: under("/orders") || under("/trace") });
 
   // ---- Log: one entry, its views Recorded, Closing, MTR, Data quality. Recorded's tabs are Production (/log), Attendance
   // and Stops (the Shifts page, ?view=), components/LogTabs.tsx (#1003); Closing holds two screens (ENTRY_FACES).
@@ -194,10 +199,10 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   // ---- Reports: Tracking's main page (Beda 15-12, ADR 0107; was the Dashboard): a tab per report, each a definition
   // kept as data and changed through the API. One entry: the bar's first dropdown picks the report (the Catalog, a card
   // per report, left the app 22-12, #1254)
-  const dashboardPage = page({ id: "dashboard", href: "/reports", label: "Reports", icon: "dashboard", main: true, allLines: true, title: "The reports, one tab each: every figure opens its rows; each exports to Excel or PDF", open: a.canSee("/reports"), on: under("/reports") });
+  const dashboardPage = page({ id: "dashboard", href: "/reports", label: "Reports", icon: "dashboard", allLines: true, title: "The reports, one tab each: every figure opens its rows; each exports to Excel or PDF", open: a.canSee("/reports"), on: under("/reports") });
   // the app's priority (Beda 12-12, #509; ADR 0078): track production (Planning left 15-12)
   return [
-    section("tracking", "Tracking", "tracking", [dashboardPage, trackerPage, logPage]),
+    section("tracking", "Tracking", "tracking", [todayPage, ordersPage, dashboardPage, trackerPage, logPage]),
     section("setup", "Setup", "admin", adminPages),
   ].filter((s): s is NavSection => s !== null);
 }

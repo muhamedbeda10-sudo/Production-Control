@@ -6,7 +6,9 @@
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The screens that read `?day=` (one day). */
-const DAY_SCREENS = ["/reports", "/log", "/shifts", "/closeout"];
+const DAY_SCREENS = ["/today", "/orders", "/trace", "/reports", "/log", "/shifts", "/closeout"];
+/** The screens that read `?shift=` as day | night, both when it is not there (#1256). */
+const SHIFT_SCREENS = ["/today", "/orders", "/trace", "/reports", "/log"];
 /** The screens that read `?from=&to=` (a period). */
 const PERIOD_SCREENS = ["/reports", "/log", "/log/mtr"];
 
@@ -24,8 +26,11 @@ export function carryPeriod(href: string, search: string): string {
   const [, query = ""] = base.split("?");
   const q = new URLSearchParams(query);
   if (q.has("day") || q.has("from") || q.has("to")) return href;
+  const shift = here.get("shift");
+  const withShift = (shift === "day" || shift === "night") && !q.has("shift") && reads(SHIFT_SCREENS, path);
+  if (withShift) q.set("shift", shift);
   if (from && to && ISO.test(from) && ISO.test(to) && from <= to && reads(PERIOD_SCREENS, path)) { q.set("from", from); q.set("to", to); }
   else if (day && ISO.test(day) && reads(DAY_SCREENS, path)) q.set("day", day);
-  else return href;
+  else if (!withShift) return href;
   return `${path}?${q}${hash ? `#${hash}` : ""}`;
 }

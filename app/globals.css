@@ -26,18 +26,18 @@
 
   /* enterprise neutrals: a cool grey page, white work surfaces, slate ink —
      the ATC green is the accent (actions, the lit place, focus), not the chrome */
-  --background: #f3f4f6;
+  --background: #ffffff;
   --surface: #ffffff;
-  --surface-2: #f6f7f9; /* table headers, filter bars, subtle wells */
-  --foreground: #18212d;
-  --muted: #566170; /* ≥ 4.5:1 on every light surface, surface-3 included */
-  --border: #d6dbe2; /* a row's line, a quiet edge (Beda 17-12, #1158: a step firmer, so nothing floats) */
+  --surface-2: #f4f7f4; /* table headers, filter bars, subtle wells */
+  --foreground: #13201a;
+  --muted: #54635a; /* ≥ 4.5:1 on every light surface, surface-3 included */
+  --border: #d3dbd5; /* a row's line, a quiet edge (Beda 17-12, #1158: a step firmer, so nothing floats) */
   --border-strong: #bcc4ce;
   --frame: #bfc7d1; /* the edge of a card, a framed table, a panel */
   --col-rule: #e6e9ee; /* the hairline between a table's columns, quieter than a row's line */
   /* a control's own edge (inputs, selects, the filter dropdowns): ≥ 3:1 on every light surface (WCAG 1.4.11);
      --border-strong stays for table rules and quiet frames */
-  --ctl-border: #818b9a;
+  --ctl-border: #7c8a81;
   /* Which green when — each one passes WCAG AA for its job in both themes:
      --brand       borders, focus rings, bars, dots (never text, never under white text)
      --brand-fill  solid green under white text: buttons, header rows, badges
@@ -45,7 +45,7 @@
      --brand-ink   green text, icons and the keyboard focus ring, on any surface or on --brand-light
      --brand-light subtle green tint behind --brand-ink */
   --brand: #1a8150; /* ATC green */
-  --brand-dark: #136041;
+  --brand-dark: #0f5a37;
   --brand-light: #e4f2ea;
   --brand-fill: var(--brand); /* 4.9:1 with #fff here; the dark theme needs its own */
   --brand-ink: #157045;
@@ -112,10 +112,10 @@
   --ok-bg: #dcefe4;
   --ok-fg: #136041;
   --ok-fill: var(--ok-fg); /* solid "done" green under white text */
-  --warn-bg: #fff2cc;
-  --warn-fg: #7f6000;
+  --warn-bg: #ffe9bf;
+  --warn-fg: #8a5200;
   --bad-bg: #fbd9d3;
-  --bad-fg: #9c2006;
+  --bad-fg: #b3261e;
   --bad-fill: var(--bad-fg); /* solid red under white text (a Delete that commits) */
 
   /* chart series — fixed categorical order for the dashboards (validated
@@ -219,6 +219,14 @@
   --count-warn-bg: #f2c94c; --count-warn-fg: #14201a;
   --count-alert-bg: #d0343a; --count-alert-fg: #ffffff; /* 4.96:1 — the old #e5484d was 3.9:1 */
 
+  /* the station piles and stage bars of the five pages (#1256): not cut yet, waiting, one step from done, still to make;
+     done = --brand, handed on = --brand-dark */
+  --pile-idle: #b9c5bc;
+  --pile-wait: #e3a62f;
+  --pile-near: #7fc19c;
+  --bar-rest: #dce3dd;
+  --bar-last: var(--brand-dark);
+
   color-scheme: light;
 }
 @media (min-width: 768px) { :root { --page-fill: calc(100dvh - var(--bar-h) - var(--bottom-h) - 2rem); } }
@@ -285,6 +293,12 @@ html.dark {
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
   --shadow-md: 0 1px 2px rgb(0 0 0 / 0.4), 0 4px 14px rgb(0 0 0 / 0.4);
   --shadow-lg: 0 4px 8px rgb(0 0 0 / 0.45), 0 16px 40px rgb(0 0 0 / 0.55);
+
+  --pile-idle: #56645c;
+  --pile-wait: #c98a1e;
+  --pile-near: #6fcf9c;
+  --bar-rest: #37424c;
+  --bar-last: #6fcf9c;
 
   --viz-1: #1f9660;
   --viz-2: #3987e5;
