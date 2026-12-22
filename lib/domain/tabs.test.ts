@@ -7,8 +7,9 @@ describe("tabs — which screens an account sees", () => {
     expect(tabForPath("/")).toBeNull();
     expect(tabForPath("/tracker")?.id).toBe("tracker");
     // the removed screens (Floor pages, 3D Floor, Daily log, daily report) are no screen of the catalogue any more
-    for (const path of ["/worklist/cut", "/floor", "/handover", "/dashboards/daily", "/import"]) expect(tabForPath(path), path).toBeNull();
+    for (const path of ["/worklist/cut", "/floor", "/dashboards/daily", "/import"]) expect(tabForPath(path), path).toBeNull();
     expect(tabForPath("/closeout?day=all")?.id).toBe("closeout");
+    expect(tabForPath("/handover")?.id).toBe("closeout");
     expect(tabForPath("/trace?mo=SF01%2FMO%2F1")?.id).toBe("trace");
     expect(tabForPath("/admin/users")).toBeNull();
   });

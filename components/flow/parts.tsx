@@ -9,8 +9,8 @@ import { HELD_SHORT, segmentWord } from "@/lib/domain/orderBoard";
 const share = (done: number, of: number) => ({ "--share": `${of > 0 ? Math.min(100, (done / of) * 100) : 0}%` }) as React.CSSProperties;
 
 /** The plain ruled table of the five pages: its head over an ink rule, no frame; a wide one scrolls sideways. */
-export function FlowTable({ label, children }: { label: string; children: ReactNode }) {
-  return <div className="fl-scroll" tabIndex={0} role="region" aria-label={label}><table className="fl-table" data-align-off data-no-cards data-flow>{children}</table></div>;
+export function FlowTable({ label, className = "fl-table", children }: { label: string; className?: string; children: ReactNode }) {
+  return <div className="fl-scroll" tabIndex={0} role="region" aria-label={label}><table className={className} data-align-off data-no-cards data-flow>{children}</table></div>;
 }
 
 /** A section's title, a few words beside it and a link at its end. */

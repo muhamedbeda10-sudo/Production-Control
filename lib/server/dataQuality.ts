@@ -5,6 +5,7 @@ import { factoryDayISO, isoOf } from "@/lib/domain/dates";
 import { PRODUCT_LINES } from "@/lib/domain/lines";
 import { LOG_COLS } from "@/lib/tracking/engine";
 import { dataQualityOf, dqLogRow, markCounts, mtrRowQuality, type DataQuality } from "@/lib/tracking/dataQuality";
+import { rightQtyMark } from "@/lib/tracking/logReview";
 import { papersOfDayOf } from "@/lib/tracking/papersNudge";
 import { kitOrders, reconciliation } from "@/lib/tracking/readiness";
 import { paperFlags } from "@/lib/tracking/recordingLog";
@@ -74,6 +75,17 @@ export async function acceptFindings(marks: readonly string[], reason: string, b
   })));
   kept = null;
   return hit.length;
+}
+
+/** An unusual quantity a person read again and says is right (#1257): kept with the accepted findings, so the change is
+ *  audited as theirs are; another quantity on the row asks again. */
+export async function acceptQuantity(id: number, by: string | null): Promise<void> {
+  // every origin: the row on screen by its id
+  const row = await prisma.trackRow.findUnique({ where: { id }, select: { tab: true, cells: true, voidedAt: true } });
+  const qty = row && row.tab === "log" && !row.voidedAt ? (row.cells as unknown[])[LOG_COLS.qty] : null;
+  if (typeof qty !== "number") throw new UserError("This row changed since the page was opened: refresh it.", "stale");
+  const mark = rightQtyMark(id, qty), reason = "Quantity is right as written on the paper", kept = { count: 1, reason, acceptedBy: by };
+  await withAuditReason(reason, () => prisma.qualityAccepted.upsert({ where: { mark }, create: { mark, ...kept }, update: kept }));
 }
 
 /** Puts accepted findings back on the list. Returns how many marks it took off. */

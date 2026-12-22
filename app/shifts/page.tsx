@@ -1,3 +1,4 @@
+import { AttendanceLog, AttendanceTyping, ShiftDowntime } from "@/components/flow/LazyFloor";
 import { redirect } from "next/navigation";
 import { getCurrentUser, hasPerm, guardTab } from "@/lib/server/auth";
 import { shiftPermKey } from "@/lib/domain/permissions";
@@ -6,7 +7,6 @@ import { pastDayOr } from "@/lib/domain/dates";
 import { getShiftHistory } from "@/lib/server/shifts";
 import { getShiftHours } from "@/lib/server/data";
 import { getDowntimeDay } from "@/lib/server/downtime";
-import { ShiftDowntime } from "@/components/ShiftDowntime";
 import { PageHead } from "@/components/ui";
 import { Segmented } from "@/components/primitives";
 import { RememberLastVisit } from "@/components/RememberLastVisit";
@@ -20,12 +20,10 @@ import { attOfDay, attRowsOfDay, attSourceKey, attSourcesOf, engineShifts, logTa
 import { LogTabs } from "@/components/LogTabs";
 import { LogSearch, LogShowVoided } from "@/components/LogSearch";
 import { papersOfDayOf } from "@/lib/tracking/papersNudge";
-import { AttendanceLog } from "@/components/AttendanceLog";
 import { userCan } from "@/lib/server/access";
 import { PaperPanel } from "@/components/PaperPanel";
 import type { DeptSources } from "@/lib/domain/attSources";
 import { canTypeAtt } from "@/lib/server/attTyping";
-import { AttendanceTyping } from "@/components/AttendanceTyping";
 import { NoProductionTicks } from "@/components/NoProductionTicks";
 import { noProductionOf } from "@/lib/server/zeroPapers";
 import Link from "next/link";

@@ -577,7 +577,7 @@ function useShowAll() {
   const params = useSearchParams();
   return () => {
     const p = new URLSearchParams(params.toString());
-    p.set("day", "all");
+    p.set("log", "all");
     router.push(`${pathname}?${p}`);
   };
 }

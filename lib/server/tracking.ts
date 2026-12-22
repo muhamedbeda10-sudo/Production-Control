@@ -9,7 +9,9 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { audited, changedKeys, type AuditEntry } from "@/lib/server/audited";
 import { partsNamesOf } from "@/lib/tracking/partsMap";
-import { placeOf, reviewReasons, unusualQtyOf, weekPlanMosOf, type Reviewed, type RowPlace } from "@/lib/tracking/logReview";
+import { RIGHT_QTY, placeOf, reviewReasons, rightQtyMark, unusualQtyOf, weekPlanMosOf, type Reviewed, type RowPlace } from "@/lib/tracking/logReview";
+import { paperGridOf, rowDept } from "@/lib/tracking/paperGrid";
+import type { PaperGroup } from "@/lib/domain/paperCells";
 import { papersOfDayOf, type MissingPaper } from "@/lib/tracking/papersNudge";
 import { downtimeWindowWhere } from "@/lib/domain/downtimePeriods";
 import { offRouteOf } from "@/lib/tracking/routingCheck";
@@ -1227,11 +1229,12 @@ const LOG_ROW_SELECT = { id: true, rowNo: true, cells: true, origin: true, recor
 /** The Log page: a day's production rows (with the MO the engine placed each on), attendance rows and "No production"
  *  ticks (Zero Papers, #335), the papers of their recordings, and the days that hold a row (newest first). The newest
  *  recorded day when none is asked; a period (`day` to `toDay`, #455) lists every day of it, newest first. */
-export async function logView(day: string | null, toDay: string | null = day, output?: string): Promise<{ counted?: Record<number, number>; at: number; from: string; to: string; days: string[]; entries: LogEntry[]; att: AttEntry[]; zero: ZeroEntry[]; extra: LogEntry[]; stops: PaperStop[]; files: Record<number, RecordedFile[]>; texts: Record<number, string>; reviewed: Record<number, Reviewed>; missing: MissingPaper[] } | null> {
+export async function logView(day: string | null, toDay: string | null = day, output?: string): Promise<{ counted?: Record<number, number>; at: number; from: string; to: string; days: string[]; entries: LogEntry[]; att: AttEntry[]; zero: ZeroEntry[]; extra: LogEntry[]; stops: PaperStop[]; files: Record<number, RecordedFile[]>; texts: Record<number, string>; reviewed: Record<number, Reviewed>; missing: MissingPaper[]; grid: PaperGroup[] } | null> {
   const held = await inputsInForce();
   if (!held) return null;
   const run = toDateRun(held);
-  const [rows, attRows, zeroRows, extraRows, out] = await Promise.all([
+  const [rightQty, rows, attRows, zeroRows, extraRows, out] = await Promise.all([
+    prisma.qualityAccepted.findMany({ where: { mark: { startsWith: RIGHT_QTY } }, select: { mark: true } }).then((ms) => new Set(ms.map((m) => m.mark))),
     prisma.trackRow.findMany({ where: { ...COUNTED, tab: "log" }, select: LOG_ROW_SELECT }),
     prisma.trackRow.findMany({ where: { ...COUNTED, tab: "att" }, select: LOG_ROW_SELECT, orderBy: { rowNo: "asc" } }),
     prisma.trackRow.findMany({ where: { ...COUNTED, tab: "zero" }, select: LOG_ROW_SELECT, orderBy: { rowNo: "asc" } }),
@@ -1253,7 +1256,8 @@ export async function logView(day: string | null, toDay: string | null = day, ou
       offRoute: e.voided ? null : offRouteOf(routing, { line: checks[n]?.line || null, part: e.part, partsNo: e.partsNo, stage: e.stage, machine: e.machine }),
     });
     const odd = unusual.get(e.id);
-    if (odd) e.review.push(odd);
+    // one a person said is right is asked about no more (#1257)
+    if (odd && !rightQty.has(rightQtyMark(e.id, e.qty ?? 0))) e.review.push(odd);
   });
   // The dashboard counts pieces, while the Log keeps each paper's original quantity.
   // Join by position BEFORE filtering or reversing. Only a dashboard link needs this run.
@@ -1303,12 +1307,14 @@ export async function logView(day: string | null, toDay: string | null = day, ou
     if (mos && !mos.has(mo)) e.offWeek = true;
   }
   // the papers the day still misses (one day only): the departments and shifts with no paper (#1003, papersNudge)
-  const chips = !period && from ? await papersOfDay(from).catch(() => null) : null;
-  const missing: MissingPaper[] = chips ? papersOfDayOf(from, chips).missing : [];
+  const dayOut = !period && from ? await wholeDayOut(from).catch(() => null) : null;
+  const missing: MissingPaper[] = dayOut ? papersOfDayOf(from, expectedPapers(dayOut)).missing : [];
+  const grid = dayOut ? paperGridOf(dayOut.result.papers.expected) : [];
+  for (const e of [...entries, ...extra]) e.dept = rowDept(e);
   const files: Record<number, RecordedFile[]> = Object.fromEntries(kept.map((r) => [r.id, r.files as unknown as RecordedFile[]]));
   // the words each paper's rows were read from (#673), shown in the Log's paper viewer
   const texts: Record<number, string> = Object.fromEntries(kept.filter((r) => r.text?.trim()).map((r) => [r.id, r.text!]));
-  return { at: held.at, from, to, days, entries, att, zero, extra, stops, files, texts, counted, reviewed, missing };
+  return { at: held.at, from, to, days, entries, att, zero, extra, stops, files, texts, counted, reviewed, missing, grid };
 }
 
 /** The Log's tabs' counts (#1003): its live production + extra work rows over the days shown, the attendance rows and

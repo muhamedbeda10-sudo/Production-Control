@@ -12,7 +12,8 @@ import { CLOSING_FROM, closingKey, closingWaits, finishedOf, loggedByKey, type C
 import { normMo } from "@/lib/domain/mo";
 
 /** Every row not closed on the ERP yet — the Done words in any case (statusTone). */
-const NOT_DONE = { NOT: { OR: STATUS_TONE_WORDS.ok.map((w) => ({ status: { equals: w, mode: "insensitive" as const } })) } };
+/** The Closing log's rows not ticked Done. */
+export const NOT_DONE = { NOT: { OR: STATUS_TONE_WORDS.ok.map((w) => ({ status: { equals: w, mode: "insensitive" as const } })) } };
 
 export interface CloseoutPageData {
   entries: CloseoutEntryView[];

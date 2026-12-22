@@ -8,7 +8,7 @@ import { slicerPresets, type PresetKey, type SlicerPreset } from "@/lib/domain/d
 // The date slicer for a page that keeps its period in the URL. Each page has
 // always written its dates its own way; `encoding` says which:
 //   fromTo   ?from=&to=            (the dashboards; `defaultRange` clears them)
-//   closeoutDay  ?day=D | A..B | all   (the Close-out log)
+//   closeoutDay  ?log=D | A..B | all   (the Close-out log)
 //   closeoutDash ?range=preset | custom&from=&to=   (the Close-out dashboard)
 //   day      ?day=D                (one day: the shift log)
 
@@ -66,7 +66,7 @@ export function UrlDateSlicer({
         if (f && t && !isDefault) { p.set("from", f); p.set("to", t); } else { p.delete("from"); p.delete("to"); }
         break;
       case "closeoutDay":
-        p.set("day", !f || !t ? "all" : f === t ? f : `${f}..${t}`);
+        p.set("log", !f || !t ? "all" : f === t ? f : `${f}..${t}`);
         break;
       case "closeoutDash": {
         const code = f && t ? list.find((x) => x.from === f && x.to === t && CLOSEOUT_DASH_CODE[x.key])?.key : null;

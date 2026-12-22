@@ -29,17 +29,17 @@ const named = (href: string, d: PageDay) => dayHref(`${href}${href.includes("?")
 
 function stepsOf(x: DaySteps, d: PageDay): FlowStep[] {
   const kind = (k: string) => x.rows.kinds.find((q) => q.kind === k)?.count ?? 0;
-  const part = kind("Not a plan part"), map = kind("No parts map");
+  const part = kind("Not a plan part"), map = kind("Missing from a parts map");
   const why = [part && `${formatFigure(part)} ${part === 1 ? "is" : "are"} not a plan part`, map && `${formatFigure(map)} miss${map === 1 ? "es" : ""} a parts map`].filter(Boolean).join(", ");
   const { status, blocked, warnings } = x.report;
   return [
-    { label: "Papers", done: !!x.papers && x.papers.missing.length === 0, href: named("/shifts?view=attendance", d), link: "See the missing papers",
+    { label: "Papers", done: !!x.papers && x.papers.missing.length === 0, href: named("/records", d), link: "See the missing papers",
       figure: x.papers ? `${x.papers.received} of ${x.papers.expected} in` : "Not known", detail: !x.papers ? "The day has no papers yet" : x.papers.missing.length ? `Missing: ${missingWords(x.papers)}` : "Every paper is in" },
-    { label: "Rows to check", done: x.rows.look === 0, href: named("/log?review=1", d), link: "Check them by reason",
+    { label: "Rows to check", done: x.rows.look === 0, href: named("/records", d), link: "Check them by reason",
       figure: `${formatFigure(x.rows.look)} of ${formatFigure(x.rows.total)}`, detail: x.rows.look === 0 ? "Nothing needs a look" : why || x.rows.kinds.slice(0, 2).map((k) => `${formatFigure(k.count)} ${k.kind.toLowerCase()}`).join(", ") },
     { label: "Report", done: status === "Ready", href: named("/reports", d), link: "Look at it and export",
       figure: blocked ? `Blocked, ${formatFigure(blocked)} to fix` : warnings ? `Ready, ${formatFigure(warnings)} warning${s(warnings)}` : "Ready", detail: blocked ? "Fix what blocks it before sending" : "Nothing blocks sending it" },
-    { label: "Handover", done: x.toLog === 0, href: "/closeout", link: x.toLog ? "Log them" : "Open the handover",
+    { label: "Handover", done: x.toLog === 0, href: dayHref("/handover", d), link: x.toLog ? "Log them" : "Open the handover",
       figure: x.toLog ? `${formatFigure(x.toLog)} part${s(x.toLog)} to log` : "Nothing to log", detail: x.toLog ? "Made and handed over, not yet on the closing log" : "The closing log holds everything handed over" },
   ];
 }

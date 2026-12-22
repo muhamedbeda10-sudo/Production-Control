@@ -2,11 +2,19 @@
 
 What reached production (`master`), newest first. Each merge of `dev` into `master` moves the **Unreleased** items into a dated section with its commit; the PRs, issues and ADRs say more. Older history: `git log`.
 
-- **One look on every page (#1260):** one ground with no framed cards, rules in place of boxes, two text sizes, ink for a choice and green for what is made, light and dark. An order's parts and a row's history open in a panel beside the list, which stays usable (`components/SidePanel.tsx`); on a phone it takes the page. A question before something final names its two answers and starts on the safe one.
-
 ## Unreleased (on `dev`)
 
-## 2026-12-22 evening 71, Riyadh (the five pages, part 1: Today, Orders, one order #1256)
+## 2026-12-22 evening 72, Riyadh (the five pages, part 2: Records and Handover #1257, one look #1260)
+
+- Deploy note: no migration, no facts rebuild.
+- The app in five pages, part 2 of 3 (#1257, Beda 22-12, ADR 0130): two more pages in the menu, on the three lines; the old screens stay until part 3.
+  - **Records**: the papers of the day by department and shift (in, missing, "1 of 2"), the rows that need a look counted by reason, each with the one button that answers it (Add to the map, Quantity is right, Fix the row), the rest folded; the paper's photo beside them. Attendance and Stops are its tabs. Everything the Log did on its rows works here: typing, pasting, fixing, voiding, the menu, the keys, a period, Excel, Day reviewed.
+  - **Quantity is right**: an unusual quantity read again and right as written leaves the list, until the row's quantity changes (kept with the accepted findings).
+  - **Handover**: the four steps out (painted and not on the MTR, on the MTR and not logged, logged and waiting for its ERP number, closed), the painted pieces still in our area to copy as a list, the finished rows ticked and logged together; the Closing log, what was closed and the MTR's rows behind the steps.
+  - No figure changed. The Closing log's own period is `?log=` in the address now (was `?day=`, the page's day).
+- **One look on every page (#1260):** one ground with no framed cards, rules in place of boxes, two text sizes, ink for a choice and green for what is made, light and dark. An order's parts and a row's history open in a panel beside the list, which stays usable (`components/SidePanel.tsx`); on a phone it takes the page. A question before something final names its two answers and starts on the safe one.
+
+## 2026-12-22 evening 71, Riyadh (master `43c5e5f`: the five pages, part 1: Today, Orders, one order #1256)
 
 - Deploy note: no migration, no facts rebuild.
 - The app in five pages, part 1 of 3 (#1256, Beda 22-12, ADR 0130): the menu opens with two new pages, on the three lines; the old screens stay until part 3.

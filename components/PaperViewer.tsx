@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Download, FileImage, FileSpreadsheet, FileText, MessageSquareText, Minus, Plus, RotateCw, Scan, X } from "lucide-react";
+import { PaperIcon, paperKindOf } from "@/components/PaperIcon";
 import { Modal } from "@/components/Modal";
 import { FILL_BESIDE } from "@/components/TableFill";
 import { IconButton, Segmented } from "@/components/primitives";
@@ -19,21 +20,6 @@ import dynamic from "next/dynamic";
 
 // A recording's papers shown inside the app (Beda 14-12: never a new browser tab): a photo to zoom, pan and turn, a PDF
 // in a frame, a sheet (.xlsx / .csv) as a table, and the words the rows were read from; Download stays beside it.
-
-type Kind = "image" | "pdf" | "sheet" | "other";
-const kindOf = (name: string): Kind => {
-  const ext = uploadExt(name);
-  if ([".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"].includes(ext)) return "image";
-  if (ext === ".pdf") return "pdf";
-  if ([".xlsx", ".xls", ".csv"].includes(ext)) return "sheet";
-  return "other";
-};
-
-/** A paper's icon by its kind. */
-export function PaperIcon({ name, size = 14 }: { name: string; size?: number }) {
-  const k = kindOf(name);
-  return k === "sheet" ? <FileSpreadsheet size={size} aria-hidden /> : k === "pdf" || k === "other" ? <FileText size={size} aria-hidden /> : <FileImage size={size} aria-hidden />;
-}
 
 const WORDS = "__words__";
 
@@ -74,7 +60,7 @@ function usePapers({ files, text, start = 0, focus, pages = [] }: ViewerProps) {
   if (focus && focus.file !== focusFile) { setFocusFile(focus.file); if (kept[focus.file]?.file) setPick(String(focus.file)); }
   const item = items.find((i) => i.key === pick) ?? items[0];
   const f = item?.file ?? null;
-  const icon = f ? (kindOf(f.name) === "sheet" ? FileSpreadsheet : kindOf(f.name) === "image" ? FileImage : FileText) : item?.page ? FileText : MessageSquareText;
+  const icon = f ? (paperKindOf(f.name) === "sheet" ? FileSpreadsheet : paperKindOf(f.name) === "image" ? FileImage : FileText) : item?.page ? FileText : MessageSquareText;
   return { items, pick, setPick, item, f, icon };
 }
 
@@ -88,19 +74,8 @@ export function PaperViewer(props: ViewerProps) {
   );
 }
 
-/** Room for the paper beside the page (the design system's large screens); a phone opens it over the page. Null on
- *  the server, where it is not known: nothing is drawn there (a paper open from the address, `?paper=`, would portal). */
-const DOCK_QUERY = "(min-width: 1024px)";
-export function usePaperDockRoom(): boolean | null {
-  return useSyncExternalStore<boolean | null>(
-    (on) => { const m = window.matchMedia(DOCK_QUERY); m.addEventListener("change", on); return () => m.removeEventListener("change", on); },
-    () => window.matchMedia(DOCK_QUERY).matches,
-    () => null,
-  );
-}
-
 const DOCK_KEY = "paperDock.width";
-const DOCK_MIN = 320, DOCK_DEFAULT = 560;
+const DOCK_MIN = 320, DOCK_DEFAULT = 380;
 const dockMax = () => Math.max(DOCK_MIN, Math.round(window.innerWidth * 0.7));
 const clampDock = (w: number) => Math.min(dockMax(), Math.max(DOCK_MIN, Math.round(w)));
 
@@ -193,7 +168,7 @@ function PaperBody({ items, pick, setPick, item, f, text, onTurn, focus, actions
 type Band = { top: number; bottom: number } | null;
 
 function FileView({ url, name, turn, band, onTurn }: { url: string; name: string; turn?: number; band: Band; onTurn?: (turn: number) => void }) {
-  const k = kindOf(name);
+  const k = paperKindOf(name);
   if (k === "image") return <ImageView url={url} name={name} turn={turn} band={band} onTurn={onTurn} />;
   if (k === "pdf") return (
     <>

@@ -5,7 +5,6 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEven
 import { useRouter } from "next/navigation";
 import { Ban, CheckCheck, Copy, FileImage, History, Pencil, Undo2, SkipBack, SkipForward } from "lucide-react";
 import { FilterBar, FilterSelect, SearchBox, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
-import { HistoryPanel } from "@/components/HistoryPanel";
 import { PaperPanel, usePaperOnly, usePaperPanel, type PaperSet } from "@/components/PaperPanel";
 import { Button } from "@/components/primitives";
 import { LogTabs, type LogTabCounts } from "@/components/LogTabs";
@@ -299,6 +298,7 @@ function useFixPicks(canFix: boolean) {
 }
 
 /** The Log's rows (production or extra work), worked with the mouse and the keys as in Excel (#931). */
+const HistoryPanel = dynamic(() => import("@/components/HistoryPanel").then((m) => m.HistoryPanel), { ssr: false });
 const ChangeModal = dynamic(() => import("@/components/LogChangeModal").then((m) => m.ChangeModal), { ssr: false });
 // typing rows (#941) loads with its first use: the Log's own bundle stays within its budget (ADR 0117)
 const TypedRows = dynamic(() => import("@/components/LogTyping").then((m) => m.TypedRows), { ssr: false });

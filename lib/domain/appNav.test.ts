@@ -11,7 +11,7 @@ const pagesOf = (a: NavAccess, loc = at("/tracker")) => appNav(a, loc).map((s) =
 describe("appNav: the approved map (spec #103)", () => {
   it("ADR 0078: offers the owner Tracking, then Setup, and no assistant (Planning left 15-12)", () => {
     expect(pagesOf(owner)).toEqual([
-      ["tracking", ["Today", "Orders", "Reports", "Plan Tracker", "Log"]],
+      ["tracking", ["Today", "Orders", "Records", "Handover", "Reports", "Plan Tracker", "Log"]],
       ["setup", ["Configuration", "Change history"]],
     ]);
   });
@@ -50,14 +50,14 @@ describe("appNav: what an account may open", () => {
   it("leaves out a screen switched off, and a page opens on the view that is left", () => {
     const nav = appNav({ ...owner, canSee: hiding("/closeout", "/trace", "/log", "/shifts") }, at("/tracker"));
     const tracking = nav.find((s) => s.id === "tracking")!;
-    expect(tracking.pages.map((p) => p.label)).toEqual(["Today", "Orders", "Reports", "Plan Tracker", "Closing"]);
-    expect(tracking.pages[4]).toMatchObject({ href: "/dashboards/closeout", views: [] });
+    expect(tracking.pages.map((p) => p.label)).toEqual(["Today", "Orders", "Records", "Handover", "Reports", "Plan Tracker", "Closing"]);
+    expect(tracking.pages[6]).toMatchObject({ href: "/dashboards/closeout", views: [] });
     expect(navSearchPages(nav).map((p) => p.label)).not.toContain("Trace");
   });
 
   it("opens the Plan Tracker on the line whose tracker the account sees", () => {
     const nav = appNav({ ...owner, canSee: hiding("/tracker", "/tracker?line=TR") }, at("/handover"));
-    expect(nav.find((s) => s.id === "tracking")!.pages[3]).toMatchObject({ label: "Plan Tracker", href: "/tracker?line=LV" });
+    expect(nav.find((s) => s.id === "tracking")!.pages[5]).toMatchObject({ label: "Plan Tracker", href: "/tracker?line=LV" });
   });
 
   it("a non-admin sees Configuration, open to whoever opens it (ADR 0043)", () => {

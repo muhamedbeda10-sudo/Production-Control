@@ -3,10 +3,16 @@
 import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { MessageSquareText } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { PaperDock, PaperIcon, PaperViewer, usePaperDockRoom, type PaperPage } from "@/components/PaperViewer";
+import dynamic from "next/dynamic";
+import { PaperIcon, usePaperDockRoom } from "@/components/PaperIcon";
+import type { PaperPage } from "@/components/PaperViewer";
 import { formatDateTime } from "@/lib/domain/format";
 import type { RecordedFile } from "@/lib/server/tracking";
 import { turnPaper } from "@/app/log/actions";
+
+// the viewer loads with the first paper opened
+const PaperDock = dynamic(() => import("@/components/PaperViewer").then((m) => m.PaperDock), { ssr: false });
+const PaperViewer = dynamic(() => import("@/components/PaperViewer").then((m) => m.PaperViewer), { ssr: false });
 
 // The papers a page's rows were recorded from, opened in the one viewer (#895, #902, #914): on a wide screen docked
 // beside the page's content (the rows stay usable, another paper swaps it), on a phone over the page. The rows of the

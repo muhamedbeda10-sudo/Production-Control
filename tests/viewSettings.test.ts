@@ -4,6 +4,8 @@ import { checkColours, checkTableView, progressTone, VIEW_TABLES, viewPickLabel,
 vi.mock("server-only", () => ({}));
 import { COLS as SUMMARY } from "@/components/OrderSummaryTable";
 import { PROD_COLS } from "@/components/RecordingLog";
+import { RECORD_COLS } from "@/components/flow/RecordsView";
+import { PAINTED_COLS, TO_LOG_COLS } from "@/components/flow/HandoverLists";
 import { attCols } from "@/components/AttendanceLog";
 import { COLS as MTR, RUN_COLS } from "@/components/MtrRowsView";
 import { COLS as DQ, CHECK_COLS } from "@/components/DataQualityView";
@@ -18,8 +20,8 @@ import { COLS as DELAYS } from "@/components/DelaysView";
 
 // ADR 0115, #875: the catalogue names each table's columns as its sheet sorts and filters them.
 const SHEETS: Record<keyof typeof VIEW_TABLES, object> = {
-  "tracker.summary": SUMMARY, "log.production": PROD_COLS, "log.attendance": attCols(() => 0), "mtr.rows": MTR, "mtr.runs": RUN_COLS,
-  "quality.issues": DQ, "quality.checks": CHECK_COLS, "closing.log": CLOSING, "closing.waiting": WAITS,
+  "tracker.summary": SUMMARY, "log.production": PROD_COLS, "records.production": RECORD_COLS, "log.attendance": attCols(() => 0), "mtr.rows": MTR, "mtr.runs": RUN_COLS,
+  "quality.issues": DQ, "quality.checks": CHECK_COLS, "closing.log": CLOSING, "closing.waiting": WAITS, "handover.painted": PAINTED_COLS, "handover.toLog": TO_LOG_COLS,
   stops: STOPS, "trace.boms": BOMS, users: USER_COLS, "library.gaps": GAP_COLS, "library.maps": MAP_COLS, delays: DELAYS,
 };
 

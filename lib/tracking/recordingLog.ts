@@ -106,6 +106,8 @@ export interface LogEntry {
   place?: { file: number; top: number; bottom: number };
   /** A TR row whose MO is not on the weekly plan in force on its day (#1003); set by the Log's view only. */
   offWeek?: boolean;
+  /** The department whose paper it is on, as the engine places it (#1257); set by the Log's view only. */
+  dept?: string;
 }
 
 /** The database row the Log is built from. */

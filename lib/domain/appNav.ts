@@ -144,6 +144,9 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   const todayPage = page({ id: "today", href: "/today", label: "Today", icon: "tracking", main: true, allLines: true, title: "The day's steps, where the work is waiting, the late orders and the shift", open: a.canSee("/today"), on: under("/today") });
   const ordersPage = page({ id: "orders", href: ordersTo ?? "/orders", label: "Orders", icon: "trace", title: "Every open order by the station it waits at", open: ordersTo !== null, on: under("/orders") || under("/trace") });
 
+  const recordsPage = page({ id: "records", href: "/records", label: "Records", icon: "log", allLines: true, title: "The papers of the day, their rows and what needs a look; the attendance and the machine stops", open: a.canSee("/records"), on: under("/records") });
+  const handoverPage = page({ id: "handover", href: "/handover", label: "Handover", icon: "closing", allLines: true, title: "From painted, to Area 2, to closed on the ERP", open: a.canSee("/handover"), on: under("/handover") });
+
   // ---- Log: one entry, its views Recorded, Closing, MTR, Data quality. Recorded's tabs are Production (/log), Attendance
   // and Stops (the Shifts page, ?view=), components/LogTabs.tsx (#1003); Closing holds two screens (ENTRY_FACES).
   const sees = (faces: readonly EntryFace[]) => faces.filter((f) => a.canSee(f.href));
@@ -202,7 +205,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   const dashboardPage = page({ id: "dashboard", href: "/reports", label: "Reports", icon: "dashboard", allLines: true, title: "The reports, one tab each: every figure opens its rows; each exports to Excel or PDF", open: a.canSee("/reports"), on: under("/reports") });
   // the app's priority (Beda 12-12, #509; ADR 0078): track production (Planning left 15-12)
   return [
-    section("tracking", "Tracking", "tracking", [todayPage, ordersPage, dashboardPage, trackerPage, logPage]),
+    section("tracking", "Tracking", "tracking", [todayPage, ordersPage, recordsPage, handoverPage, dashboardPage, trackerPage, logPage]),
     section("setup", "Setup", "admin", adminPages),
   ].filter((s): s is NavSection => s !== null);
 }

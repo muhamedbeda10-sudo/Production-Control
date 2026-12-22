@@ -4,11 +4,11 @@ import { revalidatePath } from "next/cache";
 import { action } from "@/lib/server/action";
 import { UserError } from "@/lib/server/errors";
 import { markPaperReviewed, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
-import { acceptFindings, putBackFindings } from "@/lib/server/dataQuality";
+import { acceptFindings, acceptQuantity, putBackFindings } from "@/lib/server/dataQuality";
 import { fixPicksInForce } from "@/lib/server/intakeVocab";
 import { fixLines } from "@/lib/server/paperRights";
 import { noInput } from "@/lib/schemas/common";
-import { acceptFindingsSchema, addPaperAttSchema, markReviewedSchema, putBackFindingsSchema, reviewLogSchema, reviewTypedSchema, saveLogSchema, saveTypedSchema, turnPaperSchema } from "@/lib/schemas/log";
+import { acceptFindingsSchema, addPaperAttSchema, markReviewedSchema, putBackFindingsSchema, quantityRightSchema, reviewLogSchema, reviewTypedSchema, saveLogSchema, saveTypedSchema, turnPaperSchema } from "@/lib/schemas/log";
 import { addPaperAttendance, recordTypedRows, reviewTypedRows, turnRecordingPaper } from "@/lib/server/paperIntake";
 import { logDraftOf } from "@/lib/tracking/intake";
 
@@ -81,6 +81,12 @@ export const acceptQuality = action(acceptFindingsSchema, { can: "quality.accept
   revalidatePath("/log/quality");
   return n;
 }, "accept the findings");
+
+/** A row's unusual quantity is what the paper says: it asks for no look any more (#1257). */
+export const quantityRight = action(quantityRightSchema, { can: "quality.accept" }, async ({ id }, { user }) => {
+  await acceptQuantity(id, user.name ?? user.email ?? null);
+  revalidatePath("/records");
+}, "keep the quantity as right");
 
 /** Accepted findings back on the list. */
 export const putBackQuality = action(putBackFindingsSchema, { can: "quality.accept" }, async ({ marks }) => {

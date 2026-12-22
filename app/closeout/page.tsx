@@ -24,7 +24,7 @@ const CLOSING_PRESETS: readonly PresetKey[] = ["today", "yesterday", "last3", "l
 export default async function CloseoutPage({
   searchParams,
 }: {
-  searchParams: Promise<{ day?: string; view?: string; range?: string; from?: string; to?: string; basis?: string; bom?: string; compare?: string; product?: string }>;
+  searchParams: Promise<{ day?: string; log?: string; view?: string; range?: string; from?: string; to?: string; basis?: string; bom?: string; compare?: string; product?: string }>;
 }) {
   await guardTab("/closeout");
   // viewing is free for every account, like the rest of the app; recording is
@@ -35,10 +35,10 @@ export default async function CloseoutPage({
 
   const sp = await searchParams;
   // every day by default: a row waits until it is closed, whatever day it was
-  // logged ("All days", ?day=all), or one day, or a from..to period. The rows
+  // logged ("All days", ?log=all), or one day, or a from..to period. The rows
   // closed on the ERP are not read here — they are the Closed dashboard's.
   const today = factoryDayISO(new Date());
-  const scope = parseCloseoutScope(sp.day ?? "all", today);
+  const scope = parseCloseoutScope(sp.log ?? sp.day ?? "all", today);
   const day = closeoutScopeKey(scope);
   // kept by hand: the office types each row's MO and moves its status itself
   const [{ entries, days, knownSois, totalRows, openRows }, waits] = await Promise.all([timed("closing", () => getCloseoutData(scope)), getClosingWaits()]);

@@ -10,6 +10,7 @@ export { WEEK_COMPONENT_NAME, weekBacklogOf, type WeekBacklogLine } from "./week
 export { RECORD_STAGES, planStageOf } from "./layout";
 export { reportStageOf } from "./report/format";
 export { attendanceDepts } from "./report/att";
+export { deptOf } from "./stages";
 import { chainCheck, monthDash, planMonths } from "./report/dashLayout";
 import { DET_GID, PCS_GID, SRC_GID } from "./report/links";
 import { fmtDM, monthLabel, monthsSort } from "./dates";
