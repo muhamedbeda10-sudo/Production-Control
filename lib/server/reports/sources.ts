@@ -13,9 +13,8 @@ import { mtrLive } from "@/lib/tracking/mtrView";
 import { moWaitsOn } from "@/lib/domain/rules/stageWaits";
 import { LV_PANELS, RECORD_STAGES, routingOf } from "@/lib/domain/rules/routing";
 import { partsOfBom } from "@/lib/tracking/orderParts";
-import { FACT_SHIFT, reportBending } from "@/lib/tracking/facts";
+import { designOf, designStages, FACT_SHIFT, reportBending } from "@/lib/tracking/facts";
 import { mappedModels, partsNamesOf } from "@/lib/tracking/partsMap";
-import { addParts, partsCell } from "@/lib/domain/reports/days";
 import type { PlanOrderLine, TrackingResult } from "@/lib/tracking/engine/result";
 import type { OrderParts } from "@/lib/tracking/engine/types";
 import { TX_PART } from "@/lib/tracking/engine/inputs/tables";
@@ -268,32 +267,13 @@ async function dayResult(a: SourceArgs) {
   return rep?.out.result && rep.rd !== null && isoOf(rep.rd) === a.day ? rep.out.result : null;
 }
 
-type Dept = NonNullable<Awaited<ReturnType<typeof shiftFacts>>>["depts"][number];
-
-/** The name of a piece behind a Daily Report cell: a bare Parts # by the parts map ("Part 1 DM box"); a unit's leftovers
- *  are named already. */
-async function pieceNames(a: SourceArgs, depts: readonly Dept[]) {
-  const pmap = (await reportFor(null, "full"))?.inp.pmap ?? [], named = partsNamesOf(pmap), mapped = mappedModels(pmap);
-  const bare = (part: string) => /^Part ([\d\s,|/+&-]+)$/.exec(part)?.[1];
-  // a paper that names its MO: its order's BoM and FG, never another design's part of the same number
-  const byMo = depts.some((d) => d.loose.some((x) => bare(x.part) && !mapped.has(x.ref.toLowerCase())))
-    ? new Map((await dayFacts(a.day))?.stages.map((st) => [st.mo, { bom: st.bom, fg: st.fg }])) : new Map<string, { bom: string; fg: string }>();
-  return (d: Dept, x: Dept["loose"][number]) => {
-    const no = bare(x.part), model = mapped.has(x.ref.toLowerCase()) ? { bom: x.ref, fg: x.ref } : byMo.get(x.ref);
-    return no && model ? `Part ${withoutCodes(named({ ...model, part: d.component, partsNo: no, stage: d.stage })) || no}` : x.part;
-  };
-}
-
 async function departments(a: SourceArgs): Promise<Row[]> {
   const f = await shiftFacts(a.day, FACT_SHIFT[a.shift]);
-  const nameOf = f ? await pieceNames(a, f.depts) : null;
   return (f?.depts ?? []).map((d) => {
-    // a cell of pieces (a meter box's) by its parts: several of them are the cell, one stays its figure
-    const parts = d.units === null && nameOf ? addParts(...d.loose.map((x) => `${nameOf(d, x)}: ${x.pcs}`)) : null;
-    const line = DASH_LINE[d.group as DashLine], shown = d.shownNum ?? partsCell(parts) ?? d.shownText;
+    const line = DASH_LINE[d.group as DashLine], shown = d.shownNum ?? d.shownText;
     return {
       line, lineName: lineName(line), dept: d.dept, stage: d.stage, component: d.component, label: d.label,
-      units: d.units, pieces: d.pieces || null, parts, shown, shownFormat: typeof shown === "number" ? "int" : "text", target: d.target, counted: d.counted, achieved: d.achieved,
+      units: d.units, pieces: d.pieces || null, shown, shownFormat: typeof shown === "number" ? "int" : "text", target: d.target, counted: d.counted, achieved: d.achieved,
       // a figure opens its paper rows only when it has some
       fig: d.fig || null, figTitle: d.figTitle, behind: d.figTitle ? "records" : d.stage === "Delivery" && shown !== null ? "mtr" : null,
       // the Sources table of its units (its pieces short of a whole unit are on day-pcs, Beda 21-12)
@@ -303,26 +283,39 @@ async function departments(a: SourceArgs): Promise<Row[]> {
 }
 
 /** The pieces behind the Daily Report cells, one row a cell x MO / BoM x part (#1245, Beda 22-12: a part was a row a
- *  paper, with its number only): the part by its name on the parts map. A meter box cell of pieces is the papers' own, so
- *  its row says what each shift made; a unit's leftovers belong to the whole day and have no shift of their own. */
+ *  paper, with its number only): the part by its name on the parts map, its design the BoM of its MO (#1250). Each shift's
+ *  share: the night's own pieces, and the rest the day's (the oldest pieces go into the units first, so what is left of a
+ *  day holds all that is left of its night). */
 async function deptPieces(a: SourceArgs): Promise<Row[]> {
   const f = await shiftFacts(a.day, FACT_SHIFT[a.shift]);
   if (!f?.depts.some((d) => d.loose.length)) return [];
-  const [day, night] = await Promise.all([a.shift === "night" ? null : shiftFacts(a.day, "Day"), a.shift === "day" ? null : shiftFacts(a.day, "Night")]);
+  const [night, rep] = await Promise.all([a.shift === "full" ? shiftFacts(a.day, "Night") : null, reportFor(null, "full")]);
+  type Dept = (typeof f.depts)[number];
   const keyOf = (d: Dept, x: Dept["loose"][number]) => [d.group, d.dept, d.stage, d.component, x.ref, x.part].join("\u0000");
   const sums = (depts: readonly Dept[] | undefined) => {
     const out = new Map<string, number>();
     for (const d of depts ?? []) for (const x of d.loose) out.set(keyOf(d, x), (out.get(keyOf(d, x)) ?? 0) + x.pcs);
     return out;
   };
-  const all = sums(f.depts), byDay = sums(day?.depts), byNight = sums(night?.depts);
-  const nameOf = await pieceNames(a, f.depts);
+  const whole = (n: number) => Math.round(n * 100) / 100; // a piece shared over parts leaves a float's dust
+  const all = sums(f.depts), byNight = sums(night?.depts);
+  const pmap = rep?.inp.pmap ?? [], named = partsNamesOf(pmap), mapped = mappedModels(pmap);
+  const bare = (part: string) => /^Part ([\d\s,|/+&-]+)$/.exec(part)?.[1]; // a bare Parts #: a unit's leftovers are named already
+  // a paper that names its MO: its order's BoM and FG, never another design's part of the same number
+  // (a unit's leftovers name it by its number alone, "MO 45410")
+  const moNo = (mo: string) => mo.replace(/^.*(\/|MO )/i, "").toLowerCase();
+  const byMo = f.depts.some((d) => d.loose.some((x) => !mapped.has(x.ref.toLowerCase())))
+    ? new Map((await dayFacts(a.day))?.stages.map((st) => [moNo(st.mo), { bom: st.bom, fg: st.fg }])) : new Map<string, { bom: string; fg: string }>();
+  const nameOf = (d: Dept, x: Dept["loose"][number]) => {
+    const no = bare(x.part), model = mapped.has(x.ref.toLowerCase()) ? { bom: x.ref, fg: x.ref } : byMo.get(moNo(x.ref));
+    return no && model ? `Part ${withoutCodes(named({ ...model, part: d.component, partsNo: no, stage: d.stage })) || no}` : x.part;
+  };
   const rows = new Map<string, Row>();
   for (const d of f.depts) for (const x of d.loose) {
-    const k = keyOf(d, x), line = DASH_LINE[d.group as DashLine], papers = d.units === null;
+    const k = keyOf(d, x), line = DASH_LINE[d.group as DashLine], pieces = all.get(k) ?? 0, atNight = a.shift === "day" ? 0 : a.shift === "night" ? pieces : byNight.get(k) ?? 0, order = byMo.get(moNo(x.ref));
     if (!rows.has(k)) rows.set(k, {
-      line, lineName: lineName(line), dept: d.dept, stage: d.stage, component: d.component, label: d.label, mo: x.ref || null, part: nameOf(d, x),
-      day: papers ? byDay.get(k) ?? null : null, night: papers ? byNight.get(k) ?? null : null, pieces: all.get(k) ?? 0,
+      line, lineName: lineName(line), dept: d.dept, stage: d.stage, component: d.component, label: d.label, mo: x.ref || null, design: (order && designOf(order)) || x.ref || null, part: nameOf(d, x),
+      day: whole(pieces - atNight) || null, night: whole(atNight) || null, pieces: whole(pieces),
     });
   }
   return [...rows.values()];
@@ -453,7 +446,7 @@ async function overPlanRows(a: SourceArgs): Promise<Row[]> {
   const f = await shiftFacts(a.day, FACT_SHIFT.full);
   return (f?.depts ?? []).flatMap((d) => {
     const line = DASH_LINE[d.group as DashLine], made = madeOf(a, { madeDay: d.overDay, madeNight: d.overNight });
-    return made.today ? [{ line, lineName: lineName(line), mo: "Over plan", status: "Over plan", component: d.component, stage: d.stage, ...made }] : [];
+    return made.today ? [{ line, lineName: lineName(line), mo: "Over plan", design: "Over plan", status: "Over plan", component: d.component, stage: d.stage, ...made }] : [];
   });
 }
 
@@ -475,10 +468,11 @@ async function moStages(a: SourceArgs): Promise<Row[]> {
     const label = new Map(((await reportFor(null, "full"))?.out.result?.orders ?? []).map((o) => [String(o.key), String(o.lineLabel ?? "")]));
     if (label.size) stages = reportBending(stages, (k) => label.get(k) ?? "");
   }
+  const ofDesign = designStages(stages);
   const rows: Row[] = stages.map((st) => {
-    const line = st.line as ProductLine | null;
+    const line = st.line as ProductLine | null, whole = ofDesign(st);
     return {
-      line, lineName: line ? lineName(line) : null, month: st.month, mo: st.mo, soi: st.soi || null, fg: st.fg, bom: st.bom || null, status: st.status, planned: st.planned,
+      line, lineName: line ? lineName(line) : null, month: st.month, mo: st.mo, soi: st.soi || null, fg: st.fg, bom: st.bom || null, design: designOf(st) || null, designPlan: whole.plan, designDone: whole.done, designLeft: whole.left, status: st.status, planned: st.planned,
       orderDone: st.orderDone, achievement: st.achievement,
       component: st.component, stage: st.stage || "All stages", stageShort: st.stage ? STAGE_SHORT[st.stage] ?? st.stage : "ALL", plan: st.plan, done: st.done, left: st.left, progress: st.plan > 0 ? st.done / st.plan : null,
       nextUnit: st.nextUnit, missing: missing.get(stageKey(st)) ?? null,

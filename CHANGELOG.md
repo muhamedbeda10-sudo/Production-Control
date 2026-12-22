@@ -4,6 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-22 morning 68, Riyadh (master `PENDING`: Daily Report, a meter box cell reads one total again #1249; its click-through by BoM #1250)
+
+- Deploy note: no migration, no facts rebuild; the definition (tables by BoM, the cells' second colour rule out) goes in by the API after the deploy.
+- Production report, Daily Report: a meter box Cutting / Pressing / Bending cell shows its one total again ("1,500 pcs"), on the screen and in the Excel file; #1247's parts in the cell are taken out (Beda 22-12). The click still opens the parts by name with their Day / Night columns, and the CT meter boxes table stays (#1249).
+- Production report, a figure's rows (Sources, Figure rows): Units made and Pieces of the day are a row a BoM (an LV / MB one its FG), never a row an MO; done, qty and left over all the BoM's MOs. Pieces of the day says each shift's share on every line (it was empty for TR and LV). Sources `moStages` `design`, `designPlan` / `designDone` / `designLeft` (`designStages`, `lib/tracking/facts.ts`), `deptPieces` `design` (#1250).
+
 ## 2026-12-22 morning 67, Riyadh (master `1146afe`: Daily Report, a meter box cell of several parts names them #1247)
 
 - Deploy note: no migration, no facts rebuild; the cells' colour rule goes in by the API after the deploy.
