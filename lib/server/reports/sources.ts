@@ -14,7 +14,7 @@ import { moWaitsOn } from "@/lib/domain/rules/stageWaits";
 import { LV_PANELS, RECORD_STAGES, routingOf } from "@/lib/domain/rules/routing";
 import { partsOfBom } from "@/lib/tracking/orderParts";
 import { FACT_SHIFT, reportBending } from "@/lib/tracking/facts";
-import { partsNamesOf } from "@/lib/tracking/partsMap";
+import { mappedModels, partsNamesOf } from "@/lib/tracking/partsMap";
 import type { PlanOrderLine, TrackingResult } from "@/lib/tracking/engine/result";
 import type { OrderParts } from "@/lib/tracking/engine/types";
 import { TX_PART } from "@/lib/tracking/engine/inputs/tables";
@@ -297,10 +297,14 @@ async function deptPieces(a: SourceArgs): Promise<Row[]> {
     return out;
   };
   const all = sums(f.depts), byDay = sums(day?.depts), byNight = sums(night?.depts);
-  const named = partsNamesOf(rep?.inp.pmap ?? []);
+  const pmap = rep?.inp.pmap ?? [], named = partsNamesOf(pmap), mapped = mappedModels(pmap);
+  const bare = (part: string) => /^Part ([\d\s,|/+&-]+)$/.exec(part)?.[1]; // a bare Parts #: a unit's leftovers are named already
+  // a paper that names its MO: its order's BoM and FG, never another design's part of the same number
+  const byMo = f.depts.some((d) => d.loose.some((x) => bare(x.part) && !mapped.has(x.ref.toLowerCase())))
+    ? new Map((await dayFacts(a.day))?.stages.map((st) => [st.mo, { bom: st.bom, fg: st.fg }])) : new Map<string, { bom: string; fg: string }>();
   const nameOf = (d: Dept, x: Dept["loose"][number]) => {
-    const no = /^Part ([\d\s,|/+&-]+)$/.exec(x.part)?.[1]; // a bare Parts #: the leftovers of a unit are named already
-    return no ? `Part ${withoutCodes(named({ bom: x.ref, fg: x.ref, part: d.component, partsNo: no, stage: d.stage })) || no}` : x.part;
+    const no = bare(x.part), model = mapped.has(x.ref.toLowerCase()) ? { bom: x.ref, fg: x.ref } : byMo.get(x.ref);
+    return no && model ? `Part ${withoutCodes(named({ ...model, part: d.component, partsNo: no, stage: d.stage })) || no}` : x.part;
   };
   const rows = new Map<string, Row>();
   for (const d of f.depts) for (const x of d.loose) {
