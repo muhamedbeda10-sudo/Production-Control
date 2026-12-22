@@ -101,4 +101,7 @@ export const delaysOfMo = (rows: readonly DelayRow[], mo: string): DelayRow[] =>
   rows.filter((r) => r.mo.toUpperCase() === mo.trim().toUpperCase()).reverse();
 
 /** A note that says the MO is done ("Done, today delivery"): with units still open, the note or the papers are wrong (#1256). */
-export const noteSaysDone = (n: Pick<DelayRow, "reason" | "action">): boolean => /\b(done|finished|completed?)\b/i.test(`${n.reason} ${n.action}`);
+export const noteSaysDone = (n: Pick<DelayRow, "reason" | "action">): boolean => {
+  const words = `${n.reason} ${n.action}`;
+  return /\b(done|finished|completed?)\b/i.test(words) && !/\b(not|no|will|to be|until|till|when|once|before|if|after|unless)\b/i.test(words);
+};

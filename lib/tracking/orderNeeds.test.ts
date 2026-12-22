@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { finishWords, inAreaWords, needWords, paintedWords, type NeedRow } from "./orderNeeds";
+import { finishWords, inAreaWords, needRows, needWords, paintedWords, type NeedRow } from "./orderNeeds";
 
 const row = (name: string, need: number, done: number[], stages = ["Cut", "Weld", "Blast", "Paint", "Delivered"] as const): NeedRow => {
   const st = stages.map((stage, i) => ({ stage, done: done[i] }));
@@ -25,4 +25,13 @@ it("tells what is painted and what of it is still in our area", () => {
   const rows = [row("Tank", 60, [60, 60, 57, 57, 57]), row("Cable box", 60, [58, 58, 58, 58, 57])];
   expect(paintedWords(rows)).toBe("57 tanks, 58 cable boxes");
   expect(inAreaWords(rows)).toBe("1 cable box");
+});
+
+it("a BoM's order whose part skips a stage is through it with what its stage before made", () => {
+  const cell = (segments: { stage: string; done: number }[]) => ({ M: { need: 10, done: 0, outside: 0, holds: null, segments } });
+  const board = { line: "MB" as const, columns: [{ key: "M", label: "Main doors" }] };
+  const all = ["Punching", "Pressing", "Bending", "Welding", "Painting"].map((stage) => ({ stage, done: 10 }));
+  const [r] = needRows(board, [cell(all), cell(all.filter((s) => s.stage !== "Pressing"))], []);
+  expect(r.holds).toBeNull();
+  expect(r.stages.find((s) => s.stage === "Press")?.done).toBe(20);
 });

@@ -83,8 +83,11 @@ export function needRows(board: Pick<OrderBoard, "line" | "columns">, cells: rea
     const g = grid.find((x) => (board.line === "TR" ? x.component === TR_NAME[c.key] : PLAN_PARTS[x.component] === c.key));
     if (g) used.add(g);
     const by = new Map<NeedStage, number>();
-    for (const m of mine) for (const s of m.segments) { const k = OF_CELL[s.stage]; if (k) by.set(k, (by.get(k) ?? 0) + s.done); }
-    // an order whose part skips a stage (no pressing) is through it with what the stage before made
+    const own = mine.map((m) => new Map(m.segments.flatMap((s) => (OF_CELL[s.stage] ? [[OF_CELL[s.stage], s.done] as const] : []))));
+    // an order whose part skips a stage (no pressing) is through it with what its stage before made
+    for (const stage of NEED_STAGES) if (own.some((o) => o.has(stage))) {
+      by.set(stage, own.reduce((n, o, i) => n + (o.get(stage) ?? NEED_STAGES.slice(0, NEED_STAGES.indexOf(stage)).reverse().map((s) => o.get(s)).find((x) => x !== undefined) ?? mine[i].need), 0));
+    }
     const stages = NEED_STAGES.flatMap((stage) => (by.has(stage) ? [{ stage, done: by.get(stage)! }] : []));
     return [rowOf(c.key, c.label, mine.reduce((n, m) => n + m.need, 0), stages, g)];
   });

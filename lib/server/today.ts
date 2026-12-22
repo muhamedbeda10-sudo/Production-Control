@@ -1,5 +1,5 @@
 import "server-only";
-import { closestToFinished, lateByHeld, type BoardRow, type HeldAt } from "@/lib/domain/orderBoard";
+import { closestToFinished, lateByHeld, type BoardRow, type HeldAt, type LateHeld } from "@/lib/domain/orderBoard";
 import { manHours } from "@/lib/domain/attendanceFigures";
 import { serialOf } from "@/lib/domain/dates";
 import { stopsPareto } from "@/lib/domain/downtime";
@@ -63,7 +63,7 @@ export interface LateOrder extends Pick<BoardRow, "mo" | "bom" | "kva" | "left" 
 }
 export interface TodayView {
   lines: TodayLine[];
-  late: { total: number; byLine: Record<ProductLine, number>; held: { key: HeldAt; label: string; count: number }[]; closest: LateOrder[]; reasons: { reason: string; count: number }[] };
+  late: { total: number; byLine: Record<ProductLine, number>; held: LateHeld[]; closest: LateOrder[]; reasons: { reason: string; count: number }[] };
   shift: { present: number; absent: number; stopHours: number | null; machines: number; supplied: number; manHours: number } | null;
 }
 

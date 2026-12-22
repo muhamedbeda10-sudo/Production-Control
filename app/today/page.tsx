@@ -24,17 +24,20 @@ function missingWords(p: NonNullable<DaySteps["papers"]>): string {
   return [...by].map(([dept, shifts]) => `${dept} ${[...new Set(shifts)].join(" and ")}`).join(", ");
 }
 
+/** A link to a screen that opens on its own last day, not on the newest: the day is always named. */
+const named = (href: string, d: PageDay) => dayHref(`${href}${href.includes("?") ? "&" : "?"}day=${d.day}`, d);
+
 function stepsOf(x: DaySteps, d: PageDay): FlowStep[] {
   const kind = (k: string) => x.rows.kinds.find((q) => q.kind === k)?.count ?? 0;
   const part = kind("Not a plan part"), map = kind("No parts map");
   const why = [part && `${formatFigure(part)} ${part === 1 ? "is" : "are"} not a plan part`, map && `${formatFigure(map)} miss${map === 1 ? "es" : ""} a parts map`].filter(Boolean).join(", ");
   const { status, blocked, warnings } = x.report;
   return [
-    { label: "Papers", done: !!x.papers && x.papers.missing.length === 0, href: dayHref("/shifts?view=attendance", d), link: "See the missing papers",
+    { label: "Papers", done: !!x.papers && x.papers.missing.length === 0, href: named("/shifts?view=attendance", d), link: "See the missing papers",
       figure: x.papers ? `${x.papers.received} of ${x.papers.expected} in` : "Not known", detail: !x.papers ? "The day has no papers yet" : x.papers.missing.length ? `Missing: ${missingWords(x.papers)}` : "Every paper is in" },
-    { label: "Rows to check", done: x.rows.look === 0, href: dayHref("/log?review=1", d), link: "Check them by reason",
+    { label: "Rows to check", done: x.rows.look === 0, href: named("/log?review=1", d), link: "Check them by reason",
       figure: `${formatFigure(x.rows.look)} of ${formatFigure(x.rows.total)}`, detail: x.rows.look === 0 ? "Nothing needs a look" : why || x.rows.kinds.slice(0, 2).map((k) => `${formatFigure(k.count)} ${k.kind.toLowerCase()}`).join(", ") },
-    { label: "Report", done: status === "Ready", href: dayHref("/reports", d), link: "Look at it and export",
+    { label: "Report", done: status === "Ready", href: named("/reports", d), link: "Look at it and export",
       figure: blocked ? `Blocked, ${formatFigure(blocked)} to fix` : warnings ? `Ready, ${formatFigure(warnings)} warning${s(warnings)}` : "Ready", detail: blocked ? "Fix what blocks it before sending" : "Nothing blocks sending it" },
     { label: "Handover", done: x.toLog === 0, href: "/closeout", link: x.toLog ? "Log them" : "Open the handover",
       figure: x.toLog ? `${formatFigure(x.toLog)} part${s(x.toLog)} to log` : "Nothing to log", detail: x.toLog ? "Made and handed over, not yet on the closing log" : "The closing log holds everything handed over" },
@@ -94,6 +97,7 @@ function LineRow({ l, d }: { l: TodayLine; d: PageDay }) {
 function Late({ v, d }: { v: TodayView["late"]; d: PageDay }) {
   const lines = PRODUCT_LINES.filter((l) => v.byLine[l] > 0), top = v.held[0]?.count ?? 1;
   const line = lines[0] ?? "TR";
+  const lateAt = (l: ProductLine, held: string) => dayHref(`${hrefWithLine("/orders", l)}&late=1#g-${held}`, d);
   const where = lines.length === 1 ? `All ${LINE_WORD[line]}` : lines.map((l) => `${formatFigure(v.byLine[l])} ${LINE_WORD[l]}`).join(", ");
   if (!v.total) return <section className="fl-main fl-section"><FlowHead title="No late orders" sub="Every open order is inside its due day" /></section>;
   return (
@@ -101,11 +105,14 @@ function Late({ v, d }: { v: TodayView["late"]; d: PageDay }) {
       <FlowHead title={`${formatFigure(v.total)} late order${s(v.total)}, by what holds them`} sub={where} />
       <div className="fl-counts">
         {v.held.map((h) => (
-          <Link key={h.key} className="fl-count" href={dayHref(`${hrefWithLine("/orders", line)}&late=1#g-${h.key}`, d)}>
+          <div key={h.key} className="fl-count">
             <div className="fl-fig-md">{formatFigure(h.count)}</div>
             <i aria-hidden style={{ "--share": `${(h.count / top) * 100}%` } as React.CSSProperties} />
-            <div className="fl-small">{h.label}</div>
-          </Link>
+            <div className="fl-small">
+              {/* a station late on several lines links each line to its own orders */}
+              {h.lines.length === 1 ? <Link href={lateAt(h.lines[0].line, h.key)}>{h.label}</Link> : <>{h.label}: {h.lines.map((l, i) => <span key={l.line}>{i > 0 && ", "}<Link href={lateAt(l.line, h.key)}>{formatFigure(l.count)} {l.line}</Link></span>)}</>}
+            </div>
+          </div>
         ))}
       </div>
       <FlowHead small title="Closest to finished" sub="Clear these first" />
@@ -127,7 +134,7 @@ function Late({ v, d }: { v: TodayView["late"]; d: PageDay }) {
   );
 }
 
-function Side({ v }: { v: TodayView }) {
+function Side({ v, d }: { v: TodayView; d: PageDay }) {
   const top = v.late.reasons[0]?.count ?? 1, sh = v.shift;
   return (
     <div className="fl-side">
@@ -145,7 +152,7 @@ function Side({ v }: { v: TodayView }) {
           <div className="fl-figs">
             <Figure md value={formatFigure(sh.present)} label="present" />
             <Figure md value={formatFigure(sh.absent)} label="absent" />
-            <Figure md value={sh.stopHours === null ? "–" : `${formatFigure(sh.stopHours)} h`} label="machine stops" />
+            <Figure md value={sh.stopHours === null ? "–" : `${formatFigure(sh.stopHours)} h`} label={d.shift === "full" ? "machine stops" : "machine stops, whole day"} />
             <Figure md value={formatFigure(sh.machines)} label="machines working" />
             <Figure md value={formatFigure(sh.supplied)} label="pieces to Area 2" />
             <Figure md value={formatFigure(sh.manHours)} label="man-hours" />
@@ -171,7 +178,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           <FlowHead title="Where the work is waiting" sub="Open plans, in whole units, by the station each unit needs next" end={<Link className="fl-link" href={dayHref("/orders", d)}>Open the orders</Link>} />
           <div className="fl-ruled">{v.lines.map((l) => <LineRow key={l.line} l={l} d={d} />)}</div>
         </section>
-        <div className="fl-split"><Late v={v.late} d={d} /><Side v={v} /></div>
+        <div className="fl-split"><Late v={v.late} d={d} /><Side v={v} d={d} /></div>
       </>}
     </div>
   );

@@ -117,7 +117,9 @@ export function lvBoardRow(r: LvTrackerRow, dues: OrderDues, day: string, noMap:
   const parts = r.parts?.length ? r.parts : null;
   const bn = idle ? null : parts ? lvRowBottleneck(parts) : null;
   const one = idle || parts ? null : lvBottleneck(r.state);
-  const holds: HeldAt | null = bn ? lvHeld(bn.col) : one ? lvHeld(one) : null;
+  // the Plan Tracker's bottleneck knows punch, bend and paint; where the plan counts welding, a bent unit waits for it first
+  const at = bn ? parts!.find((p) => p.part === bn.part)!.state : r.state, col = bn?.col ?? one;
+  const holds: HeldAt | null = col ? (col === "Painting" && at.weld !== undefined && at.weld < at.required ? "Welding" : lvHeld(col)) : null;
   const cellOf = (s: LvState, on: boolean): BoardCell => ({ need: s.required, outside: 0, done: Math.min(s.paint, s.required), segments: lvSegments(s, LV_COLS), holds: on ? holds : null });
   const cells: Record<string, BoardCell> = parts
     ? Object.fromEntries(parts.map((p) => [p.part, cellOf(p.state, bn?.part === p.part)]))
@@ -160,10 +162,11 @@ export function boardGroups(rows: readonly BoardRow[], by: GroupBy): BoardGroup[
 }
 
 /** What holds the late orders, the largest group first: they add up to the late total. */
-export function lateByHeld(rows: readonly BoardRow[]): { key: HeldAt; label: string; count: number }[] {
-  const n = new Map<HeldAt, number>();
-  for (const r of rows) if (r.late) n.set(r.held, (n.get(r.held) ?? 0) + 1);
-  return [...n].map(([key, count]) => ({ key, count, label: key === "made" ? "Made, not delivered" : HELD_LABEL[key] })).sort((a, b) => b.count - a.count || HELD_ORDER.indexOf(a.key) - HELD_ORDER.indexOf(b.key));
+export interface LateHeld { key: HeldAt; label: string; count: number; lines: { line: ProductLine; count: number }[] }
+export function lateByHeld(rows: readonly (BoardRow & { line: ProductLine })[]): LateHeld[] {
+  const n = new Map<HeldAt, Map<ProductLine, number>>();
+  for (const r of rows) if (r.late) { const by = n.get(r.held) ?? new Map<ProductLine, number>(); n.set(r.held, by.set(r.line, (by.get(r.line) ?? 0) + 1)); }
+  return [...n].map(([key, by]) => ({ key, lines: [...by].map(([line, count]) => ({ line, count })), count: [...by.values()].reduce((a, b) => a + b, 0), label: key === "made" ? "Made, not delivered" : HELD_LABEL[key] })).sort((a, b) => b.count - a.count || HELD_ORDER.indexOf(a.key) - HELD_ORDER.indexOf(b.key));
 }
 
 /** The late orders with units still to make nearest to done, the most finished first (`progress`: every stage counted, the engine's Achievement). */

@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { boardGroups, closestToFinished, lateByHeld, type BoardRow } from "./orderBoard";
 import { dayHref } from "./pageDay";
 
-const r = (mo: string, held: BoardRow["held"], left: number, daysLate: number | null, due: string | null = null) => ({ mo, held, left, required: 10, daysLate, late: daysLate !== null, due, planWeek: null, months: [], cells: {}, progress: null }) as unknown as BoardRow;
+const r = (mo: string, held: BoardRow["held"], left: number, daysLate: number | null, due: string | null = null) => ({ line: "TR", mo, held, left, required: 10, daysLate, late: daysLate !== null, due, planWeek: null, months: [], cells: {}, progress: null }) as unknown as BoardRow & { line: "TR" };
 const rows = [r("A", "Cut", 5, 3), r("B", "idle", 10, null), r("C", "Cut", 1, 9), r("D", "made", 0, 2), r("E", "ShotBlast", 1, 12)];
 
 it("ADR 0130: groups the orders by the station they wait at, in the route's order, the late counted", () => {
@@ -12,6 +12,7 @@ it("ADR 0130: groups the orders by the station they wait at, in the route's orde
 
 it("adds the late orders by station up to every late order", () => {
   expect(lateByHeld(rows).reduce((n, h) => n + h.count, 0)).toBe(rows.filter((x) => x.late).length);
+  expect(lateByHeld([...rows, { ...rows[0], line: "LV" as const }] as never).find((h) => h.key === "Cut")?.lines).toEqual([{ line: "TR", count: 2 }, { line: "LV", count: 1 }]);
 });
 
 it("lists the late orders with the least left first, none that is already made", () => {
