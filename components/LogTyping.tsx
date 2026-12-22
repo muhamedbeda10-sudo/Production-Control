@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useTransition, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { Plus, X } from "lucide-react";
+import { componentName } from "@/lib/domain/componentName";
 import { HoverSelect } from "@/components/HoverSelect";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { MovedMos } from "@/components/MovedMos";
@@ -53,7 +54,7 @@ export function TypedRows({ rows, set, picks, line, dated, day, onReview }: {
   };
   const select = (r: TypedRow, f: Exclude<TypedField, "date" | "shift" | "partsNo" | "qty">, label: string) => (
     <HoverSelect hover={false} label={label} value={r[f]} options={fixOptions(picks ?? NO_PICKS, asFix(r), lineOf(r, picks, line))[f]} onChange={(v) => put(r.key, f, v)}
-      display={r[f] || (f === "mo" ? "The engine picks" : picks ? "—" : "Loading…")} />
+      display={(f === "part" ? componentName(r.part) : r[f]) || (f === "mo" ? "The engine picks" : picks ? "—" : "Loading…")} />
   );
   const pick = (r: TypedRow, f: Parameters<typeof select>[1], label: string, first = false) => <td data-typed-first={first ? "" : undefined}>{select(r, f, label)}</td>;
   return (
@@ -126,7 +127,7 @@ export function TypedModal({ rows, into, onClose, onSaved }: { rows: TypedRow[];
             <ul className="grid gap-2 text-sm">
               {send.map((r, i) => (
                 <li key={i}>
-                  <b>{r.date} {r.shift} · {formatQty(r.qty)} × {r.part || "units"} · {r.stage}{r.machine ? ` · ${r.machine}` : ""}{r.mo ? ` · ${r.mo}` : r.bom || r.fg ? ` · ${r.bom || r.fg}` : ""}{r.partsNo ? ` · Parts # ${r.partsNo}` : ""}</b>
+                  <b>{r.date} {r.shift} · {formatQty(r.qty)} × {componentName(r.part) || "units"} · {r.stage}{r.machine ? ` · ${r.machine}` : ""}{r.mo ? ` · ${r.mo}` : r.bom || r.fg ? ` · ${r.bom || r.fg}` : ""}{r.partsNo ? ` · Parts # ${r.partsNo}` : ""}</b>
                   {review.notes[i]?.length > 0 && <span className="block text-muted">{review.notes[i].join(" · ")}</span>}
                   {review.flags[i] && (
                     <span className="flex flex-wrap items-center gap-2">

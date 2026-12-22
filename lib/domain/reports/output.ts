@@ -23,7 +23,8 @@ export function specFor<S extends Pick<ReportSpec, "pages">>(spec: S, out: Outpu
     });
     return sections.length || !p.sections.length ? [{ ...p, sections }] : [];
   });
-  return { ...spec, pages };
+  // the screen opens on its first page: one marked `screenLast` stands after the others there (#1254)
+  return { ...spec, pages: out === "screen" ? [...pages.filter((p) => !p.screenLast), ...pages.filter((p) => p.screenLast)] : pages };
 }
 
 /** The pages of one of the report's variants (#948), in the report's order; null when it has none of that id. */

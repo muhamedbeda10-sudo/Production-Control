@@ -23,7 +23,7 @@ export const FILTER_PARAMS = {
   // the Log's MTR view (#456); its period is ?from=&to= (the date filter's own)
   mtr: { q: "q", gone: "gone" },
   // the Log's Data quality view (brief phase 4); its view is ?view=
-  quality: { q: "q", source: "source", severity: "severity", line: "lineOf" },
+  quality: { q: "q", show: "show", source: "source", severity: "severity", line: "lineOf" },
   // Requests (#998)
   requests: { q: "q", status: "status", kind: "kind", from: "from" },
   // the Log's Delays view (#1006)

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState, useTransition, type FormEvent } from "react";
 import { Ban, Pencil, Undo2 } from "lucide-react";
+import { componentName } from "@/lib/domain/componentName";
 import { HoverSelect } from "@/components/HoverSelect";
 import { MovedMos } from "@/components/MovedMos";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
@@ -69,7 +70,7 @@ export function ChangeModal({ change, reviewed, onClose, onDone }: {
   const kept = (field: keyof LogFix) => change.kind === "fixes" && !(field in bulk);
   const pick = (field: FixField) => shownFix && options && (
     <HoverSelect hover={false} label={FIELD_NAME[field]} value={kept(field) ? "" : shownFix[field]} options={options[field]} onChange={(v) => (field === "mo" ? pickMo(v) : set(field, v))}
-      display={kept(field) ? "Each row's own" : shownFix[field] || (field === "mo" ? "The engine picks" : picks ? "—" : "Loading…")} />
+      display={kept(field) ? "Each row's own" : (field === "part" ? componentName(shownFix.part) : shownFix[field]) || (field === "mo" ? "The engine picks" : picks ? "—" : "Loading…")} />
   );
   const submit = (e: FormEvent) => { e.preventDefault(); if (!review) doReview(); else if (!undecided) doSave(); };
 

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { componentName } from "@/lib/domain/componentName";
 import { traceHref } from "@/lib/domain/links";
 import { Soi } from "@/components/ui";
 import { LedgerQty, LedgerWhen, TAB_LOOK, TraceStat, TraceTabs, TraceToolbar, ledgerRowClass } from "@/components/TraceView";
@@ -41,7 +42,7 @@ const EVENT_COLS: SheetCols<LvTraceEvent> = {
   date: { get: (r) => r.dateISO, text: (v) => (typeof v === "string" && v ? formatDate(v) : LEDGER_NO_PAPER) },
   stage: (r) => r.stage,
   machine: (r) => r.machine || null,
-  part: (r) => r.part,
+  part: (r) => (r.part ? componentName(r.part) : r.part),
   partsNo: (r) => r.partsNo || null,
   pieces: (r) => r.pieces,
   mo: (r) => r.mo,
@@ -159,7 +160,7 @@ export function LvTraceView({ t, canEditMap = false }: { t: LvTraceResult; /** M
                     <td className="p-2 tabnum ltr whitespace-nowrap"><LedgerWhen kind={e.kind} dateISO={e.dateISO} /></td>
                     <td className="p-2 font-semibold">{e.stage}</td>
                     {hasMachine && <td className="p-2 text-xs whitespace-nowrap">{e.machine || "—"}</td>}
-                    {hasParts && <td className="p-2 text-xs whitespace-nowrap">{e.part ?? "—"}</td>}
+                    {hasParts && <td className="p-2 text-xs whitespace-nowrap">{e.part ? componentName(e.part) : "—"}</td>}
                     {hasPartsNo && <td className="p-2 text-xs tabnum whitespace-nowrap">{e.partsNo || "—"}</td>}
                     {hasPartsNo && <td className="p-2 text-center tabnum">{e.partsNo && e.pieces !== null ? formatQty(e.pieces) : "—"}</td>}
                     <td className="p-2 text-xs whitespace-nowrap">{e.mo ?? "—"}</td>

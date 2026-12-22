@@ -113,6 +113,7 @@ export const AUDIT_TABLE_LABEL: Record<string, string> = {
   ReportCopy: "Report export (reviewed copy)", // the report copies (#784) left with #802: their exports stay in the history
   ReportExport: "Report export",
   ReportDef: "Report definition",
+  QualityAccepted: "Data quality finding accepted",
   ViewSetting: "Screen look (table view, colour limits)",
   Request: "Request (its screen left the app 22-12, #1252)",
   CapItem: "Capacity item",

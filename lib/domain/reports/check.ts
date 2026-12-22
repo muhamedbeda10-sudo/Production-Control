@@ -793,7 +793,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
   const pages = list(raw.pages, "pages", L.pages, true).flatMap((p, i): PageSpec[] => {
     const a = `pages[${i}]`;
     if (!isObj(p)) { err(a, "must be {id, title, sections}"); return []; }
-    unknownKeys(p, a, ["id", "title", "show", "sheet", "sections"]);
+    unknownKeys(p, a, ["id", "title", "show", "screenLast", "sheet", "sections"]);
     const id = typeof p.id === "string" && /^[a-z][a-z0-9-]{0,30}$/.test(p.id) ? p.id : (err(`${a}.id`, "must be a short id (lower-case letters, digits, -)"), "");
     if (id && pageIds.has(id)) err(`${a}.id`, `"${id}" is used twice`);
     pageIds.add(id);
@@ -817,7 +817,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
     });
     const show = oneOf(p.show, OUTPUTS, `${a}.show`);
     const sheet = sheetOf(p.sheet, `${a}.sheet`);
-    return id && pt ? [{ id, title: pt, ...(show ? { show } : {}), ...(sheet ? { sheet } : {}), sections }] : [];
+    return id && pt ? [{ id, title: pt, ...(show ? { show } : {}), ...(p.screenLast === true ? { screenLast: true } : {}), ...(sheet ? { sheet } : {}), sections }] : [];
   });
   // a page written on another's sheet: that page is there, and keeps a sheet of its own
   for (const [i, p] of pages.entries()) {

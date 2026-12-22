@@ -5,7 +5,7 @@ import { ITEM_NAME } from "./constants";
 import { deptLabel } from "./terms";
 import { orderStatusText, type LvSummaryRow, type MasterSummaryRow } from "./trackerSummary";
 import { lvBottleneck, lvRowBottleneck, rowBottleneck, type MakeStage } from "./trackerView";
-import type { MbPartState } from "./meterBox";
+import { MB_PART_LABEL, type MbPartState } from "./meterBox";
 
 export interface OrderSummary {
   mo: string;
@@ -25,6 +25,17 @@ export interface OrderSummary {
   /** Where the order waits: the component (or part) and the stage holding it back; "" not started or done. */
   waitAt: string;
   urgent: boolean;
+}
+
+/** The words a list may have in common: a column with nothing in it, and a status every order shares, say nothing. */
+const IDLE_WHEN: Partial<Record<keyof OrderSummary, (vals: ReadonlySet<unknown>) => boolean>> = {
+  customer: (v) => v.size === 1 && v.has(""), delivery: (v) => v.size === 1 && v.has(""), status: (v) => v.size === 1,
+};
+
+/** The Summary's columns that say nothing of the orders listed (#1254, Beda 22-12); none on an empty list. */
+export function idleColumns(rows: readonly OrderSummary[]): ReadonlySet<keyof OrderSummary> {
+  if (!rows.length) return new Set();
+  return new Set((Object.keys(IDLE_WHEN) as (keyof OrderSummary)[]).filter((k) => IDLE_WHEN[k]!(new Set(rows.map((r) => r[k])))));
 }
 
 /** The engine's due day and delivery word of each order, by MO. */
@@ -51,6 +62,6 @@ export function lvOrderSummary(r: LvSummaryRow & { parts: MbPartState[] | null }
   return {
     mo: r.mo, bom: r.bom, customer: r.customer ?? "", required: r.state.required, made: r.complete, left: r.remaining,
     progress: r.achievement ?? null, status: orderStatusText(r, r.state.required), delivery: due?.status ?? "", due: due?.due ?? null,
-    waitAt: part ? `${part.part} · ${deptLabel(part.col)}` : one ? deptLabel(one) : "", urgent: r.urgent,
+    waitAt: part ? `${MB_PART_LABEL[part.part]} · ${deptLabel(part.col)}` : one ? deptLabel(one) : "", urgent: r.urgent,
   };
 }

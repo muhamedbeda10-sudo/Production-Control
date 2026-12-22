@@ -104,8 +104,7 @@ describe("navHere: the section, page and view of an address", () => {
     expect(here(at("/tracker/find"))).toEqual(["tracking", "Plan Tracker", null]);
     expect(here(at("/shifts"))).toEqual(["tracking", "Log", "Recorded"]); // the Log's Attendance and Stops tabs (#1003)
     expect(here(at("/shifts", { search: "view=downtime" }))).toEqual(["tracking", "Log", "Recorded"]);
-    expect(here(at("/reports/dashboard"))).toEqual(["tracking", "Reports", "Reports"]);
-    expect(here(at("/reports/catalog"))).toEqual(["tracking", "Reports", "Catalog"]); // #953
+    expect(here(at("/reports/dashboard"))).toEqual(["tracking", "Reports", null]);
     expect(here(at("/inbox"))).toBeNull();
     expect(here(at("/"))).toBeNull();
   });

@@ -1140,6 +1140,8 @@ div.overflow-x-auto:has(> table) { min-height: var(--fill-h, 0px); }
   border: 1px solid var(--border); background: var(--surface); color: var(--muted);
   opacity: 0.55; transition: opacity 0.12s ease, color 0.12s ease, border-color 0.12s ease;
 }
+/* the last column's name and sort arrow clear of it, its figures under its name (#1254) */
+.dt:has(> .dt-max) > table > thead > tr:first-child > th:last-child, .dt:has(> .dt-max) > table > :is(tbody, tfoot) > tr > td:last-child[data-align="num"] { padding-inline-end: 32px; }
 .dt:hover > .dt-max > button, .dt-max > button:focus-visible, .dt-max-on > .dt-max > button { opacity: 1; }
 .dt-max > button:hover { color: var(--foreground); border-color: var(--border-strong); }
 .dt-max > button:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
@@ -2479,6 +2481,14 @@ main table thead th[data-col-selected] {
 .side-text { max-width: 100%; }
 .side-item-on, .side-item-on:hover { background: color-mix(in srgb, var(--cat) 20%, transparent); color: var(--cat); font-weight: 700; }
 .side-item-on .side-icon { color: var(--cat); }
+/* a laptop's height: every page in sight, no scroll to find one (#1254) */
+@media (max-height: 800px) {
+  .side-nav { gap: 6px; padding-block: 6px; }
+  .side-group { gap: 1px; padding: 3px 0 2px; }
+  .side-head { margin: 0; }
+  .side-list { gap: 0; }
+  .side-item { min-height: 36px; padding-block: 2px; gap: 1px; }
+}
 /* the drawer: a page's views indented under it */
 .drawer-view { padding-inline-start: 36px; }
 
@@ -2500,7 +2510,8 @@ main table thead th[data-col-selected] {
    (components/LiftedBar syncBarHeight). */
 .top-actions { display: flex; align-items: center; gap: var(--sp-2); flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 /* a pick among the actions (a table's saved views, ADR 0115) opens its list below the bar: nothing clips it on a wide screen */
-@media (min-width: 768px) { .top-actions { overflow: visible; } }
+/* and they keep their width, so the search never sits on them: the filters give way to a second row (#1254) */
+@media (min-width: 768px) { .top-actions { overflow: visible; flex-shrink: 0; } }
 /* a phone: the actions scroll sideways */
 @media (max-width: 767px) {
   .top-actions { flex: 1 1 0; }
@@ -2520,6 +2531,9 @@ main table thead th[data-col-selected] {
   display: flex !important; flex-wrap: nowrap; align-items: center; flex: 1 1 auto; min-width: 0;
   position: static !important; margin: 0 !important; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent;
 }
+/* a bar whose controls sit in a row of its own (the reports'): one line while it is measured, so a row that does not
+   fit is seen not to (components/LiftedBar settle), and wrapped only on the bar's second row (#1254) */
+.top-slot > :not([data-wrap]) > .flex-wrap { flex-wrap: nowrap; flex: 1 1 auto; }
 /* a bar that is a card around its row (the Trace's): the row fills it, edge to edge */
 .top-slot > * > .toolbar-row { flex: 1 1 auto; flex-wrap: nowrap; padding: 0; border: 0; background: transparent; }
 /* the page's own search is in the bar: the global one (Ctrl K) folds to its icon */
@@ -2538,7 +2552,7 @@ main table thead th[data-col-selected] {
 .top-slot > [data-wrap] .bar-search > input { width: 100%; }
 @media (max-width: 1023.98px) {
   /* a phone: the bar's pickers share a line with its switches instead of taking one each */
-  .top-slot > [data-wrap] .date-period { flex: 1 1 9rem; width: auto; min-width: 0; }
+  .top-slot > [data-wrap] .date-period { flex: 1 1 14rem; /* its two arrows and the date whole */ width: auto; min-width: 0; }
   .top-slot > [data-wrap] > select, .top-slot > [data-wrap] > label:has(> select), .top-slot > [data-wrap] > .toolbar-row > select { flex: 1 1 8rem; min-width: 0; }
   .top-slot > [data-wrap] .filter-chip { flex: 1 1 8rem; }
   .top-slot > [data-wrap] .seg:not(:has(> .seg-icon)) { display: inline-flex; flex: 0 1 auto; }

@@ -9,6 +9,9 @@ describe("table alignment (Beda 15-12)", () => {
     expect(cellKind("Critical", true)).toBe("mark");
     for (const t of ["Core Frame", "SF01/MO/16503-001", "12011E18M15", "Wed 9 Dec"]) expect(cellKind(t)).toBe("text");
   });
+  it("units and the pieces beside them are a figure (#1254)", () => {
+    expect(["21 units + 54 pcs", "1,020 + 3", "2 units + a door"].map((t) => cellKind(t))).toEqual(["num", "num", "text"]);
+  });
   it("lines a column up by its filled cells", () => {
     expect(columnKind(["num", "blank", "num"])).toBe("num");
     expect(columnKind(["mark", "mark", "blank"])).toBe("mid");

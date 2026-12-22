@@ -304,7 +304,10 @@ export interface PrintSpec { paper?: (typeof PAPERS)[number]; orientation?: "lan
 /** A cell group a protected file leaves open (#948): the Data sheet's values, the search box, the period cells. */
 export const OPEN_CELLS = ["data", "search", "period"] as const;
 export const DATE_FORMATS = ["yyyy-mm-dd", "dd-mm-yyyy"] as const;
-export interface PageSpec { id: string; title: string; show?: Output; sheet?: SheetSpec; sections: SectionSpec[] }
+export interface PageSpec { id: string; title: string; show?: Output;
+  /** Its tab stands last on the screen (#1254: the Search page); the Excel file keeps the definition's order. */
+  screenLast?: boolean;
+  sheet?: SheetSpec; sections: SectionSpec[] }
 
 /** How the Excel file is walked (#948): `index` = the name of a first sheet listing every sheet as a link (none = no
  *  index), `back` = a "◂ index" link on every sheet back to it (on when there is an index). */
@@ -344,7 +347,7 @@ export interface ReportLook {
 export interface ReportSpec {
   v: typeof REPORT_SPEC_V;
   title: string;
-  /** The catalog's card (#953): what the report is for, who it is for, and how it is used. */
+  /** The report's card (#953): what the report is for, who it is for, and how it is used. */
   about?: string;
   audience?: string;
   kind?: ReportKind;
@@ -362,7 +365,6 @@ export interface ReportSpec {
 /** How a report is used (#953): followed on the screen, sent as its Excel file (by Beda, by hand), or both. */
 export const REPORT_KINDS = ["follow", "send", "both"] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
-export const REPORT_KIND_LABEL: Record<ReportKind, string> = { follow: "Follow on screen", send: "Send as Excel", both: "Screen and Excel" };
 
 /** A saved filter set: its name and what it picks (a period by its quick pick, so it moves with the days). */
 export interface PresetSpec {
@@ -393,5 +395,5 @@ export const REPORT_LIMITS = {
 } as const;
 
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$/;
-/** Words of Reports' own screens (/reports/catalog, #953): no report takes them. */
+/** Words no report takes: old screens of Reports' own whose address is sent on (/reports/catalog, #953, left with #1254). */
 export const RESERVED_SLUGS: readonly string[] = ["catalog"];

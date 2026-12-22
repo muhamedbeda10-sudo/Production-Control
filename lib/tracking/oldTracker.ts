@@ -2,6 +2,7 @@
 // speed, with the new logic inside"). The screens are the old ones (components/MasterTrackerTable.tsx,
 // LvTrackerTable.tsx); their numbers are the engine's plan tabs (TX / MB / LV), so the Plan Tracker and every report
 // screen show one count. Pure: the engine's inputs and result in, the old rows out.
+import { PLAN_PARTS } from "@/lib/domain/componentName";
 import { LOG_COLS, MTR_COLS, TX_PART, attendanceRecords, logLines, productionRecords, type Cell, type LogLine, type PlanCell, type PlanOrderLine, type PlanStage, type TrackInputs, type TrackOutput } from "./engine";
 import { isoOf, MONTH_NAMES, MONTH_SHORT } from "@/lib/domain/dates";
 import { SHIFT_NAMES, TYPED_NOTE, type ShiftName } from "./intake";
@@ -135,12 +136,9 @@ export function trTrackerRows(out: TrackOutput): MasterTrackerRow[] {
   });
 }
 
-// The MB / LV plans' parts as the old tracker's parts (lib/domain/meterBox.ts), by the part name's letters
-const PART_OF: Record<string, MbPart> = {
-  BODY: "BOX", MD: "DOOR", INDT: "ITD", INDB: "IBD", BOTT: "BTM", HNGCOV: "HNG", GLASS: "GLS", ALUMINUM: "INS",
-  ENCLOSURE: "CASE", SKIDBASE: "SKID",
-};
+// The MB / LV plans' parts as the old tracker's parts (lib/domain/componentName.ts), by the part name's letters
 const partKey = (c: string) => c.toUpperCase().replace(/[^A-Z]/g, "");
+const PART_OF: Record<string, MbPart> = Object.fromEntries(Object.entries(PLAN_PARTS).map(([k, p]) => [partKey(k), p]));
 
 /** The panels' and meter boxes' Plan Tracker (one row per MO) from the engine's MB and LV plans: each part's stages
  *  (Cut = punching; a pressed part's Press; Bend; Weld, shown only; Paint), a stage the plan marks '-' standing where the stage before it

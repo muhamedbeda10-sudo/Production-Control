@@ -56,6 +56,7 @@ const nextConfig: NextConfig = {
     return [
       { source: "/dashboard/:path*", destination: "/reports", permanent: false },
       { source: "/report/:path*", destination: "/reports", permanent: false },
+      { source: "/reports/catalog", destination: "/reports", permanent: false }, // left 22-12 (#1254)
       { source: "/log/machines", destination: "/log", permanent: false },
     ];
   },

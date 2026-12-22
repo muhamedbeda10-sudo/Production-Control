@@ -7,8 +7,8 @@ import type { DataQuality, DqIssue, SourceHealth } from "./dataQuality";
 
 const DAY = "2026-12-13";
 const quality = (issues: Partial<DqIssue>[] = [], sources: Partial<SourceHealth>[] = []): DataQuality => ({
-  asOf: `${DAY}T10:00:00Z`, reconciliation: [],
-  issues: issues.map((i, k) => ({ id: `x:${k}`, severity: "review", source: "", line: "", mo: "", model: "", stage: "", qty: null, unit: "", day: DAY, what: "", fix: "", href: "", ...i })),
+  asOf: `${DAY}T10:00:00Z`, reconciliation: [], accepted: [],
+  issues: issues.map((i, k) => ({ id: `x:${k}`, severity: "review", source: "", line: "", mo: "", model: "", stage: "", qty: null, unit: "", day: DAY, what: "", fix: "", href: "", mark: `x:${k}`, rows: 1, group: `x:${k}`, alike: "", ...i })),
   sources: sources.map((s) => ({ source: "", health: "Healthy", lastUpdate: null, effectiveDay: DAY, total: null, issues: 0, note: "", ...s })),
 });
 const base: ReadinessInputs = {

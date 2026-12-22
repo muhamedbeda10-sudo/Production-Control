@@ -38,6 +38,7 @@ export const ACTIONS = {
   "papers.fix": { label: "Fix, void or put back a recorded row on the Log, on a line whose Plan Tracker is seen (the API's propose_log_change)", screen: "/log", lineScreen: "/tracker", key: RECORD_PERM },
   "mtr.sync": { label: "Send the MTR sheet's rows (the API's POST /api/v1/mtr, the same sync and checks as n8n's hourly call), and read the sync's runs", screen: "/log", key: "mtr.sync" },
   "log.read": { label: "Read the Log: the recorded rows and their kept papers", screen: "/log" },
+  "quality.accept": { label: "Accept a Data quality finding that will not be fixed, with its reason, or put it back on the list (the API's propose_quality_accept)", screen: "/log", key: RECORD_PERM },
   // ---- the Plan Tracker ----
   "tracker.read": { label: "Read a line's Plan Tracker: its figures (the assistant's too) and an MO's parts (made / left / missing)", screen: "/tracker" },
   "planLibrary.read": { label: "Read the configuration: the gaps and the factory settings (Setup › Configuration)", screen: "/admin/library" },

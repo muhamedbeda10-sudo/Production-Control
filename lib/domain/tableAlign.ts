@@ -7,6 +7,8 @@ export type ColumnKind = "num" | "mid" | "text";
 
 /** A figure as the app prints it: 1,234 · 12.5 · −3 · 45% · 12 h · 3 / 8 · 1,200 pcs. */
 const FIGURE = /^[-−+]?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?\s*(%|h|kg|pcs|m|mm|t|units?)?(\s*\/\s*[-−+]?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?)?$/i;
+/** Whole units and the pieces beside them, a figure too (#1254): 21 units + 54 pcs. */
+const isFigure = (t: string) => FIGURE.test(t) || (t.includes(" + ") && t.split(" + ").every((x) => FIGURE.test(x)));
 /** What stands for no value. */
 const BLANK = /^(|—|–|-|·|n\/a)$/i;
 
@@ -14,7 +16,7 @@ const BLANK = /^(|—|–|-|·|n\/a)$/i;
 export function cellKind(text: string, badge = false): CellKind {
   const t = text.replace(/\s+/g, " ").trim();
   if (BLANK.test(t)) return "blank";
-  if (FIGURE.test(t)) return "num";
+  if (isFigure(t)) return "num";
   if (badge || t.length <= 3) return "mark";
   return "text";
 }

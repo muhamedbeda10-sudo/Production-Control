@@ -4,10 +4,11 @@ import { revalidatePath } from "next/cache";
 import { action } from "@/lib/server/action";
 import { UserError } from "@/lib/server/errors";
 import { markPaperReviewed, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
+import { acceptFindings, putBackFindings } from "@/lib/server/dataQuality";
 import { fixPicksInForce } from "@/lib/server/intakeVocab";
 import { fixLines } from "@/lib/server/paperRights";
 import { noInput } from "@/lib/schemas/common";
-import { addPaperAttSchema, markReviewedSchema, reviewLogSchema, reviewTypedSchema, saveLogSchema, saveTypedSchema, turnPaperSchema } from "@/lib/schemas/log";
+import { acceptFindingsSchema, addPaperAttSchema, markReviewedSchema, putBackFindingsSchema, reviewLogSchema, reviewTypedSchema, saveLogSchema, saveTypedSchema, turnPaperSchema } from "@/lib/schemas/log";
 import { addPaperAttendance, recordTypedRows, reviewTypedRows, turnRecordingPaper } from "@/lib/server/paperIntake";
 import { logDraftOf } from "@/lib/tracking/intake";
 
@@ -73,3 +74,17 @@ export const addPaperAtt = action(addPaperAttSchema, { can: "papers.record" }, a
   revalidatePath("/log");
   return r;
 }, "add the attendance row");
+
+/** Data quality findings that will not be fixed, off the list with their reason (#1254). */
+export const acceptQuality = action(acceptFindingsSchema, { can: "quality.accept" }, async ({ marks, reason }, { user }) => {
+  const n = await acceptFindings(marks, reason, user.name ?? user.email ?? null);
+  revalidatePath("/log/quality");
+  return n;
+}, "accept the findings");
+
+/** Accepted findings back on the list. */
+export const putBackQuality = action(putBackFindingsSchema, { can: "quality.accept" }, async ({ marks }) => {
+  const n = await putBackFindings(marks);
+  revalidatePath("/log/quality");
+  return n;
+}, "put the findings back");
