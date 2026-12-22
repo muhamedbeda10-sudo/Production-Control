@@ -7,10 +7,10 @@ import { History, ListTree, Puzzle, Search } from "lucide-react";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { ExportButton } from "@/components/ExportButton";
 import { FilterSelect, ResetFilters, SearchBox, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
-import { HistoryModal } from "@/components/HistoryModal";
+import { HistoryPanel } from "@/components/HistoryPanel";
 import { IconTag } from "@/components/Badge";
-import { OrderPartsModal } from "@/components/OrderParts";
-import type { PartsOf } from "@/components/OrderPartsModal";
+import { OrderPartsPanel } from "@/components/OrderParts";
+import type { PartsOf } from "@/components/OrderPartsPanel";
 import { Checkbox, Segmented } from "@/components/primitives";
 import { ViewTools, matchesFocus, quickStatuses, type FocusProps } from "@/components/ViewTools";
 import { useClosedRows } from "@/components/useSetParam";
@@ -90,6 +90,8 @@ export function OrderBoardView({ board, d, account, focus, closed, hasClosed, no
   const menu = useContextMenu<BoardRow>();
   const [historyOf, setHistoryOf] = useState<string | null>(null);
   const [partsOf, setPartsOf] = useState<PartsOf | null>(null);
+  /** The row whose details stand beside the list. */
+  const openMo = historyOf ?? (partsOf && "mo" in partsOf ? partsOf.mo : null);
   const entries = (r: BoardRow): MenuEntry[] => [
     { heading: r.mo },
     { key: "open", icon: Search, label: "Open the order", href: dayHref(traceHref({ mo: r.mo, line }), d) },
@@ -145,7 +147,7 @@ export function OrderBoardView({ board, d, account, focus, closed, hasClosed, no
                 {g.rows.map((r) => {
                   const href = dayHref(traceHref({ mo: r.mo, line }), d);
                   return (
-                    <tr key={`${r.mo}|${r.months[0] ?? ""}`} data-press onContextMenu={(e) => menu.open(e, r)} onClick={(e) => { if (!(e.target as HTMLElement).closest("a, button")) router.push(href); }}>
+                    <tr key={`${r.mo}|${r.months[0] ?? ""}`} data-press data-open={r.mo === openMo ? "" : undefined} onContextMenu={(e) => menu.open(e, r)} onClick={(e) => { if (!(e.target as HTMLElement).closest("a, button")) router.push(href); }}>
                       <td>
                         <Link prefetch={false} className="fl-order" href={href}>{r.mo}</Link>
                         <span className="fl-sub whitespace-nowrap">{r.bom}{r.urgent && <IconTag kind="urgent" title="Urgent order" className="ms-1" />}{r.priority && <IconTag kind="priority" title="Priority order" className="ms-1" />}{r.noMap && <IconTag kind="notLinked" label="No parts map" title="No parts map: its papers' pieces do not add up to units" className="ms-1" />}{r.status !== "Open" && ` · ${r.status}`}</span>
@@ -163,7 +165,7 @@ export function OrderBoardView({ board, d, account, focus, closed, hasClosed, no
       </div>
     </div>
     {menu.menu && <ContextMenu x={menu.menu.x} y={menu.menu.y} entries={entries(menu.menu.payload)} onClose={menu.close} />}
-    {historyOf && <HistoryModal title={historyOf} query={`mo=${encodeURIComponent(historyOf)}`} onClose={() => setHistoryOf(null)} />}
-    {partsOf && <OrderPartsModal line={line} of={partsOf} onClose={() => setPartsOf(null)} />}
+    {historyOf && <HistoryPanel title={historyOf} query={`mo=${encodeURIComponent(historyOf)}`} onClose={() => setHistoryOf(null)} />}
+    {partsOf && <OrderPartsPanel line={line} of={partsOf} onClose={() => setPartsOf(null)} />}
   </>;
 }

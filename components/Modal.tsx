@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { X, type LucideIcon } from "lucide-react";
+import { X } from "lucide-react";
 
 // A centred popup over a dimmed page: Escape or a click on the dim closes it
 // (unless `busy` — a save in flight is not abandoned half-way), the page
@@ -103,21 +103,14 @@ export function Drawer({ label, onClose, initialFocus, className = "", panelClas
   }, [initialFocus]);
   return (
     <div className={`fixed inset-0 z-50 ${className}`} role="dialog" aria-modal="true" aria-label={label}>
-      <button type="button" aria-label={`Close ${label.toLowerCase()}`} onClick={onClose} className="absolute inset-0 bg-black/45 backdrop-blur-[2px] animate-[drawerfade_0.2s_ease-out]" />
-      <div ref={box} tabIndex={-1} className={`absolute top-0 h-full bg-surface text-foreground shadow-2xl flex flex-col outline-none ${panelClassName}`}>{children}</div>
+      <button type="button" aria-label={`Close ${label.toLowerCase()}`} onClick={onClose} className="absolute inset-0 bg-(--scrim) animate-[drawerfade_0.2s_ease-out]" />
+      <div ref={box} tabIndex={-1} className={`absolute top-0 h-full bg-surface text-foreground flex flex-col outline-none ${panelClassName}`}>{children}</div>
     </div>
   );
 }
 
-/** What a popup is about — its colour: the icon's tile and the line over the
- *  head. One per area of the app, the same wherever that area's popups open:
- *  `brand` planning and production, `closeout` anything of the ERP's, `material`
- *  stock and consumption, `people` workers and accounts, `ai` the assistant,
- *  `settings` the admin's lists, `danger` a destructive question. */
-export type ModalTone = "brand" | "closeout" | "material" | "people" | "ai" | "settings" | "danger";
-
 /** A titled group inside a popup's body — a form's "who", "when", "what": a
- *  small heading in the popup's colour over its fields. */
+ *  small heading over an ink rule, then its fields. */
 export function ModalSection({ title, hint, children, className = "" }: { title: React.ReactNode; hint?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
     <section className={`modal-section ${className}`}>
@@ -145,8 +138,6 @@ export function ModalActions({ children, start, className = "" }: { children: Re
 export function Modal({
   title,
   sub,
-  icon: Icon,
-  tone = "brand",
   onClose,
   busy = false,
   width = "max-w-2xl",
@@ -156,9 +147,6 @@ export function Modal({
 }: {
   title: React.ReactNode;
   sub?: React.ReactNode;
-  /** The popup's icon, in a tile of its tone's colour beside the title. */
-  icon?: LucideIcon;
-  tone?: ModalTone;
   onClose: () => void;
   /** A save is running: the popup stays until it answers. */
   busy?: boolean;
@@ -198,18 +186,17 @@ export function Modal({
   }, []);
 
   return createPortal(
-    <div className="fixed inset-0 z-50 grid place-items-center p-3 no-print" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <div className="fixed inset-0 z-50 modal-place grid place-items-center p-3 no-print" role="dialog" aria-modal="true" aria-labelledby={titleId}>
       <button type="button" aria-label="Close" tabIndex={-1} onClick={() => { if (!busy) onClose(); }} className="modal-scrim cursor-default" />
-      <div ref={box} tabIndex={-1} className={`modal-box modal-tone-${tone} relative w-full ${width} max-h-[92dvh] flex flex-col overflow-hidden bg-surface border border-frame rounded-xl shadow-lg outline-none`}>
+      <div ref={box} tabIndex={-1} className={`modal-box relative w-full ${width} max-h-[92dvh] flex flex-col overflow-hidden bg-surface border border-foreground outline-none`}>
         <div className="modal-head">
-          {Icon && <span className="modal-icon" aria-hidden><Icon size={18} /></span>}
           <div className="min-w-0 flex-1">
             <div role="heading" aria-level={2} id={titleId} className="modal-title">{title}</div>
             {sub && <p className="modal-sub">{sub}</p>}
           </div>
           <button type="button" onClick={onClose} disabled={busy} aria-label="Close" title="Close" className="modal-close icon-btn"><X size={16} aria-hidden /></button>
         </div>
-        <div ref={body} tabIndex={-1} className="modal-body flex-1 min-h-0 overflow-y-auto p-4 outline-none">{children}</div>
+        <div ref={body} tabIndex={-1} className="modal-body flex-1 min-h-0 overflow-y-auto px-5 py-4 outline-none">{children}</div>
       </div>
     </div>,
     document.querySelector("main") ?? document.body,

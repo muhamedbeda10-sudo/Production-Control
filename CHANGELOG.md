@@ -2,6 +2,8 @@
 
 What reached production (`master`), newest first. Each merge of `dev` into `master` moves the **Unreleased** items into a dated section with its commit; the PRs, issues and ADRs say more. Older history: `git log`.
 
+- **One look on every page (#1260):** one ground with no framed cards, rules in place of boxes, two text sizes, ink for a choice and green for what is made, light and dark. An order's parts and a row's history open in a panel beside the list, which stays usable (`components/SidePanel.tsx`); on a phone it takes the page. A question before something final names its two answers and starts on the safe one.
+
 ## Unreleased (on `dev`)
 
 ## 2026-12-22 evening 71, Riyadh (the five pages, part 1: Today, Orders, one order #1256)

@@ -102,11 +102,6 @@ main .fl-table .num { text-align: end !important; }
 .fl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
 .fl-bar h1 { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.2; }
 .fl-bar > .fl-end { margin-inline-start: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.fl-page .seg:not(.seg-tabs) { border: 1px solid var(--ctl-border); border-radius: 4px; background: var(--surface); padding: 0; gap: 0; overflow: hidden; box-shadow: none; }
-.fl-page .seg:not(.seg-tabs) > :is(a, button) { display: inline-flex; align-items: center; min-height: 38px; padding: 0 13px; border-radius: 0; font-size: 14px; font-weight: 500; color: var(--foreground); background: none; box-shadow: none; }
-.fl-page .seg:not(.seg-tabs) > :is(a, button).on { background: var(--foreground); color: var(--background); font-weight: 600; }
-.fl-page .btn { border-radius: 4px; min-height: 40px; box-shadow: none; }
-.fl-page .btn.btn-sm { min-height: 32px; }
 
 /* the counted rail beside a list */
 .fl-with-rail { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 28px; align-items: start; }
@@ -148,6 +143,5 @@ main .fl-table .num { text-align: end !important; }
   .fl-line-made > .fl-pile-label, .fl-days { display: none; }
   .fl-pile { flex-basis: 92px; }
   .fl-fig { font-size: 26px; }
-  .fl-page .seg:not(.seg-tabs) { max-width: 100%; }
 }
 @media print { .fl-page { gap: 18px; } .fl-step { break-inside: avoid; } }

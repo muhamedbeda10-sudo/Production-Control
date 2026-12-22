@@ -122,7 +122,7 @@ export function MtrRowsView({ rows, runs, readAt, from, to, today, month, min, m
 
       {view === "rows" ? (
         <>
-          <TableFrame card sheet={sheet}>
+          <TableFrame sheet={sheet}>
             <table className="erp-table grid-lines w-full border-collapse log-table">
               <caption className="sr-only">The MTR rows, {period}</caption>
               <thead>
@@ -161,7 +161,7 @@ export function MtrRowsView({ rows, runs, readAt, from, to, today, month, min, m
           <MoreRows limit={limit} noun="MTR rows" />
         </>
       ) : (
-        <TableFrame card sheet={runSheet}>
+        <TableFrame sheet={runSheet}>
           <table className="erp-table grid-lines w-full border-collapse log-table">
             <caption className="sr-only">The MTR sync&apos;s last runs</caption>
             <thead>

@@ -292,9 +292,9 @@ function PlanOrders({ t }: { t: TraceResult }) {
 
 function Card({ title, sub, actions, children }: { title: string; sub?: string; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="rounded-card bg-surface border border-frame overflow-hidden">
+    <section className="overflow-hidden">
       <div className="px-3 py-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border/40">
-        <h2 className="text-sm font-extrabold uppercase tracking-wide">{title}</h2>
+        <h2 className="text-sm font-extrabold">{title}</h2>
         {sub && <span className="text-xs text-muted">{sub}</span>}
         {actions && <div className="ml-auto">{actions}</div>}
       </div>
@@ -324,10 +324,10 @@ function OnCloseout({ rows }: { rows: TraceCloseoutRow[] }) {
     byItem.set(k, v);
   }
   return (
-    <section id="on-closeout" className="rounded-card bg-surface border border-frame overflow-hidden scroll-mt-28">
+    <section id="on-closeout" className="overflow-hidden scroll-mt-28">
       <div className="px-3 py-2 border-b border-border/40 flex flex-wrap items-center gap-x-3 gap-y-1">
         <div>
-          <h2 className="text-sm font-extrabold uppercase tracking-wide">On Close-out</h2>
+          <h2 className="text-sm font-extrabold">On Close-out</h2>
         </div>
         {rows.length > 0 && (
           <div className="ms-auto flex flex-wrap items-center gap-1.5">

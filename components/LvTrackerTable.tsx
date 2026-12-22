@@ -17,9 +17,9 @@ import { Badge, IconTag } from "@/components/Badge";
 import { moShort } from "@/lib/domain/mo";
 import { AchCell, BOM_W, FoldButton, GroupChevron, HOLD_EDGE, HOLD_TINT, HoldMark, REQ_W, RowMark, StatusCell, groupStatusWords, meterStyle, stageState, stageWords, stickAt, TrackerLegend, useAccountSet, useColumns } from "@/components/TrackerColumns";
 import { HOLD_LOCKED, groupHoldWords, holdLabel } from "@/lib/domain/hold";
-import { HistoryModal } from "@/components/HistoryModal";
-import { OrderPartsModal } from "@/components/OrderParts";
-import type { PartsOf } from "@/components/OrderPartsModal";
+import { HistoryPanel } from "@/components/HistoryPanel";
+import { OrderPartsPanel } from "@/components/OrderParts";
+import type { PartsOf } from "@/components/OrderPartsPanel";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { LV_STAGES, LV_STAGE_LABEL, LV_STAGE_SHORT, type LvState } from "@/lib/domain/lv";
 import { PartPerBoxTag } from "@/components/PartPerBoxTag";
@@ -443,7 +443,7 @@ export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTo
       <TrackerLegend />
 
       {summary ? <OrderSummaryTable rows={summaryRows} line={line} empty={emptyNote} /> : (
-      <TableFrame card sheet={sheet} className="print-flow print-fit erp-scroll overflow-auto md:shrink md:min-h-0" density="own">
+      <TableFrame sheet={sheet} className="print-flow print-fit erp-scroll overflow-auto md:shrink md:min-h-0" density="own">
         <table className="erp-table grid-lines w-full border-collapse lv-sheet">
           <thead className="sticky top-0 z-10">
             <tr>
@@ -573,8 +573,8 @@ export function LvTrackerTable({ account, focus, line, rows, hasClosed, closedTo
       </TableFrame>
       )}
       {rowMenu.menu && <ContextMenu x={rowMenu.menu.x} y={rowMenu.menu.y} entries={menuEntries(rowMenu.menu.payload)} onClose={rowMenu.close} />}
-      {historyOf && <HistoryModal title={historyOf} query={`mo=${encodeURIComponent(historyOf)}`} onClose={() => setHistoryOf(null)} />}
-      {partsOf && <OrderPartsModal line={line} of={partsOf} onClose={() => setPartsOf(null)} />}
+      {historyOf && <HistoryPanel title={historyOf} query={`mo=${encodeURIComponent(historyOf)}`} onClose={() => setHistoryOf(null)} />}
+      {partsOf && <OrderPartsPanel line={line} of={partsOf} onClose={() => setPartsOf(null)} />}
     </div>
   );
 }

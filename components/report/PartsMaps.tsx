@@ -6,7 +6,7 @@ import { ImportMap } from "./ImportMap";
 import { Ban, ChevronDown, ChevronRight, History, Pencil, Plus, Undo2 } from "lucide-react";
 import { FilterSelect } from "@/components/FilterControls";
 import { LiftedBar, TopActions } from "@/components/LiftedBar";
-import { HistoryModal } from "@/components/HistoryModal";
+import { HistoryPanel } from "@/components/HistoryPanel";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { MovedMos } from "@/components/MovedMos";
 import { Button, Checkbox, IconButton, Input, Select } from "@/components/primitives";
@@ -172,7 +172,7 @@ export function PartsMaps({ line, initialModel = "", head, inline = false }: { l
         )}
       </section>
       {change && view?.model && <MapChangeModal line={line} model={view.model} parts={view.parts} change={change} onClose={() => setChange(null)} onSaved={saved} />}
-      {historyOf && <HistoryModal title={historyOf.title} query={`table=TrackRow&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
+      {historyOf && <HistoryPanel title={historyOf.title} query={`table=TrackRow&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
     </div>
   );
 }
@@ -241,7 +241,7 @@ export function MapChangeModal({ line, model, parts, change, onClose, onSaved }:
   });
 
   return (
-    <Modal title={title} sub={`${line === "TR" ? "BOM" : "Map"} ${model}`} icon={k.icon} tone={change.kind === "void" ? "danger" : "brand"} busy={pending} onClose={() => guard(onClose)} width="max-w-2xl">
+    <Modal title={title} sub={`${line === "TR" ? "BOM" : "Map"} ${model}`} busy={pending} onClose={() => guard(onClose)} width="max-w-2xl">
       {leaveDialog}
       <form id={formId} onSubmit={submit}>
         {typing && (

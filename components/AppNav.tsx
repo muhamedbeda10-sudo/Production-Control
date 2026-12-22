@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { BrandLogo } from "@/components/BrandLogo";
-import { pageTone } from "@/lib/domain/pageTone";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Menu, X, LogOut, Search } from "lucide-react";
@@ -64,9 +63,6 @@ interface SideGroup { id: string; label: string | null; links: SideLink[] }
 export function AppNav({ user }: { user: NavUser }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  // the page's colour, by its area — the table heads, bars and headings follow it (app/globals.css, html[data-tone])
-  const tone = pageTone(pathname);
-  useEffect(() => { document.documentElement.dataset.tone = tone; }, [tone]);
 
   // the line on screen — which of painting's two queues is lit
   const line = useActiveLine();

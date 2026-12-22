@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEven
 import { useRouter } from "next/navigation";
 import { Ban, CheckCheck, Copy, FileImage, History, Pencil, Undo2, SkipBack, SkipForward } from "lucide-react";
 import { FilterBar, FilterSelect, SearchBox, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
-import { HistoryModal } from "@/components/HistoryModal";
+import { HistoryPanel } from "@/components/HistoryPanel";
 import { PaperPanel, usePaperOnly, usePaperPanel, type PaperSet } from "@/components/PaperPanel";
 import { Button } from "@/components/primitives";
 import { LogTabs, type LogTabCounts } from "@/components/LogTabs";
@@ -229,7 +229,7 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, files
           empty={allRows.length === 0 ? { title: isPeriod ? "Nothing recorded in this period" : "Nothing recorded on this day" } : NO_MATCH} />
       </PaperPanel>
 
-      {historyOf && <HistoryModal title={historyOf.title} query={`table=TrackRow&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
+      {historyOf && <HistoryPanel title={historyOf.title} query={`table=TrackRow&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
       {change && <ChangeModal change={change} reviewed={locked} onClose={() => setChange(null)} onDone={onDone} />}
     </>
   );
@@ -383,7 +383,7 @@ function LogTable({ rows: all, dated, canFix, empty, counted, paperOrder, review
   };
   return (
     <>
-      <TableFrame card density="own" sheet={sheet}>
+      <TableFrame density="own" sheet={sheet}>
         <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
           <thead>
             <tr>{dated && <ColTh col="day" name="Day" />}<ColTh col="shift" name="Shift" /><ColTh col="stage" name="Stage" /><ColTh col="machine" name="Machine" /><ColTh col="fg" name="FG · BOM" title="The FG and BoM; extra work (on no plan) says so here" /><ColTh col="part" name="Part" /><ColTh col="partsNo" name="Parts #" title="The Parts # the paper wrote, each with its name on the parts map" /><ColTh col="qty" name="Qty" title="Original paper quantity per part" /><ColTh col="placed" name="Placed on" title="The MO the engine counted it on; a row it counts nowhere is greyed with a red edge, its hover says why" /></tr>

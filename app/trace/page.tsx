@@ -59,7 +59,7 @@ export default async function TracePage({
           {!active && <TraceSearch line={line} />}
         </PageHeader>
         {active ? <ActiveBomsList line={line} boms={active.boms} month={active.month} countedTo={active.countedTo} /> : (
-          <div className="rounded-2xl bg-surface border border-border/60 shadow-sm p-10 flex flex-col items-center gap-3 text-center">
+          <div className="flex flex-col items-start gap-3 py-6">
             <Search size={36} className="text-muted" aria-hidden />
             <p className="text-sm text-muted">Type a code or an order number to trace it.</p>
           </div>
@@ -94,7 +94,7 @@ export default async function TracePage({
           <PageHeader title={`Trace — ${lt.key}`} sub={`No ${what} order or log row carries this code.`}>
             <Link href={dayHref(`/orders?line=${line}`, d)} className="text-brand-ink text-sm font-semibold">Back to the orders</Link>
           </PageHeader>
-          <div className="rounded-2xl bg-surface border border-border/60 shadow-sm p-10 flex flex-col items-center gap-3 text-center">
+          <div className="flex flex-col items-start gap-3 py-6">
             <SearchX size={36} className="text-muted" aria-hidden />
             <p className="text-sm text-muted">
               Nothing found for <b>{lt.key}</b> on the {LINE_WORD[line]} — try another code or order, or look for it on{" "}
@@ -120,7 +120,7 @@ export default async function TracePage({
         <PageHeader title={`Trace — ${t.key}`} sub="This code or order does not appear in any plan or recorded paper yet.">
           <Link href={dayHref("/orders?line=TR", d)} className="text-brand-ink text-sm font-semibold">Back to the orders</Link>
         </PageHeader>
-        <div className="rounded-2xl bg-surface border border-border/60 shadow-sm p-10 flex flex-col items-center gap-3 text-center">
+        <div className="flex flex-col items-start gap-3 py-6">
           <SearchX size={36} className="text-muted" aria-hidden />
           <p className="text-sm text-muted">
             Nothing found for <b>{t.key}</b> — try another code or order, or look for it on{" "}

@@ -1,7 +1,6 @@
 "use client";
 
 import { useId, useState, useTransition, type FormEvent } from "react";
-import { Users } from "lucide-react";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { Button } from "@/components/primitives";
 import { useLeaveGuard } from "@/components/useUnsaved";
@@ -44,7 +43,7 @@ export function AttFixModal({ row, preset, onClose, onDone }: {
     });
   };
   return (
-    <Modal title={`${row.dept} · ${row.shift} · ${row.day}`} sub="This paper's own attendance" icon={Users} busy={pending} onClose={() => guard(onClose)} width="max-w-2xl">
+    <Modal title={`${row.dept} · ${row.shift} · ${row.day}`} sub="This paper's own attendance" busy={pending} onClose={() => guard(onClose)} width="max-w-2xl">
       {dialog}
       <form id={formId} onSubmit={submit}>
         <ModalSection title="The row" hint="The department's shift is the sum of its papers' rows.">

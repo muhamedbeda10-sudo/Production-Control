@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { CircleHelp, TriangleAlert } from "lucide-react";
 import { Modal } from "@/components/Modal";
 
 // The app's own dialogs in place of the browser's confirm() and prompt():
@@ -15,7 +14,10 @@ export interface ConfirmRequest {
   body?: ReactNode;
   /** Exactly which records change — one line each. */
   items?: string[];
+  /** The button that does it, named by its result ("Delete the stop"), never "OK". */
   confirmLabel: string;
+  /** The safe button, by its result too ("Keep it"). */
+  keepLabel?: string;
   danger?: boolean;
 }
 
@@ -30,24 +32,24 @@ export function useConfirm(): [(req: ConfirmRequest) => Promise<boolean>, ReactN
 
 const LIST_MAX = 12;
 
-export function ConfirmDialog({ title, body, items, confirmLabel, danger = false, onAnswer }: ConfirmRequest & { onAnswer: (ok: boolean) => void }) {
+export function ConfirmDialog({ title, body, items, confirmLabel, keepLabel = "Go back", danger = false, onAnswer }: ConfirmRequest & { onAnswer: (ok: boolean) => void }) {
   const cancel = useRef<HTMLButtonElement>(null);
   // the safe answer holds the focus: Enter on a destructive dialog cancels
   useEffect(() => { cancel.current?.focus(); }, []);
   const shown = items?.slice(0, LIST_MAX) ?? [];
   const more = (items?.length ?? 0) - shown.length;
   return (
-    <Modal title={title} icon={danger ? TriangleAlert : CircleHelp} tone={danger ? "danger" : "brand"} onClose={() => onAnswer(false)} width="max-w-lg">
+    <Modal title={title} onClose={() => onAnswer(false)} width="max-w-[440px]">
       {body && <div className="text-sm">{body}</div>}
       {shown.length > 0 && (
-        <ul className="mt-2 max-h-56 overflow-y-auto rounded-md border bg-surface-2 px-3 py-2 text-sm ltr tabnum space-y-0.5">
+        <ul className="mt-2 max-h-56 overflow-y-auto bg-surface-2 px-3 py-2 text-sm ltr tabnum space-y-0.5">
           {shown.map((s, i) => <li key={i} className="break-words">{s}</li>)}
           {more > 0 && <li className="text-muted">and {more} more</li>}
         </ul>
       )}
       <div className="modal-actions">
-        <button ref={cancel} type="button" className="btn btn-sm btn-ghost" onClick={() => onAnswer(false)}>Cancel</button>
-        <button type="button" className={`btn btn-sm ${danger ? "btn-danger-solid" : "btn-primary"}`} onClick={() => onAnswer(true)}>{confirmLabel}</button>
+        <button ref={cancel} type="button" className="btn btn-secondary" onClick={() => onAnswer(false)}>{keepLabel}</button>
+        <button type="button" className={`btn ${danger ? "btn-danger-solid" : "btn-primary"}`} onClick={() => onAnswer(true)}>{confirmLabel}</button>
       </div>
     </Modal>
   );

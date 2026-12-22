@@ -132,7 +132,7 @@ export function FloatingPanel({ label, onClose, boxRef, anchor, closeOnScroll = 
       ref={boxRef}
       role="dialog"
       aria-label={label}
-      className={`dt-menu menu-panel fixed z-[100] rounded-xl border bg-surface shadow-xl no-print ${className}`}
+      className={`dt-menu menu-panel fixed z-[100] border border-foreground bg-surface no-print ${className}`}
       style={style}
       onKeyDown={onKeyDown}
       onContextMenu={(e) => e.preventDefault()}

@@ -5,6 +5,7 @@ import "./operations.css";
 import "./workspace.css";
 import "./flow.css";
 import { AppNav } from "@/components/AppNav";
+import { SIDE_PANEL_ID } from "@/components/SidePanel";
 import { TableFill } from "@/components/TableFill";
 import { TableCards } from "@/components/TableCards";
 import { TableAlign } from "@/components/TableAlign";
@@ -87,7 +88,11 @@ export default async function RootLayout({
         {user && <UpdateNotice />}
         {user && <AccessRefresh stamp={accessStamp(user)} />}
         <main id="main" className="flex-1 w-full px-3 py-3 md:px-5 md:py-4">
-          {children}
+          {/* the page, and beside it the details of one of its rows (components/SidePanel) */}
+          <div className="page-split">
+            <div className="page-main">{children}</div>
+            <div id={SIDE_PANEL_ID} className="page-side" />
+          </div>
           {user && <TableFill />}
           {user && <TableCards />}
           {user && <TableAlign />}

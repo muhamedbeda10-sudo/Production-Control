@@ -7,7 +7,7 @@
 5. Settings, permissions and AI settings and allowances are audited like data (owner-only on Change history); a sync writes one row per changed row with its old values; a secret column (a password's hash, the API key) is logged by its name only.
 6. Tables left out are an explicit `NOT_AUDITED` list with reasons (`tests/auditCoverage.test.ts`); it may only shrink.
 7. A recorded row is voided, never deleted (ADR 0007); its change history keeps `{ cells, file?, voided? }` and the reason in its column (rows logged before #289: `reason` inside `after`, the oldest bare cells). A recorded table a screen deletes from is a trigger table, so the deleted row stays in `AuditLog` (`docs/database.md` rule 3).
-8. The audit log is read through `lib/domain/audit.ts` (sentences, labels, reason, line) and `components/AuditTrail.tsx` / `components/HistoryModal.tsx`.
+8. The audit log is read through `lib/domain/audit.ts` (sentences, labels, reason, line) and `components/AuditTrail.tsx` / `components/HistoryPanel.tsx`.
 
 ## Enforced by
 

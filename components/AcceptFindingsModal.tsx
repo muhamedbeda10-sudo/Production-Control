@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
-import { CheckCheck, Undo2 } from "lucide-react";
 import { Button, Field, FormError, Input } from "@/components/primitives";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { acceptQuality, putBackQuality } from "@/app/log/actions";
@@ -24,7 +23,7 @@ export function AcceptFindingsModal({ issues, back, onClose, onSaved }: { issues
     });
   };
   return (
-    <Modal title={back ? `Put back ${n}` : `Accept ${n}`} sub={issues[0]?.alike} icon={back ? Undo2 : CheckCheck} busy={pending} onClose={onClose} width="max-w-lg">
+    <Modal title={back ? `Put back ${n}` : `Accept ${n}`} sub={issues[0]?.alike} busy={pending} onClose={onClose} width="max-w-lg">
       <form onSubmit={submit}>
         <ModalSection title={back ? "Back on the list, to be corrected" : "Off the list as they are"} hint={back ? undefined : "The records stay as they are; more of the same found later brings them back. Kept in Change history with your name."}>
           {!back && <Field label="Why they stay" layout="stack"><Input value={reason} maxLength={300} required dir="auto" onChange={(e) => setReason(e.target.value)} placeholder="e.g. Before the app, no paper to correct from" /></Field>}

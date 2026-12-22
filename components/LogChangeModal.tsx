@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useId, useState, useTransition, type FormEvent } from "react";
-import { Ban, Pencil, Undo2 } from "lucide-react";
 import { componentName } from "@/lib/domain/componentName";
 import { HoverSelect } from "@/components/HoverSelect";
 import { MovedMos } from "@/components/MovedMos";
@@ -93,7 +92,7 @@ export function ChangeModal({ change, reviewed, onClose, onDone }: {
   });
 
   return (
-    <Modal title={title} icon={change.kind === "void" ? Ban : change.kind === "restore" ? Undo2 : Pencil} tone={change.kind === "void" ? "danger" : "brand"} busy={pending} onClose={() => guard(onClose)} width="max-w-2xl">
+    <Modal title={title} busy={pending} onClose={() => guard(onClose)} width="max-w-2xl">
       {leaveDialog}
       <form id={formId} onSubmit={submit}>
       {shownFix && (

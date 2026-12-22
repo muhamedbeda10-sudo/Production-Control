@@ -87,7 +87,7 @@ export default async function ClosedDashboardPage({
         <>
           <ul className="grid gap-2 grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]" aria-label="Closed per product">
             {data.products.map((p) => (
-              <li key={p.series} className="bg-surface border border-frame rounded-xl px-3 py-2 flex flex-col gap-1" style={{ borderInlineStartWidth: 4, borderInlineStartColor: productColor(p.series) }}>
+              <li key={p.series} className="px-3 py-2 flex flex-col gap-1" style={{ borderInlineStartWidth: 4, borderInlineStartColor: productColor(p.series) }}>
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-xs font-bold text-muted leading-tight">{p.series}</span>
                   <Change cur={p.qty} prev={p.prevQty} unit="pcs" prevLabel={prevLabel} />
@@ -121,7 +121,7 @@ export default async function ClosedDashboardPage({
           )}
         </>
       ) : (
-        <div className="bg-surface border border-frame rounded-xl p-6 text-center text-muted">Nothing was closed in this period.</div>
+        <div className="p-6 text-center text-muted">Nothing was closed in this period.</div>
       )}
     </div>
   );

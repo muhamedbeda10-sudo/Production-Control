@@ -380,7 +380,7 @@ function Row({ e, day, knownSois, canEdit, inGroup }: {
         </td>
       </tr>
       {editing && (
-        <Modal icon={Pencil} tone="closeout" title="Edit a row" sub={`${e.closeoutMo || e.product} · ${formatDate(e.dateISO)}`} onClose={() => setEditing(false)} busy={edit.pending} width="max-w-4xl">
+        <Modal title="Edit a row" sub={`${e.closeoutMo || e.product} · ${formatDate(e.dateISO)}`} onClose={() => setEditing(false)} busy={edit.pending} width="max-w-4xl">
           <form
             onSubmit={(ev) => {
               ev.preventDefault();
@@ -532,7 +532,7 @@ function MergedRow({ g, day, knownSois, canEdit }: {
         </td>
       </tr>
       {editing && (
-        <Modal icon={Pencil} tone="closeout" title={`Edit all ${g.rows.length} rows of this line`} sub={`${parts} · each row keeps its own date and quantity`} onClose={() => setEditing(false)} busy={edit.pending} width="max-w-3xl">
+        <Modal title={`Edit all ${g.rows.length} rows of this line`} sub={`${parts} · each row keeps its own date and quantity`} onClose={() => setEditing(false)} busy={edit.pending} width="max-w-3xl">
           <form
             onSubmit={(ev) => {
               ev.preventDefault();
@@ -675,7 +675,7 @@ export function CloseoutClient({
       {entries.length > 0 && picked.length > 0 && elsewhereLink && (
         <div className="text-sm no-print">{elsewhereLink}</div>
       )}
-      <section className="bg-surface border border-frame rounded-xl overflow-hidden">
+      <section className="overflow-hidden">
         {entries.length === 0 ? (
           <TableEmpty
             title={day === "all" ? "Nothing is waiting to be closed" : singleDayOf(day) ? `Nothing waiting from ${formatDate(singleDayOf(day))}` : `Nothing waiting ${closeoutScopeLabel(day)}`}

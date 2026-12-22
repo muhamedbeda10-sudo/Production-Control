@@ -175,6 +175,6 @@ export function BlockBody({ v, day, canNote }: { v: BlockView; day: string; canN
       return <ReportSearch param={v.param} title={v.title} />;
     case "chart":
       return v.charts.length ? <>{v.charts.map((c, i) => <div key={i} className="min-w-0" id={i ? undefined : v.id}><ReportChart chart={c} colors={v.colors} /></div>)}</>
-        : <TableEmpty framed title={v.empty} />;
+        : <TableEmpty title={v.empty} />;
   }
 }

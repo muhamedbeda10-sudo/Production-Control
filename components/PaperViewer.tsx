@@ -82,7 +82,7 @@ function usePapers({ files, text, start = 0, focus, pages = [] }: ViewerProps) {
 export function PaperViewer(props: ViewerProps) {
   const p = usePapers(props);
   return (
-    <Modal title={props.title ?? p.item?.name ?? "Paper"} sub={props.sub} icon={p.icon} width="max-w-6xl" focusField={false} onClose={props.onClose}>
+    <Modal title={props.title ?? p.item?.name ?? "Paper"} sub={props.sub} width="max-w-6xl" focusField={false} onClose={props.onClose}>
       <PaperBody {...p} text={props.text} onTurn={props.onTurn} focus={props.focus} actions={props.actions} />
     </Modal>
   );

@@ -65,7 +65,7 @@ export function ChartCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className={`chart-card bg-surface border border-frame rounded-xl p-4 min-w-0 ${className}`}>
+    <section className={`chart-card p-4 min-w-0 ${className}`}>
       <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
         <div className="min-w-0">
           <h2 className="font-bold leading-tight"><ChartAbout title={title} about={about} /></h2>
@@ -87,7 +87,7 @@ export function ChartTable({ title, rows }: { title: string; rows: TableRow[] })
   return (
     <details className="mt-3 group">
       <summary className="text-xs font-semibold text-muted cursor-pointer select-none hover:text-foreground w-fit">Table · {rows.length} row{rows.length === 1 ? "" : "s"}</summary>
-      <TableFrame card className="mt-2 max-h-80">
+      <TableFrame className="mt-2 max-h-80">
         <table className="w-full text-sm" aria-label={`${title} — table`}>
           <thead>
             <tr>{cols.map((c) => <Th key={c} label={c} num={num.has(c)} />)}</tr>

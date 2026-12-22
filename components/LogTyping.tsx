@@ -118,7 +118,7 @@ export function TypedModal({ rows, into, onClose, onSaved }: { rows: TypedRow[];
   });
   const tick = (i: number, on: boolean) => setAnyway((s) => { const n = new Set(s); if (on) n.add(i); else n.delete(i); return n; });
   return (
-    <Modal title={`Record ${send.length} typed row${send.length === 1 ? "" : "s"}`} icon={Plus} busy={pending} onClose={onClose} width="max-w-2xl">
+    <Modal title={`Record ${send.length} typed row${send.length === 1 ? "" : "s"}`} busy={pending} onClose={onClose} width="max-w-2xl">
       <form id={formId} onSubmit={(e) => { e.preventDefault(); if (!review) doReview(); else if (!undecided) doSave(); }}>
         {into !== null && <p className="text-sm text-muted mb-2">They join the paper open beside the rows.</p>}
         {!send.length && <p className="text-sm">Every typed row is empty.</p>}

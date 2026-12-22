@@ -4,8 +4,10 @@ import { NO_PARTS_NOTE } from "@/lib/domain/trackerView";
 import { componentName } from "@/lib/domain/componentName";
 import { Fragment, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
+import { partsMapHref } from "@/lib/domain/links";
 import { Puzzle } from "lucide-react";
-import { Modal } from "@/components/Modal";
+import { SidePanel } from "@/components/SidePanel";
 import { Button, EmptyState, Kpi, KpiStrip, Segmented } from "@/components/primitives";
 import { ErrorState, TableFrame } from "@/components/DataTable";
 import { PartsStateBadge } from "@/components/PartsStateBadge";
@@ -16,7 +18,7 @@ import type { OrderParts, OrderPartsStage } from "@/lib/tracking/engine/types";
 import type { ProductLine } from "@/lib/domain/lines";
 import { shortWords, stageWaits, type StageWait } from "@/lib/domain/rules/stageWaits";
 
-// The Parts window: an MO's (#390) or a BoM's over all its MOs (#404). Each component's stages to date (plan, whole units
+// The parts beside the list: an MO's (#390) or a BoM's over all its MOs (#404). Each component's stages to date (plan, whole units
 // done, left) and, where a stage is recorded by Parts #, every part of the BoM's Parts Map: pieces per unit, needed, done,
 // left, the pieces short for the next whole unit and the parts that hold it back. Opened from the Plan Tracker's menus
 // (monthly and weekly), its figures also Trace's Progress tab (#1172). The figures are the engine's (the Details tab's blocks by name) and a BoM's their
@@ -24,7 +26,7 @@ import { shortWords, stageWaits, type StageWait } from "@/lib/domain/rules/stage
 
 /** Whose parts the window shows. */
 export type PartsOf = { mo: string } | { bom: string };
-type Show = "all" | "left" | "map";
+type Show = "all" | "left";
 
 function StateBadge({ of }: { of: { left: number; done: number; missing?: boolean } }) {
   return <PartsStateBadge state={partsState(of)} title={of.missing ? "This part holds the next whole unit back" : undefined} />;
@@ -57,37 +59,37 @@ function PartsTable({ block, show, pieces }: { block: OrderParts; show: Show; /*
         <thead>
           <tr>
             <th scope="col">Component · stage / part</th>
-            {pieces && <th data-align="num" scope="col" className="hidden sm:table-cell" title="Pieces of the part in one unit">Pcs / unit</th>}
-            <th data-align="num" scope="col" className="hidden sm:table-cell">Needed</th><th data-align="num" scope="col" className="hidden sm:table-cell">Done</th>
+            {pieces && <th data-align="num" scope="col" className="hidden @xl:table-cell" title="Pieces of the part in one unit">Pcs / unit</th>}
+            <th data-align="num" scope="col" className="hidden @xl:table-cell">Needed</th><th data-align="num" scope="col" className="hidden @xl:table-cell">Done</th>
             <th data-align="num" scope="col" title={pieces ? "Units (a part: pieces) still to make for every unit left" : "Units still to make"}>Left</th>
             {pieces && <th data-align="num" scope="col" title="Pieces still short to finish the next whole unit">Next unit</th>}
-            <th scope="col" className="hidden sm:table-cell" title="Units the stage before made that this stage can work now, or the stage and the parts it waits on">Waits on</th>
-            <th data-align="mid" scope="col" className="hidden sm:table-cell">State</th>
+            <th scope="col" className="hidden @xl:table-cell" title="Units the stage before made that this stage can work now, or the stage and the parts it waits on">Waits on</th>
+            <th data-align="mid" scope="col" className="hidden @xl:table-cell">State</th>
           </tr>
         </thead>
         <tbody>
           {rows.map(({ c, s, wait, parts }) => (
             <Fragment key={`${c.component}|${s.stage}`}>
               <tr className="font-semibold">
-                <td className="log-wrap">{componentName(c.component)} · {stageWord(s)}{wait.kind !== "done" && <span className="sm:hidden block text-xs font-normal"><WaitCell w={wait} lead /></span>}</td>
-                {pieces && <td data-align="num" className="hidden sm:table-cell" aria-hidden />}
-                <td data-align="num" className="hidden sm:table-cell tabnum">{formatQty(s.plan)}</td>
-                <td data-align="num" className="hidden sm:table-cell tabnum">{formatQty(s.done)}</td>
+                <td className="log-wrap">{componentName(c.component)} · {stageWord(s)}{wait.kind !== "done" && <span className="@xl:hidden block text-xs font-normal"><WaitCell w={wait} lead /></span>}</td>
+                {pieces && <td data-align="num" className="hidden @xl:table-cell" aria-hidden />}
+                <td data-align="num" className="hidden @xl:table-cell tabnum">{formatQty(s.plan)}</td>
+                <td data-align="num" className="hidden @xl:table-cell tabnum">{formatQty(s.done)}</td>
                 <td data-align="num" className="tabnum">{formatQty(s.left)}</td>
                 {pieces && <td data-align="num" className="tabnum text-muted">{s.nextUnit === null ? "" : `unit ${formatQty(s.nextUnit)}`}</td>}
-                <td className="hidden sm:table-cell log-wrap text-xs font-normal"><WaitCell w={wait} /></td>
-                <td data-align="mid" className="hidden sm:table-cell"><StateBadge of={s} /></td>
+                <td className="hidden @xl:table-cell log-wrap text-xs font-normal"><WaitCell w={wait} /></td>
+                <td data-align="mid" className="hidden @xl:table-cell"><StateBadge of={s} /></td>
               </tr>
               {parts.map((p) => (
                 <tr key={`${c.component}|${s.stage}|${p.no ?? p.name}|${p.perUnit}`}>
                   <td className="log-wrap" title={`${formatQty(p.done)} of ${formatQty(p.needed)} done`}><span className="sr-only">{componentName(c.component)} {stageWord(s)} </span>{p.no !== null && <b className="tabnum">#{p.no} </b>}{p.name || "—"}{!p.key && <span className="text-fine text-muted"> · not key</span>}</td>
-                  <td data-align="num" className="hidden sm:table-cell tabnum">{formatQty(p.perUnit)}</td>
-                  <td data-align="num" className="hidden sm:table-cell tabnum">{formatQty(p.needed)}</td>
-                  <td data-align="num" className="hidden sm:table-cell tabnum">{formatQty(p.done)}</td>
+                  <td data-align="num" className="hidden @xl:table-cell tabnum">{formatQty(p.perUnit)}</td>
+                  <td data-align="num" className="hidden @xl:table-cell tabnum">{formatQty(p.needed)}</td>
+                  <td data-align="num" className="hidden @xl:table-cell tabnum">{formatQty(p.done)}</td>
                   <td data-align="num" className="tabnum">{formatQty(Math.max(p.left, 0))}</td>
                   <td data-align="num" className={`tabnum ${p.missing ? "text-bad-fg font-semibold" : ""}`}>{p.next === null ? "—" : formatQty(p.next)}</td>
-                  <td className="hidden sm:table-cell" aria-hidden />
-                  <td data-align="mid" className="hidden sm:table-cell"><StateBadge of={p} /></td>
+                  <td className="hidden @xl:table-cell" aria-hidden />
+                  <td data-align="mid" className="hidden @xl:table-cell"><StateBadge of={p} /></td>
                 </tr>
               ))}
             </Fragment>
@@ -136,14 +138,15 @@ function MoParts({ line, blocks, bom, show, showPick, onBom }: { line: ProductLi
       <div className="flex flex-wrap items-center gap-2">
         {showPick}
         {bom && <Button size="sm" variant="ghost" icon={Puzzle} onClick={() => onBom(bom)} title="The parts of every MO of this BoM, summed">Whole BoM</Button>}
+        {bom && <Link className="fl-link" href={partsMapHref(line, bom)}>Open the parts map</Link>}
       </div>
-      {show === "map" ? <MapHere line={line} bom={bom} /> : blocks.map(({ b, t }) => (
+      {blocks.map(({ b, t }) => (
         <section key={b.key} className="flex flex-col gap-2" aria-label={`${b.month} plan`}>
           <BlockHead b={b} t={t} label={`${b.mo} ${b.month}`} pieces={t.partLines > 0} />
           <PartsTable block={b} show={show} pieces={t.partLines > 0} />
         </section>
       ))}
-      {show !== "map" && !blocks.some(({ t }) => t.partLines) && blocks.some(({ b }) => openWithoutParts(b)) && <p className="text-fine text-muted">{NO_PARTS_NOTE}</p>}
+      {!blocks.some(({ t }) => t.partLines) && blocks.some(({ b }) => openWithoutParts(b)) && <p className="text-fine text-muted">{NO_PARTS_NOTE}</p>}
     </div>
   );
 }
@@ -156,9 +159,9 @@ function BomParts({ line, bom, total, blocks, show, showPick, onMo }: { line: Pr
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         {showPick}
+        {bom && <Link className="fl-link" href={partsMapHref(line, bom)}>Open the parts map</Link>}
       </div>
-      {show === "map" ? <MapHere line={line} bom={bom} /> : <>
-      <section className="flex flex-col gap-2" aria-label="The whole BoM">
+            <section className="flex flex-col gap-2" aria-label="The whole BoM">
         <BlockHead {...total} label={`${total.b.fgBom} all MOs`} mos={blocks.length} pieces={pieces} />
         <p className="text-fine text-muted">{pieces ? "Every MO's figures summed. A part counts only the MOs that list it (recorded by Parts #), and its next unit pools their pieces, as if any of them could take them." : "Every MO's figures summed, in whole units."}</p>
         <PartsTable block={total.b} show={show} pieces={pieces} />
@@ -170,15 +173,15 @@ function BomParts({ line, bom, total, blocks, show, showPick, onMo }: { line: Pr
           <table className="erp-table grid-lines log-table w-full border-collapse">
             <caption className="sr-only">The BoM&apos;s MOs</caption>
             <thead>
-              <tr><th scope="col">MO</th><th scope="col" className="hidden sm:table-cell">Plan month</th><th scope="col">Plan qty</th><th scope="col" className="hidden sm:table-cell">Status</th><th scope="col" title="Units not through their last stage yet">Units left</th>{pieces && <th scope="col">Pieces left</th>}{pieces && <th scope="col">Missing</th>}</tr>
+              <tr><th scope="col">MO</th><th scope="col" className="hidden @xl:table-cell">Plan month</th><th scope="col">Plan qty</th><th scope="col" className="hidden @xl:table-cell">Status</th><th scope="col" title="Units not through their last stage yet">Units left</th>{pieces && <th scope="col">Pieces left</th>}{pieces && <th scope="col">Missing</th>}</tr>
             </thead>
             <tbody>
               {blocks.map(({ b, t }) => (
                 <tr key={b.key}>
                   <td><Button size="sm" variant="ghost" icon={Puzzle} onClick={() => onMo(b.mo)} title={`Open the parts of ${b.mo}`}>{b.mo}</Button></td>
-                  <td className="hidden sm:table-cell">{b.month || "—"}</td>
+                  <td className="hidden @xl:table-cell">{b.month || "—"}</td>
                   <td className="tabnum">{formatQty(b.plannedQty)}</td>
-                  <td className="hidden sm:table-cell">{b.status || "—"}</td>
+                  <td className="hidden @xl:table-cell">{b.status || "—"}</td>
                   <td className="tabnum">{formatQty(t.unitsLeft)}</td>
                   {pieces && <td className="tabnum">{formatQty(t.left)}</td>}
                   {pieces && <td className={`tabnum ${t.missing ? "text-bad-fg font-semibold" : ""}`}>{formatQty(t.missing)}</td>}
@@ -188,7 +191,6 @@ function BomParts({ line, bom, total, blocks, show, showPick, onMo }: { line: Pr
           </table>
         </TableFrame>
       </section>
-      </>}
     </div>
   );
 }
@@ -198,8 +200,7 @@ const PartsMaps = dynamic(() => import("@/components/report/PartsMaps").then((m)
   loading: () => <p className="text-sm text-muted" role="status">Reading the parts map…</p>,
 });
 
-/** The BoM's parts map inside the window (Beda 17-12, #1172: shown here, not on another page), edited as on
- *  Configuration › Parts maps. */
+/** The BoM's parts map on the order's page (Beda 17-12, #1172), edited as on Setup › Parts maps. */
 export function MapHere({ line, bom }: { line: ProductLine; bom: string | null }) {
   return bom ? <PartsMaps inline line={line} initialModel={bom} /> : <EmptyState compact icon={Puzzle} title="No BoM to show the map of" />;
 }
@@ -238,19 +239,20 @@ function usePartsView(line: ProductLine, start: PartsOf) {
   const sub = data && "kind" in data
     ? [data.kind === "mo" ? head?.fgBom : "every MO of this BoM", head?.soi && `SOI ${head.soi}`, data.countedTo ? `papers to ${formatDate(data.countedTo)}` : ""].filter(Boolean).join(" · ")
     : "";
-  const showPick = <Segmented<Show> tabs label="Show" value={show} onChange={setShow} options={[{ value: "all", label: "Everything" }, { value: "left", label: "What is left" }, { value: "map", label: "Parts map" }]} />;
+  const showPick = <Segmented<Show> tabs label="Show" value={show} onChange={setShow} options={[{ value: "all", label: "Everything" }, { value: "left", label: "What is left" }]} />;
   const body = data === null ? <p className="text-muted" role="status">Reading the parts…</p>
     : "error" in data ? <ErrorState title="The parts could not be read" detail={data.error} onRetry={retry} />
     : data.kind === "mo" ? <MoParts line={line} blocks={data.blocks} bom={data.bom} show={show} showPick={showPick} onBom={(bom) => setOf({ bom })} />
     : <BomParts line={line} bom={target} total={data.total} blocks={data.blocks} show={show} showPick={showPick} onMo={(mo) => setOf({ mo })} />;
-  return { title: isMo ? `Parts — ${target}` : `BoM parts — ${target}`, sub, body };
+  return { title: isMo ? `Parts of ${target}` : `Parts of BoM ${target}`, sub, body };
 }
 
-export function OrderPartsModal({ line, of, onClose }: { line: ProductLine; of: PartsOf; onClose: () => void }) {
+export function OrderPartsPanel({ line, of, onClose }: { line: ProductLine; of: PartsOf; onClose: () => void }) {
   const v = usePartsView(line, of);
   return (
-    <Modal title={v.title} sub={v.sub || undefined} icon={Puzzle} onClose={onClose} width="max-w-5xl" focusField={false}>
-      {v.body}
-    </Modal>
+    <SidePanel wide title={v.title} sub={v.sub || undefined} onClose={onClose}>
+      {/* its tables show the columns the panel has room for, not the window */}
+      <div className="@container">{v.body}</div>
+    </SidePanel>
   );
 }

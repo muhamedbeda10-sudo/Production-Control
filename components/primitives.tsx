@@ -195,7 +195,7 @@ export function Field({ label, hint, note, layout = "inline", className = "", ch
 /** The small-caps label over a field, or over a group of them (`as="legend"`
  *  in a fieldset): the one label look of a form or a filter row. */
 export function FieldLabel({ as: Tag = "span", className = "", children }: { as?: "span" | "legend"; className?: string; children: ReactNode }) {
-  return <Tag className={`text-label font-bold text-muted uppercase tracking-wide ${className}`}>{children}</Tag>;
+  return <Tag className={`text-label font-bold text-muted ${className}`}>{children}</Tag>;
 }
 
 /** A tick with its words beside it (the box itself is the app's own, app/globals.css), and a `hint` under them.
@@ -288,8 +288,7 @@ export function FormError({ error, className = "" }: { error: string | Failed | 
  *  new version — with an icon, a line, what it means and its buttons. The
  *  caller picks the layer (`z-*`) and says what the card is to a screen reader:
  *  a dialog that asks, or a status (read out as it appears). */
-export function CornerCard({ icon, title, children, actions, className = "", role, label }: {
-  icon: IconProp;
+export function CornerCard({ title, children, actions, className = "", role, label }: {
   title: ReactNode;
   children: ReactNode;
   actions: ReactNode;
@@ -301,9 +300,8 @@ export function CornerCard({ icon, title, children, actions, className = "", rol
     <div
       role={role}
       aria-label={label}
-      className={`fixed bottom-[calc(1rem+max(var(--bottom-h,0px),env(safe-area-inset-bottom,0px)))] left-[calc(1rem+var(--side-w,0px))] flex w-[min(360px,calc(100vw-2rem-var(--side-w,0px)))] gap-3 rounded-xl border menu-panel bg-surface p-3 text-foreground shadow-xl animate-[navdrop_0.2s_ease-out] motion-reduce:animate-none no-print ${className}`}
+      className={`fixed bottom-[calc(1rem+max(var(--bottom-h,0px),env(safe-area-inset-bottom,0px)))] left-[calc(1rem+var(--side-w,0px))] flex w-[min(360px,calc(100vw-2rem-var(--side-w,0px)))] gap-3 menu-panel bg-surface p-3 text-foreground animate-[navdrop_0.2s_ease-out] motion-reduce:animate-none no-print ${className}`}
     >
-      <span className="modal-icon modal-tone-brand">{drawIcon(icon, 18)}</span>
       <div className="min-w-0 flex-1">
         <b className="modal-title block">{title}</b>
         <p className="mt-0.5 text-sm text-muted">{children}</p>

@@ -43,7 +43,7 @@ export const COLS: SheetCols<LiveRow> = {
 const SHIFT_PICKS: HoverOption[] = [{ value: "Day", label: "Day" }, { value: "Night", label: "Night" }];
 const WHY_PICKS: HoverOption[] = DOWNTIME_REASONS.map((r) => ({ value: r.code, label: r.label }));
 
-const HistoryModal = dynamic(() => import("@/components/HistoryModal").then((m) => m.HistoryModal), { ssr: false });
+const HistoryPanel = dynamic(() => import("@/components/HistoryPanel").then((m) => m.HistoryPanel), { ssr: false });
 
 export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; editableDepts: RosterDept[] }) {
   const router = useRouter();
@@ -246,7 +246,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
         </div>
       ) : (
         <>
-          <section className="bg-surface border border-frame rounded-xl overflow-hidden">
+          <section className="overflow-hidden">
             <TableFrame sheet={sheet}>
               <table className="table-cards w-full text-sm log-fill">
                 <thead>
@@ -300,7 +300,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
               </table>
             </TableFrame>
             {pick.menu}
-            {historyOf && <HistoryModal title={labelOf(historyOf)} query={`table=MachineDowntime&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
+            {historyOf && <HistoryPanel title={labelOf(historyOf)} query={`table=MachineDowntime&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
           </section>
         </>
       )}

@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { History, Pencil, Plus, Trash2, Undo2, type LucideIcon } from "lucide-react";
-import { Modal } from "@/components/Modal";
+import { SidePanel } from "@/components/SidePanel";
 import { EmptyState } from "@/components/primitives";
 import { ErrorState, useConfirm } from "@/components/DataTable";
 import { restoreFromHistory } from "@/app/admin/history/actions";
@@ -70,7 +70,7 @@ export const HISTORY_TONE: Record<AuditLine["tone"], { icon: LucideIcon; cls: st
 type Loaded = { lines: AuditLine[]; since: string | null } | { error: true } | null;
 
 /** `query`: what to ask /api/history for — "mo=SF01/MO/1" or "table=HandoverEntry&id=9". */
-export function HistoryModal({ title, query, onClose }: { title: string; query: string; onClose: () => void }) {
+export function HistoryPanel({ title, query, onClose }: { title: string; query: string; onClose: () => void }) {
   const [data, setData] = useState<Loaded>(null);
   // a failed read is asked again
   const [attempt, setAttempt] = useState(0);
@@ -89,7 +89,7 @@ export function HistoryModal({ title, query, onClose }: { title: string; query: 
 
   const since = data && "since" in data && data.since ? `The history is kept since ${formatDateTime(data.since)}.` : undefined;
   return (
-    <Modal icon={History} title={`History — ${title}`} sub="Every change, the newest first" onClose={onClose} width="max-w-2xl" focusField={false}>
+    <SidePanel key={query} title={`History of ${title}`} sub="Every change, the newest first" onClose={onClose}>
       {data === null ? (
         <p className="text-sm text-muted" role="status">Reading the history…</p>
       ) : "error" in data ? (
@@ -132,6 +132,6 @@ export function HistoryModal({ title, query, onClose }: { title: string; query: 
           {since && <p className="hist-since">{since}</p>}
         </>
       )}
-    </Modal>
+    </SidePanel>
   );
 }

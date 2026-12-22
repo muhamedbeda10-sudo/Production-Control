@@ -50,13 +50,13 @@ export async function ReportScreen({ slug, sp }: { slug: string; sp: Search }) {
       <>
         <PageHead title={title} />
         {tabs}
-        <TableEmpty framed title={`${report.title} cannot be shown`} hint={`Its definition no longer passes the check: ${report.errors.slice(0, 3).join(" · ")}`} />
+        <TableEmpty title={`${report.title} cannot be shown`} hint={`Its definition no longer passes the check: ${report.errors.slice(0, 3).join(" · ")}`} />
       </>
     );
   }
   const spec = specFor(report.spec, "screen");
   const args = await reportArgs(spec, sp);
-  if (!args) return <><PageHead title={title} />{tabs}<TableEmpty framed title="No production data yet" hint="The recorded production and the plans could not be loaded." /></>;
+  if (!args) return <><PageHead title={title} />{tabs}<TableEmpty title="No production data yet" hint="The recorded production and the plans could not be loaded." /></>;
   const asked = typeof sp.page === "string" ? sp.page : "";
   const page = spec.pages.find((p) => p.id === asked) ?? spec.pages[0];
   const ctx = ctxOf(args, slug, page.id);
@@ -86,7 +86,7 @@ export async function ReportScreen({ slug, sp }: { slug: string; sp: Search }) {
           options={spec.pages.map((p) => { const q = new URLSearchParams(query); q.set("page", p.id); return { value: p.id, label: p.title, href: `${base}?${q}` }; })} />
       )}
       {args.missingDay ? (
-        <TableEmpty framed title={`No production recorded on ${formatDate(args.missingDay)}`} hint="Choose a marked day on the timeline or return to the last recorded day."
+        <TableEmpty title={`No production recorded on ${formatDate(args.missingDay)}`} hint="Choose a marked day on the timeline or return to the last recorded day."
           action={<Link className="btn btn-primary" href={`${base}?${new URLSearchParams({ ...Object.fromEntries(query), day: newest })}`}>View {formatDate(newest)}</Link>} />
       ) : (
         <>

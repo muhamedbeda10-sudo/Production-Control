@@ -19,7 +19,7 @@ export function ShiftsWorkspace({ bar, tools, attendance, downtime, view }: {
   downtime: ReactNode;
 }) {
   return (
-    <section className="shifts-workspace rounded-xl border bg-surface shadow-sm print:border-0 print:shadow-none">
+    <section className="shifts-workspace">
       {/* one bar: the page's filters, then the open view's own controls */}
       <LiftedBar className="toolbar-row border-b no-print">
         {bar}

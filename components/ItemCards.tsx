@@ -54,7 +54,7 @@ export function ItemCard({ label, product, on, onClick, title, value, children }
     >
       {/* the product's rule on top — an element of its own, so the picked card's ring is not painted over */}
       {product !== undefined && <span className="absolute inset-x-0 top-0 h-[3px]" style={{ background: productColor(product) }} aria-hidden />}
-      <span className="flex items-center gap-1.5 text-[length:var(--fs-label)] font-bold text-muted uppercase tracking-wide min-w-0">
+      <span className="flex items-center gap-1.5 text-[length:var(--fs-label)] font-bold text-muted min-w-0">
         {product !== undefined && <ProductSwatch product={product} />}
         <span className="truncate">{label}</span>
       </span>

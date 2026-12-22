@@ -91,7 +91,7 @@ function KpiRow({ spec }: { spec: AiKpiSpec }) {
       {spec.title && <div className="text-xs font-bold text-muted mb-1.5">{spec.title}</div>}
       <div className="flex flex-wrap gap-2">
         {spec.items.map((it, i) => (
-          <div key={i} className="bg-surface border border-frame rounded-xl px-3.5 py-2.5 min-w-[9rem] flex-1 flex flex-col gap-1">
+          <div key={i} className="px-3.5 py-2.5 min-w-[9rem] flex-1 flex flex-col gap-1">
             <div className="text-xs font-bold text-muted flex items-center gap-1" dir="auto">
               <ToneIcon tone={it.tone} />
               {it.label}

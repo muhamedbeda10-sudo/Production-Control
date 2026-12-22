@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { RefreshCw } from "lucide-react";
 import { CornerCard } from "@/components/primitives";
 import { VERSION_CHECK_MS, newerVersion, updateStep } from "@/lib/domain/appVersion";
 import { RELOADED_KEY, isStaleDeployError } from "@/lib/domain/staleDeploy";
@@ -169,7 +168,6 @@ export function UpdateNotice() {
     // the assistant's and inbox panels cover it
     <CornerCard
       role="status"
-      icon={RefreshCw}
       title="A new version of the app is ready"
       className="z-[29]"
       actions={

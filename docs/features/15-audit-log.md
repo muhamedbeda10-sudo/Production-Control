@@ -15,7 +15,7 @@ The app's one database client sets the name for the write's own transaction (`ap
 The name is the signed-in person's, or the person the assistant acts for, marked as its doing (`lib/server/auditActor.ts`).
 A write made outside the app (a script, a console) carries no name and reads "Not named".
 
-**History, in the screens** (`components/HistoryModal.tsx`, `lib/domain/audit.ts`, tested).
+**History, in the screens** (`components/HistoryPanel.tsx`, `lib/domain/audit.ts`, tested).
 On the Plan Tracker of both lines, right-click an order → **History**: everything the log holds on that MO — the order's own changes, its records on the Daily log and its returns, each followed through its whole life (a record first written on the BOM and put on the order later is all there) — the newest first.
 Each line says what happened in a sentence (Recorded 3 × TN at Welding · Closed the order · Put the order on hold), who and when, and for a change each field before and after.
 The history starts when the log did: what was changed before it is not there, and the popup says since when it is kept.

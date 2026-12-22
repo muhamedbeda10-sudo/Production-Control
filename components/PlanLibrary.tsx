@@ -30,7 +30,7 @@ import type { PartsGap } from "@/lib/tracking/bomPartsCheck";
 // tab of what a parts map lacks (#714): the parts check of a line's active BoMs and the temporary maps, each a sub-tab; every other screen counts them and links here.
 
 const RowModal = dynamic(() => import("@/components/PlanLibraryRowModal").then((m) => m.RowModal));
-const HistoryModal = dynamic(() => import("@/components/HistoryModal").then((m) => m.HistoryModal));
+const HistoryPanel = dynamic(() => import("@/components/HistoryPanel").then((m) => m.HistoryPanel));
 const PartsMaps = dynamic(() => import("@/components/report/PartsMaps").then((m) => m.PartsMaps), {
   loading: () => <p className="text-sm text-muted" role="status">Reading the parts maps…</p>,
 });
@@ -114,7 +114,7 @@ function MapGaps({ line, found, busy, onLine }: { line: ProductLine; found: { bo
         head={<><LinePicker mode="filter" all={false} lines={PRODUCT_LINES} value={line} onChange={(l) => l && onLine(l)} /><SearchBox value={q} onChange={setQ} placeholder="BoM, part or fix…" /></>}>
         <FilterSelect label="Kind" value={kind} onChange={setKind} options={kinds} />
       </FilterBar>
-      <TableFrame card sheet={sheet}>
+      <TableFrame sheet={sheet}>
         <table className="erp-table grid-lines log-table w-full border-collapse">
           <thead className="sticky top-0 z-10">
             <tr><ColTh col="severity" name="Severity" /><ColTh col="map" name="BoM / map" /><ColTh col="kind" name="Kind" /><ColTh col="what" name="What" /><ColTh col="fix" name="Fix" /><th><span className="sr-only">Open</span></th></tr>
@@ -175,7 +175,7 @@ function RowContent({ view, by, owner }: { view: LibraryView; by: string; owner:
   return (
     <div className="space-y-2 p-2">
       <p className="text-xs text-muted">{rows.length} line{rows.length === 1 ? "" : "s"} printed on the form</p>
-      <TableFrame card enlarge={false} className="overflow-x-auto"><table className="erp-table grid-lines log-table w-full border-collapse text-xs">
+      <TableFrame enlarge={false} className="overflow-x-auto"><table className="erp-table grid-lines log-table w-full border-collapse text-xs">
         <thead><tr>{cols.map(([c]) => <th key={c.header}>{c.header}</th>)}</tr></thead>
         <tbody>
           {rows.length === 0 && <EmptyRow span={cols.length}>No codes on this form yet.</EmptyRow>}
@@ -192,7 +192,7 @@ function RowContent({ view, by, owner }: { view: LibraryView; by: string; owner:
 function RowDetails({ view, row, cols }: { view: LibraryView; row: LibraryRowView; cols: number[] }) {
   return (
     <div className="space-y-2 p-2">
-      <TableFrame card enlarge={false}><table className="erp-table grid-lines log-table w-full border-collapse text-xs">
+      <TableFrame enlarge={false}><table className="erp-table grid-lines log-table w-full border-collapse text-xs">
         <tbody>
           {cols.map((i) => (
             <tr key={i}><th className="text-left w-40">{view.columns[i].header}</th>
@@ -255,7 +255,7 @@ function LibraryRows({ view, shownCols, busy, canEdit, onModel, onSaved }: Libra
         )}
       </FilterBar>
       {done && <Note msg={{ ok: true, text: done }} />}
-      <TableFrame card sheet={sheet}>
+      <TableFrame sheet={sheet}>
         <table className="erp-table grid-lines log-table w-full border-collapse">
           <thead className="sticky top-0 z-10">
             <tr>
@@ -296,7 +296,7 @@ function LibraryRows({ view, shownCols, busy, canEdit, onModel, onSaved }: Libra
         </table>
       </TableFrame>
       {change && <RowModal view={view} change={change} onClose={() => setChange(null)} onSaved={saved} />}
-      {historyOf && <HistoryModal title={historyOf.title} query={`table=${libTable(view.table)!.model}&id=${encodeURIComponent(historyOf.key)}`} onClose={() => setHistoryOf(null)} />}
+      {historyOf && <HistoryPanel title={historyOf.title} query={`table=${libTable(view.table)!.model}&id=${encodeURIComponent(historyOf.key)}`} onClose={() => setHistoryOf(null)} />}
     </section>
   );
 }

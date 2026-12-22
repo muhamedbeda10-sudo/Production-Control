@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { KeyRound, Plug, Plus, ShieldCheck, Trash2, UserCheck, UserX, UserPlus } from "lucide-react";
+import { KeyRound, Plug, Plus, ShieldCheck, Trash2, UserCheck, UserX } from "lucide-react";
 import { PERM_ALERTS, parsePerms } from "@/lib/domain/permissions";
 import { TABS, parseHiddenTabs } from "@/lib/domain/tabs";
 import { ACCESS_AREAS, AREA_PERM_KEYS, accessItemHint, areaCount, rightsHeld, unplacedArea, type AccessArea, type AccessItem } from "@/lib/domain/accessAreas";
@@ -333,7 +333,7 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
       </tr>
 
       {showReset && (
-        <Modal icon={KeyRound} tone="people" title="Reset password" sub={`${user.name} · ${user.email}`} onClose={() => setShowReset(false)} busy={pw.pending} width="max-w-lg">
+        <Modal title="Reset password" sub={`${user.name} · ${user.email}`} onClose={() => setShowReset(false)} busy={pw.pending} width="max-w-lg">
           <form
             className="flex flex-wrap items-center gap-2"
             onSubmit={(e) => {
@@ -354,7 +354,7 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
       {showTokens && <ApiTokensModal user={user} tokens={user.tokens} onClose={() => setShowTokens(false)} />}
 
       {expanded && (
-        <Modal icon={ShieldCheck} tone="people" title={`Permissions — ${user.name}`} sub={user.email} onClose={() => setExpanded(false)} busy={perms.pending} width="max-w-5xl">
+        <Modal title={`Permissions — ${user.name}`} sub={user.email} onClose={() => setExpanded(false)} busy={perms.pending} width="max-w-5xl">
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -399,7 +399,7 @@ export function UsersManager({ users, myId }: { users: Row[]; myId: number }) {
       </PageHead>
 
       {showCreate && (
-        <Modal icon={UserPlus} tone="people" title="Add account" onClose={() => setShowCreate(false)} busy={create.pending} width="max-w-5xl">
+        <Modal title="Add account" onClose={() => setShowCreate(false)} busy={create.pending} width="max-w-5xl">
           <form
             className="space-y-3"
             onSubmit={(e) => {
@@ -445,7 +445,7 @@ export function UsersManager({ users, myId }: { users: Row[]; myId: number }) {
 function AccountsTable({ users, myId }: { users: Row[]; myId: number }) {
   const sheet = useSheet(users, USER_COLS, "users");
   return (
-    <TableFrame card sheet={sheet}>
+    <TableFrame sheet={sheet}>
         <table className="table-cards log-table w-full min-w-[960px]">
           <thead>
             <tr>

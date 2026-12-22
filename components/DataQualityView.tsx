@@ -106,7 +106,7 @@ export function DataQualityView({ dq, canAccept = false }: { dq: DataQuality; ca
 
 
       {view === "issues" && <>
-        <TableFrame card sheet={sheet}>
+        <TableFrame sheet={sheet}>
           <table className="erp-table grid-lines w-full border-collapse log-table">
             <caption className="sr-only">The issues to correct</caption>
             <thead><tr>
@@ -155,7 +155,7 @@ export function DataQualityView({ dq, canAccept = false }: { dq: DataQuality; ca
       </>}
 
       {view === "reconcile" && (
-        <TableFrame card sheet={checks}>
+        <TableFrame sheet={checks}>
           <table className="erp-table grid-lines w-full border-collapse log-table">
             <caption className="sr-only">The engine&apos;s consistency checks</caption>
             <thead><tr><ColTh col="name" name="Check" /><ColTh col="ok" name="Result" /><ColTh col="what" name="What was compared" /></tr></thead>
