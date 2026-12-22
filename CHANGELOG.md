@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-22 evening 71, Riyadh (the five pages, part 1: Today, Orders, one order #1256)
+
+- Deploy note: no migration, no facts rebuild.
 - The app in five pages, part 1 of 3 (#1256, Beda 22-12, ADR 0130): the menu opens with two new pages, on the three lines; the old screens stay until part 3.
   - **Today** (where the app opens): the day's four steps (papers in, rows to check, the report, the handover), where the work is waiting on each line with the last 7 days against the target, the late orders by what holds them, why they are late, and the shift.
   - **Orders**: every open order under the station it waits at (or its week, or its due day), each component a bar of its stages, the stage that holds the order amber; search, late only, status, plan month, saved filters, Excel with every stage.
