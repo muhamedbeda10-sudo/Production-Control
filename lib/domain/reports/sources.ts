@@ -306,13 +306,6 @@ export const REPORT_SOURCES = [
     columns: [c("line", "Line"), c("stage", "Stage"), c("component", "Component"), c("machine", "Machine"), c("perDay", "Target a day", "num"),
       c("from", "From", "day"), c("to", "To", "day"), c("state", "State", "text", "in force, ended or future on the period's last day"), c("note", "Note")],
   },
-  {
-    id: "requests", title: "Requests", grain: "now", takes: [],
-    about: "What management asked of Beda (Requests, #998), now: day received, from, subject, ask, kind, priority, due, status, lines, the numbers it names, the state of their orders in short, and the answer.",
-    columns: [c("id", "#", "int"), c("received", "Received", "day"), c("from", "From"), c("subject", "Subject"), c("ask", "Request"), c("kind", "Kind"), c("priority", "Priority"),
-      c("due", "Due", "day"), c("status", "Status"), c("open", "Open", "text", "yes while new or in progress"), c("overdue", "Overdue", "text", "yes when open and past its due day"),
-      c("lines", "Lines"), c("refs", "Numbers"), c("orders", "Orders now", "text", "the state of the orders it names, in short"), c("answer", "Answer")],
-  },
   // ── the facts (#974, ADR 0119): each recorded day's engine run stored as rows; a period reads them, no run per day ──
   {
     id: "factStages", title: "Facts: MO stages by day", grain: "period", takes: ["period", "planMonth"],

@@ -14,14 +14,13 @@ import { COLS as BOMS } from "@/components/ActiveBoms";
 import { USER_COLS } from "@/app/admin/users/UsersManager";
 import { GAP_COLS } from "@/components/PlanLibrary";
 import { MAP_COLS } from "@/components/report/PartsMaps";
-import { COLS as REQUESTS } from "@/components/RequestsView";
 import { COLS as DELAYS } from "@/components/DelaysView";
 
 // ADR 0115, #875: the catalogue names each table's columns as its sheet sorts and filters them.
 const SHEETS: Record<keyof typeof VIEW_TABLES, object> = {
   "tracker.summary": SUMMARY, "log.production": PROD_COLS, "log.attendance": attCols(() => 0), "mtr.rows": MTR, "mtr.runs": RUN_COLS,
   "quality.issues": DQ, "quality.checks": CHECK_COLS, "closing.log": CLOSING, "closing.waiting": WAITS,
-  stops: STOPS, "trace.boms": BOMS, users: USER_COLS, "library.gaps": GAP_COLS, "library.maps": MAP_COLS, requests: REQUESTS, delays: DELAYS,
+  stops: STOPS, "trace.boms": BOMS, users: USER_COLS, "library.gaps": GAP_COLS, "library.maps": MAP_COLS, delays: DELAYS,
 };
 
 describe("ADR 0115: the screens' looks are data", () => {

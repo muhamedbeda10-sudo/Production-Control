@@ -17,7 +17,7 @@ import { LIB_TABLES, groupOf, libTable } from "./planLibrary";
 export type NavIcon =
   | "dashboard"
   | "tracking" | "tracker" | "closing" | "closed" | "trace" | "log" | "mtr" | "quality" | "management"
-  | "attendance" | "stops" | "requests" | "delays"
+  | "attendance" | "stops" | "delays"
   | "admin" | "library" | "database" | "users" | "history" | "forms";
 
 export type SectionId = "tracking" | "setup";
@@ -162,8 +162,6 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
     ...(a.canSee("/log") ? [{ href: "/log/mtr", label: "MTR deliveries", also: "Log MTR" }, { href: "/log/delays", label: "Delays", also: "Log delay notes late MOs" }, { href: "/log/quality", label: "Data quality", also: "Log" }] : []),
   ] });
 
-  // ---- Requests (#998): what management asks of Beda, each linked to the orders it names, with a draft reply
-  const requestsPage = page({ id: "requests", href: "/requests", label: "Requests", icon: "requests", title: "What management asks of you: each request, its orders' state now and a draft reply", open: a.canSee("/requests"), on: under("/requests"), allLines: true });
 
   // Floor (the 3D floor and the eight department worklists) left the app (Beda 09-12 17:29): its addresses open the Plan Tracker
 
@@ -202,7 +200,7 @@ export function appNav(a: NavAccess, at: NavLocation): NavSection[] {
   ] });
   // the app's priority (Beda 12-12, #509; ADR 0078): track production (Planning left 15-12)
   return [
-    section("tracking", "Tracking", "tracking", [dashboardPage, trackerPage, logPage, requestsPage]),
+    section("tracking", "Tracking", "tracking", [dashboardPage, trackerPage, logPage]),
     section("setup", "Setup", "admin", adminPages),
   ].filter((s): s is NavSection => s !== null);
 }
