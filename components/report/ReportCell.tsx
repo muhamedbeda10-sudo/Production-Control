@@ -64,7 +64,7 @@ export function CellBody({ c, meter = false, col }: { c: Cell; meter?: boolean; 
   const words = c.b && !empty ? <Badge tone={c.b as BadgeTone}>{c.t}</Badge> : <span className={empty || c.v === 0 ? "text-muted" : "tabnum"}>{cellWords(c)}</span>;
   const main = icons?.kind === "icons" ? <span className="inline-flex items-center gap-1"><RuleIcon i={c.x!.icon!} set={icons.set} />{words}</span> : words;
   const body = (
-    <span className="inline-flex flex-col items-center">
+    <span className={`cell-stack ${/^\S{1,20}$/.test(c.t) || c.t.length <= 12 ? "whitespace-nowrap" : ""}`}>
       {c.h ? <Link prefetch={false} href={c.h} className="font-semibold hover:underline">{main}</Link> : main}
       {meter && typeof c.v === "number" && <Meter value={c.v} size="sm" className="w-16 mt-0.5" />}
       {c.s && <span className="text-xs text-muted tabnum" dir="auto">{c.s}</span>}

@@ -29,15 +29,25 @@ function scrollsInside(el: HTMLElement, main: HTMLElement): boolean {
  *  components/PaperViewer PaperDock): it carries nothing under the table, so it is not measured. */
 export const FILL_BESIDE = "data-fill-beside";
 
-/** Where a block of the page ends, leaving out a block beside the content inside it. */
-function bottomOf(el: Element): number {
+/** Where what the page carries under `frame` ends: the blocks after it, and the room its own blocks keep at their foot.
+ *  What stands beside the frame (Records' papers, the checks beside a report, a list next to this one) carries nothing
+ *  under it, however long it is. Counted, it took its length off the table and gave it back at the next measure, so the
+ *  table jumped between two heights (#1265). */
+function bottomUnder(el: Element, frame: HTMLElement): number {
   // fixed windows (the assistant, the inbox) and hidden blocks have no offsetParent
   if (!(el instanceof HTMLElement) || el.offsetParent === null || el.hasAttribute(FILL_BESIDE)) return -Infinity;
   // a block out of the flow (a screen reader's live line, sr-only) carries nothing under the table (Beda 16-12: the Log's
   // table stopped 130 px short of the window's foot)
-  if (getComputedStyle(el).position === "absolute") return -Infinity;
-  if (!el.querySelector(`[${FILL_BESIDE}]`)) return el.getBoundingClientRect().bottom;
-  return Math.max(-Infinity, ...[...el.children].map(bottomOf));
+  const s = getComputedStyle(el);
+  if (s.position === "absolute") return -Infinity;
+  const r = el.getBoundingClientRect();
+  if (el === frame) return r.bottom;
+  if (!el.contains(frame)) {
+    const f = frame.getBoundingClientRect();
+    return r.right <= f.left + 1 || r.left >= f.right - 1 ? -Infinity : r.bottom;
+  }
+  const foot = (parseFloat(s.paddingBottom) || 0) + (parseFloat(s.borderBottomWidth) || 0);
+  return Math.max(...[...el.children].map((c) => bottomUnder(c, frame))) + foot;
 }
 
 /** Sizes the page's last frame; true when it is still waiting to be hydrated. `watch` is given each block from the
@@ -55,10 +65,8 @@ function fit(main: HTMLElement, force: boolean, watch: (el: Element) => void): b
     return false;
   }
 
-  // where the page's content ends — main itself stretches to the window when
-  // the page is short, so its own bottom would only measure the stretch
-  let contentBottom = main.getBoundingClientRect().top;
-  for (const c of main.children) contentBottom = Math.max(contentBottom, bottomOf(c));
+  // <main> itself stretches to the window when the page is short, so its own bottom would only measure the stretch
+  const contentBottom = Math.max(...[...main.children].map((c) => bottomUnder(c, last)));
   const padBottom = parseFloat(getComputedStyle(main).paddingBottom) || 0;
   const r = last.getBoundingClientRect();
   // with the page scrolled to its top: the window under the frame's top,

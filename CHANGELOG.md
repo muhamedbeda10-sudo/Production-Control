@@ -4,7 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-22 night 74, Riyadh (one look with the other applications: Hadi, the modern look #1263)
+## 2026-12-22 night 75, Riyadh (the report uses the window, tables keep their height #1265)
+
+- Deploy note: no migration, no facts rebuild.
+- **A table beside a longer column jumped between two heights (Records) or stopped short of the window's foot (Report)** (#1265, Beda 22-12): what stands beside a table is no longer measured as under it (`TableFill`). The checks beside a report, the papers of the day and the lists beside the orders stay in the window and scroll on their own, so no empty space is left under the table.
+- Report: a narrower left column, less room lost round the sheet, its tabs one bar at the window's foot; a cell's second line stands on its column's edge and a date or a code keeps to one line.
+
+## 2026-12-22 night 74, Riyadh (master `6128190`: one look with the other applications: Hadi, the modern look #1263)
 
 - Deploy note: no migration, no facts rebuild. To go back: release 73, master `1e69364`.
 - **One look with Beda's other applications: Hadi, the modern look (#1263, Beda 22-12, ADR 0131)**, on every page and the three lines, light and dark, laptop and phone:
