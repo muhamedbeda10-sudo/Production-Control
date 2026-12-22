@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-22 morning 63, Riyadh (main door output = its grinding from 21-12 #1239)
+
+- Deploy note: migration `routing_closes_from` adds a column and marks the main door's Grinding step (2 routing notes and a form note reworded); engine B25 rebuilds the facts.
 - Meter box main door: its final welding output is its grinding from 21-12, its stud bolts a step (the days before keep their stud figures); a Routing step has the day it closes the welding from, on Factory settings › Routing; engine B25 (#1239, ADR 0128, migration `routing_closes_from`, expand only).
 
 ## 2026-12-21 morning 62, Riyadh (master `a9557a0`, dev `4421340`: a figure opens its own units + pieces tables #1237)
