@@ -8,6 +8,7 @@ export { IN_COUNT } from "./counts";
 export { weeksInForce } from "./weeks";
 export { WEEK_COMPONENT_NAME, weekBacklogOf, type WeekBacklogLine } from "./weekBacklog";
 export { RECORD_STAGES, planStageOf } from "./layout";
+export { reportStageOf } from "./report/format";
 export { attendanceDepts } from "./report/att";
 import { chainCheck, monthDash, planMonths } from "./report/dashLayout";
 import { DET_GID, PCS_GID, SRC_GID } from "./report/links";
