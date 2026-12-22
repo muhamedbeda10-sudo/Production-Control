@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-22 morning 67, Riyadh (master `PENDING`: Daily Report, a meter box cell of several parts names them #1247)
+## 2026-12-22 morning 67, Riyadh (master `1146afe`: Daily Report, a meter box cell of several parts names them #1247)
 
 - Deploy note: no migration, no facts rebuild; the cells' colour rule goes in by the API after the deploy.
 - Production report, Daily Report: a meter box Cutting / Pressing / Bending cell of several parts shows each part and its pieces, a line each, in the cell itself ("Incoming TB mounting plate: 462", "Box: 284"), in place of one sum ("1,500 pcs"); a cell of many parts writes them shorter, and past what an Excel link shows (250 characters: a week of BODY cutting) ends with "Others". On the screen and in the Excel file, for the day and shift picked and over a period; a cell of one part keeps its figure, the click still opens its rows. Source `departments` `parts`, one rule `partsCell` in `lib/domain/reports/days.ts` (#1247).
