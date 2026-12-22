@@ -539,6 +539,8 @@ describe("#1220: a measure's own format", () => {
 describe("a meter box cell of several parts (#1247, Beda 22-12): its parts, a line each, in place of their sum", () => {
   it("names them short, the most first, DM / SM kept where it tells two apart", () => {
     expect(partsCell("Part 1 DM box: 284\nPart 12 Incoming TB mounting plate DMB (4 TB 300): 1462\nPart 9 Top mounting bracket 2.3: 210")).toBe("Incoming TB mounting plate: 1,462\nBox: 284\nTop mounting bracket: 210");
+    expect(partsCell("Part 12: 5\nPart 2: 3")).toBe("Part 12: 5\nPart 2: 3");
+    expect(partsCell("Part 12 Mounting plate DMB: 5\nPart 12 Mounting plate SMB: 3")).toBe("Mounting plate DMB: 5\nMounting plate SMB: 3");
     expect(partsCell("Part 1 DM main door 2.3: 90\nPart 1 SM main door 2.3: 42")).toBe("DM main door: 90\nSM main door: 42");
   });
   it("leaves a cell of one part its figure", () => {

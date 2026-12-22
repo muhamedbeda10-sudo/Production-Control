@@ -33,6 +33,8 @@ export function addParts(...texts: unknown[]): string | null {
 const PARTS_MAX = 250;
 /** The parts' common words cut short, for a cell of many parts. */
 const shortWords = (w: string) => w.replace(/\b(vertical|member)\b/gi, "").replace(/mounting/gi, "mtg").replace(/bracket/gi, "brkt").replace(/\s+/g, " ").trim() || w;
+/** Whether a cell's words are its parts (`partsCell`), a line each, and no other text of several lines. */
+export const isPartsCell = (t: string): boolean => t.includes("\n") && t.split("\n").every((l) => /: [\d,]+$/.test(l));
 /** A cell of several parts as its parts, a line each, the most first (Beda 22-12: "1,500 pcs" of different parts says
  *  little), in place of their one sum; null when one part (or none) made it. The name is the parts map's without its
  *  number, notes and size, and without DM / SM where that tells no two parts of the cell apart. A cell too long
@@ -40,9 +42,12 @@ const shortWords = (w: string) => w.replace(/\b(vertical|member)\b/gi, "").repla
 export function partsCell(parts: unknown): string | null {
   const all = partLines(parts).sort((a, b) => b[1] - a[1]);
   if (all.length < 2) return null;
-  const name = all.map(([n]) => n.replace(/^Part [\d\s,|/+&-]*(?=\S)/, "").replace(/\s*\([^)]*\)/g, "").replace(/\s+2\.3\b/g, "").replace(/\s+(DMB|SMB)$/, "").trim() || n);
-  const bare = name.map((n) => n.replace(/^(DM|SM)\s+/, "")), clash = (x: string) => bare.filter((y) => y === x).length > 1;
-  const written = (short: (w: string) => string) => all.map(([, n], i) => { const w = short(clash(bare[i]) ? name[i] : bare[i]); return `${w[0].toUpperCase()}${w.slice(1)}: ${fmt(n)}`; });
+  const own = all.map(([n]) => n.replace(/^Part [\d\s,|/+&-]*\s(?=[^\d\s])/, "")); // a part with no name keeps "Part 12"
+  const kept = own.map((n) => n.replace(/\s*\([^)]*\)/g, "").replace(/\s+2\.3\b/g, "").replace(/\s+(DMB|SMB)$/, "").trim() || n);
+  const bare = kept.map((n) => n.replace(/^(DM|SM)\s+/, ""));
+  const twice = (names: string[], i: number) => names.filter((y) => y === names[i]).length > 1;
+  const name = own.map((n, i) => (!twice(bare, i) ? bare[i] : !twice(kept, i) ? kept[i] : !twice(own, i) ? n : all[i][0])); // cut only as far as the cell's parts stay apart
+  const written = (short: (w: string) => string) => all.map(([, n], i) => { const w = short(name[i]); return `${w[0].toUpperCase()}${w.slice(1)}: ${fmt(n)}`; });
   const full = written((w) => w), lines = full.join("\n").length <= PARTS_MAX ? full : written(shortWords);
   let fit = lines.length;
   const text = () => (fit === lines.length ? lines : [...lines.slice(0, fit), `Others (${lines.length - fit}): ${fmt(all.slice(fit).reduce((t, [, n]) => t + n, 0))}`]).join("\n");
