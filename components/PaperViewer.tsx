@@ -51,9 +51,9 @@ type ViewerProps = {
   focus?: { file: number; top: number; bottom: number } | null;
   /** The page's own buttons in the papers' bar (the review mark). */
   actions?: ReactNode;
-  /** The page's own pages, shown first, before the files and the words (a request's Request and Reply, #1023). */
+  /** The page's own pages, shown first, before the files and the words (a form's Content and Details). */
   pages?: readonly PaperPage[];
-  /** The panel's title in place of the file's name (a request's subject). */
+  /** The panel's title in place of the file's name (a form's name). */
   title?: string;
 };
 

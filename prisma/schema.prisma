@@ -967,9 +967,8 @@ model FactAttendance {
   @@index([day, shift])
 }
 
-// ---- Requests (#998, Beda 16-12): what management asks of Beda (an email, a message), one row each, linked to the
-// numbers it talks about (SOI, MO, FG …) whose live state the engine gives (lib/tracking/requests.ts). Added and changed
-// through the API's card propose_request and on the Requests screen; never deleted (closed when no longer needed).
+// ---- Requests (#998): what management asked of Beda, one row each. The screen and its API tools left the app 22-12 (#1252):
+// nothing in the app reads or writes these rows; they are kept as they were.
 model Request {
   id         Int       @id @default(autoincrement())
   // the day it came in (the email's day)
@@ -978,7 +977,7 @@ model Request {
   subject    String
   // what is asked, in short
   ask        String    @default("")
-  // lib/domain/requests.ts: explain | action | info | plan | supply | design | other
+  // explain | action | info | plan | supply | design | other
   kind       String    @default("explain")
   // high | normal | low
   priority   String    @default("normal")

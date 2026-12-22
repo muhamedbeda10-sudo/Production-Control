@@ -15,7 +15,7 @@ import { turnPaper } from "@/app/log/actions";
 
 /** One recording's papers: its kept files, the words its rows were read from, who recorded it and when. */
 export interface PaperSet { files: readonly RecordedFile[]; text?: string | null; by?: string | null; at?: string | null; rows?: number;
-  /** The page's own pages before the files (a request's Request and Reply, #1023), and the panel's title. */
+  /** The page's own pages before the files (a form's Content and Details), and the panel's title. */
   pages?: readonly PaperPage[]; title?: string }
 
 /** A row's place on its paper's photo (#931): the file and the band the row was written on (0 top, 1 foot). */
@@ -47,7 +47,7 @@ const subOf = (p: PaperSet) => [p.by ?? "—", p.at ? formatDateTime(p.at) : nul
 export function PaperPanel({ papers, className, children, actions, keepTurn = true }: { papers: Record<number, PaperSet>; /** the content's own layout (e.g. its spacing) */ className?: string; children: ReactNode;
   /** The page's own buttons for the paper shown (the Log's review mark, #931). */
   actions?: (recording: number) => ReactNode;
-  /** A photo's turn is kept on its recording (#930); false where the papers are no recording's (a request's email, #998). */
+  /** A photo's turn is kept on its recording (#930); false where the papers are no recording's (a printed form). */
   keepTurn?: boolean }) {
   // the paper open is in the address (?paper=, Beda 16-12): Back from a Trace link opens it again, its rows picked
   const asked = Number(useSearchParams().get("paper"));
