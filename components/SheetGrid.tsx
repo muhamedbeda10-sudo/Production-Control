@@ -10,7 +10,7 @@ export function SheetGrid({ sheet }: { sheet: SheetPreview }) {
   return (
     <>
       {sheet.rows.length === 0 ? <TableEmpty title="This sheet is empty" /> : (
-        <TableFrame card density="own" className="paper-sheet">
+        <TableFrame density="own" className="paper-sheet">
           <table className="erp-table grid-lines border-collapse">
             <thead><tr><th><span className="sr-only">Row</span></th>{sheet.rows[0].map((_, c) => <th key={c}>{columnName(c)}</th>)}</tr></thead>
             <tbody>{sheet.rows.map((row, r) => <tr key={r}><th scope="row" className="tabnum text-muted">{r + 1}</th>{row.map((v, c) => <td key={c}>{v}</td>)}</tr>)}</tbody>

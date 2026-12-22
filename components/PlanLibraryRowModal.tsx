@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState, useTransition, type FormEvent } from "react";
-import { BookOpen, Pencil, Plus, Trash2 } from "lucide-react";
+import { BookOpen } from "lucide-react";
 import { Button, FormError, Input, Select } from "@/components/primitives";
 import { TableFrame } from "@/components/DataTable";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
@@ -56,8 +56,7 @@ export function RowModal({ view, change, onClose, onSaved }: { view: LibraryView
   });
 
   return (
-    <Modal title={`${VERB[change.kind]} ${change.kind === "add" ? view.title : name}`} sub={view.title} icon={change.kind === "add" ? Plus : change.kind === "edit" ? Pencil : Trash2}
-      tone={change.kind === "delete" ? "danger" : "brand"} busy={pending} onClose={() => guard(onClose)} width="max-w-3xl">
+    <Modal title={`${VERB[change.kind]} ${change.kind === "add" ? view.title : name}`} sub={view.title} busy={pending} onClose={() => guard(onClose)} width="max-w-3xl">
       {leaveDialog}
       <form id={formId} onSubmit={submit}>
         {change.kind !== "delete" && (

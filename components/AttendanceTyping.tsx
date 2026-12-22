@@ -79,10 +79,10 @@ function TypingForm({ groups, dayISO, shift, prefill, editable, hrs, sources, ms
   return (
     <div className="space-y-4">
       {groups.map(({ line, rows }) => (
-        <TableFrame card key={line} density="own" enlarge={false}>
+        <TableFrame key={line} density="own" enlarge={false}>
           <table className="w-full min-w-[640px] border-collapse text-sm">
             <caption className="bg-surface-2 px-3 py-2 text-left font-bold">{line === "TR" ? "Transformers" : "LV panels & meter boxes"} · {shift} shift</caption>
-            <thead className="bg-brand-fill text-xs text-white">
+            <thead className="text-xs">
               <tr>
                 <th className="p-2 text-left">Department</th>
                 <th className="p-2 text-center">Present</th>

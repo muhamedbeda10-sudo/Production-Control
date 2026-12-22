@@ -64,7 +64,7 @@ export const segmentWord = (stage: string): string => SEG_WORD[stage] ?? stage.t
 
 /** Days past its due day on `day`, for an order the engine says is Delayed; null when it is not late. The run may count
  *  a day past the page's (the MTR runs ahead of the papers): an order due on the page's own day is not late on it. */
-const lateBy = (delivery: string, due: string | null, day: string): number | null => {
+export const lateBy = (delivery: string, due: string | null, day: string): number | null => {
   const n = delivery === "Delayed" && due ? daysBetweenISO(due, day) : 0;
   return n > 0 ? n : null;
 };

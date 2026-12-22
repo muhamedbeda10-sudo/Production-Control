@@ -102,11 +102,6 @@ main .fl-table .num { text-align: end !important; }
 .fl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
 .fl-bar h1 { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.2; }
 .fl-bar > .fl-end { margin-inline-start: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.fl-page .seg:not(.seg-tabs) { border: 1px solid var(--ctl-border); border-radius: 4px; background: var(--surface); padding: 0; gap: 0; overflow: hidden; box-shadow: none; }
-.fl-page .seg:not(.seg-tabs) > :is(a, button) { display: inline-flex; align-items: center; min-height: 38px; padding: 0 13px; border-radius: 0; font-size: 14px; font-weight: 500; color: var(--foreground); background: none; box-shadow: none; }
-.fl-page .seg:not(.seg-tabs) > :is(a, button).on { background: var(--foreground); color: var(--background); font-weight: 600; }
-.fl-page .btn { border-radius: 4px; min-height: 40px; box-shadow: none; }
-.fl-page .btn.btn-sm { min-height: 32px; }
 
 /* the counted rail beside a list */
 .fl-with-rail { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 28px; align-items: start; }
@@ -148,6 +143,52 @@ main .fl-table .num { text-align: end !important; }
   .fl-line-made > .fl-pile-label, .fl-days { display: none; }
   .fl-pile { flex-basis: 92px; }
   .fl-fig { font-size: 26px; }
-  .fl-page .seg:not(.seg-tabs) { max-width: 100%; }
 }
+
+/* Records: the papers of the day, a department by shift (#1257) */
+.fl-records { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 28px; align-items: start; }
+.fl-papers { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 14px; table-layout: fixed; }
+.fl-papers caption { text-align: start; font-weight: 600; padding-bottom: 8px; }
+.fl-papers thead th { font-size: 12px; font-weight: 400; color: var(--muted); text-align: start; padding: 0 0 6px; border-bottom: 1px solid var(--foreground); }
+.fl-papers :is(thead th, tbody th):first-child { width: 50%; }
+main .fl-papers tbody tr > :is(th, td) { height: 40px; padding: 0; border-bottom: 1px solid var(--border); text-align: start; font-weight: 400; }
+.fl-papers td[data-short] { background: var(--warn-bg); }
+.fl-papers td > button { display: flex; align-items: center; gap: 5px; width: 100%; height: 40px; padding: 0 8px; border: 0; background: none; color: var(--foreground); font: inherit; text-align: start; cursor: pointer; white-space: nowrap; }
+.fl-papers td > button[data-in] { color: var(--ok-fg); }
+.fl-papers td[data-short] > button { color: var(--warn-fg); font-weight: 700; }
+.fl-papers td > button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.fl-papers td > button[aria-pressed="true"] { background: var(--foreground); color: var(--background); font-weight: 700; }
+.fl-papers td > span { padding: 0 8px; }
+.fl-look { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fl-look > b { margin-inline-end: 6px; }
+.fl-note { background: var(--surface-2); padding: 10px 14px; }
+.fl-why-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.fl-why-row > span { flex: 1 1 8.5rem; }
+main .records-table td.fl-why { min-width: 15rem; white-space: normal; font-weight: 600; color: var(--warn-fg); }
+main .records-table td { vertical-align: middle; }
+main .records-table tbody td { padding-inline: 8px; }
+main .records-table tfoot td:first-child { text-align: start; }
+main .fl-page .shifts-workspace, main .fl-page .shifts-workspace > section { border: 0; padding: 0; }
+main .fl-page .shifts-workspace > .toolbar { border: 0; padding: 0; margin-bottom: 16px; }
+main .records-table td b { font-weight: 700; }
+.fl-inline { display: block; }
+@media (max-width: 1023px) { .fl-records { grid-template-columns: minmax(0, 1fr); gap: 20px; } .fl-papers td > button { height: 44px; } }
 @media print { .fl-page { gap: 18px; } .fl-step { break-inside: avoid; } }
+@media (max-width: 767px) { main .overflow-x-auto:has(> :is(.records-table, .flow-list)) { max-height: none; min-height: 0; } main .records-table tfoot :is(tr, td) { position: static; } main .records-table td.fl-why { max-width: none; } }
+main .fl-page .shifts-workspace > .toolbar-row { padding-inline: 0; }
+main .records-table .row-typed-new :is(td, span) { white-space: normal; }
+
+/* Handover: the four steps as links, the chips of what is painted (#1257) */
+.fl-step-link { color: var(--foreground); }
+.fl-step-link:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.fl-step-link[aria-current] { box-shadow: inset 0 -4px 0 var(--brand); }
+.fl-step-link[data-on] .fl-muted { color: var(--foreground); }
+.fl-side-wide { flex-basis: 380px !important; }
+.fl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fl-chip { background: var(--surface-2); padding: 3px 8px; white-space: nowrap; }
+.fl-chip b { margin-inline-start: 3px; }
+.fl-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; padding-top: 12px; }
+.fl-tick { width: 18px; height: 18px; accent-color: var(--brand); }
+main .flow-list tbody td { padding: 9px 12px 9px 0; vertical-align: middle; }
+main .flow-list thead th { padding-inline: 0 12px; }
+main .flow-list td:last-child:not(.tabnum) { padding-inline-start: 24px; }

@@ -11,7 +11,7 @@ import { ROSTER_SECTIONS, type RosterFilter } from "@/lib/domain/roster";
  *  the day, then the section. The line and section are the address's ?sec=,
  *  so every tab — attendance, stops, productivity, recorded days — follows
  *  them, and a draft on the roster is kept. */
-export function ShiftsLineFilter({ filter, period }: { filter: RosterFilter; period: React.ReactNode }) {
+export function ShiftsLineFilter({ filter, period }: { filter: RosterFilter; period?: React.ReactNode }) {
   const pathname = usePathname();
   // each Shifts page reads the database and runs the engine's attendance: only a few are fetched ahead (useAddressFilter)
   const { go, ready, rest, restOn } = useAddressFilter();

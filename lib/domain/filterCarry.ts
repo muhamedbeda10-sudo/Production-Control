@@ -6,11 +6,11 @@
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The screens that read `?day=` (one day). */
-const DAY_SCREENS = ["/today", "/orders", "/trace", "/reports", "/log", "/shifts", "/closeout"];
+const DAY_SCREENS = ["/today", "/orders", "/trace", "/reports", "/log", "/shifts", "/closeout", "/records", "/handover"];
 /** The screens that read `?shift=` as day | night, both when it is not there (#1256). */
-const SHIFT_SCREENS = ["/today", "/orders", "/trace", "/reports", "/log"];
+const SHIFT_SCREENS = ["/today", "/orders", "/trace", "/reports", "/log", "/records", "/handover"];
 /** The screens that read `?from=&to=` (a period). */
-const PERIOD_SCREENS = ["/reports", "/log", "/log/mtr"];
+const PERIOD_SCREENS = ["/reports", "/log", "/log/mtr", "/records"];
 
 const pathOf = (href: string) => href.split(/[?#]/)[0];
 /** A screen of the list: the path itself, or a report (/reports/<slug>). */

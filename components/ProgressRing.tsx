@@ -113,7 +113,7 @@ export function RingCard({
         <div className="kpi-head">
           <span className="kpi-code">{label}</span>
           {name && <span className="kpi-name">{name}</span>}
-          <span className="ml-auto text-label font-semibold uppercase tracking-wide text-muted whitespace-nowrap">{note}</span>
+          <span className="ml-auto text-label font-semibold text-muted whitespace-nowrap">{note}</span>
         </div>
         <div className="mt-1 flex items-baseline justify-between gap-2">
           <span className="kpi-value" style={{ color: complete ? "var(--ok-fg)" : pct === null ? "var(--muted)" : "var(--foreground)" }}>
@@ -132,7 +132,7 @@ export function RingCard({
   return (
     // a fixed width so the cards tile evenly however many there are — the row
     // centres them rather than stretching them to fill
-    <div className="bg-surface border border-frame rounded-xl px-2.5 py-1.5 flex items-center gap-2 w-[9.5rem]">
+    <div className="px-2.5 py-1.5 flex items-center gap-2 w-[9.5rem]">
       <Ring pct={pct} />
       <div className="min-w-0 leading-tight">
         <div className="text-xs font-extrabold">{label}</div>

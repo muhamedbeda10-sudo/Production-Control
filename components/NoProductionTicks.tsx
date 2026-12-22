@@ -46,13 +46,13 @@ export function NoProductionTicks({ dayISO, shift, rows, editable }: Props) {
   }
 
   return (
-    <section className="rounded-card border border-frame" aria-labelledby="no-production-title">
+    <section aria-labelledby="no-production-title">
       <TableFrame enlarge={false}>
       <table className="w-full min-w-[560px] border-collapse text-sm">
         <caption id="no-production-title" className="bg-surface-2 px-3 py-2 text-left font-bold">
           No production · {shift} shift
         </caption>
-        <thead className="bg-brand-fill text-xs text-white">
+        <thead className="text-xs">
           <tr>
             <th scope="col" className="p-2 text-center">Department</th>
             <th scope="col" className="p-2 text-center">Line</th>

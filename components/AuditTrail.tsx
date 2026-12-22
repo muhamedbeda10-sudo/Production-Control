@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/primitives";
 import { DateSlicer } from "@/components/DateSlicer";
 import { IconTag } from "@/components/Badge";
 import { OrderLink } from "@/components/ui";
-import { HISTORY_TONE, HistoryLine, HistoryReason, RestoreButton } from "@/components/HistoryModal";
+import { HISTORY_TONE, HistoryLine, HistoryReason, RestoreButton } from "@/components/HistoryPanel";
 import { auditLine, type AuditRow } from "@/lib/domain/audit";
 import { formatDateTime } from "@/lib/domain/format";
 import { factoryDayISO } from "@/lib/domain/dates";
@@ -95,7 +95,7 @@ export function AuditTrail({ rows, more, since, today, filter, paged, tables }: 
           ? <TableEmpty filtered title="No change matches" hint="Widen the dates or clear a filter." />
           : <EmptyState icon={History} title="No change recorded yet" hint="Every change to an order, a record, the Closing page, an account or the settings is listed here from now on." />
       ) : (
-        <TableFrame card>
+        <TableFrame>
           <table className="table-cards erp-table grid-lines w-full border-collapse">
             <thead className="sticky top-0 z-10">
               <tr>

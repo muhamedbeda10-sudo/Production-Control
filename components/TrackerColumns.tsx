@@ -105,7 +105,7 @@ export function FoldButton({ open, onClick, label, title, back = false }: { open
       type="button"
       onClick={onClick}
       aria-expanded={open}
-      className="print-as-text inline-flex min-h-6 items-center gap-1 rounded px-1 py-0.5 uppercase hover:bg-surface-3"
+      className="print-as-text inline-flex min-h-6 items-center gap-1 rounded px-1 py-0.5 hover:bg-surface-3"
       title={title}
     >
       {back && <ChevronRight size={12} className={`shrink-0 transition-transform ${open ? "" : "rotate-180"}`} aria-hidden />}

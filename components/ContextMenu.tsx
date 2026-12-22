@@ -131,7 +131,7 @@ export function ContextMenu({ x, y, entries, onClose }: { x: number; y: number; 
     <div
       ref={box}
       role="menu"
-      className="menu-panel animate-[drawerfade_0.14s_ease-out] fixed z-[100] min-w-[14rem] max-w-[20rem] rounded-xl border bg-surface shadow-xl p-1.5 no-print"
+      className="menu-panel animate-[drawerfade_0.14s_ease-out] fixed z-[100] min-w-[14rem] max-w-[20rem] border border-foreground bg-surface p-1.5 no-print"
       style={{ left: pos.left, top: pos.top }}
       onContextMenu={(e) => e.preventDefault()}
       onKeyDown={onArrow}
@@ -156,7 +156,7 @@ export function ContextMenu({ x, y, entries, onClose }: { x: number; y: number; 
       ) : (
         entries.map((e, i) => {
           if (isSep(e)) return <div key={`sep${i}`} className="my-1 border-t" />;
-          if (isHeading(e)) return <div key={`h${i}`} className="px-3 pt-1 pb-1.5 text-label font-bold text-muted uppercase tracking-wide truncate">{e.heading}</div>;
+          if (isHeading(e)) return <div key={`h${i}`} className="px-3 pt-1 pb-1.5 text-label font-bold text-muted truncate">{e.heading}</div>;
           // each entry a soft tile in a colour of its own, its icon on it
           const cls = `menu-row menu-row-sm ${e.danger ? "menu-row-danger" : toneAt(i)}`;
           const glyph = <span className="tone-tile tone-tile-sm tone-tile-soft" aria-hidden>{e.icon && <e.icon size={14} />}</span>;

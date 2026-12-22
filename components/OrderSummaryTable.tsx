@@ -30,7 +30,7 @@ export function OrderSummaryTable({ rows, line, empty }: { rows: readonly OrderS
   const idle = useMemo(() => idleColumns(rows), [rows]);
   const span = 11 - idle.size;
   return (
-    <TableFrame card sheet={sheet} className="erp-scroll overflow-auto md:shrink md:min-h-0">
+    <TableFrame sheet={sheet} className="erp-scroll overflow-auto md:shrink md:min-h-0">
       <table className="erp-table grid-lines log-table w-full border-collapse">
         <thead className="sticky top-0 z-10">
           <tr>

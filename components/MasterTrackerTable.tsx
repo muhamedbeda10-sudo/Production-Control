@@ -21,9 +21,9 @@ import { STAGE_SHORT, deptLabel } from "@/lib/domain/terms";
 import { ITEMS, ITEM_NAME, DEPTS, DELIVERED_STAGE, TRACKER_STAGE_ORDER, isPaintExempt, finishDeptOf, stageValue, trackerStagesFor, type Item, type TrackerStage } from "@/lib/domain/constants";
 import { agreedSpec, finsGroup } from "@/lib/domain/groupSpread";
 import { HOLD_LOCKED, holdLabel } from "@/lib/domain/hold";
-import { HistoryModal } from "@/components/HistoryModal";
-import { OrderPartsModal } from "@/components/OrderParts";
-import type { PartsOf } from "@/components/OrderPartsModal";
+import { HistoryPanel } from "@/components/HistoryPanel";
+import { OrderPartsPanel } from "@/components/OrderParts";
+import type { PartsOf } from "@/components/OrderPartsPanel";
 import { Badge, IconTag } from "@/components/Badge";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { itemColor } from "@/lib/domain/productColors";
@@ -424,7 +424,7 @@ export function MasterTrackerTable({ account, focus,
       </TrackerLegend>
 
       {summary ? <OrderSummaryTable rows={summaryRows} line="TR" empty={emptyNote} /> : (
-      <TableFrame card sheet={sheet} className={`print-flow print-fit print-tracker ${stageCols > 12 ? "print-tight" : ""} erp-scroll overflow-auto md:shrink md:min-h-0`} density="own">
+      <TableFrame sheet={sheet} className={`print-flow print-fit print-tracker ${stageCols > 12 ? "print-tight" : ""} erp-scroll overflow-auto md:shrink md:min-h-0`} density="own">
         <table className="erp-table grid-lines w-full border-collapse lv-sheet" data-cols-named>
           <thead className="sticky top-0 z-10">
             <tr>
@@ -459,8 +459,8 @@ export function MasterTrackerTable({ account, focus,
                     title={folded(it) ? `${ITEM_NAME[it]} — show its stages` : `${ITEM_NAME[it]} — fold its stages into one made % column`}
                   >
                     <ChevronRight size={12} className={`shrink-0 transition-transform ${folded(it) ? "" : "rotate-90"}`} aria-hidden />
-                    <span className="font-bold tracking-wider">{it}</span>
-                    {!folded(it) && <span className="ml-0.5 font-medium normal-case tracking-normal text-muted">{ITEM_NAME[it]}</span>}
+                    <span className="font-bold">{it}</span>
+                    {!folded(it) && <span className="ml-0.5 font-medium text-muted">{ITEM_NAME[it]}</span>}
                   </button>
                 </th>
               ))}
@@ -577,8 +577,8 @@ export function MasterTrackerTable({ account, focus,
       </TableFrame>
       )}
       {rowMenu.menu && <ContextMenu x={rowMenu.menu.x} y={rowMenu.menu.y} entries={menuEntries(rowMenu.menu.payload)} onClose={rowMenu.close} />}
-      {historyOf && <HistoryModal title={historyOf} query={`mo=${encodeURIComponent(historyOf)}`} onClose={() => setHistoryOf(null)} />}
-      {partsOf && <OrderPartsModal line="TR" of={partsOf} onClose={() => setPartsOf(null)} />}
+      {historyOf && <HistoryPanel title={historyOf} query={`mo=${encodeURIComponent(historyOf)}`} onClose={() => setHistoryOf(null)} />}
+      {partsOf && <OrderPartsPanel line="TR" of={partsOf} onClose={() => setPartsOf(null)} />}
     </div>
   );
 

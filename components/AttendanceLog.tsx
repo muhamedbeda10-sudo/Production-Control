@@ -24,7 +24,7 @@ import { attTypedOfPaste, blankAttTyped, type AttTyped } from "@/lib/tracking/lo
 
 const AttFixModal = dynamic(() => import("@/components/AttFixModal").then((m) => m.AttFixModal), { ssr: false });
 const ChangeModal = dynamic(() => import("@/components/LogChangeModal").then((m) => m.ChangeModal), { ssr: false });
-const HistoryModal = dynamic(() => import("@/components/HistoryModal").then((m) => m.HistoryModal), { ssr: false });
+const HistoryPanel = dynamic(() => import("@/components/HistoryPanel").then((m) => m.HistoryPanel), { ssr: false });
 // typing rows loads with its first use: the page's own bundle stays within its budget
 const AttTypedRows = dynamic(() => import("@/components/AttTyping").then((m) => m.AttTypedRows), { ssr: false });
 
@@ -116,7 +116,7 @@ export function AttendanceLog({ rows: all, hrs, canFix, empty, addTo }: {
     <>
       <div ref={box} />
       {error && <p className="text-sm font-semibold text-bad-fg" role="alert">{error}</p>}
-      <TableFrame card density="own" sheet={sheet}>
+      <TableFrame density="own" sheet={sheet}>
         <table className="table-cards erp-table grid-lines w-full border-collapse log-table">
           <thead>
             <tr>
@@ -156,7 +156,7 @@ export function AttendanceLog({ rows: all, hrs, canFix, empty, addTo }: {
       {pick.menu}
       {fixing && <AttFixModal row={fixing.row} preset={fixing.preset} onClose={() => setFixing(null)} onDone={done} />}
       {change && <ChangeModal change={change} onClose={() => setChange(null)} onDone={done} />}
-      {historyOf && <HistoryModal title={whatOf(historyOf)} query={`table=TrackRow&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
+      {historyOf && <HistoryPanel title={whatOf(historyOf)} query={`table=TrackRow&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
     </>
   );
 }

@@ -31,7 +31,8 @@ function lineOf(r: TypedRow, picks: FixPicks | null, line: ProductLine | ""): Pr
 const asFix = (r: TypedRow): LogFix => ({ day: r.date, shift: r.shift, stage: r.stage, machine: r.machine, fg: r.fg, part: r.part, qty: r.qty, mo: r.mo, bom: r.bom });
 
 /** The rows being typed, drawn inside the Log's table body (its columns), and the empty row that starts one. */
-export function TypedRows({ rows, set, picks, line, dated, day, onReview }: {
+export function TypedRows({ rows, set, picks, line, dated, day, records, onReview }: {
+  /** Records' columns (#1257): Part over Parts #, FG, Machine over Stage; `shift` when the table shows it. */ records?: { shift: boolean; span: number };
   rows: TypedRow[]; day: string; set: (rows: TypedRow[]) => void; picks: FixPicks | null; line: ProductLine | ""; dated: boolean; onReview: () => void;
 }) {
   const nextKey = () => Math.max(0, ...rows.map((r) => r.key)) + 1;
@@ -57,28 +58,43 @@ export function TypedRows({ rows, set, picks, line, dated, day, onReview }: {
       display={(f === "part" ? componentName(r.part) : r[f]) || (f === "mo" ? "The engine picks" : picks ? "—" : "Loading…")} />
   );
   const pick = (r: TypedRow, f: Parameters<typeof select>[1], label: string, first = false) => <td data-typed-first={first ? "" : undefined}>{select(r, f, label)}</td>;
+  const shiftOf = (r: TypedRow) => <HoverSelect hover={false} label="Shift" value={r.shift} options={SHIFTS} onChange={(v) => put(r.key, "shift", v)} display={r.shift || "—"} />;
+  const partsNo = (r: TypedRow) => <input type="text" className="ctl cell-inline" aria-label="Parts #" placeholder="1, 3-5" value={r.partsNo} maxLength={60} onChange={(e) => put(r.key, "partsNo", e.target.value)} />;
+  const qty = (r: TypedRow) => <input className="ctl cell-inline tabnum text-right" aria-label="Qty" type="number" inputMode="numeric" min={1} step={1} value={r.qty ?? ""} onChange={(e) => put(r.key, "qty", e.target.value)} title="Enter: the next row · Ctrl + Enter: review and save" />;
+  const remove = (r: TypedRow) => <IconButton icon={X} label="Remove this typed row" onClick={() => set(rows.filter((x) => x.key !== r.key))} />;
   return (
     <>
-      {rows.map((r) => (
+      {rows.map((r) => records ? (
         <tr key={r.key} data-typed={r.key} className="row-typed" onKeyDown={keys(r)} data-own-click="">
           {dated && <td className="tabnum">{r.date}</td>}
-          <td><HoverSelect hover={false} label="Shift" value={r.shift} options={SHIFTS} onChange={(v) => put(r.key, "shift", v)} display={r.shift || "—"} /></td>
+          <td data-typed-first="">{select(r, "part", "Part")}{partsNo(r)}</td>
+          {pick(r, "fg", "FG")}
+          {records.shift && <td>{shiftOf(r)}</td>}
+          <td>{select(r, "machine", "Machine")}{select(r, "stage", "Stage")}</td>
+          <td>{qty(r)}</td>
+          {pick(r, "mo", "MO")}
+          <td>{remove(r)}</td>
+        </tr>
+      ) : (
+        <tr key={r.key} data-typed={r.key} className="row-typed" onKeyDown={keys(r)} data-own-click="">
+          {dated && <td className="tabnum">{r.date}</td>}
+          <td>{shiftOf(r)}</td>
           {pick(r, "stage", "Stage", true)}
           {pick(r, "machine", "Machine")}
           {pick(r, "fg", "FG")}
           {pick(r, "part", "Part")}
-          <td><input type="text" className="ctl cell-inline" aria-label="Parts #" placeholder="1, 3-5" value={r.partsNo} maxLength={60} onChange={(e) => put(r.key, "partsNo", e.target.value)} /></td>
-          <td><input className="ctl cell-inline tabnum text-right" aria-label="Qty" type="number" inputMode="numeric" min={1} step={1} value={r.qty ?? ""} onChange={(e) => put(r.key, "qty", e.target.value)} title="Enter: the next row · Ctrl + Enter: review and save" /></td>
+          <td>{partsNo(r)}</td>
+          <td>{qty(r)}</td>
           <td className="whitespace-nowrap">
             <span className="inline-flex items-center gap-1">
               {select(r, "mo", "MO")}
-              <IconButton icon={X} label="Remove this typed row" onClick={() => set(rows.filter((x) => x.key !== r.key))} />
+              {remove(r)}
             </span>
           </td>
         </tr>
       ))}
       <tr className="row-typed-new" data-own-click="">
-        <td colSpan={dated ? 10 : 9}>
+        <td colSpan={records ? records.span : dated ? 10 : 9}>
           <span className="inline-flex flex-wrap items-center gap-2">
             <Button size="sm" variant="ghost" icon={Plus} onClick={() => add()}>New row</Button>
             <span className="text-muted text-sm">or paste rows from Excel (Shift, Stage, Machine, FG, Part, Parts #, Qty, MO) · Ctrl + D duplicates the rows picked</span>
@@ -118,7 +134,7 @@ export function TypedModal({ rows, into, onClose, onSaved }: { rows: TypedRow[];
   });
   const tick = (i: number, on: boolean) => setAnyway((s) => { const n = new Set(s); if (on) n.add(i); else n.delete(i); return n; });
   return (
-    <Modal title={`Record ${send.length} typed row${send.length === 1 ? "" : "s"}`} icon={Plus} busy={pending} onClose={onClose} width="max-w-2xl">
+    <Modal title={`Record ${send.length} typed row${send.length === 1 ? "" : "s"}`} busy={pending} onClose={onClose} width="max-w-2xl">
       <form id={formId} onSubmit={(e) => { e.preventDefault(); if (!review) doReview(); else if (!undecided) doSave(); }}>
         {into !== null && <p className="text-sm text-muted mb-2">They join the paper open beside the rows.</p>}
         {!send.length && <p className="text-sm">Every typed row is empty.</p>}

@@ -87,7 +87,7 @@ export function ReportTable({ view, day, canNote }: { view: TableView; day: stri
         </FilterBar>
       )}
       <Note msg={msg} />
-      <TableFrame card enlarge={false} sheet={sheet}>
+      <TableFrame enlarge={false} sheet={sheet}>
         <table className={`erp-table report-table w-full border-collapse ${view.density === "compact" ? "report-compact" : ""}`}>
           <caption className="sr-only">{view.title ?? "Report table"}</caption>
           <thead>

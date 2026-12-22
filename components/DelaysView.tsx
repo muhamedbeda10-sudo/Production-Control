@@ -7,7 +7,7 @@ import { FilterBar, FilterSelect, SearchBox, useSavedFilter } from "@/components
 import { EmptyRow, MoreRows, SheetButton, TableEmpty, TableFrame, useRowLimit, useSheet } from "@/components/DataTable";
 import { PickFoot, useRowPick } from "@/components/RowPick";
 import type { MenuEntry } from "@/components/ContextMenu";
-import { HistoryModal } from "@/components/HistoryModal";
+import { HistoryPanel } from "@/components/HistoryPanel";
 import { Badge, type BadgeTone } from "@/components/Badge";
 import { DelayNoteModal } from "@/components/report/DelayNoteModal";
 import type { SheetCols } from "@/lib/domain/sheet";
@@ -99,7 +99,7 @@ export function DelaysView({ rows, day, canNote, compact = false }: { rows: Dela
           <FilterSelect label="Reason" multi value={reason} onChange={setReason} options={DELAY_REASONS.map((x) => ({ value: x, label: x }))} />
         </FilterBar>
       )}
-      <TableFrame card sheet={sheet}>
+      <TableFrame sheet={sheet}>
         <table className="erp-table grid-lines w-full border-collapse log-table">
           <caption className="sr-only">{compact ? "Delay notes" : "Each MO's latest delay note"}</caption>
           <thead>
@@ -148,7 +148,7 @@ export function DelaysView({ rows, day, canNote, compact = false }: { rows: Dela
       <MoreRows limit={limit} noun="delay rows" />
       {noting && day && <DelayNoteModal day={day} onClose={() => setNoting(null)} onSaved={() => { setNoting(null); router.refresh(); }}
         row={{ moKey: noting.moKey, mo: noting.mo, product: noting.product, fg: noting.fg, reason: noting.reason, action: noting.action, expected: noting.expected ?? noting.expectedNow, expectedTyped: !!noting.expected }} />}
-      {history?.noteId && <HistoryModal title={`Delay note · ${history.mo || history.moKey}`} query={`table=TrackRow&id=${history.noteId}`} onClose={() => setHistory(null)} />}
+      {history?.noteId && <HistoryPanel title={`Delay note · ${history.mo || history.moKey}`} query={`table=TrackRow&id=${history.noteId}`} onClose={() => setHistory(null)} />}
     </>
   );
 }

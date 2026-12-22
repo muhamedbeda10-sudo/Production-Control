@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
-import { CalendarClock } from "lucide-react";
 import { Button, DateInput, Field, FormError, Input, Select } from "@/components/primitives";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { saveDelayNoteAction } from "@/app/reports/actions";
@@ -31,7 +30,7 @@ export function DelayNoteModal({ row, day, onClose, onSaved }: { row: NoteRow; d
   };
 
   return (
-    <Modal title={`Delay note · ${row.mo || row.moKey}`} sub={`${row.product || row.fg} · ${formatDate(day)}`} icon={CalendarClock} busy={pending} onClose={onClose} width="max-w-lg">
+    <Modal title={`Delay note · ${row.mo || row.moKey}`} sub={`${row.product || row.fg} · ${formatDate(day)}`} busy={pending} onClose={onClose} width="max-w-lg">
       <form onSubmit={submit}>
         <ModalSection title="Why it is late, and how it recovers" hint="Kept in Change history with your name. It shows on this day's report and the days after, until a newer note.">
           <div className="space-y-3">

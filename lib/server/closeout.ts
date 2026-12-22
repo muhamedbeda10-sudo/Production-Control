@@ -12,7 +12,8 @@ import { CLOSING_FROM, closingKey, closingWaits, finishedOf, loggedByKey, type C
 import { normMo } from "@/lib/domain/mo";
 
 /** Every row not closed on the ERP yet — the Done words in any case (statusTone). */
-const NOT_DONE = { NOT: { OR: STATUS_TONE_WORDS.ok.map((w) => ({ status: { equals: w, mode: "insensitive" as const } })) } };
+/** The Closing log's rows not ticked Done. */
+export const NOT_DONE = { NOT: { OR: STATUS_TONE_WORDS.ok.map((w) => ({ status: { equals: w, mode: "insensitive" as const } })) } };
 
 export interface CloseoutPageData {
   entries: CloseoutEntryView[];
@@ -214,6 +215,13 @@ async function finishedAtCutover(): Promise<CutoverFigure[]> {
     await tx.closingCutoverRun.create({ data: { id: 1 } });
     return rows;
   });
+}
+
+/** How many rows of these orders are on the closing log and how many are done; a cancelled row is none. */
+export async function closedRowsOf(mos: readonly string[]): Promise<{ rows: number; done: number }> {
+  const rows = (await prisma.closeoutEntry.findMany({ where: { orderMo: { in: [...new Set(mos.flatMap((m) => [m, normMo(m)]))] } }, select: { status: true } }))
+    .filter((r) => !isCancelledStatus(r.status));
+  return { rows: rows.length, done: rows.filter((r) => isDoneStatus(r.status)).length };
 }
 
 /** The rows the Closing log holds since the cutover that name their order (an added one, a row typed with its order),

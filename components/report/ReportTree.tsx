@@ -45,7 +45,7 @@ function Node({ node, path, wide }: { node: TreeNode; path: string; wide: boolea
 }
 
 export function ReportTree({ view }: { view: TreeView }) {
-  if (!view.nodes.length) return <TableEmpty framed title={view.empty} />;
+  if (!view.nodes.length) return <TableEmpty title={view.empty} />;
   return (
     <div className="min-w-0 space-y-2" id={view.id}>
       {view.title && <h3 className="text-sm font-bold">{view.title}</h3>}

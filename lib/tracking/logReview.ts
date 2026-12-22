@@ -44,36 +44,70 @@ export function reviewReasons(r: ReviewInput): ReviewWhy[] {
 
 /** The kinds a reason to look falls in, and how a count of them reads ("32 are not a plan part") (#1256). */
 export const REVIEW_KINDS = {
-  "Not a plan part": "are not a plan part", "No parts map": "miss a parts map", "Over the plan": "are over the plan",
-  "Unusual quantity": "have an unusual quantity", "Hard to read": "are hard to read", "Off route": "are off the route",
-  "Possible duplicate": "may be duplicates", "Parts # unreadable": "have an unreadable Parts #", "Other": "need a look",
+  "Not a plan part": "are not a plan part", "Missing from a parts map": "miss a parts map", "More than the plan needs": "are over the plan",
+  "Unusual quantity": "have an unusual quantity", "Hard to read": "are hard to read", "Off its route": "are off the route",
+  "Order not in the plan": "name an order that is not in the plan", "Possible duplicate": "may be duplicates", "Parts # unreadable": "have an unreadable Parts #", "Other": "need a look",
 } as const;
 export type ReviewKind = keyof typeof REVIEW_KINDS;
 
 /** The kind of one reason, by its own first words. */
 export function reviewKindOf(why: ReviewWhy): ReviewKind {
   if (/^pieces only/i.test(why)) return "Not a plan part";
-  if (/^(no parts map|Part # .* not in the parts map)/i.test(why)) return "No parts map";
-  if (why.startsWith("More than the plan needs")) return "Over the plan";
+  if (/^(no parts map|Part # .* not in the parts map)/i.test(why)) return "Missing from a parts map";
+  if (why.startsWith("More than the plan needs")) return "More than the plan needs";
   if (why.startsWith("Unusual quantity")) return "Unusual quantity";
   if (why.startsWith("Hard to read")) return "Hard to read";
-  if (why.startsWith("Off route")) return "Off route";
+  if (why.startsWith("Off route")) return "Off its route";
   if (why.startsWith("Possible duplicate")) return "Possible duplicate";
-  if (/^Unreadable Parts #/i.test(why)) return "Parts # unreadable";
+  if (/^(Unreadable Parts #|Parts # not readable)/i.test(why)) return "Parts # unreadable";
+  if (/^(MO|FG|BOM) not in plan/i.test(why)) return "Order not in the plan";
   return "Other";
 }
 
-/** The rows that need a look by kind, the most first: a row with two reasons is counted under each. */
+/** One reason in a few words, as Records writes it beside its row (the machine and the part are on the row already). */
+export function whyWords(why: ReviewWhy): string {
+  const part = /^Part # (.*) not in the parts map/.exec(why);
+  if (part) return `Part ${part[1]} is not in the parts map`;
+  const usual = /^Unusual quantity: .*, (.*) usually writes about (.*?) of /.exec(why);
+  if (usual) return `${usual[1].replace(/\s*\(.*\)$/, "") || "This machine"} usually writes about ${usual[2]}`;
+  if (/^pieces only: /.test(why)) { const w = why.slice(13); return `${w.charAt(0).toUpperCase()}${w.slice(1)}: counted in pieces only`; }
+  return why.charAt(0).toUpperCase() + why.slice(1);
+}
+
+/** The Parts # a reason says its map misses ("Part # 7 not in the parts map of ..."), null when it says none. */
+export const missingPartOf = (why: ReviewWhy): number | null => {
+  const m = /^Part # (\d+)\b.* not in the parts map/.exec(why);
+  return m ? Number(m[1]) : null;
+};
+
+/** The kind a row is counted and answered under: its first reason's, so the kinds add up to the rows. */
+export const lookKindOf = (r: { review?: readonly ReviewWhy[] }): ReviewKind | null => (r.review?.length ? reviewKindOf(r.review[0]) : null);
+
+/** The rows that need a look by kind, the most first. */
 export function reviewCounts(rows: readonly { review?: readonly ReviewWhy[] }[]): { rows: number; kinds: { kind: ReviewKind; count: number }[] } {
   const n = new Map<ReviewKind, number>();
   let looks = 0;
   for (const r of rows) {
-    if (!r.review?.length) continue;
+    const k = lookKindOf(r);
+    if (!k) continue;
     looks++;
-    for (const k of new Set(r.review.map(reviewKindOf))) n.set(k, (n.get(k) ?? 0) + 1);
+    n.set(k, (n.get(k) ?? 0) + 1);
   }
   return { rows: looks, kinds: [...n].map(([kind, count]) => ({ kind, count })).sort((a, b) => b.count - a.count) };
 }
+
+/** The rows of one parts map that wait for it (#1257): the BoM whose map explains the most rows, when more than one. */
+export function oneMapOf(rows: readonly { bom: string; review?: readonly ReviewWhy[] }[]): { bom: string; rows: number } | null {
+  const n = new Map<string, number>();
+  for (const r of rows) if (r.bom && r.review?.some((w) => reviewKindOf(w) === "Missing from a parts map")) n.set(r.bom, (n.get(r.bom) ?? 0) + 1);
+  const [top] = [...n].sort((a, b) => b[1] - a[1]);
+  return top && top[1] > 1 ? { bom: top[0], rows: top[1] } : null;
+}
+
+/** An unusual quantity a person said is right (#1257): kept with the other accepted findings by this mark; the row
+ *  comes back to the list when its quantity changes. */
+export const RIGHT_QTY = "right-qty|";
+export const rightQtyMark = (id: number, qty: number) => `${RIGHT_QTY}${id}|${qty}`;
 
 /** Where a row was written on its paper's photo, as the reader saw it: the file and the row's band (0 = the top, 1 = the
  *  bottom of the photo as taken). */

@@ -41,10 +41,8 @@ export { SheetProvider, SheetButton, useSheet, type SheetHandle } from "@/compon
  *  scroll, a wide sheet scrolls sideways, rows sit at the compact height.
  *  Handed the table's `sheet` (useSheet), its heads sort and filter the
  *  rows, and it says so when the filters keep no row at all. */
-export function TableFrame({ children, className = "", style, sheet, density = "compact", enlarge = true, card = false }: {
+export function TableFrame({ children, className = "", style, sheet, density = "compact", enlarge = true }: {
   children: ReactNode; className?: string; style?: CSSProperties; sheet?: SheetHandle | null;
-  /** The frame is the table's card: the surface, its border and corner (rather than each screen typing them). */
-  card?: boolean;
   /** False on a table of a few fixed rows, which has nothing to enlarge. */
   enlarge?: boolean;
   /** `own`: the table keeps its own row height — the trackers', whose dense rows and printed pages are set by hand. */
@@ -67,7 +65,7 @@ export function TableFrame({ children, className = "", style, sheet, density = "
   const label = max ? "Back to the page (Esc)" : "Enlarge the table to fill the window";
   return (
     <SheetProvider sheet={sheet}>
-      <div className={`overflow-x-auto erp-scroll dt ${card ? "bg-surface border border-frame rounded-card" : ""} ${max ? "dt-max-on" : ""} ${className}`} data-density={density} style={style}>
+      <div className={`overflow-x-auto erp-scroll dt ${max ? "dt-max-on" : ""} ${className}`} data-density={density} style={style}>
         {enlarge && <div className="dt-max no-print">
           <button type="button" onClick={() => setMax((v) => !v)} title={label} aria-label={label} aria-pressed={max}>
             {max ? <Minimize2 size={13} aria-hidden /> : <Maximize2 size={13} aria-hidden />}
@@ -292,15 +290,13 @@ export { useConfirm, type ConfirmRequest } from "@/components/dialogs";
 // ---- the states besides rows ----
 
 /** Nothing to show: say why, and what to do about it. */
-export function TableEmpty({ title, hint, action, filtered = false, onClear, framed = false }: {
+export function TableEmpty({ title, hint, action, filtered = false, onClear }: {
   title: ReactNode; hint?: ReactNode; action?: ReactNode; filtered?: boolean;
   /** The filters' way out: the one "Clear the filters" button. */
   onClear?: () => void;
-  /** Alone on the page, not in a table: in a card of its own. */
-  framed?: boolean;
 }) {
   return (
-    <div role="status" className={`dt-note ${framed ? "bg-surface border border-frame rounded-card" : ""}`}>
+    <div role="status" className="dt-note">
       <EmptyState icon={filtered ? SearchX : Inbox} title={title} hint={hint}
         action={action ?? (onClear && <button type="button" className="btn btn-sm btn-secondary" onClick={onClear}>Clear the filters</button>)} />
       {filtered && <span className="sr-only">Filters are hiding rows.</span>}

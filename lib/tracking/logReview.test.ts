@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countedOf, nextToReview, placeOf, reviewCounts, reviewKindOf, reviewReasons, unusualQtyOf, weekPlanMosOf } from "./logReview";
+import { countedOf, nextToReview, placeOf, reviewCounts, reviewKindOf, reviewReasons, unusualQtyOf, weekPlanMosOf, oneMapOf, whyWords, missingPartOf, rightQtyMark } from "./logReview";
 import { nameAtStage, partsNamesOf } from "./partsMap";
 import { NO_PICK, pickRow, stepPaper, stepRow, sumOf } from "@/lib/domain/rowPick";
 
@@ -82,4 +82,20 @@ it("counts the rows that need a look once, and by reason (#1256)", () => {
   const c = reviewCounts([{ review: ["Hard to read on the paper"] }, { review: ["Hard to read on the paper"] }, { review: [] }, {}]);
   expect(c.rows).toBe(2);
   expect(c.kinds).toEqual([{ kind: reviewKindOf("Hard to read on the paper"), count: 2 }]);
+});
+
+describe("Records' reasons (#1257)", () => {
+  const row = (bom: string, ...review: string[]) => ({ bom, review });
+  it("counts a row once, under its first reason", () => {
+    const rows = [row("A", "Part # 7 not in the parts map of A", "Unusual quantity: 9, Bodor 1 (B4-09) usually writes about 2 of it"), row("A", "Part # 3 not in the parts map of A"), row("B", "Hard to read")];
+    expect(reviewCounts(rows)).toEqual({ rows: 3, kinds: [{ kind: "Missing from a parts map", count: 2 }, { kind: "Hard to read", count: 1 }] });
+    expect(oneMapOf(rows)).toEqual({ bom: "A", rows: 2 });
+    expect(oneMapOf(rows.slice(1))).toBeNull();
+  });
+  it("says a reason in plain words and reads the missing Parts #", () => {
+    expect(whyWords("Part # 7 not in the parts map of A")).toBe("Part 7 is not in the parts map");
+    expect(missingPartOf("Part # 7 not in the parts map of A")).toBe(7);
+    expect(missingPartOf("Hard to read")).toBeNull();
+    expect(rightQtyMark(12, 40)).toBe("right-qty|12|40");
+  });
 });

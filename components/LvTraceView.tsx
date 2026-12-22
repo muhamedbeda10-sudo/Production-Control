@@ -64,7 +64,7 @@ export function LvTraceView({ t, frame, canEditMap = false, facts = "" }: { t: L
   const cell = (v: number | null, key: string) => <td key={key} className="p-2 text-center tabnum">{v ?? <span className="text-muted" title="No such step">—</span>}</td>;
 
   const orders = (
-      <TableFrame card sheet={members}>
+      <TableFrame sheet={members}>
         <table className="w-full text-sm border-collapse">
           <thead>
             <tr className="text-left">
@@ -104,9 +104,9 @@ export function LvTraceView({ t, frame, canEditMap = false, facts = "" }: { t: L
       </TableFrame>
   );
   const papers = (
-      <section className="bg-surface border border-frame rounded-card overflow-hidden">
+      <section className="overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b bg-surface-2/60">
-          <h2 className="text-sm font-extrabold uppercase tracking-wide">Papers</h2>
+          <h2 className="text-sm font-extrabold">Papers</h2>
           <span className="text-xs text-muted tabnum">{t.timeline.length} row{t.timeline.length === 1 ? "" : "s"}</span>
         </div>
         {t.timeline.length === 0 ? (

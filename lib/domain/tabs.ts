@@ -42,10 +42,10 @@ export function trackerPartsSeen(hidden: ReadonlySet<string>, line: ProductLine 
 
 
 export const TABS: TabDef[] = [
-  { id: "closeout", label: "Closing (Plan Tracker) and its dashboard", paths: ["/closeout", "/dashboards/closeout"] },
+  { id: "closeout", label: "Closing (Plan Tracker) and its dashboard", paths: ["/closeout", "/handover", "/dashboards/closeout"] },
   { id: "shifts", label: "Shifts", paths: ["/shifts"] },
   // the recording log (H4): every paper, production row and attendance row, fix / void
-  { id: "log", label: "Log", paths: ["/log"] },
+  { id: "log", label: "Log", paths: ["/log", "/records"] },
 
   // the id stays "tracker": the transformers' sheets (monthly and weekly), and the route when the address names no line
   { id: "tracker", label: "Plan Tracker — Transformers", paths: ["/tracker", "/orders"] },

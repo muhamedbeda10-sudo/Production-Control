@@ -34,7 +34,7 @@ export function useLeaveGuard(what: string | null | false | undefined): { guard:
   const guard = (go: () => void) => {
     const lost = whatRef.current;
     if (!lost) { go(); return; }
-    void confirm({ title: "Leave without saving?", body: `${lost} will be lost: nothing of it is saved yet.`, confirmLabel: "Leave and lose it", danger: true }).then((ok) => { if (ok) go(); });
+    void confirm({ title: "Leave without saving?", body: `${lost} will be lost: nothing of it is saved yet.`, confirmLabel: "Leave and lose it", keepLabel: "Keep editing", danger: true }).then((ok) => { if (ok) go(); });
   };
   return { guard, dialog };
 }

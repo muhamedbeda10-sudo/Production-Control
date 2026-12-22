@@ -11,7 +11,7 @@ export const metadata = { title: "Reports — ATC" };
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await guardTab("/reports");
   const [first] = await listReports();
-  if (!first) return <><PageHead title="Reports" /><TableEmpty framed title="No report yet" hint="A report is added through the API (propose_report)." /></>;
+  if (!first) return <><PageHead title="Reports" /><TableEmpty title="No report yet" hint="A report is added through the API (propose_report)." /></>;
   const sp = new URLSearchParams(Object.entries(await searchParams).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : [])));
   redirect(`/reports/${first.slug}${sp.size ? `?${sp}` : ""}`);
 }

@@ -46,7 +46,7 @@ export function ClosingWaits({ waits, from, canAdd }: { waits: ClosingWait[]; fr
   });
 
   return (
-    <details className="bg-surface border border-frame rounded-xl" open={waiting.length > 0}>
+    <details open={waiting.length > 0}>
       {/* the panel in plain words on its hover (Beda 12-12, #457), the Add all on the same line: no block of text (Beda 15-12) */}
       <summary className="flex flex-wrap items-center gap-x-2 gap-y-1 p-2 text-sm font-extrabold cursor-pointer"
         title={`The first step of closing an order on the ERP (Odoo). A transformer part counts as finished once the MTR shows it delivered, an LV panel or meter box once it is painted. Every part the Plan Tracker shows finished since ${fromDay} that is not on the Closing log yet is listed here. Add to Closing puts it on the log below, where the office types its ERP MO and ticks it Done once it is closed.`}>

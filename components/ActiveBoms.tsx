@@ -73,7 +73,7 @@ export function ActiveBoms({ line, boms, month, countedTo }: { line: ProductLine
         <div className="trace-date"><CalendarCheck size={16} aria-hidden /> Papers to <strong>{countedTo ? formatDate(countedTo) : "—"}</strong></div>
       </div>
 
-      <TableFrame card sheet={sheet} density="own">
+      <TableFrame sheet={sheet} density="own">
         <table className="erp-table w-full border-collapse log-table trace-table">
           <caption className="sr-only">Active BoMs of the {LINE_WORD[line]}</caption>
           <thead>

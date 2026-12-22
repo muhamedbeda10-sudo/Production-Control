@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import type { ApiToken } from "@prisma/client";
-import { Copy, Plug } from "lucide-react";
+import { Copy } from "lucide-react";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { IconButton, Input, Note, Select } from "@/components/primitives";
 import { Badge, type BadgeTone } from "@/components/Badge";
@@ -61,7 +61,7 @@ export function ApiTokensModal({ user, tokens, onClose }: { user: { id: number; 
   };
 
   return (
-    <Modal icon={Plug} tone="people" title={`API tokens — ${user.name}`} sub={user.email} onClose={onClose} busy={pending} width="max-w-3xl">
+    <Modal title={`API tokens — ${user.name}`} sub={user.email} onClose={onClose} busy={pending} width="max-w-3xl">
       {made && (
         <ModalSection title="The new token" hint="Shown this once. Put it where the program keeps its secrets (for a Claude session: the cloud environment's network secret for atc.bedaaps.tech).">
           <div className="flex items-center gap-2">

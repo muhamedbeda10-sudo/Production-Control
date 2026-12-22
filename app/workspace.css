@@ -10,23 +10,12 @@
     --nav-active: #65e2b2;
     --nav-fg: #ced9e4;
     --nav-heading: #e5ebf1;
-    --segment-shadow: 0 1px 3px #0001;
     --nav-dim: #99abbb;
     --nav-border: #263340;
   }
-  .app-top { box-shadow: var(--panel-shadow); }
   .app-top .toolbar-row { gap: 8px; }
-  .app-top .seg { border-radius: 9px; padding: 3px; border-color: var(--line-soft); background: var(--surface-2); }
-  .app-top .seg > :is(a,button) { min-height: 26px; padding-inline: 9px; font-weight: 600; }
-  .app-top .seg > .on { box-shadow: var(--segment-shadow); }
-  .app-top .seg > :not(.on):hover { background-color: var(--surface); }
-  .app-top .top-slot :is(.ctl,.chip-toggle,.hs-trigger,.btn-sm) { min-height: 34px; border-radius: 8px; font-size: 12.5px; }
-  .app-top .top-slot :is(.chip-toggle,.hs-trigger):not([aria-pressed=true],[aria-expanded=true],.filter-chip-on *) {
-    border-color: var(--border); background: var(--surface); color: var(--foreground); font-weight: 540;
-  }
-  .app-top .top-slot :is(.chip-toggle,.hs-trigger):hover { border-color: var(--brand); }
+  .app-top .top-slot :is(.ctl,.chip-toggle,.hs-trigger,.btn-sm) { min-height: 32px; }
   .app-top .top-slot :is(.bar-search,.trace-search) input.ctl { background: var(--surface-2); border-color: var(--border); padding-inline: 32px 26px; }
-  .app-top .top-slot input.ctl:focus { outline: 2px solid var(--brand); outline-offset: -1px; }
   .app-top .top-slot .bar-search input.ctl { width: 100%; }
   .app-top .top-slot .filter-reset { padding-inline: 8px; }
   .filter-count { display: grid; place-items: center; border-radius: 50%; width: 18px; height: 18px; color: var(--brand-ink); background: var(--surface); font-size: 11px; }
@@ -40,7 +29,7 @@
   .app-top .top-search:hover { background: var(--surface-2); }
   .trace-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 12px; align-items: center; }
   .trace-stat, .trace-date, .tracker-progress .tracker-metric {
-    border: 1px solid var(--border); border-radius: 12px; box-shadow: var(--panel-shadow); background: var(--surface);
+    border: 1px solid var(--border);
   }
   .trace-stat {
     --stat: var(--brand-ink);
@@ -50,7 +39,7 @@
   .trace-stat[data-hue=bad] { --stat: var(--bad-fg); }
   .trace-stat[data-hue=warn] { --stat: var(--warn-fg); }
   .trace-stat[data-hue=info] { --stat: var(--info-fg); }
-  .trace-stat-icon { grid-row: span 2; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 9px; color: var(--stat); background: color-mix(in srgb, var(--stat) 11%, var(--surface)); }
+  .trace-stat-icon { grid-row: span 2; display: grid; place-items: center; width: 30px; height: 30px; color: var(--stat); background: color-mix(in srgb, var(--stat) 11%, var(--surface)); }
   .trace-stat strong { font-size: 19px; line-height: 1.1; font-weight: 660; font-variant-numeric: tabular-nums; color: var(--foreground); }
   .trace-stat:hover, .trace-stat[aria-pressed=true] { border-color: color-mix(in srgb, var(--stat) 65%, var(--border)); background: color-mix(in srgb, var(--stat) 5%, var(--surface)); }
   .trace-date { padding: 8px 16px; color: var(--muted); font-size: 12px; align-self: stretch; display: grid; align-content: center; align-items: center; grid-template-columns: auto auto; gap: 6px; }
@@ -60,7 +49,6 @@
   .tracker-progress .tracker-metric { padding: 7px 12px; }
   .tracker-progress .tracker-metric .meter { height: 4px; margin-block: 5px 3px; }
   .tracker-progress .tracker-metric .kpi-detail { font-size: 12px; }
-  .dt.rounded-card { border-radius: 12px; box-shadow: var(--panel-shadow); }
   .dt .log-table th { font-size: 12px; font-weight: 600; text-transform: none; color: var(--muted); }
   .dt .log-table tbody td { border-bottom-color: var(--line-soft); }
   .dt .trace-table :is(th,td) { padding-inline: 14px; }
@@ -73,14 +61,14 @@
   .dt .trace-code a:hover { color: var(--brand-ink); }
   .trace-done { display: flex; align-items: center; justify-content: center; gap: 10px; }
   .trace-done .meter { width: clamp(52px, 6vw, 112px); height: 6px; }
-  .dt .trace-table .pill { border: none; padding: 4px 10px; height: auto; font-size: 12px; border-radius: 20px; }
+  .dt .trace-table .pill { border: none; padding: 4px 10px; height: auto; font-size: 12px; }
   .dt .trace-table .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 }
 @media screen and (min-width: 640px) {
   .tracker-progress.print-keep { grid-template-columns: repeat(auto-fit,minmax(8.75rem,1fr)); }
 
   .app-top .bar-search { width: clamp(152px, 16vw, 300px); }
-  .app-top .top-slot .filter-panel { padding: 16px; border-radius: 13px; max-height: calc(100dvh - var(--bar-h) - 16px); overflow-y: auto; }
+  .app-top .top-slot .filter-panel { padding: 16px; max-height: calc(100dvh - var(--bar-h) - 16px); overflow-y: auto; }
   .filter-panel .hs-menu { max-height: min(200px, 35dvh); }
 }
 @media screen and (min-width: 640px) and (max-width: 960px) {
@@ -121,7 +109,7 @@
   .tracker-view .lv-sheet tbody td { height: 46px; }
   .tracker-view .lv-sheet thead th { height: 48px; }
   .tracker-view .lv-sheet .stick-bom a { font-weight: 600; }
-  .tracker-view .lv-sheet .pill { border-radius: 8px; padding-inline: 8px; }
+  .tracker-view .lv-sheet .pill { padding-inline: 8px; }
   .tracker-view .lv-sheet tr.casc-head > td:first-child { border-inline-start: 3px solid var(--brand); }
   .tracker-view .lv-sheet :is(td,th):not(.stick-end, .stick-bom) { border-right-color: transparent; }
   .dt .trace-table th:last-child { padding-inline-end: 30px; }
@@ -138,8 +126,7 @@
     display: flex; flex-direction: column; align-items: stretch; gap: 10px;
     padding: 14px 14px calc(14px + env(safe-area-inset-bottom, 0px));
     max-height: 75dvh; overflow-y: auto;
-    background: var(--surface); color: var(--foreground); border-top: 1px solid var(--border);
-    border-radius: 14px 14px 0 0; box-shadow: 0 -8px 28px rgb(0 0 0 / 0.18);
+    background: var(--surface); color: var(--foreground); border-top: 1px solid var(--foreground);
   }
   .phone-filters-head { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-md); }
   .app-top .top-slot > [data-wrap] .phone-filters > * { flex: none; }

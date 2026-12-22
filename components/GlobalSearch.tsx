@@ -101,7 +101,7 @@ export function SearchBox({ pages, userId, onClose }: { pages: SearchPage[]; use
 
   const cur = hits[on];
   return (
-    <Modal icon={Search} title="Search" sub="An MO, a code (BOM), an SOI, a customer or a page" onClose={onClose} width="max-w-xl">
+    <Modal title="Search" sub="An MO, a code (BOM), an SOI, a customer or a page" onClose={onClose} width="max-w-xl">
       <input
         type="search"
         value={text}

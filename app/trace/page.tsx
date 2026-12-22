@@ -23,7 +23,6 @@ import type { OrderFrame } from "@/components/flow/OrderShell";
 import { oneOrder, type OneOrder } from "@/lib/server/oneOrder";
 import { pageDay } from "@/lib/server/pageDay";
 import { dayHref } from "@/lib/domain/pageDay";
-import { isCancelledStatus } from "@/lib/domain/closeout";
 import { delaysView } from "@/lib/server/delays";
 import { delaysOfMo } from "@/lib/tracking/delays";
 
@@ -59,7 +58,7 @@ export default async function TracePage({
           {!active && <TraceSearch line={line} />}
         </PageHeader>
         {active ? <ActiveBomsList line={line} boms={active.boms} month={active.month} countedTo={active.countedTo} /> : (
-          <div className="rounded-2xl bg-surface border border-border/60 shadow-sm p-10 flex flex-col items-center gap-3 text-center">
+          <div className="flex flex-col items-start gap-3 py-6">
             <Search size={36} className="text-muted" aria-hidden />
             <p className="text-sm text-muted">Type a code or an order number to trace it.</p>
           </div>
@@ -94,7 +93,7 @@ export default async function TracePage({
           <PageHeader title={`Trace — ${lt.key}`} sub={`No ${what} order or log row carries this code.`}>
             <Link href={dayHref(`/orders?line=${line}`, d)} className="text-brand-ink text-sm font-semibold">Back to the orders</Link>
           </PageHeader>
-          <div className="rounded-2xl bg-surface border border-border/60 shadow-sm p-10 flex flex-col items-center gap-3 text-center">
+          <div className="flex flex-col items-start gap-3 py-6">
             <SearchX size={36} className="text-muted" aria-hidden />
             <p className="text-sm text-muted">
               Nothing found for <b>{lt.key}</b> on the {LINE_WORD[line]} — try another code or order, or look for it on{" "}
@@ -107,7 +106,7 @@ export default async function TracePage({
     }
     const { whole } = lt.progress;
     return wrap(<LvTraceView t={lt} canEditMap={canEditMap} facts={factsOf(one)}
-      frame={frameOf(one, { ordered: whole.required, finished: whole.paint, delivered: whole.delivered || null, left: Math.max(0, whole.required - whole.paint), closed: { rows: 0, done: 0 } })} />);
+      frame={frameOf(one, { ordered: whole.required, finished: whole.paint, delivered: whole.delivered || null, left: Math.max(0, whole.required - whole.paint) })} />);
   }
 
   // the order's rows on the Close-out log, for whoever sees the Close-out log
@@ -120,7 +119,7 @@ export default async function TracePage({
         <PageHeader title={`Trace — ${t.key}`} sub="This code or order does not appear in any plan or recorded paper yet.">
           <Link href={dayHref("/orders?line=TR", d)} className="text-brand-ink text-sm font-semibold">Back to the orders</Link>
         </PageHeader>
-        <div className="rounded-2xl bg-surface border border-border/60 shadow-sm p-10 flex flex-col items-center gap-3 text-center">
+        <div className="flex flex-col items-start gap-3 py-6">
           <SearchX size={36} className="text-muted" aria-hidden />
           <p className="text-sm text-muted">
             Nothing found for <b>{t.key}</b> — try another code or order, or look for it on{" "}
@@ -135,9 +134,8 @@ export default async function TracePage({
   // a transformer BOM with no parts map (#268): its Parts # papers make no units; the panels' and boxes' papers use
   // their line's form legend
   const noPartsMap = !!t.bom && (await bomHasPartsMap(t.bom).catch(() => null)) === false;
-  const logged = t.closeout.filter((r) => !isCancelledStatus(r.status));
   return wrap(<TraceView t={t} closeout={seesCloseout} noPartsMap={noPartsMap} canEditMap={canEditMap} facts={factsOf(one)}
-    frame={frameOf(one, { ordered: t.requiredSets, finished: t.completeSets, delivered: t.deliveredSets, left: Math.max(0, t.requiredSets - t.completeSets), closed: { rows: logged.length, done: logged.filter((r) => r.done).length } })} />);
+    frame={frameOf(one, { ordered: t.requiredSets, finished: t.completeSets, delivered: t.deliveredSets, left: Math.max(0, t.requiredSets - t.completeSets) })} />);
 }
 
 /** "the panels or the meter boxes": links to the same search on the other two lines. */
