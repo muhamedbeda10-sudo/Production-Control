@@ -59,11 +59,13 @@ export function DataQualityView({ dq, canAccept = false }: { dq: DataQuality; ca
   const groups = useMemo(() => alikeGroups(sheet.rows), [sheet.rows]);
   const limit = useRowLimit(groups);
   const toggle = (key: string) => setOpen((o) => { const n = new Set(o); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+  // a row's pick id is its finding's place in the whole list (a head's: its group's), so a fold or a sort never moves a pick
+  const places = useMemo(() => ({ findings: new Map(all.map((i, n) => [i.id, n])), heads: new Map(alikeGroups(all).map((g, n) => [g.key, n])) }), [all]);
   // the rows on screen, picked as on Log › Recorded (#952): a double click opens where to correct it, the menu its MO too
   const shownLines = useMemo(() => limit.shown.flatMap(({ key, issues }): Omit<Line, "id">[] => (issues.length === 1
     ? [{ head: false, under: false, key, issues }]
     : [{ head: true, under: false, key, issues }, ...(open.has(key) ? issues.map((i) => ({ head: false, under: true, key, issues: [i] })) : [])]))
-    .map((l, id): Line => ({ ...l, id })), [limit.shown, open]);
+    .map((l): Line => ({ ...l, id: l.head ? -1 - places.heads.get(l.key)! : places.findings.get(l.issues[0].id)! })), [limit.shown, open, places]);
   const found = (ls: readonly Line[]) => [...new Set(ls.flatMap((l) => l.issues))];
   const pick = useRowPick(shownLines, {
     onEdit: (l) => { if (l.head) toggle(l.key); else router.push(l.issues[0].href); },
@@ -77,7 +79,8 @@ export function DataQualityView({ dq, canAccept = false }: { dq: DataQuality; ca
       return entries;
     },
   });
-  const reset = () => { setQ(""); setSource(""); setSeverity(""); setLine(""); setShow(""); };
+  const pickShow = (v: string) => { pick.clear(); setShow(v); };
+  const reset = () => { setQ(""); setSource(""); setSeverity(""); setLine(""); pickShow(""); };
   const failed = dq.reconciliation.filter((c) => !c.ok).length;
   const lines = [...new Set(all.map((i) => i.line).filter(Boolean))].sort();
 
@@ -90,7 +93,7 @@ export function DataQualityView({ dq, canAccept = false }: { dq: DataQuality; ca
         </>}
       >
         {view === "issues" && <>
-          <FilterSelect label="Show" value={show} onChange={setShow} allLabel="To correct" options={[{ value: "accepted", label: `Accepted (${dq.accepted.length})` }]} />
+          <FilterSelect label="Show" value={show} onChange={pickShow} allLabel="To correct" options={[{ value: "accepted", label: `Accepted (${dq.accepted.length})` }]} />
           <FilterSelect multi label="Source" value={source} onChange={setSource} options={[...new Set(all.map((i) => i.source))].map((s) => ({ value: s, label: s }))} />
           <FilterSelect multi label="Severity" value={severity} onChange={setSeverity} options={(Object.keys(SEVERITY) as Severity[]).map((s) => ({ value: s, label: SEVERITY[s].word }))} />
           {lines.length > 1 && <LinePicker mode="filter" label="Line" value={lineParam(line) ?? ""} onChange={setLine} lines={PRODUCT_LINES.filter((l) => lines.includes(l))} />}
@@ -148,7 +151,7 @@ export function DataQualityView({ dq, canAccept = false }: { dq: DataQuality; ca
         </TableFrame>
         {pick.menu}
         <MoreRows limit={limit} noun="kinds of finding" />
-        {accepting && <AcceptFindingsModal {...accepting} onClose={() => setAccepting(null)} onSaved={() => { setAccepting(null); router.refresh(); }} />}
+        {accepting && <AcceptFindingsModal {...accepting} onClose={() => setAccepting(null)} onSaved={() => { setAccepting(null); pick.clear(); router.refresh(); }} />}
       </>}
 
       {view === "reconcile" && (

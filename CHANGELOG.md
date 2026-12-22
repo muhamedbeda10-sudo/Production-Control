@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-22 afternoon 70, Riyadh (screens tidied after the review #1254)
+
+- Deploy note: migration `quality_accepted` adds a table only (no backup needed); no facts rebuild; the Production report's Search page goes last on the screen by the API after the deploy.
 - Screens tidied after the 22-12 review (#1254, Beda "كل تعديلات الشاشات"):
   - The bar's filters are never cut: a bar that does not fit goes whole to the second row, on a laptop and on a phone; the search box's icon no longer lies over PDF, the sidebar shows down to its last page on a short window, a table's enlarge button stays off its last column's head, and "21 units + 54 pcs" lines up as a figure.
   - Reports has no Catalog page any more (`/reports/catalog` opens Reports). A report's page may be last on the screen while its sheet keeps its place in the Excel file (`screenLast`): the Production report opens on Daily Report, its Search last.

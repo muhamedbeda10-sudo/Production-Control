@@ -89,6 +89,17 @@ describe("on the recorded inputs", () => {
     expect(of(["A", "B", "B"], accepted).issues.map((i) => i.mo)).toEqual(["B", "B"]);
     expect(of(["A", "B"], accepted).sources.find((s) => s.source === "Off route")).toMatchObject({ health: "Healthy", issues: 0 });
   });
+  it("an accepted order or loose rows come back when their figures change", () => {
+    const order = (complete: number, accepted: Parameters<typeof dataQualityOf>[0]["accepted"] = []) => dataQualityOf(base({ orders: [{ line: "TR", mo: "1", bom: "B", open: true, qty: 100, complete, due: null, issues: ["Above plan"] }], accepted }));
+    const keep = (d: ReturnType<typeof dataQualityOf>) => [...markCounts(d.issues)].map(([mark, count]) => ({ mark, count, reason: "old", acceptedBy: null }));
+    const o = keep(order(101));
+    expect([order(101, o).issues.length, order(300, o).issues.length]).toEqual([0, 1]);
+    const loose = (n: number, accepted: Parameters<typeof dataQualityOf>[0]["accepted"] = []) => dataQualityOf(base({ log: Array.from({ length: n }, () => ({ day: "2026-12-10", qty: 4, mo: "", stage: "Bending", part: "Core" })),
+      logChecks: Array.from({ length: n }, () => ({ check: "✓ ok", line: "TX", placements: [] }) as never), accepted }));
+    const l = keep(loose(2));
+    expect(l).toMatchObject([{ count: 2 }]);
+    expect([loose(2, l).issues.length, loose(3, l).issues.length]).toEqual([0, 1]);
+  });
   it("an MTR finding comes back when its rows grow, and a critical one is never accepted", () => {
     const m = base({}).mtr, no = (n: number, accepted = [{ mark: "mtr-no-mtr-no", count: 81, reason: "old", acceptedBy: null }]) => dataQualityOf(base({ mtr: { ...m, noMtrNo: n }, accepted })).issues.length;
     expect([no(81), no(80), no(82)]).toEqual([0, 0, 1]);

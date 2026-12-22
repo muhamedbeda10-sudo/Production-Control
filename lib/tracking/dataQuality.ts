@@ -48,6 +48,8 @@ export interface DqIssue {
   href: string;
   /** What it says whatever its row's place in the Log: an accepted finding (#1254) is found again by it. */
   mark: string;
+  /** How many records it stands for (81 MTR rows with no number); most stand for one. */
+  rows: number;
   /** Findings alike share it, one row on the screen; `alike` = what they have in common. */
   group: string;
   alike: string;
@@ -57,13 +59,10 @@ export interface DqIssue {
 export interface Accepted { mark: string; count: number; reason: string; acceptedBy: string | null }
 export type AcceptedIssue = DqIssue & { reason: string; acceptedBy: string | null };
 
-/** How many a finding stands for: the MTR's say so themselves (81 rows with no number), any other is one. */
-const weight = (i: DqIssue) => (i.source === "MTR" ? i.qty ?? 1 : 1);
-
-/** How many findings each mark has now: what an acceptance keeps, and is checked against. */
+/** How many records each mark has now: what an acceptance keeps, and is checked against. */
 export function markCounts(issues: readonly DqIssue[]): Map<string, number> {
   const n = new Map<string, number>();
-  for (const i of issues) n.set(i.mark, (n.get(i.mark) ?? 0) + weight(i));
+  for (const i of issues) n.set(i.mark, (n.get(i.mark) ?? 0) + i.rows);
   return n;
 }
 
@@ -154,8 +153,8 @@ const hoursBetween = (a: string, b: string) => (Date.parse(b) - Date.parse(a)) /
 
 export function dataQualityOf(x: DqInputs): DataQuality {
   const found: DqIssue[] = [];
-  const add = (i: Omit<DqIssue, "line" | "mo" | "model" | "stage" | "qty" | "unit" | "day" | "mark" | "group" | "alike"> & Partial<DqIssue>) =>
-    found.push({ mo: "", model: "", stage: "", qty: null, unit: "", day: null, mark: i.id, group: i.id, alike: i.what, ...i, line: lineWord(i.line) }); // one word per line: TR, LV, MB
+  const add = (i: Omit<DqIssue, "line" | "mo" | "model" | "stage" | "qty" | "unit" | "day" | "mark" | "rows" | "group" | "alike"> & Partial<DqIssue>) =>
+    found.push({ mo: "", model: "", stage: "", qty: null, unit: "", day: null, mark: i.id, rows: 1, group: i.id, alike: i.what, ...i, line: lineWord(i.line) }); // one word per line: TR, LV, MB
 
   // production papers: the papers the last working day expected and did not get; rows the engine could not count
   for (const m of x.papers?.missing ?? []) {
@@ -187,7 +186,7 @@ export function dataQualityOf(x: DqInputs): DataQuality {
     loose.set(k, { qty: was.qty + r.qty, rows: was.rows + 1, day: r.day > was.day ? r.day : was.day });
   });
   for (const [line, l] of loose) {
-    add({ id: `unallocated:${line}`, severity: "info", source: "Allocation", line, qty: l.qty, unit: "pcs", day: l.day,
+    add({ id: `unallocated:${line}`, rows: l.rows, severity: "info", source: "Allocation", line, qty: l.qty, unit: "pcs", day: l.day,
       what: `${l.rows} recorded rows with no MO, FG or BoM placed on no order (pieces only)`, fix: "Give the rows their MO on the Log where the paper names one", href: "/log" });
   }
 
@@ -195,7 +194,7 @@ export function dataQualityOf(x: DqInputs): DataQuality {
   for (const o of x.orders) {
     for (const k of o.issues) {
       const what = k === "Closed below plan" ? `Closed with ${o.complete} of ${o.qty} made` : k === "Above plan" ? `More recorded than the plan asks (${o.complete} of ${o.qty} complete)` : "Open order with no stage detail (no BoM components to track)";
-      add({ id: `order:${k}:${o.line}:${o.mo}:${o.bom}`, group: `order:${k}:${o.line}`, alike: k, severity: k === "No stage detail" ? "info" : "review", source: "Orders", line: o.line, mo: o.mo, model: o.bom, qty: o.qty, unit: "units", day: o.due,
+      add({ id: `order:${k}:${o.line}:${o.mo}:${o.bom}`, mark: ["order", k, o.line, o.mo, o.bom, o.complete, o.qty].join("|"), group: `order:${k}:${o.line}`, alike: k, severity: k === "No stage detail" ? "info" : "review", source: "Orders", line: o.line, mo: o.mo, model: o.bom, qty: o.qty, unit: "units", day: o.due,
         what: `${k}: ${what}`, fix: "Check the order on the Plan Tracker", href: trackerFindHref(o.line, o.mo || o.bom, !o.open) });
     }
   }
@@ -213,7 +212,7 @@ export function dataQualityOf(x: DqInputs): DataQuality {
     add({ id: "mtr-run-failed", severity: "critical", source: "MTR", day: m.lastRun.at.slice(0, 10), what: `Last MTR sync ${m.lastRun.result}${m.lastRun.message ? `: ${m.lastRun.message}` : ""}`, fix: "Check the MTR sheet's sharing and n8n / Hermes", href: "/log/mtr" });
   }
   for (const [k, n, what] of [["text-qty", m.textQty, "quantity that is not a number (held, not counted)"], ["no-mtr-no", m.noMtrNo, "no MTR number"], ["text-date", m.textDate, "date that is not a day (left out)"], ["identical", m.identicalGroups, "groups of identical rows (a copy or two real transfers: check the MTR documents)"]] as const) {
-    if (n) add({ id: `mtr-${k}`, severity: "review", source: "MTR", qty: n, unit: k === "identical" ? "groups" : "rows", what: `${n} MTR row${n === 1 ? "" : "s"} with ${what}`, fix: "Correct the row on the MTR sheet: the next sync takes it", href: "/log/mtr" });
+    if (n) add({ id: `mtr-${k}`, rows: n, severity: "review", source: "MTR", qty: n, unit: k === "identical" ? "groups" : "rows", what: `${n} MTR row${n === 1 ? "" : "s"} with ${what}`, fix: "Correct the row on the MTR sheet: the next sync takes it", href: "/log/mtr" });
   }
 
   // the engine's own reconciliation: a failed check is a figure that differs from itself somewhere
