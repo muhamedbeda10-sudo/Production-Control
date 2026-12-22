@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-22 release 69, Riyadh (Requests left the app #1252)
+## 2026-12-22 morning 69, Riyadh (master `2e60155`: Requests left the app #1252)
 
 - Deploy note: no migration, no facts rebuild.
 - Requests left the app (#1252, Beda 22-12): the screen and its menu entry, the API tools `get_requests` / `propose_request`, the `requests-due` part of `get_alerts` and the report source `requests`. The requests already kept stay in the database, unused; no migration.
