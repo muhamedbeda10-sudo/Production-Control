@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-22 morning 66, Riyadh (master `PENDING`: Pieces of the day, one row a part by name #1245)
+## 2026-12-22 morning 66, Riyadh (master `4052607`: Pieces of the day, one row a part by name #1245)
 
 - Deploy note: no migration, no facts rebuild; the definition's Day shift / Night shift columns go in by the API after the deploy.
 - Production report, Pieces of the day (Sources, Figure rows): one row a part, its name from the parts map beside its number, with what the day and the night shift made (a row a paper read as the same part twice: Part 12, 330 night and 132 day); source `deptPieces` `day` / `night`, a period adds up per part (#1245).
