@@ -271,7 +271,7 @@ export interface OrderParts {
 /** One part-level bucket worked on the report day: its pieces, whole units and loose pieces. */
 export interface PartsProgress {
   bk: string; line: Cell; fg: Cell; key: string; model: string; ref: string; part: Cell; stage: Cell; nos: number[]; q: number[];
-  unitsCum: number; missing: number[]; of: number; units: number; leftPcs: number; left: { q: number; nm: string }[];
+  unitsCum: number; missing: number[]; of: number; units: number; unitsDay: number; leftPcs: number; left: { q: number; nm: string }[];
 }
 
 /** The report day of a run: RD its serial ('' cast away when there is none: every use is guarded by rdNum). */

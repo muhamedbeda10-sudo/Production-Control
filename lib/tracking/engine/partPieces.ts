@@ -35,6 +35,13 @@ export function piecesDoneOf(ctx: PiecesDoneOfDeps) {
       return [n, b.map[n] || legKey[lc(b.line + '|' + b.part + '|' + n)] === false ? 0 : win[n]]; // a secondary part of the map: not a unit's part, not counted; a part # the model's map lacks: all its pieces, unless that part # is secondary on every model of the line (D200)
     }).filter(function (x) { return x[1] > 0; });
   }
+  // The whole units a shift's own pieces make by themselves, no earlier piece in them: what the meter box cutting / bending
+  // cells' Achieved reads (Beda 22-12, ADR 0129).
+  function dayUnits(b: Bucket, shift: string): number {
+    if (!rdNum) return 0;
+    const lo = shift === 'Night' ? RD * 2 : RD * 2 - 1, hi = shift === 'Day' ? RD * 2 : RD * 2 + 1, nums = numsOf(b), win = cumWin(b, lo, hi);
+    return nums.length ? Math.min(...nums.map(function (n) { return Math.floor((win[n] || 0) / b.map[n].pcs); })) : 0;
+  }
   // ---------- Pieces (Beda 08-12 09:39, D153): the MOs with pieces made that do not make a whole unit yet ----------
   // Per MO + component + stage recorded by Parts #: each part of the component (Parts Map of the model), pieces per unit,
   // pieces the MO needs (MO qty x pieces per unit), done to the end of the report day and left. Done = the MO's units
@@ -124,7 +131,7 @@ export function piecesDoneOf(ctx: PiecesDoneOfDeps) {
     });
     return got;
   }
-  return { dayLoose, nkClosed, pcsDone, pcsGot };
+  return { dayLoose, dayUnits, nkClosed, pcsDone, pcsGot };
 }
 
 export interface DayPiecesOfDeps extends ReportDay, LogView {
@@ -133,6 +140,7 @@ export interface DayPiecesOfDeps extends ReportDay, LogView {
   bucketState: (b: Bucket, maxSlot: number) => BucketState;
   calcByKey: Record<string, OrderStage[]>;
   dayLoose: (b: Bucket, shift: string) => [number, number][];
+  dayUnits: (b: Bucket, shift: string) => number;
   doneIn: (b: Bucket, shift: string) => number;
   legName: Record<string, string>;
   orders: Order[];
@@ -141,7 +149,7 @@ export interface DayPiecesOfDeps extends ReportDay, LogView {
 }
 
 export function dayPiecesOf(ctx: DayPiecesOfDeps) {
-  const { RD, SHF, SHI, bucketState, calcByKey, dayLoose, doneIn, legName, log, logIJ, logX, orders, pBucketList, pBuckets, rdNum } = ctx;
+  const { RD, SHF, SHI, bucketState, calcByKey, dayLoose, dayUnits, doneIn, legName, log, logIJ, logX, orders, pBucketList, pBuckets, rdNum } = ctx;
   let ppMemo: PartsProgress[] | null = null, pieceMO: Record<string, true> | null = null, pieceLeft: Record<string, PartsProgress['left']> = {}; // one run's memos: the part-level buckets worked on the day, the MOs with loose pieces of the day and their pieces per MO | stage | part
 
   function partsProgress(): PartsProgress[] { // one row per part-level bucket worked on the report date (same for the whole run)
@@ -157,7 +165,7 @@ export function dayPiecesOf(ctx: DayPiecesOfDeps) {
       const st = bucketState(b, RD * 2 + 1);
       const own = { units: doneIn(b, SHF || ''), left: dayLoose(b, SHF || '') }; const lp = own.left.reduce(function (t, x) { return t + x[1]; }, 0);
       const raw = own.left.map(function (x) { return { q: x[1], nm: b.conv ? str(b.part) : 'Part ' + x[0] + (legName[lc(str(b.part) + '|' + x[0])] ? ' ' + legName[lc(str(b.part) + '|' + x[0])].replace(/\s*\([^)]*\)/g, '') : '') }; }); // short name: no '(HV / LV)' notes
-      out.push({ bk: bk, line: b.line, fg: b.fg, key: b.pinMO, model: b.model, ref: b.pinMO ? 'MO ' + b.ref.replace(/^.*MO\//i, '') : b.model, part: b.part, stage: b.stage, nos: nos, q: q, unitsCum: st.units, missing: st.missing, of: st.nums.length, units: own.units, leftPcs: lp, left: raw });
+      out.push({ bk: bk, line: b.line, fg: b.fg, key: b.pinMO, model: b.model, ref: b.pinMO ? 'MO ' + b.ref.replace(/^.*MO\//i, '') : b.model, part: b.part, stage: b.stage, nos: nos, q: q, unitsCum: st.units, missing: st.missing, of: st.nums.length, units: own.units, unitsDay: dayUnits(b, SHF || ''), leftPcs: lp, left: raw });
     });
     return out;
   }

@@ -106,7 +106,9 @@ describe("#1099 a Shift cell the sheet's tables follow", () => {
     expect(ws.views[0]).toMatchObject({ ySplit: 3 });
     const f: string[] = [];
     ws.eachRow((r) => r.eachCell((c) => { const v = c.value as { formula?: string }; if (v?.formula?.startsWith("CHOOSE")) f.push(v.formula); }));
-    const pick = 'CHOOSE(MATCH($B$3,{"Day + Night","Day","Night"},0)';
+    // the pick's number stands once, unseen, beside the cell
+    expect((ws.getCell("C3").value as { formula?: string }).formula).toBe('MATCH($B$3,{"Day + Night","Day","Night"},0)');
+    const pick = "CHOOSE($C$3";
     // Cutting's made and qty differ by shift; Welding made nothing at night (empty), its figures the same day and full
     expect(f).toEqual([`${pick},"3 units + 2 pcs",2,"1 units + 2 pcs")`, `${pick},5,3,2)`, `${pick},4,4,"")`, `${pick},4,4,"")`]);
   });
@@ -138,10 +140,13 @@ describe("#1212 a Day cell beside the Shift cell: the sheet's tables follow both
     expect(lists.state).toBe("hidden");
     expect([1, 2, 3].map((r) => lists.getCell(r, 1).value)).toEqual(["All days", "Mon 14-12", "Tue 15-12"]);
     const f: string[] = [];
-    ws.eachRow((r) => r.eachCell((c) => { const v = c.value as { formula?: string }; if (v?.formula?.startsWith("CHOOSE")) f.push(v.formula); }));
-    const pick = `CHOOSE((MATCH($B$3,'Lists'!$A$1:$A$3,0)-1)*3+MATCH($D$3,{"Day + Night","Day","Night"},0)`;
-    expect(f[0]).toBe(`${pick},"5 units + 2 pcs",3,"2 units + 2 pcs",2,2,"","3 units + 2 pcs",1,"2 units + 2 pcs")`);
-    expect(f[1]).toBe(`${pick},9,6,3,4,4,"",5,2,3)`);
+    ws.eachRow((r) => r.eachCell((c) => { const v = c.value as { formula?: string }; if (v?.formula?.startsWith("CHOOSE") && c.address !== "E3") f.push(v.formula); }));
+    expect((ws.getCell("E3").value as { formula?: string }).formula).toBe(`(MATCH($B$3,'Lists'!$A$1:$A$3,0)-1)*3+MATCH($D$3,{"Day + Night","Day","Night"},0)`);
+    const pick = "CHOOSE($E$3";
+    // a day x shift with no paper says so on the table's first row, never another day's department
+    expect(f[0]).toBe(`${pick},"Cutting","Cutting","Cutting","Cutting","Cutting","Nothing to show for these filters","Cutting","Cutting","Cutting")`);
+    expect(f[1]).toBe(`${pick},"5 units + 2 pcs",3,"2 units + 2 pcs",2,2,"","3 units + 2 pcs",1,"2 units + 2 pcs")`);
+    expect(f[2]).toBe(`${pick},9,6,3,4,4,"",5,2,3)`);
   });
 
   it.skipIf(!existsSync("/usr/bin/soffice"))("recalculates to the day and shift picked (LibreOffice)", async () => {
@@ -179,7 +184,7 @@ describe("#1212 a Day cell beside the Shift cell: the sheet's tables follow both
     expect(f.some((x) => x.includes('"Cutting (1)","","Cutting (1)"'))).toBe(true);
   });
 
-  it("pairs rows of the same words one to one, and adds a row only another day holds", async () => {
+  it("shows a picked day's own rows from the top, its first column too, and nothing of the other days (#1241)", async () => {
     const t: Block = { kind: "table", query: { source: "papers" }, columns: [{ field: "part" }, { field: "qty" }], total: ["qty"] };
     const rowsBy: Record<string, Row[]> = {
       "|full": [{ part: "Recut", qty: 4 }, { part: "Recut", qty: 6 }],
@@ -192,10 +197,26 @@ describe("#1212 a Day cell beside the Shift cell: the sheet's tables follow both
     const ws = wb.getWorksheet("Extra")!;
     const rows: unknown[][] = [];
     ws.eachRow((r, n) => { if (n > 4) rows.push([r.getCell(1).value, (r.getCell(2).value as { formula?: string })?.formula ?? r.getCell(2).value]); });
-    const pick = "MATCH($B$3,'Lists'!$A$1:$A$3,0)";
-    // rows of the same words pair in order: a day's Recut is read once (the 15th's on the first Recut row, its words the
-    // same), so each day's total is its own; Old MO, only on the 14th, joins the table
-    expect(rows.slice(0, 3)).toEqual([["Recut", `CHOOSE(${pick},4,4,6)`], ["Recut", `CHOOSE(${pick},6,"","")`], ["Old MO", `CHOOSE(${pick},"",2,"")`]]);
+    const pick = "$C$3";
+    // a day shows its own rows from the top, in its order: the 14th its Recut then Old MO, the 15th its one Recut and
+    // nothing under it (#1241)
+    expect(rows.slice(0, 2)).toEqual([["Recut", `CHOOSE(${pick},4,4,6)`], [{ formula: `CHOOSE(${pick},"Recut","Old MO","")`, result: "Recut" }, `CHOOSE(${pick},6,2,"")`]]);
+    expect(rows[2]).toEqual(["Total", "SUBTOTAL(9,B5:B6)"]);
+  });
+
+  it("opens each day's own order from a row the days share, and keeps a month of long words out of the formula (#1241)", async () => {
+    const t: Block = { kind: "table", query: { source: "papers" }, columns: [{ field: "line" }, { field: "mo", link: { screen: "order", mo: "{mo}", line: "TR" } }, { field: "qty", format: "pct" }, { field: "note" }] };
+    const days = Array.from({ length: 30 }, (_, i) => `2026-12-${String(i + 1).padStart(2, "0")}`);
+    const rowsBy: Record<string, Row[]> = { "|full": [{ line: "TR", mo: "MO 1", note: "n" }], ...Object.fromEntries(days.map((d, i) => [`${d}|full`, [{ line: "TR", mo: `MO ${i + 1}`, qty: 0.5, note: `${d} ${"x".repeat(200)}` }]])) };
+    const v = (k: string) => [{ views: blockViews(t, () => rowsBy[k], ctx, "x", false), failed: [] }];
+    const wb = await load(await reportWorkbookOf({ title: "Production", slug: "production", scope: "1-30 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-16T08:00:00Z"), by: null,
+      pages: [{ id: "x", title: "Late", sections: v("|full"), picks: { days, shifts: false, own: { day: "", shift: "full" }, views: Object.fromEntries(Object.keys(rowsBy).map((k) => [k, v(k)])) } }] }));
+    const ws = wb.getWorksheet("Late")!, f = (a: string) => (ws.getCell(a).value as { formula: string }).formula;
+    expect(f("B5")).toMatch(/^HYPERLINK\(CHOOSE\(/);
+    expect(f("B5")).toContain("MO+2");
+    expect(ws.getCell("C5").numFmt).toContain("%");
+    expect(f("D5")).toBe("INDEX('Day picks'!$A$1:$AE$1,$C$3)");
+    expect(wb.getWorksheet("Day picks")!.state).toBe("hidden");
   });
 
   it("adds a group only another day holds, its heading and rows empty on the other days", async () => {
@@ -210,10 +231,10 @@ describe("#1212 a Day cell beside the Shift cell: the sheet's tables follow both
       pages: [{ id: "x", title: "Loose", sections: v("|full"), picks: { days: ["2026-12-14", "2026-12-15"], shifts: false, own: { day: "", shift: "full" }, views: Object.fromEntries(Object.keys(rowsBy).map((k) => [k, v(k)])) } }] }));
     const rows: unknown[][] = [];
     wb.getWorksheet("Loose")!.eachRow((r, n) => { if (n > 4) rows.push([1, 2].map((c) => (r.getCell(c).value as { formula?: string })?.formula ?? r.getCell(c).value)); });
-    const pick = "MATCH($B$3,'Lists'!$A$1:$A$3,0)";
+    const pick = "$C$3";
     expect(rows.slice(0, 4)).toEqual([
       ["A1 (1)", ""], ["Tank", `CHOOSE(${pick},3,1,3)`],
-      [`CHOOSE(${pick},"","B2 (1)","")`, ""], ["Core", `CHOOSE(${pick},"",2,"")`],
+      [`CHOOSE(${pick},"","B2 (1)","")`, ""], [`CHOOSE(${pick},"","Core","")`, `CHOOSE(${pick},"",2,"")`],
     ]);
   });
 });
