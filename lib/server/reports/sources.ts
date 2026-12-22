@@ -429,10 +429,11 @@ async function moStages(a: SourceArgs): Promise<Row[]> {
     const k = [st.orderKey, st.component].join("\u0000");
     if (st.stage && st.left > 0 && !waits.has(k)) waits.set(k, `${st.stage} (${st.left} left)`);
   }
-  // the LV rows as the Daily Report counts them (USS bending = its cutting); a day LV cut or bent nothing needs no order's line
+  // the LV rows as the Daily Report counts them (USS bending = its cutting); an order's line is read off the newest day's
+  // run, the one every day of a period shares, never a run a day
   let stages = f.stages;
   if (stages.some((st) => st.line === "LV" && (st.stage === "Cutting" || st.stage === "Bending") && (st.madeDay || st.madeNight))) {
-    const label = new Map(((await dayRun(a))?.rep.out.result?.orders ?? []).map((o) => [String(o.key), String(o.lineLabel ?? "")]));
+    const label = new Map(((await reportFor(null, "full"))?.out.result?.orders ?? []).map((o) => [String(o.key), String(o.lineLabel ?? "")]));
     if (label.size) stages = reportBending(stages, (k) => label.get(k) ?? "");
   }
   const rows: Row[] = stages.map((st) => {
