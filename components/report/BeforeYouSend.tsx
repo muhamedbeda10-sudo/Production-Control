@@ -20,7 +20,9 @@ function Check({ i }: { i: ReadinessItem }) {
 /** What to look at before the day's report goes out (lib/tracking/reportReadiness.ts), each check with its way to be put
  *  right. Never a step before the export: only a check that blocks says the figures would be wrong. */
 export async function BeforeYouSend({ args }: { args: Pick<ReportArgs, "day" | "shift"> }) {
-  const { items } = await dayReadiness(args.day, args.shift, new Date());
+  const read = await dayReadiness(args.day, args.shift, new Date()).catch((e) => { console.error("Before you send it", e); return null; });
+  if (!read) return <section className="fl-section"><h2 className="fl-side-title">Before you send it</h2><p className="fl-muted" role="status">The checks could not be read. Refresh the page in a minute.</p></section>;
+  const { items } = read;
   const blocks = items.filter((i) => i.level === "blocked").length, warns = items.length - blocks;
   const rest = items.slice(SHOWN);
   return (

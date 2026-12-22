@@ -19,9 +19,16 @@ describe("ADR 0130: five pages and Setup", () => {
   });
 
   it("offers only what the account sees; Users the owner's, Change history an admin's", () => {
-    expect(labels(appNav({ ...owner, canSee: hiding("/handover", "/records") }, at("/today")).pages)).toEqual(["Today", "Orders", "Report"]);
+    expect(labels(appNav({ ...owner, canSee: hiding("/handover", "/records", "/shifts") }, at("/today")).pages)).toEqual(["Today", "Orders", "Report"]);
     expect(labels(appNav({ ...owner, isOwner: false }, at("/today")).setup)).toEqual(["Parts maps", "Factory settings", "Forms", "Change history"]);
     expect(labels(appNav({ canSee: () => true, isAdmin: false, isOwner: false }, at("/today")).setup)).toEqual(["Parts maps", "Factory settings", "Forms"]);
+  });
+
+  it("opens Records on the attendance for an account that sees the floor's records and not the papers", () => {
+    const floor = appNav({ ...owner, canSee: hiding("/records") }, at("/today")), papers = appNav({ ...owner, canSee: hiding("/shifts") }, at("/today"));
+    expect(floor.pages[2]).toMatchObject({ label: "Records", href: "/records?view=attendance" });
+    expect(papers.pages[2]).toMatchObject({ label: "Records", href: "/records" });
+    expect(papers.search.map((p) => p.href)).not.toContain("/records?view=attendance");
   });
 
   it("opens Orders on a line the account sees", () => {
