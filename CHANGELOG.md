@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-22 morning 68, Riyadh (master `PENDING`: Daily Report, a meter box cell reads one total again #1249; its click-through by BoM #1250)
+## 2026-12-22 morning 68, Riyadh (master `02fb6a0`: Daily Report, a meter box cell reads one total again #1249; its click-through by BoM #1250)
 
 - Deploy note: no migration, no facts rebuild; the definition (tables by BoM, the cells' second colour rule out) goes in by the API after the deploy.
 - Production report, Daily Report: a meter box Cutting / Pressing / Bending cell shows its one total again ("1,500 pcs"), on the screen and in the Excel file; #1247's parts in the cell are taken out (Beda 22-12). The click still opens the parts by name with their Day / Night columns, and the CT meter boxes table stays (#1249).
