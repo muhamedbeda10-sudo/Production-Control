@@ -1,5 +1,6 @@
 "use client";
 
+import { componentName } from "@/lib/domain/componentName";
 import { Fragment, useState } from "react";
 import { ChevronDown, ChevronRight, Puzzle } from "lucide-react";
 import { EmptyState } from "@/components/primitives";
@@ -58,9 +59,9 @@ function Row({ r, stages, open, onToggle, span }: { r: GridRow; stages: string[]
         <th scope="row" className="px-3 py-1.5 text-left font-bold whitespace-nowrap">
           {has ? (
             <button type="button" className="inline-flex items-center gap-1 hover:underline" aria-expanded={open} onClick={(e) => { e.stopPropagation(); onToggle(); }} title={open ? "Hide its parts" : "Show its parts"}>
-              <Chevron size={14} aria-hidden />{r.component}<span className="text-xs text-muted font-normal">· {parts.length} part{parts.length === 1 ? "" : "s"}</span>
+              <Chevron size={14} aria-hidden />{componentName(r.component)}<span className="text-xs text-muted font-normal">· {parts.length} part{parts.length === 1 ? "" : "s"}</span>
             </button>
-          ) : <span className="ps-[18px]">{r.component}</span>}
+          ) : <span className="ps-[18px]">{componentName(r.component)}</span>}
         </th>
         {r.allDone
           ? <td colSpan={stages.length} className="px-3 py-1.5 text-center text-ok-fg font-semibold tabnum">All stages done · {formatQty(r.allDone.done)}/{formatQty(r.allDone.plan)}</td>

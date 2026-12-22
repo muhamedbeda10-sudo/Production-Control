@@ -9,6 +9,7 @@ import { HistoryModal } from "@/components/HistoryModal";
 import { PaperPanel, usePaperOnly, usePaperPanel, type PaperSet } from "@/components/PaperPanel";
 import { Button } from "@/components/primitives";
 import { LogTabs, type LogTabCounts } from "@/components/LogTabs";
+import { componentName } from "@/lib/domain/componentName";
 import { HoverSelect } from "@/components/HoverSelect";
 import { CellEditor, ColTh, EmptyRow, TableEmpty, TableFrame, useSheet } from "@/components/DataTable";
 import type { MenuEntry } from "@/components/ContextMenu";
@@ -50,7 +51,7 @@ const SHIFT_OPTIONS = SHIFT_NAMES.map((s) => ({ value: s, label: s }));
 const timeOf = (iso: string | null) => (iso ? formatDateTime(iso) : "");
 
 /** A production row in words, as a confirm names it. */
-const whatOf = (e: LogEntry) => `${formatQty(e.qty)} × ${e.part || "units"} at ${e.stage}`;
+const whatOf = (e: LogEntry) => `${formatQty(e.qty)} × ${componentName(e.part) || "units"} at ${e.stage}`;
 
 /** What undoes a change just saved (Ctrl + Z): a fix fixed back, a void put back, a put-back voided again. */
 function undoOf(c: Change): Change | null {
@@ -121,7 +122,7 @@ export function RecordingLog({ from, to, today, days, entries, att, extra, files
   const allRows = useMemo(() => [...entries, ...extra].sort((a, b) => b.day.localeCompare(a.day)), [entries, extra]);
   const unreviewed = (e: LogEntry) => e.recording !== null && !reviewed[e.recording];
   // one search over every column the row shows (#1003)
-  const words = (e: LogEntry) => [e.day, e.shift, e.stage, e.machine, e.fg, e.bom, e.part, e.partsNo, e.partsName ?? "", String(e.qty ?? ""), e.mo, e.placed, e.extra ?? "", countedOf(e).word, e.source, e.note, e.by ?? "", ...(e.review ?? [])];
+  const words = (e: LogEntry) => [e.day, e.shift, e.stage, e.machine, e.fg, e.bom, e.part, componentName(e.part), e.partsNo, e.partsName ?? "", String(e.qty ?? ""), e.mo, e.placed, e.extra ?? "", countedOf(e).word, e.source, e.note, e.by ?? "", ...(e.review ?? [])];
   const rows = allRows.filter((e) => (!pieceRows || pieceRows[e.id] !== undefined) && (!line || e.line === line) && (!shift || e.shift.toLowerCase() === shift.toLowerCase()) && filterMatch(stage, e.stage)
     && (!onlyChanged || e.changed) && (onlyVoided ? !!e.voided : !e.voided) && (!onlyReview || needsLook(e)) && (!onlyUnreviewed || unreviewed(e)) && hit(...words(e)));
   const hasActive = !!(line || shift || stage || pieceRows || onlyChanged || onlyVoided || onlyReview || onlyUnreviewed || q);
@@ -261,7 +262,7 @@ function VoidNote({ v }: { v: NonNullable<LogEntry["voided"]> }) {
 
 /** The heads' sort and filter of the Log's tables (Beda 15-12: every table filters from its column heads). */
 export const PROD_COLS: SheetCols<LogEntry> = {
-  day: (e) => e.day, shift: (e) => e.shift, stage: (e) => e.stage, machine: (e) => e.machine, fg: (e) => (e.extra !== undefined ? `Extra · ${e.extra}` : e.fg), part: (e) => e.part,
+  day: (e) => e.day, shift: (e) => e.shift, stage: (e) => e.stage, machine: (e) => e.machine, fg: (e) => (e.extra !== undefined ? `Extra · ${e.extra}` : e.fg), part: (e) => componentName(e.part),
   partsNo: (e) => e.partsNo, qty: (e) => e.qty, placed: (e) => e.placed || e.placedMo,
 };
 
@@ -331,7 +332,7 @@ function LogTable({ rows: all, dated, canFix, empty, counted, paperOrder, review
     if (canFix && live.length) onChange({ kind: "void", ids: live.map((r) => r.id), what: live.length === 1 ? whatOf(live[0]) : rowsWord(live.length) });
   };
   const restore = (rs: LogEntry[]) => { const back = rs.filter((r) => r.voided); if (canFix && back.length) onChange({ kind: "restore", ids: back.map((r) => r.id), what: back.length === 1 ? whatOf(back[0]) : rowsWord(back.length) }); };
-  const titleOf = (e: LogEntry) => `${e.day} ${e.shift} · ${e.stage} · ${isExtra(e) ? `${e.part} · Extra work` : e.fg}`;
+  const titleOf = (e: LogEntry) => `${e.day} ${e.shift} · ${e.stage} · ${isExtra(e) ? `${componentName(e.part)} · Extra work` : e.fg}`;
   const paperRows = useMemo(() => (shownRec === null ? [] : rows.filter((r) => r.recording === shownRec).map((r) => r.id)), [rows, shownRec]);
   const pick = useRowPick(rows, {
     follow: { key: shownRec, ids: paperRows },
@@ -404,7 +405,7 @@ function LogTable({ rows: all, dated, canFix, empty, counted, paperOrder, review
                   {extra
                     ? <td><span className="badge badge-info" title="Extra work: a line on no plan, kept with its paper, in no figure">Extra · {e.extra}</span></td>
                     : <td className="log-code">{e.fg ? <a href={traceHref({ bom: e.bom || e.fg, line: e.line })} title="Open its BoM on Trace">{e.fg}</a> : <span>—</span>}{e.bom && e.bom !== e.fg && <small><a href={traceHref({ bom: e.bom, line: e.line })} title="Open its BoM on Trace">{e.bom}</a></small>}</td>}
-                  {inline(e, "part", "log-wrap", e.part || "—")}
+                  {inline(e, "part", "log-wrap", componentName(e.part) || "—")}
                   <td className="log-wrap" title={e.partsName && e.partsName !== e.partsNo ? `Parts # ${e.partsNo}` : undefined}>{e.partsName || e.partsNo || "—"}</td>
                   {inline(e, "qty", "tabnum font-bold", <>{formatQty(e.qty)}{!extra && (counted || e.partsNo) && <small className="block text-brand-ink">{formatQty(counted ? counted[e.id] : recordedPieces(e))} pcs</small>}</>)}
                   <td className="log-code log-wrap">

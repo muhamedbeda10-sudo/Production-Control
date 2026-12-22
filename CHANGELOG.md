@@ -4,6 +4,14 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Screens tidied after the 22-12 review (#1254, Beda "كل تعديلات الشاشات"):
+  - The bar's filters are never cut: a bar that does not fit goes whole to the second row, on a laptop and on a phone; the search box's icon no longer lies over PDF, the sidebar shows down to its last page on a short window, a table's enlarge button stays off its last column's head, and "21 units + 54 pcs" lines up as a figure.
+  - Reports has no Catalog page any more (`/reports/catalog` opens Reports). A report's page may be last on the screen while its sheet keeps its place in the Excel file (`screenLast`): the Production report opens on Daily Report, its Search last.
+  - Plan Tracker Summary: a column that says nothing on the rows shown (no customer, no delivery, one same status) is left out.
+  - Log › Delays: one row per MO, its latest note; the older ones unfold under it.
+  - Log › Data quality: findings alike are one row that unfolds; a finding may be accepted with a reason (it leaves the list and its counts until one more like it comes, Show › Accepted lists it and puts it back; API card `propose_quality_accept`). Migration `quality_accepted`: a new table only.
+  - One name for a meter box's and a panel's part on every screen, report and Excel file: Box assy, Main doors, Hinge cover… (was BODY, M. D., HNG COV in some places). One rule `lib/domain/componentName.ts`; what is stored, typed and given by the API keeps the plans' keys.
+
 ## 2026-12-22 morning 69, Riyadh (master `2e60155`: Requests left the app #1252)
 
 - Deploy note: no migration, no facts rebuild.

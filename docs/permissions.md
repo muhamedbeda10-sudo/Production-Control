@@ -23,6 +23,7 @@
 | `papers.fix` | Fix, void or put back a recorded row on the Log, on a line whose Plan Tracker is seen (the API's propose_log_change) | `/log` (lines: `/tracker`) | `report.record` | TR, LV, MB |
 | `mtr.sync` | Send the MTR sheet's rows (the API's POST /api/v1/mtr, the same sync and checks as n8n's hourly call), and read the sync's runs | `/log` | `mtr.sync` | TR, LV, MB |
 | `log.read` | Read the Log: the recorded rows and their kept papers | `/log` | none | TR, LV, MB |
+| `quality.accept` | Accept a Data quality finding that will not be fixed, with its reason, or put it back on the list (the API's propose_quality_accept) | `/log` | `report.record` | TR, LV, MB |
 | `tracker.read` | Read a line's Plan Tracker: its figures (the assistant's too) and an MO's parts (made / left / missing) | `/tracker` | none | TR, LV, MB |
 | `planLibrary.read` | Read the configuration: the gaps and the factory settings (Setup › Configuration) | `/admin/library` | none | TR, LV, MB |
 | `planLibrary.edit` | Change the configuration: add, change or delete a row of its tables (Setup › Configuration) | `/admin/library` | `planLibrary.edit` | TR, LV, MB |

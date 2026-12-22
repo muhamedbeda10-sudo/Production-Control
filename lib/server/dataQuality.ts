@@ -1,8 +1,10 @@
 import "server-only";
+import { prisma, withAuditReason } from "@/lib/db";
+import { UserError } from "@/lib/server/errors";
 import { factoryDayISO, isoOf } from "@/lib/domain/dates";
 import { PRODUCT_LINES } from "@/lib/domain/lines";
 import { LOG_COLS } from "@/lib/tracking/engine";
-import { dataQualityOf, dqLogRow, mtrRowQuality, type DataQuality } from "@/lib/tracking/dataQuality";
+import { dataQualityOf, dqLogRow, markCounts, mtrRowQuality, type DataQuality } from "@/lib/tracking/dataQuality";
 import { papersOfDayOf } from "@/lib/tracking/papersNudge";
 import { kitOrders, reconciliation } from "@/lib/tracking/readiness";
 import { paperFlags } from "@/lib/tracking/recordingLog";
@@ -19,10 +21,11 @@ export async function dataQuality(now = new Date()): Promise<DataQuality | null>
   const run = await engineQualityRun();
   if (!run) return null;
   const lastWorkingDay = await lastWorkingDayBefore(now);
-  const [tracker, chips, mtr, ...parts] = await Promise.all([
+  const [tracker, chips, mtr, accepted, ...parts] = await Promise.all([
     engineTracker(),
     lastWorkingDay ? papersOfDay(lastWorkingDay) : Promise.resolve(null),
     mtrPageView(null, null),
+    prisma.qualityAccepted.findMany({ select: { mark: true, count: true, reason: true, acceptedBy: true } }),
     ...PRODUCT_LINES.map((l) => bomPartsCheck(l).catch(() => null)),
   ]);
   const last = mtr.runs[0], routing = routingOf(run.routing);
@@ -40,7 +43,7 @@ export async function dataQuality(now = new Date()): Promise<DataQuality | null>
       return r && { ...r, offRoute: offRouteOf(routing, { line: run.out.result.logChecks[i]?.line || null, part: r.part, partsNo: cellText(c[LOG_COLS.partsNo]), stage: r.stage, machine: cellText(c[LOG_COLS.machine]) }) };
     }),
     mtr: { lastRun: last ? { at: last.at, result: last.result, message: last.message } : null, readAt: mtr.readAt, ...mtrRowQuality(mtr.rows) },
-    parts: Object.fromEntries(PRODUCT_LINES.map((l, i) => [l, parts[i]])),
+    accepted, parts: Object.fromEntries(PRODUCT_LINES.map((l, i) => [l, parts[i]])),
   });
 }
 
@@ -57,4 +60,26 @@ export async function dataQualityKept(now = new Date()): Promise<DataQuality | n
   kept = { key, at: now.getTime(), got };
   got.catch(() => { if (kept?.got === got) kept = null; });
   return got;
+}
+
+/** Accepts findings as they are, with the reason (#1254): off the list until more of the same are found. A critical one,
+ *  or one no longer on the list, refuses the whole. Returns how many findings it took. */
+export async function acceptFindings(marks: readonly string[], reason: string, by: string | null, now = new Date()): Promise<number> {
+  const open = (await dataQuality(now))?.issues ?? [], asked = new Set(marks), hit = open.filter((i) => asked.has(i.mark));
+  if (new Set(hit.map((i) => i.mark)).size !== asked.size) throw new UserError("The list changed since it was opened: refresh the page.", "stale");
+  if (hit.some((i) => i.severity === "critical")) throw new UserError("A critical finding is corrected, never accepted.");
+  await withAuditReason(reason, () => prisma.$transaction([...markCounts(hit)].map(([mark, count]) => {
+    const row = { count, reason, acceptedBy: by };
+    return prisma.qualityAccepted.upsert({ where: { mark }, create: { mark, ...row }, update: row });
+  })));
+  kept = null;
+  return hit.length;
+}
+
+/** Puts accepted findings back on the list. Returns how many marks it took off. */
+export async function putBackFindings(marks: readonly string[]): Promise<number> {
+  const { count } = await prisma.qualityAccepted.deleteMany({ where: { mark: { in: [...marks] } } });
+  if (!count) throw new UserError("These findings are already back on the list: refresh the page.", "stale");
+  kept = null;
+  return count;
 }

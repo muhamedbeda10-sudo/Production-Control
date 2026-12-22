@@ -1,5 +1,6 @@
 "use client";
 
+import { componentName } from "@/lib/domain/componentName";
 import { Fragment, useCallback, useEffect, useId, useRef, useState, useTransition, type Dispatch, type FormEvent, type SetStateAction } from "react";
 import { ImportMap } from "./ImportMap";
 import { Ban, ChevronDown, ChevronRight, History, Pencil, Plus, Undo2 } from "lucide-react";
@@ -30,11 +31,11 @@ export type MapChange = { kind: "add"; initial?: Partial<MapLineFields> } | { ki
 type Change = MapChange;
 type Reviewed = Extract<Awaited<ReturnType<typeof reviewMapLine>>, { ok: true }>["data"];
 
-const lineWords = (r: { component: string; partNo: number | null; name: string }) => `${r.component} #${r.partNo ?? "?"} ${r.name}`.trim();
+const lineWords = (r: { component: string; partNo: number | null; name: string }) => `${componentName(r.component)} #${r.partNo ?? "?"} ${r.name}`.trim();
 const fromOf = (r: MapRowView) => (!r.app ? "Sheet" : r.source === TYPED_SOURCE ? "Typed" : "Library");
 /** The heads' sort and filter (Beda 15-12: every table filters from its column heads). */
 export const MAP_COLS: SheetCols<MapRowView> = {
-  component: (r) => r.component, partNo: (r) => r.partNo, name: (r) => r.name, drawings: (r) => r.libNames.join(" / "), pcs: (r) => r.pcs,
+  component: (r) => componentName(r.component), partNo: (r) => r.partNo, name: (r) => r.name, drawings: (r) => r.libNames.join(" / "), pcs: (r) => r.pcs,
   key: (r) => yesNo(r.key), bent: (r) => yesNo(r.bent), confidence: (r) => r.confidence, from: fromOf,
 };
 const NO_ROWS: MapRowView[] = [];
@@ -148,7 +149,7 @@ export function PartsMaps({ line, initialModel = "", head, inline = false }: { l
                       <tr className="trace-mo">
                         <th scope="rowgroup" className="text-left font-bold whitespace-nowrap">
                           <button type="button" className="inline-flex items-center gap-1 hover:underline" aria-expanded={!shut} onClick={() => flip(setClosed, c.component)} title={shut ? "Show its lines" : "Hide its lines"}>
-                            <Chevron size={14} aria-hidden />{c.component}<span className="text-xs text-muted font-normal">· {c.lines.length} line{c.lines.length === 1 ? "" : "s"}</span>
+                            <Chevron size={14} aria-hidden />{componentName(c.component)}<span className="text-xs text-muted font-normal">· {c.lines.length} line{c.lines.length === 1 ? "" : "s"}</span>
                           </button>
                         </th>
                         <td colSpan={span - 1} />
@@ -232,7 +233,7 @@ export function MapChangeModal({ line, model, parts, change, onClose, onSaved }:
     setError("");
     const r = await saveMapLine({ change: input, at: review.at, reason }).catch(() => ({ ok: false as const, code: undefined, error: "Not saved: check your connection and try again." }));
     if (r.ok) {
-      onSaved(`${change.kind === "add" ? `${fields.component} #${fields.partNo} added to ${model}` : `${what} ${k.done}`}: ${k.figures}.`);
+      onSaved(`${change.kind === "add" ? `${componentName(fields.component)} #${fields.partNo} added to ${model}` : `${what} ${k.done}`}: ${k.figures}.`);
       return;
     }
     setError(r.error);
@@ -248,7 +249,7 @@ export function MapChangeModal({ line, model, parts, change, onClose, onSaved }:
             <div className="fix-grid">
               <label>Component<Select compact required value={fields.component} onChange={(e) => set("component", e.target.value)}>
                 <option value="">-</option>
-                {choices.map((p) => <option key={p} value={p}>{p}</option>)}
+                {choices.map((p) => <option key={p} value={p}>{componentName(p)}</option>)}
               </Select></label>
               <label>Part #<Input compact type="number" inputMode="numeric" min={1} step={1} required value={fields.partNo ?? ""} onChange={(e) => set("partNo", numOf(e.target.value))} /></label>
               <label>Name<Input compact type="text" required maxLength={120} value={fields.name} onChange={(e) => set("name", e.target.value)} /></label>

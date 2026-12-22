@@ -11,6 +11,7 @@ import { RECORD_STAGES } from "./engine/layout";
 import { MAX_PEOPLE, SHIFT_NAMES, type LogDraft, type OpenOrder } from "./intake";
 import { PMAP_LINES, mapRowSubject, norm } from "./partsMap";
 import { EXTRA_TAB, extraLineOf, extraSubject } from "./extraWork";
+import { componentName } from "@/lib/domain/componentName";
 import { LINE_LABEL, PRODUCT_LINES, linesOfShop, screenLineOf, type ShopLine, type ProductLine } from "@/lib/domain/lines";
 
 const text = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
@@ -221,8 +222,8 @@ export function fixOptions(p: FixPicks, fix: LogFix, line: ProductLine): Record<
     fg: ofOrders("fg", "—"),
     bom: ofOrders("bom", "—"),
     part: kept([
-      ...own.map((x) => ({ value: x, label: x, group: `This BoM · ${bomName}` })),
-      ...p.lineParts[line].filter((x) => !ownSet.has(norm(x))).map((x) => ({ value: x, label: x, group: `${LINE_LABEL[line]} parts` })),
+      ...own.map((x) => ({ value: x, label: componentName(x), group: `This BoM · ${bomName}` })),
+      ...p.lineParts[line].filter((x) => !ownSet.has(norm(x))).map((x) => ({ value: x, label: componentName(x), group: `${LINE_LABEL[line]} parts` })),
     ], fix.part),
     mo: kept([{ value: "", label: "The engine picks" },
       ...lines.flatMap((l) => ordersOf(l).map((o) => ({ value: o.mo, label: o.mo, group: LINE_LABEL[l], hint: [o.fg, o.bom !== o.fg ? o.bom : ""].filter(Boolean).join(" · ") })))

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readInputsFile } from "./numberLock";
 import { ENG, LOG_COLS } from "./engine";
 import { isoOf } from "@/lib/domain/dates";
-import { dataQualityOf, dqLogRow, mtrRowQuality, type DqInputs } from "./dataQuality";
+import { alikeGroups, markCounts, dataQualityOf, dqLogRow, mtrRowQuality, type DqInputs } from "./dataQuality";
 import type { MtrEntry } from "./mtrView";
 
 const base = (x: Partial<DqInputs> = {}): DqInputs => ({
@@ -76,5 +76,23 @@ describe("on the recorded inputs", () => {
     const d = dataQualityOf(base({ gaps: out.result.papers, logChecks: out.result.logChecks, checks: out.result.checks, log: inp.log.map((c) => dqLogRow(c, LOG_COLS, isoOf)) }));
     expect(d.reconciliation.length).toBe(out.result.checks.length);
     expect(new Set(d.issues.map((i) => i.id)).size).toBe(d.issues.length);
+  });
+  it("findings alike are one group, and an accepted one is off the list until more of it are found (#1254)", () => {
+    const row = (mo: string) => ({ day: "2026-12-10", qty: 4, mo, stage: "Bending", part: "M. D.", offRoute: "B5-25 is not on its route" });
+    const ok = { check: "✓ ok", line: "MB", placements: [{}] } as never;
+    const of = (rows: string[], accepted: Parameters<typeof dataQualityOf>[0]["accepted"] = []) => dataQualityOf(base({ log: rows.map(row), logChecks: rows.map(() => ok), accepted }));
+    const d = of(["A", "B"]);
+    expect(alikeGroups(d.issues).map((g) => [g.issues[0].alike, g.issues.length])).toEqual([["Main doors at Bending: B5-25 is not on its route", 2]]);
+    const accepted = [...markCounts(d.issues)].map(([mark, count]) => ({ mark, count, reason: "old", acceptedBy: "Beda" }));
+    expect(of(["B", "A"], accepted)).toMatchObject({ issues: [], accepted: [{ mo: "B", reason: "old" }, { mo: "A" }] }); // wherever its row stands
+    expect(of(["A", "B", "C"], accepted).issues.map((i) => i.mo)).toEqual(["C"]);
+    expect(of(["A", "B", "B"], accepted).issues.map((i) => i.mo)).toEqual(["B", "B"]);
+    expect(of(["A", "B"], accepted).sources.find((s) => s.source === "Off route")).toMatchObject({ health: "Healthy", issues: 0 });
+  });
+  it("an MTR finding comes back when its rows grow, and a critical one is never accepted", () => {
+    const m = base({}).mtr, no = (n: number, accepted = [{ mark: "mtr-no-mtr-no", count: 81, reason: "old", acceptedBy: null }]) => dataQualityOf(base({ mtr: { ...m, noMtrNo: n }, accepted })).issues.length;
+    expect([no(81), no(80), no(82)]).toEqual([0, 0, 1]);
+    const failed = base({ checks: [{ name: "Sum", ok: false, what: "differs" } as never], accepted: [{ mark: "check:Sum", count: 1, reason: "x", acceptedBy: null }] });
+    expect(dataQualityOf(failed).issues).toHaveLength(1);
   });
 });

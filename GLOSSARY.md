@@ -225,10 +225,6 @@ What a report day's figures are worth before they are sent, shown on the report'
 _Avoid_: report copy (gone with ADR 0102), validation
 _Arabic_: جاهزية التقرير
 
-**Report catalog**:
-Reports' list of every **Report** as a card: what it is for, who it is for, and its kind (followed on screen, sent as its Excel file by Beda himself, or both), kept in the report's definition.
-_Avoid_: report list, outbox
-
 **Closing**:
 Confirming on the ERP (Odoo) an **MO** the factory finished: a TR component when delivered, an LV or MB order when painted.
 _Avoid_: close-out (the old name)

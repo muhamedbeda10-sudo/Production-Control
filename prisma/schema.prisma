@@ -717,6 +717,17 @@ model ViewSetting {
   updatedBy String?
 }
 
+/// A Data quality finding accepted as it is (#1254): `mark` = what it says, `count` = how many were accepted.
+model QualityAccepted {
+  id         Int      @id @default(autoincrement())
+  mark       String   @unique
+  count      Int
+  reason     String
+  acceptedBy String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
 model ReportDef {
   id        Int      @id @default(autoincrement())
   slug      String   @unique // the report's word in its address: /reports/<slug>

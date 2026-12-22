@@ -10,6 +10,7 @@ import type { Row } from "@/lib/domain/reports/template";
 import { ENG, closedNoPaperOf, orderPartsOf, weekCompsOf } from "@/lib/tracking/engine";
 import { delayedBomRows } from "@/lib/tracking/delayedBoms";
 import { mtrLive } from "@/lib/tracking/mtrView";
+import { componentName, componentWords } from "@/lib/domain/componentName";
 import { moWaitsOn } from "@/lib/domain/rules/stageWaits";
 import { LV_PANELS, RECORD_STAGES, routingOf } from "@/lib/domain/rules/routing";
 import { partsOfBom } from "@/lib/tracking/orderParts";
@@ -728,6 +729,23 @@ const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
 };
 
 /** A source's rows for the report's filters; [] when the data cannot be read (the block says it is empty). */
-export function loadSource(id: SourceId, a: SourceArgs): Promise<Row[]> {
-  return LOADERS[id](a);
+export async function loadSource(id: SourceId, a: SourceArgs): Promise<Row[]> {
+  return (await LOADERS[id](a)).map(named);
+}
+
+/** The fields that hold a component (or a part) by itself, and those that name one inside their words. */
+const NAME_FIELDS = ["component", "part", "label", "partLabel", "blockComponent"], WORD_FIELDS = ["item", "what", "waitingOn", "blocker", "title", "figTitle"];
+
+/** A row with its components by their one name (#1254), so the screen, its filters and the Excel file say the same. */
+function named(row: Row): Row {
+  let out = row;
+  const put = (f: string, read: (v: string) => string) => {
+    const v = row[f];
+    if (typeof v !== "string") return;
+    const name = read(v);
+    if (name !== v) out = { ...out, [f]: name };
+  };
+  for (const f of NAME_FIELDS) put(f, componentName);
+  for (const f of WORD_FIELDS) put(f, componentWords);
+  return out;
 }

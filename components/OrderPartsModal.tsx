@@ -1,5 +1,6 @@
 "use client";
 
+import { componentName } from "@/lib/domain/componentName";
 import { Fragment, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { Puzzle } from "lucide-react";
@@ -67,7 +68,7 @@ function PartsTable({ block, show, pieces }: { block: OrderParts; show: Show; /*
           {rows.map(({ c, s, wait, parts }) => (
             <Fragment key={`${c.component}|${s.stage}`}>
               <tr className="font-semibold">
-                <td className="log-wrap">{c.component} · {stageWord(s)}{wait.kind !== "done" && <span className="sm:hidden block text-xs font-normal"><WaitCell w={wait} lead /></span>}</td>
+                <td className="log-wrap">{componentName(c.component)} · {stageWord(s)}{wait.kind !== "done" && <span className="sm:hidden block text-xs font-normal"><WaitCell w={wait} lead /></span>}</td>
                 {pieces && <td data-align="num" className="hidden sm:table-cell" aria-hidden />}
                 <td data-align="num" className="hidden sm:table-cell tabnum">{formatQty(s.plan)}</td>
                 <td data-align="num" className="hidden sm:table-cell tabnum">{formatQty(s.done)}</td>
@@ -78,7 +79,7 @@ function PartsTable({ block, show, pieces }: { block: OrderParts; show: Show; /*
               </tr>
               {parts.map((p) => (
                 <tr key={`${c.component}|${s.stage}|${p.no ?? p.name}|${p.perUnit}`}>
-                  <td className="log-wrap" title={`${formatQty(p.done)} of ${formatQty(p.needed)} done`}><span className="sr-only">{c.component} {stageWord(s)} </span>{p.no !== null && <b className="tabnum">#{p.no} </b>}{p.name || "—"}{!p.key && <span className="text-fine text-muted"> · not key</span>}</td>
+                  <td className="log-wrap" title={`${formatQty(p.done)} of ${formatQty(p.needed)} done`}><span className="sr-only">{componentName(c.component)} {stageWord(s)} </span>{p.no !== null && <b className="tabnum">#{p.no} </b>}{p.name || "—"}{!p.key && <span className="text-fine text-muted"> · not key</span>}</td>
                   <td data-align="num" className="hidden sm:table-cell tabnum">{formatQty(p.perUnit)}</td>
                   <td data-align="num" className="hidden sm:table-cell tabnum">{formatQty(p.needed)}</td>
                   <td data-align="num" className="hidden sm:table-cell tabnum">{formatQty(p.done)}</td>
@@ -100,7 +101,7 @@ function PartsTable({ block, show, pieces }: { block: OrderParts; show: Show; /*
 /** What the unit does not count (#871: a TR Mono Frame, Drain Valve, made outside): one line, information only. */
 export function OutsideNote({ block }: { block: OrderParts }) {
   if (!block.outside.length) return null;
-  const said = block.outside.map((x) => `${x.component} ${formatQty(x.done)} of ${formatQty(x.plan)} ${x.stage === "Delivery" ? "supplied" : x.stage.toLowerCase()}`);
+  const said = block.outside.map((x) => `${componentName(x.component)} ${formatQty(x.done)} of ${formatQty(x.plan)} ${x.stage === "Delivery" ? "supplied" : x.stage.toLowerCase()}`);
   return <p className="text-fine text-muted">Not counted in the unit (made outside), for information: {said.join(" · ")}{block.outside.some((x) => x.stage === "Delivery") && " per the MTR"}.</p>;
 }
 

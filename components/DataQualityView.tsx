@@ -2,9 +2,9 @@
 
 import { filterMatch } from "@/lib/domain/filterAddress";
 import Link from "next/link";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { CheckCheck, ExternalLink, Scale, Wrench } from "lucide-react";
+import { CheckCheck, ChevronDown, ChevronRight, ExternalLink, Scale, Undo2, Wrench } from "lucide-react";
 import { PickFoot, useRowPick } from "@/components/RowPick";
 import type { MenuEntry } from "@/components/ContextMenu";
 import { traceHref } from "@/lib/domain/links";
@@ -16,11 +16,17 @@ import { ColTh, EmptyRow, MoreRows, SheetButton, TableEmpty, TableFrame, useRowL
 import { Badge } from "@/components/Badge";
 import { formatDate, formatFigure } from "@/lib/domain/format";
 import type { SheetCols } from "@/lib/domain/sheet";
-import type { DataQuality, DqIssue, Severity } from "@/lib/tracking/dataQuality";
+import { alikeGroups, type AcceptedIssue, type DataQuality, type DqIssue, type Severity } from "@/lib/tracking/dataQuality";
+import { AcceptFindingsModal } from "@/components/AcceptFindingsModal";
 
 // Data quality (brief phase 4): Issues (what to correct, where) and Reconciliation (the engine's own consistency checks),
 // rows only (Beda 16-12, #977: the sources' overview and the figures above them left the Log). Shows only: lib/tracking/dataQuality.ts judges.
 
+// Findings alike are one row with their count, the findings under it on a click; one that will not be fixed is accepted
+// with its reason (the menu) and leaves the list until more of the same are found (#1254, Beda 22-12).
+
+/** A row on screen: a lone finding, a group's head (its findings) or a finding under its open head. */
+interface Line { id: number; head: boolean; under: boolean; key: string; issues: (DqIssue & Partial<AcceptedIssue>)[] }
 type View = "issues" | "reconcile";
 const SEVERITY: Record<Severity, { tone: "danger" | "warning" | "info"; word: string }> = {
   critical: { tone: "danger", word: "Critical" }, review: { tone: "warning", word: "Review" }, info: { tone: "info", word: "Info" },
@@ -32,7 +38,7 @@ export const COLS: SheetCols<DqIssue> = {
 
 export const CHECK_COLS: SheetCols<DataQuality["reconciliation"][number]> = { name: (c) => c.name, ok: (c) => (c.ok ? "Holds" : "Differs"), what: (c) => c.what };
 
-export function DataQualityView({ dq }: { dq: DataQuality }) {
+export function DataQualityView({ dq, canAccept = false }: { dq: DataQuality; canAccept?: boolean }) {
   const router = useRouter(), path = usePathname(), params = useSearchParams();
   // rows only (Beda 16-12, #977): the issues, and the engine's checks; no overview of the sources or figures above them
   const view = (["issues", "reconcile"] as const).find((v) => v === params.get("view")) ?? "issues";
@@ -41,39 +47,51 @@ export function DataQualityView({ dq }: { dq: DataQuality }) {
   const [source, setSource] = useSavedFilter("quality.source");
   const [severity, setSeverity] = useSavedFilter("quality.severity");
   const [line, setLine] = useSavedFilter("quality.line");
+  const [show, setShow] = useSavedFilter("quality.show");
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const [accepting, setAccepting] = useState<{ issues: DqIssue[]; back: boolean } | null>(null);
+  const all: (DqIssue & Partial<AcceptedIssue>)[] = show === "accepted" ? dq.accepted : dq.issues;
   const needle = q.trim().toLowerCase();
-  const shown = useMemo(() => dq.issues.filter((i) => filterMatch(source, i.source) && filterMatch(severity, i.severity) && (!line || i.line === line)
-    && (!needle || [i.what, i.mo, i.model, i.stage, i.line].some((x) => x.toLowerCase().includes(needle)))), [dq.issues, source, severity, line, needle]);
+  const shown = useMemo(() => all.filter((i) => filterMatch(source, i.source) && filterMatch(severity, i.severity) && (!line || i.line === line)
+    && (!needle || [i.what, i.mo, i.model, i.stage, i.line].some((x) => x.toLowerCase().includes(needle)))), [all, source, severity, line, needle]);
   const sheet = useSheet(shown, COLS, "quality.issues");
   const checks = useSheet(dq.reconciliation, CHECK_COLS, "quality.checks");
-  const limit = useRowLimit(sheet.rows);
-  // the issues picked as on Log › Recorded (#952): a double click opens where to correct it, the menu its MO too
-  const picks = useMemo(() => sheet.rows.map((i, n) => ({ ...i, key: i.id, id: n })), [sheet.rows]);
-  const pickOf = useMemo(() => new Map(picks.map((p) => [p.key, p])), [picks]);
-  const pick = useRowPick(picks, {
-    onEdit: (i) => router.push(i.href),
-    menu: (rs) => {
-      const one = rs.length === 1 ? rs[0] : null;
-      const entries: MenuEntry[] = [{ heading: one ? one.what : `${rs.length} issues picked` }];
+  const groups = useMemo(() => alikeGroups(sheet.rows), [sheet.rows]);
+  const limit = useRowLimit(groups);
+  const toggle = (key: string) => setOpen((o) => { const n = new Set(o); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+  // the rows on screen, picked as on Log › Recorded (#952): a double click opens where to correct it, the menu its MO too
+  const shownLines = useMemo(() => limit.shown.flatMap(({ key, issues }): Omit<Line, "id">[] => (issues.length === 1
+    ? [{ head: false, under: false, key, issues }]
+    : [{ head: true, under: false, key, issues }, ...(open.has(key) ? issues.map((i) => ({ head: false, under: true, key, issues: [i] })) : [])]))
+    .map((l, id): Line => ({ ...l, id })), [limit.shown, open]);
+  const found = (ls: readonly Line[]) => [...new Set(ls.flatMap((l) => l.issues))];
+  const pick = useRowPick(shownLines, {
+    onEdit: (l) => { if (l.head) toggle(l.key); else router.push(l.issues[0].href); },
+    menu: (ls) => {
+      const issues = found(ls), one = issues.length === 1 ? issues[0] : null;
+      const entries: MenuEntry[] = [{ heading: one ? one.what : ls.length === 1 ? `${ls[0].issues[0].alike} · ${issues.length}` : `${issues.length} findings picked` }];
       if (one) entries.push({ key: "fix", label: one.fix, icon: Wrench, hint: "Or double-click the row", onSelect: () => router.push(one.href) });
       if (one?.mo) entries.push({ key: "mo", label: `Open ${one.mo} on Trace`, icon: ExternalLink, onSelect: () => router.push(traceHref({ mo: one.mo, line: lineParam(one.line) ?? undefined })) });
+      if (canAccept && show === "accepted") entries.push({ sep: true }, { key: "back", label: "Put back on the list", icon: Undo2, onSelect: () => setAccepting({ issues, back: true }) });
+      else if (canAccept && !issues.some((i) => i.severity === "critical")) entries.push({ sep: true }, { key: "accept", label: one ? "Accept it as it is" : `Accept these ${issues.length} as they are`, icon: CheckCheck, hint: "Old records that will not be fixed", onSelect: () => setAccepting({ issues, back: false }) });
       return entries;
     },
   });
-  const reset = () => { setQ(""); setSource(""); setSeverity(""); setLine(""); };
+  const reset = () => { setQ(""); setSource(""); setSeverity(""); setLine(""); setShow(""); };
   const failed = dq.reconciliation.filter((c) => !c.ok).length;
-  const lines = [...new Set(dq.issues.map((i) => i.line).filter(Boolean))].sort();
+  const lines = [...new Set(all.map((i) => i.line).filter(Boolean))].sort();
 
   return (
     <>
-      <FilterBar count={sheet.rows.length} total={dq.issues.length} showCount={view === "issues"}
-        onReset={reset} hasActive={view === "issues" && !!(q || source || severity || line)} showReset={view === "issues"}
+      <FilterBar count={sheet.rows.length} total={all.length} showCount={view === "issues"}
+        onReset={reset} hasActive={view === "issues" && !!(show || q || source || severity || line)} showReset={view === "issues"}
         head={<>
           {view === "issues" && <SearchBox value={q} onChange={setQ} placeholder="Search MO, model, department…" settle />}
         </>}
       >
         {view === "issues" && <>
-          <FilterSelect multi label="Source" value={source} onChange={setSource} options={[...new Set(dq.issues.map((i) => i.source))].map((s) => ({ value: s, label: s }))} />
+          <FilterSelect label="Show" value={show} onChange={setShow} allLabel="To correct" options={[{ value: "accepted", label: `Accepted (${dq.accepted.length})` }]} />
+          <FilterSelect multi label="Source" value={source} onChange={setSource} options={[...new Set(all.map((i) => i.source))].map((s) => ({ value: s, label: s }))} />
           <FilterSelect multi label="Severity" value={severity} onChange={setSeverity} options={(Object.keys(SEVERITY) as Severity[]).map((s) => ({ value: s, label: SEVERITY[s].word }))} />
           {lines.length > 1 && <LinePicker mode="filter" label="Line" value={lineParam(line) ?? ""} onChange={setLine} lines={PRODUCT_LINES.filter((l) => lines.includes(l))} />}
         </>}
@@ -100,29 +118,37 @@ export function DataQualityView({ dq }: { dq: DataQuality }) {
               <th scope="col">Correct it</th>
             </tr></thead>
             <tbody>
-              {limit.shown.length === 0 && <EmptyRow span={9}><TableEmpty title="Nothing to correct" filtered={!!(q || source || severity || line)} onClear={reset} /></EmptyRow>}
-              {limit.shown.map((i) => (
-                <tr key={i.id} {...pick.rowProps(pickOf.get(i.id)!)}>
-                  <td><Badge tone={SEVERITY[i.severity].tone}>{SEVERITY[i.severity].word}</Badge></td>
-                  <td>{i.source}</td>
-                  <td className="max-sm:hidden">{i.line || "—"}</td>
-                  <td className="log-code max-sm:hidden">{i.mo || "—"}</td>
-                  <td className="log-code max-sm:hidden">{i.model || "—"}</td>
-                  <td className="log-wrap">{i.what}</td>
-                  <td className="tabnum max-sm:hidden">{i.qty === null ? "—" : `${formatFigure(i.qty)} ${i.unit}`}</td>
-                  <td className="tabnum max-sm:hidden whitespace-nowrap">{i.day ? formatDate(i.day) : "—"}</td>
-                  <td className="log-wrap"><Link className="link" href={i.href}>{i.fix}</Link></td>
-                </tr>
-              ))}
+              {limit.shown.length === 0 && <EmptyRow span={9}><TableEmpty title={show === "accepted" ? "Nothing accepted" : "Nothing to correct"} filtered={!!(show || q || source || severity || line)} onClear={reset} /></EmptyRow>}
+              {shownLines.map((l) => {
+                const i = l.issues[0], n = l.issues.length, unfolded = open.has(l.key), same = <T,>(get: (x: DqIssue) => T): T | null => (l.issues.every((x) => get(x) === get(i)) ? get(i) : null);
+                const mos = new Set(l.issues.map((x) => x.mo).filter(Boolean)).size, qty = l.head ? null : i.qty, day = l.issues.reduce<string | null>((d, x) => (x.day && (!d || x.day > d) ? x.day : d), null);
+                const Chevron = unfolded ? ChevronDown : ChevronRight, rp = pick.rowProps(l);
+                return (
+                  <tr key={l.head ? `g|${l.key}` : i.id} {...rp} className={[rp.className, l.under && "text-muted"].filter(Boolean).join(" ") || undefined}>
+                    <td><Badge tone={SEVERITY[i.severity].tone}>{SEVERITY[i.severity].word}</Badge></td>
+                    <td>{i.source}</td>
+                    <td className="max-sm:hidden">{same((x) => x.line) || "—"}</td>
+                    <td className="log-code max-sm:hidden">{l.head ? same((x) => x.mo) || (mos ? `${formatFigure(mos)} MOs` : "—") : i.mo || "—"}</td>
+                    <td className="log-code max-sm:hidden">{same((x) => x.model) || "—"}</td>
+                    <td className="log-wrap">{l.head
+                      ? <button type="button" className="inline-flex items-center gap-1 text-start hover:underline" aria-expanded={unfolded} title={unfolded ? "Hide its findings" : "Show its findings"} onClick={(e) => { e.stopPropagation(); toggle(l.key); }}><Chevron size={14} aria-hidden className="shrink-0" />{i.alike}<b className="tabnum whitespace-nowrap">· {formatFigure(n)}</b></button>
+                      : <>{l.under && <span aria-hidden>↳ </span>}{i.what}</>}{i.reason && <small className="block text-muted">Accepted{i.acceptedBy ? ` by ${i.acceptedBy}` : ""}: {i.reason}</small>}</td>
+                    <td className="tabnum max-sm:hidden">{qty === null ? "—" : `${formatFigure(qty)} ${i.unit}`}</td>
+                    <td className="tabnum max-sm:hidden whitespace-nowrap" title={l.head ? "The newest" : undefined}>{day ? formatDate(day) : "—"}</td>
+                    <td className="log-wrap">{l.head && same((x) => x.href) === null ? <span className="text-muted">{i.fix}</span> : <Link className="link" href={i.href}>{i.fix}</Link>}</td>
+                  </tr>
+                );
+              })}
             </tbody>
-            <PickFoot shown={limit.shown.length} picked={pick.picked.length}>{(which) => {
-              const rs = which === "total" ? picks : pick.picked, crit = rs.filter((r) => r.severity === "critical").length;
+            <PickFoot shown={shownLines.length} picked={pick.picked.length}>{(which) => {
+              const rs = which === "total" ? sheet.rows : found(pick.picked), crit = rs.filter((r) => r.severity === "critical").length;
               return <td colSpan={9}>{which === "total" ? "Total" : "Picked"} · {formatFigure(rs.length)} issue{rs.length === 1 ? "" : "s"}{crit ? ` · ${formatFigure(crit)} critical` : ""}</td>;
             }}</PickFoot>
           </table>
         </TableFrame>
         {pick.menu}
-        <MoreRows limit={limit} noun="issues" />
+        <MoreRows limit={limit} noun="kinds of finding" />
+        {accepting && <AcceptFindingsModal {...accepting} onClose={() => setAccepting(null)} onSaved={() => { setAccepting(null); router.refresh(); }} />}
       </>}
 
       {view === "reconcile" && (
