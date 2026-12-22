@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-22 night 73, Riyadh (the five pages, part 3: Report, the top bar, the old screens gone #1258)
+## 2026-12-22 night 73, Riyadh (master `1e69364`: the five pages, part 3: Report, the top bar, the old screens gone #1258)
 
 - Deploy note: no migration, no facts rebuild.
 - The app in five pages, part 3 of 3 (#1258, Beda 22-12, ADR 0130), on the three lines:
