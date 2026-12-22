@@ -31,7 +31,7 @@ export default async function NoAccessPage({ searchParams }: { searchParams: Pro
           {" "}Ask the owner to open {asked ? "it" : "the screens you need"} on Users &amp; Permissions.
         </p>
         {next && nextLabel && (
-          <Link href={next} className="btn btn-primary btn-sm inline-flex">Go to {nextLabel}</Link>
+          <Link href={next} className="hd-btn hd-btn-main inline-flex">Go to {nextLabel}</Link>
         )}
       </div>
     </div>

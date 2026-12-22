@@ -176,9 +176,9 @@ function ColumnChooser({ at, onClose }: { at: ChooserAt; onClose: () => void }) 
         ))}
       </div>
       <div className="dt-menu-foot">
-        <button type="button" className="btn btn-sm btn-ghost" onClick={() => { engine.resetTable(at.table); redraw((n) => n + 1); }}>Reset</button>
-        <button type="button" className="btn btn-sm btn-secondary" disabled={hiddenCount === 0} onClick={() => { engine.choose(at.table, cols.filter((c) => c.hidden).map((c) => c.col), false); redraw((n) => n + 1); }}>Show all</button>
-        <button type="button" className="btn btn-sm btn-primary" onClick={onClose}>Done</button>
+        <button type="button" className="hd-btn hd-btn-quiet" onClick={() => { engine.resetTable(at.table); redraw((n) => n + 1); }}>Reset</button>
+        <button type="button" className="hd-btn hd-btn-plain" disabled={hiddenCount === 0} onClick={() => { engine.choose(at.table, cols.filter((c) => c.hidden).map((c) => c.col), false); redraw((n) => n + 1); }}>Show all</button>
+        <button type="button" className="hd-btn hd-btn-main" onClick={onClose}>Done</button>
       </div>
     </FloatingPanel>
   );

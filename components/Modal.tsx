@@ -188,7 +188,7 @@ export function Modal({
   return createPortal(
     <div className="fixed inset-0 z-50 modal-place grid place-items-center p-3 no-print" role="dialog" aria-modal="true" aria-labelledby={titleId}>
       <button type="button" aria-label="Close" tabIndex={-1} onClick={() => { if (!busy) onClose(); }} className="modal-scrim cursor-default" />
-      <div ref={box} tabIndex={-1} className={`modal-box relative w-full ${width} max-h-[92dvh] flex flex-col overflow-hidden bg-surface border border-foreground outline-none`}>
+      <div ref={box} tabIndex={-1} className={`modal-box relative w-full ${width} max-h-[92dvh] flex flex-col overflow-hidden bg-surface outline-none`}>
         <div className="modal-head">
           <div className="min-w-0 flex-1">
             <div role="heading" aria-level={2} id={titleId} className="modal-title">{title}</div>

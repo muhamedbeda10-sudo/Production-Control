@@ -40,21 +40,21 @@ export function ViewTools({account,line}:{account:number;line:ProductLine}) {
       if (old.get(k)) params.set(k,old.get(k)!);
     return params.toString();
   }
-  return <><button type="button" className="btn btn-sm btn-ghost" title="Saved filters and row density" aria-label="Saved filters and row density"
+  return <><button type="button" className="hd-btn hd-btn-quiet" title="Saved filters and row density" aria-label="Saved filters and row density"
     onClick={()=>setViews(read(key))}><Bookmark size={15}/></button>
     {views && <Drawer label="Saved filters" onClose={()=>setViews(null)} panelClassName="kit-panel">
       <div className="p-5 grid gap-4 content-start overflow-auto">
-        <div className="flex justify-between items-center"><strong>Saved filters · {line}</strong><button className="btn btn-sm" onClick={()=>setViews(null)}>Close</button></div>
+        <div className="flex justify-between items-center"><strong>Saved filters · {line}</strong><button className="hd-btn hd-btn-plain" onClick={()=>setViews(null)}>Close</button></div>
         <p className="text-xs text-muted">Keep the current filters on this browser for your account.</p>
         <div className="flex gap-2"><input type="text" className="ctl min-w-0 flex-1" aria-label="Filter name" placeholder="Filter name" maxLength={50} value={name} onChange={e=>setName(e.target.value)}/>
-          <button className="btn btn-primary" disabled={!name.trim() || views.some(v=>v.name===name.trim())}
+          <button className="hd-btn btn-lg hd-btn-main" disabled={!name.trim() || views.some(v=>v.name===name.trim())}
             onClick={()=>save([...views,{name:name.trim(),search:address(window.location.search)}])}>Save</button></div>
         {error && <p role="alert">{error}</p>}
         {views.map(v=><div key={v.name} className="flex justify-between">
           <button className="kit-open" onClick={()=>{setViews(null);router.push(path+"?"+address(v.search));}}>{v.name}</button>
           <button aria-label={"Remove "+v.name} onClick={()=>save(views.filter(x=>x!==v))}><Trash2 size={15}/></button></div>)}
         <strong>Row density</strong><div className="flex gap-2">{["Compact","Comfortable"].map(d=>
-          <button key={d} className="btn btn-sm" onClick={()=>{document.documentElement.dataset.rows=d;setViews(null);}}>{d}</button>)}</div>
+          <button key={d} className="hd-btn hd-btn-plain" onClick={()=>{document.documentElement.dataset.rows=d;setViews(null);}}>{d}</button>)}</div>
       </div>
     </Drawer>}</>;
 }

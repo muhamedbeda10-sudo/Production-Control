@@ -42,7 +42,7 @@ export function RestoreButton({ line, onDone }: { line: AuditLine; onDone: () =>
   };
   return (
     <>
-      <button type="button" className="btn btn-sm btn-secondary" onClick={restore} disabled={pending}>
+      <button type="button" className="hd-btn hd-btn-plain" onClick={restore} disabled={pending}>
         <Undo2 size={13} aria-hidden />{pending ? "Putting back…" : "Restore"}
       </button>
       {error && <p className="hist-error" role="alert">{error}</p>}

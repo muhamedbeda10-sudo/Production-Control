@@ -159,7 +159,7 @@ export function usePaperOnly<T>(all: readonly T[], recOf: (r: T) => number | nul
   const only = has && every !== shown;
   const rows = only ? all.filter((r) => recOf(r) === shown) : all;
   const toggle = has
-    ? <button type="button" className="btn btn-ghost btn-sm ms-2" data-own-click="" onClick={() => setEvery(only ? shown : null)}>{only ? `Show all ${all.length} rows` : "Only this paper's rows"}</button>
+    ? <button type="button" className="hd-btn hd-btn-quiet ms-2" data-own-click="" onClick={() => setEvery(only ? shown : null)}>{only ? `Show all ${all.length} rows` : "Only this paper's rows"}</button>
     : null;
   /** the empty table's words while the paper's rows are all it shows */
   const none = only && !rows.length ? <span className="text-muted">No row of this paper here.{toggle}</span> : null;

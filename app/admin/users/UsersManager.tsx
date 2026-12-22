@@ -103,8 +103,8 @@ function AreaCard({ area, access, setAccess }: { area: AccessArea; access: Acces
           <div className="flex items-center justify-between gap-2 mb-1">
             <span className="field-label">Sees <span className="tabnum">· {n.see}/{area.see.length}</span></span>
             <span className="flex gap-1">
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setSee(true)} aria-label={`All — show every ${area.title} screen`}>All</button>
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setSee(false)} aria-label={`None — hide every ${area.title} screen`}>None</button>
+              <button type="button" className="hd-btn hd-btn-quiet" onClick={() => setSee(true)} aria-label={`All — show every ${area.title} screen`}>All</button>
+              <button type="button" className="hd-btn hd-btn-quiet" onClick={() => setSee(false)} aria-label={`None — hide every ${area.title} screen`}>None</button>
             </span>
           </div>
           <Boxes items={area.see} name="tabs" kind="see" isOn={(id) => !access.hidden.has(id)} onToggle={(id) => setAccess((a) => ({ ...a, hidden: toggled(a.hidden, id) }))} />
@@ -191,8 +191,8 @@ function AccessFields({ initial, others, owner, admin: adminDefault = false }: {
         </span>
         <span className="flex flex-wrap items-center gap-1 text-xs">
           <span className="text-muted me-1">All screens:</span>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setAccess((a) => ({ ...a, hidden: new Set() }))}>Show all</button>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setAccess((a) => ({ ...a, hidden: new Set(TABS.map((t) => t.id)) }))}>Hide all</button>
+          <button type="button" className="hd-btn hd-btn-quiet" onClick={() => setAccess((a) => ({ ...a, hidden: new Set() }))}>Show all</button>
+          <button type="button" className="hd-btn hd-btn-quiet" onClick={() => setAccess((a) => ({ ...a, hidden: new Set(TABS.map((t) => t.id)) }))}>Hide all</button>
         </span>
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
@@ -303,7 +303,7 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
         <td data-label="Added" className="text-sm text-muted tabnum whitespace-nowrap">{formatDate(user.createdAt)}</td>
         <td className="text-end pe-4">
           <div className="inline-flex items-center gap-1">
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setExpanded(true)}>
+            <button type="button" className="hd-btn hd-btn-plain" onClick={() => setExpanded(true)}>
               <ShieldCheck size={14} aria-hidden /> Permissions
             </button>
             <button type="button" className="icon-btn icon-btn-md" onClick={() => setShowReset(true)} title="Reset the password" aria-label={`Reset ${user.name}'s password`}>
@@ -345,7 +345,7 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
             <ModalSection title="New password">
             <Input name="password" type="text" autoComplete="new-password" autoCapitalize="none" spellCheck={false} required minLength={8} placeholder="New password (min 8 chars)" className="max-w-xs ltr" />
             </ModalSection>
-            <button type="submit" disabled={pw.pending} className="btn btn-primary btn-sm">Save password</button>
+            <button type="submit" disabled={pw.pending} className="hd-btn hd-btn-main">Save password</button>
             <Note msg={pw.msg} />
           </form>
         </Modal>
@@ -367,8 +367,8 @@ function UserRow({ user, myId, others }: { user: Row; myId: number; others: Row[
             <AccessFields initial={fromStored(user)} others={others} owner={user.isOwner} admin={user.isAdmin} />
             </ModalSection>
             <FormFooter msg={perms.msg}>
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setExpanded(false)} disabled={perms.pending}>Close</button>
-              <button type="submit" disabled={perms.pending} className="btn btn-primary btn-sm">Save permissions</button>
+              <button type="button" className="hd-btn hd-btn-quiet" onClick={() => setExpanded(false)} disabled={perms.pending}>Close</button>
+              <button type="submit" disabled={perms.pending} className="hd-btn hd-btn-main">Save permissions</button>
             </FormFooter>
           </form>
         </Modal>
@@ -388,7 +388,7 @@ export function UsersManager({ users, myId }: { users: Row[]; myId: number }) {
         title="Users & Permissions"
         sub={`${active} active account${active === 1 ? "" : "s"}${users.length > active ? ` · ${users.length - active} deactivated` : ""}`}
         actions={
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => setShowCreate(true)}>
+          <button type="button" className="hd-btn hd-btn-main" onClick={() => setShowCreate(true)}>
             <Plus size={14} aria-hidden /> Add account
           </button>
         }
@@ -426,8 +426,8 @@ export function UsersManager({ users, myId }: { users: Row[]; myId: number }) {
             <AccessFields initial={{ perms: new Set(), hidden: new Set(TABS.map((t) => t.id)) }} others={users} />
             </ModalSection>
             <FormFooter msg={create.msg}>
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setShowCreate(false)} disabled={create.pending}>Cancel</button>
-              <button type="submit" disabled={create.pending} className="btn btn-primary btn-sm">Create account</button>
+              <button type="button" className="hd-btn hd-btn-quiet" onClick={() => setShowCreate(false)} disabled={create.pending}>Cancel</button>
+              <button type="submit" disabled={create.pending} className="hd-btn hd-btn-main">Create account</button>
             </FormFooter>
           </form>
         </Modal>

@@ -24,7 +24,7 @@ import { ViewSettingsProvider } from "@/components/ViewSettings";
 import { readViewSettings } from "@/lib/server/viewSettings";
 import { NO_VIEW_SETTINGS } from "@/lib/domain/viewSettings";
 import { ownLine } from "@/lib/server/line";
-import { THEME_INIT_SCRIPT } from "@/components/themeInit";
+import { LOOK, THEME_INIT_SCRIPT } from "@/components/themeInit";
 
 // Archivo with its width axis (#1256): text at its normal width, the large figures condensed (font-stretch 75 %)
 const archivo = Archivo({
@@ -66,7 +66,7 @@ export default async function RootLayout({
     : [[], [], NO_VIEW_SETTINGS];
 
   return (
-    <html lang="en" dir="ltr" className={`${archivo.variable} h-full ${user ? "has-top" : ""}`} suppressHydrationWarning>
+    <html lang="en" dir="ltr" className={`${archivo.variable} hd-root h-full ${user ? "has-top" : ""}`} {...LOOK} suppressHydrationWarning>
       <head>
         {/* Applied before paint so there is no light/dark flash on load: the
             choice made on the toggle and remembered, else the device's own

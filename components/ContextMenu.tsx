@@ -131,7 +131,7 @@ export function ContextMenu({ x, y, entries, onClose }: { x: number; y: number; 
     <div
       ref={box}
       role="menu"
-      className="menu-panel animate-[drawerfade_0.14s_ease-out] fixed z-[100] min-w-[14rem] max-w-[20rem] border border-foreground bg-surface p-1.5 no-print"
+      className="menu-panel animate-[drawerfade_0.14s_ease-out] fixed z-[100] min-w-[14rem] max-w-[20rem] bg-surface p-1.5 no-print"
       style={{ left: pos.left, top: pos.top }}
       onContextMenu={(e) => e.preventDefault()}
       onKeyDown={onArrow}
@@ -149,8 +149,8 @@ export function ContextMenu({ x, y, entries, onClose }: { x: number; y: number; 
             className="w-full border rounded-md px-2 py-1.5 text-sm bg-surface"
           />
           <div className="flex items-center gap-2">
-            <button type="submit" className="btn btn-primary btn-sm">{asking.prompt.submit}</button>
-            <button type="button" onClick={() => setAsking(null)} className="btn btn-ghost btn-sm">Back</button>
+            <button type="submit" className="hd-btn hd-btn-main">{asking.prompt.submit}</button>
+            <button type="button" onClick={() => setAsking(null)} className="hd-btn hd-btn-quiet">Back</button>
           </div>
         </form>
       ) : (

@@ -13,7 +13,7 @@ export function ErrorState({ title = "This page could not load", detail, onRetry
       <p className="font-semibold">{title}</p>
       {detail && <p className="text-sm text-muted max-w-xl">{detail}</p>}
       {onRetry && (
-        <button type="button" className="btn btn-sm btn-secondary mt-1" onClick={onRetry}>
+        <button type="button" className="hd-btn hd-btn-plain mt-1" onClick={onRetry}>
           <RotateCw size={14} aria-hidden />Try again
         </button>
       )}

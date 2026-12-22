@@ -150,8 +150,8 @@ export function AuditTrail({ rows, more, since, today, filter, paged, tables }: 
       )}
 
       <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
-        {paged && <Link href={href({})} className="btn btn-sm btn-secondary">Back to the newest</Link>}
-        {more && last !== undefined && <Link href={href({ before: last })} className="btn btn-sm btn-secondary">Older changes</Link>}
+        {paged && <Link href={href({})} className="hd-btn hd-btn-plain">Back to the newest</Link>}
+        {more && last !== undefined && <Link href={href({ before: last })} className="hd-btn hd-btn-plain">Older changes</Link>}
         {since && <span>The history is kept since {formatDateTime(since)}.</span>}
       </div>
     </div>

@@ -128,7 +128,7 @@ function MapGaps({ line, found, busy, onLine }: { line: ProductLine; found: { bo
                 <td>{g.label}</td>
                 <td className="log-wrap">{g.what}</td>
                 <td className="log-wrap text-muted">{g.fix}</td>
-                <td><Link prefetch={false} className="btn btn-ghost btn-sm" href={g.href}>Open</Link></td>
+                <td><Link prefetch={false} className="hd-btn hd-btn-quiet" href={g.href}>Open</Link></td>
               </tr>
             ))}
           </tbody>
@@ -276,7 +276,7 @@ function LibraryRows({ view, shownCols, busy, canEdit, onModel, onSaved }: Libra
                       <td className="text-center whitespace-nowrap">
                         {/* the printable form and its Excel copy, opened in the panel beside the rows (Download there) */}
                         {r.files?.length
-                          ? r.files.map((f, j) => <button key={f.label} type="button" className="btn btn-ghost btn-sm" title={`Open ${f.name}`}
+                          ? r.files.map((f, j) => <button key={f.label} type="button" className="hd-btn hd-btn-quiet" title={`Open ${f.name}`}
                               onClick={(e) => { e.stopPropagation(); openPaper(Number(r.key), j, { file: j, top: 0, bottom: 1 }); }}>{f.label === "Excel" ? <FileSpreadsheet size={14} aria-hidden /> : <FileText size={14} aria-hidden />} {f.label}</button>)
                           : <span className="text-muted">—</span>}
                       </td>

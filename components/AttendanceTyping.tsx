@@ -130,7 +130,7 @@ function TypingForm({ groups, dayISO, shift, prefill, editable, hrs, sources, ms
         <span role="status" className={`text-xs ${msg ? (msg.ok ? "font-semibold text-ok-fg" : "font-semibold text-bad-fg") : "text-muted"}`}>
           {msg ? msg.text : "Saved into the same count as the recorded papers: the report, the Dashboard and this page read it at once."}
         </span>
-        <button type="button" className="btn btn-primary btn-sm" onClick={save} disabled={saving || toSave.length === 0}>
+        <button type="button" className="hd-btn hd-btn-main" onClick={save} disabled={saving || toSave.length === 0}>
           {saving && <Loader2 size={14} className="animate-spin" aria-hidden />} Save{toSave.length ? ` ${toSave.length}` : ""}
         </button>
       </div>
