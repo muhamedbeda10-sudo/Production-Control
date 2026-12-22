@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Production report (Daily Report): the meter box Cutting and Bending cells show the day's own pieces ("3,046 pcs"), never units completed with earlier days' pieces; Achieved reads the units those pieces make by themselves, a click opens the pieces. TR and LV unchanged. Engine version B26, number and screen locks re-taken (ADR 0129). (#1241)
+- Reports, Excel file: every sheet follows its Day cell. A picked day shows its own rows only, from the top, its first column, groups and colours too (Extra work, Breakdowns and the other tables kept the other days' rows as near-empty lines); Delayed MOs, Between departments and the plans get the Day cell (as they stood that day); the sheet's title says the day picked; a line that made nothing on the file's own day keeps its table for the other days (#1241).
+
 ## 2026-12-22 morning 63, Riyadh (master `79ec64f`, dev `fc63ec6`: main door output = its grinding from 21-12 #1239)
 
 - Deploy note: migration `routing_closes_from` adds a column and marks the main door's Grinding step (2 routing notes and a form note reworded); engine B25 rebuilds the facts.

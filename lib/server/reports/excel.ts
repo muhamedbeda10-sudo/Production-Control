@@ -181,7 +181,9 @@ export const ALL_DAYS = "All days";
 
 /** What a sheet's Day and Shift cells pick (#1099, #1212): the recorded days of the file's period (null: no Day cell;
  *  "" = all of them), whether it has a Shift cell, the pick its own views are, and the views of every pick by `pickKey`. */
-export interface PagePicks { days: readonly string[] | null; shifts: boolean; own: { day: string; shift: Shift }; views: Record<string, SectionView[]> }
+export interface PagePicks { days: readonly string[] | null; shifts: boolean; own: { day: string; shift: Shift }; views: Record<string, SectionView[]>;
+  /** Some of its tables read the state now (at risk, stopped work), the same whatever day is picked. */
+  now?: boolean }
 export const pickKey = (day: string, shift: Shift) => `${day}|${shift}`;
 /** A page of the report as the file writes it. */
 export interface BookPage { id: string; title: string; sheet?: SheetSpec; sections: SectionView[];
@@ -193,7 +195,17 @@ const dayWord = (iso: string) => `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "
 /** The hidden sheet holding the Day cell's list (longer than a list typed in the cell may be). */
 const LISTS_SHEET = "Lists";
 /** A figure as a formula's operand: a number, a text, or "" (nothing). */
-const operand = (c: Cell | null | undefined) => (!c || isEmpty(c.v) ? (c && c.t && c.t !== "—" ? literal(c.t) : '""') : typeof c.v === "number" ? String(c.v) : literal(c.t));
+const operand = (c: Cell | null | undefined) => (!c || isEmpty(c.v) ? (c && c.t && c.t !== "—" ? words(c.t) : '""') : typeof c.v === "number" ? String(c.v) : words(c.t));
+/** A text in a formula: Excel takes at most 255 characters of it. */
+const words = (t: string) => literal(t.length > 250 ? `${t.slice(0, 249)}…` : t);
+/** The value of the pick shown: a CHOOSE over the picks, its repeated values named once when that is much shorter (Excel
+ *  takes a formula of at most 8,192 characters). */
+function chooseOf(index: string, parts: readonly string[]): string {
+  const plain = `CHOOSE(${index},${parts.join(",")})`;
+  if (plain.length < 1500) return plain;
+  const own = [...new Set(parts)], short = `CHOOSE(CHOOSE(${index},${parts.map((x) => own.indexOf(x) + 1).join(",")}),${own.join(",")})`;
+  return short.length < plain.length ? short : plain;
+}
 
 /** A `when` rule over the cell's own value as an Excel formula over the range's first cell (#1225: Excel's own conditional
  *  format, so the colour follows the sheet's Day / Shift pick as the figure does), or null: it reads another field, a
@@ -224,10 +236,14 @@ interface Drill { ws: ExcelJS.Worksheet; r: number; col: number; v: unknown; t: 
   /** The figure as a formula over its row (a column's calc, #883), shown by the link in place of the number. */
   expr?: string;
   /** Its sheet's Day / Shift cells (#1212): a drill to a figure's own rows leads to the rows of the pick shown. */
-  pick?: { keys: string[]; index: string; own: string } }
+  pick?: { keys: string[]; index: string; own: string };
+  /** On a row that holds another row in another day's pick (a day table): its rows in the file's own pick only. */
+  ownOnly?: boolean }
 /** A table as written: its page, its id, its filter words and each row's values of them with its sheet row (and its
  *  source row, which the report's slicers read, #1146). */
-interface Written { page: string; id: string; params: string[]; head: number; cols: number; rows: { f: Record<string, string>; r: number; row?: Row }[] }
+interface Written { page: string; id: string; params: string[]; head: number; cols: number; rows: { f: Record<string, string>; r: number; row?: Row }[];
+  /** A day table: a row of the sheet holds another row in another day's pick. */
+  moves?: boolean }
 /** A report's field filter (a slicer): its address word and the field it narrows a source by. */
 export interface Slicer { param: string; field: string }
 
@@ -290,16 +306,18 @@ class Book {
       }
       // a Daily Report figure (#1225 follow-up, Beda 21-12): its own block of rows, its units on top and its pieces under
       // them, as the app's drill shows them, in the Day / Shift pick the sheet shows
-      const own = figures?.links(d);
+      const own = d.ownOnly ? null : figures?.links(d);
       if (own) {
         const x = d.ws.getCell(d.r, d.col), fig = d.expr ?? (typeof d.v === "number" ? String(d.v) : literal(d.t));
         x.value = { formula: `HYPERLINK(${own},${fig})`, result: typeof d.v === "number" ? d.v : d.expr && isEmpty(d.v) ? "" : d.t };
         continue;
       }
       const x = d.ws.getCell(d.r, d.col), to = `#${quoted(sheet)}!${at}`;
+      // the rows of a day table hold other rows in the other picks: the link leads to them in the file's own pick, else to the table
+      const loc = d.pick && (d.ownOnly || t?.moves) ? `IF(${d.pick.index}=${d.pick.keys.indexOf(d.pick.own) + 1},${literal(to)},${literal(`#${quoted(sheet)}!A${t?.head ?? 1}`)})` : literal(to);
       // a formula's text is at most 255 characters: a longer one (a finding) stays a link of the cell
       x.value = typeof d.v !== "number" && d.t.length > 250 ? { text: d.t, hyperlink: to }
-        : { formula: `HYPERLINK(${literal(to)},${d.expr ?? (typeof d.v === "number" ? d.v : literal(d.t))})`, result: typeof d.v === "number" ? d.v : d.expr && isEmpty(d.v) ? "" : d.t };
+        : { formula: `HYPERLINK(${loc},${d.expr ?? (typeof d.v === "number" ? d.v : literal(d.t))})`, result: typeof d.v === "number" ? d.v : d.expr && isEmpty(d.v) ? "" : d.t };
     }
   }
 }
@@ -360,7 +378,7 @@ class FigureRows {
     const units = d.hash === PCS_TABLE ? null : this.rowsOf(d, this.tables(page, key, d.hash)), pcs = this.rowsOf(d, this.tables(page, key, PCS_TABLE));
     const title = d.params.find(([k]) => k === "fig")?.[1] ?? d.t;
     const pick = key ? key.split("|") : null, when = pick ? `${pick[0] || ALL_DAYS} · ${pick[1] || "Day + Night"}` : "";
-    const parts = [units && { name: "Units", ...units }, pcs && { name: "Pieces short of a whole unit", ...pcs }].filter((x): x is NonNullable<typeof x> => !!x);
+    const parts = [units && { name: "Units", ...units }, pcs && { name: units ? "Pieces short of a whole unit" : "Pieces", ...pcs }].filter((x): x is NonNullable<typeof x> => !!x);
     const words = JSON.stringify([title, parts.map((p) => [p.name, p.rows.map((r) => r.cells.map((c) => c.t))])]);
     const had = this.made.get(words);
     if (had) return had;
@@ -436,7 +454,7 @@ class SheetWriter {
   readonly L: ExcelLook;
   /** The sheet's Day / Shift cells (#1099, #1212): every pick's key in its formulas' order, the index of the pick as
    *  a formula over the cells, and the key of its own views. */
-  pick: { keys: string[]; index: string; own: string } | null = null;
+  pick: { keys: string[]; index: string; own: string; days: boolean } | null = null;
   /** The block being written in the other picks (set per view by the book), by pick key. */
   alt: Record<string, BlockView | undefined> | null = null;
   /** A table cell's frame in the look. */
@@ -464,17 +482,20 @@ class SheetWriter {
     const days = p.days && list ? ["", ...p.days] : null, shifts = p.shifts ? [...SHIFTS] : [p.own.shift];
     const dayRef = days ? put("Day", p.own.day ? dayWord(p.own.day) : ALL_DAYS, list!, "Pick All days or a day of the list") : null;
     const shiftRef = p.shifts ? put("Shift", SHIFT_WORD[p.own.shift], `"${SHIFTS.map((k) => SHIFT_WORD[k]).join(",")}"`, "Pick Day + Night, Day or Night") : null;
-    const note = this.ws.getCell(r, col);
-    note.value = `pick ${[dayRef ? "a day" : "", shiftRef ? "a shift" : ""].filter(Boolean).join(" and ")}: every table on this sheet shows it`;
+    const at = this.ws.getCell(r, col), note = this.ws.getCell(r, col + 1);
+    note.value = `pick ${[dayRef ? "a day" : "", shiftRef ? "a shift" : ""].filter(Boolean).join(" and ")}: every table on this sheet shows it${p.now && dayRef ? " (at risk, stopped work, work in progress and kits: always as they stand now)" : ""}`;
     note.font = { italic: true, size: L.size - 1, color: { argb: argb(MUTED) } };
     this.ws.getRow(r).height = 20;
     const dayAt = dayRef ? `MATCH(${dayRef},${list},0)` : null;
     const shiftAt = shiftRef ? `MATCH(${shiftRef},{${SHIFTS.map((x) => `"${SHIFT_WORD[x]}"`).join(",")}},0)` : null;
     this.pick = {
       keys: (days ?? [p.own.day]).flatMap((d) => shifts.map((s) => pickKey(d, s))),
-      index: dayAt && shiftAt ? `(${dayAt}-1)*${SHIFTS.length}+${shiftAt}` : (dayAt ?? shiftAt)!,
-      own: pickKey(p.own.day, p.own.shift),
+      index: `$${columnLetter(col)}$${r}`,
+      own: pickKey(p.own.day, p.own.shift), days: !!days,
     };
+    // the pick's number, once, unseen beside the cells: every figure's CHOOSE and every day row's colour read it
+    at.value = { formula: dayAt && shiftAt ? `(${dayAt}-1)*${SHIFTS.length}+${shiftAt}` : (dayAt ?? shiftAt)!, result: this.pick.keys.indexOf(this.pick.own) + 1 } as ExcelJS.CellFormulaValue;
+    at.numFmt = ";;;";
   }
 
   width(col: number, text: string, cap = 48) { this.widths[col] = Math.max(this.widths[col] ?? 8, Math.min(cap, text.length + 2)); }
@@ -513,7 +534,7 @@ class SheetWriter {
   }
 
   /** One figure in its format, its tone and its link (a screen of the app, or a page of the report: a drill). */
-  cell(r: number, col: number, c: Cell, format: Format, zebra = false, alt?: Record<string, Cell | null>) {
+  cell(r: number, col: number, c: Cell, format: Format, zebra = false, alt?: Record<string, Cell | null>, moves = false) {
     const x = this.ws.getCell(r, col);
     const empty = c.v === null || c.v === undefined || c.v === "";
     const inside = c.h && !empty ? this.book.inside(c.h) : null;
@@ -537,14 +558,19 @@ class SheetWriter {
     let shifted: string | null = null;
     if (alt && this.pick) {
       const { own, keys, index } = this.pick, cur = x.value as ExcelJS.CellValue;
-      const main = inside ? (expr ?? operand(c)) : cur && typeof cur === "object" && "formula" in cur ? cur.formula : operand(c);
+      const main = inside ? (expr ?? operand(c)) : cur && typeof cur === "object" && "formula" in cur ? cur.formula ?? operand(c) : operand(c);
       const parts = keys.map((k) => (k === own ? main : operand(alt[k])));
       if (keys.some((k, i) => k !== own && parts[i] !== operand(c))) {
-        shifted = `CHOOSE(${index},${parts.join(",")})`;
+        const to = moves && !inside ? keys.map((k) => { const h = k === own ? c.h : alt[k]?.h; return h && !this.book.inside(h) ? words(`${this.book.base}${h}`) : '""'; }) : [];
+        if (to.some((u) => u !== '""')) {
+          // another row of the table in another pick: its own screen of the app
+          const shown = keys.map((k) => (k === own ? expr ?? operand(c) : operand(alt[k])));
+          shifted = `HYPERLINK(${chooseOf(index, to)},${chooseOf(index, shown)})`;
+        } else shifted = chooseOf(index, parts);
         if (!inside) x.value = { formula: shifted, result: typeof c.v === "number" ? c.v : empty ? "" : c.t } as ExcelJS.CellFormulaValue;
       }
     }
-    if (inside) this.book.drills.push({ ws: this.ws, r, col, v: c.v, t: c.t, ...inside, ...(shifted ?? expr ? { expr: shifted ?? expr! } : {}), ...(this.pick ? { pick: this.pick } : {}) });
+    if (inside) this.book.drills.push({ ws: this.ws, r, col, v: c.v, t: c.t, ...inside, ...(shifted ?? expr ? { expr: shifted ?? expr! } : {}), ...(this.pick ? { pick: this.pick } : {}), ...(moves ? { ownOnly: true } : {}) });
     const linked = !!(url || inside);
     const ink = c.b ? BADGE_INK[c.b] : c.n ? TONE_INK[c.n] : linked ? this.L.brandDark : undefined;
     x.font = { size: this.L.size, ...(ink ? { color: { argb: argb(ink) } } : {}), ...(c.b || c.n === "ok" || c.n === "bad" || (linked && typeof c.v === "number") ? { bold: true } : {}) };
@@ -572,7 +598,84 @@ class SheetWriter {
     this.ws.getRow(r).height = this.L.headHeight;
   }
 
+  /** A table on a sheet with a Day cell (Beda 22-12, #1241): each day's rows from the top, its first column and its
+   *  groups' headings too, so a day shows its own rows only. The rows of every pick laid one over another (the n-th row of
+   *  the sheet = the n-th row of the pick shown), a group's heading a row among them, the columns of every pick; null = a
+   *  table whose groups fold (its outline is the sheet's, one for every pick) or that draws a trend. */
+  dayForm(own: TableView): { v: TableView; alts: Map<TableView["rows"][number], Record<string, (Cell | null)[]>>; paints: Map<TableView["rows"][number], string[][]>; totals: Record<string, (Cell | null)[]> | null } | null {
+    const pick = this.pick;
+    if (!pick?.days || !this.alt) return null;
+    const views = Object.fromEntries(pick.keys.map((k) => { const x = k === pick.own ? own : this.alt![k]; return [k, x?.kind === "table" ? x : null]; })) as Record<string, TableView | null>;
+    const all = Object.values(views).filter((x): x is TableView => !!x);
+    if (all.some((t) => t.spark || t.groups?.some((g) => !g.open))) return null;
+    // the columns of every pick: one only another day has, after the column it follows there
+    const columns = [...own.columns];
+    for (const t of all) t.columns.forEach((c, i) => {
+      if (columns.some((x) => x.key === c.key)) return;
+      const before = t.columns.slice(0, i).reverse().find((x) => columns.some((y) => y.key === x.key));
+      columns.splice(before ? columns.findIndex((x) => x.key === before.key) + 1 : 0, 0, c);
+    });
+    const none = (): Cell => ({ v: null, t: "" });
+    type Item = { row: TableView["rows"][number]; paint: string[] };
+    const itemsOf = (t: TableView): Item[] => {
+      const at = columns.map((c) => t.columns.findIndex((x) => x.key === c.key)), out: Item[] = [];
+      let g = -1;
+      for (const r of t.rows) {
+        if (t.groups && r.g !== undefined && r.g !== g) {
+          g = r.g;
+          const label = `${t.groups[g].label} (${t.rows.filter((x) => x.g === g).length})`, total = t.groups[g].total;
+          out.push({ row: { cells: columns.map((_, i) => { const c = at[i] < 0 ? undefined : total?.[at[i]]; return i === 0 ? { v: label, t: label } : typeof c?.v === "number" ? { v: c.v, t: c.t } : none(); }), f: {}, s: "" }, paint: columns.map(() => "group") });
+        }
+        const cells = at.map((i) => (i < 0 ? none() : r.cells[i]));
+        out.push({ row: { cells, f: r.f, s: r.s }, paint: cells.map((c, i) => {
+          const live = c.x?.accent && columns[i].rules?.some((rule) => rule.kind === "when" && rule.accent === c.x!.accent && liveWhen(rule) !== null);
+          return c.x?.accent && !live ? `accent ${c.x.accent}` : c.n && TONE_FILL[c.n] ? `tone ${c.n}` : c.b && BADGE_INK[c.b] ? `badge ${c.b}` : c.n && TONE_INK[c.n] ? `tone ${c.n}` : t.band && (r.g ?? 0) % 2 === 1 ? "band" : "";
+        }) });
+      }
+      if (!out.length) out.push({ row: { cells: columns.map((_, i) => (i === 0 ? { v: t.empty, t: t.empty } : none())), f: {}, s: "" }, paint: columns.map(() => "") });
+      return out;
+    };
+    const items = Object.fromEntries(pick.keys.map((k) => [k, views[k] ? itemsOf(views[k]!) : []]));
+    const n = Math.max(1, ...Object.values(items).map((x) => x.length));
+    const alts = new Map<TableView["rows"][number], Record<string, (Cell | null)[]>>(), paints = new Map<TableView["rows"][number], string[][]>();
+    const rows = Array.from({ length: n }, (_, i) => {
+      const row = items[pick.own][i]?.row ?? { cells: columns.map(none), f: {}, s: "" };
+      alts.set(row, Object.fromEntries(pick.keys.map((k) => [k, items[k][i]?.row.cells ?? columns.map(() => null)])));
+      paints.set(row, columns.map((_, c) => pick.keys.map((k) => items[k][i]?.paint[c] ?? "")));
+      return row;
+    });
+    // the Total row: over the rows, or (a table whose groups' subtotals stand among them) each pick's own total
+    const totalOf = (t: TableView | null) => columns.map((c) => { const i = t?.columns.findIndex((x) => x.key === c.key) ?? -1; return i < 0 ? null : t!.total?.[i] ?? null; });
+    const subs = all.some((t) => t.groups?.some((g) => g.total)), has = all.some((t) => t.total);
+    const totals = has ? Object.fromEntries(pick.keys.map((k) => [k, totalOf(views[k])])) : null;
+    const total = totals ? columns.map((_, i): Cell => {
+      const c = totals[pick.own][i];
+      const some = Object.values(totals).map((x) => x[i]).find((x) => typeof x?.v === "number");
+      return typeof c?.v === "number" || !some ? c ?? (i === 0 ? { v: "Total", t: "Total" } : none()) : { v: 0, t: "0" };
+    }) : null;
+    return { v: { ...own, columns, rows, total, groups: undefined, band: undefined }, alts, paints, totals: subs ? totals : null };
+  }
+
+  /** The look of a day row's cell that changes with the pick (a group's heading, a status' colour), and nothing for the
+   *  rows the day has not: Excel's own conditional formats over the pick's number. */
+  dayPaint(paints: Map<string, string[]>, first: number, last: number, cols: number) {
+    const L = this.L, Z = columnLetter(cols);
+    const white: Partial<ExcelJS.Border> = { style: "thin", color: { argb: argb("FFFFFF") } };
+    this.ws.addConditionalFormatting({ ref: `A${first}:${Z}${last}`, rules: [{ type: "expression", priority: 1, formulae: [`COUNTBLANK($A${first}:$${Z}${first})=${cols}`], style: { fill: { type: "pattern", pattern: "solid", bgColor: { argb: argb("FFFFFF") } }, border: { top: white, left: white, bottom: white, right: white } } } as ExcelJS.ConditionalFormattingRule] });
+    for (const [key, cells] of paints) {
+      const [paint, picks] = key.split("|"), [kind, word] = paint.split(" ");
+      const hex = kind === "accent" ? accentHex(L, word as Accent) : null;
+      const fill = kind === "group" ? L.band : kind === "band" ? tint(L.brand, 0.86) : hex ? tint(hex, 0.82) : kind === "tone" ? TONE_FILL[word as keyof typeof TONE_FILL] : undefined;
+      const ink = kind === "group" ? L.brandDark : hex ?? (kind === "tone" ? TONE_INK[word as keyof typeof TONE_INK] : kind === "badge" ? BADGE_INK[word] : undefined);
+      const at = picks.split(",").map((k) => `${this.pick!.index}=${k}`);
+      this.ws.addConditionalFormatting({ ref: cells.join(" "), rules: [{ type: "expression", priority: 2, formulae: [at.length > 1 ? `OR(${at.join(",")})` : at[0]],
+        style: { ...(fill ? { fill: { type: "pattern", pattern: "solid", bgColor: { argb: argb(fill) } } } : {}), font: { ...(kind === "band" ? {} : { bold: true }), ...(ink ? { color: { argb: argb(ink) } } : {}) } } } as ExcelJS.ConditionalFormattingRule] });
+    }
+  }
+
   table(own: TableView) {
+    const day = this.dayForm(own);
+    if (day) return this.write(day.v, day.v, (row, k) => Object.fromEntries(this.pick!.keys.map((s) => [s, day.alts.get(row)![s][k]])), () => undefined, day);
     // the same table in the other picks (#1099, #1212): a row by its group and its first cell's words, a cell by its
     // column's key; when the first cell names several rows (Sources' Line), by its leading text cells (MO, stage …: a
     // status further on changes by day), else by all its text columns (#1146). Rows of the same words pair in order (a
@@ -632,13 +735,26 @@ class SheetWriter {
     const v: TableView = extra.length ? { ...own, rows: merged, ...(groups ? { groups } : {}) } : own;
     const nth = new Map<Body, number>(), seen = new Map<string, number>();
     for (const row of v.rows) { const k = wordsOf(v, row, by); nth.set(row, seen.get(k) ?? 0); seen.set(k, (seen.get(k) ?? 0) + 1); }
-    const altOf = (row: Body, key: string) => (others.length
+    const byKey = (row: Body, key: string) => (others.length
       ? Object.fromEntries(others.map((a) => { const x = a.rows.get(wordsOf(v, row, by))?.[nth.get(row) ?? 0], i = a.at.get(key); return [a.s, x && i !== undefined ? x.cells[i] ?? null : null]; })) as Record<string, Cell | null>
       : undefined);
+    // a group's heading in the other picks: its label and how many rows it holds there (#1212)
+    const groupAlt = (label: string) => (others.length && this.pick ? Object.fromEntries(this.pick.keys.map((k) => {
+      const t = this.alt![k];
+      if (!t || t.kind !== "table") return [k, null];
+      const n = t.rows.filter((row) => groupOf(t, row) === label).length;
+      return [k, n ? { v: `${label} (${n})`, t: `${label} (${n})` } : null];
+    })) as Record<string, Cell | null> : undefined);
+    this.write(v, own, (row, k) => (k === 0 ? undefined : byKey(row, v.columns[k].key)), groupAlt, null);
+  }
+
+  /** The table on the sheet: its heads, its rows (a cell's figure in the other picks by `altOf`), its Total. */
+  write(v: TableView, own: TableView, altOf: (row: TableView["rows"][number], k: number) => Record<string, Cell | null> | undefined, groupAlt: (label: string) => Record<string, Cell | null> | undefined, day: ReturnType<SheetWriter["dayForm"]>) {
+    const groupOf = (t: TableView, row: TableView["rows"][number]) => (row.g !== undefined ? t.groups?.[row.g]?.label ?? "" : "");
     if (v.title) this.heading(v.title);
     // a column's detail line (the SOI under the MO) goes in its own column beside it
     const cols: { c: ColumnView; k: number; sub: boolean }[] = [];
-    v.columns.forEach((c, k) => { if (c.screenOnly) return; cols.push({ c, k, sub: false }); if (v.rows.some((r) => r.cells[k].s)) cols.push({ c, k, sub: true }); });
+    v.columns.forEach((c, k) => { if (c.screenOnly) return; cols.push({ c, k, sub: false }); if (v.rows.some((r) => r.cells[k].s || (day && Object.values(day.alts.get(r)!).some((x) => x[k]?.s)))) cols.push({ c, k, sub: true }); });
     // the heads over the columns of a group (#828): one merged cell over each run of a group
     if (cols.some(({ c }) => c.group)) {
       const r = this.row;
@@ -662,18 +778,12 @@ class SheetWriter {
     const head = this.row;
     this.head(head, cols.map(({ c, sub }) => (sub ? `${c.label} · detail` : c.label)));
     cols.forEach(({ c, sub }, i) => { if (c.width && !sub) this.fixed[i + 1] = Math.max(this.fixed[i + 1] ?? 0, c.width); });
-    const written: Written = { page: this.page, id: v.id, params: v.filters.map((f) => f.param), head, cols: cols.length, rows: [] };
+    const written: Written = { page: this.page, id: v.id, params: v.filters.map((f) => f.param), head, cols: cols.length, rows: [], ...(day ? { moves: v.rows.some((r) => { const [a, ...b] = Object.values(day.alts.get(r)!).map((x) => x[0]?.t ?? ""); return b.some((t) => t !== a); }) } : {}) };
     this.book.tables.push(written);
+    const paints = new Map<string, string[]>();
     this.row++;
     if (!v.rows.length) { this.ws.getCell(this.row, 1).value = v.empty; this.ws.getCell(this.row, 1).font = { italic: true, color: { argb: argb(MUTED) } }; this.row++; }
     const bodyAt: number[] = [], groupAt: { r: number; total: Cell[] | null; rows: number[] }[] = [];
-    // a group's heading in the other picks: its label and how many rows it holds there (#1212)
-    const groupAlt = (label: string) => (others.length && this.pick ? Object.fromEntries(this.pick.keys.map((k) => {
-      const t = this.alt![k];
-      if (!t || t.kind !== "table") return [k, null];
-      const n = t.rows.filter((row) => groupOf(t, row) === label).length;
-      return [k, n ? { v: `${label} (${n})`, t: `${label} (${n})` } : null];
-    })) as Record<string, Cell | null> : undefined);
     let group = -1;
     v.rows.forEach((r, n) => {
       // a group's heading row, its subtotals beside it; its rows one outline level in, folded unless it opens (#828)
@@ -690,10 +800,25 @@ class SheetWriter {
         });
         this.row++;
       }
+      // a day table's row that is another row in another pick: its links are that row's own
+      const lead = day ? Object.values(day.alts.get(r)!).map((x) => x[0]?.t ?? "") : [], moves = lead.some((t) => t !== lead[0]);
       cols.forEach(({ c, k, sub }, i) => {
-        const cell = r.cells[k];
-        if (sub) this.cell(this.row, i + 1, { v: cell.s ?? null, t: cell.s ?? "" }, "text", n % 2 === 1);
-        else this.cell(this.row, i + 1, cell, cell.f ?? c.format, !v.band && n % 2 === 1, i === 0 ? undefined : altOf(r, c.key));
+        // a colour that changes with the pick is a conditional format, the cell itself plain
+        const looks = day?.paints.get(r)![k] ?? [], paint = looks.every((x) => x === looks[0]) ? looks[0] ?? "" : null;
+        const cell = paint === null ? { ...r.cells[k], n: undefined, b: undefined, x: undefined } : r.cells[k], alt = altOf(r, k);
+        if (sub) this.cell(this.row, i + 1, { v: cell.s ?? null, t: cell.s ?? "" }, "text", n % 2 === 1, day && alt ? Object.fromEntries(Object.entries(alt).map(([s, x]) => [s, x?.s ? { v: x.s, t: x.s } : null])) : undefined);
+        else this.cell(this.row, i + 1, cell, cell.f ?? c.format, !v.band && n % 2 === 1, alt, moves);
+        if (day && !sub) {
+          const x = this.ws.getCell(this.row, i + 1), texts = Object.values(alt ?? {}).map((a) => a?.t ?? "");
+          for (const t of texts) this.width(i + 1, t);
+          if (c.numeric && isEmpty(cell.v)) x.alignment = { ...x.alignment, horizontal: "center", indent: 0 };
+          if (!c.numeric && texts.some((t) => t.length > this.L.wrapAt)) { x.alignment = { ...x.alignment, wrapText: true }; this.wrapped.add(this.row); }
+          if (paint === "group" || paint === "band") { x.fill = solid(paint === "group" ? this.L.band : tint(this.L.brand, 0.86)); if (paint === "group") x.font = { ...x.font, bold: true }; }
+          if (paint === null) for (const look of new Set(looks)) if (look) {
+            const key = `${look}|${looks.flatMap((y, q) => (y === look ? [q + 1] : [])).join(",")}`;
+            paints.set(key, [...(paints.get(key) ?? []), `${columnLetter(i + 1)}${this.row}`]);
+          }
+        }
         // every other group's rows tinted (#1051), a tone's own fill kept
         if (v.band && (r.g ?? 0) % 2 === 1 && !(cell.n && TONE_FILL[cell.n])) this.ws.getCell(this.row, i + 1).fill = solid(tint(this.L.brand, 0.86));
         if (!sub && c.xl) this.styled(this.ws.getCell(this.row, i + 1), c.xl);
@@ -718,6 +843,7 @@ class SheetWriter {
     });
     if (v.groups) this.ws.properties.outlineProperties = { summaryBelow: false, summaryRight: false };
     this.rules(cols, bodyAt);
+    if (day && bodyAt.length) this.dayPaint(paints, bodyAt[0], bodyAt.at(-1)!, cols.length);
     if (v.spark) this.trend(v, cols, head, bodyAt);
     // Excel's filter buttons only on the table that asks for them (its column filters; Beda 16-12: no filter arrows on
     // every head; a sheet holds one AutoFilter)
@@ -726,7 +852,7 @@ class SheetWriter {
     if (v.total) {
       totalAt = this.row;
       cols.forEach(({ c, k, sub }, i) => {
-        this.cell(this.row, i + 1, sub ? { v: null, t: "" } : v.total![k], c.format);
+        this.cell(this.row, i + 1, sub ? { v: null, t: "" } : v.total![k], c.format, false, day?.totals && !sub && i > 0 ? Object.fromEntries(Object.entries(day.totals).map(([s, x]) => [s, x[k]])) : undefined);
         const x = this.ws.getCell(this.row, i + 1);
         x.font = { ...x.font, bold: true, ...(x.font?.color ? {} : { color: { argb: argb(this.L.brandDark) } }) };
         x.fill = solid(this.L.total);
@@ -734,7 +860,7 @@ class SheetWriter {
       });
       this.row++;
     }
-    this.formulas(v, cols, bodyAt, groupAt, totalAt);
+    this.formulas(v, cols, bodyAt, groupAt, day?.totals ? null : totalAt, !!day);
     this.row++;
   }
 
@@ -743,7 +869,7 @@ class SheetWriter {
    *  their rows (an AutoFilter leaves out the hidden rows, as the screen's total does; SUBTOTAL skips the groups'
    *  subtotals inside the range), the Total row's derived column as its calc over the Total row. Each keeps the app's
    *  figure as its cached result; a cell with a link keeps its link and shows the formula's figure. */
-  formulas(v: TableView, cols: { c: ColumnView; k: number; sub: boolean }[], bodyAt: readonly number[], groupAt: readonly { r: number; total: Cell[] | null; rows: number[] }[], totalAt: number | null) {
+  formulas(v: TableView, cols: { c: ColumnView; k: number; sub: boolean }[], bodyAt: readonly number[], groupAt: readonly { r: number; total: Cell[] | null; rows: number[] }[], totalAt: number | null, day = false) {
     const at = new Map(cols.flatMap(({ c, sub }, i) => (sub ? [] : [[c.key, columnLetter(i + 1)] as const])));
     const calcOf = (c: ColumnView, r: number) => {
       const refs = c.calc?.of.map((f) => at.get(f));
@@ -757,8 +883,10 @@ class SheetWriter {
     };
     const sum = (L: string, rows: readonly number[]) => `SUBTOTAL(9,${L}${rows[0]}:${L}${rows.at(-1)})`;
     v.rows.forEach((row, n) => cols.forEach(({ c, k, sub }, i) => {
-      const cell = row.cells[k], r = bodyAt[n], f = sub ? null : calcOf(c, r);
-      if (!f) return;
+      const cell = row.cells[k], r = bodyAt[n], own = sub ? null : calcOf(c, r);
+      if (!own) return;
+      // a day table's row may be empty in the pick shown: its derived figure too
+      const f = day ? `IF(COUNT(${c.calc!.of.map((x) => `${at.get(x)}${r}`).join(",")})=0,"",${own})` : own;
       if (!cell.h) return put(r, i + 1, f, cell, cell.f ?? c.format);
       // a linked figure: the link stays, its shown figure becomes the formula (a drill's is written once the sheets are)
       const drill = this.book.drills.find((d) => d.ws === this.ws && d.r === r && d.col === i + 1);
@@ -1026,6 +1154,20 @@ class SheetWriter {
       case "drawing": return this.drawing(v);
       case "tiles": return this.tiles(v.items);
       case "cards": {
+        if (this.pick?.days && this.alt) {
+          // the day's own cards from the top, as a day table (#1241)
+          const alt = this.alt, all = [v, ...Object.values(alt).flatMap((x) => (x?.kind === "cards" ? [x] : []))], proto = all.find((x) => x.cards.length)?.cards[0];
+          const tableOf = (x: BlockView | undefined): TableView | undefined => (x?.kind !== "cards" ? undefined : { kind: "table", id: "cards", total: null, filters: [], search: null, pageSize: 0, empty: "none",
+            columns: [{ key: "title", label: "", format: "text", numeric: false, xl: { bold: true } }, ...(proto?.stats ?? []).map((s) => ({ key: `s ${s.label}`, label: s.label, format: s.format, numeric: true })),
+              ...(proto?.meters ?? []).map((m) => ({ key: `m ${m.label}`, label: m.label, format: "pct" as const, numeric: true })), { key: "notes", label: "Notes", format: "text", numeric: false }],
+            rows: x.cards.map((c) => { const notes = [c.sub, c.badge?.t, ...c.notes, ...c.links.map((l) => l.t)].filter(Boolean).join(" · ");
+              return { f: {}, s: "", cells: [{ v: c.title, t: c.title, ...(c.h ? { h: c.h } : {}) }, ...(proto?.stats ?? []).map((p): Cell => { const s = c.stats.find((y) => y.label === p.label); return s ? { v: s.v, t: s.t, n: s.n, ...(s.h ? { h: s.h } : {}), ...(s.src ? { src: s.src } : {}) } : { v: null, t: "" }; }),
+                ...(proto?.meters ?? []).map((p): Cell => { const m = c.meters.find((y) => y.label === p.label); return m ? { v: m.v, t: m.t, ...(m.h ? { h: m.h } : {}), ...(m.src ? { src: m.src } : {}) } : { v: null, t: "" }; }), { v: notes || null, t: notes }] }; }) });
+          this.alt = Object.fromEntries(Object.entries(alt).map(([k, x]) => [k, tableOf(x)]));
+          this.table(tableOf(v)!);
+          this.alt = alt;
+          return;
+        }
         const stats = v.cards[0]?.stats.map((s) => s.label) ?? [], meters = v.cards[0]?.meters.map((m) => m.label) ?? [];
         this.head(this.row, ["", ...stats, ...meters, "Notes"]); this.row++;
         // a card in the other picks (#1212): the same title's figures there
@@ -1249,8 +1391,12 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
     });
     const w = new SheetWriter(ws, book, host.id);
     const title = `${a.title}${many ? ` · ${sheet.name ?? host.title}` : ""} — ${a.scope}`;
-    w.title(title, `${a.filters} · made ${formatDateTime(a.madeAt)}${a.by ? ` by ${a.by}` : ""} · ATC Production Control`);
+    // the sheet's own Shift cell says the shift
+    w.title(title, `${picks?.shifts ? a.filters.replace(/^(Full day|Day shift|Night shift)( · |$)/, "") : a.filters} · made ${formatDateTime(a.madeAt)}${a.by ? ` by ${a.by}` : ""} · ATC Production Control`);
     if (picks) w.pickCells(picks, picks.days ? dayList(wb, picks.days) : null);
+    // the title says the day the sheet shows (#1241)
+    if (picks?.days) w.ws.getCell(1, 1).value = { formula: `${literal(title.slice(0, title.length - a.scope.length))}&IF($B$3=${literal(ALL_DAYS)},${literal(picks.own.day ? ALL_DAYS : a.scope)},$B$3)`,
+      result: title.slice(0, title.length - a.scope.length) + (picks.own.day ? dayWord(picks.own.day) : a.scope) } as ExcelJS.CellFormulaValue;
     for (const p of [host, ...guests]) {
       w.page = p.id;
       if (p !== host) w.section(p.title);
@@ -1259,7 +1405,9 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
         if (s.failed.length) { const x = ws.getCell(w.row++, 1); x.value = `Could not be read: ${s.failed.join(", ")}`; x.font = { bold: true, color: { argb: argb("9C2006") } }; }
         // a section's tabs one after another, each under its name (#828)
         let tab: string | undefined;
-        s.views.forEach((v, vi) => {
+        const own = p.picks ? everyTable(s.views, Object.values(p.picks.views).map((x) => x[si]?.views ?? [])) : s.views;
+        own.forEach((v) => {
+          const vi = s.views.indexOf(v);
           if (v.tab && v.tab !== tab) w.heading(v.tab);
           tab = v.tab;
           w.alt = p.picks ? Object.fromEntries(Object.entries(p.picks.views).map(([k, x]) => [k, sameView(v, x[si]?.views ?? [], vi)])) : null;
@@ -1284,6 +1432,21 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
   if (nav.protect) await protect(nav.protect.edit ?? [], { index, period: !!period, pages: pageSheets, data, blocks: book.data.blocks.values(), searches: book.searches });
   const bytes = new Uint8Array(await wb.xlsx.writeBuffer());
   return addNativeCharts(await fixSheetPr(bytes), charts);
+}
+
+/** A section's views with the tables of a split only another pick has (#1241: a line that made nothing on the file's own
+ *  day), empty in its own pick. */
+function everyTable(own: readonly BlockView[], picks: readonly (readonly BlockView[])[]): BlockView[] {
+  const base = (v: TableView) => v.id.replace(/-\d+$/, ""), out = [...own];
+  const titled = (v: BlockView): v is TableView & { title: string } => v.kind === "table" && !!v.title;
+  for (const views of picks) for (const v of views) {
+    if (!titled(v) || out.some((x) => titled(x) && x.title === v.title && base(x) === base(v))) continue;
+    if (!views.some((x) => x !== v && titled(x) && base(x) === base(v)) && !own.some((x) => x.kind === "table" && base(x) === base(v))) continue;
+    const at = out.findLastIndex((x) => x.kind === "table" && base(x) === base(v));
+    out.splice(at + 1 || out.length, 0, { ...v, rows: [], groups: undefined, total: v.total ? v.total.map(() => ({ v: null, t: "" })) : null });
+  }
+  // the split's own "none" table, once it stands beside a line's table
+  return out.filter((v) => !(v.kind === "table" && !v.title && !v.rows.length && out.some((x) => titled(x) && base(x) === base(v))));
 }
 
 /** A view in another pick's section (#1212): a split table by its title (a pick may lack a line's table), else the

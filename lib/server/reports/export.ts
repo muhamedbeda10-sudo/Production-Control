@@ -56,7 +56,8 @@ export async function exportReport(user: User, slug: string, sp: Search, base: s
   const period = spec.filters.some((f) => f.kind === "period");
   const { scope, filters } = scopeOf(args, period);
   // a Shift cell (#1099): a page whose sources read a shift holds the other shifts' views too; a Day cell (#1212): a page
-  // whose sources follow the period holds each recorded day's views; its tables' figures follow the cells
+  // whose sources follow the period, or read a day's state (delayed MOs, the plans: as they stood that day, All days = the
+  // last one, #1241), holds each recorded day's views; its tables' figures follow the cells
   const queries = (p: PageSpec) => p.sections.flatMap((s) => s.blocks.flatMap(queriesOf));
   const shifted = (p: PageSpec) => !!spec.excelNav?.shift && spec.filters.some((f) => f.kind === "shift") && queries(p).some((q) => sourceOf(q.source)?.takes.includes("shift"));
   // a one-day file carries the recorded days before it too (#1212, Beda 20-12: the Day cell to pick from), opening on its day
@@ -66,7 +67,7 @@ export async function exportReport(user: User, slug: string, sp: Search, base: s
     : args.days.filter((d) => d >= args.from && d <= args.to).sort();
   const ownDay = oneDay && periodDays.length > 1 ? args.to : "";
   const span = ownDay ? { from: periodDays[0], to: args.to } : { from: args.from, to: args.to };
-  const dayed = (p: PageSpec) => periodDays.length > 1 && queries(p).some((q) => { const s = sourceOf(q.source); return !!s && !q.offset && q.window === undefined && (s.grain === "period" || !!s.days); });
+  const dayed = (p: PageSpec) => periodDays.length > 1 && queries(p).some((q) => { const s = sourceOf(q.source); return !!s && !q.offset && q.window === undefined && (s.grain === "period" || !!s.days || s.takes.includes("day")); });
   const pages = await Promise.all(spec.pages.map(async (p) => {
     const sections = await pageView(p, args, ctxOf(args, slug, p.id), now, true);
     const shifts = shifted(p), days = dayed(p) ? periodDays : null;
@@ -79,7 +80,7 @@ export async function exportReport(user: User, slug: string, sp: Search, base: s
         views[pickKey(day, s)] = day === (days ? ownDay : "") && s === args.shift ? sections : await pageView(p, { ...at, shift: s }, ctxOf({ ...at, shift: s }, slug, p.id), now);
       }));
     }
-    return { id: p.id, title: p.title, ...(p.sheet ? { sheet: p.sheet } : {}), sections, picks: { days, shifts, own: { day: days ? ownDay : "", shift: args.shift }, views } };
+    return { id: p.id, title: p.title, ...(p.sheet ? { sheet: p.sheet } : {}), sections, picks: { days, shifts, own: { day: days ? ownDay : "", shift: args.shift }, views, ...(queries(p).some((q) => sourceOf(q.source)?.grain === "now") ? { now: true } : {}) } };
   }));
   const by = user.name ?? user.email ?? null;
   const bytes = await reportWorkbookOf({ title: report.title, slug, scope, filters: filters.join(" · "), pages, base, madeAt: now, by, ...(spec.look ? { look: spec.look } : {}),

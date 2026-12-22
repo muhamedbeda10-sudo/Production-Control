@@ -38,7 +38,7 @@ import { mtrReport } from "./report/mtrTab";
 
 // The rules' version: stamped on every stored day (raw.v). A stored day of another version is computed again before a
 // month adds it up (Report.gs rsMonths_). Raise it whenever a rule changes what a day's numbers mean.
-const VER = '2026-12-22 B25';
+const VER = '2026-12-22 B26';
 // ---------- main: the steps of one run, in order ----------
 function computeAll(inp: TrackInputs) {
   const RD = inp.rd as number, rdNum = isNum(RD); // RD is '' when there is no report day: every use below is guarded by rdNum
@@ -59,7 +59,7 @@ function computeAll(inp: TrackInputs) {
   const mtr = mtrCounted(I.mtr, mtrItems, soiBomsOf(orders).soiBoms); // the MTR lines in component units, the one reading every count uses (ADR 0108)
   const { mtrPre, mtrPreM, mtrBefore, mtrTo, mtrMax, REV_FROM, soiBoms, bomName, mtrRev, mtrUnmapped, mtrAccessory, mtrPaired } = mtrSupplyOf({ ...day, I, MS, mtr, orders });
   const { txDone, minifs, calcByKey, compAch, pendO, placedRow, logPlaced, byZ, rollGrp, combos, openOf, notPlacedWhy, mtrOver, mtrOverTo } = stageFiguresOf({ ...logView, PCS_ONLY, allocZ, bpB, bpM, bpS, bpZ, calc, eff, isOk, mtrBefore, mtrPre, mtrPreM, mtrTo, pinBE, pinME, pinZE, routeOf, routing, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU });
-  const { dayLoose, nkClosed, pcsDone, pcsGot } = piecesDoneOf({ ...day, bucketState, byZ, cumThrough, cumWin, legKey, pBucketList, pBuckets, routeOf, wholeU });
+  const { dayLoose, dayUnits, nkClosed, pcsDone, pcsGot } = piecesDoneOf({ ...day, bucketState, byZ, cumThrough, cumWin, legKey, pBucketList, pBuckets, routeOf, wholeU });
   const { txStatus, planOut } = planCellsOf({ calc, inp, naCells });
   const { mof, mofOut } = orderFiguresOf({ I, calcByKey, minifs, orders, txDone, txStatus });
   const { wkCur, wkCurStart, WCOMP, weekComps } = weeklyPlanOf({ ...day, I, calcByKey, compAch, minifs, mof, mofOut, orders, target, weekend });
@@ -135,7 +135,7 @@ function computeAll(inp: TrackInputs) {
   // Shift filter in the Daily Report title bar (Beda 05-12): Day, Night or both. S = day, T = night, U = whole day (Calc).
   const shTxt = str(inp.shift), SHF = (/day/i.test(shTxt) && /night/i.test(shTxt)) ? '' : (/night/i.test(shTxt) ? 'Night' : (/day/i.test(shTxt) ? 'Day' : ''));
   const TF: CalcNum = SHF === 'Day' ? 'todayDayShift' : (SHF === 'Night' ? 'todayNightShift' : 'todayPieces'), SHI = SHF === 'Day' ? [0] : (SHF === 'Night' ? [1] : [0, 1]);
-  const { partsProgress, ppMO, qSh, piecesOn, workedToday, pieceWork } = dayPiecesOf({ ...logView, ...day, SHF, SHI, bucketState, calcByKey, dayLoose, doneIn, legName, orders, pBucketList, pBuckets });
+  const { partsProgress, ppMO, qSh, piecesOn, workedToday, pieceWork } = dayPiecesOf({ ...logView, ...day, SHF, SHI, bucketState, calcByKey, dayLoose, dayUnits, doneIn, legName, orders, pBucketList, pBuckets });
   const { gapsTab } = gapsReport({ ...day, I, SHF, bucketState, calc, calcByKey, cutAsBent, fgBom, log, logIJ, orders, papers: settings.papers, rollGrp, routing, weekend });
   const { srcDept, srcDelivery, srcView, srcDeptKey, srcDeptRecords, srcRecordOf } = sourcesReport({ ...logView, ...day, I, SHF, bucketState, cumThrough, fgBom, legKey, legName, mtrItems, orders, pBuckets, partsProgress, pcsAt, pcsDone, get pcsGotR() { return piecesGot(); }, pendO, piecesTab, placedRow, ppMO, qSh, soiBoms });
   const SHT = SHF ? '  ·  ' + SHF.toUpperCase() + ' SHIFT' : '';

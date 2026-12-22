@@ -170,8 +170,11 @@ export function dashboardReport(ctx: DashboardReportDeps) {
         on.forEach(function (l) { q += lineShift(l, st(l), p, SHF || '*'); });
         const pp = partsProgress().filter(function (x) { return ls.some(function (l) { return eq(x.line, l); }) && qSh(x.q) > 0 && eq(x.stage, st(x.line)) && eq(x.part, p); });
         pp.forEach(function (x) { lefts = lefts.concat(x.left); });
-        done += Math.min(q, N(tg) || q); need += N(tg);
-        const cv = tl === 'MB' && MB_CUT_PARTS.has(lc(p)); // hinge covers / glass holders: the pieces as on the shift papers (Beda 07-12 11:04, D119); target counts boxes
+        need += N(tg);
+        // hinge covers / glass holders at every stage (Beda 07-12 11:04, D119), every part at cutting and bending (Beda 22-12, ADR 0129):
+        // the pieces as on the day's papers; the target counts boxes, so Achieved reads the units those pieces make by themselves
+        const cutBend = tl === 'MB' && (eq(s, 'Cutting') || eq(s, 'Bending')), cv = cutBend || (tl === 'MB' && MB_CUT_PARTS.has(lc(p)));
+        if (cutBend) q = Math.max(0, pp.reduce(function (t, x) { return t - x.units + x.unitsDay; }, q));
         // the press (Beda 21-12): the pieces pressed on the day's papers, a BODY key part one box each ("751 Box"), never units made
         // with pieces of earlier days; its Achieved reads them too
         const press = tl === 'MB' && s === 'Pressing', box = press && eq(p, 'BODY');
@@ -182,8 +185,9 @@ export function dashboardReport(ctx: DashboardReportDeps) {
           const n = box ? boxPieces(i, N(r.qty)) : N(r.qty); pc += n;
           if (n) its.push({ ref: str(r.mo) || str(r.fg), part: blank(logX[i].partsNo) ? str(r.part) : 'Part ' + str(logX[i].partsNo), pcs: n }); // the cell's pieces by paper row (Beda 21-12)
         }); const word = box ? ' Box' : ' pcs', shown = pc ? fmtInt(pc) + word : 0, c = srcDept(ls, rs, p, p, shown);
-          if (press) { done += Math.min(pc, N(tg) || pc) - Math.min(q, N(tg) || q); }
-          cells.push({ component: p, label: p, units: null, pieces: pc, shown, counted: press ? pc : q, fig: srcDeptKey(ls, rs, p), tg, ...NO_OVER, loose: its }); return c; }
+          const counted = press ? pc : q; done += Math.min(counted, N(tg) || counted);
+          cells.push({ component: p, label: p, units: null, pieces: pc, shown, counted, fig: srcDeptKey(ls, rs, p), tg, ...NO_OVER, loose: its }); return c; }
+        done += Math.min(q, N(tg) || q);
         const shown = pcsCell(q, lefts), c = srcDept(ls, rs, p, p, shown);
         cells.push({ component: p, label: p, units: q, pieces: loose(lefts), shown: shownOf(shown), counted: q, fig: srcDeptKey(ls, rs, p), tg, ...(s === 'Delivery' ? NO_OVER : overOf(on, st, p)), loose: piecesOf(pp) });
         return c;

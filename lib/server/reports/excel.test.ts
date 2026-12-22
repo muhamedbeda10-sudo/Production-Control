@@ -178,7 +178,7 @@ describe("#1146 a table whose first column names several rows follows the Shift 
     await wb.xlsx.load(Buffer.from(bytes) as unknown as ExcelJS.Buffer);
     const got = cells(wb.getWorksheet("Sources")!);
     // a row keeps its own words in every shift it is in, and is empty in a shift it is not in
-    expect(got.filter((c) => /^[BC]/.test(c.a) && c.f).map((c) => c.f!.replace(/^.*0\),/, ""))).toEqual(['"Cable Box","","Cable Box")', '"A","","A")']);
-    expect(got.filter((c) => c.a.startsWith("D") && c.f).map((c) => c.f!.replace(/^.*0\),/, ""))).toEqual(['8,"",8)', "30,12,18)"]);
+    expect(got.filter((c) => /^[BC]/.test(c.a) && c.f && c.a !== "C3").map((c) => c.f!.replace(/^CHOOSE\(\$C\$3,/, ""))).toEqual(['"Cable Box","","Cable Box")', '"A","","A")']);
+    expect(got.filter((c) => c.a.startsWith("D") && c.f).map((c) => c.f!.replace(/^CHOOSE\(\$C\$3,/, ""))).toEqual(['8,"",8)', "30,12,18)"]);
   });
 });
