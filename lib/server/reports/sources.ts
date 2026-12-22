@@ -14,6 +14,7 @@ import { moWaitsOn } from "@/lib/domain/rules/stageWaits";
 import { LV_PANELS, RECORD_STAGES, routingOf } from "@/lib/domain/rules/routing";
 import { partsOfBom } from "@/lib/tracking/orderParts";
 import { FACT_SHIFT, reportBending } from "@/lib/tracking/facts";
+import { partsNamesOf } from "@/lib/tracking/partsMap";
 import type { PlanOrderLine, TrackingResult } from "@/lib/tracking/engine/result";
 import type { OrderParts } from "@/lib/tracking/engine/types";
 import { TX_PART } from "@/lib/tracking/engine/inputs/tables";
@@ -281,12 +282,35 @@ async function departments(a: SourceArgs): Promise<Row[]> {
   });
 }
 
+/** The pieces behind the Daily Report cells, one row a cell x MO / BoM x part (#1245, Beda 22-12: a part was a row a
+ *  paper, with its number only): the part by its name on the parts map. A meter box cell of pieces is the papers' own, so
+ *  its row says what each shift made; a unit's leftovers belong to the whole day and have no shift of their own. */
 async function deptPieces(a: SourceArgs): Promise<Row[]> {
   const f = await shiftFacts(a.day, FACT_SHIFT[a.shift]);
-  return (f?.depts ?? []).flatMap((d) => d.loose.map((x) => {
-    const line = DASH_LINE[d.group as DashLine];
-    return { onDay: a.day, line, lineName: lineName(line), dept: d.dept, stage: d.stage, component: d.component, label: d.label, mo: x.ref || null, part: x.part, pieces: x.pcs };
-  }));
+  if (!f?.depts.some((d) => d.loose.length)) return [];
+  const [day, night, rep] = await Promise.all([a.shift === "night" ? null : shiftFacts(a.day, "Day"), a.shift === "day" ? null : shiftFacts(a.day, "Night"), reportFor(null, "full")]);
+  type Dept = (typeof f.depts)[number];
+  const keyOf = (d: Dept, x: Dept["loose"][number]) => [d.group, d.dept, d.stage, d.component, x.ref, x.part].join("\u0000");
+  const sums = (depts: readonly Dept[] | undefined) => {
+    const out = new Map<string, number>();
+    for (const d of depts ?? []) for (const x of d.loose) out.set(keyOf(d, x), (out.get(keyOf(d, x)) ?? 0) + x.pcs);
+    return out;
+  };
+  const all = sums(f.depts), byDay = sums(day?.depts), byNight = sums(night?.depts);
+  const named = partsNamesOf(rep?.inp.pmap ?? []);
+  const nameOf = (d: Dept, x: Dept["loose"][number]) => {
+    const no = /^Part ([\d\s,|/+&-]+)$/.exec(x.part)?.[1]; // a bare Parts #: the leftovers of a unit are named already
+    return no ? `Part ${withoutCodes(named({ bom: x.ref, fg: x.ref, part: d.component, partsNo: no, stage: d.stage })) || no}` : x.part;
+  };
+  const rows = new Map<string, Row>();
+  for (const d of f.depts) for (const x of d.loose) {
+    const k = keyOf(d, x), line = DASH_LINE[d.group as DashLine], papers = d.units === null;
+    if (!rows.has(k)) rows.set(k, {
+      line, lineName: lineName(line), dept: d.dept, stage: d.stage, component: d.component, label: d.label, mo: x.ref || null, part: nameOf(d, x),
+      day: papers ? byDay.get(k) ?? null : null, night: papers ? byNight.get(k) ?? null : null, pieces: all.get(k) ?? 0,
+    });
+  }
+  return [...rows.values()];
 }
 
 const AREA_NAME = { TR: "Transformers", LV: "LV panels & meter boxes" } as const;

@@ -4,7 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-22 morning 65, Riyadh (master `PENDING`: an LV Bending figure opens its rows #1243)
+## 2026-12-22 morning 66, Riyadh (master `PENDING`: Pieces of the day, one row a part by name #1245)
+
+- Deploy note: no migration, no facts rebuild; the definition's Day shift / Night shift columns go in by the API after the deploy.
+- Production report, Pieces of the day (Sources, Figure rows): one row a part, its name from the parts map beside its number, with what the day and the night shift made (a row a paper read as the same part twice: Part 12, 330 night and 132 day); source `deptPieces` `day` / `night`, a period adds up per part (#1245).
+- Definition only (API, no code): Daily Report has the table CT meter boxes · extra work under the meter boxes' departments (extra work rows whose item says CT meter), for the day and shift picked; not counted.
+
+## 2026-12-22 morning 65, Riyadh (master `6202407`: an LV Bending figure opens its rows #1243)
 
 - Deploy note: no migration, no facts rebuild.
 - Production report: the LV Bending figure of a USS MO (its bending = its cutting, ADR 0104) opens the MO's rows: the units table's Bending row carries what the cutting added on the day, on the screen and in the Excel file (it read 10 over an empty table on 21-12) (#1243).
