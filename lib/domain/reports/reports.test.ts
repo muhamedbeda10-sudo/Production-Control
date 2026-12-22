@@ -9,6 +9,8 @@ import { presetLinks, scheduleTimes } from "./presets";
 import { DEFAULT_EXCEL_LOOK, accentHex, excelLookOf, zeroFormat } from "./look";
 import { fileNameOf, pageFilters, specFor, variantOf } from "./output";
 import type { ReportSpec, TableBlock } from "./spec";
+import { addParts, partsCell, sumDays } from "./days";
+import { sourceOf } from "./sources";
 
 // ADR 0107 (#802): a report is a definition kept as data, checked against the catalogue and run by one runner.
 
@@ -531,5 +533,28 @@ describe("#1220: a measure's own format", () => {
     expect(v.rows[0].cells.map((x) => x.t)).toEqual(["GF", "13"]);
     const bad = checkReportSpec(spec([{ kind: "table", query: { ...q, measures: [{ id: "n", agg: "count", format: "kg" }] }, columns: [{ field: "n" }] }]));
     expect(bad.ok ? "" : bad.errors.join("\n")).toMatch(/format/);
+  });
+});
+
+describe("a meter box cell of several parts (#1247, Beda 22-12): its parts, a line each, in place of their sum", () => {
+  it("names them short, the most first, DM / SM kept where it tells two apart", () => {
+    expect(partsCell("Part 1 DM box: 284\nPart 12 Incoming TB mounting plate DMB (4 TB 300): 1462\nPart 9 Top mounting bracket 2.3: 210")).toBe("Incoming TB mounting plate: 1,462\nBox: 284\nTop mounting bracket: 210");
+    expect(partsCell("Part 12: 5\nPart 2: 3")).toBe("Part 12: 5\nPart 2: 3");
+    expect(partsCell("Part 12 Mounting plate DMB: 5\nPart 12 Mounting plate SMB: 3")).toBe("Mounting plate DMB: 5\nMounting plate SMB: 3");
+    expect(partsCell("Part 1 DM main door 2.3: 90\nPart 1 SM main door 2.3: 42")).toBe("DM main door: 90\nSM main door: 42");
+  });
+  it("leaves a cell of one part its figure", () => {
+    expect(partsCell("Part 1 Hinge cover: 2434")).toBeNull();
+    expect(partsCell(null)).toBeNull();
+  });
+  it("adds a period's days up part by part", () => {
+    expect(addParts("Part 1 A: 2\nPart 2 B: 3", null, "Part 2 B: 4")).toBe("Part 1 A: 2\nPart 2 B: 7");
+    const src = sourceOf("departments")!, row = (pieces: number, parts: string) => ({ line: "MB", dept: "Cutting", stage: "Cutting", component: "BODY", label: "BODY", units: null, pieces, parts, shown: `${pieces} pcs`, shownFormat: "text" });
+    expect(sumDays(src, [{ day: "2026-12-20", rows: [row(5, "Part 1 A: 5")] }, { day: "2026-12-21", rows: [row(3, "Part 2 B: 3")] }])![0]).toMatchObject({ pieces: 8, shown: "A: 5\nB: 3" });
+  });
+  it("fits an Excel link: what is over goes in a last line", () => {
+    const t = partsCell(Array.from({ length: 20 }, (_, i) => `Part ${i + 1} Some long bracket name ${"abcdefghijklmnopqrst"[i]}: ${100 - i}`).join("\n"))!;
+    expect(t.length).toBeLessThanOrEqual(250);
+    expect(t.split("\n").reduce((n, l) => n + Number(l.slice(l.lastIndexOf(": ") + 2).replace(/,/g, "")), 0)).toBe(1810);
   });
 });

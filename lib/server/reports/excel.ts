@@ -11,6 +11,7 @@ import { cappedCalc, DAY_DATE, dateOfText, literal, periodField, rowCalc, srcFor
 import { sourceOf } from "@/lib/domain/reports/sources";
 import { isEmpty, type Row } from "@/lib/domain/reports/template";
 import { accentHex, excelLookOf, zeroFormat, type ExcelLook } from "@/lib/domain/reports/look";
+import { isPartsCell } from "@/lib/domain/reports/days";
 import type { SectionView } from "./view";
 
 // A report's Excel file (ADR 0107, #802; Beda 15-12): one sheet per page, written from the same views the screen draws,
@@ -465,6 +466,8 @@ class SheetWriter {
   sparks: NativeSparks[] = [];
   /** Rows dressed once the sheet's width is known: the title band and the sections' ruled headings. */
   bands: { r: number; kind: "title" | "sub" | "section"; accent?: string }[] = [];
+  /** Rows holding a cell of several lines: the most lines of it in any pick. */
+  private lines = new Map<number, number>();
   /** A figure's address in the pick shown, by its cell (a day table's row that is another row in another pick). */
   private locs = new Map<string, string>();
   /** Rows holding a wrapped text: Excel sizes them; every other table row is the look's height. */
@@ -522,7 +525,7 @@ class SheetWriter {
     at.numFmt = ";;;";
   }
 
-  width(col: number, text: string, cap = 48) { this.widths[col] = Math.max(this.widths[col] ?? 8, Math.min(cap, text.length + 2)); }
+  width(col: number, text: string, cap = 48) { this.widths[col] = Math.max(this.widths[col] ?? 8, Math.min(cap, Math.max(...text.split("\n").map((l) => l.length)) + 2)); }
 
   title(text: string, note: string) {
     const c = this.ws.getCell(this.row, 1);
@@ -602,7 +605,10 @@ class SheetWriter {
     if (c.n && TONE_FILL[c.n]) x.fill = solid(TONE_FILL[c.n]!);
     else if (zebra && this.L.zebra !== "FFFFFF") x.fill = solid(this.L.zebra);
     x.border = this.frame;
-    const long = typeof c.v !== "number" && c.t.length > this.L.wrapAt;
+    // a meter box cell's parts, a line each, in any pick: its row holds the longest, Excel does not size a row by a formula
+    const lines = Math.max(...[c, ...Object.values(alt ?? {})].map((y) => (y && isPartsCell(y.t) ? y.t.split("\n").length : 1)));
+    if (lines > 1) this.lines.set(r, Math.max(this.lines.get(r) ?? 1, lines));
+    const long = lines > 1 || (typeof c.v !== "number" && c.t.length > this.L.wrapAt);
     x.alignment = { horizontal: typeof c.v === "number" ? "center" : "left", vertical: "middle", wrapText: long, indent: typeof c.v === "number" ? 0 : 1 };
     if (long) this.wrapped.add(r);
     this.width(col, format === "day" && !empty ? `${c.t} 0000` : c.t); // a day is written with its year in Excel
@@ -952,21 +958,24 @@ class SheetWriter {
       ranges.push({ ref: runs.map(([a, b]) => `${L}${a}:${L}${b}`).join(" "), rules: c.rules });
     });
     for (const { ref, rules } of ranges) {
+      // one format of the range holding its rules in their order: a range given twice keeps only its last one
+      const live: ExcelJS.ConditionalFormattingRule[] = [], add = (r: unknown) => live.push({ ...(r as ExcelJS.ConditionalFormattingRule), priority: live.length + 1 });
       for (const rule of rules) {
-        if (rule.kind === "bar") this.ws.addConditionalFormatting({ ref, rules: [{ type: "dataBar", priority: 1, minLength: 0, maxLength: 100, gradient: false, border: false, cfvo: [{ type: "min" }, { type: "max" }], color: { argb: argb(tint(accentHex(this.L, rule.accent ?? "brand"), 0.45)) } } as ExcelJS.ConditionalFormattingRule] });
-        else if (rule.kind === "scale") this.ws.addConditionalFormatting({ ref, rules: [{ type: "colorScale", priority: 1, cfvo: [{ type: "min" }, { type: "max" }], color: [{ argb: argb(tint(accentHex(this.L, rule.low ?? "bad"), 0.7)) }, { argb: argb(tint(accentHex(this.L, rule.high ?? "ok"), 0.7)) }] } as ExcelJS.ConditionalFormattingRule] });
+        if (rule.kind === "bar") add({ type: "dataBar", minLength: 0, maxLength: 100, gradient: false, border: false, cfvo: [{ type: "min" }, { type: "max" }], color: { argb: argb(tint(accentHex(this.L, rule.accent ?? "brand"), 0.45)) } });
+        else if (rule.kind === "scale") add({ type: "colorScale", cfvo: [{ type: "min" }, { type: "max" }], color: [{ argb: argb(tint(accentHex(this.L, rule.low ?? "bad"), 0.7)) }, { argb: argb(tint(accentHex(this.L, rule.high ?? "ok"), 0.7)) }] });
         else if (rule.kind === "top") {
           const hex = accentHex(this.L, rule.accent);
-          this.ws.addConditionalFormatting({ ref, rules: [{ type: "top10", priority: 1, rank: rule.n ?? 10, percent: !!rule.percent, bottom: !!rule.bottom, style: { fill: { type: "pattern", pattern: "solid", bgColor: { argb: argb(tint(hex, 0.82)) } }, font: { bold: true, color: { argb: argb(hex) } } } } as ExcelJS.ConditionalFormattingRule] });
+          add({ type: "top10", rank: rule.n ?? 10, percent: !!rule.percent, bottom: !!rule.bottom, style: { fill: { type: "pattern", pattern: "solid", bgColor: { argb: argb(tint(hex, 0.82)) } }, font: { bold: true, color: { argb: argb(hex) } } } });
         }
         else if (rule.kind === "when") {
           const test = liveWhen(rule);
           if (test === null) continue;
           const hex = accentHex(this.L, rule.accent), tl = ref.split(/[ :]/)[0];
-          this.ws.addConditionalFormatting({ ref, rules: [{ type: "expression", priority: 1, formulae: [test(tl)], style: { fill: { type: "pattern", pattern: "solid", bgColor: { argb: argb(tint(hex, 0.82)) } }, font: { bold: true, color: { argb: argb(hex) } } } } as ExcelJS.ConditionalFormattingRule] });
+          add({ type: "expression", formulae: [test(tl)], style: { fill: { type: "pattern", pattern: "solid", bgColor: { argb: argb(tint(hex, 0.82)) } }, font: { bold: true, color: { argb: argb(hex) } } } });
         }
-        else if (rule.kind === "icons") this.ws.addConditionalFormatting({ ref, rules: [{ type: "iconSet", priority: 1, iconSet: rule.set === "lights" ? "3TrafficLights1" : rule.set === "flags" ? "3Flags" : "3Arrows", reverse: !!rule.reverse, showValue: true, cfvo: [{ type: "percent", value: 0 }, { type: "percent", value: 33.34 }, { type: "percent", value: 66.67 }] } as ExcelJS.ConditionalFormattingRule] });
+        else if (rule.kind === "icons") add({ type: "iconSet", iconSet: rule.set === "lights" ? "3TrafficLights1" : rule.set === "flags" ? "3Flags" : "3Arrows", reverse: !!rule.reverse, showValue: true, cfvo: [{ type: "percent", value: 0 }, { type: "percent", value: 33.34 }, { type: "percent", value: 66.67 }] });
       }
+      if (live.length) this.ws.addConditionalFormatting({ ref, rules: live });
     }
   }
 
@@ -1285,6 +1294,7 @@ class SheetWriter {
       if (to > sp.col) this.ws.mergeCells(sp.r, sp.col, sp.r, to);
       if (sp.text) this.ws.getRow(sp.r).height = Math.max(this.L.rowHeight, Math.ceil(sp.text.length / Math.max(20, room * 1.05)) * (this.L.size + 3) + 5);
     }
+    for (const [r, n] of this.lines) this.ws.getRow(r).height = Math.min(409, n * (this.L.size + 4) + 6);
     for (const b of this.bodyRows) if (!this.wrapped.has(b.r)) this.ws.getRow(b.r).height = b.compact ? Math.max(12, this.L.rowHeight - 3) : this.L.rowHeight;
     // one font on every cell
     this.ws.eachRow((row) => row.eachCell((c) => { if (!c.font?.name) c.font = { ...c.font, name: this.L.font }; }));
