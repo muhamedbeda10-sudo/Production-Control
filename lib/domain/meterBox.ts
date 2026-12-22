@@ -1,14 +1,9 @@
 import { MB_PIECES, mbPiecesOf, type MbKind } from "./rules/meterBoxPieces";
 export { mbKindOfProduct, type MbKind } from "./rules/meterBoxPieces";
+import { LV_PARTS, MB_PART_LABEL, type MbPart } from "./boxParts";
+export { LV_PARTS, MB_PARTS, MB_PART_LABEL, USS_PARTS, type MbPart } from "./boxParts";
 import { LV_ITEM, type LvState, type LvStateField } from "./lv";
 
-/** The parts of a meter box, in the plant's own order. */
-export const MB_PARTS = ["BOX", "DOOR", "BTM", "ITD", "IBD", "HNG", "GLS", "INS"] as const;
-/** The parts of a USS panel. */
-export const USS_PARTS = ["SKID", "CASE"] as const;
-/** Every part an LV order can be made of. */
-export const LV_PARTS = [...MB_PARTS, ...USS_PARTS] as const;
-export type MbPart = (typeof LV_PARTS)[number];
 /** The parts in the order the sheet's MB and LV plans put them (BODY, M.D., IN.D.T, IN.D.B, BOTT, HNG COV, Glass,
  *  Aluminum; ENCLOSURE, SKID BASE): the Plan Tracker's columns (#619). Every part has its place. */
 const PLAN_ORDER: Record<MbPart, number> = { BOX: 0, DOOR: 1, ITD: 2, IBD: 3, BTM: 4, HNG: 5, GLS: 6, INS: 7, CASE: 8, SKID: 9 };
@@ -57,12 +52,6 @@ export function mbPartOfItem(item: string): MbPart | null {
   return LV_PARTS.find((p) => MB_PART_ITEM[p] === item) ?? null;
 }
 
-/** The parts' names, short — the same for both meter boxes. */
-export const MB_PART_LABEL: Record<MbPart, string> = {
-  BOX: "Box assy", DOOR: "Main doors", BTM: "Bottom cover assy", ITD: "Inner top door assy",
-  IBD: "Inner bottom door assy", HNG: "Hinge cover", GLS: "Door glass holder", INS: "Insulation cover",
-  SKID: "Skid", CASE: "Case",
-};
 /** A part as the drawing names it: "DM Box assy", "SM Insulation cover", "Skid". */
 export function mbPartName(part: MbPart, kind: MbKind | null): string {
   if (!kind || kind === "U") return MB_PART_LABEL[part];

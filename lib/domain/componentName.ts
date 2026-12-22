@@ -1,8 +1,8 @@
 // One name for a component on every screen, report and Excel file (#1254, Beda 22-12: the full names): the plans and the
 // papers write a meter box's and a panel's parts by short keys (BODY, M. D., ENCLOSURE), and those keys stay what is
-// stored, typed, read by the engine and given by the API; what a person reads is the part's name (meterBox.ts
+// stored, typed, read by the engine and given by the API; what a person reads is the part's name (boxParts.ts
 // MB_PART_LABEL). A name that is no such key (a transformer's component, a part's own name) reads as it is. Pure.
-import { MB_PART_LABEL, type MbPart } from "./meterBox";
+import { MB_PART_LABEL, type MbPart } from "./boxParts";
 
 /** The plans' keys (the engine's MBP and LVP) and the part each one is. */
 export const PLAN_PARTS: Readonly<Record<string, MbPart>> = {
