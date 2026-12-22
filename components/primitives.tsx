@@ -15,7 +15,7 @@ import type { Failed } from "@/lib/domain/result";
 type Icon = ComponentType<LucideProps>;
 /** An icon as a component, or already rendered — a server component cannot
  *  hand a client component a function, so it passes the element instead. */
-type IconProp = Icon | ReactElement;
+export type IconProp = Icon | ReactElement;
 const drawIcon = (icon: IconProp, size: number) => (isValidElement(icon) ? icon : (() => { const I = icon as Icon; return <I size={size} aria-hidden />; })());
 
 /** Nothing here yet — an icon, a line that says so, and what to do about it.

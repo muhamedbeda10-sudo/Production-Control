@@ -104,7 +104,7 @@ export interface TraceCloseoutRow {
 
 /** `closeout`: read the order's rows on the Close-out log — false for whoever does not
  *  see the Close-out log, whose trace then carries none (and no On Close-out tab). */
-export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { closeout?: boolean } = {}): Promise<TraceResult> {
+export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { closeout?: boolean; day?: string | null } = {}): Promise<TraceResult> {
   const mo = (scopeIn.mo ?? "").trim();
   const bom = (scopeIn.bom ?? "").trim();
   const isMo = !!mo;
@@ -113,7 +113,7 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
     weeklyPlans(),
     // the Plan Tracker's own rows: the sheet's plans counted by the engine (09-12)
     // a failed run is an error on the page, never an empty trace shown as zeros (D230)
-    engineTracker().then((t) => t?.tr ?? []),
+    engineTracker(opts.day).then((t) => t?.tr ?? []),
   ]);
 
   // the weekly plans' orders in scope (ADR 0084: given back from the engine's weekly rows), by plan, MO and item
@@ -140,7 +140,7 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
   // Trace's ledger adds up to the Plan Tracker's figures, stage by stage; the Close-out log's rows kept under these
   // orders (by the order on the row, #417), read at the same time
   const [traceLines, extra, closeoutRows] = await Promise.all([
-    engineTraceLines(new Set(mosInScope), "TX").catch(() => []),
+    engineTraceLines(new Set(mosInScope), "TX", opts.day).catch(() => []),
     extraWorkOfMos(new Set(mosInScope)).catch(() => []),
     mosInScope.length && opts.closeout !== false
       ? prisma.closeoutEntry.findMany({

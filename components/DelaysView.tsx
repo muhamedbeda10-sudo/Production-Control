@@ -152,14 +152,3 @@ export function DelaysView({ rows, day, canNote, compact = false }: { rows: Dela
     </>
   );
 }
-
-/** An MO's delay history on Trace (#1006): every note it got, oldest first, with where it stands now. */
-export function TraceDelays({ rows, day, canNote }: { rows: DelayRow[]; day: string | null; canNote: boolean }) {
-  if (!rows.length) return null;
-  return (
-    <section className="space-y-2" aria-label="Delays">
-      <h2 className="text-sm font-extrabold uppercase tracking-wide">Delays · {formatFigure(rows.filter((r) => r.revision).length)} note{rows.filter((r) => r.revision).length === 1 ? "" : "s"}</h2>
-      <DelaysView rows={rows} day={day} canNote={canNote} compact />
-    </section>
-  );
-}

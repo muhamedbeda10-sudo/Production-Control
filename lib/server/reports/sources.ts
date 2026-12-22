@@ -1,7 +1,7 @@
 import "server-only";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { formatDayShort } from "@/lib/domain/format";
-import { factoryDayISO, isoOf } from "@/lib/domain/dates";
+import { isoOf } from "@/lib/domain/dates";
 import { round1 } from "@/lib/domain/shifts";
 import { DOWNTIME_REASONS, stopsPareto } from "@/lib/domain/downtime";
 import { LINE_LABEL, PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
@@ -28,13 +28,12 @@ import { plantSettings } from "@/lib/server/plantSettings";
 import { targetOn, targetState } from "@/lib/domain/rules/targets";
 import {
   engineAssemblyReadiness, engineDelivery, engineDeliveryRisk, engineNotSupplied, engineStuckWork, engineWipAging, extraWorkOf, logView, machineOutputView, mtrPageView,
-  mtrReconcileView, noAttendanceOfDay, papersOfDay, reportFor,
+  mtrReconcileView, noAttendanceOfDay, reportFor,
 } from "@/lib/server/tracking";
-import { papersOfDayOf } from "@/lib/tracking/papersNudge";
-import { reportReadiness } from "@/lib/tracking/reportReadiness";
 import { prisma } from "@/lib/db";
 import { stopHoursByWindow, stopHoursIn } from "@/lib/server/downtime";
 import { dashboardTrendOf } from "@/lib/server/dashboardTrend";
+import { dayReadiness } from "@/lib/server/dayReadiness";
 import { kpisOf } from "@/lib/server/kpis";
 import { dataQualityKept } from "@/lib/server/dataQuality";
 import { machineOutput } from "@/lib/tracking/machineOutput";
@@ -380,28 +379,9 @@ async function mtrWeek(a: SourceArgs): Promise<Row[]> {
   }));
 }
 
-/** The day's checks before its figures go out (lib/tracking/reportReadiness.ts): the run of the day, its consistency
- *  checks, the papers and attendance expected, Data quality, the delay notes and the lines without a target. */
+/** The day's checks before its figures go out (lib/server/dayReadiness.ts). */
 async function checks(a: SourceArgs): Promise<Row[]> {
-  const whole = await reportFor(a.day, "full");
-  const ran = whole?.rd !== null && whole?.rd !== undefined ? isoOf(whole.rd) : null;
-  const ok = !!whole?.out.result && ran === a.day;
-  const [chips, noAtt, quality] = ok ? await Promise.all([
-    papersOfDay(a.day).catch(() => null),
-    noAttendanceOfDay(a.day, a.shift === "full" ? undefined : FACT_SHIFT[a.shift]).catch(() => []),
-    dataQualityKept(a.now).catch(() => null),
-  ]) : [null, [], null] as const;
-  const rows = ok ? reportRows(managementReport(whole!.out)) : [];
-  // a line with no target valid on the day (#1011: the targets are dated)
-  const targets = ok ? targetRows(whole!.inp.settings.targets) : [];
-  const noTarget = [...new Set(rows.filter((r) => r.status !== "Completed" && r.sub).map((r) => r.sub.trim().toUpperCase()))].filter((l) => (targetOn(targets, { line: l }, a.day) ?? 0) <= 0).sort();
-  const ready = reportReadiness({
-    day: a.day, ranDay: ok ? a.day : null, failedChecks: ok ? whole!.out.result!.checks.filter((c) => !c.ok) : [],
-    // a shift's report counts that shift's papers only (the other shift's chip = expected none)
-    papers: chips ? papersOfDayOf(a.day, a.shift === "full" ? chips : chips.map((c) => ({ ...c, [a.shift === "day" ? "night" : "day"]: "none" as const }))) : null,
-    noAttendance: noAtt, quality, rows, noTarget,
-  });
-  if (ok && !quality) ready.items.push({ level: "review", source: "Data quality", count: 1, what: "The data checks could not be read: look at Log › Data quality", href: "/log/quality" });
+  const ready = await dayReadiness(a.day, a.shift, a.now);
   return ready.items.map((i) => ({ level: i.level === "blocked" ? "Blocked" : "Needs review", source: i.source, count: i.count, what: i.what, href: i.href }));
 }
 

@@ -1,8 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { Archivo } from "next/font/google";
 import "./globals.css";
 import "./operations.css";
 import "./workspace.css";
+import "./flow.css";
 import { AppNav } from "@/components/AppNav";
 import { TableFill } from "@/components/TableFill";
 import { TableCards } from "@/components/TableCards";
@@ -24,7 +25,9 @@ import { NO_VIEW_SETTINGS } from "@/lib/domain/viewSettings";
 import { ownLine } from "@/lib/server/line";
 import { THEME_INIT_SCRIPT } from "@/components/themeInit";
 
-const inter = Inter({
+// Archivo with its width axis (#1256): text at its normal width, the large figures condensed (font-stretch 75 %)
+const archivo = Archivo({
+  axes: ["wdth"],
   variable: "--font-sans-latin",
   subsets: ["latin"],
   display: "swap",
@@ -62,7 +65,7 @@ export default async function RootLayout({
     : [[], [], NO_VIEW_SETTINGS];
 
   return (
-    <html lang="en" dir="ltr" className={`${inter.variable} h-full ${user ? "has-side has-bottom" : ""}`} suppressHydrationWarning>
+    <html lang="en" dir="ltr" className={`${archivo.variable} h-full ${user ? "has-side has-bottom" : ""}`} suppressHydrationWarning>
       <head>
         {/* Applied before paint so there is no light/dark flash on load: the
             choice made on the toggle and remembered, else the device's own

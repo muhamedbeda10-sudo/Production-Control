@@ -12,6 +12,7 @@ import { partsOfBom } from "./orderParts";
 import { partsState, partsSummary, type PartsState } from "./orderPartsSummary";
 import { stageWaits, type StageWait } from "@/lib/domain/rules/stageWaits";
 import { normMo } from "@/lib/domain/mo";
+import { noteText } from "./delayNotes";
 import { cellKey as lc, cellText } from "./cells";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { rowsOfLine } from "@/lib/domain/lv";
@@ -276,16 +277,16 @@ export function activeBoms(a: {
 /** An order's status and due day as the engine gives them (`out.result.orders`), keyed by line and MO (`dueKey`): an MO
  *  planned on two months has a record per plan row, the Delayed one wins. Read by every order on the line's plans, so
  *  an order with no Parts-window block keeps its status too. */
-export type OrderDue = { status: string; due: string | null; delayReason: string };
-const dueKey = (line: ProductLine, mo: string) => `${line}|${normMo(mo)}`;
-export function orderDuesOf(orders: readonly Pick<OrderFigures, "mo" | "tab" | "status" | "dueDate" | "delayReason">[]): Map<string, OrderDue> {
+export type OrderDue = { status: string; due: string | null; delayReason: string; recovery: string };
+export const dueKey = (line: ProductLine, mo: string) => `${line}|${normMo(mo)}`;
+export function orderDuesOf(orders: readonly Pick<OrderFigures, "mo" | "tab" | "status" | "dueDate" | "delayReason" | "recoveryAction">[]): Map<string, OrderDue> {
   const dues = new Map<string, OrderDue>();
   for (const o of orders) {
     const line = screenLineOf(o.tab), mo = cellText(o.mo);
     if (!line || !mo) continue;
     const k = dueKey(line, mo);
     if (dues.get(k)?.status === "Delayed") continue;
-    dues.set(k, { status: o.status, due: typeof o.dueDate === "number" ? isoOf(o.dueDate) : null, delayReason: cellText(o.delayReason) });
+    dues.set(k, { status: o.status, due: typeof o.dueDate === "number" ? isoOf(o.dueDate) : null, delayReason: cellText(o.delayReason), recovery: noteText(o.recoveryAction) });
   }
   return dues;
 }

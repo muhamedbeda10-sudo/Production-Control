@@ -156,3 +156,6 @@ export function lvTraceProgress(rows: readonly TraceOrder[]): { whole: LvState; 
     parts: [...byPart].sort(([a], [b]) => byPlanOrder(a, b)).map(([part, states]) => ({ part, state: lvPartSum(states) })),
   };
 }
+
+/** What an order whose papers name no Parts # says under its parts. */
+export const NO_PARTS_NOTE = "Whole units only: this BoM has no parts map yet and no paper named a Parts #, so no pieces are counted.";

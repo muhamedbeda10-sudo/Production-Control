@@ -48,14 +48,14 @@ export interface LvTraceResult {
   timeline: LvTraceEvent[];
 }
 
-export async function getLvTrace(scopeIn: { mo?: string; bom?: string }, line: BoxLine): Promise<LvTraceResult> {
+export async function getLvTrace(scopeIn: { mo?: string; bom?: string }, line: BoxLine, day?: string | null): Promise<LvTraceResult> {
   const mo = normMo(scopeIn.mo);
   const bom = (scopeIn.bom ?? "").trim().toUpperCase();
   const isMo = !!mo;
 
   // the Plan Tracker's own rows: the line's plan (LV or MB) counted by the engine;
   // a failed run is an error on the page, never zeros (D230)
-  const boxRows = (await engineTracker())?.lv ?? [];
+  const boxRows = (await engineTracker(day))?.lv ?? [];
   const tracker = rowsOfLine(boxRows, line);
   // the two box lines share the papers' item codes: a row of the other line's order is that line's trace (ADR 0026)
   const otherMos = new Set(boxRows.filter((r) => boxLineOf(r.family) !== line).map((r) => r.mo.toUpperCase()));
@@ -65,7 +65,7 @@ export async function getLvTrace(scopeIn: { mo?: string; bom?: string }, line: B
   // the papers as the engine placed them on these orders, and where the rest of each part's figure comes from (audit
   // LOG-5): the ledger adds up to the plan's figures, part by part and stage by stage
   const mos = new Set([...members.map((r) => r.mo.toUpperCase()), ...(isMo && !otherMos.has(mo) ? [mo] : [])]);
-  const [paperRows, extra] = await Promise.all([engineTraceLines(mos, "LV").catch(() => []), extraWorkOfMos(mos).catch(() => [])]);
+  const [paperRows, extra] = await Promise.all([engineTraceLines(mos, "LV", day).catch(() => []), extraWorkOfMos(mos).catch(() => [])]);
 
   // the Ledger: the papers counted, then the lines no paper made, then the orders' extra work (lib/domain/traceLedger.ts)
   const timeline = ledgerOrdered<LvTraceEvent>([

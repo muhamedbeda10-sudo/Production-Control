@@ -1,7 +1,6 @@
 /* Shared by the operations shell and the planner build via planner-copy.mjs. */
 @media screen {
   html.has-side {
-    --background: #f3f6f9;
     --r-md: 10px;
     --r-lg: 12px;
     --line-soft: color-mix(in srgb, var(--border) 70%, var(--surface));
