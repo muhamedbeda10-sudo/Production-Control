@@ -23,7 +23,6 @@ import type { OrderFrame } from "@/components/flow/OrderShell";
 import { oneOrder, type OneOrder } from "@/lib/server/oneOrder";
 import { pageDay } from "@/lib/server/pageDay";
 import { dayHref } from "@/lib/domain/pageDay";
-import { isCancelledStatus } from "@/lib/domain/closeout";
 import { delaysView } from "@/lib/server/delays";
 import { delaysOfMo } from "@/lib/tracking/delays";
 
@@ -107,7 +106,7 @@ export default async function TracePage({
     }
     const { whole } = lt.progress;
     return wrap(<LvTraceView t={lt} canEditMap={canEditMap} facts={factsOf(one)}
-      frame={frameOf(one, { ordered: whole.required, finished: whole.paint, delivered: whole.delivered || null, left: Math.max(0, whole.required - whole.paint), closed: { rows: 0, done: 0 } })} />);
+      frame={frameOf(one, { ordered: whole.required, finished: whole.paint, delivered: whole.delivered || null, left: Math.max(0, whole.required - whole.paint) })} />);
   }
 
   // the order's rows on the Close-out log, for whoever sees the Close-out log
@@ -135,9 +134,8 @@ export default async function TracePage({
   // a transformer BOM with no parts map (#268): its Parts # papers make no units; the panels' and boxes' papers use
   // their line's form legend
   const noPartsMap = !!t.bom && (await bomHasPartsMap(t.bom).catch(() => null)) === false;
-  const logged = t.closeout.filter((r) => !isCancelledStatus(r.status));
   return wrap(<TraceView t={t} closeout={seesCloseout} noPartsMap={noPartsMap} canEditMap={canEditMap} facts={factsOf(one)}
-    frame={frameOf(one, { ordered: t.requiredSets, finished: t.completeSets, delivered: t.deliveredSets, left: Math.max(0, t.requiredSets - t.completeSets), closed: { rows: logged.length, done: logged.filter((r) => r.done).length } })} />);
+    frame={frameOf(one, { ordered: t.requiredSets, finished: t.completeSets, delivered: t.deliveredSets, left: Math.max(0, t.requiredSets - t.completeSets) })} />);
 }
 
 /** "the panels or the meter boxes": links to the same search on the other two lines. */

@@ -247,7 +247,12 @@ function usePartsView(line: ProductLine, start: PartsOf) {
   return { title: isMo ? `Parts of ${target}` : `Parts of BoM ${target}`, sub, body };
 }
 
-export function OrderPartsPanel({ line, of, onClose }: { line: ProductLine; of: PartsOf; onClose: () => void }) {
+/** The list stays usable beside the panel: another order picked there is another panel, not the first one's state. */
+export function OrderPartsPanel(p: { line: ProductLine; of: PartsOf; onClose: () => void }) {
+  return <PartsPanel key={`${p.line}|${"mo" in p.of ? `mo|${p.of.mo}` : `bom|${p.of.bom}`}`} {...p} />;
+}
+
+function PartsPanel({ line, of, onClose }: { line: ProductLine; of: PartsOf; onClose: () => void }) {
   const v = usePartsView(line, of);
   return (
     <SidePanel wide title={v.title} sub={v.sub || undefined} onClose={onClose}>

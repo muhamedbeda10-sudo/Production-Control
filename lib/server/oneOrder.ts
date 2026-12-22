@@ -4,7 +4,7 @@ import type { ProductLine } from "@/lib/domain/lines";
 import { rowsOfLine } from "@/lib/domain/lv";
 import { finishWords, inAreaWords, needRows, paintedWords, type NeedRow } from "@/lib/tracking/orderNeeds";
 import { progressGrid } from "@/lib/tracking/orderPartsSummary";
-import { getClosingWaits } from "./closeout";
+import { closedRowsOf, getClosingWaits } from "./closeout";
 import { duesOf } from "./orderBoard";
 import { engineBomParts, engineOrderParts, engineTracker } from "./tracking";
 
@@ -21,7 +21,7 @@ export interface OneOrder {
   outside: { name: string; done: number; plan: number }[];
   /** An MO planned in two months has two blocks; the parts are the newest one's. */
   countedTo: string | null;
-  handover: { painted: string; inArea: string; sets: number | null; waiting: number };
+  handover: { painted: string; inArea: string; sets: number | null; waiting: number; /** Its rows on the closing log, cancelled ones aside. */ closed: { rows: number; done: number } };
 }
 
 export async function oneOrder(line: ProductLine, of: { mo?: string; bom?: string }, day: string): Promise<OneOrder | null> {
@@ -31,7 +31,7 @@ export async function oneOrder(line: ProductLine, of: { mo?: string; bom?: strin
   const want = (of.mo ?? of.bom ?? "").trim().toUpperCase();
   const rows = all.rows.filter((r) => (of.mo ? r.mo : r.bom).toUpperCase() === want);
   if (!rows.length) return null;
-  const [parts, waits] = await Promise.all([of.mo ? engineOrderParts(line, rows[0].mo, day) : engineBomParts(line, rows[0].bom, day), getClosingWaits().catch(() => [])]);
+  const [parts, waits, closed] = await Promise.all([of.mo ? engineOrderParts(line, rows[0].mo, day) : engineBomParts(line, rows[0].bom, day), getClosingWaits().catch(() => []), closedRowsOf(rows.map((r) => r.mo))]);
   const block = !parts ? null : "total" in parts ? parts.total : parts.blocks.at(-1) ?? null;
   const needs = needRows(all, rows.map((r) => r.cells), block ? progressGrid(block).rows : []);
   const delivered = needs.flatMap((r) => { const s = r.stages.find((x) => x.stage === "Delivered"); return s ? [s.done] : []; });
@@ -42,6 +42,6 @@ export async function oneOrder(line: ProductLine, of: { mo?: string; bom?: strin
     rows, group: group ? { key: group.key as HeldAt, label: group.label, rows: group.rows } : null,
     needs, finish: finishWords(needs, one ? "order" : "BoM"), countedTo: run.countedTo,
     outside: (block?.outside ?? []).map((x) => ({ name: x.component, done: x.done, plan: x.plan })),
-    handover: { painted: paintedWords(needs), inArea: inAreaWords(needs), sets: delivered.length ? Math.min(...delivered) : null, waiting: waits.filter((w) => mos.has(w.mo.toUpperCase()) && w.waiting > 0).reduce((n, w) => n + w.waiting, 0) },
+    handover: { painted: paintedWords(needs), inArea: inAreaWords(needs), sets: delivered.length ? Math.min(...delivered) : null, waiting: waits.filter((w) => mos.has(w.mo.toUpperCase()) && w.waiting > 0).reduce((n, w) => n + w.waiting, 0), closed },
   };
 }

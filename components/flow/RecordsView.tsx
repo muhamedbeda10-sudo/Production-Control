@@ -30,7 +30,7 @@ import type { PageDay } from "@/lib/domain/pageDay";
 import { stepPaper, sumOf } from "@/lib/domain/rowPick";
 import type { SheetCols } from "@/lib/domain/sheet";
 import type { RecordedFile } from "@/lib/server/tracking";
-import { countedOf, lookKindOf, missingPartOf, nextToReview, oneMapOf, reviewCounts, reviewKindOf, whyWords, type Reviewed } from "@/lib/tracking/logReview";
+import { countedOf, lookKindOf, missingPartOf, nextToReview, oneMapOf, reviewCounts, reviewKindOf, rightQtyMark, whyWords, type Reviewed } from "@/lib/tracking/logReview";
 import { blankTyped, typedFrom, typedOfPaste, type TypedRow } from "@/lib/tracking/logTyping";
 import { deptLabel, paperOfKey, type PaperGroup } from "@/lib/domain/paperCells";
 import { fixOptions, recordedPieces, type AttEntry, type FixPicks, type LogEntry, type LogFix } from "@/lib/tracking/recordingLog";
@@ -103,7 +103,7 @@ export function RecordsView({ d, from, to, entries, att, extra, files, texts, co
   const [said, setSaid] = useState("");
   // the review marks and the quantities said right as this screen last set them (the server's until then)
   const [marks, setMarks] = useState<Record<number, Reviewed | null>>({});
-  const [right, setRight] = useState<ReadonlySet<number>>(new Set());
+  const [right, setRight] = useState<ReadonlySet<string>>(new Set());
   const reviewed = useMemo(() => {
     const out: Record<number, Reviewed | undefined> = { ...reviewedIn };
     for (const [id, m] of Object.entries(marks)) out[Number(id)] = m ?? undefined;
@@ -112,7 +112,7 @@ export function RecordsView({ d, from, to, entries, att, extra, files, texts, co
 
   // the production rows and the extra work in one table (#1003), newest day first, of the shift picked
   const allRows = useMemo(() => [...entries, ...extra].filter((e) => d.shift === "full" || e.shift.toLowerCase() === d.shift)
-    .map((e) => (right.has(e.id) ? { ...e, review: e.review?.filter((w) => reviewKindOf(w) !== "Unusual quantity") } : e))
+    .map((e) => (right.has(rightQtyMark(e.id, e.qty ?? 0)) ? { ...e, review: e.review?.filter((w) => reviewKindOf(w) !== "Unusual quantity") } : e))
     .sort((a, b) => b.day.localeCompare(a.day)), [entries, extra, d.shift, right]);
   // a paper a person marked reviewed is checked: its rows wait for nobody
   const needsLook = (e: LogEntry) => (e.review?.length ?? 0) > 0 && !(e.recording !== null && reviewed[e.recording]);
@@ -148,13 +148,18 @@ export function RecordsView({ d, from, to, entries, att, extra, files, texts, co
   const onDone = (c: Change) => { setLastDone("undo" in c && c.undo ? null : c); router.refresh(); };
   const mark = (recording: number, on: boolean) => {
     setMarks((m) => ({ ...m, [recording]: on ? { at: new Date().toISOString(), by: "you" } : null }));
-    void markReviewed({ recording, on }).then((r) => { if (!r.ok) setMarks((m) => ({ ...m, [recording]: on ? null : reviewed[recording] ?? null })); });
+    void markReviewed({ recording, on }).catch(() => ({ ok: false as const, error: "Not saved: check your connection and try again." })).then((r) => {
+      setSaid(r.ok ? "" : r.error);
+      if (!r.ok) setMarks((m) => ({ ...m, [recording]: reviewed[recording] ?? null }));
+    });
   };
+  // right at this quantity: the same row changed to another one is asked again
   const sayRight = (e: LogEntry) => {
-    setRight((s) => new Set(s).add(e.id));
+    const key = rightQtyMark(e.id, e.qty ?? 0);
+    setRight((s) => new Set(s).add(key));
     void quantityRight({ id: e.id }).catch(() => ({ ok: false as const, error: "Not saved: check your connection and try again." })).then((r) => {
       setSaid(r.ok ? "" : r.error);
-      if (!r.ok) setRight((s) => { const n = new Set(s); n.delete(e.id); return n; });
+      if (!r.ok) setRight((s) => { const n = new Set(s); n.delete(key); return n; });
     });
   };
 

@@ -10,7 +10,7 @@ import { CLOSING_FROM } from "@/lib/tracking/closingFeed";
 import { noteSaysDone, type DelayRow } from "@/lib/tracking/delays";
 import { NO_PARTS_NOTE } from "@/lib/domain/trackerView";
 
-export interface OrderFiguresIn { ordered: number; finished: number; /** null: the line's deliveries are not recorded. */ delivered: number | null; left: number; closed: { rows: number; done: number } }
+export interface OrderFiguresIn { ordered: number; finished: number; /** null: the line's deliveries are not recorded. */ delivered: number | null; left: number }
 
 /** What finishes one order (#1256): its figures, each component's way to the end, its delay notes and its handover. */
 export function OrderOverview({ line, d, one, f, notes }: { line: ProductLine; d: PageDay; one: OneOrder | null; f: OrderFiguresIn; notes: readonly DelayRow[] | null }) {
@@ -66,8 +66,8 @@ export function OrderOverview({ line, d, one, f, notes }: { line: ProductLine; d
             <dd>{h.sets === null ? <span className="fl-muted">Not recorded for the {LINE_WORD[line]}</span> : <><b>{formatFigure(h.sets)} full set{h.sets === 1 ? "" : "s"}</b>{h.inArea && <div className="fl-muted">Finished and still in our area: {h.inArea}</div>}</>}</dd>
             <dt className="fl-muted">Closing</dt>
             <dd>
-              {h.waiting > 0 ? <Link className="fl-link" href={dayHref(`/closeout?line=${line}`, d)}>{formatFigure(h.waiting)} to log</Link> : <b>{f.closed.rows ? `${formatFigure(f.closed.done)} of ${formatFigure(f.closed.rows)} closed` : "Nothing waiting"}</b>}
-              {!f.closed.rows && <div className="fl-muted">What was finished before {formatDayShort(CLOSING_FROM)} closed on the old log</div>}
+              {h.waiting > 0 ? <Link className="fl-link" href={`${dayHref("/handover", d)}#to-log`}>{formatFigure(h.waiting)} to log</Link> : <b>{h.closed.rows ? `${formatFigure(h.closed.done)} of ${formatFigure(h.closed.rows)} closed` : "Nothing waiting"}</b>}
+              {!h.closed.rows && <div className="fl-muted">What was finished before {formatDayShort(CLOSING_FROM)} closed on the old log</div>}
             </dd>
           </dl>
         </section>
