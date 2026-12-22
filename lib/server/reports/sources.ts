@@ -13,7 +13,7 @@ import { mtrLive } from "@/lib/tracking/mtrView";
 import { moWaitsOn } from "@/lib/domain/rules/stageWaits";
 import { LV_PANELS, RECORD_STAGES, routingOf } from "@/lib/domain/rules/routing";
 import { partsOfBom } from "@/lib/tracking/orderParts";
-import { FACT_SHIFT } from "@/lib/tracking/facts";
+import { FACT_SHIFT, reportBending } from "@/lib/tracking/facts";
 import type { PlanOrderLine, TrackingResult } from "@/lib/tracking/engine/result";
 import type { OrderParts } from "@/lib/tracking/engine/types";
 import { TX_PART } from "@/lib/tracking/engine/inputs/tables";
@@ -429,7 +429,13 @@ async function moStages(a: SourceArgs): Promise<Row[]> {
     const k = [st.orderKey, st.component].join("\u0000");
     if (st.stage && st.left > 0 && !waits.has(k)) waits.set(k, `${st.stage} (${st.left} left)`);
   }
-  const rows: Row[] = f.stages.map((st) => {
+  // the LV rows as the Daily Report counts them (USS bending = its cutting); a day LV cut or bent nothing needs no order's line
+  let stages = f.stages;
+  if (stages.some((st) => st.line === "LV" && (st.stage === "Cutting" || st.stage === "Bending") && (st.madeDay || st.madeNight))) {
+    const label = new Map(((await dayRun(a))?.rep.out.result?.orders ?? []).map((o) => [String(o.key), String(o.lineLabel ?? "")]));
+    if (label.size) stages = reportBending(stages, (k) => label.get(k) ?? "");
+  }
+  const rows: Row[] = stages.map((st) => {
     const line = st.line as ProductLine | null;
     return {
       line, lineName: line ? lineName(line) : null, month: st.month, mo: st.mo, soi: st.soi || null, fg: st.fg, bom: st.bom || null, status: st.status, planned: st.planned,

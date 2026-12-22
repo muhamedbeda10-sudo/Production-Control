@@ -2,7 +2,7 @@
 // a SQL query reads, so every reader carries the app's numbers. No figure of its own: each value is the run's (the
 // Parts window's blocks, its Log checks and where it placed each paper). Pure; the server stores them per day
 // (lib/server/facts.ts) and the report sources read them back.
-import { logLines, logRowsOf, orderPartsOf, type TrackOutput } from "./engine";
+import { logLines, logRowsOf, orderPartsOf, reportStageOf, type TrackOutput } from "./engine";
 import { engineAllocation } from "./placedLog";
 import { cellText } from "./cells";
 import { DAY_STEPS, dashView } from "./dashboard";
@@ -118,6 +118,22 @@ export function factsOf(out: TrackOutput, log: readonly unknown[][], rd: number,
   return { stages, parts, papers, whole: shiftFactsOf(out, "", pmap) };
 }
 
+
+/** An MO's stage rows as the Daily Report counts them: where its line's bending is read off its cutting (USS, ADR 0104),
+ *  its Bending row carries what its Cutting added on the day, so the rows a Bending figure opens sum to it (#1243).
+ *  `labelOf` = the order's plan line. TR keeps its rows: its one Cutting / Bending department opens its Cutting. */
+export function reportBending<T extends Pick<StageFact, "orderKey" | "component" | "stage" | "madeDay" | "madeNight"> & { line: string | null }>(stages: readonly T[], labelOf: (orderKey: string) => string): T[] {
+  const reads = (st: T) => st.line !== "TR" && reportStageOf(labelOf(st.orderKey), "Bending") === "Cutting";
+  const key = (st: T) => JSON.stringify([st.orderKey, st.component]);
+  const cut = new Map(stages.filter((st) => st.stage === "Cutting" && reads(st)).map((st) => [key(st), st]));
+  const own = new Set(stages.filter((st) => st.stage === "Bending").map(key));
+  return stages.flatMap((st) => {
+    if (!reads(st)) return [st];
+    const c = cut.get(key(st));
+    if (st.stage === "Bending") return [{ ...st, madeDay: c?.madeDay ?? 0, madeNight: c?.madeNight ?? 0 }];
+    return st === c && !own.has(key(st)) && (st.madeDay || st.madeNight) ? [st, { ...st, stage: "Bending" }] : [st];
+  });
+}
 
 /** The facts of a run of one shift (#1104): what the report day's shift figures read (the Daily Report, Machine Logs,
  *  their records, the attendance, the day block). `out` = the run of that shift ('' = the whole day's); `pmap` = the

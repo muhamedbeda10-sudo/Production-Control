@@ -4,7 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-22 morning 64, Riyadh (master `PENDING`, dev `8ce3900`: MB cutting / bending in the day's pieces, every Excel sheet follows its Day cell #1241)
+## 2026-12-22 morning 65, Riyadh (master `PENDING`: an LV Bending figure opens its rows #1243)
+
+- Deploy note: no migration, no facts rebuild.
+- Production report: the LV Bending figure of a USS MO (its bending = its cutting, ADR 0104) opens the MO's rows: the units table's Bending row carries what the cutting added on the day, on the screen and in the Excel file (it read 10 over an empty table on 21-12) (#1243).
+
+## 2026-12-22 morning 64, Riyadh (master `42b4890`, dev `8ce3900`: MB cutting / bending in the day's pieces, every Excel sheet follows its Day cell #1241)
 
 - Deploy note: no migration; engine B26 rebuilds the facts.
 - Production report (Daily Report): the meter box Cutting and Bending cells show the day's own pieces ("3,046 pcs"), never units completed with earlier days' pieces; Achieved reads the units those pieces make by themselves, a click opens the pieces. TR and LV unchanged. Engine version B26, number and screen locks re-taken (ADR 0129). (#1241)
