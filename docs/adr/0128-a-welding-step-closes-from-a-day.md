@@ -9,3 +9,4 @@ Beda (22-12): the meter box main door's (M. D.) final output is its grinding, no
 ## Consequences
 - Doors ground before 21-12 with no stud paper yet are not counted (Beda chose it).
 - The next change of the closing step is a cell on Factory settings › Routing, with no release.
+- No door is counted twice at the change: on the papers from the 09-12 count to 20-12 the doors ground (DMB 2,412, SMB 114) are more than the doors studded (DMB 1,744, SMB 64), so none studded was still waiting for its grinding.
