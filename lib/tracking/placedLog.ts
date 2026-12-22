@@ -62,7 +62,7 @@ const tabOf = (key: string): PlanTab | null => { const t = key.split("-")[0].toU
 const PLAN = ENG.PLAN as unknown as Record<PlanTab, { doneFrom: number }>;
 
 /** The plan stage a placed row's stage moves: the engine's map (planStageOf); a placed row is never a welding step, so
- *  its meter-box welding step is the one closing its welding (Grinding, a door's Stud Welding: ADR 0116). */
+ *  its meter-box welding step is the one closing its welding (Grinding, a door's Stud Welding up to 20-12: ADR 0116, 0128). */
 export const planStage = (paperStage: string): string => { const s = paperStage.trim(); return cellText(isWStep(s) ? "Welding" : planStageOf(s)); };
 
 /** Where each order's papers come from, off one engine run (the Plan Tracker's: to date, whole day). */

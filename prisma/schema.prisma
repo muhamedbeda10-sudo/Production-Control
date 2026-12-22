@@ -646,6 +646,7 @@ model LibRouting {
   stage     String
   machines  String   @default("")
   finish    Boolean  @default(false)
+  closesFrom String  @default("") // the day this welding step closes the welding from (ADR 0128)
   note      String   @default("")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt

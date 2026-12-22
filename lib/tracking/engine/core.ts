@@ -38,7 +38,7 @@ import { mtrReport } from "./report/mtrTab";
 
 // The rules' version: stamped on every stored day (raw.v). A stored day of another version is computed again before a
 // month adds it up (Report.gs rsMonths_). Raise it whenever a rule changes what a day's numbers mean.
-const VER = '2026-12-21 B24';
+const VER = '2026-12-22 B25';
 // ---------- main: the steps of one run, in order ----------
 function computeAll(inp: TrackInputs) {
   const RD = inp.rd as number, rdNum = isNum(RD); // RD is '' when there is no report day: every use below is guarded by rdNum
@@ -212,7 +212,7 @@ function computeAll(inp: TrackInputs) {
     const st = str(r.stage), weld = !!isWStep(st) || eq(st, 'Welding'), s = weld ? 'Welding' : st, q = paperPieces(N(r.qty), logX[i].partNos);
     if (!pcs.hasOwnProperty(s)) return;
     const tx = logIJ[i][1] === 'TX'; if (tx && s === 'Bending') return; // TX bending = cutting (D148): its pieces come from the cutting rows
-    const early = weld && !!logX[i].step; // meter-box weld steps before its last (Routing, ADR 0116): not finished welds (tile and chart alike)
+    const early = weld && !!logX[i].step; // meter-box weld steps that do not close its welding (Routing, ADR 0116, 0128): not finished welds (tile and chart alike)
     (tx && s === 'Cutting' ? ['Cutting', 'Bending'] : [s]).forEach(function (s2) {
       if (!early) pcsSh[s2][eq(r.shift, 'Night') ? 1 : 0] += q; // both shifts, for the Day vs Night chart
       if (SHF && !eq(r.shift, SHF)) return;

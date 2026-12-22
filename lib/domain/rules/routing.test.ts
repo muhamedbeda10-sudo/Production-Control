@@ -70,12 +70,19 @@ describe("offRoute", () => {
   });
 });
 
-describe("ADR 0116: a component's welding closes at the last welding step on its route", () => {
-  const rec = (p: string, s: string, line = "MB") => R.recorded(line, p, s);
-  it("closes the main door's welding at its stud bolts, a plain Welding (the summary) read as its grinding", () => {
+describe("ADR 0116, 0128: a component's welding closes at the step marked from the row's day, else the last on its route", () => {
+  const rec = (p: string, s: string, line = "MB", day = "2026-12-20") => R.recorded(line, p, s, day);
+  it("closes the main door's welding at its stud bolts up to 20-12, a plain Welding (the summary) read as its grinding", () => {
     expect(rec("M. D.", "Stud Welding")).toEqual({ stage: "Welding", step: false });
     expect(rec("M. D.", "Grinding")).toEqual({ stage: "Grinding", step: true });
     expect(rec("M. D.", "Welding")).toEqual({ stage: "Grinding", step: true });
+  });
+  it("closes the main door's welding at its grinding from 21-12, its stud bolts a step", () => {
+    for (const day of ["2026-12-21", "2027-01-05"]) {
+      expect(rec("M. D.", "Grinding", "MB", day)).toEqual({ stage: "Welding", step: false });
+      expect(rec("M. D.", "Welding", "MB", day)).toEqual({ stage: "Welding", step: false });
+      expect(rec("M. D.", "Stud Welding", "MB", day)).toEqual({ stage: "Stud Welding", step: true });
+    }
   });
   it("closes every other part's at Grinding, as before", () => {
     for (const p of ["BODY", "BOTT", "IN. D. T", "IN. D. B", "HNG COV", "Unknown"]) {
