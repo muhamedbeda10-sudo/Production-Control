@@ -1,6 +1,7 @@
 "use client";
 
-import { FileSpreadsheet, FileText } from "lucide-react";
+import { Download } from "lucide-react";
+import { Button } from "@/components/primitives";
 
 /** A report's two exports (ADR 0107, Beda 15-12): its Excel file from the server (every page a sheet, the charts the
  *  file's own) for the filters shown, and the page printed as a PDF (its paper header, charts as on screen). */
@@ -12,13 +13,11 @@ export function ReportActions({ excelHref, scope, pages, page }: {
   pages: readonly string[]; page: string;
 }) {
   return (
-    <span className="no-print inline-flex items-center gap-1">
-      <a className="btn btn-ghost btn-sm" href={excelHref} download title={`Excel — ${scope}\nAll ${pages.length} pages, a sheet each: ${pages.join(", ")}; charts as Excel's own`}>
-        <FileSpreadsheet size={15} className="text-ok-fg" aria-hidden /> Excel
+    <div className="no-print flex flex-wrap items-center gap-2">
+      <a className="btn btn-primary" href={excelHref} download title={`Excel: ${scope}\nAll ${pages.length} pages, a sheet each: ${pages.join(", ")}; charts as Excel's own`}>
+        <Download size={16} aria-hidden /> Export Excel
       </a>
-      <button type="button" className="btn btn-ghost btn-sm" onClick={() => window.print()} title={`PDF — ${scope}\nThis page as shown: ${page} (Save as PDF in the print dialog)`}>
-        <FileText size={15} className="text-bad-fg" aria-hidden /> PDF
-      </button>
-    </span>
+      <Button onClick={() => window.print()} title={`PDF: ${scope}\nThis page as shown: ${page} (Save as PDF in the print dialog)`}>PDF</Button>
+    </div>
   );
 }

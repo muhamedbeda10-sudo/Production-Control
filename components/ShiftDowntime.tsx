@@ -20,7 +20,7 @@ import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { liveStopHours, stopPeriodBounds } from "@/lib/domain/downtimePeriods";
 import { formatDate } from "@/lib/domain/format";
 import type { DowntimeDay, DowntimeRowDTO } from "@/lib/server/downtime";
-import { addDowntime, deleteDowntime, updateDowntime } from "@/app/shifts/downtimeActions";
+import { addDowntime, deleteDowntime, updateDowntime } from "@/app/records/downtimeActions";
 
 type LiveRow = DowntimeRowDTO & { hours: number; dayHours: number };
 // the heads sort and filter like a spreadsheet's (components/SheetHead.tsx)

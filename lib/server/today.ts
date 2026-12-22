@@ -1,9 +1,10 @@
 import "server-only";
-import { closestToFinished, lateByHeld, type BoardRow, type HeldAt, type LateHeld } from "@/lib/domain/orderBoard";
+import { closestToFinished, lateByHeld, type BoardRow, type LateHeld } from "@/lib/domain/orderBoard";
 import { manHours } from "@/lib/domain/attendanceFigures";
 import { serialOf } from "@/lib/domain/dates";
 import { stopsPareto } from "@/lib/domain/downtime";
 import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
+import type { NavCounts } from "@/lib/domain/appNav";
 import type { PageShift } from "@/lib/domain/pageDay";
 import { round1 } from "@/lib/domain/shifts";
 import { cellNum } from "@/lib/tracking/cells";
@@ -36,10 +37,25 @@ export interface DaySteps {
   toLog: number;
 }
 
+/** The day's papers in the shift picked (the other shift's chip = expected none); null when they could not be read. */
+async function papersIn(day: string, shift: PageShift) {
+  const chips = await papersOfDay(day).catch(() => null);
+  return chips && papersOfDayOf(day, shift === "full" ? chips : chips.map((c) => ({ ...c, [shift === "day" ? "night" : "day"]: "none" as const })));
+}
+
+/** The counts beside the pages' names in the top bar: the late orders, the papers missing, the lines to log. One that
+ *  cannot be read is left out. */
+export async function navCounts(day: string, shift: PageShift): Promise<NavCounts> {
+  const [run, papers, waits] = await Promise.all([engineTracker(day).catch(() => null), papersIn(day, shift), getClosingWaits().catch(() => [])]);
+  return {
+    late: run ? PRODUCT_LINES.reduce((n, line) => n + boardOfRun(run, line, day).board.rows.filter((r) => r.late).length, 0) : undefined,
+    missing: papers?.missing.length, toLog: waits.filter((w) => w.waiting > 0).length,
+  };
+}
+
 /** The day's four steps: papers in, rows to check, the report, the handover. */
 export async function daySteps(day: string, shift: PageShift, now = new Date()): Promise<DaySteps> {
-  const [chips, log, ready, waits] = await Promise.all([papersOfDay(day).catch(() => null), logView(day, day), dayReadiness(day, shift, now), getClosingWaits().catch(() => [])]);
-  const p = chips && papersOfDayOf(day, shift === "full" ? chips : chips.map((c) => ({ ...c, [shift === "day" ? "night" : "day"]: "none" as const })));
+  const [p, log, ready, waits] = await Promise.all([papersIn(day, shift), logView(day, day), dayReadiness(day, shift, now), getClosingWaits().catch(() => [])]);
   const rows = [...(log?.entries ?? []), ...(log?.extra ?? [])].filter((e) => shift === "full" || e.shift.toLowerCase() === shift);
   // a paper a person marked reviewed is checked: its rows wait for nobody
   const open = rows.filter((e) => e.recording === null || !log?.reviewed[e.recording]);

@@ -1,5 +1,6 @@
 import "server-only";
 import { actorOf } from "@/lib/server/access";
+import { FIGURE_SCREENS } from "@/lib/server/refresh";
 import { dayPapers, extraRowFlags, attRowCells, inputsStamp, logRowCells, logView, mtrPageView, reviewInputsChange, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
 import { intakeVocabInForce } from "@/lib/server/intakeVocab";
 import { addRecordingPaper, turnRecordingPaper, checkPaperRows, paperRowFlags, recordingPapers, paperRowWarnings, paperSourceOf, recordPaperRows, type PaperFile, type RowPlaces } from "@/lib/server/paperIntake";
@@ -34,7 +35,7 @@ export const TEXT = (description: string, maxLength = 120) => ({ type: "string",
 const NUM = (description: string): NumberSchema => ({ type: ["number", "null"], minimum: 0, maximum: 100_000, description });
 
 /** The screens a recorded row's figures show on (refreshed once a card is approved). */
-export const TRACKING_SCREENS = ["/tracker", "/log", "/reports", "/trace", "/shifts", "/"] as const;
+export const TRACKING_SCREENS = FIGURE_SCREENS;
 
 // ---------------------------------------------------------------- reads
 
@@ -94,7 +95,7 @@ const getLogRows: ReadTool<{ from: string; to?: string; mo?: string; machine?: s
       attendance: { count: att.length, ...capped(att, (a) => ({ id: a.id, day: a.day, shift: a.shift, dept: a.dept, present: a.present, absent: a.absent, vacation: a.vacation ?? undefined, rental: a.rental ?? undefined, overtime: a.overtime, leadman: a.leadman ?? undefined, recording: a.recording ?? undefined, by: a.by, voided: a.voided ?? undefined })) },
       extra: { count: extra.length, ...capped(extra, (e) => ({ id: e.id, day: e.day, shift: e.shift, line: e.line, stage: e.stage, machine: e.machine, item: e.part, qty: e.qty, kind: e.extra, mo: e.mo || undefined, note: e.note || undefined, by: e.by, voided: e.voided ?? undefined })) },
       mtr: { count: mtr.length, ...capped(mtr, (e) => ({ id: e.id, day: e.day, soi: e.soi, msn: e.msn, product: e.product, qty: e.qty, mtrNo: e.mtrNo, status: e.status, mo: e.mo || undefined, voided: e.voided ?? undefined })) },
-    }, [{ label: "Log", href: `/log?day=${v.from}${v.to !== v.from ? `&to=${v.to}` : ""}` }]);
+    }, [{ label: "Log", href: `/records?day=${v.from}${v.to !== v.from ? `&to=${v.to}` : ""}` }]);
   }, "read the Log"),
 };
 
@@ -114,7 +115,7 @@ const getDayPapers: ReadTool<{ day: string }> = {
         attendance: p.att.map((a) => ({ id: a.id, shift: a.shift, dept: a.dept, present: a.present, absent: a.absent, vacation: a.vacation ?? undefined, rental: a.rental ?? undefined, overtime: a.overtime, leadman: a.leadman ?? undefined, note: a.note || undefined })),
         extra: p.extra.length ? p.extra.map((e) => ({ id: e.id, shift: e.shift, line: e.line, stage: e.stage, machine: e.machine, item: e.part, qty: e.qty, kind: e.extra, mo: e.mo || undefined, note: e.note || undefined })) : undefined,
       })),
-    }, [{ label: "Log", href: `/log?day=${i.day}` }]);
+    }, [{ label: "Log", href: `/records?day=${i.day}` }]);
   }, "read the day's papers"),
 };
 

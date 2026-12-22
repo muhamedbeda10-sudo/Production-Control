@@ -8,7 +8,7 @@ import { PaperIcon, usePaperDockRoom } from "@/components/PaperIcon";
 import type { PaperPage } from "@/components/PaperViewer";
 import { formatDateTime } from "@/lib/domain/format";
 import type { RecordedFile } from "@/lib/server/tracking";
-import { turnPaper } from "@/app/log/actions";
+import { turnPaper } from "@/app/records/actions";
 
 // the viewer loads with the first paper opened
 const PaperDock = dynamic(() => import("@/components/PaperViewer").then((m) => m.PaperDock), { ssr: false });

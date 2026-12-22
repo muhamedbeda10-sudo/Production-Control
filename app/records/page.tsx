@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { ClipboardList } from "lucide-react";
 import { DayBar } from "@/components/flow/DayBar";
+import { TopCounts } from "@/components/flow/TopCounts";
 import { FloorRecords } from "@/components/flow/FloorRecords";
 import { RecordsView } from "@/components/flow/RecordsView";
 import { EmptyState } from "@/components/primitives";
@@ -25,7 +26,7 @@ export default async function RecordsPage({ searchParams }: { searchParams: Prom
   if (!user) redirect("/login");
   if (floor) {
     const d = await pageDay(sp);
-    return <div className="fl-page"><DayBar d={d} /><FloorRecords sp={sp} d={d} me={user} /></div>;
+    return <div className="fl-page"><DayBar d={d} /><TopCounts d={d} /><FloorRecords sp={sp} d={d} me={user} /></div>;
   }
   // one day, or a period (?from=&to=, #455)
   const iso = (v?: string) => (v && parseISODate(v) ? v : null);
@@ -33,9 +34,10 @@ export default async function RecordsPage({ searchParams }: { searchParams: Prom
   const d = await pageDay(period ? { ...sp, day: period[1] } : { ...sp, day: sp.day ?? sp.from });
   const output = DAY_STEPS.find(([stage]) => stage === sp.output)?.[0];
   const view = await timed("records", () => (period ? logView(period[0], period[1]) : logView(d.day, d.day, output)));
-  if (!view) return <div className="fl-page"><DayBar d={d} /><EmptyState icon={ClipboardList} title="Nothing is recorded yet" hint="The papers show here once they are recorded." /></div>;
-  return (
+  if (!view) return <div className="fl-page"><DayBar d={d} /><TopCounts d={d} /><EmptyState icon={ClipboardList} title="Nothing is recorded yet" hint="The papers show here once they are recorded." /></div>;
+  return <>
+    <TopCounts d={d} />
     <RecordsView d={d} from={view.from} to={view.to} entries={view.entries} att={view.att} extra={view.extra} files={view.files} texts={view.texts} counted={view.counted} reviewed={view.reviewed} grid={view.grid}
       tabs={await logTabCounts(view.from, view.to, view.to)} canFix={userCan(user, "papers.fix")} canRecord={userCan(user, "papers.record")} canAccept={userCan(user, "quality.accept")} />
-  );
+  </>;
 }

@@ -6,7 +6,7 @@ import { addDaysISO, clampISO, daysBetweenISO, monthGrid, monthTitle, pressDay, 
 import { formatDate } from "@/lib/domain/format";
 import { TableExport } from "@/components/TableExport";
 import { PhoneFold } from "@/components/FilterControls";
-import { LiftedBar, TopActions } from "@/components/LiftedBar";
+import { PageBar, PageActions } from "@/components/PageBar";
 import { useDismiss } from "@/components/Popover";
 
 // The one date filter of the app, small enough to sit in any filter bar (#842): ‹ [Mon 14 Dec] ›. The arrows step
@@ -62,14 +62,14 @@ export function DateSlicer(props: DateSlicerProps) {
   const control = <DatePeriod {...props} />;
   if (inline) return control;
   return (
-    <LiftedBar className="no-print toolbar toolbar-row date-bar">
+    <PageBar className="no-print toolbar toolbar-row date-bar">
       {start}
       {control}
       {/* a phone keeps the line and the period in sight and folds the rest */}
       {after && <PhoneFold active={afterActive}>{after}</PhoneFold>}
       {end && <span className="ms-auto max-sm:contents sm:inline-flex flex-wrap items-center gap-2 max-w-full">{end}</span>}
-      <TopActions><TableExport /></TopActions>
-    </LiftedBar>
+      <PageActions><TableExport /></PageActions>
+    </PageBar>
   );
 }
 

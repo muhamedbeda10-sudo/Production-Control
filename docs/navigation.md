@@ -1,81 +1,30 @@
 # Navigation
 
-**The shell** (`components/AppNav.tsx`, `.app-side` / `.app-top` in `app/globals.css`) is an enterprise one: a deep slate **sidebar** down the left and a white **top bar** over the page.
-**Three levels, one home each** (Beda, 3 Dec 2026, spec #103; the model is `lib/domain/appNav.ts`, tested — the sidebar, the top bar, the phone's bar and drawer and the search all draw it):
-- a **section** groups pages (ADR 0078, #513): **Tracking**, and **Setup** for whoever has tools; `/` opens the first screen the person sees. The sidebar is flat (#842, Beda 15-12): Tracking's pages are entries of their own (Reports, Plan Tracker, Log) with no wrapper and no headers, and every other section (Setup) is one entry at the bottom, its pages folded under it;
-- A **page** is a sidebar entry (Tracking) or a row under its section (Setup). The active link is highlighted. The top bar shows no title (Beda 17-12, #1182): its room goes to the page's filters; `TopPlace` names the page for a screen reader only ("Log › Attendance").
-- A **view** belongs to a page; the sidebar folds a page's views under it (the Log's six).
-A page left with one view an account may open is that view under its own name, and one left with none is not listed.
-A new screen joins a page as a view or a control; a new menu entry needs the owner.
-The expanded sidebar shows each page with its icon and indents its views underneath.
-The sidebar rests as a narrow strip of icons the page sits beside, and opens over the page to its names while the pointer is on it (after a short pause, so a pointer only crossing it opens nothing), folding back once the pointer leaves or an entry is picked.
-A keyboard opens it by tabbing in, a touch screen by a first tap on the strip; Esc or a click outside folds it.
-**The top bar** has three parts on every screen (#842): its first row the page's title, the page's actions (`TopActions` into `#top-actions`: Updated, Excel, PDF, a decisions button), global search (Ctrl+K) and the account menu; its second row the page's filters (`LiftedBar` into `#top-slot`), in sight with it while the page scrolls; then, first in the page, the page's tabs (`Segmented tabs`, underlined).
-Use one `LiftedBar` per page. `FilterBar` and the children of `PageHead` already provide one; `PageHead`'s and `FilterBar`'s `actions` go to the first row. The bar updates `--bar-h` so sticky table headers stay in place. On phones, **Filters** opens the secondary controls in a sheet from the bottom; the date and the search stay in sight.
-A link of the menu takes the day (`?day=`) or period (`?from=&to=`) on screen to a screen that reads one (`lib/domain/filterCarry.ts`), beside the line (`useCarryLine`).
+The app is **five pages and a Setup button** (ADR 0130; the model is `lib/domain/appNav.ts`, tested: the top bar, the phone's bar and the search all draw it).
 
-On Plan Tracker the Filters button counts active secondary filters. Reset clears the search, page filters and column filters. On Trace, typing a BOM filters the list and Enter opens the exact code. MO mode goes directly to an order. The cards show counts for the current search and plan. Select a card to set the state filter and select it again to remove that filter.
-Below a laptop the sidebar gives way to a **bottom bar** (`.app-bottom`): Tracking's pages (Reports · Plan Tracker · Log) and More, which opens the drawer: every page in the sidebar's order, a page's views under it. The page keeps room under the bar (`--bottom-h`, part of `--page-fill`).
-The pages show no name of their own (`PageHead` gives the screen reader its `<h1>`), and each page puts its controls in ONE bar: the line switch first, its actions at the end.
-The **Dashboard** (`/dashboard`) is the plant at a glance: plan status, the report day, done per stage, delayed MOs — every figure opens its rows on the Plan Tracker, the Trace or Shifts — and the report's Excel file.
-There is no Floor section: the Floor pages, the 3D Floor and the worklists were removed (D210, D213). Production is recorded only by **Record papers** on the Plan Tracker's bar (the papers kept, the rows typed off them, reviewed and confirmed; Claude records through the API), attendance also typed on Shifts.
-**Planning** left the menu 15-12 (#838, ADR 0111): the Orders Registry and Capacity are gone (plans and orders come in through the API and are followed on the Plan Tracker), and the cutting planner is a separate application (ADR 0110). The menu is **Tracking**, then **Setup**; the phone's bar is Tracking · More.
-**Tracking** carries the Dashboard (its main page), the Plan Tracker (all lines, monthly and weekly, read only; **Trace** `/trace` opens from its MO / BoM links and lights it, no entry of its own since Beda 15-12; Assembly readiness left the app then: its statuses are the Plan Tracker's, `/tracker/assembly` opens the Plan Tracker on its filter), and the **Log**. The Log's views: **Recorded** (`/log`: everything recorded, day by day; Machine output left it 16-12, #910), **Attendance** and **Machine stops** (the Shifts page `/shifts` and `/shifts?view=downtime`; between them the day, the section and the line stay; no Shifts entry since Beda 15-12, #800), **Closing** (`/closeout`, feature 7, what waits to be closed on the ERP; its switch opens **Closed**, the dashboard at `/dashboards/closeout`), **MTR** and **Data quality**.
-The rule: the sidebar moves between pages and views; a menu entry that holds two screens (`ENTRY_FACES` in `lib/domain/appNav.ts`) switches between them on underlined tabs first in the page (`components/ViewTabs.tsx`).
-The inbox and its push notifications have been retired. The old `/inbox` link redirects to the home page. The clock still runs housekeeping. The app has no assistant of its own (ADR 0077). Claude works it through the API.
-Setup (was Administration) also holds Change history (`/admin/history`): the audit log for the admins, with a deleted row's Restore (see [Audit log](features/15-audit-log.md)).
-Plant setup left the app 15-12 (#850, ADR 0114): the machines and the shift hours are Planning library › Factory settings (`/admin/plant` opens it).
-The mobile drawer (under 1024px wide) lists every section's pages under the section's name, a section of one page as a row of its own.
-On a phone (under 640px) a strip of tabs with icons names only the open tab and shows the others as their icons (the name in the tooltip), so it fits the screen.
-On a phone a switch of icons alone in a date bar (the views, the line) keeps its own size instead of stretching across the bar.
-On a phone the period shares the views' line, and what ends a date bar (its "as of", its buttons, Excel and PDF) flows with the rest of the bar instead of stacking in a block of its own, so the data starts higher.
-On a phone the attendance sheet's figures of the day are one row that slides sideways, the section shares its line with the view switch and the search with the bar's icons.
-Under 380px the bar has no room for the search's magnifier: it is the drawer's first row there.
-A list shown as cards gathers the row's Actions at the card's foot.
+| Page | Address | Answers | Its views |
+| --- | --- | --- | --- |
+| **Today** | `/today` | What is left to do on the day, where the work is waiting, what is late | |
+| **Orders** | `/orders` | Every open order by the station it waits at | Weekly plan `/orders/weekly`, Delay notes `/orders/delays`, BoMs `/trace` |
+| **Records** | `/records` | The papers of the day and the rows to check | Attendance `?view=attendance`, Stops `?view=stops` |
+| **Handover** | `/handover` | From painted, to Area 2, to closed on the ERP | `?step=logged`, `?step=closed`, `?step=mtr` (the MTR's own rows and pulls) |
+| **Report** | `/reports/<slug>` | What to check before the report goes out, and the report as Excel opens it | Data quality `/reports/checks` |
 
-**Search from anywhere** (`components/GlobalSearch.tsx`, `lib/domain/globalSearch.ts`, tested).
-The magnifier in the bar, or Ctrl+K (⌘K on a Mac), opens one box on any screen.
-A few letters of an MO, a code (BOM), an SOI or a customer list the registry's orders that hold them (`GET /api/search`, read by `lib/server/globalSearch.ts`: both lines, the closest match and open orders first) and their codes with how many orders carry each; a page's name lists the pages this account's bar, drawer and tools menu carry.
-An order or a code opens on its line's Plan Tracker, every filter off and the sheet searched for it (the closed orders too for a closed order, or a code with none open); an account that does not see that tracker gets the trace.
-The other screen a result can open on (Trace) is the icon at the end of its line, and Ctrl+Enter takes it; the keys are said under the list.
+**One order** is `/trace?mo=` (or `?bom=`): it lights Orders. **Setup** (the button at the end of the bar): Parts maps, Factory settings, Forms, Users, Change history, then the account (photo, light or dark, sign out). A new page or view needs the owner.
 
-**An order's, a code's or a sales order's link** (`orderHref` and `orderLanding` in `lib/domain/links.ts`, `app/tracker/find`, `components/TrackerFind.tsx`, tested; drawn by `OrderLink` in `components/ui.tsx`, and by `Soi` with `link`).
-An MO, a code (BOM) or an SOI clicked on any screen but the Plan Tracker opens on its line's Plan Tracker, the monthly sheet, every saved filter off and the sheet searched for it: the weekly plan, the home page's plan and at-risk lists, the LV planning lists, the Orders Registry, Material, the fabrication analytics.
-The logs link all three: **Change history**'s About column, for a row about an order (`AuditLine.order`).
-An SOI opens on the line the link named when it has orders there, else on its first order's (`?soi=`); with no order of it, the tracker's search says so.
-Only the Plan Tracker's own links (an MO, a code, the row menu's **Open trace**) open the Trace, and so do the links inside a trace.
-The link lands on `/tracker/find?mo=` (or `?bom=`, `?soi=`), which reads the order's own line and whether the closed orders are needed (a closed order, or a code with none open), sets the tracker's search in the browser and opens the tracker in its place, so Back returns to the screen the link was on.
-What the tracker has no row of (an MO only in the log, a code of no order) still opens on its trace, and so does every such link for an account that does not see the tracker.
-Opened with nothing typed, the search offers the last six results opened from it, kept in the browser per account.
-The arrows walk the list and Enter opens the line.
-An order's customer is matched and shown only for an account that sees the Plan Tracker.
+**The top bar** (`components/AppNav.tsx`) holds what the whole app shares and nothing else: the pages with their counts of the day (late orders, missing papers, parts to log: `components/flow/TopCounts.tsx`), the day and the shift (`components/flow/DayBar.tsx`, drawn by the page into `#top-slot`), the search and Setup. A page's title, views, filters and actions stand in the page (`PageBar`, `PageActions` in `components/PageBar.tsx`; `PageHead`). Under 1024 px the five pages are a bar at the foot, and the day stays on top; the shift moves to the head of the page on a phone.
 
-**Product lines (TR / LV / MB, ADR 0026).** There is no line switch in the top bar.
-A screen whose rows depend on the line (the Plan Tracker) carries a **TR · LV · MB** switch first in its filter bar (`LinePicker mode="route"`, `components/LinePicker.tsx`); a screen that only narrows its rows by line (Shifts per shop, the Log) uses the same picker in `mode="filter"`.
-The switch shows each line as an icon in the line's own colour (`--line-*-ink`) with its short name (a transformer tank with its three bushings, an LV cabinet with a bolt on its door, a meter box), its full name in the tooltip (`LINE_ICON` in `components/icons.tsx`).
-The two icons of one switch never share an outline, so they read apart without the tooltip: the Plan Tracker's Monthly | Weekly switch is a calendar page beside a one-week strip (`PLAN_VIEW_ICON`), and the weekly plan keeps that strip in the menu and the assistant's ring.
-And the line is part of the address (`?line=LV`): the proxy copies it into a request header that `getActiveLine` (`lib/server/line.ts`) reads, so the page's loaders and every server action posted from the page agree on it.
-With no line in the address a screen opens on the person's own line (`defaultLineOf`, `lib/domain/permissions.ts`):
-LV Panels for someone who records only on the panels, Transformers for everyone else.
-A screen with the switch reopens on the line it was left on (`keepLine` on `components/RememberLastVisit.tsx`, `lineMemory` in `lib/domain/lastVisit.ts`, tested): the Plan Tracker remembers its own, in the browser.
-Coming back to one of them from a screen that carries no line (the dashboard) opens the line it was on; a link that names a line still opens that line.
-The Plan Tracker remembers its view with it: left on the weekly plan it reopens on the weekly plan, on the week that was picked — or on this week's, when this week's was the one on screen.
-A link that searches the tracker for an order names the monthly sheet outright (`view=monthly`, `trackerHref`), so it lands on the sheet whatever the tab was left on.
-A trace opens on its order's own line.
+**What travels in the address:** the day (`?day=`), the shift (`?shift=`), a period where a page reads one (`lib/domain/filterCarry.ts`, `dayHref`), the line (`?line=`), and every filter (`lib/domain/filterAddress.ts`). Nothing opens over a page that should have an address: details of a row are a side panel beside the list, a question or an edit form is a dialog (`docs/design-system.md`).
 
-**Users and screens** (`lib/domain/accessAreas.ts`, `lib/domain/tabs.ts`, `lib/domain/permissions.ts`, tested).
-The owner keeps accounts on Users & Permissions: each has the permission keys it holds and the screens it sees, ticked on the account itself.
-**There are no roles**: every account is edited on its own, and its own row keeps its whole access, so every check reads one person.
-The roles the app once had were removed with their table (migration `20261118160000_drop_roles`; the accounts kept exactly the access they had); their past lines stay readable on Change history.
-An account's form lays its access out **area by area** (`ACCESS_AREAS`): a card per part of the app — Plan Tracker — Transformers, Plan Tracker — LV Panels, Log, Dashboard & Shifts, Close-out, Planning, Admin tools — with what the person **sees** there (the screens) beside what they **can change** there (the keys).
-Every screen and every key the page keeps sits in exactly one card (tested), so a save never drops one.
-**Copy from** starts an account from another's rights and screens; nothing stays linked between the two.
-The accounts table shows each one's standing (Owner, Admin), how many rights it holds and how many screens it sees.
-**Each line's Plan Tracker is a screen of its own** on the one route (`tracker`, and `TRACKER_LV_TAB` on `?line=LV`): the page guards the line on screen (`guardTab("/tracker", line)`), the line switch leaves out a line whose tracker is off, the bar's Plan Tracker link opens the line the account sees, and someone sent away from a hidden one lands on the other with its line named in the address (`firstVisiblePath`).
-One part of the Plan Tracker is switched off like a screen (read with `trackerPartsSeen(hidden, line)`): the transformers' Delivered column (`TRACKER_DELIVERED_TAB`); the box lines' sheet has none. The Closed columns' switches left with the columns (#415).
-Whoever has one off reads the monthly, weekly and LV sheets without it, and the page does not read it for them (`app/tracker/page.tsx`).
-The keys of the removed screens (the Floor pages, the worklists, the tracker's cells, Edit order, the daily report) are gone from the catalogue; an account that still holds one keeps it harmlessly — it opens nothing (`parsePerms` drops it).
-An open page redraws its bar when the owner changes its account's access (`components/AccessRefresh.tsx`), with no reload by hand.
+**The screens that left** (Dashboard, Plan Tracker, Log, Shifts, Closing, Closed dashboard) open their new place with the same day, line and search: `redirects()` in `next.config.ts`, `tests/redirects.test.ts`. `/shifts` stays only as the name of a right (Attendance and Stops), so an account's ticked screens keep their meaning.
+
+**Search from anywhere** (`components/GlobalSearch.tsx`, `lib/domain/globalSearch.ts`, tested). Ctrl+K opens one box on any page: a few letters of an MO, a code (BoM), an SOI or a customer list the orders that hold them (`GET /api/search`), and the pages by their new and old names. An order opens on its line's Orders, searched for it; Ctrl+Enter opens its own page. With nothing typed it offers the last six results opened.
+
+**An order's, a code's or a sales order's link** (`orderHref`, `orderLanding` in `lib/domain/links.ts`, `app/orders/find`, tested; drawn by `OrderLink` in `components/ui.tsx`) lands on `/orders/find?mo=` (or `?bom=`, `?soi=`), which reads the order's own line and whether closed orders are needed, sets the search and opens Orders in its place. What Orders has no row of (an MO only in the papers) opens on its own page.
+
+**Product lines (TR / LV / MB, ADR 0026).** A page whose rows depend on the line carries the line switch first in its filters; a page that only narrows its rows by line has an All choice too. The line is in the address (`?line=LV`): the proxy copies it into a request header that `getActiveLine` (`lib/server/line.ts`) reads, so the page's loaders and its actions agree. With no line named, Orders opens on the last one picked, else the person's own (`defaultLineOf`).
+
+**Users and screens** (`lib/domain/accessAreas.ts`, `lib/domain/tabs.ts`, `lib/domain/permissions.ts`, tested). Each account has the keys it holds and the screens it sees, ticked on the account itself: there are no roles. The form is a card per part of the app (`ACCESS_AREAS`), and every screen and key sits in exactly one. The screens' ids are the ones the accounts were ticked with (`tracker`, `log`, `shifts`, `closeout`…); only their names and addresses follow the five pages.
 
 **Meter boxes part by part** (`lib/domain/meterBox.ts`, tested).
 A Double (product DMB…) or Single (SMB…) meter box of the meter boxes' plan is eight parts — Box assy, Main doors, Bottom cover assy, Inner top / bottom door assy, Hinge cover, Door glass holder, Insulation cover — each punched, bent and painted on its own under its own ledger item code (`MB-BOX` … `MB-INS`; the transformers' monobloc box stays `MB`).

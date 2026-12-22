@@ -6,7 +6,7 @@ import { useConfirm } from "@/components/DataTable";
 import { useAction } from "@/components/CloseoutAction";
 import { formatDateTime } from "@/lib/domain/format";
 import type { CloseoutEntryView, CloseoutNoteView } from "@/lib/domain/closeout";
-import { addCloseoutNote, deleteCloseoutNote, updateCloseoutNote } from "@/app/closeout/actions";
+import { addCloseoutNote, deleteCloseoutNote, updateCloseoutNote } from "@/app/handover/actions";
 import { Badge } from "@/components/Badge";
 
 // ---- Notes: a list per row, newest first — click one to rewrite it, click

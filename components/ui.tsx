@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { orderHref } from "@/lib/domain/links";
 import type { ProductLine } from "@/lib/domain/lines";
-import { LiftedBar, TopActions } from "@/components/LiftedBar";
+import { PageBar, PageActions } from "@/components/PageBar";
 import { Badge } from "@/components/Badge";
 
 /**
@@ -31,33 +31,17 @@ export function PageHeader({
   );
 }
 
-/**
- * The head of a screen. A screen shows no name of its own — the top bar names
- * the page, and every row of the screen goes to its work — so the title and
- * the line under it are read to a screen reader only (the page's one <h1>).
- * What shows: the page's actions beside the title in the top bar's first row
- * (TopActions), and anything that belongs to its filters (a picker, the line
- * switch) as the top bar's second row like every page's bar (LiftedBar, #842). Off the
- * paper: the printed sheets carry their own masthead.
- */
-export function PageHead({
-  title,
-  sub,
-  actions,
-  children,
-}: {
-  title: ReactNode;
-  sub?: ReactNode;
-  /** The page's actions (a decisions button, a download), at the end of the row. */
-  actions?: ReactNode;
-  /** Anything that belongs at the row's start (a window picker, a badge). */
-  children?: ReactNode;
-}) {
+/** The head of a screen: its name, a few words beside it, its actions at the end of the row; its own filters (a picker,
+ *  the line switch) in a row under it. Off the paper: the printed sheets carry their own masthead. */
+export function PageHead({ title, sub, actions, children }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
   return (
     <>
-      <h1 className="sr-only">{title}{sub ? <> — {sub}</> : null}</h1>
-      {children && <LiftedBar className="page-head no-print">{children}</LiftedBar>}
-      {actions && <TopActions>{actions}</TopActions>}
+      <div className="fl-bar no-print">
+        <h1>{title}</h1>
+        {sub && <span className="fl-muted">{sub}</span>}
+        {actions && <span className="fl-end"><PageActions>{actions}</PageActions></span>}
+      </div>
+      {children && <PageBar className="page-head no-print">{children}</PageBar>}
     </>
   );
 }
@@ -72,11 +56,6 @@ export function pctClass(fraction: number | null): string {
   if (fraction === null || Number.isNaN(fraction)) return "";
   const f = Math.max(0, Math.min(1, fraction));
   return f >= 1 ? "pct-4" : `pct-${Math.floor(f * 4)}`;
-}
-
-export function Num({ v, className = "" }: { v: number | null | undefined; className?: string }) {
-  if (v === null || v === undefined || v === 0) return <span className={`tabnum text-muted ${className}`}>0</span>;
-  return <span className={`tabnum ${className}`}>{Number.isInteger(v) ? v : v.toFixed(1)}</span>;
 }
 
 /** The SOI of an order, as it reads on every screen that names one: the MO's
@@ -97,7 +76,7 @@ export function MoCode({ mo, className = "" }: { mo: string; className?: string 
 /**
  * An order's MO, a code (BOM) or a sales order (SOI) as the link every log
  * and list shows it with: it opens the line's Plan Tracker searched for it,
- * every saved filter off (orderHref, app/tracker/find). Give ONE of the
+ * every saved filter off (orderHref, app/orders/find). Give ONE of the
  * three; `line` is the line of the screen it is on (an MO finds its own).
  * In a row that opens on a click, the caller keeps the click from the row.
  */
@@ -113,7 +92,7 @@ export function OrderLink({ mo, bom, soi, line, className = "", children }: {
   if (!text) return null;
   const what = mo ? "the order" : bom ? "the code's orders" : "the SOI's orders";
   return (
-    <Link href={orderHref({ mo, bom, soi, line })} className={`ltr whitespace-nowrap text-brand-ink hover:underline ${className}`} title={`Open ${what} on the Plan Tracker`}>
+    <Link href={orderHref({ mo, bom, soi, line })} className={`ltr whitespace-nowrap text-brand-ink hover:underline ${className}`} title={`Open ${what} in Orders`}>
       {children ?? text}
     </Link>
   );

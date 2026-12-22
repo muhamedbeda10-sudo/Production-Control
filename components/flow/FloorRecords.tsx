@@ -29,7 +29,7 @@ type Query = { sec?: string; view?: string; rec?: string; paper?: string };
 export async function FloorRecords({ sp, d, me }: { sp: Query; d: PageDay; me: User }) {
   const day = d.day, ofShift = (s: string) => d.shift === "full" || s.toLowerCase() === d.shift;
   const now = factoryNow(new Date());
-  const view: WorkspaceTab = sp.view === "downtime" ? "downtime" : "attendance";
+  const view: WorkspaceTab = sp.view === "downtime" || sp.view === "stops" ? "downtime" : "attendance";
   const filter = parseRosterFilter(sp.sec);
 
   const depts = rosterDepts(filter);
@@ -76,7 +76,7 @@ export async function FloorRecords({ sp, d, me }: { sp: Query; d: PageDay; me: U
     <>
       <div className="fl-bar">
         <h1>Records</h1>
-        <LogTabs records here={view === "downtime" ? "stops" : "att"} day={day} counts={tabs} />
+        <LogTabs here={view === "downtime" ? "stops" : "att"} day={day} counts={tabs} />
       </div>
       <PaperPanel papers={papers} className="space-y-3">
       <ShiftsWorkspace

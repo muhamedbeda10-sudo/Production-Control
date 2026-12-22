@@ -7,26 +7,6 @@
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"] as const;
 
-/** At most this long once tidied — anything longer is a note, not a week. */
-const MAX_LEN = 20;
-
-/** The cell as the order keeps it: trimmed, one space, upper case, "W3" /
- *  "Week3" as "WEEK 3", a range as "WEEK 1-3"; a blank or a dash is none. */
-export function cleanPlanWeek(raw: unknown): string | null {
-  if (raw === null || raw === undefined) return null;
-  let s = String(raw).replace(/\s+/g, " ").trim().toUpperCase();
-  if (!s || /^[-–—_.]+$/.test(s)) return null;
-  // a bare number is a week of the month
-  if (/^\d{1,2}$/.test(s)) s = `WEEK ${Number(s)}`;
-  const w = /^(?:WEEK|WK|W)\.?\s*(\d{1,2})(?:\s*(?:-|–|TO|&|,)\s*(?:(?:WEEK|WK|W)\.?\s*)?(\d{1,2}))?$/.exec(s);
-  if (w) {
-    const a = Number(w[1]);
-    const b = w[2] === undefined ? null : Number(w[2]);
-    return b === null || b === a ? `WEEK ${a}` : `WEEK ${Math.min(a, b)}-${Math.max(a, b)}`;
-  }
-  return s.slice(0, MAX_LEN);
-}
-
 /** The weeks of the month a label covers: [3] for "WEEK 3", [1, 2, 3] for
  *  "WEEK 1-3"; empty for a label that names no week ("DEC"). */
 export function planWeekNumbers(label: string | null | undefined): number[] {
@@ -78,11 +58,4 @@ export function planWeekOptions(labels: readonly (string | null | undefined)[]):
     ...[...others].sort((a, b) => sortKey(a) - sortKey(b) || (a < b ? -1 : 1)).map((o) => ({ value: o, label: o })),
     ...(none ? [{ value: NO_WEEK, label: "No week" }] : []),
   ];
-}
-
-/** Rows ordered by their week — WEEK 1 before WEEK 1-3 before WEEK 2, then
- *  the months, the notes, and last the orders with none. */
-export function comparePlanWeek(a: string | null | undefined, b: string | null | undefined): number {
-  if (!a || !b) return a ? -1 : b ? 1 : 0;
-  return sortKey(a) - sortKey(b) || (a < b ? -1 : a > b ? 1 : 0);
 }

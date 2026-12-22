@@ -2,6 +2,7 @@ import Link from "next/link";
 import { EmptyState } from "@/components/primitives";
 import { CalendarX2 } from "lucide-react";
 import { DayBar } from "@/components/flow/DayBar";
+import { TopCounts } from "@/components/flow/TopCounts";
 import { Figure, FlowHead, FlowTable, LateDays, StepStrip, type FlowStep } from "@/components/flow/parts";
 import { guardTab } from "@/lib/server/auth";
 import { daySteps, todayView, type DaySteps, type TodayLine, type TodayView } from "@/lib/server/today";
@@ -171,7 +172,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   return (
     <div className="fl-page">
       <h1 className="sr-only">Today, {formatDate(d.day)}</h1>
-      <DayBar d={d} />
+      <DayBar d={d} /><TopCounts d={d} />
       <StepStrip label="The day's steps" steps={stepsOf(steps, d)} />
       {!v ? <EmptyState icon={CalendarX2} title="No tracking data yet" hint="The figures show once the plans and papers are in." /> : <>
         <section className="fl-section">

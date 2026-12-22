@@ -1,32 +1,11 @@
 /* The operations shell. Keep the sign-in screen, print layout and exported grids independent. */
 @media screen {
-  html.has-side {
-    --bar-h: 57px;
-    --side-mini: 80px;
-    --nav-cat-log: #7fb2ff;
-    --nav-cat-setup: #f0b860;
-    --nav-bg: #101923;
-    --nav-on: #1d3037;
-    --nav-active: #65e2b2;
-    --nav-fg: #ced9e4;
-    --nav-heading: #e5ebf1;
-    --nav-dim: #99abbb;
-    --nav-border: #263340;
-  }
-  .app-top .toolbar-row { gap: 8px; }
-  .app-top .top-slot :is(.ctl,.chip-toggle,.hs-trigger,.btn-sm) { min-height: 32px; }
-  .app-top .top-slot :is(.bar-search,.trace-search) input.ctl { background: var(--surface-2); border-color: var(--border); padding-inline: 32px 26px; }
-  .app-top .top-slot .bar-search input.ctl { width: 100%; }
-  .app-top .top-slot .filter-reset { padding-inline: 8px; }
   .filter-count { display: grid; place-items: center; border-radius: 50%; width: 18px; height: 18px; color: var(--brand-ink); background: var(--surface); font-size: 11px; }
-  .top-slot .filter-panel .chip-icon { width: auto; padding-inline: 10px; display: inline-flex; align-items: center; gap: 5px; }
-  .top-slot .filter-panel .chip-short { display: inline; font-size: 12px; }
   .filter-departments .chip-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .filter-panel .filter-chip, .filter-panel .hs, .filter-panel .hs-trigger { width: 100%; }
   .filter-panel .filter-label { text-transform: none; letter-spacing: 0; font-size: 12px; }
   .filter-panel > :has(> [data-table-export]) { border-top: 1px solid var(--border); padding-top: 10px; }
   .toolbar-actions > [aria-live] { margin-right: 5px; }
-  .app-top .top-search:hover { background: var(--surface-2); }
   .trace-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 12px; align-items: center; }
   .trace-stat, .trace-date, .tracker-progress .tracker-metric {
     border: 1px solid var(--border);
@@ -50,13 +29,13 @@
   .tracker-progress .tracker-metric .meter { height: 4px; margin-block: 5px 3px; }
   .tracker-progress .tracker-metric .kpi-detail { font-size: 12px; }
   .dt .log-table th { font-size: 12px; font-weight: 600; text-transform: none; color: var(--muted); }
-  .dt .log-table tbody td { border-bottom-color: var(--line-soft); }
+  .dt .log-table tbody td { border-bottom-color: var(--border); }
   .dt .trace-table :is(th,td) { padding-inline: 14px; }
   .dt .trace-table tr > :first-child { text-align: start !important; padding-inline-start: 20px; }
   .dt .trace-table th { height: 42px; background: var(--surface-2); }
   .dt .trace-table tbody tr { background: var(--surface); }
   .dt .trace-table tbody tr:hover { background: color-mix(in srgb, var(--brand) 6%, var(--surface)); }
-  .dt .trace-table td { height: 48px; font-size: 13px; border-bottom: 1px solid var(--line-soft); }
+  .dt .trace-table td { height: 48px; font-size: 13px; border-bottom: 1px solid var(--border); }
   .dt .trace-code a { color: var(--foreground); font-weight: 600; }
   .dt .trace-code a:hover { color: var(--brand-ink); }
   .trace-done { display: flex; align-items: center; justify-content: center; gap: 10px; }
@@ -67,8 +46,6 @@
 @media screen and (min-width: 640px) {
   .tracker-progress.print-keep { grid-template-columns: repeat(auto-fit,minmax(8.75rem,1fr)); }
 
-  .app-top .bar-search { width: clamp(152px, 16vw, 300px); }
-  .app-top .top-slot .filter-panel { padding: 16px; max-height: calc(100dvh - var(--bar-h) - 16px); overflow-y: auto; }
   .filter-panel .hs-menu { max-height: min(200px, 35dvh); }
 }
 @media screen and (min-width: 640px) and (max-width: 960px) {
@@ -89,15 +66,10 @@
   .trace-stat-icon { width: 32px; height: 32px; }
   .tracker-progress .tracker-metric { padding: 10px; }
   .tracker-progress .tracker-metric .kpi-detail { font-size: 11px; }
-  .app-top .top-slot > [data-wrap] .filter-panel .filter-chip { flex: 1 1 100%; }
   .filter-departments { flex-basis: 100%; }
-}
-@media screen and (pointer: coarse) {
-  .app-top .top-slot :is(.ctl,.chip-toggle,.hs-trigger,.btn-sm), .app-top .seg > :is(a,button) { min-height: 40px; }
 }
 
 @media screen {
-  .top-slot .filter-panel .filter-chip { max-width: 100%; }
   .tracker-view {
     --group-row: color-mix(in srgb, var(--brand) 8%, var(--surface));
     --req-tint: color-mix(in srgb, var(--req-fg) 9%, var(--surface));
@@ -117,11 +89,10 @@
 @media screen and (max-width: 1023px) {
   .tracker-view .stick-bom a { white-space: normal; overflow-wrap: anywhere; }
   .tracker-view .stick-bom .flex { min-width: 0; }
-  .app-top .top-slot:has(> [data-wrap]) { background: var(--surface); border-top: 0; }
 }
 @media screen and (max-width: 639px) {
   /* the phone's filters: a sheet from the bottom of the screen (#842, components/FilterControls PhoneFold) */
-  .app-top .phone-filters {
+  .phone-filters {
     position: fixed; inset-inline: 0; bottom: 0; z-index: 60;
     display: flex; flex-direction: column; align-items: stretch; gap: 10px;
     padding: 14px 14px calc(14px + env(safe-area-inset-bottom, 0px));
@@ -129,10 +100,10 @@
     background: var(--surface); color: var(--foreground); border-top: 1px solid var(--foreground);
   }
   .phone-filters-head { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-md); }
-  .app-top .top-slot > [data-wrap] .phone-filters > * { flex: none; }
+  .phone-filters > * { flex: none; }
   .phone-filters > :is(.filter-chip, .seg, .bar-search, .date-period) { width: 100%; }
   .phone-filters > .seg > * { flex: 1; text-align: center; }
-  .app-top .top-slot > [data-wrap] .phone-filters :is(.filter-chip,.filter-departments) { flex: none; }
+  .phone-filters :is(.filter-chip,.filter-departments) { flex: none; }
   .phone-filters .hs-menu { position: static; width: 100%; max-height: 170px; margin-top: 4px; box-shadow: none; }
   .phone-filters .hs:has(.hs-menu:not([hidden])) { display: block; }
   .phone-filters .filter-chip-x { top: 4px; transform: none; }

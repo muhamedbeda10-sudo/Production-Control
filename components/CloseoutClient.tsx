@@ -17,7 +17,7 @@ import { PRODUCT_LINES, isProductLine, resolveLine, type ProductLine } from "@/l
 import { useActiveLine, useLineKey } from "@/components/LineContext";
 import { OrderLink, Soi } from "@/components/ui";
 import { Modal, ModalSection } from "@/components/Modal";
-import { updateCloseoutEntry, deleteCloseoutEntry, setCloseoutStatus, setCloseoutMo, updateCloseoutGroup, deleteCloseoutEntries } from "@/app/closeout/actions";
+import { updateCloseoutEntry, deleteCloseoutEntry, setCloseoutStatus, setCloseoutMo, updateCloseoutGroup, deleteCloseoutEntries } from "@/app/handover/actions";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { DateInput, Field, Select } from "@/components/primitives";
 import { Msg, useAction } from "@/components/CloseoutAction";
@@ -135,7 +135,7 @@ function BomValue({ bom, line }: { bom: CloseoutEntryView["bom"]; line: string }
       {bom.boms.map((b, i) => (
         <Fragment key={b}>
           {i > 0 && " / "}
-          <Link href={orderHref({ bom: b, line: resolveLine(line) })} onClick={(ev) => ev.stopPropagation()} className="text-brand-ink hover:underline" title="Open the code's orders on the Plan Tracker">{b}</Link>
+          <Link href={orderHref({ bom: b, line: resolveLine(line) })} onClick={(ev) => ev.stopPropagation()} className="text-brand-ink hover:underline" title="Open the code's orders">{b}</Link>
         </Fragment>
       ))}
       {bom.boms.length > 1 && <Badge tone="warning" className="text-label" title="The SOI has several BOMs — the row does not say which">{bom.boms.length} BOMs</Badge>}
@@ -252,7 +252,7 @@ function StatusCell({ e, canEdit, ids }: { e: CloseoutEntryView; canEdit: boolea
           onClick={() => tick(CLOSEOUT_DONE_STATUS)}
           // a toggle keeps one name — aria-pressed says whether it is ticked
           aria-label="Done"
-          title={done ? "Done — click to open the row again" : "Mark Done once the MO is closed on the ERP — saves at once, and the row moves to the Closed dashboard"}
+          title={done ? "Done — click to open the row again" : "Mark Done once the MO is closed on the ERP — saves at once, and the row moves to the closed list"}
         >
           <Check size={15} strokeWidth={3} aria-hidden />
         </button>
@@ -331,7 +331,7 @@ function Row({ e, day, knownSois, canEdit, inGroup }: {
       onSelect: async () => {
         const ok = await confirmDelete({
           title: "Delete this Close-out row?",
-          body: <>The row leaves the log. What the Plan Tracker shows finished for it waits again under Finished, not on Closing yet.</>,
+          body: <>The row leaves the log. What the floor finished for it waits again under On the MTR, not logged.</>,
           items: [`${what} · ${e.product} ×${e.qty}${e.soi ? ` · ${e.soi}` : ""}`],
           confirmLabel: "Delete row",
           danger: true,
@@ -453,7 +453,7 @@ function MergedRow({ g, day, knownSois, canEdit }: {
       onSelect: async () => {
         const ok = await confirmDelete({
           title: `Delete the ${g.rows.length} rows of this line?`,
-          body: <>The rows leave the log. What the Plan Tracker shows finished for them waits again under Finished, not on Closing yet.</>,
+          body: <>The rows leave the log. What the floor finished for them waits again under On the MTR, not logged.</>,
           items: g.rows.map((r) => `${r.closeoutMo || r.product} · ${formatDate(r.dateISO)} · ×${r.qty}${r.soi ? ` · ${r.soi}` : ""}`),
           confirmLabel: `Delete ${g.rows.length} rows`,
           danger: true,
@@ -487,7 +487,7 @@ function MergedRow({ g, day, knownSois, canEdit }: {
             <span className={`inline-block transition-transform duration-150 ${open ? "rotate-90" : ""}`} aria-hidden>▶</span>
           </button>
           {dayRange(g.rows)}
-          <Badge className="ms-1.5" title={born ? "Added from what the floor finished (the Plan Tracker; before 10-12 the Daily log)" : "Rows that read the same"}>{g.rows.length} closings{born ? " · floor" : ""}</Badge>
+          <Badge className="ms-1.5" title={born ? "Added from what the floor finished" : "Rows that read the same"}>{g.rows.length} closings{born ? " · floor" : ""}</Badge>
         </td>
         <td className={cell}><Soi soi={head.soi} link line={resolveLine(head.line)} /></td>
         <td className={`${cell} ltr text-xs font-semibold`}>
@@ -679,13 +679,13 @@ export function CloseoutClient({
         {entries.length === 0 ? (
           <TableEmpty
             title={day === "all" ? "Nothing is waiting to be closed" : singleDayOf(day) ? `Nothing waiting from ${formatDate(singleDayOf(day))}` : `Nothing waiting ${closeoutScopeLabel(day)}`}
-            hint="Rows come in from Finished, not on Closing yet above (transformers: delivered · LV: done) and leave for the Closed dashboard once they are ticked Done."
+            hint="Rows come in from On the MTR, not logged, and leave for the closed list once they are ticked Done."
             action={elsewhereLink || undefined}
           />
         ) : picked.length === 0 ? (
           <TableEmpty
             title={`No row matches these filters${day !== "all" ? ` ${closeoutScopeLabel(day)}` : ""}`}
-            hint={day !== "all" ? `The search only covers ${singleDayOf(day) ? "the day" : "the period"} on screen — switch to All days to search every waiting row. A row already closed is on the Closed dashboard.` : "A row already closed on the ERP is on the Closed dashboard."}
+            hint={day !== "all" ? `The search only covers ${singleDayOf(day) ? "the day" : "the period"} on screen — switch to All days to search every waiting row. A row already closed is on the closed list.` : "A row already closed on the ERP is on the closed list."}
             action={hasActive ? <ResetFilters onReset={reset} words="Reset" title="Back to every row still waiting to be closed" /> : undefined}
             filtered
           />
@@ -696,7 +696,7 @@ export function CloseoutClient({
                 <tr className="text-left">
                   <Th label="Date" col="date" />
                   <Th label="SOI #" full="SOI#" col="soi" />
-                  <Th label="BOM" full="The BOM — from the closing recorded on the Plan Tracker, else the SOI's order" col="bom" />
+                  <Th label="BOM" full="The BOM — from what the floor finished, else the SOI's order" col="bom" />
                   <Th label="Product" col="product" />
                   <Th label="MO #" full="MO#" hint="the ERP's MO number — typed once the MO is printed from the ERP" col="mo" />
                   <Th label="Parent MO" hint="The order (PF01/MO/…) of the closing the row came from — Close-out makes the row's MO under it" col="parent" />

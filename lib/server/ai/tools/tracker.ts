@@ -63,7 +63,7 @@ export const getOrders: ReadTool<GetOrdersInput> = {
     const want = (mo: string, bom: string) => (i.mos ? i.mos.includes(mo) : true) && (i.bom ? bom.toUpperCase() === i.bom : true);
     const line = i.line ?? ctx.line ?? "TR";
     // each line's Plan Tracker is a screen of its own (as get_tracker_summary)
-    if (!canSeePath(ctx.hidden, "/tracker", line)) return { ok: false, text: `The ${LINE_LABEL[line]} Plan Tracker is not opened for this person.` };
+    if (!canSeePath(ctx.hidden, "/orders", line)) return { ok: false, text: `The ${LINE_LABEL[line]} Plan Tracker is not opened for this person.` };
     if (!i.mos && !i.bom) return orderList(line, i.month);
     if (isBoxLine(line)) {
       const rows = rowsOfLine(await screenRows.lv(), line).filter((r) => want(r.mo, r.bom));
@@ -139,7 +139,7 @@ async function orderList(line: ProductLine, month: string | undefined) {
   const shown = rows.slice(0, LIST_MAX);
   return {
     ok: true,
-    links: [{ label: `${LINE_LABEL[line]} Plan Tracker`, href: `/tracker?line=${line}` }],
+    links: [{ label: `${LINE_LABEL[line]} Plan Tracker`, href: `/orders?line=${line}` }],
     text: JSON.stringify({ line, month: month ?? null, orders: rows.length, required: rows.reduce((s, r) => s + r.required, 0), ...(rows.length > shown.length ? { shown: shown.length } : {}), rows: shown }),
   };
 }

@@ -17,7 +17,7 @@ vi.mock("@/lib/db", () => ({ prisma: h.prisma }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/server/auth", () => ({ getCurrentUser: h.me, requirePerm: h.requirePerm }));
 
-import { addDowntime, deleteDowntime, updateDowntime } from "@/app/shifts/downtimeActions";
+import { addDowntime, deleteDowntime, updateDowntime } from "@/app/records/downtimeActions";
 
 const form = (f: Record<string, string>) => {
   const fd = new FormData();

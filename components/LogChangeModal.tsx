@@ -7,7 +7,7 @@ import { MovedMos } from "@/components/MovedMos";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { Button, Checkbox, DateInput } from "@/components/primitives";
 import { useLeaveGuard } from "@/components/useUnsaved";
-import { fixVocab, reviewLog, saveLog } from "@/app/log/actions";
+import { fixVocab, reviewLog, saveLog } from "@/app/records/actions";
 import { FIELD_NAME, fixOf, moFill, NO_PICKS, rowsWord, SHIFT_PICKS, type Change } from "@/components/logChange";
 import { fixOptions, type FixField, type FixPicks, type LogFix } from "@/lib/tracking/recordingLog";
 import type { LogChange } from "@/lib/server/tracking";

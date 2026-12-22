@@ -51,7 +51,7 @@ export const getShiftDayTool: ReadTool<DayInput> = {
           })),
         })),
       }),
-      links: [{ label: "Shifts", href: `/shifts?day=${i.date}` }],
+      links: [{ label: "Shifts", href: `/records?view=attendance&day=${i.date}` }],
     };
   },
 };

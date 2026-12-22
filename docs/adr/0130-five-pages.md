@@ -1,6 +1,6 @@
 # The app is five pages and a Setup button
 
-Supersedes ADR 0078 (the menu follows the two priorities) once its third part is in. Beda 22-12 approved a redesign and asked for all of it, built and released in three parts one after the other: #1256 (Today and Orders), #1257 (Records and Handover), #1258 (Report, the top bar, the old screens removed).
+Supersedes ADR 0078 (the menu follows the two priorities). Beda 22-12 approved a redesign and asked for all of it, built and released in three parts one after the other: #1256 (Today and Orders), #1257 (Records and Handover), #1258 (Report, the top bar, the old screens removed).
 
 The menu had twelve entries, and one question needed several of them: whether the day can be closed took Shifts, Log, Data quality, Reports and Closing. Each page now answers one question, in the order the day is worked.
 
@@ -20,5 +20,7 @@ The menu had twelve entries, and one question needed several of them: whether th
 
 ## Consequences
 
-- Between the parts the menu holds both the new pages and the old ones they do not replace yet.
-- `/shifts` is over its first-load budget by 0.3 kB with the new menu entries (250.9 kB): its figure in `tests/guards/baseline/bundleBudget.json` is raised for that time; the route goes with #1258.
+- The Dashboard, Plan Tracker, Log, Shifts, Closing and the Closed dashboard are gone, with the code only they used; `redirects()` in `next.config.ts` sends each old address on (`tests/redirects.test.ts`). The weekly plan, the delay notes, the active BoMs and the data checks are views of Orders and Report.
+- The screens' ids and the rights stay as the accounts hold them: `/shifts` lives on as the name of the Attendance and Stops right, not as a page.
+- The Plan Tracker's stage grid of every order (Detailed) is the Orders page's bars, its Excel file (every component and stage a column) and the one-order page. The report source `moStages` still holds it as rows.
+- Closing's rows, their notes and their history are Handover's steps; nothing recorded was moved or deleted.

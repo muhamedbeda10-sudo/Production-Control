@@ -1,5 +1,6 @@
 import "server-only";
 import { acceptFindings, dataQuality, putBackFindings } from "@/lib/server/dataQuality";
+import { FIGURE_SCREENS } from "@/lib/server/refresh";
 import { acceptFindingsSchema, putBackFindingsSchema } from "@/lib/schemas/log";
 import { proposeTool } from "../actions";
 import { guarded, json } from "./result";
@@ -12,7 +13,7 @@ const MAX_ISSUES = 80;
 export const getDataQuality: ReadTool<{ source?: string; severity?: string; accepted?: boolean }> = {
   kind: "read", name: "get_data_quality", title: "Checking the records' quality", cacheable: true, access: "log.read",
   description:
-    "What needs correcting in the records, as Log › Data quality shows it: each source's health (Production papers (with the papers that look copied or carry an unreadable Parts #), Attendance, Off route (a row on a stage or machine its part's route in Configuration › Routing does not have), Orders (closed below plan, above plan, no stage detail), Allocation, MTR, Parts maps, Reconciliation (with each line's Plan Tracker / Dashboard / Trace totals); Healthy / Requires review / Critical / Stale / Missing / Not applicable / Unable to evaluate; material cost, scrap, machine receipt of plans and ERP closing dates are not recorded: not applicable), the issues (the parts maps' findings are counted on their source only: read them with check_bom_parts, listed on Setup › Configuration › Gaps; stable id, severity critical / review / info, source, line, MO, model, stage, qty and unit, day, what, the fix and the page that makes it), critical first, and the engine's consistency checks. Filter by source or severity. Use it to tell the person what to correct first.",
+    "What needs correcting in the records, as Log › Data quality shows it: each source's health (Production papers (with the papers that look copied or carry an unreadable Parts #), Attendance, Off route (a row on a stage or machine its part's route in Setup › Factory settings › Routing does not have), Orders (closed below plan, above plan, no stage detail), Allocation, MTR, Parts maps, Reconciliation (with each line's Plan Tracker / Dashboard / Trace totals); Healthy / Requires review / Critical / Stale / Missing / Not applicable / Unable to evaluate; material cost, scrap, machine receipt of plans and ERP closing dates are not recorded: not applicable), the issues (the parts maps' findings are counted on their source only: read them with check_bom_parts, listed on Setup › Gaps; stable id, severity critical / review / info, source, line, MO, model, stage, qty and unit, day, what, the fix and the page that makes it), critical first, and the engine's consistency checks. Filter by source or severity. Use it to tell the person what to correct first.",
   schema: { type: "object", additionalProperties: false, properties: {
     accepted: { type: "boolean", description: "true = the findings accepted as they are (with their reason) in place of the ones to correct." },
     source: { type: "string", maxLength: 40, description: "One source, as the overview names it." },
@@ -25,7 +26,7 @@ export const getDataQuality: ReadTool<{ source?: string; severity?: string; acce
     const issues = (i.accepted ? dq.accepted : dq.issues).filter((x) => (!i.source || x.source === i.source) && (!i.severity || x.severity === i.severity));
     return json(
       { asOf: dq.asOf, sources: dq.sources, found: issues.length, issues: issues.slice(0, MAX_ISSUES), ...(issues.length > MAX_ISSUES ? { more: issues.length - MAX_ISSUES } : {}), accepted: dq.accepted.length, reconciliation: dq.reconciliation.filter((c) => !c.ok) },
-      [{ label: "Data quality", href: "/log/quality" }],
+      [{ label: "Data quality", href: "/reports/checks" }],
     );
   }, "read the records' quality"),
 };
@@ -34,7 +35,7 @@ const MARKS = { type: "array", minItems: 1, maxItems: 500, items: { type: "strin
 
 /** Accepts findings as they are, or puts accepted ones back, as the screen's menu does (#1254). */
 const acceptCard: ActionDef<{ marks: string[]; reason?: string; put_back?: boolean }> = {
-  name: "propose_quality_accept", title: "Accept data quality findings", access: "quality.accept", screens: ["/log"],
+  name: "propose_quality_accept", title: "Accept data quality findings", access: "quality.accept", screens: FIGURE_SCREENS,
   description: "PROPOSE accepting Data quality findings that will not be fixed (old records), with one short reason: they leave the list and its counts until more of the same are found; a critical finding is corrected, never accepted. put_back = true puts accepted findings back on the list (no reason). Name them by `mark` (get_data_quality; accepted: true lists the accepted). It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve.",
   schema: { type: "object", additionalProperties: false, required: ["marks"], properties: { marks: MARKS, reason: { type: "string", maxLength: 300, description: "Why they stay as they are." }, put_back: { type: "boolean" } } },
   parse: (raw) => {

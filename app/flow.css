@@ -192,3 +192,36 @@ main .records-table .row-typed-new :is(td, span) { white-space: normal; }
 main .flow-list tbody td { padding: 9px 12px 9px 0; vertical-align: middle; }
 main .flow-list thead th { padding-inline: 0 12px; }
 main .flow-list td:last-child:not(.tabnum) { padding-inline-start: 24px; }
+
+/* Report (#1258): what to check on the left, the file as Excel opens it on the right, its sheets' tabs at the foot */
+.fl-title { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.2; }
+.fl-side-title { margin: 0; font-size: 18px; font-weight: 700; line-height: 1.2; }
+.fl-report { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 36px; align-items: start; font-size: 14px; }
+.fl-report-side { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.fl-checks { list-style: none; margin: 0; padding: 0; }
+.fl-section > .fl-checks { border-top: 1px solid var(--foreground); margin-top: 8px; }
+.fl-check { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px 14px; padding: 11px 0; border-bottom: 1px solid var(--border); }
+.fl-check > svg { margin-top: 2px; }
+.fl-check > span { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; overflow-wrap: anywhere; }
+.fl-more { margin: 12px 0; }
+.fl-more > summary { display: inline-block; list-style: none; cursor: pointer; }
+.fl-more > summary::-webkit-details-marker { display: none; }
+.fl-more[open] > summary { display: none; }
+.fl-more[open] { margin-top: 0; }
+.fl-report-file { min-width: 0; }
+.fl-report-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fl-report-bar > * { margin-bottom: 12px; }
+.fl-sheet { min-width: 0; border: 1px solid var(--border-strong); background: var(--surface); padding: 22px; }
+.fl-sheet > * + * { margin-top: 16px; }
+.fl-sheet table.report-table { border: 1px solid var(--border-strong); }
+.fl-sheet table.report-table thead th { background: var(--brand-light) !important; color: var(--foreground) !important; font-weight: 600; }
+.fl-sheet table.report-table :is(th, td) { border-inline-end: 1px solid var(--border-strong) !important; border-bottom: 1px solid var(--border-strong) !important; }
+.seg.seg-tabs.fl-sheet-tabs { position: sticky; bottom: 0; z-index: 14; flex-wrap: nowrap; gap: 4px; padding: 0 16px; border: 0; margin-top: -1px; overflow-x: auto; }
+.seg.seg-tabs.fl-sheet-tabs > :is(a, button) { min-height: 38px; padding: 8px 14px; border: 1px solid var(--border-strong); background: var(--surface-3); white-space: nowrap; font-size: 13px; }
+.seg.seg-tabs.fl-sheet-tabs > .on { background: var(--surface); border-top-color: var(--surface); }
+@media (max-width: 1023px) {
+  .fl-report { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .fl-sheet { padding: 12px; }
+  .seg.seg-tabs.fl-sheet-tabs { bottom: var(--bottom-h, 0px); padding: 0 8px; }
+}
+@media print { .fl-report { display: block; } .fl-sheet { border: 0; padding: 0; } }

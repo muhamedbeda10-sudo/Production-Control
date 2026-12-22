@@ -86,7 +86,7 @@ export const getCloseoutOpenRowsTool: ReadTool<{ kind?: (typeof OPEN_KINDS)[numb
         ...(kind !== "needsMo" ? { toClose: { count: toClose.length, ...capped(toClose, row) } } : {}),
         ...(kind !== "toClose" ? { needsMo: { count: needsMo.length, ...capped(needsMo, row) } } : {}),
       }),
-      links: [{ label: "Closing", href: "/closeout?day=all" }],
+      links: [{ label: "Closing", href: "/handover?step=logged" }],
     };
   },
 };
@@ -110,7 +110,7 @@ export const getMachineStopsTool: ReadTool<{ day: string }> = {
         stops: d.rows.map((r) => ({ id: r.id, machine: r.machineName, dept: r.dept, from: `${r.dateISO} ${r.startTime ?? ""}`.trim(), to: r.isOpen ? null : r.endTime ? `${r.endDateISO ?? r.dateISO} ${r.endTime}` : null, open: !!r.isOpen, hoursThatDay: r.dayHours, ...(r.startTime ? {} : { shift: r.shift ?? null }), reason: downtimeLabel(r.reasonCode, r.reason) })),
         machines: d.machines.map((m) => `${m.name} (${m.dept})`),
       }),
-      links: [{ label: "Shifts", href: `/shifts?day=${day}` }],
+      links: [{ label: "Shifts", href: `/records?view=attendance&day=${day}` }],
     };
   },
 };

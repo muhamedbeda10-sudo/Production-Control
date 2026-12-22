@@ -9,7 +9,7 @@ import { gapTabOf } from "@/lib/domain/gaps";
 import { PlanLibrary } from "@/components/PlanLibrary";
 import { getShiftHours } from "@/lib/server/data";
 
-export const metadata = { title: "Configuration — ATC" };
+export const metadata = { title: "Setup — ATC" };
 export const dynamic = "force-dynamic";
 
 // Setup › Configuration (ADR 0043, #418): the tables every plan is built from, kept in this app. Whoever sees

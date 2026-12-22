@@ -3,26 +3,26 @@ import { orderHref, orderLanding, trackerHref, traceHref } from "./links";
 
 describe("trackerHref", () => {
   it("sends a weekly reader back to the WEEKLY table, not the monthly one", () => {
-    expect(trackerHref(30, "weekly")).toBe("/tracker?view=weekly&plan=30");
+    expect(trackerHref(30, "weekly")).toBe("/orders/weekly?plan=30");
   });
 
-  it("keeps the monthly link as it was — plan only, no view", () => {
-    expect(trackerHref(30)).toBe("/tracker?plan=30");
+  it("opens the orders for a plan with no view: only the weekly plan has a number", () => {
+    expect(trackerHref(30)).toBe("/orders");
   });
 
   it("drops a missing or zero plan (plan 0 is the setup-balances bucket)", () => {
-    expect(trackerHref()).toBe("/tracker");
-    expect(trackerHref(0)).toBe("/tracker");
-    expect(trackerHref(0, "weekly")).toBe("/tracker?view=weekly");
+    expect(trackerHref()).toBe("/orders");
+    expect(trackerHref(0)).toBe("/orders");
+    expect(trackerHref(0, "weekly")).toBe("/orders/weekly");
   });
 
-  it("names the monthly sheet outright for a link that must land on it, whatever the tab was left on", () => {
-    expect(trackerHref(0, "monthly", "TR")).toBe("/tracker?view=monthly&line=TR");
-    expect(trackerHref(0, "monthly")).toBe("/tracker?view=monthly");
+  it("names the line on a link to the orders", () => {
+    expect(trackerHref(0, "monthly", "TR")).toBe("/orders?line=TR");
+    expect(trackerHref(0, "monthly")).toBe("/orders");
   });
 
   it("ignores an unknown view rather than passing it through", () => {
-    expect(trackerHref(30, "quarterly")).toBe("/tracker?plan=30");
+    expect(trackerHref(30, "quarterly")).toBe("/orders");
   });
 });
 
@@ -52,9 +52,9 @@ describe("traceHref", () => {
 
 describe("links that name the product line", () => {
   it("names the line on a tracker link, after the plan and view", () => {
-    expect(trackerHref(0, undefined, "LV")).toBe("/tracker?line=LV");
-    expect(trackerHref(30, "weekly", "TR")).toBe("/tracker?view=weekly&plan=30&line=TR");
-    expect(trackerHref(30, "weekly")).toBe("/tracker?view=weekly&plan=30");
+    expect(trackerHref(0, undefined, "LV")).toBe("/orders?line=LV");
+    expect(trackerHref(30, "weekly", "TR")).toBe("/orders/weekly?plan=30&line=TR");
+    expect(trackerHref(30, "weekly")).toBe("/orders/weekly?plan=30");
   });
 
   it("names the line on a trace link when given, and leaves it out otherwise", () => {
@@ -67,19 +67,19 @@ describe("links that name the product line", () => {
 
 describe("orderHref", () => {
   it("opens an order or a code on the Plan Tracker, not on its trace", () => {
-    expect(orderHref({ mo: "SF01/MO/1", line: "LV" })).toBe("/tracker/find?mo=SF01%2FMO%2F1&line=LV");
-    expect(orderHref({ bom: "SAD 09/12", line: "TR" })).toBe("/tracker/find?bom=SAD+09%2F12&line=TR");
+    expect(orderHref({ mo: "SF01/MO/1", line: "LV" })).toBe("/orders/find?mo=SF01%2FMO%2F1&line=LV");
+    expect(orderHref({ bom: "SAD 09/12", line: "TR" })).toBe("/orders/find?bom=SAD+09%2F12&line=TR");
   });
 
   it("opens a sales order's orders by its SOI — the MO, then the BOM, come first", () => {
-    expect(orderHref({ soi: "SOI-2291", line: "TR" })).toBe("/tracker/find?soi=SOI-2291&line=TR");
-    expect(orderHref({ bom: "B-1", soi: "SOI-2291" })).toBe("/tracker/find?bom=B-1");
-    expect(orderHref({ mo: "MO-1", soi: "SOI-2291" })).toBe("/tracker/find?mo=MO-1");
+    expect(orderHref({ soi: "SOI-2291", line: "TR" })).toBe("/orders/find?soi=SOI-2291&line=TR");
+    expect(orderHref({ bom: "B-1", soi: "SOI-2291" })).toBe("/orders/find?bom=B-1");
+    expect(orderHref({ mo: "MO-1", soi: "SOI-2291" })).toBe("/orders/find?mo=MO-1");
   });
 
   it("prefers the MO when both are given, and names no line it was not given", () => {
-    expect(orderHref({ mo: "MO-8010", bom: "B-4411" })).toBe("/tracker/find?mo=MO-8010");
-    expect(orderHref({ mo: null, bom: "B-4411" })).toBe("/tracker/find?bom=B-4411");
+    expect(orderHref({ mo: "MO-8010", bom: "B-4411" })).toBe("/orders/find?mo=MO-8010");
+    expect(orderHref({ mo: null, bom: "B-4411" })).toBe("/orders/find?bom=B-4411");
   });
 });
 

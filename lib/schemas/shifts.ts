@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { SHIFT_NAMES, type AttSeen } from "@/lib/tracking/intake";
 
-// The Shifts page's writes (app/shifts/actions.ts, app/shifts/noProductionActions.ts). The day, the department and
+// The Shifts page's writes (app/records/attendanceActions.ts, app/records/noProductionActions.ts). The day, the department and
 // the figures are checked by the intake's own rules after (typedAttIssue, noProductionIssue), with their sentences.
 
 const shift = z.enum(SHIFT_NAMES, { error: "Pick the shift." });

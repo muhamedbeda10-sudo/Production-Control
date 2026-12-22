@@ -75,7 +75,7 @@ export function DelaysView({ rows, day, canNote, compact = false }: { rows: Dela
       const one = rs.length === 1 ? rs[0] : null;
       const entries: MenuEntry[] = [{ heading: one ? `${one.mo || one.moKey}${one.revision ? ` · note ${one.revision}` : " · no note yet"}` : `${rs.length} delay rows picked` }];
       if (one && canNote && day && one.state === "Open") entries.push({ key: "note", label: one.revision ? "New note (revise)" : "Write the delay note", icon: CalendarPlus, onSelect: () => setNoting(one) });
-      if (one?.mo && !compact) entries.push({ key: "trace", label: `Open ${one.mo} on Trace`, icon: ExternalLink, onSelect: () => { window.location.href = traceHref({ mo: one.mo, ...(one.line ? { line: one.line } : {}) }); } });
+      if (one?.mo && !compact) entries.push({ key: "trace", label: `Open ${one.mo}`, icon: ExternalLink, onSelect: () => { window.location.href = traceHref({ mo: one.mo, ...(one.line ? { line: one.line } : {}) }); } });
       if (one?.noteId) entries.push({ sep: true }, { key: "history", label: "History", icon: History, onSelect: () => setHistory(one) });
       return entries;
     },
@@ -124,7 +124,7 @@ export function DelaysView({ rows, day, canNote, compact = false }: { rows: Dela
               <tr key={r.id} {...rp} className={[rp.className, !r.latest && "text-muted"].filter(Boolean).join(" ") || undefined}>
                 <td className="tabnum whitespace-nowrap" title={r.by ? `By ${r.by}` : undefined}>{r.noted ? formatDate(r.noted) : <Badge tone="warning" title="Delayed now, no note written yet">No note yet</Badge>}</td>
                 {!compact && <td className="max-sm:hidden whitespace-nowrap">{r.line ? LINE_LABEL[r.line] : "—"}</td>}
-                {!compact && <td className="log-code whitespace-nowrap">{r.mo ? <a href={traceHref({ mo: r.mo, ...(r.line ? { line: r.line } : {}) })} title="Open it on Trace">{r.mo}</a> : r.moKey}{r.soi && <small className="block text-muted">{r.soi}</small>}</td>}
+                {!compact && <td className="log-code whitespace-nowrap">{r.mo ? <a href={traceHref({ mo: r.mo, ...(r.line ? { line: r.line } : {}) })} title="Open the order">{r.mo}</a> : r.moKey}{r.soi && <small className="block text-muted">{r.soi}</small>}</td>}
                 {!compact && <td className="log-code log-wrap max-sm:hidden">{r.fg || "—"}{r.product && <small className="block text-muted">{r.product}</small>}</td>}
                 <td className="log-wrap">{r.reason || "—"}{r.action && <small className="block text-muted">{r.action}</small>}
                   {before > 0 && <button type="button" className="inline-flex items-center gap-1 text-xs text-muted hover:underline" aria-expanded={unfolded} onClick={(e) => { e.stopPropagation(); toggle(r.moKey); }}><Chevron size={13} aria-hidden />{formatFigure(before)} earlier note{before === 1 ? "" : "s"}</button>}</td>

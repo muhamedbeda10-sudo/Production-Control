@@ -39,16 +39,16 @@ export const PERM_CATEGORIES: PermCategory[] = [
   {
     name: "Departments",
     perms: [
-      { key: "shifts.cut", label: "Shift log — Fabrication", desc: "On Shifts: type Fabrication's attendance of a day (present, absent, overtime) and record its machine downtime" },
-      { key: "shifts.welding", label: "Shift log — Welding", desc: "On Shifts: type Welding's attendance of a day (present, absent, overtime) and record its downtime" },
-      { key: "shifts.shotblast", label: `Shift log — ${SHOT_BLAST}`, desc: `On Shifts: type ${SHOT_BLAST}'s attendance of a day (present, absent, overtime) and record its downtime` },
-      { key: "shifts.painting", label: "Shift log — Painting", desc: "On Shifts: type Painting's attendance of a day (present, absent, overtime) and record its downtime" },
+      { key: "shifts.cut", label: "Shift log — Fabrication", desc: "In Records: type Fabrication's attendance of a day (present, absent, overtime) and record its machine downtime" },
+      { key: "shifts.welding", label: "Shift log — Welding", desc: "In Records: type Welding's attendance of a day (present, absent, overtime) and record its downtime" },
+      { key: "shifts.shotblast", label: `Shift log — ${SHOT_BLAST}`, desc: `In Records: type ${SHOT_BLAST}'s attendance of a day (present, absent, overtime) and record its downtime` },
+      { key: "shifts.painting", label: "Shift log — Painting", desc: "In Records: type Painting's attendance of a day (present, absent, overtime) and record its downtime" },
     ],
   },
   {
     name: "Planning",
     perms: [
-      { key: "planLibrary.edit", label: "Configuration — edit", desc: "On Setup → Configuration: add, change and delete the gaps and the factory settings the engine reads (ADR 0043, ADR 0083), each change reviewed and kept in Change history. Reading the library is the Configuration tab. Given to the admins" },
+      { key: "planLibrary.edit", label: "Parts maps, settings & forms — edit", desc: "In Setup: add, change and delete the gaps and the factory settings the engine reads (ADR 0043, ADR 0083), each change reviewed and kept in Change history. Reading them is the Setup screen. Given to the admins" },
     ],
   },
   {
@@ -63,7 +63,7 @@ export const PERM_CATEGORIES: PermCategory[] = [
     name: "LV Panels",
     perms: [
       { key: "lv.closeout", label: "LV Closing — record", desc: "Type the ERP MO and move the status of the Closing page's LV panel rows, edit and delete them and keep their notes" },
-      { key: "shifts.lv", label: "Shift log — LV panels & meter boxes", desc: "On Shifts: type the panels' and meter boxes' attendance of a day (one shared paper: laser, punching, bending, painting) and record their downtime" },
+      { key: "shifts.lv", label: "Shift log — LV panels & meter boxes", desc: "In Records: type the panels' and meter boxes' attendance of a day (one shared paper: laser, punching, bending, painting) and record their downtime" },
       { key: "lv.plans", label: "LV plan — import", desc: "Bring in the LV panels' (USS / PSS) monthly plan orders through the API (the Sub-Station plan file or one order by hand, on an approval card)" },
     ],
   },
@@ -79,15 +79,15 @@ export const PERM_CATEGORIES: PermCategory[] = [
     // every line's papers: a line's rows only from whom sees that line's Plan Tracker (lib/server/paperRights.ts)
     name: "Recording",
     perms: [
-      { key: "report.record", label: "Record papers — record, fix & void", desc: "Record papers through the API (the rows typed off a paper, on an approval card; Record papers left the app 13-12) for the lines whose Plan Tracker the person sees, and fix, void or put back a recorded row on the Log. Also types any department's attendance on Shifts. The papers kept open to whom sees the Log or records them" },
-      { key: "mtr.sync", label: "MTR — send the sheet's rows", desc: "Send the MTR sheet's rows through the API (POST /api/v1/mtr: Hermes reads the sheet), taken by the same hourly sync and checks as n8n's call, every run on Log › MTR" },
-      { key: "report.delays", label: "Management report — delay notes", desc: "On Dashboard › Management report: type a delayed MO's delay reason (fixed list), recovery plan and expected completion date, every line. Each note is kept in Change history" },
+      { key: "report.record", label: "Record papers — record, fix & void", desc: "Record papers through the API (the rows typed off a paper, on an approval card; Record papers left the app 13-12) for the lines whose Orders the person sees, and fix, void or put back a recorded row in Records. Also types any department's attendance there. The papers kept open to whom sees Records or records them" },
+      { key: "mtr.sync", label: "MTR — send the sheet's rows", desc: "Send the MTR sheet's rows through the API (POST /api/v1/mtr: Hermes reads the sheet), taken by the same hourly sync and checks as n8n's call, every run in Handover, the MTR's own rows" },
+      { key: "report.delays", label: "Delay notes", desc: "On an order or in Orders, Delay notes: type a delayed MO's delay reason (fixed list), recovery plan and expected completion date, every line. Each note is kept in Change history" },
     ],
   },
   {
     name: "Admin",
     perms: [
-      { key: "plans.import", label: "Plans — import", desc: "Bring in the transformers' monthly plan orders through the API (a monthly file or one order by hand, on an approval card), and import the weekly plan on the Orders Registry's Weekly view" },
+      { key: "plans.import", label: "Plans — import", desc: "Bring in the transformers' monthly plan orders through the API (a monthly file or one order by hand, on an approval card), and the weekly plan" },
     ],
   },
 ];

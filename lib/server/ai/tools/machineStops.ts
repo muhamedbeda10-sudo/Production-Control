@@ -44,7 +44,7 @@ export const getDelayParetoTool: ReadTool<ParetoInput> = {
         uncodedExamples: rows.filter((r) => !r.reasonCode).slice(0, 5).map((r) => ({ machine: r.machine, reason: downtimeLabel(r.reasonCode, r.reason), hours: r1(r.hours) })),
         assumptions: ["Hours are the stops' machine-hours inside the window (an open stop counts until now).", "Order delays have no reason code in the app yet — only machine stops can be ranked."],
       }),
-      links: [{ label: "Shifts — machine stops", href: "/shifts" }],
+      links: [{ label: "Records, machine stops", href: "/records?view=stops" }],
     };
   },
 };

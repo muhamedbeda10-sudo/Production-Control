@@ -19,7 +19,7 @@ describe("tableKey / normalizePath", () => {
   });
   it("is the same for the same columns in any order, on the same page", () => {
     expect(tableKey("/orders/1", ["MO", "Qty"])).toBe(tableKey("/orders/2", ["Qty", "MO"]));
-    expect(tableKey("/orders/1", ["MO", "Qty"])).not.toBe(tableKey("/tracker", ["MO", "Qty"]));
+    expect(tableKey("/orders/1", ["MO", "Qty"])).not.toBe(tableKey("/orders", ["MO", "Qty"]));
     expect(tableKey("/a", ["MO", "Qty"])).not.toBe(tableKey("/a", ["MO", "Qty", "BOM"]));
   });
 });
@@ -155,9 +155,9 @@ describe("a hidden column in every shape of its table", () => {
   const cut = ["BOM", "Required", "CF:Cut", "CF:closeout", "TC:Cut", "TC:closeout", "Status"];
   const weld = ["BOM", "Required", "CF:Welding", "CF:closeout", "TC:Welding", "TC:closeout", "Status"];
   const all = ["BOM", "Required", "CF:Cut", "CF:Welding", "CF:closeout", "CF:Delivered", "TC:Cut", "TC:Welding", "TC:Painting", "TC:closeout", "TC:Delivered", "Achv.", "Status"];
-  const kCut = tableKey("/tracker", cut);
-  const kWeld = tableKey("/tracker", weld);
-  const kAll = tableKey("/tracker", all);
+  const kCut = tableKey("/orders", cut);
+  const kWeld = tableKey("/orders", weld);
+  const kAll = tableKey("/orders", all);
   const saved = { [kCut]: { o: cut, h: ["CF:closeout", "TC:closeout"] } };
 
   it("tells one table in two shapes from another table", () => {
@@ -170,30 +170,30 @@ describe("a hidden column in every shape of its table", () => {
   it("hides it where the table has no layout of its own, on the same page only", () => {
     expect(hiddenFor(saved, kWeld, weld)).toEqual(["CF:closeout", "TC:closeout"]);
     expect(hiddenFor(saved, kAll, all)).toEqual(["CF:closeout", "TC:closeout"]);
-    expect(hiddenFor(saved, tableKey("/closeout", all), all)).toEqual([]);
+    expect(hiddenFor(saved, tableKey("/handover", all), all)).toEqual([]);
     expect(hiddenFor({ ...saved, [kAll]: { o: all, h: [] } }, kAll, all)).toEqual([]);
   });
 
   it("hides and shows it in the other shapes when it is hidden or shown in one", () => {
-    const orders = { ...saved, [kAll]: { o: all, h: ["Achv."] }, [tableKey("/closeout", all)]: { o: all, h: [] } };
+    const orders = { ...saved, [kAll]: { o: all, h: ["Achv."] }, [tableKey("/handover", all)]: { o: all, h: [] } };
     const hid = spreadHidden(orders, kWeld, weld, ["Status", "CF:Welding"], ["CF:closeout"]);
     expect(hid.orders[kCut].h).toEqual(["TC:closeout", "Status"]); // no CF:Welding there to hide
     expect(hid.orders[kAll].h).toEqual(["Achv.", "Status", "CF:Welding"]);
     expect(hid.changed.sort()).toEqual([kCut, kAll].sort());
-    expect(hid.orders[tableKey("/closeout", all)].h).toEqual([]);
+    expect(hid.orders[tableKey("/handover", all)].h).toEqual([]);
     expect(spreadHidden(orders, kWeld, weld, [], ["Fins"]).changed).toEqual([]);
   });
 
   it("renames the columns a layout knew by their heads' text", () => {
-    const old = { [tableKey("/tracker", ["BOM", "Fab", "Close-out", "Fab~2", "Close-out~2", "Status"])]: { o: ["BOM", "Fab", "Close-out", "Fab~2", "Close-out~2", "Status"], h: ["Close-out", "Close-out~2"] } };
+    const old = { [tableKey("/orders", ["BOM", "Fab", "Close-out", "Fab~2", "Close-out~2", "Status"])]: { o: ["BOM", "Fab", "Close-out", "Fab~2", "Close-out~2", "Status"], h: ["Close-out", "Close-out~2"] } };
     const now = ["BOM", "CF:Cut", "CF:closeout", "TC:Cut", "TC:closeout", "Status"];
-    const r = renameColumns(old, tableKey("/tracker", now), ["BOM", "Fab", "Close-out", "Fab~2", "Close-out~2", "Status"], now);
+    const r = renameColumns(old, tableKey("/orders", now), ["BOM", "Fab", "Close-out", "Fab~2", "Close-out~2", "Status"], now);
     expect(Object.values(r.orders)[0]).toEqual({ o: now, h: ["CF:closeout", "TC:closeout"] });
     expect(r.changed).toHaveLength(1);
-    expect(renameColumns(r.orders, tableKey("/tracker", now), ["BOM", "Fab", "Close-out", "Fab~2", "Close-out~2", "Status"], now).changed).toEqual([]);
-    expect(renameColumns(old, tableKey("/closeout", now), ["BOM", "Fab", "Close-out", "Fab~2", "Close-out~2", "Status"], now).changed).toEqual([]);
+    expect(renameColumns(r.orders, tableKey("/orders", now), ["BOM", "Fab", "Close-out", "Fab~2", "Close-out~2", "Status"], now).changed).toEqual([]);
+    expect(renameColumns(old, tableKey("/handover", now), ["BOM", "Fab", "Close-out", "Fab~2", "Close-out~2", "Status"], now).changed).toEqual([]);
     // another table on the page that only shares a head's word keeps its names
-    const lv = { [tableKey("/tracker", ["MO", "Product", "Punch", "Bend", "Close-out", "Left"])]: { o: ["MO", "Product", "Punch", "Bend", "Close-out", "Left"], h: ["Close-out"] } };
-    expect(renameColumns(lv, tableKey("/tracker", now), ["BOM", "Fab", "Close-out", "Fab~2", "Close-out~2", "Status"], now).changed).toEqual([]);
+    const lv = { [tableKey("/orders", ["MO", "Product", "Punch", "Bend", "Close-out", "Left"])]: { o: ["MO", "Product", "Punch", "Bend", "Close-out", "Left"], h: ["Close-out"] } };
+    expect(renameColumns(lv, tableKey("/orders", now), ["BOM", "Fab", "Close-out", "Fab~2", "Close-out~2", "Status"], now).changed).toEqual([]);
   });
 });

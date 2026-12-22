@@ -1,5 +1,6 @@
 import "server-only";
 import { revalidatePath } from "next/cache";
+import { refreshFigures } from "./refresh";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { requireAdmin, requirePerm } from "@/lib/server/auth";
@@ -79,11 +80,6 @@ async function putCloseoutRowsBack(tx: Tx, at: Date, rows: readonly Logged[]): P
   return back;
 }
 
-const REVALIDATE: Record<string, readonly string[]> = {
-  CloseoutEntry: ["/closeout", "/tracker"],
-  CloseoutNote: ["/closeout"],
-};
-
 /** Put the row a line of the log deleted back. `auditId`: the line's id. */
 export async function restoreDeleted(auditId: number): Promise<RestoreOutcome> {
   const guard = await requireAdmin();
@@ -119,7 +115,8 @@ export async function restoreDeleted(auditId: number): Promise<RestoreOutcome> {
     return { ok: false, error: userMessage(e, "put the row back") };
   }
 
-  for (const p of [...(REVALIDATE[line.table] ?? []), "/admin/history"]) revalidatePath(p);
+  refreshFigures();
+  revalidatePath("/admin/history");
   const kind = AUDIT_TABLE_LABEL[line.table] ?? "Row";
   return { ok: true, what: `${kind} put back.` };
 }

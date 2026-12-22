@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { Loader2 } from "lucide-react";
-import { tickNoProduction } from "@/app/shifts/noProductionActions";
+import { tickNoProduction } from "@/app/records/noProductionActions";
 import type { NoProductionRow, NoProductionState } from "@/lib/tracking/zeroPapers";
 import { TableFrame } from "@/components/DataTable";
 

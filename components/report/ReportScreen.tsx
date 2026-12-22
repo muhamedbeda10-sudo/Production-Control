@@ -12,14 +12,17 @@ import { scopeOf } from "@/lib/server/reports/export";
 import type { Ctx } from "@/lib/domain/reports/template";
 import type { SectionSpec } from "@/lib/domain/reports/spec";
 import { formatPeriod } from "@/lib/domain/dateSlicer";
-import { formatDate, formatDateTime } from "@/lib/domain/format";
+import { formatDate, formatDateTime, formatDayShort } from "@/lib/domain/format";
 import { fill } from "@/lib/domain/reports/template";
 import { PageHead } from "@/components/ui";
 import { Segmented } from "@/components/primitives";
 import { TableEmpty } from "@/components/DataTable";
 import { PrintHeader } from "@/components/PrintHeader";
 import { ReportFrame } from "@/components/report/ReportFrame";
-import { ReportBar } from "@/components/report/ReportBar";
+import { ReportBar, ReportPick } from "@/components/report/ReportBar";
+import { BeforeYouSend } from "@/components/report/BeforeYouSend";
+import { TopCounts } from "@/components/flow/TopCounts";
+import { pageDay } from "@/lib/server/pageDay";
 import { ReportActions } from "@/components/report/ReportActions";
 import { BlockBody } from "@/components/report/ReportBlocks";
 import { SectionTabs } from "@/components/report/SectionTabs";
@@ -31,18 +34,18 @@ import { accentColor } from "@/components/report/ReportCell";
 
 type Search = Record<string, string | string[] | undefined>;
 
-const SPAN: Record<number, string> = { 1: "xl:col-span-1", 2: "xl:col-span-2", 3: "xl:col-span-3", 4: "xl:col-span-4", 5: "xl:col-span-5" };
-const COLS: Record<number, string> = { 1: "", 2: "lg:grid-cols-2", 3: "lg:grid-cols-3" };
+const SPAN: Record<number, string> = { 1: "2xl:col-span-1", 2: "2xl:col-span-2", 3: "2xl:col-span-3", 4: "2xl:col-span-4", 5: "2xl:col-span-5" };
+const COLS: Record<number, string> = { 1: "", 2: "xl:grid-cols-2", 3: "xl:grid-cols-3" };
 
 /** One report on screen, a tab of Reports (`/reports/<slug>`). The caller guards the screen. */
 export async function ReportScreen({ slug, sp }: { slug: string; sp: Search }) {
   const [reports, user] = await Promise.all([listReports(), getCurrentUser()]);
   const report = reports.find((r) => r.slug === slug);
   if (!report) notFound();
-  const title = "Reports";
+  const title = "Report";
   const base = `/reports/${slug}`;
-  // the reports to pick from: a tab row only where the bar is not drawn (a report that cannot be shown); else the
-  // bar's first dropdown, so the page keeps ONE row of tabs, its own pages (#864)
+  // the reports to pick from: a tab row only for a report that cannot be shown; else a dropdown beside the exports, so
+  // the page keeps ONE row of tabs, its own sheets at the foot as Excel has them (#864, ADR 0130)
   const picks = reports.map((r) => ({ value: r.slug, label: r.title }));
   const tabs = reports.length > 1 && <Segmented tabs label="Reports" value={slug} scroll={false} className="no-print" options={reports.map((r) => ({ value: r.slug, label: r.title, href: `/reports/${r.slug}` }))} />;
   if (!report.spec) {
@@ -70,21 +73,27 @@ export async function ReportScreen({ slug, sp }: { slug: string; sp: Search }) {
   // the bar offers only the filters that do something on this page (Beda 16-12)
   const shown = pageFilters(spec.filters, page);
   const slicers = await sliceChoices({ ...spec, filters: shown }, args);
+  const d = await pageDay({ day: args.day, shift: args.shift }), dated = offers.includes("day") || offers.includes("period");
   return (
     <ReportFrame>
       <PrintHeader title={`${report.title} — ${scope}`} stamped />
-      <PageHead title={title} actions={<>
-        {args.importedAt && <span className="text-xs text-muted max-md:hidden" title="When the data last changed">Updated {formatDateTime(args.importedAt)}</span>}
-        <ReportActions excelHref={`/api/reports/run/${slug}${query.size ? `?${query}` : ""}`}
-          scope={((s) => [s.scope, ...s.filters].join(" · "))(scopeOf(args, offers.includes("period")))}
-          pages={spec.pages.map((p) => p.title)} page={page.title} />
-      </>}>
-        <ReportBar reports={picks} report={slug} offers={shown.map((f) => f.kind)} days={args.days} today={args.today} months={args.months} value={value} defaults={defaults} slicers={slicers} presets={presetLinks(spec, slug, args.today)} />
-      </PageHead>
-      {spec.pages.length > 1 && (
-        <Segmented tabs label={`${report.title} pages`} value={page.id} scroll={false} className="no-print"
-          options={spec.pages.map((p) => { const q = new URLSearchParams(query); q.set("page", p.id); return { value: p.id, label: p.title, href: `${base}?${q}` }; })} />
-      )}
+      <TopCounts d={d} />
+      <div className="fl-report">
+        <aside className="fl-report-side no-print">
+          <div className="flex flex-col gap-3">
+            <h1 className="fl-title">{report.title}</h1>
+            <p className="fl-muted" title={report.spec.about}>The file{dated && ` for ${offers.includes("period") && args.from !== args.to ? formatPeriod(args.from, args.to) : formatDayShort(args.day)}`}, shown as it will open in Excel.</p>
+            <ReportActions excelHref={`/api/reports/run/${slug}${query.size ? `?${query}` : ""}`}
+              scope={((s) => [s.scope, ...s.filters].join(" · "))(scopeOf(args, offers.includes("period")))}
+              pages={spec.pages.map((p) => p.title)} page={page.title} />
+            <ReportPick reports={picks} report={slug} />
+          </div>
+          {dated && !args.missingDay && <Suspense fallback={<p className="fl-muted">Checking the day…</p>}><BeforeYouSend args={args} /></Suspense>}
+          {args.importedAt && <p className="fl-muted fl-small" title="When the data last changed">Updated {formatDateTime(args.importedAt)}</p>}
+        </aside>
+        <div className="fl-report-file">
+          <ReportBar offers={shown.map((f) => f.kind)} days={args.days} today={args.today} months={args.months} value={value} defaults={defaults} slicers={slicers} presets={presetLinks(spec, slug, args.today)} />
+          <div className="fl-sheet">
       {args.missingDay ? (
         <TableEmpty title={`No production recorded on ${formatDate(args.missingDay)}`} hint="Choose a marked day on the timeline or return to the last recorded day."
           action={<Link className="btn btn-primary" href={`${base}?${new URLSearchParams({ ...Object.fromEntries(query), day: newest })}`}>View {formatDate(newest)}</Link>} />
@@ -96,7 +105,7 @@ export async function ReportScreen({ slug, sp }: { slug: string; sp: Search }) {
               Reviewing {formatDate(args.day)}: every figure is that day&apos;s, except the readings marked Now, which are as of today ({formatDate(args.today)}).
             </p>
           )}
-          <div className="grid gap-4 xl:grid-cols-5">
+          <div className="grid gap-4 2xl:grid-cols-5">
             {page.sections.map((s, i) => (
               <section key={i} id={s.id} className={`dash-section min-w-0 space-y-2 scroll-mt-24 col-span-full ${SPAN[s.span ?? 5]} ${s.frame ? "report-frame" : ""}`}
                 style={s.accent ? { "--section-accent": accentColor(s.accent) } as CSSProperties : undefined} aria-label={s.title ? fill(s.title, {}, ctx) : undefined}>
@@ -109,6 +118,13 @@ export async function ReportScreen({ slug, sp }: { slug: string; sp: Search }) {
           </div>
         </>
       )}
+          </div>
+          {spec.pages.length > 1 && (
+            <Segmented tabs label={`${report.title} pages`} value={page.id} scroll={false} className="fl-sheet-tabs no-print"
+              options={spec.pages.map((p) => { const q = new URLSearchParams(query); q.set("page", p.id); return { value: p.id, label: p.title, href: `${base}?${q}` }; })} />
+          )}
+        </div>
+      </div>
     </ReportFrame>
   );
 }

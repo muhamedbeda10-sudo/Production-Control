@@ -10,7 +10,7 @@ import { MoCode, pctClass, Soi } from "@/components/ui";
 import { SearchBox, FilterBar, FilterSelect, IconToggle, MoreFilters, useSavedFilter } from "@/components/FilterControls";
 import { MULTI_SEP, filterValues } from "@/lib/domain/filterAddress";
 import { CornerDownRight, EyeOff } from "lucide-react";
-import { PlanViewToggle, WeekPlanPicker } from "@/components/PlanViewToggle";
+import { WeekPlanPicker } from "@/components/WeekPlanPicker";
 import { PrintScope } from "@/components/PrintHeader";
 import { RING_GRID, RingCard } from "@/components/ProgressRing";
 import { WEEKLY_STAGES, filterWeeklyDays, owedOf, weeklyCoverage, weeklyMetricOf, weeklyStagesFor, weeklyStagesOf, type WeeklyStage } from "@/lib/domain/weeklyPlanView";
@@ -45,12 +45,12 @@ const doneWord = (metric: WeeklyStage, it: Item): string =>
   : metric === "delivered" ? "delivered"
   : isPaintExempt(it) ? "shot blasted" : "painted";
 
-export function WeeklyPlanTrackerTable({ data, lineSwitch, seeDelivered = true }: {
+export function WeeklyPlanTrackerTable({ data, tabs, seeDelivered = true }: {
   data: WeeklyPlanTracker;
   /** The Delivered column, switched off per account on Users & Permissions (lib/domain/tabs.ts). */
   seeDelivered?: boolean;
-  /** The Plan Tracker's Transformers | LV Panels switch, first in the filter bar. */
-  lineSwitch?: React.ReactNode;
+  /** The Orders page's faces, beside its name. */
+  tabs?: React.ReactNode;
 }) {
   // the weekly sheet records nothing (the papers are recorded through the API). An order's row opens a menu — its
   // trace, its history
@@ -125,7 +125,8 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeDelivered = true }
         hasActive={hasActive}
         onReset={resetFilters}
         head={<>
-          {lineSwitch}
+          <h1 className="fl-title">Orders</h1>
+          {tabs}
           <WeekPlanPicker plans={data.planNos} value={data.planNo} current={data.currentPlanNo} />
           <SearchBox value={q} onChange={setQ} placeholder="Search orders…" settle />
         </>}
@@ -136,7 +137,6 @@ export function WeeklyPlanTrackerTable({ data, lineSwitch, seeDelivered = true }
           <IconToggle short="Hide done" label={`Hide finished — the rows ${metricLabel} has finished, and in the rows left the components it has finished`} icon={EyeOff} pressed={hideDone === "1"} onClick={() => setHideDone(hideDone === "1" ? "" : "1")} />
         </MoreFilters>
       </FilterBar>
-      <PlanViewToggle value="weekly" />
 
       {/* the component cards — each a full-width row */}
       {itemStats.length > 0 && (
@@ -172,7 +172,7 @@ function AheadTag({ n, stage }: { n: number; stage: string }) {
   return (
     <span
       className="block text-label font-bold text-brand-ink whitespace-nowrap"
-      title={`${n} more pcs at ${stage} past this plan's promise for the order — done on the Plan Tracker, and they fill its next weekly plan`}
+      title={`${n} more pcs at ${stage} past this plan's promise for the order — already made, and they fill its next weekly plan`}
     >
       +{n} ahead
     </span>
@@ -359,27 +359,27 @@ function DayBlock({ day, stages, metric, q = "", onMoMenu, trace }: { day: Weekl
             {day.label}
           </div>
         </th>
-        <th rowSpan={2} className="px-2 py-1 text-left bg-brand-fill text-on-brand align-middle">Project (BOM)<SheetButton col="bom" name="Project (BOM)" /></th>
-        <th rowSpan={2} className="px-2 py-1 text-left bg-brand-fill text-on-brand align-middle" title="The orders this project's promise is on">MO<SheetButton col="mo" name="MO" /></th>
-        <th rowSpan={2} className="px-2 py-1 text-left bg-brand-fill text-on-brand align-middle" title="Sales order item">SOI<SheetButton col="soi" name="SOI" /></th>
-        <th rowSpan={2} className="px-2 py-1 bg-brand-fill text-on-brand align-middle text-right" title="The monthly plan: what the orders are for in all — on a project's row every order its month's plan lists, on an MO's row that order">
+        <th rowSpan={2} className="px-2 py-1 text-left bg-surface-2 text-foreground align-middle">Project (BOM)<SheetButton col="bom" name="Project (BOM)" /></th>
+        <th rowSpan={2} className="px-2 py-1 text-left bg-surface-2 text-foreground align-middle" title="The orders this project's promise is on">MO<SheetButton col="mo" name="MO" /></th>
+        <th rowSpan={2} className="px-2 py-1 text-left bg-surface-2 text-foreground align-middle" title="Sales order item">SOI<SheetButton col="soi" name="SOI" /></th>
+        <th rowSpan={2} className="px-2 py-1 bg-surface-2 text-foreground align-middle text-right" title="The monthly plan: what the orders are for in all — on a project's row every order its month's plan lists, on an MO's row that order">
           Month req<SheetButton col="monthReq" name="Monthly plan required" />
         </th>
-        <th rowSpan={2} className="px-2 py-1 bg-brand-fill text-on-brand align-middle text-right" title={`What is still left of the monthly plan at ${metricLabel.label}, over the whole order — whatever week it was done in`}>
+        <th rowSpan={2} className="px-2 py-1 bg-surface-2 text-foreground align-middle text-right" title={`What is still left of the monthly plan at ${metricLabel.label}, over the whole order — whatever week it was done in`}>
           Left<SheetButton col="monthLeft" name={`Left of the monthly plan (${metricLabel.label})`} />
           <span className="block text-label font-normal">{metricLabel.short}</span>
         </th>
-        <th rowSpan={2} className="px-2 py-1 bg-brand-fill text-on-brand align-middle" title={`How much of this day's promise ${metricLabel.label} has covered`}>
+        <th rowSpan={2} className="px-2 py-1 bg-surface-2 text-foreground align-middle" title={`How much of this day's promise ${metricLabel.label} has covered`}>
           Done<SheetButton col="done" name={`Done (${metricLabel.label})`} />
           <span className="block text-label font-normal">{metricLabel.short}</span>
         </th>
         {day.items.map((it) => (
-          <th key={it} colSpan={spanOf(it)} className="px-2 py-1 bg-brand-fill text-on-brand border-l border-border-strong">{it}</th>
+          <th key={it} colSpan={spanOf(it)} className="px-2 py-1 bg-surface-2 text-foreground border-l border-border-strong">{it}</th>
         ))}
       </tr>
       {/* each sub-header sits over the column it labels — one <th> each, never a
           joined-up string that only looks aligned */}
-      <tr className="bg-brand-dark text-on-brand text-label">
+      <tr className="bg-surface-2 text-muted text-label">
         {day.items.map((it) => (
           <Fragment key={it}>
             <th data-col={`${it}:req`} className="px-1 py-0.5 font-medium border-l border-border-strong">Req<SheetButton col={`${it}:req`} name={`${ITEM_NAME[it]} required`} /></th>
@@ -420,7 +420,7 @@ function DayBlock({ day, stages, metric, q = "", onMoMenu, trace }: { day: Weekl
               <Link
                 href={trace({ bom: r.bom })}
                 className="text-brand-ink hover:underline"
-                title={`${r.soi ? r.soi + " · " : ""}Trace ${r.bom}: every MO, stage and part`}
+                title={`${r.soi ? r.soi + " · " : ""}Open ${r.bom}: every MO, stage and part`}
               >
                 {r.bom}
               </Link>

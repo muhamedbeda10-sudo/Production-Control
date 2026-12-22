@@ -93,16 +93,16 @@ export function AuditTrail({ rows, more, since, today, filter, paged, tables }: 
       {lines.length === 0 ? (
         hasActive || paged
           ? <TableEmpty filtered title="No change matches" hint="Widen the dates or clear a filter." />
-          : <EmptyState icon={History} title="No change recorded yet" hint="Every change to an order, a record, the Closing page, an account or the settings is listed here from now on." />
+          : <EmptyState icon={History} title="No change recorded yet" hint="Every change to an order, a record, a closing row, an account or the settings is listed here from now on." />
       ) : (
         <TableFrame>
-          <table className="table-cards erp-table grid-lines w-full border-collapse">
+          <table className="table-cards erp-table grid-lines log-table w-full border-collapse">
             <thead className="sticky top-0 z-10">
               <tr>
                 <Th label="When" />
                 <Th label="Who" />
                 <Th label="Record" />
-                <Th label="About" full="What the row is about: an order's MO, an account's email — an order's opens it on the Plan Tracker" />
+                <Th label="About" full="What the row is about: an order's MO, an account's email — an order's opens it in Orders" />
                 <Th label="What changed" className="w-full" />
                 <Th label={<span className="sr-only">Put back</span>} full="Put a deleted row back" />
               </tr>

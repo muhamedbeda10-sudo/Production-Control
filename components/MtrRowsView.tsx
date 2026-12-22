@@ -84,7 +84,7 @@ export function MtrRowsView({ rows, runs, readAt, from, to, today, month, min, m
     menu: (rs) => {
       const one = rs.length === 1 ? rs[0] : null;
       const entries: MenuEntry[] = [{ heading: one ? `${one.soi || one.mtrNo || "MTR row"} · ${one.product || "—"}` : `${rs.length} MTR rows picked` }];
-      if (one?.mo) entries.push({ key: "mo", label: `Open ${one.mo} on Trace`, icon: ExternalLink, onSelect: () => { window.location.href = traceHref({ mo: one.mo }); } });
+      if (one?.mo) entries.push({ key: "mo", label: `Open ${one.mo}`, icon: ExternalLink, onSelect: () => { window.location.href = traceHref({ mo: one.mo }); } });
       return entries;
     },
   });
@@ -150,7 +150,7 @@ export function MtrRowsView({ rows, runs, readAt, from, to, today, month, min, m
                     <td className="log-code max-sm:hidden">{r.mtrNo || "—"}</td>
                     <td className="tabnum font-bold">{r.qty === null ? "—" : formatQty(r.qty)}</td>
                     <td className="max-sm:hidden">{r.status ? mtrStatusWord(r.status) : "—"}</td>
-                    <td className="log-code max-sm:hidden">{r.mo ? <a href={traceHref({ mo: r.mo })} title="Open it on Trace">{r.mo}</a> : "—"}</td>
+                    <td className="log-code max-sm:hidden">{r.mo ? <a href={traceHref({ mo: r.mo })} title="Open the order">{r.mo}</a> : "—"}</td>
                   </tr>
                 ); })}
               </tbody>

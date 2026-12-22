@@ -12,7 +12,7 @@ import { IconButton, Input, Note, Select, Checkbox } from "@/components/primitiv
 import { SheetButton, TableFrame, useSheet } from "@/components/DataTable";
 import { useConfirm } from "@/components/dialogs";
 import type { SheetCols } from "@/lib/domain/sheet";
-import { Avatar } from "@/components/UserMenu";
+import { Avatar } from "@/components/Avatar";
 import { formatDate } from "@/lib/domain/format";
 import { Badge, IconTag } from "@/components/Badge";
 import { ApiTokensModal, type TokenRow } from "./ApiTokens";
@@ -392,11 +392,7 @@ export function UsersManager({ users, myId }: { users: Row[]; myId: number }) {
             <Plus size={14} aria-hidden /> Add account
           </button>
         }
-      >
-        <span className="text-sm text-muted tabnum">
-          {`${active} active${users.length > active ? ` · ${users.length - active} deactivated` : ""}`}
-        </span>
-      </PageHead>
+      />
 
       {showCreate && (
         <Modal title="Add account" onClose={() => setShowCreate(false)} busy={create.pending} width="max-w-5xl">

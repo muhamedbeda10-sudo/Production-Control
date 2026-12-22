@@ -1,8 +1,8 @@
 "use client";
 
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Users } from "lucide-react";
-import { LINE_LABEL, PRODUCT_LINES, hrefWithLine, lineSwitchHref, type ProductLine } from "@/lib/domain/lines";
+import { LINE_LABEL, PRODUCT_LINES, hrefWithLine, type ProductLine } from "@/lib/domain/lines";
 import { useActiveLine } from "@/components/LineContext";
 import { LINE_ICON } from "@/components/icons";
 import { useCanSee } from "@/components/TabAccess";
@@ -17,8 +17,7 @@ import { Segmented, type SegOption } from "@/components/primitives";
 //
 // "route": the line is the page's address (?line=), each segment a link —
 //   a bookmark or a link sent to a colleague opens the same line. Moving to
-//   another line starts its screen fresh; only the Plan Tracker's view
-//   (Monthly / Weekly) is kept (audit UI-1). A line whose screen here is
+//   another line starts its screen fresh. A line whose screen here is
 //   switched off for the account is not offered; one line left, no picker.
 // "filter": the line narrows the rows of a screen that shows every line,
 //   with "All" first unless `all={false}`.
@@ -33,13 +32,12 @@ function LineIcon({ line }: { line: Line }) {
 function RoutePicker({ lines = PRODUCT_LINES }: { lines?: readonly Line[] }) {
   const line = useActiveLine();
   const path = usePathname();
-  const view = useSearchParams().get("view");
   const canSee = useCanSee();
   const offered = lines.filter((l) => l === line || canSee(hrefWithLine(path, l)));
   if (offered.length < 2) return null;
   return (
     <Segmented label="Product line" value={line} options={offered.map((l) => ({
-      value: l, label: `${l}: ${LINE_LABEL[l]}`, title: LINE_LABEL[l], icon: <LineIcon line={l} />, word: l, className: `line-${l.toLowerCase()}`, href: lineSwitchHref(path, l, view),
+      value: l, label: `${l}: ${LINE_LABEL[l]}`, title: LINE_LABEL[l], icon: <LineIcon line={l} />, word: l, className: `line-${l.toLowerCase()}`, href: hrefWithLine(path, l),
     }))} />
   );
 }

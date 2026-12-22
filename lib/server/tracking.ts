@@ -1535,7 +1535,7 @@ async function logChangePlan(change: LogChange, may: ReadonlySet<ProductLine>): 
   let rules: { vocab: ReturnType<typeof intakeVocab>; now: ReturnType<typeof factoryNow> } | undefined; // a fix's lists, read once
   for (const id of ids) {
     const p = place.get(id);
-    if (!p) return { error: "A row is no longer in the Log: refresh the page." };
+    if (!p) return { error: "A row is no longer in Records: refresh the page." };
     const { r, tab, at } = p, cells = r.cells as Cell[], voided = r.voidedAt !== null;
     if (fixing) {
       const fix = fixes.get(id)!;
@@ -1585,7 +1585,7 @@ async function attChangePlan(change: Extract<LogChange, { kind: "att" }>, may: R
   if (issue) return { error: `The attendance: ${issue}.` };
   const order = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: "att" }, select: { id: true, voidedAt: true, cells: true }, orderBy: { rowNo: "asc" } });
   const at = order.findIndex((r) => r.id === change.id), r = order[at];
-  if (!r) return { error: "That attendance row is no longer in the Log: refresh the page." };
+  if (!r) return { error: "That attendance row is no longer in Records: refresh the page." };
   if (r.voidedAt) return { error: "Put the row back before fixing it." };
   const before = r.cells as Cell[], after = attFixedCells(before, change.fix);
   if (JSON.stringify(after) === JSON.stringify(before)) return { error: "Nothing to change: the row already reads so." };

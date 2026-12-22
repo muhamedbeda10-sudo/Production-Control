@@ -1,5 +1,7 @@
 # Shift log
 
+> Since 22-12 attendance and stops are views of **Records** (`/records?view=attendance`, `?view=stops`; ADR 0130).
+
 > History: the per-worker shift log below and its Production workers list are gone (attendance is the papers' department counts, ADR 0042; the `Worker` table and its screen were dropped in #628 phase 4). Shift hours are set on Planning library › Factory settings › Shift hours.
 
 **Shift log** (`/shifts`) — the supervisors' page, one day at a time: every worker registered in a section (Administration → Plant → Workers), narrowed to a line, a section or a search.

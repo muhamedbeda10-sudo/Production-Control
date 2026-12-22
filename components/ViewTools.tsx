@@ -9,7 +9,6 @@ import { QUICK_STATUSES, isQuickStatus, matchesQuickStatus } from "@/lib/domain/
 
 export const quickStatuses = QUICK_STATUSES.map((s) => ({ ...s }));
 export type FocusProps = { account?:number; focus?:Record<string,string[]> };
-export const inFocus = isQuickStatus;
 /** An order's row under the Status filter and the Departments picked (lib/domain/trackerFocus.ts). */
 export function matchesFocus(row:{mo:string;bom:string;months:string[]},focus:FocusProps["focus"],status:string,depts:readonly string[]=[]) {
   return matchesQuickStatus(isQuickStatus(status) ? focus?.[JSON.stringify([row.mo,row.bom,row.months])] : [],status,depts);
@@ -39,7 +38,6 @@ export function ViewTools({account,line}:{account:number;line:ProductLine}) {
     const params = new URLSearchParams({line});
     for (const k of ["q","status","month","week","stage","product","hideDone","nomap","closed","filter"])
       if (old.get(k)) params.set(k,old.get(k)!);
-    if (path==="/tracker") params.set("view","monthly");
     return params.toString();
   }
   return <><button type="button" className="btn btn-sm btn-ghost" title="Saved filters and row density" aria-label="Saved filters and row density"

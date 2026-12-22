@@ -63,11 +63,11 @@ describe("the proxy hands the address's line to the page", () => {
   const forwarded = (res: Response) => res.headers.get("x-middleware-request-x-atc-line");
 
   it("copies ?line= into the request header", () => {
-    expect(forwarded(proxy(req("/tracker?line=lv")))).toBe("LV");
+    expect(forwarded(proxy(req("/orders?line=lv")))).toBe("LV");
   });
 
   it("never passes on a header the browser sent itself", () => {
-    const res = proxy(req("/tracker", { "x-atc-line": "LV" }));
+    const res = proxy(req("/orders", { "x-atc-line": "LV" }));
     expect(forwarded(res)).toBeNull();
     // the request's headers are overridden, and the override leaves it out
     const overridden = res.headers.get("x-middleware-override-headers");
@@ -81,12 +81,12 @@ describe("the proxy hands the address's line to the page", () => {
   });
 
   it("clears the cookie the old top-bar switch left behind", () => {
-    const res = proxy(req("/tracker", { cookie: "atc_session=x; line=LV" }));
+    const res = proxy(req("/orders", { cookie: "atc_session=x; line=LV" }));
     expect(res.headers.get("set-cookie")).toMatch(/^line=;/);
   });
 
   it("still sends a visitor with no session to the login page", () => {
-    const res = proxy(new NextRequest(new URL("/tracker?line=LV", "http://plant.test")));
+    const res = proxy(new NextRequest(new URL("/orders?line=LV", "http://plant.test")));
     expect(res.headers.get("location")).toBe("http://plant.test/login");
   });
 });
@@ -95,9 +95,9 @@ describe("the proxy on a deployment left on Vercel", () => {
   it("sends every request to the app's own server, the address kept", () => {
     vi.stubEnv("VERCEL", "1");
     try {
-      const res = proxy(new NextRequest(new URL("/tracker?line=lv", "http://plant.test"), { headers: { cookie: "atc_session=x" } }));
+      const res = proxy(new NextRequest(new URL("/orders?line=lv", "http://plant.test"), { headers: { cookie: "atc_session=x" } }));
       expect(res.status).toBe(308);
-      expect(res.headers.get("location")).toBe("https://atc.bedaaps.tech/tracker?line=lv");
+      expect(res.headers.get("location")).toBe("https://atc.bedaaps.tech/orders?line=lv");
     } finally {
       vi.unstubAllEnvs();
     }

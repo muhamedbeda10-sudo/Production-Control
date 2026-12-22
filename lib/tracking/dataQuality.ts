@@ -139,7 +139,7 @@ export interface DqInputs {
 export const MTR_STALE_HOURS = 3;
 const SEVERITY_RANK: Record<Severity, number> = { critical: 0, review: 1, info: 2 };
 const valid = (c: LogCheck | undefined) => !c || c.check.startsWith("✓");
-const logHref = (day: string | null) => (day ? `/log?day=${day}` : "/log");
+const logHref = (day: string | null) => (day ? `/records?day=${day}` : "/records");
 const health = (n: { critical: number; review: number }): Health => (n.critical ? "Critical" : n.review ? "Requires review" : "Healthy");
 const count = (issues: readonly DqIssue[], source: string) => ({
   critical: issues.filter((i) => i.source === source && i.severity === "critical").length,
@@ -159,23 +159,23 @@ export function dataQualityOf(x: DqInputs): DataQuality {
   // production papers: the papers the last working day expected and did not get; rows the engine could not count
   for (const m of x.papers?.missing ?? []) {
     add({ id: `paper-missing:${x.papers!.day}:${m.dept}:${m.shift}`, group: `paper-missing:${x.papers!.day}`, alike: "Expected papers not recorded", severity: "review", source: "Production papers", line: m.line, day: x.papers!.day, stage: m.dept,
-      what: `${m.dept} ${m.shift} shift: expected paper not recorded`, fix: "Get the paper from the supervisor, or tick No production on Shifts", href: `/shifts?day=${x.papers!.day}` });
+      what: `${m.dept} ${m.shift} shift: expected paper not recorded`, fix: "Get the paper from the supervisor, or tick No production in Records", href: `/records?view=attendance&day=${x.papers!.day}` });
   }
   x.log.forEach((r, i) => {
     const c = x.logChecks[i];
     if (!r || valid(c)) return;
     add({ id: `row-not-counted:${i}`, group: `row-not-counted:${c?.line ?? ""}:${c!.check}`, alike: `Rows not counted: ${c!.check}`, severity: "critical", source: "Production papers", line: c?.line ?? "", mo: r.mo, stage: r.stage, qty: r.qty, unit: "pcs", day: r.day,
-      what: `${r.qty} × ${componentName(r.part) || "pieces"} at ${r.stage || "?"} not counted: ${c!.check}`, fix: "Fix or void the row on the Log", href: logHref(r.day) });
+      what: `${r.qty} × ${componentName(r.part) || "pieces"} at ${r.stage || "?"} not counted: ${c!.check}`, fix: "Fix or void the row in Records", href: logHref(r.day) });
   });
   // a row on a stage or machine off its part's route (Routing, #762): recorded and counted as it is
   x.log.forEach((r, i) => {
     if (!r?.offRoute) return;
     add({ id: `off-route:${i}`, mark: ["off-route", r.day, r.mo, r.stage, r.part, r.qty, r.offRoute].join("|"), group: ["off-route", x.logChecks[i]?.line ?? "", r.part, r.stage, r.offRoute].join("|"), alike: `${componentName(r.part)} at ${r.stage}: ${componentWords(r.offRoute)}`, severity: "review", source: "Off route", line: x.logChecks[i]?.line ?? "", mo: r.mo, stage: r.stage, qty: r.qty, unit: "pcs", day: r.day,
-      what: `${r.qty} × ${componentName(r.part)} at ${r.stage}: ${componentWords(r.offRoute)}`, fix: "Correct the machine or stage on the Log, or add it to the part's route (Configuration › Routing)", href: logHref(r.day) });
+      what: `${r.qty} × ${componentName(r.part)} at ${r.stage}: ${componentWords(r.offRoute)}`, fix: "Correct the machine or stage in Records, or add it to the part's route (Setup › Factory settings › Routing)", href: logHref(r.day) });
   });
   for (const f of x.paperFlags) {
     add({ id: `paper-flag:${f.reason}:${f.row}`, mark: ["paper-flag", f.reason, f.day, f.mo, f.bom, f.pieces, f.detail].join("|"), group: `paper-flag:${f.reason}:${f.line}`, alike: f.reason, severity: "review", source: "Production papers", line: f.line, mo: f.mo, model: f.bom, qty: f.pieces, unit: "pcs", day: f.day || null,
-      what: `${f.reason}: ${f.detail}`, fix: f.reason === "Possible duplicate" ? "Void the copy on the Log" : "Correct the Parts # on the Log", href: logHref(f.day || null) });
+      what: `${f.reason}: ${f.detail}`, fix: f.reason === "Possible duplicate" ? "Void the copy in Records" : "Correct the Parts # in Records", href: logHref(f.day || null) });
   }
   // a valid row placed on no order: pieces only, credited to nothing
   const loose = new Map<string, { qty: number; rows: number; day: string }>();
@@ -187,7 +187,7 @@ export function dataQualityOf(x: DqInputs): DataQuality {
   });
   for (const [line, l] of loose) {
     add({ id: `unallocated:${line}`, rows: l.rows, severity: "info", source: "Allocation", line, qty: l.qty, unit: "pcs", day: l.day,
-      what: `${l.rows} recorded rows with no MO, FG or BoM placed on no order (pieces only)`, fix: "Give the rows their MO on the Log where the paper names one", href: "/log" });
+      what: `${l.rows} recorded rows with no MO, FG or BoM placed on no order (pieces only)`, fix: "Give the rows their MO in Records where the paper names one", href: "/records" });
   }
 
   // the orders whose figures fail a check: closed below their plan, more than their plan, no stage detail to track
@@ -195,7 +195,7 @@ export function dataQualityOf(x: DqInputs): DataQuality {
     for (const k of o.issues) {
       const what = k === "Closed below plan" ? `Closed with ${o.complete} of ${o.qty} made` : k === "Above plan" ? `More recorded than the plan asks (${o.complete} of ${o.qty} complete)` : "Open order with no stage detail (no BoM components to track)";
       add({ id: `order:${k}:${o.line}:${o.mo}:${o.bom}`, mark: ["order", k, o.line, o.mo, o.bom, o.complete, o.qty].join("|"), group: `order:${k}:${o.line}`, alike: k, severity: k === "No stage detail" ? "info" : "review", source: "Orders", line: o.line, mo: o.mo, model: o.bom, qty: o.qty, unit: "units", day: o.due,
-        what: `${k}: ${what}`, fix: "Check the order on the Plan Tracker", href: trackerFindHref(o.line, o.mo || o.bom, !o.open) });
+        what: `${k}: ${what}`, fix: "Check the order in Orders", href: trackerFindHref(o.line, o.mo || o.bom, !o.open) });
     }
   }
 
@@ -203,21 +203,21 @@ export function dataQualityOf(x: DqInputs): DataQuality {
   // the later stage closes it (ADR 0025, #797)
   for (const a of x.gaps.noAttendance) {
     add({ id: `no-attendance:${x.paperDay}:${a.dept}:${a.shift}`, group: `no-attendance:${x.paperDay}`, alike: "Production recorded, no attendance paper (counts 0 man-hours)", severity: "review", source: "Attendance", stage: a.dept, day: x.paperDay,
-      what: `${a.dept} ${a.shift}: production recorded, no attendance paper (counts 0 man-hours)`, fix: "Record the attendance paper, or type it on Shifts", href: `/shifts?day=${x.paperDay ?? ""}` });
+      what: `${a.dept} ${a.shift}: production recorded, no attendance paper (counts 0 man-hours)`, fix: "Record the attendance paper, or type it in Records", href: `/records?view=attendance&day=${x.paperDay ?? ""}` });
   }
 
   // MTR: the sync's freshness and the rows a person must read
   const m = x.mtr;
   if (m.lastRun && !["ok", "unchanged"].includes(m.lastRun.result)) {
-    add({ id: "mtr-run-failed", severity: "critical", source: "MTR", day: m.lastRun.at.slice(0, 10), what: `Last MTR sync ${m.lastRun.result}${m.lastRun.message ? `: ${m.lastRun.message}` : ""}`, fix: "Check the MTR sheet's sharing and n8n / Hermes", href: "/log/mtr" });
+    add({ id: "mtr-run-failed", severity: "critical", source: "MTR", day: m.lastRun.at.slice(0, 10), what: `Last MTR sync ${m.lastRun.result}${m.lastRun.message ? `: ${m.lastRun.message}` : ""}`, fix: "Check the MTR sheet's sharing and n8n / Hermes", href: "/handover?step=mtr" });
   }
   for (const [k, n, what] of [["text-qty", m.textQty, "quantity that is not a number (held, not counted)"], ["no-mtr-no", m.noMtrNo, "no MTR number"], ["text-date", m.textDate, "date that is not a day (left out)"], ["identical", m.identicalGroups, "groups of identical rows (a copy or two real transfers: check the MTR documents)"]] as const) {
-    if (n) add({ id: `mtr-${k}`, rows: n, severity: "review", source: "MTR", qty: n, unit: k === "identical" ? "groups" : "rows", what: `${n} MTR row${n === 1 ? "" : "s"} with ${what}`, fix: "Correct the row on the MTR sheet: the next sync takes it", href: "/log/mtr" });
+    if (n) add({ id: `mtr-${k}`, rows: n, severity: "review", source: "MTR", qty: n, unit: k === "identical" ? "groups" : "rows", what: `${n} MTR row${n === 1 ? "" : "s"} with ${what}`, fix: "Correct the row on the MTR sheet: the next sync takes it", href: "/handover?step=mtr" });
   }
 
   // the engine's own reconciliation: a failed check is a figure that differs from itself somewhere
   for (const c of x.checks.filter((c) => !c.ok)) {
-    add({ id: `check:${c.name}`, severity: "critical", source: "Reconciliation", what: `${c.name}: ${c.what}`, fix: "Report it: two screens show different figures for the same thing", href: "/log/quality?view=reconcile" });
+    add({ id: `check:${c.name}`, severity: "critical", source: "Reconciliation", what: `${c.name}: ${c.what}`, fix: "Report it: two screens show different figures for the same thing", href: "/reports/checks?view=reconcile" });
   }
 
   found.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || a.source.localeCompare(b.source) || (b.day ?? "").localeCompare(a.day ?? "") || a.id.localeCompare(b.id));
@@ -237,7 +237,7 @@ export function dataQualityOf(x: DqInputs): DataQuality {
     note: x.papers ? `${x.papers.received} of ${x.papers.expected} expected papers of ${x.papers.day} recorded` : "No working day judged yet",
   });
   src("Attendance", { lastUpdate: null, effectiveDay: x.paperDay, total: null, note: "Department shifts with production and no attendance paper, newest paper day" });
-  src("Off route", { lastUpdate: null, effectiveDay: x.paperDay, total: x.log.filter(Boolean).length, note: "Rows on a stage or machine their part's route (Configuration › Routing) does not have" });
+  src("Off route", { lastUpdate: null, effectiveDay: x.paperDay, total: x.log.filter(Boolean).length, note: "Rows on a stage or machine their part's route (Setup › Factory settings › Routing) does not have" });
   src("Orders", { lastUpdate: null, effectiveDay: x.paperDay, total: x.orders.length, note: "Orders closed below their plan, above their plan, or with no stage detail" });
   src("Allocation", { lastUpdate: null, effectiveDay: x.paperDay, total: x.log.filter(Boolean).length, note: "Rows counted on no order (pieces only)" });
   const mtrAge = m.lastRun ? hoursBetween(m.lastRun.at, x.now) : null;
@@ -253,9 +253,9 @@ export function dataQualityOf(x: DqInputs): DataQuality {
     source: "Parts maps", issues: mapIssues.length, href: gapsHref("maps", mapped.find(([, r]) => r.issues.length)?.[0] as ProductLine | undefined),
     health: !mapped.length ? "Unable to evaluate" : health({ critical: mapCritical, review: mapIssues.length - mapCritical }),
     lastUpdate: null, effectiveDay: x.today, total: mapped.reduce((t, [, r]) => t + r.boms, 0),
-    note: "Active BoMs checked (an open MO on the plans or the weekly sheet in force); the findings are on Configuration › Gaps",
+    note: "Active BoMs checked (an open MO on the plans or the weekly sheet in force); the findings are on Setup › Parts maps, Gaps",
   });
-  src("Reconciliation", { lastUpdate: null, effectiveDay: x.paperDay, total: x.checks.length, note: "The engine's consistency checks and each line's Plan Tracker, Dashboard and Trace totals: the same figure wherever it shows" });
+  src("Reconciliation", { lastUpdate: null, effectiveDay: x.paperDay, total: x.checks.length, note: "The engine's consistency checks and each line's Orders, Today and order-page totals: the same figure wherever it shows" });
   for (const s of ["Material cost", "Scrap", "Machine receipt of plans", "ERP closing dates"]) {
     sources.push({ source: s, health: "Not applicable", lastUpdate: null, effectiveDay: null, total: null, issues: 0, note: "Not recorded in the factory: not available" });
   }

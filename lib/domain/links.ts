@@ -1,37 +1,27 @@
 // Cross-page links that have to remember WHERE the reader came from.
 //
-// The Plan Tracker is two tables behind one route: /tracker is the monthly
-// registry, /tracker?view=weekly is one weekly plan. So a plain `plan=30` on a
-// link back to the tracker is not enough — the tracker would open monthly and
-// the reader who came from the weekly plan would land on the wrong table. The
-// view travels with the link instead. So does the product line (?line=):
-// a link from one line's screen opens on that line, whoever follows it.
-//
-// The tracker reopens where it was left (components/RememberLastVisit.tsx), so
-// a link that must land on the monthly sheet whatever was left — a search for
-// one order — names it outright (`view=monthly`).
+// The orders are two tables: /orders is every open order by its station, /orders/weekly one weekly plan (?plan=). A link
+// back from an order's page names the one the reader left, and the product line (?line=): it opens on that line, whoever
+// follows it.
 
 import { LINE_PARAM, type ProductLine } from "./lines";
 
-/** Where a "back to the tracker" link should point. */
+/** Where a "back to the orders" link should point. */
 export function trackerHref(planNo = 0, view?: string, line?: ProductLine): string {
-  const qs = new URLSearchParams();
-  if (view === "weekly" || view === "monthly") qs.set("view", view);
-  // the monthly table has no plan concept — the number is only meaningful to
-  // the weekly view (and harmless elsewhere, which is the existing behaviour)
-  if (planNo > 0) qs.set("plan", String(planNo));
+  const weekly = view === "weekly", qs = new URLSearchParams();
+  if (weekly && planNo > 0) qs.set("plan", String(planNo));
   if (line) qs.set(LINE_PARAM, line);
-  const s = qs.toString();
-  return s ? `/tracker?${s}` : "/tracker";
+  const s = qs.toString(), path = weekly ? "/orders/weekly" : "/orders";
+  return s ? `${path}?${s}` : path;
 }
 
-/** The monthly Plan Tracker of `line` opened on one order or code: the search on it, every other
+/** The Orders page of `line` opened on one order or code: the search on it, every other
  *  filter off (lib/domain/filterAddress.ts), the closed orders too when it is closed. */
 export function trackerFindHref(line: ProductLine, text: string, closed: boolean): string {
-  const qs = new URLSearchParams({ view: "monthly", [LINE_PARAM]: line, q: text });
+  const qs = new URLSearchParams({ [LINE_PARAM]: line, q: text });
   // the closed orders are sent only when asked for (?closed=1)
   if (closed) { qs.set("status", "all"); qs.set("closed", "1"); }
-  return `/tracker?${qs}`;
+  return `/orders?${qs}`;
 }
 
 /** A /trace link for one MO or BOM, carrying the origin so the trip back lands
@@ -50,9 +40,9 @@ export function traceHref(target: { mo?: string | null; bom?: string | null; lin
 }
 
 /** Where an order's (MO), a code's (BOM) or a sales order's (SOI) link leads
- *  from every screen but the Plan Tracker itself: its line's Plan Tracker,
- *  every saved filter off and the sheet searched for it (app/tracker/find).
- *  Only the tracker's own links open the trace (traceHref). The narrowest
+ *  from every screen but Orders itself: its line's Orders,
+ *  every saved filter off and the list searched for it (app/orders/find).
+ *  Only the orders' own links open the trace (traceHref). The narrowest
  *  wins when several are given — the MO, then the BOM, then the SOI; without
  *  `line` an MO opens on its own order's line, an SOI on its orders', and a
  *  BOM on the reader's. */
@@ -62,7 +52,7 @@ export function orderHref(target: { mo?: string | null; bom?: string | null; soi
   else if (target.bom) qs.set("bom", target.bom);
   else if (target.soi) qs.set("soi", target.soi);
   if (target.line) qs.set(LINE_PARAM, target.line);
-  return `/tracker/find?${qs.toString()}`;
+  return `/orders/find?${qs.toString()}`;
 }
 
 /** What that link opens, once the registry is read: the tracker's search —

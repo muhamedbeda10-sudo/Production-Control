@@ -64,6 +64,6 @@ export function reconciliation(run:Run,line:ProductLine, dashboard:{planned:numb
   const format=(s:typeof dashboard)=>s.done+" / "+s.planned;
   const compare=(label:string,a:typeof dashboard,b:typeof dashboard):ConsistencyCheck=>
     ({name:line+" "+label,ok:format(a)===format(b),what:"Done / planned "+format(a)+" vs "+format(b)});
-  return [compare("Plan Tracker vs Dashboard",sum(orders),dashboard),
-    compare("open Plan Tracker vs Trace",sum(orders.filter(o=>o.open && o.qty>0 && o.bom.trim())),sum(trace))];
+  return [compare("Orders vs Report",sum(orders),dashboard),
+    compare("Open orders vs active BoMs",sum(orders.filter(o=>o.open && o.qty>0 && o.bom.trim())),sum(trace))];
 }

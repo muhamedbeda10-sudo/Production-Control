@@ -98,23 +98,11 @@ export function planDesigns(plan: Grid, tab: BoxLine): { design: string; line: s
   return [...byFg.values()].filter((m) => m.size > 1).flatMap((m) => [...m.values()].map((design) => ({ design, line: lineOf.get(norm(design)) ?? tab })));
 }
 
-/** The BoMs that have no map lines at all, each once, in the order given (original spelling). */
-export function bomsWithoutMap(pmap: Grid, boms: readonly Cell[]): string[] {
-  const models = mappedModels(pmap), seen = new Set<string>(), out: string[] = [];
-  for (const b of boms) {
-    const k = norm(b);
-    if (!k || seen.has(k) || models.has(k)) continue;
-    seen.add(k);
-    out.push(String(b).trim());
-  }
-  return out;
-}
-
 /** The components in the plan's order (lib/tracking/planMarks.ts), for the rows' order. */
 const COMPONENT_ORDER = ["Core", "Top Cover", "Tank", "Cable Box", "Mono Box", "Arrester Bracket"];
 const order = (c: string) => { const i = COMPONENT_ORDER.indexOf(c); return i < 0 ? COMPONENT_ORDER.length : i; };
 
-// ---- A map's lines by hand (#386): shown, edited, added, voided / put back on Setup › Configuration › Parts maps ----
+// ---- A map's lines by hand (#386): shown, edited, added, voided / put back on Setup › Parts maps ----
 
 /** The Parts Map's `line` column of each product line (a row's product line is `screenLineOf` its line column): the
  *  transformers' BoM maps (TX), the LV panels' generic maps (USS, PSS: their papers number parts by the form legend,

@@ -12,7 +12,7 @@ import { usePaperOnly, usePaperPanel } from "@/components/PaperPanel";
 import { PickFoot, useRowPick } from "@/components/RowPick";
 import type { MenuEntry } from "@/components/ContextMenu";
 import type { Change } from "@/components/logChange";
-import { reviewLog, saveLog } from "@/app/log/actions";
+import { reviewLog, saveLog } from "@/app/records/actions";
 import { ATT_FIGURES, attFixIssue, type AttEntry, type AttFix } from "@/lib/tracking/recordingLog";
 import { attTypedOfPaste, blankAttTyped, type AttTyped } from "@/lib/tracking/logTyping";
 

@@ -39,9 +39,11 @@ Today, Orders, One order, Records, Handover and Report (ADR 0130). Parts in `com
 
 - **Figures** are large and condensed (`Figure`, `fl-fig`) over a small label; a figure is shown once, and is a link when it opens its rows.
 - **A bar's key** is on the page (`BarKey`).
-- **Tables** are `FlowTable`: a quiet head over an ink rule, the plain table of a page to read; a wide one scrolls inside itself. The Log's working tables (picked, edited, typed in) are `TableFrame`.
+- **Tables** are `FlowTable`: a quiet head over an ink rule, the plain table of a page to read; a wide one scrolls inside itself. Records' working tables (picked, edited, typed in) are `TableFrame`.
 - **Order of a page:** its steps or its groups, then the rows, then the detail. The first step not done is amber and says "Start here" (`StepStrip`).
 - **The day and shift** are `DayBar`, once a page, in the top bar.
+- **Report** (`components/report/ReportScreen.tsx`): on the left the title, the export, the report picked and "Before you send it" (`BeforeYouSend`); on the right the report in the one frame of the app (`fl-sheet`), ruled as the Excel file is, its sheets the tabs at its foot.
+- **Setup's pages** have the same title, tabs and tables; how they work did not change.
 
 ## Checks
 

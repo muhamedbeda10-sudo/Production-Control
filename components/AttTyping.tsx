@@ -4,7 +4,7 @@ import { useState, useTransition, type KeyboardEvent as ReactKeyboardEvent } fro
 import { Plus, X } from "lucide-react";
 import { HoverSelect } from "@/components/HoverSelect";
 import { Button, IconButton } from "@/components/primitives";
-import { addPaperAtt } from "@/app/log/actions";
+import { addPaperAtt } from "@/app/records/actions";
 import { SHIFT_NAMES } from "@/lib/tracking/intake";
 import { ATT_TYPED_FIGURES, attTypedEmpty, blankAttTyped, type AttTyped } from "@/lib/tracking/logTyping";
 

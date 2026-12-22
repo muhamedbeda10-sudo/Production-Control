@@ -12,12 +12,14 @@ import { LvTraceView } from "@/components/LvTraceView";
 import { PageHeader } from "@/components/ui";
 import { TraceSearch } from "@/components/TraceSearch";
 import { TraceView } from "@/components/TraceView";
+import { OrdersTabs } from "@/components/flow/OrdersTabs";
 import { traceHref } from "@/lib/domain/links";
 import { timed } from "@/lib/server/timing";
 import { userCan } from "@/lib/server/access";
 import { engineActiveBoms } from "@/lib/server/bomMap";
 import { ActiveBomsList } from "@/components/BomMap";
 import { DayBar } from "@/components/flow/DayBar";
+import { TopCounts } from "@/components/flow/TopCounts";
 import { OrderOverview, type OrderFiguresIn } from "@/components/flow/OrderOverview";
 import type { OrderFrame } from "@/components/flow/OrderShell";
 import { oneOrder, type OneOrder } from "@/lib/server/oneOrder";
@@ -53,10 +55,12 @@ export default async function TracePage({
   const active = !bom && !mo && me && userCan(me, "tracker.read", line) ? await timed("trace.active", () => engineActiveBoms(line)) : null;
   if (!bom && !mo) {
     return (
-      <div className="space-y-4">
-        <PageHeader title="Trace" sub="Every BoM active now, drawn down to each part; or follow any order (MO) or code (BOM) through its whole life.">
+      <div className="fl-page">
+        <TopCounts d={await pageDay(sp)} />
+        <div className="fl-bar">
+          <h1>Orders</h1><OrdersTabs here="boms" line={line} />
           {!active && <TraceSearch line={line} />}
-        </PageHeader>
+        </div>
         {active ? <ActiveBomsList line={line} boms={active.boms} month={active.month} countedTo={active.countedTo} /> : (
           <div className="flex flex-col items-start gap-3 py-6">
             <Search size={36} className="text-muted" aria-hidden />
@@ -80,7 +84,7 @@ export default async function TracePage({
   const frameOf = (one: OneOrder | null, f: OrderFiguresIn): OrderFrame => ({ line, d, group: one?.group ?? null, note, overview: <OrderOverview line={line} d={d} one={one} f={f} notes={notes} /> });
   // what the plan says of one order (rating, SOI, customer, fins, a hold's reason)
   const factsOf = (one: OneOrder | null) => (one?.rows.length === 1 ? [one.rows[0].soi, ...one.rows[0].facts.map((x) => (x.label === "Rating" ? x.value : `${x.label} ${x.value}`))].filter(Boolean).join(", ") : "");
-  const wrap = (body: React.ReactNode) => <div className="fl-page"><DayBar d={d} />{body}</div>;
+  const wrap = (body: React.ReactNode) => <div className="fl-page"><DayBar d={d} /><TopCounts d={d} />{body}</div>;
 
   // a panel's trace is its own shape: orders on the chain and the rows that
   // moved them, not six components in a pipeline
@@ -90,7 +94,7 @@ export default async function TracePage({
     if (!lt.exists) {
       return (
         <div className="space-y-6">
-          <PageHeader title={`Trace — ${lt.key}`} sub={`No ${what} order or log row carries this code.`}>
+          <PageHeader title={lt.key} sub={`No ${what} order or log row carries this code.`}>
             <Link href={dayHref(`/orders?line=${line}`, d)} className="text-brand-ink text-sm font-semibold">Back to the orders</Link>
           </PageHeader>
           <div className="flex flex-col items-start gap-3 py-6">
@@ -110,13 +114,13 @@ export default async function TracePage({
   }
 
   // the order's rows on the Close-out log, for whoever sees the Close-out log
-  const seesCloseout = canSeePath(hiddenTabsOf(me), "/closeout");
+  const seesCloseout = canSeePath(hiddenTabsOf(me), "/handover");
   const [t, one] = await Promise.all([timed("trace", () => withLine("TR", () => getTrace({ mo, bom }, { closeout: seesCloseout, day: d.day }))), read()]);
 
   if (!t.exists) {
     return (
       <div className="space-y-6">
-        <PageHeader title={`Trace — ${t.key}`} sub="This code or order does not appear in any plan or recorded paper yet.">
+        <PageHeader title={t.key} sub="This code or order does not appear in any plan or recorded paper yet.">
           <Link href={dayHref("/orders?line=TR", d)} className="text-brand-ink text-sm font-semibold">Back to the orders</Link>
         </PageHeader>
         <div className="flex flex-col items-start gap-3 py-6">

@@ -8,7 +8,6 @@ import { FILL_BESIDE } from "@/components/TableFill";
 import { IconButton, Segmented } from "@/components/primitives";
 import { TableEmpty } from "@/components/DataTable";
 import { formatQty } from "@/lib/domain/format";
-import { uploadExt } from "@/lib/domain/uploadFiles";
 import { SheetGrid } from "@/components/SheetGrid";
 import type { RecordedFile } from "@/lib/server/tracking";
 import { namedFileUrl } from "@/lib/domain/download";

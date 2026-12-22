@@ -96,7 +96,7 @@ const getAccounts: ReadTool<{ id?: number }> = {
 
 const getShiftHoursTool: ReadTool<Record<string, never>> = {
   kind: "read", name: "get_shift_hours", title: "Reading the shift hours", access: "settings.shiftHours", cacheable: true,
-  description: "What the plant's shifts and the \"+OT\" button are worth in hours (Configuration › Factory settings › Shift hours): the day shift, the night shift, day overtime and night overtime; and the plant's days off, which every working-day count reads (the due-day warning, the paper gaps). Every man-hour the app counts is measured with them. Read it before propose_shift_hours.",
+  description: "What the plant's shifts and the \"+OT\" button are worth in hours (Setup › Factory settings › Shift hours): the day shift, the night shift, day overtime and night overtime; and the plant's days off, which every working-day count reads (the due-day warning, the paper gaps). Every man-hour the app counts is measured with them. Read it before propose_shift_hours.",
   schema: { type: "object", additionalProperties: false, properties: {} },
   run: guarded(async () => {
     const h = await getShiftHours();
@@ -303,7 +303,7 @@ const hoursOf = (i: HoursIn): ShiftHoursInput | string => {
 };
 
 const hoursCard: ActionDef<HoursIn> = {
-  name: "propose_shift_hours", title: "Set the shift hours", access: "settings.shiftHours", screens: ["/admin/library", "/shifts"],
+  name: "propose_shift_hours", title: "Set the shift hours", access: "settings.shiftHours", screens: ["/admin/library", "/records"],
   description: "PROPOSE setting what the plant's shifts are worth in hours, as Factory settings › Shift hours does: the day shift, the night shift, day overtime and night overtime (left out: as it is), and the plant's days off (days_off: every day off by name; left out: as they are). Every man-hour the app counts (the shift log, a machine's crew, the day's capacity) is measured with them. It changes nothing by itself: it shows the person an approval card with each figure before → after; saved only when they tap Approve, as them, while the hours stay as they were read.",
   schema: {
     type: "object", additionalProperties: false, required: ["day_shift", "night_shift", "day_overtime"],

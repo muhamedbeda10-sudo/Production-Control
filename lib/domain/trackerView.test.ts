@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { ITEMS, type Item } from "./constants";
-import { itemFinishShare, lvBottleneck, rowBottleneck, type ItemProgress } from "./trackerView";
+import { lvBottleneck, rowBottleneck, type ItemProgress } from "./trackerView";
 
 const none = (): ItemProgress => ({ eligible: true, excluded: false, osp: 0, cut: 0, weld: 0, paint: 0, shp: 0 });
 const done = (n: number): ItemProgress => ({ ...none(), cut: n, weld: n, paint: n, shp: n });
@@ -39,13 +39,6 @@ describe("rowBottleneck", () => {
   });
 });
 
-describe("itemFinishShare", () => {
-  it("is the last making stage over what is owed", () => {
-    expect(itemFinishShare(10, "TN", { ...none(), paint: 5 })).toBe(0.5);
-    expect(itemFinishShare(10, "CF", { ...none(), shp: 10, paint: 0 })).toBe(1);
-    expect(itemFinishShare(10, "AR", { ...none(), eligible: false })).toBeNull();
-  });
-});
 
 describe("lvBottleneck", () => {
   const st = (punch: number, bend: number, weld: number, paint: number, required = 10) => ({ required, punch, bend, weld, paint });

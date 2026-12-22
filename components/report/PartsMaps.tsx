@@ -5,7 +5,7 @@ import { Fragment, useCallback, useEffect, useId, useRef, useState, useTransitio
 import { ImportMap } from "./ImportMap";
 import { Ban, ChevronDown, ChevronRight, History, Pencil, Plus, Undo2 } from "lucide-react";
 import { FilterSelect } from "@/components/FilterControls";
-import { LiftedBar, TopActions } from "@/components/LiftedBar";
+import { PageBar, PageActions } from "@/components/PageBar";
 import { HistoryPanel } from "@/components/HistoryPanel";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { MovedMos } from "@/components/MovedMos";
@@ -14,16 +14,16 @@ import { ColTh, EmptyRow, TableEmpty, TableFrame, useSheet } from "@/components/
 import type { SheetCols } from "@/lib/domain/sheet";
 import { Badge, IconTag } from "@/components/Badge";
 import { useLeaveGuard } from "@/components/useUnsaved";
-import { readPartsMap, reviewMapLine, saveMapLine } from "@/app/tracker/partsMapActions";
+import { readPartsMap, reviewMapLine, saveMapLine } from "@/app/orders/partsMapActions";
 import { formatDateTime } from "@/lib/domain/format";
 import { LINE_WORD, type ProductLine } from "@/lib/domain/lines";
 import { TYPED_SOURCE, mapTreeOf, type MapLineFields, type PartsMapChange } from "@/lib/tracking/partsMap";
 import type { MapRowView, PartsMapView } from "@/lib/server/partsMap";
 
-// Setup › Configuration › Parts maps (#386; moved from Plan orders by ADR 0043): any map of the line — a transformer BOM's, or the LV panels' / meter boxes' generic
+// Setup › Parts maps (#386; moved from Plan orders by ADR 0043): any map of the line — a transformer BOM's, or the LV panels' / meter boxes' generic
 // map their papers number parts by — with its lines; each line edited, voided (kept, struck through) or put back, and a
 // line added, one change at a time: the form, then the review (every MO whose figures move), then Confirm, kept in
-// Change history. The BoMs with no map are listed once, on Configuration › Gaps › Map gaps (#714, #1054).
+// Change history. The BoMs with no map are listed once, on Setup › Parts maps, Gaps › Map gaps (#714, #1054).
 
 /** One change of a map line: a new line (`initial`: fields to start from, #536), or an edit, void or put back of a
  *  line. */
@@ -75,7 +75,7 @@ export function PartsMaps({ line, initialModel = "", head, inline = false }: { l
   const withDrawings = line === "TR"; // a TR map: each line's drawings by name (#391)
   const sheet = useSheet(view?.rows ?? NO_ROWS, MAP_COLS, "library.maps");
   const open = (c: Change) => { setDone(""); setChange(c); };
-  const Bar = inline ? InlineBar : LiftedBar, Actions = inline ? InlineActions : TopActions;
+  const Bar = inline ? InlineBar : PageBar, Actions = inline ? InlineActions : PageActions;
   // the tree (#1194): the components shut and the groups whose fold was flipped from its start (shut, or open when a
   // filter kept only some of its parts)
   const [closed, setClosed] = useState<Set<string>>(new Set());
@@ -128,7 +128,7 @@ export function PartsMaps({ line, initialModel = "", head, inline = false }: { l
         {view?.model && <span className="text-xs text-muted whitespace-nowrap" title={line === "TR" ? "A BOM's Parts # papers count as units by these lines" : `The ${LINE_WORD[line]}' papers number their parts by this map`}>{live} line{live === 1 ? "" : "s"}{picked?.orders ? ` · ${picked.orders} plan order${picked.orders === 1 ? "" : "s"}` : ""}</span>}
         {view?.model && <Actions><Button size="sm" variant="primary" icon={Plus} onClick={() => open({ kind: "add" })} disabled={busy}>Add a line</Button></Actions>}
       </Bar>
-      <section className="overflow-hidden rounded-lg border" aria-label={`Parts map${view?.model ? ` ${view.model}` : ""}`}>
+      <section aria-label={`Parts map${view?.model ? ` ${view.model}` : ""}`}>
         {error && <p role="alert" className="bg-bad-bg px-3 py-2 text-sm font-semibold text-bad-fg">{error}</p>}
         {done && <p role="status" className="bg-ok-bg px-3 py-2 text-sm font-semibold text-ok-fg">{done}</p>}
         {!view && !error && <p className="px-3 py-2 text-sm text-muted" role="status">Reading the parts maps…</p>}

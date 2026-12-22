@@ -6,7 +6,7 @@ import { trackerSummaryTool } from "@/lib/server/ai/tools/planning";
 import { checkToolInput } from "@/lib/server/ai/input";
 import type { ToolCtx } from "@/lib/server/ai/tools/types";
 import { PANELS, TRANSFORMERS } from "@/tests/fixtures/planning";
-const ctx: ToolCtx = { user: { id: 1 } as User, hidden: new Set(), now: new Date(), todayISO: "2026-10-24", line: "LV", page: { path: "/tracker", filters: { product: "USS" } } };
+const ctx: ToolCtx = { user: { id: 1 } as User, hidden: new Set(), now: new Date(), todayISO: "2026-10-24", line: "LV", page: { path: "/orders", filters: { product: "USS" } } };
 const setup = () => {
   const loaders = { tr: vi.fn(async () => TRANSFORMERS), lv: vi.fn(async () => PANELS) };
   return { loaders, tool: trackerSummaryTool(loaders) };
@@ -17,7 +17,7 @@ describe("planning scope and access", () => {
     const result = await tool.run({ usePageFilters: true, filters: { product: "LSS" } }, ctx);
     expect(JSON.parse(result.text).totals).toMatchObject({ orders: 1, required: 30, remaining: 30 });
     expect(loaders.tr).not.toHaveBeenCalled();
-    expect(result.links).toContainEqual(expect.objectContaining({ href: "/tracker/find?mo=LV-C&line=LV" }));
+    expect(result.links).toContainEqual(expect.objectContaining({ href: "/orders/find?mo=LV-C&line=LV" }));
   });
   it("does not read a hidden tracker — each line's is a screen of its own", async () => {
     const { tool, loaders } = setup();
@@ -34,7 +34,7 @@ describe("planning scope and access", () => {
   });
   it("refuses to substitute monthly figures for a weekly or unrelated page or another line", async () => {
     const { tool, loaders } = setup();
-    const pages: ToolCtx["page"][] = [null, { path: "/ai", filters: {} }, { path: "/tracker", filters: { view: "weekly" } }];
+    const pages: ToolCtx["page"][] = [null, { path: "/ai", filters: {} }, { path: "/orders", filters: { view: "weekly" } }];
     for (const page of pages) {
       expect((await tool.run({ usePageFilters: true }, { ...ctx, page })).ok).toBe(false);
     }

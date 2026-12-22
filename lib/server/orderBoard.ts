@@ -2,7 +2,7 @@ import "server-only";
 import { orderBoardOf, type OrderBoard } from "@/lib/domain/orderBoard";
 import type { ProductLine } from "@/lib/domain/lines";
 import { rowsOfLine } from "@/lib/domain/lv";
-import type { OrderDues } from "@/lib/domain/orderSummary";
+import type { OrderDues } from "@/lib/domain/orderBoard";
 import { openFirst } from "@/lib/domain/trackerSummary";
 import { trackerFocus } from "@/lib/tracking/readiness";
 import { dueKey, hasMapOf, lineOrders } from "@/lib/tracking/bomMap";

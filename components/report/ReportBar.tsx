@@ -4,6 +4,9 @@ import { useState } from "react";
 import { useHrefWith } from "@/components/useSetParam";
 import { FilterSelect, ResetFilters } from "@/components/FilterControls";
 import { DateSlicer } from "@/components/DateSlicer";
+import { InTopBar } from "@/components/PageBar";
+import { Segmented } from "@/components/primitives";
+import { SHIFT_WORD } from "@/lib/domain/pageDay";
 import { LinePicker } from "@/components/LinePicker";
 import { DAY_PRESETS, PERIOD_PRESETS, slicerMax, slicerMin, slicerPresets } from "@/lib/domain/dateSlicer";
 import { lineParam } from "@/lib/domain/lines";
@@ -14,18 +17,14 @@ import { useReportGo } from "./ReportFrame";
 /** The days whose whole-day runs the server keeps ready (lib/server/tracking.ts warmRecentDays): only those are fetched
  *  ahead, and only on the whole day, so opening a list never sets the server computing runs nobody picks. */
 const READY_DAYS = 6;
-const SHIFTS = [{ id: "full", label: "Day + Night" }, { id: "day", label: "Day" }, { id: "night", label: "Night" }] as const;
+const SHIFTS = ["full", "day", "night"] as const;
 
 type Shown = { day: string; from: string; to: string; shift: string; month: string; line: string };
 
 /** A report's filters, the app's own controls, the ones its definition offers: the report day (DateSlicer, a recorded
  *  day carries a dot) or a period, its shift, the plan month ("All" = every MO of the plans) and the line. Each choice is
  *  in the address, so a link or a refresh keeps it; while a list is opened a few choices' pages are fetched ahead. */
-export function ReportBar({ offers, days, today, months, value, defaults, slicers = [], presets = [], reports = [], report = "" }: {
-  /** The reports to pick from (#864): one dropdown first in the bar, no row of report tabs; none when there is one. */
-  reports?: { value: string; label: string }[];
-  /** The report on screen (its slug). */
-  report?: string;
+export function ReportBar({ offers, days, today, months, value, defaults, slicers = [], presets = [] }: {
   offers: readonly FilterKind[];
   /** The recorded days, newest first. */
   days: readonly string[];
@@ -55,9 +54,13 @@ export function ReportBar({ offers, days, today, months, value, defaults, slicer
   const shiftHref = (id: string) => !has("day") || shown.day === newest ? hrefOf({ shift: id }) : null;
   const some = (hrefs: (string | null)[]) => hrefs.filter((h): h is string => h !== null);
   const moved = keys.some((k) => shown[k] !== defaults[k]) || slicers.some((f) => f.value);
+  // the shift reads as on every page: Both, Day, Night (components/flow/DayBar)
+  const shift = <span onPointerEnter={() => ready(some(SHIFTS.map((s) => shiftHref(s))))}>
+    <Segmented label="Shift" value={shown.shift} onChange={(v) => go({ shift: v })} options={SHIFTS.map((s) => ({ value: s, label: SHIFT_WORD[s], word: SHIFT_WORD[s] }))} />
+  </span>;
   return (
-    <div className="flex flex-wrap items-center gap-2 no-print" role="group" aria-label="Report filters">
-      {reports.length > 1 && <FilterSelect required label="Report" value={report} options={reports} onChange={(v) => { if (v && v !== report) nav(`/reports/${v}`); }} />}
+    <div className="fl-report-bar no-print" role="group" aria-label="Report filters">
+      <InTopBar>
       {has("day") && <span onPointerEnter={() => ready(some(days.map(dayHref)))}>
         <DateSlicer inline mode="day" from={shown.day || null} to={shown.day || null}
           min={slicerMin(DAY_PRESETS, today, days.at(-1), shown.day)} max={slicerMax(today, newest, shown.day)}
@@ -67,10 +70,9 @@ export function ReportBar({ offers, days, today, months, value, defaults, slicer
       {has("period") && <DateSlicer inline mode="range" from={shown.from || null} to={shown.to || null}
         min={slicerMin(PERIOD_PRESETS, today, days.at(-1), shown.from)} max={slicerMax(today, newest, shown.to)}
         presets={slicerPresets(PERIOD_PRESETS, today)} marks={days} onChange={(f, t) => { if (f && t) go({ from: f, to: t }); }} />}
-      {has("shift") && <span onPointerEnter={() => ready(some(SHIFTS.map((s) => shiftHref(s.id))))}>
-        <FilterSelect label="Shift" value={shown.shift} emptyValue="full" allLabel="Day + Night" onChange={(v) => go({ shift: v })} onActive={restOn(shiftHref)}
-          options={SHIFTS.filter((s) => s.id !== "full").map((s) => ({ value: s.id, label: s.label }))} />
-      </span>}
+      {has("shift") && <span className="max-sm:hidden">{shift}</span>}
+      </InTopBar>
+      {has("shift") && <span className="sm:hidden">{shift}</span>}
       {has("planMonth") && <FilterSelect label="Plan month" value={shown.month} onChange={(v) => go({ month: v })}
         options={months.map((m) => ({ value: m, label: m }))}
         onOpen={() => ready(["", ...months].map((m) => hrefOf({ month: m })))} onActive={restOn((m) => hrefOf({ month: m }))} />}
@@ -82,4 +84,11 @@ export function ReportBar({ offers, days, today, months, value, defaults, slicer
       {moved && <ResetFilters words="Reset filters" onReset={() => { setShown(defaults); nav(hrefWith(Object.fromEntries([...keys, ...slicers.map((f) => f.param)].map((k) => [k, null])))); }} />}
     </div>
   );
+}
+
+/** The report on screen, another one a pick away; nothing when there is one. */
+export function ReportPick({ reports, report }: { reports: { value: string; label: string }[]; report: string }) {
+  const nav = useReportGo();
+  if (reports.length < 2) return null;
+  return <FilterSelect required label="Report" value={report} options={reports} onChange={(v) => { if (v && v !== report) nav(`/reports/${v}`); }} />;
 }

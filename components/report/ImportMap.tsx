@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { pasteBomMap } from "@/app/tracker/partsMapActions";
+import { pasteBomMap } from "@/app/orders/partsMapActions";
 import type { MovedMo } from "@/lib/tracking/recordingLog";
 
 export function ImportMap({bom,saved}:{bom:string;saved:(message:string)=>void}) {

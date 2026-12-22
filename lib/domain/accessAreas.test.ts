@@ -58,6 +58,6 @@ describe("the access areas of Users & Permissions", () => {
 
   it("explains a box: the key's description, the screen's full name", () => {
     expect(accessItemHint(area("tracker-lv").edit[0], "edit")).toBe(permDef("lv.plans")!.desc);
-    expect(accessItemHint(area("tracker-lv").see[0], "see")).toBe("Plan Tracker — LV Panels");
+    expect(accessItemHint(area("tracker-lv").see[0], "see")).toBe("Orders — LV Panels");
   });
 });

@@ -10,8 +10,6 @@ const PLAN_ORDER: Record<MbPart, number> = { BOX: 0, DOOR: 1, ITD: 2, IBD: 3, BT
 export const byPlanOrder = (a: MbPart, b: MbPart) => PLAN_ORDER[a] - PLAN_ORDER[b];
 
 export const MB_KIND_LABEL: Record<MbKind, string> = { D: "Double meter box", S: "Single meter box", U: "USS panel" };
-/** The tag the tracker's order row wears. */
-export const MB_KIND_TAG: Record<MbKind, string> = { D: "DM", S: "SM", U: "USS" };
 /** What an order made part by part is, in words: its kind, or — a meter box whose product names neither DMB nor SMB
  *  (its parts still counted, three hinge covers a box, #273) — why it has none. Null: a one-piece panel. */
 export function madeOfLabel(kind: MbKind | null, family: string): string | null {

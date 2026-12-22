@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { formText, id } from "./common";
 
-// The Closing log (app/closeout/actions.ts): a row's fields, a merged line's rows, and a row's notes. The row's
+// The Closing log (app/handover/actions.ts): a row's fields, a merged line's rows, and a row's notes. The row's
 // fields are judged by the action (validate), with their sentences.
 
 /** A form's one-line text: its (first) value, line breaks made spaces, trimmed (absent: ""). */

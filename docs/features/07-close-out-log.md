@@ -1,5 +1,7 @@
 # Closing
 
+> Since 22-12 Closing is steps of **Handover** (`/handover?step=logged`, `?step=closed`; ADR 0130). The rows, their rules and rights are the same.
+
 **Closing** (`/closeout`; it was named the Closed log / Close-out log) — what still waits to be closed on the ERP (Odoo), kept by hand, both lines.
 Its columns are Date · SOI# · BOM · Product · MO# · Parent MO · QTY · By · Status, plus Notes.
 

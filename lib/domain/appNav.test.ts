@@ -1,139 +1,57 @@
 import { describe, expect, it } from "vitest";
-import { appNav, navHere, navSearchPages, type NavAccess, type NavLocation } from "./appNav";
+import { appNav, navHere, type NavAccess, type NavLocation } from "./appNav";
 import { matchPages } from "./globalSearch";
 
-const ALL_PERMS = ["welding.edit", "tracker.shp", "painting.edit", "tracker.delivered", "lv.punching", "lv.bending", "lv.painting"];
-const owner: NavAccess = { canSee: () => true, isAdmin: true, isOwner: true, perms: ALL_PERMS };
-const at = (pathname: string, more: Partial<NavLocation> = {}): NavLocation => ({ pathname, line: "TR", ...more });
+const owner: NavAccess = { canSee: () => true, isAdmin: true, isOwner: true };
+const at = (pathname: string, search = ""): NavLocation => ({ pathname, search });
 const hiding = (...hidden: string[]): NavAccess["canSee"] => (href) => !hidden.includes(href);
-const pagesOf = (a: NavAccess, loc = at("/tracker")) => appNav(a, loc).map((s) => [s.id, s.pages.map((p) => p.label)]);
+const labels = (ps: { label: string }[]) => ps.map((p) => p.label);
 
-describe("appNav: the approved map (spec #103)", () => {
-  it("ADR 0078: offers the owner Tracking, then Setup, and no assistant (Planning left 15-12)", () => {
-    expect(pagesOf(owner)).toEqual([
-      ["tracking", ["Today", "Orders", "Records", "Handover", "Reports", "Plan Tracker", "Log"]],
-      ["setup", ["Configuration", "Change history"]],
-    ]);
+describe("ADR 0130: five pages and Setup", () => {
+  it("offers the owner the five pages in the day's order, and Setup's five", () => {
+    const nav = appNav(owner, at("/today"));
+    expect(labels(nav.pages)).toEqual(["Today", "Orders", "Records", "Handover", "Report"]);
+    expect(labels(nav.setup)).toEqual(["Parts maps", "Factory settings", "Forms", "Users", "Change history"]);
   });
 
-  it("opens on Today, then Orders (#1256); no Dashboard (#993)", () => {
-    expect(appNav(owner, at("/tracker")).find((s) => s.id === "tracking")!.pages.map((p) => p.label).slice(0, 2)).toEqual(["Today", "Orders"]);
+  it("ADR 0110: no way to the cutting planner, a separate application", () => {
+    expect(appNav(owner, at("/today")).search.filter((p) => /planner|planning/i.test(`${p.label} ${p.href}`))).toEqual([]);
   });
 
-  it("keeps what were menu entries as views of a page", () => {
-    const views = (label: string) => appNav(owner, at("/tracker")).flatMap((s) => s.pages).find((p) => p.label === label)!.views.map((v) => v.label);
-    // Beda 15-12: Closing's two screens are of the Log's views, switched on the screen (ENTRY_FACES);
-    // the Shifts page's two views are two entries of the Log
-    expect(views("Log")).toEqual(["Recorded", "Closing", "MTR", "Delays", "Data quality"]); // Attendance and Stops are Recorded's tabs (#1003)
-    // Configuration (Beda 17-12, was the Planning library): every setting, one view each (no stacked tab rows)
-    expect(views("Configuration")).toEqual(["Parts maps", "Factory settings", "Forms", "Users"]);
+  it("offers only what the account sees; Users the owner's, Change history an admin's", () => {
+    expect(labels(appNav({ ...owner, canSee: hiding("/handover", "/records") }, at("/today")).pages)).toEqual(["Today", "Orders", "Report"]);
+    expect(labels(appNav({ ...owner, isOwner: false }, at("/today")).setup)).toEqual(["Parts maps", "Factory settings", "Forms", "Change history"]);
+    expect(labels(appNav({ canSee: () => true, isAdmin: false, isOwner: false }, at("/today")).setup)).toEqual(["Parts maps", "Factory settings", "Forms"]);
   });
 
-  it("ADR 0110, ADR 0111: the planner's pages are not in the app; nor are the Orders Registry and Capacity (Beda 15-12; /orders is the five pages' Orders, #1256)", () => {
-    const nav = appNav({ ...owner, perms: ["welding.edit"] }, at("/tracker"));
-    expect(nav.map((s) => s.id)).not.toContain("floor" as string);
-    expect(nav.map((s) => s.id)).not.toContain("planning" as string);
-    const labels = navSearchPages(nav).map((p) => p.label);
-    for (const gone of ["Plans", "New plan", "Manual plan", "Free nesting", "Machine plan", "Orders Registry", "Capacity"]) expect(labels).not.toContain(gone);
-    expect(navHere(appNav(owner, at("/planner")))).toBeNull();
-    expect(navHere(appNav(owner, at("/capacity")))).toBeNull();
-  });
-});
-
-describe("appNav: what an account may open", () => {
-  it("an admin who is not the owner has no Users page", () => {
-    const admin = appNav({ ...owner, isOwner: false }, at("/tracker")).find((s) => s.id === "setup")!;
-    expect(admin.pages.map((p) => p.label)).toEqual(["Configuration", "Change history"]);
-    expect(admin.pages[0].views.map((v) => v.label)).not.toContain("Users");
+  it("opens Orders on a line the account sees", () => {
+    expect(appNav({ ...owner, canSee: hiding("/orders", "/orders?line=TR") }, at("/today")).pages[1]).toMatchObject({ label: "Orders", href: "/orders?line=LV" });
   });
 
-  it("leaves out a screen switched off, and a page opens on the view that is left", () => {
-    const nav = appNav({ ...owner, canSee: hiding("/closeout", "/trace", "/log", "/shifts") }, at("/tracker"));
-    const tracking = nav.find((s) => s.id === "tracking")!;
-    expect(tracking.pages.map((p) => p.label)).toEqual(["Today", "Orders", "Records", "Handover", "Reports", "Plan Tracker", "Closing"]);
-    expect(tracking.pages[6]).toMatchObject({ href: "/dashboards/closeout", views: [] });
-    expect(navSearchPages(nav).map((p) => p.label)).not.toContain("Trace");
-  });
-
-  it("opens the Plan Tracker on the line whose tracker the account sees", () => {
-    const nav = appNav({ ...owner, canSee: hiding("/tracker", "/tracker?line=TR") }, at("/handover"));
-    expect(nav.find((s) => s.id === "tracking")!.pages[5]).toMatchObject({ label: "Plan Tracker", href: "/tracker?line=LV" });
-  });
-
-  it("a non-admin sees Configuration, open to whoever opens it (ADR 0043)", () => {
-    const nav = appNav({ canSee: () => true, isAdmin: false, isOwner: false, perms: [] }, at("/tracker"));
-    const admin = nav.find((s) => s.id === "setup")!;
-    expect(admin.pages.map((p) => p.label)).toEqual(["Configuration"]);
-    expect(admin.pages.find((p) => p.label === "Configuration")!.views.map((v) => v.href)).toEqual(["/admin/library", "/admin/library?table=depts", "/admin/library?table=forms"]);
-  });
-
-  it("with the parts maps and settings closed to the account, Configuration holds Users alone", () => {
-    const nav = appNav({ ...owner, canSee: hiding("/admin/library") }, at("/tracker"));
-    expect(nav.find((s) => s.id === "setup")!.pages.map((p) => p.label)).toEqual(["Users & Permissions", "Change history"]);
+  it("lights the page an address is of, whichever of its faces it opens", () => {
+    const here = (l: NavLocation) => navHere(appNav(owner, l))?.label ?? null;
+    expect(here(at("/orders/weekly"))).toBe("Orders");
+    expect(here(at("/trace", "mo=PF01/MO/1"))).toBe("Orders");
+    expect(here(at("/records", "view=stops"))).toBe("Records");
+    expect(here(at("/handover", "step=mtr"))).toBe("Handover");
+    expect(here(at("/reports/checks"))).toBe("Report");
+    expect(here(at("/admin/library"))).toBe("Parts maps");
+    expect(here(at("/admin/library", "table=targets"))).toBe("Factory settings");
+    expect(here(at("/admin/library", "table=forms"))).toBe("Forms");
+    expect(here(at("/profile"))).toBeNull();
   });
 });
 
-describe("navHere: the section, page and view of an address", () => {
-  const here = (loc: NavLocation, a: NavAccess = owner) => {
-    const h = navHere(appNav(a, loc));
-    return h ? [h.section.id, h.page.label, h.view?.label ?? null] : null;
-  };
-
-  it("lights a view's page and the view", () => {
-    expect(here(at("/dashboards/closeout"))).toEqual(["tracking", "Log", "Closing"]);
-    expect(here(at("/closeout"))).toEqual(["tracking", "Log", "Closing"]);
-    expect(here(at("/log"))).toEqual(["tracking", "Log", "Recorded"]);
-    expect(here(at("/log/mtr"))).toEqual(["tracking", "Log", "MTR"]);
-    expect(here(at("/log/quality"))).toEqual(["tracking", "Log", "Data quality"]);
-    // one order's page (Trace) is the Orders page's and lights it (no entry of its own, Beda 15-12)
-    expect(here(at("/trace", { search: "mo=MO-1" }))).toEqual(["tracking", "Orders", null]);
-    expect(here(at("/admin/library"))).toEqual(["setup", "Configuration", "Parts maps"]);
-    expect(here(at("/admin/library", { search: "table=gaps&gap=maps" }))).toEqual(["setup", "Configuration", "Parts maps"]);
-    expect(here(at("/admin/library", { search: "table=routing" }))).toEqual(["setup", "Configuration", "Factory settings"]);
-    expect(here(at("/admin/library", { search: "table=hours" }))).toEqual(["setup", "Configuration", "Factory settings"]);
-    expect(here(at("/admin/library", { search: "table=formCodes" }))).toEqual(["setup", "Configuration", "Forms"]);
+describe("the search by a screen's name, the old ones too", () => {
+  const first = (q: string) => matchPages(appNav(owner, at("/today")).search, q)[0]?.href;
+  it("finds each face by its own name", () => {
+    expect(first("weekly")).toBe("/orders/weekly?line=TR");
+    expect(first("machine stops")).toBe("/records?view=stops");
+    expect(first("closed on")).toBe("/handover?step=closed");
+    expect(first("data quality")).toBe("/reports/checks");
   });
-
-  it("lights Configuration", () => {
-    expect(here(at("/admin/library"))?.slice(0, 2)).toEqual(["setup", "Configuration"]);
-  });
-
-  it("lights the page of an address under it, and nothing outside the menu", () => {
-    expect(here(at("/import"))).toBeNull(); // an old address
-    expect(here(at("/tracker/find"))).toEqual(["tracking", "Plan Tracker", null]);
-    expect(here(at("/shifts"))).toEqual(["tracking", "Log", "Recorded"]); // the Log's Attendance and Stops tabs (#1003)
-    expect(here(at("/shifts", { search: "view=downtime" }))).toEqual(["tracking", "Log", "Recorded"]);
-    expect(here(at("/reports/dashboard"))).toEqual(["tracking", "Reports", null]);
-    expect(here(at("/inbox"))).toBeNull();
-    expect(here(at("/"))).toBeNull();
-  });
-});
-
-describe("navSearchPages: every page and view by a name of its own", () => {
-  const found = navSearchPages(appNav(owner, at("/tracker")));
-  const hrefOf = (label: string) => found.find((p) => p.label === label)?.href;
-
-  it("finds what the menu no longer lists", () => {
-    expect(hrefOf("Machine stops")).toBe("/shifts?view=downtime");
-    expect(hrefOf("Closed dashboard")).toBe("/dashboards/closeout");
-    expect(hrefOf("Machine output")).toBeUndefined(); // left the app: the Recorded rows hold it (Beda 16-12, #910)
-    expect(hrefOf("Assembly readiness")).toBeUndefined(); // left the app: the Plan Tracker's statuses (Beda 15-12)
-    expect(hrefOf("Trace")).toBe("/trace");
-    expect(hrefOf("Feature flags")).toBeUndefined(); // left the app (Beda 15-12)
-    expect(hrefOf("Parts maps")).toBe("/admin/library");
-    expect(hrefOf("LV Punching")).toBeUndefined(); // the Floor left the app (Beda 09-12 17:29)
-    expect(hrefOf("AI assistant settings")).toBeUndefined(); // the assistant left the app (ADR 0077)
-  });
-
-  it("finds a view by the name its page's switch shows", () => {
-    const first = (text: string) => matchPages(found, text)[0]?.href;
-    expect(first("permissions")).toBe("/admin/users");
-    expect(first("waiting")).toBe("/closeout");
-  });
-
-  it("says each one's section and lists none twice", () => {
-    expect(found.find((p) => p.label === "Plan Tracker")?.group).toBe("Tracking");
-    expect(found.some((p) => p.label === "Daily log")).toBe(false); // out of the app (Beda 09-12 16:04)
-    expect(new Set(found.map((p) => p.href)).size).toBe(found.length);
+  it("finds a page by the name it had before", () => {
+    expect(first("plan tracker")).toBe("/orders");
+    expect(first("closed dashboard")).toBe("/handover?step=closed");
   });
 });

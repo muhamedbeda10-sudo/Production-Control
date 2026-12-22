@@ -7,7 +7,7 @@ import { moKey, weeklyBalance } from "./inputs/text";
 import { WEEK_COMPONENT_NAME, weekBacklogOf } from "./weekBacklog";
 import { weeksInForce } from "./weeks";
 import type { OrderStage, Order, WeekCompDue, WeekMO, WeekMissing, UnitField, ReportDay } from "./types";
-import type { InputRecords, MoFollowUp, WeeklyPlanLine } from "./inputs/tables";
+import type { InputRecords, MoFollowUp } from "./inputs/tables";
 
 /** How many working days ahead of its due day an open order is judged at risk (ADR 0062, Beda 12-12: three). */
 export const RISK_WORKDAYS = 3;

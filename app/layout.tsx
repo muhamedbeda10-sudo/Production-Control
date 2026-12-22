@@ -14,7 +14,7 @@ import { UpdateNotice } from "@/components/UpdateNotice";
 import { AccessRefresh } from "@/components/AccessRefresh";
 import { TabAccessProvider } from "@/components/TabAccess";
 import { LineProvider } from "@/components/LineContext";
-import { getCurrentUser, hiddenTabsOf, userPerms } from "@/lib/server/auth";
+import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
 import { accessStamp } from "@/lib/domain/permissions";
 import { getUserPrefsByPrefix } from "@/lib/server/userPrefs";
 import { MAX_TABLE_ORDERS, TABLE_ORDER_PREFIX } from "@/lib/domain/columnOrder";
@@ -66,7 +66,7 @@ export default async function RootLayout({
     : [[], [], NO_VIEW_SETTINGS];
 
   return (
-    <html lang="en" dir="ltr" className={`${archivo.variable} h-full ${user ? "has-side has-bottom" : ""}`} suppressHydrationWarning>
+    <html lang="en" dir="ltr" className={`${archivo.variable} h-full ${user ? "has-top" : ""}`} suppressHydrationWarning>
       <head>
         {/* Applied before paint so there is no light/dark flash on load: the
             choice made on the toggle and remembered, else the device's own
@@ -82,12 +82,12 @@ export default async function RootLayout({
         <ViewSettingsProvider value={views}>
         {user && (
           <AppNav
-            user={{ id: user.id, name: user.name, isAdmin: user.isAdmin, isOwner: user.isOwner, perms: [...userPerms(user)], avatarUrl: user.avatarUrl }}
+            user={{ id: user.id, name: user.name, isAdmin: user.isAdmin, isOwner: user.isOwner, avatarUrl: user.avatarUrl }}
           />
         )}
         {user && <UpdateNotice />}
         {user && <AccessRefresh stamp={accessStamp(user)} />}
-        <main id="main" className="flex-1 w-full px-3 py-3 md:px-5 md:py-4">
+        <main id="main" className="page-body">
           {/* the page, and beside it the details of one of its rows (components/SidePanel) */}
           <div className="page-split">
             <div className="page-main">{children}</div>

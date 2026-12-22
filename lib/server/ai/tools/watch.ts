@@ -96,7 +96,7 @@ export const getMissingPapers: ReadTool<{ day?: string }> = {
     const day = i.day ?? (await lastWorkingDayBefore(ctx.now));
     const chips = day ? await papersOfDay(day) : null;
     if (!day || !chips) return { ok: true, text: NOTHING_YET };
-    return json(papersOfDayOf(day, chips), [{ label: "Log", href: `/log?day=${day}` }]);
+    return json(papersOfDayOf(day, chips), [{ label: "Log", href: `/records?day=${day}` }]);
   }, "check the papers"),
 };
 

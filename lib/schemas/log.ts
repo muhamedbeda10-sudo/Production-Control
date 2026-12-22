@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { LogChange } from "@/lib/server/tracking";
 import { text } from "./common";
 
-// Fix / void / put back on the Log (app/log/actions.ts): every field checked here; the rules of a fixed row (the lists,
+// Fix / void / put back on the Log (app/records/actions.ts): every field checked here; the rules of a fixed row (the lists,
 // a whole quantity above 0, a machine on Cutting…) are the server's, as for Record papers (REC-4).
 
 const PICK = "Pick the rows to change.";

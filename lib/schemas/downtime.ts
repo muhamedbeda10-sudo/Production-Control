@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { id } from "./common";
 
-// Shifts → machine stops (app/shifts/downtimeActions.ts). The fields are taken as sent — a missing one is null, which
+// Shifts → machine stops (app/records/downtimeActions.ts). The fields are taken as sent — a missing one is null, which
 // the stop's rules tell apart from an empty one (a form from before a field) — and judged by those rules
 // (durationOf, stopTiming, stopPeriodBounds) with their own sentences.
 

@@ -50,14 +50,37 @@ const nextConfig: NextConfig = {
       static: 300,
     },
   },
-  // Old addresses kept (#1105, Beda 16-12: the rest of the old forwards were removed): the app opened on the Dashboard
-  // until 16-12 (#993), so /dashboard and the old /report open Reports; Log › Machine output left 16-12 (#910).
+  // Every address of the screens that left (ADR 0130, #1258) opens its place in the five pages; the rest of the query (the
+  // day, the line, the search) goes with it. The first rule that fits wins.
   async redirects() {
+    const q = (key: string, value?: string) => ({ type: "query" as const, key, ...(value ? { value } : {}) });
+    const to = (source: string, destination: string, ...has: ReturnType<typeof q>[]) => ({ source, destination, permanent: false, ...(has.length ? { has } : {}) });
     return [
-      { source: "/dashboard/:path*", destination: "/reports", permanent: false },
-      { source: "/report/:path*", destination: "/reports", permanent: false },
-      { source: "/reports/catalog", destination: "/reports", permanent: false }, // left 22-12 (#1254)
-      { source: "/log/machines", destination: "/log", permanent: false },
+      // Today was the Dashboard; the reports' old addresses
+      to("/dashboard/:path*", "/today"),
+      to("/report/:path*", "/reports"),
+      to("/reports/catalog", "/reports"),
+      // Orders was the Plan Tracker and the Log's Delays
+      to("/tracker", "/orders/weekly", q("view", "weekly")),
+      to("/tracker", "/orders?line=MB", q("family", "MB")),
+      to("/tracker", "/orders?line=LV", q("family")),
+      to("/tracker", "/orders?late=1&status=", q("status", "delayed")),
+      to("/tracker", "/orders?nomap=1&status=", q("status", "missing")),
+      to("/tracker", "/orders"),
+      to("/tracker/find", "/orders/find"),
+      to("/log/delays", "/orders/delays"),
+      // Records was the Log and Shifts
+      to("/log", "/records"),
+      to("/log/machines", "/records"),
+      to("/shifts", "/records", q("view")),
+      to("/shifts", "/records?view=attendance"),
+      // Handover was Closing, its dashboard and the Log's MTR
+      to("/log/mtr", "/handover?step=mtr"),
+      to("/closeout", "/handover?step=logged&log=:day", q("day", "(?<day>.+)")),
+      to("/closeout", "/handover?step=logged"),
+      to("/dashboards/closeout", "/handover?step=closed"),
+      // the data checks are the Report's
+      to("/log/quality", "/reports/checks"),
     ];
   },
   async headers() {
