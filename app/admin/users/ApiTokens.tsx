@@ -100,7 +100,7 @@ export function ApiTokensModal({ user, tokens, onClose }: { user: { id: number; 
                       <td data-label="Valid until" className="tabnum whitespace-nowrap">{formatDate(t.expiresAt, now)}</td>
                       <td data-label="Status"><Badge tone={STATE_BADGE[state].tone}>{STATE_BADGE[state].text}</Badge></td>
                       <td>
-                        {state === "active" && <button type="button" className="btn btn-danger btn-sm" disabled={pending} onClick={() => revoke(t)}>Revoke</button>}
+                        {state === "active" && <button type="button" className="hd-btn hd-btn-quiet btn-red" disabled={pending} onClick={() => revoke(t)}>Revoke</button>}
                       </td>
                     </tr>
                   );
@@ -134,13 +134,13 @@ export function ApiTokensModal({ user, tokens, onClose }: { user: { id: number; 
             </div>
           </ModalSection>
           <ModalActions start={<Note msg={msg} />}>
-            <button type="button" className="btn btn-sm btn-ghost" onClick={onClose} disabled={pending}>Close</button>
-            <button type="submit" className="btn btn-primary btn-sm" disabled={pending}>Make token</button>
+            <button type="button" className="hd-btn hd-btn-quiet" onClick={onClose} disabled={pending}>Close</button>
+            <button type="submit" className="hd-btn hd-btn-main" disabled={pending}>Make token</button>
           </ModalActions>
         </form>
       ) : (
         <ModalActions start={<Note msg={msg ?? { ok: false, text: "The account is deactivated: its tokens do not work, and no new one can be made." }} />}>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={onClose}>Close</button>
+          <button type="button" className="hd-btn hd-btn-quiet" onClick={onClose}>Close</button>
         </ModalActions>
       )}
       {confirmDialog}

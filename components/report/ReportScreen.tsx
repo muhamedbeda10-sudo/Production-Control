@@ -96,7 +96,7 @@ export async function ReportScreen({ slug, sp }: { slug: string; sp: Search }) {
           <div className="fl-sheet">
       {args.missingDay ? (
         <TableEmpty title={`No production recorded on ${formatDate(args.missingDay)}`} hint="Choose a marked day on the timeline or return to the last recorded day."
-          action={<Link className="btn btn-primary" href={`${base}?${new URLSearchParams({ ...Object.fromEntries(query), day: newest })}`}>View {formatDate(newest)}</Link>} />
+          action={<Link className="hd-btn btn-lg hd-btn-main" href={`${base}?${new URLSearchParams({ ...Object.fromEntries(query), day: newest })}`}>View {formatDate(newest)}</Link>} />
       ) : (
         <>
           {offers.includes("day") && args.day !== args.today && spec.pages.some((p) => p.sections.some((s) => s.blocks.some((b) => "query" in b && b.query?.source === "delivery"))) && (

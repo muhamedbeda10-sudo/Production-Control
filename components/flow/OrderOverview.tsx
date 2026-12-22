@@ -43,7 +43,7 @@ export function OrderOverview({ line, d, one, f, notes }: { line: ProductLine; d
       {notes && (
         <section className="fl-section">
           <FlowHead small title="Delay notes" />
-          {mine.length === 0 ? <p className="fl-muted fl-ruled pt-2.5">No delay note yet.</p> : (
+          {mine.length === 0 ? <p className="fl-muted fl-note">No delay note yet.</p> : (
             <dl className="fl-facts">
               {mine.map((n) => [
                 <dt key={`${n.id}t`} className="fl-muted">{n.noted ? formatDayShort(n.noted) : "–"}</dt>,

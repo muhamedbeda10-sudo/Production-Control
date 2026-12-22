@@ -8,7 +8,7 @@
   .toolbar-actions > [aria-live] { margin-right: 5px; }
   .trace-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 12px; align-items: center; }
   .trace-stat, .trace-date, .tracker-progress .tracker-metric {
-    border: 1px solid var(--border);
+    background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-md);
   }
   .trace-stat {
     --stat: var(--brand-ink);
@@ -18,7 +18,7 @@
   .trace-stat[data-hue=bad] { --stat: var(--bad-fg); }
   .trace-stat[data-hue=warn] { --stat: var(--warn-fg); }
   .trace-stat[data-hue=info] { --stat: var(--info-fg); }
-  .trace-stat-icon { grid-row: span 2; display: grid; place-items: center; width: 30px; height: 30px; color: var(--stat); background: color-mix(in srgb, var(--stat) 11%, var(--surface)); }
+  .trace-stat-icon { grid-row: span 2; display: grid; place-items: center; width: 30px; height: 30px; border-radius: var(--r-sm); color: var(--stat); background: color-mix(in srgb, var(--stat) 11%, var(--surface)); }
   .trace-stat strong { font-size: 19px; line-height: 1.1; font-weight: 660; font-variant-numeric: tabular-nums; color: var(--foreground); }
   .trace-stat:hover, .trace-stat[aria-pressed=true] { border-color: color-mix(in srgb, var(--stat) 65%, var(--border)); background: color-mix(in srgb, var(--stat) 5%, var(--surface)); }
   .trace-date { padding: 8px 16px; color: var(--muted); font-size: 12px; align-self: stretch; display: grid; align-content: center; align-items: center; grid-template-columns: auto auto; gap: 6px; }
@@ -97,7 +97,7 @@
     display: flex; flex-direction: column; align-items: stretch; gap: 10px;
     padding: 14px 14px calc(14px + env(safe-area-inset-bottom, 0px));
     max-height: 75dvh; overflow-y: auto;
-    background: var(--surface); color: var(--foreground); border-top: 1px solid var(--foreground);
+    background: var(--surface); color: var(--foreground); border-radius: var(--r-lg) var(--r-lg) 0 0; box-shadow: var(--shadow-lg);
   }
   .phone-filters-head { display: flex; align-items: center; justify-content: space-between; font-size: var(--fs-md); }
   .phone-filters > * { flex: none; }

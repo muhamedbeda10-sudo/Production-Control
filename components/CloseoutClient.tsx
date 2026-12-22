@@ -397,8 +397,8 @@ function Row({ e, day, knownSois, canEdit, inGroup }: {
             </ModalSection>
             <Msg msg={edit.msg} />
             <div className="modal-actions">
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setEditing(false)} disabled={edit.pending}>Cancel</button>
-              <button type="submit" className="btn btn-primary btn-sm" disabled={edit.pending}>{edit.pending ? "Saving…" : "Save"}</button>
+              <button type="button" className="hd-btn hd-btn-quiet" onClick={() => setEditing(false)} disabled={edit.pending}>Cancel</button>
+              <button type="submit" className="hd-btn hd-btn-main" disabled={edit.pending}>{edit.pending ? "Saving…" : "Save"}</button>
             </div>
           </form>
         </Modal>
@@ -550,8 +550,8 @@ function MergedRow({ g, day, knownSois, canEdit }: {
             </ModalSection>
             <Msg msg={edit.msg} />
             <div className="modal-actions">
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setEditing(false)} disabled={edit.pending}>Cancel</button>
-              <button type="submit" className="btn btn-primary btn-sm" disabled={edit.pending}>{edit.pending ? "Saving…" : `Save ${g.rows.length} rows`}</button>
+              <button type="button" className="hd-btn hd-btn-quiet" onClick={() => setEditing(false)} disabled={edit.pending}>Cancel</button>
+              <button type="submit" className="hd-btn hd-btn-main" disabled={edit.pending}>{edit.pending ? "Saving…" : `Save ${g.rows.length} rows`}</button>
             </div>
           </form>
         </Modal>

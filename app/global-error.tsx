@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { Archivo } from "next/font/google";
 import { ErrorState } from "@/components/ErrorState";
-import { THEME_INIT_SCRIPT } from "@/components/themeInit";
+import { LOOK, THEME_INIT_SCRIPT } from "@/components/themeInit";
 import { isStaleDeployError, reloadForNewBuild } from "@/lib/domain/staleDeploy";
 import "./globals.css";
 
@@ -26,7 +26,7 @@ export default function GlobalError({ error, unstable_retry }: { error: Error & 
     else console.error(error);
   }, [error, stale]);
   return (
-    <html lang="en" dir="ltr" className={`${archivo.variable} h-full`} suppressHydrationWarning>
+    <html lang="en" dir="ltr" className={`${archivo.variable} hd-root h-full`} {...LOOK} suppressHydrationWarning>
       <head>
         <title>Steel Fabrication</title>
         {/* The layout's theme script, repeated because the layout is gone. */}

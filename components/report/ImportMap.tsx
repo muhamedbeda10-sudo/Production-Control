@@ -29,7 +29,7 @@ export function ImportMap({bom,saved}:{bom:string;saved:(message:string)=>void})
       <strong>{preview.count} lines · {preview.moved.length} orders affected</strong>
       {preview.moved.map((m,i)=><p key={i}>{m.mo} · {m.was.done} {m.was.status} → {m.now.done} {m.now.status}</p>)}
     </div>}
-    <button type="button" className="btn btn-primary btn-sm" disabled={busy||!data.trim()} onClick={run}>
+    <button type="button" className="hd-btn hd-btn-main" disabled={busy||!data.trim()} onClick={run}>
       {busy?"Checking…":preview?"Confirm complete map for "+bom:"Preview impact"}</button>
   </details>;
 }

@@ -248,7 +248,7 @@ export function PhoneFold({ active, children }: { active: boolean; children: Rea
         {open && (
           <div className="phone-filters-head sm:hidden">
             <b>Filters</b>
-            <button type="button" className="btn btn-primary btn-sm" onClick={close}>Done</button>
+            <button type="button" className="hd-btn hd-btn-main" onClick={close}>Done</button>
           </div>
         )}
         {children}
@@ -275,7 +275,7 @@ export function MoreFilters({ active, withExport = false, children }: { active: 
  *  pick, a table head's sort and filters too. */
 export function ResetFilters({ onReset, words, title = "Reset filters" }: { onReset: () => void; words?: string; title?: string }) {
   return (
-    <button type="button" onClick={onReset} className="btn btn-ghost btn-sm justify-self-start filter-reset" title={title} aria-label={words ? undefined : title}>
+    <button type="button" onClick={onReset} className="hd-btn hd-btn-quiet justify-self-start filter-reset" title={title} aria-label={words ? undefined : title}>
       <FilterX size={13} aria-hidden />{words}
     </button>
   );

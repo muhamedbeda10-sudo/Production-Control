@@ -51,7 +51,7 @@ export function ExportButton({
     }
   }
   return (
-    <button onClick={exportXlsx} disabled={rows.length === 0 || busy} className="no-print btn btn-secondary btn-sm">
+    <button onClick={exportXlsx} disabled={rows.length === 0 || busy} className="no-print hd-btn hd-btn-plain">
       <FileSpreadsheet size={14} className="text-ok-fg" />
       {busy ? "Preparing…" : label}
     </button>

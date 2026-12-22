@@ -153,7 +153,7 @@ function PaperBody({ items, pick, setPick, item, f, text, onTurn, focus, actions
             icon: i.page ? i.page.icon : i.file ? <PaperIcon name={i.name} /> : <MessageSquareText size={14} aria-hidden />,
           }))} />
         )}
-        {f?.url && <a href={namedFileUrl(f.url, f.name)} download={f.name} className="btn btn-secondary btn-sm ms-auto"><Download size={13} aria-hidden />Download</a>}
+        {f?.url && <a href={namedFileUrl(f.url, f.name)} download={f.name} className="hd-btn hd-btn-plain ms-auto"><Download size={13} aria-hidden />Download</a>}
       </div>
       {!item ? <TableEmpty title="Nothing kept for this recording" />
         : item.page ? item.page.body

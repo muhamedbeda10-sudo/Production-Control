@@ -111,7 +111,7 @@ export function Segmented<T extends string>({ label, options, value, onChange, o
   const links = options.some((o) => o.href);
   const Row = links ? "nav" : "div";
   return (
-    <Row className={`seg ${tabs ? "seg-tabs" : ""} ${className}`} role={links ? undefined : "group"} aria-label={label}>
+    <Row className={`seg ${tabs ? "seg-tabs hd-tabs" : "hd-segmented"} ${className}`} role={links ? undefined : "group"} aria-label={label}>
       {options.map((o) => {
         const on = o.value === value;
         const face = (
@@ -229,6 +229,9 @@ export function Select({ compact = false, className = "", ...rest }: SelectHTMLA
 }
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger" | "danger-solid";
+/** Each variant in the library's words (hadi-ui, ADR 0131). */
+const BUTTON_CLASS: Record<ButtonVariant, string> = { primary: "hd-btn-main", secondary: "hd-btn-plain", ghost: "hd-btn-quiet", danger: "hd-btn-quiet btn-red", "danger-solid": "hd-btn-danger" };
+export const buttonClass = (variant: ButtonVariant, size: "sm" | "md" = "md") => `hd-btn ${BUTTON_CLASS[variant]} ${size === "md" ? "btn-lg" : ""}`;
 
 /** The app's one button. `danger` is the quiet red of a row's Delete;
  *  `danger-solid` the filled red that commits it (a confirm dialog). `busy`
@@ -241,7 +244,7 @@ export function Button({ variant = "secondary", size = "md", icon, busy = false,
   busyLabel?: ReactNode;
 }) {
   return (
-    <button type={type} {...rest} disabled={disabled || busy} aria-busy={busy || undefined} className={`btn btn-${variant} ${size === "sm" ? "btn-sm" : ""} ${className}`}>
+    <button type={type} {...rest} disabled={disabled || busy} aria-busy={busy || undefined} className={`${buttonClass(variant, size)} ${className}`}>
       {busy ? <Loader2 size={size === "sm" ? 13 : 15} className="animate-spin" aria-hidden /> : icon ? drawIcon(icon, size === "sm" ? 13 : 15) : null}
       {busy && busyLabel ? busyLabel : children}
     </button>

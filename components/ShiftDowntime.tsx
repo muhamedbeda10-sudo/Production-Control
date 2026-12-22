@@ -266,7 +266,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
                   {rows.map((r) => editing?.id === r.id ? formRow(`edit-${r.id}`) : (
                     <tr key={r.id} {...pick.rowProps(r)} title={[r.reasonCode ? r.reason : null, r.recording != null ? "A click opens its paper" : null].filter(Boolean).join(" · ") || undefined} className={[pick.rowProps(r).className, shown !== null && r.recording === shown && "paper-shown"].filter(Boolean).join(" ") || undefined}>
                       <td className="px-2">{r.shift ?? ""}</td>
-                      <td className="px-2 whitespace-nowrap"><span className="code-chip">{r.machineName}</span>{(r.machineId === null || r.machineCode) && <span className="text-muted ms-1">{r.machineId === null ? "Not on the list" : r.machineCode}</span>}{r.isOpen && canRecord(r.dept) && <div className="md:hidden py-1"><button type="button" className="btn btn-sm btn-primary" disabled={pending} aria-label={`Resolve stop of ${r.machineName}`} onClick={() => editStop(r, true)}>Resolve</button></div>}</td>
+                      <td className="px-2 whitespace-nowrap"><span className="code-chip">{r.machineName}</span>{(r.machineId === null || r.machineCode) && <span className="text-muted ms-1">{r.machineId === null ? "Not on the list" : r.machineCode}</span>}{r.isOpen && canRecord(r.dept) && <div className="md:hidden py-1"><button type="button" className="hd-btn hd-btn-main" disabled={pending} aria-label={`Resolve stop of ${r.machineName}`} onClick={() => editStop(r, true)}>Resolve</button></div>}</td>
                       <td className="px-2 text-muted max-md:hidden">{r.centre ? WORK_CENTRE_LABEL[r.centre] : rosterDeptName(r.dept)}</td>
                       <td className="px-2 whitespace-nowrap tabnum">{r.startTime ?? <span className="text-muted text-xs">no clock time</span>}{r.dateISO && r.dateISO !== data.dateISO && <span className="block text-xs text-muted">{formatDate(r.dateISO)}</span>}</td>
                       <td className="px-2 whitespace-nowrap tabnum">{r.isOpen ? <span className="text-warn-fg">Still open</span> : r.endTime ?? ""}{!r.isOpen && r.endTime && (r.endDateISO && r.endDateISO !== (r.dateISO ?? data.dateISO) ? <span className="text-muted ms-1">({formatDate(r.endDateISO)})</span> : r.endsNextDay && <span className="text-muted ms-1">(+1 day)</span>)}</td>
@@ -280,7 +280,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
                     <tr className="row-typed-new" data-own-click="">
                       <td colSpan={8}>
                         <span className="inline-flex flex-wrap items-center gap-2">
-                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setForm(blankForm()); setAdding(true); }}><Plus size={14} aria-hidden />New row</button>
+                          <button type="button" className="hd-btn hd-btn-quiet" onClick={() => { setForm(blankForm()); setAdding(true); }}><Plus size={14} aria-hidden />New row</button>
                           <span className="text-muted text-sm">{shown !== null ? "joins the paper open beside" : "a machine stop"} · Enter saves, Escape cancels</span>
                         </span>
                       </td>

@@ -172,8 +172,8 @@ export function UpdateNotice() {
       className="z-[29]"
       actions={
         <>
-          <button type="button" className="btn btn-sm btn-primary" onClick={() => reload()}>Reload now</button>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => setPutOff(pending)}>Later</button>
+          <button type="button" className="hd-btn hd-btn-main" onClick={() => reload()}>Reload now</button>
+          <button type="button" className="hd-btn hd-btn-quiet" onClick={() => setPutOff(pending)}>Later</button>
         </>
       }
     >

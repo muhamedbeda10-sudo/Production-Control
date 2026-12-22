@@ -51,7 +51,7 @@ export function TraceSearch({ initial = "", initialMode = "bom", line, filter }:
           className="ctl pl-8 w-full sm:w-56 ltr"
         />
       </div>
-      <button type="button" onClick={go} className="btn btn-primary btn-sm" disabled={!q.trim()}>
+      <button type="button" onClick={go} className="hd-btn hd-btn-main" disabled={!q.trim()}>
         Open
       </button>
     </div>

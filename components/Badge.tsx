@@ -19,7 +19,7 @@ const TONE_CLASS: Record<BadgeTone, string> = {
 export const STATUS_TONE = { ok: "success", warn: "warning", bad: "danger", info: "info", muted: "neutral" } as const satisfies Record<"ok" | "warn" | "bad" | "info" | "muted", BadgeTone>;
 
 /** A badge's classes, for a control drawn as one (a button that opens its detail). */
-export const badgeClass = (tone: BadgeTone) => `pill ${TONE_CLASS[tone]}`;
+export const badgeClass = (tone: BadgeTone) => `pill hd-badge ${TONE_CLASS[tone]}`;
 
 /**
  * The one badge: a single line, 20px tall, never wrapping or stacking. A long
@@ -40,7 +40,7 @@ export function Badge({
   children: ReactNode;
 }) {
   return (
-    <span className={`pill ${TONE_CLASS[tone]} max-w-full ${className}`} title={title} data-badge>
+    <span className={`${badgeClass(tone)} max-w-full ${className}`} title={title} data-badge>
       {icon && <span className="shrink-0 inline-flex" aria-hidden>{icon}</span>}
       <span className="truncate">{children}</span>
     </span>

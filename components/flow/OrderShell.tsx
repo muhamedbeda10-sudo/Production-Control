@@ -34,7 +34,7 @@ export function OrderShell({ frame, name, sub, marks, panels, start = null }: { 
       <div className="fl-bar">
         <div className="min-w-0"><h1 className="select-all">{name}</h1><div className="fl-muted">{sub}</div>{marks && <div className="flex flex-wrap gap-1.5 mt-1.5">{marks}</div>}</div>
         <div className="fl-end no-print">
-          {!group && <Link className="btn btn-secondary" href={all}>All orders</Link>}
+          {!group && <Link className="hd-btn btn-lg hd-btn-plain" href={all}>All orders</Link>}
           {panels.map((p) => <Button key={p.key} icon={p.icon} aria-pressed={p === panel} title={p.title} onClick={() => setPicked(p === panel ? null : p.key)}>{p.label}</Button>)}
           {note && <Button variant="primary" onClick={() => setNoting(true)}>Write a delay note</Button>}
         </div>
@@ -47,7 +47,7 @@ export function OrderShell({ frame, name, sub, marks, panels, start = null }: { 
   return (
     <div className="fl-with-rail" data-wide>
       <nav className="fl-rail no-print" aria-label={`Orders held at ${group.label.toLowerCase()}`}>
-        <div className="fl-bar justify-between px-3 pb-2.5 border-b border-foreground"><b>{group.label}, {formatFigure(group.rows.length)} order{group.rows.length === 1 ? "" : "s"}</b><Link className="fl-link" href={all}>Back to all</Link></div>
+        <div className="fl-bar justify-between px-3 py-2.5 border-b bg-surface-2"><b>{group.label}, {formatFigure(group.rows.length)} order{group.rows.length === 1 ? "" : "s"}</b><Link className="fl-link" href={all}>Back to all</Link></div>
         {group.rows.map((r) => (
           <Link key={`${r.mo}|${r.months[0] ?? ""}`} prefetch={false} className="fl-rail-item" href={dayHref(traceHref({ mo: r.mo, line }), d)} aria-current={r.mo === name ? "page" : undefined}>
             <b>{r.mo}</b><span className="fl-small text-end"><LateDays days={r.daysLate} /></span>

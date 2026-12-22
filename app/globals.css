@@ -1,4 +1,8 @@
 @import "tailwindcss";
+/* the look: Hadi, the shared design system (vendor/hadi-ui, ADR 0131). Its tokens (--hd-*) and its components (hd-*); the
+   page carries class="hd-root" data-profile="modern" (app/layout.tsx). What stands below is this app's own: its tables,
+   its bars, its pages. Colours, corners and shadows come from the tokens, never from here. */
+@import "hadi-ui/adopt.css";
 /* the planner folder has its own screens and styles */
 @source not "../planner";
 
@@ -8,49 +12,49 @@
   /* ---- scales (theme-independent) ----
      spacing on a 4px step; three radii; one type scale */
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px; --sp-8: 32px;
-  --r-sm: 4px; /* controls, badges, buttons */
-  --r-md: 0px; /* cards, table frames, toolbars */
-  --r-lg: 0px; /* dialogs, panels */
+  --r-sm: var(--hd-radius-control); /* controls, badges, buttons */
+  --r-xs: 6px; /* a mark, a key, a small button in a row */
+  --r-md: var(--hd-radius-block); /* cards, table frames, toolbars */
+  --r-lg: var(--hd-radius-dialog); /* dialogs, panels */
   --bar-h: 61px; /* the top bar (components/AppNav .app-top): 60px and its rule */
   --fs-label: 12px; /* table headers, filter labels — uppercase, tracked */
   --fs-sm: 12px; /* secondary text, badges */
   --fs-body: 14px; /* table body and controls — the floor for data */
   --fs-md: 14px;
   --fs-read: 14px; /* text to read, not scan: the assistant's answers, the sign-in form */
-  --fs-head: 20px; /* a section's title */
+  --fs-head: 18px; /* a section's title */
   --fs-title: 24px; /* page titles */
   --fs-kpi: 24px; /* KPI values */
 
   /* enterprise neutrals: a cool grey page, white work surfaces, slate ink —
      the ATC green is the accent (actions, the lit place, focus), not the chrome */
-  --background: #ffffff;
-  --surface: #ffffff; /* the same ground as the page: nothing sits on a card */
-  --surface-2: #f4f7f4; /* table headers, filter bars, subtle wells */
-  --foreground: #13201a;
-  --muted: #54635a; /* ≥ 4.5:1 on every light surface, surface-3 included */
-  --border: #d3dbd5; /* a row's line, a quiet edge (Beda 17-12, #1158: a step firmer, so nothing floats) */
-  --border-strong: #b3beb6;
+  --background: var(--hd-bg);
+  --surface: var(--hd-surface); /* the same ground as the page: nothing sits on a card */
+  --surface-2: var(--hd-quiet); /* table headers, filter bars, subtle wells */
+  --foreground: var(--hd-text);
+  --muted: var(--hd-muted); /* ≥ 4.5:1 on every light surface, surface-3 included */
+  --border: var(--hd-border); /* a row's line, a quiet edge (Beda 17-12, #1158: a step firmer, so nothing floats) */
+  --border-strong: color-mix(in srgb, var(--hd-border) 58%, var(--hd-edge));
   --frame: var(--border); /* the edge of a card, a framed table, a panel */
-  --col-rule: transparent; /* the hairline between a table's columns, quieter than a row's line */
   /* a control's own edge (inputs, selects, the filter dropdowns): ≥ 3:1 on every light surface (WCAG 1.4.11);
      --border-strong stays for table rules and quiet frames */
-  --ctl-border: #7c8a81;
+  --ctl-border: var(--hd-edge);
   /* Which green when — each one passes WCAG AA for its job in both themes:
      --brand       borders, focus rings, bars, dots (never text, never under white text)
      --brand-fill  solid green under white text: buttons, header rows, badges
      --brand-dark  hover / second header row on a --brand-fill surface
      --brand-ink   green text, icons and the keyboard focus ring, on any surface or on --brand-light
      --brand-light subtle green tint behind --brand-ink */
-  --brand: #1a8150; /* ATC green */
-  --brand-dark: #0f5a37;
-  --on-brand: #ffffff; /* words on --brand-fill and --brand-dark */
-  --ink-soft: #3b4a41; /* a secondary sentence, a step under the ink */
-  --scrim: #13201a80; /* the page dimmed behind a dialog */
-  --brand-light: #e4f2ea;
-  --brand-fill: var(--brand); /* 4.9:1 with #fff here; the dark theme needs its own */
-  --brand-ink: #157045;
+  --brand: var(--hd-brand); /* ATC green */
+  --brand-dark: var(--hd-success);
+  --on-brand: var(--hd-on-action); /* words on --brand-fill and --brand-dark */
+  --ink-soft: var(--hd-soft); /* a secondary sentence, a step under the ink */
+  --scrim: var(--hd-scrim); /* the page dimmed behind a dialog */
+  --brand-light: var(--hd-brand-tint);
+  --brand-fill: var(--hd-action); /* 4.9:1 with #fff here; the dark theme needs its own */
+  --brand-ink: var(--hd-link);
   --accent-gray: #717171; /* ATC secondary gray */
-  --surface-3: #e8ede9; /* group rows, pressed controls */
+  --surface-3: color-mix(in srgb, var(--hd-quiet) 84%, var(--hd-edge)); /* group rows, pressed controls */
   /* the sign-in page's picture side: a deep slate in both themes */
   --nav-bg: #121a23;
   --nav-dim: #8793a1;
@@ -61,18 +65,18 @@
   /* the phone's bottom bar (components/AppNav .app-bottom): 0 from a laptop up */
   --bottom-h: 0px;
   /* informational status (in progress, notes) — the fifth of the status set */
-  --info-bg: #e4eefb;
-  --info-fg: #1d5aa8;
+  --info-bg: var(--hd-info-tint);
+  --info-fg: var(--hd-info);
   /* a paused order's row: a wash, not a flood */
   --hold-row: #fff6d6;
   /* calculated columns a reader checks first (BOM vs actual, weight,
      difference): a whisper of a column tint, never a coloured cell */
-  --col-emph: #f4f7f4;
+  --col-emph: var(--hd-quiet);
   /* the row the cursor is working in */
-  --row-selected: #e4f2ea;
+  --row-selected: var(--hd-brand-tint);
   /* the Cascade's BOM group row: a green-grey band that reads apart from the
      MO rows folded under it (text, muted and brand ink all ≥ 4.5:1) */
-  --group-row: #e8ede9;
+  --group-row: var(--surface-3);
 
   /* ---- status semantics: kept apart from the brand ----
      brand green = primary actions, the active tab, focus (see "Which green
@@ -97,20 +101,20 @@
   --prod-other: #8a938f; --prod-other-ink: #0b0e0d;
 
   /* elevation scale — soft, layered, enterprise-calm */
-  --shadow-sm: 0 0 #0000;
-  --shadow-md: 0 0 #0000;
-  --shadow-lg: 0 0 #0000;
-  --radius: 0px;
-  --radius-sm: 0px;
+  --shadow-sm: var(--m-low);
+  --shadow-md: var(--m-card);
+  --shadow-lg: var(--m-high);
+  --radius: var(--r-md);
+  --radius-sm: var(--r-xs);
 
   /* status semantics (kept from the legacy workbook, harmonized with brand) */
-  --ok-bg: #dcefe4;
-  --ok-fg: #136041;
+  --ok-bg: var(--hd-success-tint);
+  --ok-fg: var(--hd-success);
   --ok-fill: var(--ok-fg); /* solid "done" green under white text */
-  --warn-bg: #ffe9bf;
-  --warn-fg: #8a5200;
-  --bad-bg: #fbd9d3;
-  --bad-fg: #b3261e;
+  --warn-bg: var(--hd-warning-tint);
+  --warn-fg: var(--hd-warning);
+  --bad-bg: var(--hd-danger-tint);
+  --bad-fg: var(--hd-danger);
   --bad-fill: var(--bad-fg); /* solid red under white text (a Delete that commits) */
 
   /* chart series — fixed categorical order for the dashboards (validated
@@ -206,9 +210,9 @@
   --line-tr-ink: var(--brand-ink); --line-lv-ink: var(--info-fg); --line-mb-ink: var(--viz-4);
 
   /* the one tooltip (.tooltip): dark on light, so it always reads as a layer above */
-  --tip-bg: #13201a;
-  --tip-fg: #ffffff;
-  --tip-border: #13201a;
+  --tip-bg: var(--hd-text);
+  --tip-fg: var(--hd-bg);
+  --tip-border: transparent;
 
   /* the one count badge (.count-badge-*): a number on a tab or an icon */
   --count-warn-bg: #f2c94c; --count-warn-fg: #14201a;
@@ -219,7 +223,7 @@
   --pile-idle: #b9c5bc;
   --pile-wait: #e3a62f;
   --pile-near: #7fc19c;
-  --bar-rest: #dce3dd;
+  --bar-rest: var(--hd-border);
   --bar-last: var(--brand-dark);
 
   color-scheme: light;
@@ -227,12 +231,10 @@
 @media (min-width: 768px) { :root { --page-fill: calc(100dvh - var(--bar-h) - var(--bottom-h) - 48px); } }
 
 /* ============ dark mode ============ */
+/* on the screen only: paper is always light, so a print from the dark theme reads the light values above */
+@media screen {
 html.dark {
   /* neutral slate, a step apart each: page → card → header/well */
-  --background: #111915;
-  --surface: #111915;
-  --surface-2: #1a2420;
-  --surface-3: #25302b;
   /* the same ramp and series, stepped for the dark surface:
      the pipeline's later stages get lighter, the way "more" reads on dark */
   --stage-1: #2f8a58;
@@ -242,33 +244,14 @@ html.dark {
   --series-fab: #2f9a66;
   --series-weld: #4a8fd0;
   --series-fin: #c47a22;
-  --foreground: #edf3ef;
-  --muted: #9dada3;
-  --border: #2c3932;
-  --border-strong: #4a594f;
   --frame: var(--border);
-  --col-rule: transparent;
-  --ctl-border: #75867b; /* ≥ 3:1 on every dark surface */
-  --brand: #4cbf86; /* ATC green, a step brighter for dark surfaces */
-  --brand-dark: #8addb3;
-  --on-brand: #0b1f15;
-  --ink-soft: #c7d2cb;
-  --scrim: #000000a6;
-  --brand-light: #1b3326;
   /* --brand reads well as a border or bar here but not under white text
      (3.8:1) nor as text (3.9:1), hence the darker fill and the lighter ink */
-  --brand-fill: #4cbf86;
-  --brand-ink: #4cbf86;
   --accent-gray: #9aa39d;
   --nav-bg: #0d1116;
   --nav-dim: #8793a1;
   --nav-active: #5fd09a;
-  --info-bg: #1c3149;
-  --info-fg: #86b8f2;
   --hold-row: #2e2a19;
-  --col-emph: #1a2420;
-  --row-selected: #1b3326;
-  --group-row: #25302b;
 
   /* the same eight products, stepped for the dark surface */
   --prod-1: #3987e5; --prod-1-ink: #0b0e0d;
@@ -282,15 +265,10 @@ html.dark {
   --prod-9: #26a6b3; --prod-9-ink: #0b0e0d;
   --prod-other: #7c8782; --prod-other-ink: #0b0e0d;
 
-  --shadow-sm: 0 0 #0000;
-  --shadow-md: 0 0 #0000;
-  --shadow-lg: 0 0 #0000;
 
   --pile-idle: #5b6b61;
   --pile-wait: #e3a62f;
   --pile-near: #6fcf9c;
-  --bar-rest: #2c3932;
-  --bar-last: #8addb3;
 
   --viz-1: #1f9660;
   --viz-2: #3987e5;
@@ -302,13 +280,7 @@ html.dark {
   --viz-8: #199e70;
   --viz-other: #7c8782;
 
-  --ok-bg: #1a3627;
-  --ok-fg: #8addb3;
   --ok-fill: #1d6b45; /* --ok-fg is a text colour here: white on it is 1.9:1 */
-  --warn-bg: #3d3013;
-  --warn-fg: #ffcf7a;
-  --bad-bg: #42231e;
-  --bad-fg: #ff9a8d;
   --bad-fill: #b3321b; /* --bad-fg is a text colour here: white on it fails */
 
   --cut-tint: #1f3228;
@@ -347,14 +319,12 @@ html.dark {
   --viz-other-ink: #0b0e0d;
 
   /* a step darker than the darkest surface, so the tooltip still floats */
-  --tip-bg: #edf3ef;
-  --tip-fg: #111915;
-  --tip-border: #edf3ef;
 
   --count-warn-bg: #f2c94c; --count-warn-fg: #14201a;
   --count-alert-bg: #d0343a; --count-alert-fg: #ffffff;
 
   color-scheme: dark;
+}
 }
 
 @theme inline {
@@ -415,10 +385,10 @@ html.dark {
   --text-read: var(--fs-read);
   --text-title: var(--fs-title);
   --text-kpi: var(--fs-kpi);
-  /* square everywhere but on a control (docs/design-system.md 1): Tailwind's own names land on the same two radii */
-  --radius-sm: var(--r-sm); --radius-md: var(--r-sm);
-  --radius-lg: 0px; --radius-xl: 0px; --radius-2xl: 0px; --radius-3xl: 0px;
-  --shadow-xl: 0 0 #0000; --shadow-2xl: 0 0 #0000;
+  /* Tailwind's own names land on the library's corners (docs/design-system.md 1) */
+  --radius-sm: var(--r-xs); --radius-md: var(--r-xs);
+  --radius-lg: var(--r-sm); --radius-xl: var(--r-md); --radius-2xl: var(--r-md); --radius-3xl: var(--r-md);
+  --shadow-xl: var(--shadow-lg); --shadow-2xl: var(--shadow-lg);
   --radius-ctl: var(--r-sm);
   --radius-card: var(--r-md);
   --radius-panel: var(--r-lg);
@@ -461,8 +431,7 @@ html, body {
 
 /* ---- data tables: neutral pinned headers, calm zebra + hover, generous
    rhythm. Green stays reserved for brand/actions — headers go quiet. ---- */
-:root { --row-hover: #f0f3f7; }
-html.dark { --row-hover: #252c35; }
+:root { --row-hover: var(--hd-quiet); }
 
 /* Table data reads at 12.8px with tabular figures — dense enough for
    hundreds of rows, still comfortable at arm's length on the floor PCs. */
@@ -479,10 +448,10 @@ main table td.text-sm {
 
 :root {
   --page-accent: var(--foreground); --page-tint: var(--surface-2); --page-ink: var(--foreground);
-  /* a table's head: quiet names on the page itself over an ink rule */
-  --th-bg: var(--surface);
+  /* a table's head: quiet names on a soft band */
+  --th-bg: var(--surface-2);
   --th-fg: var(--muted);
-  --th-rule: var(--foreground);
+  --th-rule: var(--border);
 }
 main table thead tr {
   background: var(--th-bg) !important;
@@ -531,12 +500,6 @@ main table tbody td.stage-split { padding: 0; }
 main table tbody tr:last-child td {
   border-bottom: none;
 }
-/* #1158, Beda 17-12 (frames and lines everywhere): a hairline between a list table's columns, so a figure is read under
-   its head. Zero specificity (:where), so a cell's own border utility still wins; the trackers' stage grids (.print-fit,
-   .grid-lines) keep their own lines, a table shown as cards has none. */
-:where(main .dt:not(.print-fit) > table:not(.grid-lines, [data-cards="on"])) > :where(thead, tbody, tfoot) > tr > :where(th, td) + :where(th, td) {
-  border-inline-start: 1px solid var(--col-rule);
-}
 /* every table reads centred — the heads and the values under them, text and
    figures alike (the owner's call); unlayered and !important so a cell's own
    text-left / text-right / .num utility does not pull it back to a side. A
@@ -567,10 +530,10 @@ main table thead th { vertical-align: middle; }
   height: 36px;
   padding-top: 5px;
   padding-bottom: 5px;
-  background-color: var(--surface);
+  background-color: var(--surface-2);
 }
 :is(main table, .dt > table) > tfoot > tr:first-child > :is(td, th) {
-  border-top: 1px solid var(--foreground);
+  border-top: 1px solid var(--border-strong);
 }
 
 /* every section heading in the app: 20 px in the ink, in the words' own case, over an ink rule where its rows start */
@@ -578,6 +541,7 @@ main h2{
   font-size: var(--fs-head);
   line-height: 1.2;
   font-weight: 700;
+  letter-spacing: -.01em;
   color: var(--foreground);
   margin-bottom: 0.625rem;
 }
@@ -595,6 +559,7 @@ main .hs-trigger{
   background: var(--surface);
   border: 1px solid var(--ctl-border);
   border-radius: var(--r-sm);
+  box-shadow: var(--shadow-sm);
   transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
 main input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])):hover,
@@ -609,8 +574,10 @@ main select:focus,
 main textarea:focus,
 main .date-period-btn:focus-visible,
 main .hs-trigger:focus-visible{
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
+  outline: 3px solid color-mix(in srgb, var(--brand) 28%, transparent);
+  outline-offset: 0;
+  border-color: var(--brand);
+  box-shadow: inset 0 0 0 1px var(--brand);
 }
 
 /* ---- a file to upload: the same control as the others, its "Choose file"
@@ -658,8 +625,8 @@ main input[type="file"]:hover::file-selector-button{ background: var(--surface-3
     height: 16px;
     vertical-align: -3px;
     background: var(--surface);
-    border: 1.5px solid var(--muted);
-    border-radius: 4px;
+    border: 1.5px solid var(--ctl-border);
+    border-radius: 5px;
     cursor: pointer;
   }
   input:where([type="radio"]) { border-radius: 999px; }
@@ -700,37 +667,13 @@ main input[type="file"]:hover::file-selector-button{ background: var(--surface-3
 .fold-chevron { flex: none; color: var(--muted); transition: transform 0.15s ease; }
 .fold[open] > summary .fold-chevron { transform: rotate(180deg); }
 
-/* ---- buttons: shared system classes (btn + variant) ---- */
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.4rem;
-  border-radius: var(--r-sm);
-  border: 1px solid transparent;
-  font-weight: 600;
-  font-size: var(--fs-body);
-  line-height: 1.25;
-  min-height: 38px;
-  padding: 0 0.9rem;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.btn:disabled { color: var(--muted); background: var(--surface-2); border-color: var(--border); cursor: not-allowed; }
-/* native checkboxes, radios and ranges: the tick sits on the fill green */
+/* ---- buttons: the library's (hd-btn, hd-btn-main / -plain / -quiet / -danger), 32 px in a bar; this app adds the
+   page's own size and a row's quiet red ---- */
 :root { accent-color: var(--brand-fill); }
-/* one main button beside the others: filled; the rest are the page's ground with a control's edge */
-.btn-primary { background-color: var(--brand-fill); color: var(--on-brand); }
-.btn-primary:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
-.btn-secondary { background: var(--surface); border-color: var(--ctl-border); color: var(--foreground); }
-.btn-secondary:hover:not(:disabled) { background: var(--surface-2); }
-.btn-ghost { color: var(--foreground); }
-.btn-ghost:hover:not(:disabled) { background: var(--surface-2); }
-.btn-danger { color: var(--bad-fg); }
-.btn-danger:hover:not(:disabled) { background: var(--surface-2); }
-.btn-danger-solid { background-color: var(--bad-fill); color: var(--viz-on); }
-.btn-danger-solid:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 3px; }
-.btn-sm { min-height: 32px; padding: 0 0.7rem; font-size: var(--fs-body); }
+.hd-btn { font-size: var(--fs-body); }
+.hd-btn.btn-lg { min-block-size: 38px; }
+.hd-btn.btn-red, .hd-btn.btn-red:hover { color: var(--bad-fg); }
+.hd-btn.btn-red:hover:not(:disabled) { background: var(--bad-bg); }
 
 /* compact icon-only actions inside rows (edit / delete / more) — the label
    lives in title + aria-label, which the browser shows as the tooltip */
@@ -739,12 +682,12 @@ main input[type="file"]:hover::file-selector-button{ background: var(--surface-3
   place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: 6px;
+  border-radius: var(--r-xs);
   color: var(--muted);
   border: 1px solid transparent;
   transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease, transform 0.12s ease;
 }
-.icon-btn:hover { background: var(--surface-3); color: var(--foreground); border-color: var(--border); }
+.icon-btn:hover { background: var(--surface-3); color: var(--foreground); }
 .icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 /* the Close-out log's ✓ / ✗ — boxed while open, filled once ticked */
 .tick { border-color: var(--border); }
@@ -775,20 +718,13 @@ main input[type="file"]:hover::file-selector-button{ background: var(--surface-3
   font-variant-numeric: tabular-nums;
 }
 
-/* ---- status badges: bordered, calm, professional ---- */
-.pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.25rem;
-  border-radius: var(--r-sm);
-  padding: 0 0.45rem;
-  height: 20px;
-  font-size: var(--fs-label);
-  font-weight: 650;
-  line-height: 18px;
-  white-space: nowrap;
-  border: 1px solid transparent;
-}
+/* ---- status badges: the library's hd-badge; here only their line (an icon before the words, one height) ---- */
+.pill { display: inline-flex; align-items: center; gap: 0.3rem; height: 21px; padding-block: 0; vertical-align: middle; }
+.pill-ok { --tone: var(--ok-fg); --tint: var(--ok-bg); }
+.pill-warn { --tone: var(--warn-fg); --tint: var(--warn-bg); }
+.pill-bad { --tone: var(--bad-fg); --tint: var(--bad-bg); }
+.pill-info { --tone: var(--info-fg); --tint: var(--info-bg); }
+.pill-muted { --tone: var(--ink-soft); --tint: var(--border); }
 /* a mark beside a value, as an icon alone (components/Badge.tsx IconTag):
    one size and one place everywhere, coloured by the pill tones below */
 .icon-tag {
@@ -798,8 +734,9 @@ main input[type="file"]:hover::file-selector-button{ background: var(--surface-3
   width: 20px;
   height: 20px;
   flex: none;
-  border-radius: var(--r-sm);
-  border: 1px solid transparent;
+  border-radius: var(--r-xs);
+  background: var(--tint);
+  color: var(--tone);
   vertical-align: middle;
   cursor: help;
 }
@@ -811,12 +748,6 @@ main input[type="file"]:hover::file-selector-button{ background: var(--surface-3
   .icon-tag-text { position: static; width: auto; height: auto; overflow: visible; clip-path: none; font-size: var(--fs-label); font-weight: 650; }
 }
 .icon-tag:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.pill-ok { background: var(--ok-bg); color: var(--ok-fg); border-color: color-mix(in srgb, var(--ok-fg) 22%, transparent); }
-.pill-warn { background: var(--warn-bg); color: var(--warn-fg); border-color: color-mix(in srgb, var(--warn-fg) 25%, transparent); }
-.pill-bad { background: var(--bad-bg); color: var(--bad-fg); border-color: color-mix(in srgb, var(--bad-fg) 22%, transparent); }
-.pill-muted { background: var(--surface-2); color: var(--muted); border-color: var(--border); }
-.pill-info { background: var(--info-bg); color: var(--info-fg); border-color: color-mix(in srgb, var(--info-fg) 22%, transparent); }
-
 /* ---- the 0..1 percentage washes (components/ui.tsx pctClass): the workbook's
    red → amber → green, in five steps on the status tokens so each cell keeps
    its ink readable in both themes — a fixed light RGB used to sit as pale
@@ -835,7 +766,7 @@ main input[type="file"]:hover::file-selector-button{ background: var(--surface-3
   main select{
     min-height: 42px;
   }
-  .btn { min-height: 42px; }
+  .hd-btn { min-block-size: 42px; }
 }
 
 @keyframes navdrop {
@@ -900,70 +831,6 @@ html.dark .recharts-legend-item-text { color: #aab5ae !important; }
   }
 }
 @media print {
-  /* Paper is always LIGHT. Without this a dark-theme user prints white text on
-     white paper (and, since we force print-color-adjust: exact below, floods
-     every surface with ink). Same values as :root — restated here because
-     html.dark outranks :root and there is no way to "unset" a custom property
-     back to a lower-specificity rule. */
-  html.dark {
-    --background: #ffffff; --on-brand: #ffffff; --ink-soft: #3b4a41; --scrim: #13201a80;
-    --surface: #ffffff;
-    --surface-2: #f2f4f3;
-    --foreground: #1a2420;
-    --border: #d6dbe2;
-    --border-strong: #bcc4ce;
-    --ctl-border: #818b9a;
-    --brand: #1a8150;
-    --brand-dark: #136041;
-    --brand-light: #e4f2ea;
-    --brand-fill: var(--brand);
-    --brand-ink: #157045;
-    --accent-gray: #717171;
-    --ok-bg: #dcefe4;
-    --ok-fg: #136041;
-    --ok-fill: var(--ok-fg);
-    --warn-bg: #fff2cc;
-    --warn-fg: #7f6000;
-    --bad-bg: #fbd9d3;
-    --bad-fg: #9c2006;
-    --cut-tint: #e0efe4;
-    --weld-tint: #dfeaf3;
-    --paint-tint: #f3ecdf;
-    --dlvd-tint: #ece3f7;
-    --req-tint: #cdeef1;
-    --req-fg: #0a5560;
-    --closeout-head: #714b67;
-      --closeout-tint: #e4d0de;
-    --closeout-fg: #5e3656;
-    --shift-day-bg: #ffe8d4;
-    --shift-day-fg: #8a3b00;
-    --shift-night-bg: #e8e5fb;
-    --shift-night-fg: #3d3196;
-    --zebra: #f6f8f7;
-    --item-cf: #bdd5f2;
-    --item-tc: #f9e1ad;
-    --item-tn: #c7c2e3;
-    --item-cb: #f8d0bf;
-    --item-ar: #b9d8c9;
-    --item-mb: #f8d4e2;
-    --ramp-1: #9dc0ee;
-    --ramp-2: #6a9de3;
-    --ramp-3: #3d84da;
-    --ramp-4: #2568b8;
-    --ramp-5: #1a5093;
-    --ramp-6: #12386b;
-    --surface-3: #e9edeb;
-    --info-bg: #e4eefb;
-    --info-fg: #1d5aa8;
-    --hold-row: #fff6d6;
-    --col-emph: #f3f7f5;
-    --row-selected: #e3f1e9;
-    --group-row: #dae8e0;
-    --muted: #5c6964;
-    --prod-1: #2a78d6; --prod-2: #eb6834; --prod-3: #1baf7a; --prod-4: #eda100;
-    --prod-5: #e87ba4; --prod-6: #008300; --prod-7: #4a3aa7; --prod-8: #e34948; --prod-9: #008c9e;
-    color-scheme: light;
-  }
   html.dark .recharts-cartesian-grid line { stroke: #cdd5d1; }
   html.dark .recharts-text { fill: #1a2420; }
 
@@ -1182,23 +1049,17 @@ div.overflow-x-auto > table thead {
 }
 
 /* ---- segmented view switch + recharts chrome ---- */
-.seg { display: inline-flex; max-width: 100%; overflow: hidden; border: 1px solid var(--ctl-border); border-radius: var(--r-sm); background: var(--surface); }
-.seg > a, .seg > button { display: inline-flex; align-items: center; justify-content: center; gap: var(--sp-1); min-height: 32px; padding: 0 12px; font-size: var(--fs-body); font-weight: 500; color: var(--foreground); }
-.seg > a:hover, .seg > button:hover { background: var(--surface-2); }
-/* the choice made is ink, not green: green says made */
-.seg > .on, .seg > .on:hover { background: var(--foreground); color: var(--background); font-weight: 600; }
-.seg:not(.seg-tabs) > :focus-visible { outline-offset: -4px; }
+/* the library's hd-segmented (a choice of a few) and hd-tabs (a page's tabs); here only what this app's own hold */
+.seg.hd-segmented { overflow: visible; }
+.seg > a, .seg > button { white-space: nowrap; }
 .line-tr { --line: var(--line-tr); --line-ink: var(--line-tr-ink); }
 .line-lv { --line: var(--line-lv); --line-ink: var(--line-lv-ink); }
 .line-mb { --line: var(--line-mb); --line-ink: var(--line-mb-ink); }
 .seg > :is(.line-tr, .line-lv, .line-mb):not(.on) > svg { color: var(--line-ink); }
-/* the page's own tabs (#842): a row under a line, the open one underlined in the brand green */
-.seg.seg-tabs { display: flex; flex-wrap: wrap; gap: 0 24px; border: 0; border-bottom: 1px solid var(--foreground); border-radius: 0; background: transparent; overflow: visible; }
-.seg.seg-tabs > a, .seg.seg-tabs > button { min-height: 40px; padding: 0; border-bottom: 4px solid transparent; border-top: 4px solid transparent; }
-.seg.seg-tabs > a:hover, .seg.seg-tabs > button:hover { background: none; text-decoration: underline; text-underline-offset: 4px; }
-.seg.seg-tabs > .on, .seg.seg-tabs > .on:hover { background: transparent; color: var(--foreground); font-weight: 700; border-bottom-color: var(--brand); text-decoration: none; }
-/* a phone keeps the tabs on one row, scrolled sideways (no second row of tabs) */
-@media (max-width: 767px) { .seg.seg-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .seg.seg-tabs::-webkit-scrollbar { display: none; } .seg.seg-tabs > a, .seg.seg-tabs > button { flex: none; white-space: nowrap; } }
+/* the page's own tabs (#842): one row, scrolled sideways where it does not fit */
+.seg.seg-tabs { padding-inline: 0; background: none; scrollbar-width: none; }
+.seg.seg-tabs::-webkit-scrollbar { display: none; }
+.seg.seg-tabs > :is(a, button) { flex: none; padding-inline: 12px; }
 /* a switch shown as icons (the product line): square, the name in its tooltip */
 .seg > .seg-icon { padding: 0 9px; }
 
@@ -1313,7 +1174,7 @@ main select.ctl{ padding-right: 1.6rem; }
   border: 1px solid var(--ctl-border); background: var(--surface); color: var(--foreground);
 }
 .chip-toggle:hover { background: var(--surface-2); }
-.chip-toggle[aria-pressed="true"] { background: var(--foreground); border-color: var(--foreground); color: var(--background); font-weight: 600; }
+.chip-toggle[aria-pressed="true"] { background: var(--brand-light); border-color: var(--brand); color: var(--brand-ink); font-weight: 650; }
 /* a toggle shown as an icon (components/FilterControls.tsx IconToggle): square, the name in its tooltip */
 .chip-icon { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; }
 .chip-icon-count { display: inline-flex; align-items: center; gap: var(--sp-1); width: auto; padding: 0 0.45rem; }
@@ -1323,7 +1184,7 @@ main select.ctl{ padding-right: 1.6rem; }
 .kpi-head { display: flex; align-items: baseline; gap: 0.4rem; min-width: 0; }
 .kpi-code { font-size: var(--fs-body); font-weight: 750; color: var(--foreground); }
 .kpi-name { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.kpi-value { font-size: var(--fs-kpi); line-height: 1.1; font-weight: 700; font-stretch: 75%; font-variant-numeric: tabular-nums; }
+.kpi-value { font-size: var(--fs-kpi); line-height: 1.1; font-weight: 700; font-stretch: var(--hd-figure-stretch); letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
 /* ---- the one progress bar (components/Meter.tsx): the fill in
    --meter-color on a track that is a tint of the same hue, in both themes;
    an optional tick (.meter-mark) where it should be ---- */
@@ -1405,12 +1266,6 @@ main select.ctl{ padding-right: 1.6rem; }
   position: fixed;
   z-index: 60;
   max-width: 320px;
-  padding: 6px 8px;
-  border-radius: var(--r-sm);
-  background: var(--tip-bg);
-  color: var(--tip-fg);
-  border: 1px solid var(--tip-border);
-  font-size: var(--fs-sm);
   font-weight: 500;
   line-height: 1.4;
   text-transform: none;
@@ -1429,7 +1284,9 @@ main select.ctl{ padding-right: 1.6rem; }
  
   background: var(--surface);
   color: var(--foreground);
-  border-color: var(--border);
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  box-shadow: var(--shadow-lg);
   font-size: var(--fs-body);
   pointer-events: auto;
 }
@@ -1457,8 +1314,8 @@ main select.ctl{ padding-right: 1.6rem; }
 .hs-menu {
   position: absolute; top: calc(100% + 4px); inset-inline-start: 0; z-index: 60;
   display: flex; flex-direction: column; gap: 4px;
-  min-width: max(100%, 12rem); max-width: min(24rem, 92vw); max-height: 22rem; padding: 4px;
-  background: var(--surface); border: 1px solid var(--foreground);
+  min-width: max(100%, 12rem); max-width: min(24rem, 92vw); max-height: 22rem; padding: 6px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 13px; box-shadow: var(--shadow-lg);
 }
 /* near the screen's right edge the list opens leftwards (HoverSelect measures it) */
 .hs-menu[data-end] { inset-inline-start: auto; inset-inline-end: 0; }
@@ -1469,7 +1326,7 @@ main .hs-search, .hs-search { height: 30px; width: 100%; padding: 0 8px; border:
 .hs-option:has(> .hs-hint) { display: flex; align-items: baseline; gap: 12px; }
 .hs-hint { margin-inline-start: auto; color: var(--muted); font-size: var(--fs-label); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
 .hs-label { flex: none; }
-.hs-tick { flex: none; width: 14px; height: 14px; border: 1.5px solid var(--border-strong); border-radius: 3px; background: var(--surface); }
+.hs-tick { flex: none; width: 14px; height: 14px; border: 1.5px solid var(--border-strong); border-radius: 4px; background: var(--surface); }
 .hs-tick-on { background: var(--brand); border-color: var(--brand); box-shadow: inset 0 0 0 2px var(--surface); }
 .hs-option { padding: 6px 10px; border-radius: var(--r-sm); font-size: var(--fs-body); white-space: nowrap; cursor: pointer; text-align: start; }
 .hs-option.hs-active { background: var(--surface-2); }
@@ -1563,7 +1420,7 @@ main .hs-search, .hs-search { height: 30px; width: 100%; padding: 0 8px; border:
 .dt-menu-opt > input { flex: none; margin: 0; }
 .dt-menu-count { margin-inline-start: auto; font-size: var(--fs-sm); color: var(--muted); font-variant-numeric: tabular-nums; }
 .dt-menu-none { padding: 8px 6px; color: var(--muted); }
-.dt-menu-foot { display: flex; gap: 6px; justify-content: flex-end; padding: 6px; margin: 6px -6px -6px; border-top: 1px solid var(--border); background: var(--surface-2); border-radius: 0 0 var(--r-lg) var(--r-lg); }
+.dt-menu-foot { display: flex; gap: 6px; justify-content: flex-end; padding: 8px 6px 2px; margin-top: 6px; border-top: 1px solid var(--border); }
 
 /* where a column's figures come from: a hairline over its header, named in
    the band above */
@@ -1760,12 +1617,13 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
 
 /* ---- tabs: a row under one line, the open tab underlined in the brand ---- */
 .tab {
+  border-radius: var(--r-sm) var(--r-sm) 0 0;
   display: inline-flex; align-items: center; gap: 6px;
   padding: 10px 12px; margin-bottom: 0;
   font-size: var(--fs-body); font-weight: 600; line-height: 1.2; white-space: nowrap;
-  position: relative; color: var(--foreground); border-bottom: 4px solid transparent;
+  position: relative; color: var(--foreground); border-bottom: 3px solid transparent;
 }
-.tab:hover { text-decoration: underline; text-underline-offset: 4px; }
+.tab:hover { background: var(--surface-2); }
 .tab-active, .tab-active:hover { font-weight: 700; border-bottom-color: var(--brand); text-decoration: none; }
 .tab-icon { padding-inline: 10px; }
 .tab-count {
@@ -1797,7 +1655,7 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
 
 /* ---- settings rows and section cards ---- */
 .section-card { min-width: 0; }
-.section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 0 0 10px; margin-bottom: 10px; border-bottom: 1px solid var(--foreground); }
+.section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 0 0 10px; margin-bottom: 0; }
 .section-title { font-size: var(--fs-head); font-weight: 700; line-height: 1.2; color: var(--foreground); }
 .section-desc { font-size: var(--fs-sm); color: var(--muted); margin-top: 2px; line-height: 1.45; }
 
@@ -1827,11 +1685,11 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
 
 /* ---- a strip of figures: one card, hairlines between the cells; any number of cells ---- */
 /* compact (Beda 15-12: no tall blocks over a table): a laptop keeps up to eight figures on one row */
-.kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: var(--sp-3) var(--sp-5); padding-block: var(--sp-3); border-block: 1px solid var(--border); border-top-color: var(--foreground); }
+.kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: var(--sp-3) var(--sp-5); padding: var(--sp-3) var(--sp-4); background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-md); }
 /* a cell of the strip is a .kpi without its own frame — the strip is the frame */
 .kpi-strip > .kpi { min-width: 0; background: none; border: 0; }
 .kpi-strip .kpi-label { font-size: var(--fs-label); font-weight: 650; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.kpi-strip .kpi-value { font-size: var(--fs-kpi); font-weight: 700; font-stretch: 75%; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.kpi-strip .kpi-value { font-size: var(--fs-kpi); font-weight: 700; font-stretch: var(--hd-figure-stretch); letter-spacing: -.025em; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .kpi-strip .kpi-sub { font-size: var(--fs-sm); color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* the AI settings' figures: the month leads; on a phone it spans the strip
    and the other four sit two by two, from a tablet all five sit in a row */
@@ -1892,23 +1750,23 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
 
 /* ---- a form field's label, an alert strip ---- */
 .field-label { display: block; font-size: var(--fs-label); font-weight: 650; color: var(--muted); margin-bottom: 6px; }
-.alert { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; font-size: var(--fs-sm); font-weight: 600; line-height: 1.45; }
+.alert { display: flex; align-items: flex-start; gap: 8px; padding: 10px 14px; border-radius: 12px; font-size: var(--fs-sm); font-weight: 600; line-height: 1.45; }
 .alert-bad { background: var(--bad-bg); color: var(--bad-fg); }
 
 /* Dashboard: a comparable summary for each line and a single strip for the shift. */
 .dash-section > h2 {
   /* a rule under each section's heading sets the sections apart (#1158) */
-  border: 0; border-bottom: 1px solid var(--border); padding: 0 0 6px; margin-bottom: 8px; font-size: var(--fs-read); font-weight: 680;
+  border: 0; padding: 0; margin-bottom: 10px; font-size: 16px; font-weight: 680;
   text-transform: none; letter-spacing: -.025em; color: var(--foreground);
 }
 .dash-section > h2 span { letter-spacing: normal; }
 .dash-plan, .dash-chart {
   min-width: 0; background: var(--surface); padding: var(--sp-4);
-  border: 1px solid var(--frame);
+  border: 1px solid var(--frame); border-radius: var(--r-md); box-shadow: var(--shadow-md);
 }
 .dash-plan { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
 .dash-icon {
-  display: grid; place-items: center; width: 32px; height: 32px;
+  display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-sm);
   background: color-mix(in srgb, currentColor 10%, var(--surface));
 }
 /* a line card's counts: three a row, ruled apart, the first of a row with no rule before it */
@@ -1940,22 +1798,22 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
 /* a definition's look (#823): tiles as separate cards, a tile's or a section's colour bar, a framed section, compact rows */
 .dash-day .kpi { border-top: 3px solid var(--tile-accent, transparent); }
 .dash-day-cards.kpi-strip { gap: 12px; background: transparent; border: 0; box-shadow: none; border-radius: 0; overflow: visible; }
-.dash-day-cards.kpi-strip > .dash-tile .kpi, .dash-day-cards.kpi-strip > .kpi { border: 1px solid var(--frame); border-top: 3px solid var(--tile-accent, var(--brand)); background: var(--surface); }
-.report-frame { background: var(--surface); padding: var(--sp-4); }
+.dash-day-cards.kpi-strip > .dash-tile .kpi, .dash-day-cards.kpi-strip > .kpi { border: 1px solid var(--frame); border-top: 3px solid var(--tile-accent, var(--brand)); border-radius: var(--r-md); background: var(--surface); }
+.report-frame { background: var(--surface); padding: var(--sp-4); border-radius: var(--r-md); }
 .dash-section > h2.report-accent { border-inline-start: 4px solid var(--section-accent); padding-inline-start: 10px; }
 /* a report table's cells keep a gap from their rules (#864): the app's tables get theirs from .log-table */
 .report-table :is(td, th) { padding-inline: 8px; }
 .report-compact :is(td, th) { padding-block: 4px; }
 /* #1103: a report table in the app's one look: quiet heads over an ink rule, a hairline under
    each row only (no column lines), the Total bold over an ink rule; a zero reads – (cellWords) */
-main table.report-table tbody tr.report-total > td { background: var(--surface); font-weight: 700; border-top: 1px solid var(--foreground); }
+main table.report-table tbody tr.report-total > td { background: var(--surface-2); font-weight: 700; border-top: 1px solid var(--border-strong); }
 /* #1123, Beda 16-12: a wide report table scrolls sideways inside its card (its block may not grow past the section: min-w-0 on
    the section's grid) and its first column stays pinned, so a row is always known */
 main table.report-table :is(th, td):first-child { position: sticky; left: 0; z-index: 2; background-color: var(--surface); box-shadow: inset -1px 0 0 var(--border); }
 main table.report-table thead th:first-child { z-index: 12; background-color: var(--th-bg); }
 main table.report-table thead tr.report-group-head th:first-child { background: var(--surface-2); }
 /* #828: heads grouped over columns, a sort on every head, rows under heads that fold, tiles' change, tabs in a section */
-.report-group-head th { background: var(--surface); color: var(--foreground); font-weight: 700; border-bottom: 1px solid var(--foreground); }
+.report-group-head th { background: var(--surface-2); color: var(--foreground); font-weight: 700; border-bottom: 1px solid var(--border-strong); }
 .report-group-head th:empty { border-bottom-color: transparent; }
 .report-sort { display: inline-flex; align-items: center; gap: 4px; font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 .report-sort:hover { color: var(--brand-ink); }
@@ -1982,7 +1840,7 @@ tr.report-group button svg { transition: transform .15s; }
 .report-tabs { margin-bottom: var(--sp-2); }
 /* a notes block (the day's checks): a count per level, one row per finding, the rest folded */
 .report-findings {
-  background: var(--surface); overflow: hidden;
+  background: var(--surface); overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-md);
 }
 .report-findings ul { margin: 0; padding: 0; list-style: none; }
 .report-findings-head { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border); background: var(--surface-2); }
@@ -2063,7 +1921,7 @@ main:has(> .login-shell) { padding: 0; }
 }
 .login-control #login-password { padding-inline-end: 48px; }
 .login-control input::placeholder { opacity: 1; color: var(--muted); font-size: var(--fs-md); }
-.login-form .btn { height: 50px; font-size: var(--fs-read); margin-top: 6px; gap: 10px; }
+.login-form .hd-btn { height: 50px; font-size: var(--fs-read); margin-top: 6px; gap: 10px; }
 .login-foot { align-self: end; color: var(--muted); font-size: var(--fs-sm); }
 @media (max-width: 899px) {
   .login-shell { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
@@ -2108,14 +1966,14 @@ main:has(> .login-shell) { padding: 0; }
 .section-icon { display: none; }
 
 /* ---- a row of a menu: a tab's places, the tools, the account, the drawer, a right-click ---- */
-.menu-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 5px 10px; font-size: var(--fs-body); font-weight: 500; line-height: 1.25; text-align: start; color: var(--foreground); cursor: pointer; }
+.menu-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 5px 10px; border-radius: 7px; font-size: var(--fs-body); font-weight: 500; line-height: 1.25; text-align: start; color: var(--foreground); cursor: pointer; }
 .menu-row:hover:not(:disabled), .menu-row:focus-visible { background-color: var(--surface-2); }
 .menu-row:focus-visible { outline-offset: -2px; }
 .menu-row:disabled { color: var(--muted); cursor: not-allowed; }
 .menu-row-on, .menu-row-on:hover:not(:disabled) { background-color: var(--surface-2); font-weight: 700; }
 .menu-row-danger { color: var(--bad-fg); }
 .menu-row-sm { min-height: 32px; gap: 8px; padding: 3px 8px; }
-.menu-panel { border: 1px solid var(--foreground); }
+.menu-panel { border: 1px solid var(--border); border-radius: 13px; box-shadow: var(--shadow-lg); }
 /* the one dimmed backdrop behind a dialog */
 .modal-scrim { position: absolute; inset: 0; background: var(--scrim); animation: drawerfade 0.18s ease-out; }
 .modal-box { animation: aipop-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
@@ -2128,7 +1986,7 @@ main:has(> .login-shell) { padding: 0; }
 /* a titled group of the body: its heading over an ink rule */
 .modal-section + .modal-section { margin-top: var(--sp-4); }
 .modal-section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-1) var(--sp-3); margin-bottom: var(--sp-2); }
-.modal-section-title { flex: 1; min-width: max-content; padding-bottom: 6px; border-bottom: 1px solid var(--foreground); font-size: var(--fs-body); font-weight: 700; color: var(--foreground); }
+.modal-section-title { flex: 1; min-width: max-content; padding-bottom: 6px; border-bottom: 1px solid var(--border); font-size: var(--fs-body); font-weight: 700; color: var(--foreground); }
 .modal-section-body { display: grid; gap: var(--sp-3); min-width: 0; }
 .modal-section-body > * { min-width: 0; }
 .modal-section-hint { flex-basis: 100%; font-size: var(--fs-sm); color: var(--muted); }
@@ -2164,7 +2022,7 @@ main table.table-cards[data-cards="on"] > tbody > tr > td.hist-cell { grid-colum
 .gs-item { display: grid; }
 .gs-group { padding: var(--sp-2) var(--sp-2) var(--sp-1); font-size: var(--fs-label); font-weight: 650; color: var(--muted); }
 /* a result's line: the row that opens it, then the icons of its other screens */
-.gs-line { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; padding-inline-end: var(--sp-1); }
+.gs-line { border-radius: var(--r-sm); display: flex; align-items: center; gap: var(--sp-1); min-width: 0; padding-inline-end: var(--sp-1); }
 .gs-line-on { background: var(--brand-light); color: var(--brand-ink); }
 .gs-row { cursor: pointer; flex: 1; display: flex; align-items: center; gap: var(--sp-3); min-width: 0; padding: var(--sp-2) var(--sp-3); font-size: var(--fs-body); }
 .gs-icon { flex: none; color: var(--muted); }
@@ -2188,7 +2046,7 @@ main table.table-cards[data-cards="on"] > tbody > tr > td.hist-cell { grid-colum
 .modal-actions-start { margin-inline-end: auto; min-width: 0; font-size: var(--fs-sm); color: var(--muted); }
 /* a finger, not a mouse (a tablet, a phone): the popups' buttons, close and links are big enough to press */
 @media (pointer: coarse) {
-  .modal-actions .btn { min-height: 40px; padding-inline: var(--sp-4); }
+  .modal-actions .hd-btn { min-height: 40px; padding-inline: var(--sp-4); }
   .modal-close { width: 40px; height: 40px; }
   .dt-menu-row, .dt-menu-opt { min-height: 36px; }
 }
@@ -2201,7 +2059,7 @@ main table.table-cards[data-cards="on"] > tbody > tr > td.hist-cell { grid-colum
 /* a phone: the popup rises from the foot of the screen, its buttons across it, the main one last */
 @media (max-width: 639px) {
   .modal-place { place-items: end stretch; padding: 0; }
-  .modal-actions > .btn { flex: 1 1 100%; min-height: 44px; }
+  .modal-actions > .hd-btn { flex: 1 1 100%; min-height: 44px; }
   .modal-actions-start { flex-basis: 100%; }
 }
 .login-card { animation: ai-rise 0.45s ease-out backwards; }
@@ -2244,31 +2102,35 @@ main table thead th[data-col-selected] {
 .page-body > * { min-width: 0; }
 .app-top {
   position: sticky; top: 0; z-index: 30; display: flex; align-items: stretch; gap: 8px; min-width: 0;
-  height: var(--bar-h); padding: 0 16px; background: var(--surface); color: var(--foreground); border-bottom: 1px solid var(--foreground);
+  height: var(--bar-h); padding: 0 16px; background: var(--surface); color: var(--foreground); border-bottom: 1px solid var(--border);
 }
 .app-top > * { flex: none; align-self: center; }
 .top-brand { font-size: 22px; font-weight: 800; font-stretch: 125%; line-height: 1; color: var(--brand); }
 .top-brand:focus-visible, .top-page:focus-visible, .bottom-tab:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: -3px; }
 .app-top > .top-pages { display: none; align-self: stretch; gap: 26px; }
-.top-page { display: flex; align-items: center; gap: 6px; font-size: 16px; white-space: nowrap; }
+.top-page { display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 500; color: var(--ink-soft); white-space: nowrap; }
 .top-page:hover { color: var(--brand-ink); }
-.top-page[aria-current] { font-weight: 700; box-shadow: inset 0 -4px 0 var(--brand); }
-.top-count { font-size: 12px; font-weight: 600; }
+.top-page[aria-current] { font-weight: 700; color: var(--foreground); box-shadow: inset 0 -3px 0 var(--brand); }
+.top-count { padding: 1px 8px; border-radius: 99px; font-size: 12px; font-weight: 650; line-height: 18px; }
+.top-count.fl-late { background: var(--bad-bg); }
+.top-count.fl-warn { background: var(--warn-bg); }
 .app-top > .top-slot { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; min-width: 0; flex: 0 1 auto; }
 .top-search, .top-setup {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 40px; height: 40px;
   border: 1px solid var(--ctl-border); border-radius: var(--r-sm); background: var(--surface); color: var(--muted); font-size: var(--fs-body);
 }
 .top-setup { color: var(--foreground); }
-.top-search:hover, .top-setup:hover { border-color: var(--foreground); color: var(--foreground); }
-.top-setup[data-on] { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
+.top-search, .top-setup { box-shadow: var(--shadow-sm); }
+.top-search:hover, .top-setup:hover { border-color: var(--ink-soft); color: var(--foreground); }
+.top-setup[data-on] { background: var(--brand-light); color: var(--brand-ink); border-color: var(--brand); }
 .top-search-text { display: none; white-space: nowrap; }
-.setup-menu { position: absolute; right: 0; top: calc(100% + 11px); z-index: 40; width: 240px; padding: 6px; background: var(--surface); color: var(--foreground); border: 1px solid var(--foreground); }
+.setup-menu { position: absolute; right: 0; top: calc(100% + 11px); z-index: 40; width: 240px; padding: 6px; background: var(--surface); color: var(--foreground); border: 1px solid var(--border); border-radius: 13px; box-shadow: var(--shadow-lg); }
 .page-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-inline-start: auto; }
 @media (min-width: 1024px) {
   .app-top { padding: 0 28px; gap: 10px; }
   .app-top > .top-pages { display: flex; margin-inline-start: 20px; }
 }
+@media (min-width: 1024px) and (max-width: 1179.98px) { .top-slot .date-period-btn { min-width: 0; padding-inline: 4px; } .top-slot .date-period-btn > svg { display: none; } .top-slot .hd-segmented > * { padding-inline: 9px; } .top-count { padding-inline: 6px; } }
 @media (min-width: 1024px) and (max-width: 1279.98px) { .app-top { padding: 0 16px; } .app-top > .top-pages { gap: 16px; margin-inline-start: 10px; } .top-page { font-size: 14px; } }
 @media (min-width: 1400px) { .top-search { width: auto; padding: 0 14px; } .top-search-text { display: inline; } }
 
@@ -2286,7 +2148,7 @@ main table thead th[data-col-selected] {
   .app-bottom {
     position: fixed; inset-inline: 0; bottom: 0; z-index: 29; display: flex; align-items: stretch;
     height: var(--bottom-h); padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
-    background: var(--surface); border-top: 1px solid var(--foreground);
+    background: var(--surface); border-top: 1px solid var(--border);
   }
 }
 @media print { html.has-top body { padding-bottom: 0 !important; } }
@@ -2294,7 +2156,7 @@ main table thead th[data-col-selected] {
   flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
   font-size: 12px; -webkit-tap-highlight-color: transparent;
 }
-.bottom-tab[aria-current] { color: var(--brand-ink); font-weight: 700; box-shadow: inset 0 4px 0 var(--brand); }
+.bottom-tab[aria-current] { color: var(--brand-ink); font-weight: 700; box-shadow: inset 0 3px 0 var(--brand); }
 
 /* ---------- the Log (H4, components/RecordingLog.tsx): a day's recordings, the Day summary, fix / void ---------- */
 .log-table th, .log-table td { padding: 6px 8px; vertical-align: middle; white-space: nowrap; font-size: var(--fs-body); }
@@ -2327,7 +2189,7 @@ button.log-file:hover > span { text-decoration: underline; }
 div.paper-words { white-space: normal; }
 .paper-words-head { font-weight: 600; margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
 .paper-words-list { margin: 0; padding: 0; list-style: none; counter-reset: pw; display: grid; gap: 8px; }
-.paper-words-list > li { counter-increment: pw; position: relative; padding: 8px 10px 8px 34px; background: var(--surface); border: 1px solid var(--border); border-inline-start: 3px solid var(--brand); border-radius: var(--r-sm, 6px); }
+.paper-words-list > li { counter-increment: pw; position: relative; padding: 8px 10px 8px 34px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm); }
 .paper-words-list > li::before { content: counter(pw); position: absolute; inset-inline-start: 9px; top: 8px; font-weight: 700; color: var(--brand); font-variant-numeric: tabular-nums; }
 .pw-from { text-decoration: line-through; color: var(--bad-fg); background: var(--bad-bg); padding: 0 4px; border-radius: 4px; }
 .pw-to { font-weight: 700; color: var(--ok-fg); background: var(--ok-bg); padding: 0 4px; border-radius: 4px; }
@@ -2339,8 +2201,8 @@ div.paper-words { white-space: normal; }
 .page-side:empty { display: none; }
 .page-side { flex: 0 1 clamp(280px, 26vw, 380px); min-width: 280px; align-self: stretch; margin-inline-start: 24px; }
 .page-side:has(> .side-panel-wide) { flex-basis: clamp(360px, 38vw, 560px); min-width: 360px; }
-.side-panel { position: sticky; top: calc(var(--bar-h) + var(--sp-4)); display: flex; flex-direction: column; max-height: calc(100dvh - var(--bar-h) - var(--sp-8)); padding-inline-start: 24px; border-inline-start: 1px solid var(--foreground); }
-.side-panel-head { display: flex; align-items: flex-start; gap: var(--sp-3); padding-bottom: 10px; border-bottom: 1px solid var(--foreground); outline: none; }
+.side-panel { position: sticky; top: calc(var(--bar-h) + var(--sp-4)); display: flex; flex-direction: column; max-height: calc(100dvh - var(--bar-h) - var(--sp-8)); padding: 18px 20px 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-md); }
+.side-panel-head { display: flex; align-items: flex-start; gap: var(--sp-3); padding-bottom: 10px; border-bottom: 1px solid var(--border); outline: none; }
 main .side-panel-title { margin: 0; overflow-wrap: anywhere; }
 .side-panel-sub { margin-top: 2px; font-size: var(--fs-label); color: var(--muted); }
 .side-panel-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding-block: 14px; }
@@ -2357,7 +2219,7 @@ main:has(.side-panel) .paper-dock { display: none; }
    working, the paper stays on the right under the bar; its left edge is dragged to size it ---- */
 .paper-split { display: flex; align-items: flex-start; gap: var(--sp-3); }
 .paper-split > .paper-split-main { flex: 1 1 0; min-width: 0; }
-.paper-dock { position: sticky; top: calc(var(--bar-h) + var(--sp-2)); flex: none; display: flex; flex-direction: column; height: calc(100dvh - var(--bar-h) - var(--sp-4)); /* fitted to the window by PaperDock */ max-width: 70vw; background: var(--surface); border-inline-start: 1px solid var(--foreground); }
+.paper-dock { position: sticky; top: calc(var(--bar-h) + var(--sp-2)); flex: none; display: flex; flex-direction: column; height: calc(100dvh - var(--bar-h) - var(--sp-4)); /* fitted to the window by PaperDock */ max-width: 70vw; background: var(--surface); border-inline-start: 1px solid var(--border); }
 .paper-dock-edge { position: absolute; left: -5px; top: 0; bottom: 0; width: 10px; cursor: col-resize; touch-action: none; z-index: 1; }
 .paper-dock-edge::after { content: ""; position: absolute; left: 4px; top: 50%; width: 2px; height: 40px; margin-top: -20px; border-radius: 2px; background: var(--border-strong); }
 .paper-dock-edge:hover::after, .paper-dock-edge:focus-visible::after { background: var(--brand-ink); }
@@ -2387,8 +2249,8 @@ html.dark .dt tr.paper-shown > td { background: color-mix(in srgb, var(--brand) 
 /* the other rows step back while a paper is open */
 table:has(tr.paper-shown) > tbody > tr:not(.paper-shown) > td { color: var(--muted); }
 .seg > .seg-icon .seg-label { font-size: var(--fs-sm); font-weight: 650; }
-.seg > .seg-icon > b { font-size: 11px; color: var(--muted); }
-.seg > .seg-icon.on > b { color: inherit; }
+.seg:not(.seg-tabs) > :is(a, button) > b { font-size: 11px; font-weight: 650; color: var(--muted); }
+.seg:not(.seg-tabs) > .on > b { color: var(--brand-ink); }
 @media (max-width: 640px) { .seg > .seg-icon .seg-label { display: none; } }
 
 .fix-grid { display: grid; gap: var(--sp-2); grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); }
@@ -2406,7 +2268,7 @@ table:has(tr.paper-shown) > tbody > tr:not(.paper-shown) > td { color: var(--mut
 .skip-link:focus, .skip-link:focus-visible { translate: 0 0; }
 @media print { .skip-link { display: none; } }
 /* a link that is the current one of a few (the Shifts "View / Type" chips): lit like a pressed chip (LIVE-7) */
-.chip-toggle[aria-current="true"] { background: var(--foreground); border-color: var(--foreground); color: var(--background); }
+.chip-toggle[aria-current="true"] { background: var(--brand-light); border-color: var(--brand); color: var(--brand-ink); }
 /* a short word beside an icon-only switch (TR / LV, Month / Week): always on, so no one has to guess from the icon (UI-15) */
 .seg > .seg-icon .seg-word { font-size: var(--fs-sm); font-weight: 650; }
 /* the Dept toggles' short names: on a touch screen, where no tooltip shows (UI-15) */
@@ -2524,7 +2386,7 @@ button.bt-node:hover, .bt-node:has(> .bt-hit:hover) { }
 .date-day:hover:not(:disabled) { background: var(--surface-2); }
 .date-day:disabled { color: var(--border-strong); cursor: default; }
 .date-day.date-in { background: var(--brand-light); color: var(--brand-ink); border-radius: 0; }
-.date-day.date-end { background: var(--brand-fill); color: var(--viz-on); border-radius: var(--r-sm); font-weight: 700; }
+.date-day.date-end { background: var(--brand-fill); color: var(--on-brand); border-radius: 99px; font-weight: 700; }
 .date-day.date-has::after { content: ""; position: absolute; left: 50%; bottom: 3px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--muted); }
 .date-day.date-end.date-has::after { background: currentColor; }
 .date-cal-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; }
@@ -2570,3 +2432,17 @@ table:has(tr.paper-shown) > tbody > tr.row-review:not(.paper-shown) > td:first-c
 /* a Log row the figures do not count (Beda 16-12: the row's colour says it, no column; its hover says why) */
 .log-table tr.log-not-counted > td { color: var(--muted); }
 .log-table tr.log-not-counted > td:first-child { box-shadow: inset 4px 0 0 var(--bad-fg); }
+
+/* ============ blocks: a table and a group of rows stand on a white sheet of the page (ADR 0131) ============ */
+@media screen {
+  .dt, main .fl-scroll { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-md); }
+  .dt .dt, main .dt .fl-scroll { border: 0; border-radius: 0; box-shadow: none; }
+  :is(.modal-body, .side-panel) :is(.dt, .fl-scroll) { box-shadow: none; }
+  /* the frame is the table's own top edge */
+  main .dt > table > thead > tr:first-child > th { border-top-color: transparent; }
+  /* the head's and the foot's band runs unbroken: a list's column line is not drawn there */
+  main .dt:not(.print-fit) > table:not(.report-table) > :is(thead, tfoot) > tr > :is(th, td) { border-right-color: var(--th-bg); border-left-color: var(--th-bg); }
+  main .dt > table:not([data-cards="on"]) > :is(thead, tbody, tfoot) > tr > :is(th, td):first-child:not(.p-0, .stage-split) { padding-inline-start: 14px; }
+  .modal-box { border: 1px solid var(--border); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); }
+}
+@media screen and (max-width: 639px) { .modal-box { border-end-start-radius: 0; border-end-end-radius: 0; } }

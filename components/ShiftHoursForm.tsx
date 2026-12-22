@@ -65,7 +65,7 @@ export function ShiftHoursForm({ short, long, overtime, nightOvertime = 3, offDa
       <div className="flex items-center gap-2 mt-3">
         <button
           type="button"
-          className="btn btn-sm btn-primary"
+          className="hd-btn hd-btn-main"
           disabled={pending || !dirty}
           onClick={() => {
             const fd = new FormData();

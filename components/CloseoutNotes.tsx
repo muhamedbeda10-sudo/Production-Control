@@ -139,7 +139,7 @@ function Note({ n, canEdit }: { n: CloseoutNoteView; canEdit: boolean }) {
       {canEdit && !edit.editing && (
         <button
           type="button"
-          className="btn btn-sm btn-danger shrink-0 opacity-40 group-hover:opacity-100 no-print"
+          className="hd-btn hd-btn-quiet btn-red shrink-0 opacity-40 group-hover:opacity-100 no-print"
           title="Delete this note"
           aria-label="Delete this note"
           disabled={del.pending}

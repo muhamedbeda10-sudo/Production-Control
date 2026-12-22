@@ -298,7 +298,7 @@ export function TableEmpty({ title, hint, action, filtered = false, onClear }: {
   return (
     <div role="status" className="dt-note">
       <EmptyState icon={filtered ? SearchX : Inbox} title={title} hint={hint}
-        action={action ?? (onClear && <button type="button" className="btn btn-sm btn-secondary" onClick={onClear}>Clear the filters</button>)} />
+        action={action ?? (onClear && <button type="button" className="hd-btn hd-btn-plain" onClick={onClear}>Clear the filters</button>)} />
       {filtered && <span className="sr-only">Filters are hiding rows.</span>}
     </div>
   );
@@ -350,8 +350,8 @@ export function MoreRows({ limit, noun = "rows" }: { limit: RowLimit<unknown>; n
   return (
     <div className="more-rows no-print">
       <span className="text-muted tabnum">{formatFigure(limit.shown.length)} of {formatFigure(limit.total)} {noun} shown</span>
-      <button type="button" className="btn btn-sm btn-secondary" onClick={limit.more}>Show {formatFigure(Math.min(left, limit.step))} more</button>
-      <button type="button" className="btn btn-sm btn-ghost" onClick={limit.all}>Show all</button>
+      <button type="button" className="hd-btn hd-btn-plain" onClick={limit.more}>Show {formatFigure(Math.min(left, limit.step))} more</button>
+      <button type="button" className="hd-btn hd-btn-quiet" onClick={limit.all}>Show all</button>
     </div>
   );
 }

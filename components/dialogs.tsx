@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Modal } from "@/components/Modal";
+import { buttonClass } from "@/components/primitives";
 
 // The app's own dialogs in place of the browser's confirm() and prompt():
 // each names what changes, and the safe answer holds the focus.
@@ -48,8 +49,8 @@ export function ConfirmDialog({ title, body, items, confirmLabel, keepLabel = "G
         </ul>
       )}
       <div className="modal-actions">
-        <button ref={cancel} type="button" className="btn btn-secondary" onClick={() => onAnswer(false)}>{keepLabel}</button>
-        <button type="button" className={`btn ${danger ? "btn-danger-solid" : "btn-primary"}`} onClick={() => onAnswer(true)}>{confirmLabel}</button>
+        <button ref={cancel} type="button" className="hd-btn btn-lg hd-btn-plain" onClick={() => onAnswer(false)}>{keepLabel}</button>
+        <button type="button" className={buttonClass(danger ? "danger-solid" : "primary")} onClick={() => onAnswer(true)}>{confirmLabel}</button>
       </div>
     </Modal>
   );

@@ -242,8 +242,8 @@ function SheetMenu({ col, name, ctx, anchor, onClose }: { col: string; name: str
         )}
       </div>
       <div className="dt-menu-foot">
-        <button type="button" className="btn btn-primary btn-sm" disabled={!kept.size} onClick={apply}>OK</button>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>Cancel</button>
+        <button type="button" className="hd-btn hd-btn-main" disabled={!kept.size} onClick={apply}>OK</button>
+        <button type="button" className="hd-btn hd-btn-quiet" onClick={onClose}>Cancel</button>
       </div>
     </FloatingPanel>
   );

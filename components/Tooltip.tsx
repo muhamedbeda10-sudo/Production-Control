@@ -181,7 +181,7 @@ export function Tooltip({
           // a card holds a button, which a tooltip may not
           role={interactive ? "dialog" : "tooltip"}
           aria-label={interactive ? label : undefined}
-          className={interactive ? "tooltip tooltip-card" : "tooltip"}
+          className={interactive ? "tooltip tooltip-card" : "tooltip hd-tip"}
           // placed once measured (above), so it never flashes in the wrong spot
           style={{ left: 0, top: 0, visibility: "hidden" }}
         >

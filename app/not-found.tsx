@@ -15,7 +15,7 @@ export default function NotFound() {
           There is no page at this address. It may have been typed wrong, or the page has left the app — use the menu,
           or go to your first screen.
         </p>
-        <Link href="/" className="btn btn-primary btn-sm inline-flex">Go to your first screen</Link>
+        <Link href="/" className="hd-btn hd-btn-main inline-flex">Go to your first screen</Link>
       </div>
     </div>
   );

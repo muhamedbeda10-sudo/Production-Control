@@ -5,8 +5,12 @@
 // page stays open too, so a device that turns dark in the evening takes an
 // open tab with it. Plain string, no React, so a server layout and a client
 // error boundary can share it.
+/** The look of the whole app, on <html> beside the class `hd-root` (hadi-ui, ADR 0131): the library's modern look at its
+ *  compact density. Its dark theme is the same class `dark` this script and ThemeToggle set. */
+export const LOOK = { "data-profile": "modern", "data-density": "compact" } as const;
+
 /** The browser's bar colour = the top bar's surface (--surface), per theme. */
-export const THEME_COLOR = { light: "#ffffff", dark: "#1a1f26" } as const;
+export const THEME_COLOR = { light: "#ffffff", dark: "#151d19" } as const;
 // …and the bar follows the app's own theme, not only the device's: the
 // script owns the one theme-color meta (React renders none, so hydration and
 // a page change leave it alone) and repaints it on every change of the

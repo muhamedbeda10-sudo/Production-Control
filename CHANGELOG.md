@@ -4,7 +4,15 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-22 night 73, Riyadh (the five pages, part 3: Report, the top bar, the old screens gone #1258)
+## 2026-12-22 night 74, Riyadh (one look with the other applications: Hadi, the modern look #1263)
+
+- Deploy note: no migration, no facts rebuild. To go back: release 73, master `1e69364`.
+- **One look with Beda's other applications: Hadi, the modern look (#1263, Beda 22-12, ADR 0131)**, on every page and the three lines, light and dark, laptop and phone:
+  - Tables, groups and figures stand on white sheets with soft corners on a quiet ground; buttons, switches, tabs, badges, fields, lists, the calendar, menus and dialogs are drawn by the shared library `hadi-ui` 0.3.0 (`vendor/`). What waits on each page of the top bar is a badge.
+  - No figure, filter, address, right, Excel file or stored row changed; column orders and widths, keys and right-click menus work as before.
+  - A print from the dark theme now takes every light colour (the station bars printed dark).
+
+## 2026-12-22 night 73, Riyadh (master `1e69364`: the five pages, part 3: Report, the top bar, the old screens gone #1258)
 
 - Deploy note: no migration, no facts rebuild.
 - The app in five pages, part 3 of 3 (#1258, Beda 22-12, ADR 0130), on the three lines:
