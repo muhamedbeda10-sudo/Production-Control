@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-22 night 74, Riyadh (one look with the other applications: Hadi, the modern look #1263)
+## 2026-12-22 night 74, Riyadh (master `6128190`: one look with the other applications: Hadi, the modern look #1263)
 
 - Deploy note: no migration, no facts rebuild. To go back: release 73, master `1e69364`.
 - **One look with Beda's other applications: Hadi, the modern look (#1263, Beda 22-12, ADR 0131)**, on every page and the three lines, light and dark, laptop and phone:
