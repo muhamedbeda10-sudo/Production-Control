@@ -1802,7 +1802,11 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
 .report-frame { background: var(--surface); padding: var(--sp-4); border-radius: var(--r-md); }
 .dash-section > h2.report-accent { border-inline-start: 4px solid var(--section-accent); padding-inline-start: 10px; }
 /* a report table's cells keep a gap from their rules (#864): the app's tables get theirs from .log-table */
-.report-table :is(td, th) { padding-inline: 8px; }
+.report-table :is(td, th) { padding-inline: 7px; }
+/* a cell's value, the line under it and its meter stand on the column's own edge; a date or a code keeps to one line */
+.cell-stack { display: inline-flex; flex-direction: column; align-items: flex-start; }
+[data-align="num"] > .cell-stack { align-items: flex-end; }
+[data-align="mid"] > .cell-stack { align-items: center; }
 .report-compact :is(td, th) { padding-block: 4px; }
 /* #1103: a report table in the app's one look: quiet heads over an ink rule, a hairline under
    each row only (no column lines), the Total bold over an ink rule; a zero reads – (cellWords) */
