@@ -135,6 +135,28 @@ export function reportBending<T extends Pick<StageFact, "orderKey" | "component"
   });
 }
 
+/** An order's design: its BoM, else its FG (the LV and MB plans name no BoM). */
+export const designOf = (o: { bom: string | null; fg: string }): string => (o.bom || o.fg).trim();
+
+/** A design's units at a component's stage, over every MO of it (#1250: the report reads its figures by BoM, not by MO).
+ *  An MO done at every stage has one row for them all (stage ''): it counts at each stage it holds no row of. */
+export function designStages(stages: readonly Pick<StageFact, "orderKey" | "bom" | "fg" | "component" | "stage" | "plan" | "done" | "left">[]) {
+  const orders = new Map<string, Map<string, Map<string, (typeof stages)[number]>>>();
+  const keyOf = (st: { bom: string | null; fg: string; component: string }) => `${designOf(st).toLowerCase()}\u0000${st.component}`;
+  for (const st of stages) {
+    const mos = orders.get(keyOf(st)) ?? new Map<string, Map<string, (typeof stages)[number]>>();
+    orders.set(keyOf(st), mos.set(st.orderKey, (mos.get(st.orderKey) ?? new Map()).set(st.stage, st)));
+  }
+  return (st: { bom: string | null; fg: string; component: string; stage: string }) => {
+    const sum = { plan: 0, done: 0, left: 0 };
+    for (const own of orders.get(keyOf(st))?.values() ?? []) {
+      const at = own.get(st.stage) ?? own.get("");
+      if (at) { sum.plan += at.plan; sum.done += at.done; sum.left += at.left; }
+    }
+    return sum;
+  };
+}
+
 /** The facts of a run of one shift (#1104): what the report day's shift figures read (the Daily Report, Machine Logs,
  *  their records, the attendance, the day block). `out` = the run of that shift ('' = the whole day's); `pmap` = the
  *  parts maps the Parts # are named off. */

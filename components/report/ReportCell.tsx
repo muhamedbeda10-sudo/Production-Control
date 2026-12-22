@@ -3,7 +3,6 @@ import type { CSSProperties } from "react";
 import { ArrowDown, ArrowRight, ArrowUp, Circle, Flag } from "lucide-react";
 import { Badge, type BadgeTone } from "@/components/Badge";
 import { Meter } from "@/components/Meter";
-import { isPartsCell } from "@/lib/domain/reports/days";
 import type { Cell, CellMark, CellTone, ColumnView } from "@/lib/domain/reports/run";
 import type { Accent } from "@/lib/domain/reports/spec";
 import { isProductLine } from "@/lib/domain/lines";
@@ -59,17 +58,10 @@ function RuleIcon({ i, set }: { i: 0 | 1 | 2; set?: string }) {
 /** A figure's words on screen: a zero as – (#1103, the reports' one look, as the Excel file writes it). */
 export const cellWords = (c: Cell): string => (c.v === 0 ? "–" : c.t);
 
-/** A cell of several parts, a line each: the part, its pieces at the end of the line. */
-const PartLines = ({ t }: { t: string }) => (
-  <span className="grid gap-0.5 text-start whitespace-nowrap">
-    {t.split("\n").map((l) => { const at = l.lastIndexOf(": "); return <span key={l} className="flex justify-between gap-3 text-sm font-normal"><span>{l.slice(0, at)}</span><span className="tabnum font-semibold">{l.slice(at + 2)}</span></span>; })}
-  </span>
-);
-
 export function CellBody({ c, meter = false, col }: { c: Cell; meter?: boolean; col?: Pick<ColumnView, "rules"> }) {
   const empty = c.v === null || c.v === undefined || c.v === "";
   const icons = c.x?.icon !== undefined ? col?.rules?.find((r) => r.kind === "icons") : undefined;
-  const words = c.b && !empty ? <Badge tone={c.b as BadgeTone}>{c.t}</Badge> : isPartsCell(c.t) ? <PartLines t={c.t} /> : <span className={empty || c.v === 0 ? "text-muted" : "tabnum"}>{cellWords(c)}</span>;
+  const words = c.b && !empty ? <Badge tone={c.b as BadgeTone}>{c.t}</Badge> : <span className={empty || c.v === 0 ? "text-muted" : "tabnum"}>{cellWords(c)}</span>;
   const main = icons?.kind === "icons" ? <span className="inline-flex items-center gap-1"><RuleIcon i={c.x!.icon!} set={icons.set} />{words}</span> : words;
   const body = (
     <span className="inline-flex flex-col items-center">

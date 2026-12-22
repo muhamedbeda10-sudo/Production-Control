@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readInputsFile } from "./numberLock";
 import { ENG, orderPartsOf } from "./engine";
-import { factsOf, reportBending } from "./facts";
+import { designStages, factsOf, reportBending } from "./facts";
 
 // The facts (#974) are the run's figures flattened: the Parts window's, and every paper of the day once at least.
 const inp = readInputsFile("tests/fixtures/tracking/inputs-2026-12-09.json.gz");
@@ -47,5 +47,14 @@ describe("reportBending (ADR 0104, #1243): a Bending figure's rows sum to it", (
   });
   it("adds the row to a USS order done at every stage", () => {
     expect(read([row("u", "", 0), row("u", "Cutting", 1)])).toEqual(["u  0", "u Cutting 1", "u Bending 1"]);
+  });
+});
+
+describe("designStages (#1250): a stage's units over every MO of a BoM", () => {
+  const row = (orderKey: string, bom: string, stage: string, plan: number, done: number) => ({ orderKey, bom, fg: `FG-${bom || "BOX"}`, component: "Core", stage, plan, done, left: plan - done });
+  const of = designStages([row("a", "X1", "Cutting", 40, 19), row("a", "X1", "Welding", 40, 0), row("b", "x1", "", 10, 10), row("c", "X1", "", 5, 5), row("c", "X1", "Cutting", 5, 5), row("d", "", "Cutting", 7, 2)]);
+  it("adds the MOs done at every stage once, and reads an order with no BoM by its FG", () => {
+    expect(of({ bom: "X1", fg: "", component: "Core", stage: "Cutting" })).toEqual({ plan: 55, done: 34, left: 21 });
+    expect(of({ bom: null, fg: "FG-BOX", component: "Core", stage: "Cutting" })).toEqual({ plan: 7, done: 2, left: 5 });
   });
 });
