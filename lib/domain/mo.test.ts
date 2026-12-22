@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isMoNumber, moShort, normMo, typedMo } from "./mo";
+import { isMoNumber, normMo, typedMo } from "./mo";
 
 describe("an MO (#287: one normalisation)", () => {
   it("normalises as the plans keep it", () => {
@@ -12,10 +12,8 @@ describe("an MO (#287: one normalisation)", () => {
     expect(typedMo("16637-001", "SF01")).toBe("SF01/MO/16637-001");
     expect(typedMo("sf01/mo/16637")).toBe("SF01/MO/16637");
   });
-  it("knows the ERP's shape and the short number", () => {
+  it("knows the ERP's shape", () => {
     expect(isMoNumber("PF01/MO/45280")).toBe(true);
     expect(isMoNumber("45280")).toBe(false);
-    expect(moShort("PF01/MO/35280")).toBe("35280");
-    expect(moShort("no-slash")).toBe("no-slash");
   });
 });

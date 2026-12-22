@@ -42,24 +42,26 @@ export function trackerPartsSeen(hidden: ReadonlySet<string>, line: ProductLine 
 
 
 export const TABS: TabDef[] = [
-  { id: "closeout", label: "Closing (Plan Tracker) and its dashboard", paths: ["/closeout", "/handover", "/dashboards/closeout"] },
-  { id: "shifts", label: "Shifts", paths: ["/shifts"] },
-  // the recording log (H4): every paper, production row and attendance row, fix / void
-  { id: "log", label: "Log", paths: ["/log", "/records"] },
+  { id: "closeout", label: "Handover", paths: ["/handover"] },
+  // two faces of Records, a screen of their own for whom sees them: the old address is their name here, and next.config.ts
+  // sends it on to /records?view=attendance
+  { id: "shifts", label: "Records — Attendance and Stops", paths: ["/shifts"] },
+  // the recording log (H4): every paper and row, fix / void; with it the delay notes, the MTR's rows and the data checks
+  { id: "log", label: "Records — Papers and rows", paths: ["/records", "/orders/delays", "/reports/checks"] },
 
   // the id stays "tracker": the transformers' sheets (monthly and weekly), and the route when the address names no line
-  { id: "tracker", label: "Plan Tracker — Transformers", paths: ["/tracker", "/orders"] },
+  { id: "tracker", label: "Orders — Transformers", paths: ["/orders"] },
   // a part of the transformers' sheets, switched off on its own (trackerPartsSeen) — no screen of its own
-  { id: TRACKER_DELIVERED_TAB, label: "Plan Tracker — the Delivered column", paths: [] },
+  { id: TRACKER_DELIVERED_TAB, label: "Orders — the Delivered column", paths: [] },
   // the panels' Plan Tracker is the same route on ?line=LV — a screen of its own
-  { id: TRACKER_LV_TAB, label: "Plan Tracker — LV Panels", paths: ["/tracker", "/orders"], line: "LV" },
+  { id: TRACKER_LV_TAB, label: "Orders — LV Panels", paths: ["/orders"], line: "LV" },
   // the meter boxes' Plan Tracker: the same route on ?line=MB (ADR 0026)
-  { id: TRACKER_MB_TAB, label: "Plan Tracker — Meter Boxes", paths: ["/tracker", "/orders"], line: "MB" },
+  { id: TRACKER_MB_TAB, label: "Orders — Meter Boxes", paths: ["/orders"], line: "MB" },
   // Reports (was the Dashboard; the id stays for the rights already given); the old addresses are sent on in next.config.ts
-  { id: "report.production", label: "Today and Reports", paths: ["/today", "/reports"] },
+  { id: "report.production", label: "Today and Report", paths: ["/today", "/reports"] },
   // an order or a code stage by stage (its log rows, who recorded them): a screen of its own since the audit of
   // 10-12 — an account made before keeps it (it is not in their hidden list), a new one starts with it closed
-  { id: "trace", label: "Trace", paths: ["/trace"] },
+  { id: "trace", label: "Orders — one order", paths: ["/trace"] },
   // the Floor pages (worklists, 3D Floor), the Daily log and the daily production report left the app (D210, D213):
   // their ids are gone from here, and one still stored for an account is dropped when read (parseHiddenTabs); so are
   // the Orders Registry and Capacity (Beda 15-12: orders and plans come in through the API, followed on the Plan Tracker)
@@ -68,7 +70,7 @@ export const TABS: TabDef[] = [
   { id: "history", label: "Change history", paths: ["/admin/history"] },
   // the Configuration (the id stays for the screens already ticked; the cutting planner it once opened is a separate
   // application since 15-12, ADR 0110, and the Machine plan left with it)
-  { id: "planning", label: "Configuration", paths: ["/admin/library"] },
+  { id: "planning", label: "Parts maps, settings & forms", paths: ["/admin/library"] },
 ];
 
 /** Tabs that open only with a key of their own as well (lib/domain/permissions.ts):
@@ -136,7 +138,7 @@ export function seesOnAnyLine(hidden: ReadonlySet<string>, pathname: string): bo
 }
 
 /** Whether someone sees the Plan Tracker of either line. */
-export const seesAnyTracker = (hidden: ReadonlySet<string>): boolean => seesOnAnyLine(hidden, "/tracker");
+export const seesAnyTracker = (hidden: ReadonlySet<string>): boolean => seesOnAnyLine(hidden, "/orders");
 
 export function canSeePath(hidden: ReadonlySet<string>, pathname: string, line?: ProductLine | null): boolean {
   const t = tabForPath(pathname, line);
@@ -164,8 +166,8 @@ export const noAccessHref = (pathname: string): string => `/no-access?from=${enc
 /** Where to send someone whose screen is off: the first one they see, in
  *  the order the menu reads; null when every one is off. */
 export function firstVisiblePath(hidden: ReadonlySet<string>): string | null {
-  // Reports first (Beda 16-12, #993: no Dashboard, the reports are where he follows), then the Plan Tracker
-  const order = ["report.production", "tracker", TRACKER_LV_TAB, TRACKER_MB_TAB, "closeout", "shifts"];
+  // Today first (ADR 0130), then the pages as the menu lists them
+  const order = ["report.production", "tracker", TRACKER_LV_TAB, TRACKER_MB_TAB, "log", "closeout", "shifts"];
   // a right with no screen of its own is never a place to land
   const pick = [...order.map((id) => TABS.find((t) => t.id === id)!), ...TABS].find((t) => !hidden.has(t.id) && t.paths.length > 0);
   if (!pick) return null;

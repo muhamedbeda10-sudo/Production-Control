@@ -33,33 +33,33 @@ export interface ActionDef {
 }
 
 export const ACTIONS = {
-  // ---- recording (Record papers on the Plan Tracker bar; the Log's fix / void) ----
-  "papers.record": { label: "Record papers: a line's production rows typed off a paper, on an approval card (the API's propose_record_papers)", screen: "/tracker", key: RECORD_PERM },
-  "papers.fix": { label: "Fix, void or put back a recorded row on the Log, on a line whose Plan Tracker is seen (the API's propose_log_change)", screen: "/log", lineScreen: "/tracker", key: RECORD_PERM },
-  "mtr.sync": { label: "Send the MTR sheet's rows (the API's POST /api/v1/mtr, the same sync and checks as n8n's hourly call), and read the sync's runs", screen: "/log", key: "mtr.sync" },
-  "log.read": { label: "Read the Log: the recorded rows and their kept papers", screen: "/log" },
-  "quality.accept": { label: "Accept a Data quality finding that will not be fixed, with its reason, or put it back on the list (the API's propose_quality_accept)", screen: "/log", key: RECORD_PERM },
-  // ---- the Plan Tracker ----
-  "tracker.read": { label: "Read a line's Plan Tracker: its figures (the assistant's too) and an MO's parts (made / left / missing)", screen: "/tracker" },
+  // ---- recording (the API's cards; the fix / void in Records) ----
+  "papers.record": { label: "Record papers: a line's production rows typed off a paper, on an approval card (the API's propose_record_papers)", screen: "/orders", key: RECORD_PERM },
+  "papers.fix": { label: "Fix, void or put back a recorded row in Records, on a line whose Orders is seen (the API's propose_log_change)", screen: "/records", lineScreen: "/orders", key: RECORD_PERM },
+  "mtr.sync": { label: "Send the MTR sheet's rows (the API's POST /api/v1/mtr, the same sync and checks as n8n's hourly call), and read the sync's runs", screen: "/records", key: "mtr.sync" },
+  "log.read": { label: "Read Records: the recorded rows and their kept papers", screen: "/records" },
+  "quality.accept": { label: "Accept a Data quality finding that will not be fixed, with its reason, or put it back on the list (the API's propose_quality_accept)", screen: "/records", key: RECORD_PERM },
+  // ---- the orders ----
+  "tracker.read": { label: "Read a line's orders: its figures (the assistant's too) and an MO's parts (made / left / missing)", screen: "/orders" },
   "planLibrary.read": { label: "Read the configuration: the gaps and the factory settings (Setup › Configuration)", screen: "/admin/library" },
   "planLibrary.edit": { label: "Change the configuration: add, change or delete a row of its tables (Setup › Configuration)", screen: "/admin/library", key: "planLibrary.edit" },
-  "plans.file": { label: "Bring a line's monthly plan file into its plan: review, then save (the API's propose_plan_file and propose_plan_order)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
-  "plans.weekly": { label: "Import the TR weekly delivery plan: a dry run, then the import (the API's propose_weekly_plan; the Orders screen left 15-12)", screen: "/tracker", key: "plans.import", who: "admin" },
-  "partsMap.edit": { label: "Read and change a line's parts maps: edit, add, void or put back a map line (Setup › Configuration › Parts maps)", screen: "/tracker", key: (line) => linePermKey(line, "import") },
-  "trace.read": { label: "Read Trace: an order's papers, placements and figures, explained", screen: "/trace" },
-  "closeout.write": { label: "Change Closing rows: the ERP MO typed, the status, a note (the rows' line Closing key; the API's propose_closing_rows)", screen: "/closeout" },
-  "closeout.read": { label: "Read Closing: the orders' closing status and notes (the assistant's closing reads)", screen: "/closeout" },
-  "shifts.noProduction": { label: "Tick or untick a department shift's No production on Shifts (the department's attendance right; the API's propose_no_production)", screen: "/shifts" },
-  "shifts.stops": { label: "Record, end, fix or delete a machine stop on Shifts (the department's shift key; the API's propose_machine_stop / propose_stop_end / propose_stop_fix / propose_stop_delete)", screen: "/shifts" },
-  "shifts.read": { label: "Read Shifts: the attendance and the machines' stops (the assistant's shift reads)", screen: "/shifts" },
+  "plans.file": { label: "Bring a line's monthly plan file into its plan: review, then save (the API's propose_plan_file and propose_plan_order)", screen: "/orders", key: (line) => linePermKey(line, "import") },
+  "plans.weekly": { label: "Import the TR weekly delivery plan: a dry run, then the import (the API's propose_weekly_plan; the Orders screen left 15-12)", screen: "/orders", key: "plans.import", who: "admin" },
+  "partsMap.edit": { label: "Read and change a line's parts maps: edit, add, void or put back a map line (Setup › Parts maps)", screen: "/orders", key: (line) => linePermKey(line, "import") },
+  "trace.read": { label: "Read an order's page: its papers, placements and figures, explained", screen: "/trace" },
+  "closeout.write": { label: "Change Closing rows: the ERP MO typed, the status, a note (the rows' line Closing key; the API's propose_closing_rows)", screen: "/handover" },
+  "closeout.read": { label: "Read Closing: the orders' closing status and notes (the assistant's closing reads)", screen: "/handover" },
+  "shifts.noProduction": { label: "Tick or untick a department shift's No production in Records (the department's attendance right; the API's propose_no_production)", screen: "/shifts" },
+  "shifts.stops": { label: "Record, end, fix or delete a machine stop in Records (the department's shift key; the API's propose_machine_stop / propose_stop_end / propose_stop_fix / propose_stop_delete)", screen: "/shifts" },
+  "shifts.read": { label: "Read the attendance and the machines' stops (the assistant's shift reads)", screen: "/shifts" },
   // ---- Reports (ADR 0107) ----
-  "report.read": { label: "Read the reports (Reports: the Dashboard and every report, their Excel and PDF; the API's get_reports, run_report)", screen: "/reports" },
+  "report.read": { label: "Read the reports (every report, their Excel and PDF; the API's get_reports, run_report)", screen: "/reports" },
   "report.delays": { label: "Type a delayed MO's delay reason, recovery plan and expected date on a report's orders table", screen: "/reports", key: "report.delays" },
   "report.define": { label: "Add, change, order or remove a report: its definition (the API's propose_report / propose_report_remove cards)", screen: "/reports", who: "owner" },
   "views.define": { label: "Set the screens' looks kept as data: a table's opening sort, filters and saved views, the progress colour limits, a table's column order (the API's propose_table_view / propose_colour_limits / propose_table_layout cards, ADR 0115)", screen: "/admin/users", who: "owner" },
   // ---- the app's own setup (ADR 0080: the owner's Claude works these through the API too) ----
   "accounts.manage": { label: "Manage the accounts: make one, change its admin standing, keys and screens, deactivate, delete or set its password (Admin › Users & Permissions)", screen: "/admin/users", who: "owner" },
-  "settings.shiftHours": { label: "Set what the plant's shifts and their overtime are worth in hours, and the days off (Configuration › Factory settings › Shift hours)", screen: "/admin/library", who: "admin" },
+  "settings.shiftHours": { label: "Set what the plant's shifts and their overtime are worth in hours, and the days off (Setup › Factory settings › Shift hours)", screen: "/admin/library", who: "admin" },
 } as const satisfies Record<string, ActionDef>;
 
 export type Action = keyof typeof ACTIONS;

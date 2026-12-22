@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type Cell, type TrackInputs } from "./engine";
-import { TYPED_SOURCE, groupIssues, holderOf, bomsWithoutMap, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, mapTreeOf, mapLineFields, mapLineIssues, mapRowSubject, mappedModels, planDesigns, planFgs, typedMapCells, type MapLineFields } from "./partsMap";
+import { TYPED_SOURCE, groupIssues, holderOf, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, mapTreeOf, mapLineFields, mapLineIssues, mapRowSubject, mappedModels, planDesigns, planFgs, typedMapCells, type MapLineFields } from "./partsMap";
 import { auditLineOf, rowSubject } from "./recordingLog";
 import { BOX_DESIGN } from "./engine/layout";
 
@@ -23,23 +23,11 @@ describe("which BoMs have a parts map", () => {
     expect(hasPartsMap(m, { bom: "B2", fg: "FG-1", line: "TX" })).toBe(false);
   });
 
-  it("the BoMs with none, each once, in order", () => {
-    expect(bomsWithoutMap(pmap, ["B2", "A1", "b2 ", "", "C3"])).toEqual(["B2", "C3"]);
-  });
-
   it("a box plan's FGs, one per order, with the map line their papers read (#731)", () => {
     const mb = planFgs(inp.plans.MB, "MB"), lv = planFgs(inp.plans.LV, "LV");
     expect(mb.length).toBeGreaterThan(0);
     expect(mb.every((f) => f.fg && f.line === "MB")).toBe(true);
     expect(lv.every((f) => f.fg && ["USS", "PSS"].includes(f.line))).toBe(true);
-  });
-
-  it("16 of the TX plan's 70 BoMs on 09-12", () => {
-    const P = ENG.PLAN.TX, boms = inp.plans.TX.slice(3).filter((r) => String(r[P.mo] ?? "").trim()).map((r) => r[P.bom]);
-    expect(new Set(boms.map((b) => String(b).trim())).size).toBe(70);
-    const gaps = bomsWithoutMap(inp.pmap, boms);
-    expect(gaps.length).toBe(16);
-    expect(gaps).toEqual(expect.arrayContaining(["12011E18M14", "78006E12M13"]));
   });
 });
 

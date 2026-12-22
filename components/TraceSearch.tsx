@@ -35,9 +35,9 @@ export function TraceSearch({ initial = "", initialMode = "bom", line, filter }:
   };
   return (
     <div className="trace-search flex flex-wrap items-center gap-2 max-sm:w-full">
-      <Segmented label="Trace by" value={mode} onChange={switchMode} options={[
-        { value: "bom", label: "BOM", title: "Trace a code (BOM)" },
-        { value: "mo", label: "MO", title: "Trace an order (MO)" },
+      <Segmented label="Open by" value={mode} onChange={switchMode} options={[
+        { value: "bom", label: "BOM", title: "Open a code (BOM)" },
+        { value: "mo", label: "MO", title: "Open an order (MO)" },
       ]} />
       <div className="relative min-w-0 max-sm:flex-1">
         <Search size={15} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted pointer-events-none" aria-hidden />
@@ -47,12 +47,12 @@ export function TraceSearch({ initial = "", initialMode = "bom", line, filter }:
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && go()}
           placeholder={mode === "bom" ? "Find a BOM…" : "Enter an MO…"}
-          aria-label={mode === "bom" ? "Trace a code (BOM)" : "Trace an order (MO)"}
+          aria-label={mode === "bom" ? "Open a code (BOM)" : "Open an order (MO)"}
           className="ctl pl-8 w-full sm:w-56 ltr"
         />
       </div>
       <button type="button" onClick={go} className="btn btn-primary btn-sm" disabled={!q.trim()}>
-        Trace
+        Open
       </button>
     </div>
   );

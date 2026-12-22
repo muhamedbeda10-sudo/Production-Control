@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { PartsMapChange } from "@/lib/tracking/partsMap";
 import { productLine, text } from "./common";
 
-// Parts maps on Plan orders (app/tracker/partsMapActions.ts).
+// Parts maps on Plan orders (app/orders/partsMapActions.ts).
 
 /** A line's maps, and the lines of one of them (none picked: the list only). */
 export const partsMapViewSchema = z.object({ line: productLine, model: text(120).optional().transform((m) => m || null) });

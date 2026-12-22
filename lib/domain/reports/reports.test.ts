@@ -78,7 +78,7 @@ describe("ADR 0107: the runner", () => {
     const views = blockViews(b, () => rows, ctx, "x") as TableView[];
     expect(views.map((v) => v.title)).toEqual(["Transformers", "LV Panels", "Meter Boxes"]); // a line in its format: its name
     const cell = views[0].rows[0].cells[1];
-    expect(cell).toMatchObject({ t: "4", h: "/log?day=2026-12-14&lineOf=TR&output=" });
+    expect(cell).toMatchObject({ t: "4", h: "/records?day=2026-12-14&lineOf=TR&output=" });
     expect(views[0].rows[0].cells[0].b).toBe("danger");
   });
   it("a pivot is rows by a field and a column per value met", () => {
@@ -105,7 +105,7 @@ describe("ADR 0107: templates and links", () => {
   it("a link stays in the app: a report drill, a row's own address only when it is the app's", () => {
     expect(hrefOf({ screen: "report", slug: "production", page: "mtr", day: "{$day}", hash: "gaps" }, {}, ctx)).toBe("/reports/production?page=mtr&day=2026-12-14#gaps");
     expect(hrefOf({ screen: "report", page: "x" }, {}, ctx)).toBe("/reports/dashboard?page=x");
-    expect(hrefOf({ screen: "row", field: "href" }, { href: "/log/quality?x=1" }, ctx)).toBe("/log/quality?x=1");
+    expect(hrefOf({ screen: "row", field: "href" }, { href: "/reports/checks?x=1" }, ctx)).toBe("/reports/checks?x=1");
     for (const href of ["//evil.com", "/\\evil.com", "https://evil.com"]) expect(hrefOf({ screen: "row", field: "href" }, { href }, ctx)).toBeNull();
     expect(hrefOf({ screen: "report", slug: "../admin" }, {}, ctx)).toBeNull();
   });
@@ -144,7 +144,7 @@ describe("#823: a report's look is part of its definition (an API edit, no relea
   });
 
   it("a notes block gives each finding its bold lead, its level and the level's colour", () => {
-    const rows = [{ level: "Blocked", source: "Papers", what: "No papers", count: 1, href: "/log" }, { level: "Needs review", source: "MTR", what: "Sync late", count: 1, href: null }];
+    const rows = [{ level: "Blocked", source: "Papers", what: "No papers", count: 1, href: "/records" }, { level: "Needs review", source: "MTR", what: "Sync late", count: 1, href: null }];
     const [v] = blockViews({ kind: "notes", query: { source: "checks" }, text: "{what}", lead: "{source}", badge: "level", tone: "level", shown: 1 }, () => rows, ctx, "n");
     expect(v).toMatchObject({ kind: "notes", shown: 1, items: [{ t: "No papers", lead: "Papers", b: "Blocked", n: "bad" }, { t: "Sync late", lead: "MTR", b: "Needs review", n: "warn" }] });
   });

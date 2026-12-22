@@ -12,19 +12,19 @@ import { IconTag } from "@/components/Badge";
 import { OrderPartsPanel } from "@/components/OrderParts";
 import type { PartsOf } from "@/components/OrderPartsPanel";
 import { Checkbox, Segmented } from "@/components/primitives";
+import { LineLinks } from "@/components/flow/LineLinks";
+import { OrdersTabs } from "@/components/flow/OrdersTabs";
 import { ViewTools, matchesFocus, quickStatuses, type FocusProps } from "@/components/ViewTools";
 import { useClosedRows } from "@/components/useSetParam";
 import { BarKey, FlowHead, FlowTable, LateDays, StageCell } from "@/components/flow/parts";
 import { monthLabelSortKey } from "@/lib/domain/dates";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { gapsHref } from "@/lib/domain/gaps";
-import { LINE_LABEL, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import { partsMapHref, traceHref } from "@/lib/domain/links";
 import { GROUP_BY, HELD_LABEL, boardGroups, segmentWord, type BoardRow, type GroupBy, type OrderBoard } from "@/lib/domain/orderBoard";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { planWeekMatches, planWeekOptions } from "@/lib/domain/planWeek";
 
-const LINE_NAME: Record<ProductLine, string> = { TR: "Transformers", LV: "LV panels", MB: "Meter boxes" };
 const BY_WORD: Record<GroupBy, string> = { held: "Held at", week: "Week", due: "Due date" };
 const STATUSES = [{ value: "hold", label: "On hold" }, { value: "closed", label: "Closed" }, { value: "all", label: "Open and closed" }, ...quickStatuses.filter((q) => q.value !== "delayed")];
 
@@ -106,7 +106,10 @@ export function OrderBoardView({ board, d, account, focus, closed, hasClosed, no
   return <>
     <div className="fl-bar no-print">
       <h1>Orders</h1>
-      <Segmented label="Product line" value={line} options={PRODUCT_LINES.map((l) => ({ value: l, label: LINE_LABEL[l], word: LINE_NAME[l], href: dayHref(`/orders?line=${l}`, d) }))} />
+      <OrdersTabs here="orders" d={d} line={line} />
+    </div>
+    <div className="fl-bar no-print">
+      <LineLinks line={line} path="/orders" hrefOf={(h) => dayHref(h, d)} />
       <span className="fl-bar"><span className="fl-muted">Group by</span>
         <Segmented label="Group by" value={by} onChange={setBy} options={GROUP_BY.map((g) => ({ value: g, label: BY_WORD[g], word: BY_WORD[g] }))} /></span>
       <Checkbox label="Late only" checked={late} onChange={(e) => setLate(e.target.checked)} />

@@ -10,6 +10,7 @@ export async function pageDay(sp: { day?: string; shift?: string }): Promise<Pag
   const days = ((await recordedDays()) ?? []).map(isoOf);
   const newest = days[0] ?? today;
   const asked = sp.day && parseISODate(sp.day) ? sp.day : null;
-  const shift: PageShift = sp.shift === "day" || sp.shift === "night" ? sp.shift : "full";
+  const named = sp.shift?.toLowerCase(); // a report's link writes Day / Night
+  const shift: PageShift = named === "day" || named === "night" ? named : "full";
   return { day: asked ? (asked > today && asked > newest ? (today > newest ? today : newest) : asked) : newest, shift, newest, today, days };
 }

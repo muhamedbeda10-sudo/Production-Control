@@ -26,7 +26,7 @@ function Change({ cur, prev, unit, prevLabel }: { cur: number; prev: number | nu
 const BASIS_ICON = { closed: CalendarCheck, logged: CalendarPlus } as const;
 const BASIS_TITLE: Record<ClosedBasis, string> = {
   closed: "Count each closing on the day it was marked Done",
-  logged: "Count each closing on the day it was logged on the Closing page",
+  logged: "Count each closing on the day it was logged on Handover",
 };
 
 /** What the office closed on the ERP (#1257; the Closed dashboard): the Closing log's rows marked Done, each on the day it

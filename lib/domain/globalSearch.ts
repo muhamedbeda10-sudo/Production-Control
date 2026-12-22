@@ -53,8 +53,8 @@ export type SearchDest = "page" | "tracker" | "trace";
 
 export const DEST_LABEL: Record<SearchDest, string> = {
   page: "Page",
-  tracker: "Plan Tracker",
-  trace: "Trace",
+  tracker: "Orders",
+  trace: "One order",
 };
 
 export interface SearchTarget {

@@ -24,5 +24,5 @@ it("carries the day and shift on a link, the newest day unnamed", () => {
   const d = { day: "2026-12-07", shift: "night" as const, newest: "2026-12-08" };
   expect(dayHref("/orders?line=LV#g-Cut", d)).toBe("/orders?line=LV&day=2026-12-07&shift=night#g-Cut");
   expect(dayHref("/orders", { ...d, day: "2026-12-08", shift: "full" })).toBe("/orders");
-  expect(dayHref("/log?day=2026-12-01", { ...d, shift: "full" })).toBe("/log?day=2026-12-01");
+  expect(dayHref("/records?day=2026-12-01", { ...d, shift: "full" })).toBe("/records?day=2026-12-01");
 });

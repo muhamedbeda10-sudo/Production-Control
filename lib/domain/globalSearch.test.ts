@@ -57,26 +57,26 @@ describe("matchBoms", () => {
 
 describe("matchPages", () => {
   const PAGES: SearchPage[] = [
-    { href: "/tracker", label: "Plan Tracker", group: "Plan Tracker" },
-    { href: "/closeout", label: "Close-out log", group: "Plan Tracker" },
-    { href: "/dashboards/closeout", label: "Close-out", group: "Dashboards" },
-    { href: "/closeout", label: "Close-out log" },
+    { href: "/orders", label: "Plan Tracker", group: "Plan Tracker" },
+    { href: "/handover", label: "Close-out log", group: "Plan Tracker" },
+    { href: "/handover?step=closed", label: "Close-out", group: "Dashboards" },
+    { href: "/handover", label: "Close-out log" },
   ];
 
   it("wants every word, in the name or its place in the bar", () => {
-    expect(matchPages(PAGES, "close-out dash").map((p) => p.href)).toEqual(["/dashboards/closeout"]);
-    expect(matchPages(PAGES, "plan").map((p) => p.href)).toEqual(["/tracker", "/closeout"]);
+    expect(matchPages(PAGES, "close-out dash").map((p) => p.href)).toEqual(["/handover?step=closed"]);
+    expect(matchPages(PAGES, "plan").map((p) => p.href)).toEqual(["/orders", "/handover"]);
   });
 
   it("lists an address once and nothing for no text", () => {
-    expect(matchPages(PAGES, "close-out").map((p) => p.href)).toEqual(["/closeout", "/dashboards/closeout"]);
+    expect(matchPages(PAGES, "close-out").map((p) => p.href)).toEqual(["/handover", "/handover?step=closed"]);
     expect(matchPages(PAGES, " ")).toEqual([]);
   });
 });
 
 describe("searchHits", () => {
   it("lists pages, then codes, then orders, each with its link", () => {
-    const hits = searchHits([{ href: "/tracker", label: "Plan Tracker" }], ORDERS, CODES, "14003");
+    const hits = searchHits([{ href: "/orders", label: "Plan Tracker" }], ORDERS, CODES, "14003");
     expect(hits.map((h) => h.kind)).toEqual(["bom", "order", "order"]);
     expect(hits[0]).toMatchObject({ title: "14003E11M11", href: "/trace?bom=14003E11M11&line=TR", sub: "Transformers · 200 orders · 40 open" });
     expect(hits[1]).toMatchObject({ title: "SF01/MO/90001", href: "/trace?mo=SF01%2FMO%2F90001", sub: "14003E11M11 · S01001 · SEC" });
@@ -84,7 +84,7 @@ describe("searchHits", () => {
   });
 
   it("finds a page by its name", () => {
-    expect(searchHits([{ href: "/tracker", label: "Plan Tracker" }], [], [], "track").map((h) => h.href)).toEqual(["/tracker"]);
+    expect(searchHits([{ href: "/orders", label: "Plan Tracker" }], [], [], "track").map((h) => h.href)).toEqual(["/orders"]);
   });
 });
 
@@ -93,7 +93,7 @@ describe("searchHits — where a line opens", () => {
 
   it("opens an order on its Plan Tracker, searched for it, with the trace beside", () => {
     const [open, closed] = searchHits([], ORDERS, [], "s0100", can).filter((h) => h.title !== "SF01/MO/90004");
-    expect(open).toMatchObject({ to: "tracker", href: "/tracker?view=monthly&line=TR&q=SF01%2FMO%2F90001" });
+    expect(open).toMatchObject({ to: "tracker", href: "/orders?line=TR&q=SF01%2FMO%2F90001" });
     expect(open.also.map((t) => t.to)).toEqual(["trace"]);
     expect(closed.href).toContain("status=all&closed=1");
   });
@@ -112,7 +112,7 @@ describe("searchHits — where a line opens", () => {
 
   it("opens a code on the tracker too — its open orders, the closed ones only when none is open", () => {
     const [code] = searchHits([], [], CODES, "14003", can);
-    expect(code).toMatchObject({ to: "tracker", href: "/tracker?view=monthly&line=TR&q=14003E11M11" });
+    expect(code).toMatchObject({ to: "tracker", href: "/orders?line=TR&q=14003E11M11" });
     expect(searchHits([], [], [{ bom: "OLD-1", line: "TR", status: "closed", count: 2 }], "old", can)[0].href).toContain("closed=1");
     expect(code.also.map((t) => t.to)).toEqual(["trace"]);
   });

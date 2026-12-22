@@ -18,7 +18,7 @@ export async function bomPartsCheck(line: ProductLine, bom?: string | null): Pro
   return { boms: boms.length, issues: checkBomParts({ line, boms, maps: maps.maps, parts: maps.parts }) };
 }
 
-/** A line's findings as the one Gaps tab lists them (Setup › Configuration › Gaps › Parts maps, #714). */
+/** A line's findings as the one Gaps tab lists them (Setup › Gaps › Parts maps, #714). */
 export async function partsGaps(line: ProductLine): Promise<{ boms: number; gaps: PartsGap[] } | null> {
   const r = await bomPartsCheck(line);
   return r && { boms: r.boms, gaps: partsGapsOf(line, r.issues) };

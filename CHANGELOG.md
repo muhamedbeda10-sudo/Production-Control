@@ -4,7 +4,17 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-22 evening 72, Riyadh (the five pages, part 2: Records and Handover #1257, one look #1260)
+## 2026-12-22 night 73, Riyadh (the five pages, part 3: Report, the top bar, the old screens gone #1258)
+
+- Deploy note: no migration, no facts rebuild.
+- The app in five pages, part 3 of 3 (#1258, Beda 22-12, ADR 0130), on the three lines:
+  - **The menu** is Today, Orders, Records, Handover, Report across the top, with what waits on each, the day and the shift, the search, and one Setup button (parts maps, factory settings, forms, users, change history, the account). A phone has the five pages at its foot. No sidebar.
+  - **Report**: the export and what to check before sending it on the left (each check with the link that fixes it), the report as its Excel file opens it on the right, its sheets as tabs at the foot. The Excel file did not change, but for its links, which open the new pages.
+  - **Orders** holds the weekly plan, the delay notes and the BoMs as its views; the data checks of every day are Report's.
+  - **Gone:** the Dashboard, Plan Tracker, Log, Shifts, Closing and Closed dashboard screens and the code only they used. Every old address opens its new place with the same day, line and search. No recorded row, right or figure changed.
+  - Setup's pages have the same look; how they work did not change. The rights on Users are named by the new pages.
+
+## 2026-12-22 evening 72, Riyadh (master `c1ef612`: the five pages, part 2: Records and Handover #1257, one look #1260)
 
 - Deploy note: no migration, no facts rebuild.
 - The app in five pages, part 2 of 3 (#1257, Beda 22-12, ADR 0130): two more pages in the menu, on the three lines; the old screens stay until part 3.

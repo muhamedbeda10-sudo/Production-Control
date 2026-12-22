@@ -10,13 +10,3 @@ export function achievementOr(engine: unknown, complete: number, required: numbe
 export function remainingOr(engine: unknown, complete: number, required: number): number {
   return typeof engine === "number" ? engine : Math.max(0, required - complete);
 }
-
-export function groupAchievement(members: readonly { required: number; complete: number; achievement: number | null }[]): number | null {
-  let req = 0, got = 0;
-  for (const m of members) {
-    if (m.required <= 0) continue;
-    req += m.required;
-    got += achievementOr(m.achievement, m.complete, m.required)! * m.required;
-  }
-  return req > 0 ? got / req : null;
-}

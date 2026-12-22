@@ -78,28 +78,6 @@ export function hrefWithLine(href: string, line: ProductLine): string {
  *  Weekly view (#415). */
 export const hasWeeklyPlan = (l: ProductLine): boolean => !isBoxLine(l);
 
-/** Where the line switch goes for `line` from the page at `path`: that page on
- *  the other line, fresh, but the Plan Tracker keeps its Weekly view on a line that has one. */
-export function lineSwitchHref(path: string, line: ProductLine, view: string | null): string {
-  return hrefWithLine(path === "/tracker" && view === "weekly" && hasWeeklyPlan(line) ? `${path}?view=weekly` : path, line);
-}
-
-/** Where an old Plan Tracker link that picked a box plan with `family` (before ADR 0026 made the meter boxes a line)
- *  goes now: `family=MB` is the meter boxes' line, any other family the panels' line (the filter was the panels'
- *  sheet's only); the rest of the address kept. */
-export function trackerFamilyHref(sp: Readonly<Record<string, string | string[] | undefined>>): string {
-  const params = new URLSearchParams();
-  for (const [k, v] of Object.entries(sp)) {
-    const one = Array.isArray(v) ? v[0] : v;
-    if (one !== undefined && k !== "family") params.set(k, one);
-  }
-  const fam = Array.isArray(sp.family) ? sp.family[0] : sp.family;
-  // a box line: no Weekly view to keep (#415)
-  params.delete("view");
-  params.set(LINE_PARAM, String(fam ?? "").toUpperCase() === "MB" ? "MB" : "LV");
-  return `/tracker?${params}`;
-}
-
 /** The plant's two shops: the transformers' and the box shop, which makes the LV panels AND the meter boxes on one
  *  punching, bending and painting floor (ADR 0026). Attendance (one paper, one roster), capacity items and machines
  *  are kept per shop; the box shop is stamped "LV". */

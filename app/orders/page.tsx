@@ -1,6 +1,7 @@
 import { ClipboardList } from "lucide-react";
 import { EmptyState } from "@/components/primitives";
 import { DayBar } from "@/components/flow/DayBar";
+import { TopCounts } from "@/components/flow/TopCounts";
 import { OrderBoardView } from "@/components/flow/OrderBoardView";
 import { MtrNote, UnplacedShotNote } from "@/components/MtrNote";
 import { getCurrentUser, guardTab, hiddenTabsOf } from "@/lib/server/auth";
@@ -20,7 +21,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const feed = await ordersFeed(line, d.day, { withClosed, delivered: trackerPartsSeen(hiddenTabsOf(user), line).delivered });
   return (
     <div className="fl-page">
-      <DayBar d={d} />
+      <DayBar d={d} /><TopCounts d={d} />
       {!feed ? <EmptyState icon={ClipboardList} title="No tracking data yet" hint="The orders show once the plans are in." /> : (
         <OrderBoardView board={feed.board} d={d} account={user?.id ?? 0} focus={feed.focus} closed={feed.closed} hasClosed={withClosed}
           notes={line === "TR" && <><MtrNote mtrTo={feed.mtrTo} papersTo={feed.papersTo} countedTo={feed.countedTo} /><UnplacedShotNote unplaced={feed.shotUnplaced} /></>} />

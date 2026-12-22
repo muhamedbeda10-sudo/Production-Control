@@ -31,5 +31,5 @@ export async function dayReadiness(day: string, shift: "full" | "day" | "night",
     noAttendance: noAtt, quality, rows, noTarget,
   });
   if (!ok || quality) return ready;
-  return readinessOf([...ready.items, { level: "review", source: "Data quality", count: 1, what: "The data checks could not be read: look at Log › Data quality", href: "/log/quality" }]);
+  return readinessOf([...ready.items, { level: "review", source: "Data quality", count: 1, what: "The data checks could not be read: look at every data check", href: "/reports/checks" }]);
 }

@@ -1,45 +1,11 @@
-"use client";
-
-import Link from "next/link";
-import { useId } from "react";
-import {
-  Settings, Table2, Users, ClipboardCheck, Wrench, History, Boxes, ChartColumn,
-  Library, Database, Route, ScrollText, Truck,
-  LayoutDashboard, FileText, ShieldCheck, CalendarClock,
-} from "lucide-react";
+import { ClipboardCheck, Database, FileText, History, House, Library, List, ScrollText, Share, Truck, Users, Wrench } from "lucide-react";
 import type { NavIcon } from "@/lib/domain/appNav";
-import { toneAt } from "@/lib/domain/tones";
 
 export type IconType = React.ComponentType<{ size?: number; className?: string }>;
 
 /** The menu's icons by the names the navigation model gives them (lib/domain/appNav). */
 export const NAV_ICON: Record<NavIcon, IconType> = {
-  dashboard: LayoutDashboard,
-  tracking: Table2, tracker: Table2, closing: Boxes, closed: ChartColumn, trace: Route, log: ScrollText, mtr: Truck, quality: ShieldCheck, management: FileText,
-  attendance: ClipboardCheck, stops: Wrench, delays: CalendarClock,
-  admin: Settings, library: Library, database: Database, users: Users, history: History, forms: FileText,
+  today: House, orders: List, records: FileText, handover: Truck, report: Share,
+  log: ScrollText, attendance: ClipboardCheck, stops: Wrench,
+  library: Library, database: Database, forms: FileText, users: Users, history: History,
 };
-
-/** A row of a menu in the assistant's tiles' look: a tile in its own
- *  colour, its name, and what it holds under it — read out as the row's
- *  description, not as part of its name. */
-export function MenuRow({ href, label, hint, icon: Icon, active, tone, className = "" }: { href: string; label: string; hint?: string; icon: IconType; active: boolean; tone: number; className?: string }) {
-  const id = useId();
-  return (
-    <Link
-      href={href}
-      aria-current={active ? "page" : undefined}
-      aria-labelledby={hint ? `${id}-l` : undefined}
-      aria-describedby={hint ? `${id}-h` : undefined}
-      className={`menu-row ${toneAt(tone)} ${active ? "menu-row-on" : ""} ${className}`}
-    >
-      <span className="tone-tile" aria-hidden><Icon size={16} /></span>
-      {hint ? (
-        <span className="menu-row-text">
-          <span id={`${id}-l`}>{label}</span>
-          <span id={`${id}-h`} className="menu-row-hint">{hint}</span>
-        </span>
-      ) : label}
-    </Link>
-  );
-}

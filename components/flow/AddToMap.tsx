@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { MapChangeModal } from "@/components/report/PartsMaps";
 import { Modal } from "@/components/Modal";
-import { readPartsMap } from "@/app/tracker/partsMapActions";
+import { readPartsMap } from "@/app/orders/partsMapActions";
 import type { PartsMapView } from "@/lib/server/partsMap";
 import { missingPartOf } from "@/lib/tracking/logReview";
 import type { LogEntry } from "@/lib/tracking/recordingLog";

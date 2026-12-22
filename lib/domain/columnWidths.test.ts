@@ -3,7 +3,7 @@ import { tableKey } from "./columnOrder";
 import { clampWidth, MAX_COL_PX, MIN_COL_PX, pageHasWidths, widthPref, widthsFor, widthsFromPrefs, withoutWidths, withWidths, type WidthStore } from "./columnWidths";
 
 const cols = ["Day", "Stage", "Parts #", "Qty"];
-const key = tableKey("/log", cols);
+const key = tableKey("/records", cols);
 
 describe("columnWidths", () => {
   it("keeps a width within the bounds", () => {
@@ -23,7 +23,7 @@ describe("columnWidths", () => {
     let store: WidthStore = withWidths({}, key, cols, { "Parts #": 60, Qty: 50 }).store;
     // a filter adds a column: the others keep their widths
     const wider = [...cols, "Machine"];
-    const k2 = tableKey("/log", wider);
+    const k2 = tableKey("/records", wider);
     expect(widthsFor(store, k2, wider)).toEqual({ "Parts #": 60, Qty: 50 });
     // set there, it reaches the first shape too
     const r = withWidths(store, k2, wider, { Qty: 70, Machine: 120 });
@@ -32,7 +32,7 @@ describe("columnWidths", () => {
     expect(widthsFor(store, key, cols)).toEqual({ "Parts #": 60, Qty: 70 });
     // another page's table is another table
     expect(widthsFor(store, tableKey("/trace", cols), cols)).toEqual({});
-    expect(pageHasWidths(store, "/log")).toBe(true);
+    expect(pageHasWidths(store, "/records")).toBe(true);
     expect(pageHasWidths(store, "/trace")).toBe(false);
   });
 

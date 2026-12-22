@@ -21,7 +21,7 @@ export default async function LoginPage() {
         </div>
       </div>
       <div className="login-pane">
-        <div className="login-theme"><ThemeToggle /></div>
+        <div className="login-theme"><ThemeToggle icon /></div>
         <div className="login-card">
           <div className="login-mark"><Factory size={26} strokeWidth={1.8} aria-hidden /></div>
           <h1>Sign in</h1>

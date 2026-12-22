@@ -35,7 +35,7 @@ export function trackerSummaryTool(loaders = screenRows): ReadTool<Input> {
       if (!canSee(ctx.hidden, "tracker.read", line)) return { ok: false, text: `The ${LINE_LABEL[line]} Plan Tracker is not opened for this person.` };
       let filters: TrackerFilters = {};
       if (input.usePageFilters) {
-        if (!ctx.page || ctx.page.path !== "/tracker" || ctx.page.filters.view === "weekly") return { ok: false, text: "No monthly tracker is open. Specify the scope explicitly (the weekly plan is not summarised here)." };
+        if (!ctx.page || ctx.page.path !== "/orders" || ctx.page.filters.view === "weekly") return { ok: false, text: "No monthly tracker is open. Specify the scope explicitly (the weekly plan is not summarised here)." };
         if (ctx.line && line !== ctx.line) return { ok: false, text: "The page belongs to another production line. Specify filters explicitly instead of mixing the two scopes." };
         filters = Object.fromEntries(Object.keys(TRACKER_FILTER_SCHEMA.properties).flatMap((key) => key in ctx.page!.filters ? [[key, ctx.page!.filters[key]]] : []));
       }

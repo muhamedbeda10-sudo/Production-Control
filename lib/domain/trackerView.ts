@@ -1,5 +1,5 @@
 import { ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
-import { lvComplete, lvStepOf, type LvStage, type LvState } from "@/lib/domain/lv";
+import { lvStepOf, type LvStage, type LvState } from "@/lib/domain/lv";
 import { byPlanOrder, lvPartSum, type MbPart, type MbPartState } from "@/lib/domain/meterBox";
 
 // How the Plan Tracker reads a row at a glance. Display only: the figures are
@@ -51,15 +51,6 @@ export function rowBottleneck(required: number, items: Record<Item, ItemProgress
   return started ? { item: best.item, stage: best.stage } : null;
 }
 
-/** A component's progress through its last making stage, 0–1; null when the
- *  order does not need it (or needs none of it). */
-export function itemFinishShare(required: number, it: Item, c: ItemProgress): number | null {
-  if (!c.eligible || c.excluded) return null;
-  const target = Math.max(0, required - c.osp);
-  if (target <= 0) return null;
-  return Math.min(1, (isPaintExempt(it) ? c.shp : c.paint) / target);
-}
-
 /** The LV stages a panel is made through — delivery is the customer's pace. */
 const LV_MAKE = [["Punching", "punch"], ["Bending", "bend"], ["Painting", "paint"]] as const;
 export type LvMakeStage = (typeof LV_MAKE)[number][0];
@@ -102,9 +93,6 @@ export function lvPartValue(s: LvState, col: LvPartCol): number | null {
   if (col === "Welding") return s.weld ?? null;
   return col === "Pressing" && s.punched === undefined ? null : lvStepOf(s, col);
 }
-
-/** A part made through its last stage (painted), 0–1: the folded group's Made %; null when none is owed. */
-export const lvPartMade = (s: LvState): number | null => (s.required > 0 ? lvComplete(s) / s.required : null);
 
 /** The one cell holding an order back, as a transformer row's (rowBottleneck): of the parts still owed, the one least
  *  painted, at its first step short of the order (lvBottleneck; its punching split into Punch and Press where the part

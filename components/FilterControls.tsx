@@ -4,7 +4,7 @@ import { HoverSelect } from "@/components/HoverSelect";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Search, X, FilterX, SlidersHorizontal } from "lucide-react";
 import { TableExport, type ExportRows } from "@/components/TableExport";
-import { LiftedBar, TopActions } from "@/components/LiftedBar";
+import { PageBar, PageActions } from "@/components/PageBar";
 import { usePopover } from "@/components/Popover";
 import { useSearchParams } from "next/navigation";
 import { filterParam, filterValues, queryWith, type FilterKey } from "@/lib/domain/filterAddress";
@@ -191,21 +191,6 @@ export function FilterSelect({
   );
 }
 
-/** A filter of the shared bar — the same control under its older name. */
-export function SelectFilter({
-  value,
-  onChange,
-  options,
-  label,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  options: { value: string; label: string }[];
-  label: string;
-}) {
-  return <FilterSelect label={label} value={value} onChange={onChange} options={options} />;
-}
-
 type FilterIcon = React.ComponentType<{ size?: number; className?: string }>;
 
 /** A filter toggle shown as an icon, not a word — the bar stays short. Its
@@ -280,7 +265,7 @@ export function MoreFilters({ active, withExport = false, children }: { active: 
   return (
     <>
       {children}
-      {withExport && <TopActions><TableExport /></TopActions>}
+      {withExport && <PageActions><TableExport /></PageActions>}
     </>
   );
 }
@@ -339,7 +324,7 @@ export function FilterBar({
     // narrowed, and on the right the count and any action. A phone keeps the
     // view and the search in sight and folds the rest behind "Filters".
     return (
-      <LiftedBar className="no-print toolbar toolbar-row">
+      <PageBar className="no-print toolbar toolbar-row">
         {head}
         <PhoneFold active={hasActive}>
           {children}
@@ -351,19 +336,19 @@ export function FilterBar({
           {last}
         </span>
         {/* the page's actions and the export of the rows shown go up beside the title (the app bar's first row) */}
-        {(actions || exportHere) && <TopActions>{actions}{exportHere && <TableExport rows={exportRows} />}</TopActions>}
-      </LiftedBar>
+        {(actions || exportHere) && <PageActions>{actions}{exportHere && <TableExport rows={exportRows} />}</PageActions>}
+      </PageBar>
     );
   }
   return (
     // phones get one column — the search, then each filter the screen's
     // width, one under the other; ≥sm it flows as the usual inline bar
-    <LiftedBar className="no-print toolbar toolbar-row grid grid-cols-1 items-end sm:flex sm:items-center">
+    <PageBar className="no-print toolbar toolbar-row grid grid-cols-1 items-end sm:flex sm:items-center">
       {children}
       {showCount && <span className="col-span-full sm:col-span-1 sm:mr-auto">{countText}</span>}
       {hasActive && <span className={showCount ? "" : "sm:ml-auto"}>{reset}</span>}
       {last}
-      {exportHere && <TopActions><TableExport rows={exportRows} /></TopActions>}
-    </LiftedBar>
+      {exportHere && <PageActions><TableExport rows={exportRows} /></PageActions>}
+    </PageBar>
   );
 }

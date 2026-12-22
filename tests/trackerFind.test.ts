@@ -7,14 +7,14 @@ vi.mock("next/navigation", () => ({ redirect: h.redirect }));
 vi.mock("@/lib/server/auth", () => ({ getCurrentUser: h.me, hiddenTabsOf: (u: { hiddenTabs?: string } | null) => new Set((u?.hiddenTabs ?? "").split(",").filter(Boolean)) }));
 vi.mock("@/lib/server/line", () => ({ getActiveLine: h.line }));
 vi.mock("@/lib/server/tracking", () => ({ engineOrders: h.orders }));
-import TrackerFindPage from "@/app/tracker/find/page";
+import TrackerFindPage from "@/app/orders/find/page";
 
 const open = (sp: { mo?: string; bom?: string; soi?: string; line?: string }) => TrackerFindPage({ searchParams: Promise.resolve(sp) });
 // the tracker it lands on, searched (the search is in the tracker's address)
 const props = async (sp: { mo?: string; bom?: string; soi?: string; line?: string }) => {
   const to = await open(sp).then(() => "", (e: Error) => e.message.replace("redirect:", ""));
   const u = new URL(to, "http://app");
-  expect(u.pathname).toBe("/tracker");
+  expect(u.pathname).toBe("/orders");
   return { line: u.searchParams.get("line"), text: u.searchParams.get("q"), closed: u.searchParams.get("closed") === "1" };
 };
 const o = (mo: string, line: "TR" | "LV", status = "open", bom = "B-1", soi: string | null = null): O => ({ mo, line, status, bom, soi });
@@ -61,5 +61,5 @@ it("reads nothing for a visitor who is not signed in", async () => {
 });
 
 it("opens the tracker itself when the link names nothing", async () => {
-  await expect(open({})).rejects.toThrow("redirect:/tracker");
+  await expect(open({})).rejects.toThrow("redirect:/orders");
 });

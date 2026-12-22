@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useSearchParams } from "next/navigation";
-import { LiftedBar } from "@/components/LiftedBar";
+import { InTopBar } from "@/components/PageBar";
 import { Segmented } from "@/components/primitives";
 import { UrlDateSlicer } from "@/components/UrlDateSlicer";
 import { PERIOD_PRESETS, slicerMax, slicerMin } from "@/lib/domain/dateSlicer";
@@ -28,11 +28,11 @@ export function DayBar({ d, period }: { d: PageDay; /** A page that also reads a
   // a phone's top bar holds the day alone: the shift sits at the head of the page there
   const shift = <Segmented label="Shift" value={d.shift} options={SHIFTS.map((s) => ({ value: s, label: SHIFT_WORD[s], word: SHIFT_WORD[s], href: hrefOf(s) }))} />;
   return <>
-    <LiftedBar className="toolbar toolbar-row fl-daybar">
+    <InTopBar>
       {period ? <UrlDateSlicer inline encoding="day" hrefFor={periodHref} from={period.from} to={period.to} min={slicerMin(PERIOD_PRESETS, d.today, d.days.at(-1), period.from)} max={slicerMax(d.today, d.newest, period.to)} today={d.today} presets={PERIOD_PRESETS} marks={d.days} />
         : <UrlDateSlicer inline encoding="day" mode="day" from={d.day} to={d.day} min={d.days.at(-1) ?? d.day} max={last} today={d.today} presets={["today", "yesterday"]} marks={d.days} />}
       <span className="max-sm:hidden">{shift}</span>
-    </LiftedBar>
+    </InTopBar>
     <div className="sm:hidden no-print">{shift}</div>
   </>;
 }

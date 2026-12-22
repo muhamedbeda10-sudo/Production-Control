@@ -6,6 +6,7 @@ import { CANCEL_NEEDS_NOTE, CLOSEOUT_STATUSES } from "@/lib/domain/closeout";
 import { DOWNTIME_REASONS, downtimeLabel } from "@/lib/domain/downtime";
 import { ROSTER_DEPTS, WORK_CENTRES } from "@/lib/domain/shifts";
 import { addStop, addStopRefusal, deleteStop, updateStop, type AddStopForm } from "@/lib/server/downtimeWrites";
+import { FIGURE_SCREENS } from "@/lib/server/refresh";
 import { changeRows, guardRows } from "@/lib/server/closeoutWrites";
 import { cancelRefused } from "@/lib/server/closeoutNotes";
 import { DELAY_REASONS } from "@/lib/domain/delayNotes";
@@ -32,7 +33,7 @@ const SHIFT = { type: "string", enum: [...SHIFT_NAMES], description: "The shift.
 interface NoProdIn { day: string; shift: ShiftName; dept: string; on: boolean }
 
 const noProductionCard: ActionDef<NoProdIn> = {
-  name: "propose_no_production", title: "Mark a shift with no production", access: "shifts.noProduction", screens: ["/shifts", "/tracker", "/"],
+  name: "propose_no_production", title: "Mark a shift with no production", access: "shifts.noProduction", screens: FIGURE_SCREENS,
   description: "PROPOSE ticking (on: true) or unticking (on: false) \"No production\" for a department's shift, as the Shifts page does: a department shift that made nothing (its paper says so, or it did not work), so its missing paper is not a gap. A department with production rows on that shift is refused; untick voids the mark (kept in Change history). The person must type that department's attendance (its shift key). It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve, as them.",
   schema: {
     type: "object", additionalProperties: false, required: ["day", "shift", "dept", "on"],
@@ -73,7 +74,7 @@ const noProductionCard: ActionDef<NoProdIn> = {
 interface DelayIn { day: string; mo: string; reason: string; action?: string; expected?: string }
 
 const delayNoteCard: ActionDef<DelayIn> = {
-  name: "propose_delay_note", title: "Note why an MO is delayed", access: "report.delays", screens: ["/reports"],
+  name: "propose_delay_note", title: "Note why an MO is delayed", access: "report.delays", screens: FIGURE_SCREENS,
   description: `PROPOSE keeping a delayed MO's note on the Dashboard's orders table (was the Management report), as its row does: the delay reason (one of ${DELAY_REASONS.join(", ")}), the recovery plan in words and the expected completion day, for a report day on which the MO is Delayed (every line). A note is never changed: a new one is kept after it (the newest shows). It changes nothing by itself: it shows the person an approval card; kept only when they tap Approve, as them.`,
   schema: {
     type: "object", additionalProperties: false, required: ["day", "mo", "reason"],
@@ -121,7 +122,7 @@ interface StopIn { day: string; machine: string; dept?: string; centre?: string;
 const CLOCK = { type: "string", pattern: "^([01]\\d|2[0-3]):[0-5]\\d$", description: "Clock time HH:MM, factory time." } as const;
 
 const machineStopCard: ActionDef<StopIn> = {
-  name: "propose_machine_stop", title: "Record a machine stop", access: "shifts.stops", screens: ["/shifts", "/"],
+  name: "propose_machine_stop", title: "Record a machine stop", access: "shifts.stops", screens: FIGURE_SCREENS,
   description: `PROPOSE recording a machine stop on Shifts, as the page's stops do: the machine by its name as papers write it (get_machine_stops lists them; Factory settings › Machines, ADR 0114) or, for equipment not on the list (a paint line, a welding station, a compressor), its name with its department (and work centre for Cut), the day, the start time, the end time (leave it out while the machine is still stopped: an open stop, ended later with propose_stop_end), the end day when it ended on a later day; when the paper gives NO clock time, send no start and no end but its duration in hours and its shift (Beda 16-12: never estimate a time window), the reason code (${DOWNTIME_REASONS.map((r) => `${r.code} = ${r.label}`).join(", ")}) and a note. The stop's rules decide (no overlap with another stop of the machine, an open stop holds it, no more than a day); the person needs the department's shift key. It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve, as them.`,
   schema: {
     type: "object", additionalProperties: false, required: ["day", "machine", "reason_code"],
@@ -186,7 +187,7 @@ function stopForm(i: StopIn, machineId: number | null): AddStopForm {
 interface StopEndIn { stop_id: number; end: string; end_day?: string }
 
 const stopEndCard: ActionDef<StopEndIn> = {
-  name: "propose_stop_end", title: "End an open machine stop", access: "shifts.stops", screens: ["/shifts", "/"],
+  name: "propose_stop_end", title: "End an open machine stop", access: "shifts.stops", screens: FIGURE_SCREENS,
   description: "PROPOSE ending an open machine stop (get_machine_stops gives its id): the time it ran again and the day, when after the stop's day. Its machine, day, start and reason stay. It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve, as them.",
   schema: {
     type: "object", additionalProperties: false, required: ["stop_id", "end"],
@@ -230,7 +231,7 @@ async function stopOf(id: number) {
 }
 
 const stopFixCard: ActionDef<StopFixIn> = {
-  name: "propose_stop_fix", title: "Fix a machine stop", access: "shifts.stops", screens: ["/shifts", "/"],
+  name: "propose_stop_fix", title: "Fix a machine stop", access: "shifts.stops", screens: FIGURE_SCREENS,
   description: "PROPOSE fixing a recorded machine stop (get_machine_stops gives its id): its clock times (start / end / end_day), or, when the paper gives no clock time, its hours and shift with no start (this takes an estimated time window off: Beda 16-12), its reason code and a SHORT note. A field left out keeps the stop's own. Its machine and day stay. It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve, as them.",
   schema: {
     type: "object", additionalProperties: false, required: ["stop_id"],
@@ -280,7 +281,7 @@ const stopFixCard: ActionDef<StopFixIn> = {
 interface StopDeleteIn { stop_id: number; why: string }
 
 const stopDeleteCard: ActionDef<StopDeleteIn> = {
-  name: "propose_stop_delete", title: "Delete a machine stop", access: "shifts.stops", screens: ["/shifts", "/"],
+  name: "propose_stop_delete", title: "Delete a machine stop", access: "shifts.stops", screens: FIGURE_SCREENS,
   description: "PROPOSE deleting a recorded machine stop (get_machine_stops gives its id), as Shifts deletes one: a stop recorded twice or on the wrong machine / day (record it again right with propose_machine_stop). Its hours come back to the machine's day; Change history keeps it. It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve, as them.",
   schema: {
     type: "object", additionalProperties: false, required: ["stop_id", "why"],
@@ -302,7 +303,7 @@ const stopDeleteCard: ActionDef<StopDeleteIn> = {
 interface ClosingIn { ids: number[]; closeout_mo?: string; status?: string; note?: string }
 
 const closingCard: ActionDef<ClosingIn> = {
-  name: "propose_closing_rows", title: "Update Closing rows", access: "closeout.write", screens: ["/closeout", "/tracker"],
+  name: "propose_closing_rows", title: "Update Closing rows", access: "closeout.write", screens: FIGURE_SCREENS,
   description: `PROPOSE changing Closing rows (get_closeout_open_rows gives their ids; a merged line's rows together), as the page does: type their ERP MO, move their status (${CLOSEOUT_STATUSES.join(", ")}; Done = closed on the ERP now; Cancelled needs a note) and/or add a note. Never say an MO is closed on the ERP unless the person said so. The person needs the Closing key of the rows' lines. It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve, as them.`,
   schema: {
     type: "object", additionalProperties: false, required: ["ids"],

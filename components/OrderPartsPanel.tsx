@@ -11,7 +11,7 @@ import { SidePanel } from "@/components/SidePanel";
 import { Button, EmptyState, Kpi, KpiStrip, Segmented } from "@/components/primitives";
 import { ErrorState, TableFrame } from "@/components/DataTable";
 import { PartsStateBadge } from "@/components/PartsStateBadge";
-import { bomPartsAction, orderPartsAction } from "@/app/tracker/orderPartsActions";
+import { bomPartsAction, orderPartsAction } from "@/app/orders/orderPartsActions";
 import { partsState, partsSummary } from "@/lib/tracking/orderPartsSummary";
 import { formatDate, formatQty } from "@/lib/domain/format";
 import type { OrderParts, OrderPartsStage } from "@/lib/tracking/engine/types";

@@ -1,5 +1,5 @@
 import type { ComponentType, SVGProps } from "react";
-import { Boxes, FoldVertical, Grid3x3, ListChecks, Sparkles, Truck } from "lucide-react";
+import { Boxes, FoldVertical, Sparkles, Truck } from "lucide-react";
 import type { ProductLine } from "@/lib/domain/lines";
 
 /** Custom process icons in the lucide stroke style (24×24, stroke 2,
@@ -100,30 +100,11 @@ export function MeterBoxIcon({ size, className, ...rest }: IconProps) {
   );
 }
 
-/** The weekly plan — one week torn off the calendar: a single row of days
- *  under the rings. Short and wide where the month's calendar is a full page. */
-export function WeekPlanIcon({ size, className, ...rest }: IconProps) {
-  return (
-    <svg {...base(size, className)} {...rest} aria-hidden>
-      <rect x="2" y="7" width="20" height="11" rx="2" />
-      <path d="M7 4.5v4M17 4.5v4" />
-      <path d="M7 13h.01M12 13h.01M17 13h.01" />
-    </svg>
-  );
-}
-
 /** Each product line's icon — the line switch shows these, not the names. */
 export const LINE_ICON: Record<ProductLine, ComponentType<{ size?: number; className?: string }>> = {
   TR: TransformerIcon,
   LV: LvPanelIcon,
   MB: MeterBoxIcon,
-};
-
-/** The Plan Tracker's two plans — the Monthly | Weekly switch shows these. */
-export const PLAN_VIEW_ICON: Record<"summary" | "detail" | "weekly", ComponentType<{ size?: number; className?: string }>> = {
-  summary: ListChecks,
-  detail: Grid3x3,
-  weekly: WeekPlanIcon,
 };
 
 /** A tracker stage's icon — the Floor menu's for the four departments, a

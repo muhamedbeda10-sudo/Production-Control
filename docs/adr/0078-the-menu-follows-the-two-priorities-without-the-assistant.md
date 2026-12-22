@@ -1,5 +1,7 @@
 # The menu follows the app's two priorities, without an assistant
 
+Superseded by ADR 0130 (22-12: five pages and a Setup button); `/` still opens the first screen the person sees.
+
 Supersedes ADR 0059 (the menu follows the two priorities, the assistant first) and ADR 0066 (the /ai bundle raised for the chat's camera). Follows ADR 0077 (the app has no AI of its own; Claude works it through the API).
 
 Beda 13-12 (#590): the chat assistant leaves the app; the project's Claude does its work through the API. The menu of ADR 0059 put the assistant first: its own section, `/` opening it, a tile in the top bar and the first tab of the phone's bar. With no assistant, those places go; the rest of ADR 0059 stands.

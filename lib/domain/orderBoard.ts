@@ -8,7 +8,6 @@ import type { MbPart } from "./boxParts";
 import { daysBetweenISO, weekStartISO, addDaysISO } from "./dateSlicer";
 import { formatDayShort } from "./format";
 import type { ProductLine } from "./lines";
-import type { OrderDues } from "./orderSummary";
 import { orderStatusText } from "./trackerSummary";
 import { lvBottleneck, lvPartGroups, lvPartValue, lvRowBottleneck, rowBottleneck, type LvPartCol } from "./trackerView";
 import { LV_STAGES, type LvState } from "./lv";
@@ -25,6 +24,9 @@ export const HELD_LABEL: Record<HeldAt, string> = {
 export const HELD_SHORT: Record<HeldAt, string> = {
   idle: "Cut", Cut: "Cut", Pressing: "Press", Bending: "Bend", Welding: "Weld", ShotBlast: "Blast", Painting: "Paint", made: "Deliver", hold: "Hold", closed: "Closed",
 };
+
+/** Each MO's delivery word, its due day and its last delay note, as the engine's run gives them (lib/server/orderBoard.ts). */
+export type OrderDues = Readonly<Record<string, { status: string; due: string | null; reason?: string; recovery?: string }>>;
 
 /** One stage of a component's bar: what is done of the component's need. */
 export interface BoardSegment { stage: string; done: number }

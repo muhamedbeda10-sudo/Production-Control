@@ -4,6 +4,7 @@ import { UrlDateSlicer } from "@/components/UrlDateSlicer";
 import { ClosedOnErp } from "@/components/flow/ClosedOnErp";
 import { CloseoutClient, MtrRowsView } from "@/components/flow/LazyFloor";
 import { DayBar } from "@/components/flow/DayBar";
+import { TopCounts } from "@/components/flow/TopCounts";
 import { PaintedList, ToLogList } from "@/components/flow/HandoverLists";
 import { FlowHead } from "@/components/flow/parts";
 import { closeoutScopeKey, parseCloseoutScope } from "@/lib/domain/closeout";
@@ -53,7 +54,7 @@ function Steps({ h, d, on }: { h: Handover; d: PageDay; on: StepKey }) {
  *  what to log, or the rows of the step opened: the Closing log, what was closed, the MTR's own rows. */
 export default async function HandoverPage({ searchParams }: { searchParams: Promise<Query> }) {
   const sp = await searchParams, step: StepKey = sp.step === "logged" || sp.step === "closed" || sp.step === "mtr" ? sp.step : "";
-  await guardTab(step === "mtr" ? "/log/mtr" : "/handover");
+  await guardTab(step === "mtr" ? "/records" : "/handover");
   const me = await getCurrentUser();
   if (!me) redirect("/login");
   const d = await pageDay(sp), h = await timed("handover", () => handoverOf(d));
@@ -61,7 +62,7 @@ export default async function HandoverPage({ searchParams }: { searchParams: Pro
   const back = <Link className="fl-link" href={dayHref("/handover", d)}>Back to the two lists</Link>;
   return (
     <div className="fl-page">
-      <DayBar d={d} />
+      <DayBar d={d} /><TopCounts d={d} />
       <div className="fl-bar"><h1>Handover</h1><span className="fl-muted">From painted, to Area 2, to closed on the ERP</span></div>
       <Steps h={h} d={d} on={step} />
       {step === "logged" ? <LoggedRows sp={sp} today={d.today} can={can} back={back} />

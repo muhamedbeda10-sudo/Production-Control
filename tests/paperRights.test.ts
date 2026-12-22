@@ -35,12 +35,12 @@ describe("mayRecordPapers", () => {
     expect([...recordLines(as(KEY, []))]).toEqual(["TR", "LV", "MB"]);
   });
   it("fixes and voids on the Log for whom sees the Log, on the lines whose Plan Tracker they see (#635)", () => {
-    expect(mayRecordPapers(as(KEY, ["tracker", "tracker.lv"]), "/log")).toBe(true);
+    expect(mayRecordPapers(as(KEY, ["tracker", "tracker.lv"]), "/records")).toBe(true);
     expect([...fixLines(as(KEY, ["tracker", "tracker.lv"]))]).toEqual(["MB"]);
     expect([...fixLines(as(KEY, []))]).toEqual(["TR", "LV", "MB"]);
-    expect(mayRecordPapers(as(KEY, ["tracker", "tracker.lv", "tracker.mb"]), "/log")).toBe(false);
-    expect(mayRecordPapers(as(KEY, ["log"]), "/log")).toBe(false);
-    expect(mayRecordPapers(as([], []), "/log")).toBe(false);
+    expect(mayRecordPapers(as(KEY, ["tracker", "tracker.lv", "tracker.mb"]), "/records")).toBe(false);
+    expect(mayRecordPapers(as(KEY, ["log"]), "/records")).toBe(false);
+    expect(mayRecordPapers(as([], []), "/records")).toBe(false);
   });
 });
 

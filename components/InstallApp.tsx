@@ -16,7 +16,7 @@ interface InstallPrompt extends Event {
 }
 
 // The browser offers the install ONCE, early in the page's life — kept here
-// so a button mounted later (the mobile drawer) can still use it.
+// so a button mounted later (the Setup menu) can still use it.
 let deferred: InstallPrompt | null = null;
 const subscribers = new Set<(p: InstallPrompt | null) => void>();
 const announce = (p: InstallPrompt | null) => { deferred = p; subscribers.forEach((f) => f(p)); };
@@ -29,7 +29,7 @@ const standalone = () =>
   window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 const isIos = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 
-export function InstallApp({ wide = false, row = false }: { wide?: boolean; row?: boolean }) {
+export function InstallApp() {
   const [prompt, setPrompt] = useState<InstallPrompt | null>(null);
   const [ios, setIos] = useState(false);
   const [hint, setHint] = useState(false);
@@ -61,21 +61,20 @@ export function InstallApp({ wide = false, row = false }: { wide?: boolean; row?
   }
 
   return (
-    <span ref={root} className={`relative ${wide || row ? "block" : "inline-flex"}`}>
+    <span ref={root} className="relative block">
       <button
         ref={button}
         type="button"
         onClick={install}
         title="Install the app on this device"
         aria-label="Install app"
-        role={row ? "menuitem" : undefined}
-        className={row ? "menu-row tone-1" : wide ? "btn btn-secondary w-full" : "shrink-0 inline-flex items-center gap-1.5 rounded-md p-2 hover:bg-white/15 transition-colors text-sm font-semibold"}
+        role="menuitem"
+        className="menu-row"
       >
-        {row ? <span className="tone-tile tone-tile-sm" aria-hidden><Download size={15} /></span> : <Download size={16} aria-hidden />}
-        <span className={wide || row ? "" : "hidden lg:inline"}>Install app</span>
+        <Download size={16} aria-hidden /> Install app
       </button>
       {hint && (
-        <span className={`absolute z-50 ${wide ? "bottom-full mb-2 inset-x-0" : row ? "top-full mt-1 inset-x-0" : "top-full mt-2 end-0 w-64"} menu-panel rounded-xl border bg-surface text-foreground p-3 text-sm`} role="status" aria-label="How to install">
+        <span className="absolute z-50 top-full mt-1 inset-x-0 menu-panel border bg-surface text-foreground p-3 text-sm" role="status" aria-label="How to install">
           <button type="button" onClick={() => setHint(false)} className="absolute top-1.5 end-1.5 p-1 text-muted hover:text-foreground" aria-label="Close"><X size={14} /></button>
           <b className="block mb-1">Install on iPhone / iPad</b>
           <span className="block text-muted">

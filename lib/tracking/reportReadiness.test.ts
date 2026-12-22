@@ -26,7 +26,7 @@ describe("the checks of a report day (#784, #802)", () => {
   it("a day with no production is Blocked and never reported as another day", () => {
     const r = of({ ranDay: "2026-12-12" });
     expect(r.status).toBe("Blocked");
-    expect(r.items[0]).toMatchObject({ level: "blocked", source: "Production papers", href: `/log?day=${DAY}` });
+    expect(r.items[0]).toMatchObject({ level: "blocked", source: "Production papers", href: `/records?day=${DAY}` });
     expect(r.items[0].what).toMatch(/not made for another day/);
   });
 
@@ -38,7 +38,7 @@ describe("the checks of a report day (#784, #802)", () => {
     const r = of({ papers: { day: DAY, expected: 4, received: 2, missing: [{ dept: "Cutting", line: "TR", shift: "Night" }, { dept: "Welding", line: "TR", shift: "Night" }] }, noAttendance: [{ dept: "Painting", shift: "Day" }] });
     expect(r.status).toBe("Needs review");
     expect(r.items).toEqual([
-      expect.objectContaining({ source: "Production papers", count: 2, href: `/shifts?day=${DAY}`, what: expect.stringContaining("Cutting Night, Welding Night") }),
+      expect.objectContaining({ source: "Production papers", count: 2, href: `/records?day=${DAY}`, what: expect.stringContaining("Cutting Night, Welding Night") }),
       expect.objectContaining({ source: "Attendance", count: 1, what: expect.stringContaining("Painting Day") }),
     ]);
   });
@@ -67,7 +67,7 @@ describe("the checks of a report day (#784, #802)", () => {
       noTarget: ["PSS"],
     });
     expect(r.items.map((i) => [i.source, i.count, i.href])).toEqual([
-      ["Delay notes", 1, "/log/delays"], ["Delay notes", 1, "/log/delays"], ["Targets", 1, "/admin/library?table=targets"],
+      ["Delay notes", 1, "/orders/delays"], ["Delay notes", 1, "/orders/delays"], ["Targets", 1, "/admin/library?table=targets"],
     ]);
   });
 

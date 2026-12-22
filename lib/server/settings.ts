@@ -17,5 +17,5 @@ export async function saveShiftHours({ nightOvertimeH, offDays, ...rest }: Shift
     update: hours,
   });
   // the day's man-hours are recomputed as they are read, so every screen that shows them wants refreshing
-  for (const p of ["/admin/library", "/shifts"]) revalidatePath(p);
+  for (const p of ["/admin/library", "/records"]) revalidatePath(p);
 }

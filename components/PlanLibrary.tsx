@@ -79,7 +79,7 @@ export function PlanLibrary({ table, first, content, canRead, canEdit, mapLines,
   const linePick = mapLines.length > 1 && <LinePicker mode="filter" all={false} lines={mapLines} value={mapLine} onChange={(l) => go({ line: l || null, bom: null })} />;
   return (
     <div className="space-y-3">
-      <h1 className="sr-only">{groupTitle}</h1>
+      <h1 className="fl-title">{groupTitle}</h1>
       {tabs.length > 1 && <Tabs label={groupTitle} items={tabs} value={tabOn} onChange={pickTab} />}
       {table === "maps" ? (
         <PartsMaps key={`${mapLine}:${mapModel ?? ""}`} line={mapLine} initialModel={mapModel ?? ""} head={linePick} />

@@ -4,18 +4,18 @@
     "app/api/tracking/mtr-sync/route.ts": 1,
     "app/api/tracking/warm/route.ts": 1,
     "app/api/version/route.ts": 1,
-    "app/closeout/actions.ts": 1,
+    "app/handover/actions.ts": 1,
     "app/login/actions.ts": 1,
-    "app/shifts/actions.ts": 1,
-    "app/shifts/downtimeActions.ts": 1,
-    "app/shifts/noProductionActions.ts": 1,
+    "app/records/attendanceActions.ts": 1,
+    "app/records/downtimeActions.ts": 1,
+    "app/records/noProductionActions.ts": 1,
     "lib/server/ai/tools/machineStops.ts": 1,
     "lib/server/ai/tools/shifts.ts": 1,
     "lib/server/ai/tools/tracker.ts": 1
   },
   "old-gates": {
-    "app/closeout/actions.ts": 1,
-    "app/shifts/actions.ts": 1,
+    "app/handover/actions.ts": 1,
+    "app/records/attendanceActions.ts": 1,
     "lib/server/ai/tools/machineStops.ts": 1,
     "lib/server/ai/tools/tracker.ts": 1
   }

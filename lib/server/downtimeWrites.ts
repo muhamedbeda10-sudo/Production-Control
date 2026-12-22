@@ -11,7 +11,7 @@ import { downtimeHoursInRange, stopPeriodBounds, type StopPeriod } from "@/lib/d
 import type { addDowntimeSchema, updateDowntimeSchema, StopForm } from "@/lib/schemas/downtime";
 import type { z } from "zod";
 
-// The machine stops' writes (Shifts → stops), one place for the page's actions (app/shifts/downtimeActions.ts) and the
+// The machine stops' writes (Shifts → stops), one place for the page's actions (app/records/downtimeActions.ts) and the
 // API's cards (lib/server/ai/tools/floorActions.ts, #633): who may record them (the department's shift key), the stop's
 // rules (an open stop holds its equipment, no overlap, no more than a day), and the Serializable write.
 

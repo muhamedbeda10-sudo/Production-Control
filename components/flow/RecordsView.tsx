@@ -12,7 +12,7 @@ import type { MenuEntry } from "@/components/ContextMenu";
 import { CellEditor, ColTh, EmptyRow, TableEmpty, TableFrame, useSheet } from "@/components/DataTable";
 import { FilterSelect, PhoneFold, ResetFilters, SearchBox, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { HoverSelect } from "@/components/HoverSelect";
-import { TopActions } from "@/components/LiftedBar";
+import { PageActions } from "@/components/PageBar";
 import { LinePicker } from "@/components/LinePicker";
 import { LogTabs, type LogTabCounts } from "@/components/LogTabs";
 import { FIELD_NAME, fixOf, NO_PICKS, rowsWord, type Change } from "@/components/logChange";
@@ -20,7 +20,7 @@ import { PaperPanel, usePaperOnly, usePaperPanel, type PaperSet } from "@/compon
 import { Button } from "@/components/primitives";
 import { PickFoot, useRowPick } from "@/components/RowPick";
 import { TableExport } from "@/components/TableExport";
-import { fixVocab, markReviewed, quantityRight } from "@/app/log/actions";
+import { fixVocab, markReviewed, quantityRight } from "@/app/records/actions";
 import { componentName, componentWords } from "@/lib/domain/componentName";
 import { filterMatch } from "@/lib/domain/filterAddress";
 import { formatDate, formatDateTime, formatQty } from "@/lib/domain/format";
@@ -209,7 +209,7 @@ export function RecordsView({ d, from, to, entries, att, extra, files, texts, co
       <div className="fl-section" style={{ gap: 14 }}>
         <div className="fl-bar">
           <h1>Records</h1>
-          <LogTabs records here="prod" day={to} counts={tabs} />
+          <LogTabs here="prod" day={to} counts={tabs} />
           <span className="fl-end">
             {canType && <Button icon={Plus} onClick={addRow}>Add a row</Button>}
             {canFix && !isPeriod && dayPapers.length > 0 && <Button icon={CheckCheck} disabled={!dayLeft.length} onClick={() => { for (const id of dayLeft) mark(id, true); }}
@@ -255,7 +255,7 @@ export function RecordsView({ d, from, to, entries, att, extra, files, texts, co
               </PhoneFold>
               {narrowed && <ResetFilters onReset={reset} />}
             </div>
-            <TopActions><TableExport rows={{ sheetName: "Records", rows: rows.map((e) => sheetRow(e, isPeriod)) }} /></TopActions>
+            <PageActions><TableExport rows={{ sheetName: "Records", rows: rows.map((e) => sheetRow(e, isPeriod)) }} /></PageActions>
             {noPaper && !typed.length ? (
               <p className="fl-muted">No {chosen.shift.toLowerCase()} paper from {chosen.dept} yet. Record it through Claude, type its rows here, or, when it made nothing, <Link className="fl-link" href={`/records?${new URLSearchParams({ view: "attendance", day: from, rec: chosen.shift.toLowerCase() })}`}>tick No production</Link>.</p>
             ) : (

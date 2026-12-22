@@ -73,7 +73,7 @@ export function DataQualityView({ dq, canAccept = false }: { dq: DataQuality; ca
       const issues = found(ls), one = issues.length === 1 ? issues[0] : null;
       const entries: MenuEntry[] = [{ heading: one ? one.what : ls.length === 1 ? `${ls[0].issues[0].alike} · ${issues.length}` : `${issues.length} findings picked` }];
       if (one) entries.push({ key: "fix", label: one.fix, icon: Wrench, hint: "Or double-click the row", onSelect: () => router.push(one.href) });
-      if (one?.mo) entries.push({ key: "mo", label: `Open ${one.mo} on Trace`, icon: ExternalLink, onSelect: () => router.push(traceHref({ mo: one.mo, line: lineParam(one.line) ?? undefined })) });
+      if (one?.mo) entries.push({ key: "mo", label: `Open ${one.mo}`, icon: ExternalLink, onSelect: () => router.push(traceHref({ mo: one.mo, line: lineParam(one.line) ?? undefined })) });
       if (canAccept && show === "accepted") entries.push({ sep: true }, { key: "back", label: "Put back on the list", icon: Undo2, onSelect: () => setAccepting({ issues, back: true }) });
       else if (canAccept && !issues.some((i) => i.severity === "critical")) entries.push({ sep: true }, { key: "accept", label: one ? "Accept it as it is" : `Accept these ${issues.length} as they are`, icon: CheckCheck, hint: "Old records that will not be fixed", onSelect: () => setAccepting({ issues, back: false }) });
       return entries;

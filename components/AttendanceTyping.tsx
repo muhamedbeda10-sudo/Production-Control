@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { CheckCircle2, Loader2 } from "lucide-react";
-import { saveTypedAtt } from "@/app/shifts/actions";
+import { saveTypedAtt } from "@/app/records/attendanceActions";
 import { useUnsaved } from "@/components/useUnsaved";
 import { attendanceHours } from "@/lib/domain/attendanceFigures";
 import type { EngineAttRow } from "@/lib/tracking/oldTracker";

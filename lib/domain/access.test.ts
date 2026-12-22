@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { accessDoc, ACTION_IDS, ACTIONS, can, canSee, keyOf, linesFor, type ActionDef, type Who } from "./access";
+import { accessDoc, ACTION_IDS, ACTIONS, can, keyOf, linesFor, type ActionDef, type Who } from "./access";
 import { PERM_KEYS } from "./permissions";
 import { PRODUCT_LINES } from "./lines";
 import { screenLabel, tabForPath } from "./tabs";

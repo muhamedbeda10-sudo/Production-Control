@@ -5,10 +5,10 @@ import { linesFor } from "@/lib/domain/access";
 import type { ProductLine } from "@/lib/domain/lines";
 
 /** Whether someone records papers or fixes and voids what was recorded (the matrix: lib/domain/access.ts).
- *  "/tracker": Record papers on the Plan Tracker bar (the read, the review checks, Confirm) — a Plan Tracker they see;
- *  Confirm also keeps each production row to recordLines. "/log": the Log's fix / void / put back. */
-export function mayRecordPapers(user: User, screen: "/tracker" | "/log" = "/tracker"): boolean {
-  return userCan(user, screen === "/log" ? "papers.fix" : "papers.record");
+ *  "/orders": Record papers on the Plan Tracker bar (the read, the review checks, Confirm) — a Plan Tracker they see;
+ *  Confirm also keeps each production row to recordLines. "/records": the Log's fix / void / put back. */
+export function mayRecordPapers(user: User, screen: "/orders" | "/records" = "/orders"): boolean {
+  return userCan(user, screen === "/records" ? "papers.fix" : "papers.record");
 }
 
 /** The lines someone records production rows on (audit PERM-2): those whose Plan Tracker they see. */

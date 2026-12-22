@@ -300,7 +300,7 @@ export function CornerCard({ title, children, actions, className = "", role, lab
     <div
       role={role}
       aria-label={label}
-      className={`fixed bottom-[calc(1rem+max(var(--bottom-h,0px),env(safe-area-inset-bottom,0px)))] left-[calc(1rem+var(--side-w,0px))] flex w-[min(360px,calc(100vw-2rem-var(--side-w,0px)))] gap-3 menu-panel bg-surface p-3 text-foreground animate-[navdrop_0.2s_ease-out] motion-reduce:animate-none no-print ${className}`}
+      className={`fixed bottom-[calc(1rem+max(var(--bottom-h,0px),env(safe-area-inset-bottom,0px)))] left-4 flex w-[min(360px,calc(100vw-2rem))] gap-3 menu-panel bg-surface p-3 text-foreground animate-[navdrop_0.2s_ease-out] motion-reduce:animate-none no-print ${className}`}
     >
       <div className="min-w-0 flex-1">
         <b className="modal-title block">{title}</b>

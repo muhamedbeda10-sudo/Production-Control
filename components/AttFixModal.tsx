@@ -4,7 +4,7 @@ import { useId, useState, useTransition, type FormEvent } from "react";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { Button } from "@/components/primitives";
 import { useLeaveGuard } from "@/components/useUnsaved";
-import { reviewLog, saveLog } from "@/app/log/actions";
+import { reviewLog, saveLog } from "@/app/records/actions";
 import { attFixOf } from "@/components/AttendanceLog";
 import { ATT_FIGURES, attFixIssue, type AttEntry, type AttFix } from "@/lib/tracking/recordingLog";
 

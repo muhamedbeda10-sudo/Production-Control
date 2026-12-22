@@ -3,7 +3,7 @@
 import { useState, useTransition, type FormEvent } from "react";
 import { Button, Field, FormError, Input } from "@/components/primitives";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
-import { acceptQuality, putBackQuality } from "@/app/log/actions";
+import { acceptQuality, putBackQuality } from "@/app/records/actions";
 import { formatFigure } from "@/lib/domain/format";
 import type { DqIssue } from "@/lib/tracking/dataQuality";
 

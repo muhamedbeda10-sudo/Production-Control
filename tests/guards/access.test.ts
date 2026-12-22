@@ -60,11 +60,11 @@ describe("one access matrix (docs/permissions.md)", () => {
   check("entry-off-matrix", ENTRY, (f) => (ON_MATRIX.test(code(f)) || ELSEWHERE(f) ? 0 : 1), "A new server action, route or assistant tool starts on the access matrix (lib/domain/access.ts).");
 
   it("the scan sees the entry points (sanity)", () => {
-    expect(ENTRY).toContain("app/tracker/partsMapActions.ts");
+    expect(ENTRY).toContain("app/orders/partsMapActions.ts");
     expect(ENTRY).toContain("app/api/v1/files/route.ts");
     expect(ENTRY).toContain("lib/server/ai/tools/tracker.ts");
     expect(ENTRY.length).toBeGreaterThan(40);
-    expect(ON_MATRIX.test(code("app/tracker/partsMapActions.ts"))).toBe(true);
-    expect((code("app/tracker/partsMapActions.ts").match(OLD_GATES) ?? []).length).toBe(0);
+    expect(ON_MATRIX.test(code("app/orders/partsMapActions.ts"))).toBe(true);
+    expect((code("app/orders/partsMapActions.ts").match(OLD_GATES) ?? []).length).toBe(0);
   });
 });

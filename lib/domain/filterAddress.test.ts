@@ -15,12 +15,12 @@ describe("filters in the address (#285)", () => {
   });
 
   it("tells a move the browser can draw (filters only) from one that needs the server", () => {
-    expect(filtersOnlyDiffer("/tracker?line=TR", "/tracker?line=TR&month=December+2026&q=x")).toBe(true);
-    expect(filtersOnlyDiffer("/tracker?line=TR", "/tracker?line=TR&closed=1&status=all")).toBe(false);
-    expect(filtersOnlyDiffer("/tracker?line=TR", "/tracker?line=LV")).toBe(false);
-    expect(filtersOnlyDiffer("/log?day=2026-12-08", "/shifts?q=x")).toBe(false);
-    expect(filtersOnlyDiffer("/log", "/log?kind=att&shift=Night")).toBe(true);
-    expect(filtersOnlyDiffer("/log", "/log?output=Cutting")).toBe(false);
+    expect(filtersOnlyDiffer("/orders?line=TR", "/orders?line=TR&month=December+2026&q=x")).toBe(true);
+    expect(filtersOnlyDiffer("/orders?line=TR", "/orders?line=TR&closed=1&status=all")).toBe(false);
+    expect(filtersOnlyDiffer("/orders?line=TR", "/orders?line=LV")).toBe(false);
+    expect(filtersOnlyDiffer("/records?day=2026-12-08", "/records?view=attendance&q=x")).toBe(false);
+    expect(filtersOnlyDiffer("/records", "/records?kind=att&shift=Night")).toBe(true);
+    expect(filtersOnlyDiffer("/records", "/records?output=Cutting")).toBe(false);
   });
 
   it("sets one filter and keeps the rest of the query; a start value leaves the address", () => {

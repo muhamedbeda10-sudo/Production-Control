@@ -15,6 +15,3 @@ export const typedMo = (v: unknown, prefix = "PF01"): string => {
 
 /** Whether a normalised MO has the ERP's shape: a plant code, "/MO/", a number ("PF01/MO/45280", "SF01/MO/16637-001"). */
 export const isMoNumber = (mo: string): boolean => /^[A-Z0-9]+\/MO\/[0-9A-Z-]+$/.test(mo);
-
-/** An MO's own number, short, where a column has no room: "PF01/MO/35280" -> "35280". */
-export const moShort = (mo: string): string => mo.slice(mo.lastIndexOf("/") + 1) || mo;

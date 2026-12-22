@@ -1,14 +1,11 @@
 /* Setup's working area (the Planning library): the page's own ground, its figures and sections without cards. */
 @media screen {
-  html.has-side { --line-soft: var(--border); }
-}
-@media screen {
   .planning-space { min-width: 0; }
   .planning-space .section-head { gap: 10px; flex-wrap: wrap; }
   .planning-space .section-head .btn { white-space: normal; }
   .planning-space button.btn[aria-pressed=true] { color: var(--brand-ink); border-color: var(--brand); }
   .planning-space .dt > table :is(td,th) { border-inline: 0; font-variant-numeric: tabular-nums; }
   .planning-space .dt > table thead th { letter-spacing: 0; text-transform: none; }
-  .planning-space .dt > table tbody td { border-bottom: 1px solid var(--line-soft); }
+  .planning-space .dt > table tbody td { border-bottom: 1px solid var(--border); }
   .planning-space .dt > table > tbody > tr:hover > td { background: var(--row-hover, var(--surface-2)); }
 }

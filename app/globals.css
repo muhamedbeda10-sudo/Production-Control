@@ -11,11 +11,7 @@
   --r-sm: 4px; /* controls, badges, buttons */
   --r-md: 0px; /* cards, table frames, toolbars */
   --r-lg: 0px; /* dialogs, panels */
-  --bar-h: 49px; /* the top bar (components/AppNav .app-top): 48px and its border */
-  /* the sidebar (components/AppNav .app-side): a strip of named icons the page sits
-     beside, never opening (#927); 0 below a laptop, where the drawer takes its place */
-  --side-mini: 64px;
-  --side-w: 0px;
+  --bar-h: 61px; /* the top bar (components/AppNav .app-top): 60px and its rule */
   --fs-label: 12px; /* table headers, filter labels — uppercase, tracked */
   --fs-sm: 12px; /* secondary text, badges */
   --fs-body: 14px; /* table body and controls — the floor for data */
@@ -55,18 +51,13 @@
   --brand-ink: #157045;
   --accent-gray: #717171; /* ATC secondary gray */
   --surface-3: #e8ede9; /* group rows, pressed controls */
-  /* the sidebar and the phone's drawer head: a deep slate in both themes,
-     its resting names at 9:1, the lit one marked in a light ATC green */
+  /* the sign-in page's picture side: a deep slate in both themes */
   --nav-bg: #121a23;
-  --nav-border: #202a35;
-  --nav-fg: #c3ccd6;
-  --nav-dim: #8793a1; /* section names: 5.6:1 on --nav-bg */
-  --nav-hover: rgb(255 255 255 / 0.06);
-  --nav-on: rgb(255 255 255 / 0.09);
+  --nav-dim: #8793a1;
   --nav-active: #5fd09a;
   /* a page that fills the window under the bar: the bar (--bar-h) and
-     <main>'s padding (py-3, md:py-4) taken off */
-  --page-fill: calc(100dvh - var(--bar-h) - var(--bottom-h) - 1.5rem);
+     the page's padding (.page-body) taken off */
+  --page-fill: calc(100dvh - var(--bar-h) - var(--bottom-h) - 28px);
   /* the phone's bottom bar (components/AppNav .app-bottom): 0 from a laptop up */
   --bottom-h: 0px;
   /* informational status (in progress, notes) — the fifth of the status set */
@@ -233,7 +224,7 @@
 
   color-scheme: light;
 }
-@media (min-width: 768px) { :root { --page-fill: calc(100dvh - var(--bar-h) - var(--bottom-h) - 2rem); } }
+@media (min-width: 768px) { :root { --page-fill: calc(100dvh - var(--bar-h) - var(--bottom-h) - 48px); } }
 
 /* ============ dark mode ============ */
 html.dark {
@@ -270,8 +261,6 @@ html.dark {
   --brand-ink: #4cbf86;
   --accent-gray: #9aa39d;
   --nav-bg: #0d1116;
-  --nav-border: #1f262f;
-  --nav-fg: #c3ccd6;
   --nav-dim: #8793a1;
   --nav-active: #5fd09a;
   --info-bg: #1c3149;
@@ -585,7 +574,7 @@ main table thead th { vertical-align: middle; }
 }
 
 /* every section heading in the app: 20 px in the ink, in the words' own case, over an ink rule where its rows start */
-main h2, .top-slot h2 {
+main h2{
   font-size: var(--fs-head);
   line-height: 1.2;
   font-weight: 700;
@@ -598,35 +587,35 @@ main h2, .top-slot h2 {
    field is any input that is not a box, a slider, a file or a button — an
    input with no type and a time field included (Tailwind's preflight leaves
    those bare otherwise). ---- */
-main input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])), .top-slot input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])),
-main select, .top-slot select,
-main textarea, .top-slot textarea,
-main .date-period-btn, .top-slot .date-period-btn,
-main .hs-trigger, .top-slot .hs-trigger, .top-actions .hs-trigger {
+main input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])),
+main select,
+main textarea,
+main .date-period-btn,
+main .hs-trigger{
   background: var(--surface);
   border: 1px solid var(--ctl-border);
   border-radius: var(--r-sm);
   transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
 }
-main input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])):hover, .top-slot input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])):hover,
-main select:hover, .top-slot select:hover,
-main textarea:hover, .top-slot textarea:hover,
-main .date-period-btn:hover, .top-slot .date-period-btn:hover,
-main .hs-trigger:hover, .top-slot .hs-trigger:hover, .top-actions .hs-trigger:hover {
+main input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])):hover,
+main select:hover,
+main textarea:hover,
+main .date-period-btn:hover,
+main .hs-trigger:hover{
   border-color: color-mix(in srgb, var(--brand) 55%, var(--ctl-border));
 }
-main input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])):focus, .top-slot input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])):focus,
-main select:focus, .top-slot select:focus,
-main textarea:focus, .top-slot textarea:focus,
-main .date-period-btn:focus-visible, .top-slot .date-period-btn:focus-visible,
-main .hs-trigger:focus-visible, .top-slot .hs-trigger:focus-visible, .top-actions .hs-trigger:focus-visible {
+main input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])):focus,
+main select:focus,
+main textarea:focus,
+main .date-period-btn:focus-visible,
+main .hs-trigger:focus-visible{
   outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
 
 /* ---- a file to upload: the same control as the others, its "Choose file"
    a small secondary button — never the browser's own grey one ---- */
-main input[type="file"], .top-slot input[type="file"] {
+main input[type="file"]{
   max-width: 100%;
   padding: 4px;
   font-size: var(--fs-body);
@@ -637,12 +626,12 @@ main input[type="file"], .top-slot input[type="file"] {
   cursor: pointer;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
-main input[type="file"]:hover, .top-slot input[type="file"]:hover { border-color: color-mix(in srgb, var(--brand) 55%, var(--border-strong)); }
-main input[type="file"]:focus-visible, .top-slot input[type="file"]:focus-visible {
+main input[type="file"]:hover{ border-color: color-mix(in srgb, var(--brand) 55%, var(--border-strong)); }
+main input[type="file"]:focus-visible{
   outline: 2px solid var(--brand);
   outline-offset: 2px;
 }
-main input[type="file"]::file-selector-button, .top-slot input[type="file"]::file-selector-button {
+main input[type="file"]::file-selector-button{
   margin-inline-end: var(--sp-3);
   padding: 0.28rem 0.7rem;
   font: inherit;
@@ -654,7 +643,7 @@ main input[type="file"]::file-selector-button, .top-slot input[type="file"]::fil
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
-main input[type="file"]:hover::file-selector-button, .top-slot input[type="file"]:hover::file-selector-button { background: var(--surface-3); border-color: var(--muted); }
+main input[type="file"]:hover::file-selector-button{ background: var(--surface-3); border-color: var(--muted); }
 
 /* ---- checkboxes and radios: the app's own box — one look in both themes and
    every browser. In the components layer, so a utility on the input (sr-only,
@@ -842,8 +831,8 @@ main input[type="file"]:hover::file-selector-button, .top-slot input[type="file"
 
 /* ---- touch comfort on phones: controls grow to tappable sizes ---- */
 @media (pointer: coarse) {
-  main input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])), .top-slot input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])),
-  main select, .top-slot select {
+  main input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"], [type="color"], [type="submit"], [type="button"], [type="reset"], [type="image"])),
+  main select{
     min-height: 42px;
   }
   .btn { min-height: 42px; }
@@ -862,11 +851,6 @@ main input[type="file"]:hover::file-selector-button, .top-slot input[type="file"
 .soi-cascade > summary::-webkit-details-marker { display: none; }
 .soi-cascade[open] > summary .pill { opacity: 0.6; }
 
-/* mobile drawer motion */
-@keyframes drawerslide {
-  from { transform: translateX(-100%); }
-  to { transform: translateX(0); }
-}
 @keyframes drawerfade {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -1308,20 +1292,20 @@ div.overflow-x-auto > table thead {
    page can bend any of these where it must. */
 @layer components {
 /* ---- page head: title, a quiet line under it, actions on the right ---- */
-.page-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); min-height: 32px; margin-bottom: var(--sp-3); }
+.page-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); }
 
 /* ---- toolbar: one surface holding the page's controls in rows ---- */
-.toolbar { background: var(--surface); border-bottom: 1px solid var(--border); margin-bottom: var(--sp-3); }
-.toolbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: var(--sp-2) var(--sp-3); }
-.toolbar-row + .toolbar-row { border-top: 1px solid var(--border); }
+.toolbar { margin-bottom: 0; }
+.toolbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); padding: 0; }
+.toolbar-row + .toolbar-row { margin-top: var(--sp-2); }
 
 /* ---- filter controls: a label and a compact field, the same everywhere ---- */
 .filter-label { font-size: var(--fs-label); font-weight: 650; color: var(--muted); white-space: nowrap; }
 /* a form's text field (Input / Select): in the components layer, so a
    caller's utility (w-24, max-w-xs) still wins */
 @layer components { .input { width: 100%; padding: 0.375rem 0.625rem; font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; } }
-main .ctl, .top-slot .ctl, .top-actions .ctl { height: 32px; padding: 0 var(--sp-2); font-size: var(--fs-body); font-weight: 550; }
-main select.ctl, .top-slot select.ctl, .top-actions select.ctl { padding-right: 1.6rem; }
+main .ctl{ height: 32px; padding: 0 var(--sp-2); font-size: var(--fs-body); font-weight: 550; }
+main select.ctl{ padding-right: 1.6rem; }
 /* a field that fails its check says so to the eye and to a screen reader at once: set aria-invalid, never a border class */
 .ctl[aria-invalid="true"], .input[aria-invalid="true"] { border-color: var(--bad-fg); }
 .chip-toggle {
@@ -1479,7 +1463,7 @@ main select.ctl, .top-slot select.ctl, .top-actions select.ctl { padding-right: 
 /* near the screen's right edge the list opens leftwards (HoverSelect measures it) */
 .hs-menu[data-end] { inset-inline-start: auto; inset-inline-end: 0; }
 .hs-list { margin: 0; padding: 0; list-style: none; overflow-y: auto; min-height: 0; flex: 1 1 auto; }
-main .hs-search, .top-slot .hs-search, .hs-search { height: 30px; width: 100%; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface-2); font-size: var(--fs-body); flex: none; }
+main .hs-search, .hs-search { height: 30px; width: 100%; padding: 0 8px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--surface-2); font-size: var(--fs-body); flex: none; }
 .hs-none { padding: 6px 10px; color: var(--muted); font-size: var(--fs-body); }
 .hs-option.hs-multi { display: flex; align-items: center; gap: 8px; }
 .hs-option:has(> .hs-hint) { display: flex; align-items: baseline; gap: 12px; }
@@ -1703,6 +1687,7 @@ main table thead th.req-col { color: var(--req-fg) !important; }
 /* a list reads across: rows part by hairlines, columns by their room; only a stage grid keeps its column lines */
 main table.log-table.grid-lines :is(td, th) { border-right-color: transparent; }
 main table.grid-lines tbody td { border-bottom-color: var(--grid-line); }
+main table.grid-lines tbody tr.trace-mo > th { border-bottom: 1px solid var(--grid-line); }
 main table.grid-lines td.border-border-strong, main table.grid-lines th.border-border-strong { border-right-color: var(--grid-strong); }
 
 /* Tracker controls remain readable above the sheet, including on phones. */
@@ -1753,11 +1738,6 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
 .ai-pop { position: fixed; z-index: 37; display: flex; flex-direction: column; background: var(--surface); color: var(--foreground); overflow: hidden; }
 @keyframes aidock-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
 @keyframes aipop-in { from { opacity: 0; transform: translateY(12px) scale(0.98); } to { opacity: 1; transform: none; } }
-/* the phone's navigation drawer: its head as a popup's — the same height, padding and close — on the bar's green */
-.drawer-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); min-height: 61px; padding: var(--sp-3) var(--sp-4); background: var(--nav-bg); color: var(--on-brand); }
-.drawer-close { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-sm); color: var(--on-brand); }
-.drawer-close:hover { background: rgb(255 255 255 / 0.15); }
-.drawer-close:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 /* a phone: a strip of tabs with icons names only the open one — the others
    are their icons (the name in the tooltip and for a screen reader), so the
    strip fits the screen instead of running off it */
@@ -2103,13 +2083,6 @@ main:has(> .login-shell) { padding: 0; }
   .login-foot { align-self: center; }
 }
 
-/* ---- the phone's navigation drawer ---- */
-.drawer-label { padding: 14px 16px 4px; font-size: var(--fs-label); font-weight: 700; color: var(--muted); }
-/* a line's departments inside a group (the Floor) */
-.drawer-sublabel { padding: 6px 16px 2px 20px; font-size: var(--fs-sm); font-weight: 600; color: var(--muted); }
-/* a group of one place: its row alone, set apart from the group above it */
-.drawer-solo { margin-top: 10px; padding-top: 6px; border-top: 1px solid var(--border); }
-
 /* ---- a code chip: a machine's code, a badge number ---- */
 .code-chip { display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; font-weight: 700; line-height: 1.2; padding: 3px 6px; border-radius: 6px; background: var(--surface-2); border: 1px solid var(--border); direction: ltr; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
@@ -2216,7 +2189,7 @@ main table.table-cards[data-cards="on"] > tbody > tr > td.hist-cell { grid-colum
 /* a finger, not a mouse (a tablet, a phone): the popups' buttons, close and links are big enough to press */
 @media (pointer: coarse) {
   .modal-actions .btn { min-height: 40px; padding-inline: var(--sp-4); }
-  .modal-close, .drawer-close { width: 40px; height: 40px; }
+  .modal-close { width: 40px; height: 40px; }
   .dt-menu-row, .dt-menu-opt { min-height: 36px; }
 }
 /* a wide screen: the popups' head and foot get a little more air, the title a step up */
@@ -2263,178 +2236,65 @@ main table thead th[data-col-selected] {
   box-shadow: inset 0 0 0 2px var(--brand);
 }
 
-/* ============ the enterprise shell (components/AppNav) ============
-   A deep slate sidebar down the left holds the plant's sections, by question;
-   a white top bar over the page holds the page's name and views, the page's
-   own bar, search, the assistant, the inbox and the account.
-   Below a laptop the sidebar gives way to the bottom bar; its More opens the drawer. */
-@media (min-width: 1024px) {
-  html.has-side { --side-w: var(--side-mini); }
-  html.has-side body { padding-inline-start: var(--side-w); }
-}
-@media print { html.has-side body { padding-inline-start: 0 !important; } }
-
-.app-side {
-  position: fixed; inset-block: 0; inset-inline-start: 0; z-index: 31;
-  width: var(--side-mini); display: none; flex-direction: column; overflow: hidden;
-  background: var(--nav-bg); color: var(--nav-fg);
-  border-inline-end: 1px solid var(--nav-border);
-}
-@media (min-width: 1024px) { html.has-side .app-side { display: flex; } }
-.side-brand {
-  flex: none; display: flex; align-items: center; justify-content: center; height: var(--bar-h);
-  border-bottom: 1px solid var(--nav-border); overflow: hidden;
-}
-.side-brand:focus-visible { outline: 2px solid var(--nav-active); outline-offset: -2px; }
-.side-logo-mark { height: 16px; width: auto; flex: none; }
-.side-nav {
-  flex: 1; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; overflow-x: hidden;
-  padding: 10px 6px 12px; scrollbar-width: none;
-}
-/* a category (Beda 16-12, #927): its own colour (--cat) on its name, its icons, a rule down its side and the page on
-   screen; the Tracking pages of their own, then the Log's views, then Setup's pages */
-.side-group { --cat: var(--nav-active); display: flex; flex-direction: column; gap: 3px; padding: 6px 0 4px;
-  background: color-mix(in srgb, var(--cat) 6%, transparent); box-shadow: inset 2px 0 0 color-mix(in srgb, var(--cat) 55%, transparent); }
-.side-group[data-cat="log"] { --cat: var(--nav-cat-log); }
-.side-group[data-cat="setup"] { --cat: var(--nav-cat-setup); }
-.side-group[data-on] { background: color-mix(in srgb, var(--cat) 11%, transparent); box-shadow: inset 3px 0 0 var(--cat); }
-.side-head {
-  margin: 0 0 2px; padding: 0 2px; text-align: center; font-size: 9.5px; font-weight: 800; color: var(--cat);
-}
-.side-list { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0 3px; list-style: none; }
-.side-item {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 100%;
-  min-height: 44px; padding: 5px 2px; text-align: center;
-  font-size: 10px; font-weight: 550; line-height: 1.1; letter-spacing: -.01em; color: var(--nav-fg);
-  transition: background-color 0.12s ease, color 0.12s ease;
-}
-.side-item:hover { background: var(--nav-hover); color: var(--on-brand); }
-.side-item:focus-visible { outline: 2px solid var(--cat); outline-offset: -2px; }
-.side-icon { flex: none; color: color-mix(in srgb, var(--cat) 80%, var(--nav-fg)); }
-.side-text { max-width: 100%; }
-.side-item-on, .side-item-on:hover { background: color-mix(in srgb, var(--cat) 20%, transparent); color: var(--cat); font-weight: 700; }
-.side-item-on .side-icon { color: var(--cat); }
-/* a laptop's height: every page in sight, no scroll to find one (#1254) */
-@media (max-height: 800px) {
-  .side-nav { gap: 6px; padding-block: 6px; }
-  .side-group { gap: 1px; padding: 3px 0 2px; }
-  .side-head { margin: 0; }
-  .side-list { gap: 0; }
-  .side-item { min-height: 36px; padding-block: 2px; gap: 1px; }
-}
-/* the drawer: a page's views indented under it */
-.drawer-view { padding-inline-start: 36px; }
-
-/* the top bar: white over the page — the page's name, its views and its own bar in it */
+/* ============ the shell (components/AppNav, ADR 0130) ============
+   One white bar on top: the five pages, each with what waits on it, the day and the shift, the search, Setup. Below a
+   laptop the pages go to a bar at the thumb and the top keeps the day, the search and Setup. */
+.page-body { flex: 1 1 auto; width: 100%; padding: 16px 16px 24px; }
+@media (min-width: 768px) { .page-body { padding: 24px 28px 24px; } }
+.page-body > * { min-width: 0; }
 .app-top {
-  --top-pad: var(--sp-3);
-  position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: var(--sp-2);
-  height: var(--bar-h); padding: 0 var(--top-pad);
-  background: var(--surface); color: var(--foreground);
-  border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; z-index: 30; display: flex; align-items: stretch; gap: 8px; min-width: 0;
+  height: var(--bar-h); padding: 0 16px; background: var(--surface); color: var(--foreground); border-bottom: 1px solid var(--foreground);
 }
-@media (min-width: 768px) { .app-top { --top-pad: var(--sp-5); gap: var(--sp-3); } }
-.top-end { display: flex; align-items: center; gap: 4px; flex: none; min-height: 48px; margin-left: auto; }
-@media (min-width: 768px) { .top-end { gap: 6px; } }
+.app-top > * { flex: none; align-self: center; }
+.top-brand { font-size: 22px; font-weight: 800; font-stretch: 125%; line-height: 1; color: var(--brand); }
+.top-brand:focus-visible, .top-page:focus-visible, .bottom-tab:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: -3px; }
+.app-top > .top-pages { display: none; align-self: stretch; gap: 26px; }
+.top-page { display: flex; align-items: center; gap: 6px; font-size: 16px; white-space: nowrap; }
+.top-page:hover { color: var(--brand-ink); }
+.top-page[aria-current] { font-weight: 700; box-shadow: inset 0 -4px 0 var(--brand); }
+.top-count { font-size: 12px; font-weight: 600; }
+.app-top > .top-slot { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; min-width: 0; flex: 0 1 auto; }
+.top-search, .top-setup {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 40px; height: 40px;
+  border: 1px solid var(--ctl-border); border-radius: var(--r-sm); background: var(--surface); color: var(--muted); font-size: var(--fs-body);
+}
+.top-setup { color: var(--foreground); }
+.top-search:hover, .top-setup:hover { border-color: var(--foreground); color: var(--foreground); }
+.top-setup[data-on] { background: var(--foreground); color: var(--background); border-color: var(--foreground); }
+.top-search-text { display: none; white-space: nowrap; }
+.setup-menu { position: absolute; right: 0; top: calc(100% + 11px); z-index: 40; width: 240px; padding: 6px; background: var(--surface); color: var(--foreground); border: 1px solid var(--foreground); }
+.page-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-inline-start: auto; }
+@media (min-width: 1024px) {
+  .app-top { padding: 0 28px; gap: 10px; }
+  .app-top > .top-pages { display: flex; margin-inline-start: 20px; }
+}
+@media (min-width: 1024px) and (max-width: 1279.98px) { .app-top { padding: 0 16px; } .app-top > .top-pages { gap: 16px; margin-inline-start: 10px; } .top-page { font-size: 14px; } }
+@media (min-width: 1400px) { .top-search { width: auto; padding: 0 14px; } .top-search-text { display: inline; } }
 
-/* the top bar's parts (#842; no title on screen since #1182, Beda 17-12): the first row the page's actions (TopActions), the search and the
-   account; the second row the page's own bar of filters (components/LiftedBar), edge to edge under them and in sight
-   with them; the page's tabs come first in the page itself. --bar-h follows the bar's real height
-   (components/LiftedBar syncBarHeight). */
-.top-actions { display: flex; align-items: center; gap: var(--sp-2); flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
-/* a pick among the actions (a table's saved views, ADR 0115) opens its list below the bar: nothing clips it on a wide screen */
-/* and they keep their width, so the search never sits on them: the filters give way to a second row (#1254) */
-@media (min-width: 768px) { .top-actions { overflow: visible; flex-shrink: 0; } }
-/* a phone: the actions scroll sideways */
-@media (max-width: 767px) {
-  .top-actions { flex: 1 1 0; }
-  /* the actions row scrolls, so a pick's list hangs from the bar itself instead of inside the row */
-  .top-actions .hs-menu { position: fixed; top: 52px; inset-inline: var(--sp-3); min-width: 0; max-width: none; }
-}
-.top-actions:empty { display: none; }
-.top-actions-group { display: inline-flex; align-items: center; gap: var(--sp-2); flex: none; }
-/* the page's filters sit in the title's own row when they fit (Beda 15-12: "use this bar"): the title keeps its words,
-   the filters take the room between it and the actions; only a bar that does not fit goes to a second row (data-wrap,
-   components/LiftedBar settle) */
-.top-slot { display: flex; flex: 1 1 auto; min-width: 0; align-items: center; align-self: stretch; overflow-x: clip; overflow-y: visible; }
-/* in the title's row the bar's search gives its width up first */
-.top-slot > :not([data-wrap]) .bar-search { flex: 1 1 8rem; width: auto; min-width: 7rem; max-width: 20rem; }
-.top-slot > :not([data-wrap]) .bar-search > input { width: 100%; }
-.top-slot > * {
-  display: flex !important; flex-wrap: nowrap; align-items: center; flex: 1 1 auto; min-width: 0;
-  position: static !important; margin: 0 !important; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent;
-}
-/* a bar whose controls sit in a row of its own (the reports'): one line while it is measured, so a row that does not
-   fit is seen not to (components/LiftedBar settle), and wrapped only on the bar's second row (#1254) */
-.top-slot > :not([data-wrap]) > .flex-wrap { flex-wrap: nowrap; flex: 1 1 auto; }
-/* a bar that is a card around its row (the Trace's): the row fills it, edge to edge */
-.top-slot > * > .toolbar-row { flex: 1 1 auto; flex-wrap: nowrap; padding: 0; border: 0; background: transparent; }
-/* the page's own search is in the bar: the global one (Ctrl K) folds to its icon */
-.app-top:has(.top-slot > *) .top-search { width: 36px; min-width: 0; padding: 0; justify-content: center; background: transparent; border-color: transparent; }
-.app-top:has(.top-slot > *) :is(.top-search-text, .top-kbd) { display: none; }
-.top-slot > [data-wrap] { flex-wrap: wrap; min-width: 0; gap: 6px var(--sp-2); padding-block: 6px; }
-.top-slot > [data-wrap] > .toolbar-row { flex-wrap: wrap; row-gap: var(--sp-2); }
-.app-top:has(.top-slot > [data-wrap]) { height: auto; min-height: 49px; flex-wrap: wrap; row-gap: 0; }
-.top-slot:has(> [data-wrap]) {
-  overflow: visible;
-  order: 9; flex: 1 0 100%; margin-inline: calc(-1 * var(--top-pad)); padding-inline: var(--top-pad);
-  border-top: 1px solid var(--border); background: var(--surface-2);
-}
-/* a wrapped bar's search gives its width up first: the rest of the bar keeps to fewer lines */
-.top-slot > [data-wrap] .bar-search { flex: 1 1 9rem; width: auto; min-width: 0; max-width: 22rem; }
-.top-slot > [data-wrap] .bar-search > input { width: 100%; }
-@media (max-width: 1023.98px) {
-  /* a phone: the bar's pickers share a line with its switches instead of taking one each */
-  .top-slot > [data-wrap] .date-period { flex: 1 1 14rem; /* its two arrows and the date whole */ width: auto; min-width: 0; }
-  .top-slot > [data-wrap] > select, .top-slot > [data-wrap] > label:has(> select), .top-slot > [data-wrap] > .toolbar-row > select { flex: 1 1 8rem; min-width: 0; }
-  .top-slot > [data-wrap] .filter-chip { flex: 1 1 8rem; }
-  .top-slot > [data-wrap] .seg:not(:has(> .seg-icon)) { display: inline-flex; flex: 0 1 auto; }
-}
-/* a short screen (a phone on its side): a bar of several rows goes with the page
-   instead of holding the screen (components/LiftedBar syncBarHeight leaves --bar-h alone then) */
-@media (max-width: 1023.98px) and (max-height: 560px) {
-  .app-top:has(.top-slot > [data-wrap]) { position: relative; }
-}
-/* search, drawn as the field it opens */
-.top-search {
-  display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px 0 10px; border-radius: 6px;
-  background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); font-size: var(--fs-body);
-  transition: border-color 0.12s ease, background-color 0.12s ease;
-}
-.top-search:hover { border-color: var(--border-strong); background: var(--surface); color: var(--foreground); }
-.top-search-text { display: none; min-width: 9rem; text-align: start; }
-.top-kbd { display: none; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--border); background: var(--surface); font-family: inherit; font-size: 10.5px; font-weight: 600; line-height: 1.5; color: var(--muted); }
-@media (min-width: 768px) { .top-search-text, .top-kbd { display: inline-block; } .top-search { min-width: 15rem; } }
-@media (min-width: 1280px) { .top-search { min-width: 20rem; } }
-@media (max-width: 767px) { .top-search { width: 36px; padding: 0; justify-content: center; background: transparent; border-color: transparent; } }
-
-/* ---- the phone's bottom bar (components/AppNav): below a laptop, the four
-   questions of the plant a thumb reaches in one tap, then More (the drawer).
-   The page keeps its own room under it (--bottom-h). Above it, the lit tab's
-   places open in a sheet. ---- */
 .app-bottom { display: none; }
 @media (max-width: 1023.98px) {
-  html.has-bottom { --bottom-h: calc(58px + env(safe-area-inset-bottom, 0px)); }
-  html.has-bottom body { padding-bottom: var(--bottom-h); }
+  html.has-top { --bar-h: 57px; --bottom-h: calc(60px + env(safe-area-inset-bottom, 0px)); }
+  html.has-top body { padding-bottom: var(--bottom-h); }
   /* viewport-fit=cover (app/layout.tsx): a phone on its side keeps the page clear of the notch */
   body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
+  .top-search, .top-setup { width: 44px; height: 44px; }
+  /* a phone: the day and its two arrows fit between the brand and the search */
+  .top-slot .date-period { flex: 0 1 auto; gap: 0; }
+  .top-slot .date-period-btn { min-width: 0; padding-inline: 4px; }
+  .top-slot .date-period-btn > svg:first-child { display: none; }
   .app-bottom {
     position: fixed; inset-inline: 0; bottom: 0; z-index: 29; display: flex; align-items: stretch;
-    height: var(--bottom-h); padding: 0 max(4px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(4px, env(safe-area-inset-left, 0px));
-    background: var(--surface); border-top: 1px solid var(--border); box-shadow: 0 -4px 16px rgb(0 0 0 / 0.06);
+    height: var(--bottom-h); padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+    background: var(--surface); border-top: 1px solid var(--foreground);
   }
 }
-@media print { html.has-bottom body { padding-bottom: 0 !important; } }
+@media print { html.has-top body { padding-bottom: 0 !important; } }
 .bottom-tab {
-  position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  font-size: 11.5px; font-weight: 600; color: var(--muted); -webkit-tap-highlight-color: transparent;
+  flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  font-size: 12px; -webkit-tap-highlight-color: transparent;
 }
-.bottom-tab:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: -4px; }
-.bottom-ico { display: grid; place-items: center; width: 52px; height: 28px; border-radius: 999px; transition: background-color 0.15s ease; }
-.bottom-text { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bottom-tab-on { color: var(--brand-ink); font-weight: 700; }
-.bottom-tab-on .bottom-ico { background: var(--brand-light); }
-.bottom-tab:active .bottom-ico { background: var(--surface-3); }
+.bottom-tab[aria-current] { color: var(--brand-ink); font-weight: 700; box-shadow: inset 0 4px 0 var(--brand); }
 
 /* ---------- the Log (H4, components/RecordingLog.tsx): a day's recordings, the Day summary, fix / void ---------- */
 .log-table th, .log-table td { padding: 6px 8px; vertical-align: middle; white-space: nowrap; font-size: var(--fs-body); }
@@ -2563,7 +2423,7 @@ table:has(tr.paper-shown) > tbody > tr:not(.paper-shown) > td { color: var(--mut
 .icon-btn { min-width: 26px; min-height: 26px; }
 /* …and on a touch screen the controls supervisors use most grow to about 40px (gloves, tablets) */
 @media (pointer: coarse) {
-  main .hs-trigger, .top-slot .hs-trigger, main .date-period-btn, .top-slot .date-period-btn { min-height: 40px; }
+  main .hs-trigger, main .date-period-btn{ min-height: 40px; }
   .hs-option { padding-block: 10px; }
   .chip-toggle { min-height: 40px; }
   .chip-icon { width: 40px; height: 40px; }
@@ -2648,8 +2508,7 @@ button.bt-node:hover, .bt-node:has(> .bt-hit:hover) { }
   .bt-node, .bt-node.bt-wide, .bt-node.bt-leaf, .bt-more { width: 100%; }
 }
 
-/* tabs that stay inside a filter bar (the Plan Tracker's Monthly / Weekly): the underline alone, no rule under the row */
-.top-slot .seg-tabs, .toolbar-row .seg-tabs { border-bottom: 0; }
+/* tabs that stay inside a filter bar (the Plan Tracker's Monthly / Weekly): the underline alone, no rule under the row */ .toolbar-row .seg-tabs { border-bottom: 0; }
 
 /* ---- the date panel (components/DateSlicer, Beda 15-12): the quick picks beside a month's calendar ---- */
 .date-panel { display: flex; gap: 0; padding: 0; overflow: hidden; }

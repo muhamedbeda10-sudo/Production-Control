@@ -7,7 +7,7 @@ import { HoverSelect } from "@/components/HoverSelect";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { MovedMos } from "@/components/MovedMos";
 import { Button, Checkbox, IconButton } from "@/components/primitives";
-import { reviewTyped, saveTyped } from "@/app/log/actions";
+import { reviewTyped, saveTyped } from "@/app/records/actions";
 import { formatQty } from "@/lib/domain/format";
 import type { ProductLine } from "@/lib/domain/lines";
 import { SHIFT_NAMES } from "@/lib/tracking/intake";

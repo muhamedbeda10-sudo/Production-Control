@@ -27,7 +27,7 @@ describe("dataQualityOf", () => {
       papers: { day: "2026-12-13", expected: 4, received: 3, missing: [{ dept: "Welding", line: "TR", shift: "Night" }] },
     }));
     expect(d.issues.map((i) => [i.severity, i.source])).toEqual([["critical", "Production papers"], ["review", "Production papers"]]);
-    expect(d.issues[0]).toMatchObject({ mo: "PF01/MO/1", qty: 10, href: "/log?day=2026-12-13" });
+    expect(d.issues[0]).toMatchObject({ mo: "PF01/MO/1", qty: 10, href: "/records?day=2026-12-13" });
     expect(d.sources.find((s) => s.source === "Production papers")!.health).toBe("Critical");
   });
   it("an MTR sync older than 3 hours is stale; a failed one is critical", () => {
@@ -54,7 +54,7 @@ describe("dataQualityOf", () => {
     }));
     expect(d.issues.map((i) => [i.severity, i.source, i.line])).toEqual([["review", "Orders", "LV"], ["review", "Production papers", "TR"], ["info", "Orders", "MB"]]);
     expect(d.issues[0]).toMatchObject({ what: "Closed below plan: Closed with 7 of 10 made", href: expect.stringContaining("closed=1") });
-    expect(d.issues[1]).toMatchObject({ href: "/log?day=2026-12-13", fix: "Void the copy on the Log" });
+    expect(d.issues[1]).toMatchObject({ href: "/records?day=2026-12-13", fix: "Void the copy in Records" });
     expect(d.sources.find((s) => s.source === "Orders")).toMatchObject({ health: "Requires review", issues: 2, total: 2 });
   });
   it("papers older than the last working day are stale", () => {
