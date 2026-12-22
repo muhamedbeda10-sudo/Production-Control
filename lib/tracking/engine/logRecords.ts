@@ -10,6 +10,7 @@ import { productionRecords } from "./inputs/tables";
 import { moKey, partNos } from "./inputs/text";
 import { countedParts, mapKeyFor, numsOf, slotOf } from "./stages";
 import { keysOf, lineGrp } from "./report/format";
+import { isoDay } from "./dates";
 import type { Bucket, Effect, LogExtra, MapPart, Order, OrderStage, PartGroups, PartsMap, TrackInputs, LogRow, CutBent, ReportDay } from "./types";
 import { pieceBucketsOf } from "./pieceBuckets";
 import type { InputRecords } from "./inputs/tables";
@@ -117,7 +118,7 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
       if (I === '✓' && !blank(x.partsNo)) { const pn = partNos(x.partsNo); if (pn === null) { x.partNos = []; I = '⚠ Parts # not readable (e.g. 1, 3-5)'; } else x.partNos = pn; }
     }
     if (!blank(E)) Jl = isTX ? 'TX' : (fgTab.MB[lc(str(E))] !== undefined ? 'MB' : (fgTab.LV[lc(str(E))] !== undefined ? fgTab.LV[lc(str(E))] : ''));
-    const rec = routing.recorded(Jl, F, C); // plan stage this row moves (none for an earlier weld step, ADR 0116, or shot blasting)
+    const rec = routing.recorded(Jl, F, C, isNum(A) ? isoDay(A) : ''); // plan stage this row moves (none for a weld step that does not close its welding that day, ADR 0116, 0128, or shot blasting)
     x.stage = rec.stage; x.shot = eq(C, SHOT); x.step = rec.step || x.shot;
     if (I === '✓' && !x.step && isNum(A)) { // the stage counted on the floor after this paper (ADR 0055): its MO's, else every MO of its FG
       const to = heldTo(x.order, E, x.stage, F);
