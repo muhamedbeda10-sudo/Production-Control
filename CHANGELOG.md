@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-22 afternoon 70, Riyadh (screens tidied after the review #1254)
+## 2026-12-22 afternoon 70, Riyadh (master `4a7d255`: screens tidied after the review #1254)
 
 - Deploy note: migration `quality_accepted` adds a table only (no backup needed); no facts rebuild; the Production report's Search page goes last on the screen by the API after the deploy.
 - Screens tidied after the 22-12 review (#1254, Beda "كل تعديلات الشاشات"):
