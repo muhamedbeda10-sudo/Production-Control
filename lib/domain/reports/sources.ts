@@ -156,10 +156,11 @@ export const REPORT_SOURCES = [
       c("drill", "Units table", "text", "the Sources table holding its units: units-mos (units by MO), shot-units (shot blasting units), day-pcs for a figure of pieces only; its pieces short of a whole unit are on day-pcs (Beda 21-12)")],
   },
   {
-    id: "deptPieces", title: "Department pieces of the day", grain: "day", takes: ["day", "shift"], days: { kind: "stack" },
-    about: "Each Daily Report cell's pieces that made no whole unit on the day (shift), by the MO they went on (else the BoM) and the part: a cell's rows sum to its pcs figure (Beda 21-12).",
-    columns: [c("onDay", "Day", "day", "the recorded day (a period's rows one day under the other)"), ...LINE, c("dept", "Department"), c("stage", "Stage"), c("component", "Component"), c("label", "Component (as shown)"),
-      c("mo", "MO / BoM"), c("part", "Part"), c("pieces", "Pieces", "int")],
+    id: "deptPieces", title: "Department pieces of the day", grain: "day", takes: ["day", "shift"],
+    days: { kind: "sum", key: ["line", "dept", "stage", "component", "label", "mo", "part"], add: ["day", "night", "pieces"] },
+    about: "Each Daily Report cell's pieces, a row a MO (else BoM) and part named by the parts map: a meter box cell of pieces the day's own with what each shift made, any other cell the pieces that made no whole unit on the day (shift). A cell's rows sum to its pcs figure (Beda 21-12, 22-12).",
+    columns: [...LINE, c("dept", "Department"), c("stage", "Stage"), c("component", "Component"), c("label", "Component (as shown)"),
+      c("mo", "MO / BoM"), c("part", "Part", "text", "its Parts # and name"), c("day", "Day", "int", "pieces the day shift made (a meter box cell of pieces only)"), c("night", "Night", "int", "pieces the night shift made (a meter box cell of pieces only)"), c("pieces", "Pieces", "int")],
   },
   {
     id: "deptAttendance", title: "Department attendance", grain: "day", takes: ["day", "shift"],
