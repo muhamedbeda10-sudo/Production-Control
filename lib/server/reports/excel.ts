@@ -194,6 +194,10 @@ export interface BookPage { id: string; title: string; sheet?: SheetSpec; sectio
 const dayWord = (iso: string) => `${["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(`${iso}T00:00:00Z`).getUTCDay()]} ${iso.slice(8, 10)}-${iso.slice(5, 7)}`;
 /** The hidden sheet holding the Day cell's list (longer than a list typed in the cell may be). */
 const LISTS_SHEET = "Lists";
+/** The hidden sheet of the figures whose picks are too long for one formula (Book.choose). */
+const PICKS_SHEET = "Day picks";
+/** The longest CHOOSE a cell holds: two of them (a link and its words) stay under Excel's 8,192 characters. */
+const LONGEST = 3900;
 /** A figure as a formula's operand: a number, a text, or "" (nothing). */
 const operand = (c: Cell | null | undefined) => (!c || isEmpty(c.v) ? (c && c.t && c.t !== "—" ? words(c.t) : '""') : typeof c.v === "number" ? String(c.v) : words(c.t));
 /** A text in a formula: Excel takes at most 255 characters of it. */
@@ -257,7 +261,25 @@ class Book {
   /** The report's pages as written (their views in every Day / Shift pick): a figure's own rows are read off them. */
   pages: readonly BookPage[] = [];
   readonly data: DataSheet;
+  /** Picks too long for one formula: a row each on the hidden sheet, a column a pick. */
+  private long = new Map<string, { r: number; parts: readonly string[] }>();
   constructor(readonly base: string, readonly slug: string, readonly look: ExcelLook, rowsOf: Map<Query, Row[]> = new Map(), readonly slicers: readonly Slicer[] = []) { this.data = new DataSheet(rowsOf); }
+
+  /** The value of the pick shown: a CHOOSE in the cell, or (a month of days of long words) read off the hidden sheet. */
+  choose(index: string, parts: readonly string[]): string {
+    const f = chooseOf(index, parts);
+    if (f.length <= LONGEST) return f;
+    const key = JSON.stringify(parts), row = this.long.get(key) ?? { r: this.long.size + 1, parts };
+    this.long.set(key, row);
+    return `INDEX(${quoted(PICKS_SHEET)}!$A$${row.r}:$${columnLetter(parts.length)}$${row.r},${index})`;
+  }
+
+  /** The hidden sheet of the long picks; an empty one a formula too (INDEX reads a blank cell as 0). */
+  writeLong(wb: ExcelJS.Workbook) {
+    if (!this.long.size) return;
+    const ws = wb.addWorksheet(PICKS_SHEET, { state: "hidden" });
+    for (const { r, parts } of this.long.values()) parts.forEach((x, i) => { ws.getCell(r, i + 1).value = { formula: x } as ExcelJS.CellFormulaValue; });
+  }
 
   /** A figure's formula over the Data sheet, or null (it stays the app's value). */
   formula(src: Src | undefined): string | null {
@@ -443,6 +465,8 @@ class SheetWriter {
   sparks: NativeSparks[] = [];
   /** Rows dressed once the sheet's width is known: the title band and the sections' ruled headings. */
   bands: { r: number; kind: "title" | "sub" | "section"; accent?: string }[] = [];
+  /** A figure's address in the pick shown, by its cell (a day table's row that is another row in another pick). */
+  private locs = new Map<string, string>();
   /** Rows holding a wrapped text: Excel sizes them; every other table row is the look's height. */
   wrapped = new Set<number>();
   /** Table rows, sized once the sheet is written (a compact table's a little lower). */
@@ -534,7 +558,7 @@ class SheetWriter {
   }
 
   /** One figure in its format, its tone and its link (a screen of the app, or a page of the report: a drill). */
-  cell(r: number, col: number, c: Cell, format: Format, zebra = false, alt?: Record<string, Cell | null>, moves = false) {
+  cell(r: number, col: number, c: Cell, format: Format, zebra = false, alt?: Record<string, Cell | null>, day = false, moves = false) {
     const x = this.ws.getCell(r, col);
     const empty = c.v === null || c.v === undefined || c.v === "";
     const inside = c.h && !empty ? this.book.inside(c.h) : null;
@@ -560,15 +584,16 @@ class SheetWriter {
       const { own, keys, index } = this.pick, cur = x.value as ExcelJS.CellValue;
       const main = inside ? (expr ?? operand(c)) : cur && typeof cur === "object" && "formula" in cur ? cur.formula ?? operand(c) : operand(c);
       const parts = keys.map((k) => (k === own ? main : operand(alt[k])));
-      if (keys.some((k, i) => k !== own && parts[i] !== operand(c))) {
-        const to = moves && !inside ? keys.map((k) => { const h = k === own ? c.h : alt[k]?.h; return h && !this.book.inside(h) ? words(`${this.book.base}${h}`) : '""'; }) : [];
-        if (to.some((u) => u !== '""')) {
-          // another row of the table in another pick: its own screen of the app
-          const shown = keys.map((k) => (k === own ? expr ?? operand(c) : operand(alt[k])));
-          shifted = `HYPERLINK(${chooseOf(index, to)},${chooseOf(index, shown)})`;
-        } else shifted = chooseOf(index, parts);
-        if (!inside) x.value = { formula: shifted, result: typeof c.v === "number" ? c.v : empty ? "" : c.t } as ExcelJS.CellFormulaValue;
-      }
+      // a day table's link: the screen of the app of the pick shown, whatever the figure reads
+      const to = day && !inside ? keys.map((k) => { const h = k === own ? c.h : alt[k]?.h; return h && !this.book.inside(h) ? words(`${this.book.base}${h}`) : '""'; }) : [];
+      if (to.some((u) => u !== to[0])) {
+        const loc = this.book.choose(index, to);
+        this.locs.set(`${r},${col}`, loc);
+        shifted = `HYPERLINK(${loc},${this.book.choose(index, keys.map((k) => (k === own ? expr ?? operand(c) : operand(alt[k]))))})`;
+      } else if (keys.some((k, i) => k !== own && parts[i] !== operand(c))) shifted = this.book.choose(index, parts);
+      if (shifted && !inside) x.value = { formula: shifted, result: typeof c.v === "number" ? c.v : empty ? "" : c.t } as ExcelJS.CellFormulaValue;
+      // a figure only another pick holds keeps the column's number format
+      if (shifted && keys.some((k) => typeof alt[k]?.v === "number")) { const nf = fmtOf(this.L, format); if (nf) x.numFmt = nf; }
     }
     if (inside) this.book.drills.push({ ws: this.ws, r, col, v: c.v, t: c.t, ...inside, ...(shifted ?? expr ? { expr: shifted ?? expr! } : {}), ...(this.pick ? { pick: this.pick } : {}), ...(moves ? { ownOnly: true } : {}) });
     const linked = !!(url || inside);
@@ -778,7 +803,7 @@ class SheetWriter {
     const head = this.row;
     this.head(head, cols.map(({ c, sub }) => (sub ? `${c.label} · detail` : c.label)));
     cols.forEach(({ c, sub }, i) => { if (c.width && !sub) this.fixed[i + 1] = Math.max(this.fixed[i + 1] ?? 0, c.width); });
-    const written: Written = { page: this.page, id: v.id, params: v.filters.map((f) => f.param), head, cols: cols.length, rows: [], ...(day ? { moves: v.rows.some((r) => { const [a, ...b] = Object.values(day.alts.get(r)!).map((x) => x[0]?.t ?? ""); return b.some((t) => t !== a); }) } : {}) };
+    const written: Written = { page: this.page, id: v.id, params: v.filters.map((f) => f.param), head, cols: cols.length, rows: [], ...(day ? { moves: v.rows.some((r) => movesOf(day.alts.get(r)!)) } : {}) };
     this.book.tables.push(written);
     const paints = new Map<string, string[]>();
     this.row++;
@@ -801,13 +826,13 @@ class SheetWriter {
         this.row++;
       }
       // a day table's row that is another row in another pick: its links are that row's own
-      const lead = day ? Object.values(day.alts.get(r)!).map((x) => x[0]?.t ?? "") : [], moves = lead.some((t) => t !== lead[0]);
+      const moves = !!day && movesOf(day.alts.get(r)!);
       cols.forEach(({ c, k, sub }, i) => {
         // a colour that changes with the pick is a conditional format, the cell itself plain
         const looks = day?.paints.get(r)![k] ?? [], paint = looks.every((x) => x === looks[0]) ? looks[0] ?? "" : null;
         const cell = paint === null ? { ...r.cells[k], n: undefined, b: undefined, x: undefined } : r.cells[k], alt = altOf(r, k);
         if (sub) this.cell(this.row, i + 1, { v: cell.s ?? null, t: cell.s ?? "" }, "text", n % 2 === 1, day && alt ? Object.fromEntries(Object.entries(alt).map(([s, x]) => [s, x?.s ? { v: x.s, t: x.s } : null])) : undefined);
-        else this.cell(this.row, i + 1, cell, cell.f ?? c.format, !v.band && n % 2 === 1, alt, moves);
+        else this.cell(this.row, i + 1, cell, cell.f ?? c.format, !v.band && n % 2 === 1, alt, !!day, moves);
         if (day && !sub) {
           const x = this.ws.getCell(this.row, i + 1), texts = Object.values(alt ?? {}).map((a) => a?.t ?? "");
           for (const t of texts) this.width(i + 1, t);
@@ -887,6 +912,8 @@ class SheetWriter {
       if (!own) return;
       // a day table's row may be empty in the pick shown: its derived figure too
       const f = day ? `IF(COUNT(${c.calc!.of.map((x) => `${at.get(x)}${r}`).join(",")})=0,"",${own})` : own;
+      const loc = this.locs.get(`${r},${i + 1}`);
+      if (loc) return put(r, i + 1, `HYPERLINK(${loc},${f})`, cell, cell.f ?? c.format);
       if (!cell.h) return put(r, i + 1, f, cell, cell.f ?? c.format);
       // a linked figure: the link stays, its shown figure becomes the formula (a drill's is written once the sheets are)
       const drill = this.book.drills.find((d) => d.ws === this.ws && d.r === r && d.col === i + 1);
@@ -1365,7 +1392,7 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
   const rowsOf = new Map(a.pages.flatMap((p) => p.sections.flatMap((s) => [...(s.data ?? new Map<Query, Row[]>())])));
   const book = new Book(a.base, a.slug, look, rowsOf, a.slicers ?? []);
   book.pages = a.pages;
-  const used = new Set<string>([DATA_SHEET.toLowerCase(), SEARCH_SHEET.toLowerCase(), LISTS_SHEET.toLowerCase(), FIGURE_SHEET.toLowerCase()]), charts = new Map<string, SheetDrawing>();
+  const used = new Set<string>([DATA_SHEET.toLowerCase(), SEARCH_SHEET.toLowerCase(), LISTS_SHEET.toLowerCase(), PICKS_SHEET.toLowerCase(), FIGURE_SHEET.toLowerCase()]), charts = new Map<string, SheetDrawing>();
   // the sheets (#948): in the order the pages ask, a page written on another's sheet joining it
   // (a sheet's order first, then the page's place: one named 1 comes before the first page that names none)
   const order = [...a.pages].map((p, i) => ({ p, k: p.sheet?.order ?? i + 1, own: p.sheet?.order === undefined ? 1 : 0, i }))
@@ -1427,11 +1454,26 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
   if (book.searches.length) writeSearch(wb, book, pageSheets, look);
   // the inputs the figures read, last (#890)
   // hidden (Beda 20-12, #1212: the file opens on the report; Excel's Unhide shows it)
+  book.writeLong(wb);
   const data = book.data.blocks.size ? wb.addWorksheet(DATA_SHEET, { state: "hidden", views: [{ showGridLines: false }], properties: { tabColor: { argb: argb("9CA3AF") } } }) : null;
   if (data) book.data.write(data, look);
   if (nav.protect) await protect(nav.protect.edit ?? [], { index, period: !!period, pages: pageSheets, data, blocks: book.data.blocks.values(), searches: book.searches });
   const bytes = new Uint8Array(await wb.xlsx.writeBuffer());
   return addNativeCharts(await fixSheetPr(bytes), charts);
+}
+
+/** Whether a day table's row holds another row in some pick: its first cell's words differ, or one of its links leads
+ *  elsewhere than to the same figure on another day (a figure's own words change with the day, and say nothing). */
+function movesOf(alts: Record<string, (Cell | null)[]>): boolean {
+  const picks = Object.values(alts), first = picks.map((x) => x[0]?.t ?? "");
+  if (first.some((t) => t !== first[0])) return true;
+  return picks[0].some((_, i) => new Set(picks.flatMap((x) => (x[i]?.h ? [sameDay(x[i]!.h!)] : []))).size > 1);
+}
+/** A link without the day and shift it is read on. */
+function sameDay(h: string): string {
+  const u = new URL(h, "https://app");
+  for (const k of ["from", "to", "day", "shift", "fig"]) u.searchParams.delete(k);
+  return `${u.pathname}?${u.searchParams}`; // its table (the hash) follows the figure: units or pieces
 }
 
 /** A section's views with the tables of a split only another pick has (#1241: a line that made nothing on the file's own

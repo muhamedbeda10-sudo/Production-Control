@@ -204,6 +204,21 @@ describe("#1212 a Day cell beside the Shift cell: the sheet's tables follow both
     expect(rows[2]).toEqual(["Total", "SUBTOTAL(9,B5:B6)"]);
   });
 
+  it("opens each day's own order from a row the days share, and keeps a month of long words out of the formula (#1241)", async () => {
+    const t: Block = { kind: "table", query: { source: "papers" }, columns: [{ field: "line" }, { field: "mo", link: { screen: "order", mo: "{mo}", line: "TR" } }, { field: "qty", format: "pct" }, { field: "note" }] };
+    const days = Array.from({ length: 30 }, (_, i) => `2026-12-${String(i + 1).padStart(2, "0")}`);
+    const rowsBy: Record<string, Row[]> = { "|full": [{ line: "TR", mo: "MO 1", note: "n" }], ...Object.fromEntries(days.map((d, i) => [`${d}|full`, [{ line: "TR", mo: `MO ${i + 1}`, qty: 0.5, note: `${d} ${"x".repeat(200)}` }]])) };
+    const v = (k: string) => [{ views: blockViews(t, () => rowsBy[k], ctx, "x", false), failed: [] }];
+    const wb = await load(await reportWorkbookOf({ title: "Production", slug: "production", scope: "1-30 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-16T08:00:00Z"), by: null,
+      pages: [{ id: "x", title: "Late", sections: v("|full"), picks: { days, shifts: false, own: { day: "", shift: "full" }, views: Object.fromEntries(Object.keys(rowsBy).map((k) => [k, v(k)])) } }] }));
+    const ws = wb.getWorksheet("Late")!, f = (a: string) => (ws.getCell(a).value as { formula: string }).formula;
+    expect(f("B5")).toMatch(/^HYPERLINK\(CHOOSE\(/);
+    expect(f("B5")).toContain("MO+2");
+    expect(ws.getCell("C5").numFmt).toContain("%");
+    expect(f("D5")).toBe("INDEX('Day picks'!$A$1:$AE$1,$C$3)");
+    expect(wb.getWorksheet("Day picks")!.state).toBe("hidden");
+  });
+
   it("adds a group only another day holds, its heading and rows empty on the other days", async () => {
     const t: Block = { kind: "table", query: { source: "papers" }, groupRows: { by: "bom", open: true }, columns: [{ field: "part" }, { field: "qty" }] };
     const rowsBy: Record<string, Row[]> = {
