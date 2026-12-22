@@ -465,6 +465,8 @@ class SheetWriter {
   sparks: NativeSparks[] = [];
   /** Rows dressed once the sheet's width is known: the title band and the sections' ruled headings. */
   bands: { r: number; kind: "title" | "sub" | "section"; accent?: string }[] = [];
+  /** Rows holding a cell of several lines: the most lines of it in any pick. */
+  private lines = new Map<number, number>();
   /** A figure's address in the pick shown, by its cell (a day table's row that is another row in another pick). */
   private locs = new Map<string, string>();
   /** Rows holding a wrapped text: Excel sizes them; every other table row is the look's height. */
@@ -522,7 +524,7 @@ class SheetWriter {
     at.numFmt = ";;;";
   }
 
-  width(col: number, text: string, cap = 48) { this.widths[col] = Math.max(this.widths[col] ?? 8, Math.min(cap, text.length + 2)); }
+  width(col: number, text: string, cap = 48) { this.widths[col] = Math.max(this.widths[col] ?? 8, Math.min(cap, Math.max(...text.split("\n").map((l) => l.length)) + 2)); }
 
   title(text: string, note: string) {
     const c = this.ws.getCell(this.row, 1);
@@ -602,7 +604,10 @@ class SheetWriter {
     if (c.n && TONE_FILL[c.n]) x.fill = solid(TONE_FILL[c.n]!);
     else if (zebra && this.L.zebra !== "FFFFFF") x.fill = solid(this.L.zebra);
     x.border = this.frame;
-    const long = typeof c.v !== "number" && c.t.length > this.L.wrapAt;
+    // a cell of several lines (a meter box's parts) in any pick: its row holds the longest, Excel does not size a row by a formula
+    const lines = Math.max(...[c, ...Object.values(alt ?? {})].map((y) => (y?.t ?? "").split("\n").length));
+    if (lines > 1) this.lines.set(r, Math.max(this.lines.get(r) ?? 1, lines));
+    const long = lines > 1 || (typeof c.v !== "number" && c.t.length > this.L.wrapAt);
     x.alignment = { horizontal: typeof c.v === "number" ? "center" : "left", vertical: "middle", wrapText: long, indent: typeof c.v === "number" ? 0 : 1 };
     if (long) this.wrapped.add(r);
     this.width(col, format === "day" && !empty ? `${c.t} 0000` : c.t); // a day is written with its year in Excel
@@ -1285,6 +1290,7 @@ class SheetWriter {
       if (to > sp.col) this.ws.mergeCells(sp.r, sp.col, sp.r, to);
       if (sp.text) this.ws.getRow(sp.r).height = Math.max(this.L.rowHeight, Math.ceil(sp.text.length / Math.max(20, room * 1.05)) * (this.L.size + 3) + 5);
     }
+    for (const [r, n] of this.lines) this.ws.getRow(r).height = Math.min(409, n * (this.L.size + 4) + 6);
     for (const b of this.bodyRows) if (!this.wrapped.has(b.r)) this.ws.getRow(b.r).height = b.compact ? Math.max(12, this.L.rowHeight - 3) : this.L.rowHeight;
     // one font on every cell
     this.ws.eachRow((row) => row.eachCell((c) => { if (!c.font?.name) c.font = { ...c.font, name: this.L.font }; }));
