@@ -13,6 +13,7 @@ import type { ClosedNoPaper, OrderStage, Order, OrderParts, MtrReview, WeekCompD
 import { machineLogsReport } from "./report/machineLogs";
 import { dashLayoutReport } from "./report/dashLayout";
 import { weeklyPlanOf } from "./weeklyPlan";
+import { blastedOf } from "./shotPlacement";
 import { orderFiguresOf } from "./orderFigures";
 import { planCellsOf, fillPlanRows } from "./planCells";
 import { stageFiguresOf } from "./stageFigures";
@@ -61,7 +62,8 @@ function computeAll(inp: TrackInputs) {
   const { txDone, minifs, calcByKey, compAch, pendO, placedRow, logPlaced, byZ, rollGrp, combos, openOf, notPlacedWhy, mtrOver, mtrOverTo } = stageFiguresOf({ ...logView, PCS_ONLY, allocZ, bpB, bpM, bpS, bpZ, calc, eff, isOk, mtrBefore, mtrPre, mtrPreM, mtrTo, pinBE, pinME, pinZE, routeOf, routing, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU });
   const { dayLoose, dayUnits, nkClosed, pcsDone, pcsGot } = piecesDoneOf({ ...day, bucketState, byZ, cumThrough, cumWin, legKey, pBucketList, pBuckets, routeOf, wholeU });
   const { txStatus, planOut } = planCellsOf({ calc, inp, naCells });
-  const { mof, mofOut } = orderFiguresOf({ I, calcByKey, minifs, orders, txDone, txStatus });
+  const { mof, mofOut } = orderFiguresOf({ I, calcByKey, minifs, orders, txDone, txStatus,
+    blasted: blastedOf({ ...day, inp, MS, orders, calcByKey: (key) => calcByKey[lc(key)] ?? [], logIJ, planOut: planOut.TX, txStatus, routing, day: rdNum ? isoDay(RD) : '' }) });
   const { wkCur, wkCurStart, WCOMP, weekComps } = weeklyPlanOf({ ...day, I, calcByKey, compAch, minifs, mof, mofOut, orders, target, weekend });
   // ---------- Details (D160) ----------
   const { detailsTab, orderParts } = detailsReport({ ...logView, calc, fgBom, legName, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap, partStages, routing });
