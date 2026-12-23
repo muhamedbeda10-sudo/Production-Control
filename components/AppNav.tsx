@@ -35,11 +35,12 @@ export function AppNav({ user }: { user: NavUser }) {
   // every link takes the day or period picked along, and the line on screen where the page reads one
   const carryLine = useCarryLine();
   const go = (p: NavPage) => carryPeriod(p.allLines ? p.href : carryLine(p.href), query);
-  // a count comes after its page: its place is kept from the start, so the names never move under the pointer (#1270)
-  const waits: Record<string, { n: number | undefined; word: string; tone: string }> = {
-    orders: { n: counts.late, word: "late", tone: "fl-late" },
-    records: { n: counts.missing, word: "missing", tone: "fl-warn" },
-    handover: { n: counts.toLog, word: "to log", tone: "fl-warn" },
+  // a count comes after its page: its pill stands from the start, as wide as `room`, so the names never move under the
+  // pointer (#1270) and the pill always fills its place (#1275); none waiting is said quietly, not left as a hole
+  const waits: Record<string, { n: number | undefined; word: string; room: string; tone: string }> = {
+    orders: { n: counts.late, word: "late", room: "00 late", tone: "fl-late" },
+    records: { n: counts.missing, word: "missing", room: "00 missing", tone: "fl-warn" },
+    handover: { n: counts.toLog, word: "to log", room: "000 to log", tone: "fl-warn" },
   };
   const here = navHere(nav);
 
@@ -52,7 +53,8 @@ export function AppNav({ user }: { user: NavUser }) {
             const w = waits[p.id];
             return (
               <Link key={p.id} href={go(p)} className="top-page" aria-current={p.on ? "page" : undefined} title={p.title}>
-                {p.label}{w && <span className="top-count-place">{!!w.n && <span className={`top-count ${w.tone}`}> {formatFigure(w.n)} {w.word}</span>}</span>}
+                <span className="top-page-name" data-room={p.label}>{p.label}</span>
+                {w && <span className={`top-count ${w.n ? w.tone : ""}`} data-room={w.room}>{w.n !== undefined && <span> {formatFigure(w.n)} {w.word}</span>}</span>}
               </Link>
             );
           })}
