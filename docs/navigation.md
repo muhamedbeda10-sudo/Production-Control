@@ -30,7 +30,7 @@ The app is **five pages and a Setup button** (ADR 0130; the model is `lib/domain
 
 **Meter boxes part by part** (`lib/domain/meterBox.ts`, tested).
 A Double (product DMB…) or Single (SMB…) meter box of the meter boxes' plan is eight parts — Box assy, Main doors, Bottom cover assy, Inner top / bottom door assy, Hinge cover, Door glass holder, Insulation cover — each punched, bent and painted on its own under its own ledger item code (`MB-BOX` … `MB-INS`; the transformers' monobloc box stays `MB`).
-A box takes one of each, but three hinge covers and two door glass holders, Double and Single alike (`MB_PART_PER_BOX`, `partPerBox`).
+A box takes one of each, but three hinge covers and two door glass holders; a Single box takes one door glass holder (`lib/domain/rules/meterBoxPieces.ts`).
 A part is counted in its own pieces: its order is the boxes times what one box takes (`MbPartState.state.required`), so a hinge cover's row on 2000 boxes is for 6000, and it wears ×3 beside its name (`components/PartPerBoxTag.tsx`).
 A whole-box row counts for as many pieces of each part as one box takes, and the box stands at the whole boxes its slowest part's pieces make; the engine counts it (`lib/tracking/engine/`).
 The rows recorded on the two parts while they were counted one a box were sets: each was multiplied by 3 or 2, its note keeping the figure it was recorded as (migration `20261119045400_meter_box_parts_per_box`).
