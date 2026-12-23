@@ -135,6 +135,8 @@ export interface AiXYSpec {
   horizontal: boolean;
   /** Target or limit lines across the value axis. */
   targets: { value: number; label: string }[];
+  /** The plan of each category, in the data's order: an outline behind its bar (a report's bar chart, ADR 0132). */
+  plan?: { label: string; values: (number | null)[] };
   /** What the chart is about: categories (one series) or series picked out, the rest in gray. */
   highlight: string[];
   /** Each value written on its mark (thinned where they would collide). */
@@ -505,6 +507,14 @@ function targetsOf(v: unknown): AiXYSpec["targets"] {
     .slice(0, AI_CHART_LIMITS.targets);
 }
 
+/** A plan given as { label, data: [{ name, value }] }, matched to the chart's rows by name; none when no row has one. */
+function planOf(v: unknown, data: AiRow[]): AiXYSpec["plan"] | null {
+  if (!v || typeof v !== "object") return null;
+  const p = v as Raw, by = new Map(objects(p.data).map((d) => [str(d.name), num(d.value)]));
+  const values = data.map((d) => by.get(d.name) ?? null);
+  return values.some((x) => x !== null) ? { label: str(p.label, 40) || "Plan", values } : null;
+}
+
 function curveOf(v: unknown): AiXYSpec["curve"] {
   const c = str(v).toLowerCase();
   if (c === "step" || c === "steps") return "step";
@@ -524,7 +534,9 @@ function parseXY(raw: Raw, type: AiXYSpec["type"], title: string, unit: string):
   // a combo with no kinds given: the first series as bars, the rest as lines
   series.forEach((s, i) => (drawn[s] = type === "combo" ? kinds[s] ?? (i === 0 ? "bar" : "line") : own));
   const stacked = stackedOf(raw.stacked);
+  const plan = type === "bar" && series.length === 1 ? planOf(raw.plan, data) : null;
   return {
+    ...(plan ? { plan } : {}),
     type,
     title,
     unit,

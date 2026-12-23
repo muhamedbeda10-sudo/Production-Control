@@ -8,6 +8,7 @@ import { hrefOf, pickHref } from "./links";
 import { sourceOf, type Calc } from "./sources";
 import { progressTone } from "@/lib/domain/viewSettings";
 import type { Accent, Block, CardsBlock, CellRule, ChartBlock, ColumnSpec, Condition, Format, LinkSpec, MetersBlock, NotesBlock, Query, ShapeSpec, SparkSpec, TableBlock, TileIcon, TilesBlock, TileSpec, Tone, TreeBlock, XlStyle } from "./spec";
+import { findingOf, type Better } from "./against";
 import { fill, fillRaw, formatValue, holds, isEmpty, type Ctx, type Row } from "./template";
 import { totalOf } from "./total";
 import { resolvedWhere, type Src } from "./formulas";
@@ -184,6 +185,8 @@ export interface TableView {
   autoFilter?: boolean;
   /** A pivot's Trend column (#999, the file only): Excel's sparkline over each row's value cells, columns `from`..`to`. */
   spark?: SparkSpec & { from: number; to: number };
+  /** Actual against plan (ADR 0132): the places of its columns, the sentence its rows say, the plan's word. */
+  against?: { actual: number; plan: number; share?: number; better: Better; word: string; finding: string };
 }
 export interface TileView { label: string; icon?: TileIcon; t: string; v: unknown; format: Format; n: CellTone; sub?: string; alert?: string; h?: string; hint?: string; accent?: Accent;
   /** Its change against the day or period before: the change in words, its way (1 up, -1 down, 0 none), its colour, the words of what it is set against. */
@@ -254,6 +257,12 @@ function cellOf(v: unknown, format: Format, row: Row, ctx: Ctx, formats: Record<
   if (n) c.n = n;
   if (o.badge && !isEmpty(v)) c.b = o.badge[key(v)] ?? "neutral";
   return c;
+}
+
+/** A table drawn as actual against plan: where its figures stand and what they say. */
+function againstOf(a: NonNullable<TableBlock["against"]>, columns: readonly ColumnView[], body: readonly TableRow[]): NonNullable<TableView["against"]> {
+  const at = (f: string) => columns.findIndex((c) => c.key === f), actual = at(a.actual), plan = at(a.plan), better = a.better ?? "more", word = a.word ?? "target";
+  return { actual, plan, ...(a.share ? { share: at(a.share) } : {}), better, word, finding: findingOf(body.map((r) => ({ label: r.cells[0].t, actual: num(r.cells[actual].v), plan: num(r.cells[plan].v) })), better, word) };
 }
 
 export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: string, trace: Trace = null): TableView {
@@ -361,6 +370,7 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
     pageSize: b.pageSize ?? 100, empty: b.empty ?? "Nothing to show for these filters", ...(b.density === "compact" ? { density: "compact" as const } : {}),
     ...(groups ? { groups: groups.groups, rows: groups.body, ...(b.groupRows?.band ? { band: true as const } : {}) } : {}), ...(b.columnFilters ? { autoFilter: true } : {}),
     ...(b.pivot?.spark ? { spark: { ...b.pivot.spark, from: b.pivot.rows.length, to: columns.length - 1 - (b.pivot.after?.length ?? 0) } } : {}),
+    ...(b.against ? { against: againstOf(b.against, columns, body) } : {}),
   };
 }
 
@@ -546,7 +556,7 @@ export function chartView(b: ChartBlock, rows: readonly Row[], ctx: Ctx, at: str
       return v === null || v === undefined ? [] : [{ value: v, label: t.label }];
     });
     const input = chartInputOf(rs, { form: b.form, title: b.each && b.title ? `${title} · ${fill(b.title, {}, ctx)}` : title, unit: b.unit, x: b.x, y: b.y, labels, series: b.series,
-      stacked: b.stacked, horizontal: b.horizontal, showLabels: b.labels, curve: b.curve, targets });
+      stacked: b.stacked, horizontal: b.horizontal, showLabels: b.labels, curve: b.curve, targets, plan: b.plan });
     const hrefs: Record<string, string> = {};
     for (const r of rs) {
       const h = b.pick ? pickHref(ctx, b.pick, key(r[b.x])) : hrefOf(b.link, r, ctx);

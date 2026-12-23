@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **Actual against plan drawn one way** (#1269, Beda 23-12, ADR 0132): a report's table may say `against` and a bar chart `plan`: actual solid, the plan an empty outline, the difference signed in green or red, a sentence worked out from the rows on top; the Excel file keeps the table and draws Excel's own bars beside it. In a chart 0 made reads 0 and an unrecorded day a dash. Library `hadi-ui` 0.4.0. After the release: the Production report's definition (Summary) over the API.
+
 ## 2026-12-22 night 75, Riyadh (master `b733cfb`: the report uses the window, tables keep their height #1265)
 
 - Deploy note: no migration, no facts rebuild.

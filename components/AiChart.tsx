@@ -11,7 +11,7 @@ import { HALO } from "@/components/charts/labels";
 import { Meter } from "@/components/Meter";
 import { formatPercent } from "@/lib/domain/format";
 import {
-  ChartFrame, ChartPalette, PlotText, TICK, Tip, ToneIcon, WrapTick, fits, insideLabel, perSlot, pointLabel, textWidth, tipLabel, unitOf, useWidth, valueText, wrapWords, type TipProps,
+  ChartFrame, ChartPalette, PlotText, TICK, Tip, ToneIcon, WrapTick, emptyLabel, fits, insideLabel, perSlot, pointLabel, textWidth, tipLabel, unitOf, useWidth, valueText, wrapWords, type TipProps,
 } from "@/components/AiChartFrame";
 import {
   BoxplotFigure, CalendarFigure, ControlFigure, DumbbellFigure, FunnelFigure, GanttFigure, GaugeFigure, HeatmapFigure, ProgressFigure, SankeyFigure, ScatterFigure, TreemapFigure, WaterfallFigure,
@@ -25,6 +25,9 @@ import {
 // draw theirs: the palette's categorical slots in order (a series keeps its
 // slot), gray for what is not the point, one value scale per chart, thin
 // marks, a tooltip on every mark, and a legend from two series up.
+
+/** The plan's own key among a row's values. */
+const PLAN = "\u0000plan";
 
 /** A tapped category's name (a report's chart opens its rows: lib/domain/reports/run.ts hrefs); none = the marks only show. */
 export const ChartPick = createContext<((name: string) => void) | null>(null);
@@ -123,9 +126,12 @@ function XYFigure({ spec }: { spec: AiXYSpec }) {
   // what the chart is about keeps its colour; the rest steps back to gray
   const dim = (s: string) => !one && hl.size > 0 && !hl.has(s);
   const palette = useContext(ChartPalette);
-  const seriesColor = (s: string, i: number) => (dim(s) ? OTHER : palette?.fill[i] ?? catColor(i));
+  // actual against plan (ADR 0132): the actual solid in the ink, the plan an outline behind it
+  const seriesColor = (s: string, i: number) => (dim(s) ? OTHER : palette?.fill[i] ?? (spec.plan ? "var(--foreground)" : catColor(i)));
   const seriesInk = (s: string, i: number) => (dim(s) ? INK_ON_OTHER : palette?.ink[i] ?? catInk(i));
-  const rows = spec.data.map((d) => ({ name: d.name, ...d.values }));
+  const rows = spec.data.map((d, k) => ({ name: d.name, ...d.values, ...(spec.plan ? { [PLAN]: spec.plan.values[k] } : {}) }));
+  // recharts counts only the outlines it draws: a day with no plan is not one of them
+  const planned = spec.plan?.values.flatMap((v, k) => (v === null ? [] : [k])) ?? [];
   const totals = new Map(spec.data.map((d) => [d.name, spec.series.reduce((t, s) => t + (d.values[s] ?? 0), 0)]));
   const lastBar = spec.series.reduce((k, s, i) => (spec.kinds[s] === "bar" ? i : k), -1);
   const h = spec.horizontal;
@@ -141,7 +147,8 @@ function XYFigure({ spec }: { spec: AiXYSpec }) {
         title={name}
         rows={payload.map((p) => {
           const v = Number(p.value ?? 0);
-          return { label: String(p.name ?? ""), value: `${valueText(v, spec.unit)}${percent && total ? ` · ${pct(v / total)}` : ""}`, color: p.color, line: spec.kinds[String(p.dataKey)] === "line" };
+          if (p.dataKey === PLAN && p.value === null) return { label: String(p.name ?? ""), value: "—", color: p.color, outline: true };
+          return { ...(p.dataKey === PLAN ? { outline: true } : {}), label: String(p.name ?? ""), value: `${valueText(v, spec.unit)}${percent && total ? ` · ${pct(v / total)}` : ""}`, color: p.color, line: spec.kinds[String(p.dataKey)] === "line" };
         })}
       />
     );
@@ -186,8 +193,9 @@ function XYFigure({ spec }: { spec: AiXYSpec }) {
     <ChartFrame
       title={spec.title}
       sub={[spec.unit && `In ${spec.unit}`, percent && "shares of each total", hl.size > 0 && one && `${spec.highlight.join(", ")} picked out`].filter(Boolean).join(" · ") || undefined}
-      rows={spec.data.map((d) => ({ " ": d.name, ...d.values }))}
+      rows={spec.data.map((d, k) => ({ " ": d.name, ...d.values, ...(spec.plan ? { [spec.plan.label]: spec.plan.values[k] } : {}) }))}
       legend={[...spec.series.map((s, i) => ({ label: s, color: seriesColor(s, i), line: spec.kinds[s] === "line" })),
+        ...(spec.plan ? [{ label: spec.plan.label, color: "var(--muted)", outline: true }] : []),
         ...(narrow && !percent ? spec.targets.map((t) => ({ label: targetCaption(t.label, compact(t.value)), color: "var(--foreground)", line: true })) : [])]}
     >
       <div ref={box} style={{ height }} dir="ltr">
@@ -212,13 +220,18 @@ function XYFigure({ spec }: { spec: AiXYSpec }) {
               </>
             )}
             <Tooltip content={tip} cursor={bars > 0 ? { fill: "var(--surface-2)" } : { stroke: "var(--border-strong)" }} />
+            {/* the plan on an axis of its own over the same names, so its outline stands behind the bar and not beside it */}
+            {spec.plan && (h ? <YAxis yAxisId="plan" type="category" dataKey="name" hide /> : <XAxis xAxisId="plan" dataKey="name" hide />)}
+            {spec.plan && <Bar {...(h ? { yAxisId: "plan" } : { xAxisId: "plan" })} dataKey={PLAN} name={spec.plan.label} fill="var(--surface)" stroke="var(--muted)" strokeWidth={1.5} color="var(--muted)" maxBarSize={34} isAnimationActive={false}>
+              {spec.labels && <LabelList dataKey={PLAN} content={emptyLabel(h, (k) => { const v = spec.data[planned[k]]?.values[spec.series[0]]; return v === undefined ? "—" : v === 0 ? "0" : null; })} />}
+            </Bar>}
             {spec.series.map((s, i) => {
               const kind = spec.kinds[s];
               const color = seriesColor(s, i);
               if (kind === "bar") {
                 const end = !spec.stacked || i === lastBar;
                 return (
-                  <Bar key={s} dataKey={s} name={s} fill={color} stackId={spec.stacked ? "bars" : undefined} maxBarSize={spec.stacked ? 40 : 24} isAnimationActive={false}
+                  <Bar key={s} dataKey={s} name={s} fill={color} stackId={spec.stacked ? "bars" : undefined} maxBarSize={spec.stacked ? 40 : spec.plan ? 20 : 24} isAnimationActive={false}
                     radius={end ? (h ? [0, 4, 4, 0] : [4, 4, 0, 0]) : 0}>
                     {one && hl.size > 0 ? spec.data.map((d) => <Cell key={d.name} fill={hl.has(d.name) ? catColor(0) : OTHER} />) : null}
                     {/* a stack: each part inside it where it fits, the whole at its tip */}

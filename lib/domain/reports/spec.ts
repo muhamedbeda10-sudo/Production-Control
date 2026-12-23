@@ -4,6 +4,7 @@
 // run all read the runner's view, so what is seen is what is exported. A definition is checked by `checkReportSpec`
 // (check.ts) before it is stored and again whenever it is read: only the catalogue's names pass, no code and no SQL.
 
+import type { Better } from "./against";
 import type { ChartForm } from "./charts";
 import type { ProductLine } from "@/lib/domain/lines";
 
@@ -166,6 +167,10 @@ export interface TableBlock {
   groupRows?: { by: string; open?: boolean; total?: boolean; band?: boolean };
   /** A filter over every text column (the screen) and Excel's AutoFilter on its head. */
   columnFilters?: boolean;
+  /** Actual against plan (ADR 0132): the screen draws each row as a solid bar in the plan's outline with the difference
+   *  beside it, under a sentence worked out from the rows; the Excel file keeps the table, with the same bars beside it
+   *  when `share` names the column of actual ÷ plan. The first column names the row; the three fields are its columns. */
+  against?: { actual: string; plan: string; share?: string; better?: Better; word?: string };
   tab?: string;
 }
 
@@ -222,6 +227,8 @@ export interface ChartBlock {
   each?: string;
   /** A dashed line each: a fixed value, a row field's value, or avg = the mean over x of the summed first y (each small chart its own, #1220). */
   targets?: { value?: number; field?: string; avg?: true; label: string }[];
+  /** The plan of each category (a row field): an empty outline behind its solid bar (ADR 0132; a bar chart, not stacked). */
+  plan?: { field: string; label: string };
   stacked?: boolean | "percent"; horizontal?: boolean; labels?: boolean; curve?: "smooth" | "linear" | "step";
   unit?: string; height?: number;
   /** The series' colours, in order (else the chart palette's). */

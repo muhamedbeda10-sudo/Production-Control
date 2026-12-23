@@ -886,7 +886,32 @@ class SheetWriter {
       this.row++;
     }
     this.formulas(v, cols, bodyAt, groupAt, day?.totals ? null : totalAt, !!day);
+    if (v.against?.share !== undefined && bodyAt.length) this.against(v.against, cols, head, bodyAt);
     this.row++;
+  }
+
+  /** Actual against plan beside its table (ADR 0132): Excel's own bars over the share column, so they follow its figures;
+   *  every plan is 100 %, an outline over the solid actual. */
+  against(a: NonNullable<TableView["against"]>, cols: { c: ColumnView; k: number; sub: boolean }[], head: number, at: readonly number[]) {
+    const col = cols.findIndex((x) => !x.sub && x.k === a.share);
+    if (col < 0) return;
+    const rows = Math.max(9, at.length * 2 + 5), whole = cols.length + 1, plan = cols.findIndex((x) => !x.sub && x.k === a.plan);
+    // the plan's own bar: 100 % wherever the row has a plan, in a quiet column the chart reads
+    this.ws.getCell(head, whole).value = `${a.word.charAt(0).toUpperCase()}${a.word.slice(1)}`;
+    this.ws.getCell(head, whole).font = { size: this.L.size - 1, color: { argb: argb(MUTED) } };
+    this.ws.getCell(head, whole).alignment = { horizontal: "center", vertical: "middle" };
+    for (const r of at) {
+      const x = this.ws.getCell(r, whole), p = `${columnLetter(plan + 1)}${r}`, held = this.ws.getCell(r, plan + 1).value, had = held && typeof held === "object" && "result" in held ? held.result : held;
+      x.value = { formula: `IF(N(${p})>0,1,"")`, result: typeof had === "number" && had > 0 ? 1 : "" } as ExcelJS.CellFormulaValue;
+      x.numFmt = "0%"; x.font = { size: this.L.size - 1, color: { argb: argb(MUTED) } }; x.alignment = { horizontal: "center" };
+    }
+    this.charts.push({
+      // the sentence is the shown pick's: a sheet that follows a Day / Shift cell keeps the plain title
+      form: "bar", title: (!this.pick && a.finding) || `Actual against ${a.word}`, catCol: "A", from: at[0], to: at.at(-1)!, numFmt: "0%", horizontal: true, labels: true, gap: 60,
+      series: [{ col: columnLetter(col + 1), nameRow: head, kind: "bar", color: INK }, { col: columnLetter(whole), nameRow: head, kind: "bar", color: MUTED, outline: true }],
+      at: { col: whole + 1, row: head - 1, cols: Math.max(4, 11 - whole), rows },
+    });
+    this.row = Math.max(this.row, head - 1 + rows);
   }
 
   /** The table's figures that derive from its own cells as Excel formulas (#883), so a figure changed in the file
@@ -1111,16 +1136,18 @@ class SheetWriter {
         srcs = ch.srcs ? xs.map((x) => [null, ...ss.map((s) => from.get(`${x}\u0000${s}`) ?? null)]) : undefined;
       }
       // a target line: its column beside the figures (a dashed line in Excel's chart)
-      const input = JSON.parse(ch.input) as { targets?: { value: number; label: string }[]; stacked?: unknown; horizontal?: boolean; labels?: boolean };
+      const input = JSON.parse(ch.input) as { targets?: { value: number; label: string }[]; stacked?: unknown; horizontal?: boolean; labels?: boolean; plan?: { label: string; data: { value: number | null }[] } };
       const targets = (input.targets ?? []).slice(0, 2);
+      // the plan of each row (ADR 0132): its column beside the figures, an outline over the bars in Excel's chart
+      const planned = !ch.split && input.plan ? input.plan : null;
       // a waterfall's steps as Excel draws them: an unseen base under each step's rise or fall (#828)
       const fall = v.form === "waterfall" ? waterfallOf(data.map((d) => (typeof d[1] === "number" ? d[1] : 0))) : null;
-      const extra = fall ? ["Base", "Rise", "Fall"] : targets.map((t) => t.label);
+      const extra = fall ? ["Base", "Rise", "Fall"] : [...targets.map((t) => t.label), ...(planned ? [planned.label] : [])];
       const labels = [...head, ...extra];
       this.head(this.row, labels);
       const nameRow = this.row, from = ++this.row;
       data.forEach((d, n) => {
-        [...d, ...(fall ? fall[n] : targets.map((t) => t.value))].forEach((x, i) => {
+        [...d, ...(fall ? fall[n] : [...targets.map((t) => t.value), ...(planned ? [planned.data[n]?.value ?? null] : [])])].forEach((x, i) => {
           const src = srcs?.[n]?.[i] ?? undefined;
           this.cell(this.row, i + 1, { v: x, t: x === null ? "" : String(x), ...(src ? { src } : {}) }, typeof x === "number" || src ? ch.format : "text", n % 2 === 1);
         });
@@ -1152,6 +1179,7 @@ class SheetWriter {
           series.push({ col: columnLetter(i + 1), nameRow, kind, color: colorAt(i - 1) });
         }
         if (form !== "doughnut") targets.forEach((_, i) => series.push({ col: columnLetter(head.length + i + 1), nameRow, kind: "line", color: INK, dashed: true }));
+        if (planned) { series[0].color = v.colors?.[0] ? series[0].color : INK; series.push({ col: columnLetter(head.length + targets.length + 1), nameRow, kind: "bar", color: MUTED, outline: true }); }
         if (form === "bar" && series.some((x) => x.kind === "line")) form = "combo";
       }
       const rows = v.xl?.rows ?? Math.max(14, Math.min(22, data.length + 6));

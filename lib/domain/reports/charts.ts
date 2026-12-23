@@ -14,7 +14,7 @@ export const NATIVE_FORMS: readonly ChartForm[] = ["bar", "line", "area", "combo
 
 /** What each form reads, for the catalogue (the API) and the checker. */
 export const CHART_USE: Record<ChartForm, string> = {
-  bar: "x = category, y = one value per series (or one value split by `series`); stacked / horizontal / targets.",
+  bar: "x = category, y = one value per series (or one value split by `series`); stacked / horizontal / targets; plan = an outline behind each bar.",
   line: "x = category (days in order), y = the series.",
   area: "x = category, y = the series; stacked.",
   combo: "x = category, y = the series: the first as bars, the rest as lines.",
@@ -45,6 +45,7 @@ export interface ChartInputOpts {
   form: ChartForm; title: string; unit?: string; x: string; y: string[]; labels: Record<string, string>; series?: string;
   stacked?: boolean | "percent"; horizontal?: boolean; showLabels?: boolean; curve?: string;
   targets?: { value: number; label: string }[];
+  plan?: { field: string; label: string };
 }
 
 /** The series names and the rows of a category chart: the y fields by their labels, or the first y split by `series`. */
@@ -72,7 +73,8 @@ export function chartInputOf(rows: readonly Row[], o: ChartInputOpts): Row {
   switch (o.form) {
     case "bar": case "line": case "area": case "combo": case "dumbbell": case "radar": {
       const { series, data } = seriesRows(rows, o);
-      return { ...base, data, series, stacked: o.stacked ?? false, horizontal: o.horizontal ?? false, labels: o.showLabels ?? true, curve: o.curve, targets: o.targets ?? [] };
+      return { ...base, data, series, stacked: o.stacked ?? false, horizontal: o.horizontal ?? false, labels: o.showLabels ?? true, curve: o.curve, targets: o.targets ?? [],
+        ...(o.plan && o.form === "bar" ? { plan: { label: o.plan.label, data: rows.map((r) => ({ name: text(r[o.x]), value: num(r[o.plan!.field]) })) } } : {}) };
     }
     case "pie": {
       const { series, data } = seriesRows(rows, { ...o, y: [v0], series: undefined });

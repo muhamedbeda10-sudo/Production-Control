@@ -182,3 +182,21 @@ describe("#1146 a table whose first column names several rows follows the Shift 
     expect(got.filter((c) => c.a.startsWith("D") && c.f).map((c) => c.f!.replace(/^CHOOSE\(\$C\$3,/, ""))).toEqual(['8,"",8)', "30,12,18)"]);
   });
 });
+
+describe("#1269: actual against plan in the file", () => {
+  it("keeps the table and its formulas, and draws Excel's own bars over the share, the plan an outline", async () => {
+    const v = tableView({ kind: "table", query: { source: "lines" }, columns: [{ field: "lineName" }, { field: "madeOnDay" }, { field: "target" }, { field: "outputVsTarget" }], against: { actual: "madeOnDay", plan: "target", share: "outputVsTarget" } }, rows, ctx, "t");
+    const bytes = await reportWorkbookOf({ title: "Production", slug: "production", scope: "14 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-15T10:00:00Z"), by: null, pages: [{ id: "main", title: "Summary", sections: [{ views: [v], failed: [] }] }] });
+    const zip = await JSZip.loadAsync(bytes), chart = await zip.file("xl/charts/chart1.xml")!.async("string");
+    expect(chart).toContain("LV panels met the target; Transformers did not");
+    expect(chart).toMatch(/<c:barDir val="bar"\/>/);
+    expect(chart).toMatch(/<c:overlap val="100"\/>/);
+    expect(chart).toMatch(/<a:noFill\/><a:ln w="15875">/);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(Buffer.from(bytes) as unknown as ExcelJS.Buffer);
+    const all = cells(wb.worksheets[0]), r = Number(all.find((c) => c.v === "Output vs target")!.a.slice(1)) + 1;
+    expect(all.find((c) => c.a === `D${r}`)?.f).toContain(`B${r}/C${r}`);
+    expect(all.find((c) => c.a === `E${r}`)).toEqual({ a: `E${r}`, f: `IF(N(C${r})>0,1,"")`, v: 1 });
+    expect(all.find((c) => c.a === `E${r + 2}`)?.v ?? "").toBe("");
+  });
+});

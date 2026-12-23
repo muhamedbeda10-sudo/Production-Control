@@ -11,6 +11,7 @@ import { isProductLine } from "@/lib/domain/lines";
 import type { BlockView, CardView, CellTone, NoteView, TileView } from "@/lib/domain/reports/run";
 import type { TileIcon } from "@/lib/domain/reports/spec";
 import { accentColor, lineColor, lineInk, toneClass } from "./ReportCell";
+import { ReportAgainst } from "./ReportAgainst";
 import { ReportTable } from "./ReportTable";
 import { ReportTree } from "./ReportTree";
 import { ReportSearch } from "./ReportSearch";
@@ -168,7 +169,7 @@ export function BlockBody({ v, day, canNote }: { v: BlockView; day: string; canN
     case "text":
       return <p className="text-sm whitespace-pre-line" dir="auto">{v.t}</p>;
     case "table":
-      return <ReportTable view={v} day={day} canNote={canNote} />;
+      return v.against ? <ReportAgainst view={v} /> : <ReportTable view={v} day={day} canNote={canNote} />;
     case "tree":
       return <ReportTree view={v} />;
     case "search":

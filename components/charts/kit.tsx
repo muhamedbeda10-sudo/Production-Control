@@ -134,14 +134,14 @@ export function DeltaChip({ value, unit = "", up, title }: { value: number; unit
 
 // ---------------------------------------------------------------- legend & tooltip
 
-export function Legend({ items }: { items: { label: string; color: string; value?: string; line?: boolean }[] }) {
+export function Legend({ items }: { items: { label: string; color: string; value?: string; line?: boolean; outline?: boolean }[] }) {
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
       {items.map((it) => (
         <li key={it.label} className="inline-flex items-center gap-1.5">
           <span
             className={it.line ? "inline-block w-4 h-0.5 rounded" : "inline-block w-2.5 h-2.5 rounded-sm"}
-            style={{ background: it.color }}
+            style={it.outline ? { border: `1.5px solid ${it.color}` } : { background: it.color }}
             aria-hidden
           />
           <span>{it.label}</span>
@@ -152,13 +152,13 @@ export function Legend({ items }: { items: { label: string; color: string; value
   );
 }
 
-export function TipBox({ title, rows }: { title: React.ReactNode; rows: { label: string; value: string; color?: string; line?: boolean }[] }) {
+export function TipBox({ title, rows }: { title: React.ReactNode; rows: { label: string; value: string; color?: string; line?: boolean; outline?: boolean }[] }) {
   return (
     <div className="chart-tip bg-surface border rounded-lg shadow-md px-3 py-2 text-xs min-w-[10rem] max-w-[18rem]">
       <div className="font-bold mb-1">{title}</div>
       {rows.map((r) => (
         <div key={r.label} className="flex items-center gap-2">
-          {r.color && <span className={r.line ? "inline-block w-3 h-0.5 rounded" : "inline-block w-2 h-2 rounded-sm"} style={{ background: r.color }} />}
+          {r.color && <span className={r.line ? "inline-block w-3 h-0.5 rounded" : "inline-block w-2 h-2 rounded-sm"} style={r.outline ? { border: `1.5px solid ${r.color}` } : { background: r.color }} />}
           <span className="text-muted flex-1">{r.label}</span>
           <span className="font-extrabold tabnum ltr">{r.value}</span>
         </div>

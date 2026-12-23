@@ -537,3 +537,25 @@ describe("#1220: a measure's own format", () => {
     expect(bad.ok ? "" : bad.errors.join("\n")).toMatch(/format/);
   });
 });
+
+describe("#1269: actual against plan", () => {
+  const cols = [{ field: "lineName" }, { field: "madeOnDay" }, { field: "target" }, { field: "outputVsTarget" }];
+  const rows = [{ lineName: "TR", madeOnDay: 24, target: 23, outputVsTarget: 24 / 23 }, { lineName: "LV", madeOnDay: 0, target: 4, outputVsTarget: 0 }];
+  it("a table names its columns and says what its rows show", () => {
+    const c = checkReportSpec(spec([{ kind: "table", query: { source: "lines" }, columns: cols, against: { actual: "madeOnDay", plan: "target", share: "outputVsTarget" } }]));
+    expect(c.ok ? [] : c.errors).toEqual([]);
+    if (!c.ok) return;
+    const [v] = blockViews(c.spec.pages[0].sections[0].blocks[0], () => rows, ctx, "t") as TableView[];
+    expect(v.against).toEqual({ actual: 1, plan: 2, share: 3, better: "more", word: "target", finding: "TR met the target; LV did not" });
+    for (const against of [{ actual: "madeOnDay" }, { actual: "madeOnDay", plan: "done" }, { actual: "madeOnDay", plan: "target", better: "up" }]) expect(checkReportSpec(spec([{ kind: "table", query: { source: "lines" }, columns: cols, against }])).ok).toBe(false);
+  });
+  it("a bar chart takes each category's own plan; not stacked, one series", () => {
+    const block = { kind: "chart", form: "bar", query: { source: "unitsByDay" }, x: "label", y: ["made"], each: "line", plan: { field: "target", label: "Daily target" } };
+    const c = checkReportSpec(spec([block]));
+    expect(c.ok ? [] : c.errors).toEqual([]);
+    if (!c.ok) return;
+    const [v] = blockViews(c.spec.pages[0].sections[0].blocks[0], () => [{ line: "TR", label: "7 Dec", made: 27, target: 23 }, { line: "TR", label: "8 Dec", made: null, target: null }], ctx, "c") as unknown as { charts: { input: string }[] }[];
+    expect(JSON.parse(v.charts[0].input).plan).toEqual({ label: "Daily target", data: [{ name: "7 Dec", value: 23 }, { name: "8 Dec", value: null }] });
+    for (const bad of [{ form: "line" }, { stacked: true }, { series: "state" }]) expect(checkReportSpec(spec([{ ...block, ...bad }])).ok).toBe(false);
+  });
+});

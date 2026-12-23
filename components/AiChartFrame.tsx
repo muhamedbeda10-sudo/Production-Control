@@ -44,7 +44,7 @@ export function ChartFrame({
   sub?: ReactNode;
   /** The chart's numbers — its export. */
   rows: TableRow[];
-  legend?: { label: string; color: string; line?: boolean }[];
+  legend?: { label: string; color: string; line?: boolean; outline?: boolean }[];
   children: ReactNode;
 }) {
   const frameless = useContext(FramelessChart), exportOff = useContext(ChartExportOff);
@@ -72,7 +72,7 @@ export function ChartFrame({
 }
 
 /** A tooltip of one mark or one x: its title and its values, the value first. */
-export function Tip({ title, rows }: { title: string; rows: { label: string; value: string; color?: string; line?: boolean }[] }) {
+export function Tip({ title, rows }: { title: string; rows: { label: string; value: string; color?: string; line?: boolean; outline?: boolean }[] }) {
   return <TipBox title={title} rows={rows} />;
 }
 
@@ -178,6 +178,19 @@ export function tipLabel(horizontal: boolean, text: LabelTextOf, signOf?: (index
       : <PlotText x={b.x + b.width / 2} y={neg ? b.y + b.height + 13 : b.y - 5} textAnchor="middle" fontWeight={600}>{t}</PlotText>;
   }
   return TipLabel;
+}
+
+/** What stands in a plan's empty outline: 0 where nothing was made, a dash where nothing is recorded. */
+export function emptyLabel(horizontal: boolean, text: (index: number) => string | null) {
+  function EmptyLabel(p: MarkLabelProps) {
+    const t = text(p.index ?? 0);
+    if (!t) return null;
+    const b = boxOf(p);
+    return horizontal
+      ? <PlotText x={b.x + 6} y={b.y + b.height / 2} dy="0.35em" textAnchor="start" fontWeight={600}>{t}</PlotText>
+      : <PlotText x={b.x + b.width / 2} y={b.y + b.height - 6} textAnchor="middle" fontWeight={600}>{t}</PlotText>;
+  }
+  return EmptyLabel;
 }
 
 /** A value inside its segment of a stack, in the ink that clears its fill —

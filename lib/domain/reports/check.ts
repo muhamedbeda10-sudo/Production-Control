@@ -336,7 +336,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
         return { kind, items, ...(style && style !== "strip" ? { style } : {}) };
       }
       case "table": {
-        unknownKeys(v, at, ["kind", "id", "title", "query", "columns", "pivot", "total", "search", "searchParam", "filters", "rowAction", "pageSize", "density", "splitBy", "empty", "groupRows", "columnFilters"]);
+        unknownKeys(v, at, ["kind", "id", "title", "query", "columns", "pivot", "total", "search", "searchParam", "filters", "rowAction", "pageSize", "density", "splitBy", "empty", "groupRows", "columnFilters", "against"]);
         const q = query(v.query, `${at}.query`); if (!q) return null;
         const out: Extract<Block, { kind: "table" }> = { kind, query: q.q, columns: [] };
         const id = blockId(v.id, `${at}.id`); if (id) out.id = id;
@@ -428,6 +428,22 @@ export function checkReportSpec(raw: unknown): CheckResult {
           }
         }
         if (bool(v.columnFilters, `${at}.columnFilters`)) out.columnFilters = true;
+        if (v.against !== undefined) {
+          const g = v.against, a = `${at}.against`;
+          if (!isObj(g)) err(a, "must be {actual, plan, share?, better?, word?}");
+          else if (out.pivot || out.groupRows || v.rowAction !== undefined) err(a, "goes on a plain table: no pivot, groupRows or rowAction");
+          else {
+            unknownKeys(g, a, ["actual", "plan", "share", "better", "word"]);
+            const own = (k: "actual" | "plan" | "share", need: boolean) => {
+              const f = fieldIn(g[k], q.fields, `${a}.${k}`, need);
+              if (f && !out.columns.some((c) => c.field === f)) { err(`${a}.${k}`, "must be one of the table's columns"); return undefined; }
+              return f;
+            };
+            const actual = own("actual", true), plan = own("plan", true), share = own("share", false);
+            const better = oneOf(g.better, ["more", "less"] as const, `${a}.better`), word = text(g.word, `${a}.word`, 20);
+            if (actual && plan) out.against = { actual, plan, ...(share ? { share } : {}), ...(better ? { better } : {}), ...(word ? { word } : {}) };
+          }
+        }
         if (!out.columns.length && !out.pivot) err(at, "a table needs its columns or a pivot");
         return out;
       }
@@ -510,7 +526,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
         return out;
       }
       case "chart": {
-        unknownKeys(v, at, ["kind", "id", "title", "form", "query", "x", "y", "series", "each", "targets", "stacked", "horizontal", "labels", "curve", "unit", "height", "colors", "link", "pick", "empty", "xl"]);
+        unknownKeys(v, at, ["kind", "id", "title", "form", "query", "x", "y", "series", "each", "targets", "plan", "stacked", "horizontal", "labels", "curve", "unit", "height", "colors", "link", "pick", "empty", "xl"]);
         const q = query(v.query, `${at}.query`); if (!q) return null;
         const form = oneOf(v.form, CHART_FORMS, `${at}.form`, true);
         const x = fieldIn(v.x, q.fields, `${at}.x`), y = strings(v.y, `${at}.y`, 6).filter((f, i) => fieldIn(f, q.fields, `${at}.y[${i}]`));
@@ -535,6 +551,16 @@ export function checkReportSpec(raw: unknown): CheckResult {
           return field ? [{ field, label }] : [];
         });
         if (targets.length) out.targets = targets;
+        if (v.plan !== undefined) {
+          const p = v.plan, a = `${at}.plan`;
+          if (!isObj(p)) err(a, "must be {field, label}");
+          else {
+            unknownKeys(p, a, ["field", "label"]);
+            const field = fieldIn(p.field, q.fields, `${a}.field`), label = text(p.label, `${a}.label`, 40, true);
+            if (form !== "bar" || v.stacked || y.length > 1 || v.series !== undefined) err(a, "goes behind one series of plain bars: form bar, one y, no series, not stacked");
+            else if (field && label) out.plan = { field, label };
+          }
+        }
         if (v.stacked !== undefined) { if (v.stacked === "percent" || typeof v.stacked === "boolean") { if (v.stacked) out.stacked = v.stacked; } else err(`${at}.stacked`, 'must be true, false or "percent"'); }
         if (bool(v.horizontal, `${at}.horizontal`)) out.horizontal = true;
         const lb = bool(v.labels, `${at}.labels`); if (lb !== undefined) out.labels = lb;

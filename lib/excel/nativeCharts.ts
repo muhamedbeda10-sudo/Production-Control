@@ -18,6 +18,8 @@ export interface NativeSeries {
   dashed?: boolean;
   /** Drawn as nothing (a waterfall's base under its steps). */
   hidden?: boolean;
+  /** An empty outline over the other bars' places (a plan its actuals are held to, ADR 0132). */
+  outline?: boolean;
   /** A scatter's x values: their column (the series' own column holds its y). */
   xCol?: string;
 }
@@ -59,6 +61,7 @@ function seriesXml(c: NativeChart, sheet: string, s: NativeSeries, i: number): s
   const data = `<c:cat><c:strRef><c:f>${ref(sheet, c.catCol, c.from, c.to)}</c:f></c:strRef></c:cat><c:val><c:numRef><c:f>${ref(sheet, s.col, c.from, c.to)}</c:f></c:numRef></c:val>`;
   const labels = !!c.labels && !s.dashed && !s.hidden;
   if (s.hidden) return `<c:ser>${head}<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr><c:invertIfNegative val="0"/>${data}</c:ser>`;
+  if (s.outline) return `<c:ser>${head}<c:spPr><a:noFill/><a:ln w="15875"><a:solidFill><a:srgbClr val="${s.color}"/></a:solidFill></a:ln></c:spPr><c:invertIfNegative val="0"/>${data}</c:ser>`;
   if (s.kind === "bar") return `<c:ser>${head}${fill(s.color)}<c:invertIfNegative val="0"/>${dLbls(labels && (!c.stacked || c.series.some((x) => x.hidden)), c.numFmt ?? "#,##0", c.stacked ? undefined : "outEnd")}${data}</c:ser>`;
   if (s.kind === "area") return `<c:ser>${head}${fill(s.color)}${data}</c:ser>`;
   return `<c:ser>${head}${stroke(s.color, s.dashed)}<c:marker><c:symbol val="${s.dashed ? "none" : "circle"}"/>${s.dashed ? "" : `<c:size val="5"/>${fill(s.color)}`}</c:marker>${dLbls(labels, c.numFmt ?? "#,##0", "t")}${data}<c:smooth val="0"/></c:ser>`;
@@ -101,7 +104,7 @@ export function chartXml(c: NativeChart, sheet: string): string {
     const areas = c.series.map((s, i) => [s, i] as const).filter(([s]) => s.kind === "area");
     const ids = `<c:axId val="${AX_CAT}"/><c:axId val="${AX_VAL}"/>`;
     plot = (areas.length ? `<c:areaChart><c:grouping val="${c.stacked === "percent" ? "percentStacked" : c.stacked ? "stacked" : "standard"}"/><c:varyColors val="0"/>${areas.map(([s, i]) => seriesXml(c, sheet, s, i)).join("")}${ids}</c:areaChart>` : "")
-      + (bars.length ? `<c:barChart><c:barDir val="${c.horizontal ? "bar" : "col"}"/><c:grouping val="${grouping}"/><c:varyColors val="0"/>${bars.map(([s, i]) => seriesXml(c, sheet, s, i)).join("")}<c:gapWidth val="${c.gap ?? 70}"/>${c.stacked ? '<c:overlap val="100"/>' : '<c:overlap val="-10"/>'}${ids}</c:barChart>` : "")
+      + (bars.length ? `<c:barChart><c:barDir val="${c.horizontal ? "bar" : "col"}"/><c:grouping val="${grouping}"/><c:varyColors val="0"/>${bars.map(([s, i]) => seriesXml(c, sheet, s, i)).join("")}<c:gapWidth val="${c.gap ?? 70}"/>${c.stacked || c.series.some((x) => x.outline) ? '<c:overlap val="100"/>' : '<c:overlap val="-10"/>'}${ids}</c:barChart>` : "")
       + (lines.length ? `<c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>${lines.map(([s, i]) => seriesXml(c, sheet, s, i)).join("")}<c:marker val="1"/>${ids}</c:lineChart>` : "")
       + axes(!!c.horizontal && !lines.length && !areas.length, c.stacked === "percent" ? "0%" : c.numFmt ?? "#,##0");
   }
