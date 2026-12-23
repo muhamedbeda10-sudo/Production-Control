@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-23 morning 76, Riyadh (the pages arranged by Hadi's guide, `hadi-ui` 0.3.1 #1267)
+## 2026-12-23 morning 76, Riyadh (master `aff0a11`: the pages arranged by Hadi's guide, `hadi-ui` 0.3.1 #1267)
 
 - Deploy note: no migration, no facts rebuild. To go back: release 75, master `b733cfb`.
 - **The pages follow the guide of `hadi-ui` 0.3.1** (#1267, Beda 23-12; the library's look itself did not change), on the three lines:
