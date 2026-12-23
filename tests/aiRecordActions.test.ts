@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   logReview: null as unknown,
   logSaved: [] as unknown[],
   logRow: null as unknown[] | null,
+  attRow: null as unknown[] | null,
   mapLine: null as unknown,
   mapReview: { at: 100, moved: [] } as unknown,
   mapSaved: [] as unknown[],
@@ -34,6 +35,7 @@ vi.mock("@/lib/server/tracking", () => ({
   inputsStamp: async () => h.stamp,
   extraRowFlags: async (extra: unknown[]) => extra.map(() => null),
   logRowCells: async () => h.logRow,
+  attRowCells: async () => h.attRow,
   trackingInputs: async () => null,
   logView: async () => null,
   reviewInputsChange: async () => ({ at: h.stamp, moved: [{ mo: "PF01/MO/49333", line: "TR", was: { done: 2, status: "" }, now: { done: 3, status: "" } }], stages: h.stages, checks: h.checks }),
@@ -145,7 +147,7 @@ describe("ADR 0061: propose_record_papers", () => {
   });
   it("keeps a yes to record anyway only on a row flagged when the card was made", async () => {
     const two = { production: [{ ...input.production[0], record_anyway: true }, { ...input.production[0], parts_no: "13", record_anyway: true }] };
-    h.flags = { log: [{ why: ["already recorded"], hard: false, replaces: false }, null], att: [] };
+    h.flags = { log: [{ why: ["already recorded"], again: true, replaces: false }, null], att: [] };
     const p = (await rec.prepare(two, ctx)) as Proposal;
     expect((p.snapshot.log as { anyway?: boolean }[]).map((r) => !!r.anyway)).toEqual([true, false]);
   });
@@ -157,10 +159,26 @@ describe("ADR 0061: propose_record_papers", () => {
     expect(typeof (await rec.prepare({ production: [{ ...input.production[0], ahead_reason: "cut on the old paper" }] }, ctx))).toBe("object");
   });
   it("asks before recording a row flagged as already recorded, and takes the person's yes", async () => {
-    h.flags = { log: [{ why: ["already recorded"], hard: false, replaces: false }], att: [] };
+    h.flags = { log: [{ why: ["already recorded"], again: true, replaces: false }], att: [] };
     expect(await rec.prepare(input, ctx)).toMatch(/record_anyway/);
     const p = (await rec.prepare({ production: [{ ...input.production[0], record_anyway: true }] }, ctx)) as Proposal;
     expect(p.changes[0].after).toContain("recorded anyway");
+  });
+  it("attendance: each question asks for its own tick, and the card says which happens (ADR 0133)", async () => {
+    const row = { day: "2026-12-12", shift: "Day", dept: "Welding TX", present: 12 }, yes = (t: object) => rec.prepare({ attendance: [{ ...row, ...t }] }, ctx);
+    const again = { why: ["possible repeat: B4-09 already recorded for this shift, 2 present"], again: true, replaces: false };
+    h.flags = { log: [], att: [again] };
+    expect(await yes({ replace: true })).toMatch(/B4-09 already recorded.*\(record_anyway\)/);
+    expect(((await yes({ record_anyway: true })) as Proposal).changes[0].after).toMatch(/recorded anyway/);
+    h.flags = { log: [], att: [{ why: ["already typed on Shifts: 9 present"], again: false, replaces: true }] };
+    expect(await yes({ record_anyway: true })).toMatch(/\(replace\)/);
+    const p = (await yes({ replace: true, record_anyway: true })) as Proposal;
+    expect(p.changes[0].after).toMatch(/replaces the figure typed on Shifts/);
+    expect(p.changes[0].after).not.toMatch(/recorded anyway/);
+    expect(p.snapshot.att).toMatchObject([{ replace: true }]);
+    expect((p.snapshot.att as object[])[0]).not.toHaveProperty("anyway"); // a yes to a question nobody asked is dropped
+    h.flags = { log: [], att: [{ why: ["a", "b"], again: true, replaces: true }] };
+    expect(await yes({})).toMatch(/\(replace and record_anyway\)/);
   });
   it("approved, records the rows the card showed through the one recording path, as the person", async () => {
     const p = (await rec.prepare(input, ctx)) as Proposal;
@@ -201,6 +219,17 @@ describe("propose_log_change", () => {
   });
   it("voids only with the person's reason", async () => {
     expect(await log.prepare({ kind: "void", row_ids: [5] }, ctx)).toMatch(/reason/);
+  });
+  it.each(["Laser Cutting TX", "Bending LV/MB", "Punching LV/MB"])("%s: an attendance fix that now looks recorded already asks its tick and the reviewed paper's reason together (ADR 0133)", async (dept) => {
+    h.logRow = null;
+    h.attRow = [46368, "Day", dept, 3, "", "", "", 2, "", "B4-09 crew one"];
+    h.logReview = { at: 100, rows: 1, moved: [], reviewed: true, flags: [{ id: 5, what: `Attendance ${dept}`, why: ["possible repeat"] }], lines: [{ id: 5, before: "3", after: "2" }] };
+    const fix = (t: object) => log.prepare({ kind: "fix", row_ids: [5], set: { present: 2 }, ...t }, ctx);
+    expect(await fix({})).toMatch(/possible repeat.*record_anyway_ids\. Its paper was reviewed/);
+    expect(await fix({ record_anyway_ids: [5] })).toMatch(/^Its paper was reviewed/);
+    const p = (await fix({ record_anyway_ids: [5], reason: "misread" })) as Proposal;
+    expect(p.snapshot.change).toMatchObject({ kind: "att", id: 5, fix: { present: 2, note: "B4-09 crew one" }, anyway: [5] });
+    expect(p.changes[0].after).toBe("2 (counted anyway)");
   });
   it("is out of date once anything was recorded since, and saves on the review's moment", async () => {
     h.logReview = { at: 100, rows: 2, moved: [], flags: [], lines: [] };

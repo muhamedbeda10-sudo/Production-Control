@@ -38,6 +38,14 @@ beforeEach(() => {
 });
 
 describe("addDowntime", () => {
+  it("asks about a stop that looks recorded already, and records it with the yes to that question (ADR 0133)", async () => {
+    h.prisma.machineDowntime.findMany.mockImplementation(async (q: { orderBy?: unknown }) => (q.orderBy ? [{ date: new Date("2026-10-12T00:00:00.000Z"), hours: 2, shift: "Day", startTime: null, endTime: null, endsNextDay: false, isOpen: false, endDate: null, reasonCode: "MECH", reason: null }] : []));
+    const res = await addDowntime(stop());
+    expect(res).toMatchObject({ ok: false, code: "conflict", error: expect.stringMatching(/^Possible repeat: .*Day shift, 2 h, no clock time/) });
+    expect(h.prisma.machineDowntime.create).not.toHaveBeenCalled();
+    expect(await addDowntime(stop({ anyway: "true" }))).toMatchObject({ ok: false, code: "conflict" });
+    expect(await addDowntime(stop({ anyway: (res as { error: string }).error }))).toMatchObject({ ok: true });
+  });
   it("records the stop under the department's shift-log permission", async () => {
     expect(await addDowntime(stop({ reason: " belt " }))).toEqual({ ok: true, data: { id: 9, hours: 1.5 } });
     expect(h.requirePerm).toHaveBeenCalledWith("shifts.cut");

@@ -21,17 +21,19 @@ type LogReviewed = Extract<Awaited<ReturnType<typeof reviewLog>>, { ok: true }>[
 interface ChangeProps {
   change: Change; onClose: () => void; onDone: (c: Change) => void;
   /** the review mark of the paper the rows came from (#1003): a change on a reviewed paper needs its reason */
-  reviewed?: { at: string; by: string | null };
+  reviewed?: { by: string | null };
 }
 
 /** Fix / void / put back: the form (a fix's fields, a void's reason), then the review (the MOs whose figures move), then
  *  Confirm. Nothing is written before Confirm; a review taken before someone else recorded is asked again. */
-function useChange({ change, reviewed, onClose, onDone, beside = false }: ChangeProps & { /** beside the paper: the quantity first, what a paper rarely gets wrong folded */ beside?: boolean }) {
+function useChange({ change, reviewed: mark, onClose, onDone, beside = false }: ChangeProps & { /** beside the paper: the quantity first, what a paper rarely gets wrong folded */ beside?: boolean }) {
   const [fix, setFix] = useState<LogFix | null>(change.kind === "fix" ? change.preset ?? fixOf(change.row) : null);
   // several rows fixed together (#931): a field typed or picked here goes on every row, a field left empty keeps each row's own
   const [bulk, setBulk] = useState<Partial<LogFix>>({});
   const [reason, setReason] = useState(change.kind === "void" ? change.reason ?? "" : "");
   const [review, setReview] = useState<LogReviewed | null>(null);
+  // known where the change was opened, else from the review itself (an attendance row put back)
+  const reviewed = mark ?? (review?.reviewed ? { by: null } : undefined);
   const [anyway, setAnyway] = useState<ReadonlySet<number>>(new Set());
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
@@ -121,7 +123,7 @@ function useChange({ change, reviewed, onClose, onDone, beside = false }: Change
         </ModalSection>
       ))}
       {(change.kind !== "restore" || reviewed) && (
-        <label className="fix-reason"><span className={beside && !reviewed ? "sr-only" : undefined}>{change.kind === "void" ? "Why is it voided?" : reviewed ? `Why? Its paper was reviewed by ${reviewed.by ?? "—"}: the reason is kept in Change history` : "Why (optional)"}</span>
+        <label className="fix-reason"><span className={beside && !reviewed ? "sr-only" : undefined}>{change.kind === "void" ? "Why is it voided?" : reviewed ? `Why? Its paper was reviewed${reviewed.by ? ` by ${reviewed.by}` : ""}: the reason is kept in Change history` : "Why (optional)"}</span>
           <input className="ctl w-full" type="text" value={reason} onChange={(e) => { setReason(e.target.value); if (change.kind === "void") setReview(null); }} placeholder={change.kind === "void" ? "A paper read twice, a wrong day…" : beside && !reviewed ? "Why (optional)" : "What was wrong"} maxLength={300} />
         </label>
       )}

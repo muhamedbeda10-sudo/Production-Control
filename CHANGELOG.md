@@ -4,7 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-23 midday 79, Riyadh (the top bar's gaps #1275)
+## 2026-12-23 evening 80, Riyadh (attendance and stops recorded once #1277)
+
+- Deploy note: no migration, no facts rebuild. To go back: release 79, master `6628442`.
+- **Attendance and machine stops are recorded once** (#1277, Beda 23-12, ADR 0133), on the three lines, from the pages and through the API: an attendance row that looks recorded already (the same machine in both notes, or the same figures for that shift and department) and a stop with no clock time on a machine that already has one in that day and shift are asked about before they go in; tick "Record anyway" when it is another crew or another stop. The same when a row is corrected, a stop ended or a voided attendance row put back. What was recorded before, every figure's rule and every right stay as they were.
+- The tests that need a database now run before each release, and stop it when they cannot run.
+
+## 2026-12-23 midday 79, Riyadh (master `6628442`: the top bar's gaps #1275)
 
 - Deploy note: no migration, no facts rebuild. To go back: release 78, master `2577835`.
 - **The top bar's gaps are even** (#1275, Beda 23-12): the line under a page ends with its count, and the names stay put when a count comes or the page changes. A page with nothing waiting says so quietly ("0 missing") in place of an empty hole.

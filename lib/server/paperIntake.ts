@@ -10,7 +10,7 @@ import { audited } from "@/lib/server/audited";
 import type { RecordedFile } from "@/lib/server/tracking";
 import { UserError, userMessage } from "@/lib/server/errors";
 import { recordLines } from "@/lib/server/paperRights";
-import { attCells, attDraftOf, attIssues, factoryNow, intakeVocab, logCells, logIssues, type AttDraft, type LogDraft, type PaperFlags, type RowFlag } from "@/lib/tracking/intake";
+import { attCells, attDraftOf, attIssues, factoryNow, intakeVocab, logCells, logIssues, type AttDraft, type LogDraft, type PaperFlags, type RowFlag, type RowTicks } from "@/lib/tracking/intake";
 import { namesOrder } from "@/lib/tracking/paperChecks";
 import { moLines, OFF_LINE, offLine, paperRowLine } from "@/lib/tracking/paperLine";
 import { extraCells, extraIssues, type ExtraDraft } from "@/lib/tracking/extraWork";
@@ -22,8 +22,8 @@ import { placeOf } from "@/lib/tracking/logReview";
 // "app"). Rows come in through the API's card (lib/server/ai/tools/recordActions.ts, ADR 0061; Record papers left the
 // app 13-12, #625): every row is typed and checked again here (audit AI-5), the
 // duplicate check runs again inside the recording's transaction under the tracking lock (LOG-8), a flagged row is
-// recorded only when "record anyway" is ticked on it (LOG-1), and a department's attendance already recorded is
-// replaced, never added to (LOG-3).
+// recorded only when "record anyway" is ticked on it (LOG-1), an attendance row that looks recorded already too, and a
+// department's figure typed on Shifts is replaced only with its own tick (ADR 0120, 0133).
 
 /** A paper the rows came from: its hash (empty: none named), its name and size. */
 export type PaperFile = { sha256: string; name: string; size: number };
@@ -110,7 +110,7 @@ export async function recordPaperRows(rows: { log: LogDraft[]; att: AttDraft[]; 
     const kept = await Promise.all(files.map(async (f, i) => ({ ...f, url: used.has(i) && f.sha256 ? await paperUrl(f.sha256) : null })));
     return recordPapers({
       log: log.map((r, i) => ({ cells: logCells(r, paperSourceOf(files, r.file, how.source), ahead[i].length ? r.ahead : undefined), file: r.file, anyway: !!r.anyway, place: placeAt(how.places?.log[i], r.file) })),
-      att: att.map((r, i) => ({ cells: attCells(r, paperSourceOf(files, r.file, how.source)), file: r.file, anyway: !!r.anyway, place: placeAt(how.places?.att[i], r.file) })),
+      att: att.map((r, i) => ({ cells: attCells(r, paperSourceOf(files, r.file, how.source)), file: r.file, anyway: !!r.anyway, replace: !!r.replace, place: placeAt(how.places?.att[i], r.file) })),
       extra: extra.map((r, i) => ({ cells: extraCells(r, paperSourceOf(files, r.file, how.source)), file: r.file, anyway: !!r.anyway, place: placeAt(how.places?.extra[i], r.file) })),
       files: kept,
       text: how.text,
@@ -121,8 +121,9 @@ export async function recordPaperRows(rows: { log: LogDraft[]; att: AttDraft[]; 
     throw new UserError(userMessage(e, "record the papers"), "error");
   });
   if (!saved.ok) {
-    const n = [...saved.flags.log, ...saved.flags.att, ...(saved.flags.extra ?? [])].filter(Boolean).length;
-    return refuse(`${n} row${n === 1 ? " is" : "s are"} already recorded or look like a paper read again (marked): remove ${n === 1 ? "it" : "them"}, or tick "record anyway" on the row.`, saved.flags, "conflict");
+    const marked = [...saved.flags.log, ...saved.flags.att, ...(saved.flags.extra ?? [])].filter((f) => f !== null), n = marked.length;
+    const ticks = [marked.some((f) => f.again) && '"record anyway"', marked.some((f) => f.replaces) && '"replace the typed figure"'].filter(Boolean).join(" / ");
+    return refuse(`${n} row${n === 1 ? " looks" : "s look"} already recorded (marked): remove ${n === 1 ? "it" : "them"}, or tick ${ticks} on the row.`, saved.flags, "conflict");
   }
   const { log: nLog, att: nAtt, extra: nExtra, recording, replaced } = saved;
   return { log: nLog, att: nAtt, extra: nExtra, recording, replaced };
@@ -189,8 +190,6 @@ const typedCells = (log: readonly LogDraft[], ahead: readonly string[][]) => log
 export async function reviewTypedRows(log: LogDraft[], user: User): Promise<TypedReview> {
   const { ahead } = await checkPaperRows(log, [], user);
   const flags = await paperRowFlags(log, [], []);
-  const hard = (flags?.log ?? []).flatMap((f, i) => (f?.hard ? [`row ${i + 1}: ${f.why.join(", ")}`] : []));
-  if (hard.length) throw new UserError(`These rows cannot be recorded: ${hard.join("; ")}.`);
   const cells = typedCells(log, ahead);
   const [review, looks] = await Promise.all([
     reviewInputsChange(`typed|${JSON.stringify(cells)}`, (inp) => ({ log: [...inp.log, ...cells] }), cells.length),
@@ -206,20 +205,21 @@ export async function reviewTypedRows(log: LogDraft[], user: User): Promise<Type
   };
 }
 
-/** Saves rows typed on the Log as reviewed: refused when other records came in since the review (`at`), a flagged row
- *  saved only with its tick (`anyway`, by row), joined to the open paper's recording when one is open (`into`). */
 /** An attendance row typed on Log › Attendance for the paper open there (Beda 16-12): recorded as that paper's own row
- *  (`into`), through the same intake as a paper's rows; the department shift is the sum of its papers' rows (ADR 0120). */
-export async function addPaperAttendance(rows: readonly { date: string; shift: string; dept: string; fix: AttFix }[], recording: number | null, user: User) {
+ *  (`into`), through the same intake as a paper's rows; the department shift is the sum of its papers' rows (ADR 0120). A
+ *  row that looks recorded already is refused with its flag, saved with its tick (ADR 0133). */
+export async function addPaperAttendance(rows: readonly ({ date: string; shift: string; dept: string; fix: AttFix } & RowTicks)[], recording: number | null, user: User) {
   rows.forEach((row, i) => {
     const issue = attFixIssue(row.fix);
     if (issue) throw new UserError(`Row ${i + 1}, ${row.dept || "no department"}: ${issue}.`);
     if (!row.dept.trim()) throw new UserError(`Row ${i + 1}: pick its department.`);
   });
-  const att = rows.map((row) => attDraftOf({ ...row.fix, date: row.date, shift: row.shift, dept: row.dept, sure: true, file: -1 }));
+  const att = rows.map((row) => attDraftOf({ ...row.fix, date: row.date, shift: row.shift, dept: row.dept, sure: true, file: -1, anyway: row.anyway, replace: row.replace }));
   return recordPaperRows({ log: [], att, files: [] }, user, { source: TYPED_ON_LOG, into: recording });
 }
 
+/** Saves rows typed on the Log as reviewed: refused when other records came in since the review (`at`), a flagged row
+ *  saved only with its tick (`anyway`, by row), joined to the open paper's recording when one is open (`into`). */
 export async function recordTypedRows(log: LogDraft[], anyway: readonly number[], at: number | null, into: number | null, user: User) {
   if ((await inputsStamp()) !== at) return refuse("Other records came in since the review: review the rows again.", undefined, "stale");
   return recordPaperRows({ log: log.map((r, i) => (anyway.includes(i) ? { ...r, anyway: true } : r)), att: [], files: [] }, user, { source: TYPED_ON_LOG, into });

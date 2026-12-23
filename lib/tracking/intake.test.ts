@@ -62,7 +62,7 @@ describe("a paper row", () => {
     expect(dup.log[1]).toBeNull();
     // another paper's row of that department shift adds up (ADR 0120): only a figure typed on Shifts is caught, to replace
     expect(!!dup.att[0]).toBe(fixture.att.some((r) => r[0] === 46364 && r[1] === "Day" && r[2] === "Welding TX" && r[9] === TYPED_NOTE));
-    expect(dup.att[1]?.hard).toBe(true); // the same department + day + shift twice in one batch: never recorded
+    expect(dup.att[1]).toMatchObject({ again: true, why: ["this department's shift is twice in this review"] }); // a question, not a refusal (ADR 0133)
     const twice = paperFlags(fixture, [logCells(draft({ qty: 7 }), "a.jpg"), logCells(draft({ qty: 7 }), "a.pdf")], []);
     expect(twice.log.map((f) => f?.why ?? null)).toEqual([null, ["twice in this review"]]);
   });

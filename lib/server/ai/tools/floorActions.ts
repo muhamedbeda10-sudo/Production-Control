@@ -5,7 +5,7 @@ import { toISODate } from "@/lib/domain/dates";
 import { CANCEL_NEEDS_NOTE, CLOSEOUT_STATUSES } from "@/lib/domain/closeout";
 import { DOWNTIME_REASONS, downtimeLabel } from "@/lib/domain/downtime";
 import { ROSTER_DEPTS, WORK_CENTRES } from "@/lib/domain/shifts";
-import { addStop, addStopRefusal, deleteStop, updateStop, type AddStopForm } from "@/lib/server/downtimeWrites";
+import { addStop, deleteStop, reviewAddStop, reviewUpdateStop, updateStop, type AddStopForm, type StopReview, type UpdateStopForm } from "@/lib/server/downtimeWrites";
 import { FIGURE_SCREENS } from "@/lib/server/refresh";
 import { changeRows, guardRows } from "@/lib/server/closeoutWrites";
 import { cancelRefused } from "@/lib/server/closeoutNotes";
@@ -117,13 +117,22 @@ const delayNoteCard: ActionDef<DelayIn> = {
 
 // ---------------------------------------------------------------- a machine stop on Shifts
 
-interface StopIn { day: string; machine: string; dept?: string; centre?: string; start?: string; end?: string; end_day?: string; hours?: number; shift?: string; reason_code: string; note?: string; paper?: number }
+interface StopIn { day: string; machine: string; dept?: string; centre?: string; start?: string; end?: string; end_day?: string; hours?: number; shift?: string; reason_code: string; note?: string; paper?: number; record_anyway?: boolean }
+
+/** The yes to a stop flagged as recorded already (ADR 0133). */
+const STOP_ANYWAY = { type: "boolean", description: "Only when the person said to save a stop flagged as a possible repeat (the same machine, day and shift as a recorded one, one of the two with no clock time): it is another stop." } as const;
+/** What a card answers when its stop is refused, or may repeat a recorded one and nobody said yes; null: go on. */
+const stopAsk = (r: StopReview, anyway: boolean | undefined): string | null =>
+  r.refused ?? (r.repeats && !anyway ? `${r.repeats} Ask the person whether it is another stop; send their yes as record_anyway, or leave it out.` : null);
+/** The yes a card carries to the save: the question it showed, so a stop recorded since is asked about. */
+const agreed = (snapshot: Record<string, unknown>) => ({ anyway: (snapshot.anyway as string | null) ?? null });
+const repeatLine = (r: StopReview) => (r.repeats ? [{ label: "Saved anyway", after: r.repeats }] : []);
 
 const CLOCK = { type: "string", pattern: "^([01]\\d|2[0-3]):[0-5]\\d$", description: "Clock time HH:MM, factory time." } as const;
 
 const machineStopCard: ActionDef<StopIn> = {
   name: "propose_machine_stop", title: "Record a machine stop", access: "shifts.stops", screens: FIGURE_SCREENS,
-  description: `PROPOSE recording a machine stop on Shifts, as the page's stops do: the machine by its name as papers write it (get_machine_stops lists them; Factory settings › Machines, ADR 0114) or, for equipment not on the list (a paint line, a welding station, a compressor), its name with its department (and work centre for Cut), the day, the start time, the end time (leave it out while the machine is still stopped: an open stop, ended later with propose_stop_end), the end day when it ended on a later day; when the paper gives NO clock time, send no start and no end but its duration in hours and its shift (Beda 16-12: never estimate a time window), the reason code (${DOWNTIME_REASONS.map((r) => `${r.code} = ${r.label}`).join(", ")}) and a note. The stop's rules decide (no overlap with another stop of the machine, an open stop holds it, no more than a day); the person needs the department's shift key. It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve, as them.`,
+  description: `PROPOSE recording a machine stop on Shifts, as the page's stops do: the machine by its name as papers write it (get_machine_stops lists them; Factory settings › Machines, ADR 0114) or, for equipment not on the list (a paint line, a welding station, a compressor), its name with its department (and work centre for Cut), the day, the start time, the end time (leave it out while the machine is still stopped: an open stop, ended later with propose_stop_end), the end day when it ended on a later day; when the paper gives NO clock time, send no start and no end but its duration in hours and its shift (Beda 16-12: never estimate a time window), the reason code (${DOWNTIME_REASONS.map((r) => `${r.code} = ${r.label}`).join(", ")}) and a note. The stop's rules decide (no overlap with another stop of the machine, an open stop holds it, no more than a day; one on the same machine, day and shift as a recorded stop, either with no clock time, is asked about: record_anyway); the person needs the department's shift key. It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve, as them.`,
   schema: {
     type: "object", additionalProperties: false, required: ["day", "machine", "reason_code"],
     properties: {
@@ -137,6 +146,7 @@ const machineStopCard: ActionDef<StopIn> = {
       reason_code: { type: "string", enum: DOWNTIME_REASONS.map((r) => r.code), description: "Why it stopped." },
       note: { type: "string", maxLength: 200, description: "A SHORT note on the stop (one line)." },
       paper: { type: "integer", minimum: 1, description: "The recording of the paper the stop was read from (propose_record_papers' result, get_day_papers' recording): the Log shows the stop with that paper. Leave it out when no paper wrote it." },
+      record_anyway: STOP_ANYWAY,
     },
   },
   async prepare(i) {
@@ -148,8 +158,8 @@ const machineStopCard: ActionDef<StopIn> = {
     if (!listed && !i.dept) return `No machine ${i.machine} on the list (get_machine_stops lists them): for equipment not on it, send its name with dept.`;
     const m = listed ?? { id: null, name, dept: i.dept! };
     const form = stopForm(i, m.id);
-    const refused = await addStopRefusal(form);
-    if (refused) return refused;
+    const review = await reviewAddStop(form), ask = stopAsk(review, i.record_anyway);
+    if (ask) return ask;
     return {
       title: i.start ? `Stop on ${m.name}, ${i.day} from ${i.start}` : `Stop on ${m.name}, ${i.day} ${i.shift}, ${i.hours} h`,
       summary: `Recorded as Shifts records a stop, by the person through the API${i.start && !i.end ? "; open until it is ended (propose_stop_end)" : ""}.`,
@@ -160,13 +170,14 @@ const machineStopCard: ActionDef<StopIn> = {
           : [{ label: "When", after: `${i.day} ${i.shift} shift, no clock time` }, { label: "Duration", after: `${i.hours} h` }]),
         { label: "Reason", after: `${downtimeLabel(i.reason_code, i.note ?? null)}` },
         ...(i.paper ? [{ label: "From the paper", after: `recording #${i.paper}` }] : []),
+        ...repeatLine(review),
       ],
       risk: "low",
-      snapshot: { machineId: m.id, name: m.name },
+      snapshot: { machineId: m.id, name: m.name, anyway: review.repeats },
     };
   },
   async execute(i, by, snapshot) {
-    const saved = await addStop(stopForm(i, snapshot.machineId as number | null));
+    const saved = await addStop({ ...stopForm(i, snapshot.machineId as number | null), ...agreed(snapshot) });
     return `Stop #${saved.id} on ${String(snapshot.name)} recorded by ${by.name} through the API${saved.isOpen ? " (open)" : `, ${saved.hours} h`}.`;
   },
 };
@@ -180,18 +191,23 @@ function stopForm(i: StopIn, machineId: number | null): AddStopForm {
     ...(i.start
       ? { startTime: i.start, endTime: i.end ?? null, isOpen: i.end ? "false" : "true", endDate: i.end ? i.end_day ?? null : null, endsNextDay: null, hours: null, shift: null }
       : { startTime: null, endTime: null, isOpen: null, endDate: null, endsNextDay: null, hours: String(i.hours ?? ""), shift: i.shift ?? null }),
-    reasonCode: i.reason_code, reason: i.note ?? null, paper: i.paper ? String(i.paper) : null,
+    reasonCode: i.reason_code, reason: i.note ?? null, paper: i.paper ? String(i.paper) : null, anyway: null,
   };
 }
 
-interface StopEndIn { stop_id: number; end: string; end_day?: string }
+interface StopEndIn { stop_id: number; end: string; end_day?: string; record_anyway?: boolean }
+type StopBefore = { hours: number; startTime: string | null; reasonCode: string | null; reason: string | null };
+const endForm = (i: StopEndIn, b: StopBefore): UpdateStopForm => ({
+  id: i.stop_id, before: JSON.stringify(b), startTime: b.startTime, endTime: i.end, isOpen: "false", endDate: i.end_day ?? null,
+  endsNextDay: null, hours: String(b.hours), shift: null, reasonCode: b.reasonCode, reason: b.reason, anyway: null,
+});
 
 const stopEndCard: ActionDef<StopEndIn> = {
   name: "propose_stop_end", title: "End an open machine stop", access: "shifts.stops", screens: FIGURE_SCREENS,
   description: "PROPOSE ending an open machine stop (get_machine_stops gives its id): the time it ran again and the day, when after the stop's day. Its machine, day, start and reason stay. It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve, as them.",
   schema: {
     type: "object", additionalProperties: false, required: ["stop_id", "end"],
-    properties: { stop_id: { type: "integer", minimum: 1, description: "The open stop's id." }, end: { ...CLOCK, description: "When it ran again, HH:MM." }, end_day: { ...DAY, description: "The day it ran again, when after the stop's day." } },
+    properties: { stop_id: { type: "integer", minimum: 1, description: "The open stop's id." }, end: { ...CLOCK, description: "When it ran again, HH:MM." }, end_day: { ...DAY, description: "The day it ran again, when after the stop's day." }, record_anyway: STOP_ANYWAY },
   },
   async prepare(i) {
     const row = await prisma.machineDowntime.findUnique({ where: { id: i.stop_id }, include: { machine: { select: { code: true } } } });
@@ -199,27 +215,30 @@ const stopEndCard: ActionDef<StopEndIn> = {
     if (!row.isOpen || !row.startTime) return `Stop #${i.stop_id} is not open: change it on Shifts.`;
     const label = row.machine?.code ?? row.customName ?? "equipment";
     const before = { hours: row.hours, isOpen: true, endDate: row.endDate ? toISODate(row.endDate) : null, reasonCode: row.reasonCode, reason: row.reason, startTime: row.startTime, endTime: row.endTime ?? null, endsNextDay: row.endsNextDay ?? false };
+    const review = await reviewUpdateStop(endForm(i, before)), ask = stopAsk(review, i.record_anyway);
+    if (ask) return ask;
     return {
       title: `End the stop on ${label} at ${i.end_day ?? toISODate(row.date)} ${i.end}`,
       summary: "Ended as Shifts ends an open stop, by the person through the API.",
-      changes: [{ label: `${label} · from ${toISODate(row.date)} ${row.startTime}`, before: "still stopped", after: `ran again ${i.end_day ?? toISODate(row.date)} ${i.end}` }],
+      changes: [{ label: `${label} · from ${toISODate(row.date)} ${row.startTime}`, before: "still stopped", after: `ran again ${i.end_day ?? toISODate(row.date)} ${i.end}` }, ...repeatLine(review)],
       risk: "low",
-      snapshot: { before, label },
+      snapshot: { before, label, anyway: review.repeats },
     };
   },
   async execute(i, by, snapshot) {
-    const b = snapshot.before as { hours: number; startTime: string; reasonCode: string | null; reason: string | null };
-    const saved = await updateStop({
-      id: i.stop_id, before: JSON.stringify(snapshot.before), startTime: b.startTime, endTime: i.end, isOpen: "false", endDate: i.end_day ?? null,
-      endsNextDay: null, hours: String(b.hours), shift: null, reasonCode: b.reasonCode, reason: b.reason,
-    });
+    const saved = await updateStop({ ...endForm(i, snapshot.before as StopBefore), ...agreed(snapshot) });
     return `The stop on ${String(snapshot.label)} ended (${saved.hours} h), by ${by.name} through the API.`;
   },
 };
 
 // ---------------------------------------------------------------- a stop fixed or deleted (Beda 16-12)
 
-interface StopFixIn { stop_id: number; start?: string; end?: string; end_day?: string; hours?: number; shift?: string; reason_code?: string; note?: string }
+interface StopFixIn { stop_id: number; start?: string; end?: string; end_day?: string; hours?: number; shift?: string; reason_code?: string; note?: string; record_anyway?: boolean }
+type StopAfter = { startTime: string | null; endTime: string | null; endDate: string | null; hours: number; shift: string | null; reasonCode: string | null; reason: string | null };
+const fixForm = (i: StopFixIn, before: unknown, a: StopAfter): UpdateStopForm => ({
+  id: i.stop_id, before: JSON.stringify(before), startTime: a.startTime, endTime: a.endTime, isOpen: a.startTime ? (a.endTime ? "false" : "true") : null,
+  endDate: a.endDate, endsNextDay: null, hours: String(a.hours), shift: a.shift, reasonCode: a.reasonCode, reason: a.reason, anyway: null,
+});
 
 /** A stop as stored, for a card's before and the stale check `updateStop` makes. */
 async function stopOf(id: number) {
@@ -242,6 +261,7 @@ const stopFixCard: ActionDef<StopFixIn> = {
       shift: { type: "string", enum: [...SHIFT_NAMES], description: "With hours: the shift it stood in." },
       reason_code: { type: "string", enum: DOWNTIME_REASONS.map((r) => r.code), description: "Why it stopped." },
       note: { type: "string", maxLength: 200, description: "A SHORT note (one line); an empty text clears it." },
+      record_anyway: STOP_ANYWAY,
     },
   },
   async prepare(i) {
@@ -256,6 +276,8 @@ const stopFixCard: ActionDef<StopFixIn> = {
       hours: i.hours ?? s.row.hours, shift: timed ? null : i.shift ?? s.row.shift,
       reasonCode: i.reason_code ?? s.row.reasonCode, reason: i.note ?? s.row.reason,
     };
+    const review = await reviewUpdateStop(fixForm(i, s.before, after)), ask = stopAsk(review, i.record_anyway);
+    if (ask) return ask;
     const nowWhen = after.startTime ? `${after.startTime} -> ${after.endTime ?? "still stopped"}` : `${after.shift} shift, ${after.hours} h, no clock time`;
     return {
       title: `Fix the stop ${s.label}`,
@@ -263,17 +285,14 @@ const stopFixCard: ActionDef<StopFixIn> = {
       changes: [
         { label: "When", before: s.label.split(" · ")[1], after: `${toISODate(s.row.date)} ${nowWhen}` },
         { label: "Reason", before: downtimeLabel(s.row.reasonCode, s.row.reason), after: downtimeLabel(after.reasonCode, after.reason) },
+        ...repeatLine(review),
       ],
       risk: "low",
-      snapshot: { before: s.before, after },
+      snapshot: { before: s.before, after, anyway: review.repeats },
     };
   },
   async execute(i, by, snapshot) {
-    const a = snapshot.after as { startTime: string | null; endTime: string | null; endDate: string | null; hours: number; shift: string | null; reasonCode: string | null; reason: string | null };
-    const saved = await updateStop({
-      id: i.stop_id, before: JSON.stringify(snapshot.before), startTime: a.startTime, endTime: a.endTime, isOpen: a.startTime ? (a.endTime ? "false" : "true") : null,
-      endDate: a.endDate, endsNextDay: null, hours: String(a.hours), shift: a.shift, reasonCode: a.reasonCode, reason: a.reason,
-    });
+    const saved = await updateStop({ ...fixForm(i, snapshot.before, snapshot.after as StopAfter), ...agreed(snapshot) });
     return `Stop #${i.stop_id} fixed by ${by.name} through the API (${saved.hours} h).`;
   },
 };

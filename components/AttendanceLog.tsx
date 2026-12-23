@@ -29,6 +29,8 @@ const HistoryPanel = dynamic(() => import("@/components/HistoryPanel").then((m) 
 const AttTypedRows = dynamic(() => import("@/components/AttTyping").then((m) => m.AttTypedRows), { ssr: false });
 
 type Figure = (typeof ATT_FIGURES)[number];
+/** What a fix's review asks before it is saved: the tick of a row that looks recorded already, a reviewed paper's reason. */
+export type FixAsks = Pick<Extract<Awaited<ReturnType<typeof reviewLog>>, { ok: true }>["data"], "flags" | "reviewed">;
 const HEAD: Record<Figure, string> = { present: "Present", absent: "Absent", vacation: "Vacation", rental: "Rental", overtime: "Overtime", leadman: "Leadman" };
 const whatOf = (a: AttEntry) => `${a.day} ${a.shift} · ${a.dept} · attendance`;
 export const attFixOf = (a: AttEntry): AttFix => ({ present: a.present, absent: a.absent, vacation: a.vacation, rental: a.rental, overtime: a.overtime, leadman: a.leadman, note: a.note });
@@ -53,7 +55,7 @@ export function AttendanceLog({ rows: all, hrs, canFix, empty, addTo }: {
   const { shown, open, papers } = usePaperPanel();
   // a department in a shift has a row per paper: the paper tells them apart
   const paperOf = (a: AttEntry) => (a.recording === null ? a.note : paperShort(papers[a.recording]?.files[0]?.name) || a.note);
-  const [fixing, setFixing] = useState<{ row: AttEntry; preset?: AttFix } | null>(null);
+  const [fixing, setFixing] = useState<{ row: AttEntry; preset?: AttFix; asks?: FixAsks } | null>(null);
   const [change, setChange] = useState<Change | null>(null);
   const [historyOf, setHistoryOf] = useState<AttEntry | null>(null);
   const [error, setError] = useState("");
@@ -61,7 +63,8 @@ export function AttendanceLog({ rows: all, hrs, canFix, empty, addTo }: {
   const done = () => router.refresh();
   const canEdit = (a: AttEntry) => canFix && !a.voided;
   const edit = (a: AttEntry) => { if (canEdit(a)) setFixing({ row: a }); };
-  // a figure changed in its cell saves at once; a row of a reviewed paper asks its reason in the row's popup
+  // a figure changed in its cell saves at once; a row of a reviewed paper asks its reason, one that now looks recorded
+  // already its tick (ADR 0133), both in the row's popup
   const saveCell = async (a: AttEntry, k: Figure, v: string) => {
     const fix = { ...attFixOf(a), [k]: v === "" ? null : Number(v) };
     if (fix[k] === a[k]) return;
@@ -71,9 +74,9 @@ export function AttendanceLog({ rows: all, hrs, canFix, empty, addTo }: {
     const change = { kind: "att" as const, id: a.id, fix };
     const r = await reviewLog({ change }).catch(() => ({ ok: false as const, error: "The change could not be checked: try again." }));
     if (!r.ok) { setError(r.error); return; }
+    if (r.data.flags.length || r.data.reviewed) { setFixing({ row: a, preset: fix, asks: r.data }); return; }
     const s = await saveLog({ change, at: r.data.at, reason: "" }).catch(() => ({ ok: false as const, error: "Not saved: check your connection and try again." }));
     if (s.ok) done();
-    else if (s.error.startsWith("Its paper was reviewed")) setFixing({ row: a, preset: fix });
     else setError(s.error);
   };
   const duplicate = (rs: AttEntry[]) => {
@@ -143,7 +146,7 @@ export function AttendanceLog({ rows: all, hrs, canFix, empty, addTo }: {
                 </tr>
               );
             })}
-            {addTo && <AttTypedRows rows={typed} set={setTyped} day={addTo.day} depts={addTo.depts} into={shown} onSaved={done} />}
+            {addTo && <AttTypedRows key={addTo.day} rows={typed} set={setTyped} day={addTo.day} depts={addTo.depts} into={shown} onSaved={done} />}
           </tbody>
           <PickFoot shown={rows.length} picked={pick.picked.length}>{(which) => {
             const rs = which === "total" ? rows : pick.picked;
@@ -158,7 +161,7 @@ export function AttendanceLog({ rows: all, hrs, canFix, empty, addTo }: {
         </table>
       </TableFrame>
       {pick.menu}
-      {fixing && <AttFixModal row={fixing.row} preset={fixing.preset} onClose={() => setFixing(null)} onDone={done} />}
+      {fixing && <AttFixModal row={fixing.row} preset={fixing.preset} asks={fixing.asks} onClose={() => setFixing(null)} onDone={done} />}
       {change && <ChangeModal change={change} onClose={() => setChange(null)} onDone={done} />}
       {historyOf && <HistoryPanel title={whatOf(historyOf)} query={`table=TrackRow&id=${historyOf.id}`} onClose={() => setHistoryOf(null)} />}
     </>

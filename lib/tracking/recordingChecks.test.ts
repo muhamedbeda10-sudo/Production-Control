@@ -6,7 +6,7 @@ import { voidedCells } from "./inputs";
 import { overPlanOf } from "./paperChecks";
 import { serialOf } from "@/lib/domain/dates";
 import {
-  attCells, attDraftOf, attIssues, dayBefore, flagStops, intakeVocab, logCells, logDraftOf, logIssues, paperFlags, shiftDay, shiftStarted,
+  attCells, attDraftOf, attIssues, attRepeat, noteMachines, dayBefore, flagStops, intakeVocab, logCells, logDraftOf, logIssues, paperFlags, shiftDay, shiftStarted,
   typedAttIssue, PAPER_AGAIN, TYPED_NOTE, type AttDraft, type LogDraft,
 } from "./intake";
 
@@ -53,14 +53,13 @@ describe("LOG-1: two lines of one paper are two lines; a paper read again is cau
     expect(f.log.map(why)).toEqual([null, null, null, ["twice in this review"]]);
   });
 
-  it("a paper recorded before flags each of its rows; a flagged row needs its own tick, a hard one never passes", () => {
+  it("a paper recorded before flags each of its rows; a flagged row needs its own tick", () => {
     const f = paperFlags(EMPTY, [logCells(tx(), "p.jpg"), logCells(lv(), "q.jpg")], [attCells(att(), "p.jpg")], { log: [true, false], att: [true] });
     expect(f.log.map(why)).toEqual([[PAPER_AGAIN], null]);
-    expect(f.att[0]).toEqual({ why: [PAPER_AGAIN], hard: false, replaces: false });
-    expect(flagStops(f.log[0], false)).toBe(true);
-    expect(flagStops(f.log[0], true)).toBe(false);
-    expect(flagStops(f.log[1], false)).toBe(false);
-    expect(flagStops({ why: ["x"], hard: true, replaces: false }, true)).toBe(true);
+    expect(f.att[0]).toEqual({ why: [PAPER_AGAIN], again: true, replaces: false });
+    expect(flagStops(f.log[0], {})).toBe(true);
+    expect(flagStops(f.log[0], { anyway: true })).toBe(false);
+    expect(flagStops(f.log[1], {})).toBe(false);
   });
 
   it("on the shipped sheet log, real distinct lines are no longer flagged: 74 groups (106 rows) before, 0 now", () => {
@@ -84,23 +83,67 @@ describe("LOG-3 + ADR 0120: a department's shift = the sum of its papers", () =>
   it("each paper keeps its own row and the department adds them up (ADR 0120); only a figure typed on Shifts is replaced", () => {
     const before = run(inp.att);
     const other = [...row.slice(0, 9), "from photo2.jpg"] as Cell[];
-    // a second paper of that department shift: not flagged, counted on top
-    expect(paperFlags({ log: [], att: inp.att }, [], [other]).att[0]).toBeNull();
+    // a second paper of that department shift with the same figures: asked about (ADR 0133), counted on top when ticked
+    expect(paperFlags({ log: [], att: inp.att }, [], [other]).att[0]).toMatchObject({ again: true, replaces: false });
     expect(run([...inp.att, other]).LV[0]).toBe(before.LV[0] + Number(row[3]));
     expect(before.LV).toEqual([91, 4]);
     // a figure typed on Shifts: flagged, and the paper's row replaces it
     const typed = [...row.slice(0, 9), TYPED_NOTE] as Cell[];
     const f = paperFlags({ log: [], att: [typed] }, [], [other]);
-    expect(f.att[0]).toMatchObject({ hard: false, replaces: true });
+    expect(f.att[0]).toMatchObject({ again: false, replaces: true });
     expect(f.att[0]!.why[0]).toMatch(/^already typed on Shifts: \d+ present, recording this paper's replaces it$/);
     const i = inp.att.indexOf(row);
     const replaced = inp.att.map((r, k) => (k === i ? voidedCells(r) : r));
     expect(run([...replaced, other]).LV).toEqual(before.LV);
   }, 30_000);
 
-  it("two rows of one department's shift in one review can never both be recorded (TR and LV)", () => {
+  it("two rows of one department's shift in one review: the second asks, both recorded with its tick (TR and LV)", () => {
     const f = paperFlags(EMPTY, [], [attCells(att(), "a"), attCells(att({ present: 9 }), "b"), attCells(att({ dept: String(row[2]), shift: row[1] as "Day" }), "a"), attCells(att({ dept: String(row[2]), shift: row[1] as "Day" }), "b")]);
-    expect(f.att.map((x) => x?.hard ?? null)).toEqual([null, true, null, true]);
+    expect(f.att.map((x) => x?.again ?? null)).toEqual([null, true, null, true]);
+    expect(flagStops(f.att[1], { anyway: true })).toBe(false);
+  });
+});
+
+describe("ADR 0133: attendance is recorded once", () => {
+  const machines = [{ name: "Bodor 1 (B4-09)", code: "B4-09" }, { name: "Bodor 2 (B4-10)" }, { name: "Punch 2" }, { name: "Punch 4 (SMB doors)" }, { name: "GF" }, { name: "Blanking", code: "B4-16" }, { name: "B5-23" }, { name: "B5-29" }, { name: "B5-29 / B5-23" }];
+  // a department of each line, two machines of it as a note writes them and as the same machine reads another way
+  const LINES = [["TR", "Laser Cutting TX", "B4-09 crew one", "Bodor 1 night crew", "B4-10 crew two"], ["LV", "Bending LV/MB", "B5-23 crew one", "B523 crew one", "B5-29 crew two"], ["MB", "Punching LV/MB", "Punch 2 crew one", "punch-2", "Punch 4 crew two"]] as const;
+  const figs = { present: 2, absent: null, vacation: null, rental: null, overtime: 2, leadman: null };
+  const cell = (dept: string, note: string, o: Partial<AttDraft> = {}, from = "one.jpg") => attCells(att({ dept, ...figs, note, ...o }), from);
+  const ask = (held: Cell[], next: Cell[]) => paperFlags({ log: [], att: [held], machines }, [], [next]).att[0];
+
+  it.each(LINES)("%s, %s", (_line, dept, one, same, two) => {
+    const held = cell(dept, one);
+    expect(ask(held, cell(dept, one, {}, "two.jpg"))?.why[0]).toMatch(/^possible repeat: .* already recorded for this shift, 2 present$/); // a second photo
+    expect(ask(held, cell(dept, one, {}, ""))).toMatchObject({ again: true, replaces: false }); // no photo
+    expect(ask(held, cell(dept, same, { present: 3 }))?.again).toBe(true); // the figure corrected, the same machine
+    expect(ask(held, cell(dept, "", { absent: 0, rental: 0 }))?.why[0]).toMatch(/the same figures/); // no machine named, a blank = 0
+    expect(ask(held, cell(dept, two))).toBeNull(); // another machine's crew of the same size
+    expect(ask(held, cell(dept, one, { shift: "Night" }))).toBeNull(); // the other shift
+    expect(ask(held, cell(dept, one, { date: "2026-12-08" }))).toBeNull();
+    expect(ask(held, cell(dept, "", { present: 5 }))).toBeNull(); // the known limit: another figure, no machine
+    expect(ask(cell(dept, "day crew", { present: 5 }, `${one}.jpg`), cell(dept, one))).toBeNull(); // a file's name is no machine
+    expect(ask(cell(dept, "", { present: 5 }, `${one}.jpg`), cell(dept, one))).toBeNull();
+    // what a person writes after the file's name is the row's own words
+    expect(ask(cell(dept, `from b.jpg · ${one}`, { present: 5 }), cell(dept, one))).not.toBeNull();
+    expect(ask(cell(dept, `from b.jpg · ${two}`), cell(dept, one))).toBeNull();
+  });
+
+  it("a machine is a whole word of the note, listed once under its code or its name", () => {
+    const read = (note: string) => [...noteMachines(cell("x", note), machines)];
+    expect(read("Blanking day crew one")).toEqual(read("B4-16 day"));
+    expect(read("B4-091 / GFX / Punch 22")).toEqual([]);
+    expect(read("Angle line crew one")).toEqual(["Angle line"]); // beside B4-09's crew of the same size, off the machine list
+    expect(read("GF day crew two, B5-29 / B5-23")).toEqual(["GF", "B5-23", "B5-29"]);
+  });
+
+  it("each tick passes its own question only", () => {
+    const typed = [...cell("Welding TX", "").slice(0, 9), TYPED_NOTE] as Cell[], paper = cell("Welding TX", "GF one");
+    const f = paperFlags({ log: [], att: [typed, paper], machines }, [], [cell("Welding TX", "GF two")]).att[0];
+    expect(f).toMatchObject({ again: true, replaces: true });
+    expect([{}, { anyway: true }, { replace: true }, { anyway: true, replace: true }].map((t) => flagStops(f, t))).toEqual([true, true, true, false]);
+    // one of the two typed on Shifts: it stands for the whole shift, whatever the figures (a put-back)
+    expect(attRepeat(typed, cell("Welding TX", "", { present: 9 }), machines)).toMatch(/^a paper is recorded for this shift/);
   });
 });
 

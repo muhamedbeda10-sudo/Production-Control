@@ -6,8 +6,8 @@ import { refusalOf, UserError } from "@/lib/server/errors";
 import { shiftPermKey } from "@/lib/domain/permissions";
 import { factoryDayISO, factoryWallClockMs, parseISODate, toISODate, factoryToday } from "@/lib/domain/dates";
 import { deptCentre, isRosterDept, workerCentres } from "@/lib/domain/shifts";
-import { MAX_STOP_HOURS, isDowntimeCode, stopHours, stopTiming } from "@/lib/domain/downtime";
-import { downtimeHoursInRange, stopPeriodBounds, type StopPeriod } from "@/lib/domain/downtimePeriods";
+import { MAX_STOP_HOURS, downtimeLabel, isDowntimeCode, stopDurationLabel, stopHours, stopTiming } from "@/lib/domain/downtime";
+import { downtimeHoursInRange, stopPeriodBounds, stopRepeats, type ShiftStop, type StopPeriod } from "@/lib/domain/downtimePeriods";
 import type { addDowntimeSchema, updateDowntimeSchema, StopForm } from "@/lib/schemas/downtime";
 import type { z } from "zod";
 
@@ -21,7 +21,7 @@ export type UpdateStopForm = z.output<typeof updateDowntimeSchema>;
 /** A stop saved: its id, its hours, and whether it is still open. */
 export type DowntimeSaved = { id: number; hours: number; isOpen?: true };
 
-type Target = { fields: { machineId: number } | { machineId: null; customName: string; customDept: string; customCentre: string | null }; label: string; dept: string; by: string | null; active: boolean };
+type Target = { fields: { machineId: number } | { machineId: null; customName: string; customDept: string; customCentre: string | null }; label: string; code: string | null; dept: string; by: string | null; active: boolean };
 /** The department's shift-log key, asked of whoever records a stop there (its refusal: `forbidden`). */
 async function deptGuard(dept: string) {
   const guard = await requirePerm(shiftPermKey(dept));
@@ -33,7 +33,7 @@ async function machineGuard(machineId: number): Promise<Target> {
   if (!machine) throw new UserError("That machine is not on the list — reload the page.", "stale");
   if (!isRosterDept(machine.dept)) throw new UserError(`${machine.name} belongs to no department the shift log records.`);
   const guard = await deptGuard(machine.dept);
-  return { fields: { machineId }, label: machine.name, dept: machine.dept, by: guard.user?.name ?? null, active: machine.active };
+  return { fields: { machineId }, label: machine.name, code: machine.code, dept: machine.dept, by: guard.user?.name ?? null, active: machine.active };
 }
 async function customGuard(name: string, dept: string, centre: string): Promise<Target> {
   const customName = name.trim().replace(/\s+/g, " ");
@@ -43,7 +43,7 @@ async function customGuard(name: string, dept: string, centre: string): Promise<
   const centres = workerCentres(dept);
   if (centres && !centres.some((c) => c === centre)) throw new UserError("Choose the equipment's work centre.");
   const customCentre = centres ? centre : deptCentre(dept);
-  return { fields: { machineId: null, customName, customDept: dept, customCentre }, label: customName, dept, by: guard.user?.name ?? null, active: true };
+  return { fields: { machineId: null, customName, customDept: dept, customCentre }, label: customName, code: null, dept, by: guard.user?.name ?? null, active: true };
 }
 async function targetOf(f: { machineId: string | null; customName: string | null; customDept: string | null; customCentre: string | null }) {
   const id = (f.machineId ?? "").trim();
@@ -144,6 +144,34 @@ async function checkStop(tx: Prisma.TransactionClient, target: Target, date: Dat
   }
   return null;
 }
+/** The stops recorded that this one may repeat, in words, or null (ADR 0133, the rule `stopRepeats`): the same machine
+ *  (its name and department are enough: one typed as unlisted equipment is the listed one) in the same shift, one of the
+ *  two with no clock time. `was`: the stop as recorded when it is edited, which asks only about one it did not meet yet. */
+async function repeatOf(tx: Prisma.TransactionClient, target: Target, date: Date, duration: Duration, was?: MachineDowntime): Promise<string | null> {
+  const day = 86400000, next: ShiftStop = { date, ...duration, ...(was && !("shift" in duration) ? { shift: was.shift } : {}) };
+  const names = [target.label, ...(target.code ? [target.code] : [])];
+  const same: Prisma.MachineDowntimeWhereInput[] = [
+    equipmentWhere(target),
+    ...names.map((n) => ({ machineId: null, customDept: target.dept, customName: { equals: n, mode: "insensitive" as const } })),
+    ...(target.fields.machineId === null ? [{ machine: { dept: target.dept, OR: [{ name: { equals: target.label, mode: "insensitive" as const } }, { code: { equals: target.label, mode: "insensitive" as const } }] } }] : []),
+  ];
+  const last = new Date((duration.endDate ?? date).getTime() + day), first = new Date(date.getTime() - day);
+  const rows = await tx.machineDowntime.findMany({
+    where: { AND: [{ OR: same }, { OR: [{ endDate: { gte: first } }, { date: { gte: first } }] }], date: { lte: last }, ...(was ? { id: { not: was.id } } : {}) },
+    select: { date: true, hours: true, startTime: true, endTime: true, endsNextDay: true, isOpen: true, endDate: true, shift: true, reasonCode: true, reason: true },
+    orderBy: { id: "asc" },
+  });
+  const met = rows.filter((r) => stopRepeats(next, r) && !(was && stopRepeats(was, r)));
+  if (!met.length) return null;
+  const words = (met: (typeof rows)[number]) => {
+    const when = met.startTime ? `from ${met.startTime} to ${met.isOpen ? "now, still open" : met.endTime}` : `${met.shift ? `${met.shift} shift, ` : ""}${stopDurationLabel(met.hours)}, no clock time`;
+    return `on ${toISODate(met.date)} ${when} (${downtimeLabel(met.reasonCode, met.reason)})`;
+  };
+  return `Possible repeat: ${target.label} already has a stop ${met.map(words).join(" and ")}.`;
+}
+/** What a card shows before a stop is saved: why it is refused, else the stop it may repeat (saved with `anyway`). */
+export interface StopReview { refused: string | null; repeats: string | null }
+
 /** A new stop read and judged (the day, its duration, its reason, the equipment and the person's key); refused: throws. */
 async function newStop(fd: AddStopForm) {
   const dateISO = (fd.date ?? "").trim(), date = parseISODate(dateISO);
@@ -166,22 +194,34 @@ async function paperOf(sent: string | null): Promise<number | null> {
   return id;
 }
 
-/** Why `addStop` would refuse this stop now, or null (a card's review; nothing is written). */
-export async function addStopRefusal(fd: AddStopForm): Promise<string | null> {
-  let rule: string | null = null;
+/** The checks of a stop before it is written, for a card (nothing is written). */
+async function reviewed(read: () => Promise<{ target: Target; date: Date; duration: Duration; was?: MachineDowntime }>): Promise<StopReview> {
+  let rule: string | null = null, repeats: string | null = null;
   const refused = await refusalOf(async () => {
-    const st = await newStop(fd);
-    rule = await checkStop(prisma, st.target, st.date, st.duration);
+    const st = await read();
+    rule = await checkStop(prisma, st.target, st.date, st.duration, st.was?.id);
+    if (!rule) repeats = await repeatOf(prisma, st.target, st.date, st.duration, st.was);
   });
-  return refused ?? rule;
+  return { refused: refused ?? rule, repeats };
+}
+/** The same checks under the write: a refusal throws, a possible repeat throws as a "conflict" unless the
+ *  person said yes to that very question (`anyway` = its words: a stop recorded since is asked about). */
+async function judge(tx: Prisma.TransactionClient, st: { target: Target; date: Date; duration: Duration; was?: MachineDowntime }, anyway: string | null) {
+  const error = await checkStop(tx, st.target, st.date, st.duration, st.was?.id);
+  if (error) throw new UserError(error);
+  const repeats = await repeatOf(tx, st.target, st.date, st.duration, st.was);
+  if (repeats && repeats !== anyway) throw new UserError(repeats, "conflict");
 }
 
-/** Record a stop as Shifts does: the department's shift key of the person, the stop's rules, under a Serializable write. */
+/** What `addStop` would say to this stop now. */
+export const reviewAddStop = (fd: AddStopForm): Promise<StopReview> => reviewed(() => newStop(fd));
+
+/** Record a stop as Shifts does: the department's shift key of the person, the stop's rules, under a Serializable write.
+ *  One that may repeat a recorded stop is a "conflict", recorded with `anyway` (ADR 0133). */
 export async function addStop(fd: AddStopForm): Promise<DowntimeSaved> {
   const { date, duration, reasonCode, reason, target, recordingId } = await newStop(fd);
   return serializable(() => prisma.$transaction(async (tx) => {
-    const error = await checkStop(tx, target, date, duration);
-    if (error) throw new UserError(error);
+    await judge(tx, { target, date, duration }, fd.anyway);
     const row = await tx.machineDowntime.create({ data: { date, ...target.fields, ...duration, reasonCode, reason, recordedBy: target.by, recordingId } });
     return { id: row.id, hours: duration.hours, ...(duration.isOpen ? { isOpen: true as const } : {}) };
   }, { isolationLevel: "Serializable" }), "Someone changed this equipment's stops at the same moment — reload and try again.");
@@ -196,8 +236,8 @@ export async function deleteStop(id: number) {
   if (!count) throw new UserError("That stop is already gone — reload the page.", "stale");
   return { id };
 }
-/** Machine/name/department and factory day stay attached to the original record. */
-export async function updateStop(fd: UpdateStopForm): Promise<DowntimeSaved> {
+/** A stop's edit read and judged against the row it was made on: throws when refused or the row moved since. */
+async function stopEdit(fd: UpdateStopForm) {
   const { id } = fd;
   const row = await prisma.machineDowntime.findUnique({ where: { id } });
   if (!row) throw new UserError("That stop is already gone — reload the page.", "stale");
@@ -219,10 +259,16 @@ export async function updateStop(fd: UpdateStopForm): Promise<DowntimeSaved> {
   if (row.isOpen && !duration.isOpen && (!resolution || resolution.end > factoryWallClockMs(new Date()))) throw new UserError("Give an actual resolution after the start and no later than now.");
   // clock times taken off (the paper gave none, Beda 16-12): the duration and the shift stay
   if (row.startTime && !duration.startTime && !duration.shift) throw new UserError("A stop with no clock time needs its shift (Day or Night).");
-  const { reasonCode, reason } = reasonOf(fd);
+  return { target, date: row.date, duration, was: row, original, ...reasonOf(fd) };
+}
+/** What `updateStop` would say to this edit now. */
+export const reviewUpdateStop = (fd: UpdateStopForm): Promise<StopReview> => reviewed(() => stopEdit(fd));
+
+/** Machine/name/department and factory day stay attached to the original record. */
+export async function updateStop(fd: UpdateStopForm): Promise<DowntimeSaved> {
+  const { id } = fd, st = await stopEdit(fd), { target, duration, was: row, original, reasonCode, reason } = st;
   return serializable(() => prisma.$transaction(async (tx) => {
-    const error = await checkStop(tx, target, row.date, duration, id);
-    if (error) throw new UserError(error);
+    await judge(tx, st, fd.anyway);
     const done = await tx.machineDowntime.updateMany({ where: { id, date: row.date, machineId: row.machineId, customName: row.customName ?? null, customDept: row.customDept ?? null, customCentre: row.customCentre ?? null, ...original }, data: { ...duration, reasonCode, reason, recordedBy: target.by } });
     if (!done.count) throw new UserError("This stop changed or was deleted. Reload before saving.", "stale");
     return { id, hours: duration.hours, ...(duration.isOpen ? { isOpen: true as const } : {}) };
