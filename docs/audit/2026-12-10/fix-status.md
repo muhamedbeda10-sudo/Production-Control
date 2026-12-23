@@ -28,7 +28,7 @@ cell says what is left. The merge of dev's H5 S5–S7 can move file names (for e
 |---|---|---|---|---|
 | LOG-1 | High | Duplicate-paper check key wrong | Fixed | `LOG_LINE` adds Parts #, MO and BOM (`lib/tracking/intake.ts`). Same paper is found by its server hash. "Record anyway" is per row. |
 | LOG-2 | High | Closing / Capacity / Material / Machine plan read deleted tables | Fixed | All four read the engine (D230: `closingFeed`, `capacityFeed`, `cutPlanFeed`, `moMaterial`). Machine plan's part match by name stays a heuristic. |
-| LOG-3 | Medium | Attendance counted twice | Fixed | A paper's attendance replaces the recorded row by voiding it, one row per department shift (`recordPapers` in `lib/server/tracking.ts`). |
+| LOG-3 | Medium | Attendance counted twice | Fixed | Fixed 10-12 by replacing the recorded row; open again from 16-12 (ADR 0120: each paper its own row, a second photo of one paper added up in silence); since #1277 (ADR 0133) a repeat is asked about (`attRepeat` in `lib/tracking/intake.ts`). |
 | LOG-4 | Medium | Undated night paper on wrong day | Fixed | `shiftDay` / `shiftStarted` (`lib/tracking/intake.ts`). A shift that has not started is refused. |
 | LOG-5 | Medium | Trace doesn't add up to Plan Tracker | Fixed | Trace lists the engine's own placement (`lib/tracking/placedLog.ts`, `traceFiguresOf`). It still reads emptied old tables (`planOrder`, `handoverEntry`, `masterOrder` in `lib/server/trace.ts` / `lvTrace.ts`), which is harmless. |
 | LOG-6 | Medium | TX Delivered / Finished frozen without MTR | Fixed (label) | The Plan Tracker (TR) and the Dashboard name the MTR's last day. The status moves once the hourly MTR sync (D224, PR #182) is live. |
@@ -55,7 +55,7 @@ cell says what is left. The merge of dev's H5 S5–S7 can move file names (for e
 | DATA-9 | Medium | Engine runs block the Node process | Partly | Done: what-if runs are cached and shared, and the reviews use the Plan Tracker's run. **Left: run the engine in a worker thread** (larger work). |
 | DATA-10 | Low | Pool unconfigured; several clients | Fixed | `lib/db.ts`: `connection_limit` 10, one client per process on `globalThis`, and lock waiters queue in memory (`oneWriter`). |
 | DATA-11 | Low | `importedAt` stamp non-monotonic | Fixed | `stampOf` / `nextStamp` take the stamp under the lock, and it always moves forward. |
-| DATA-12 | Low | Attendance doubled / overwritten silently | Fixed | A paper's attendance replaces by key. A typed save is refused as stale when the figures it saw changed (`saveTypedAttendance`). |
+| DATA-12 | Low | Attendance doubled / overwritten silently | Fixed | A paper's row beside a typed figure, or like another paper's, is asked about (ADR 0133, #1277). A typed save is refused as stale when the figures it saw changed (`saveTypedAttendance`). |
 | DATA-13 | Low | Orphan tables and callable dead writers | Fixed (#239, #241) | The writers are gone and restore puts back only tables still in use. The dead modules that read them were removed in #239; 28 tables nothing uses are dropped by migration `20261212090000_drop_unused_tables` (#241). The old app's history tables the assistant still reads as RETIRED stay. |
 | DATA-14 | Low | Post-commit side writes | Fixed | The `ImportFile` rows are written in the Confirm transaction. |
 | DATA-15 | Low | `migrate-on-build` still migrates | Fixed | `npm run build` no longer migrates (the script is deleted). The container migrates when it starts. |

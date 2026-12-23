@@ -146,8 +146,10 @@ export interface AttDraft {
   file: number;
   moved?: boolean;
   unreadDate?: string;
-  /** the person ticked "replace" / "record anyway" on this row (a flagged row: paperFlags) */
+  /** the person ticked "record anyway" on this row (a flagged row: paperFlags) */
   anyway?: boolean;
+  /** the person ticked "replace the typed figure" on it (a figure typed on Shifts stands for its shift) */
+  replace?: boolean;
 }
 
 const ATT_NUMS = ["present", "absent", "vacation", "rental", "overtime", "leadman"] as const;
@@ -249,7 +251,7 @@ export function logDraftOf(x: unknown): LogDraft {
 /** An attendance row as the browser sent it, typed field by field. */
 export function attDraftOf(x: unknown): AttDraft {
   const o = objOf(x);
-  return { ...commonOf(o), dept: textIn(o.dept), present: numIn(o.present), absent: numIn(o.absent), vacation: numIn(o.vacation), rental: numIn(o.rental), overtime: numIn(o.overtime), leadman: numIn(o.leadman) };
+  return { ...commonOf(o), dept: textIn(o.dept), present: numIn(o.present), absent: numIn(o.absent), vacation: numIn(o.vacation), rental: numIn(o.rental), overtime: numIn(o.overtime), leadman: numIn(o.leadman), ...(o.replace === true ? { replace: true } : {}) };
 }
 
 /** How a row's reason for going past the stage before it reads in its note (#401). */
@@ -328,20 +330,63 @@ const lineOf = (cells: readonly Cell[]) => {
 const fullOf = (cells: readonly Cell[]) => `${lineOf(cells)}#${keyOf(cells, [LOG_QTY], LOG.date)}`;
 const blankCell = (c: Cell | undefined) => c === "" || c === null || c === undefined;
 
-/** Why a reviewed row is not simply recorded: the reasons, whether the person may still record it (`hard`: never; else
- *  "record anyway" on that row), and whether recording it replaces a department's recorded figures. Null: clean. */
-export interface RowFlag { why: string[]; hard: boolean; replaces: boolean }
+/** Why a reviewed row is not simply recorded: the reasons, and which of the two ticks each asks for (ADR 0133): `again` =
+ *  "record anyway" (it looks recorded already), `replaces` = "replace the typed figure" (it takes the place of a figure
+ *  typed on Shifts). A tick passes its own question only. Null: clean. */
+export interface RowFlag { why: string[]; again: boolean; replaces: boolean }
 export interface PaperFlags { log: (RowFlag | null)[]; att: (RowFlag | null)[]; /** extra work (ADR 0090), set by the recording */ extra?: (RowFlag | null)[] }
 /** The rows already recorded that a review is checked against (live rows only: a voided row counts for nothing). */
-export interface HeldRows { log: readonly (readonly Cell[])[]; att: readonly (readonly Cell[])[] }
+export interface HeldRows { log: readonly (readonly Cell[])[]; att: readonly (readonly Cell[])[]; /** the machine list, read off the attendance notes */ machines?: readonly MachineName[] }
 export const PAPER_AGAIN = "this paper was recorded before";
+
+// ---- attendance recorded once (ADR 0133) ----
+/** A machine as the one machine list names it: its name and its asset code. */
+export interface MachineName { name: string; code?: string | null }
+/** Lines a crew's note names that the machine list does not hold (no paper records a machine by it). */
+const OFF_LIST_MACHINES: readonly MachineName[] = [{ name: "Angle line" }];
+const MACHINE_CODE = /^[a-z]\d-\d+$/;
+const spaced = (s: string) => s.toLowerCase().replace(/[-_\s]+/g, " ").trim();
+/** What the row itself says, without the part naming its source ("… · from B4-09.jpg"): a file's name is no machine.
+ *  What a person writes after that part still counts. */
+const SOURCE = /^(?:read by .*?)?from /i;
+const ownNote = (cells: readonly Cell[]) => String(cells[ATT.note] ?? "").split(" · ").filter((p) => !SOURCE.test(p.trim())).join(" · ");
+/** The listed machines an attendance row's own note names ("B4-09 crew one" and "Bodor 1" are one machine). */
+export function noteMachines(cells: readonly Cell[], machines: readonly MachineName[]): Set<string> {
+  const note = spaced(ownNote(cells)), out = new Set<string>();
+  if (!note) return out;
+  for (const m of [...machines, ...OFF_LIST_MACHINES]) {
+    const inside = /\(([^)]*)\)/.exec(m.name)?.[1].trim().toLowerCase() ?? "", code = m.code?.trim().toLowerCase() || (MACHINE_CODE.test(inside) ? inside : "");
+    // two machines written as one ("B5-29 / B5-23") are listed on their own too
+    const name = m.name.replace(/\([^)]*\)/g, "").trim();
+    if (name.includes("/")) continue;
+    const words = [name, code].filter(Boolean).map((w) => spaced(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/ /g, " ?"));
+    if (words.length && new RegExp(`(?<![a-z0-9])(?:${words.join("|")})(?![a-z0-9])`).test(note)) out.add(name);
+  }
+  return out;
+}
+const ATT_FIGURE_COLS = [ATT.present, ATT.absent, ATT.vacation, ATT.rental, ATT.overtime, ATT.leadman] as const;
+const figuresOf = (cells: readonly Cell[]) => ATT_FIGURE_COLS.map((i) => Number(cells[i]) || 0).join("|");
+const presentWords = (cells: readonly Cell[]) => `${blankCell(cells[ATT.present]) ? "no" : cells[ATT.present]} present`;
+/** Why an attendance row looks like another one of its department's shift, or null (the one rule: a paper recorded, a row
+ *  typed, put back or fixed): one of them typed on Shifts (it stands for the whole shift, papers add up beside it); the
+ *  same machine named in both notes; or the same figures (a blank = 0), unless the notes name different machines. */
+export function attRepeat(row: readonly Cell[], other: readonly Cell[], machines: readonly MachineName[]): string | null {
+  if (attKeyOf(row) !== attKeyOf(other)) return null;
+  if (isTypedAtt(other)) return `typed on Shifts for this shift: ${presentWords(other)}`;
+  if (isTypedAtt(row)) return `a paper is recorded for this shift: ${presentWords(other)}`;
+  const mine = noteMachines(row, machines), its = noteMachines(other, machines), both = [...mine].filter((m) => its.has(m));
+  if (both.length) return `possible repeat: ${both.join(", ")} already recorded for this shift, ${presentWords(other)}`;
+  if (figuresOf(row) === figuresOf(other) && !(mine.size && its.size)) return `possible repeat: the same figures already recorded for this shift, ${presentWords(other)}`;
+  return null;
+}
 
 /** The rows under review against what is recorded and against each other (audit LOG-1, LOG-3):
  *  - production: the same line with the same quantity already recorded ("already recorded"), the same line recorded
  *    with another quantity ("possible re-read": a paper read again with one figure read differently), the same line and
  *    quantity earlier in this review (a photo and a PDF of one paper);
- *  - attendance: each paper's figures add to the other papers' of the department's day + shift (ADR 0120); a figure
- *    typed on Shifts for it stood in for the papers ("recording this replaces it"); twice in this review: never, remove one;
+ *  - attendance: each paper's figures add to the other papers' of the department's day + shift (ADR 0120), a row that
+ *    looks like one recorded asks first (`attRepeat`, ADR 0133); a figure typed on Shifts for it stood in for the papers
+ *    ("recording this replaces it"); the department's shift twice in this review asks too (two crews, or one read twice);
  *  - either: its paper (the file's hash) was recorded before and is still counted (`samePaper`).
  *  Two lines of one review that differ only in quantity are two lines of a paper, never a re-read. */
 export function paperFlags(held: HeldRows, log: readonly (readonly Cell[])[], att: readonly (readonly Cell[])[], samePaper: { log: readonly boolean[]; att: readonly boolean[] } = { log: [], att: [] }): PaperFlags {
@@ -366,7 +411,7 @@ export function paperFlags(held: HeldRows, log: readonly (readonly Cell[])[], at
     const k = lineOf(r), list = qtys.get(k);
     if (list) list.push(r[LOG_QTY]); else qtys.set(k, [r[LOG_QTY]]);
   }
-  const flag = (why: string[], hard = false, replaces = false): RowFlag | null => (why.length ? { why, hard, replaces } : null);
+  const flag = (why: string[], replaces?: string): RowFlag | null => (why.length || replaces ? { why: replaces ? [replaces, ...why] : why, again: why.length > 0, replaces: !!replaces } : null);
   const inLog = new Set<string>();
   const logFlags = log.map((c, i) => {
     const why: string[] = [], f = fullOf(c), was = qtys.get(lineOf(c));
@@ -379,19 +424,24 @@ export function paperFlags(held: HeldRows, log: readonly (readonly Cell[])[], at
     if (samePaper.log[i]) why.push(PAPER_AGAIN);
     return flag(why);
   });
-  const attHeld = new Map<string, readonly Cell[]>();
-  for (const r of held.att) if (typeof r[ATT.date] === "number" && isTypedAtt(r)) attHeld.set(attKeyOf(r), r);
+  const attHeld = new Map<string, (readonly Cell[])[]>(), asked = new Set(att.map(attKeyOf));
+  for (const r of held.att) {
+    const k = typeof r[ATT.date] === "number" ? attKeyOf(r) : "";
+    if (asked.has(k)) attHeld.set(k, [...(attHeld.get(k) ?? []), r]);
+  }
   const inAtt = new Set<string>();
   const attFlags = att.map((c, i) => {
-    const why: string[] = [], k = attKeyOf(c), was = attHeld.get(k), twice = inAtt.has(k);
-    if (was) why.push(`already typed on Shifts: ${blankCell(was[3]) ? "no" : was[3]} present, recording this paper's replaces it`);
-    if (twice) why.push("this department's shift is twice in this review: remove one");
+    const k = attKeyOf(c), same = attHeld.get(k) ?? [], typed = same.find(isTypedAtt);
+    const why = [...new Set(same.filter((r) => !isTypedAtt(r)).flatMap((r) => attRepeat(c, r, held.machines ?? []) ?? []))];
+    if (inAtt.has(k)) why.push("this department's shift is twice in this review");
     inAtt.add(k);
     if (samePaper.att[i]) why.push(PAPER_AGAIN);
-    return flag(why, twice, !!was);
+    return flag(why, typed && `already typed on Shifts: ${presentWords(typed)}, recording this paper's replaces it`);
   });
   return { log: logFlags, att: attFlags };
 }
 
-/** Whether a row keeps Confirm from recording: flagged and not ticked, or flagged as never recordable. */
-export const flagStops = (f: RowFlag | null | undefined, anyway: boolean | undefined) => !!f && (f.hard || !anyway);
+/** The person's yes on a flagged row: record it anyway, replace the figure typed on Shifts. */
+export interface RowTicks { anyway?: boolean; replace?: boolean }
+/** Whether a row keeps Confirm from recording: a question of its flag has no tick of its own. */
+export const flagStops = (f: RowFlag | null | undefined, t: RowTicks) => !!f && ((f.again && !t.anyway) || (f.replaces && !t.replace));

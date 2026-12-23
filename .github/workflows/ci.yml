@@ -5,7 +5,8 @@ name: CI
 # (the tracking numbers, the number lock, delivery dates) would deploy happily
 # and be wrong on screen. This job runs lint, types and that suite instead.
 #
-# No database needed: the domain tests are pure functions.
+# The records' tests (tests/*Db.test.ts) run on an empty PostgreSQL made for the run and thrown away with it (#1277);
+# without it they would skip in silence, so a run on GitHub without that database fails (tests/guards/dbTests.test.ts).
 #
 # Once per tree (ADR 0051): a pull request into master runs the suite on its
 # merge with master and, when green, records that tree on its head (commit
@@ -69,6 +70,15 @@ jobs:
       statuses: write # record the tree this run passed
     # a stuck step must not burn the month's minutes
     timeout-minutes: 15
+    # an empty database of this run alone, never the factory's
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+          POSTGRES_DB: tests
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
     steps:
       - uses: actions/checkout@v4
 
@@ -116,6 +126,13 @@ jobs:
       - name: Generate What's new and the AI schema text
         run: npm run generate
 
+      # every migration on the empty database: the records' tests write to it
+      - name: Migrate the tests' database
+        env:
+          DATABASE_URL: postgresql://postgres@localhost:5432/tests
+          DIRECT_URL: postgresql://postgres@localhost:5432/tests
+        run: npx prisma migrate deploy
+
       # ESLint and tsc only re-check the files whose content changed since the
       # last run of this pull request: their caches are keyed on the
       # lockfile, so new dependency versions start them cold. Master saves one
@@ -135,6 +152,8 @@ jobs:
       # then the production build and its first-load JS budget per route (scripts/bundle-budget.mjs), each one's
       # output in its own group; the planner is checked by planner-image.yml
       - name: Definition of done (npm run check:premerge)
+        env:
+          TRACKING_TEST_DATABASE_URL: postgresql://postgres@localhost:5432/tests
         run: node scripts/premerge.mjs --ci
 
       # the tree this run tested (a pull request checks out its merge with master), kept on the PR's head so the

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { Fragment, useEffect, useMemo, useState, useTransition, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, FileImage, History, Pencil, Plus, Trash2, Wrench } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -8,7 +8,7 @@ import { useSavedFilter } from "@/components/FilterControls";
 import { usePaperOnly, usePaperPanel } from "@/components/PaperPanel";
 import { PickFoot, useRowPick } from "@/components/RowPick";
 import type { MenuEntry } from "@/components/ContextMenu";
-import { DateInput, EmptyState, Note } from "@/components/primitives";
+import { Button, Checkbox, DateInput, EmptyState, Note } from "@/components/primitives";
 import { HoverSelect, type HoverOption } from "@/components/HoverSelect";
 import { SAVE_UNCONFIRMED } from "@/components/ui";
 import { EmptyRow, TableFrame, Th, useConfirm, useSheet } from "@/components/DataTable";
@@ -61,6 +61,15 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
   const [editing, setEditing] = useState<DowntimeRowDTO | null>(null);
   const blankForm = () => ({ machineId: "", customName: "", customDept: editableDepts.length === 1 ? editableDepts[0] : "", customCentre: "", startTime: "", endTime: "", endDate: "", endsNextDay: false, hours: "", shift: "", reasonCode: "", reason: "" });
   const [form, setForm] = useState(blankForm);
+  // the check's question (ADR 0133: a stop on the same machine, day and shift is recorded) for the form it was asked on:
+  // a field changed, or another stop opened, drops it with its tick
+  const [ask, setAsk] = useState<{ of: string; why: string } | null>(null);
+  const [anyway, setAnyway] = useState(false);
+  const askedOf = JSON.stringify([editing?.id ?? null, form]);
+  if (ask && ask.of !== askedOf) setAsk(null);
+  const asked = ask?.of === askedOf ? ask.why : null;
+  // the question comes into view, off the Total row
+  useEffect(() => { if (asked) document.querySelector("tr[data-stop-asked]")?.scrollIntoView({ block: "center" }); }, [asked]);
   // the foot's empty row opens a new stop's row (as Production's New row); a double click edits a stop in its own row
   const [adding, setAdding] = useState(false);
   const startDate = editing?.dateISO ?? data.dateISO;
@@ -115,6 +124,7 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
     fd.set("date", startDate);
     for (const [k, v] of Object.entries(form)) fd.set(k, String(v));
     if (form.startTime) fd.set("isOpen", String(!form.endTime));
+    if (asked && anyway) fd.set("anyway", asked); // the yes is to this very question
     // a stop added while a paper is open is that paper's (Beda 16-12: what the reader missed is added on its tab)
     if (!editing && shown !== null) fd.set("paper", String(shown));
     if (editing) {
@@ -132,7 +142,8 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
           setEditing(null); setClosing(false); setAdding(false);
           setForm(blankForm());
           router.refresh();
-        } else setMsg({ ok: false, text: res.error });
+        } else if (res.code === "conflict") { setAsk({ of: askedOf, why: res.error }); setAnyway(false); }
+        else setMsg({ ok: false, text: res.error });
       } catch { setMsg({ ok: false, text: SAVE_UNCONFIRMED }); }
     });
   };
@@ -189,14 +200,16 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
   const missing = !(editing || (custom ? form.customName.trim() && form.customDept && (!centres || form.customCentre) : form.machineId)) ? "its machine"
     : form.startTime || form.endTime ? (closing && !form.endTime ? "its End" : !(timing || (open && validStart)) ? "a Start before an End no later than now" : !form.reasonCode ? "its Why" : "")
     : !form.hours ? "its Start (and End), or its Hours and Shift" : !durationOk ? "its Shift, and Hours from 0.25 to 24" : !form.reasonCode ? "its Why" : "";
+  const keys = (e: ReactKeyboardEvent) => {
+    if (e.key === "Enter" && !e.defaultPrevented && !(e.target instanceof HTMLButtonElement)) {
+      e.preventDefault();
+      if (pending || (asked && !anyway)) return;
+      if (ready) add(); else setMsg({ ok: false, text: `Give ${missing || "the stop's fields"}, then Enter.` });
+    } else if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); cancel(); }
+  };
   const formRow = (key: string) => (
-    <tr key={key} className="row-typed" data-stop-form="" data-own-click="" onKeyDown={(e) => {
-      if (e.key === "Enter" && !e.defaultPrevented && !(e.target instanceof HTMLButtonElement)) {
-        e.preventDefault();
-        if (pending) return;
-        if (ready) add(); else setMsg({ ok: false, text: `Give ${missing || "the stop's fields"}, then Enter.` });
-      } else if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); cancel(); }
-    }} title="Enter saves · Escape cancels">
+    <Fragment key={key}>
+    <tr className="row-typed" data-stop-form="" data-own-click="" onKeyDown={keys} title="Enter saves · Escape cancels">
       <td data-typed-first=""><HoverSelect hover={false} label="Stop shift" value={form.shift} options={SHIFT_PICKS} onChange={(v) => setForm((f) => ({ ...f, shift: v }))} display={form.shift || "—"} disabled={pending} /></td>
       <td>
         {editing ? <span className="code-chip">{editing.machineName}</span> : custom ? (
@@ -233,6 +246,18 @@ export function ShiftDowntime({ data, editableDepts }: { data: DowntimeDay; edit
       </td>
       <td className="text-muted max-md:hidden">{editing?.recordedBy ?? ""}</td>
     </tr>
+    {asked && (
+      <tr className="row-typed" data-stop-asked="" data-own-click="" onKeyDown={keys}>
+        <td colSpan={8}>
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-warn-fg" role="alert">{asked}</span>
+            <Checkbox warn label={editing ? "Save anyway" : "Record anyway"} checked={anyway} onChange={(e) => setAnyway(e.target.checked)} disabled={pending} />
+            <Button size="sm" variant="primary" busy={pending} busyLabel="Saving…" disabled={!anyway} title={anyway ? undefined : "Tick it, change the stop, or Escape"} onClick={add}>Save</Button>
+          </span>
+        </td>
+      </tr>
+    )}
+    </Fragment>
   );
   const canAdd = editableDepts.length > 0;
 

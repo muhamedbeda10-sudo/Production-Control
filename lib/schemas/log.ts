@@ -22,7 +22,7 @@ export const logChangeSchema: z.ZodType<LogChange, unknown> = z.discriminatedUni
   z.object({ kind: z.literal("fix"), id: z.number({ error: PICK }).int().positive(), fix, anyway }),
   z.object({ kind: z.literal("void"), ids: rows.min(1, { error: PICK }), reason: text(300).refine((r) => r.length > 0, { error: "Say why it is voided." }) }),
   z.object({ kind: z.literal("restore"), ids: rows.min(1, { error: PICK }), anyway }),
-  z.object({ kind: z.literal("att"), id: z.number({ error: PICK }).int().positive(), fix: attFix }),
+  z.object({ kind: z.literal("att"), id: z.number({ error: PICK }).int().positive(), fix: attFix, anyway }),
   z.object({ kind: z.literal("fixes"), fixes: z.array(z.object({ id: z.number().int().positive(), fix }), { error: PICK }).min(1, { error: PICK }).max(500, { error: "At most 500 rows at once." }), anyway }),
 ], { error: PICK });
 
@@ -64,7 +64,8 @@ export const saveTypedSchema = z.object({
  *  missed), else one typed recording of their own. */
 export const addPaperAttSchema = z.object({
   recording: z.number().int().positive().nullable(),
-  rows: z.array(z.object({ date: text(10), shift: text(10), dept: text(120), fix: attFix })).min(1).max(100),
+  // the person's yes on a row the check asked about, a tick a question (ADR 0133)
+  rows: z.array(z.object({ date: text(10), shift: text(10), dept: text(120), fix: attFix, anyway: z.boolean().optional(), replace: z.boolean().optional() })).min(1).max(100),
 });
 
 /** A row said right as recorded: its unusual quantity (#1257) or its hard reading (#1270). */

@@ -5,7 +5,8 @@ import { refreshFigures } from "@/lib/server/refresh";
 import { addStop, deleteStop, updateStop, type DowntimeSaved } from "@/lib/server/downtimeWrites";
 import { addDowntimeSchema, deleteDowntimeSchema, updateDowntimeSchema } from "@/lib/schemas/downtime";
 
-// Shifts → machine stops: the page's writes over lib/server/downtimeWrites.ts (the API's cards use the same).
+// Shifts → machine stops: the page's writes over lib/server/downtimeWrites.ts (the API's cards use the same). A stop that
+// may repeat a recorded one is refused with code "conflict"; sent again with `anyway` it is saved (ADR 0133).
 
 export const addDowntime = action(addDowntimeSchema, "signedIn", async (fd): Promise<DowntimeSaved> => {
   const saved = await addStop(fd);

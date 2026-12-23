@@ -11,10 +11,11 @@ const sent = z.preprocess((v) => {
   return one == null ? null : String(one);
 }, z.string().nullable());
 
-/** The duration and the reason (a stop added or edited). */
+/** The duration and the reason (a stop added or edited); `anyway`: the question the person said
+ *  yes to, as asked, for a stop that looks recorded already (ADR 0133). */
 const stopFields = {
   startTime: sent, endTime: sent, isOpen: sent, endDate: sent, endsNextDay: sent, hours: sent, shift: sent,
-  reasonCode: sent, reason: sent,
+  reasonCode: sent, reason: sent, anyway: sent,
 };
 
 /** `paper`: the recording the stop was read from (#969; the API's card), shown with that paper on the Log. */

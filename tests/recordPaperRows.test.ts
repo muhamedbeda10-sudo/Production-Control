@@ -42,11 +42,11 @@ describe("recordPaperRows", () => {
   });
   it("refuses flagged rows with the flags beside the sentence (ADR 0035's detail)", async () => {
     h.me = { id: 1, name: "Sara", perms: ["report.record"], hidden: [] };
-    const flags = { log: [{ kind: "recorded" }], att: [] };
+    const flags = { log: [{ kind: "recorded", again: true, replaces: false }], att: [] };
     h.record.mockResolvedValue({ ok: false, flags });
     const r = await rec(h.me, [draft("48034-001")]);
     expect(r).toBeInstanceOf(Refusal);
-    expect(r).toMatchObject({ code: "conflict", error: expect.stringContaining("1 row is already recorded"), detail: flags });
+    expect(r).toMatchObject({ code: "conflict", error: expect.stringContaining('1 row looks already recorded (marked): remove it, or tick "record anyway" on the row.'), detail: flags });
   });
   it("ADR 0090: a row ahead of the stage before is recorded with no reason; a reason given is kept in its note", async () => {
     h.me = { id: 1, name: "Sara", perms: ["report.record"], hidden: [] };

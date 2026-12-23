@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Cell } from "@/lib/tracking/engine";
 
@@ -33,6 +34,8 @@ describe.skipIf(!URL)("recordPapers on a real database", () => {
     db = (await import("@/lib/db")).prisma;
     await db.$executeRawUnsafe(`TRUNCATE "TrackRow", "TrackRecording", "TrackMeta", "ImportFile", "AuditLog" RESTART IDENTITY CASCADE`);
     await db.trackMeta.create({ data: { id: 1, rd: 46364, shift: "Shift: Day + Night", source: "file", rows: 1, engineVer: "test", importedAt: new Date(Date.now() + 60_000) } });
+    // the machine list the attendance notes are read by, as the plant's
+    await db.machine.createMany({ skipDuplicates: true, data: ["Bodor 1 (B4-09)", "Bodor 2 (B4-10)", "B5-23", "B5-29", "Punch 2", "Punch 3"].map((name) => ({ name, dept: "Cut" })) });
     // the attendance the paper's LV row meets: typed earlier on Shifts
     await db.trackRow.create({ data: { tab: "att", rowNo: 1, cells: [46365, "Night", "Welding USS/LV", 20, 0, "", "", 0, "", "typed on Shifts"] } });
   });
@@ -45,10 +48,10 @@ describe.skipIf(!URL)("recordPapers on a real database", () => {
     expect(both.every((r) => !r.ok)).toBe(true);
     const flags = (both[0] as { flags: import("@/lib/tracking/intake").PaperFlags }).flags;
     expect(flags.log).toEqual([null, null, null]);
-    expect(flags.att[0]).toMatchObject({ replaces: true, hard: false });
+    expect(flags.att[0]).toMatchObject({ replaces: true, again: false });
     expect(await db.trackRow.count()).toBe(1);
 
-    const tick = { ...paper(), att: [{ cells: lvAtt, file: 1, anyway: true }] };
+    const tick = { ...paper(), att: [{ cells: lvAtt, file: 1, anyway: false, replace: true }] };
     const [a, b] = await Promise.all([T.recordPapers(tick, by, "laser.jpg, mb.pdf"), T.recordPapers(tick, by, "laser.jpg, mb.pdf")]);
     const okOne = [a, b].filter((r) => r.ok);
     expect(okOne).toHaveLength(1);
@@ -66,8 +69,8 @@ describe.skipIf(!URL)("recordPapers on a real database", () => {
     expect((await db.trackMeta.findUniqueOrThrow({ where: { id: 1 } })).importedAt.getTime()).toBeGreaterThan(was);
     const rec = await db.trackRecording.findFirstOrThrow();
     expect((rec.files as { sha256: string }[]).map((f) => f.sha256[0])).toEqual(["a", "b"]);
-    // putting the replaced row back on the Log would count the shift twice: refused while the paper's row is live
-    expect(await T.reviewLogChange({ kind: "restore", ids: [att[0].id] }, ALL)).toEqual({ error: expect.stringMatching(/is recorded again since: void that row first/) });
+    // putting the replaced row back on the Log would count the shift twice: asked about while the paper's row is live
+    expect(await T.reviewLogChange({ kind: "restore", ids: [att[0].id] }, ALL)).toMatchObject({ rows: 1, flags: [{ id: att[0].id, why: ["a paper is recorded for this shift: 25 present"] }] });
   });
 
   it("a row ticked 'record anyway' is counted again, the others of the paper are not let through with it", async () => {
@@ -94,24 +97,28 @@ describe.skipIf(!URL)("recordPapers on a real database", () => {
     expect(await T.saveTypedAttendance([{ ...t, present: 23, was: { present: 22, absent: null, overtime: null } }], by)).toEqual({ added: 0, changed: 1, cleared: 0 });
   });
 
-  it("typed attendance voids the paper's row it replaces: the Log shows it, and it can be put back (REC-2)", async () => {
+  it("a paper's attendance is never typed over (ADR 0120); its row voided, a typed one stands in and each can be put back (REC-2)", async () => {
     const paperAtt: Cell[] = [46365, "Day", "Painting", 12, 0, "", "", 2, "", "read by AI from paint.jpg"];
     const got = await T.recordPapers({ log: [], att: [{ cells: paperAtt, file: 0, anyway: false }], files: [{ sha256: sha("d"), name: "paint.jpg", size: 5, url: null }] }, by, "paint.jpg");
     expect(got).toMatchObject({ ok: true, att: 1 });
     const t = { date: "2026-12-09", shift: "Day" as const, dept: "Painting", present: 14, absent: 0, overtime: 2 };
-    expect(await T.saveTypedAttendance([{ ...t, was: { present: 12, absent: 0, overtime: 2 } }], by)).toEqual({ added: 0, changed: 1, cleared: 0 });
+    expect(await T.saveTypedAttendance([{ ...t, was: { present: 12, absent: 0, overtime: 2 } }], by)).toEqual({ papers: ["Painting"] });
+    const own = await db.trackRow.findFirstOrThrow({ where: { tab: "att", cells: { array_contains: ["Painting"] } } });
+    const gone = await T.reviewLogChange({ kind: "void", ids: [own.id], reason: "bad read" }, ALL);
+    expect(await T.saveLogChange({ kind: "void", ids: [own.id], reason: "bad read" }, (gone as { at: number }).at, by, "bad read", ALL)).toEqual({ rows: 1 });
+    expect(await T.saveTypedAttendance([{ ...t, was: null }], by)).toEqual({ added: 1, changed: 0, cleared: 0 });
     const rows = await db.trackRow.findMany({ where: { tab: "att", cells: { array_contains: ["Painting"] } }, orderBy: { rowNo: "asc" } });
-    expect(rows.map((r) => [(r.cells as Cell[])[3], r.voidedAt !== null, r.voidReason])).toEqual([[12, true, "replaced by typed on Shifts"], [14, false, null]]);
+    expect(rows.map((r) => [(r.cells as Cell[])[3], r.voidedAt !== null, r.voidReason])).toEqual([[12, true, "bad read"], [14, false, null]]);
     const audit = await db.auditLog.findFirstOrThrow({ where: { table: "TrackRow", rowId: String(rows[0].id), action: "update" } });
     expect(audit.changed).toEqual(["voided"]);
     // the Log lists the paper's row, struck through
     const view = await T.logView("2026-12-09");
-    expect(view?.att.find((a) => a.id === rows[0].id)?.voided?.reason).toBe("replaced by typed on Shifts");
-    // put back: refused while the typed row is live, done once it is voided
-    expect(await T.reviewLogChange({ kind: "restore", ids: [rows[0].id] }, ALL)).toEqual({ error: expect.stringMatching(/is recorded again since/) });
+    expect(view?.att.find((a) => a.id === rows[0].id)?.voided?.reason).toBe("bad read");
+    // put back: asked about while the typed row is live, done plainly once it is voided
+    expect(await T.reviewLogChange({ kind: "restore", ids: [rows[0].id] }, ALL)).toMatchObject({ flags: [{ id: rows[0].id, why: ["typed on Shifts for this shift: 14 present"] }] });
     // a row on a line whose Plan Tracker is not opened for the person: refused (#635), an attendance row by its shop
     const box = new Set(["LV", "MB"] as const);
-    expect(await T.reviewLogChange({ kind: "void", ids: [rows[1].id], reason: "typed by mistake" }, box)).toEqual({ error: expect.stringMatching(/^Row \d+ \(Attendance .*Painting\): on a line whose Plan Tracker is not opened/) });
+    expect(await T.reviewLogChange({ kind: "void", ids: [rows[1].id], reason: "typed by mistake" }, box)).toEqual({ error: expect.stringMatching(/^Row \d+ \(Attendance .*Painting\): on a line whose Orders is not opened/) });
     const lv = await db.trackRow.findFirstOrThrow({ where: { tab: "log", cells: { array_contains: ["FG-SUSA-8567020"] } } });
     const lvChange = lv.voidedAt ? { kind: "restore" as const, ids: [lv.id], anyway: [] } : { kind: "void" as const, ids: [lv.id], reason: "x" };
     expect(await T.reviewLogChange(lvChange, new Set(["TR"] as const))).toEqual({ error: expect.stringMatching(/not opened for your account/) });
@@ -126,11 +133,75 @@ describe.skipIf(!URL)("recordPapers on a real database", () => {
     const r = await T.reviewLogChange({ kind: "restore", ids: [rows[0].id] }, ALL);
     expect(await T.saveLogChange({ kind: "restore", ids: [rows[0].id] }, (r as { at: number }).at, by, "", ALL)).toEqual({ rows: 1 });
     expect((await db.trackRow.findUniqueOrThrow({ where: { id: rows[0].id } })).voidedAt).toBeNull();
-    // a blank Present clears: the row is voided, not deleted
+    // a blank Present clears a typed figure: the row is voided, not deleted
+    const s = { ...t, dept: "Shot Blasting" };
+    expect(await T.saveTypedAttendance([s], by)).toEqual({ added: 1, changed: 0, cleared: 0 });
     const n = await db.trackRow.count();
-    expect(await T.saveTypedAttendance([{ ...t, present: null, absent: null, overtime: null }], by)).toEqual({ added: 0, changed: 0, cleared: 1 });
+    expect(await T.saveTypedAttendance([{ ...s, present: null, absent: null, overtime: null }], by)).toEqual({ added: 0, changed: 0, cleared: 1 });
     expect(await db.trackRow.count()).toBe(n);
-    expect((await db.trackRow.findUniqueOrThrow({ where: { id: rows[0].id } })).voidReason).toBe("cleared on Shifts");
+    expect((await db.trackRow.findFirstOrThrow({ where: { tab: "att", cells: { array_contains: ["Shot Blasting"] } } })).voidReason).toBe("cleared on Shifts");
+  });
+
+  // ---- ADR 0133: attendance is recorded once, a department of each line (its machine, another machine of it)
+  const LINES = [["TR", "Laser Cutting TX", "B4-09", "B4-10"], ["LV", "Bending LV/MB", "B5-23", "B5-29"], ["MB", "Punching LV/MB", "Punch 2", "Punch 3"]] as const;
+  const crew = (dept: string, note: string, day: number, present = 2): Cell[] => [day, "Day", dept, present, "", "", "", 2, "", note];
+  const one = (cells: Cell[], c: string, yes: { anyway?: boolean; replace?: boolean } = {}) =>
+    ({ log: [], att: [{ cells, file: 0, anyway: !!yes.anyway, replace: !!yes.replace }], files: [{ sha256: createHash("sha256").update(`${String(cells[2])} ${c}`).digest("hex"), name: `${c}.jpg`, size: 1, url: null }] });
+  const liveOf = async (dept: string, day: number) => (await db.trackRow.findMany({ where: { tab: "att", voidedAt: null, cells: { array_contains: [dept] } }, orderBy: { id: "asc" } })).filter((r) => (r.cells as Cell[])[0] === day);
+  const change = async (c: import("@/lib/server/tracking").LogChange, reason = "") => {
+    const r = await T.reviewLogChange(c, ALL);
+    return T.saveLogChange(c, (r as { at: number }).at, by, reason, ALL);
+  };
+
+  it.each(LINES)("%s: two photos of one attendance paper at once, one is in; its machine asks, another machine's crew does not", async (_l, dept, mine, other) => {
+    const both = await Promise.all([T.recordPapers(one(crew(dept, `${mine} crew one`, 46370), "1"), by, "1.jpg"), T.recordPapers(one(crew(dept, `${mine} crew one`, 46370), "2"), by, "2.jpg")]);
+    expect(both.filter((r) => r.ok)).toHaveLength(1);
+    expect((both.find((r) => !r.ok) as { flags: import("@/lib/tracking/intake").PaperFlags }).flags.att[0]).toMatchObject({ again: true, replaces: false, why: [expect.stringMatching(/^possible repeat: .* already recorded for this shift, 2 present$/)] });
+    expect((await T.recordPapers(one(crew(dept, `${other} crew two`, 46370), "3"), by, "3.jpg")).ok).toBe(true);
+    expect((await T.recordPapers(one(crew(dept, `${mine} crew one`, 46370, 3), "4"), by, "4.jpg")).ok).toBe(false);
+    expect((await T.recordPapers(one(crew(dept, `${mine} crew one`, 46370, 3), "4", { replace: true }), by, "4.jpg")).ok).toBe(false); // the other tick does not pass it
+    expect((await T.recordPapers(one(crew(dept, `${mine} crew one`, 46370, 3), "4", { anyway: true }), by, "4.jpg")).ok).toBe(true);
+    expect(await liveOf(dept, 46370)).toHaveLength(3);
+  });
+
+  it.each(LINES)("%s: a put-back that repeats a live row, or a row put back with it, asks; one that repeats nothing comes back", async (_l, dept, mine, other) => {
+    const day = 46371;
+    await T.recordPapers(one(crew(dept, `${mine} crew one`, day), "5"), by, "5.jpg");
+    const [first] = await liveOf(dept, day);
+    expect(await change({ kind: "void", ids: [first.id], reason: "bad read" }, "bad read")).toEqual({ rows: 1 });
+    await T.recordPapers(one(crew(dept, `${mine} crew one`, day), "6"), by, "6.jpg");
+    const [second] = await liveOf(dept, day);
+    expect(await T.reviewLogChange({ kind: "restore", ids: [first.id] }, ALL)).toMatchObject({ rows: 1, flags: [{ id: first.id }] });
+    expect(await change({ kind: "restore", ids: [first.id] })).toEqual({ error: expect.stringMatching(/Tick each row/) });
+    // both voided, put back together: the second asks about the first
+    await change({ kind: "void", ids: [second.id], reason: "x" }, "x");
+    const pair = { kind: "restore" as const, ids: [first.id, second.id] };
+    expect(((await T.reviewLogChange(pair, ALL)) as { flags: { id: number }[] }).flags.map((f) => f.id)).toEqual([second.id]);
+    expect(await change({ ...pair, anyway: [second.id] })).toEqual({ rows: 2 });
+    // another machine's crew: nothing repeated
+    await T.recordPapers(one(crew(dept, `${other} crew two`, day), "7"), by, "7.jpg");
+    const third = (await liveOf(dept, day)).at(-1)!;
+    await change({ kind: "void", ids: [third.id], reason: "x" }, "x");
+    expect(await T.reviewLogChange({ kind: "restore", ids: [third.id] }, ALL)).toMatchObject({ rows: 1, flags: [] });
+  });
+
+  it.each(LINES)("%s: a fix that makes a row repeat another asks, one agreed before does not; a reviewed paper's reason is asked with it", async (_l, dept, mine, other) => {
+    const day = 46372, fix = { present: 2, absent: null, vacation: null, rental: null, overtime: 2, leadman: null, note: "" };
+    await T.recordPapers(one(crew(dept, `${mine} crew one`, day), "8"), by, "8.jpg");
+    await T.recordPapers(one(crew(dept, `${other} crew two`, day), "9"), by, "9.jpg");
+    const row = (await liveOf(dept, day)).at(-1)!, to = (note: string, present = 2, anyway: number[] = []) => ({ kind: "att" as const, id: row.id, fix: { ...fix, present, note }, anyway });
+    const flagsOf = async (c: import("@/lib/server/tracking").LogChange) => ((await T.reviewLogChange(c, ALL)) as { flags: { id: number }[] }).flags.map((f) => f.id);
+    expect(await flagsOf(to(`${other} crew two`, 3))).toEqual([]); // its own figures, its own machine
+    expect(await flagsOf(to(`${mine} crew two`, 3))).toEqual([row.id]); // the note now names the other row's machine
+    expect(await flagsOf(to("night crew"))).toEqual([row.id]); // no machine now, the same figures
+    expect(await change(to(`${mine} crew two`))).toEqual({ error: expect.stringMatching(/Tick each row/) });
+    expect(await change(to(`${mine} crew two`, 2, [row.id]))).toEqual({ rows: 1 });
+    expect(await flagsOf(to(`${mine} crew two`, 4))).toEqual([]); // it met that row before: agreed already
+    await change(to(`${other} crew two`));
+    await db.trackRecording.update({ where: { id: row.recordingId! }, data: { reviewedAt: new Date() } });
+    expect(await T.reviewLogChange(to(`${mine} crew two`), ALL)).toMatchObject({ reviewed: true, flags: [{ id: row.id }] });
+    expect(await change(to(`${mine} crew two`))).toEqual({ error: expect.stringMatching(/Tick each row.*Its paper was reviewed/) });
+    expect(await change(to(`${mine} crew two`, 2, [row.id]), "machine misread")).toEqual({ rows: 1 });
   });
 
   it("putting back a voided recording after its paper was read again flags each row, saved only with its own tick (REC-3)", async () => {
