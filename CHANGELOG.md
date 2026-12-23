@@ -7,7 +7,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Release 82 (a transformer unit waits for its core frame's blasting #1282)
 
 - Deploy note: no migration. The rule is off until its day is written on the core frame's Shot Blasting step, right after the deploy. To go back: blank that cell; or release 81, master `1e82c72`.
-- **A transformer unit waits for its core frame's blasting, from 23-12** (#1282, Beda 23-12, ADR 0135): an order's units done are held to its core frames blasted from the day written on that step (Setup › Factory settings › Routing). No figure of a day before it moves.
+- **A transformer unit waits for its core frame's blasting, from 23-12** (#1282, Beda 23-12, ADR 0135): an order's units done are held to its core frames blasted from the day written on that step (Setup › Factory settings › Routing). No figure of a day before it moves. An order that waits only for it shows the core frame at Shot Blasting in the Missing parts report and the kit readiness.
 - **The final report's total decides a meter box main door** (#1282, Beda 23-12; guide text, no code): from 23-12, when it differs from the grinding on the step sheet.
 
 ## 2026-12-23 night 81, Riyadh (master `1e82c72`: the new Orders pages to try at `/new` #1279-#1281)

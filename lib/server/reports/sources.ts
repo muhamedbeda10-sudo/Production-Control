@@ -40,6 +40,7 @@ import { machineOutput } from "@/lib/tracking/machineOutput";
 import { dayFacts, factPaperRows, factPartRows, factStageRows, shiftFacts } from "@/lib/server/facts";
 import { bottlenecksView, componentFinishView, forecastAccuracyView } from "@/lib/server/componentFlow";
 import type { ByLine } from "@/lib/tracking/watchList";
+import { withShotWait } from "@/lib/tracking/assemblyReadiness";
 import { missingPartsOf } from "@/lib/tracking/missingParts";
 import { delaysView } from "@/lib/server/delays";
 
@@ -609,7 +610,7 @@ async function missingParts(a: SourceArgs): Promise<Row[]> {
   const run = await dayRun(a);
   if (!run) return [];
   const routing = routingOf(run.rep.inp.settings.routing);
-  const orders = missingPartsOf(run.rep.out, orderPartsOf(run.rep.out), (line, component) => routing.finishOf(line, component)).filter((o) => !run.month || o.month === run.month);
+  const orders = missingPartsOf(run.rep.out, withShotWait(run.rep.out, orderPartsOf(run.rep.out), routing, a.day), (line, component) => routing.finishOf(line, component)).filter((o) => !run.month || o.month === run.month);
   return orders.flatMap((o) => {
     const head = { line: o.line, lineName: lineName(o.line), month: o.month, mo: o.mo, soi: o.soi || null, fgBom: o.fgBom || null, status: o.status, due: o.due, planned: o.planned, orderDone: o.done, href: o.href };
     return o.components.flatMap((c) => c.stages.flatMap((s, i) => {

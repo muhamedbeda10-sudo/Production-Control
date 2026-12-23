@@ -12,3 +12,5 @@ The day is a cell, as in ADR 0128: `closesFrom` on the component's Shot Blasting
 - With the cell blank no figure moves. Filled with 2026-12-23, no figure of any day up to 22-12 moves.
 - Fewer units done moves the expected finish of the orders behind it in the line's queue, and a unit waiting for blasting leaves the "supplied with no painting record" list until it is blasted.
 - A blasting row that names no FG is on no order, as before, so it frees no unit.
+- An order that waits only for the blasting is named so: the kit readiness and the Missing parts list show the core frame at Shot Blasting (`withShotWait`).
+- Known limit: a blasting paper that names no MO is placed anew in each run, on the oldest order of its FG not yet Finished. When that order finishes, its papers move to the next one, whose frames then read as blasted: the wait is loose there, never too strict. Naming the MO on the row pins it. An order's opening units (before tracking) count as blasted only once supplied; on 22-12 no open order had one held by this.
