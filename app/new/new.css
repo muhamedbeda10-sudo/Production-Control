@@ -11,13 +11,6 @@ body { margin: 0; }
 /* a choice in the bar over the ticked rows is as wide as its words, not the whole bar */
 .new-list .hd-bulk .hd-select { inline-size: auto; }
 
-/* Hadi 0.15.0 lets a phone's pinned cells scroll, the Total row's too, so a row showed through it. Goes when Hadi mends it. */
-@media (max-width: 640px) {
-  .new-list .hd-table tfoot [data-pin] { position: sticky; inset-inline-start: auto; }
-}
-/* ...and until then another column's total could be drawn over the pinned one when the table is scrolled sideways */
-.new-list .hd-table tfoot [data-pin] { z-index: 3; }
-
 .new-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-2) var(--hd-space-3); padding-inline-end: var(--hd-gutter); }
 .new-picks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-2) var(--hd-space-3); }
 .new-picks .hd-select { inline-size: auto; }
@@ -29,6 +22,12 @@ body { margin: 0; }
 .new-stages[data-holds] { background: var(--hd-warning-tint); }
 .new-stages > [aria-hidden] { display: flex; gap: 3px; }
 .new-stages i { flex: 1; block-size: 4px; border-radius: 2px; background: linear-gradient(to right, var(--hd-brand) var(--done), var(--hd-track) var(--done)); print-color-adjust: exact; }
+
+/* the plans: two tables, one under the other, as long as their rows */
+.new-plans { gap: var(--hd-space-4); overflow-y: auto; }
+.new-plans > * { flex: none; }
+@media print { .new-plans { overflow: visible; } }
+.new-plans p { margin: 0; }
 
 /* one order: the orders beside it, and the order itself */
 .new-order { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: var(--hd-space-5); padding: var(--hd-space-4) var(--hd-gutter) var(--hd-space-6); align-items: start; }
