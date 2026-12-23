@@ -6,6 +6,11 @@ Since 09-12 the app's inputs came from a file (the planning sheet's last state),
 
 **The one rule (Codex's reviews of PR #182):** after every run taken, the MTR rows the engine counts are exactly the MTR sheet's rows, except the rows of a key the sheet has a row of that the engine cannot count (below: held). A row the sheet no longer has is kept in the database, never deleted, but no longer counted.
 
+## Who calls it now (since 23-12-2026)
+A scheduled task of the project's Claude, "مزامنة شيت MTR مع التطبيق", at 06:40, 11:40, 15:40 and 18:40 Riyadh, every day but Friday. Each run reads `'Daily Report MTRs'!A2:J` through Claude's Google Sheets connector (`effectiveValue`: unformatted, dates as serial numbers), notes the time just before the read (`readAt`), and sends the rows to `POST /api/v1/mtr` (below; the run log's source `api`). A run that is not taken tells Beda why; a run that never starts tells nobody.
+n8n's workflow "MTR sync hourly" is being switched off, not deleted (still on 23-12 evening): it reads the sheet with a Google consent that lasts 7 days, the last one to 24-12 about 07:38 Riyadh. The app's own read (no body) needs `GOOGLE_SA_KEY`, which is not set on the server.
+What follows says "n8n" where it was written for n8n's calls; the checks are the same for every caller.
+
 ## The call
 `POST https://atc.bedaaps.tech/api/tracking/mtr-sync` (`app/api/tracking/mtr-sync/route.ts`), header `Authorization: Bearer <MTR_SYNC_TOKEN>`.
 No sign-in: `proxy.ts` lets the address through, and the route checks the token (compared as hashes, in constant time; `bearerOk` in `lib/server/scheduler.ts`, as the clock's tick).

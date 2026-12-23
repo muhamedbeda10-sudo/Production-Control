@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **The MTR sheet comes in through Claude's scheduled task** (Beda 23-12; docs only, no code): four times a day except Friday, through the API; n8n's hourly call is being switched off, not deleted (`docs/features/23-mtr-sync.md`).
+
 ## 2026-12-23 evening 80, Riyadh (master `1748f37`: attendance and stops recorded once #1277)
 
 - Deploy note: no migration, no facts rebuild. To go back: release 79, master `6628442`.
