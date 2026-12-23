@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { factoryDayISO, isoOf, serialOf } from "@/lib/domain/dates";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { rowsOfLine } from "@/lib/domain/lv";
+import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 import { isPlanHeading } from "@/lib/domain/orderBoard";
 import { engineWeeklyTracker, weeklyWeeks } from "@/lib/tracking/engineWeekly";
 import { cellNumber } from "@/lib/tracking/cells";
@@ -55,16 +56,33 @@ export async function monthPlans(day: string): Promise<MonthPlan[] | null> {
   return monthPlansOf(stored, audit, orders, day);
 }
 
+/** The weekly sheets' rows in force, as stored and as the engine reads them. */
+async function weeklyRows() {
+  const rows = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: "weekly", voidedAt: null }, select: { cells: true, fromFile: true, recordedAt: true }, orderBy: { rowNo: "asc" } });
+  const held = rows.flatMap((r) => { const cells = cellsOf(r.cells); return cells ? [{ ...r, cells }] : []; });
+  return { held, lines: weeklyPlanLines(held.map((r) => r.cells)) };
+}
+
+export interface WeekFeed { plan: WeeklyPlanTracker; /** Each order's whole units planned and still to finish, as By order says them. */ orders: Record<string, { required: number; left: number }>; mtrTo: string | null }
+
+/** One week's promises by oven day, made as of `day` (the week in work that day unless `week` names another); null when
+ *  nothing is recorded or no week is in. */
+export async function weekPlan(week: number | null, day: string): Promise<WeekFeed | null> {
+  const [{ lines }, run] = await Promise.all([weeklyRows(), engineTracker(day)]), today = serialOf(day);
+  if (!run || today === null) return null;
+  const plan = engineWeeklyTracker(lines, run.tr, week, today);
+  return plan.planNo === null ? null : { plan, orders: Object.fromEntries(run.tr.map((r) => [r.mo, { required: r.required, left: r.remaining }])), mtrTo: run.mtrTo };
+}
+
 /** The transformers' week plans, the one in work on `day` first. A week that is over is read on its own last recorded
  *  day: what was finished of it then, not what was made of it since. */
 export async function weekPlans(day: string): Promise<WeekPlan[]> {
-  const [rows, log, days] = await Promise.all([
-    prisma.trackRow.findMany({ where: { ...COUNTED, tab: "weekly", voidedAt: null }, select: { cells: true, fromFile: true, recordedAt: true }, orderBy: { rowNo: "asc" } }),
+  const [{ held, lines }, log, days] = await Promise.all([
+    weeklyRows(),
     prisma.auditLog.findMany({ where: { table: "Plan" }, select: { rowId: true, at: true, reason: true }, orderBy: { at: "asc" } }),
     recordedDays(),
   ]);
-  const held = rows.flatMap((r) => { const cells = cellsOf(r.cells); return cells ? [{ ...r, cells }] : []; });
-  const lines = weeklyPlanLines(held.map((r) => r.cells)), today = serialOf(day);
+  const today = serialOf(day);
   if (today === null || !days) return [];
   const { weeks, current } = weeklyWeeks(lines, today);
   const shown = weeks.filter((w) => current !== null && w <= current).slice(0, WEEKS), out: WeekPlan[] = [];

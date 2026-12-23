@@ -14,6 +14,7 @@ body { margin: 0; }
 .new-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-2) var(--hd-space-3); padding-inline-end: var(--hd-gutter); }
 .new-picks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-2) var(--hd-space-3); }
 .new-picks .hd-select { inline-size: auto; }
+.new-picks .hd-search { inline-size: 190px; }
 @media (max-width: 900px) { .new-picks { padding-inline: var(--hd-gutter); } }
 /* a cell of two lines: the figure, and what belongs to it */
 .new-two { display: flex; flex-direction: column; white-space: normal; }
@@ -28,6 +29,21 @@ body { margin: 0; }
 .new-plans > * { flex: none; }
 @media print { .new-plans { overflow: visible; } }
 .new-plans p { margin: 0; }
+
+/* the weekly plan: narrow columns, so a week stands in view at 1280; a component not due that day is grey */
+.new-week .hd-table :is(th, td) { padding-inline: 4px; }
+.new-week .hd-table tr > :first-child { padding-inline-start: var(--hd-space-4); }
+.new-week .hd-table tr > :last-child { padding-inline-end: 6px; }
+.new-week .hd-table .hd-groups th { text-align: center; }
+.new-week .hd-table [data-kind="number"] { text-align: center; }
+/* the menu of a head keeps its room when it is not seen: too much for a column of two figures */
+.new-week .hd-table .hd-th-menu { display: none; }
+.new-week .hd-table [data-kind="number"] > .hd-th { justify-content: center; }
+.new-week td:has(.new-not-due) { background: var(--hd-quiet); }
+.new-week small { white-space: nowrap; }
+.new-day-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-1) var(--hd-space-3); }
+.new-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.new-says { margin: 0; padding: var(--hd-space-2) var(--hd-gutter) 0; }
 
 /* one order: the orders beside it, and the order itself */
 .new-order { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: var(--hd-space-5); padding: var(--hd-space-4) var(--hd-gutter) var(--hd-space-6); align-items: start; }
