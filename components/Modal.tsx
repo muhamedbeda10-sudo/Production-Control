@@ -103,7 +103,7 @@ export function Drawer({ label, onClose, initialFocus, className = "", panelClas
   }, [initialFocus]);
   return (
     <div className={`fixed inset-0 z-50 ${className}`} role="dialog" aria-modal="true" aria-label={label}>
-      <button type="button" aria-label={`Close ${label.toLowerCase()}`} onClick={onClose} className="absolute inset-0 bg-(--scrim) animate-[drawerfade_0.2s_ease-out]" />
+      <button type="button" aria-label={`Close ${label.toLowerCase()}`} onClick={onClose} className="absolute inset-0 bg-(--scrim) backdrop-blur-[6px] animate-[drawerfade_0.2s_ease-out]" />
       <div ref={box} tabIndex={-1} className={`absolute top-0 h-full bg-surface text-foreground flex flex-col outline-none ${panelClassName}`}>{children}</div>
     </div>
   );

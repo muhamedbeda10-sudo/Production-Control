@@ -4,7 +4,7 @@ Supersedes point 5 of ADR 0130 (a white page, thin rules, no cards, no shadows).
 
 ## Decision
 
-1. **One package.** `hadi-ui` is installed from `vendor/hadi-ui-<version>.tgz`, kept in the repo, so a build needs no registry of ours. `app/globals.css` imports `hadi-ui/adopt.css`: the library's tokens and components, made for an application that has screens of its own (it styles no plain element). `<html>` carries `hd-root` and the look's name.
+1. **One package.** `hadi-ui` is installed from `vendor/hadi-ui-<version>.tgz`, kept in the repo, so a build needs no registry of ours. `app/globals.css` imports `hadi-ui/adopt.css`: the library's tokens and components, made for an application that has screens of its own (it styles no plain element). `<html>` carries `hd-root` (since 0.5.0 the library has one look, so no look's name).
 2. **The app's token names stay** and point at the library's. Every screen, chart and table reads them already, so one place changes them all.
 3. **The library draws, the app behaves.** Buttons, badges, switches, tabs and the tooltip wear the library's classes; tables, menus, dialogs, panels, filters and the five pages are drawn from its tokens. The app's kit keeps its keys, focus, Escape order, sorting, column widths, exports and printing: the library's React components are not mounted, so the JavaScript a page loads does not grow.
 4. **Paper is always light**: the dark values stand inside `@media screen`.

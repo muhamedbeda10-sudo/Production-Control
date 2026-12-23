@@ -2,6 +2,8 @@
 // Dashboard's units through each stage (`dashView().stages`). One subtraction per step, nothing counted here: the piles
 // add up to the plan except where a later stage is ahead of the one before (papers missing), which is said, never hidden.
 // Bending is folded into "to weld", as the plans fold it (a unit bent is still on its way to welding). Pure.
+import { formatFigure } from "@/lib/domain/format";
+import type { How } from "@/lib/domain/how";
 import { DASH_STAGES, type DashLine, type DashStage, type DashView } from "./dashboard";
 
 export interface Pile { key: "cut" | "weld" | "paint" | "deliver" | "done"; qty: number | null; label: string; note: string | null; stage: string }
@@ -35,4 +37,14 @@ export function linePiles(view: Pick<DashView, "lines" | "stages">, line: DashLi
   if (line !== "TX") return { key: line, planned, piles: [...first, { key: "done", qty: paint, label: "painted", stage: "Painting", note: null }, { key: "deliver", qty: null, label: "delivery not recorded", stage: "Delivery", note: null }] };
   const sent = at("Delivery");
   return { key: line, planned, piles: [...first, pile("deliver", paint, sent, "Painting", "Delivery", "to deliver"), { key: "done", qty: sent, label: "delivered", stage: "Delivery", note: null }] };
+}
+
+/** How a line's piles add up to its plan; what a later stage counts ahead of the one before stands in two piles, and is taken off once. */
+export function pilesHow(l: LinePiles): How {
+  const known = l.piles.filter((p) => p.qty !== null), twice = known.reduce((n, p) => n + p.qty!, 0) - l.planned;
+  return {
+    counts: "Whole units of the line's plans, each at the station it needs next. A bent unit still waits to weld.",
+    lines: [...known.map((p) => ({ label: cap(p.label), value: formatFigure(p.qty!) })), ...(twice ? [{ label: "A stage ahead of the one before", value: formatFigure(0 - twice) }] : []), { label: "Planned", value: formatFigure(l.planned) }],
+    source: "Plan files, shift papers" + (l.key === "TX" ? " and the MTR" : ""),
+  };
 }

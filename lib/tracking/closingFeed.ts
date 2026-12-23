@@ -11,6 +11,8 @@
 //   • an order's component is keyed by its plan month too (closingKey): the same MO planned in two months is two closings.
 import { ITEM_PART, SHEET_ITEMS } from "@/lib/domain/constants";
 import { LV_ITEM, boxLineOf } from "@/lib/domain/lv";
+import { formatDayShort } from "@/lib/domain/format";
+import type { How } from "@/lib/domain/how";
 import type { ProductLine } from "@/lib/domain/lines";
 import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
 
@@ -114,3 +116,12 @@ export function closingWaits(now: readonly Finished[], before: readonly CutoverF
   }
   return out.sort((a, b) => Number(b.waiting > 0) - Number(a.waiting > 0) || a.line.localeCompare(b.line) || a.mo.localeCompare(b.mo) || a.item.localeCompare(b.item));
 }
+
+export const TO_LOG_HOW: How = {
+  counts: `Finished since ${formatDayShort(CLOSING_FROM)} and not on the closing log yet: a transformer component once the MTR has it, a panel or a meter box once painted.`,
+  rule: "Finished since then, less what the closing log holds. A cancelled row holds nothing.", source: "Shift papers, the MTR sheet and the closing log",
+};
+export const LOGGED_HOW: How = { counts: "The quantity of every row on the closing log that is not marked Done, all days. Cancelled rows are left out.", source: "Closing log" };
+export const CLOSED_HOW: How = { counts: "The quantity of the rows marked Done, each on the day it was marked.", source: "Closing log" };
+/** The same wait counted in rows: a row is an order's component in one plan month. */
+export const TO_LOG_ROWS_HOW: How = { ...TO_LOG_HOW, rule: "A row is one component of one order in one plan month." };

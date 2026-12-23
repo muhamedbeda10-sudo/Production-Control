@@ -6,27 +6,28 @@ import { formatDate, formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_WORD, type ProductLine } from "@/lib/domain/lines";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { OneOrder } from "@/lib/server/oneOrder";
+import { lateHow } from "@/lib/domain/orderBoard";
+import { orderHow, type OrderFiguresIn } from "@/lib/domain/orderFigures";
 import { CLOSING_FROM } from "@/lib/tracking/closingFeed";
 import { noteSaysDone, type DelayRow } from "@/lib/tracking/delays";
 import { NO_PARTS_NOTE } from "@/lib/domain/trackerView";
 
-export interface OrderFiguresIn { ordered: number; finished: number; /** null: the line's deliveries are not recorded. */ delivered: number | null; left: number }
-
 /** What finishes one order (#1256): its figures, each component's way to the end, its delay notes and its handover. */
 export function OrderOverview({ line, d, one, f, notes }: { line: ProductLine; d: PageDay; one: OneOrder | null; f: OrderFiguresIn; notes: readonly DelayRow[] | null }) {
   const row = one?.rows.length === 1 && notes ? one.rows[0] : null, h = one?.handover;
+  const how = orderHow(line, f);
   // a meter box's hinge covers are three a box: such a row counts its pieces
   const inPieces = !!one && one.needs.some((r) => r.need > f.ordered);
   const mine = (notes ?? []).filter((n) => n.noteId !== null).reverse(), last = mine[0];
   const noParts = !!one && one.needs.some((r) => r.holds) && !one.needs.some((r) => r.parts.length);
   return <>
     <div className="fl-order-figs">
-      <Figure value={formatFigure(f.ordered)} label="ordered" />
-      <Figure value={formatFigure(f.finished)} label="finished" tone={f.finished > 0 ? "fl-made" : ""} />
-      <Figure value={f.delivered === null ? "–" : formatFigure(f.delivered)} label={f.delivered === null ? "delivery not recorded" : "delivered"} tone={f.delivered ? "fl-made" : f.delivered === null ? "fl-muted" : ""} />
-      <Figure value={formatFigure(f.left)} label="left" tone={f.left > 0 ? "fl-warn" : ""} />
+      <Figure value={formatFigure(f.ordered)} label="ordered" how={how.ordered} />
+      <Figure value={formatFigure(f.finished)} label="finished" how={how.finished} tone={f.finished > 0 ? "fl-made" : ""} />
+      <Figure value={f.delivered === null ? "–" : formatFigure(f.delivered)} label={f.delivered === null ? "delivery not recorded" : "delivered"} how={how.delivered} tone={f.delivered ? "fl-made" : f.delivered === null ? "fl-muted" : ""} />
+      <Figure value={formatFigure(f.left)} label="left" how={how.left} tone={f.left > 0 ? "fl-warn" : ""} />
       {row && (row.daysLate !== null
-        ? <Figure value={`${formatFigure(row.daysLate)} day${row.daysLate === 1 ? "" : "s"}`} label={`late, due ${formatDayShort(row.due!)}`} tone="fl-late" />
+        ? <Figure value={`${formatFigure(row.daysLate)} day${row.daysLate === 1 ? "" : "s"}`} label={`late, due ${formatDayShort(row.due!)}`} how={lateHow(row.due!, d.day)} tone="fl-late" />
         : <Figure value={row.due ? formatDayShort(row.due) : "–"} label={row.due ? "due" : "no due day"} />)}
     </div>
     {one && one.needs.length > 0 && (

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { EmptyState } from "@/components/primitives";
 import { CalendarX2 } from "lucide-react";
+import { HowCard } from "@/components/flow/HowCard";
 import { DayBar } from "@/components/flow/DayBar";
 import { TopCounts } from "@/components/flow/TopCounts";
 import { Figure, FlowHead, FlowTable, LateDays, StepStrip, type FlowStep } from "@/components/flow/parts";
@@ -12,6 +13,9 @@ import { formatDate, formatDayShort, formatFigure, formatPercent } from "@/lib/d
 import { HELD_LABEL } from "@/lib/domain/orderBoard";
 import { LINE_WORD, PRODUCT_LINES, hrefWithLine, type ProductLine } from "@/lib/domain/lines";
 import { traceHref } from "@/lib/domain/links";
+import { TO_LOG_ROWS_HOW } from "@/lib/tracking/closingFeed";
+import { LOOK_HOW } from "@/lib/tracking/logReview";
+import { papersHow } from "@/lib/tracking/papersNudge";
 
 export const metadata = { title: "Today — ATC" };
 export const dynamic = "force-dynamic";
@@ -35,13 +39,13 @@ function stepsOf(x: DaySteps, d: PageDay): FlowStep[] {
   const why = [part && `${formatFigure(part)} ${part === 1 ? "is" : "are"} not a plan part`, map && `${formatFigure(map)} miss${map === 1 ? "es" : ""} a parts map`].filter(Boolean).join(", ");
   const { status, blocked, warnings } = x.report;
   return [
-    { label: "Papers", done: !!x.papers && x.papers.missing.length === 0, href: named("/records", d), link: "See the missing papers",
+    { label: "Papers", done: !!x.papers && x.papers.missing.length === 0, href: named("/records", d), link: "See the missing papers", how: x.papers ? papersHow(x.papers) : undefined,
       figure: x.papers ? `${x.papers.received} of ${x.papers.expected} in` : "Not known", detail: !x.papers ? "The day has no papers yet" : x.papers.missing.length ? `Missing: ${missingWords(x.papers)}` : "Every paper is in" },
-    { label: "Rows to check", done: x.rows.look === 0, href: named("/records", d), link: "Check them by reason",
+    { label: "Rows to check", done: x.rows.look === 0, href: named("/records", d), link: "Check them by reason", how: LOOK_HOW,
       figure: `${formatFigure(x.rows.look)} of ${formatFigure(x.rows.total)}`, detail: x.rows.look === 0 ? "Nothing needs a look" : why || x.rows.kinds.slice(0, 2).map((k) => `${formatFigure(k.count)} ${k.kind.toLowerCase()}`).join(", ") },
     { label: "Report", done: status === "Ready", href: named("/reports", d), link: "Look at it and export",
       figure: blocked ? `Blocked, ${formatFigure(blocked)} to fix` : warnings ? `Ready, ${formatFigure(warnings)} warning${s(warnings)}` : "Ready", detail: blocked ? "Fix what blocks it before sending" : "Nothing blocks sending it" },
-    { label: "Handover", done: x.toLog === 0, href: dayHref("/handover", d), link: x.toLog ? "Log them" : "Open the handover",
+    { label: "Handover", done: x.toLog === 0, href: dayHref("/handover", d), link: x.toLog ? "Log them" : "Open the handover", how: TO_LOG_ROWS_HOW,
       figure: x.toLog ? `${formatFigure(x.toLog)} row${s(x.toLog)} to log` : "Nothing to log", detail: x.toLog ? "Made and handed over, not yet on the closing log" : "The closing log holds everything handed over" },
   ];
 }
@@ -58,7 +62,7 @@ function LineRow({ l, d }: { l: TodayLine; d: PageDay }) {
     <div className="fl-line">
       <div className="fl-line-name">
         <h3>{LINE_NAME[l.line]}</h3>
-        <div className="fl-muted">{formatFigure(l.planned)} planned, <Link className="hover:underline" href={orders}>{formatFigure(l.open)} open MOs</Link></div>
+        <div className="fl-muted"><Link className="hover:underline" href={orders}>{formatFigure(l.open)} open MOs</Link>, <HowCard label="Planned" how={l.pilesHow}>{formatFigure(l.planned)} planned</HowCard></div>
       </div>
       <div className="fl-line-body">
         <div className="fl-piles">
@@ -79,7 +83,7 @@ function LineRow({ l, d }: { l: TodayLine; d: PageDay }) {
       </div>
       <div className="fl-line-day">
         <div className="fl-line-made">
-          <div className={`fl-fig ${l.made === null ? "fl-muted" : met ? "fl-made" : "fl-warn"}`}>{l.made === null ? "–" : formatFigure(l.made)}</div>
+          <div className={`fl-fig ${l.made === null ? "fl-muted" : met ? "fl-made" : "fl-warn"}`}>{l.made === null ? "–" : <HowCard label={`${LINE_NAME[l.line]} made`} how={l.madeHow}>{formatFigure(l.made)}</HowCard>}</div>
           <div className="fl-pile-label">{l.made === null ? "no papers" : "made"}</div>
           <div className="fl-small fl-muted">{l.target === null ? "no target" : `target ${formatFigure(l.target)}`}</div>
         </div>
@@ -152,12 +156,12 @@ function Side({ v, d }: { v: TodayView; d: PageDay }) {
         <FlowHead title="The shift" />
         {sh ? (
           <div className="fl-figs">
-            <Figure md value={formatFigure(sh.present)} label="present" />
-            <Figure md value={formatFigure(sh.absent)} label="absent" />
-            <Figure md value={sh.stopHours === null ? "–" : `${formatFigure(sh.stopHours)} h`} label={d.shift === "full" ? "machine stops" : "machine stops, whole day"} />
-            <Figure md value={formatFigure(sh.machines)} label="machines working" />
-            <Figure md value={formatFigure(sh.supplied)} label="pieces to Area 2" />
-            <Figure md value={formatFigure(sh.manHours)} label="man-hours" />
+            <Figure md value={formatFigure(sh.present)} label="present" how={sh.how.present} />
+            <Figure md value={formatFigure(sh.absent)} label="absent" how={sh.how.absent} />
+            <Figure md value={sh.stopHours === null ? "–" : `${formatFigure(sh.stopHours)} h`} label={d.shift === "full" ? "machine stops" : "machine stops, whole day"} how={sh.how.stops} />
+            <Figure md value={formatFigure(sh.machines)} label="machines working" how={sh.how.machines} />
+            <Figure md value={formatFigure(sh.supplied)} label="pieces to Area 2" how={sh.how.supplied} />
+            <Figure md value={formatFigure(sh.manHours)} label="man-hours" how={sh.how.manHours} />
           </div>
         ) : <p className="fl-muted">No paper is recorded on this day yet.</p>}
       </section>

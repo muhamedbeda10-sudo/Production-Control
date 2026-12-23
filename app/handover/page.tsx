@@ -6,6 +6,7 @@ import { CloseoutClient, MtrRowsView } from "@/components/flow/LazyFloor";
 import { DayBar } from "@/components/flow/DayBar";
 import { TopCounts } from "@/components/flow/TopCounts";
 import { PaintedList, ToLogList } from "@/components/flow/HandoverLists";
+import { HowCard } from "@/components/flow/HowCard";
 import { FlowHead } from "@/components/flow/parts";
 import { closeoutScopeKey, parseCloseoutScope } from "@/lib/domain/closeout";
 import { PERIOD_PRESETS, periodFromAddress, slicerMax, slicerMin, type PresetKey } from "@/lib/domain/dateSlicer";
@@ -19,7 +20,9 @@ import { handoverOf, type Handover } from "@/lib/server/handover";
 import { pageDay } from "@/lib/server/pageDay";
 import { timed } from "@/lib/server/timing";
 import { mtrPageView } from "@/lib/server/tracking";
-import { CLOSING_FROM } from "@/lib/tracking/closingFeed";
+import type { How } from "@/lib/domain/how";
+import { CLOSED_HOW, CLOSING_FROM, LOGGED_HOW, TO_LOG_HOW } from "@/lib/tracking/closingFeed";
+import { PAINTED_HOW } from "@/lib/tracking/paintedNotOnMtr";
 
 export const metadata = { title: "Handover — ATC" };
 export const dynamic = "force-dynamic";
@@ -33,18 +36,21 @@ type StepKey = "" | "logged" | "closed" | "mtr";
 /** The four steps a finished piece goes through; one with something to do is amber, a press opens its rows. */
 function Steps({ h, d, on }: { h: Handover; d: PageDay; on: StepKey }) {
   const orders = new Set(h.toLog.map((w) => w.mo)).size, toLog = h.toLog.reduce((n, w) => n + w.waiting, 0), painted = h.painted ?? [];
-  const steps: { key: StepKey; n: number; label: string; sub: string; href: string; act: boolean }[] = [
-    { key: "", n: painted.reduce((n, o) => n + o.pieces, 0), label: "Painted, not on the MTR", sub: `Pieces still in our area, ${some(painted.length, "order")}`, href: "/handover#painted", act: painted.length > 0 },
-    { key: "", n: toLog, label: "Finished, not logged", sub: toLog ? `${some(h.toLog.length, "row")}, ${some(orders, "order")}` : "Everything finished is logged", href: "/handover#to-log", act: toLog > 0 },
-    { key: "logged", n: h.logged.pieces, label: "Logged, waits for its ERP number", sub: h.logged.rows ? `${some(h.logged.rows, "row")}, ${formatFigure(h.logged.noNumber)} with no number yet` : "Type the number once it is printed", href: "/handover?step=logged", act: h.logged.rows > 0 },
-    { key: "closed", n: h.closed.pieces, label: `Closed since ${formatDayShort(CLOSING_FROM)}`, sub: "Moves to the closed list by day", href: `/handover?step=closed&range=custom&from=${CLOSING_FROM}&to=${d.today}`, act: false },
+  const steps: { key: StepKey; n: number; label: string; sub: string; href: string; act: boolean; how: How }[] = [
+    { key: "", n: painted.reduce((n, o) => n + o.pieces, 0), label: "Painted, not on the MTR", sub: `Pieces still in our area, ${some(painted.length, "order")}`, href: "/handover#painted", act: painted.length > 0, how: PAINTED_HOW },
+    { key: "", n: toLog, label: "Finished, not logged", sub: toLog ? `${some(h.toLog.length, "row")}, ${some(orders, "order")}` : "Everything finished is logged", href: "/handover#to-log", act: toLog > 0, how: TO_LOG_HOW },
+    { key: "logged", n: h.logged.pieces, label: "Logged, waits for its ERP number", sub: h.logged.rows ? `${some(h.logged.rows, "row")}, ${formatFigure(h.logged.noNumber)} with no number yet` : "Type the number once it is printed", href: "/handover?step=logged", act: h.logged.rows > 0, how: LOGGED_HOW },
+    { key: "closed", n: h.closed.pieces, label: `Closed since ${formatDayShort(CLOSING_FROM)}`, sub: "Moves to the closed list by day", href: `/handover?step=closed&range=custom&from=${CLOSING_FROM}&to=${d.today}`, act: false, how: CLOSED_HOW },
   ];
   return (
     <nav className="fl-steps fl-steps-strip" aria-label="The steps out">
       {steps.map((s) => (
-        <Link key={s.label} href={dayHref(s.href, d)} className="fl-step fl-step-link" data-on={s.act || undefined} aria-current={on !== "" && s.key === on ? "page" : undefined}>
-          <span className="fl-fig-md">{formatFigure(s.n)}</span><span className="fl-step-words"><b>{s.label}</b><span className="fl-muted">{s.sub}</span></span>
-        </Link>
+        <div key={s.label} className="fl-step" data-on={s.act || undefined}>
+          <Link href={dayHref(s.href, d)} className="fl-step-link" aria-current={on !== "" && s.key === on ? "page" : undefined}>
+            <span className="fl-fig-md">{formatFigure(s.n)}</span><span className="fl-step-words"><b>{s.label}</b><span className="fl-muted">{s.sub}</span></span>
+          </Link>
+          <HowCard label={s.label} how={s.how} />
+        </div>
       ))}
     </nav>
   );

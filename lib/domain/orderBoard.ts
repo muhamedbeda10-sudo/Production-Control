@@ -7,6 +7,7 @@ import { MB_PART_LABEL, madeOfLabel } from "./meterBox";
 import type { MbPart } from "./boxParts";
 import { daysBetweenISO, weekStartISO, addDaysISO } from "./dateSlicer";
 import { formatDayShort } from "./format";
+import type { How } from "./how";
 import type { ProductLine } from "./lines";
 import { orderStatusText } from "./trackerSummary";
 import { lvBottleneck, lvPartGroups, lvPartValue, lvRowBottleneck, rowBottleneck, type LvPartCol } from "./trackerView";
@@ -70,6 +71,10 @@ export const lateBy = (delivery: string, due: string | null, day: string): numbe
   const n = delivery === "Delayed" && due ? daysBetweenISO(due, day) : 0;
   return n > 0 ? n : null;
 };
+export const lateHow = (due: string, day: string): How => ({
+  counts: `Days from the due day, ${formatDayShort(due)}, to the day on screen, ${formatDayShort(day)}. The due day itself is not late.`,
+  source: "Plan files and the weekly plan",
+});
 
 const sentence = (s: string) => (s ? s[0] + s.slice(1).toLowerCase() : s);
 /** A transformer component in running text ("Core frame"). */

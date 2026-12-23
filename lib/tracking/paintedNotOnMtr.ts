@@ -3,6 +3,7 @@
 // at a time. TR only: panels and meter boxes
 // have no MTR. `notSupplied.ts` asks another question (whole orders finished in full and short on the MTR). Pure.
 import { ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
+import type { How } from "@/lib/domain/how";
 import type { MasterTrackerRow } from "./trackerRows";
 
 export interface PaintedOrder { mo: string; bom: string; parts: { item: Item; qty: number }[]; pieces: number; daysLate: number | null }
@@ -19,3 +20,8 @@ export function paintedNotOnMtr(rows: readonly Pick<MasterTrackerRow, "mo" | "bo
   }
   return out.sort((a, b) => b.pieces - a.pieces || (b.daysLate ?? 0) - (a.daysLate ?? 0) || a.mo.localeCompare(b.mo));
 }
+
+export const PAINTED_HOW: How = {
+  counts: "Pieces of transformer components painted and not on the MTR yet. A core frame is not painted: it counts once blasted.",
+  rule: "Painted less delivered, one component of one order at a time. Panels and meter boxes have no MTR.", source: "Shift papers and the MTR sheet",
+};
