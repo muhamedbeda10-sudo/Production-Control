@@ -26,11 +26,12 @@ export interface OrderList extends Omit<OrderBoard, "rows"> { rows: OrderRow[] }
 
 /** A board stage as the engine's Parts window names it. */
 const ENGINE_STAGE: Partial<Record<HeldAt, string>> = { idle: "cutting", Cut: "cutting", Pressing: "pressing", Bending: "bending", Welding: "welding", ShotBlast: "shot blasting", Painting: "painting" };
-const same = (a: string, b: string) => { const k = (s: string) => componentName(s).toLowerCase().replace(/^core.*/, "core"); return k(a) === k(b); };
+/** Whether two spellings name one component ("Core" of the engine, "Core frame" of the page). */
+export const sameComponent = (a: string, b: string) => { const k = (s: string) => componentName(s).toLowerCase().replace(/^core.*/, "core"); return k(a) === k(b); };
 
 /** The parts a held component's next unit lacks, when pieces of its other parts wait for them. */
 export function waitsFor(r: Pick<BoardRow, "held" | "heldPart">, parts: Pick<OrderParts, "components"> | undefined): WaitsFor | null {
-  const stage = parts?.components.find((c) => same(c.component, r.heldPart))?.stages.find((s) => s.stage.toLowerCase() === ENGINE_STAGE[r.held]);
+  const stage = parts?.components.find((c) => sameComponent(c.component, r.heldPart))?.stages.find((s) => s.stage.toLowerCase() === ENGINE_STAGE[r.held]);
   if (!stage || stage.left <= 0 || !stage.parts.some((p) => p.done > stage.done * p.perUnit)) return null;
   const lacks = stage.parts.filter((p) => p.missing);
   if (!lacks.length) return null;

@@ -7,7 +7,7 @@ body { margin: 0; }
 @media print { .hd-topbar, .hd-smallbar { display: none; } }
 /* a page's own list stands in a frame, as drawn and agreed (Beda, 17 and 22-12) */
 .new-list { display: flex; flex-direction: column; flex: 1; min-block-size: 0; min-inline-size: 0; padding: var(--hd-space-3) var(--hd-gutter) var(--hd-space-4); }
-.new-list > .hd-table-wrap { border: var(--hd-frame) solid var(--hd-border); border-radius: var(--hd-radius-block); overflow: hidden; }
+:is(.new-list, .new-order-main .hd-section) > .hd-table-wrap { border: var(--hd-frame) solid var(--hd-border); border-radius: var(--hd-radius-block); overflow: hidden; }
 /* a choice in the bar over the ticked rows is as wide as its words, not the whole bar */
 .new-list .hd-bulk .hd-select { inline-size: auto; }
 
@@ -29,3 +29,25 @@ body { margin: 0; }
 .new-stages[data-holds] { background: var(--hd-warning-tint); }
 .new-stages > [aria-hidden] { display: flex; gap: 3px; }
 .new-stages i { flex: 1; block-size: 4px; border-radius: 2px; background: linear-gradient(to right, var(--hd-brand) var(--done), var(--hd-track) var(--done)); print-color-adjust: exact; }
+
+/* one order: the orders beside it, and the order itself */
+.new-order { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: var(--hd-space-5); padding: var(--hd-space-4) var(--hd-gutter) var(--hd-space-6); align-items: start; }
+.new-order[data-alone] { grid-template-columns: minmax(0, 1fr); }
+.new-order-main { display: grid; gap: var(--hd-space-4); grid-template-columns: minmax(0, 1fr); }
+.new-rail { border: var(--hd-frame) solid var(--hd-border); border-radius: var(--hd-radius-block); background: var(--hd-surface); overflow: hidden auto; max-block-size: calc(100dvh - 100px); position: sticky; inset-block-start: 76px; }
+.new-rail > header { display: flex; justify-content: space-between; gap: var(--hd-space-2); padding: var(--hd-space-3); position: sticky; inset-block-start: 0; background: var(--hd-quiet); border-block-end: 1px solid var(--hd-border); }
+.new-rail > a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px var(--hd-space-2); padding: var(--hd-space-2) var(--hd-space-3); border-block-end: 1px solid var(--hd-border); color: inherit; text-decoration: none; }
+.new-rail > a > :nth-child(even) { justify-self: end; }
+.new-rail > a:hover { background: var(--hd-quiet); }
+.new-rail > a[aria-current] { background: var(--hd-brand-tint); }
+.new-figs { border: var(--hd-frame) solid var(--hd-border); border-radius: var(--hd-radius-block); background: var(--hd-surface); }
+.new-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--hd-space-5); align-items: start; }
+.new-reason { display: grid; gap: var(--hd-space-3); }
+/* what finishes it: a component's units at a stage over how far that is */
+.new-need { display: grid; gap: 4px; inline-size: 76px; padding: 4px 8px; border-radius: 8px; }
+.new-need[data-holds] { background: var(--hd-warning-tint); }
+.new-need i { block-size: 4px; border-radius: 2px; background: linear-gradient(to right, var(--hd-brand) var(--done), var(--hd-track) var(--done)); print-color-adjust: exact; }
+/* with a panel open, the order takes the room of the list beside it */
+.hd-beside-open .new-order { grid-template-columns: minmax(0, 1fr); }
+.hd-beside-open .new-rail { display: none; }
+@media (max-width: 1100px) { .new-order { grid-template-columns: minmax(0, 1fr); } .new-rail { display: none; } }
