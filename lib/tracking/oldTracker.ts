@@ -136,6 +136,15 @@ export function trTrackerRows(out: TrackOutput): MasterTrackerRow[] {
   });
 }
 
+/** The fins still to make (their one step is welding) of the open transformer orders, by MO; none where they are bought
+ *  outside or the model has none (a dry type). */
+export function finsLeftOf(out: TrackOutput): ReadonlyMap<string, number> {
+  return new Map(out.result.plans.TX.flatMap((line) => {
+    const c = stagesOf(line, "Fins").find((s) => s.stage === "Welding"), left = c && c.mark === null ? n(line.qty) - c.done : 0;
+    return left > 0 && line.status !== "Finished" ? [[cellText(line.mo), left] as const] : [];
+  }));
+}
+
 // The MB / LV plans' parts as the old tracker's parts (lib/domain/componentName.ts), by the part name's letters
 const partKey = (c: string) => c.toUpperCase().replace(/[^A-Z]/g, "");
 const PART_OF: Record<string, MbPart> = Object.fromEntries(Object.entries(PLAN_PARTS).map(([k, p]) => [partKey(k), p]));
