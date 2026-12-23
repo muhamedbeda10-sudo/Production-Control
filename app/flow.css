@@ -92,12 +92,27 @@ main .fl-table button { text-align: start; }
 /* a page's main table (PinnedTable): a group is a row of it, and its head and the open group's name stay under the top bar */
 main .fl-table > tbody > tr.fl-group > th { padding-block: 10px; background: var(--surface); border-bottom: 1px solid var(--border); white-space: nowrap; }
 main .fl-table > tbody + tbody > tr.fl-group > th { border-top: 1px solid var(--border-strong); padding-top: 18px; }
+/* the orders (#1271): the filters stay under the top bar, the table's head and the open group under them; an order nothing
+   is made of is one low line; a BoM is a line its orders unfold under */
+.fl-orders { --tools-h: 0px; }
+main .fl-table > tbody > tr[data-none] > td { padding-block: 5px; }
+tr[data-none] .fl-order { display: inline; } tr[data-none] .fl-sub { display: inline; margin-inline-start: 8px; }
+.fl-why-cell { min-width: 132px; max-width: 220px; font-size: 13px; line-height: 1.3; }
+.fl-why-said, .fl-why-plan { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.fl-why-plan { -webkit-line-clamp: 1; }
+.fl-why-edit { display: block; width: 100%; font: inherit; }
+.fl-why-edit:hover .fl-why-said { text-decoration: underline; text-underline-offset: 3px; }
+main .fl-table > tbody > tr.fl-bom > th { text-align: start; font-weight: 400; }
+main .fl-table > tbody > tr.fl-bom:has(+ tr) { background: var(--surface-2); }
+main .fl-table > tbody > tr[data-sub] > td:first-child { padding-inline-start: 34px; }
+.fl-fold { display: inline-flex !important; align-items: center; gap: 4px; white-space: nowrap; }
+.fl-fold > svg { flex: none; }
 .fl-group h2 { display: inline; margin: 0 10px 0 0; font-size: 16px; font-weight: 700; }
-.fl-table > [data-group] { scroll-margin-top: calc(var(--bar-h) + 34px); }
+.fl-table > [data-group] { scroll-margin-top: calc(var(--bar-h) + var(--tools-h, 0px) + 34px); }
 @media screen {
   .fl-scroll[data-pinned] { overflow: clip; }
-  main .fl-scroll[data-pinned] > .fl-table > thead > tr > th { position: sticky; top: var(--bar-h); z-index: 6; box-shadow: inset 0 -1px var(--border); }
-  main .fl-scroll[data-pinned] > .fl-table > tbody > tr.fl-group > th { position: sticky; top: calc(var(--bar-h) + 34px); z-index: 5; box-shadow: inset 0 -1px var(--border); }
+  main .fl-scroll[data-pinned] > .fl-table > thead > tr > th { position: sticky; top: calc(var(--bar-h) + var(--tools-h, 0px)); z-index: 6; box-shadow: inset 0 -1px var(--border); }
+  main .fl-scroll[data-pinned] > .fl-table > tbody > tr.fl-group > th { position: sticky; top: calc(var(--bar-h) + var(--tools-h, 0px) + 34px); z-index: 5; box-shadow: inset 0 -1px var(--border); }
 }
 .fl-order { display: block; color: var(--foreground); font-weight: 700; white-space: nowrap; }
 .fl-order:hover { color: var(--brand-ink); text-decoration: underline; }
@@ -145,6 +160,9 @@ main .fl-table > tbody + tbody > tr.fl-group > th { border-top: 1px solid var(--
 /* one order */
 .fl-order-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 14px; padding: 16px 20px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-md); }
 .fl-order-figs .fl-fig { font-size: 30px; }
+.fl-pair[data-one] { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.fl-pair[data-one] .fl-facts { grid-template-columns: repeat(3, auto minmax(0, 1fr)); gap: 0 16px; }
+.fl-pair[data-one] .fl-facts > * { border-bottom: 0; }
 .fl-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 28px 36px; }
 .fl-facts { display: grid; grid-template-columns: 90px minmax(0, 1fr); margin: 0; padding: 4px 20px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-md); }
 .fl-facts > :nth-last-child(-n + 2) { border-bottom: 0 !important; }
@@ -156,8 +174,19 @@ main .fl-table > tbody + tbody > tr.fl-group > th { border-top: 1px solid var(--
   .fl-with-rail[data-wide] > .fl-rail { order: 2; }
   .fl-cell { min-width: 92px; }
 }
+@media (max-width: 1399.98px) { .fl-order-line { flex-direction: column; align-items: flex-start; } .fl-chip { padding: 2px 8px; font-size: 13px; } }
+@media (max-width: 1023px) { .fl-handover { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 639px) {
+  .fl-steps-strip > .fl-step { flex: 1 1 100%; padding: 8px 14px; min-height: 48px; }
+  .fl-steps-strip > .fl-step + .fl-step { border-inline-start: 0; border-top: 1px solid var(--border); }
   .fl-page { gap: 24px; }
+  .fl-page-tight { gap: 16px; }
+  .fl-page .fl-missing { display: flex; flex-wrap: wrap; gap: 8px; }
+  .fl-missing > button { min-height: 44px; border-color: var(--hd-warning-fill); background: var(--warn-bg); color: var(--warn-fg); font-weight: 600; }
+  .fl-page .fl-rec-bar > :is(.fl-look, .fl-missing) { order: -1; flex-wrap: nowrap; max-width: 100%; overflow-x: auto; scrollbar-width: none; padding-block: 2px; }
+  :is(.fl-look, .fl-missing) > * { flex: none; }
+  .fl-papers-btn > .fl-warn { display: none; }
+  .fl-rec-bar > h1, .fl-rec-bar > .space-y-2 { order: -2; }
   .fl-steps { gap: 8px; }
   .fl-step { flex-basis: 45%; padding: 12px; }
   .fl-step .fl-muted { display: none; }
@@ -187,37 +216,101 @@ main .fl-papers tbody td[data-short] { background: var(--warn-bg); }
 .fl-papers td > button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .fl-papers td > button[aria-pressed="true"] { color: var(--brand-ink); font-weight: 700; box-shadow: inset 0 0 0 2px var(--brand); border-radius: var(--r-sm); }
 .fl-papers td > span { padding: 0 8px; }
-.fl-look { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.fl-look > b { margin-inline-end: 6px; }
+.fl-papers .fl-look-n { min-width: 20px; padding: 0 6px; border-radius: 99px; background: var(--warn-bg); color: var(--warn-fg); font-size: 12px; line-height: 18px; text-align: center; }
+/* the papers in one line: a button on a laptop and beside an open paper; the grid stands beside the rows on a wide screen */
+.fl-papers-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 1px solid var(--ctl-border); border-radius: var(--r-sm); background: var(--surface); color: var(--foreground); cursor: pointer; white-space: nowrap; }
+.fl-papers-btn:hover { border-color: var(--ink-soft); }
+.fl-records[data-papers=shut] { grid-template-columns: minmax(0, 1fr); }
+.fl-records[data-papers=shut] > :first-child:not(:last-child) { display: none; }
+.fl-missing { display: none; }
+.fl-look { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.fl-look > b { margin-inline-end: 2px; }
+.fl-look > .fl-link { margin-inline-start: 4px; }
 .fl-note { margin: 0; } /* one line is a sentence, never a card */
-.fl-why-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
-.fl-why-row > span { flex: 1 1 8.5rem; }
-main .records-table td.fl-why { min-width: 15rem; white-space: normal; font-weight: 600; color: var(--warn-fg); }
+.fl-page-tight { gap: 14px; }
+.fl-page-tight > .fl-bar + :is(.fl-bar, .fl-steps, .toolbar-row) { margin-top: 0; }
+.fl-rec-bar { gap: 8px 14px; }
+.fl-rec-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
+.fl-rec-title h3 { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.2; }
+.fl-why-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.fl-why-row > span:first-child { flex: 1 1 8.5rem; min-width: 0; }
+.fl-why-do { display: inline-flex; flex: none; align-items: center; gap: 4px; margin-inline-start: auto; }
+main .records-table td.fl-why { min-width: 19rem; white-space: normal; font-weight: 600; color: var(--warn-fg); }
+main .records-table td.log-part { width: 27%; max-width: 26rem; min-width: 11rem; }
+.log-part > .fl-inline > b, .log-part > .fl-sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+.log-part > .fl-inline:last-child > b { -webkit-line-clamp: 2; }
+main .records-table tfoot td:first-child { text-align: start !important; }
+/* with only the open paper's rows shown, the row being read stands out, not all of them */
+main .records-table[data-paper-only] tbody tr:is(.paper-shown, .row-picked):not(.row-current, .log-fixing) > td { background: var(--surface) !important; box-shadow: none; font-weight: inherit; }
+main .records-table[data-cards="on"] :is(.log-part > .fl-inline > b, .log-part > .fl-sub) { -webkit-line-clamp: 2; }
+main .records-table[data-cards="on"] td.fl-why { grid-column: 1 / -1; min-width: 0; }
+main .records-table tfoot td.fl-hint { font-weight: 400; font-size: 12px; color: var(--muted); }
+.fl-inline[title]:hover { text-decoration: underline dotted; text-underline-offset: 3px; }
+/* the reason and its button stay in sight when the table is wider than its place */
+@media (min-width: 768px) {
+  main .records-table :is(thead th, tbody td):last-child:not([colspan]) { position: sticky; inset-inline-end: 0; }
+  main .records-table tbody td:last-child:not([colspan]) { z-index: 1; background-color: var(--surface); }
+}
 main .records-table td { vertical-align: middle; }
-main .records-table tbody td { padding-inline: 8px; }
-main .records-table tfoot td:first-child { text-align: start; }
+main .records-table tbody td { padding: 5px 8px; line-height: 1.3; }
 main .fl-page .shifts-workspace, main .fl-page .shifts-workspace > section { border: 0; padding: 0; }
 main .fl-page .shifts-workspace > .toolbar { border: 0; padding: 0; margin-bottom: 16px; }
 main .records-table td b { font-weight: 700; }
 .fl-inline { display: block; }
-@media (max-width: 1023px) { .fl-records { grid-template-columns: minmax(0, 1fr); gap: 20px; } .fl-papers td > button { height: 44px; } }
+@media (min-width: 1400px) { .fl-papers-btn[data-auto] { display: none; } }
+@media (max-width: 1399.98px) { .fl-records:not([data-papers]) { grid-template-columns: minmax(0, 1fr); } .fl-records:not([data-papers]) > :first-child:not(:last-child) { display: none; } }
+@media (max-width: 1023px) { .fl-records { grid-template-columns: minmax(0, 1fr); gap: 20px; } .fl-papers td > button { height: 44px; } .fl-papers-btn { min-height: 44px; } }
+/* the reasons take their own line under the title unless the window holds them all in one */
+.fl-rec-bar:has(.fl-papers-btn:not([data-auto])) > .fl-look { order: 3; flex-basis: 100%; }
+@media (max-width: 1699.98px) { .fl-rec-bar > .fl-look { order: 3; flex-basis: 100%; } }
 @media print { .fl-page { gap: 18px; } .fl-step { break-inside: avoid; } .fl-with-rail, .fl-with-rail[data-wide] { display: block; } .fl-scroll { overflow: visible; } }
 @media (max-width: 767px) { main .overflow-x-auto:has(> :is(.records-table, .flow-list)) { max-height: none; min-height: 0; } main .records-table tfoot :is(tr, td) { position: static; } main .records-table td.fl-why { max-width: none; } }
 main .fl-page .shifts-workspace > .toolbar-row { padding-inline: 0; margin-bottom: 12px; }
 main .records-table .row-typed-new :is(td, span) { white-space: normal; }
+
+/* a row's fix over its paper's photo (#1270) */
+.fix-panel { flex: none; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--border); font-size: 14px; }
+.side-panel .fix-panel { border: 0; margin: 0; }
+.fix-panel-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.fix-panel-head h3 { margin: 0; font-size: 16px; font-weight: 700; line-height: 1.25; }
+.fix-panel-head p { margin: 0; color: var(--muted); font-size: 13px; }
+.fix-look { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; padding: 6px 10px; border-radius: var(--r-sm); background: var(--warn-bg); color: var(--warn-fg); font-weight: 600; }
+.fix-more { margin-top: 6px; } .fix-more > summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); } .fix-more[open] > .fix-grid { margin-top: 6px; }
+.fix-panel .fix-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fix-panel .fix-reason { margin: 8px 0; }
+/* the panel's own head and the paper's file row give their room to the photo while a row is being fixed */
+.paper-dock[data-work] > .paper-dock-head, .paper-dock[data-work] .paper-files { display: none; }
+.paper-dock[data-work] .paper-image { min-height: 10rem; }
+.fix-panel .modal-actions { position: static; margin: 0; padding: 0; border: 0; background: none; }
+.log-table tr.log-fixing > td { background: var(--brand-light) !important; }
+@media (max-width: 767px) { .fix-panel .fix-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Handover: the four steps as links, the chips of what is painted (#1257) */
 .fl-step-link { color: var(--foreground); }
 .fl-step-link:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .fl-step-link[aria-current] { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand); }
 .fl-step-link[data-on] .fl-muted { color: var(--foreground); }
-.fl-side-wide { flex-basis: 380px !important; }
-.fl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+/* the four steps as one low strip; each list takes the width its own columns need (#1270) */
+.fl-page > .fl-bar + .fl-steps-strip { margin-top: 0; }
+.fl-steps-strip { gap: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); box-shadow: var(--shadow-md); overflow: hidden; }
+.fl-steps-strip > .fl-step { flex-direction: row; align-items: center; gap: 12px; padding: 8px 16px; border: 0; border-radius: 0; box-shadow: none; background: none; }
+.fl-steps-strip > .fl-step + .fl-step { border-inline-start: 1px solid var(--border); }
+.fl-steps-strip > .fl-step[data-on] { background: var(--warn-bg); }
+.fl-steps-strip > .fl-step[aria-current] { box-shadow: inset 0 -3px 0 var(--brand); }
+.fl-step-words { display: flex; flex-direction: column; min-width: 0; font-size: 13px; line-height: 1.3; }
+.fl-handover { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px 24px; align-items: start; }
+.fl-handover .fl-section > .fl-head { align-items: center; min-height: 38px; margin-bottom: 8px; }
+.fl-order-line { display: flex; align-items: baseline; gap: 0 10px; white-space: nowrap; }
+.fl-order-line { line-height: 1.3; }
+@media (max-width: 1023.98px) { .fl-handover { grid-template-columns: minmax(0, 1fr); } .fl-order-line { white-space: normal; } }
+@media (min-width: 1024px) { .fl-foot-phone { display: none !important; } }
+.fl-order-line > .fl-sub { overflow: hidden; text-overflow: ellipsis; }
+.fl-chips { display: flex; flex-wrap: wrap; gap: 4px 6px; }
 .fl-chip { background: var(--surface-2); padding: 3px 9px; border-radius: 99px; white-space: nowrap; }
 .fl-chip b { margin-inline-start: 3px; }
 .fl-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; padding-top: 12px; }
 .fl-tick { width: 18px; height: 18px; accent-color: var(--brand); }
-main .flow-list tbody td { padding: 9px 12px; vertical-align: middle; }
+main .flow-list tbody td { padding: 5px 12px; vertical-align: middle; }
 main .flow-list thead th { padding-inline: 12px; white-space: nowrap; }
 main .flow-list td:last-child:not(.tabnum) { padding-inline-start: 24px; }
 
@@ -268,5 +361,42 @@ main .flow-list td:last-child:not(.tabnum) { padding-inline-start: 24px; }
   .fl-cell { min-width: 90px; }
   .fl-records { grid-template-columns: 262px minmax(0, 1fr); gap: 20px; }
   main .records-table tbody td { padding-inline: 6px; }
-  main .records-table td.fl-why { min-width: 13.25rem; }
 }
+@media screen and (min-width: 1024px) {
+  .fl-orders-tools { position: sticky; top: var(--bar-h); z-index: 8; flex-wrap: nowrap; gap: 8px 12px; height: 48px; margin: -8px -4px !important; padding-inline: 4px; background: var(--background); }
+  .fl-orders-tools > *, .fl-by { flex: none; flex-wrap: nowrap; }
+  .fl-orders { --tools-h: 48px; }
+  .fl-rail { top: calc(var(--bar-h) + var(--tools-h, 0px) + 10px); }
+}
+@media screen and (max-width: 1399.98px) { main .flow-list tbody td { padding: 3px 10px; } main .fl-table > tbody > tr > td:has(> .fl-cell) { padding-block: 3px; } main .fl-orders .fl-table > tbody > tr:not(.fl-group) > :is(td, th) { padding-block: 5px; } main .fl-orders .fl-group > th { padding-block: 5px; } .fl-orders .fl-cell { min-width: 84px; } }
+/* the groups are one low strip over the table where its columns need the width */
+@media screen and (max-width: 1599.98px) {
+  .fl-with-rail.fl-orders { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .fl-orders > .fl-rail { position: static; max-height: none; flex-direction: row; flex-wrap: wrap; align-items: stretch; overflow: visible; }
+  .fl-orders > .fl-rail > .fl-rail-title { display: flex; align-items: center; white-space: nowrap; border-bottom: 0; border-inline-end: 1px solid var(--border); border-radius: var(--r-md) 0 0 var(--r-md); }
+  .fl-orders .fl-rail-row { display: inline-flex; align-items: center; gap: 7px; width: auto; padding: 8px 14px; border-bottom: 0; border-inline-end: 1px solid var(--border); white-space: nowrap; }
+  .fl-orders .fl-rail-note { display: flex; flex-flow: row wrap; align-items: center; gap: 2px 8px; padding: 6px 14px; font-size: 13px; }
+}
+@media screen and (max-width: 639px) { .fl-orders > .fl-rail { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .fl-orders .fl-rail-row { min-height: 44px; } .fl-orders .fl-rail-note { display: none; } }
+/* one line of filters beside the table's name (#1270) */
+.fl-rec-tools { gap: 8px 10px; }
+@media (min-width: 1024px) and (max-width: 1399.98px) { .fl-rec-tools .bar-search .ctl { width: 10.5rem; } }
+@media (min-width: 640px) { .fix-panel form { display: contents; } .fix-panel { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 0 10px; } .fix-panel > * { flex: 1 1 100%; } .fix-panel .fix-reason { flex: 1 1 8rem; margin: 6px 0 0; } .fix-panel > .modal-actions { flex: 0 0 auto; } }
+/* one week's promises: the four components' stages fit a laptop */
+.weekly-table :is(td, th) { padding-inline: 4px !important; }
+.weekly-day { position: sticky; top: 90px; }
+.weekly-table tbody td { line-height: 1.25; }
+.weekly-table :is(td, th):first-child:not([rowspan]) { padding-inline-start: 8px !important; }
+
+@media (min-width: 640px) { .fix-panel form > :is(.fix-grid) { flex: 1 1 100%; } .fix-panel .fix-more { align-self: center; } }
+/* a panel open beside the orders on a laptop: their filters take the lines they need and scroll with the page */
+@media screen and (min-width: 1024px) and (max-width: 1599.98px) {
+  body:has(.side-panel) .fl-orders-tools { position: static; flex-wrap: wrap; height: auto; margin: 0 !important; }
+  body:has(.side-panel) .fl-orders { --tools-h: 0px; }
+}
+/* until the table knows its place on the window it stays inside it: no second scrollbar while a page settles */
+@media screen and (min-width: 1024px) { .fl-page-tight div.overflow-x-auto:has(> table) { max-height: var(--fill-h, calc(100dvh - 330px)); } }
+/* the pages' links in the top bar: the focus ring stands clear of the words and inside the bar */
+.top-page:focus-visible { outline-offset: -5px; margin-inline: -10px; padding-inline: 10px; }
+/* a finger, in a glove: what is pressed on a phone is 44px high */
+@media screen and (max-width: 639px) { .fl-page :is(.hd-btn, .ctl, .hs-trigger, .fl-orders-tools button) { min-height: 44px; } .fl-page .seg > * { display: inline-flex; align-items: center; min-height: 44px; } }

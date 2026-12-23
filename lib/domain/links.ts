@@ -1,6 +1,6 @@
 // Cross-page links that have to remember WHERE the reader came from.
 //
-// The orders are two tables: /orders is every open order by its station, /orders/weekly one weekly plan (?plan=). A link
+// /orders is every open order by its station; its view ?view=week is one weekly plan (?plan=). A link
 // back from an order's page names the one the reader left, and the product line (?line=): it opens on that line, whoever
 // follows it.
 
@@ -9,10 +9,11 @@ import { LINE_PARAM, type ProductLine } from "./lines";
 /** Where a "back to the orders" link should point. */
 export function trackerHref(planNo = 0, view?: string, line?: ProductLine): string {
   const weekly = view === "weekly", qs = new URLSearchParams();
+  if (weekly) qs.set("view", "week");
   if (weekly && planNo > 0) qs.set("plan", String(planNo));
   if (line) qs.set(LINE_PARAM, line);
-  const s = qs.toString(), path = weekly ? "/orders/weekly" : "/orders";
-  return s ? `${path}?${s}` : path;
+  const s = qs.toString();
+  return s ? `/orders?${s}` : "/orders";
 }
 
 /** The Orders page of `line` opened on one order or code: the search on it, every other

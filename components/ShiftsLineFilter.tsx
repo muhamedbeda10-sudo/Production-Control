@@ -3,7 +3,7 @@
 import { usePathname } from "next/navigation";
 import { useAddressFilter } from "@/components/useAddressFilter";
 import { FilterSelect } from "@/components/FilterControls";
-import { LinePicker } from "@/components/LinePicker";
+import { LineFilter } from "@/components/flow/LineLinks";
 import { SHOP_LABEL, SHOP_LINES, isShopLine } from "@/lib/domain/lines";
 import { ROSTER_SECTIONS, type RosterFilter } from "@/lib/domain/roster";
 
@@ -27,7 +27,7 @@ export function ShiftsLineFilter({ filter, period }: { filter: RosterFilter; per
   const sectionOptions = ROSTER_SECTIONS.filter((s) => !lineOfFilter || s.group === lineOfFilter).map((s) => ({ value: s.code, label: s.label }));
   return (
     <>
-      <LinePicker mode="filter" label="Line" lines={SHOP_LINES} labels={SHOP_LABEL} all="All workers"
+      <LineFilter lines={SHOP_LINES} labels={SHOP_LABEL} all="All lines"
         value={isShopLine(lineOfFilter) ? lineOfFilter : ""}
         onChange={(l) => setFilter(l ? `line:${l}` : "")}
         onHover={(l) => { const to = l === null ? null : l ? `line:${l}` : ""; rest(to === null || to === filter ? null : hrefOf(to)); }} />

@@ -19,7 +19,7 @@ export interface OneOrder {
   needs: NeedRow[]; finish: { title: string; sub: string };
   /** Bought outside and not counted in the unit. */
   outside: { name: string; done: number; plan: number }[];
-  /** An MO planned in two months has two blocks; the parts are the newest one's. */
+  /** The last day the run counts to: past the day on screen when the MTR runs ahead of the papers. */
   countedTo: string | null;
   handover: { painted: string; inArea: string; sets: number | null; waiting: number; /** Its rows on the closing log, cancelled ones aside. */ closed: { rows: number; done: number } };
 }

@@ -12,7 +12,8 @@ export function WeekPlanPicker({ plans, value, current }: { plans: number[]; val
   const hrefOf = (plan: string) => {
     const next = new URLSearchParams(sp.toString());
     next.set("plan", plan);
-    return `/orders/weekly?${next.toString()}`;
+    next.set("view", "week");
+    return `/orders?${next.toString()}`;
   };
   const options = plans.map((p, i) => ({ value: String(p), label: `Plan ${p}${p === current ? " (this week)" : i === 0 ? " (latest)" : ""}` }));
   const shown = value === null ? "" : String(value);

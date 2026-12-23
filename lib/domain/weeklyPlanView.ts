@@ -96,11 +96,11 @@ export interface WeeklyPlanTracker {
 }
 
 export const WEEKLY_STAGES = [
-  { value: "cut", label: "Fabrication", short: "Fab" },
+  { value: "cut", label: "Cutting", short: "Cut" },
   { value: "weld", label: "Welding", short: "Weld" },
-  { value: "shb", label: SHOT_BLAST, short: "SHB" },
+  { value: "shb", label: SHOT_BLAST, short: "Blast" },
   { value: "finish", label: FINISHING_LABEL, short: "Paint" },
-  { value: "delivered", label: "Delivered", short: "Dlvd" },
+  { value: "delivered", label: "Delivered", short: "Deliv." },
 ] as const;
 export type WeeklyStage = (typeof WEEKLY_STAGES)[number]["value"];
 

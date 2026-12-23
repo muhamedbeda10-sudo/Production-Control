@@ -5,14 +5,14 @@ The app is **five pages and a Setup button** (ADR 0130; the model is `lib/domain
 | Page | Address | Answers | Its views |
 | --- | --- | --- | --- |
 | **Today** | `/today` | What is left to do on the day, where the work is waiting, what is late | |
-| **Orders** | `/orders` | Every open order by the station it waits at | Weekly plan `/orders/weekly`, Delay notes `/orders/delays`, BoMs `/trace` |
+| **Orders** | `/orders` | Every open order by the station it waits at | Grouped by station, BoM, week or due day (`?by=`); Weekly plan `?view=week`, Delay record `?view=delays` (ADR 0132) |
 | **Records** | `/records` | The papers of the day and the rows to check | Attendance `?view=attendance`, Stops `?view=stops` |
 | **Handover** | `/handover` | From painted, to Area 2, to closed on the ERP | `?step=logged`, `?step=closed`, `?step=mtr` (the MTR's own rows and pulls) |
 | **Report** | `/reports/<slug>` | What to check before the report goes out, and the report as Excel opens it | Data quality `/reports/checks` |
 
 **One order** is `/trace?mo=` (or `?bom=`): it lights Orders. **Setup** (the button at the end of the bar): Parts maps, Factory settings, Forms, Users, Change history, then the account (photo, light or dark, sign out). A new page or view needs the owner.
 
-**The top bar** (`components/AppNav.tsx`) holds what the whole app shares and nothing else: the pages with their counts of the day (late orders, missing papers, parts to log: `components/flow/TopCounts.tsx`), the day and the shift (`components/flow/DayBar.tsx`, drawn by the page into `#top-slot`), the search and Setup. A page's title, views, filters and actions stand in the page (`PageBar`, `PageActions` in `components/PageBar.tsx`; `PageHead`). Under 1024 px the five pages are a bar at the foot, and the day stays on top; the shift moves to the head of the page on a phone.
+**The top bar** (`components/AppNav.tsx`) holds what the whole app shares and nothing else: the pages with their counts of the day (late orders, missing papers, rows to log: `components/flow/TopCounts.tsx`), the day and the shift (`components/flow/DayBar.tsx`, drawn by the page into `#top-slot`), the search and Setup. A page's title, views, filters and actions stand in the page (`PageBar`, `PageActions` in `components/PageBar.tsx`; `PageHead`). Under 1024 px the five pages are a bar at the foot, and the day stays on top; the shift moves to the head of the page on a phone.
 
 **What travels in the address:** the day (`?day=`), the shift (`?shift=`), a period where a page reads one (`lib/domain/filterCarry.ts`, `dayHref`), the line (`?line=`), and every filter (`lib/domain/filterAddress.ts`). Nothing opens over a page that should have an address: details of a row are a side panel beside the list, a question or an edit form is a dialog (`docs/design-system.md`).
 

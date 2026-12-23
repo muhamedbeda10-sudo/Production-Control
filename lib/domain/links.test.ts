@@ -3,7 +3,7 @@ import { orderHref, orderLanding, trackerHref, traceHref } from "./links";
 
 describe("trackerHref", () => {
   it("sends a weekly reader back to the WEEKLY table, not the monthly one", () => {
-    expect(trackerHref(30, "weekly")).toBe("/orders/weekly?plan=30");
+    expect(trackerHref(30, "weekly")).toBe("/orders?view=week&plan=30");
   });
 
   it("opens the orders for a plan with no view: only the weekly plan has a number", () => {
@@ -13,7 +13,7 @@ describe("trackerHref", () => {
   it("drops a missing or zero plan (plan 0 is the setup-balances bucket)", () => {
     expect(trackerHref()).toBe("/orders");
     expect(trackerHref(0)).toBe("/orders");
-    expect(trackerHref(0, "weekly")).toBe("/orders/weekly");
+    expect(trackerHref(0, "weekly")).toBe("/orders?view=week");
   });
 
   it("names the line on a link to the orders", () => {
@@ -53,8 +53,8 @@ describe("traceHref", () => {
 describe("links that name the product line", () => {
   it("names the line on a tracker link, after the plan and view", () => {
     expect(trackerHref(0, undefined, "LV")).toBe("/orders?line=LV");
-    expect(trackerHref(30, "weekly", "TR")).toBe("/orders/weekly?plan=30&line=TR");
-    expect(trackerHref(30, "weekly")).toBe("/orders/weekly?plan=30");
+    expect(trackerHref(30, "weekly", "TR")).toBe("/orders?view=week&plan=30&line=TR");
+    expect(trackerHref(30, "weekly")).toBe("/orders?view=week&plan=30");
   });
 
   it("names the line on a trace link when given, and leaves it out otherwise", () => {

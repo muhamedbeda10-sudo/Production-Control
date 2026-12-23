@@ -254,13 +254,13 @@ async function closingNow(): Promise<{ now: Finished[]; waits: ClosingWait[] }> 
  *  FG-CODE is the last row's of the same SOI and product (else composed from the part and the BOM, marked a guess), an
  *  LV row's the plan's. Adds run one at a time and read the log again, so a double click adds nothing twice. Gives the
  *  rows added. */
-export async function addClosingRows(keys: readonly string[], lines: readonly string[], by: string | null): Promise<number> {
+export async function addClosingRows(keys: readonly string[], lines: readonly string[], by: string | null): Promise<number[]> {
   // keys are MO|item|month since #275: a page opened before it posts MO|item, which matches nothing
   if (keys.length && keys.every((k) => k.split("|").length < 3)) throw new UserError("This page is from before an update: reload it and add the rows again.");
   const want = new Set(keys);
   const { now, waits: all } = await closingNow();
   const waits = all.filter((w) => want.has(closingKey(w.mo, w.item, w.month)) && lines.includes(w.line) && w.waiting > 0);
-  if (!waits.length) return 0;
+  if (!waits.length) return [];
   const today = factoryToday();
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('closing:add-from-plan'))`;
@@ -277,7 +277,7 @@ export async function addClosingRows(keys: readonly string[], lines: readonly st
         priorOf.set(r.soi!, list);
       }
     }
-    let added = 0;
+    const added: number[] = [];
     for (const w of waits) {
       const qty = Math.max(0, w.since - (logged.get(closingKey(w.mo, w.item, w.month))?.onLog ?? 0));
       if (!(qty > 0)) continue;
@@ -288,16 +288,24 @@ export async function addClosingRows(keys: readonly string[], lines: readonly st
         const ofBom = (r: { fgCode: string }) => bomOfFgCode(r.fgCode) === w.bom.trim().toUpperCase();
         fg = mirrorFgCode(same.find((r) => !r.fgGuessed && ofBom(r))?.fgCode ?? same.find(ofBom)?.fgCode ?? same.find((r) => !r.fgGuessed)?.fgCode ?? null, w.item, w.bom);
       }
-      await tx.closeoutEntry.create({
+      const row = await tx.closeoutEntry.create({
+        select: { id: true },
         data: {
           line: w.line, date: today, soi, fgCode: fg.fgCode, product: w.product, closeoutMo: "", qty, status: MIRROR_STATUS, doneAt: null,
           recordedBy: by, source: PLAN_SOURCE, fgGuessed: fg.guessed, orderMo: w.mo, orderItem: w.item, orderMonth: w.month,
         },
       });
-      added++;
+      added.push(row.id);
     }
     return added;
   });
+}
+
+/** Takes back rows just put on the log (#1270): only those nobody has worked on since (no ERP number, no note, not moved).
+ *  Answers how many went; they are waiting to be logged again. */
+export async function undoClosingRows(ids: readonly number[]): Promise<number> {
+  const { count } = await prisma.closeoutEntry.deleteMany({ where: { id: { in: [...ids] }, source: PLAN_SOURCE, closeoutMo: "", status: MIRROR_STATUS, doneAt: null, notes: { none: {} } } });
+  return count;
 }
 
 // ---- the Closed dashboard ----

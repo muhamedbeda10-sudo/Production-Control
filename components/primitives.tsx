@@ -79,8 +79,8 @@ export type SegOption<T extends string> = {
   icon?: ReactNode;
   /** The words beside the icon (left out: the icon alone, named by `label`); without an icon, shorter words than the label. */
   word?: ReactNode;
-  /** A figure after the words (how many rows it holds). */
-  count?: number;
+  /** A figure after the words (how many rows it holds; "18 of 246" where a part of them is shown). */
+  count?: number | string;
   /** What follows (a badge). */
   extra?: ReactNode;
   /** A longer tooltip than the label. */

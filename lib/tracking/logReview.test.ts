@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countedOf, nextToReview, placeOf, reviewCounts, reviewKindOf, reviewReasons, unusualQtyOf, weekPlanMosOf, oneMapOf, whyWords, missingPartOf, rightQtyMark } from "./logReview";
+import { countedOf, openReasons, rightFor, rightMark, rightReadMark, nextToReview, placeOf, reviewCounts, reviewKindOf, reviewReasons, unusualQtyOf, weekPlanMosOf, oneMapOf, whyWords, missingPartOf, rightQtyMark } from "./logReview";
 import { nameAtStage, partsNamesOf } from "./partsMap";
 import { NO_PICK, pickRow, stepPaper, stepRow, sumOf } from "@/lib/domain/rowPick";
 
@@ -97,5 +97,21 @@ describe("Records' reasons (#1257)", () => {
     expect(missingPartOf("Part # 7 not in the parts map of A")).toBe(7);
     expect(missingPartOf("Hard to read")).toBeNull();
     expect(rightQtyMark(12, 40)).toBe("right-qty|12|40");
+  });
+});
+
+describe("a row answered right (#1270)", () => {
+  const row = { id: 7, qty: 36, review: reviewReasons({ check: "⚠ Bodor 2 usually writes about 11", note: "conf Low", voided: false }) };
+  it("clears the reason answered and keeps the others", () => {
+    expect(rightFor("Hard to read")).toBe("read");
+    expect(rightFor("Off its route")).toBeNull();
+    expect(openReasons(row, new Set())).toEqual(row.review);
+    const left = openReasons(row, new Set([rightReadMark(7)]));
+    expect(left).toHaveLength(row.review.length - 1);
+    expect(left.some((w) => reviewKindOf(w) === "Hard to read")).toBe(false);
+  });
+  it("an answer on a quantity ends with the quantity", () => {
+    expect(rightMark("qty", { id: 7, qty: 36 })).not.toBe(rightMark("qty", { id: 7, qty: 40 }));
+    expect(rightMark("read", { id: 7, qty: 36 })).toBe(rightMark("read", { id: 7, qty: 40 }));
   });
 });

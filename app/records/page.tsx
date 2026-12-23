@@ -26,7 +26,7 @@ export default async function RecordsPage({ searchParams }: { searchParams: Prom
   if (!user) redirect("/login");
   if (floor) {
     const d = await pageDay(sp);
-    return <div className="fl-page"><DayBar d={d} /><TopCounts d={d} /><FloorRecords sp={sp} d={d} me={user} /></div>;
+    return <div className="fl-page fl-page-tight"><DayBar d={d} /><TopCounts d={d} /><FloorRecords sp={sp} d={d} me={user} /></div>;
   }
   // one day, or a period (?from=&to=, #455)
   const iso = (v?: string) => (v && parseISODate(v) ? v : null);

@@ -114,6 +114,11 @@ const lvSegments = (s: LvState, cols: readonly LvPartCol[]): BoardSegment[] => c
 const LV_COLS: readonly LvPartCol[] = ["Punching", "Pressing", "Bending", "Welding", "Painting"];
 const lvHeld = (col: LvPartCol): HeldAt => (col === "Punching" ? "Cut" : col);
 
+/** A line of the sheet's own part block inside a plan (its heading "Required", "Now at", and the lines under it, "2000",
+ *  "Painting · 609 to paint"), read as an order by its place: the order it belongs to is a row of its own. */
+export const isPlanHeading = (r: Pick<LvTrackerRow, "mo" | "bom">): boolean =>
+  /^(required|\d+)$/i.test(r.mo.trim()) && /^(now at|finished|not started|cutting|punching|pressing|bending|welding|painting)\b/i.test(r.bom.trim());
+
 export function lvBoardRow(r: LvTrackerRow, dues: OrderDues, day: string, noMap: ReadonlySet<string> = new Set()): BoardRow {
   const idle = r.status === "closed" || r.hold.onHold;
   const parts = r.parts?.length ? r.parts : null;
@@ -145,23 +150,55 @@ export function orderBoardOf(line: ProductLine, day: string, rows: { tr: readonl
   return { line, day, columns, reads: LV_COLS.filter((c) => used.has(c)).map(segmentWord).join(", ") || "cut, bend, paint", rows: board };
 }
 
-export const GROUP_BY = ["held", "week", "due"] as const;
+/** Units of an order made in full that have not all left: a transformer's figures count a unit made before its last
+ *  steps, so an order with nothing left can still wait. Null where delivery is not recorded or units are still left. */
+export function toDeliver(r: Pick<BoardRow, "left" | "required" | "cells">): number | null {
+  if (r.left > 0) return null;
+  const gone = Object.values(r.cells).flatMap((c) => { const s = c.segments.find((x) => x.stage === "Delivered"); return s && c.need > 0 ? [c.need - s.done] : []; });
+  return gone.length && Math.max(...gone) > 0 ? Math.max(...gone) : null;
+}
+/** Past its day with units left and still not late: the weekly sheet's own dates for it are met, what is left is on none. */
+export const pastNotLate = (r: Pick<BoardRow, "late" | "left" | "due">, day: string): boolean => !r.late && r.left > 0 && !!r.due && r.due < day;
+
+export const GROUP_BY = ["held", "bom", "week", "due"] as const;
 export type GroupBy = (typeof GROUP_BY)[number];
 export interface BoardGroup { key: string; label: string; rows: BoardRow[]; late: number }
 
-/** The orders in groups: by the station they wait at, by the week they are due in, or by their due day. In a group the
- *  latest first, then the nearest due day. */
+/** Where a station's group stands: those with late orders first, then the others in the order of the work, then what is
+ *  not cut yet, on hold, closed (#1270). */
+const heldRank = (k: HeldAt, late: boolean): string => `${k === "closed" ? 4 : k === "hold" ? 3 : k === "idle" ? 2 : late ? 0 : 1}${String(HELD_ORDER.indexOf(k)).padStart(2, "0")}`;
+/** Where a BoM stands: the one with the latest order first, then the nearest due day. */
+const bomRank = (list: readonly BoardRow[]): string => `${String(9999 - Math.max(0, ...list.map((r) => r.daysLate ?? 0))).padStart(4, "0")}${list.map((r) => r.due ?? "9").sort()[0]}`;
+
+/** The orders in groups: by the station they wait at, by BoM, by the week they are due in, or by their due day. In a
+ *  group the latest first, then the nearest due day. */
 export function boardGroups(rows: readonly BoardRow[], by: GroupBy): BoardGroup[] {
-  const keyOf = (r: BoardRow) => (by === "held" ? r.held : !r.due ? "" : by === "due" ? r.due : weekStartISO(r.due));
+  const keyOf = (r: BoardRow) => (by === "held" ? r.held : by === "bom" ? r.bom : !r.due ? "" : by === "due" ? r.due : weekStartISO(r.due));
   const map = new Map<string, BoardRow[]>();
   for (const r of rows) { const k = keyOf(r); map.set(k, [...(map.get(k) ?? []), r]); }
-  const rank = (k: string) => (by === "held" ? String(HELD_ORDER.indexOf(k as HeldAt)).padStart(2, "0") : k || "9");
-  const label = (k: string) => (by === "held" ? HELD_LABEL[k as HeldAt] : !k ? "No due day" : by === "due" ? formatDayShort(k) : `${formatDayShort(k)} to ${formatDayShort(addDaysISO(k, 6))}`);
+  const rank = (k: string) => (by === "held" ? heldRank(k as HeldAt, map.get(k)!.some((r) => r.late)) : by === "bom" ? bomRank(map.get(k)!) + k : k || "9");
+  const label = (k: string) => (by === "held" ? HELD_LABEL[k as HeldAt] : by === "bom" ? k || "No BoM" : !k ? "No due day" : by === "due" ? formatDayShort(k) : `${formatDayShort(k)} to ${formatDayShort(addDaysISO(k, 6))}`);
   return [...map].sort(([a], [b]) => rank(a).localeCompare(rank(b))).map(([key, list]) => ({
     key, label: label(key), late: list.filter((r) => r.late).length,
     rows: [...list].sort((a, b) => (b.daysLate ?? -1) - (a.daysLate ?? -1) || (a.due ?? "9").localeCompare(b.due ?? "9") || a.mo.localeCompare(b.mo)),
   }));
 }
+
+/** A BoM's cells: its orders' added up, a component held where the earliest of them is. */
+export function sumCells(rows: readonly BoardRow[]): Record<string, BoardCell> {
+  const out: Record<string, BoardCell> = {};
+  for (const r of rows) for (const [k, c] of Object.entries(r.cells)) {
+    const o = out[k];
+    if (!o) { out[k] = { ...c, segments: c.segments.map((s) => ({ ...s })) }; continue; }
+    o.done += c.done; o.need += c.need; o.outside += c.outside;
+    for (const s of c.segments) { const at = o.segments.find((x) => x.stage === s.stage); if (at) at.done += s.done; else o.segments.push({ ...s }); }
+    if (c.holds && (!o.holds || HELD_ORDER.indexOf(c.holds) < HELD_ORDER.indexOf(o.holds))) o.holds = c.holds;
+  }
+  return out;
+}
+
+/** Whether nothing of an order is made yet: its cells say nothing but zeros. */
+export const nothingMade = (r: BoardRow): boolean => r.held === "idle" && Object.values(r.cells).every((c) => c.segments.every((s) => s.done === 0));
 
 /** What holds the late orders, the largest group first: they add up to the late total. */
 export interface LateHeld { key: HeldAt; label: string; count: number; lines: { line: ProductLine; count: number }[] }

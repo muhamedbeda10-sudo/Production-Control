@@ -108,6 +108,24 @@ export function oneMapOf(rows: readonly { bom: string; review?: readonly ReviewW
  *  comes back to the list when its quantity changes. */
 export const RIGHT_QTY = "right-qty|";
 export const rightQtyMark = (id: number, qty: number) => `${RIGHT_QTY}${id}|${qty}`;
+/** A row the reader was not sure of, read again by a person and right as recorded (#1270): kept the same way. */
+export const RIGHT_READ = "right-read|";
+export const rightReadMark = (id: number) => `${RIGHT_READ}${id}`;
+
+/** The two answers "it is right" a row can take, the reason each answers and the words kept in Change history. */
+export const RIGHT_SAID = {
+  qty: { kind: "Unusual quantity", button: "Quantity is right", reason: "Quantity is right as written on the paper" },
+  read: { kind: "Hard to read", button: "Reading is right", reason: "Read again on the paper: the row is right as recorded" },
+} as const satisfies Record<string, { kind: ReviewKind; button: string; reason: string }>;
+export type RightSaid = keyof typeof RIGHT_SAID;
+export const rightMark = (say: RightSaid, r: { id: number; qty: number | null }) => (say === "qty" ? rightQtyMark(r.id, r.qty ?? 0) : rightReadMark(r.id));
+
+/** The answer that settles a reason of this kind; null when it is fixed another way. */
+export const rightFor = (kind: ReviewKind | null): RightSaid | null => (kind === RIGHT_SAID.qty.kind ? "qty" : kind === RIGHT_SAID.read.kind ? "read" : null);
+/** A row's reasons without those a person already answered; its other reasons stay. */
+export function openReasons(r: { id: number; qty: number | null; review?: readonly ReviewWhy[] }, said: { has: (mark: string) => boolean }): ReviewWhy[] {
+  return (r.review ?? []).filter((w) => { const say = rightFor(reviewKindOf(w)); return !say || !said.has(rightMark(say, r)); });
+}
 
 /** Where a row was written on its paper's photo, as the reader saw it: the file and the row's band (0 = the top, 1 = the
  *  bottom of the photo as taken). */

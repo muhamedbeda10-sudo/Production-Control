@@ -12,8 +12,8 @@ describe("carryPeriod (#842)", () => {
     expect(carryPeriod("/records?line=TR", "from=2026-12-01&to=2026-12-14")).toBe("/records?line=TR&from=2026-12-01&to=2026-12-14");
   });
   it("leaves a screen that reads neither, a link that names its own, and words that are no day", () => {
-    expect(carryPeriod("/orders/weekly", "day=2026-12-14")).toBe("/orders/weekly");
-    expect(carryPeriod("/orders/delays", "day=2026-12-14")).toBe("/orders/delays");
+    expect(carryPeriod("/admin/library", "day=2026-12-14")).toBe("/admin/library");
+    expect(carryPeriod("/admin/users", "day=2026-12-14")).toBe("/admin/users");
     expect(carryPeriod("/records?day=2026-12-01", "day=2026-12-14")).toBe("/records?day=2026-12-01");
     expect(carryPeriod("/records", "day=all")).toBe("/records");
   });

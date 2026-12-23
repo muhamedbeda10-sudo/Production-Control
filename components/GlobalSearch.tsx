@@ -40,10 +40,10 @@ function storedRecent(userId: number): SearchHit[] {
   try { return readRecent(localStorage.getItem(recentKey(userId))); } catch { return []; }
 }
 
-export function SearchBox({ pages, userId, onClose }: { pages: SearchPage[]; userId: number; onClose: () => void }) {
+export function SearchBox({ pages, userId, start = "", onClose }: { pages: SearchPage[]; userId: number; /** what was typed before the box showed */ start?: string; onClose: () => void }) {
   const router = useRouter();
   const id = useId();
-  const [text, setText] = useState("");
+  const [text, setText] = useState(start);
   // what the registry answered, with the text it answered for
   const [found, setFound] = useState<Found>(NOTHING);
   // the last lines opened from here, offered while nothing is typed

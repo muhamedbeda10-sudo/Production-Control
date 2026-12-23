@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useId, useState, useTransition, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type ReactNode, type RefObject } from "react";
+import { X } from "lucide-react";
 import { componentName } from "@/lib/domain/componentName";
 import { HoverSelect } from "@/components/HoverSelect";
 import { MovedMos } from "@/components/MovedMos";
 import { Modal, ModalActions, ModalSection } from "@/components/Modal";
-import { Button, Checkbox, DateInput } from "@/components/primitives";
+import { Button, Checkbox, DateInput, IconButton } from "@/components/primitives";
 import { useLeaveGuard } from "@/components/useUnsaved";
 import { fixVocab, reviewLog, saveLog } from "@/app/records/actions";
 import { FIELD_NAME, fixOf, moFill, NO_PICKS, rowsWord, SHIFT_PICKS, type Change } from "@/components/logChange";
-import { fixOptions, type FixField, type FixPicks, type LogFix } from "@/lib/tracking/recordingLog";
+import { fixOptions, type FixField, type FixPicks, type LogEntry, type LogFix } from "@/lib/tracking/recordingLog";
 import type { LogChange } from "@/lib/server/tracking";
 
 // The Log's fix / void / put back popup (#931), loaded with its first use (ADR 0117).
@@ -17,13 +18,15 @@ import type { LogChange } from "@/lib/server/tracking";
 /** A change's review as the server answered it. */
 type LogReviewed = Extract<Awaited<ReturnType<typeof reviewLog>>, { ok: true }>["data"];
 
-/** Fix / void / put back: the form (a fix's fields, a void's reason), then the review (the MOs whose figures move), then
- *  Confirm. Nothing is written before Confirm; a review taken before someone else recorded is asked again. */
-export function ChangeModal({ change, reviewed, onClose, onDone }: {
+interface ChangeProps {
   change: Change; onClose: () => void; onDone: (c: Change) => void;
   /** the review mark of the paper the rows came from (#1003): a change on a reviewed paper needs its reason */
   reviewed?: { at: string; by: string | null };
-}) {
+}
+
+/** Fix / void / put back: the form (a fix's fields, a void's reason), then the review (the MOs whose figures move), then
+ *  Confirm. Nothing is written before Confirm; a review taken before someone else recorded is asked again. */
+function useChange({ change, reviewed, onClose, onDone, beside = false }: ChangeProps & { /** beside the paper: the quantity first, what a paper rarely gets wrong folded */ beside?: boolean }) {
   const [fix, setFix] = useState<LogFix | null>(change.kind === "fix" ? change.preset ?? fixOf(change.row) : null);
   // several rows fixed together (#931): a field typed or picked here goes on every row, a field left empty keeps each row's own
   const [bulk, setBulk] = useState<Partial<LogFix>>({});
@@ -91,28 +94,35 @@ export function ChangeModal({ change, reviewed, onClose, onDone }: {
     if (r.code === "stale") setReview(null);
   });
 
-  return (
-    <Modal title={title} busy={pending} onClose={() => guard(onClose)} width="max-w-2xl">
+  const qtyBox = useRef<HTMLInputElement>(null);
+  // on a narrow screen the paper opens as a popup, which takes the focus as it opens: the quantity asks for it after
+  useEffect(() => {
+    if (!beside) return;
+    const t = setTimeout(() => { qtyBox.current?.focus({ preventScroll: true }); qtyBox.current?.select(); }, 60);
+    return () => clearTimeout(t);
+  }, [beside]);
+  const day = shownFix && <label>Day<DateInput compact required={!kept("day")} value={kept("day") ? "" : shownFix.day} onChange={(e) => set("day", e.target.value)} /></label>;
+  const shift = shownFix && <label>Shift<HoverSelect hover={false} label="Shift" value={kept("shift") ? "" : shownFix.shift} options={SHIFT_PICKS} onChange={(v) => set("shift", v)} display={kept("shift") ? "Each row's own" : undefined} /></label>;
+  const qty = shownFix && <label>Qty<input ref={qtyBox} className="ctl tabnum" type="number" inputMode="numeric" min={1} step={1} required={!kept("qty")} value={kept("qty") ? "" : shownFix.qty ?? ""} placeholder={kept("qty") ? "Each row's own" : undefined} onChange={(e) => set("qty", e.target.value)} /></label>;
+  const stage = <label>Stage{pick("stage")}</label>, machine = <label>Machine{pick("machine")}</label>, fg = <label>FG{pick("fg")}</label>, part = <label>Part{pick("part")}</label>, mo = <label>MO{pick("mo")}</label>, bom = <label>BOM{pick("bom")}</label>;
+
+  const body = (
+    <>
       {leaveDialog}
       <form id={formId} onSubmit={submit}>
-      {shownFix && (
+      {shownFix && (beside ? (
+        <>
+          <div className="fix-grid">{qty}{part}{machine}{stage}{mo}{shift}</div>
+          <details className="fix-more"><summary>Day, FG and BOM</summary><div className="fix-grid">{day}{fg}{bom}</div></details>
+        </>
+      ) : (
         <ModalSection title={change.kind === "fixes" ? `The ${rowsWord(change.rows.length)}` : "The row"} hint={change.kind === "fixes" ? "A field set here goes on every row; a field left as it is keeps each row's own." : undefined}>
-          <div className="fix-grid">
-            <label>Day<DateInput compact required={!kept("day")} value={kept("day") ? "" : shownFix.day} onChange={(e) => set("day", e.target.value)} /></label>
-            <label>Shift<HoverSelect hover={false} label="Shift" value={kept("shift") ? "" : shownFix.shift} options={SHIFT_PICKS} onChange={(v) => set("shift", v)} display={kept("shift") ? "Each row's own" : undefined} /></label>
-            <label>Stage{pick("stage")}</label>
-            <label>Machine{pick("machine")}</label>
-            <label>FG{pick("fg")}</label>
-            <label>Part{pick("part")}</label>
-            <label>Qty<input className="ctl tabnum" type="number" inputMode="numeric" min={1} step={1} required={!kept("qty")} value={kept("qty") ? "" : shownFix.qty ?? ""} placeholder={kept("qty") ? "Each row's own" : undefined} onChange={(e) => set("qty", e.target.value)} /></label>
-            <label>MO{pick("mo")}</label>
-            <label>BOM{pick("bom")}</label>
-          </div>
+          <div className="fix-grid">{day}{shift}{stage}{machine}{fg}{part}{qty}{mo}{bom}</div>
         </ModalSection>
-      )}
+      ))}
       {(change.kind !== "restore" || reviewed) && (
-        <label className="fix-reason">{change.kind === "void" ? "Why is it voided?" : reviewed ? `Why? Its paper was reviewed by ${reviewed.by ?? "—"}: the reason is kept in Change history` : "Why (optional)"}
-          <input className="ctl w-full" type="text" value={reason} onChange={(e) => { setReason(e.target.value); if (change.kind === "void") setReview(null); }} placeholder={change.kind === "void" ? "A paper read twice, a wrong day…" : "What was wrong"} maxLength={300} />
+        <label className="fix-reason"><span className={beside && !reviewed ? "sr-only" : undefined}>{change.kind === "void" ? "Why is it voided?" : reviewed ? `Why? Its paper was reviewed by ${reviewed.by ?? "—"}: the reason is kept in Change history` : "Why (optional)"}</span>
+          <input className="ctl w-full" type="text" value={reason} onChange={(e) => { setReason(e.target.value); if (change.kind === "void") setReview(null); }} placeholder={change.kind === "void" ? "A paper read twice, a wrong day…" : beside && !reviewed ? "Why (optional)" : "What was wrong"} maxLength={300} />
         </label>
       )}
       </form>
@@ -135,12 +145,45 @@ export function ChangeModal({ change, reviewed, onClose, onDone }: {
         </ModalSection>
       )}
       {error && <p className="text-sm font-semibold text-bad-fg" role="alert">{error}</p>}
-      <ModalActions start={review ? <span className="text-sm text-muted">{review.rows} row{review.rows === 1 ? "" : "s"}</span> : null}>
+      <ModalActions start={review && !beside ? <span className="text-sm text-muted">{review.rows} row{review.rows === 1 ? "" : "s"}</span> : null}>
         <Button variant="ghost" onClick={() => guard(onClose)} disabled={pending}>Cancel</Button>
         {review
           ? <Button type="submit" form={formId} variant={change.kind === "void" ? "danger-solid" : "primary"} busy={pending} busyLabel="Saving…" disabled={undecided > 0 || (!!reviewed && !reason.trim())} title={undecided ? "Tick each flagged row, or Cancel" : reviewed && !reason.trim() ? "Its paper was reviewed: say why first" : undefined}>Confirm</Button>
           : <Button type="submit" form={formId} variant="primary" busy={pending} busyLabel="Checking…" disabled={(change.kind === "void" || !!reviewed) && !reason.trim()} title={reviewed && !reason.trim() ? "Its paper was reviewed: say why first" : undefined}>Review</Button>}
       </ModalActions>
-    </Modal>
+    </>
+  );
+  return { title, pending, guard, body };
+}
+
+export function ChangeModal(props: ChangeProps) {
+  const c = useChange(props);
+  return <Modal title={c.title} busy={c.pending} onClose={() => c.guard(props.onClose)} width="max-w-2xl">{c.body}</Modal>;
+}
+
+/** One row's fix beside its paper (#1270), over the photo in the paper's own panel or, with no paper kept, in the page's
+ *  side panel: the part and its Parts # named on top, the cursor on the quantity, the list usable all along. `guardRef` is
+ *  how another row or paper asks before it drops what is typed. */
+export function FixPanel({ row, look, guardRef, ...props }: ChangeProps & {
+  row: LogEntry;
+  /** why the row needs a look and the button that says it is right */
+  look?: ReactNode;
+  guardRef: RefObject<((go: () => void) => void) | null>;
+}) {
+  const c = useChange({ ...props, beside: true });
+  useEffect(() => { guardRef.current = c.guard; return () => { guardRef.current = null; }; });
+  const leave = () => c.guard(props.onClose);
+  return (
+    <section className="fix-panel" aria-label={c.title} onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented && !c.pending) { e.stopPropagation(); leave(); } }}>
+      <div className="fix-panel-head">
+        <div className="min-w-0">
+          <h3>{componentName(row.part) || "No part name"}</h3>
+          <p>{[row.partsName || (row.partsNo && `Parts # ${row.partsNo}`), row.bom || row.fg].filter(Boolean).join(", ")}</p>
+        </div>
+        <IconButton icon={X} label="Close the fix" onClick={leave} />
+      </div>
+      {look}
+      {c.body}
+    </section>
   );
 }

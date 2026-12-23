@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { delaysOf, delaysOfMo, noteSaysDone } from "./delays";
+import { delaysOf, delaysOfMo, latestNotes, noteSaysDone, type DelayRow } from "./delays";
 import { serialOf } from "@/lib/domain/dates";
 import type { OrderFigures } from "./engine";
 
@@ -37,4 +37,11 @@ it("hears a note that says the order is done (#1256)", () => {
   expect(noteSaysDone({ reason: "", action: "Not finished, waiting for steel" })).toBe(false);
   expect(noteSaysDone({ reason: "", action: "Will be completed Sunday" })).toBe(false);
   expect(noteSaysDone({ reason: "Material", action: "Welding stud" })).toBe(false);
+});
+
+it("keeps each MO's latest note up to the day (#1271)", () => {
+  const n = (mo: string, noted: string | null, revision = 1) => ({ mo, noted, revision }) as DelayRow;
+  const out = latestNotes([n("PF01/MO/1", "2026-12-06"), n("pf01/mo/1", "2026-12-08"), n("PF01/MO/1", "2026-12-23"), n("PF01/MO/2", null)], "2026-12-22");
+  expect(out["PF01/MO/1"].noted).toBe("2026-12-08");
+  expect(out["PF01/MO/2"].noted).toBeNull();
 });

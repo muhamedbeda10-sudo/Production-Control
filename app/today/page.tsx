@@ -8,11 +8,12 @@ import { guardTab } from "@/lib/server/auth";
 import { daySteps, todayView, type DaySteps, type TodayLine, type TodayView } from "@/lib/server/today";
 import { pageDay } from "@/lib/server/pageDay";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
-import { formatFigure, formatDate } from "@/lib/domain/format";
+import { formatDate, formatDayShort, formatFigure, formatPercent } from "@/lib/domain/format";
 import { HELD_LABEL } from "@/lib/domain/orderBoard";
 import { LINE_WORD, PRODUCT_LINES, hrefWithLine, type ProductLine } from "@/lib/domain/lines";
 import { traceHref } from "@/lib/domain/links";
 
+export const metadata = { title: "Today — ATC" };
 export const dynamic = "force-dynamic";
 
 const LINE_NAME: Record<ProductLine, string> = { TR: "Transformers", LV: "LV panels", MB: "Meter boxes" };
@@ -41,7 +42,7 @@ function stepsOf(x: DaySteps, d: PageDay): FlowStep[] {
     { label: "Report", done: status === "Ready", href: named("/reports", d), link: "Look at it and export",
       figure: blocked ? `Blocked, ${formatFigure(blocked)} to fix` : warnings ? `Ready, ${formatFigure(warnings)} warning${s(warnings)}` : "Ready", detail: blocked ? "Fix what blocks it before sending" : "Nothing blocks sending it" },
     { label: "Handover", done: x.toLog === 0, href: dayHref("/handover", d), link: x.toLog ? "Log them" : "Open the handover",
-      figure: x.toLog ? `${formatFigure(x.toLog)} part${s(x.toLog)} to log` : "Nothing to log", detail: x.toLog ? "Made and handed over, not yet on the closing log" : "The closing log holds everything handed over" },
+      figure: x.toLog ? `${formatFigure(x.toLog)} row${s(x.toLog)} to log` : "Nothing to log", detail: x.toLog ? "Made and handed over, not yet on the closing log" : "The closing log holds everything handed over" },
   ];
 }
 
@@ -123,7 +124,7 @@ function Late({ v, d }: { v: TodayView["late"]; d: PageDay }) {
           {v.closest.map((o) => (
             <tr key={`${o.line}|${o.mo}`}>
               <td><Link className="fl-order" href={dayHref(traceHref({ mo: o.mo, line: o.line }), d)}>{o.mo}</Link><span className="fl-sub">{o.bom}{o.kva && `, ${o.kva}${o.line === "TR" ? " kVA" : ""}`}</span></td>
-              <td>{formatFigure(o.left)} of {formatFigure(o.required)}</td>
+              <td>{formatFigure(o.left)} of {formatFigure(o.required)}{o.progress !== null && <span className="fl-sub" title="Over every component and stage of the order">{formatPercent(o.progress)} of its work made</span>}</td>
               <td><LateDays days={o.daysLate} /></td>
               <td>{o.heldPart ? `${o.heldPart}, ${HELD_LABEL[o.held].toLowerCase()}` : HELD_LABEL[o.held]}</td>
               <td>{o.note}{o.says && <span className="fl-sub fl-warn fl-strong">Note says done, {formatFigure(o.left)} still open</span>}</td>
@@ -171,8 +172,8 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const [steps, v] = await Promise.all([daySteps(d.day, d.shift), todayView(d.day, d.shift)]);
   return (
     <div className="fl-page">
-      <h1 className="sr-only">Today, {formatDate(d.day)}</h1>
       <DayBar d={d} /><TopCounts d={d} />
+      <div className="fl-bar"><h1>{d.day === d.today ? "Today" : "The day"}, {formatDayShort(d.day)}</h1>{d.day !== d.today && <span className="fl-muted">{d.day === d.newest ? `The last day with papers. Nothing is recorded for ${formatDayShort(d.today)} yet.` : "An older day, as it was recorded."}</span>}</div>
       <StepStrip label="The day's steps" steps={stepsOf(steps, d)} />
       {!v ? <EmptyState icon={CalendarX2} title="No tracking data yet" hint="The figures show once the plans and papers are in." /> : <>
         <section className="fl-section">

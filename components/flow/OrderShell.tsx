@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { Button, type IconProp } from "@/components/primitives";
-import { DelayNoteModal, type NoteRow } from "@/components/report/DelayNoteModal";
+import { DelayNotePanel, type NoteRow } from "@/components/report/DelayNoteModal";
 import { LateDays } from "@/components/flow/parts";
 import { formatFigure } from "@/lib/domain/format";
 import type { ProductLine } from "@/lib/domain/lines";
@@ -36,11 +36,11 @@ export function OrderShell({ frame, name, sub, marks, panels, start = null }: { 
         <div className="fl-end no-print">
           {!group && <Link className="hd-btn btn-lg hd-btn-plain" href={all}>All orders</Link>}
           {panels.map((p) => <Button key={p.key} icon={p.icon} aria-pressed={p === panel} title={p.title} onClick={() => setPicked(p === panel ? null : p.key)}>{p.label}</Button>)}
-          {note && <Button variant="primary" onClick={() => setNoting(true)}>Write a delay note</Button>}
+          {note && <Button variant="primary" onClick={() => setNoting(true)}>Write the reason</Button>}
         </div>
       </div>
       {panel ? <><button type="button" className="fl-link self-start" onClick={() => setPicked(null)}>Back to what finishes it</button>{panel.body}</> : overview}
-      {noting && note && <DelayNoteModal day={d.day} row={note} onClose={() => setNoting(false)} onSaved={() => { setNoting(false); router.refresh(); }} />}
+      {noting && note && <DelayNotePanel day={d.day} row={note} onClose={() => setNoting(false)} onSaved={() => { setNoting(false); router.refresh(); }} />}
     </div>
   );
   if (!group) return main;

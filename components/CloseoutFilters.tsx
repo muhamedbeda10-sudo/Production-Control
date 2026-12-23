@@ -5,7 +5,7 @@ import { FilterSelect, SearchBox } from "@/components/FilterControls";
 import { ItemCard, ItemCards } from "@/components/ItemCards";
 import { EMPTY_CLOSEOUT_FILTERS, CLOSEOUT_STATUSES, isDoneStatus, type CloseoutEntryView, type CloseoutFilters, type CloseoutItemTotal } from "@/lib/domain/closeout";
 import { isProductLine } from "@/lib/domain/lines";
-import { LinePicker } from "@/components/LinePicker";
+import { LineFilter } from "@/components/flow/LineLinks";
 import { formatFigure } from "@/lib/domain/format";
 
 // ---- filters: one row above the table ----
@@ -53,7 +53,7 @@ export function useCloseoutFilterFields({ entries, filters, onChange }: {
   return {
     head: (
       <>
-        <LinePicker mode="filter" value={isProductLine(filters.line) ? filters.line : ""} onChange={(v) => set({ line: v })} />
+        <LineFilter value={isProductLine(filters.line) ? filters.line : ""} onChange={(v) => set({ line: v })} />
         <SearchBox value={filters.q} onChange={(v) => set({ q: v })} placeholder="Search SOI, BOM, MO, product, notes…" settle />
       </>
     ),

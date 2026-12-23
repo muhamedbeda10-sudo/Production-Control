@@ -35,15 +35,15 @@ function Steps({ h, d, on }: { h: Handover; d: PageDay; on: StepKey }) {
   const orders = new Set(h.toLog.map((w) => w.mo)).size, toLog = h.toLog.reduce((n, w) => n + w.waiting, 0), painted = h.painted ?? [];
   const steps: { key: StepKey; n: number; label: string; sub: string; href: string; act: boolean }[] = [
     { key: "", n: painted.reduce((n, o) => n + o.pieces, 0), label: "Painted, not on the MTR", sub: `Pieces still in our area, ${some(painted.length, "order")}`, href: "/handover#painted", act: painted.length > 0 },
-    { key: "", n: toLog, label: "On the MTR, not logged", sub: toLog ? `${some(h.toLog.length, "line")}, ${some(orders, "order")}` : "Everything finished is logged", href: "/handover#to-log", act: toLog > 0 },
+    { key: "", n: toLog, label: "Finished, not logged", sub: toLog ? `${some(h.toLog.length, "row")}, ${some(orders, "order")}` : "Everything finished is logged", href: "/handover#to-log", act: toLog > 0 },
     { key: "logged", n: h.logged.pieces, label: "Logged, waits for its ERP number", sub: h.logged.rows ? `${some(h.logged.rows, "row")}, ${formatFigure(h.logged.noNumber)} with no number yet` : "Type the number once it is printed", href: "/handover?step=logged", act: h.logged.rows > 0 },
     { key: "closed", n: h.closed.pieces, label: `Closed since ${formatDayShort(CLOSING_FROM)}`, sub: "Moves to the closed list by day", href: `/handover?step=closed&range=custom&from=${CLOSING_FROM}&to=${d.today}`, act: false },
   ];
   return (
-    <nav className="fl-steps" aria-label="The steps out">
+    <nav className="fl-steps fl-steps-strip" aria-label="The steps out">
       {steps.map((s) => (
         <Link key={s.label} href={dayHref(s.href, d)} className="fl-step fl-step-link" data-on={s.act || undefined} aria-current={on !== "" && s.key === on ? "page" : undefined}>
-          <span className="fl-fig">{formatFigure(s.n)}</span><b>{s.label}</b><span className="fl-muted">{s.sub}</span>
+          <span className="fl-fig-md">{formatFigure(s.n)}</span><span className="fl-step-words"><b>{s.label}</b><span className="fl-muted">{s.sub}</span></span>
         </Link>
       ))}
     </nav>
@@ -61,7 +61,7 @@ export default async function HandoverPage({ searchParams }: { searchParams: Pro
   const can = Object.fromEntries(PRODUCT_LINES.map((l) => [l, hasPerm(me, linePermKey(l, "closeout"))])) as Record<ProductLine, boolean>;
   const back = <Link className="fl-link" href={dayHref("/handover", d)}>Back to the two lists</Link>;
   return (
-    <div className="fl-page">
+    <div className="fl-page fl-page-tight">
       <DayBar d={d} /><TopCounts d={d} />
       <div className="fl-bar"><h1>Handover</h1><span className="fl-muted">From painted, to Area 2, to closed on the ERP</span></div>
       <Steps h={h} d={d} on={step} />
@@ -69,9 +69,9 @@ export default async function HandoverPage({ searchParams }: { searchParams: Pro
         : step === "closed" ? <section className="fl-section gap-3"><FlowHead title="Closed on the ERP" sub="By day and product" end={back} /><ClosedOnErp sp={sp} path="/handover" /></section>
         : step === "mtr" ? <MtrRows sp={sp} today={d.today} back={back} />
         : (
-          <div className="fl-split">
-            <div className="fl-main"><PaintedList rows={h.painted ?? []} mtrHref={dayHref("/handover?step=mtr", d)} /></div>
-            <div className="fl-side fl-side-wide"><ToLogList rows={h.toLog} canAdd={can} /></div>
+          <div className="fl-handover">
+            <div><PaintedList rows={h.painted ?? []} mtrHref={dayHref("/handover?step=mtr", d)} /></div>
+            <div><ToLogList rows={h.toLog} canAdd={can} /></div>
           </div>
         )}
     </div>

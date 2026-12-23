@@ -4,11 +4,11 @@ import { action } from "@/lib/server/action";
 import { refreshFigures } from "@/lib/server/refresh";
 import { UserError } from "@/lib/server/errors";
 import { markPaperReviewed, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
-import { acceptFindings, acceptQuantity, putBackFindings } from "@/lib/server/dataQuality";
+import { acceptFindings, sayRowRight, putBackFindings } from "@/lib/server/dataQuality";
 import { fixPicksInForce } from "@/lib/server/intakeVocab";
 import { fixLines } from "@/lib/server/paperRights";
 import { noInput } from "@/lib/schemas/common";
-import { acceptFindingsSchema, addPaperAttSchema, markReviewedSchema, putBackFindingsSchema, quantityRightSchema, reviewLogSchema, reviewTypedSchema, saveLogSchema, saveTypedSchema, turnPaperSchema } from "@/lib/schemas/log";
+import { acceptFindingsSchema, addPaperAttSchema, markReviewedSchema, putBackFindingsSchema, rowRightSchema, reviewLogSchema, reviewTypedSchema, saveLogSchema, saveTypedSchema, turnPaperSchema } from "@/lib/schemas/log";
 import { addPaperAttendance, recordTypedRows, reviewTypedRows, turnRecordingPaper } from "@/lib/server/paperIntake";
 import { logDraftOf } from "@/lib/tracking/intake";
 
@@ -79,11 +79,11 @@ export const acceptQuality = action(acceptFindingsSchema, { can: "quality.accept
   return n;
 }, "accept the findings");
 
-/** A row's unusual quantity is what the paper says: it asks for no look any more (#1257). */
-export const quantityRight = action(quantityRightSchema, { can: "quality.accept" }, async ({ id }, { user }) => {
-  await acceptQuantity(id, user.name ?? user.email ?? null);
+/** A row is right as recorded, its unusual quantity (#1257) or its hard reading (#1270): that reason asks no more. */
+export const rowRight = action(rowRightSchema, { can: "quality.accept" }, async ({ id, say }, { user }) => {
+  await sayRowRight(id, say, user.name ?? user.email ?? null);
   refreshFigures();
-}, "keep the quantity as right");
+}, "keep the row as right");
 
 /** Accepted findings back on the list. */
 export const putBackQuality = action(putBackFindingsSchema, { can: "quality.accept" }, async ({ marks }) => {

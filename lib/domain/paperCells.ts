@@ -19,3 +19,11 @@ export function paperOfKey(key: string): { dept: string; shift: string } | null 
   const at = key.lastIndexOf("~");
   return at > 0 ? { dept: key.slice(0, at), shift: key.slice(at + 1) } : null;
 }
+
+/** The department shifts that still owe a paper, of the shift shown: named first, in the grid's order. */
+export interface MissingCell { key: string; dept: string; shift: "day" | "night"; left: number }
+export const missingCells = (groups: readonly PaperGroup[], shift: "full" | "day" | "night"): MissingCell[] =>
+  groups.flatMap((g) => g.rows.flatMap((r) => (["day", "night"] as const).flatMap((s) => {
+    const c = r[s];
+    return (shift === "full" || shift === s) && c.got < c.due ? [{ key: paperKey(r.dept, s === "day" ? "Day" : "Night"), dept: r.dept, shift: s, left: c.due - c.got }] : [];
+  })));
