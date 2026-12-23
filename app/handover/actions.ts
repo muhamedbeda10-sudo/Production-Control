@@ -9,7 +9,7 @@ import { parseISODate } from "@/lib/domain/dates";
 import { CANCEL_NEEDS_NOTE, isCancelledStatus, isDoneStatus } from "@/lib/domain/closeout";
 import { REASON_NOTES, cancelRefused, noteMoTyped } from "@/lib/server/closeoutNotes";
 import { UserError } from "@/lib/server/errors";
-import { addClosingRows } from "@/lib/server/closeout";
+import { addClosingRows, undoClosingRows } from "@/lib/server/closeout";
 import { addRowNote, changeRows, guardRows } from "@/lib/server/closeoutWrites";
 import { PRODUCT_LINES } from "@/lib/domain/lines";
 import { normMo } from "@/lib/domain/mo";
@@ -231,7 +231,7 @@ export const deleteCloseoutEntries = action(closeoutRowsSchema, "signedIn", asyn
 }, "delete the rows");
 
 /** Put on the log what the Plan Tracker shows finished and the log does not hold yet (the "Waiting to close" panel):
- *  the order's components posted (`keys`, closingKey), on the lines the user may record. Answers how many were added. */
+ *  the order's components posted (`keys`, closingKey), on the lines the user may record. Answers the new rows' ids. */
 export const addFromPlanTracker = action(addFromPlanTrackerSchema, "signedIn", async ({ keys }) => {
   if (!keys.length) throw new UserError("Nothing to add.");
   const lines: string[] = [];
@@ -246,3 +246,13 @@ export const addFromPlanTracker = action(addFromPlanTrackerSchema, "signedIn", a
   refreshFigures();
   return { added };
 }, "add the rows to Closing");
+
+/** Undo of the rows just logged together (#1270): off the log again, but for those worked on since. */
+export const undoLogged = action(closeoutRowsSchema, "signedIn", async (input) => {
+  const ids = idsOf(input);
+  await guardRows(ids);
+  const undone = await undoClosingRows(ids);
+  refreshFigures();
+  if (!undone) throw new UserError("These rows were worked on since: they stay on the log.", "stale");
+  return { undone };
+}, "take the rows off Closing");

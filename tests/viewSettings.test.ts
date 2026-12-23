@@ -9,7 +9,6 @@ import { COLS as MTR, RUN_COLS } from "@/components/MtrRowsView";
 import { COLS as DQ, CHECK_COLS } from "@/components/DataQualityView";
 import { SHEET as CLOSING } from "@/components/CloseoutClient";
 import { COLS as STOPS } from "@/components/ShiftDowntime";
-import { COLS as BOMS } from "@/components/ActiveBoms";
 import { USER_COLS } from "@/app/admin/users/UsersManager";
 import { GAP_COLS } from "@/components/PlanLibrary";
 import { MAP_COLS } from "@/components/report/PartsMaps";
@@ -19,7 +18,7 @@ import { COLS as DELAYS } from "@/components/DelaysView";
 const SHEETS: Record<keyof typeof VIEW_TABLES, object> = {
   "records.production": RECORD_COLS, "log.attendance": attCols(() => 0), "mtr.rows": MTR, "mtr.runs": RUN_COLS,
   "quality.issues": DQ, "quality.checks": CHECK_COLS, "closing.log": CLOSING, "handover.painted": PAINTED_COLS, "handover.toLog": TO_LOG_COLS,
-  stops: STOPS, "trace.boms": BOMS, users: USER_COLS, "library.gaps": GAP_COLS, "library.maps": MAP_COLS, delays: DELAYS,
+  stops: STOPS, users: USER_COLS, "library.gaps": GAP_COLS, "library.maps": MAP_COLS, delays: DELAYS,
 };
 
 describe("ADR 0115: the screens' looks are data", () => {

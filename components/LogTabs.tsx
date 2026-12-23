@@ -62,10 +62,11 @@ export function LogTabs({ here, day, counts, missing = [] }: { here: LogTab; /**
     return () => document.removeEventListener("keydown", onKey);
   });
   const options: SegOption<LogTab>[] = TABS.map((t) => {
+    // beside an open paper: how many of the day's are on it (#1270)
     const n = shown[t.tab];
     return {
-      value: t.tab, word: t.word, label: t.word, count: n, href: hrefOf(t.tab),
-      title: `${t.title}${paper !== null ? ` (the paper open: ${n})` : ""} · Ctrl + ← → between the tabs, Shift + ← → the day before / after`,
+      value: t.tab, word: t.word, label: t.word, count: paper !== null ? `${n} of ${counts[t.tab]}` : n, href: hrefOf(t.tab),
+      title: `${t.title}${paper !== null ? ` (${n} on the paper open, ${counts[t.tab]} on the day)` : ""} · Ctrl + ← → between the tabs, Shift + ← → the day before / after`,
     };
   });
   const shiftHref = (shift: string) => { const q = new URLSearchParams(sp); q.set("shift", shift); return `${path}?${q}`; };

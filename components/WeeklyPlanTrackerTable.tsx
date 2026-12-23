@@ -19,6 +19,7 @@ import { ITEMS, ITEM_NAME, isPaintExempt, type Item } from "@/lib/domain/constan
 import { traceHref } from "@/lib/domain/links";
 import { SheetButton, SheetEmpty, SheetProvider, useSheet, TableEmpty, TableFrame } from "@/components/DataTable";
 import { IconTag } from "@/components/Badge";
+import { itemLabel } from "@/lib/domain/orderBoard";
 import type { SheetCols } from "@/lib/domain/sheet";
 import type { WeeklyPlanTracker, WeeklyPlanDay } from "@/lib/domain/weeklyPlanView";
 import type { WeeklyMonth, WeeklyPlanMoRow, WeeklyPlanRow } from "@/lib/domain/weeklyPlanView";
@@ -27,10 +28,6 @@ import { formatPercent } from "@/lib/domain/format";
 /* One weekly plan by DELIVERY DAY. The date runs down the left edge as a rail
    so it never breaks the grid, and every day repeats its own column headers —
    each day asks for different components, so each day gets its own columns. */
-
-const TINT: Record<WeeklyStage, string> = {
-  cut: "var(--cut-tint)", weld: "var(--weld-tint)", shb: "var(--paint-tint)", finish: "var(--paint-tint)", delivered: "var(--dlvd-tint)",
-};
 
 /** The stages a component is made through — every one but Delivered. */
 type MadeStage = Exclude<WeeklyStage, "delivered">;
@@ -128,7 +125,7 @@ export function WeeklyPlanTrackerTable({ data, tabs, seeDelivered = true }: {
           <h1 className="fl-title">Orders</h1>
           {tabs}
           <WeekPlanPicker plans={data.planNos} value={data.planNo} current={data.currentPlanNo} />
-          <SearchBox value={q} onChange={setQ} placeholder="Search orders…" settle />
+          <SearchBox value={q} onChange={setQ} placeholder="Filter these orders" settle />
         </>}
       >
         <MoreFilters active={Number(!!stage) + Number(hideDone === "1")}>
@@ -142,7 +139,7 @@ export function WeeklyPlanTrackerTable({ data, tabs, seeDelivered = true }: {
       {itemStats.length > 0 && (
         <div className={`print-keep ${RING_GRID}`}>
           {itemStats.map(({ it, need, done }) => (
-            <RingCard key={it} label={it} name={ITEM_NAME[it]} color={itemColor(it)} note={doneWord(metric, it)} done={done} need={need} wide compact />
+            <RingCard key={it} label={itemLabel(it)} color={itemColor(it)} note={doneWord(metric, it)} done={done} need={need} wide compact />
           ))}
         </div>
       )}
@@ -153,7 +150,7 @@ export function WeeklyPlanTrackerTable({ data, tabs, seeDelivered = true }: {
         <TableEmpty filtered title="Nothing matches these filters" onClear={resetFilters} />
       ) : (
         <TableFrame className="print-flow print-fit print-tracker overflow-auto md:shrink md:min-h-0" density="own">
-          <table className="w-full text-sm border-collapse" data-cols-named>
+          <table className="w-full text-sm border-collapse weekly-table" data-cols-named>
             {days.map((d) => <DayBlock trace={trace} key={d.iso} day={d} stages={stages} metric={metric} q={q} onMoMenu={rowMenu.open} />)}
           </table>
         </TableFrame>
@@ -325,7 +322,7 @@ function DayBlock({ day, stages, metric, q = "", onMoMenu, trace }: { day: Weekl
           {madeOf[it]!.map((s) => {
             const stageWord = WEEKLY_STAGES.find((o) => o.value === s)!.label;
             return (
-              <td key={s} className={`px-1 py-1 tabnum text-xs ${c[s] >= owed ? "font-bold" : ""}`} style={{ background: TINT[s] }}>
+              <td key={s} className={`px-1 py-1 tabnum text-xs ${c[s] >= owed ? "font-bold" : ""}`}>
                 {c[s] || <span className="text-muted opacity-40">—</span>}
                 <AheadTag n={c.ahead?.[s] ?? 0} stage={stageWord} />
               </td>
@@ -333,7 +330,7 @@ function DayBlock({ day, stages, metric, q = "", onMoMenu, trace }: { day: Weekl
           })}
           {/* Delivered: made, then handed over */}
           {showsDelivered && (
-            <td className={`px-1 py-1 tabnum text-xs ${c.delivered >= owed ? "font-bold" : ""}`} style={{ background: TINT.delivered }}>
+            <td className={`px-1 py-1 tabnum text-xs ${c.delivered >= owed ? "font-bold" : ""}`}>
               {c.delivered || <span className="text-muted opacity-40">—</span>}
             </td>
           )}
@@ -351,17 +348,16 @@ function DayBlock({ day, stages, metric, q = "", onMoMenu, trace }: { day: Weekl
         <th
           rowSpan={sheet.rows.length + orderRows + 2 + (sheet.emptied ? 1 : 0)}
           // vertical text needs no width — a narrow rail buys the table columns
-          className={`p-0 w-7 align-middle border-r-2 border-border-strong ${day.isToday ? "bg-brand-fill text-on-brand" : "bg-brand-light/40"}`}
+          className={`p-0 w-7 align-top border-r-2 border-border-strong ${day.isToday ? "bg-brand-fill text-on-brand" : "bg-brand-light/40"}`}
           // a delivery date that passed unfinished reads red — colour alone, no extra text
           style={late && !day.isToday ? { background: "var(--bad-bg)", color: "var(--bad-fg)" } : undefined}
         >
-          <div className="mx-auto py-2 text-xs font-bold whitespace-nowrap" style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}>
+          <div className="weekly-day mx-auto py-2 text-xs font-bold whitespace-nowrap" style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}>
             {day.label}
           </div>
         </th>
         <th rowSpan={2} className="px-2 py-1 text-left bg-surface-2 text-foreground align-middle">Project (BOM)<SheetButton col="bom" name="Project (BOM)" /></th>
-        <th rowSpan={2} className="px-2 py-1 text-left bg-surface-2 text-foreground align-middle" title="The orders this project's promise is on">MO<SheetButton col="mo" name="MO" /></th>
-        <th rowSpan={2} className="px-2 py-1 text-left bg-surface-2 text-foreground align-middle" title="Sales order item">SOI<SheetButton col="soi" name="SOI" /></th>
+        <th rowSpan={2} className="px-2 py-1 text-left bg-surface-2 text-foreground align-middle" title="The orders this project's promise is on">MO<SheetButton col="mo" name="MO" /><span className="block text-label font-normal" title="Sales order item">SOI<SheetButton col="soi" name="SOI" /></span></th>
         <th rowSpan={2} className="px-2 py-1 bg-surface-2 text-foreground align-middle text-right" title="The monthly plan: what the orders are for in all — on a project's row every order its month's plan lists, on an MO's row that order">
           Month req<SheetButton col="monthReq" name="Monthly plan required" />
         </th>
@@ -374,7 +370,7 @@ function DayBlock({ day, stages, metric, q = "", onMoMenu, trace }: { day: Weekl
           <span className="block text-label font-normal">{metricLabel.short}</span>
         </th>
         {day.items.map((it) => (
-          <th key={it} colSpan={spanOf(it)} className="px-2 py-1 bg-surface-2 text-foreground border-l border-border-strong">{it}</th>
+          <th key={it} colSpan={spanOf(it)} className="px-2 py-1 bg-surface-2 text-foreground border-l border-border-strong" title={`${it}: ${ITEM_NAME[it]}`}>{itemLabel(it)}</th>
         ))}
       </tr>
       {/* each sub-header sits over the column it labels — one <th> each, never a
@@ -385,13 +381,13 @@ function DayBlock({ day, stages, metric, q = "", onMoMenu, trace }: { day: Weekl
             <th data-col={`${it}:req`} className="px-1 py-0.5 font-medium border-l border-border-strong">Req<SheetButton col={`${it}:req`} name={`${ITEM_NAME[it]} required`} /></th>
             {madeOf[it]!.map((s) => (
               // the core is never painted: its shot blast is its last stage, and what it is finished by
-              <th key={s} data-col={`${it}:${s}`} className="px-1 py-0.5 font-medium" title={s === "shb" && isPaintExempt(it) ? "The core frame is never painted — its shot blast is its last stage" : undefined}>
+              <th key={s} data-col={`${it}:${s}`} className="px-1 py-0.5 font-medium" title={s === "shb" && isPaintExempt(it) ? "Shot blast: the core frame is never painted, so it is its last stage" : WEEKLY_STAGES.find((o) => o.value === s)!.label}>
                 {WEEKLY_STAGES.find((o) => o.value === s)!.short}
                 <SheetButton col={`${it}:${s}`} name={`${ITEM_NAME[it]} ${WEEKLY_STAGES.find((o) => o.value === s)!.label.toLowerCase()}`} />
               </th>
             ))}
             {showsDelivered && (
-              <th data-col={`${it}:delivered`} className="px-1 py-0.5 font-medium" title="Delivered — units supplied to Area 2 on the MTR (SF01 → PF01, the hourly sync)">
+              <th data-col={`${it}:delivered`} className="px-1 py-0.5 font-medium" title="Delivered: units supplied to Area 2 on the MTR (SF01 to PF01, the hourly pull)">
                 {WEEKLY_STAGES.find((o) => o.value === "delivered")!.short}<SheetButton col={`${it}:delivered`} name={`${ITEM_NAME[it]} delivered`} />
               </th>
             )}
@@ -400,7 +396,7 @@ function DayBlock({ day, stages, metric, q = "", onMoMenu, trace }: { day: Weekl
       </tr>
 
       {sheet.emptied && (
-        <tr><td colSpan={6 + day.items.reduce((n, it) => n + spanOf(it), 0)} className="p-0"><SheetEmpty sheet={sheet} /></td></tr>
+        <tr><td colSpan={5 + day.items.reduce((n, it) => n + spanOf(it), 0)} className="p-0"><SheetEmpty sheet={sheet} /></td></tr>
       )}
       {sheet.rows.map((r) => {
         const cov = weeklyCoverage(r, metric);
@@ -442,9 +438,7 @@ function DayBlock({ day, stages, metric, q = "", onMoMenu, trace }: { day: Weekl
               ) : r.mos.length === 0 ? <span className="text-muted">—</span> : r.mos.map((mo) => (
                 <MoCode key={mo} mo={mo} className="block w-fit" />
               ))}
-            </td>
-            <td className="px-2 py-1 text-left whitespace-nowrap">
-              <Soi soi={r.soi} />
+              <span className="block font-normal text-muted"><Soi soi={r.soi} /></span>
             </td>
             <MonthCells month={r.month} items={day.items} stage={metric} />
             <td className={`px-2 py-1 tabnum font-bold ${pctClass(cov)}`}>
@@ -464,7 +458,6 @@ function DayBlock({ day, stages, metric, q = "", onMoMenu, trace }: { day: Weekl
                 <td className="px-2 py-1 text-left text-xs font-semibold">
                   <MoCode mo={o.mo} className="block w-fit" />
                 </td>
-                <td className="px-2 py-1" />
                 <MonthCells month={o.month} items={day.items} stage={metric} />
                 <td className={`px-2 py-1 tabnum font-bold ${pctClass(oCov)}`}>
                   {oCov === null ? <span className="text-muted opacity-40">—</span> : formatPercent(oCov)}

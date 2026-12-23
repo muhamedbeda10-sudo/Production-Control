@@ -36,6 +36,8 @@ type ViewerProps = {
   focus?: { file: number; top: number; bottom: number } | null;
   /** The page's own buttons in the papers' bar (the review mark). */
   actions?: ReactNode;
+  /** What is done on the paper beside it: a row's fix, over the photo (#1270). */
+  above?: ReactNode;
   /** The page's own pages, shown first, before the files and the words (a form's Content and Details). */
   pages?: readonly PaperPage[];
   /** The panel's title in place of the file's name (a form's name). */
@@ -68,13 +70,15 @@ export function PaperViewer(props: ViewerProps) {
   const p = usePapers(props);
   return (
     <Modal title={props.title ?? p.item?.name ?? "Paper"} sub={props.sub} width="max-w-6xl" focusField={false} onClose={props.onClose}>
-      <PaperBody {...p} text={props.text} onTurn={props.onTurn} focus={props.focus} actions={props.actions} />
+      <PaperBody {...p} text={props.text} onTurn={props.onTurn} focus={props.focus} actions={props.actions} above={props.above} />
     </Modal>
   );
 }
 
 const DOCK_KEY = "paperDock.width";
-const DOCK_MIN = 320, DOCK_DEFAULT = 380;
+const DOCK_MIN = 320;
+/** Over a third of the window: a photo as wide as its panel is read without zooming. */
+const dockDefault = () => Math.min(680, Math.round(window.innerWidth * 0.36));
 const dockMax = () => Math.max(DOCK_MIN, Math.round(window.innerWidth * 0.7));
 const clampDock = (w: number) => Math.min(dockMax(), Math.max(DOCK_MIN, Math.round(w)));
 
@@ -85,7 +89,7 @@ export function PaperDock(props: ViewerProps) {
   const p = usePapers(props);
   // drawn on the client only (no room is known on the server: usePaperDockRoom), so the kept width is read at once
   const [width, setWidth] = useState(() => {
-    try { return clampDock(Number(localStorage.getItem(DOCK_KEY)) || DOCK_DEFAULT); } catch { return clampDock(DOCK_DEFAULT); }
+    try { return clampDock(Number(localStorage.getItem(DOCK_KEY)) || dockDefault()); } catch { return clampDock(dockDefault()); }
   });
   // the panel fills the window from where it stands down to the bottom (above the page's own scroll it stands lower
   // than its sticky place under the bar)
@@ -125,7 +129,7 @@ export function PaperDock(props: ViewerProps) {
   };
   const Icon = p.icon;
   return (
-    <aside ref={panel} className="paper-dock" style={{ width }} {...{ [FILL_BESIDE]: "" }} aria-label={`Paper: ${props.title ?? p.item?.name ?? "Paper"}`}>
+    <aside ref={panel} className="paper-dock" data-work={props.above ? "" : undefined} style={{ width }} {...{ [FILL_BESIDE]: "" }} aria-label={`Paper: ${props.title ?? p.item?.name ?? "Paper"}`}>
       <div role="separator" aria-orientation="vertical" aria-label="Paper panel width" aria-valuenow={width} aria-valuemin={DOCK_MIN} tabIndex={0}
         className="paper-dock-edge" title="Drag to widen or narrow the paper" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onKeyDown={key} />
       <div className="paper-dock-head">
@@ -136,16 +140,17 @@ export function PaperDock(props: ViewerProps) {
         </div>
         <IconButton className="ms-auto" icon={X} label="Close the paper" onClick={props.onClose} />
       </div>
-      <div className="paper-dock-body"><PaperBody {...p} text={props.text} onTurn={props.onTurn} focus={props.focus} actions={props.actions} /></div>
+      <div className="paper-dock-body"><PaperBody {...p} text={props.text} onTurn={props.onTurn} focus={props.focus} actions={props.actions} above={props.above} /></div>
     </aside>
   );
 }
 
-function PaperBody({ items, pick, setPick, item, f, text, onTurn, focus, actions }: ReturnType<typeof usePapers> & Pick<ViewerProps, "text" | "onTurn" | "focus" | "actions">) {
+function PaperBody({ items, pick, setPick, item, f, text, onTurn, focus, actions, above }: ReturnType<typeof usePapers> & Pick<ViewerProps, "text" | "onTurn" | "focus" | "actions" | "above">) {
   const band = focus && String(focus.file) === pick ? focus : null;
   return (
     <>
-      <div className="mb-3 flex flex-wrap items-center gap-2">
+      {above}
+      <div className="paper-files mb-2 flex flex-wrap items-center gap-2">
         {actions}
         {items.length > 1 && (
           <Segmented className="max-w-full overflow-x-auto" label="The papers of this recording" value={pick} onChange={setPick} options={items.map((i) => ({
@@ -182,7 +187,7 @@ function FileView({ url, name, turn, band, onTurn }: { url: string; name: string
 const ZOOM_MAX = 6, ZOOM_STEP = 1.5;
 const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(1, z));
 
-/** A photo fitted to the window; zoom in (the wheel, around the pointer, or the buttons; a click: fit ↔ 2×) to read it,
+/** A photo as wide as its place (its foot is scrolled to); zoom in (the wheel, around the pointer, or the buttons; a click: fit ↔ 2×) to read it,
  *  drag or scroll to move, turn it when it was taken sideways: the turn is kept on the paper (`onTurn`, #930) so it opens
  *  upright next time. Its size is laid out turned (a CSS turn alone keeps the unturned box, so a corner could not be
  *  scrolled to). The browser already reads a photo's own EXIF orientation. */
@@ -238,13 +243,14 @@ function ImageView({ url, name, turn: turn0 = 0, band, onTurn }: { url: string; 
   const bandKey = band ? `${band.top}|${band.bottom}` : "";
   const [zoomedFor, setZoomedFor] = useState("");
   if (bandKey && bandKey !== zoomedFor) { setZoomedFor(bandKey); if (zoom === 1) setZoom(2); }
-  // the turned photo's size on screen: fitted to the box, then zoomed
+  // the turned photo's size on screen: as wide as the box (Beda 23-12: no grey gap around it), then zoomed
   const size = nat && room ? (() => {
     const w = sideways ? nat.h : nat.w, h = sideways ? nat.w : nat.h;
-    const scale = Math.min(room.w / w, room.h / h, 1) * zoom;
+    const scale = (room.w / w) * zoom;
     return { w: w * scale, h: h * scale, imgW: nat.w * scale, imgH: nat.h * scale };
   })() : null;
-  const showBand = !!band && turn === 0;
+  // the band is read on the paper upright (a row is a band across it only then), so it stands on the photo as turned
+  const showBand = !!band;
   useEffect(() => {
     const el = box.current;
     if (showBand && size && band && el) el.scrollTo({ left: Math.max(0, (size.w - el.clientWidth) / 2), top: Math.max(0, ((band.top + band.bottom) / 2) * size.h - el.clientHeight / 2), behavior: "smooth" });

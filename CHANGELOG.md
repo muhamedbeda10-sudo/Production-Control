@@ -4,6 +4,17 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-23 morning 77, Riyadh (one Orders page, the review of the five pages #1270 #1271)
+
+- Deploy note: no migration, no facts rebuild. To go back: release 76, master `aff0a11`.
+- **One Orders page** (#1271, Beda 23-12, ADR 0132): the weekly plan, the delay notes and the BoMs are views and a grouping of Orders. A late order's reason is a column, written from its row beside the list; the stations with late orders come first, an order nothing is made of is one low line; the filters stay in sight while the page scrolls. Old addresses open the new places.
+- **The review of the five pages** (#1270, Beda 23-12), on the three lines:
+  - **Records**: a fix opens beside its paper, the part and its Parts # on top and the cursor on the quantity; **Reading is right** beside Quantity is right (kept in Change history, the row's other reasons stay); a button beside each reason, a reason repeated for one BoM written once, the papers of the day folded on one button, every number says what it counts, no sideways scroll at 1280. On a phone the missing papers and the rows to check come first. Attendance names each row's paper and leaves out a column nobody has a figure in.
+  - **Handover**: Log all says how many rows, orders and pieces before it logs, one tick picks all or none, and Undo takes back what was just logged. The four steps are one low strip.
+  - **Delay notes** and Today judge lateness on the same day; an order's page says up to which day its papers and its deliveries are counted. An order past its day that is not late says why ("off the weekly sheet"), one made in full says what is still to deliver.
+  - The weekly plan names its components and stages in full, with no sideways scroll at 1440. One line switch in words. The top bar keeps the counts' place, and the search keeps what is typed before it opens.
+  - Fixed: the part headings of the LV and MB plan sheets were listed as open orders ("Required, Now at"): 26 on LV panels, 5 on meter boxes in the checked copy. The Orders and Today counts drop by them.
+
 ## 2026-12-23 morning 76, Riyadh (master `aff0a11`: the pages arranged by Hadi's guide, `hadi-ui` 0.3.1 #1267)
 
 - Deploy note: no migration, no facts rebuild. To go back: release 75, master `b733cfb`.

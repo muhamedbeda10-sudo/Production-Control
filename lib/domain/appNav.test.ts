@@ -37,7 +37,7 @@ describe("ADR 0130: five pages and Setup", () => {
 
   it("lights the page an address is of, whichever of its faces it opens", () => {
     const here = (l: NavLocation) => navHere(appNav(owner, l))?.label ?? null;
-    expect(here(at("/orders/weekly"))).toBe("Orders");
+    expect(here(at("/orders"))).toBe("Orders");
     expect(here(at("/trace", "mo=PF01/MO/1"))).toBe("Orders");
     expect(here(at("/records", "view=stops"))).toBe("Records");
     expect(here(at("/handover", "step=mtr"))).toBe("Handover");
@@ -52,7 +52,7 @@ describe("ADR 0130: five pages and Setup", () => {
 describe("the search by a screen's name, the old ones too", () => {
   const first = (q: string) => matchPages(appNav(owner, at("/today")).search, q)[0]?.href;
   it("finds each face by its own name", () => {
-    expect(first("weekly")).toBe("/orders/weekly?line=TR");
+    expect(first("weekly")).toBe("/orders?line=TR&view=week");
     expect(first("machine stops")).toBe("/records?view=stops");
     expect(first("closed on")).toBe("/handover?step=closed");
     expect(first("data quality")).toBe("/reports/checks");

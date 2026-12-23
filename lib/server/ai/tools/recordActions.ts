@@ -121,7 +121,7 @@ const getDayPapers: ReadTool<{ day: string }> = {
 
 // ---------------------------------------------------------------- record papers
 
-/** Where a row is written on its paper: a band from the top (0) to the foot (1) of the photo (#931). */
+/** Where a row is written on its paper: a band from the top (0) to the foot (1) of the paper held upright (#931). */
 interface PlaceIn { top: number; bottom: number }
 interface ProdIn { sure?: boolean; place?: PlaceIn; date?: string; shift?: string; stage: string; machine?: string; fg?: string; part?: string; qty: number; parts_no?: string; mo?: string; bom?: string; note?: string; ahead_reason?: string; record_anyway?: boolean }
 interface AttIn { sure?: boolean; place?: PlaceIn; date?: string; shift?: string; dept: string; present: number; absent?: number | null; vacation?: number | null; rental?: number | null; overtime?: number | null; leadman?: number | null; note?: string; replace?: boolean }
@@ -215,7 +215,7 @@ const ROW_FIELDS = {
   shift: { ...SHIFT, description: "Day or Night. Left out with no date: the shift running now." },
   place: {
     type: "object", additionalProperties: false, required: ["top", "bottom"],
-    description: "Where the row is written on the photo sent (photo_file_id): a band from its top (0) to its foot (1), e.g. {top: 0.42, bottom: 0.47}. The Log zooms onto it when the row is opened. Leave out when not sure.",
+    description: "Where the row is written on the photo sent (photo_file_id): a band from the top (0) to the foot (1) of the paper held upright (a photo taken sideways: as it reads once turned), e.g. {top: 0.42, bottom: 0.47}. The Log zooms onto it when the row is opened. Leave out when not sure.",
     properties: { top: { type: "number", minimum: 0, maximum: 1 }, bottom: { type: "number", minimum: 0, maximum: 1 } },
   },
 } as const;

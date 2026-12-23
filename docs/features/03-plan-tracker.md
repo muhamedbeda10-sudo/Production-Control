@@ -1,6 +1,6 @@
 # Plan Tracker
 
-> Since 22-12 the Plan Tracker is **Orders** (`/orders`, the weekly plan `/orders/weekly`; ADR 0130). What is said below of its figures and rules still holds; its monthly grid is the Orders page.
+> Since 22-12 the Plan Tracker is **Orders** (`/orders`, the weekly plan `/orders?view=week`; ADR 0130, 0132). What is said below of its figures and rules still holds; its monthly grid is the Orders page.
 
 **Plan Tracker** (`/tracker`) — the transformers' monthly sheet (one row per BOM, its MOs merged; per component its stages), the LV panels' and meter boxes' sheet (one panel or part per row), and the transformers' weekly plan day by day. Every number is the tracking engine's (`lib/tracking/engine.js` through `lib/server/tracking.ts`; the rows are built in `lib/tracking/oldTracker.ts`): Achievement counts every making stage (D221), and Done, Remaining, status and Delayed are the engine's.
 **Both sheets only read.** Nothing on an order is typed on the tracker — no stage cell, no spec, no Required quantity, no Edit order, no hold or priority set by hand (D210, D213). (A BOM's drawing & nesting mark and the 🧱 material left the app 11-12, #397; their rows stay in `BomPrepEvent` and `MoMaterial*`.) The specs (KVA, Color, CRC, SFM) and Fins are the plan's; the orders come in with the plan.

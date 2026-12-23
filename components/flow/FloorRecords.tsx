@@ -5,7 +5,6 @@ import { ROSTER_DEPTS } from "@/lib/domain/shifts";
 import { getShiftHours } from "@/lib/server/data";
 import { getDowntimeDay } from "@/lib/server/downtime";
 import { AttendanceLog, AttendanceTyping, LogSearch, LogShowVoided, NoProductionTicks, ShiftDowntime, ShiftsLineFilter, ShiftsWorkspace } from "@/components/flow/LazyFloor";
-import { Segmented } from "@/components/primitives";
 import type { WorkspaceTab } from "@/components/ShiftsWorkspace";
 import { parseRosterFilter, rosterDepts } from "@/lib/domain/roster";
 import { ROSTER_DEPT_LINE } from "@/lib/domain/shifts";
@@ -131,13 +130,13 @@ function AttendanceModes({ day, sec, rec, now }: { day: string; sec?: string; re
   const href = (d: string, r?: string) => `/records?${new URLSearchParams({ view: "attendance", day: d, ...(sec ? { sec } : {}), ...(r ? { rec: r } : {}) })}`;
   const typeOption = (s: ShiftName) => {
     const d = shiftDay(day, s, now);
-    return { value: d === day ? s : `last-${s}`, label: d === day ? `Type ${s} shift` : `Type last ${s.toLowerCase()} (${d.slice(8, 10)}-${d.slice(5, 7)})`, href: href(d, s.toLowerCase()) };
+    return { label: d === day ? `Type ${s} shift` : `Type last ${s.toLowerCase()} (${d.slice(8, 10)}-${d.slice(5, 7)})`, href: href(d, s.toLowerCase()) };
   };
-  // a shift typed for the day before is never the lit one
-  const options = [{ value: "both", label: "Day + Night", href: href(day) }, typeOption("Day"), typeOption("Night")];
+  const back = rec && <Link className="fl-link" href={href(day)} scroll={false}>Back to the rows</Link>;
   return (
-    <span className="no-print" title="Typed here or recorded from the papers through the API: one count either way">
-      <Segmented label="Attendance" value={rec ?? "both"} scroll={false} options={options} />
+    <span className="fl-bar no-print" title="Typed here or recorded from the papers through the API: one count either way">
+      {back}
+      {(["Day", "Night"] as const).filter((s) => s !== rec).map((s) => { const o = typeOption(s); return <Link key={s} className="hd-btn btn-lg hd-btn-plain" scroll={false} href={o.href}>{o.label}</Link>; })}
     </span>
   );
 }

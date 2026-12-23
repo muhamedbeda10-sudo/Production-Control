@@ -43,7 +43,7 @@ async function papersIn(day: string, shift: PageShift) {
   return chips && papersOfDayOf(day, shift === "full" ? chips : chips.map((c) => ({ ...c, [shift === "day" ? "night" : "day"]: "none" as const })));
 }
 
-/** The counts beside the pages' names in the top bar: the late orders, the papers missing, the lines to log. One that
+/** The counts beside the pages' names in the top bar: the late orders, the papers missing, the rows to log. One that
  *  cannot be read is left out. */
 export async function navCounts(day: string, shift: PageShift): Promise<NavCounts> {
   const [run, papers, waits] = await Promise.all([engineTracker(day).catch(() => null), papersIn(day, shift), getClosingWaits().catch(() => [])]);
@@ -56,7 +56,8 @@ export async function navCounts(day: string, shift: PageShift): Promise<NavCount
 /** The day's four steps: papers in, rows to check, the report, the handover. */
 export async function daySteps(day: string, shift: PageShift, now = new Date()): Promise<DaySteps> {
   const [p, log, ready, waits] = await Promise.all([papersIn(day, shift), logView(day, day), dayReadiness(day, shift, now), getClosingWaits().catch(() => [])]);
-  const rows = [...(log?.entries ?? []), ...(log?.extra ?? [])].filter((e) => shift === "full" || e.shift.toLowerCase() === shift);
+  // the voided rows count nowhere, here as on Records (#1270)
+  const rows = [...(log?.entries ?? []), ...(log?.extra ?? [])].filter((e) => !e.voided && (shift === "full" || e.shift.toLowerCase() === shift));
   // a paper a person marked reviewed is checked: its rows wait for nobody
   const open = rows.filter((e) => e.recording === null || !log?.reviewed[e.recording]);
   const counts = reviewCounts(open);
@@ -74,7 +75,7 @@ export interface TodayLine extends LinePiles {
   made: number | null; target: number | null;
   trend: TrendPoint[];
 }
-export interface LateOrder extends Pick<BoardRow, "mo" | "bom" | "kva" | "left" | "required" | "daysLate" | "held" | "heldPart"> {
+export interface LateOrder extends Pick<BoardRow, "mo" | "bom" | "kva" | "left" | "required" | "daysLate" | "held" | "heldPart" | "progress"> {
   line: ProductLine; note: string; says: boolean;
 }
 export interface TodayView {
@@ -114,8 +115,8 @@ export async function todayView(day: string, shift: PageShift, now = new Date())
       total: late.length, byLine: Object.fromEntries(PRODUCT_LINES.map((l) => [l, late.filter((r) => r.line === l).length])) as Record<ProductLine, number>,
       held: lateByHeld(late),
       closest: closestToFinished(rows).map((r): LateOrder => {
-        const { mo, bom, kva, left, required, daysLate, held, heldPart, line } = r, says = noteSaysDone({ reason: r.reason, action: r.recovery });
-        return { mo, bom, kva, left, required, daysLate, held, heldPart, line, says, note: noteWords(r, says) };
+        const { mo, bom, kva, left, required, daysLate, held, heldPart, line, progress } = r, says = noteSaysDone({ reason: r.reason, action: r.recovery });
+        return { mo, bom, kva, left, required, daysLate, held, heldPart, line, progress, says, note: noteWords(r, says) };
       }),
       reasons: [...reasons].map(([reason, count]) => ({ reason: reason === NO_REASON ? "No reason given" : reason, count })).sort((a, b) => b.count - a.count),
     },

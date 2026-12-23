@@ -21,8 +21,8 @@ export function ThemeToggle({ icon = false }: { icon?: boolean }) {
   }
   return (
     <button type="button" role="menuitem" onClick={toggle} className="menu-row">
-      <span className="contents dark:hidden"><Moon size={16} aria-hidden /> Dark mode</span>
-      <span className="hidden dark:contents"><Sun size={16} aria-hidden /> Light mode</span>
+      <span className="contents dark:hidden"><Moon size={16} aria-hidden /> Switch to dark</span>
+      <span className="hidden dark:contents"><Sun size={16} aria-hidden /> Switch to light</span>
     </button>
   );
 }

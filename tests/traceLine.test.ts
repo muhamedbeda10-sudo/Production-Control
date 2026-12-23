@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-const h = vi.hoisted(() => ({ guard: vi.fn(), line: vi.fn(), withLine: vi.fn(), tr: vi.fn(), lv: vi.fn(), order: vi.fn(), me: vi.fn(), can: vi.fn(), active: vi.fn() }));
+const h = vi.hoisted(() => ({ guard: vi.fn(), line: vi.fn(), withLine: vi.fn(), tr: vi.fn(), lv: vi.fn(), order: vi.fn(), me: vi.fn(), can: vi.fn() }));
 vi.mock("@/lib/server/auth", () => ({ guardTab: h.guard, getCurrentUser: h.me, hiddenTabsOf: (u: { hiddenTabs?: string } | null) => new Set((u?.hiddenTabs ?? "").split(",").filter(Boolean)) }));
 vi.mock("@/lib/server/line", () => ({ getActiveLine: h.line, withLine: h.withLine }));
 vi.mock("@/lib/server/trace", () => ({ getTrace: h.tr }));
@@ -11,8 +11,6 @@ vi.mock("@/lib/server/tracking", () => ({ engineOrders: async () => { const r = 
 vi.mock("@/components/LvTraceView", () => ({ LvTraceView: () => null }));
 vi.mock("@/components/TraceView", () => ({ TraceView: () => null }));
 vi.mock("@/lib/server/access", () => ({ userCan: h.can }));
-vi.mock("@/lib/server/bomMap", () => ({ engineActiveBoms: h.active }));
-vi.mock("@/components/BomMap", () => ({ ActiveBomsList: () => null }));
 vi.mock("@/components/TraceSearch", () => ({ TraceSearch: () => null }));
 vi.mock("@/lib/server/oneOrder", () => ({ oneOrder: async () => null }));
 vi.mock("@/lib/server/pageDay", () => ({ pageDay: async () => ({ day: "2026-12-08", shift: "full", days: ["2026-12-08"], newest: "2026-12-08", today: "2026-12-09", picked: false }) }));
@@ -29,7 +27,6 @@ beforeEach(() => {
   h.order.mockResolvedValue(null);
   h.me.mockResolvedValue({ id: 1, hiddenTabs: "" });
   h.can.mockReturnValue(true);
-  h.active.mockResolvedValue({ boms: [], month: "December 2026", countedTo: "2026-12-11" });
 });
 it("opens the cited panel record even when the screen is on the transformers", async () => {
   await TracePage({ searchParams: Promise.resolve({ mo: "LV-A", line: "LV" }) });
@@ -65,11 +62,6 @@ it("checks access before loading either line", async () => {
   expect(h.lv).not.toHaveBeenCalled();
   expect(h.tr).not.toHaveBeenCalled();
 });
-it("opens on the line's active BoMs when no code is named, only for whom sees the line (ADR 0065)", async () => {
-  await TracePage({ searchParams: Promise.resolve({ line: "MB" }) });
-  expect(h.can).toHaveBeenCalledWith(expect.anything(), "tracker.read", "MB");
-  expect(h.active).toHaveBeenCalledWith("MB");
-  h.active.mockClear(); h.can.mockReturnValue(false);
-  await TracePage({ searchParams: Promise.resolve({ line: "LV" }) });
-  expect(h.active).not.toHaveBeenCalled();
+it("sends a Trace with no code to the line's orders, one line a BoM (ADR 0132)", async () => {
+  await expect(TracePage({ searchParams: Promise.resolve({ line: "MB" }) })).rejects.toMatchObject({ digest: expect.stringContaining("/orders?line=MB&by=bom") });
 });

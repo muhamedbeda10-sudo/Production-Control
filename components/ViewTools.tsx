@@ -36,7 +36,7 @@ export function ViewTools({account,line}:{account:number;line:ProductLine}) {
   function address(search:string) {
     const old = new URLSearchParams(search);
     const params = new URLSearchParams({line});
-    for (const k of ["q","status","month","week","stage","product","hideDone","nomap","closed","filter"])
+    for (const k of ["q","by","late","nowhy","status","month","week","stage","product","hideDone","nomap","closed","filter"])
       if (old.get(k)) params.set(k,old.get(k)!);
     return params.toString();
   }

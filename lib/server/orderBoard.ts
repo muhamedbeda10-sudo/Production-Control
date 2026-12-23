@@ -1,5 +1,5 @@
 import "server-only";
-import { orderBoardOf, type OrderBoard } from "@/lib/domain/orderBoard";
+import { isPlanHeading, orderBoardOf, type OrderBoard } from "@/lib/domain/orderBoard";
 import type { ProductLine } from "@/lib/domain/lines";
 import { rowsOfLine } from "@/lib/domain/lv";
 import type { OrderDues } from "@/lib/domain/orderBoard";
@@ -24,7 +24,7 @@ function noMapOf(run: TrackerRun, line: ProductLine): Set<string> {
 
 /** A line's orders of one run, the closed ones only when asked. */
 export function boardOfRun(run: TrackerRun, line: ProductLine, day: string, withClosed = false): { board: OrderBoard; closed: number } {
-  const tr = openFirst(line === "TR" ? run.tr : [], withClosed), lv = openFirst(line === "TR" ? [] : rowsOfLine(run.lv, line), withClosed);
+  const tr = openFirst(line === "TR" ? run.tr : [], withClosed), lv = openFirst(line === "TR" ? [] : rowsOfLine(run.lv, line).filter((r) => !isPlanHeading(r)), withClosed);
   return { board: orderBoardOf(line, day, { tr: tr.rows, lv: lv.rows }, duesOf(run, line), noMapOf(run, line)), closed: tr.closedTotal + lv.closedTotal };
 }
 

@@ -39,20 +39,24 @@ export function AttendanceLog({ rows: all, hrs, canFix, empty, addTo }: {
   addTo?: { day: string; depts: readonly string[] };
 }) {
   const router = useRouter();
+  const [typed, setTyped] = useState<AttTyped[]>([]);
   const [q] = useSavedFilter("log.q");
   const [onlyVoided] = useSavedToggle("log.voided");
   const hours = (a: AttEntry) => attendanceHours({ present: a.present ?? 0, overtime: a.overtime ?? 0 }, hrs.short, hrs.overtime).hours;
   const needle = q.trim().toLowerCase();
+  // a figure nobody has on the day takes no column (the Leadman on most days); what is typed at the foot needs them all
+  const figures = typed.length ? ATT_FIGURES : ATT_FIGURES.filter((k) => k !== "leadman" || all.some((a) => a.leadman !== null));
   const kept = all.filter((a) => (onlyVoided ? !!a.voided : !a.voided) && (!needle || [a.shift, a.dept, a.note, ...ATT_FIGURES.map((k) => String(a[k] ?? ""))].some((x) => x.toLowerCase().includes(needle))));
   const paperOnly = usePaperOnly(kept, (a) => a.recording);
   const sheet = useSheet(paperOnly.rows, attCols(hours), "log.attendance");
   const rows = sheet.rows;
-  const { shown, open } = usePaperPanel();
+  const { shown, open, papers } = usePaperPanel();
+  // a department in a shift has a row per paper: the paper tells them apart
+  const paperOf = (a: AttEntry) => (a.recording === null ? a.note : paperShort(papers[a.recording]?.files[0]?.name) || a.note);
   const [fixing, setFixing] = useState<{ row: AttEntry; preset?: AttFix } | null>(null);
   const [change, setChange] = useState<Change | null>(null);
   const [historyOf, setHistoryOf] = useState<AttEntry | null>(null);
   const [error, setError] = useState("");
-  const [typed, setTyped] = useState<AttTyped[]>([]);
   const box = useRef<HTMLDivElement>(null);
   const done = () => router.refresh();
   const canEdit = (a: AttEntry) => canFix && !a.voided;
@@ -121,20 +125,20 @@ export function AttendanceLog({ rows: all, hrs, canFix, empty, addTo }: {
           <thead>
             <tr>
               <ColTh col="shift" name="Shift" /><ColTh col="dept" name="Department" />
-              {ATT_FIGURES.map((k) => <ColTh key={k} col={k} name={HEAD[k]} />)}
+              {figures.map((k) => <ColTh key={k} col={k} name={HEAD[k]} />)}
               <ColTh col="hours" name="Man-hours" title={`Present × ${hrs.short} h + overtime × ${hrs.overtime} h`} />
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 && <EmptyRow span={9}>{paperOnly.none ?? <span className="text-muted">{empty ?? "No attendance recorded."}</span>}</EmptyRow>}
+            {rows.length === 0 && <EmptyRow span={figures.length + 3}>{paperOnly.none ?? <span className="text-muted">{empty ?? "No attendance recorded."}</span>}</EmptyRow>}
             {rows.map((a) => {
               const rp = pick.rowProps(a);
               const cls = [rp.className, a.review?.length && "row-review", a.voided && "log-voided", shown !== null && a.recording === shown && "paper-shown"].filter(Boolean).join(" ") || undefined;
               return (
                 <tr key={a.id} {...rp} className={cls} title={[a.voided && `Voided${a.voided.by ? ` by ${a.voided.by}` : ""}${a.voided.reason ? `: ${a.voided.reason}` : ""}`, a.recording === null && "No paper (typed, or from the planning sheet)"].filter(Boolean).join("\n") || undefined}>
                   <td>{a.shift}</td>
-                  <td>{a.dept}</td>
-                  {ATT_FIGURES.map((k) => <FigureCell key={k} row={a} field={k} canEdit={canEdit(a)} onCommit={(v) => void saveCell(a, k, v)} />)}
+                  <td>{a.dept}{paperOf(a) && <span className="fl-sub" title={paperOf(a)}>{paperOf(a)}</span>}</td>
+                  {figures.map((k) => <FigureCell key={k} row={a} field={k} canEdit={canEdit(a)} onCommit={(v) => void saveCell(a, k, v)} />)}
                   <td className="tabnum text-right">{Math.round(hours(a) * 10) / 10}</td>
                 </tr>
               );
@@ -146,7 +150,7 @@ export function AttendanceLog({ rows: all, hrs, canFix, empty, addTo }: {
             return (
               <>
                 <td colSpan={2}>{which === "total" ? (paperOnly.only ? "This paper" : "Total") : "Picked"} · {counted(rs).length}{which === "total" && paperOnly.toggle}</td>
-                {ATT_FIGURES.map((k) => <td key={k} className="tabnum text-right">{sum(rs, (a) => a[k])}</td>)}
+                {figures.map((k) => <td key={k} className="tabnum text-right">{sum(rs, (a) => a[k])}</td>)}
                 <td className="tabnum text-right">{Math.round(sum(rs, hours) * 10) / 10}</td>
               </>
             );
@@ -160,6 +164,9 @@ export function AttendanceLog({ rows: all, hrs, canFix, empty, addTo }: {
     </>
   );
 }
+
+/** A paper's name without its day, shift and ending: "TX-Cutting B4-09". */
+export const paperShort = (name: string | undefined): string => (name ?? "").replace(/\.[a-z0-9]+$/i, "").replace(/^\d{4}-\d{2}-\d{2}[ _-]*/, "").replace(/[ _-]*(day|night)\b/gi, "").replace(/_/g, " ").trim();
 
 /** The heads' sort and filter (every Log table filters from its column heads). */
 export const attCols = (hours: (a: AttEntry) => number): SheetCols<AttEntry> => ({

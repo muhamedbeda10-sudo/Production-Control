@@ -20,7 +20,7 @@ const PaperViewer = dynamic(() => import("@/components/PaperViewer").then((m) =>
 // view. The Log's production and extra work rows and Shifts' attendance use it.
 
 /** One recording's papers: its kept files, the words its rows were read from, who recorded it and when. */
-export interface PaperSet { files: readonly RecordedFile[]; text?: string | null; by?: string | null; at?: string | null; rows?: number;
+export interface PaperSet { files: readonly RecordedFile[]; text?: string | null; by?: string | null; at?: string | null; /** how many rows it holds, by kind */ holds?: string;
   /** The page's own pages before the files (a form's Content and Details), and the panel's title. */
   pages?: readonly PaperPage[]; title?: string }
 
@@ -48,11 +48,15 @@ let carried: number | null = null;
 /** The open paper goes along to the page the tab opens. */
 export const carryPaper = (recording: number | null) => { carried = recording; };
 
-const subOf = (p: PaperSet) => [p.by ?? "—", p.at ? formatDateTime(p.at) : null, p.rows !== undefined ? `${p.rows} row${p.rows === 1 ? "" : "s"}` : null].filter(Boolean).join(" · ");
+const subOf = (p: PaperSet) => [p.by ?? "—", p.at ? formatDateTime(p.at) : null, p.holds || null].filter(Boolean).join(" · ");
 
-export function PaperPanel({ papers, className, children, actions, keepTurn = true }: { papers: Record<number, PaperSet>; /** the content's own layout (e.g. its spacing) */ className?: string; children: ReactNode;
+export function PaperPanel({ papers, className, children, actions, above, leave = (go) => go(), keepTurn = true }: { papers: Record<number, PaperSet>; /** the content's own layout (e.g. its spacing) */ className?: string; children: ReactNode;
   /** The page's own buttons for the paper shown (the Log's review mark, #931). */
   actions?: (recording: number) => ReactNode;
+  /** What is done on the paper shown, over its photo (a row's fix, #1270). */
+  above?: ReactNode;
+  /** Asked before the paper closes or another one takes its place, so nothing typed over it is lost. */
+  leave?: (go: () => void) => void;
   /** A photo's turn is kept on its recording (#930); false where the papers are no recording's (a printed form). */
   keepTurn?: boolean }) {
   // the paper open is in the address (?paper=, Beda 16-12): Back from a Trace link opens it again, its rows picked
@@ -94,7 +98,7 @@ export function PaperPanel({ papers, className, children, actions, keepTurn = tr
   const p = viewing ? papers[viewing.recording] : undefined;
   const view = viewing && p ? {
     files: p.files.map((f, i) => ({ ...f, turn: turns[`${viewing.recording}:${i}`] ?? f.turn })), text: p.text, start: viewing.start, sub: subOf(p), pages: p.pages, title: p.title,
-    onClose: () => setViewing(null), focus: viewing.focus, actions: actions?.(viewing.recording),
+    onClose: () => leave(() => setViewing(null)), focus: viewing.focus, actions: actions?.(viewing.recording), above,
     // kept on the paper so it opens upright next time, on every screen; a refusal (no right, the paper moved) keeps the turn here only
     onTurn: (index: number, turn: number) => {
       const rec = viewing.recording, f = p.files[index];
@@ -104,7 +108,8 @@ export function PaperPanel({ papers, className, children, actions, keepTurn = tr
   } : null;
   const split = !!view && docked === true;
   return (
-    <PaperCtx.Provider value={{ shown: view ? shown : null, open: (recording, start, focus) => setViewing({ recording, start: focus ? focus.file : start, focus }), close: () => setViewing(null), papers }}>
+    <PaperCtx.Provider value={{ shown: view ? shown : null, papers, close: () => leave(() => setViewing(null)),
+      open: (recording, start, focus) => { const go = () => setViewing({ recording, start: focus ? focus.file : start, focus }); if (recording === viewing?.recording) go(); else leave(go); } }}>
       <div className={split ? "paper-split" : undefined}>
         <div ref={main} className={[split && "paper-split-main", className].filter(Boolean).join(" ") || undefined}>{children}</div>
         {split && <PaperDock key={viewing!.recording} {...view} />}

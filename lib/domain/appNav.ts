@@ -61,7 +61,7 @@ export function appNav(a: NavAccess, at: NavLocation): AppNav {
 
   const pages = [
     ...only({ id: "today", href: "/today", label: "Today", icon: "today", title: "The day's steps, where the work is waiting, the late orders and the shift", open: a.canSee("/today"), on: under("/today") }),
-    ...only({ id: "orders", href: orders ?? "/orders", label: "Orders", icon: "orders", title: "Every open order by the station it waits at; the weekly plan and the delay notes", open: orders !== null, on: under("/orders", "/trace"), allLines: false }),
+    ...only({ id: "orders", href: orders ?? "/orders", label: "Orders", icon: "orders", title: "Every open order by the station it waits at; the weekly plan, the BoMs and the delay notes", open: orders !== null, on: under("/orders", "/trace"), allLines: false }),
     ...only({ id: "records", href: papers ? "/records" : "/records?view=attendance", label: "Records", icon: "records", title: "The papers of the day, their rows and what needs a look; the attendance and the machine stops", open: papers || floor, on: under("/records") }),
     ...only({ id: "handover", href: "/handover", label: "Handover", icon: "handover", title: "From painted, to Area 2, to closed on the ERP", open: a.canSee("/handover"), on: under("/handover") }),
     ...only({ id: "report", href: "/reports", label: "Report", icon: "report", title: "What to check before the report goes out, and the report as Excel opens it", open: a.canSee("/reports"), on: under("/reports") }),
@@ -82,9 +82,9 @@ export function appNav(a: NavAccess, at: NavLocation): AppNav {
   const face = (href: string, label: string, also: string, open = a.canSee(href)): SearchPage[] => (open ? [{ href, label, also, group: "Pages" }] : []);
   const search: SearchPage[] = [
     ...pages.map((p) => ({ href: p.href, label: p.label, group: "Pages", ...(p.id === "orders" ? { also: "Plan Tracker" } : p.id === "records" ? { also: "Log" } : p.id === "report" ? { also: "Reports" } : {}) })),
-    ...face("/orders/weekly?line=TR", "Weekly plan", "Orders Plan Tracker"),
-    ...face("/orders/delays", "Delay notes", "Orders late MOs Log Delays"),
-    ...face("/trace", "Active BoMs", "Orders Trace"),
+    ...face("/orders?line=TR&view=week", "Weekly plan", "Orders Plan Tracker"),
+    ...face("/orders?view=delays", "Delay notes", "Orders late MOs Log Delays"),
+    ...face("/orders?by=bom", "Active BoMs", "Orders Trace"),
     ...face("/records?view=attendance", "Attendance", "Records Log Shifts", floor),
     ...face("/records?view=stops", "Machine stops", "Records Log Shifts downtime", floor),
     ...face("/handover?step=mtr", "MTR deliveries", "Handover Log"),

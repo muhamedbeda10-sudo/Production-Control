@@ -14,7 +14,7 @@
  *  the ones the Dashboard's links have always used. */
 export const FILTER_PARAMS = {
   // the Orders page (#1256): what its groups are by, the late ones alone, and the Plan Tracker's own filters
-  board: { q: "q", by: "by", late: "late", status: "status", month: "month", week: "week", noMap: "nomap" },
+  board: { q: "q", by: "by", late: "late", noWhy: "nowhy", status: "status", month: "month", week: "week", noMap: "nomap" },
   tracker: { q: "q", status: "status", month: "month", deptStage: "stage", week: "week", hideDone: "hideDone", noMap: "nomap", face: "face" },
   lvtracker: { q: "q", product: "product", status: "status", month: "month", week: "week", deptStage: "stage", hideDone: "hideDone", face: "face" },
   wtracker: { q: "q", stage: "stage", hideDone: "hideDone" },
@@ -30,8 +30,6 @@ export const FILTER_PARAMS = {
   requests: { q: "q", status: "status", kind: "kind", from: "from" },
   // the Log's Delays view (#1006)
   delays: { q: "q", state: "state", line: "lineOf", reason: "reason" },
-  // Trace's landing: the active BoMs (#536)
-  trace: { q: "q", state: "state", plan: "in" },
   // the Dashboard's orders table (the Management report's, #511, #782); its day is ?day= (the Dashboard's own)
   mgmt: { line: "lineOf", status: "status", reason: "reason", q: "q" },
   // Setup › Configuration's table (its table and model are ?table=&model=, the server's own)

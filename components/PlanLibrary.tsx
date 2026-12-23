@@ -4,7 +4,7 @@ import { Fragment, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useHrefWith } from "@/components/useSetParam";
-import { LinePicker } from "@/components/LinePicker";
+import { LineFilter } from "@/components/flow/LineLinks";
 import dynamic from "next/dynamic";
 import { FileSpreadsheet, FileText, History, Info, ListTree, Pencil, Plus, Trash2 } from "lucide-react";
 import { Button, IconButton, Note, Tabs, type TabItem } from "@/components/primitives";
@@ -76,7 +76,7 @@ export function PlanLibrary({ table, first, content, canRead, canEdit, mapLines,
     const [t, g] = id.split(":");
     go({ table: t, gap: g ?? null, model: null, line: null, bom: null, q: null, kind: null });
   };
-  const linePick = mapLines.length > 1 && <LinePicker mode="filter" all={false} lines={mapLines} value={mapLine} onChange={(l) => go({ line: l || null, bom: null })} />;
+  const linePick = mapLines.length > 1 && <LineFilter all={false} lines={mapLines} value={mapLine} onChange={(l) => go({ line: l || null, bom: null })} />;
   return (
     <div className="space-y-3">
       <h1 className="fl-title">{groupTitle}</h1>
@@ -111,7 +111,7 @@ function MapGaps({ line, found, busy, onLine }: { line: ProductLine; found: { bo
     <section className="space-y-2" aria-busy={busy}>
       <FilterBar count={rows.length} total={all.length} onReset={() => { setQ(""); setKind(""); }} hasActive={!!q || !!kind}
         last={<span className="text-xs text-muted whitespace-nowrap" title="The active BoMs: an open MO on the plans or the weekly sheet in force, checked now">{found ? `${found.boms} active BoM${found.boms === 1 ? "" : "s"}` : "Papers not loaded"}</span>}
-        head={<><LinePicker mode="filter" all={false} lines={PRODUCT_LINES} value={line} onChange={(l) => l && onLine(l)} /><SearchBox value={q} onChange={setQ} placeholder="BoM, part or fix…" /></>}>
+        head={<><LineFilter all={false} lines={PRODUCT_LINES} value={line} onChange={(l) => l && onLine(l)} /><SearchBox value={q} onChange={setQ} placeholder="BoM, part or fix…" /></>}>
         <FilterSelect label="Kind" value={kind} onChange={setKind} options={kinds} />
       </FilterBar>
       <TableFrame sheet={sheet}>

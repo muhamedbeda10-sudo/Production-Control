@@ -23,7 +23,10 @@ export async function delaysView(now = new Date()): Promise<DelaysView> {
     prisma.factStage.groupBy({ by: ["mo", "soi"], where: { status: "Completed" }, _min: { day: true } }),
   ]);
   const finished = new Map(done.flatMap((d) => (d._min.day ? [[`${d.mo || "No MO"} | ${d.soi || "-"}`, toISODate(d._min.day)] as const] : [])));
+  // one day for the whole page: an order is as late as it was on the day its state is read on, as on Orders and Handover
+  // (#1270; it counted to today, a day or more past the papers)
+  const day = rep?.rd != null ? isoOf(rep.rd) : null;
   const rows = delaysOf(notes.map((n) => ({ id: n.id, cells: Array.isArray(n.cells) ? n.cells : [], by: n.recordedBy, at: n.recordedAt })),
-    rep?.out.result?.orders ?? [], finished, factoryDayISO(now));
-  return { rows, day: rep?.rd != null ? isoOf(rep.rd) : null };
+    rep?.out.result?.orders ?? [], finished, day ?? factoryDayISO(now));
+  return { rows, day };
 }

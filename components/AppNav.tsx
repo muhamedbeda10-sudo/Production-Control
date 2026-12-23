@@ -35,6 +35,7 @@ export function AppNav({ user }: { user: NavUser }) {
   // every link takes the day or period picked along, and the line on screen where the page reads one
   const carryLine = useCarryLine();
   const go = (p: NavPage) => carryPeriod(p.allLines ? p.href : carryLine(p.href), query);
+  // a count comes after its page: its place is kept from the start, so the names never move under the pointer (#1270)
   const waits: Record<string, { n: number | undefined; word: string; tone: string }> = {
     orders: { n: counts.late, word: "late", tone: "fl-late" },
     records: { n: counts.missing, word: "missing", tone: "fl-warn" },
@@ -51,7 +52,7 @@ export function AppNav({ user }: { user: NavUser }) {
             const w = waits[p.id];
             return (
               <Link key={p.id} href={go(p)} className="top-page" aria-current={p.on ? "page" : undefined} title={p.title}>
-                {p.label}{!!w?.n && <span className={`top-count ${w.tone}`}> {formatFigure(w.n)} {w.word}</span>}
+                {p.label}{w && <span className="top-count-place">{!!w.n && <span className={`top-count ${w.tone}`}> {formatFigure(w.n)} {w.word}</span>}</span>}
               </Link>
             );
           })}

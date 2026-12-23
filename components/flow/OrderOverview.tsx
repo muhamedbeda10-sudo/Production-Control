@@ -35,15 +35,15 @@ export function OrderOverview({ line, d, one, f, notes }: { line: ProductLine; d
         <NeedsTable rows={one.needs} />
         <p className="fl-small fl-muted">
           Units out of {formatFigure(f.ordered)}{inPieces && "; a part made more than once a unit counts its pieces"}.{one.outside.map((x) => ` ${componentName(x.name)} comes from outside: ${formatFigure(x.done)} supplied.`)}
-          {one.countedTo && ` Counted to ${formatDate(one.countedTo)}.`}{noParts && ` ${NO_PARTS_NOTE}`}
+          {` Papers counted to ${formatDate(one.countedTo && one.countedTo < d.day ? one.countedTo : d.day)}`}{one.countedTo && one.countedTo > d.day ? `, deliveries on the MTR to ${formatDate(one.countedTo)}.` : "."}{noParts && ` ${NO_PARTS_NOTE}`}
         </p>
       </section>
     )}
-    <div className="fl-pair">
+    <div className="fl-pair" data-one={mine.length === 0 || undefined}>
       {notes && (
         <section className="fl-section">
-          <FlowHead small title="Delay notes" />
-          {mine.length === 0 ? <p className="fl-muted fl-note">No delay note yet.</p> : (
+          {mine.length === 0 ? <p className="fl-muted">No delay note on this order yet.</p> : <FlowHead small title="Delay notes" />}
+          {mine.length > 0 && (
             <dl className="fl-facts">
               {mine.map((n) => [
                 <dt key={`${n.id}t`} className="fl-muted">{n.noted ? formatDayShort(n.noted) : "–"}</dt>,

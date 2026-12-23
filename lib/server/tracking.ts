@@ -9,7 +9,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { audited, changedKeys, type AuditEntry } from "@/lib/server/audited";
 import { partsNamesOf } from "@/lib/tracking/partsMap";
-import { RIGHT_QTY, placeOf, reviewReasons, rightQtyMark, unusualQtyOf, weekPlanMosOf, type Reviewed, type RowPlace } from "@/lib/tracking/logReview";
+import { RIGHT_QTY, RIGHT_READ, openReasons, placeOf, reviewReasons, unusualQtyOf, weekPlanMosOf, type Reviewed, type RowPlace } from "@/lib/tracking/logReview";
 import { paperGridOf, rowDept } from "@/lib/tracking/paperGrid";
 import type { PaperGroup } from "@/lib/domain/paperCells";
 import { papersOfDayOf, type MissingPaper } from "@/lib/tracking/papersNudge";
@@ -1233,8 +1233,8 @@ export async function logView(day: string | null, toDay: string | null = day, ou
   const held = await inputsInForce();
   if (!held) return null;
   const run = toDateRun(held);
-  const [rightQty, rows, attRows, zeroRows, extraRows, out] = await Promise.all([
-    prisma.qualityAccepted.findMany({ where: { mark: { startsWith: RIGHT_QTY } }, select: { mark: true } }).then((ms) => new Set(ms.map((m) => m.mark))),
+  const [saidRight, rows, attRows, zeroRows, extraRows, out] = await Promise.all([
+    prisma.qualityAccepted.findMany({ where: { OR: [RIGHT_QTY, RIGHT_READ].map((m) => ({ mark: { startsWith: m } })) }, select: { mark: true } }).then((ms) => new Set(ms.map((m) => m.mark))),
     prisma.trackRow.findMany({ where: { ...COUNTED, tab: "log" }, select: LOG_ROW_SELECT }),
     prisma.trackRow.findMany({ where: { ...COUNTED, tab: "att" }, select: LOG_ROW_SELECT, orderBy: { rowNo: "asc" } }),
     prisma.trackRow.findMany({ where: { ...COUNTED, tab: "zero" }, select: LOG_ROW_SELECT, orderBy: { rowNo: "asc" } }),
@@ -1256,8 +1256,9 @@ export async function logView(day: string | null, toDay: string | null = day, ou
       offRoute: e.voided ? null : offRouteOf(routing, { line: checks[n]?.line || null, part: e.part, partsNo: e.partsNo, stage: e.stage, machine: e.machine }),
     });
     const odd = unusual.get(e.id);
-    // one a person said is right is asked about no more (#1257)
-    if (odd && !rightQty.has(rightQtyMark(e.id, e.qty ?? 0))) e.review.push(odd);
+    if (odd) e.review.push(odd);
+    // what a person said is right is asked about no more (#1257, #1270)
+    e.review = openReasons(e, saidRight);
   });
   // The dashboard counts pieces, while the Log keeps each paper's original quantity.
   // Join by position BEFORE filtering or reversing. Only a dashboard link needs this run.
@@ -1273,7 +1274,7 @@ export async function logView(day: string | null, toDay: string | null = day, ou
   const allAtt = attEntries(attRows as unknown as LogSourceRow[]);
   const allZero = zeroEntries(zeroRows as unknown as LogSourceRow[]);
   const allExtra = extraEntries(extraRows as unknown as LogSourceRow[]);
-  for (const e of allExtra) e.review = reviewReasons({ check: "", note: e.note, voided: !!e.voided });
+  for (const e of allExtra) e.review = openReasons({ ...e, review: reviewReasons({ check: "", note: e.note, voided: !!e.voided }) }, saidRight);
   for (const a of allAtt) a.review = reviewReasons({ check: "", note: a.note, voided: !!a.voided });
   const days = [...new Set([...all, ...allAtt, ...allZero, ...allExtra].map((e) => e.day).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort().reverse();
   // Only an unspecified day defaults to the newest. An explicit empty day must stay empty.

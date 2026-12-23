@@ -1,23 +1,21 @@
 import Link from "next/link";
-import { Search, SearchX } from "lucide-react";
+import { redirect } from "next/navigation";
+import { SearchX } from "lucide-react";
 import { getCurrentUser, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { canSeePath } from "@/lib/domain/tabs";
 import { getTrace } from "@/lib/server/trace";
 import { bomHasPartsMap } from "@/lib/server/partsMap";
 import { getActiveLine, withLine } from "@/lib/server/line";
 import { engineOrders } from "@/lib/server/tracking";
-import { LINE_UNIT, LINE_WORD, PRODUCT_LINES, isBoxLine, lineParam, type ProductLine } from "@/lib/domain/lines";
+import { LINE_UNIT, LINE_WORD, PRODUCT_LINES, hrefWithLine, isBoxLine, lineParam, type ProductLine } from "@/lib/domain/lines";
 import { getLvTrace } from "@/lib/server/lvTrace";
 import { LvTraceView } from "@/components/LvTraceView";
 import { PageHeader } from "@/components/ui";
 import { TraceSearch } from "@/components/TraceSearch";
 import { TraceView } from "@/components/TraceView";
-import { OrdersTabs } from "@/components/flow/OrdersTabs";
 import { traceHref } from "@/lib/domain/links";
 import { timed } from "@/lib/server/timing";
 import { userCan } from "@/lib/server/access";
-import { engineActiveBoms } from "@/lib/server/bomMap";
-import { ActiveBomsList } from "@/components/BomMap";
 import { DayBar } from "@/components/flow/DayBar";
 import { TopCounts } from "@/components/flow/TopCounts";
 import { OrderOverview, type OrderFiguresIn } from "@/components/flow/OrderOverview";
@@ -26,9 +24,15 @@ import { oneOrder, type OneOrder } from "@/lib/server/oneOrder";
 import { pageDay } from "@/lib/server/pageDay";
 import { dayHref } from "@/lib/domain/pageDay";
 import { delaysView } from "@/lib/server/delays";
-import { delaysOfMo } from "@/lib/tracking/delays";
+import { delaysOfMo, noteRowOf } from "@/lib/tracking/delays";
 
 export const dynamic = "force-dynamic";
+
+/** The tab names what is open: the order or the BoM. */
+export async function generateMetadata({ searchParams }: { searchParams: Promise<{ bom?: string; mo?: string }> }) {
+  const { mo, bom } = await searchParams;
+  return { title: `${mo?.trim() || bom?.trim() || "Orders"} — ATC` };
+}
 
 export default async function TracePage({
   searchParams,
@@ -51,25 +55,8 @@ export default async function TracePage({
     ?? await getActiveLine();
 
   const me = await getCurrentUser();
-  // no target yet → the BoMs active on the line, each opening its map (#536, ADR 0065); the search for any other
-  const active = !bom && !mo && me && userCan(me, "tracker.read", line) ? await timed("trace.active", () => engineActiveBoms(line)) : null;
-  if (!bom && !mo) {
-    return (
-      <div className="fl-page">
-        <TopCounts d={await pageDay(sp)} />
-        <div className="fl-bar">
-          <h1>Orders</h1><OrdersTabs here="boms" line={line} />
-          {!active && <TraceSearch line={line} />}
-        </div>
-        {active ? <ActiveBomsList line={line} boms={active.boms} month={active.month} countedTo={active.countedTo} /> : (
-          <div className="flex flex-col items-start gap-3 py-6">
-            <Search size={36} className="text-muted" aria-hidden />
-            <p className="text-sm text-muted">Type a code or an order number to trace it.</p>
-          </div>
-        )}
-      </div>
-    );
-  }
+  // no order or BoM named: the list of the BoMs is the Orders page's own, grouped by BoM (#1271)
+  if (!bom && !mo) redirect(`${hrefWithLine("/orders", line)}&by=bom`);
   // whether the person may fix the line's parts maps from the map (matrix partsMap.edit)
   const canEditMap = !!me && userCan(me, "partsMap.edit", line);
   const d = await pageDay(sp);
@@ -79,7 +66,7 @@ export default async function TracePage({
   const latest = notes?.at(-1);
   // a delay note is typed on the day on screen, for an order delayed on it (the write checks both)
   const note = latest && !!me && userCan(me, "report.delays") && latest.state === "Open" && d.days.includes(d.day)
-    ? { moKey: latest.moKey, mo: latest.mo, product: latest.product, fg: latest.fg, reason: latest.reason, action: latest.action, expected: latest.expected ?? latest.expectedNow, expectedTyped: !!latest.expected } : null;
+    ? noteRowOf(latest) : null;
   const read = () => timed("trace.order", () => oneOrder(line, mo ? { mo } : { bom }, d.day)).catch(() => null);
   const frameOf = (one: OneOrder | null, f: OrderFiguresIn): OrderFrame => ({ line, d, group: one?.group ?? null, note, overview: <OrderOverview line={line} d={d} one={one} f={f} notes={notes} /> });
   // what the plan says of one order (rating, SOI, customer, fins, a hold's reason)
