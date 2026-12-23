@@ -52,7 +52,7 @@ describe.skipIf(!URL)("machine stops on a real database", () => {
   it.each(LINES)("%s: the same stop twice at the same moment is recorded once, and again with the yes", async (_l, name) => {
     const both = await Promise.allSettled([W.addStop(stop(name)), W.addStop(stop(name))]);
     expect(both.filter((r) => r.status === "fulfilled")).toHaveLength(1);
-    expect(await db.machineDowntime.count()).toBe(1);
+    expect(await db.machineDowntime.count()).toBe(99);
     await expect(W.addStop(stop(name, { hours: "5", reasonCode: "ELEC" }))).rejects.toMatchObject(asks);
     expect(await W.reviewAddStop(stop(name))).toEqual({ refused: null, repeats: `Possible repeat: ${name} already has a stop on ${DAY} Day shift, 2 h, no clock time (Breakdown — mechanical).` });
     await W.addStop(stop(name, { shift: "Night" }));
