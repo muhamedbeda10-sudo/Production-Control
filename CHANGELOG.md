@@ -4,10 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-23 midday 78, Riyadh (Hadi 0.5.1, figures that say how they are worked out #1273)
+## 2026-12-23 midday 78, Riyadh (Hadi 0.5.2, figures that say how they are worked out #1273)
 
 - Deploy note: no migration, no facts rebuild. To go back: release 77, master `3f64b67`.
-- **Hadi 0.5.1** (#1273, Beda 23-12): rounder corners, softer shadows, a blurred page behind a dialog, and menus that rise a little as they open, on every page in both themes. No figure, filter, right or address changed.
+- **Hadi 0.5.2** (#1273, Beda 23-12): rounder corners, softer shadows, a blurred page behind a dialog, and menus that rise a little as they open, on every page in both themes. No figure, filter, right or address changed.
 - **A main figure says how it is worked out**: rest the mouse on it, or tap its sign, on Today, one order's page and Handover: what it counts, its sum, the rule and where it comes from. Report, its Excel file and "Actual against plan" are left as they were.
 
 ## 2026-12-23 morning 77, Riyadh (master `3f64b67`: one Orders page, the review of the five pages #1270 #1271)

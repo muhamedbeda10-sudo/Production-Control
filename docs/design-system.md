@@ -2,7 +2,7 @@
 
 Build from these parts only; a new pattern is a PR to this file first. Kit = `components/primitives.tsx`, `components/ui.tsx`, `components/Badge.tsx`, `components/DataTable.tsx`, `components/FilterControls.tsx`, `components/Modal.tsx`, `components/dialogs.tsx`, `components/Popover.tsx`, `components/LinePicker.tsx`; tokens in `app/globals.css`.
 
-1. **The look is Hadi's** (`hadi-ui`, the shared design system, `vendor/hadi-ui-<version>.tgz`, 0.5.1 now; its one look at its compact density, ADR 0131; Beda 22-12):
+1. **The look is Hadi's** (`hadi-ui`, the shared design system, `vendor/hadi-ui-<version>.tgz`, 0.5.2 now; its one look at its compact density, ADR 0131; Beda 22-12):
    - The page carries it: `hd-root` + `LOOK` on `<html>` (`app/layout.tsx`, `components/themeInit.ts`); `app/globals.css` takes `hadi-ui/adopt.css`, the library's tokens (`--hd-*`) and components (`hd-*`) with nothing that touches a plain element. The dark theme is the same class `dark`; paper is always light.
    - **What the library draws:** buttons (`hd-btn`), badges (`hd-badge`), switches (`hd-segmented`), tabs (`hd-tabs`), the tooltip (`hd-tip`). **What the app draws with the library's tokens:** its tables, menus, dialogs, panels, filters, the calendar and the five pages. How they behave (keys, focus, Escape, sorting, column widths) is the app's own kit.
    - The app's own names (`--surface`, `--brand`, `--warn-bg`, `--r-sm` …) point at the library's tokens at the top of `globals.css`; a colour, a corner or a shadow changes in the library, never here. Semantic colours only (no hex outside a token, except an asset such as the sign-in picture or the web manifest; no Tailwind palette such as `text-red-600`).
