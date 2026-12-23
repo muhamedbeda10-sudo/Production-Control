@@ -6,7 +6,7 @@
   `lib/db.ts` is the one database client: it names who makes each write to an audited table, for the audit log the database keeps (see [Audit log](features/15-audit-log.md)).
   `data.ts` holds the request-cached loads of the weekly plans and the settings: the first caller in a request pays for the query, every later one shares the rows.
 - Heavy browser code loads on demand: the charts (`components/LazyCharts.tsx`) and the Excel writer, ExcelJS (only when an Export is pressed — the assistant's answer tables) stay out of every page's first load;
-  `app/loading.tsx` paints a skeleton the instant a tab is clicked while the page streams in.
+  `app/(now)/loading.tsx` paints a skeleton the instant a tab is clicked while the page streams in.
 - `app/*` — pages + server actions.
   `components/*` — shared UI + client widgets.
   A form field's label over its control is `Field` in `components/primitives.tsx`.
@@ -24,10 +24,10 @@
   A head under a band names its column with `data-col` (`CF:Delivered`, `TC:Cut`), so a column keeps its name whatever columns sit beside it; a layout saved under the heads' text is renamed once (`renameColumns`).
   Pinned columns always show and one column always stays.
   Kept in the same `UserPref` as the order (`{ o: order, h: hidden }`).
-- `components/DataTable.tsx` `TableFrame` — the box every table sits in: it scrolls inside its own frame with the header pinned (a share of the window, or down to its foot for the page's last table — `components/TableFill`; a Plan Tracker pins its view to the window and its table takes all the view has left — `.view-pinned` in `app/globals.css`), so the page itself stays short.
+- `components/DataTable.tsx` `TableFrame` — the box every table sits in: it scrolls inside its own frame with the header pinned (a share of the window, or down to its foot for the page's last table — `components/TableFill`; a Plan Tracker pins its view to the window and its table takes all the view has left — `.view-pinned` in `app/(now)/globals.css`), so the page itself stays short.
   The button in the frame's top corner enlarges the table to fill the window (`dt-max-on`: under the popups and menus, over the page and its bar); Esc or the button again puts it back.
   A popup's table and a table of a few fixed rows (`enlarge={false}`) have no button.
-- **The Cascade, every table whose rows open into rows under them** (`casc-head`, `casc-row`, `casc-end` in `app/globals.css`): the Plan Trackers' BOMs (TR and LV, monthly and weekly), the Material sheet's SOIs, and a Floor line's orders look the same.
+- **The Cascade, every table whose rows open into rows under them** (`casc-head`, `casc-row`, `casc-end` in `app/(now)/globals.css`): the Plan Trackers' BOMs (TR and LV, monthly and weekly), the Material sheet's SOIs, and a Floor line's orders look the same.
   The head row is tinted apart and bold; opened (`is-open`), a frame in the brand colour runs round the head and every row under it, those rows tinted, so where a group starts and ends reads at a glance.
   A row under a head starts with a `CornerDownRight` mark where it has no code of its own to show.
   The frame is the rows' own borders, so it holds on paper and on a row turned into a card; an order opened into its parts is framed again inside it (`row-frame`, `part-row`).

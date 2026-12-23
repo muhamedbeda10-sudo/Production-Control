@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { BrandLogo } from "@/components/BrandLogo";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { getCurrentUser } from "@/lib/server/auth";
-import { LoginForm } from "./LoginForm";
+import { LoginForm } from "@/app/login/LoginForm";
 
 export const metadata = { title: "Sign in — Production Control | ATC" };
 

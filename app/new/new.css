@@ -1,0 +1,7 @@
+/* The few lines of the new pages that Hadi leaves to the application (ADR 0134): where its parts stand, never how they
+   look. Colours, type, corners and spaces come from its tokens. */
+body { margin: 0; }
+.new-brand { color: var(--hd-brand); font-weight: 800; text-decoration: none; }
+.new-top { display: flex; align-items: center; gap: var(--hd-space-3); white-space: nowrap; }
+.new-day { display: flex; align-items: center; }
+@media print { .hd-topbar, .hd-smallbar { display: none; } }

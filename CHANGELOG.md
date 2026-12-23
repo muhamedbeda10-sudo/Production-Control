@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **The new pages have their place** (#1279, Beda 23-12, ADR 0134): `/new`, opened from Setup › New Orders page (trial), in Hadi's newest version, on the same data and rights. Today's pages, addresses and figures did not change.
 - **The MTR sheet comes in through Claude's scheduled task** (Beda 23-12; docs only, no code): four times a day except Friday, through the API; n8n's hourly call is being switched off, not deleted (`docs/features/23-mtr-sync.md`).
 
 ## 2026-12-23 evening 80, Riyadh (master `1748f37`: attendance and stops recorded once #1277)

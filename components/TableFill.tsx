@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { hydrated } from "@/components/tableDom";
 
-// A table scrolls inside its own frame, which app/globals.css caps at a share
+// A table scrolls inside its own frame, which app/(now)/globals.css caps at a share
 // of the screen. Where the frame is the page's last block — the table a page
 // is about — that cap stopped it short of the window's bottom edge. This lets
 // that one frame down to the bottom instead (--fill-h), so the page fits the
@@ -15,7 +15,7 @@ import { hydrated } from "@/components/tableDom";
 
 /** Less room than this share of the window: keep the cap. */
 const MIN_SHARE = 0.5;
-const FRAME = "div.overflow-x-auto:has(> table)"; // the frames app/globals.css caps
+const FRAME = "div.overflow-x-auto:has(> table)"; // the frames app/(now)/globals.css caps
 
 function scrollsInside(el: HTMLElement, main: HTMLElement): boolean {
   for (let p = el.parentElement; p && p !== main; p = p.parentElement) {

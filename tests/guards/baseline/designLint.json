@@ -9,7 +9,7 @@
   },
   "hex-in-code": {},
   "hex-in-css": {
-    "app/globals.css": 15
+    "app/(now)/globals.css": 15
   },
   "native-confirm": {},
   "native-date-input": {},

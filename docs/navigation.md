@@ -14,6 +14,8 @@ The app is **five pages and a Setup button** (ADR 0130; the model is `lib/domain
 
 **The top bar** (`components/AppNav.tsx`) holds what the whole app shares and nothing else: the pages with their counts of the day (late orders, missing papers, rows to log: `components/flow/TopCounts.tsx`), the day and the shift (`components/flow/DayBar.tsx`, drawn by the page into `#top-slot`), the search and Setup. A page's title, views, filters and actions stand in the page (`PageBar`, `PageActions` in `components/PageBar.tsx`; `PageHead`). Under 1024 px the five pages are a bar at the foot, and the day stays on top; the shift moves to the head of the page on a phone.
 
+**The pages being built anew** (ADR 0134) stand under `/new` beside these, with the same rights, day, shift and line: `app/new/`, `components/new/` (`Frame` = the shell, `DayShift`, `LineSwitch`), which of them are made is `lib/domain/newPages.ts`. Setup has the one link to them.
+
 **What travels in the address:** the day (`?day=`), the shift (`?shift=`), a period where a page reads one (`lib/domain/filterCarry.ts`, `dayHref`), the line (`?line=`), and every filter (`lib/domain/filterAddress.ts`). Nothing opens over a page that should have an address: details of a row are a side panel beside the list, a question or an edit form is a dialog (`docs/design-system.md`).
 
 **The screens that left** (Dashboard, Plan Tracker, Log, Shifts, Closing, Closed dashboard) open their new place with the same day, line and search: `redirects()` in `next.config.ts`, `tests/redirects.test.ts`. `/shifts` stays only as the name of a right (Attendance and Stops), so an account's ticked screens keep their meaning.
@@ -38,7 +40,7 @@ The tracker opens a box (DM ×8 / SM ×8) into its parts, and the panels' output
 The planner can set an order Double, Single or one piece from the tracker's right-click menu (`mbKind`); an order whose parts carry records cannot go back to one piece.
 **The press** (`LV_PRESS` in `lib/domain/lv.ts`): the Box assy and the Bottom cover assy are pressed after their punch, so punching is two steps on them — the punch, then the press — and their chain reads bent ≤ pressed ≤ punched ≤ order.
 Their state carries both figures (`LvState.punched` the punched, `punch` the pressed — what bending can take), and on the tracker they carry a figure in Punch and one in the Press column beside it; every other row is hatched in Press.
-The two halves are drawn as two boxes of their own (`.stage-split`, `.stage-half` in `app/globals.css`): each step's name on a head strip in the table head's colours, its figure under it — a 0 while there is none — and a firm rule between them, so a total is never typed into the wrong step.
+The two halves are drawn as two boxes of their own (`.stage-split`, `.stage-half` in `app/(now)/globals.css`): each step's name on a head strip in the table head's colours, its figure under it — a 0 while there is none — and a firm rule between them, so a total is never typed into the wrong step.
 The pair sits in one frame of its own in the cell (`.stage-split-grid`, in the page's accent colour), on the tracker and on the trace.
 The press is a `Pressing` row on the part in the ledger — never on a whole box, a panel or another part; a whole-box Punching row punches and presses.
 The Punching rows recorded on the two parts before the press was its own step each got a Pressing twin of the same day and quantity (source `split`, migration `20261116051000_meter_box_press`), so no figure moved.

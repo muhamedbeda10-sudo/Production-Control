@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getCurrentUser, denyScreen } from "@/lib/server/auth";
 import { apiTokenState } from "@/lib/domain/apiTokens";
-import { UsersManager } from "./UsersManager";
+import { UsersManager } from "@/app/admin/users/UsersManager";
 
 export const metadata = { title: "Users & Permissions — ATC" };
 export const dynamic = "force-dynamic";

@@ -12,7 +12,7 @@ import { clampWidth, pageHasWidths, widthPref, widthsFor, withoutWidths, withWid
 //
 // A table with widths of its own is laid out fixed: a colgroup the engine
 // keeps (data-cw) gives each shown column its width, the table is as wide as
-// its columns, and text that does not fit is cut with "…" (app/globals.css).
+// its columns, and text that does not fit is cut with "…" (app/(now)/globals.css).
 // A column it has no width for takes its content's width. Every other table
 // is left as it is drawn. Pinned identifier columns (.stick), tables shown as
 // cards and a table under data-no-resize are not resized.

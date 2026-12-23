@@ -6,7 +6,7 @@ import { cellKind, columnKind, type CellKind } from "@/lib/domain/tableAlign";
 
 // Every table lines its columns up the same way (Beda 15-12, #861): text left, figures right, a status or a short
 // mark in the middle — decided from the cells themselves (lib/domain/tableAlign.ts) and written on them as
-// `data-align`, which app/globals.css reads. A column's head follows its cells; a band over several columns sits in
+// `data-align`, which app/(now)/globals.css reads. A column's head follows its cells; a band over several columns sits in
 // the middle. The trackers' stage grids (their frames `print-fit`) keep their own layout. Re-read as rows land or change.
 
 const TABLES = "main table:not([data-flow])"; // the five pages' plain tables are laid out by hand (components/flow)

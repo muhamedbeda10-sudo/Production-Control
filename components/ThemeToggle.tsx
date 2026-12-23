@@ -1,6 +1,7 @@
 "use client";
 
 import { Moon, Sun } from "lucide-react";
+import { keepTheme } from "@/components/themeChoice";
 
 /** The light / dark choice, a row of the Setup menu; `icon`: a button of its own (the sign-in page). The initial class is applied before the paint by the inline script
  *  in the root layout; this flips it and keeps it. The icon is chosen by CSS (dark:), so no state is needed. */
@@ -8,9 +9,7 @@ export function ThemeToggle({ icon = false }: { icon?: boolean }) {
   function toggle() {
     const next = !document.documentElement.classList.contains("dark");
     document.documentElement.classList.toggle("dark", next);
-    try {
-      localStorage.setItem("theme", next ? "dark" : "light");
-    } catch {}
+    keepTheme(next ? "dark" : "light");
   }
   if (icon) {
     return (

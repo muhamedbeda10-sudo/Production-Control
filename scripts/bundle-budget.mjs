@@ -4,7 +4,7 @@
 //
 // A route's first-load JS = the app's root chunks (.next/build-manifest.json rootMainFiles) + every chunk its page
 // tree loads (the entryJSFiles of .next/server/app/<route>/page_client-reference-manifest.js), each gzipped (level 9,
-// as Next counted it). Budget: 250 kB per route, 300 kB for the Plan Tracker and the assistant. A route over its
+// as Next counted it). Budget: 250 kB per route, 300 kB for the Plan Tracker and the assistant, 290 kB for a page under /new. A route over its
 // budget when the baseline was taken is an exception that may only shrink: its limit is its baseline figure.
 // The baseline (tests/guards/baseline/bundleBudget.json) records every route; --write re-takes it, and refuses to
 // raise an exception (raising a budget needs an ADR, docs/performance.md 5).
@@ -22,6 +22,7 @@ const BASELINE = path.join(ROOT, "tests/guards/baseline/bundleBudget.json");
 const KB = 1000;
 const BUDGET = 250;
 const WIDER = { "/tracker": 300 }; // the Plan Tracker (docs/performance.md 3)
+const NEW = 290; // a page under /new (ADR 0134): Hadi's shell, menus and dialogs come whole, about 80 kB the pages share
 const NOISE = 0.5; // kB an exception may move by with no change of its own (chunk names are hashes, gzip shifts a little)
 const write = process.argv.includes("--write");
 
@@ -33,7 +34,8 @@ if (!existsSync(path.join(NEXT, "build-manifest.json"))) {
 /** The page manifests of the build: [route, manifest file]. */
 function pages(dir = path.join(NEXT, "server/app"), rel = "") {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    if (e.isDirectory()) return pages(path.join(dir, e.name), `${rel}/${e.name}`);
+    // a route group, (now), is no part of the address
+    if (e.isDirectory()) return pages(path.join(dir, e.name), /^\(.+\)$/.test(e.name) ? rel : `${rel}/${e.name}`);
     return e.name === "page_client-reference-manifest.js" ? [[rel || "/", path.join(dir, e.name)]] : [];
   });
 }
@@ -70,7 +72,7 @@ const sizes = Object.fromEntries(pages().sort(([a], [b]) => a.localeCompare(b)).
 
 const first = !existsSync(BASELINE); // the first baseline takes the routes as they are
 const old = first ? { routes: {} } : JSON.parse(readFileSync(BASELINE, "utf8"));
-const budgetOf = (route) => WIDER[route] ?? BUDGET;
+const budgetOf = (route) => WIDER[route] ?? (/^\/new(\/|$)/.test(route) ? NEW : BUDGET);
 /** A route's limit: its budget, or its baseline figure when that was over the budget (an exception, may only shrink). */
 const limitOf = (route) => {
   const was = old.routes[route] ?? 0;
