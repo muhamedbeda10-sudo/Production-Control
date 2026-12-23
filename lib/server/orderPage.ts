@@ -1,0 +1,75 @@
+import "server-only";
+import { componentName } from "@/lib/domain/componentName";
+import { isBoxLine, type ProductLine } from "@/lib/domain/lines";
+import type { OrderFiguresIn } from "@/lib/domain/orderFigures";
+import type { BoardRow } from "@/lib/domain/orderBoard";
+import type { LateWord } from "@/lib/domain/stationList";
+import { deptLabel } from "@/lib/domain/terms";
+import type { LedgerKind } from "@/lib/domain/traceLedger";
+import { delaysOfMo, type DelayRow } from "@/lib/tracking/delays";
+import { expectedOf, type Expected } from "@/lib/tracking/orderSays";
+import { componentFinishView } from "./componentFlow";
+import { delaysView } from "./delays";
+import { withLine } from "./line";
+import { getLvTrace } from "./lvTrace";
+import { lateList, wordsOf } from "./ordersByStation";
+import { oneOrder, type OneOrder } from "./oneOrder";
+import { bomHasPartsMap } from "./partsMap";
+import { getTrace, type TraceCloseoutRow, type TraceResult } from "./trace";
+
+// One order's new page (ADR 0134), one shape for the three lines: the order as Orders reads it and what finishes it
+// (oneOrder.ts), late by the one late list, each component's expected finish as the Production flow report has it, and
+// its records as today's page reads them (trace.ts, lvTrace.ts). Composes only.
+
+/** A line of its papers: a paper counted on it, a line no paper made, or its extra work. */
+export interface OrderPaper {
+  id: string; kind: LedgerKind; day: string; shift: string; mo: string; stage: string; machine: string; item: string;
+  partsNo: string; pieces: number | null; qty: number; source: string;
+}
+export interface OrderPage {
+  scope: "mo" | "bom"; name: string; bom: string;
+  one: OneOrder | null; figures: OrderFiguresIn;
+  /** The late orders of the line by number, for the order and the list beside it. */
+  late: Record<string, LateWord>;
+  expected: Record<string, Expected>; paceDays: number | null;
+  papers: OrderPaper[]; planRows: TraceResult["orders"]; closing: TraceCloseoutRow[];
+  /** Every delay note of the order up to the day on screen, the newest first. */
+  notes: DelayRow[];
+  /** Other BoMs of the family. */
+  siblings: string[]; noPartsMap: boolean;
+}
+
+export async function orderPage(line: ProductLine, of: { mo?: string; bom?: string }, day: string, see: { closeout: boolean }): Promise<OrderPage | null> {
+  const [records, one, late, finish, delays] = await Promise.all([
+    recordsOf(line, of, day, see.closeout), oneOrder(line, of, day), lateList(day), componentFinishView(day), of.mo ? delaysView() : null,
+  ]);
+  if (!records) return null;
+  const mos = one?.rows.map((r: BoardRow) => r.mo) ?? [];
+  return {
+    ...records, one, scope: of.mo ? "mo" : "bom",
+    late: Object.fromEntries(wordsOf((late ?? []).filter((o) => o.line === line))),
+    expected: one && finish ? expectedOf(one.needs, mos, finish.rows.filter((r) => r.line === line)) : {}, paceDays: finish?.paceDays ?? null,
+    notes: delays && of.mo ? delaysOfMo(delays.rows, of.mo).filter((n) => n.noteId !== null && (!n.noted || n.noted <= day)).reverse() : [],
+  };
+}
+
+type Records = Pick<OrderPage, "name" | "bom" | "figures" | "papers" | "planRows" | "closing" | "siblings" | "noPartsMap">;
+
+async function recordsOf(line: ProductLine, of: { mo?: string; bom?: string }, day: string, closeout: boolean): Promise<Records | null> {
+  if (isBoxLine(line)) {
+    const t = await withLine(line, () => getLvTrace(of, line, day)), { whole } = t.progress;
+    return !t.exists ? null : {
+      name: t.key, bom: t.bom, planRows: [], closing: [], siblings: [], noPartsMap: false,
+      figures: { ordered: whole.required, finished: whole.paint, delivered: whole.delivered || null, left: Math.max(0, whole.required - whole.paint) },
+      papers: t.timeline.map((e, i) => ({ id: `${i}`, kind: e.kind, day: e.dateISO, shift: e.shift, mo: e.mo ?? "", stage: e.stage, machine: e.machine, item: e.part ? componentName(e.part) : "", partsNo: e.partsNo, pieces: e.pieces, qty: e.qty, source: e.source })),
+    };
+  }
+  const t = await withLine("TR", () => getTrace(of, { closeout, day }));
+  if (!t.exists) return null;
+  return {
+    name: t.key, bom: t.bom, planRows: t.orders, closing: t.closeout, siblings: t.siblings,
+    noPartsMap: !!t.bom && (await bomHasPartsMap(t.bom)) === false,
+    figures: { ordered: t.requiredSets, finished: t.completeSets, delivered: t.deliveredSets, left: Math.max(0, t.requiredSets - t.completeSets) },
+    papers: t.ledger.map((l) => ({ id: String(l.id), kind: l.kind, day: l.dateISO, shift: l.shift, mo: l.mo, stage: deptLabel(l.dept), machine: l.machine, item: l.item, partsNo: l.partsNo, pieces: l.pieces, qty: l.qty, source: l.source })),
+  };
+}

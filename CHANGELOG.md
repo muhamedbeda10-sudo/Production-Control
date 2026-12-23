@@ -4,12 +4,26 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## Release 82 (a transformer unit waits for its core frame's blasting #1282)
+
+- Deploy note: no migration. The rule is off until its day is written on the core frame's Shot Blasting step, right after the deploy. To go back: blank that cell; or release 81, master `1e82c72`.
+- **A transformer unit waits for its core frame's blasting, from 23-12** (#1282, Beda 23-12, ADR 0135): an order's units done are held to its core frames blasted from the day written on that step (Setup › Factory settings › Routing). No figure of a day before it moves.
+- **The final report's total decides a meter box main door** (#1282, Beda 23-12; guide text, no code): from 23-12, when it differs from the grinding on the step sheet.
+
+## 2026-12-23 night 81, Riyadh (master `1e82c72`: the new Orders pages to try at `/new` #1279-#1281)
+
+- Deploy note: no migration, no facts rebuild, no engine change; today's pages, addresses and figures stay. To go back: release 80, master `1748f37`.
 - **The new pages have their place** (#1279, Beda 23-12, ADR 0134): `/new`, opened from Setup › New Orders page (trial), in Hadi's newest version, on the same data and rights. Today's pages, addresses and figures did not change.
 - **One late list and what is ready at each station** (#1280, Beda 23-12): the reads the new Orders page stands on; the late orders are the Report's own, on every recorded day. No page shows them yet and no figure changed.
 - **The new Orders page opens by station** (#1281, Beda 23-12; at `/new/orders`, today's Orders page did not change): what is ready in front of each station on the three lines, the late first, with search, print, Excel, and columns, widths and saved views kept on the account. Tick several late orders and give them one reason from the list; an action or expected day written before stays. Hadi 0.15.0 for the new pages.
 - **The delay record in the new Orders page** (#1281, Beda 23-12; `/new/orders?view=delays`): an order a row on the three lines (still late, back on time, finished), its every note beside it; the search looks in all the notes. Guide for recording papers: units beyond a planned model's orders are production, an unclear figure is recorded and marked hard to read (text only).
 - **Orders, an order a row, in the new pages** (#1281, Beda 23-12; `/new/orders?view=order`): late, will be late (due within 3 working days and expected after it), no reason yet; groups by station, BoM, week or due day; filters by where it is held, status, plan month and week; under "Held at" the parts the held component waits for and its larger pile further on; one reason for the ticked late orders; print and Excel. No figure changed.
-- **A transformer unit waits for its core frame's blasting, from a day** (#1282, Beda 23-12, ADR 0135): the rule is in and switched off; it starts when the day is written on the core frame's Shot Blasting step (Setup › Factory settings › Routing), which is Beda's own yes. No figure changed with this release.
+- **One order in the new pages** (#1281, Beda 23-12; `/new/trace`), on the three lines, for an order or a BoM: one sentence on top (what is left, how late, the parts that hold it, when it is expected), its figures, each component's stages with the missing parts named and its expected finish against its due day, the parts under it, the handover and every reason written on it; its papers, orders, plan rows, closing rows and history open from the buttons, the reason is picked from the list. Its parts map still opens in Setup.
+- **The redo's three documents** (#1281; docs only): `docs/product.md`, `docs/system.md`, `docs/checklist.md`, every example made up.
+- **A note never clears an older one** (#1281): the delay note form opens on the reason, plan and expected day that stand now, after one reason was given to several orders too.
+- **The new pages compared with today's** (#1281): `npm run compare:new` holds every figure of the new Orders pages against today's, on every recorded day and the three lines.
+- **The weekly plan in the new pages** (#1281, Beda 23-12; `/new/orders?view=week`): one week by oven day with one search box, the rows a day has finished folded with their count, how much of the week is finished and what the weeks before ended at, each component's total over its columns; it fits a 1280 screen with no sideways scroll. The rows and figures are today's page's; Left is the order's whole units, as By order says, and an older day shows the week as it stood that day.
+- **The plans in the new Orders page** (#1281, Beda 23-12; `/new/orders?view=plans`): each month plan of the three lines with its file and the day it came, its orders, planned, made, left, late, and what was added, changed and cancelled since; press one for all that happened to it, day by day and row by row. Under them the transformers' week plans: when each came, its lines, and how much of it was finished by its own last day. Print and Excel. Complete from 9 Dec, the first day the app keeps a file for an order. Hadi 0.15.1 for the new pages: the Total row and lists inside a dialog mended.
 - **The MTR sheet comes in through Claude's scheduled task** (Beda 23-12; docs only, no code): four times a day except Friday, through the API; n8n's hourly call is being switched off, not deleted (`docs/features/23-mtr-sync.md`).
 
 ## 2026-12-23 evening 80, Riyadh (master `1748f37`: attendance and stops recorded once #1277)

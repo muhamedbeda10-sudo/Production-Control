@@ -2,9 +2,11 @@ import "server-only";
 import { stationListOf, type StationList } from "@/lib/domain/stationList";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { orderListOf, type OrderList } from "@/lib/domain/orderList";
+import { planRowKey } from "@/lib/domain/orderBoard";
 import { serialOf } from "@/lib/domain/dates";
 import { deliveryRiskOf } from "@/lib/tracking/deliveryRisk";
 import { lateOrders, type LateOrder } from "@/lib/tracking/lateOrders";
+import { monthName } from "@/lib/tracking/oldTracker";
 import { delaysView } from "./delays";
 import { boardOfRun, ordersFeed, type OrdersFeed } from "./orderBoard";
 import { engineTracker, reportFor } from "./tracking";
@@ -19,7 +21,7 @@ export async function lateList(day: string): Promise<LateOrder[] | null> {
   return rep?.out.result ? lateOrders(rep.out.result.orders, delays.rows, day) : null;
 }
 
-const wordsOf = (late: readonly LateOrder[]) => new Map(late.map((o) => [o.mo.toUpperCase(), { moKey: o.moKey, daysLate: o.daysLate, reason: o.reason, words: o.words }]));
+export const wordsOf = (late: readonly LateOrder[]) => new Map(late.map((o) => [o.mo.toUpperCase(), { moKey: o.moKey, daysLate: o.daysLate, reason: o.reason, words: o.words }]));
 
 export interface OrdersByStation { list: StationList; late: LateOrder[]; mtrTo: string | null; papersTo: string | null }
 
@@ -40,7 +42,7 @@ export interface OrdersByOrder extends Pick<OrdersFeed, "focus" | "closed" | "mt
 export async function ordersByOrder(line: ProductLine, day: string, opts: { withClosed: boolean; delivered: boolean }): Promise<OrdersByOrder | null> {
   const [feed, late, run, rep] = await Promise.all([ordersFeed(line, day, opts), lateList(day), engineTracker(day), reportFor(day, "full")]);
   if (!feed || !late || !run || !rep) return null;
-  const soon = deliveryRiskOf(rep.out, serialOf(day)).byLine[line], parts = new Map(run.parts.filter((p) => screenLineOf(p.line) === line).map((p) => [p.mo.toUpperCase(), p]));
+  const soon = deliveryRiskOf(rep.out, serialOf(day)).byLine[line], parts = new Map(run.parts.filter((p) => screenLineOf(p.line) === line).map((p) => [planRowKey(p.mo.toUpperCase(), monthName(p.month)), p]));
   return {
     list: orderListOf(feed.board, wordsOf(late.filter((o) => o.line === line)), { expected: new Map(soon.map((o) => [o.mo.toUpperCase(), o.projected])), parts }),
     focus: feed.focus, closed: feed.closed, mtrTo: feed.mtrTo, shotUnplaced: feed.shotUnplaced,

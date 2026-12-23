@@ -44,9 +44,16 @@ describe("ready at each station", () => {
   });
 
   it("fins stand under welding as still to make, outside its sum", () => {
-    const list = stationListOf({ line: "TR", columns, rows: [row("A", { cells: { TN: cell(10, { Cut: 6, Welding: 6 }) } })] }, new Map(), new Map([["A", 7]]));
+    const list = stationListOf({ line: "TR", columns, rows: [row("A", { cells: { TN: cell(10, { Cut: 6, Welding: 6 }) } })] }, new Map(), new Map([["A|", 7]]));
     expect(list.stations.find((s) => s.station === "Welding")).toEqual({ station: "Welding", ready: 0, orders: 0, late: 0, toMake: 7 });
     expect(list.rows.find((r) => r.toMake)).toMatchObject({ part: "Fins", ready: 7, station: "Welding" });
+  });
+
+  it("an order in two months' plans keeps a row and its own fins for each", () => {
+    const at = { cells: { TN: cell(10, { Cut: 6, Welding: 6 }) } };
+    const list = stationListOf({ line: "TR", columns, rows: [row("A", { ...at, months: ["May 2026"] }), row("A", { ...at, months: ["June 2026"] })] }, new Map(), new Map([["A|May 2026", 5], ["A|June 2026", 8]]));
+    expect(list.rows.filter((r) => r.toMake).map((r) => r.ready).sort()).toEqual([5, 8]);
+    expect(new Set(list.rows.map((r) => r.key)).size).toBe(list.rows.length);
   });
 
   it("opens where the most late orders wait, else at the first with something ready", () => {

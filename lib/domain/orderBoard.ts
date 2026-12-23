@@ -80,6 +80,9 @@ const sentence = (s: string) => (s ? s[0] + s.slice(1).toLowerCase() : s);
 /** A transformer component in running text ("Core frame"). */
 export const itemLabel = (it: Item): string => sentence(ITEM_NAME[it]);
 
+/** An order's row on the plans: an MO moved in part stands in two months, a row for each. */
+export const planRowKey = (mo: string, month: string | null | undefined) => `${mo}|${month ?? ""}`;
+
 type Common = Pick<BoardRow, "status" | "delivery" | "due" | "daysLate" | "late" | "reason" | "recovery" | "urgent" | "priority" | "noMap" | "mo" | "bom" | "customer" | "soi" | "months" | "planWeek" | "progress">;
 function common(r: MasterTrackerRow | LvTrackerRow, required: number, dues: OrderDues, day: string, noMap: ReadonlySet<string>): Common {
   const d = dues[r.mo], delivery = d?.status ?? "", due = d?.due ?? null, daysLate = lateBy(delivery, due, day);

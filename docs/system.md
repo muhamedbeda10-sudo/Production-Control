@@ -1,0 +1,59 @@
+# System: the rules and decisions of the redo
+
+Beside `docs/product.md`. How the engine works is `docs/engine.md`, where code lives `docs/architecture.md`, the figures' definitions `docs/kpi-dictionary.md`; this file holds what the new pages add or lean on. Examples are made up: order A is 20 transformers.
+
+## Rules
+
+| No. | Rule | Example | State |
+|---|---|---|---|
+| R001 | A component's stage counts whole units: as many as its shortest part allows | Order A, tank: walls for 14, bases for 11, so 11 cut; the next unit waits for the base | Engine |
+| R002 | An order's finished units = the least of its components at their finishing step | Tank 9, top cover 12, core frame 15: finished 9, left 11 | Engine |
+| R003 | Delivered sets = the least of the components on the MTR | Tank 6, top cover 8: delivered 6 | Engine |
+| R004 | The units of a line stand each at the step they need next, and the piles add up to the plan | 3 + 4 + 13 = 20 | Engine |
+| R005 | A TR order is late when the weekly sheet in force is short on it and its due day is past; the due day itself is not late | Due on the 10th, seen on the 13th: 3 days | Engine |
+| R006 | A department's achieved % = each component's made, no more than its target, over the targets of the components it works on | (20 + 10) / (20 + 20) = 75% | Engine |
+| R007 | Painting's achieved % leaves the core frame out on days none is painted | | **Not agreed yet** |
+| R008 | Ready at a station = components the station before has finished and this one has not, never under zero; counted in components, from all recorded so far. Cutting reads "still to cut"; fins stand under Welding as "still to make", outside the sum | 11 cut, 9 welded: 2 ready at Welding | `lib/domain/stationList.ts` |
+| R009 | One late list for every page: late as of the day on the page, off that day's own run. What is ready or left stays as R008 counts, and the page writes both days | Delivered on the 14th: still late on the 13th's page | `/new` reads it; the rest with the swap |
+| R010 | An order has a reason when one from the fixed list was picked in any of its notes; the last one picked counts. Words alone are shown and are no reason | | `/new` |
+| R011 | A photo is reviewed when the last open question on its rows is answered or fixed; a changed quantity or an added row takes the mark off | | Piece 2 |
+| R012 | Units beyond their orders are counted, marked extra, and can be answered "extra, right" for that row and that quantity | | Piece 2 |
+| R013 | The "pieces on no order" warning counts the report's own day | | **Not agreed yet** |
+| R014 | A recorded row is voided, never deleted | | Today |
+| R015 | Will be late = due within 3 working days and expected after it (`lib/tracking/deliveryRisk.ts`) | Due on the 24th, expected on the 27th | `/new` |
+
+Rules of the later pieces (a month plan that will not finish, a machine's usual day, a machine that stood long, the order of "Decide first", where a paper's pieces went) are written here when their piece starts.
+
+## Decisions
+
+| No. | Decided | Why |
+|---|---|---|
+| D001 | The engine, the database, the API, the Excel and the reports stay; the screens are built again page by page | The rules are proven by two locks; the complaint is about the pages |
+| D002 | The new pages stand at `/new/...` in the same application, on the same data, until accepted | Real rows, nothing to keep in step. A reason given there is real (ADR 0134) |
+| D003 | The new pages use the library's own components, under the package name `hadi-next`; the old pages keep `hadi-ui` | Each stays as it is until its page is swapped |
+| D004 | Five pages on top and Setup | Beda (ADR 0130) |
+| D006 | No table changes in pieces 1 to 4 | No page needs one; the way back is the release before |
+| D007 | The new pages' figures are held against today's before every release: `npm run compare:new`, every recorded day and three lines. A difference is on the agreed list (R009) or stops the release | |
+
+## The parts
+
+```mermaid
+flowchart TB
+  beda([Beda]) --> pages
+  claude([Claude, records the papers]) --> api
+  mtr[/MTR sheet/] -->|scheduled task| api
+  subgraph app[Production Control]
+    pages["Pages: today's and /new"] --> actions["Actions: who asks, may they, is it right"]
+    api["API /api/v1"] --> actions
+    actions --> server["Server functions, lib/server"]
+    pages --> server
+    server --> engine["The engine: all rules of quantity"]
+    server --> reports["Reports and Excel, definitions kept as data"]
+  end
+  server --> db[(PostgreSQL)]
+  server --> files[(Paper photos)]
+```
+
+## The way back
+
+An old page keeps its address until the swap, and `/old/...` after it. Behind that stands the release before (Coolify's Rollback), safe because no table changes. Before anything is deleted in piece 5 a backup is brought back once and opened.

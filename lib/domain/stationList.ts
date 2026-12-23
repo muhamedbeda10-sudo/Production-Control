@@ -1,6 +1,6 @@
 // The new Orders page, By station (ADR 0134): what each station can take now. Read off the board's cells
 // (lib/domain/orderBoard.ts, the engine's stages), one subtraction per step; no figure of its own. Pure.
-import { HELD_LABEL, type BoardCell, type BoardRow, type HeldAt, type OrderBoard } from "./orderBoard";
+import { HELD_LABEL, planRowKey, type BoardCell, type BoardRow, type HeldAt, type OrderBoard } from "./orderBoard";
 import type { How } from "./how";
 import type { ProductLine } from "./lines";
 
@@ -57,15 +57,16 @@ const byUrgency = (a: StationRow, b: StationRow) =>
   (b.late?.daysLate ?? 0) - (a.late?.daysLate ?? 0) || (a.due ?? "9").localeCompare(b.due ?? "9") || a.mo.localeCompare(b.mo) || a.part.localeCompare(b.part);
 
 /** A line's stations and every row that has something ready at one of them, the latest order first, then the nearest due
- *  day. `finsLeft` = the fins still to make by MO (transformers). Closed and cancelled orders have nothing to do. */
+ *  day. `finsLeft` = the fins still to make by plan row (transformers). Closed and cancelled orders have nothing to do. */
 export function stationListOf(board: Pick<OrderBoard, "line" | "columns" | "rows">, late: ReadonlyMap<string, LateWord>, finsLeft: ReadonlyMap<string, number> = new Map()): StationList {
   const label = new Map(board.columns.map((c) => [c.key, c.label]));
   const open = board.rows.filter((r) => r.held !== "closed" && r.required > 0);
   const rows = open.flatMap((r) => {
+    const id = planRowKey(r.mo, r.months[0]);
     const base = headOf(r, late.get(r.mo.toUpperCase()) ?? null);
-    const made = Object.entries(r.cells).flatMap(([key, cell]) => atStations(cell).map((s): StationRow => ({ ...base, ...s, key: `${s.station}|${r.mo}|${r.bom}|${key}`, part: label.get(key) ?? key, toMake: false })));
-    const fins = finsLeft.get(r.mo) ?? 0;
-    return fins > 0 ? [...made, { ...base, station: "Welding" as const, ready: fins, coming: null, ahead: 0, key: `Welding|${r.mo}|${r.bom}|fins`, part: "Fins", toMake: true }] : made;
+    const made = Object.entries(r.cells).flatMap(([key, cell]) => atStations(cell).map((s): StationRow => ({ ...base, ...s, key: `${s.station}|${id}|${r.bom}|${key}`, part: label.get(key) ?? key, toMake: false })));
+    const fins = finsLeft.get(id) ?? 0;
+    return fins > 0 ? [...made, { ...base, station: "Welding" as const, ready: fins, coming: null, ahead: 0, key: `Welding|${id}|${r.bom}|fins`, part: "Fins", toMake: true }] : made;
   });
   const used = new Set(open.flatMap((r) => Object.values(r.cells).flatMap((c) => c.segments.map((s) => stationOf(s.stage)))));
   const work = rows.filter((r) => r.ready > 0 || r.ahead > 0).sort(byUrgency);

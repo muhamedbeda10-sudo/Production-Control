@@ -30,6 +30,8 @@ export interface DelayRow {
   expected: string | null;
   /** What stands once this note is in: its own words, or the older note's where it left the cell blank ("-" clears it), as the engine reads them. */
   reasonNow: string; planNow: string;
+  /** The completion day that stands once this note is in, typed on it or on an older one; null = none. */
+  dayNow: string | null;
   /** Its revision of the MO: 1 = the first note, then 2, 3…; 0 = no note yet. `latest` = the MO's newest. */
   revision: number; latest: boolean;
   /** The expected day of the MO's note before it (a revision moved it). */
@@ -71,13 +73,14 @@ export function delaysOf(notes: readonly NoteIn[], orders: readonly OrderFigures
     rows.push({ ...head(moKey, o, finished), id: n.id, noteId: n.id, noted: dayOf(n.cells[MOF_COLS.date]), by: n.by, at: n.at ? n.at.toISOString() : null,
       reason: noteText(n.cells[MOF_COLS.delayReason]), action: noteText(n.cells[MOF_COLS.action]), expected,
       reasonNow: stands(n.cells[MOF_COLS.delayReason], mine.at(-1)?.reasonNow), planNow: stands(n.cells[MOF_COLS.action], mine.at(-1)?.planNow),
+      dayNow: cellText(n.cells[MOF_COLS.expectedDelivery]) ? expected : mine.at(-1)?.dayNow ?? null,
       revision: mine.length + 1, latest: false, before: mine.at(-1)?.expected ?? null, lateDue: null, lateExpected: null });
     seen.set(moKey, [...mine, rows.at(-1)!]);
   }
   for (const list of seen.values()) list.at(-1)!.latest = true;
   // a delayed MO nobody wrote a note for yet
   for (const o of orders) if (o.moKey && o.status === "Delayed" && !seen.has(o.moKey))
-    rows.push({ ...head(o.moKey, o, finished), id: -(rows.length + 1), noteId: null, noted: null, by: null, at: null, reason: "", action: "", reasonNow: "", planNow: "", expected: null, revision: 0, latest: true, before: null, lateDue: null, lateExpected: null });
+    rows.push({ ...head(o.moKey, o, finished), id: -(rows.length + 1), noteId: null, noted: null, by: null, at: null, reason: "", action: "", reasonNow: "", planNow: "", dayNow: null, expected: null, revision: 0, latest: true, before: null, lateDue: null, lateExpected: null });
   for (const r of rows) {
     const end = r.finished ?? today;
     r.lateDue = between(r.due, end);
@@ -122,9 +125,10 @@ export function latestNotes(rows: readonly DelayRow[], day: string): Record<stri
   return out;
 }
 
-/** The MO a note is typed for (components/report/DelayNoteModal.tsx). */
+/** The MO a note is typed for (components/flow/DelayNotePanel.tsx): the form opens on what stands now, so saving it never
+ *  clears what an older note said. */
 export interface NoteRow { moKey: string; mo: string; product: string; fg: string; reason: string; action: string; expected: string | null; expectedTyped: boolean }
-export const noteRowOf = (r: DelayRow): NoteRow => ({ moKey: r.moKey, mo: r.mo, product: r.product, fg: r.fg, reason: r.reason, action: r.action, expected: r.expected ?? r.expectedNow, expectedTyped: !!r.expected });
+export const noteRowOf = (r: DelayRow): NoteRow => ({ moKey: r.moKey, mo: r.mo, product: r.product, fg: r.fg, reason: r.reasonNow, action: r.planNow, expected: r.dayNow ?? r.expectedNow, expectedTyped: !!r.dayNow });
 
 /** One order of the delay record: where it stands now (its newest row) and every note it has, the newest first. */
 export interface NotedOrder { now: DelayRow; notes: DelayRow[] }
