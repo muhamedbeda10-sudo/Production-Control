@@ -28,6 +28,8 @@ export interface DelayRow {
   reason: string; action: string;
   /** The completion day the note expected (typed), else null. */
   expected: string | null;
+  /** What stands once this note is in: its own words, or the older note's where it left the cell blank ("-" clears it), as the engine reads them. */
+  reasonNow: string; planNow: string;
   /** Its revision of the MO: 1 = the first note, then 2, 3…; 0 = no note yet. `latest` = the MO's newest. */
   revision: number; latest: boolean;
   /** The expected day of the MO's note before it (a revision moved it). */
@@ -45,6 +47,7 @@ export interface DelayRow {
 
 const dayOf = (v: unknown): string | null => { const n = cellNumber(v); return n === null ? null : isoOf(n); };
 const moOf = (v: unknown): string => { const t = cellText(v); return t === "-" ? "" : t; };
+const stands = (cell: unknown, before: string | undefined): string => (cellText(cell) ? noteText(cell) : before ?? "");
 const between = (a: string | null, b: string | null): number | null => {
   const x = a ? serialOf(a) : null, y = b ? serialOf(b) : null;
   return x === null || y === null ? null : y - x;
@@ -67,13 +70,14 @@ export function delaysOf(notes: readonly NoteIn[], orders: readonly OrderFigures
     const expected = dayOf(n.cells[MOF_COLS.expectedDelivery]);
     rows.push({ ...head(moKey, o, finished), id: n.id, noteId: n.id, noted: dayOf(n.cells[MOF_COLS.date]), by: n.by, at: n.at ? n.at.toISOString() : null,
       reason: noteText(n.cells[MOF_COLS.delayReason]), action: noteText(n.cells[MOF_COLS.action]), expected,
+      reasonNow: stands(n.cells[MOF_COLS.delayReason], mine.at(-1)?.reasonNow), planNow: stands(n.cells[MOF_COLS.action], mine.at(-1)?.planNow),
       revision: mine.length + 1, latest: false, before: mine.at(-1)?.expected ?? null, lateDue: null, lateExpected: null });
     seen.set(moKey, [...mine, rows.at(-1)!]);
   }
   for (const list of seen.values()) list.at(-1)!.latest = true;
   // a delayed MO nobody wrote a note for yet
   for (const o of orders) if (o.moKey && o.status === "Delayed" && !seen.has(o.moKey))
-    rows.push({ ...head(o.moKey, o, finished), id: -(rows.length + 1), noteId: null, noted: null, by: null, at: null, reason: "", action: "", expected: null, revision: 0, latest: true, before: null, lateDue: null, lateExpected: null });
+    rows.push({ ...head(o.moKey, o, finished), id: -(rows.length + 1), noteId: null, noted: null, by: null, at: null, reason: "", action: "", reasonNow: "", planNow: "", expected: null, revision: 0, latest: true, before: null, lateDue: null, lateExpected: null });
   for (const r of rows) {
     const end = r.finished ?? today;
     r.lateDue = between(r.due, end);
@@ -121,3 +125,16 @@ export function latestNotes(rows: readonly DelayRow[], day: string): Record<stri
 /** The MO a note is typed for (components/report/DelayNoteModal.tsx). */
 export interface NoteRow { moKey: string; mo: string; product: string; fg: string; reason: string; action: string; expected: string | null; expectedTyped: boolean }
 export const noteRowOf = (r: DelayRow): NoteRow => ({ moKey: r.moKey, mo: r.mo, product: r.product, fg: r.fg, reason: r.reason, action: r.action, expected: r.expected ?? r.expectedNow, expectedTyped: !!r.expected });
+
+/** One order of the delay record: where it stands now (its newest row) and every note it has, the newest first. */
+export interface NotedOrder { now: DelayRow; notes: DelayRow[] }
+
+/** The delay record an order a row, the latest first; the words searched for are looked for in all of its notes. */
+export function notedOrders(rows: readonly DelayRow[], find = ""): NotedOrder[] {
+  const by = new Map<string, DelayRow[]>();
+  for (const r of rows) by.set(r.moKey, [...(by.get(r.moKey) ?? []), r]);
+  const q = find.trim().toLowerCase();
+  return [...by.values()].filter((l) => !q || l.some((r) => [r.mo, r.soi, r.so, r.fg, r.product, r.reason, r.action].some((x) => x.toLowerCase().includes(q))))
+    .map((l) => ({ now: l.find((r) => r.latest) ?? l[0], notes: l.filter((r) => r.noteId !== null).sort((a, b) => b.revision - a.revision) }))
+    .sort((a, b) => (b.now.lateDue ?? -Infinity) - (a.now.lateDue ?? -Infinity) || a.now.moKey.localeCompare(b.now.moKey));
+}

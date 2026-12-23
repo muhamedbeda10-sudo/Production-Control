@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { delaysOf, delaysOfMo, latestNotes, noteSaysDone, type DelayRow } from "./delays";
+import { delaysOf, delaysOfMo, latestNotes, notedOrders, noteSaysDone, type DelayRow } from "./delays";
 import { serialOf } from "@/lib/domain/dates";
 import type { OrderFigures } from "./engine";
 
@@ -44,4 +44,21 @@ it("keeps each MO's latest note up to the day (#1271)", () => {
   const out = latestNotes([n("PF01/MO/1", "2026-12-06"), n("pf01/mo/1", "2026-12-08"), n("PF01/MO/1", "2026-12-23"), n("PF01/MO/2", null)], "2026-12-22");
   expect(out["PF01/MO/1"].noted).toBe("2026-12-08");
   expect(out["PF01/MO/2"].noted).toBeNull();
+});
+
+describe("the delay record, an order a row (#1281)", () => {
+  const blank = { ...note(3, "2026-12-15", "Drawing", null), cells: [s("2026-12-15"), "MO-1 | SOI-1", "Drawing", "", ""] };
+  const planned = { ...note(2, "2026-12-14", "Material", null), cells: [s("2026-12-14"), "MO-1 | SOI-1", "Material", "Steel on Sunday", "-"] };
+  const rows = delaysOf([note(1, "2026-12-12", "Machine capacity", null), planned, blank, note(4, "2026-12-08", "Manpower", null, "MO-3 | SOI-3")],
+    [order({}), order({ key: "2", mo: "MO-2", moKey: "MO-2 | SOI-2", dueDate: s("2026-12-01") })], new Map(), "2026-12-16");
+  it("holds every note, the latest order first, and a late order nobody noted", () => {
+    const list = notedOrders(rows);
+    expect(list.map((o) => [o.now.mo, o.notes.map((n) => n.id)])).toEqual([["MO-2", []], ["MO-1", [3, 2, 1]], ["MO-3", [4]]]);
+    expect(list.flatMap((o) => o.notes)).toHaveLength(rows.filter((r) => r.noteId !== null).length);
+  });
+  it("keeps the older note's plan where the new one left it blank, and finds an order by an earlier note's words", () => {
+    const [one] = notedOrders(rows, "sunday");
+    expect(one.now).toMatchObject({ mo: "MO-1", reasonNow: "Drawing", planNow: "Steel on Sunday", action: "" });
+    expect(notedOrders(rows, "sunday")).toHaveLength(1);
+  });
 });

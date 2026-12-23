@@ -1,10 +1,12 @@
 import { DayShift } from "@/components/new/DayShift";
+import { DelayRecord } from "@/components/new/DelayRecord";
 import { NewCounts } from "@/components/new/NewCounts";
 import { StationList } from "@/components/new/StationList";
 import { Empty, PageHead, Page } from "@/components/new/kit";
 import { trackerPartsSeen } from "@/lib/domain/tabs";
 import { userCan } from "@/lib/server/access";
 import { getCurrentUser, guardTab, hiddenTabsOf } from "@/lib/server/auth";
+import { delaysView } from "@/lib/server/delays";
 import { getActiveLine } from "@/lib/server/line";
 import { ordersByStation } from "@/lib/server/ordersByStation";
 import { pageDay } from "@/lib/server/pageDay";
@@ -14,9 +16,14 @@ export const metadata = { title: "Orders — ATC" };
 export const dynamic = "force-dynamic";
 
 /** Orders, built anew (ADR 0134): what each station can take now, the latest order first, and one reason written for
- *  several late orders at once. */
-export default async function NewOrdersPage({ searchParams }: { searchParams: Promise<{ day?: string; shift?: string }> }) {
-  const line = await getActiveLine(), d = await pageDay(await searchParams);
+ *  several late orders at once; `?view=delays` every delay ever noted, the finished orders' too. */
+export default async function NewOrdersPage({ searchParams }: { searchParams: Promise<{ day?: string; shift?: string; view?: string }> }) {
+  const line = await getActiveLine(), sp = await searchParams, d = await pageDay(sp);
+  if (sp.view === "delays") {
+    await guardTab("/orders/delays");
+    const record = await timed("new.delays", () => delaysView());
+    return <><DayShift d={d} /><NewCounts d={d} /><DelayRecord rows={record.rows} asOf={record.day} d={d} line={line} /></>;
+  }
   await guardTab("/new/orders", line);
   const [user, feed] = await Promise.all([getCurrentUser(), timed("new.orders", () => ordersByStation(line, d.day))]);
   const delivered = trackerPartsSeen(hiddenTabsOf(user), line).delivered;
