@@ -10,8 +10,8 @@ import { hydrated } from "@/components/tableDom";
 // window and the table runs to its foot. A frame with less room than that
 // (charts or cards above it, more blocks under it) keeps the cap and the page
 // scrolls, as before; so does one that sets its own max-h-*, sits in another
-// scroller or a dialog. Only the last frame is ever let down: the room of one
-// above it would hang on the height of the one below.
+// scroller or a dialog. Only the last frame is let down, with one that stands beside
+// it: the room of one above it would hang on the height of the one below.
 
 /** Less room than this share of the window: keep the cap. */
 const MIN_SHARE = 0.5;
@@ -59,22 +59,33 @@ function fit(main: HTMLElement, force: boolean, watch: (el: Element) => void): b
   if (last && !force && !hydrated(last)) return true;
   for (let p: Element | null = last ?? null; p && p !== main; p = p.parentElement) watch(p);
   for (const c of main.children) watch(c);
-  const clear = () => { for (const el of frames) if (el !== last) el.style.removeProperty("--fill-h"); };
   if (!last) {
-    clear();
+    for (const el of frames) el.style.removeProperty("--fill-h");
     return false;
   }
 
-  // <main> itself stretches to the window when the page is short, so its own bottom would only measure the stretch
-  const contentBottom = Math.max(...[...main.children].map((c) => bottomUnder(c, last)));
+  // the last frame, and one that stands beside it (Handover's two lists): each runs to the foot in its own column
+  const at = last.getBoundingClientRect();
+  const fills = frames.filter((el) => {
+    if (el === last) return true;
+    const r = el.getBoundingClientRect();
+    return el.offsetParent !== null && (r.right <= at.left + 1 || r.left >= at.right - 1) && r.top < at.bottom && r.bottom > at.top && !scrollsInside(el, main);
+  });
   const padBottom = parseFloat(getComputedStyle(main).paddingBottom) || 0;
-  const r = last.getBoundingClientRect();
-  // with the page scrolled to its top: the window under the frame's top,
-  // less whatever the page carries below it
-  const room = window.innerHeight - (r.top + window.scrollY) - (contentBottom - r.bottom) - padBottom;
-  clear(); // the writes after every read: one layout, not one per frame
-  if (room >= window.innerHeight * MIN_SHARE) last.style.setProperty("--fill-h", `${Math.floor(room)}px`);
-  else last.style.removeProperty("--fill-h");
+  const rooms = fills.map((el) => {
+    // <main> itself stretches to the window when the page is short, so its own bottom would only measure the stretch
+    const contentBottom = Math.max(...[...main.children].map((c) => bottomUnder(c, el)));
+    const r = el.getBoundingClientRect();
+    // with the page scrolled to its top: the window under the frame's top,
+    // less whatever the page carries below it
+    return window.innerHeight - (r.top + window.scrollY) - (contentBottom - r.bottom) - padBottom;
+  });
+  // the writes after every read: one layout, not one per frame
+  for (const el of frames) if (!fills.includes(el)) el.style.removeProperty("--fill-h");
+  fills.forEach((el, i) => {
+    if (rooms[i] >= window.innerHeight * MIN_SHARE) el.style.setProperty("--fill-h", `${Math.floor(rooms[i])}px`);
+    else el.style.removeProperty("--fill-h");
+  });
   return false;
 }
 

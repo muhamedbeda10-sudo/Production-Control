@@ -36,7 +36,7 @@ export function PageHeader({
 export function PageHead({ title, sub, actions, children }: { title: ReactNode; sub?: ReactNode; actions?: ReactNode; children?: ReactNode }) {
   return (
     <>
-      <div className="fl-bar no-print">
+      <div className="fl-bar mb-3 no-print">
         <h1>{title}</h1>
         {sub && <span className="fl-muted">{sub}</span>}
         {actions && <span className="fl-end"><PageActions>{actions}</PageActions></span>}

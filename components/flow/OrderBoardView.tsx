@@ -6,7 +6,7 @@ import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "
 import { History, ListTree, Puzzle, Search } from "lucide-react";
 import { ContextMenu, useContextMenu, type MenuEntry } from "@/components/ContextMenu";
 import { ExportButton } from "@/components/ExportButton";
-import { FilterSelect, ResetFilters, SearchBox, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
+import { FilterSelect, PhoneFold, ResetFilters, SearchBox, useSavedFilter, useSavedToggle } from "@/components/FilterControls";
 import { HistoryPanel } from "@/components/HistoryPanel";
 import { IconTag } from "@/components/Badge";
 import { OrderPartsPanel } from "@/components/OrderParts";
@@ -16,7 +16,7 @@ import { LineLinks } from "@/components/flow/LineLinks";
 import { OrdersTabs } from "@/components/flow/OrdersTabs";
 import { ViewTools, matchesFocus, quickStatuses, type FocusProps } from "@/components/ViewTools";
 import { useClosedRows } from "@/components/useSetParam";
-import { BarKey, FlowHead, FlowTable, LateDays, StageCell } from "@/components/flow/parts";
+import { BarKey, FlowTable, LateDays, StageCell } from "@/components/flow/parts";
 import { monthLabelSortKey } from "@/lib/domain/dates";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { gapsHref } from "@/lib/domain/gaps";
@@ -36,7 +36,7 @@ function useReading(keys: string): string | undefined {
       const n = new Set(s);
       for (const e of es) { const k = e.target.id.slice(2); if (e.isIntersecting) n.add(k); else n.delete(k); }
       return n;
-    }), { rootMargin: "-90px 0px -15% 0px" });
+    }), { rootMargin: "-130px 0px -15% 0px" });
     for (const el of document.querySelectorAll("[data-group]")) io.observe(el);
     return () => io.disconnect();
   }, [keys]);
@@ -110,23 +110,26 @@ export function OrderBoardView({ board, d, account, focus, closed, hasClosed, no
     </div>
     <div className="fl-bar no-print">
       <LineLinks line={line} path="/orders" hrefOf={(h) => dayHref(h, d)} />
+      <SearchBox value={q} onChange={setQ} placeholder="Find an MO, BoM or SOI" />
+      <Checkbox label="Late only" checked={late} onChange={(e) => setLate(e.target.checked)} />
+      <PhoneFold active={!!(status || month || week || by !== "held")}>
       <span className="fl-bar"><span className="fl-muted">Group by</span>
         <Segmented label="Group by" value={by} onChange={setBy} options={GROUP_BY.map((g) => ({ value: g, label: BY_WORD[g], word: BY_WORD[g] }))} /></span>
-      <Checkbox label="Late only" checked={late} onChange={(e) => setLate(e.target.checked)} />
-      <SearchBox value={q} onChange={setQ} placeholder="Find an MO, BoM or SOI" />
       <FilterSelect label="Status" value={status} onChange={setStatus} allLabel="Open" options={STATUSES} />
       {months.length > 1 && <FilterSelect label="Plan month" value={month} onChange={setMonth} options={[...months.map((m) => ({ value: m, label: m })), ...(board.rows.some((r) => !r.months.length) ? [{ value: "—", label: "No month" }] : [])]} />}
       {weeks.length > 0 && <FilterSelect label="Plan week" value={week} onChange={setWeek} options={weeks} />}
+      </PhoneFold>
       {active && <ResetFilters onReset={reset} words="Clear" />}
       <span className="fl-end"><ViewTools account={account} line={line} /><ExportButton rows={sheetRows(groups.flatMap((g) => g.rows), board)} filename={`Orders ${line} ${d.day}`} sheetName="Orders" label="Excel" /></span>
     </div>
     <div className="fl-with-rail">
       <nav className="fl-rail no-print" aria-label="Where the orders wait">
         <div className="fl-rail-title" aria-live="polite">{formatFigure(shown.length)} {what} order{shown.length === 1 ? "" : "s"}{by === "held" ? ", held at" : ""}</div>
+        {/* the app's own link: a plain # link left Back from an order on the order's page */}
         {groups.map((g) => (
-          <a key={g.key} className="fl-rail-row" href={`#g-${g.key}`} data-on={g.key === reading || undefined}>
+          <Link key={g.key} replace prefetch={false} className="fl-rail-row" href={`#g-${g.key}`} data-on={g.key === reading || undefined}>
             <span>{g.label}</span><b>{formatFigure(g.rows.length)}</b><span className="fl-small fl-strong fl-late">{g.late ? `${formatFigure(g.late)} late` : ""}</span>
-          </a>
+          </Link>
         ))}
         {(noMapN > 0 || noMap) && (
           <p className="fl-rail-note">
@@ -138,15 +141,15 @@ export function OrderBoardView({ board, d, account, focus, closed, hasClosed, no
         {closed > 0 && !hasClosed && <p className="fl-rail-note">{formatFigure(closed)} closed. <button type="button" className="fl-link" onClick={() => setStatus("closed")}>Show them</button></p>}
         {notes && <div className="fl-rail-note fl-small flex flex-col gap-2">{notes}</div>}
       </nav>
-      <div className="flex flex-col gap-7 min-w-0" aria-busy={loading}>
+      <div className="flex flex-col gap-3 min-w-0" aria-busy={loading}>
         <BarKey reads={board.reads} />
         {groups.length === 0 && <p className="fl-muted">{loading ? "Reading the closed orders…" : active ? "No order matches these filters." : "No open order on this line."}</p>}
-        {groups.map((g) => (
-          <section key={g.key} id={`g-${g.key}`} data-group className="fl-section scroll-mt-24">
-            <FlowHead title={g.label} sub={`${formatFigure(g.rows.length)} order${g.rows.length === 1 ? "" : "s"}${g.late ? `, ${g.late === g.rows.length && g.late > 1 ? "all" : formatFigure(g.late)} late` : ""}`} />
-            <FlowTable label={g.label}>
-              <thead><tr><th scope="col">Order</th><th scope="col">Left</th><th scope="col">Due</th>{board.columns.map((c) => <th key={c.key} scope="col">{c.label}</th>)}</tr></thead>
-              <tbody>
+        {groups.length > 0 && (
+          <FlowTable label="Orders" pinned>
+            <thead><tr><th scope="col">Order</th><th scope="col">Left</th><th scope="col">Due</th>{board.columns.map((c) => <th key={c.key} scope="col">{c.label}</th>)}</tr></thead>
+            {groups.map((g) => (
+              <tbody key={g.key} id={`g-${g.key}`} data-group>
+                <tr className="fl-group"><th scope="rowgroup" colSpan={3 + board.columns.length}><h2>{g.label}</h2> <span className="fl-muted">{formatFigure(g.rows.length)} order{g.rows.length === 1 ? "" : "s"}{g.late ? `, ${g.late === g.rows.length && g.late > 1 ? "all" : formatFigure(g.late)} late` : ""}</span></th></tr>
                 {g.rows.map((r) => {
                   const href = dayHref(traceHref({ mo: r.mo, line }), d);
                   return (
@@ -162,9 +165,9 @@ export function OrderBoardView({ board, d, account, focus, closed, hasClosed, no
                   );
                 })}
               </tbody>
-            </FlowTable>
-          </section>
-        ))}
+            ))}
+          </FlowTable>
+        )}
       </div>
     </div>
     {menu.menu && <ContextMenu x={menu.menu.x} y={menu.menu.y} entries={entries(menu.menu.payload)} onClose={menu.close} />}
