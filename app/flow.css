@@ -39,7 +39,7 @@
 .fl-line-name > :first-child { font-size: 17px; font-weight: 700; }
 .fl-line-body { flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 10px; justify-content: space-between; }
 .fl-line-day { flex: 1 1 260px; display: flex; gap: 18px; align-items: flex-end; }
-.fl-line-made { flex: 0 0 96px; }
+.fl-line-made { flex: 0 0 96px; align-self: flex-start; }
 .fl-piles { display: flex; flex-wrap: wrap; gap: 12px 16px; }
 .fl-pile { flex: 1 1 110px; min-width: 0; color: inherit; }
 a.fl-pile:hover .fl-pile-label { text-decoration: underline; text-underline-offset: 3px; }
@@ -89,13 +89,23 @@ main .fl-table > tbody > tr:hover, main .fl-table > tbody > tr[data-open] { back
 main .fl-table > tbody > tr[data-press] { cursor: pointer; }
 main .fl-table .num { text-align: end !important; }
 main .fl-table button { text-align: start; }
+/* a page's main table (PinnedTable): a group is a row of it, and its head and the open group's name stay under the top bar */
+main .fl-table > tbody > tr.fl-group > th { padding-block: 10px; background: var(--surface); border-bottom: 1px solid var(--border); white-space: nowrap; }
+main .fl-table > tbody + tbody > tr.fl-group > th { border-top: 1px solid var(--border-strong); padding-top: 18px; }
+.fl-group h2 { display: inline; margin: 0 10px 0 0; font-size: 16px; font-weight: 700; }
+.fl-table > [data-group] { scroll-margin-top: calc(var(--bar-h) + 34px); }
+@media screen {
+  .fl-scroll[data-pinned] { overflow: clip; }
+  main .fl-scroll[data-pinned] > .fl-table > thead > tr > th { position: sticky; top: var(--bar-h); z-index: 6; box-shadow: inset 0 -1px var(--border); }
+  main .fl-scroll[data-pinned] > .fl-table > tbody > tr.fl-group > th { position: sticky; top: calc(var(--bar-h) + 34px); z-index: 5; box-shadow: inset 0 -1px var(--border); }
+}
 .fl-order { display: block; color: var(--foreground); font-weight: 700; white-space: nowrap; }
 .fl-order:hover { color: var(--brand-ink); text-decoration: underline; }
 .fl-sub { display: block; font-size: 12px; }
 .fl-sub:not(.fl-warn) { color: var(--muted); }
 
 /* a component's cell: done of needed over a bar, one segment a stage */
-.fl-cell { display: flex; flex-direction: column; gap: 4px; padding: 5px 7px; border-radius: 8px; min-width: 104px; }
+.fl-cell { display: flex; flex-direction: column; gap: 4px; padding: 5px 7px; margin-inline-start: -7px; /* its figure stands under its column's head */ border-radius: 8px; min-width: 96px; }
 .fl-cell[data-holds] { background: var(--warn-bg); }
 .fl-cell[data-done] .fl-cell-top { color: var(--ok-fg); }
 .fl-cell-top { font-size: 13px; line-height: 1.25; white-space: nowrap; }
@@ -112,6 +122,11 @@ main .fl-table button { text-align: start; }
 .fl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
 .fl-bar h1 { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.2; }
 .fl-bar > .fl-end { margin-inline-start: auto; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+/* a page's title, its tools and its steps are one head */
+.fl-page > .fl-bar + :is(.fl-bar, .fl-steps, .toolbar-row) { margin-top: -16px; }
+.fl-order-head { align-items: flex-start; }
+.fl-order-head > :first-child { flex: 1 1 320px; }
 
 /* the counted rail beside a list */
 .fl-with-rail { display: grid; grid-template-columns: 250px minmax(0, 1fr); gap: 28px; align-items: start; }
@@ -163,10 +178,10 @@ main .fl-table button { text-align: start; }
 .fl-papers caption { text-align: start; font-weight: 600; padding: 10px 14px; }
 .fl-papers thead th { font-size: 12px; font-weight: 400; color: var(--muted); text-align: start; padding: 7px 8px; border-block: 1px solid var(--border); }
 .fl-papers tr > :first-child { width: 50%; padding-inline-start: 14px !important; }
-main .fl-papers tbody tr > :is(th, td) { height: 40px; padding: 0; border-bottom: 1px solid var(--border); text-align: start; font-weight: 400; }
+main .fl-papers tbody tr > :is(th, td) { height: 36px; padding: 0; border-bottom: 1px solid var(--border); text-align: start; font-weight: 400; }
 main .fl-papers tbody tr:last-child > :is(th, td) { border-bottom: 0; }
 main .fl-papers tbody td[data-short] { background: var(--warn-bg); }
-.fl-papers td > button { display: flex; align-items: center; gap: 5px; width: 100%; height: 40px; padding: 0 8px; border: 0; background: none; color: var(--foreground); font: inherit; text-align: start; cursor: pointer; white-space: nowrap; }
+.fl-papers td > button { display: flex; align-items: center; gap: 5px; width: 100%; height: 36px; padding: 0 8px; border: 0; background: none; color: var(--foreground); font: inherit; text-align: start; cursor: pointer; white-space: nowrap; }
 .fl-papers td > button[data-in] { color: var(--ok-fg); }
 .fl-papers td[data-short] > button { color: var(--warn-fg); font-weight: 700; }
 .fl-papers td > button:hover { text-decoration: underline; text-underline-offset: 3px; }
@@ -174,7 +189,7 @@ main .fl-papers tbody td[data-short] { background: var(--warn-bg); }
 .fl-papers td > span { padding: 0 8px; }
 .fl-look { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .fl-look > b { margin-inline-end: 6px; }
-.fl-note { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 14px; }
+.fl-note { margin: 0; } /* one line is a sentence, never a card */
 .fl-why-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
 .fl-why-row > span { flex: 1 1 8.5rem; }
 main .records-table td.fl-why { min-width: 15rem; white-space: normal; font-weight: 600; color: var(--warn-fg); }
@@ -186,9 +201,9 @@ main .fl-page .shifts-workspace > .toolbar { border: 0; padding: 0; margin-botto
 main .records-table td b { font-weight: 700; }
 .fl-inline { display: block; }
 @media (max-width: 1023px) { .fl-records { grid-template-columns: minmax(0, 1fr); gap: 20px; } .fl-papers td > button { height: 44px; } }
-@media print { .fl-page { gap: 18px; } .fl-step { break-inside: avoid; } }
+@media print { .fl-page { gap: 18px; } .fl-step { break-inside: avoid; } .fl-with-rail, .fl-with-rail[data-wide] { display: block; } .fl-scroll { overflow: visible; } }
 @media (max-width: 767px) { main .overflow-x-auto:has(> :is(.records-table, .flow-list)) { max-height: none; min-height: 0; } main .records-table tfoot :is(tr, td) { position: static; } main .records-table td.fl-why { max-width: none; } }
-main .fl-page .shifts-workspace > .toolbar-row { padding-inline: 0; }
+main .fl-page .shifts-workspace > .toolbar-row { padding-inline: 0; margin-bottom: 12px; }
 main .records-table .row-typed-new :is(td, span) { white-space: normal; }
 
 /* Handover: the four steps as links, the chips of what is painted (#1257) */
@@ -203,7 +218,7 @@ main .records-table .row-typed-new :is(td, span) { white-space: normal; }
 .fl-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 20px; padding-top: 12px; }
 .fl-tick { width: 18px; height: 18px; accent-color: var(--brand); }
 main .flow-list tbody td { padding: 9px 12px; vertical-align: middle; }
-main .flow-list thead th { padding-inline: 12px; }
+main .flow-list thead th { padding-inline: 12px; white-space: nowrap; }
 main .flow-list td:last-child:not(.tabnum) { padding-inline-start: 24px; }
 
 /* Report (#1258): what to check on the left, the file as Excel opens it on the right, its sheets' tabs at the foot */
@@ -245,4 +260,13 @@ main .flow-list td:last-child:not(.tabnum) { padding-inline-start: 24px; }
   :is(.fl-report-side, .fl-rail, .fl-records > :first-child) { position: sticky; top: calc(var(--bar-h) + 24px); max-height: calc(100dvh - var(--bar-h) - 48px); overflow-y: auto; overscroll-behavior: contain; }
   /* room for a sheet's shadow inside the scroll box */
   :is(.fl-report-side, .fl-records > :first-child) { margin: -2px; padding: 2px; }
+}
+/* a laptop: the orders' columns and the rows' reasons fit without scrolling sideways */
+@media screen and (min-width: 1024px) and (max-width: 1399px) {
+  .fl-with-rail:not([data-wide]) { grid-template-columns: 236px minmax(0, 1fr); gap: 20px; }
+  main .fl-table > :is(thead, tbody) > tr > :is(td, th):not(:first-child, :last-child) { padding-inline: 9px; }
+  .fl-cell { min-width: 90px; }
+  .fl-records { grid-template-columns: 262px minmax(0, 1fr); gap: 20px; }
+  main .records-table tbody td { padding-inline: 6px; }
+  main .records-table td.fl-why { min-width: 13.25rem; }
 }

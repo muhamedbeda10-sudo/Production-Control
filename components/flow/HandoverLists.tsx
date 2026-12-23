@@ -18,6 +18,7 @@ import type { PaintedOrder } from "@/lib/tracking/paintedNotOnMtr";
 // Handover's two lists (#1257): what is painted and not on the MTR, to chase; what is finished and not on the Closing log,
 // to log. The counts are the feed's (lib/server/handover.ts).
 
+/** The rows a phone shows before "Show the other"; a wider screen's table scrolls down to them all. */
 const FIRST = 6;
 const some = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "" : "s"}`;
 const partsWords = (o: PaintedOrder) => o.parts.map((p) => `${itemLabel(p.item)} ${p.qty}`).join(", ");
@@ -29,7 +30,7 @@ export const PAINTED_COLS: SheetCols<PaintedOrder> = { mo: (o) => o.mo, parts: p
 export function PaintedList({ rows, mtrHref }: { rows: PaintedOrder[]; mtrHref: string }) {
   const [every, setEvery] = useState(false), [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const sheet = useSheet(rows, PAINTED_COLS, "handover.painted");
-  const total = piecesOf(sheet.rows), shown = every ? sheet.rows : sheet.rows.slice(0, FIRST), rest = total - piecesOf(shown);
+  const shown = sheet.rows, rest = piecesOf(shown.slice(FIRST));
   const copy = async () => {
     const text = ["Order\tBoM\tPainted, still in our area\tPieces\tLate (days)", ...sheet.rows.map((o) => [o.mo, o.bom, partsWords(o), o.pieces, o.daysLate ?? ""].join("\t"))].join("\n");
     try { await navigator.clipboard.writeText(text); setMsg({ ok: true, text: `${some(sheet.rows.length, "order")} copied.` }); }
@@ -37,7 +38,7 @@ export function PaintedList({ rows, mtrHref }: { rows: PaintedOrder[]; mtrHref: 
   };
   return (
     <section className="fl-section" id="painted">
-      <FlowHead title="Painted, not on the MTR" sub={rows.length ? `Biggest first, ${formatFigure(piecesOf(shown))} of ${some(total, "piece")} shown` : undefined}
+      <FlowHead title="Painted, not on the MTR" sub={rows.length ? `Biggest first, ${some(piecesOf(shown), "piece")} on ${some(shown.length, "order")}` : undefined}
         end={rows.length > 0 && <Button onClick={copy}>Copy the list</Button>} />
       <Note msg={msg} />
       <TableFrame density="own" sheet={sheet}>
@@ -45,8 +46,8 @@ export function PaintedList({ rows, mtrHref }: { rows: PaintedOrder[]; mtrHref: 
           <thead><tr><ColTh col="mo" name="Order" /><ColTh col="parts" name="Painted, still in our area" /><ColTh col="pieces" name="Pieces" /><ColTh col="late" name="Late" title="Days past the order's due day" /></tr></thead>
           <tbody>
             {shown.length === 0 && <EmptyRow span={4}><TableEmpty title="Every painted transformer piece is on the MTR" filtered={rows.length > 0} onClear={sheet.clear} /></EmptyRow>}
-            {shown.map((o) => (
-              <tr key={`${o.mo}|${o.bom}`}>
+            {shown.map((o, i) => (
+              <tr key={`${o.mo}|${o.bom}`} className={i >= FIRST && !every ? "max-lg:hidden!" : undefined}>
                 <td><Link className="fl-order" href={traceHref({ mo: o.mo, line: "TR" })}>{o.mo}</Link><span className="fl-sub">{o.bom}</span></td>
                 <td><span className="fl-chips">{o.parts.map((p) => <span key={p.item} className="fl-chip">{itemLabel(p.item)} <b>{formatQty(p.qty)}</b></span>)}</span></td>
                 <td className="tabnum font-bold">{formatQty(o.pieces)}</td>
@@ -57,8 +58,7 @@ export function PaintedList({ rows, mtrHref }: { rows: PaintedOrder[]; mtrHref: 
         </table>
       </TableFrame>
       <div className="fl-foot">
-        {rest > 0 ? <button type="button" className="fl-link" onClick={() => setEvery(true)}>Show the other {some(rest, "piece")}</button>
-          : every && sheet.rows.length > FIRST && <button type="button" className="fl-link" onClick={() => setEvery(false)}>Show the biggest only</button>}
+        {rest > 0 && <button type="button" className="fl-link lg:hidden" onClick={() => setEvery(!every)}>{every ? "Show the biggest only" : `Show the other ${some(rest, "piece")}`}</button>}
         <Link className="fl-link" href={mtrHref}>The MTR&apos;s own rows and pulls</Link>
       </div>
     </section>

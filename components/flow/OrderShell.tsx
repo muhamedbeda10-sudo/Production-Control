@@ -31,8 +31,8 @@ export function OrderShell({ frame, name, sub, marks, panels, start = null }: { 
   const all = dayHref(`/orders?line=${line}${group ? `#g-${group.key}` : ""}`, d);
   const main = (
     <div className="flex flex-col gap-6 min-w-0">
-      <div className="fl-bar">
-        <div className="min-w-0"><h1 className="select-all">{name}</h1><div className="fl-muted">{sub}</div>{marks && <div className="flex flex-wrap gap-1.5 mt-1.5">{marks}</div>}</div>
+      <div className="fl-bar fl-order-head">
+        <div className="min-w-0"><div className="flex flex-wrap items-center gap-x-2.5 gap-y-1"><h1 className="select-all">{name}</h1>{marks}</div><div className="fl-muted">{sub}</div></div>
         <div className="fl-end no-print">
           {!group && <Link className="hd-btn btn-lg hd-btn-plain" href={all}>All orders</Link>}
           {panels.map((p) => <Button key={p.key} icon={p.icon} aria-pressed={p === panel} title={p.title} onClick={() => setPicked(p === panel ? null : p.key)}>{p.label}</Button>)}

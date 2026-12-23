@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { PinnedTable } from "@/components/flow/PinnedTable";
 import { formatFigure } from "@/lib/domain/format";
 import type { BoardCell } from "@/lib/domain/orderBoard";
 import { HELD_SHORT, segmentWord } from "@/lib/domain/orderBoard";
@@ -9,8 +10,9 @@ import { HELD_SHORT, segmentWord } from "@/lib/domain/orderBoard";
 const share = (done: number, of: number) => ({ "--share": `${of > 0 ? Math.min(100, (done / of) * 100) : 0}%` }) as React.CSSProperties;
 
 /** The plain ruled table of the five pages: its head over an ink rule, no frame; a wide one scrolls sideways. */
-export function FlowTable({ label, className = "fl-table", children }: { label: string; className?: string; children: ReactNode }) {
-  return <div className="fl-scroll" tabIndex={0} role="region" aria-label={label}><table className={className} data-align-off data-no-cards data-flow>{children}</table></div>;
+export function FlowTable({ label, className = "fl-table", pinned = false, children }: { label: string; className?: string; /** The page's main table: its head stays under the top bar while the page scrolls. */ pinned?: boolean; children: ReactNode }) {
+  const table = <table className={className} data-align-off data-no-cards data-flow>{children}</table>;
+  return pinned ? <PinnedTable label={label}>{table}</PinnedTable> : <div className="fl-scroll" tabIndex={0} role="region" aria-label={label}>{table}</div>;
 }
 
 /** A section's title, a few words beside it and a link at its end. */
