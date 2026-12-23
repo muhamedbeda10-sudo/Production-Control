@@ -146,7 +146,7 @@ export function AttendanceLog({ rows: all, hrs, canFix, empty, addTo }: {
                 </tr>
               );
             })}
-            {addTo && <AttTypedRows rows={typed} set={setTyped} day={addTo.day} depts={addTo.depts} into={shown} onSaved={done} />}
+            {addTo && <AttTypedRows key={addTo.day} rows={typed} set={setTyped} day={addTo.day} depts={addTo.depts} into={shown} onSaved={done} />}
           </tbody>
           <PickFoot shown={rows.length} picked={pick.picked.length}>{(which) => {
             const rs = which === "total" ? rows : pick.picked;
