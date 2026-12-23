@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-23 midday 78, Riyadh (Hadi 0.5.2, figures that say how they are worked out #1273)
+## 2026-12-23 midday 78, Riyadh (master `2577835`: Hadi 0.5.2, figures that say how they are worked out #1273)
 
 - Deploy note: no migration, no facts rebuild. To go back: release 77, master `3f64b67`.
 - **Hadi 0.5.2** (#1273, Beda 23-12): rounder corners, softer shadows, a blurred page behind a dialog, and menus that rise a little as they open, on every page in both themes. No figure, filter, right or address changed.
