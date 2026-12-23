@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-23 morning 77, Riyadh (one Orders page, the review of the five pages #1270 #1271)
+## 2026-12-23 morning 77, Riyadh (master `3f64b67`: one Orders page, the review of the five pages #1270 #1271)
 
 - Deploy note: no migration, no facts rebuild. To go back: release 76, master `aff0a11`.
 - **One Orders page** (#1271, Beda 23-12, ADR 0132): the weekly plan, the delay notes and the BoMs are views and a grouping of Orders. A late order's reason is a column, written from its row beside the list; the stations with late orders come first, an order nothing is made of is one low line; the filters stay in sight while the page scrolls. Old addresses open the new places.
