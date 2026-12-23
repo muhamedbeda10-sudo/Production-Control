@@ -48,10 +48,10 @@ async function papersIn(day: string, shift: PageShift) {
 /** The counts beside the pages' names in the top bar: the late orders, the papers missing, the rows to log. One that
  *  cannot be read is left out. */
 export async function navCounts(day: string, shift: PageShift): Promise<NavCounts> {
-  const [run, papers, waits] = await Promise.all([engineTracker(day).catch(() => null), papersIn(day, shift), getClosingWaits().catch(() => [])]);
+  const [run, papers, waits] = await Promise.all([engineTracker(day).catch(() => null), papersIn(day, shift), getClosingWaits().catch(() => null)]);
   return {
     late: run ? PRODUCT_LINES.reduce((n, line) => n + boardOfRun(run, line, day).board.rows.filter((r) => r.late).length, 0) : undefined,
-    missing: papers?.missing.length, toLog: waits.filter((w) => w.waiting > 0).length,
+    missing: papers?.missing.length, toLog: waits?.filter((w) => w.waiting > 0).length,
   };
 }
 

@@ -2118,10 +2118,13 @@ main table thead th[data-col-selected] {
 .top-page { display: flex; align-items: center; gap: 7px; font-size: 15px; font-weight: 500; color: var(--ink-soft); white-space: nowrap; }
 .top-page:hover { color: var(--brand-ink); }
 .top-page[aria-current] { font-weight: 700; color: var(--foreground); box-shadow: inset 0 -3px 0 var(--brand); }
-.top-count { padding: 1px 8px; border-radius: 99px; font-size: 12px; font-weight: 650; line-height: 18px; }
-.top-count-place { display: inline-flex; min-width: 82px; }
-.top-count.fl-late { background: var(--bad-bg); }
-.top-count.fl-warn { background: var(--warn-bg); }
+.top-count { min-height: 20px; padding: 1px 8px; border-radius: 99px; background: var(--surface-2); color: var(--muted); font-size: 12px; font-weight: 650; line-height: 18px; font-variant-numeric: tabular-nums; }
+/* the name in bold and the count at its usual digits hold their width unseen: the names stay put from page to page and when a count comes */
+.top-page-name, .top-count { display: inline-grid; justify-items: center; }
+.top-page-name::after, .top-count::after { content: attr(data-room); height: 0; overflow: hidden; visibility: hidden; }
+.top-page-name::after { font-weight: 700; }
+.top-count.fl-late { background: var(--bad-bg); color: var(--bad-fg); }
+.top-count.fl-warn { background: var(--warn-bg); color: var(--warn-fg); }
 .app-top > .top-slot { display: flex; align-items: center; gap: 8px; margin-inline-start: auto; min-width: 0; flex: 0 1 auto; }
 .top-search, .top-setup {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 40px; height: 40px;
@@ -2138,7 +2141,7 @@ main table thead th[data-col-selected] {
   .app-top { padding: 0 28px; gap: 10px; }
   .app-top > .top-pages { display: flex; margin-inline-start: 20px; }
 }
-@media (min-width: 1024px) and (max-width: 1179.98px) { .top-slot .date-period-btn { min-width: 0; padding-inline: 4px; } .top-slot .date-period-btn > svg { display: none; } .top-slot .hd-segmented > * { padding-inline: 9px; } .top-count { padding-inline: 6px; } .top-count-place { min-width: 72px; } }
+@media (min-width: 1024px) and (max-width: 1179.98px) { .top-slot .date-period-btn { min-width: 0; padding-inline: 4px; } .top-slot .date-period-btn > svg { display: none; } .top-slot .hd-segmented > * { padding-inline: 9px; } .top-count { padding-inline: 6px; } }
 @media (min-width: 1024px) and (max-width: 1279.98px) { .app-top { padding: 0 16px; } .app-top > .top-pages { gap: 16px; margin-inline-start: 10px; } .top-page { font-size: 14px; } }
 @media (min-width: 1400px) { .top-search { width: auto; padding: 0 14px; } .top-search-text { display: inline; } }
 
