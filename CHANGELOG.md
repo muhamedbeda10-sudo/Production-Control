@@ -13,7 +13,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
   - **Handover**: Log all says how many rows, orders and pieces before it logs, one tick picks all or none, and Undo takes back what was just logged. The four steps are one low strip.
   - **Delay notes** and Today judge lateness on the same day; an order's page says up to which day its papers and its deliveries are counted. An order past its day that is not late says why ("off the weekly sheet"), one made in full says what is still to deliver.
   - The weekly plan names its components and stages in full, with no sideways scroll at 1440. One line switch in words. The top bar keeps the counts' place, and the search keeps what is typed before it opens.
-  - Fixed: the part headings of the LV and MB plan sheets were listed as open orders ("Required, Now at"): 26 on LV panels, 5 on meter boxes in the checked copy. The Orders and Today counts drop by them.
+  - Fixed: the lines of the part blocks inside the LV and MB plan sheets ("Required, Now at", "2000, Painting · 457 to paint") were listed as open orders. Orders and Today count the real orders only.
 
 ## 2026-12-23 morning 76, Riyadh (master `aff0a11`: the pages arranged by Hadi's guide, `hadi-ui` 0.3.1 #1267)
 

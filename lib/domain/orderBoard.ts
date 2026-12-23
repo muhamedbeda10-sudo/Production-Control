@@ -114,8 +114,10 @@ const lvSegments = (s: LvState, cols: readonly LvPartCol[]): BoardSegment[] => c
 const LV_COLS: readonly LvPartCol[] = ["Punching", "Pressing", "Bending", "Welding", "Painting"];
 const lvHeld = (col: LvPartCol): HeldAt => (col === "Punching" ? "Cut" : col);
 
-/** The sheet's own heading inside a plan's part block ("Required", "Now at"), read as a row with nothing on it: no order. */
-export const isPlanHeading = (r: Pick<LvTrackerRow, "mo" | "bom">): boolean => /^required$/i.test(r.mo.trim()) && /^now at$/i.test(r.bom.trim());
+/** A line of the sheet's own part block inside a plan (its heading "Required", "Now at", and the lines under it, "2000",
+ *  "Painting · 609 to paint"), read as an order by its place: the order it belongs to is a row of its own. */
+export const isPlanHeading = (r: Pick<LvTrackerRow, "mo" | "bom">): boolean =>
+  /^(required|\d+)$/i.test(r.mo.trim()) && /^(now at|finished|not started|cutting|punching|pressing|bending|welding|painting)\b/i.test(r.bom.trim());
 
 export function lvBoardRow(r: LvTrackerRow, dues: OrderDues, day: string, noMap: ReadonlySet<string> = new Set()): BoardRow {
   const idle = r.status === "closed" || r.hold.onHold;

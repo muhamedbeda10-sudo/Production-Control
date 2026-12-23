@@ -47,5 +47,9 @@ it("says what is left of an order made in full, and why one past its day is not 
 });
 it("reads the plan sheet's own part headings as no order", () => {
   expect(isPlanHeading({ mo: "Required", bom: "Now at" })).toBe(true);
+  expect(isPlanHeading({ mo: "2000", bom: "Painting · 1,609 to paint" })).toBe(true);
+  expect(isPlanHeading({ mo: "1", bom: "Finished" })).toBe(true);
+  expect(isPlanHeading({ mo: "11", bom: "Not started  ·  11 to cut" })).toBe(true);
+  expect(isPlanHeading({ mo: "2000", bom: "MEC-LV-B-DMB-000001-2" })).toBe(false);
   expect(isPlanHeading({ mo: "SF01/MO/16535", bom: "FG-SUSA-8569114" })).toBe(false);
 });
