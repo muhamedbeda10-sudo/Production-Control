@@ -6,7 +6,7 @@ const CSP_BASE = "object-src 'none'; base-uri 'self'; form-action 'self'";
 const nextConfig: NextConfig = {
   // The version this build is, baked into the pages and the server alike: an
   // open page compares its own with what /api/version answers to pick up a
-  // new deployment (components/UpdateNotice.tsx). The Docker image gets it as
+  // new deployment (components/newVersion.ts). The Docker image gets it as
   // a build argument (the commit, .github/workflows/deploy.yml). Empty in a
   // local build — that one never asks.
   env: {

@@ -1,9 +1,11 @@
 # Design system
 
-Build from these parts only; a new pattern is a PR to this file first. Kit = `components/primitives.tsx`, `components/ui.tsx`, `components/Badge.tsx`, `components/DataTable.tsx`, `components/FilterControls.tsx`, `components/Modal.tsx`, `components/dialogs.tsx`, `components/Popover.tsx`, `components/LinePicker.tsx`; tokens in `app/globals.css`.
+**The pages under `/new` (ADR 0134) are built from Hadi's own components** (`hadi-next`, `node_modules/hadi-next/docs/`), never from the kit below and with no Tailwind class; `app/new/new.css` holds only where parts stand. The rest of this file is today's pages.
+
+Build from these parts only; a new pattern is a PR to this file first. Kit = `components/primitives.tsx`, `components/ui.tsx`, `components/Badge.tsx`, `components/DataTable.tsx`, `components/FilterControls.tsx`, `components/Modal.tsx`, `components/dialogs.tsx`, `components/Popover.tsx`, `components/LinePicker.tsx`; tokens in `app/(now)/globals.css`.
 
 1. **The look is Hadi's** (`hadi-ui`, the shared design system, `vendor/hadi-ui-<version>.tgz`, 0.5.2 now; its one look at its compact density, ADR 0131; Beda 22-12):
-   - The page carries it: `hd-root` + `LOOK` on `<html>` (`app/layout.tsx`, `components/themeInit.ts`); `app/globals.css` takes `hadi-ui/adopt.css`, the library's tokens (`--hd-*`) and components (`hd-*`) with nothing that touches a plain element. The dark theme is the same class `dark`; paper is always light.
+   - The page carries it: `hd-root` + `LOOK` on `<html>` (`app/(now)/layout.tsx`, `components/themeInit.ts`); `app/(now)/globals.css` takes `hadi-ui/adopt.css`, the library's tokens (`--hd-*`) and components (`hd-*`) with nothing that touches a plain element. The dark theme is the same class `dark`; paper is always light.
    - **What the library draws:** buttons (`hd-btn`), badges (`hd-badge`), switches (`hd-segmented`), tabs (`hd-tabs`), the tooltip (`hd-tip`). **What the app draws with the library's tokens:** its tables, menus, dialogs, panels, filters, the calendar and the five pages. How they behave (keys, focus, Escape, sorting, column widths) is the app's own kit.
    - The app's own names (`--surface`, `--brand`, `--warn-bg`, `--r-sm` …) point at the library's tokens at the top of `globals.css`; a colour, a corner or a shadow changes in the library, never here. Semantic colours only (no hex outside a token, except an asset such as the sign-in picture or the web manifest; no Tailwind palette such as `text-red-600`).
    - **White sheets on a soft ground.** The page is `--background`; a table, a group of rows, a strip of figures, a step stands on `--surface` with a hairline `--border`, `rounded-card` (16 px) and `--shadow-md`. A sheet never stands inside another. `--surface-2` is the one wash (a table's head, a hover), `--surface-3` a pressed or grouping step. A section is its heading, then its sheet; no ink rules.
@@ -38,7 +40,7 @@ Keep the paper quantity visible when showing its piece count. For a row with sev
 
 ## The five pages
 
-Today, Orders, One order, Records, Handover and Report (ADR 0130). Parts in `components/flow/parts.tsx`, classes `fl-*` in `app/flow.css`; the look is rule 1, the same as every page's.
+Today, Orders, One order, Records, Handover and Report (ADR 0130). Parts in `components/flow/parts.tsx`, classes `fl-*` in `app/(now)/flow.css`; the look is rule 1, the same as every page's.
 
 - **Figures** are large (`Figure`, `fl-fig`) over a small label; a figure is shown once, and is a link when it opens its rows.
 - **A figure explains itself** (#1273): `how` on `Figure` or a step, `HowCard` (`components/flow/HowCard.tsx`) elsewhere: a card on hover, by keys and by a tap with what it counts, its sum, the rule and the source. The words are a `How` (`lib/domain/how.ts`) written beside the function that works the figure out, never on a page; `lib/tracking/figureWords.test.ts` holds that a sum adds up. On Today, one order and Handover; not on Report.

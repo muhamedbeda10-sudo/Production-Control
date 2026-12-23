@@ -1,5 +1,5 @@
 // Which version of the app this server runs — open pages ask now and then to
-// notice a new one (components/UpdateNotice.tsx). The version is baked in at
+// notice a new one (components/newVersion.ts). The version is baked in at
 // build (next.config.ts) and sits in every page's script anyway, so it is open
 // (out of the proxy's matcher): the deploy workflow waits on it (ADR 0040). No
 // database is touched. Keep it to the version alone — nothing about anyone or

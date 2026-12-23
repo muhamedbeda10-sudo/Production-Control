@@ -7,7 +7,7 @@ import { PRODUCT_LINES } from "@/lib/domain/lines";
 // --line-<l>-ink (its name as text), through the .line-<l> class. A line
 // added to PRODUCT_LINES without them would draw uncoloured: this fails first.
 
-const css = readFileSync("app/globals.css", "utf8");
+const css = readFileSync("app/(now)/globals.css", "utf8");
 
 describe("line colours", () => {
   it.each(PRODUCT_LINES.map((l) => l.toLowerCase()))("%s has a fill, an ink, a utility and a class", (l) => {

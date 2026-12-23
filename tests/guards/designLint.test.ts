@@ -40,7 +40,7 @@ describe("UI kit only (docs/design-system.md)", () => {
   check("hand-made-pill", APP, PILL, "Use Badge (components/Badge.tsx) for a status, badgeClass on a control drawn as one.");
   check("text-px", TSX, /\btext-\[\d+(?:\.\d+)?px\]/g, "Use the type scale, not text-[Npx].");
   check("palette-class", TSX, PALETTE, "Use a semantic colour token, not a Tailwind palette class.");
-  check("hex-in-code", APP.filter((f) => !ASSETS.has(f)), HEX, "Use a colour token (app/globals.css), not a hex colour.");
+  check("hex-in-code", APP.filter((f) => !ASSETS.has(f)), HEX, "Use a colour token (app/(now)/globals.css), not a hex colour.");
   check("hex-in-css", CSS, (f) => cssHex(code(f)), "A hex colour is defined once as a token (--name: #hex) and used through it.");
 
   it("the patterns match what they should (sanity)", () => {

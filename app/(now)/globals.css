@@ -1,10 +1,10 @@
 @import "tailwindcss";
 /* the look: Hadi, the shared design system (vendor/hadi-ui, ADR 0131). Its tokens (--hd-*) and its components (hd-*); the
-   page carries class="hd-root" (app/layout.tsx). What stands below is this app's own: its tables,
+   page carries class="hd-root" (app/(now)/layout.tsx). What stands below is this app's own: its tables,
    its bars, its pages. Colours, corners and shadows come from the tokens, never from here. */
 @import "hadi-ui/adopt.css";
 /* the planner folder has its own screens and styles */
-@source not "../planner";
+@source not "../../planner";
 
 /* Arabian Transformers Co. (ATC) brand palette
    green #1a8150 · gray #717171 · clean white surfaces */
@@ -2149,7 +2149,7 @@ main table thead th[data-col-selected] {
 @media (max-width: 1023.98px) {
   html.has-top { --bar-h: 57px; --bottom-h: calc(60px + env(safe-area-inset-bottom, 0px)); }
   html.has-top body { padding-bottom: var(--bottom-h); }
-  /* viewport-fit=cover (app/layout.tsx): a phone on its side keeps the page clear of the notch */
+  /* viewport-fit=cover (app/(now)/layout.tsx): a phone on its side keeps the page clear of the notch */
   body { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
   .top-search, .top-setup { width: 44px; height: 44px; }
   /* a phone: the day and its two arrows fit between the brand and the search */

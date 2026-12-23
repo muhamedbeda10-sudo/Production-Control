@@ -7,7 +7,7 @@ vi.mock("next/navigation", () => ({ redirect: h.redirect }));
 vi.mock("@/lib/server/auth", () => ({ getCurrentUser: h.me, hiddenTabsOf: (u: { hiddenTabs?: string } | null) => new Set((u?.hiddenTabs ?? "").split(",").filter(Boolean)) }));
 vi.mock("@/lib/server/line", () => ({ getActiveLine: h.line }));
 vi.mock("@/lib/server/tracking", () => ({ engineOrders: h.orders }));
-import TrackerFindPage from "@/app/orders/find/page";
+import TrackerFindPage from "@/app/(now)/orders/find/page";
 
 const open = (sp: { mo?: string; bom?: string; soi?: string; line?: string }) => TrackerFindPage({ searchParams: Promise.resolve(sp) });
 // the tracker it lands on, searched (the search is in the tracker's address)

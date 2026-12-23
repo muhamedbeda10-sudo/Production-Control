@@ -404,7 +404,7 @@ function DayBlock({ day, stages, metric, q = "", onMoMenu, trace }: { day: Weekl
         const open = isOpen(r);
         return (
           <Fragment key={r.bom}>
-          {/* opened into its MOs: the project and its orders in one frame (the Cascade in app/globals.css) */}
+          {/* opened into its MOs: the project and its orders in one frame (the Cascade in app/(now)/globals.css) */}
           <tr
             className={`text-center border-t transition-colors ${orders.length > 0 ? `casc-head ${open ? "is-open" : ""}` : "hover:bg-brand-light/20"}`}
             // a project of one order is that order's row

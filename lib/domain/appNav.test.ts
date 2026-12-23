@@ -11,7 +11,7 @@ describe("ADR 0130: five pages and Setup", () => {
   it("offers the owner the five pages in the day's order, and Setup's five", () => {
     const nav = appNav(owner, at("/today"));
     expect(labels(nav.pages)).toEqual(["Today", "Orders", "Records", "Handover", "Report"]);
-    expect(labels(nav.setup)).toEqual(["Parts maps", "Factory settings", "Forms", "Users", "Change history"]);
+    expect(labels(nav.setup)).toEqual(["Parts maps", "Factory settings", "Forms", "Users", "Change history", "New Orders page (trial)"]);
   });
 
   it("ADR 0110: no way to the cutting planner, a separate application", () => {
@@ -20,8 +20,8 @@ describe("ADR 0130: five pages and Setup", () => {
 
   it("offers only what the account sees; Users the owner's, Change history an admin's", () => {
     expect(labels(appNav({ ...owner, canSee: hiding("/handover", "/records", "/shifts") }, at("/today")).pages)).toEqual(["Today", "Orders", "Report"]);
-    expect(labels(appNav({ ...owner, isOwner: false }, at("/today")).setup)).toEqual(["Parts maps", "Factory settings", "Forms", "Change history"]);
-    expect(labels(appNav({ canSee: () => true, isAdmin: false, isOwner: false }, at("/today")).setup)).toEqual(["Parts maps", "Factory settings", "Forms"]);
+    expect(labels(appNav({ ...owner, isOwner: false }, at("/today")).setup)).toEqual(["Parts maps", "Factory settings", "Forms", "Change history", "New Orders page (trial)"]);
+    expect(labels(appNav({ canSee: () => true, isAdmin: false, isOwner: false }, at("/today")).setup)).toEqual(["Parts maps", "Factory settings", "Forms", "New Orders page (trial)"]);
   });
 
   it("opens Records on the attendance for an account that sees the floor's records and not the papers", () => {

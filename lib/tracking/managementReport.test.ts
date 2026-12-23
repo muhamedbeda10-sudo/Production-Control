@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
 import { dashView } from "./dashboard";
 import { daysLateOf, managementReport, reportRows } from "./managementReport";
-import { delayNoteCells, delayNoteSubject } from "./delayNotes";
+import { delayNoteCells, delayNoteSubject, saidAlready } from "./delayNotes";
 import { serialOf } from "@/lib/domain/dates";
 import { delayNoteSchema } from "@/lib/schemas/managementReport";
 
@@ -65,6 +65,17 @@ describe("ADR 0101: a delay note is an MO Follow-up row", () => {
       .toEqual([serialOf("2026-12-08"), "A | B ", "Drawing", "fix", serialOf("2026-12-10"), ""]); // the key as the engine has it
     expect(delayNoteCells({ day: "2026-12-08", moKey: "A | B", reason: "Drawing", action: "  ", expected: null }).slice(3, 5)).toEqual(["-", "-"]);
     expect(delayNoteSubject(delayNoteCells({ day: "2026-12-08", moKey: "A | B", reason: "Drawing", action: "", expected: null }))).toBe("Delay note · A | B · 2026-12-08");
+  });
+  it("a reason alone leaves an older note's plan and date standing", () => {
+    const d = byLine.TR.rows.find((r) => r.status === "Delayed")!, day = "2026-12-08";
+    const old = delayNoteCells({ day: "2026-12-07", moKey: d.moKey, reason: "Material", action: "Steel arrives Wed", expected: "2026-12-20" });
+    const said = delayNoteCells({ day, moKey: d.moKey, reason: "Manpower" });
+    expect(managementReport(run({ mof: [old, said] })).lines[0].rows.find((r) => r.moKey === d.moKey)!).toMatchObject({ reason: "Manpower", action: "Steel arrives Wed", expected: "2026-12-20" });
+  });
+  it("knows which MOs said this reason already that day: their newest note of it", () => {
+    const at = (day: string, moKey: string, reason: "Material" | "Manpower") => delayNoteCells({ day, moKey, reason });
+    const rows = [at("2026-12-08", "A | 1", "Material"), at("2026-12-08", "B | 1", "Material"), at("2026-12-08", "B | 1", "Manpower"), at("2026-12-07", "C | 1", "Material")];
+    expect([...saidAlready(rows, "2026-12-08", "Material")]).toEqual(["A | 1"]);
   });
   it("refuses an expected date before the report day, or a day that is no date", () => {
     const n = { day: "2026-12-08", moKey: "A", reason: "Material", action: "" };

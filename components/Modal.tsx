@@ -10,7 +10,7 @@ import { X } from "lucide-react";
 // closes. Only its body scrolls, under a title that stays; a body whose
 // table sits straight in it (TableFrame) lets the table take the rest of the
 // window and scroll in its own frame instead — one scroll, with what is above
-// the table (tabs, counts, toggles) kept in view (app/globals.css,
+// the table (tabs, counts, toggles) kept in view (app/(now)/globals.css,
 // .modal-body). It is drawn straight into the page's <main> (a portal) — where the
 // app's control and table styles live — so it can be opened from anywhere,
 // a table row included, without breaking the markup there. Only ever

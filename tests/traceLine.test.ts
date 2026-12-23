@@ -17,7 +17,7 @@ vi.mock("@/lib/server/pageDay", () => ({ pageDay: async () => ({ day: "2026-12-0
 vi.mock("@/lib/server/delays", () => ({ delaysView: async () => ({ rows: [] }) }));
 vi.mock("@/components/flow/DayBar", () => ({ DayBar: () => null }));
 vi.mock("@/components/ui", () => ({ PageHeader: () => null }));
-import TracePage from "@/app/trace/page";
+import TracePage from "@/app/(now)/trace/page";
 beforeEach(() => {
   vi.resetAllMocks();
   h.line.mockResolvedValue("TR");

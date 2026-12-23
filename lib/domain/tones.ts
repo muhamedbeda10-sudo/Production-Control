@@ -1,7 +1,7 @@
 // The app's eight tile colours — the assistant's "What it can do" tiles,
 // carried to every menu, drawer and card that gives an icon a colour of its
 // own. Each is a chart colour with its own ink, defined for both themes in
-// app/globals.css as .tone-1 … .tone-8.
+// app/(now)/globals.css as .tone-1 … .tone-8.
 
 export const TONES = 8;
 

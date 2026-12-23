@@ -8,7 +8,7 @@ import { popupOpen } from "@/components/Modal";
 import { FILL_BESIDE } from "@/components/TableFill";
 
 // The details of one row, beside the list (docs/design-system.md 6): an order's parts, a row's history. The panel is
-// drawn into the page's own second column (#side-panel, app/layout.tsx), so the list keeps its place and stays usable;
+// drawn into the page's own second column (#side-panel, app/(now)/layout.tsx), so the list keeps its place and stays usable;
 // under 900 px it takes the page and Close gives the page back where it was. One at a time: another one closes the one
 // open. For reading and small fixes; a form is a Modal, a decision that cannot be undone a useConfirm.
 

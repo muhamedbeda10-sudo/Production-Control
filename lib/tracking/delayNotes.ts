@@ -23,22 +23,23 @@ export interface DelayNote {
   day: string;
   moKey: string;
   reason: DelayReason;
-  /** The recovery plan ("" = none). */
-  action: string;
-  /** The expected completion day (YYYY-MM-DD), or null for the engine's computed one. */
-  expected: string | null;
+  /** The recovery plan ("" = none; left out = an older note's stands). */
+  action?: string;
+  /** The expected completion day (YYYY-MM-DD), or null for the engine's computed one (left out = an older note's stands). */
+  expected?: string | null;
 }
 
 const WIDTH = INPUT_RANGES.find((r) => r.key === "mof")!.cols; // the MO Follow-up tab's columns
 
-/** The MO Follow-up row of a note. An empty recovery plan or expected date is written as NOTE_NONE. */
+/** The MO Follow-up row of a note. An empty recovery plan or expected date is written as NOTE_NONE; one left out stays
+ *  blank, so the engine goes on taking the older note's. */
 export function delayNoteCells(n: DelayNote): Cell[] {
   const c: Cell[] = Array.from({ length: WIDTH }, () => "");
   c[MOF_COLS.date] = serialOf(n.day) ?? "";
   c[MOF_COLS.moKey] = n.moKey; // as the engine writes it: it matches the note on it
   c[MOF_COLS.delayReason] = n.reason;
-  c[MOF_COLS.action] = n.action.trim() || NOTE_NONE;
-  c[MOF_COLS.expectedDelivery] = (n.expected && serialOf(n.expected)) || NOTE_NONE;
+  if (n.action !== undefined) c[MOF_COLS.action] = n.action.trim() || NOTE_NONE;
+  if (n.expected !== undefined) c[MOF_COLS.expectedDelivery] = (n.expected && serialOf(n.expected)) || NOTE_NONE;
   return c;
 }
 
@@ -46,4 +47,12 @@ export function delayNoteCells(n: DelayNote): Cell[] {
 export function delayNoteSubject(cells: readonly Cell[]): string {
   const d = cells[MOF_COLS.date];
   return `Delay note · ${cellText(cells[MOF_COLS.moKey])}${typeof d === "number" ? ` · ${isoOf(d)}` : ""}`;
+}
+
+/** The MOs whose newest note of this very day already says this reason: the same press twice adds nothing. `rows` in the
+ *  order they were kept. */
+export function saidAlready(rows: readonly (readonly Cell[])[], day: string, reason: DelayReason): Set<string> {
+  const at = serialOf(day), last = new Map<string, string>();
+  for (const c of rows) if (c[MOF_COLS.date] === at) last.set(String(c[MOF_COLS.moKey] ?? ""), noteText(c[MOF_COLS.delayReason]));
+  return new Set([...last].filter(([, said]) => said === reason).map(([moKey]) => moKey));
 }

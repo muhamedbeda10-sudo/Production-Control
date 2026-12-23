@@ -1,4 +1,4 @@
-// The theme script both root documents (app/layout.tsx and app/global-error.tsx)
+// The theme script both root documents (app/(now)/layout.tsx and app/global-error.tsx)
 // inline in <head>, applied before paint so there is no light/dark flash on
 // load: the choice remembered on this browser (ThemeToggle), and with none
 // yet, the device's own setting (prefers-color-scheme) — followed while the

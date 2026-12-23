@@ -198,7 +198,7 @@ export function FieldLabel({ as: Tag = "span", className = "", children }: { as?
   return <Tag className={`text-label font-bold text-muted ${className}`}>{children}</Tag>;
 }
 
-/** A tick with its words beside it (the box itself is the app's own, app/globals.css), and a `hint` under them.
+/** A tick with its words beside it (the box itself is the app's own, app/(now)/globals.css), and a `hint` under them.
  *  `warn` is the tick that overrides a check ("Record anyway"): framed, amber while ticked, in the size around it.
  *  A tick with no words beside it (a table row's) stays a bare input with an aria-label. */
 export function Checkbox({ label, hint, warn = false, title, className = "", ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, "type"> & { label: ReactNode; hint?: ReactNode; warn?: boolean }) {

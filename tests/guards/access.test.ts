@@ -34,6 +34,8 @@ const GATED_ELSEWHERE: Record<string, { test(src: string): boolean }> = {
   "app/api/v1/reports/[file]/route.ts": /\bapiCall\(/,
   // a kept paper (#651): the token, then serveUpload's MAY_OPEN (log.read or papers.record) as that account
   "app/api/v1/uploads/papers/[name]/route.ts": /\bapiCall\(/,
+  // an API address that does not exist: a 404 and nothing else (ADR 0134)
+  "app/api/[...rest]/route.ts": /status: 404/,
   // ---- gates of their own, on purpose (#634) ----
   // the account's own things: its preferences, its photo, its inbox
   "app/prefs/actions.ts": ALL_SIGNED_IN,

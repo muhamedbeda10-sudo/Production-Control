@@ -5,7 +5,7 @@ import { headerText, hydrated } from "@/components/tableDom";
 
 // A list table (`table.table-cards`) reads as cards where a table would run
 // off the screen: each row a card, each cell its column's name over its value
-// (app/globals.css). The names come from the table's own header, written onto
+// (app/(now)/globals.css). The names come from the table's own header, written onto
 // the cells as `data-label` — so a table opts in with the class alone, and a
 // row added, re-sorted or filtered is labelled as it lands. A phone always
 // shows the cards; a tablet only for a table wider than its frame, chosen

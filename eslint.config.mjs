@@ -48,7 +48,7 @@ const eslintConfig = defineConfig([
       }],
     },
   },
-  // Every <input> names its type, so the control style (app/globals.css)
+  // Every <input> names its type, so the control style (app/(now)/globals.css)
   // and the phone keyboards always know what it is (UI2-1).
   {
     files: ["app/**/*.tsx", "components/**/*.tsx"],

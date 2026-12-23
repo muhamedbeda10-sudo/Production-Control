@@ -2,6 +2,7 @@
 // speed, with the new logic inside"). The screens are the old ones (components/MasterTrackerTable.tsx,
 // LvTrackerTable.tsx); their numbers are the engine's plan tabs (TX / MB / LV), so the Plan Tracker and every report
 // screen show one count. Pure: the engine's inputs and result in, the old rows out.
+import { planRowKey } from "@/lib/domain/orderBoard";
 import { PLAN_PARTS } from "@/lib/domain/componentName";
 import { LOG_COLS, MTR_COLS, TX_PART, attendanceRecords, logLines, productionRecords, type Cell, type LogLine, type PlanCell, type PlanOrderLine, type PlanStage, type TrackInputs, type TrackOutput } from "./engine";
 import { isoOf, MONTH_NAMES, MONTH_SHORT } from "@/lib/domain/dates";
@@ -134,6 +135,15 @@ export function trTrackerRows(out: TrackOutput): MasterTrackerRow[] {
       months: [monthName(line.month)].filter((m): m is string => !!m), planWeek: null, pendingQty: null,
     };
   });
+}
+
+/** The fins still to make (their one step is welding) of the open transformer orders, by plan row (`planRowKey`); none where they are bought
+ *  outside or the model has none (a dry type). */
+export function finsLeftOf(out: TrackOutput): ReadonlyMap<string, number> {
+  return new Map(out.result.plans.TX.flatMap((line) => {
+    const c = stagesOf(line, "Fins").find((s) => s.stage === "Welding"), left = c && c.mark === null ? n(line.qty) - c.done : 0;
+    return left > 0 && line.status !== "Finished" ? [[planRowKey(cellText(line.mo), monthName(line.month)), left] as const] : [];
+  }));
 }
 
 // The MB / LV plans' parts as the old tracker's parts (lib/domain/componentName.ts), by the part name's letters

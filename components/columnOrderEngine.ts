@@ -8,7 +8,7 @@ import {
 // columns they hid taken off the screen (components/ColumnOrder.tsx mounts
 // it; lib/domain/columnOrder holds the arithmetic). Plain DOM, no React: it
 // works on what React has drawn. A hidden column's cells wear
-// data-col-hidden (display: none, app/globals.css), so the table's other
+// data-col-hidden (display: none, app/(now)/globals.css), so the table's other
 // columns take the room; a merged cell hides only once all its columns are.
 
 type Cell = HTMLTableCellElement;

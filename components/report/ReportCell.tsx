@@ -14,7 +14,7 @@ import { isProductLine } from "@/lib/domain/lines";
 export const toneClass = (n: CellTone | undefined): string =>
   !n ? "" : n.startsWith("pct-") ? n : n === "ok" ? "text-ok-fg font-semibold" : n === "bad" ? "text-bad-fg font-semibold" : n === "warn" ? "text-warn-fg font-semibold" : "text-muted";
 
-/** The lines' own colours (--line-*, app/globals.css) and their inks that read ≥ 4.5:1 on the page in both themes. */
+/** The lines' own colours (--line-*, app/(now)/globals.css) and their inks that read ≥ 4.5:1 on the page in both themes. */
 export const lineColor = (line?: string) => (line === "TR" || line === "LV" || line === "MB" ? `var(--line-${line.toLowerCase()})` : "var(--viz-1)");
 export const lineInk = (line?: string) => (line === "TR" || line === "LV" || line === "MB" ? `var(--line-${line.toLowerCase()}-ink)` : undefined);
 

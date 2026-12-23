@@ -22,12 +22,14 @@
     "ai:schema": "tsx scripts/gen-ai-schema.ts",
     "access:doc": "tsx scripts/gen-access-doc.ts",
     "generate": "tsx scripts/gen-ai-schema.ts",
+    "compare:new": "tsx --import ./scripts/allow-server-only.mjs scripts/compare-new-pages.ts",
     "check:premerge": "node scripts/premerge.mjs",
     "db:reset": "node scripts/local-db-only.mjs && prisma migrate reset --force"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
     "exceljs": "^4.4.0",
+    "hadi-next": "file:vendor/hadi-ui-0.15.1.tgz",
     "hadi-ui": "file:vendor/hadi-ui-0.5.2.tgz",
     "jszip": "^3.10.2",
     "lucide-react": "^1.25.0",
