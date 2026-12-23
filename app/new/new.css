@@ -5,3 +5,13 @@ body { margin: 0; }
 .new-top { display: flex; align-items: center; gap: var(--hd-space-3); white-space: nowrap; }
 .new-day { display: flex; align-items: center; }
 @media print { .hd-topbar, .hd-smallbar { display: none; } }
+/* a page's own list stands in a frame, as drawn and agreed (Beda, 17 and 22-12) */
+.new-list { display: flex; flex-direction: column; flex: 1; min-block-size: 0; min-inline-size: 0; padding: var(--hd-space-3) var(--hd-gutter) var(--hd-space-4); }
+.new-list > .hd-table-wrap { border: var(--hd-frame) solid var(--hd-border); border-radius: var(--hd-radius-block); overflow: hidden; }
+/* a choice in the bar over the ticked rows is as wide as its words, not the whole bar */
+.new-list .hd-bulk .hd-select { inline-size: auto; }
+
+/* Hadi 0.15.0 lets a phone's pinned cells scroll, the Total row's too, so a row showed through it. Goes when Hadi mends it. */
+@media (max-width: 640px) {
+  .new-list .hd-table tfoot [data-pin] { position: sticky; inset-inline-start: auto; }
+}

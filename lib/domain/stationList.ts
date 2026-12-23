@@ -40,7 +40,7 @@ export function atStations(cell: Pick<BoardCell, "need" | "segments">): AtStatio
 }
 
 /** Why an order is late, as the late list says it (lib/tracking/lateOrders.ts). */
-export interface LateWord { daysLate: number; reason: string | null; words: string }
+export interface LateWord { /** The order as a delay note names it. */ moKey: string; daysLate: number; reason: string | null; words: string }
 
 export interface StationRow extends AtStation {
   key: string; mo: string; bom: string; product: string; customer: string; soi: string;
@@ -88,3 +88,20 @@ export const stationHow = (station: Station): How => ({
   rule: "Each component is counted by itself (a tank, a top cover, a door), not as a whole unit. Bought outside is left out.",
   source: "Plan files, shift papers" + (station === "Delivered" ? " and the MTR" : ""),
 });
+
+/** The station the page opens on: where the most late orders wait, else the first with something ready. */
+export function openingStation(list: Pick<StationList, "stations">): Station | null {
+  const late = list.stations.reduce<StationCount | null>((best, s) => (s.late > (best?.late ?? 0) ? s : best), null);
+  return (late ?? list.stations.find((s) => s.ready > 0) ?? list.stations[0])?.station ?? null;
+}
+
+/** The rows that hold every word typed: an order, its BoM, product, component, customer or sales order. */
+export function searchRows(rows: readonly StationRow[], text: string): StationRow[] {
+  const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+  return rows.filter((r) => { const all = `${r.mo} ${r.bom} ${r.product} ${r.part} ${r.customer} ${r.soi} ${r.late?.reason ?? ""}`.toLowerCase(); return words.every((w) => all.includes(w)); });
+}
+
+/** The late orders among the picked rows, each once, as a delay note names them; `others` = the orders that are not late. */
+export function lateOf(rows: readonly StationRow[]): { late: string[]; others: number } {
+  return { late: [...new Set(rows.flatMap((r) => (r.late ? [r.late.moKey] : [])))], others: new Set(rows.filter((r) => !r.late).map((r) => r.mo)).size };
+}

@@ -6,6 +6,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 - **The new pages have their place** (#1279, Beda 23-12, ADR 0134): `/new`, opened from Setup › New Orders page (trial), in Hadi's newest version, on the same data and rights. Today's pages, addresses and figures did not change.
 - **One late list and what is ready at each station** (#1280, Beda 23-12): the reads the new Orders page stands on; the late orders are the Report's own, on every recorded day. No page shows them yet and no figure changed.
+- **The new Orders page opens by station** (#1281, Beda 23-12; at `/new/orders`, today's Orders page did not change): what is ready in front of each station on the three lines, the late first, with search, print, Excel, and columns, widths and saved views kept on the account. Tick several late orders and give them one reason from the list; an action or expected day written before stays. Hadi 0.15.0 for the new pages.
 - **The MTR sheet comes in through Claude's scheduled task** (Beda 23-12; docs only, no code): four times a day except Friday, through the API; n8n's hourly call is being switched off, not deleted (`docs/features/23-mtr-sync.md`).
 
 ## 2026-12-23 evening 80, Riyadh (master `1748f37`: attendance and stops recorded once #1277)

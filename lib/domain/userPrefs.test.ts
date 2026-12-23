@@ -26,3 +26,11 @@ describe("a table's column order", () => {
     expect(userPrefMax("tables:order:/tracker|1abc")).toBeGreaterThan(USER_PREF_MAX);
   });
 });
+
+describe("what is set on a page under /new", () => {
+  it("is kept under the names Hadi gives, and no other", () => {
+    for (const k of ["new:table.orders-station", "new:views.orders-station", "new:zoom.table.orders-station", "new:menu.narrow"]) expect(isUserPrefKey(k)).toBe(true);
+    for (const k of ["new:", "new:table.", "new:other.thing", "new:table.A b", `new:table.${"x".repeat(61)}`, "table.orders"]) expect(isUserPrefKey(k)).toBe(false);
+    expect(userPrefMax("new:views.orders-station")).toBeGreaterThan(USER_PREF_MAX);
+  });
+});

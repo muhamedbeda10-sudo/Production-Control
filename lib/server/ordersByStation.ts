@@ -23,7 +23,7 @@ export async function ordersByStation(line: ProductLine, day: string): Promise<O
   if (!run || !late) return null;
   const { board } = boardOfRun(run, line, day), mine = late.filter((o) => o.line === line);
   return {
-    list: stationListOf(board, new Map(mine.map((o) => [o.mo.toUpperCase(), { daysLate: o.daysLate, reason: o.reason, words: o.words }])), line === "TR" ? run.finsLeft : undefined),
+    list: stationListOf(board, new Map(mine.map((o) => [o.mo.toUpperCase(), { moKey: o.moKey, daysLate: o.daysLate, reason: o.reason, words: o.words }])), line === "TR" ? run.finsLeft : undefined),
     late: mine, mtrTo: run.mtrTo, papersTo: run.papersTo,
   };
 }

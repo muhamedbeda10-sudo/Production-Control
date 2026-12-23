@@ -28,7 +28,7 @@
   "dependencies": {
     "@prisma/client": "^6.19.3",
     "exceljs": "^4.4.0",
-    "hadi-next": "file:vendor/hadi-ui-0.14.0.tgz",
+    "hadi-next": "file:vendor/hadi-ui-0.15.0.tgz",
     "hadi-ui": "file:vendor/hadi-ui-0.5.2.tgz",
     "jszip": "^3.10.2",
     "lucide-react": "^1.25.0",

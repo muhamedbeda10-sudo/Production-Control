@@ -10,6 +10,7 @@ Beda 23-12 (#1279): the screens are built from the start on Hadi's own component
 4. **The new pages hold no figure and no rule**: they read the same feeds and call the same server actions.
 5. **An exception to ADR 0105** (a change ships whole, no part shown before it is ready): `/new` ships unfinished, reached from Setup only, and changes nothing on today's pages. It ends when the new pages take today's addresses (a yes of its own from Beda); then `newPages.ts`, `app/(now)`, `hadi-ui` 0.5.2 and the prefix go.
 6. **A first-load budget of 290 kB for a page under `/new`** (250 for today's): Hadi's shell, menus, dialogs and dates are about 80 kB that every new page shares and the browser keeps. A server component takes its parts from `components/new/kit.ts`, never from `hadi-next`, which would send the whole library.
+7. **A table's layout (saved views, widths, hidden columns) is kept on the account**, through Hadi's `store`: `components/new/keptStore.ts` over the same `UserPref` rows and `saveUserPref`, under keys that start `new:`. No new table. A new table takes a `name` of its own, never an old one's.
 
 ## Consequences
 

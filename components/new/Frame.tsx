@@ -7,6 +7,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeftRight, LogOut, Moon, SlidersHorizontal, Sun } from "lucide-react";
 import { AppShell, Banner, Button, CommandPalette, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useMedia, type Command, type MenuEntry, type NavItem } from "hadi-next";
 import { useCarryLine } from "@/components/LineContext";
+import { keptStore } from "@/components/new/keptStore";
 import { NAV_ICON } from "@/components/NavBits";
 import { useCanSee } from "@/components/TabAccess";
 import { useNewVersion } from "@/components/newVersion";
@@ -35,9 +36,10 @@ export function InTop({ children }: { children: ReactNode }) {
 
 export interface FrameUser { id: number; name: string; isAdmin: boolean; isOwner: boolean }
 
-export function Frame({ user, theme, children }: { user: FrameUser; theme: ThemeChoice | null; children: ReactNode }) {
+export function Frame({ user, theme, kept, children }: { user: FrameUser; theme: ThemeChoice | null; /** What the person set on these pages before. */ kept: { key: string; value: string }[]; children: ReactNode }) {
+  const [store] = useState(() => keptStore(kept)); // one for the visit: another one is read again
   return (
-    <HadiProvider fullPage density="compact" locale="en-GB" theme={useThemeChoice(theme)} link={NextLink}>
+    <HadiProvider fullPage store={store} density="compact" locale="en-GB" theme={useThemeChoice(theme)} link={NextLink}>
       <ToastProvider><Shell user={user}>{children}</Shell></ToastProvider>
     </HadiProvider>
   );
