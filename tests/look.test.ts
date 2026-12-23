@@ -12,7 +12,6 @@ const dark = css.slice(css.indexOf("html.dark {"), css.indexOf("@theme inline"))
 describe("the look comes from the library (ADR 0131)", () => {
   it("the page carries it, the error page too", () => {
     for (const f of ["app/layout.tsx", "app/global-error.tsx"]) expect(readFileSync(f, "utf8")).toMatch(/hd-root[^\n]*\{\.\.\.LOOK\}/);
-    expect(adopt).toContain(`.hd-root[data-profile="${LOOK["data-profile"]}"]`);
     expect(adopt).toContain(`.hd-root[data-density="${LOOK["data-density"]}"]`);
   });
 
@@ -30,7 +29,7 @@ describe("the look comes from the library (ADR 0131)", () => {
 
   it("paper is always light: the dark values are the screen's", () => {
     expect(css).toMatch(/@media screen \{\nhtml\.dark \{/);
-    expect(adopt).toMatch(/@media screen\{\.hd-root\[data-profile="modern"\]:is\(\[data-theme="dark"\],\.dark\)\{/);
+    expect(adopt).toMatch(/@media screen\{\.hd-root:is\(\[data-theme="dark"\],\.dark\)\{/);
   });
 
   it("one copy of the library, the one installed", () => {

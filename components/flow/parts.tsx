@@ -1,8 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { HowCard } from "@/components/flow/HowCard";
 import { PinnedTable } from "@/components/flow/PinnedTable";
 import { formatFigure } from "@/lib/domain/format";
 import type { BoardCell } from "@/lib/domain/orderBoard";
+import type { How } from "@/lib/domain/how";
 import { HELD_SHORT, segmentWord } from "@/lib/domain/orderBoard";
 
 // The five pages' own parts (#1256; docs/design-system.md, "The five pages"): no figure is worked out here.
@@ -27,7 +29,7 @@ export function FlowHead({ title, sub, end, small = false, children }: { title: 
   );
 }
 
-export interface FlowStep { label: string; figure: string; detail: string; link: string; href: string; done: boolean }
+export interface FlowStep { label: string; figure: string; detail: string; link: string; href: string; done: boolean; how?: How }
 /** A page's steps in order: the first one not done is amber and says where to start. */
 export function StepStrip({ steps, label }: { steps: readonly FlowStep[]; label: string }) {
   const first = steps.findIndex((s) => !s.done);
@@ -36,7 +38,7 @@ export function StepStrip({ steps, label }: { steps: readonly FlowStep[]; label:
       {steps.map((s, i) => (
         <li key={s.label} className="fl-step" data-on={i === first || undefined}>
           <span className="fl-step-top"><span>{s.label}</span>{i === first ? <span className="fl-warn">Start here</span> : s.done ? <span className="fl-made">Done</span> : null}</span>
-          <span className="fl-fig-md">{s.figure}</span>
+          <span className="fl-fig-md">{s.how ? <HowCard label={s.label} how={s.how}>{s.figure}</HowCard> : s.figure}</span>
           <span className="fl-muted">{s.detail}</span>
           <Link className="fl-link" href={s.href}>{s.link}</Link>
         </li>
@@ -45,9 +47,9 @@ export function StepStrip({ steps, label }: { steps: readonly FlowStep[]; label:
   );
 }
 
-/** One figure over its word. */
-export function Figure({ value, label, tone = "", md = false }: { value: ReactNode; label: ReactNode; tone?: "" | "fl-made" | "fl-warn" | "fl-late" | "fl-muted"; md?: boolean }) {
-  return <div><div className={`${md ? "fl-fig-md" : "fl-fig"} ${tone}`}>{value}</div><div className="fl-muted">{label}</div></div>;
+/** One figure over its word; `how` says how it is worked out. */
+export function Figure({ value, label, tone = "", md = false, how }: { value: ReactNode; label: string; how?: How; tone?: "" | "fl-made" | "fl-warn" | "fl-late" | "fl-muted"; md?: boolean }) {
+  return <div><div className={`${md ? "fl-fig-md" : "fl-fig"} ${tone}`}>{how ? <HowCard label={label[0].toUpperCase() + label.slice(1)} how={how}>{value}</HowCard> : value}</div><div className="fl-muted">{label}</div></div>;
 }
 
 /** One stage's bar: done of what it needs. */

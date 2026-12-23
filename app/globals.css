@@ -1,6 +1,6 @@
 @import "tailwindcss";
 /* the look: Hadi, the shared design system (vendor/hadi-ui, ADR 0131). Its tokens (--hd-*) and its components (hd-*); the
-   page carries class="hd-root" data-profile="modern" (app/layout.tsx). What stands below is this app's own: its tables,
+   page carries class="hd-root" (app/layout.tsx). What stands below is this app's own: its tables,
    its bars, its pages. Colours, corners and shadows come from the tokens, never from here. */
 @import "hadi-ui/adopt.css";
 /* the planner folder has its own screens and styles */
@@ -15,6 +15,7 @@
   --r-sm: var(--hd-radius-control); /* controls, badges, buttons */
   --r-xs: 6px; /* a mark, a key, a small button in a row */
   --r-md: var(--hd-radius-block); /* cards, table frames, toolbars */
+  --r-float: 14px; /* what floats: a menu, a list, a card (the library's .hd-float) */
   --r-lg: var(--hd-radius-dialog); /* dialogs, panels */
   --bar-h: 61px; /* the top bar (components/AppNav .app-top): 60px and its rule */
   --fs-label: 12px; /* table headers, filter labels — uppercase, tracked */
@@ -1184,7 +1185,7 @@ main select.ctl{ padding-right: 1.6rem; }
 .kpi-head { display: flex; align-items: baseline; gap: 0.4rem; min-width: 0; }
 .kpi-code { font-size: var(--fs-body); font-weight: 750; color: var(--foreground); }
 .kpi-name { font-size: var(--fs-sm); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.kpi-value { font-size: var(--fs-kpi); line-height: 1.1; font-weight: 700; font-stretch: var(--hd-figure-stretch); letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+.kpi-value { font-size: var(--fs-kpi); line-height: 1.1; font-weight: 700; letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
 /* ---- the one progress bar (components/Meter.tsx): the fill in
    --meter-color on a track that is a tint of the same hue, in both themes;
    an optional tick (.meter-mark) where it should be ---- */
@@ -1285,7 +1286,7 @@ main select.ctl{ padding-right: 1.6rem; }
   background: var(--surface);
   color: var(--foreground);
   border: 1px solid var(--border);
-  border-radius: 13px;
+  border-radius: var(--r-float);
   box-shadow: var(--shadow-lg);
   font-size: var(--fs-body);
   pointer-events: auto;
@@ -1315,7 +1316,7 @@ main select.ctl{ padding-right: 1.6rem; }
   position: absolute; top: calc(100% + 4px); inset-inline-start: 0; z-index: 60;
   display: flex; flex-direction: column; gap: 4px;
   min-width: max(100%, 12rem); max-width: min(24rem, 92vw); max-height: 22rem; padding: 6px;
-  background: var(--surface); border: 1px solid var(--border); border-radius: 13px; box-shadow: var(--shadow-lg);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-float); box-shadow: var(--shadow-lg);
 }
 /* near the screen's right edge the list opens leftwards (HoverSelect measures it) */
 .hs-menu[data-end] { inset-inline-start: auto; inset-inline-end: 0; }
@@ -1689,7 +1690,7 @@ main table.grid-lines td.border-border-strong, main table.grid-lines th.border-b
 /* a cell of the strip is a .kpi without its own frame — the strip is the frame */
 .kpi-strip > .kpi { min-width: 0; background: none; border: 0; }
 .kpi-strip .kpi-label { font-size: var(--fs-label); font-weight: 650; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.kpi-strip .kpi-value { font-size: var(--fs-kpi); font-weight: 700; font-stretch: var(--hd-figure-stretch); letter-spacing: -.025em; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.kpi-strip .kpi-value { font-size: var(--fs-kpi); font-weight: 700; letter-spacing: -.025em; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
 .kpi-strip .kpi-sub { font-size: var(--fs-sm); color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* the AI settings' figures: the month leads; on a phone it spans the strip
    and the other four sit two by two, from a tablet all five sit in a row */
@@ -1977,10 +1978,12 @@ main:has(> .login-shell) { padding: 0; }
 .menu-row-on, .menu-row-on:hover:not(:disabled) { background-color: var(--surface-2); font-weight: 700; }
 .menu-row-danger { color: var(--bad-fg); }
 .menu-row-sm { min-height: 32px; gap: 8px; padding: 3px 8px; }
-.menu-panel { border: 1px solid var(--border); border-radius: 13px; box-shadow: var(--shadow-lg); }
+.menu-panel { border: 1px solid var(--border); border-radius: var(--r-float); box-shadow: var(--shadow-lg); }
 /* the one dimmed backdrop behind a dialog */
-.modal-scrim { position: absolute; inset: 0; background: var(--scrim); animation: drawerfade 0.18s ease-out; }
+.modal-scrim { position: absolute; inset: 0; background: var(--scrim); backdrop-filter: blur(6px); animation: drawerfade 0.18s ease-out; }
 .modal-box { animation: aipop-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* what floats rises a little when it opens, as the library's own does */
+@media (prefers-reduced-motion: no-preference) { :is(.menu-panel, .hs-menu:not([hidden]), .setup-menu, .tooltip-card) { animation: hd-rise 160ms var(--hd-ease); } }
 /* ---- every popup (components/Modal.tsx): a square of the page's ground with an ink edge; its title, its body, its
    buttons at the foot. ---- */
 .modal-head { flex: none; display: flex; align-items: flex-start; gap: var(--sp-3); padding: var(--sp-4) var(--sp-5) var(--sp-2); }
@@ -2129,7 +2132,7 @@ main table thead th[data-col-selected] {
 .top-search:hover, .top-setup:hover { border-color: var(--ink-soft); color: var(--foreground); }
 .top-setup[data-on] { background: var(--brand-light); color: var(--brand-ink); border-color: var(--brand); }
 .top-search-text { display: none; white-space: nowrap; }
-.setup-menu { position: absolute; right: 0; top: calc(100% + 11px); z-index: 40; width: 240px; padding: 6px; background: var(--surface); color: var(--foreground); border: 1px solid var(--border); border-radius: 13px; box-shadow: var(--shadow-lg); }
+.setup-menu { position: absolute; right: 0; top: calc(100% + 11px); z-index: 40; width: 240px; padding: 6px; background: var(--surface); color: var(--foreground); border: 1px solid var(--border); border-radius: var(--r-float); box-shadow: var(--shadow-lg); }
 .page-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-inline-start: auto; }
 @media (min-width: 1024px) {
   .app-top { padding: 0 28px; gap: 10px; }
