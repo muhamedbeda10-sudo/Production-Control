@@ -126,7 +126,7 @@ export function DelaysView({ rows, day, canNote, compact = false }: { rows: Dela
                 {!compact && <td className="max-sm:hidden whitespace-nowrap">{r.line ? LINE_LABEL[r.line] : "—"}</td>}
                 {!compact && <td className="log-code whitespace-nowrap">{r.mo ? <a href={traceHref({ mo: r.mo, ...(r.line ? { line: r.line } : {}) })} title="Open the order">{r.mo}</a> : r.moKey}{r.soi && <small className="block text-muted">{r.soi}</small>}</td>}
                 {!compact && <td className="log-code log-wrap max-sm:hidden">{r.fg || "—"}{r.product && <small className="block text-muted">{r.product}</small>}</td>}
-                <td className="log-wrap">{r.reason || "—"}{r.action && <small className="block text-muted">{r.action}</small>}
+                <td className="log-wrap">{r.reason || r.action || "—"}{r.reason && r.action && <small className="block text-muted">{r.action}</small>}
                   {before > 0 && <button type="button" className="inline-flex items-center gap-1 text-xs text-muted hover:underline" aria-expanded={unfolded} onClick={(e) => { e.stopPropagation(); toggle(r.moKey); }}><Chevron size={13} aria-hidden />{formatFigure(before)} earlier note{before === 1 ? "" : "s"}</button>}</td>
                 <td className="tabnum whitespace-nowrap" title={r.before && r.before !== r.expected ? `Was ${formatDate(r.before)} on the note before` : r.expectedNow && !r.expected ? "Not typed: the computed day" : undefined}>
                   {r.expected ? formatDate(r.expected) : r.expectedNow && r.latest ? <span className="text-muted">{formatDate(r.expectedNow)}</span> : "—"}

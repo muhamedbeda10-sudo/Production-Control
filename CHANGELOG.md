@@ -4,7 +4,17 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-22 night 75, Riyadh (the report uses the window, tables keep their height #1265)
+## 2026-12-23 morning 76, Riyadh (the pages arranged by Hadi's guide, `hadi-ui` 0.3.1 #1267)
+
+- Deploy note: no migration, no facts rebuild. To go back: release 75, master `b733cfb`.
+- **The pages follow the guide of `hadi-ui` 0.3.1** (#1267, Beda 23-12; the library's look itself did not change), on the three lines:
+  - **Orders**: one table with a row per group, so the columns line up; the column heads and the open group's name stay in sight while the page scrolls. On a phone the lesser filters stand behind Filters.
+  - **Handover**: every painted order not on the MTR is in the table, down to the window's foot (a phone keeps the first six and "Show the other").
+  - **Records**: Excel and PDF beside the filters, the MO on one line with what became of it under it, tighter paper rows: more rows on a screen.
+  - **One order**: its name, marks and buttons are one row. One-line messages are sentences, not cards. Delay notes show the note itself where no reason was given, not a dash over it.
+  - Fixed: Back from an order opened after a press on the list at the side stayed on the order; a print of the orders used a third of the paper.
+
+## 2026-12-22 night 75, Riyadh (master `b733cfb`: the report uses the window, tables keep their height #1265)
 
 - Deploy note: no migration, no facts rebuild.
 - **A table beside a longer column jumped between two heights (Records) or stopped short of the window's foot (Report)** (#1265, Beda 22-12): what stands beside a table is no longer measured as under it (`TableFill`). The checks beside a report, the papers of the day and the lists beside the orders stay in the window and scroll on their own, so no empty space is left under the table.

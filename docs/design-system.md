@@ -43,6 +43,8 @@ Today, Orders, One order, Records, Handover and Report (ADR 0130). Parts in `com
 - **Figures** are large (`Figure`, `fl-fig`) over a small label; a figure is shown once, and is a link when it opens its rows.
 - **A bar's key** is on the page (`BarKey`).
 - **Tables** are `FlowTable`: a quiet head on a soft band, the plain table of a page to read; a wide one scrolls inside itself. Records' working tables (picked, edited, typed in) are `TableFrame`.
+- **A page's main table** (`FlowTable pinned`, Orders): one table, a group is a row of it (`fl-group`); its head and the open group's name stay under the top bar on the page's own scroll, so Back keeps the row. `TableFill` runs a page's last `TableFrame`, and one beside it, to the window's foot.
+- **Arrange a page and use its space** by the library's guide (`node_modules/hadi-ui/docs/guide.md`): what needs action first, no frame in a frame, a one-line block is a sentence (`fl-note`), a code, a date and a figure keep to one line.
 - **Order of a page:** its steps or its groups, then the rows, then the detail. The first step not done is amber and says "Start here" (`StepStrip`).
 - **The day and shift** are `DayBar`, once a page, in the top bar.
 - **Report** (`components/report/ReportScreen.tsx`): on the left the title, the export, the report picked and "Before you send it" (`BeforeYouSend`); on the right the report in the one frame of the app (`fl-sheet`), ruled as the Excel file is, its sheets the tabs at its foot.

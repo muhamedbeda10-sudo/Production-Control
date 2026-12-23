@@ -254,8 +254,8 @@ export function RecordsView({ d, from, to, entries, att, extra, files, texts, co
                   ]} />
               </PhoneFold>
               {narrowed && <ResetFilters onReset={reset} />}
+              <span className="fl-end"><PageActions><TableExport rows={{ sheetName: "Records", rows: rows.map((e) => sheetRow(e, isPeriod)) }} /></PageActions></span>
             </div>
-            <PageActions><TableExport rows={{ sheetName: "Records", rows: rows.map((e) => sheetRow(e, isPeriod)) }} /></PageActions>
             {noPaper && !typed.length ? (
               <p className="fl-muted">No {chosen.shift.toLowerCase()} paper from {chosen.dept} yet. Record it through Claude, type its rows here, or, when it made nothing, <Link className="fl-link" href={`/records?${new URLSearchParams({ view: "attendance", day: from, rec: chosen.shift.toLowerCase() })}`}>tick No production</Link>.</p>
             ) : (
@@ -279,6 +279,9 @@ const sheetRow = (e: LogEntry, dated: boolean): Record<string, unknown> => ({
   ...(dated ? { Day: e.day } : {}), Shift: e.shift, Department: e.dept ?? "", Stage: e.stage, Machine: e.machine, FG: e.fg, BoM: e.bom, Part: componentName(e.part), "Parts #": e.partsName || e.partsNo, Qty: e.qty,
   "Placed on": isExtra(e) ? `Extra · ${e.extra}` : e.placed, "Why it needs a look": whyOf(e), Note: e.note,
 });
+
+/** What the engine says after the MO it placed a row on ("×5 units", "unit not complete yet"): the cell's second line. */
+const placedRest = (e: LogEntry) => (e.placedMo && e.placed.startsWith(e.placedMo) ? e.placed.slice(e.placedMo.length).replace(/^[\s·]+/, "") : "");
 
 /** The papers' grid inside the paper panel: a cell opens its first paper beside its rows. */
 function PickPaper({ grid, d, cell, setCell, rows }: { grid: PaperGroup[]; d: PageDay; cell: string; setCell: (key: string) => void; rows: readonly LogEntry[] }) {
@@ -463,8 +466,9 @@ function RecordsTable({ rows: all, dated, shiftShown, whole, fold, needsLook, ca
                   {!slim && <td className="log-code log-wrap">
                     {extra ? (e.mo ? <a href={traceHref({ mo: e.mo, line: e.line })} title="The MO the paper named for it">{e.mo}</a> : <span className="fl-muted">On no plan</span>)
                       : !e.placed ? <span className="fl-muted">{e.voided ? "Not counted" : "—"}</span>
-                      : e.placedMo ? <a href={traceHref({ mo: e.placedMo, line: e.line })} className={e.placedOk ? "" : "text-warn-fg"} title={e.placedOk ? "The MO the engine counted it on" : "The engine flagged this row"}>{e.placed}</a>
+                      : e.placedMo ? <a href={traceHref({ mo: e.placedMo, line: e.line })} className={e.placedOk ? "" : "text-warn-fg"} title={e.placedOk ? "The MO the engine counted it on" : "The engine flagged this row"}>{e.placed.startsWith(e.placedMo) ? e.placedMo : e.placed}</a>
                         : <span className={e.placedOk ? "" : "text-warn-fg"} title={e.placedOk ? undefined : "The engine flagged this row"}>{e.placed}</span>}
+                    {!extra && placedRest(e) && <small>{placedRest(e)}</small>}
                     {e.offWeek && <small title="Its MO is not on the weekly plan in force on its day: work off the week's plan">Off the week plan</small>}
                     {e.voided && <div className="log-void-note">Voided by {e.voided.by ?? "—"} {timeOf(e.voided.at)}{e.voided.reason ? `: ${e.voided.reason}` : ""}</div>}
                   </td>}
