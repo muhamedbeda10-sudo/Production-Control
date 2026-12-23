@@ -15,3 +15,17 @@ body { margin: 0; }
 @media (max-width: 640px) {
   .new-list .hd-table tfoot [data-pin] { position: sticky; inset-inline-start: auto; }
 }
+/* ...and until then another column's total could be drawn over the pinned one when the table is scrolled sideways */
+.new-list .hd-table tfoot [data-pin] { z-index: 3; }
+
+.new-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-2) var(--hd-space-3); padding-inline-end: var(--hd-gutter); }
+.new-picks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-2) var(--hd-space-3); }
+.new-picks .hd-select { inline-size: auto; }
+@media (max-width: 900px) { .new-picks { padding-inline: var(--hd-gutter); } }
+/* a cell of two lines: the figure, and what belongs to it */
+.new-two { display: flex; flex-direction: column; white-space: normal; }
+/* an order's component: its count over a bar with a piece a stage */
+.new-stages { display: inline-flex; flex-direction: column; gap: 4px; inline-size: 80px; padding: 4px 5px; border-radius: 6px; }
+.new-stages[data-holds] { background: var(--hd-warning-tint); }
+.new-stages > [aria-hidden] { display: flex; gap: 3px; }
+.new-stages i { flex: 1; block-size: 4px; border-radius: 2px; background: linear-gradient(to right, var(--hd-brand) var(--done), var(--hd-track) var(--done)); print-color-adjust: exact; }

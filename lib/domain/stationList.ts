@@ -102,6 +102,6 @@ export function searchRows(rows: readonly StationRow[], text: string): StationRo
 }
 
 /** The late orders among the picked rows, each once, as a delay note names them; `others` = the orders that are not late. */
-export function lateOf(rows: readonly StationRow[]): { late: string[]; others: number } {
+export function lateOf(rows: readonly Pick<StationRow, "mo" | "late">[]): { late: string[]; others: number } {
   return { late: [...new Set(rows.flatMap((r) => (r.late ? [r.late.moKey] : [])))], others: new Set(rows.filter((r) => !r.late).map((r) => r.mo)).size };
 }

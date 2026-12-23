@@ -10,7 +10,7 @@ const orders = (n: number) => `${n} ${n === 1 ? "order" : "orders"}`;
 
 /** Why the ticked late orders are late: one reason of the fixed list for all of them, kept for all or for none. An order
  *  ticked on several lines is one; one that is not late takes no reason and is said. */
-export function ReasonForAll({ day, rows, done }: { day: string; rows: readonly StationRow[]; done: () => void }) {
+export function ReasonForAll({ day, rows, done }: { day: string; rows: readonly Pick<StationRow, "mo" | "late">[]; done: () => void }) {
   const { late, others } = lateOf(rows), toast = useToast();
   const [reason, setReason] = useState<DelayReason | "">(""), [error, setError] = useState(""), [saving, start] = useTransition();
   if (!late.length) return <span>None of these is late: only a late order takes a reason.</span>;

@@ -1,0 +1,76 @@
+// The new Orders page, By order (ADR 0134): a line's orders, a row each, with why each is late, whether it will be, and
+// what holds it. The cells, the holding stage and the units are the board's (lib/domain/orderBoard.ts, the engine's); the
+// late orders are the one late list; the parts are the engine's Parts window. No figure of its own. Pure.
+import { componentName } from "./componentName";
+import { boardGroups, toDeliver, type BoardRow, type GroupBy, type HeldAt, type OrderBoard } from "./orderBoard";
+import { atStations, type LateWord, type Station } from "./stationList";
+import type { OrderParts } from "@/lib/tracking/engine";
+
+/** What a held component waits for: the parts its next unit lacks while pieces of its others are cut already. */
+export interface WaitsFor {
+  /** How many units those others make up beyond the units done; 0 when not even one is whole without the missing part. */
+  units: number;
+  parts: string[];
+}
+export interface OrderRow extends Omit<BoardRow, "late" | "daysLate"> {
+  late: LateWord | null;
+  /** The day it is expected, when that is after a due day near enough to worry (the engine's "at risk"); null = no worry. */
+  expected: string | null;
+  waits: WaitsFor | null;
+  /** The held component's larger pile further on: more of it waits there than is short where the order is held. */
+  most: { station: Station; units: number } | null;
+  /** Units short at the stage that holds an order whose units all count as made, or made and not delivered. */
+  after: { units: number; at: HeldAt } | null;
+}
+export interface OrderList extends Omit<OrderBoard, "rows"> { rows: OrderRow[] }
+
+/** A board stage as the engine's Parts window names it. */
+const ENGINE_STAGE: Partial<Record<HeldAt, string>> = { idle: "cutting", Cut: "cutting", Pressing: "pressing", Bending: "bending", Welding: "welding", ShotBlast: "shot blasting", Painting: "painting" };
+const same = (a: string, b: string) => { const k = (s: string) => componentName(s).toLowerCase().replace(/^core.*/, "core"); return k(a) === k(b); };
+
+/** The parts a held component's next unit lacks, when pieces of its other parts wait for them. */
+export function waitsFor(r: Pick<BoardRow, "held" | "heldPart">, parts: Pick<OrderParts, "components"> | undefined): WaitsFor | null {
+  const stage = parts?.components.find((c) => same(c.component, r.heldPart))?.stages.find((s) => s.stage.toLowerCase() === ENGINE_STAGE[r.held]);
+  if (!stage || stage.left <= 0 || !stage.parts.some((p) => p.done > stage.done * p.perUnit)) return null;
+  const lacks = stage.parts.filter((p) => p.missing);
+  if (!lacks.length) return null;
+  const others = stage.parts.filter((p) => p.key && !p.missing && p.perUnit > 0).map((p) => Math.floor(p.done / p.perUnit) - stage.done);
+  return { units: others.length ? Math.max(0, Math.min(stage.left, ...others)) : 0, parts: lacks.map((p) => (p.no === null ? p.name : String(p.no))) };
+}
+/** "3 wait for parts 125 and 2 more". */
+export function waitsWords(w: WaitsFor): string {
+  const [a, b] = w.parts, n = w.parts.length;
+  return `${w.units > 0 ? `${w.units} wait${w.units === 1 ? "s" : ""}` : "Waits"} for ${n === 1 ? "part" : "parts"} ${n === 1 ? a : n === 2 ? `${a} and ${b}` : `${a} and ${n - 1} more`}`;
+}
+
+const heldCell = (r: BoardRow) => Object.values(r.cells).find((c) => c.holds);
+
+export function orderListOf(board: OrderBoard, late: ReadonlyMap<string, LateWord>, more: { expected: ReadonlyMap<string, string>; parts: ReadonlyMap<string, Pick<OrderParts, "components">> }): OrderList {
+  return { ...board, rows: board.rows.map((r) => {
+    const mo = r.mo.toUpperCase(), cell = heldCell(r);
+    const piles = cell ? atStations(cell) : [], at = piles.find((p) => p.station === r.held), top = piles.filter((p) => p !== at).sort((a, b) => b.ready - a.ready)[0];
+    const undelivered = toDeliver(r), short = cell ? at?.ready ?? 0 : 0, isLate = late.get(mo) ?? null;
+    return { ...r, late: isLate, expected: isLate ? null : more.expected.get(mo) ?? null, waits: waitsFor(r, more.parts.get(mo)),
+      most: at && top && top.ready > at.ready ? { station: top.station, units: top.ready } : null,
+      after: r.left > 0 ? null : short > 0 ? { units: short, at: r.held } : undelivered !== null ? { units: undelivered, at: "made" as const } : null };
+  }) };
+}
+
+export const CHIPS = ["late", "soon", "unsaid", "nomap"] as const;
+export type Chip = (typeof CHIPS)[number];
+export const chipHolds: Record<Chip, (r: OrderRow) => boolean> = {
+  late: (r) => !!r.late, soon: (r) => !!r.expected, unsaid: (r) => !!r.late && !r.late.reason, nomap: (r) => r.noMap && r.held !== "closed",
+};
+
+/** The rows in the page's order: grouped, or as one list with the latest first; each with its group's words. */
+export function inOrder(rows: readonly OrderRow[], by: GroupBy | null): { row: OrderRow; group: string }[] {
+  const back = new Map(rows.map((r) => [`${r.mo}|${r.months[0] ?? ""}|${r.bom}`, r]));
+  const plain: BoardRow[] = rows.map((r) => ({ ...r, late: !!r.late, daysLate: r.late?.daysLate ?? null }));
+  const list = boardGroups(plain, by ?? "held").flatMap((g) => g.rows.map((r) => ({ row: back.get(`${r.mo}|${r.months[0] ?? ""}|${r.bom}`)!, group: g.label })));
+  return by ? list : list.sort(({ row: a }, { row: b }) => (b.late?.daysLate ?? -1) - (a.late?.daysLate ?? -1) || (a.due ?? "9").localeCompare(b.due ?? "9") || a.mo.localeCompare(b.mo));
+}
+/** An order that holds every word typed. */
+export const orderHas = (r: OrderRow, text: string): boolean => {
+  const all = `${r.mo} ${r.bom} ${r.soi} ${r.kva} ${r.late?.reason ?? ""} ${r.facts.map((f) => f.value).join(" ")}`.toLowerCase();
+  return text.toLowerCase().split(/\s+/).every((w) => all.includes(w));
+};

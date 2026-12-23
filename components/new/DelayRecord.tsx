@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { useMemo } from "react";
 import { Button, CountFilter, DataTable, Empty, Facts, Link, PageBar, SearchInput, SidePanel, Status, type Column } from "hadi-next";
 import { DataPage } from "hadi-next/templates";
 import { downloadXlsx } from "@/components/ExportButton";
 import { OrdersViews } from "@/components/new/OrdersViews";
+import { useAddress } from "@/components/new/useAddress";
 import { LINE_NAME } from "@/components/flow/LineLinks";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import type { ProductLine } from "@/lib/domain/lines";
@@ -14,7 +14,7 @@ import { newHref } from "@/lib/domain/newPages";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { DELAY_STATES, notedOrders, type DelayRow, type DelayState, type NotedOrder } from "@/lib/tracking/delays";
 
-const NONE = "–", STATE = "state", FIND = "find", ORDER = "order";
+const NONE = "–";
 /** Where a delay stands now, in the page's words. */
 const WORD: Record<DelayState, string> = { Open: "Still late", Recovered: "Back on time", Closed: "Finished", "Not on the plans": "Not on the plans" };
 const shortDay = (iso: string | null) => (iso ? formatDayShort(iso) : NONE);
@@ -26,18 +26,11 @@ const lineOf = (r: DelayRow) => (r.line ? LINE_NAME[r.line] : r.planLine);
 /** The delay record (ADR 0134): a row for each order ever noted late or late now, on the three lines, with what stands
  *  today; its notes, every one of them, open beside it. Shows only: `lib/tracking/delays.ts` makes the rows. */
 export function DelayRecord({ rows, asOf, d, line }: { rows: DelayRow[]; /** The newest recorded day: where each order stands is read on it. */ asOf: string | null; d: PageDay; line: ProductLine }) {
-  const path = usePathname(), sp = useSearchParams();
-  const [state, setState] = useState<DelayState>(() => DELAY_STATES.find((s) => s === sp.get(STATE)) ?? "Open");
-  const [find, setFind] = useState(sp.get(FIND) ?? ""), [open, setOpen] = useState(sp.get(ORDER));
-  const keep = (key: string, value: string | null) => {
-    const q = new URLSearchParams(window.location.search);
-    if (value) q.set(key, value); else q.delete(key);
-    window.history.replaceState(null, "", `${path}${q.size ? `?${q}` : ""}`);
-  };
+  const [at, setAt] = useAddress("state"), [find, setFind] = useAddress("find"), [open, show] = useAddress("order");
+  const state = DELAY_STATES.find((s) => s === at) ?? "Open";
   const orders = useMemo(() => notedOrders(rows, find), [rows, find]);
   const shown = useMemo(() => orders.filter((o) => o.now.state === state), [orders, state]);
   const picked = open ? orders.find((o) => o.now.moKey === open) : undefined;
-  const show = (key: string | null) => { setOpen(key); keep(ORDER, key); };
   const hrefOf = (r: DelayRow) => dayHref(newHref(traceHref({ mo: r.mo, ...(r.line ? { line: r.line } : {}) })), d);
   const notes = rows.filter((r) => r.noteId !== null).length;
   return (
@@ -45,18 +38,18 @@ export function DelayRecord({ rows, asOf, d, line }: { rows: DelayRow[]; /** The
       title="Delay record"
       strip={<>
         <PageBar label="Orders: views and search" views={<OrdersViews here="delays" d={d} line={line} />}
-          filters={<SearchInput label="Search in the delay record" placeholder="Order, SOI, FG or words" value={find} onChange={(v) => { setFind(v); keep(FIND, v.trim()); }} />} on={find.trim() ? 1 : 0} />
-        <CountFilter label="Where the order stands" value={[state]} onChange={(v) => { const next = DELAY_STATES.find((s) => s !== state && v.includes(s)); if (next) { setState(next); keep(STATE, next); show(null); } }}
+          filters={<SearchInput label="Search in the delay record" placeholder="Order, SOI, FG or words" value={find} onChange={setFind} />} on={find.trim() ? 1 : 0} />
+        <CountFilter label="Where the order stands" value={[state]} onChange={(v) => { const next = DELAY_STATES.find((s) => s !== state && v.includes(s)); if (next) { setAt(next); show(""); } }}
           options={DELAY_STATES.map((s) => ({ value: s, label: WORD[s], count: orders.filter((o) => o.now.state === s).length })).filter((s) => s.count || s.value === state)} />
       </>}
       table={<div className="new-list">
         <DataTable key={state} fill name="orders-delay-record" label={`Delay record, ${WORD[state]}`} noun={{ one: "order", other: "orders" }}
           columns={columnsOf(state)} rows={shown} rowKey={(o) => o.now.moKey} onOpen={(o) => show(o.now.moKey)} openKey={open}
           onExport={(list, cols) => void downloadXlsx(list.map((o) => Object.fromEntries(cols.map((c) => [c.header, c.value(o) ?? ""]))), `Delay record ${WORD[state]} ${d.day}`, "Delay record")}
-          empty={find.trim() ? <Empty title={`No order here matches "${find.trim()}"`} action={<Button onClick={() => { setFind(""); keep(FIND, ""); }}>Clear the search</Button>}>The counts above say where it is found.</Empty> : <Empty title="No order here">Nothing noted stands like this now.</Empty>}
+          empty={find.trim() ? <Empty title={`No order here matches "${find.trim()}"`} action={<Button onClick={() => setFind("")}>Clear the search</Button>}>The counts above say where it is found.</Empty> : <Empty title="No order here">Nothing noted stands like this now.</Empty>}
           note={<>The three lines, {formatFigure(notes)} notes in all; press an order for its own. The latest first.{asOf ? ` Where each order stands is as of ${formatDayShort(asOf)}.` : ""}</>} />
       </div>}
-      panel={picked && <OrderNotes order={picked} href={hrefOf(picked.now)} onClose={() => show(null)} />}
+      panel={picked && <OrderNotes order={picked} href={hrefOf(picked.now)} onClose={() => show("")} />}
     />
   );
 }
