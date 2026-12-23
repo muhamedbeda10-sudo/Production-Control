@@ -2,7 +2,7 @@
 // what holds it. The cells, the holding stage and the units are the board's (lib/domain/orderBoard.ts, the engine's); the
 // late orders are the one late list; the parts are the engine's Parts window. No figure of its own. Pure.
 import { componentName } from "./componentName";
-import { boardGroups, toDeliver, type BoardRow, type GroupBy, type HeldAt, type OrderBoard } from "./orderBoard";
+import { boardGroups, planRowKey, toDeliver, type BoardRow, type GroupBy, type HeldAt, type OrderBoard } from "./orderBoard";
 import { atStations, type LateWord, type Station } from "./stationList";
 import type { OrderParts } from "@/lib/tracking/engine";
 
@@ -44,6 +44,9 @@ export function waitsWords(w: WaitsFor): string {
   return `${w.units > 0 ? `${w.units} wait${w.units === 1 ? "s" : ""}` : "Waits"} for ${n === 1 ? "part" : "parts"} ${n === 1 ? a : n === 2 ? `${a} and ${b}` : `${a} and ${n - 1} more`}`;
 }
 
+/** A row of the page: an order in one month's plan. */
+export const rowKeyOf = (r: Pick<BoardRow, "mo" | "months" | "bom">) => `${planRowKey(r.mo, r.months[0])}|${r.bom}`;
+
 const heldCell = (r: BoardRow) => Object.values(r.cells).find((c) => c.holds);
 
 export function orderListOf(board: OrderBoard, late: ReadonlyMap<string, LateWord>, more: { expected: ReadonlyMap<string, string>; parts: ReadonlyMap<string, Pick<OrderParts, "components">> }): OrderList {
@@ -51,7 +54,7 @@ export function orderListOf(board: OrderBoard, late: ReadonlyMap<string, LateWor
     const mo = r.mo.toUpperCase(), cell = heldCell(r);
     const piles = cell ? atStations(cell) : [], at = piles.find((p) => p.station === r.held), top = piles.filter((p) => p !== at).sort((a, b) => b.ready - a.ready)[0];
     const undelivered = toDeliver(r), short = cell ? at?.ready ?? 0 : 0, isLate = late.get(mo) ?? null;
-    return { ...r, late: isLate, expected: isLate ? null : more.expected.get(mo) ?? null, waits: waitsFor(r, more.parts.get(mo)),
+    return { ...r, late: isLate, expected: isLate ? null : more.expected.get(mo) ?? null, waits: waitsFor(r, more.parts.get(planRowKey(mo, r.months[0]))),
       most: at && top && top.ready > at.ready ? { station: top.station, units: top.ready } : null,
       after: r.left > 0 ? null : short > 0 ? { units: short, at: r.held } : undelivered !== null ? { units: undelivered, at: "made" as const } : null };
   }) };
@@ -65,9 +68,9 @@ export const chipHolds: Record<Chip, (r: OrderRow) => boolean> = {
 
 /** The rows in the page's order: grouped, or as one list with the latest first; each with its group's words. */
 export function inOrder(rows: readonly OrderRow[], by: GroupBy | null): { row: OrderRow; group: string }[] {
-  const back = new Map(rows.map((r) => [`${r.mo}|${r.months[0] ?? ""}|${r.bom}`, r]));
+  const back = new Map(rows.map((r) => [rowKeyOf(r), r]));
   const plain: BoardRow[] = rows.map((r) => ({ ...r, late: !!r.late, daysLate: r.late?.daysLate ?? null }));
-  const list = boardGroups(plain, by ?? "held").flatMap((g) => g.rows.map((r) => ({ row: back.get(`${r.mo}|${r.months[0] ?? ""}|${r.bom}`)!, group: g.label })));
+  const list = boardGroups(plain, by ?? "held").flatMap((g) => g.rows.map((r) => ({ row: back.get(rowKeyOf(r))!, group: g.label })));
   return by ? list : list.sort(({ row: a }, { row: b }) => (b.late?.daysLate ?? -1) - (a.late?.daysLate ?? -1) || (a.due ?? "9").localeCompare(b.due ?? "9") || a.mo.localeCompare(b.mo));
 }
 /** An order that holds every word typed. */

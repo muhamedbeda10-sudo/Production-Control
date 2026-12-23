@@ -85,14 +85,16 @@ export function monthPlansOf(rows: readonly StoredPlanRow[], audit: readonly Pla
     const p = planOf(r.line, month), log = auditOf.get(r.id) ?? [];
     if (qty === 0) p.cancelled++;
     if (r.came) {
-      p.added++;
-      const first = log.find((a) => a.action === "insert")?.after;
-      put(p, r.came, planFileOf(r.file, month), { kind: "added", mo, units: (first ? num(first[C.qty]) : qty) ?? 0, words: "", reason: "" });
+      // it was added to the plan it came with, whatever plan it was moved to since
+      const first = log.find((a) => a.action === "insert"), at = first?.after ? monthLabel(first.after[C.month]) : month, into = planOf(r.line, at);
+      into.added++;
+      put(into, r.came, planFileOf(first?.file ?? r.file, at), { kind: "added", mo, units: (first?.after ? num(first.after[C.qty]) : qty) ?? 0, words: "", reason: "" });
     } else p.fromSheet++;
     for (const a of log) {
       if (a.action !== "update") continue;
-      put(p, a.day, planFileOf(a.file, month), moveOf(a, r.tab));
-      (changedRows.get(p.key) ?? changedRows.set(p.key, new Set()).get(p.key)!).add(r.id);
+      const at = a.after ? monthLabel(a.after[C.month]) : month, into = planOf(r.line, at);
+      put(into, a.day, planFileOf(a.file, at), moveOf(a, r.tab));
+      (changedRows.get(into.key) ?? changedRows.set(into.key, new Set()).get(into.key)!).add(r.id);
     }
   }
   for (const o of orders) {

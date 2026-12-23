@@ -71,7 +71,11 @@ export async function weekPlan(week: number | null, day: string): Promise<WeekFe
   const [{ lines }, run] = await Promise.all([weeklyRows(), engineTracker(day)]), today = serialOf(day);
   if (!run || today === null) return null;
   const plan = engineWeeklyTracker(lines, run.tr, week, today);
-  return plan.planNo === null ? null : { plan, orders: Object.fromEntries(run.tr.map((r) => [r.mo, { required: r.required, left: r.remaining }])), mtrTo: run.mtrTo };
+  if (plan.planNo === null) return null;
+  // an order moved in part stands in two months: its units are both rows'
+  const orders: WeekFeed["orders"] = {};
+  for (const r of run.tr) orders[r.mo] = { required: (orders[r.mo]?.required ?? 0) + r.required, left: (orders[r.mo]?.left ?? 0) + r.remaining };
+  return { plan, orders, mtrTo: run.mtrTo };
 }
 
 /** The transformers' week plans, the one in work on `day` first. A week that is over is read on its own last recorded

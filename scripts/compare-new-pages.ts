@@ -10,6 +10,7 @@ import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import type { BoardRow } from "@/lib/domain/orderBoard";
 import { filterWeeklyDays } from "@/lib/domain/weeklyPlanView";
 import { notedOrders } from "@/lib/tracking/delays";
+import { COUNTED } from "@/lib/tracking/inputs";
 import { delaysView } from "@/lib/server/delays";
 import { oneOrder } from "@/lib/server/oneOrder";
 import { boardOfRun } from "@/lib/server/orderBoard";
@@ -77,7 +78,7 @@ async function newestOnly(day: string) {
     same(`week ${w} rows shown`, sum(filterWeeklyDays(now!.plan.days, {}, "finish"), (d) => d.rows.length), sum(before!.days, (d) => d.rows.length));
   }
   same("the week in work", weeks?.plan.planNo, first?.currentPlanNo);
-  const notes = await prisma.trackRow.count({ where: { tab: "mof", voidedAt: null, origin: { not: "sheet-gone" } } }), view = await delaysView();
+  const notes = await prisma.trackRow.count({ where: { ...COUNTED, tab: "mof", voidedAt: null } }), view = await delaysView();
   same("delay notes reached", sum(notedOrders(view.rows, ""), (o) => o.notes.length), notes);
   for (const line of PRODUCT_LINES) for (const r of boardOfRun((await engineTracker(day))!, line, day).board.rows.filter((x) => x.held !== "closed")) {
     const [page, one] = await Promise.all([orderPage(line, { mo: r.mo }, day, { closeout: true }), oneOrder(line, { mo: r.mo }, day)]);

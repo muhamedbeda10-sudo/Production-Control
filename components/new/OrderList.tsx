@@ -18,7 +18,7 @@ import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
 import { newHref } from "@/lib/domain/newPages";
 import { GROUP_BY, HELD_LABEL, HELD_ORDER, pastNotLate, segmentWord, type GroupBy, type HeldAt } from "@/lib/domain/orderBoard";
-import { CHIPS, chipHolds, inOrder, orderHas, waitsWords, type Chip, type OrderList as List, type OrderRow } from "@/lib/domain/orderList";
+import { CHIPS, chipHolds, inOrder, orderHas, rowKeyOf as keyOf, waitsWords, type Chip, type OrderList as List, type OrderRow } from "@/lib/domain/orderList";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { planWeekMatches, planWeekOptions } from "@/lib/domain/planWeek";
 import { STATION_LABEL } from "@/lib/domain/stationList";
@@ -31,7 +31,6 @@ const STATUS = [{ value: "hold", label: "On hold" }, ...QUICK_STATUSES.filter((s
 /** What is still to do at the stage that holds an order whose units are all made. */
 const TO_DO: Partial<Record<HeldAt, string>> = { Cut: "to cut", Pressing: "to press", Bending: "to bend", Welding: "to weld", ShotBlast: "to blast", Painting: "to paint", made: "to deliver" };
 const days = (n: number) => `${formatFigure(n)} ${n === 1 ? "day" : "days"} late`;
-const keyOf = (r: OrderRow) => `${r.mo}|${r.months[0] ?? ""}|${r.bom}`;
 
 /** Orders, By order (ADR 0134): an order a row, the latest first, with the component that holds it. Every filter is in
  *  the address. */

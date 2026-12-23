@@ -41,6 +41,12 @@ describe("month plans (made-up orders)", () => {
     ]);
     expect(plan.days[0].moves[0].words).toBe("Came from November 2026");
   });
+  it("keeps an order added by a file on that file's plan after it moved", () => {
+    const at = [{ ...was(7, "2026-12-09", [], tx("X/MO/7", 4, "Nov-2026")), action: "insert" as const, before: null, file: "11-2026 Rev_9.xlsx" }, was(7, "2026-12-15", tx("X/MO/7", 4, "Nov-2026"), tx("X/MO/7", 4), { file: "typed through the API" })];
+    const [dec, nov] = monthPlansOf([row(7, tx("X/MO/7", 4), "2026-12-09", "11-2026 Rev_9.xlsx")], at, [], DAY);
+    expect(dec).toMatchObject({ month: "December 2026", added: 0, changed: 1, file: null, typed: "2026-12-15" });
+    expect(nov).toMatchObject({ month: "November 2026", added: 1, changed: 0, file: "11-2026 Rev_9", came: "2026-12-09" });
+  });
   it("names a field it has no words for", () => {
     const [p] = monthPlansOf([rows[0]], [was(1, "2026-12-14", tx("X/MO/1", 10), tx("X/MO/1", 10), { fields: ["Remarks"] })], [], DAY);
     expect(p.days[0].moves[0].words).toBe("Remarks");
