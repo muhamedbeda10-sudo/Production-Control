@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-23 night 81, Riyadh (master: the new Orders pages to try at `/new` #1279-#1281)
+## 2026-12-23 night 81, Riyadh (master `1e82c72`: the new Orders pages to try at `/new` #1279-#1281)
 
 - Deploy note: no migration, no facts rebuild, no engine change; today's pages, addresses and figures stay. To go back: release 80, master `1748f37`.
 - **The new pages have their place** (#1279, Beda 23-12, ADR 0134): `/new`, opened from Setup › New Orders page (trial), in Hadi's newest version, on the same data and rights. Today's pages, addresses and figures did not change.
