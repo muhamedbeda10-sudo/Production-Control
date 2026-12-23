@@ -243,7 +243,7 @@ export function RecordsView({ d, from, to, entries, att, extra, files, texts, co
   const folds = !narrowed && toLook > 0 && toLook < live && shownPaper === null;
   const fixPaper = fixing && fixing.row.recording !== null && papers[fixing.row.recording] ? fixing.row.recording : null;
   const fixForm = fixing && (
-    <FixPanel key={fixing.row.id} row={fixing.row} change={fixing} reviewed={lockOf(fixing)} guardRef={fixGuard} onClose={() => setFixing(null)} onDone={onDone}
+    <FixPanel key={`${fixing.row.id}|${JSON.stringify(fixing.kind === "fix" ? fixing.preset ?? null : null)}`} row={fixing.row} change={fixing} reviewed={lockOf(fixing)} guardRef={fixGuard} onClose={() => setFixing(null)} onDone={onDone}
       look={whyOf(byId.get(fixing.row.id) ?? fixing.row) ? (
         <div className="fix-look"><span>{whyOf(byId.get(fixing.row.id) ?? fixing.row)}</span>
           {canAccept && rightFor(lookKindOf(fixing.row)) && <Button size="sm" onClick={() => sayRight(fixing.row)}>{RIGHT_SAID[rightFor(lookKindOf(fixing.row))!].button}</Button>}</div>

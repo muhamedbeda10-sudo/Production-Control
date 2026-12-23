@@ -65,7 +65,8 @@ async function WeekView({ sp, d, line }: { sp: Query; d: PageDay; line: ProductL
   return (
     <>
       {/* this week's plan is the default: kept as "this week", so the next plan opens by itself when its week begins */}
-      <RememberLastVisit storageKey="orders" view="week" forget={data.planNo === data.currentPlanNo ? ["plan"] : []} />
+      {/* the day and shift only pass through this view: kept, they would bring an older day back with it */}
+      <RememberLastVisit storageKey="orders" view="week" forget={["day", "shift", ...(data.planNo === data.currentPlanNo ? ["plan"] : [])]} />
       <TopCounts d={d} />
       <PrintHeader title="Weekly plan" />
       <WeeklyPlanTrackerTable data={data} tabs={<OrdersTabs here="week" d={d} line={line} />} seeDelivered={trackerPartsSeen(hiddenTabsOf(me), "TR").delivered} />

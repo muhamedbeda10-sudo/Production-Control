@@ -14,7 +14,7 @@ export function useGlobalSearch(pages: SearchPage[], userId: number): { show: ()
   const early = useRef("");
   const [first, setFirst] = useState<string | null>(null);
   useEffect(() => {
-    const t = window.setTimeout(() => void load(), 1500);
+    const t = window.setTimeout(() => void load().catch(() => {}), 1500);
     return () => window.clearTimeout(t);
   }, []);
   useEffect(() => {
@@ -29,7 +29,8 @@ export function useGlobalSearch(pages: SearchPage[], userId: number): { show: ()
       e.stopPropagation();
     };
     window.addEventListener("keydown", onKey, true);
-    void load().then(() => setFirst(early.current));
+    // no code (offline, an old tab after a deploy): the keys go back to the page
+    load().then(() => setFirst(early.current), () => { early.current = ""; setOpen(false); });
     return () => window.removeEventListener("keydown", onKey, true);
   }, [open, first]);
   useEffect(() => {
