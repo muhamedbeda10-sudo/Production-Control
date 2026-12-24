@@ -5,7 +5,7 @@
 const PREFIX = "/new";
 
 /** The pages made so far, by today's address. */
-export const NEW_PAGES: readonly string[] = ["/today", "/orders", "/trace", "/records", "/handover"];
+export const NEW_PAGES: readonly string[] = ["/today", "/orders", "/trace", "/records", "/handover", "/reports"];
 /** Addresses under a page made so far that are not made yet. */
 const NOT_YET: readonly string[] = ["/orders/find"];
 

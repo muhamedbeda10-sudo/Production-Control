@@ -11,7 +11,7 @@ const SHIFTS: readonly PageShift[] = ["full", "day", "night"];
 
 /** The one day and shift of the pages, in the top bar: ‹ day › and Both / Day / Night, kept in the address (`?day=`,
  *  `?shift=`) as on today's pages. A page draws it once. */
-export function DayShift({ d }: { d: PageDay }) {
+export function DayShift({ d, shift = true }: { d: PageDay; /** The page counts by shift: false leaves the shift out. */ shift?: boolean }) {
   const path = usePathname(), sp = useSearchParams(), router = useRouter();
   const min = d.days.at(-1) ?? d.day, max = d.today > d.newest ? d.today : d.newest;
   const set = (key: "day" | "shift", value: string | null) => {
@@ -31,7 +31,7 @@ export function DayShift({ d }: { d: PageDay }) {
         <DateInput label="Day" value={d.day} min={min} max={max} onChange={pick} />
         <IconButton label="The day after" variant="quiet" icon={<ChevronRight size={18} aria-hidden />} disabled={!after} onClick={() => pick(after)} />
       </div>
-      <Segmented label="Shift" value={d.shift} onChange={(v) => set("shift", v === "full" ? null : v)} options={SHIFTS.map((s) => ({ value: s, label: SHIFT_WORD[s] }))} />
+      {shift && <Segmented label="Shift" value={d.shift} onChange={(v) => set("shift", v === "full" ? null : v)} options={SHIFTS.map((s) => ({ value: s, label: SHIFT_WORD[s] }))} />}
     </InTop>
   );
 }

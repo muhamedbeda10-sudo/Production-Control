@@ -24,3 +24,14 @@ export function useGo() {
     router.push(`${path}?${q}`);
   };
 }
+
+/** Words of the address several parts of a page read together, such as a report's one search over all its tables. */
+export function useAddressWords(): [(key: string) => string, (change: Record<string, string>) => void] {
+  const sp = useSearchParams();
+  const set = useCallback((change: Record<string, string>) => {
+    const q = new URLSearchParams(window.location.search);
+    for (const [k, v] of Object.entries(change)) if (v.trim()) q.set(k, v); else q.delete(k);
+    window.history.replaceState(null, "", `${window.location.pathname}${q.size ? `?${q}` : ""}`);
+  }, []);
+  return [(key) => sp.get(key) ?? "", set];
+}

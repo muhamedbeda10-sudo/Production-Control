@@ -1,0 +1,118 @@
+/* The app's own charts (components/charts, components/AiChart*.tsx): the forms Hadi's Chart does not draw, in Hadi's
+   colours. The six series and the heat of one hue are this file's; every other colour, size and corner is a Hadi token. */
+:root {
+  --viz-1: #1a8150; --viz-2: #2a78d6; --viz-3: #eb6834; --viz-4: #4a3aa7; --viz-5: #eda100; --viz-6: #e87ba4; --viz-other: #8a938f; --viz-on: #ffffff;
+  --viz-1-ink: #ffffff; --viz-2-ink: #ffffff; --viz-3-ink: #14201a; --viz-4-ink: #ffffff; --viz-5-ink: #14201a; --viz-6-ink: #14201a; --viz-other-ink: #14201a;
+  --ramp-2: #6a9de3; --ramp-5: #1a5093;
+}
+[data-theme="dark"] {
+  --viz-1: #1f9660; --viz-2: #3987e5; --viz-3: #d95926; --viz-4: #9085e9; --viz-5: #c98500; --viz-6: #d55181; --viz-other: #7c8782;
+  --viz-1-ink: #0b0e0d; --viz-2-ink: #0b0e0d; --viz-3-ink: #0b0e0d; --viz-4-ink: #0b0e0d; --viz-5-ink: #0b0e0d; --viz-6-ink: #0b0e0d; --viz-other-ink: #0b0e0d;
+  --ramp-2: #3572ab; --ramp-5: #8dc0f2;
+}
+.viz-card { min-inline-size: 0; font-size: var(--hd-fs-table); break-inside: avoid; }
+.viz-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--hd-space-2); margin-block-end: var(--hd-space-3); }
+.viz-min { min-inline-size: 0; }
+.viz-title { margin: 0; font-size: var(--hd-fs-body); font-weight: 700; line-height: 1.3; }
+.viz-sub { margin: 2px 0 0; }
+.viz-note, .viz-sub { font-size: var(--hd-fs-note); color: var(--hd-muted); }
+.viz-muted { color: var(--hd-muted); }
+.viz-strong { font-weight: 700; }
+.viz-num { font-variant-numeric: tabular-nums; direction: ltr; white-space: nowrap; }
+.viz-cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-inline-size: 0; }
+.viz-grow { flex: 1; }
+.viz-end { text-align: end; padding-inline: 8px; }
+.viz-center { text-align: center; justify-content: center; }
+.viz-pick { cursor: pointer; }
+.viz-under { margin-block-start: 8px; }
+.viz-scroll { overflow-x: auto; }
+.viz-source { white-space: pre-wrap; direction: ltr; }
+.viz-row { display: flex; align-items: center; gap: 6px; }
+.viz-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.viz-wrap { display: flex; flex-wrap: wrap; gap: 8px; }
+.viz-wrap.viz-middle { align-items: center; gap: 16px; }
+.viz-wrap.viz-loose { gap: 16px 24px; }
+.viz-list { display: grid; gap: 5px; min-inline-size: 0; margin: 0; padding: 0; list-style: none; }
+.viz-list.viz-loose { gap: 12px; }
+.viz-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; font-size: var(--hd-fs-note); }
+.viz-key { display: inline-block; flex: none; inline-size: 10px; block-size: 10px; border-radius: 2px; print-color-adjust: exact; }
+.viz-key-line { inline-size: 16px; block-size: 2px; }
+.viz-tip { min-inline-size: 10rem; max-inline-size: 18rem; padding: 8px 12px; border: 1px solid var(--hd-border); border-radius: var(--hd-radius-control); background: var(--hd-surface); color: var(--hd-text); font-size: var(--hd-fs-note); box-shadow: 0 4px 14px rgb(0 0 0 / .14); }
+/* large single figures */
+.viz-kpis { display: grid; gap: 6px; }
+.viz-kpi { display: grid; gap: 4px; flex: 1; min-inline-size: 9rem; padding: 10px 14px; }
+.viz-big { font-size: var(--hd-fs-figure); font-weight: 600; line-height: 1.2; }
+.viz-spark { overflow: visible; flex: none; }
+/* a pie: the whole in its hole */
+.viz-pie { position: relative; flex: none; }
+.viz-hole { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; pointer-events: none; }
+.viz-whole { font-size: var(--hd-fs-heading); font-weight: 600; line-height: 1; }
+/* a grid of one hue */
+.viz-heat { border-collapse: separate; border-spacing: 2px; font-size: var(--hd-fs-table); print-color-adjust: exact; }
+.viz-heat[data-wide] { inline-size: 100%; }
+.viz-heat caption { text-align: start; padding-block-end: 4px; }
+.viz-rowhead { padding-inline: 8px; text-align: start; font-weight: 600; max-inline-size: 14rem; }
+.viz-colhead { padding-inline: 4px; text-align: center; vertical-align: bottom; line-height: 1.2; white-space: nowrap; }
+.viz-cell { padding: 6px 8px; border-radius: 4px; text-align: center; font-variant-numeric: tabular-nums; background: var(--hd-quiet); }
+.viz-cell:hover { outline: 2px solid var(--hd-text); }
+.viz-cell-small { block-size: 32px; min-inline-size: 26px; padding: 0; }
+.viz-cell-day { inline-size: 44px; block-size: 40px; padding: 2px; vertical-align: top; }
+.viz-day { font-size: 11px; line-height: 1; opacity: .7; text-align: start; }
+.viz-dayfig { margin-block-start: 2px; font-size: 11px; font-weight: 700; }
+.viz-step { display: inline-block; inline-size: 20px; block-size: 10px; border-radius: 2px; }
+/* rows of names beside one track (a schedule, before and after, a spread) */
+.viz-plot { display: flex; font-size: var(--hd-fs-note); }
+.viz-names { flex: none; inline-size: 128px; }
+.viz-names-low { padding-block-start: 24px; }
+.viz-rowname { display: flex; align-items: center; padding-inline-end: 8px; overflow: hidden; white-space: nowrap; font-weight: 600; }
+.viz-track { position: relative; flex: 1; min-inline-size: 0; }
+.viz-in { position: relative; }
+.viz-h5 { block-size: 20px; } .viz-h6 { block-size: 24px; } .viz-h7 { block-size: 28px; } .viz-h9 { block-size: 36px; }
+.viz-grid-v { position: absolute; inset-block: 0; border-inline-start: 1px solid var(--hd-border); }
+.viz-grid-h { position: absolute; inset-inline: 0; border-block-end: 1px solid var(--hd-border); }
+.viz-now { position: absolute; inset-block: 0; z-index: 1; border-inline-start: 2px solid var(--hd-text); }
+.viz-now-word { position: absolute; inset-block-start: -20px; translate: -50% 0; font-size: 11px; font-weight: 700; }
+.viz-job { position: absolute; border-radius: 4px; }
+.viz-job:hover { filter: brightness(1.1); }
+.viz-job-word { position: absolute; inset: 0; padding-inline: 6px; font-size: 11px; font-weight: 600; line-height: 18px; white-space: nowrap; }
+.viz-span { position: absolute; inset-block-start: 50%; block-size: 2px; translate: 0 -50%; background: var(--viz-other); }
+.viz-span.viz-thin { block-size: 1px; }
+.viz-dot { position: absolute; inset-block-start: 50%; inline-size: 12px; block-size: 12px; translate: -50% -50%; border-radius: 50%; box-shadow: 0 0 0 2px var(--hd-surface); }
+.viz-dot-word { position: absolute; inset-block-start: 50%; translate: 0 -50%; padding-inline-start: 10px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.viz-dot-word[data-side="end"] { translate: -100% -50%; padding-inline: 0 10px; }
+.viz-tick { position: absolute; inset-block-start: 4px; translate: -50% 0; font-size: 11px; color: var(--hd-muted); white-space: nowrap; }
+.viz-tick[data-side="end"] { translate: -100% 0; }
+.viz-tick[data-side="start"] { translate: none; }
+.viz-whisker { position: absolute; inset-block-start: 50%; block-size: 12px; translate: 0 -50%; border-inline-start: 1px solid var(--viz-other); }
+.viz-box { position: absolute; inset-block-start: 50%; block-size: 16px; translate: 0 -50%; border: 1px solid var(--viz-1); border-radius: 3px; box-sizing: border-box; }
+.viz-median { position: absolute; inset-block-start: 50%; inline-size: 2px; block-size: 16px; translate: -50% -50%; background: var(--hd-text); }
+.viz-median-word { position: absolute; inset-block-start: 0; translate: -50% 0; font-size: 11px; font-weight: 600; line-height: 1; }
+.viz-stray { position: absolute; inset-block-start: 50%; inline-size: 6px; block-size: 6px; translate: -50% -50%; border: 1px solid var(--viz-other); border-radius: 50%; }
+.viz-funnel { block-size: 12px; margin-block-start: 4px; }
+.viz-fill { block-size: 100%; border-radius: 4px; print-color-adjust: exact; }
+/* dials */
+.viz-dials { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); }
+.viz-dial { display: flex; flex-direction: column; align-items: center; min-inline-size: 0; margin: 0; }
+.viz-dial-face { inline-size: 100%; max-inline-size: 15rem; }
+.viz-dial-word { min-inline-size: 0; margin-block-start: 4px; text-align: center; }
+/* a share as a bar, with a tick where it should be (components/Meter.tsx) */
+.meter { --meter-color: var(--viz-1); position: relative; display: block; block-size: 6px; border-radius: 999px; background: color-mix(in srgb, var(--meter-color) 16%, var(--hd-surface)); print-color-adjust: exact; }
+.meter-sm { block-size: 4px; }
+.meter-lg { block-size: 10px; }
+.meter-fill { position: absolute; inset-block: 0; inset-inline-start: 0; border-radius: inherit; background: var(--meter-color); print-color-adjust: exact; }
+.meter-mark { position: absolute; inset-block: -3px; inline-size: 2px; border-radius: 1px; background: var(--hd-text); }
+/* zoom (components/charts/zoom.tsx): Ctrl + scroll or a pinch magnifies a chart in its own frame, a drag moves it. The
+   frame clips only while zoomed, so a tooltip at the plain size still spills past it. */
+.chart-zoom { position: relative; inline-size: 100%; block-size: 100%; touch-action: pan-x pan-y; }
+.chart-zoom.is-zoomed { overflow: hidden; user-select: none; touch-action: pan-y; cursor: grab; }
+.chart-zoom.is-dragging { overflow: hidden; user-select: none; touch-action: none; }
+.chart-zoom.is-dragging, .chart-zoom.is-dragging * { cursor: grabbing; }
+.chart-zoom.is-dragging .chart-zoom-pane { will-change: transform; }
+.chart-zoom-pane { position: relative; inline-size: 100%; block-size: 100%; transform-origin: 0 0; }
+.chart-zoom-pane .recharts-tooltip-wrapper > * { scale: calc(1 / var(--zoom, 1)); transform-origin: 0 0; }
+.chart-zoom-bar { position: absolute; inset-block-start: 4px; inset-inline-end: 4px; z-index: 2; display: inline-flex; align-items: center; gap: 2px; padding: 2px; background: var(--hd-surface); border: 1px solid var(--hd-edge); border-radius: var(--hd-radius-control); cursor: default; }
+.viz-zoom-btn { display: grid; place-items: center; inline-size: 26px; block-size: 26px; padding: 0; border: 0; border-radius: 4px; background: none; color: inherit; cursor: pointer; }
+.viz-zoom-btn:hover { background: var(--hd-quiet); }
+.viz-zoom-at { min-inline-size: 44px; text-align: center; font-size: var(--hd-fs-note); }
+.chart-zoom-hint { position: absolute; inset-inline-start: 50%; inset-block-end: 8px; z-index: 2; translate: -50% 0; padding: 5px 11px; border-radius: 999px; white-space: nowrap; pointer-events: none; background: var(--hd-text); color: var(--hd-surface); font-size: var(--hd-fs-note); font-weight: 600; }
+@media print { .chart-zoom-pane { transform: none !important; } .chart-zoom-bar, .chart-zoom-hint { display: none; } }

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Badge, Beside, Button, Facts, Figure, Figures, Link, Notice, PageHead, Section, SidePanel, Status } from "hadi-next";
 import { NeedsList } from "@/components/new/NeedsList";
 import { ClosingRows, OrderHistory, OrderPapers, OrdersOfIt, PlanRows } from "@/components/new/OrderRecords";
-import { ReasonForAll } from "@/components/new/ReasonForAll";
+import { LateNote } from "@/components/new/LateNote";
 import { useAddress } from "@/components/new/useAddress";
 import { componentName } from "@/lib/domain/componentName";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
@@ -93,8 +93,7 @@ export function OneOrderPage({ page, line, d, canNote, canMap }: { page: OrderPa
   );
   const panel = side === "reason" && late ? (
     <SidePanel panelKey="reason" title={`Why is ${page.name} late?`} sub={`Kept on ${formatDayShort(d.day)}, with your name`} onClose={() => setSide(null)}>
-      <div className="new-reason"><ReasonForAll day={d.day} rows={[{ mo: page.name, late }]} done={() => { setSide(null); router.refresh(); }} /></div>
-      <p className="hd-muted">Pick it from the list. A plan or an expected day written before stays.</p>
+      <LateNote day={d.day} of={{ mo: page.name, moKey: late.moKey, reason: notes[0]?.reason ?? "", action: notes[0]?.action ?? "", expected: notes[0]?.expected ?? null, expectedTyped: !!notes[0]?.expected }} done={() => { setSide(null); router.refresh(); }} />
     </SidePanel>
   ) : side === "history" ? (
     <SidePanel panelKey="history" title="History" sub={`Who changed ${page.name} and its records`} onClose={() => setSide(null)}><OrderHistory mo={page.name} /></SidePanel>

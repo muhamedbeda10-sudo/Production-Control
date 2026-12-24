@@ -5,7 +5,7 @@ import { canSeePath, noAccessHref, screenLabel, TABS } from "./tabs";
 describe("the new pages beside today's (ADR 0134)", () => {
   it("a link opens the new page when it is made, else today's", () => {
     expect(newHref("/orders?line=LV&day=2026-12-22")).toBe("/new/orders?line=LV&day=2026-12-22");
-    expect(newHref("/reports?day=2026-12-22")).toBe("/reports?day=2026-12-22");
+    expect(newHref("/reports?day=2026-12-22")).toBe("/new/reports?day=2026-12-22");
     expect(newHref("/ordersheet")).toBe("/ordersheet");
     expect(newHref("/orders/find?q=1")).toBe("/orders/find?q=1");
   });

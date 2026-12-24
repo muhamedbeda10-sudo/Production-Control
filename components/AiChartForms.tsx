@@ -11,9 +11,8 @@ import { HeatScale, Heatmap, INK_ON_OTHER, OTHER, TRACK, catColor, catInk, compa
 import { HALO } from "@/components/charts/labels";
 import { Meter } from "@/components/Meter";
 import {
-  ChartFrame, PlotText, TICK, Tip, ToneIcon, fits, pointLabel, sideLabel, tipLabel, unitOf, useWidth, valueText, type TipProps,
+  ChartFrame, PlotText, ROW, TICK, Tip, ToneIcon, byRow, fits, pointLabel, sideLabel, tipLabel, unitOf, useWidth, valueText, type TipProps,
 } from "@/components/AiChartFrame";
-import { TableFrame } from "@/components/DataTable";
 import {
   OTHER_NAME, pointsToLabel, targetCaption, type AiBoxplotSpec, type AiCalendarSpec, type AiControlSpec, type AiGaugeSpec, type AiSankeySpec, type AiDumbbellSpec, type AiFunnelSpec, type AiGanttSpec, type AiHeatmapSpec, type AiProgressSpec, type AiScatterSpec, type AiTreemapSpec, type AiWaterfallSpec,
 } from "@/lib/domain/aiChart";
@@ -60,13 +59,13 @@ export function ScatterFigure({ spec }: { spec: AiScatterSpec }) {
       <div style={{ height: 300 }} dir="ltr">
         <ResponsiveContainer width="100%" height="100%">
           <ScatterChart margin={{ top: 12, right: 16, left: -2, bottom: spec.xLabel ? 14 : 0 }}>
-            <CartesianGrid stroke="var(--border)" />
-            <XAxis type="number" dataKey="x" name={spec.xLabel || "x"} tick={TICK} axisLine={{ stroke: "var(--border-strong)" }} tickLine={false} tickFormatter={(v: number) => compact(v)}
-              label={spec.xLabel ? { value: spec.xLabel, position: "insideBottom", offset: -10, fill: "var(--muted)", fontSize: 11 } : undefined} />
+            <CartesianGrid stroke="var(--hd-border)" />
+            <XAxis type="number" dataKey="x" name={spec.xLabel || "x"} tick={TICK} axisLine={{ stroke: "var(--hd-edge)" }} tickLine={false} tickFormatter={(v: number) => compact(v)}
+              label={spec.xLabel ? { value: spec.xLabel, position: "insideBottom", offset: -10, fill: "var(--hd-muted)", fontSize: 11 } : undefined} />
             <YAxis type="number" dataKey="y" name={spec.yLabel || "y"} tick={TICK} axisLine={false} tickLine={false} tickFormatter={(v: number) => compact(v)}
-              label={spec.yLabel ? { value: spec.yLabel, angle: -90, position: "insideLeft", offset: 18, fill: "var(--muted)", fontSize: 11 } : undefined} />
+              label={spec.yLabel ? { value: spec.yLabel, angle: -90, position: "insideLeft", offset: 18, fill: "var(--hd-muted)", fontSize: 11 } : undefined} />
             {spec.sized && <ZAxis type="number" dataKey="size" range={[40, 420]} />}
-            <Tooltip cursor={{ stroke: "var(--border-strong)" }} content={({ active, payload }: TipProps) => {
+            <Tooltip cursor={{ stroke: "var(--hd-edge)" }} content={({ active, payload }: TipProps) => {
               const p = active ? (payload?.[0]?.payload as AiScatterSpec["points"][number] | undefined) : undefined;
               if (!p) return null;
               return (
@@ -85,7 +84,7 @@ export function ScatterFigure({ spec }: { spec: AiScatterSpec }) {
               const pts = spec.points.filter((p) => p.group === g);
               return (
                 <Scatter key={g || "all"} name={g || spec.title} data={pts} fill={g ? groupColor(named, g) : catColor(0)}
-                  stroke="var(--surface)" strokeWidth={2} isAnimationActive={false}>
+                  stroke="var(--hd-surface)" strokeWidth={2} isAnimationActive={false}>
                   {/* a name beside each dot while there are few enough to read */}
                   {spec.points.length <= 30 && <LabelList dataKey="name" content={sideLabel((k) => pts[k]?.name || null)} />}
                 </Scatter>
@@ -111,7 +110,7 @@ export function HeatmapFigure({ spec }: { spec: AiHeatmapSpec }) {
       <div dir="ltr">
         <Heatmap rows={spec.rows} cols={spec.cols} values={spec.values} totals={spec.totals} format={(v) => compact(v)}
           cellTitle={(i, j, v) => `${spec.rows[i]} · ${spec.cols[j]}: ${valueText(v, spec.unit)}`} />
-        <div className="mt-2">
+        <div className="viz-under">
           <HeatScale max={max} format={(v) => compact(v)} />
         </div>
       </div>
@@ -132,24 +131,24 @@ export function ProgressFigure({ spec }: { spec: AiProgressSpec }) {
       sub={spec.unit ? `In ${spec.unit}` : undefined}
       rows={spec.items.map((it) => ({ Item: it.label, Done: it.value, ...(anyTarget ? { Target: it.target ?? "" } : {}), Reached: pct(it.target !== null ? it.value / it.target : it.value / 100) }))}
     >
-      <ul className="space-y-3">
+      <ul className="viz-list viz-loose">
         {spec.items.map((it, k) => {
           const ratio = it.target !== null ? it.value / it.target : it.value / 100;
           const scale = Math.max(1, ratio);
           return (
             <li key={k}>
-              <div className="flex items-baseline justify-between gap-2 text-sm">
-                <span className="font-semibold flex items-center gap-1 min-w-0" dir="auto">
+              <div className="viz-line">
+                <span className="viz-row viz-strong" dir="auto">
                   <ToneIcon tone={it.tone} />
-                  <span className="truncate">{it.label}</span>
+                  <span className="viz-cut">{it.label}</span>
                 </span>
-                <span className="text-xs whitespace-nowrap ltr">
-                  <b className="text-sm">{pct(ratio)}</b>
-                  <span className="text-muted"> · {fmt(it.value)}{it.target !== null ? ` / ${fmt(it.target)}` : ""}{unitOf(spec.unit)}</span>
+                <span className="viz-num">
+                  <b className="viz-strong">{pct(ratio)}</b>
+                  <span className="viz-muted"> · {fmt(it.value)}{it.target !== null ? ` / ${fmt(it.target)}` : ""}{unitOf(spec.unit)}</span>
                 </span>
               </div>
-              <Meter value={ratio / scale} mark={ratio > 1 ? 1 / scale : null} size="lg" label={it.label} valueText={pct(ratio)} className="mt-1" />
-              {it.note && <div className="text-xs text-muted mt-0.5" dir="auto">{it.note}</div>}
+              <Meter value={ratio / scale} mark={ratio > 1 ? 1 / scale : null} size="lg" label={it.label} valueText={pct(ratio)} />
+              {it.note && <div className="viz-note" dir="auto">{it.note}</div>}
             </li>
           );
         })}
@@ -171,18 +170,18 @@ export function FunnelFigure({ spec }: { spec: AiFunnelSpec }) {
       sub={spec.unit ? `In ${spec.unit}` : undefined}
       rows={spec.data.map((d, k) => ({ Stage: d.name, [spec.unit || "Value"]: d.value, "Of the first": pct(d.value / first), "From the stage before": k === 0 ? "—" : pct(spec.data[k - 1].value ? d.value / spec.data[k - 1].value : 0) }))}
     >
-      <ol className="space-y-1.5">
+      <ol className="viz-list">
         {spec.data.map((d, k) => (
           <li key={k}>
             {k > 0 && (
-              <div className="text-label text-muted ps-1 -mt-0.5 mb-0.5 ltr">↓ {pct(spec.data[k - 1].value ? d.value / spec.data[k - 1].value : 0)} carried on</div>
+              <div className="viz-note viz-num">↓ {pct(spec.data[k - 1].value ? d.value / spec.data[k - 1].value : 0)} carried on</div>
             )}
-            <div className="flex items-baseline justify-between gap-2 text-sm">
-              <span className="font-semibold truncate" dir="auto">{d.name}</span>
-              <span className="text-xs whitespace-nowrap ltr"><b className="text-sm">{fmt(d.value)}</b>{unitOf(spec.unit)} <span className="text-muted">· {pct(d.value / first)}</span></span>
+            <div className="viz-line">
+              <span className="viz-strong viz-cut" dir="auto">{d.name}</span>
+              <span className="viz-num"><b className="viz-strong">{fmt(d.value)}</b>{unitOf(spec.unit)} <span className="viz-muted">· {pct(d.value / first)}</span></span>
             </div>
-            <div className="h-3 mt-1 rounded">
-              <div className="h-full rounded" title={`${d.name}: ${valueText(d.value, spec.unit)}`}
+            <div className="viz-funnel">
+              <div className="viz-fill" title={`${d.name}: ${valueText(d.value, spec.unit)}`}
                 style={{ width: `${Math.max(1, Math.min(1, d.value / first) * 100)}%`, background: `color-mix(in srgb, var(--ramp-5) ${steps ? Math.round(100 - (k / steps) * 100) : 100}%, var(--ramp-2))` }} />
             </div>
           </li>
@@ -217,10 +216,10 @@ export function WaterfallFigure({ spec }: { spec: AiWaterfallSpec }) {
       <div ref={box} style={{ height: 280 }} dir="ltr">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={rows} margin={{ top: 22, right: 12, left: -6, bottom: 0 }}>
-            <CartesianGrid stroke="var(--border)" vertical={false} />
-            <XAxis dataKey="name" tick={TICK} axisLine={{ stroke: "var(--border-strong)" }} tickLine={false} interval="preserveStartEnd" minTickGap={8} />
+            <CartesianGrid stroke="var(--hd-border)" vertical={false} />
+            <XAxis dataKey="name" tick={TICK} axisLine={{ stroke: "var(--hd-edge)" }} tickLine={false} interval="preserveStartEnd" minTickGap={8} />
             <YAxis tick={TICK} axisLine={false} tickLine={false} tickFormatter={(v: number) => compact(v)} />
-            <Tooltip cursor={{ fill: "var(--surface-2)" }} content={({ active, payload }: TipProps) => {
+            <Tooltip cursor={{ fill: "var(--hd-quiet)" }} content={({ active, payload }: TipProps) => {
               const d = active ? (payload?.[0]?.payload as AiWaterfallSpec["data"][number] | undefined) : undefined;
               if (!d) return null;
               return (
@@ -232,7 +231,7 @@ export function WaterfallFigure({ spec }: { spec: AiWaterfallSpec }) {
             }} />
             <Bar dataKey="range" maxBarSize={28} radius={2} isAnimationActive={false}>
               {spec.data.map((d, k) => <Cell key={k} fill={colorOf(d)} />)}
-              {room && <LabelList dataKey="end" content={tipLabel(false, (_, k) => stepText(spec.data[k]))} />}
+              {room && <LabelList dataKey={ROW} content={byRow(tipLabel(false, (_, k) => stepText(spec.data[k])), (k) => spec.data[k]?.end ?? 0)} />}
             </Bar>
           </ComposedChart>
         </ResponsiveContainer>
@@ -286,25 +285,25 @@ export function GanttFigure({ spec }: { spec: AiGanttSpec }) {
       rows={spec.tasks.map((t) => ({ Row: t.row, Job: t.label, ...(named.length ? { Group: t.group } : {}), Start: t.startText, End: t.endText }))}
       legend={named.map((g) => ({ label: g, color: groupColor(named, g) }))}
     >
-      <div className="flex text-xs" dir="ltr">
-        <div className="w-32 shrink-0 pt-6">
+      <div className="viz-plot" dir="ltr">
+        <div className="viz-names viz-names-low">
           {spec.rows.map((r) => (
-            <div key={r} className="truncate font-semibold pe-2 flex items-center" style={{ height: ROW }} dir="auto" title={r}>{r}</div>
+            <div key={r} className="viz-rowname" style={{ height: ROW }} dir="auto" title={r}>{r}</div>
           ))}
         </div>
-        <div ref={track} className="relative flex-1 min-w-0">
+        <div ref={track} className="viz-track">
           {/* the time axis, and its hairlines through the rows */}
-          <div className="relative h-6">
+          <div className="viz-in viz-h6">
             {ticks.map((t) => (
-              <span key={t.at} className={`absolute top-1 text-label text-muted whitespace-nowrap ${at(t.at) > 94 ? "-translate-x-full" : at(t.at) < 6 ? "" : "-translate-x-1/2"}`} style={{ left: `${at(t.at)}%` }}>{t.label}</span>
+              <span key={t.at} className="viz-tick" data-side={at(t.at) > 94 ? "end" : at(t.at) < 6 ? "start" : undefined} style={{ left: `${at(t.at)}%` }}>{t.label}</span>
             ))}
           </div>
-          <div className="relative" style={{ height: spec.rows.length * ROW }}>
-            {ticks.map((t) => <div key={t.at} className="absolute top-0 bottom-0 border-l border-[var(--border)]" style={{ left: `${at(t.at)}%` }} />)}
-            {spec.rows.map((r, i) => <div key={r} className="absolute inset-x-0 border-b border-[var(--border)]" style={{ top: (i + 1) * ROW - 1 }} />)}
+          <div className="viz-in" style={{ height: spec.rows.length * ROW }}>
+            {ticks.map((t) => <div key={t.at} className="viz-grid-v" style={{ left: `${at(t.at)}%` }} />)}
+            {spec.rows.map((r, i) => <div key={r} className="viz-grid-h" style={{ top: (i + 1) * ROW - 1 }} />)}
             {showNow && (
-              <div className="absolute top-0 bottom-0 border-l-2 border-[var(--foreground)] z-10" style={{ left: `${at(now)}%` }} title="Now">
-                <span className="absolute -top-5 -translate-x-1/2 text-label font-bold">now</span>
+              <div className="viz-now" style={{ left: `${at(now)}%` }} title="Now">
+                <span className="viz-now-word">now</span>
               </div>
             )}
             {spec.tasks.map((t, k) => {
@@ -320,13 +319,13 @@ export function GanttFigure({ spec }: { spec: AiGanttSpec }) {
                 <div
                   key={k}
                   tabIndex={0}
-                  className="absolute rounded-[4px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--foreground)] hover:brightness-110 overflow-visible"
+                  className="viz-job"
                   // a 2px gap in the surface keeps bars that touch apart
                   style={{ top: spec.rows.indexOf(t.row) * ROW + 6, height: ROW - 12, left: `calc(${left}% + 1px)`, width: `max(3px, calc(${w}% - 2px))`, background: color }}
                   title={`${text}${t.group ? ` · ${t.group}` : ""}: ${t.startText} → ${t.endText}`}
                   aria-label={`${t.row}: ${text}, ${t.startText} to ${t.endText}`}
                 >
-                  {fits && <span className="absolute inset-0 px-1.5 text-label font-semibold leading-[18px] whitespace-nowrap" style={{ color: ink }} dir="auto">{text}</span>}
+                  {fits && <span className="viz-job-word" style={{ color: ink }} dir="auto">{text}</span>}
                 </div>
               );
             })}
@@ -360,26 +359,26 @@ export function DumbbellFigure({ spec }: { spec: AiDumbbellSpec }) {
       rows={spec.data.map((d) => ({ " ": d.name, [a]: d.a, [b]: d.b, Change: Math.round((d.b - d.a) * 1000) / 1000 }))}
       legend={[{ label: a, color: A }, { label: b, color: B }]}
     >
-      <div className="flex text-xs" dir="ltr">
-        <div className="w-32 shrink-0">
-          {spec.data.map((d) => <div key={d.name} className="h-7 flex items-center truncate font-semibold pe-2" dir="auto" title={d.name}>{d.name}</div>)}
-          <div className="h-5" />
+      <div className="viz-plot" dir="ltr">
+        <div className="viz-names">
+          {spec.data.map((d) => <div key={d.name} className="viz-rowname viz-h7" dir="auto" title={d.name}>{d.name}</div>)}
+          <div className="viz-h5" />
         </div>
-        <div className="relative flex-1 min-w-0">
-          {ticks.map((t) => <div key={t} className="absolute top-0 border-l border-[var(--border)]" style={{ left: `${at(t)}%`, bottom: 20 }} />)}
+        <div className="viz-track">
+          {ticks.map((t) => <div key={t} className="viz-grid-v" style={{ left: `${at(t)}%`, bottom: 20 }} />)}
           {spec.data.map((d) => (
-            <div key={d.name} className="relative h-7" title={`${d.name}: ${a} ${valueText(d.a, spec.unit)} → ${b} ${valueText(d.b, spec.unit)}`}>
-              <div className="absolute top-1/2 h-0.5 -translate-y-1/2 bg-[var(--viz-other)]" style={{ left: `${at(Math.min(d.a, d.b))}%`, width: `${Math.abs(at(d.b) - at(d.a))}%` }} />
-              <span className="absolute top-1/2 w-3 h-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-[var(--surface)]" style={{ left: `${at(d.a)}%`, background: A }} aria-label={`${a} ${fmt(d.a)}`} />
-              <span className="absolute top-1/2 w-3 h-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-[var(--surface)]" style={{ left: `${at(d.b)}%`, background: B }} aria-label={`${b} ${fmt(d.b)}`} />
+            <div key={d.name} className="viz-in viz-h7" title={`${d.name}: ${a} ${valueText(d.a, spec.unit)} → ${b} ${valueText(d.b, spec.unit)}`}>
+              <div className="viz-span" style={{ left: `${at(Math.min(d.a, d.b))}%`, width: `${Math.abs(at(d.b) - at(d.a))}%` }} />
+              <span className="viz-dot" style={{ left: `${at(d.a)}%`, background: A }} aria-label={`${a} ${fmt(d.a)}`} />
+              <span className="viz-dot" style={{ left: `${at(d.b)}%`, background: B }} aria-label={`${b} ${fmt(d.b)}`} />
               {/* each value outside its own dot: the smaller to the left, the larger to the right */}
               {[Math.min(d.a, d.b), Math.max(d.a, d.b)].filter((v, k, two) => k === 0 || v !== two[0]).map((v, k) => (
-                <span key={k} className={`absolute top-1/2 -translate-y-1/2 text-label font-semibold tabnum whitespace-nowrap ${k === 0 ? "-translate-x-full pe-2.5" : "ps-2.5"}`} style={{ left: `${at(v)}%` }} aria-hidden>{compact(v)}</span>
+                <span key={k} className="viz-dot-word" data-side={k === 0 ? "end" : "start"} style={{ left: `${at(v)}%` }} aria-hidden>{compact(v)}</span>
               ))}
             </div>
           ))}
-          <div className="relative h-5">
-            {ticks.map((t) => <span key={t} className="absolute top-1 -translate-x-1/2 text-label text-muted tabnum" style={{ left: `${at(t)}%` }}>{compact(t)}</span>)}
+          <div className="viz-in viz-h5">
+            {ticks.map((t) => <span key={t} className="viz-tick" style={{ left: `${at(t)}%` }}>{compact(t)}</span>)}
           </div>
         </div>
       </div>
@@ -403,7 +402,7 @@ function TreeBlock(n: TreeNode & { named?: readonly string[] }) {
   const label = name.length > chars ? `${name.slice(0, Math.max(0, chars - 1))}…` : name;
   return (
     <g>
-      <rect x={x} y={y} width={width} height={height} rx={4} fill={treeColor(named, group)} stroke="var(--surface)" strokeWidth={2} />
+      <rect x={x} y={y} width={width} height={height} rx={4} fill={treeColor(named, group)} stroke="var(--hd-surface)" strokeWidth={2} />
       {width > 48 && height > 26 && chars >= 3 && (
         <text x={x + 6} y={y + 16} fill={treeInk(named, group)} fontSize={11} fontWeight={600}>{label}</text>
       )}
@@ -464,28 +463,28 @@ export function GaugeFigure({ spec }: { spec: AiGaugeSpec }) {
       sub={spec.unit ? `In ${spec.unit}` : undefined}
       rows={spec.items.map((it) => ({ Item: it.label || spec.title || "Value", Value: it.value, ...(anyTarget ? { Target: it.target ?? "" } : {}), Min: it.min, Max: it.max }))}
     >
-      <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(9.5rem,1fr))]">
+      <div className="viz-dials">
         {spec.items.map((it, k) => {
           const f = (it.value - it.min) / (it.max - it.min);
           const t = it.target === null ? null : (it.target - it.min) / (it.max - it.min);
           const tick = t === null ? null : [onArc(t, 66), onArc(t, 94)];
           const reached = it.target !== null ? it.value / it.target : null;
           return (
-            <figure key={k} className="flex flex-col items-center min-w-0" role="meter" aria-valuemin={it.min} aria-valuemax={it.max} aria-valuenow={it.value}
+            <figure key={k} className="viz-dial" role="meter" aria-valuemin={it.min} aria-valuemax={it.max} aria-valuenow={it.value}
               aria-label={`${it.label || spec.title}: ${valueText(it.value, spec.unit)}${it.target !== null ? ` of ${fmt(it.target)}` : ""}`}>
-              <svg viewBox="0 0 200 116" className="w-full max-w-[15rem]" aria-hidden>
+              <svg viewBox="0 0 200 116" className="viz-dial-face" aria-hidden>
                 <path d={arcPath(0, 1, 80)} fill="none" stroke={TRACK} strokeWidth={18} strokeLinecap="round" />
                 {f > 0 && <path d={arcPath(0, f, 80)} fill="none" stroke="var(--viz-1)" strokeWidth={18} strokeLinecap="round" />}
-                {tick && <line x1={tick[0].x} y1={tick[0].y} x2={tick[1].x} y2={tick[1].y} stroke="var(--foreground)" strokeWidth={2.5} strokeLinecap="round" />}
-                <text x={100} y={92} textAnchor="middle" fontSize={26} fontWeight={700} fill="var(--foreground)">{compact(it.value)}</text>
-                <text x={100} y={110} textAnchor="middle" fontSize={11} fill="var(--muted)">{reached !== null ? `${pct(reached)} of ${compact(it.target!)}` : spec.unit || ""}</text>
-                <text x={20} y={114} textAnchor="middle" fontSize={11} fill="var(--muted)">{compact(it.min)}</text>
-                <text x={180} y={114} textAnchor="middle" fontSize={11} fill="var(--muted)">{compact(it.max)}</text>
+                {tick && <line x1={tick[0].x} y1={tick[0].y} x2={tick[1].x} y2={tick[1].y} stroke="var(--hd-text)" strokeWidth={2.5} strokeLinecap="round" />}
+                <text x={100} y={92} textAnchor="middle" fontSize={26} fontWeight={700} fill="var(--hd-text)">{compact(it.value)}</text>
+                <text x={100} y={110} textAnchor="middle" fontSize={11} fill="var(--hd-muted)">{reached !== null ? `${pct(reached)} of ${compact(it.target!)}` : spec.unit || ""}</text>
+                <text x={20} y={114} textAnchor="middle" fontSize={11} fill="var(--hd-muted)">{compact(it.min)}</text>
+                <text x={180} y={114} textAnchor="middle" fontSize={11} fill="var(--hd-muted)">{compact(it.max)}</text>
               </svg>
               {(it.label || it.note) && (
-                <figcaption className="text-center mt-1 min-w-0">
-                  {it.label && <div className="text-sm font-semibold flex items-center justify-center gap-1" dir="auto"><ToneIcon tone={it.tone} /><span className="truncate">{it.label}</span></div>}
-                  {it.note && <div className="text-xs text-muted" dir="auto">{it.note}</div>}
+                <figcaption className="viz-dial-word">
+                  {it.label && <div className="viz-row viz-strong viz-center" dir="auto"><ToneIcon tone={it.tone} /><span className="viz-cut">{it.label}</span></div>}
+                  {it.note && <div className="viz-note" dir="auto">{it.note}</div>}
                 </figcaption>
               )}
             </figure>
@@ -515,28 +514,28 @@ export function BoxplotFigure({ spec }: { spec: AiBoxplotSpec }) {
       sub={`${spec.unit ? `In ${spec.unit} · ` : ""}the box holds the middle half, the line in it the median`}
       rows={spec.data.map((d) => ({ " ": d.name, Count: d.n, Min: d.min, Q1: d.q1, Median: d.median, Q3: d.q3, Max: d.max, Mean: d.mean, Outliers: d.outliers.length }))}
     >
-      <div className="flex text-xs" dir="ltr">
-        <div className="w-24 sm:w-32 shrink-0">
-          {spec.data.map((d) => <div key={d.name} className="h-9 flex items-center truncate font-semibold pe-2" dir="auto" title={d.name}>{d.name}</div>)}
-          <div className="h-5" />
+      <div className="viz-plot" dir="ltr">
+        <div className="viz-names">
+          {spec.data.map((d) => <div key={d.name} className="viz-rowname viz-h9" dir="auto" title={d.name}>{d.name}</div>)}
+          <div className="viz-h5" />
         </div>
-        <div className="relative flex-1 min-w-0">
-          {ticks.map((t) => <div key={t} className="absolute top-0 border-l border-[var(--border)]" style={{ left: `${at(t)}%`, bottom: 20 }} />)}
+        <div className="viz-track">
+          {ticks.map((t) => <div key={t} className="viz-grid-v" style={{ left: `${at(t)}%`, bottom: 20 }} />)}
           {spec.data.map((d) => (
-            <div key={d.name} className="relative h-9" tabIndex={0}
+            <div key={d.name} className="viz-in viz-h9" tabIndex={0}
               title={`${d.name}: median ${valueText(d.median, spec.unit)} · middle half ${fmt(d.q1)}–${fmt(d.q3)} · range ${fmt(d.min)}–${fmt(d.max)} · ${d.n} values`}>
-              <div className="absolute top-1/2 h-px bg-[var(--viz-other)]" style={{ left: `${at(d.lo)}%`, width: `${at(d.hi) - at(d.lo)}%` }} />
-              {[d.lo, d.hi].map((v, k) => <div key={k} className="absolute top-1/2 h-3 -translate-y-1/2 border-l border-[var(--viz-other)]" style={{ left: `${at(v)}%` }} />)}
-              <div className="absolute top-1/2 h-4 -translate-y-1/2 rounded-[3px] border border-[var(--viz-1)]"
+              <div className="viz-span viz-thin" style={{ left: `${at(d.lo)}%`, width: `${at(d.hi) - at(d.lo)}%` }} />
+              {[d.lo, d.hi].map((v, k) => <div key={k} className="viz-whisker" style={{ left: `${at(v)}%` }} />)}
+              <div className="viz-box"
                 style={{ left: `${at(d.q1)}%`, width: `max(2px, ${at(d.q3) - at(d.q1)}%)`, background: TRACK }} />
-              <div className="absolute top-1/2 h-4 w-0.5 -translate-x-1/2 -translate-y-1/2 bg-[var(--foreground)]" style={{ left: `${at(d.median)}%` }} />
-              {d.outliers.map((v, k) => <span key={k} className="absolute top-1/2 w-1.5 h-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--viz-other)]" style={{ left: `${at(v)}%` }} />)}
+              <div className="viz-median" style={{ left: `${at(d.median)}%` }} />
+              {d.outliers.map((v, k) => <span key={k} className="viz-stray" style={{ left: `${at(v)}%` }} />)}
               {/* the median over its line */}
-              <span className="absolute top-0 -translate-x-1/2 text-label font-semibold tabnum leading-none" style={{ left: `${at(d.median)}%` }}>{compact(d.median)}</span>
+              <span className="viz-median-word" style={{ left: `${at(d.median)}%` }}>{compact(d.median)}</span>
             </div>
           ))}
-          <div className="relative h-5">
-            {ticks.map((t) => <span key={t} className="absolute top-1 -translate-x-1/2 text-label text-muted tabnum" style={{ left: `${at(t)}%` }}>{compact(t)}</span>)}
+          <div className="viz-in viz-h5">
+            {ticks.map((t) => <span key={t} className="viz-tick" style={{ left: `${at(t)}%` }}>{compact(t)}</span>)}
           </div>
         </div>
       </div>
@@ -577,7 +576,7 @@ export function SankeyFigure({ spec }: { spec: AiSankeySpec }) {
       sub={spec.unit ? `In ${spec.unit} · each band's width is how much flowed` : "Each band's width is how much flowed"}
       rows={spec.links.map((l) => ({ From: spec.nodes[l.source], To: spec.nodes[l.target], [spec.unit || "Value"]: l.value }))}
     >
-      <div className="overflow-x-auto" dir="ltr">
+      <div className="viz-scroll" dir="ltr">
         <div ref={box} style={{ height, minWidth }}>
           <ResponsiveContainer width="100%" height="100%">
             <Sankey data={{ nodes: spec.nodes.map((name) => ({ name })), links: spec.links }} nodeWidth={12} nodePadding={18} margin={{ top: 8, right: 8, bottom: 8, left: 8 }}
@@ -610,33 +609,33 @@ export function CalendarFigure({ spec }: { spec: AiCalendarSpec }) {
       sub={`${spec.unit ? `In ${spec.unit} · ` : ""}${spec.days} days · ${compact(spec.total)}${unitOf(spec.unit)} in all · darker is more`}
       rows={spec.months.flatMap((m) => m.weeks.flat().filter((d): d is NonNullable<typeof d> => !!d && d.value !== null).map((d) => ({ Date: d.date, [spec.unit || "Value"]: d.value! })))}
     >
-      <div className="flex flex-wrap gap-x-6 gap-y-4" dir="ltr">
+      <div className="viz-wrap viz-loose" dir="ltr">
         {spec.months.map((m) => (
-          <TableFrame key={m.key} density="own" enlarge={false}>
-          <table className="border-separate border-spacing-0.5">
-            <caption className="text-xs font-bold text-start pb-1">{m.label}</caption>
+          <div className="viz-scroll" key={m.key}>
+          <table className="viz-heat">
+            <caption className="viz-strong">{m.label}</caption>
             <thead>
-              <tr>{WEEK_HEAD.map((d) => <th key={d} className="text-label font-semibold text-muted">{d}</th>)}</tr>
+              <tr>{WEEK_HEAD.map((d) => <th key={d} className="viz-note">{d}</th>)}</tr>
             </thead>
             <tbody>
               {m.weeks.map((w, i) => (
                 <tr key={i}>
                   {w.map((d, j) => d === null ? <td key={j} /> : (
-                    <td key={j} className={`w-11 h-10 rounded align-top p-0.5 tabnum hover:outline hover:outline-2 hover:outline-[var(--foreground)] ${d.value !== null && d.value > 0 ? "" : "bg-surface-2"}`}
+                    <td key={j} className="viz-cell viz-cell-day"
                       style={d.value !== null && d.value > 0 ? heat(d.value, spec.max) : undefined}
                       title={`${formatDate(d.date)}: ${d.value === null ? "no figure" : valueText(d.value, spec.unit)}`}>
-                      <div className="text-label leading-none opacity-70">{d.day}</div>
-                      <div className="text-label font-bold text-center leading-tight mt-0.5">{d.value === null ? "" : compact(d.value)}</div>
+                      <div className="viz-day">{d.day}</div>
+                      <div className="viz-dayfig">{d.value === null ? "" : compact(d.value)}</div>
                     </td>
                   ))}
                 </tr>
               ))}
             </tbody>
           </table>
-          </TableFrame>
+          </div>
         ))}
       </div>
-      <div className="mt-2">
+      <div className="viz-under">
         <HeatScale max={spec.max} format={(v) => compact(v)} />
       </div>
     </ChartFrame>
@@ -645,7 +644,7 @@ export function CalendarFigure({ spec }: { spec: AiCalendarSpec }) {
 
 // ----------------------------------------------------------------- control
 
-const OUT = "var(--bad-fg)";
+const OUT = "var(--hd-danger)";
 
 /** A measure in order inside its control limits: the centre line, the
  *  limits dashed, and a point outside them marked as a problem. */
@@ -655,8 +654,8 @@ export function ControlFigure({ spec }: { spec: AiControlSpec }) {
   const room = fits(width, spec.data.map((d) => compact(d.value)), 4);
   const shown = pointsToLabel(spec.data.map((d) => d.value), room);
   const line = (y: number, label: string, solid = false) => (
-    <ReferenceLine y={y} ifOverflow="extendDomain" stroke="var(--foreground)" strokeOpacity={solid ? 0.45 : 0.7} strokeDasharray={solid ? undefined : "4 3"}
-      label={{ value: targetCaption(label, compact(y)), position: "insideBottomRight", fill: "var(--foreground)", fontSize: 11, ...HALO }} />
+    <ReferenceLine y={y} ifOverflow="extendDomain" stroke="var(--hd-text)" strokeOpacity={solid ? 0.45 : 0.7} strokeDasharray={solid ? undefined : "4 3"}
+      label={{ value: targetCaption(label, compact(y)), position: "insideBottomRight", fill: "var(--hd-text)", fontSize: 11, ...HALO }} />
   );
   return (
     <ChartFrame
@@ -668,10 +667,10 @@ export function ControlFigure({ spec }: { spec: AiControlSpec }) {
       <div ref={box} style={{ height: 280 }} dir="ltr">
         <ResponsiveContainer width="100%" height="100%">
           <ComposedChart data={spec.data} margin={{ top: 22, right: 16, left: -6, bottom: 0 }}>
-            <CartesianGrid stroke="var(--border)" vertical={false} />
-            <XAxis dataKey="name" tick={TICK} axisLine={{ stroke: "var(--border-strong)" }} tickLine={false} interval="preserveStartEnd" minTickGap={16} />
+            <CartesianGrid stroke="var(--hd-border)" vertical={false} />
+            <XAxis dataKey="name" tick={TICK} axisLine={{ stroke: "var(--hd-edge)" }} tickLine={false} interval="preserveStartEnd" minTickGap={16} />
             <YAxis tick={TICK} axisLine={false} tickLine={false} tickFormatter={(v: number) => compact(v)} />
-            <Tooltip cursor={{ stroke: "var(--border-strong)" }} content={({ active, payload }: TipProps) => {
+            <Tooltip cursor={{ stroke: "var(--hd-edge)" }} content={({ active, payload }: TipProps) => {
               const d = active ? (payload?.[0]?.payload as AiControlSpec["data"][number] | undefined) : undefined;
               if (!d) return null;
               return <Tip title={d.name} rows={[{ label: spec.unit || "Value", value: fmt(d.value) }, ...(d.out ? [{ label: "Status", value: "Outside the limits" }] : [])]} />;
@@ -682,7 +681,7 @@ export function ControlFigure({ spec }: { spec: AiControlSpec }) {
             <Line type="linear" dataKey="value" stroke={catColor(0)} strokeWidth={2} isAnimationActive={false}
               dot={(p: { cx?: number; cy?: number; index?: number }) => {
                 const d = spec.data[p.index ?? 0];
-                return <circle key={p.index} cx={p.cx} cy={p.cy} r={d?.out ? 5 : 3.5} fill={d?.out ? OUT : catColor(0)} stroke="var(--surface)" strokeWidth={2} />;
+                return <circle key={p.index} cx={p.cx} cy={p.cy} r={d?.out ? 5 : 3.5} fill={d?.out ? OUT : catColor(0)} stroke="var(--hd-surface)" strokeWidth={2} />;
               }}>
               <LabelList dataKey="value" content={pointLabel(() => false, (v, k) => (shown.has(k) || spec.data[k]?.out ? compact(v) : null), spec.data.length)} />
             </Line>
