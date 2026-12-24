@@ -8,9 +8,9 @@ TR / LV / MB each handled, or why a line has nothing here (ADR 0026):
 
 ## Checklist
 - [ ] Tests with a real factory case; number / screen locks green (a RULE PR: locks re-taken + its ADR)
-- [ ] Light checks pass: `tsc`, lint, build, the tests of the changed area (the planner suite when `planner/` changed); the number lock + W50 before / after only when the engine or a calculation changed
-- [ ] The release's one review: `/code-review low` over the whole `dev` -> `master` diff, simplifying included; findings fixed on `dev`
-- [ ] UI: one screenshot when a screen changed; kit components only (`docs/design-system.md`)
+- [ ] Checks pass: `tsc`, lint, build, the tests of the changed area (the planner suite when `planner/` changed); the number lock + W50 before / after only when the engine or a calculation changed
+- [ ] Each piece reviewed on `dev` by a reader who did not build it (Hadi, station 8); what no review saw yet is read here; findings fixed on `dev`
+- [ ] UI: every changed view looked at, a wide screen and a phone, light and dark; kit components only (`docs/design-system.md`)
 - [ ] Logic in its one place (`docs/architecture.md`); figures from the engine's result by name
 - [ ] Access: every new action goes through `requireCan` as the guards ask (`docs/permissions.md`); no per-user permission or filtering work (Beda is the only user)
 - [ ] Audit: every new write audited (`docs/audit-log.md`); recorded rows voided, never deleted (ADR 0007)

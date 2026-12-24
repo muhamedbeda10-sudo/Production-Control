@@ -14,8 +14,8 @@ labels: needs-triage
 <!-- how it applies to TR, LV (USS + PSS) and MB, or why a line has nothing here (ADR 0026) -->
 
 ### Fix
-<!-- every piece of work starts with grill-with-docs, then to-spec writes this issue -->
+<!-- work follows the hadi skill (CLAUDE.md, How work is done): its questions first, then this issue -->
 
 ### Done when
 - [ ] tests on a real factory case, all three lines
-- [ ] a changed screen: one screenshot
+- [ ] a changed screen: every changed view looked at, a wide screen and a phone, light and dark
