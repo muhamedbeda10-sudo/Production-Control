@@ -1,0 +1,24 @@
+{
+  "piece": "L003",
+  "name": "Three things of the old Orders pages back",
+  "way": "short",
+  "opened": "2026-12-24T12:41:18.350Z",
+  "log": [
+    {
+      "at": "2026-12-24T12:41:18.516Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-24T12:41:18.557Z",
+      "do": "pass",
+      "station": 6,
+      "note": "Built on the pages' own parts: several departments, the orders of the week plan in work, the reason in the delay record; types, lint, build pass"
+    },
+    {
+      "at": "2026-12-24T12:41:18.805Z",
+      "do": "start",
+      "station": 7
+    }
+  ]
+}

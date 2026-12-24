@@ -4,7 +4,15 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-24 afternoon 85, Riyadh (the new pages take the old ones' addresses #1296)
+## 2026-12-24 afternoon 86, Riyadh (three things of the old Orders pages back #1301)
+
+- Deploy note: no migration. Way back: release 85, master `279ee2ca`.
+- **Several departments at once in the Weekly plan** (#1301): the columns, the heads, the print and the Excel follow them; all of them is the whole plan.
+- **The orders on the week plan in the list** (#1301): By order has "On week N's plan", says it on a BoM's group and in the Excel; the same orders as the Weekly plan in work that day.
+- **A reason written in the Delay record** (#1301): for the ticked late orders or for the one open beside them, on the newest recorded day.
+- **All the checking comes before a release** (Beda 24-12): `CLAUDE.md`, `docs/release.md`.
+
+## 2026-12-24 afternoon 85, Riyadh (master `279ee2ca`: the new pages take the old ones' addresses #1296)
 
 - Deploy note: no migration; no table, row or photo is touched. Way back: release 84, master `8aaa6617`.
 - **The new pages are the app, and the old ones are gone** (#1296, Beda 24-12, ADR 0137): Today, Orders, one order, Records, Handover, Report, Setup and the sign-in open at today's addresses, all on Hadi's own components (0.15.1, one copy); an old address, and `/new/...`, opens its new place with the same day, line and search. The old pages' code, their kit and Tailwind left; no table, recorded row, photo, report or figure changed. What the old pages did and the new ones do another way or not at all is listed in `docs/product.md`, "Left out at the swap".
