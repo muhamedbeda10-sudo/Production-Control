@@ -7,7 +7,8 @@ import { EndedAt, WeekView } from "@/components/new/WeekView";
 import { PlansView, WeekPlans } from "@/components/new/PlansView";
 import { StationList } from "@/components/new/StationList";
 import { Empty, Loading, PageHead, Page } from "@/components/new/kit";
-import { trackerPartsSeen } from "@/lib/domain/tabs";
+import type { ProductLine } from "@/lib/domain/lines";
+import { canSeePath, trackerPartsSeen } from "@/lib/domain/tabs";
 import { userCan } from "@/lib/server/access";
 import { getCurrentUser, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { delaysView } from "@/lib/server/delays";
@@ -43,8 +44,8 @@ export default async function NewOrdersPage({ searchParams }: { searchParams: Pr
   }
   await guardTab("/new/orders", line);
   if (sp.view === "plans") {
-    const plans = await timed("new.plans", () => monthPlans(d.day));
-    return <><DayShift d={d} /><NewCounts d={d} />{plans ? <PlansView plans={plans} d={d} line={line}><Suspense fallback={<Loading />}><Weeks day={d.day} /></Suspense></PlansView> : NOTHING}</>;
+    const plans = await timed("new.plans", () => monthPlans(d.day)), hidden = hiddenTabsOf(await getCurrentUser()), sees = (l: ProductLine) => canSeePath(hidden, "/new/orders", l);
+    return <><DayShift d={d} /><NewCounts d={d} />{plans ? <PlansView plans={plans.filter((p) => sees(p.line))} d={d} line={line}>{sees("TR") && <Suspense fallback={<Loading />}><Weeks day={d.day} /></Suspense>}</PlansView> : NOTHING}</>;
   }
   if (sp.view === "order") {
     const user = await getCurrentUser(), delivered = trackerPartsSeen(hiddenTabsOf(user), line).delivered, withClosed = sp.closed === "1";

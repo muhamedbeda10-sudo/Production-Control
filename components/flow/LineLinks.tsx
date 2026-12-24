@@ -1,9 +1,5 @@
 import { Segmented } from "@/components/primitives";
-import { LINE_LABEL, PRODUCT_LINES, hrefWithLine, type ProductLine } from "@/lib/domain/lines";
-
-// The line in its own words, on every page (#1270): Transformers, LV panels, Meter boxes; no code and no mark to learn.
-// (The Report keeps its own switch, components/LinePicker.)
-export const LINE_NAME: Record<ProductLine, string> = { TR: "Transformers", LV: "LV panels", MB: "Meter boxes" };
+import { LINE_LABEL, LINE_NAME, PRODUCT_LINES, hrefWithLine, type ProductLine } from "@/lib/domain/lines";
 
 /** The line switch of a page whose line is its address (`?line=`). */
 export function LineLinks({ line, path, hrefOf }: { line: ProductLine; path: string; /** Its own way to carry the day. */ hrefOf?: (href: string) => string }) {

@@ -85,7 +85,7 @@ export async function sayRowRight(id: number, say: RightSaid, by: string | null)
   const row = await prisma.trackRow.findUnique({ where: { id }, select: { tab: true, cells: true, voidedAt: true } });
   const live = !!row && !row.voidedAt && (row.tab === "log" || (say === "read" && row.tab === EXTRA_TAB));
   const qty = live ? (row.cells as unknown[])[LOG_COLS.qty] : null;
-  if (!live || (say === "qty" && typeof qty !== "number")) throw new UserError("This row changed since the page was opened: refresh it.", "stale");
+  if (!live || (say !== "read" && typeof qty !== "number")) throw new UserError("This row changed since the page was opened: refresh it.", "stale");
   const mark = rightMark(say, { id, qty: typeof qty === "number" ? qty : null }), { reason } = RIGHT_SAID[say], kept = { count: 1, reason, acceptedBy: by };
   await withAuditReason(reason, () => prisma.qualityAccepted.upsert({ where: { mark }, create: { mark, ...kept }, update: kept }));
 }

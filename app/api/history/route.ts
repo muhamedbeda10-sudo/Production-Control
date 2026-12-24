@@ -1,6 +1,6 @@
 import { getCurrentUser } from "@/lib/server/auth";
 import { can, canSee, type Action } from "@/lib/domain/access";
-import { auditSince, orderHistory, recordedHistory, rowHistory } from "@/lib/server/audit";
+import { SETUP_TABLES, auditSince, orderHistory, recordedHistory, rowHistory } from "@/lib/server/audit";
 import { timed, withServerTiming } from "@/lib/server/timing";
 import { partsMapRowLine } from "@/lib/server/partsMap";
 import { whoOf } from "@/lib/server/access";
@@ -12,10 +12,11 @@ import { whoOf } from "@/lib/server/access";
 //   - a Daily log record's (or a return's) to one that sees the Daily log or
 //     the Plan Tracker; an order's own row to one that sees the Plan Tracker
 //     or the Orders Registry; a close-out log row's to one that sees the Close-out log; a recorded row's to one that
-//     sees the Log, a Parts Map row's also to one that may change its line's maps (partsMap.edit);
+//     sees the Log, a Parts Map row's also to one that may change its line's maps (partsMap.edit); a row of Setup's
+//     tables to one that reads them (planLibrary.read);
 //   - an order's customer only with the Plan Tracker or the Orders Registry,
 //     and the Close-out log's rows only with the Close-out log.
-// The accounts', roles' and settings' history is not served here.
+// The accounts' and roles' history is not served here.
 
 export const dynamic = "force-dynamic";
 
@@ -46,6 +47,7 @@ export const GET = withServerTiming(async (request: Request) => {
       : table === "MasterOrder" ? seesTr
         : table === "TrackRow" ? sees("log.read") || (await mapRowAllowed()) // a parts map line: whom may change its line's maps
           : table === "MachineDowntime" ? sees("shifts.read") || sees("log.read") // a machine stop's changes (#1003)
+          : SETUP_TABLES.includes(table) ? can(who, "planLibrary.read") // a row of Setup, to whom reads Setup's tables
           : seesTr; // the old ledger tables (the Daily log is gone) are the Plan Tracker's history
   if (!allowed) return Response.json({ error: "This history belongs to a screen your account does not see." }, { status: 403, headers: NO_STORE });
   const [rows, since] = await timed("history", () => Promise.all([

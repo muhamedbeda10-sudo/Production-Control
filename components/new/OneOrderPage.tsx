@@ -1,16 +1,17 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, Beside, Button, Facts, Figure, Figures, Link, Notice, PageHead, Section, SidePanel, Status } from "hadi-next";
 import { NeedsList } from "@/components/new/NeedsList";
 import { ClosingRows, OrderHistory, OrderPapers, OrdersOfIt, PlanRows } from "@/components/new/OrderRecords";
-import { ReasonForAll } from "@/components/new/ReasonForAll";
+import { LateNote } from "@/components/new/LateNote";
 import { useAddress } from "@/components/new/useAddress";
 import { componentName } from "@/lib/domain/componentName";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_WORD, hrefWithLine, type ProductLine } from "@/lib/domain/lines";
-import { partsMapHref, traceHref } from "@/lib/domain/links";
+import { traceHref } from "@/lib/domain/links";
 import { newHref } from "@/lib/domain/newPages";
 import { lateHow } from "@/lib/domain/orderBoard";
 import { orderHow } from "@/lib/domain/orderFigures";
@@ -19,6 +20,8 @@ import type { OrderPage } from "@/lib/server/orderPage";
 import { CLOSING_FROM } from "@/lib/tracking/closingFeed";
 import { noteSaysDone } from "@/lib/tracking/delays";
 import { orderSentence } from "@/lib/tracking/orderSays";
+
+const PartsMap = dynamic(() => import("@/components/new/setup/PartsMap").then((m) => m.PartsMap), { ssr: false });
 
 const days = (n: number) => `${formatFigure(n)} ${n === 1 ? "day" : "days"} late`;
 const many = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "" : "s"}`;
@@ -41,6 +44,7 @@ export function OneOrderPage({ page, line, d, canNote, canMap }: { page: OrderPa
     ...(page.scope === "bom" && one ? [{ key: "orders", label: many(one.rows.length, "order"), body: <OrdersOfIt one={one} late={page.late} line={line} hrefOf={hrefOf} /> }] : []),
     ...(page.planRows.length ? [{ key: "plan", label: "Plan rows", body: <PlanRows rows={page.planRows} name={page.name} /> }] : []),
     ...(page.closing.length ? [{ key: "closing", label: "Closing rows", body: <ClosingRows rows={page.closing} name={page.name} /> }] : []),
+    ...(canMap && page.bom ? [{ key: "map", label: "Parts map", body: <PartsMap line={line} model={page.bom} mo={page.scope === "mo" ? page.name : ""} onChanged={() => router.refresh()} /> }] : []),
   ];
   // an order known from its papers alone has no plan to show: it opens on them
   const open = records.find((r) => r.key === (show || (one ? "" : "papers")));
@@ -53,7 +57,6 @@ export function OneOrderPage({ page, line, d, canNote, canMap }: { page: OrderPa
           {page.siblings.length > 0 && <>. Its family: {page.siblings.map((s, i) => <span key={s}>{i > 0 && ", "}<Link href={hrefOf({ bom: s })}>{s}</Link></span>)}</>}</>}
         actions={<>
           {records.map((r) => <Button key={r.key} aria-pressed={r === open} onClick={() => setShow(r === open ? "" : r.key)}>{r.label}</Button>)}
-          {canMap && page.bom && <Button onClick={() => router.push(partsMapHref(line, page.bom))}>Parts map</Button>}
           {page.scope === "mo" && <Button aria-pressed={side === "history"} onClick={() => setSide(side === "history" ? null : "history")}>History</Button>}
           {late && canNote && <Button variant="main" onClick={() => setSide("reason")}>Write the reason</Button>}
         </>} />
@@ -82,7 +85,7 @@ export function OneOrderPage({ page, line, d, canNote, canMap }: { page: OrderPa
             {!notes.length && <p className="hd-muted">No reason yet. Every reason written on this order stays here, also after it is finished.</p>}
             {notes.map((n) => (
               <Facts key={n.id} items={[
-                { label: n.noted ? formatDayShort(n.noted) : "–", value: <><b>{n.reason || "No reason"}</b>{n.action && <div>{n.action}</div>}{n.expected && <div className="hd-muted">Expected {formatDayShort(n.expected)}</div>}{n.by && <div className="hd-muted">By {n.by}</div>}</> },
+                { label: n.noted ? formatDayShort(n.noted) : "–", value: <>{n.reason ? <b>{n.reason}</b> : !n.action && <span className="hd-muted">No reason written</span>}{n.action && <div>{n.action}</div>}{n.expected && <div className="hd-muted">Expected {formatDayShort(n.expected)}</div>}{n.by && <div className="hd-muted">By {n.by}</div>}</> },
               ]} />
             ))}
             {notes[0] && f.left > 0 && noteSaysDone(notes[0]) && <Notice tone="warning">The last note says done, but {many(f.left, "unit")} still to finish. Correct the note or record the missing papers.</Notice>}
@@ -93,8 +96,7 @@ export function OneOrderPage({ page, line, d, canNote, canMap }: { page: OrderPa
   );
   const panel = side === "reason" && late ? (
     <SidePanel panelKey="reason" title={`Why is ${page.name} late?`} sub={`Kept on ${formatDayShort(d.day)}, with your name`} onClose={() => setSide(null)}>
-      <div className="new-reason"><ReasonForAll day={d.day} rows={[{ mo: page.name, late }]} done={() => { setSide(null); router.refresh(); }} /></div>
-      <p className="hd-muted">Pick it from the list. A plan or an expected day written before stays.</p>
+      <LateNote day={d.day} of={{ mo: page.name, moKey: late.moKey, reason: notes[0]?.reason ?? "", action: notes[0]?.action ?? "", expected: notes[0]?.expected ?? null, expectedTyped: !!notes[0]?.expected }} done={() => { setSide(null); router.refresh(); }} />
     </SidePanel>
   ) : side === "history" ? (
     <SidePanel panelKey="history" title="History" sub={`Who changed ${page.name} and its records`} onClose={() => setSide(null)}><OrderHistory mo={page.name} /></SidePanel>

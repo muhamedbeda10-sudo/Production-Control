@@ -316,6 +316,14 @@ export async function undoClosingRows(ids: readonly number[]): Promise<number> {
  *  `basis: "logged"` on the day it was logged. Only the Done rows of the two
  *  periods are read, and only the fields the charts use. */
 export async function getClosedDashboard(period: ClosedPeriod, basis: ClosedBasis = "closed"): Promise<ClosedDashboardData> {
+  return (await getClosed(period, basis)).data;
+}
+
+/** A closed row by itself, to be read or opened again. */
+export interface ClosedRowView { id: number; line: string; mo: string | null; soi: string | null; product: string; closeoutMo: string; qty: number; dayISO: string; loggedISO: string }
+
+/** The Closed dashboard with the period's own rows, the newest first. */
+export async function getClosed(period: ClosedPeriod, basis: ClosedBasis = "closed"): Promise<{ data: ClosedDashboardData; rows: ClosedRowView[] }> {
   const prev = previousPeriod(period);
   const fromISO = prev?.fromISO ?? period.fromISO;
   // a day's bounds in UTC, a day wider each side: the factory's day
@@ -328,16 +336,14 @@ export async function getClosedDashboard(period: ClosedPeriod, basis: ClosedBasi
       OR: STATUS_TONE_WORDS.ok.map((w) => ({ status: { equals: w, mode: "insensitive" as const } })),
       AND: [basis === "logged" ? { date: span } : { OR: [{ doneAt: span }, { doneAt: null, date: span }] }],
     },
-    select: { line: true, product: true, qty: true, status: true, date: true, doneAt: true },
+    select: { id: true, line: true, product: true, qty: true, status: true, date: true, doneAt: true, orderMo: true, soi: true, closeoutMo: true },
   });
-  return buildClosedDashboard(
-    rows.filter((r) => isDoneStatus(r.status)).map((r) => ({
-      line: r.line,
-      product: r.product,
-      qty: r.qty,
-      dayISO: closedDayOf(r.doneAt ? factoryDayISO(r.doneAt) : null, toISODate(r.date), basis),
-    })),
-    period,
-    basis,
-  );
+  const closed = rows.filter((r) => isDoneStatus(r.status)).map((r): ClosedRowView => ({
+    id: r.id, line: r.line, product: r.product, qty: r.qty, mo: normMo(r.orderMo) || null, soi: r.soi, closeoutMo: r.closeoutMo, loggedISO: toISODate(r.date),
+    dayISO: closedDayOf(r.doneAt ? factoryDayISO(r.doneAt) : null, toISODate(r.date), basis),
+  }));
+  return {
+    data: buildClosedDashboard(closed, period, basis),
+    rows: closed.filter((r) => r.dayISO <= period.toISO && (!period.fromISO || r.dayISO >= period.fromISO)).sort((a, b) => b.dayISO.localeCompare(a.dayISO) || b.id - a.id),
+  };
 }

@@ -9,5 +9,5 @@ Single context: one `GLOSSARY.md` at the repo root, and the ADRs in `docs/adr/`.
 
 ## Writing them
 
-- A term is settled while planning (grilling): add or sharpen it in `GLOSSARY.md` there and then. A glossary entry says what a thing *is*, with no file paths or code.
+- A term is settled while planning: add or sharpen it in `GLOSSARY.md` there and then. A glossary entry says what a thing *is*, with no file paths or code.
 - ADRs, and old `D` numbers in the code: `docs/adr/README.md`.

@@ -1,5 +1,6 @@
 "use client";
 
+import { LINE_NAME } from "@/lib/domain/lines";
 import { useMemo } from "react";
 import { Printer } from "lucide-react";
 import { Badge, Button, CountFilter, DataTable, Empty, Link, PageBar, SearchInput, Status, type Column } from "hadi-next";
@@ -10,7 +11,6 @@ import { OrdersViews } from "@/components/new/OrdersViews";
 import { ReasonForAll } from "@/components/new/ReasonForAll";
 import { useAddress } from "@/components/new/useAddress";
 import { usePrinting } from "@/components/new/usePrinting";
-import { LINE_NAME } from "@/components/flow/LineLinks";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
 import { newHref } from "@/lib/domain/newPages";

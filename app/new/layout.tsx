@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import "hadi-next/fonts.css";
 import "hadi-next/styles.css";
+import "@/components/charts/charts.css";
 import "./new.css";
 import { AccessRefresh } from "@/components/AccessRefresh";
 import { LineProvider } from "@/components/LineContext";

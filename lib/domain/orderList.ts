@@ -66,8 +66,10 @@ export const chipHolds: Record<Chip, (r: OrderRow) => boolean> = {
   late: (r) => !!r.late, soon: (r) => !!r.expected, unsaid: (r) => !!r.late && !r.late.reason, nomap: (r) => r.noMap && r.held !== "closed",
 };
 
-/** The rows in the page's order: grouped, or as one list with the latest first; each with its group's words. */
-export function inOrder(rows: readonly OrderRow[], by: GroupBy | null): { row: OrderRow; group: string }[] {
+/** The rows in the page's order: grouped, or as one list with the latest first, or with those closest to finished first
+ *  (most of their work made, then the fewest units left); each with its group's words. */
+export function inOrder(rows: readonly OrderRow[], by: GroupBy | "near" | null): { row: OrderRow; group: string }[] {
+  if (by === "near") return [...rows].sort((a, b) => Number(a.left <= 0) - Number(b.left <= 0) || (b.progress ?? 0) - (a.progress ?? 0) || a.left - b.left || a.mo.localeCompare(b.mo)).map((row) => ({ row, group: "" }));
   const back = new Map(rows.map((r) => [rowKeyOf(r), r]));
   const plain: BoardRow[] = rows.map((r) => ({ ...r, late: !!r.late, daysLate: r.late?.daysLate ?? null }));
   const list = boardGroups(plain, by ?? "held").flatMap((g) => g.rows.map((r) => ({ row: back.get(rowKeyOf(r))!, group: g.label })));

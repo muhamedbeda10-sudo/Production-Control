@@ -1,5 +1,6 @@
 "use client";
 
+import { LINE_NAME } from "@/lib/domain/lines";
 import { useMemo } from "react";
 import { Printer } from "lucide-react";
 import { Badge, Button, CountFilter, DataTable, Empty, Link, PageBar, SearchInput, Select, Status, type Column } from "hadi-next";
@@ -12,7 +13,6 @@ import { ReasonForAll } from "@/components/new/ReasonForAll";
 import { StageBar } from "@/components/new/StageBar";
 import { useAddress } from "@/components/new/useAddress";
 import { usePrinting } from "@/components/new/usePrinting";
-import { LINE_NAME } from "@/components/flow/LineLinks";
 import { monthLabelSortKey } from "@/lib/domain/dates";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
@@ -22,9 +22,10 @@ import { CHIPS, chipHolds, inOrder, orderHas, rowKeyOf as keyOf, waitsWords, typ
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { planWeekMatches, planWeekOptions } from "@/lib/domain/planWeek";
 import { STATION_LABEL } from "@/lib/domain/stationList";
+import { totals } from "@/lib/tracking/decideFirst";
 import { QUICK_STATUSES, matchesQuickStatus, isQuickStatus } from "@/lib/domain/trackerFocus";
 
-const NONE = "–", NO_MONTH = "—";
+const NONE = "–", NO_MONTH = "—", NEAR = "near", UNSAID = "No reason yet";
 const CHIP: Record<Chip, string> = { late: "Late", soon: "Will be late", unsaid: "No reason yet", nomap: "No parts map" };
 const BY: Record<GroupBy, string> = { held: "Group by station", bom: "Group by BoM", week: "Group by week", due: "Group by due day" };
 const STATUS = [{ value: "hold", label: "On hold" }, ...QUICK_STATUSES.filter((s) => s.value !== "delayed"), { value: "closed", label: "Closed" }, { value: "all", label: "Open and closed" }];
@@ -39,22 +40,24 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, d, hasClos
   mtrTo: string | null; /** Components blasted that stand on no order, by component. */ shotUnplaced: Partial<Record<string, number>> | null; d: PageDay; hasClosed: boolean; canNote: boolean;
 }) {
   const [find, setFind] = useAddress("find"), [only, setOnly] = useAddress("only"), [group, setGroup] = useAddress("by"), [held, setHeld] = useAddress("held");
-  const [status, setStatus] = useAddress("status"), [month, setMonth] = useAddress("month"), [week, setWeek] = useAddress("week");
+  const [status, setStatus] = useAddress("status"), [month, setMonth] = useAddress("month"), [week, setWeek] = useAddress("week"), [kind, setKind] = useAddress("kind"), [why, setWhy] = useAddress("why");
   const { printing, print } = usePrinting(), loading = useClosedRows(status, hasClosed);
-  const chip = CHIPS.find((c) => c === only) ?? null, by = GROUP_BY.find((g) => g === group) ?? null;
+  const chip = CHIPS.find((c) => c === only) ?? null, by = GROUP_BY.find((g) => g === group) ?? null, near = group === NEAR;
 
   const listed = useMemo(() => list.rows.filter((r) => {
     if (status === "hold" ? r.held !== "hold" : status === "closed" ? r.held !== "closed" : status !== "all" && r.held === "closed") return false;
     if (isQuickStatus(status) && !matchesQuickStatus(focus[JSON.stringify([r.mo, r.bom, r.months])], status)) return false;
     if (month && !(month === NO_MONTH ? !r.months.length : r.months.includes(month))) return false;
-    return (!week || planWeekMatches(r.planWeek, week)) && (!held || r.held === held) && (!find.trim() || orderHas(r, find.trim()));
-  }), [list.rows, focus, status, month, week, held, find]);
-  const rows = useMemo(() => inOrder(chip ? listed.filter(chipHolds[chip]) : listed, by), [listed, chip, by]);
+    return (!week || planWeekMatches(r.planWeek, week)) && (!held || r.held === held) && (!kind || r.kva === kind) && (!find.trim() || orderHas(r, find.trim()));
+  }), [list.rows, focus, status, month, week, held, kind, find]);
+  const rows = useMemo(() => inOrder(listed.filter((r) => (!chip || chipHolds[chip](r)) && (!why || (r.late && (r.late.reason ?? UNSAID) === why))), near ? "near" : by), [listed, chip, why, by, near]);
+  const reasons = useMemo(() => totals(listed.filter((r) => r.late), (r) => r.late!.reason ?? UNSAID, () => 1), [listed]);
+  const kinds = useMemo(() => totals(list.rows.filter((r) => r.held !== "closed" && r.kva), (r) => r.kva, () => 1).sort((a, b) => a[0].localeCompare(b[0], "en", { numeric: true })), [list.rows]);
   const months = useMemo(() => [...new Set(list.rows.flatMap((r) => r.months))].sort((a, b) => monthLabelSortKey(b) - monthLabelSortKey(a)), [list.rows]);
   const weeks = useMemo(() => (list.rows.some((r) => r.planWeek) ? planWeekOptions(list.rows.map((r) => r.planWeek)) : []), [list.rows]);
   const stations = HELD_ORDER.filter((h) => h === held || list.rows.some((r) => r.held === h));
-  const picks = [find.trim(), chip, held, status, month, week].filter(Boolean).length;
-  const reset = () => { for (const set of [setFind, setOnly, setHeld, setStatus, setMonth, setWeek]) set(""); };
+  const picks = [find.trim(), chip, held, status, month, week, kind, why].filter(Boolean).length;
+  const reset = () => { for (const set of [setFind, setOnly, setHeld, setStatus, setMonth, setWeek, setKind, setWhy]) set(""); };
   const hrefOf = (r: OrderRow) => dayHref(newHref(traceHref({ mo: r.mo, line: list.line })), d);
   const blasted = Object.values(shotUnplaced ?? {}).reduce<number>((n, q) => n + (q ?? 0), 0);
   const columns = columnsOf(list, d, hrefOf);
@@ -73,8 +76,10 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, d, hasClos
           <CountFilter label="Show only" value={chip ? [chip] : []} onChange={(v) => setOnly(v.find((x) => x !== chip) ?? "")}
             options={CHIPS.map((c) => ({ value: c, label: CHIP[c], count: listed.filter(chipHolds[c]).length })).filter((c) => c.count || c.value === chip || c.value === "late")} />
           <div className="new-picks">
-          <Select aria-label="Group the orders" value={by ?? ""} onChange={(e) => setGroup(e.target.value)} placeholder="No groups" options={GROUP_BY.map((g) => ({ value: g, label: BY[g] }))} />
+          <Select aria-label="Group the orders" value={near ? NEAR : by ?? ""} onChange={(e) => setGroup(e.target.value)} placeholder="Latest first" options={[{ value: NEAR, label: "Closest to finished first" }, ...GROUP_BY.map((g) => ({ value: g, label: BY[g] }))]} />
+          {kinds.length > 1 && <Select aria-label={list.line === "TR" ? "Size" : "Product"} value={kind} onChange={(e) => setKind(e.target.value)} placeholder={list.line === "TR" ? "Every size" : "Every product"} options={kinds.map(([k, n]) => ({ value: k, label: `${k}${list.line === "TR" ? " kVA" : ""} (${formatFigure(n)})` }))} />}
           <Select aria-label="Held at" value={held} onChange={(e) => setHeld(e.target.value)} placeholder="Held at: any" options={stations.map((h) => ({ value: h, label: HELD_LABEL[h] }))} />
+          {reasons.length > 0 && <Select aria-label="Why late" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Why late: any" options={reasons.map(([r, n]) => ({ value: r, label: `${r} (${formatFigure(n)})` }))} />}
           <Select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} placeholder="Open orders" options={STATUS.map((s) => (s.value === "closed" ? { ...s, label: `Closed (${formatFigure(closed)})` } : { ...s }))} />
           <Select aria-label="Plan month" value={month} onChange={(e) => setMonth(e.target.value)} placeholder="Every plan month" options={[...months.map((m) => ({ value: m, label: m })), ...(list.rows.some((r) => !r.months.length) ? [{ value: NO_MONTH, label: "No month" }] : [])]} />
           {weeks.length > 0 && <Select aria-label="Plan week" value={week} onChange={(e) => setWeek(e.target.value)} placeholder="Every week" options={weeks.map((w) => ({ value: w.value, label: w.label }))} />}
@@ -116,7 +121,7 @@ function columnsOf(list: List, d: PageDay, hrefOf: (r: OrderRow) => string): Col
           : pastNotLate({ ...r, late: false }, d.day) ? <span className="hd-muted" title="What the weekly sheet dated for this order is made. What is left is on no weekly sheet, so it does not count as late.">Off the weekly sheet</span> : null}</span>) },
     { id: "held", header: "Held at", value: ({ row: r }) => HELD_LABEL[r.held], width: 165, cell: ({ row: r }) => (
       <span className="new-two"><span>{HELD_LABEL[r.held]}</span>{r.heldPart && <span className="hd-muted">{r.heldPart}{r.waits ? `: ${lower(waitsWords(r.waits))}` : ""}</span>}{r.most && <span>Most at {STATION_LABEL[r.most.station].toLowerCase()}: {formatFigure(r.most.units)}</span>}</span>) },
-    { id: "why", header: "Why late", value: ({ row: r }) => (r.late ? r.late.reason ?? "No reason yet" : null), width: 125, cell: ({ row: r }) => (!r.late ? NONE : r.late.reason ?? <span className="hd-muted" title={r.late.words || undefined}>No reason yet</span>) },
+    { id: "why", header: "Why late", value: ({ row: r }) => (r.late ? r.late.reason ?? UNSAID : null), width: 125, cell: ({ row: r }) => (!r.late ? NONE : <span className="new-two">{r.late.reason ? <span>{r.late.reason}</span> : <span className="hd-muted" title={r.late.words || undefined}>No reason yet</span>}{r.late.says && r.left > 0 && <Status tone="warning">Note says done, {formatFigure(r.left)} still open</Status>}</span>) },
     ...list.columns.map((c): Column<Line> => ({ id: c.key, header: c.label, value: ({ row: r }) => r.cells[c.key]?.done ?? null, filterable: false, width: 102, cell: ({ row: r }) => <StageBar cell={r.cells[c.key]} /> })),
   ];
 }

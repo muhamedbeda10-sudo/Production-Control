@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo } from "next/font/google";
 import "./globals.css";
+import "@/components/charts/charts.css";
 import "./operations.css";
 import "./workspace.css";
 import "./flow.css";

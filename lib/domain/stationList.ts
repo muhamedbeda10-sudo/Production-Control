@@ -40,7 +40,7 @@ export function atStations(cell: Pick<BoardCell, "need" | "segments">): AtStatio
 }
 
 /** Why an order is late, as the late list says it (lib/tracking/lateOrders.ts). */
-export interface LateWord { /** The order as a delay note names it. */ moKey: string; daysLate: number; reason: string | null; words: string }
+export interface LateWord { /** The order as a delay note names it. */ moKey: string; daysLate: number; reason: string | null; words: string; /** Its newest note says it is done, and it is not. */ says?: boolean }
 
 export interface StationRow extends AtStation {
   key: string; mo: string; bom: string; product: string; customer: string; soi: string;

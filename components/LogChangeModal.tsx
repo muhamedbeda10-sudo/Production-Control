@@ -9,7 +9,7 @@ import { Modal, ModalActions, ModalSection } from "@/components/Modal";
 import { Button, Checkbox, DateInput, IconButton } from "@/components/primitives";
 import { useLeaveGuard } from "@/components/useUnsaved";
 import { fixVocab, reviewLog, saveLog } from "@/app/records/actions";
-import { FIELD_NAME, fixOf, moFill, NO_PICKS, rowsWord, SHIFT_PICKS, type Change } from "@/components/logChange";
+import { FIELD_NAME, fixOf, moFill, savedAs, NO_PICKS, rowsWord, SHIFT_PICKS, type Change } from "@/components/logChange";
 import { fixOptions, type FixField, type FixPicks, type LogEntry, type LogFix } from "@/lib/tracking/recordingLog";
 import type { LogChange } from "@/lib/server/tracking";
 
@@ -49,8 +49,8 @@ function useChange({ change, reviewed: mark, onClose, onDone, beside = false }: 
   const shownFix = change.kind === "fix" ? fix : change.kind === "fixes" && !change.fixes ? { ...fixOf(change.rows[0]), ...bulk } : null;
   const line = change.kind === "fix" ? change.row.line : change.kind === "fixes" ? change.rows[0].line : null;
   const options = shownFix && line ? fixOptions(picks ?? NO_PICKS, shownFix, line) : null;
-  const fixes = change.kind !== "fixes" ? null : change.fixes ?? change.rows.map((r) => ({ id: r.id, fix: { ...fixOf(r), ...bulk } }));
-  const input: LogChange | null = change.kind === "fix" ? (fix && { kind: "fix", id: change.row.id, fix, anyway: [...anyway] })
+  const fixes = change.kind !== "fixes" ? null : change.fixes ?? change.rows.map((r) => ({ id: r.id, fix: { ...fixOf(r), ...bulk }, was: fixOf(r) }));
+  const input: LogChange | null = change.kind === "fix" ? (fix && { kind: "fix", id: change.row.id, fix, was: fixOf(change.row), anyway: [...anyway] })
     : change.kind === "fixes" ? { kind: "fixes", fixes: fixes!, anyway: [...anyway] }
       : change.kind === "void" ? { kind: "void", ids: change.ids, reason } : { kind: "restore", ids: change.ids, anyway: [...anyway] };
   // a flagged row (already recorded, a possible re-read, its paper recorded again) needs its own tick (REC-3)
@@ -91,7 +91,7 @@ function useChange({ change, reviewed: mark, onClose, onDone, beside = false }: 
   const doSave = () => review && input && start(async () => {
     setError("");
     const r = await saveLog({ change: input, at: review.at, reason }).catch(() => ({ ok: false as const, code: undefined, error: "Not saved: check your connection and try again." }));
-    if (r.ok) { onClose(); onDone(change); return; }
+    if (r.ok) { onClose(); onDone(savedAs(change, input)); return; }
     setError(r.error);
     if (r.code === "stale") setReview(null);
   });

@@ -5,7 +5,7 @@ import { delayReasonOf, type DelayReason } from "@/lib/domain/delayNotes";
 import { isoOf } from "@/lib/domain/dates";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { cellText } from "./cells";
-import type { DelayRow } from "./delays";
+import { noteSaysDone, type DelayRow } from "./delays";
 import type { OrderFigures } from "./engine";
 
 export interface LateOrder {
@@ -14,6 +14,8 @@ export interface LateOrder {
   reason: DelayReason | null;
   /** The newest note's own words when they are not a reason of the list ("done"), and its recovery plan. */
   words: string;
+  /** The newest note says it is done, and units are still open. */
+  says: boolean;
 }
 
 type Order = Pick<OrderFigures, "moKey" | "mo" | "tab" | "status" | "dueDate">;
@@ -32,7 +34,7 @@ export function lateOrders(orders: readonly Order[], notes: readonly Note[], day
     if (had && had.daysLate >= daysLate) continue;
     const said = (byMo.get(o.moKey) ?? []).sort((a, b) => b.noted!.localeCompare(a.noted!) || b.revision - a.revision), last = said[0];
     const reason = said.map((n) => delayReasonOf(n.reason)).find((r) => r) ?? null;
-    out.set(key, { moKey: o.moKey, mo, line, due, daysLate, reason, words: last ? [delayReasonOf(last.reason) ? "" : last.reason, last.action].filter(Boolean).join(": ") : "" });
+    out.set(key, { moKey: o.moKey, mo, line, due, daysLate, reason, words: last ? [delayReasonOf(last.reason) ? "" : last.reason, last.action].filter(Boolean).join(": ") : "", says: !!last && noteSaysDone(last) });
   }
   return [...out.values()].sort((a, b) => b.daysLate - a.daysLate || a.mo.localeCompare(b.mo));
 }

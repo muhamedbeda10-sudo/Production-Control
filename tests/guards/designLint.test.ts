@@ -30,8 +30,8 @@ const check = guard("designLint");
 
 describe("UI kit only (docs/design-system.md)", () => {
   check("native-select", APP, /<select\b/g, "Use FilterSelect (a filter) or Select (a form field, components/primitives.tsx), not a native <select>.");
-  // a table per frame: a file with more tables than frames left one out (the kit's own frames aside: TableFrame's file and the five pages' FlowTable, #1256)
-  check("unframed-table", TSX.filter((f) => f !== "components/DataTable.tsx" && f !== "components/flow/parts.tsx"), (f) => Math.max(0, (code(f).match(/<table\b/g) ?? []).length - (code(f).match(/<TableFrame\b/g) ?? []).length), "Wrap a table in TableFrame (components/DataTable.tsx).");
+  // a table per frame: a file with more tables than frames left one out (the kit's own frames aside: TableFrame's file and the five pages' FlowTable, #1256; a new page's own small table stands in its `new-scroll`, ADR 0134; a chart drawn as a grid, the heat map, is `viz-heat`)
+  check("unframed-table", TSX.filter((f) => f !== "components/DataTable.tsx" && f !== "components/flow/parts.tsx"), (f) => Math.max(0, (code(f).match(/<table\b(?! className="viz-heat")/g) ?? []).length - (code(f).match(f.startsWith("components/new/") ? /className="[^"]*\bnew-scroll\b/g : /<TableFrame\b/g) ?? []).length), "Wrap a table in TableFrame (components/DataTable.tsx).");
   check("native-confirm", APP, CONFIRM, "Use useConfirm (components/dialogs.tsx), never the browser's confirm().");
   check("role-dialog", APP, /role=\{?["']dialog["']/g, "Use Modal, Drawer (components/Modal.tsx) or FloatingPanel (components/Popover.tsx) for a dialog.");
   check("native-date-input", APP, /type=\{?["'](?:date|datetime-local|month|week)["']/g, "Use DateSlicer in a bar, DateInput (components/primitives.tsx) in a form.");

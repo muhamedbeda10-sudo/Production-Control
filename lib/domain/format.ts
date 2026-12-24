@@ -52,6 +52,15 @@ export function formatDateTime(at: string | Date | null | undefined, now: Date =
   return `${dayMonth(p, now)} ${p.hh}:${p.mm}`;
 }
 
+/** A moment as the factory clock reads it, "2026-10-04T08:58" with no zone: for a part that prints the moment it is given
+ *  on the browser's own clock (Hadi's History). */
+export function factoryStamp(at: string): string {
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return at;
+  const p = factoryParts(d), two = (n: number) => String(n).padStart(2, "0");
+  return `${p.y}-${two(p.m + 1)}-${two(p.d)}T${p.hh}:${p.mm}`;
+}
+
 /** A day with no weekday, for tight chart axes: "4 Oct" (year added when it
  *  is not the current one). */
 export function formatDayShort(day: string | Date | null | undefined, now: Date = new Date()): string {

@@ -17,8 +17,8 @@ const ON_CHANGE = { can: "partsMap.edit", line: (i: { change: { line: ProductLin
 const byOf = (user: { id: number; name: string | null; email: string | null }) => ({ id: user.id, name: user.name ?? user.email ?? null });
 
 /** A line's maps, and the lines of `model` (voided ones too). */
-export const readPartsMap = action(partsMapViewSchema, ON_LINE, async ({ line, model }) => {
-  const v = await partsMapView(line, model);
+export const readPartsMap = action(partsMapViewSchema, ON_LINE, async ({ line, model, counts }) => {
+  const v = await partsMapView(line, model, counts);
   if (!v) throw new UserError(NOT_LOADED, "error");
   return v;
 }, "read the parts map");

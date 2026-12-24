@@ -1,7 +1,6 @@
 "use client";
 import { Badge } from "@/components/Badge";
 import { ChartAbout } from "@/components/ChartAbout";
-import { TableFrame, Th } from "@/components/DataTable";
 import { ChartZoom } from "@/components/charts/zoom";
 import { formatFigure, formatShare } from "@/lib/domain/format";
 
@@ -24,7 +23,7 @@ export const INK_ON = ["var(--viz-1-ink)", "var(--viz-2-ink)", "var(--viz-3-ink)
 export const INK_ON_OTHER = "var(--viz-other-ink)";
 
 /** The lighter track of the accent a meter, progress bar or dial fills. */
-export const TRACK = "color-mix(in srgb, var(--viz-1) 16%, var(--surface))";
+export const TRACK = "color-mix(in srgb, var(--viz-1) 16%, var(--hd-surface))";
 
 export const catColor = (i: number) => (i >= 0 && i < CAT.length ? CAT[i] : OTHER);
 export const catInk = (i: number) => (i >= 0 && i < INK_ON.length ? INK_ON[i] : INK_ON_OTHER);
@@ -45,7 +44,6 @@ export function ChartCard({
   about,
   data,
   right,
-  table = false,
   className = "",
   children,
 }: {
@@ -58,50 +56,20 @@ export function ChartCard({
   /** The chart's numbers (its table, `table`). */
   data?: TableRow[];
   right?: React.ReactNode;
-  /** The chart's numbers (`data`) as a table under it, a click away — the
-   *  same rows the chart draws, so the two cannot disagree. */
-  table?: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
   return (
-    <section className={`chart-card p-4 min-w-0 ${className}`}>
-      <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
-        <div className="min-w-0">
-          <h2 className="font-bold leading-tight"><ChartAbout title={title} about={about} /></h2>
-          {sub && <p className="chart-sub text-xs text-muted mt-0.5">{sub}</p>}
+    <section className="viz-card">
+      <div className="viz-head">
+        <div className="viz-min">
+          <h2 className="viz-title"><ChartAbout title={title} about={about} /></h2>
+          {sub && <p className="viz-sub">{sub}</p>}
         </div>
-        {right && <div className="flex flex-wrap items-center gap-2 no-print min-w-0 max-w-full">{right}</div>}
+        {right && <div className="viz-row">{right}</div>}
       </div>
       {children}
-      {table && data && data.length > 0 && <ChartTable title={title} rows={data} />}
     </section>
-  );
-}
-
-/** A chart's rows as a plain table, folded under the chart. */
-export function ChartTable({ title, rows }: { title: string; rows: TableRow[] }) {
-  const cols = Object.keys(rows[0] ?? {});
-  // a column is numeric when every filled cell is a number
-  const num = new Set(cols.filter((c) => rows.every((r) => typeof r[c] === "number" || r[c] === "")));
-  return (
-    <details className="mt-3 group">
-      <summary className="text-xs font-semibold text-muted cursor-pointer select-none hover:text-foreground w-fit">Table · {rows.length} row{rows.length === 1 ? "" : "s"}</summary>
-      <TableFrame className="mt-2 max-h-80">
-        <table className="w-full text-sm" aria-label={`${title} — table`}>
-          <thead>
-            <tr>{cols.map((c) => <Th key={c} label={c} num={num.has(c)} />)}</tr>
-          </thead>
-          <tbody>
-            {rows.map((r, i) => (
-              <tr key={i}>
-                {cols.map((c) => <td key={c} className={`px-2 ${num.has(c) ? "text-right tabnum" : ""}`}>{typeof r[c] === "number" ? fmt(r[c] as number, 2) : r[c]}</td>)}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </TableFrame>
-    </details>
   );
 }
 
@@ -116,9 +84,9 @@ export function Sparkline({ values, width = 96, height = 28 }: { values: number[
   const pts = values.map((v, i) => `${(i * step).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
   const lastX = (values.length - 1) * step;
   return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="overflow-visible shrink-0" aria-hidden>
+    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="viz-spark" aria-hidden>
       <polyline points={pts} fill="none" stroke="var(--viz-other)" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={lastX} cy={y(values.at(-1)!)} r={3} fill="var(--viz-1)" stroke="var(--surface)" strokeWidth={1.5} />
+      <circle cx={lastX} cy={y(values.at(-1)!)} r={3} fill="var(--viz-1)" stroke="var(--hd-surface)" strokeWidth={1.5} />
     </svg>
   );
 }
@@ -136,16 +104,16 @@ export function DeltaChip({ value, unit = "", up, title }: { value: number; unit
 
 export function Legend({ items }: { items: { label: string; color: string; value?: string; line?: boolean }[] }) {
   return (
-    <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+    <ul className="viz-legend">
       {items.map((it) => (
-        <li key={it.label} className="inline-flex items-center gap-1.5">
+        <li key={it.label} className="viz-row">
           <span
-            className={it.line ? "inline-block w-4 h-0.5 rounded" : "inline-block w-2.5 h-2.5 rounded-sm"}
+            className={it.line ? "viz-key viz-key-line" : "viz-key"}
             style={{ background: it.color }}
             aria-hidden
           />
           <span>{it.label}</span>
-          {it.value && <span className="font-bold tabnum">{it.value}</span>}
+          {it.value && <span className="viz-num viz-strong">{it.value}</span>}
         </li>
       ))}
     </ul>
@@ -154,13 +122,13 @@ export function Legend({ items }: { items: { label: string; color: string; value
 
 export function TipBox({ title, rows }: { title: React.ReactNode; rows: { label: string; value: string; color?: string; line?: boolean }[] }) {
   return (
-    <div className="chart-tip bg-surface border rounded-lg shadow-md px-3 py-2 text-xs min-w-[10rem] max-w-[18rem]">
-      <div className="font-bold mb-1">{title}</div>
+    <div className="viz-tip">
+      <div className="viz-strong">{title}</div>
       {rows.map((r) => (
-        <div key={r.label} className="flex items-center gap-2">
-          {r.color && <span className={r.line ? "inline-block w-3 h-0.5 rounded" : "inline-block w-2 h-2 rounded-sm"} style={{ background: r.color }} />}
-          <span className="text-muted flex-1">{r.label}</span>
-          <span className="font-extrabold tabnum ltr">{r.value}</span>
+        <div key={r.label} className="viz-row">
+          {r.color && <span className={r.line ? "viz-key viz-key-line" : "viz-key"} style={{ background: r.color }} />}
+          <span className="viz-muted viz-grow">{r.label}</span>
+          <span className="viz-num viz-strong">{r.value}</span>
         </div>
       ))}
     </div>
@@ -174,7 +142,7 @@ export function heat(v: number, max: number): { background?: string; color?: str
   if (v <= 0 || max <= 0) return {};
   const f = v / max;
   const mix = Math.round(10 + f * 80);
-  return { background: `color-mix(in srgb, var(--viz-1) ${mix}%, var(--surface))`, color: mix > 55 ? "var(--viz-on)" : undefined };
+  return { background: `color-mix(in srgb, var(--viz-1) ${mix}%, var(--hd-surface))`, color: mix > 55 ? "var(--viz-on)" : undefined };
 }
 
 /**
@@ -212,46 +180,45 @@ export function Heatmap({
   const rowMax = values.map((r) => Math.max(0, ...r));
   const rowSum = values.map((r) => r.reduce((a, b) => a + b, 0));
   const colSum = cols.map((_, j) => values.reduce((a, r) => a + (r[j] ?? 0), 0));
-  const cellCls = compactCells ? "h-8 min-w-[1.6rem] text-label" : "px-2 py-1.5 text-sm";
-  return (
-    <TableFrame density="own" enlarge={false}>
+    return (
+    <div className="viz-scroll">
       <ChartZoom>
-      <table className={`border-separate ${compactCells ? "w-full" : ""}`} style={{ borderSpacing: 2 }}>
+      <table className="viz-heat" data-wide={compactCells || undefined}>
         <thead>
           <tr>
-            <th className="px-2 text-left text-xs font-bold text-muted">{rowHead}</th>
-            {cols.map((c) => <th key={c} className="px-1 text-xs font-bold text-muted text-center align-bottom leading-tight whitespace-nowrap">{c}</th>)}
-            {totals && <th className="px-2 text-xs font-bold text-muted text-right">Total</th>}
+            <th className="viz-rowhead viz-note">{rowHead}</th>
+            {cols.map((c) => <th key={c} className="viz-colhead viz-note">{c}</th>)}
+            {totals && <th className="viz-note viz-end">Total</th>}
           </tr>
         </thead>
         <tbody>
           {rows.map((r, i) => (
             <tr key={r}>
-              <th scope="row" className="px-2 text-left text-xs font-semibold whitespace-nowrap max-w-[14rem] truncate" title={r}>{r}</th>
+              <th scope="row" className="viz-rowhead viz-cut" title={r}>{r}</th>
               {values[i].map((v, j) => (
                 <td
                   key={j}
-                  className={`${cellCls} rounded text-center tabnum hover:outline hover:outline-2 hover:outline-[var(--foreground)]`}
-                  style={v > 0 ? heat(v, scale === "row" ? rowMax[i] : max) : { background: "var(--surface-2)" }}
+                  className={compactCells ? "viz-cell viz-cell-small" : "viz-cell"}
+                  style={v > 0 ? heat(v, scale === "row" ? rowMax[i] : max) : { background: "var(--hd-quiet)" }}
                   title={cellTitle ? cellTitle(i, j, v) : `${r} · ${cols[j]}: ${format(v)}`}
                 >
-                  {compactCells ? "" : v > 0 ? format(v) : <span className="text-muted">·</span>}
+                  {compactCells ? "" : v > 0 ? format(v) : <span className="viz-muted">·</span>}
                 </td>
               ))}
-              {totals && <td className="px-2 text-sm text-right tabnum font-bold">{format(rowSum[i])}</td>}
+              {totals && <td className="viz-num viz-strong viz-end">{format(rowSum[i])}</td>}
             </tr>
           ))}
           {totals === true && (
             <tr>
-              <th scope="row" className="px-2 text-left text-xs font-bold text-muted">Total</th>
-              {colSum.map((v, j) => <td key={j} className="px-2 text-sm text-center tabnum font-bold">{format(v)}</td>)}
-              <td className="px-2 text-sm text-right tabnum font-extrabold">{format(rowSum.reduce((a, b) => a + b, 0))}</td>
+              <th scope="row" className="viz-rowhead viz-note">Total</th>
+              {colSum.map((v, j) => <td key={j} className="viz-num viz-strong viz-center">{format(v)}</td>)}
+              <td className="viz-num viz-strong viz-end">{format(rowSum.reduce((a, b) => a + b, 0))}</td>
             </tr>
           )}
         </tbody>
       </table>
       </ChartZoom>
-    </TableFrame>
+    </div>
   );
 }
 
@@ -259,9 +226,9 @@ export function Heatmap({
 export function HeatScale({ max, format = (v: number) => fmt(v) }: { max: number; format?: (v: number) => string }) {
   const steps = [0.2, 0.4, 0.6, 0.8, 1];
   return (
-    <div className="flex items-center gap-1 text-label text-muted">
+    <div className="viz-row viz-note">
       <span>less</span>
-      {steps.map((s) => <span key={s} className="inline-block w-5 h-2.5 rounded-sm" style={heat(s * max, max)} />)}
+      {steps.map((s) => <span key={s} className="viz-step" style={heat(s * max, max)} />)}
       <span>more{max > 0 ? ` (max ${format(max)})` : ""}</span>
     </div>
   );

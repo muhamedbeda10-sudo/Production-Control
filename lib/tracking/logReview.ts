@@ -113,16 +113,23 @@ export const rightQtyMark = (id: number, qty: number) => `${RIGHT_QTY}${id}|${qt
 export const RIGHT_READ = "right-read|";
 export const rightReadMark = (id: number) => `${RIGHT_READ}${id}`;
 
-/** The two answers "it is right" a row can take, the reason each answers and the words kept in Change history. */
+/** Units beyond their orders a person said are extra and right (R012, #1287): counted as they are; another quantity asks
+ *  again. */
+export const RIGHT_EXTRA = "right-extra|";
+/** The start of every answer's mark, as they are kept. */
+export const RIGHT_MARKS = [RIGHT_QTY, RIGHT_READ, RIGHT_EXTRA] as const;
+
+/** The answers "it is right" a row can take, the reason each answers and the words kept in Change history. */
 export const RIGHT_SAID = {
   qty: { kind: "Unusual quantity", button: "Quantity is right", reason: "Quantity is right as written on the paper" },
   read: { kind: "Hard to read", button: "Reading is right", reason: "Read again on the paper: the row is right as recorded" },
+  extra: { kind: "More than the plan needs", button: "Extra, right", reason: "Made beyond its orders, right as recorded: counted and marked extra" },
 } as const satisfies Record<string, { kind: ReviewKind; button: string; reason: string }>;
 export type RightSaid = keyof typeof RIGHT_SAID;
-export const rightMark = (say: RightSaid, r: { id: number; qty: number | null }) => (say === "qty" ? rightQtyMark(r.id, r.qty ?? 0) : rightReadMark(r.id));
+export const rightMark = (say: RightSaid, r: { id: number; qty: number | null }) => (say === "read" ? rightReadMark(r.id) : say === "qty" ? rightQtyMark(r.id, r.qty ?? 0) : `${RIGHT_EXTRA}${r.id}|${r.qty ?? 0}`);
 
 /** The answer that settles a reason of this kind; null when it is fixed another way. */
-export const rightFor = (kind: ReviewKind | null): RightSaid | null => (kind === RIGHT_SAID.qty.kind ? "qty" : kind === RIGHT_SAID.read.kind ? "read" : null);
+export const rightFor = (kind: ReviewKind | null): RightSaid | null => ((Object.keys(RIGHT_SAID) as RightSaid[]).find((say) => RIGHT_SAID[say].kind === kind) ?? null);
 /** A row's reasons without those a person already answered; its other reasons stay. */
 export function openReasons(r: { id: number; qty: number | null; review?: readonly ReviewWhy[] }, said: { has: (mark: string) => boolean }): ReviewWhy[] {
   return (r.review ?? []).filter((w) => { const say = rightFor(reviewKindOf(w)); return !say || !said.has(rightMark(say, r)); });

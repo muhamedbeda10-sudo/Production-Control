@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
 import { ChartCard, Legend, TipBox, fmt, type TableRow } from "@/components/charts/kit";
 import { PlotText, textWidth } from "@/components/charts/labels";
@@ -9,12 +9,13 @@ export { PlotText, textWidth };
 import { ExportButton } from "@/components/ExportButton";
 import { ChartZoom } from "@/components/charts/zoom";
 import type { AiTone } from "@/lib/domain/aiChart";
+import { formatDayShort } from "@/lib/domain/format";
 
 // The frame every chart in an AI answer sits in — the dashboards' card, its
 // numbers with their export, and a legend under it when it carries more than one series. The tooltips' shell, and the values written on the marks,
 // shared by every form.
 
-export const TICK = { fontSize: 11, fill: "var(--muted)" } as const;
+export const TICK = { fontSize: 11, fill: "var(--hd-muted)" } as const;
 
 /** " pcs" after a number, or nothing. */
 export const unitOf = (unit: string) => (unit ? ` ${unit}` : "");
@@ -52,18 +53,18 @@ export function ChartFrame({
     return (
       <>
         <ChartZoom>{children}</ChartZoom>
-        {legend && legend.length > 1 && <div className="mt-2"><Legend items={legend} /></div>}
+        {legend && legend.length > 1 && <div className="viz-under"><Legend items={legend} /></div>}
       </>
     );
   }
   return (
     <ChartCard
-      title={title || "Chart"} sub={sub ? <span dir="auto">{sub}</span> : undefined} className="my-3 not-prose ai-chart" data={rows}
+      title={title || "Chart"} sub={sub ? <span dir="auto">{sub}</span> : undefined}  data={rows}
       right={exportOff ? undefined : <ExportButton rows={rows} filename={fileOf(title)} sheetName="Data" label="Export" />}
     >
       <ChartZoom>{children}</ChartZoom>
       {legend && legend.length > 1 && (
-        <div className="mt-2">
+        <div className="viz-under">
           <Legend items={legend} />
         </div>
       )}
@@ -84,16 +85,16 @@ export type TipProps = {
 };
 
 const TONE = {
-  ok: { icon: CheckCircle2, cls: "text-ok-fg", label: "Good" },
-  warn: { icon: AlertTriangle, cls: "text-warn-fg", label: "Watch" },
-  bad: { icon: XCircle, cls: "text-bad-fg", label: "Problem" },
+  ok: { icon: CheckCircle2, color: "var(--hd-success)", label: "Good" },
+  warn: { icon: AlertTriangle, color: "var(--hd-warning)", label: "Watch" },
+  bad: { icon: XCircle, color: "var(--hd-danger)", label: "Problem" },
 } as const;
 
 /** A status, never by colour alone: its icon, and its name for a screen reader. */
 export function ToneIcon({ tone, size = 13 }: { tone: AiTone | null; size?: number }) {
   if (!tone) return null;
   const t = TONE[tone];
-  return <t.icon size={size} className={`${t.cls} shrink-0`} aria-label={t.label} />;
+  return <t.icon size={size} style={{ color: t.color }} aria-label={t.label} />;
 }
 
 /** The rendered width of an element, kept up to date. */
@@ -132,9 +133,12 @@ export function wrapWords(text: string, chars: number, most = 4): string[] {
   return kept;
 }
 
+/** A category that is a day, as the app writes days ("22 Dec"); any other as it stands. */
+export const dayWord = (name: string) => (/^\d{4}-\d\d-\d\d$/.test(name) ? formatDayShort(name) : name);
+
 /** A category axis tick of wrapped lines (`wrapWords`), centred under its bar. */
 export function WrapTick({ x, y, payload, chars }: { x?: number; y?: number; payload?: { value?: unknown }; chars: number }) {
-  const lines = wrapWords(String(payload?.value ?? ""), chars);
+  const lines = wrapWords(dayWord(String(payload?.value ?? "")), chars);
   return (
     <text x={x} y={y} textAnchor="middle" fontSize={TICK.fontSize} fill={TICK.fill}>
       {lines.map((l, i) => <tspan key={i} x={x} dy={i ? 12 : 10}>{l}</tspan>)}
@@ -180,6 +184,18 @@ export function tipLabel(horizontal: boolean, text: LabelTextOf, signOf?: (index
   return TipLabel;
 }
 
+/** The column of a chart's rows that holds each row's own place (`dataKey` of a label read by `byRow`). */
+export const ROW = "\u0000row";
+/** A label told the row it stands on: recharts leaves a zero bar out and counts the marks it drew, so its own index
+ *  names another row's figure once one bar is empty (#1289). */
+export function byRow(Label: (p: MarkLabelProps) => ReactElement | null, valueOf: (row: number) => number) {
+  function RowLabel(p: MarkLabelProps) {
+    const k = Number(p.value);
+    return Number.isInteger(k) ? Label({ ...p, index: k, value: valueOf(k) }) : null;
+  }
+  return RowLabel;
+}
+
 /** A value inside its segment of a stack, in the ink that clears its fill —
  *  only where it fits whole; the legend, tooltip and table carry the rest. */
 export function insideLabel(ink: string, text: LabelTextOf) {
@@ -221,7 +237,7 @@ export function sideLabel(text: (index: number) => string | null) {
     const t = text(p.index ?? 0);
     if (!t) return null;
     const b = boxOf(p);
-    return <PlotText x={b.x + b.width + 4} y={b.y + b.height / 2} dy="0.35em" fill="var(--muted)">{t}</PlotText>;
+    return <PlotText x={b.x + b.width + 4} y={b.y + b.height / 2} dy="0.35em" fill="var(--hd-muted)">{t}</PlotText>;
   }
   return SideLabel;
 }

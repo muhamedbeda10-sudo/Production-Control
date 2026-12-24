@@ -29,6 +29,8 @@ export const LINE_LABEL: Record<ProductLine, string> = {
   LV: "LV Panels",
   MB: "Meter Boxes",
 };
+/** A line in its own words, on every page (#1270): no code and no mark to learn. */
+export const LINE_NAME: Record<ProductLine, string> = { TR: "Transformers", LV: "LV panels", MB: "Meter boxes" };
 /** A line's name inside a sentence: "the LV panels". */
 export const LINE_WORD: Record<ProductLine, string> = { TR: "transformers", LV: "LV panels", MB: "meter boxes" };
 /** One unit of a line, in a sentence: "an LV panel order". */

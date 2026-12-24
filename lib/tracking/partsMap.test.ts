@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type Cell, type TrackInputs } from "./engine";
-import { TYPED_SOURCE, groupIssues, holderOf, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, mapTreeOf, mapLineFields, mapLineIssues, mapRowSubject, mappedModels, planDesigns, planFgs, typedMapCells, type MapLineFields } from "./partsMap";
+import { TYPED_SOURCE, groupIssues, holderOf, byMapOrder, changedMapFields, editedMapCells, hasPartsMap, mapTreeOf, mapLineFields, mapLineIssues, mapNamesFor, mapRowSubject, mappedModels, planDesigns, planFgs, typedMapCells, type MapLineFields } from "./partsMap";
 import { auditLineOf, rowSubject } from "./recordingLog";
 import { BOX_DESIGN } from "./engine/layout";
 
@@ -63,6 +63,28 @@ describe("a box order's design map (#1165)", () => {
     expect(planDesigns(plan(row("M1", "FG-P", "TMB-1"), row("M2", "fg-p", "TMB-2"), row("M3", "FG-D", "D1"), row("M4", "FG-D", "d1 ")), "MB"))
       .toEqual([{ design: "TMB-1", line: "MB" }, { design: "TMB-2", line: "MB" }]);
     expect(planDesigns(plan(row("", "FG-P", "TMB-1"), row("M2", "FG-P", "TMB-2")), "MB")).toEqual([]);
+  });
+
+  it("the maps an order's papers may count by, in the engine's order: its design, its FG, its line's; never another's", () => {
+    const p = plan(row("M1", "FG-P", "TMB-1"), row("M2", "FG-P", "TMB-2"), row("M3", "FG-D", "D1"));
+    expect(mapNamesFor("MB", p, { model: "TMB-2" })).toEqual(["TMB-2", "FG-P", "MB"]);
+    expect(mapNamesFor("MB", p, { model: "FG-P", mo: "m2" })).toEqual(["TMB-2", "FG-P", "MB"]);
+    expect(mapNamesFor("MB", p, { model: "FG-P" })).toEqual(["FG-P", "MB"]); // two designs, no order named
+    expect(mapNamesFor("MB", p, { model: "FG-D", fg: "FG-D" })).toEqual(["FG-D", "MB"]); // a paper with no order reads no design
+    expect(mapNamesFor("MB", p, { model: "D1", mo: "" })).toEqual(["D1", "FG-D", "MB"]);
+    expect(mapNamesFor("LV", p, { model: "NOPE" })).toEqual(["NOPE"]);
+    expect(mapNamesFor("TR", [], { model: "99001E11M11" })).toEqual(["99001E11M11"]);
+  });
+
+  it("a paper that names only its order reads the order's own map", () => {
+    const T = ENG.PLAN.TX, tx: Cell[] = Array(T.key + 1).fill("");
+    tx[T.mo] = "M9"; tx[T.bom] = "99001E11M11"; tx[T.fg] = "FG-T";
+    expect(mapNamesFor("TR", plan(tx), { model: "", mo: "m9" })).toEqual(["99001E11M11", "FG-T"]);
+    expect(mapNamesFor("TR", plan(tx), { model: "FG-T", fg: "FG-T", mo: "M9" })).toEqual(["FG-T", "99001E11M11"]);
+    expect(mapNamesFor("TR", plan(tx), { model: "99002E11M11", mo: "M9" })).toEqual(["99002E11M11"]); // a BoM of its own
+    expect(mapNamesFor("TR", plan(tx), { model: "", mo: "M8" })).toEqual([]);
+    expect(mapNamesFor("TR", plan(tx), { model: "", mo: "" })).toEqual([]);
+    expect(mapNamesFor("MB", plan(row("M1", "FG-P", "TMB-1")), { model: "", mo: "M1" })).toEqual(["TMB-1", "FG-P", "MB"]);
   });
 
   it("a Parts # paper of the order reads its design's map before its FG's", () => {

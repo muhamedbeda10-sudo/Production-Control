@@ -1,16 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 
 /** Printing a list: a long one draws only the rows in view, so while `printing` is true the page draws every row, prints,
- *  and goes back. */
+ *  and goes back. The browser's own print does the same. */
 export function usePrinting(): { printing: boolean; print: () => void } {
   const [printing, setPrinting] = useState(false);
   useEffect(() => {
-    if (!printing) return;
-    const back = () => setPrinting(false), at = requestAnimationFrame(() => window.print());
+    const all = () => flushSync(() => setPrinting(true)), back = () => setPrinting(false);
+    window.addEventListener("beforeprint", all);
     window.addEventListener("afterprint", back);
-    return () => { cancelAnimationFrame(at); window.removeEventListener("afterprint", back); };
-  }, [printing]);
-  return { printing, print: () => setPrinting(true) };
+    return () => { window.removeEventListener("beforeprint", all); window.removeEventListener("afterprint", back); };
+  }, []);
+  return { printing, print: () => { setPrinting(true); requestAnimationFrame(() => window.print()); } };
 }

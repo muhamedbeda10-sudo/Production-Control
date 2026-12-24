@@ -8,7 +8,7 @@ import { PMAP_COLS, type Cell, type Grid, type TrackInputs } from "@/lib/trackin
 import { COUNTED, voidedCells } from "@/lib/tracking/inputs";
 import { APP_ROW0 } from "@/lib/tracking/intake";
 import { auditLineOf, rowSubject, type MovedMo } from "@/lib/tracking/recordingLog";
-import { PMAP_LINES, byMapOrder, changedMapFields, editedMapCells, groupIssues, hasPartsMap, holderOf, mapLineFields, mapLineIssues, mappedModels, norm, planBoms, planDesigns, planFgs, takePartNo, typedMapCells, type LinkCheck, type MapLineFields, type PartsMapChange } from "@/lib/tracking/partsMap";
+import { PMAP_LINES, byMapOrder, changedMapFields, editedMapCells, groupIssues, hasPartsMap, holderOf, mapLineFields, mapLineIssues, mapNamesFor, mappedModels, norm, planBoms, planDesigns, planFgs, takePartNo, typedMapCells, type LinkCheck, type MapLineFields, type PartsMapChange } from "@/lib/tracking/partsMap";
 import { groupPush, type MapLine } from "@/lib/tracking/bomMap";
 import type { CheckLine } from "@/lib/tracking/bomPartsCheck";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
@@ -138,11 +138,26 @@ export async function mapLineOf(id: number): Promise<{ line: ProductLine | null;
   return r ? { line: r.line, model: String(r.cells[PMAP_COLS.model] ?? "").trim(), fields: mapLineFields(r.cells), voided: !!r.voidedAt } : null;
 }
 
-/** A line's maps, and the lines of `model` (none or not one of them: the first, the one with the most lines). */
-export async function partsMapView(line: ProductLine, model: string | null): Promise<PartsMapView | null> {
+/** The map a recorded row counts by, by the address that asks for it (`rowMapHref`); the name asked when it has none. */
+export async function countedMap(line: ProductLine, ask: { of?: string; mo?: string; fg?: string; part?: string }): Promise<string> {
+  const name = ask.of || ask.mo;
+  if (!name) return "";
+  return (await partsMapView(line, ask.of || null, { mo: ask.mo, fg: ask.fg, component: ask.part }))?.model || name;
+}
+
+/** A line's maps, and the lines of `model` (none asked: the one with the most lines). A name that is no map, or `counts`
+ *  (an order's own question), gives the map the engine counts its papers by (of one component when it is named): its
+ *  own, its FG's, its line's; none of them = no map, never another product's. */
+export async function partsMapView(line: ProductLine, model: string | null, counts?: { mo?: string; fg?: string; component?: string }): Promise<PartsMapView | null> {
   const [inp, { at, rows }] = await Promise.all([trackingInputs(), storedRows()]);
   if (at === null || !inp) return null;
-  const models = modelsOf(line, rows, inp), picked = (model && models.find((m) => norm(m.model) === norm(model))) || models[0];
+  const models = modelsOf(line, rows, inp), named = (name: string) => models.find((m) => norm(m.model) === norm(name));
+  const picked = !model && !counts ? models[0] : (!counts && named(model!)) || countedBy(mapNamesFor(line, inp.plans[line === "TR" ? "TX" : line], { model: model ?? "", ...counts }));
+  function countedBy(names: readonly string[]): MapModel | undefined {
+    const has = (name: string) => rows.some((r) => !r.voidedAt && r.line === line && r.model === norm(name) && (!counts?.component || norm(r.cells[PMAP_COLS.component]) === norm(counts.component)));
+    const at = names.find(has) ?? names.find(named);
+    return at ? named(at) : undefined;
+  }
   const mine = picked ? rows.filter((r) => r.line === line && r.model === norm(picked.model)).map(rowView) : [];
   return { at, models, parts: partsOf(line, inp), model: picked?.model ?? null, rows: mine.sort(byMapOrder) };
 }

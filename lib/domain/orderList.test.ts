@@ -54,4 +54,8 @@ describe("the orders, a row each", () => {
     for (const by of ["held", "bom", "week", "due"] as const) expect(inOrder(rows, by).map((x) => x.row.mo).sort()).toEqual(["MO-1", "MO-2", "MO-3"]);
     expect(rows.filter((r: OrderRow) => orderHas(r, "b1 mo-3")).map((r) => r.mo)).toEqual(["MO-3"]);
   });
+  it("puts those closest to finished first when asked, the finished last", () => {
+    const list = [{ mo: "A", left: 6, progress: 0.4 }, { mo: "B", left: 0, progress: 1 }, { mo: "C", left: 2, progress: 0.8 }] as OrderRow[];
+    expect(inOrder(list, "near").map((x) => x.row.mo)).toEqual(["C", "A", "B"]);
+  });
 });

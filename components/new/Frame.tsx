@@ -10,6 +10,7 @@ import { useCarryLine } from "@/components/LineContext";
 import { keptStore } from "@/components/new/keptStore";
 import { NAV_ICON } from "@/components/NavBits";
 import { useCanSee } from "@/components/TabAccess";
+import { useKeepPlace } from "@/components/new/useKeepPlace";
 import { useNewVersion } from "@/components/newVersion";
 import { useNavCounts } from "@/components/flow/navCounts";
 import { keepTheme, useThemeChoice } from "@/components/themeChoice";
@@ -48,11 +49,12 @@ export function Frame({ user, theme, kept, children }: { user: FrameUser; theme:
 function Shell({ user, children }: { user: FrameUser; children: ReactNode }) {
   const pathname = usePathname(), query = useSearchParams().toString(), router = useRouter();
   const canSee = useCanSee(), counts = useNavCounts(), carryLine = useCarryLine(), version = useNewVersion(), phone = useMedia("(max-width: 1023px)");
+  useKeepPlace();
   const [slot, setSlot] = useState<HTMLElement | null>(null), [finding, setFinding] = useState(false);
   const nav = appNav({ canSee, isAdmin: user.isAdmin, isOwner: user.isOwner }, { pathname: plainPath(pathname), search: query });
   // a link takes the day or period picked along, and the line on screen where the page reads one
   const go = (p: NavPage) => newHref(carryPeriod(p.allLines ? p.href : carryLine(p.href), query));
-  const waits: Record<string, [number | undefined, string]> = { orders: [counts.late, "late"], records: [counts.missing, "missing"], handover: [counts.toLog, "to log"] };
+  const waits: Record<string, [number | undefined, string]> = { orders: [counts.late, "late"], records: [counts.missing, "missing"], handover: [counts.toGive, "to give"] };
   const items = nav.pages.map((p): NavItem => {
     const Icon = NAV_ICON[p.icon], [n, word] = waits[p.id] ?? [0, ""];
     // the count says what it counts, as drawn and agreed: the shell writes what it is given, though its type names a
@@ -78,7 +80,7 @@ function Shell({ user, children }: { user: FrameUser; children: ReactNode }) {
       start={<div ref={setSlot} className="new-top" />}
       onSearch={() => setFinding(true)} searchWords="Find an MO or BoM"
       // the slot after the search, and the one the shell keeps in sight at every width (a phone has no menu to hold a foot)
-      notifications={<Setup links={nav.setup.filter((p) => p.id !== "new").map((p) => ({ ...p, href: carryPeriod(p.href, query) }))} now={`${plainPath(pathname)}${query ? `?${query}` : ""}`} name={user.name} />}
+      notifications={<Setup links={nav.setup.filter((p) => p.id !== "new").map((p) => ({ ...p, href: newHref(carryPeriod(p.href, query)) }))} now={`${plainPath(pathname)}${query ? `?${query}` : ""}`} name={user.name} />}
       banner={version && <Banner kind="update" action={<><Button onClick={version.reload}>Reload now</Button><Button variant="quiet" onClick={version.later}>Later</Button></>} />}
     >
       <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>

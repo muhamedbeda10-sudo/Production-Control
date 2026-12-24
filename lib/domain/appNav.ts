@@ -22,6 +22,8 @@ export interface NavCounts {
   missing?: number;
   /** Lines on the MTR not on the closing log. */
   toLog?: number;
+  /** Orders with painted components to give to Area 2 (the new pages). */
+  toGive?: number;
 }
 
 export interface NavPage {

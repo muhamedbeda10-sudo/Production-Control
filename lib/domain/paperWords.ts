@@ -71,3 +71,6 @@ export function paperWordsOf(text: string): PaperWords {
   }
   return { head, items: lines.map(partsOf) };
 }
+
+/** A row's note without where it was read from ("· from the API", "· from <photo>"): the photo stands beside it. */
+export const ownNote = (note: string): string => note.replace(/\s*·\s*from (?:the API|\S+\.(?:jpe?g|png|webp|heic|pdf|xlsx?))\s*$/i, "").trim();

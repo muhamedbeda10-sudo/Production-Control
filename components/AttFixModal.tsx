@@ -38,7 +38,7 @@ export function AttFixModal({ row, preset, asks: asked, onClose, onDone }: {
     if (issue) { setError(`The attendance: ${issue}.`); return; }
     start(async () => {
       setError("");
-      const change = { kind: "att" as const, id: row.id, fix, anyway: anyway ? [row.id] : [] };
+      const change = { kind: "att" as const, id: row.id, fix, was: start0, anyway: anyway ? [row.id] : [] };
       // an attendance row moves no MO: the review only takes the inputs' stamp the save is checked against
       const r = await reviewLog({ change }).catch(() => ({ ok: false as const, error: "The change could not be checked: try again." }));
       if (!r.ok) { setError(r.error); return; }

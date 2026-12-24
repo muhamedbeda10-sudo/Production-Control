@@ -84,7 +84,6 @@ export async function ClosedOnErp({ sp, path }: { sp: { range?: string; from?: s
             title={basis === "logged" ? "Closed per logged day, by product" : "Closed per day, by product"}
             about={`Each column is a factory day; its segments are the quantity of each closed product ${dayWord} that day, the cap the day's total.`}
             data={data.days.map((d) => ({ Day: d.dayISO, ...Object.fromEntries(data.series.map((s) => [s, d.byProduct[s] ?? 0])), Total: d.total }))}
-            table
           >
             <ClosedPerDayChart data={data} />
           </ChartCard>
@@ -94,7 +93,6 @@ export async function ClosedOnErp({ sp, path }: { sp: { range?: string; from?: s
               title="This period vs the days before, per product"
               about={`Each product's closed quantity ${dayWord} in the period beside the same number of days just before it (${prevLabel}).`}
               data={data.products.map((p) => ({ Product: p.series, "This period": p.qty, "Days before": p.prevQty ?? 0, Change: Math.round((p.qty - (p.prevQty ?? 0)) * 1000) / 1000 }))}
-              table
             >
               <ClosedVsPreviousChart data={data} />
             </ChartCard>

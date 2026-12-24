@@ -9,7 +9,8 @@ import { isoOf } from "@/lib/domain/dates";
 import { fgLine, paperRowLine } from "./paperLine";
 import { RECORD_STAGES } from "./engine/layout";
 import { MAX_PEOPLE, SHIFT_NAMES, type LogDraft, type OpenOrder } from "./intake";
-import { PMAP_LINES, mapRowSubject, norm } from "./partsMap";
+import { PMAP_LINES, changedMapWords, mapRowSubject, norm } from "./partsMap";
+import type { RowWent } from "./rowPlaces";
 import { EXTRA_TAB, extraLineOf, extraSubject } from "./extraWork";
 import { componentName } from "@/lib/domain/componentName";
 import { LINE_LABEL, PRODUCT_LINES, linesOfShop, screenLineOf, type ShopLine, type ProductLine } from "@/lib/domain/lines";
@@ -108,6 +109,8 @@ export interface LogEntry {
   offWeek?: boolean;
   /** The department whose paper it is on, as the engine places it (#1257); set by the Log's view only. */
   dept?: string;
+  /** Where its pieces went (lib/tracking/rowPlaces.ts, #1287); set by the Log's view only. */
+  went?: RowWent;
 }
 
 /** The database row the Log is built from. */
@@ -239,6 +242,16 @@ export function logFixOf(cells: readonly Cell[]): LogFix {
   return { day: dayOf(cells[LOG.date]), shift: text(cells[LOG.shift]), stage: text(cells[LOG.stage]), machine: text(cells[LOG.machine]), fg: text(cells[LOG.fg]), part: text(cells[LOG.part]), qty: typeof qty === "number" ? qty : null, mo: text(cells[LOG.mo]), bom: text(cells[LOG.bom]) };
 }
 
+const FIX_WORD: Record<keyof LogFix | keyof AttFix, string> = { day: "day", shift: "shift", stage: "stage", machine: "machine", fg: "FG", part: "part", qty: "quantity", mo: "MO", bom: "BoM", present: "present", absent: "absent", vacation: "vacation", rental: "rental", overtime: "overtime", leadman: "leadman", note: "note" };
+/** Why a fix is refused when its row was changed by someone else after the page was read (#1291): `was` = the row as the
+ *  page held it, `now` = as it is kept. Null while they agree: the fix sends every field, so an old page would put the
+ *  other person's figure back. */
+export function movedSince<T extends LogFix | AttFix>(now: T, was: T): string | null {
+  const said = (v: unknown) => String(v ?? "").trim();
+  const moved = (Object.keys(now) as (keyof T & keyof typeof FIX_WORD)[]).filter((k) => said(now[k]) !== said(was[k]));
+  return moved.length ? `This row changed after the page was read: ${moved.map((k) => `${FIX_WORD[k]} is ${said(now[k]) || "empty"} now`).join(", ")}. Close this and change the row as it stands now.` : null;
+}
+
 /** A fix as the Record papers checks take a row (logIssues): the parts # and note it keeps from the row's cells. */
 export function fixDraft(cells: readonly Cell[], fix: LogFix): LogDraft {
   return { date: fix.day, shift: SHIFT_NAMES.find((s) => s === fix.shift) ?? "", stage: fix.stage, machine: fix.machine, fg: fix.fg, part: fix.part, qty: fix.qty, partsNo: text(cells[LOG.partsNo]), mo: fix.mo, bom: fix.bom, note: text(cells[LOG.note]), sure: true, file: -1 };
@@ -338,6 +351,10 @@ export function trackRowSentence(r: { action: string; subject: string | null; ch
     return was && now ? `Changed the attendance of ${subject.slice(11)}: ${fig(was)} → ${fig(now)}` : `Recorded the attendance of ${subject.slice(11)}: ${fig(now)}${from}`;
   }
   if (subject.startsWith("Plan ")) return `${r.action === "insert" ? "Added" : r.action === "delete" ? "Removed" : "Changed"} the plan order ${subject.slice(5)}${from}`;
+  if (subject.startsWith("Parts map ")) {
+    const did = r.changed.includes("voided") ? "Voided" : r.changed.includes("restored") ? "Put back" : r.action === "insert" ? "Added" : r.action === "delete" ? "Removed" : "Changed";
+    return `${did} a line of the parts map: ${subject.slice(10)} ${text(row[4])}`.trim();
+  }
   // the reason is the line's own (AuditLine.reason), not the sentence's
   if (r.changed.includes("voided")) return `Voided the record of ${production(row)}`;
   if (r.changed.includes("restored")) return `Put back the record of ${production(row)}`;
@@ -354,6 +371,7 @@ export function trackRowChanges(r: { subject: string | null; changed: readonly s
   if (!was || !now) return [];
   const subject = r.subject ?? "";
   if (subject.startsWith("Attendance ")) return [];
+  if (subject.startsWith("Parts map ")) return changedMapWords(was, now);
   if (subject.startsWith("Plan ")) {
     // a plan order's changed fields (lib/tracking/planUpload.ts FIELDS: Quantity, Remarks) are its changed cells, in column order
     const cols = now.flatMap((c, i) => (text(c) !== text(was[i]) ? [i] : []));

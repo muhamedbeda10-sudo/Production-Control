@@ -29,19 +29,34 @@ What Beda asked for since December that a new page must still do, by page. A box
 - [x] Papers, plan rows, parts map, closing rows, handover, history
 
 ## Records
-- [ ] The photo opens beside the rows, upright, its rows marked; wheel zoom, turn, download
-- [ ] Press opens, double press edits, right press for the rest, several rows together, keys
-- [ ] Rows typed, pasted from Excel, duplicated, undone; what the reader missed added to the open paper
-- [ ] Production, Attendance and Stops worked the same way; plain rows only, no sums of departments
-- [ ] Missing papers, odd quantity, off the week's plan, extra marked; day reviewed
-- [ ] A row not counted is coloured, with no column for it
-- [ ] Where a paper's pieces went, and the name question
-- [ ] Machines beside their usual day; work outside the plan, each kind alone
+- [x] The photo opens beside the rows, upright, its rows marked; wheel zoom, turn, download
+- [x] Press opens, double press edits, right press for the rest, several rows together, keys
+- [x] Back opens a list where it was left; rows typed stay when another view is looked at; a fix typed asks before it is left
+- [x] Rows typed, pasted from Excel, duplicated, undone; what the reader missed added to the open paper
+- [x] Production, Attendance and Stops worked the same way; plain rows only, no sums of departments
+- [x] Missing papers, odd quantity, off the week's plan, extra marked; day reviewed
+- [x] A row not counted is coloured, with no column for it
+- [x] Where a paper's pieces went
+- [ ] The name question answered in the row, kept for the papers after it
+- [x] Machines beside their usual day; work outside the plan, each kind alone
+- [x] Opened by two readers who did not build it (24-12: code, security, use, look; also One order and Orders); their findings mended and tried again
 
 ## Today and Handover
-- [ ] The four steps; every count equals the page it opens
-- [ ] "Decide first", 7 rows at most
-- [ ] Painted and not on the MTR, the late first, with Copy; the MTR rows; the closing log whole
+- [x] "Decide first", 7 rows at most, the three lines together; each row opens the page its figure is from
+- [x] The four steps; every count equals the page it opens
+- [x] Each line by its types: planned, made, left, late, where most of it stands
+- [x] Made against the target over the last seven days, from the line's row
+- [x] The shift in figures: present, absent, man-hours, stops, machines, pieces to Area 2
+- [x] Closest to finished first, and why orders are late with counts, on Orders, By order
+- [x] Painted and not on the MTR, the late first, with Copy
+- [x] To log: all together or the ticked, its counts read first, taken back with Undo
+- [x] The closing log whole: ERP number in its cell, closed with Undo, cancelled with its reason, edited, deleted, rows of one closing together, notes
+- [x] Closed on the ERP by component against the days before, and by day
+- [x] The MTR's rows and its readings; rows gone or voided shown and not counted
+- [x] One closed on the ERP by mistake opens again from "Closed, row by row"; Undo gives back each row's former state
+- [x] The rows behind "waiting for a part" open beside the page, each piece once
+- [x] Print on every view of Handover
+- [x] Opened by a reader who did not build it (24-12: code, security, use, look); the findings mended and tried again
 
 ## Report and Setup
 - [ ] The sheet and its Excel identical by cells

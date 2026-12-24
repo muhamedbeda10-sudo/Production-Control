@@ -186,14 +186,14 @@ function ZoomFrame({ children }: { children: React.ReactNode }) {
         <InZoom.Provider value={true}>{children}</InZoom.Provider>
       </div>
       {zoomed && (
-        <div className="chart-zoom-bar no-print" role="toolbar" aria-label="Chart zoom" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-          <button type="button" className="icon-btn" onClick={() => { zoomBy(1 / STEP); keepFocus(); }} aria-label="Zoom out" title="Zoom out (−)"><ZoomOut size={14} aria-hidden /></button>
-          <span className="text-xs font-bold tabnum min-w-[2.75rem] text-center" aria-live="polite">{formatPercent(view.k)}</span>
-          <button type="button" className="icon-btn" onClick={() => zoomBy(STEP)} disabled={view.k >= ZOOM_MAX} aria-label="Zoom in" title="Zoom in (+)"><ZoomIn size={14} aria-hidden /></button>
-          <button type="button" className="icon-btn" onClick={() => { reset(); keepFocus(); }} aria-label="Reset zoom" title="Reset zoom (0, or double-click the chart)"><RotateCcw size={14} aria-hidden /></button>
+        <div className="chart-zoom-bar" role="toolbar" aria-label="Chart zoom" onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+          <button type="button" className="viz-zoom-btn" onClick={() => { zoomBy(1 / STEP); keepFocus(); }} aria-label="Zoom out" title="Zoom out (−)"><ZoomOut size={14} aria-hidden /></button>
+          <span className="viz-num viz-strong viz-zoom-at" aria-live="polite">{formatPercent(view.k)}</span>
+          <button type="button" className="viz-zoom-btn" onClick={() => zoomBy(STEP)} disabled={view.k >= ZOOM_MAX} aria-label="Zoom in" title="Zoom in (+)"><ZoomIn size={14} aria-hidden /></button>
+          <button type="button" className="viz-zoom-btn" onClick={() => { reset(); keepFocus(); }} aria-label="Reset zoom" title="Reset zoom (0, or double-click the chart)"><RotateCcw size={14} aria-hidden /></button>
         </div>
       )}
-      {hint && <div className="chart-zoom-hint no-print" aria-hidden>Hold Ctrl and scroll to zoom</div>}
+      {hint && <div className="chart-zoom-hint" aria-hidden>Hold Ctrl and scroll to zoom</div>}
     </div>
   );
 }
