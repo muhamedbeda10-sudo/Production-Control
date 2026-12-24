@@ -39,7 +39,9 @@ jobs:
   # before a deploy: did a pull request pass this exact tree already?
   tested:
     name: Tree tested already?
-    if: github.event_name != 'pull_request'
+    # asked by a deploy only (a called workflow carries its caller's name): run by hand, the suite always runs, since the
+    # release check wants it on the commit itself (.github/hadi-gate.json)
+    if: github.workflow != 'CI'
     # a failure here is a miss, not a blocked deploy: the suite then runs
     continue-on-error: true
     runs-on: ubuntu-latest
@@ -60,9 +62,10 @@ jobs:
         run: scripts/ci-tested.sh check "$GITHUB_SHA"
 
   quality:
-    name: Lint, types and tests
+    # the release check names this job (.github/hadi-gate.json): a new name goes there too, and a comma would split it
+    name: Lint + types + tests
     needs: tested
-    # `tested` is skipped on a pull request (no hit), so the job has to say it runs anyway
+    # `tested` is skipped outside a deploy (no hit), so the job has to say it runs anyway
     if: ${{ !cancelled() && !github.event.pull_request.draft && needs.tested.outputs.hit != 'true' }}
     runs-on: ubuntu-latest
     permissions:

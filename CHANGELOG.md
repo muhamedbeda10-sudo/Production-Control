@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **The check before `master` also asks for the app's own tests** (#1295, Hadi 0.17.1): a release whose tests did not run and pass on the very version that goes out is refused; a quick way stays for going back. CI's job is called `Lint + types + tests` now. No page, figure or data changed.
+
 ## 2026-12-24 afternoon 84, Riyadh (the app's own errors kept #1292, a check before `master` #1295)
 
 - Deploy note: one add-only migration (`ErrorLog`), nothing dropped or rewritten; the release before runs beside it. Its one read right (`ai_reader` on `ErrorLog`) has Beda's yes of 24-12. To go back: release 83, master `6c0c1722`.

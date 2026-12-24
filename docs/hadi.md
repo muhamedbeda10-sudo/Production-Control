@@ -1,6 +1,6 @@
 # Hadi in Production Control
 
-Hadi 0.17.0 for the check (`.github/hadi-gate.mjs`), 0.15.1 for the new pages, 0.5.2 for today's. Way: existing. Station now: the build of the new pages. Waiting for: nothing.
+Hadi 0.17.1 for the check (`.github/hadi-gate.mjs`), 0.15.1 for the new pages, 0.5.2 for today's. Way: existing. Station now: the build of the new pages. Waiting for: nothing.
 Product: `docs/product.md`. Pages: `docs/design-system.md`. System: `docs/system.md`. What must not be lost: `docs/checklist.md`. Asks: `docs/asks.md`. Releases: `docs/release.md`. The line: `docs/line/`.
 
 ## Decisions
