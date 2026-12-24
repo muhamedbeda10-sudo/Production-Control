@@ -146,7 +146,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
   const answers = (e: LogEntry): ReactNode => {
     if (!r.needsLook(e)) return null;
     const say = canAccept ? r.sayOf(e) : null;
-    if (lookKindOf(e) === "Missing from a parts map") return <span className="new-answers">{mapLines.includes(e.line) && e.review?.some((w) => missingPartOf(w) !== null) && <Button onClick={() => setMapRow(e)}>Add it to the map</Button>}<Link href={newHref(rowMapHref({ ...e, mo: e.placedMo || e.mo }))}>Open the parts map</Link></span>;
+    if (lookKindOf(e) === "Missing from a parts map") return <span className="new-answers">{mapLines.includes(e.line) && e.review?.some((w) => missingPartOf(w) !== null) && <Button onClick={() => setMapRow(e)}>Add it to the map</Button>}<Link href={newHref(rowMapHref(e))}>Open the parts map</Link></span>;
     return <span className="new-answers">{say && <Button onClick={() => answer(e)}>{say}</Button>}{canEdit(e) && <Button variant={say ? "quiet" : undefined} onClick={() => edit(e)}>Fix</Button>}</span>;
   };
   const orderLink = (e: LogEntry, to: { mo?: string; bom?: string }, face: ReactNode) => <Link href={dayHref(newHref(traceHref({ ...to, line: e.line })), d)}>{face}</Link>;
