@@ -140,8 +140,9 @@ export async function mapLineOf(id: number): Promise<{ line: ProductLine | null;
 
 /** The map a recorded row counts by, by the address that asks for it (`rowMapHref`); the name asked when it has none. */
 export async function countedMap(line: ProductLine, ask: { of?: string; mo?: string; fg?: string; part?: string }): Promise<string> {
-  if (!ask.of) return "";
-  return (await partsMapView(line, ask.of, { mo: ask.mo, fg: ask.fg, component: ask.part }))?.model || ask.of;
+  const name = ask.of || ask.mo;
+  if (!name) return "";
+  return (await partsMapView(line, ask.of || null, { mo: ask.mo, fg: ask.fg, component: ask.part }))?.model || name;
 }
 
 /** A line's maps, and the lines of `model` (none asked: the one with the most lines). A name that is no map, or `counts`
@@ -151,7 +152,7 @@ export async function partsMapView(line: ProductLine, model: string | null, coun
   const [inp, { at, rows }] = await Promise.all([trackingInputs(), storedRows()]);
   if (at === null || !inp) return null;
   const models = modelsOf(line, rows, inp), named = (name: string) => models.find((m) => norm(m.model) === norm(name));
-  const picked = !model ? models[0] : (!counts && named(model)) || countedBy(mapNamesFor(line, line === "TR" ? [] : inp.plans[line], { model, ...counts }));
+  const picked = !model && !counts ? models[0] : (!counts && named(model!)) || countedBy(mapNamesFor(line, inp.plans[line === "TR" ? "TX" : line], { model: model ?? "", ...counts }));
   function countedBy(names: readonly string[]): MapModel | undefined {
     const has = (name: string) => rows.some((r) => !r.voidedAt && r.line === line && r.model === norm(name) && (!counts?.component || norm(r.cells[PMAP_COLS.component]) === norm(counts.component)));
     const at = names.find(has) ?? names.find(named);

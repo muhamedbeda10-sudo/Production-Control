@@ -13,7 +13,7 @@ export interface FixAsks { flags: { id: number; why: string[] }[]; reviewed?: bo
 
 /** A paper's own attendance row fixed (ADR 0120, #977): its figures and its note. A figure changed in its cell opens it
  *  only when the check asks for a yes or a reason. */
-export function AttendanceFix({ row, preset, asks: asked, onClose, onDone }: { row: AttEntry; /** a figure already changed in its cell, with what its check asks */ preset?: AttFix; asks?: FixAsks; onClose: () => void; onDone: () => void }) {
+export function AttendanceFix({ row, preset, asks: asked, onClose, onDone }: { row: AttEntry; /** a figure already changed in its cell, with what its check asks */ preset?: AttFix; asks?: FixAsks; onClose: () => void; onDone: (saved: AttFix) => void }) {
   const start0 = attFixOf(row), [fix, setFix] = useState<AttFix>(preset ?? start0), [reason, setReason] = useState(""), [asks, setAsks] = useState<FixAsks>(asked ?? { flags: [] });
   const [anyway, setAnyway] = useState(false), [error, setError] = useState(""), [busy, start] = useTransition();
   const typed = JSON.stringify(fix) !== JSON.stringify(start0), unticked = asks.flags.length > 0 && !anyway, noReason = !!asks.reviewed && !reason.trim();
@@ -31,7 +31,7 @@ export function AttendanceFix({ row, preset, asks: asked, onClose, onDone }: { r
       setAsks(r.data);
       if ((r.data.flags.length && !anyway) || (r.data.reviewed && !reason.trim())) return;
       const s = await saveLog({ change, at: r.data.at, reason }).catch(() => ({ ok: false as const, error: "Not saved: check your connection and try again." }));
-      if (s.ok) { onDone(); onClose(); } else setError(s.error);
+      if (s.ok) { onDone(fix); onClose(); } else setError(s.error);
     });
   };
   return (

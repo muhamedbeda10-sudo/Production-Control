@@ -76,6 +76,17 @@ describe("a box order's design map (#1165)", () => {
     expect(mapNamesFor("TR", [], { model: "99001E11M11" })).toEqual(["99001E11M11"]);
   });
 
+  it("a paper that names only its order reads the order's own map", () => {
+    const T = ENG.PLAN.TX, tx: Cell[] = Array(T.key + 1).fill("");
+    tx[T.mo] = "M9"; tx[T.bom] = "99001E11M11"; tx[T.fg] = "FG-T";
+    expect(mapNamesFor("TR", plan(tx), { model: "", mo: "m9" })).toEqual(["99001E11M11", "FG-T"]);
+    expect(mapNamesFor("TR", plan(tx), { model: "FG-T", fg: "FG-T", mo: "M9" })).toEqual(["FG-T", "99001E11M11"]);
+    expect(mapNamesFor("TR", plan(tx), { model: "99002E11M11", mo: "M9" })).toEqual(["99002E11M11"]); // a BoM of its own
+    expect(mapNamesFor("TR", plan(tx), { model: "", mo: "M8" })).toEqual([]);
+    expect(mapNamesFor("TR", plan(tx), { model: "", mo: "" })).toEqual([]);
+    expect(mapNamesFor("MB", plan(row("M1", "FG-P", "TMB-1")), { model: "", mo: "M1" })).toEqual(["TMB-1", "FG-P", "MB"]);
+  });
+
   it("a Parts # paper of the order reads its design's map before its FG's", () => {
     const rd = inp.rd as number, at = inp.plans.MB.findIndex((r, i) => i > 2 && String(r[P.mo]).trim() && String(r[P.fg]).trim());
     const order = inp.plans.MB[at], mo = String(order[P.mo]).trim();
