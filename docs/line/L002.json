@@ -33,6 +33,19 @@
       "station": 7,
       "note": "A002: on a copy a finished release was refused while its tests never ran, were skipped or failed, and merged once they passed; going back passed with a word",
       "sheet": 3
+    },
+    {
+      "at": "2026-12-24T12:00:43.799Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-24T12:00:43.839Z",
+      "do": "pass",
+      "station": 8,
+      "note": "A002: a reader who did not install it ran merge in own copies: refused while the tests never ran, were skipped, failed or still ran, merged once passed; the one remark, a hand run that could skip the tests, was mended",
+      "sheet": 3,
+      "mark": "e232b892dc5d"
     }
   ]
 }
