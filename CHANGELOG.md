@@ -7,11 +7,15 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **The new pages are the app, and the old ones are gone** (#1296, Beda 24-12, ADR 0137): Today, Orders, one order, Records, Handover, Report, Setup and the sign-in open at today's addresses, all on Hadi's own components (0.15.1, one copy); an old address, and `/new/...`, opens its new place with the same day, line and search. The old pages' code, their kit and Tailwind left; no table, recorded row, photo, report or figure changed. What the old pages did and the new ones do another way or not at all is listed in `docs/product.md`, "Left out at the swap".
 - **Built before the old pages went** (#1296): the closed orders in By order; "No parts map" opens the map; the recovery plan and the promised day in the Orders file; one order opens at once after a save and its expected finish follows; the LV panels' and meter boxes' plan rows in one order; a SOI on the closing log opens its orders; the sum of the ticked attendance rows and stops; E on several ticked rows; Install the app, and Sign out on every device, in the Setup menu.
 - **A table's look through the API** (ADR 0137): `get_table_looks` and `propose_table_look` read and set the same layout the page keeps; the older tools for saved views, colour limits and layouts are gone (nothing was stored through them).
-- Deploy note: one add-only migration (`ErrorLog`), nothing dropped or rewritten; the release before runs beside it.
+- **Found by the readers and mended** (#1296): a double press in Records is about the row pressed first, wherever the second one lands; the Production report opens on the day picked on the page before; an answer given on a row can be taken back; a SOI on the closing log opens its own line.
+
+## 2026-12-24 afternoon 84, Riyadh (master `8aaa6617`: the app's own errors kept #1292, a check before `master` #1295)
+
+- Deploy note: one add-only migration (`ErrorLog`), nothing dropped or rewritten; the release before runs beside it. Its one read right (`ai_reader` on `ErrorLog`) has Beda's yes of 24-12. To go back: release 83, master `6c0c1722`.
 - **A check before `master`** (#1295, Beda 24-12, Hadi 0.17.0): a release passes only when each of its pieces was tested and reviewed (`.github/hadi-gate.mjs`, `docs/hadi.md`). No page, figure or data changed; commits to `dev` stay as they were.
 - **The app's own errors are kept where Claude reads them** (#1292, Beda 24-12, ADR 0136): a server error is one counted row per version in `ErrorLog`, cleaned of addresses, keys and rows' values; read with `query_database` after a release. No page changed.
 
-## 2026-12-24 afternoon 83, Riyadh (the new pages to try beside today's #1287-#1289, two people on one row #1291)
+## 2026-12-24 afternoon 83, Riyadh (master `6c0c1722`: the new pages to try beside today's #1287-#1289, two people on one row #1291)
 
 - Deploy note: no migration, no engine or data change; today's pages keep their addresses. To go back: release 82, master `e0806fb`.
 - **Records in the new pages** (#1287, Beda 23 and 24-12; `/new/records`, today's page did not change): seven views. To look at (the rows that ask, by machine and shift, the photo beside the row, the answer in it; a photo is marked reviewed after its last answer; "Extra, right"), All rows (typed, pasted, fixed, voided as before), Papers (where each paper's pieces went, no piece lost), Machines (the last 7 days against each one's usual day), Outside the plan (each kind alone, by machine), Attendance and Stops (7 and 30 days too).
