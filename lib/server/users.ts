@@ -2,6 +2,7 @@ import "server-only";
 import type { User } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { UserError } from "@/lib/server/errors";
+import { apiTokenState } from "@/lib/domain/apiTokens";
 import { serializePerms } from "@/lib/domain/permissions";
 import { NEW_ACCOUNT_HIDDEN_TABS } from "@/lib/domain/tabs";
 
@@ -74,4 +75,16 @@ export async function setAccountPassword(id: number, passwordHash: string): Prom
   await prisma.user.update({ where: { id }, data: { passwordHash } });
   await prisma.session.deleteMany({ where: { userId: id } });
   return target;
+}
+
+/** The accounts as Users lists them, each with its API tokens (ADR 0076), newest first and never their hashes. */
+export async function accountsList(now: Date) {
+  const users = await prisma.user.findMany({
+    orderBy: [{ isOwner: "desc" }, { isAdmin: "desc" }, { name: "asc" }],
+    select: {
+      id: true, email: true, name: true, isAdmin: true, isOwner: true, perms: true, hiddenTabs: true, active: true, createdAt: true,
+      apiTokens: { orderBy: { id: "desc" }, omit: { hash: true, userId: true } },
+    },
+  });
+  return users.map(({ apiTokens, ...u }) => ({ ...u, tokens: apiTokens, apiActive: apiTokens.some((t) => apiTokenState(t, now) === "active") }));
 }

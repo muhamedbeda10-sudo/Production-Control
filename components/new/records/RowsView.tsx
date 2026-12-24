@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Ban, CheckCheck, Copy, FileImage, History as HistoryIcon, Pencil, Plus, Undo2 } from "lucide-react";
-import { Badge, Button, Combobox, CountFilter, DataTable, DateRange, EditCell, Empty, Field, Link, MultiSelect, Notice, PageBar, SearchInput, Select, SidePanel, Status, useConfirm, type Column, type MenuEntry } from "hadi-next";
+import { Badge, Button, Combobox, CountFilter, DataTable, DateRange, EditCell, Empty, Field, Link, MultiSelect, Notice, PageBar, SearchInput, Select, SidePanel, Status, useConfirm, useToast, type Column, type MenuEntry } from "hadi-next";
 import { DataPage } from "hadi-next/templates";
 import { fixOf, type Change } from "@/components/logChange";
 import { downloadXlsx } from "@/components/ExportButton";
@@ -12,7 +12,7 @@ import { useAddress, useGo } from "@/components/new/useAddress";
 import { usePrinting } from "@/components/new/usePrinting";
 import { componentName, componentWords } from "@/lib/domain/componentName";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
-import { lineParam } from "@/lib/domain/lines";
+import { lineParam, type ProductLine } from "@/lib/domain/lines";
 import { partsMapHref, traceHref } from "@/lib/domain/links";
 import { newHref } from "@/lib/domain/newPages";
 import { ownNote } from "@/lib/domain/paperWords";
@@ -20,12 +20,11 @@ import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { deptLabel, missingCells, paperKey, paperOfKey } from "@/lib/domain/paperCells";
 import { stepPaper } from "@/lib/domain/rowPick";
 import type { RecordsFeed } from "@/lib/server/recordsPage";
-import { countedOf, lookKindOf, nextToReview, oneMapOf, openReasons, reviewCounts, rightFor, rightMark, whyWords } from "@/lib/tracking/logReview";
+import { countedOf, lookKindOf, missingPartOf, nextToReview, oneMapOf, openReasons, reviewCounts, rightFor, rightMark, whyWords } from "@/lib/tracking/logReview";
 import { blankTyped, typedFrom, typedOfPaste, type TypedRow } from "@/lib/tracking/logTyping";
 import { recordedPieces, type LogEntry, type LogFix } from "@/lib/tracking/recordingLog";
 import { WENT_LABEL } from "@/lib/tracking/rowPlaces";
 import type { Band } from "./Photo";
-import { PhotoPanel } from "./PhotoPanel";
 import { RecordsLine, RecordsViews, useViewHref, type TabCounts } from "./RecordsViews";
 import { isExtra, rowsOf, undoOf, useRecords, whatOf } from "./useRecords";
 import { RowKey, Ticked, usePastedRows, useRowWork, useTyped } from "./useRowWork";
@@ -37,6 +36,8 @@ import { RowKey, Ticked, usePastedRows, useRowWork, useTyped } from "./useRowWor
 const ChangeDialog = dynamic(() => import("./ChangeForm").then((m) => m.ChangeDialog), { ssr: false });
 const FixBeside = dynamic(() => import("./ChangeForm").then((m) => m.FixBeside), { ssr: false });
 const TypedRows = dynamic(() => import("./TypedRows").then((m) => m.TypedRows), { ssr: false });
+const AddToMap = dynamic(() => import("@/components/new/setup/MapChange").then((m) => m.AddToMap), { ssr: false });
+const PhotoPanel = dynamic(() => import("./PhotoPanel").then((m) => m.PhotoPanel), { ssr: false });
 const RowHistory = dynamic(() => import("./RowHistory").then((m) => m.RowHistory), { ssr: false });
 
 const NONE = "–";
@@ -50,9 +51,9 @@ const placedRest = (e: LogEntry) => (e.placedMo && e.placed.startsWith(e.placedM
 /** The machine and shift whose paper a row is on. */
 const groupOf = (e: LogEntry) => `${e.machine || (e.dept ? deptLabel(e.dept) : "No machine")}~${e.shift}`;
 
-export interface RowsViewProps { d: PageDay; feed: RecordsFeed; view: "look" | "rows"; counts: TabCounts; canFix: boolean; canRecord: boolean; canAccept: boolean; floor: boolean }
+export interface RowsViewProps { d: PageDay; feed: RecordsFeed; view: "look" | "rows"; counts: TabCounts; canFix: boolean; canRecord: boolean; canAccept: boolean; floor: boolean; /** The lines whose parts maps this person may change. */ mapLines: readonly ProductLine[] }
 
-export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, floor }: RowsViewProps) {
+export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, floor, mapLines }: RowsViewProps) {
   const looking = view === "look", router = useRouter(), go = useGo(), href = useViewHref(), r = useRecords(feed, d), { printing, print } = usePrinting();
   const [lineRaw, setLine] = useAddress("lineOf"), line = lineParam(lineRaw) ?? "";
   const [stage, setStage] = useAddress("stage"), [q, setQ] = useAddress("q"), [why, setWhy] = useAddress("why"), [cell, setCell] = useAddress("cell"), [group, setGroup] = useAddress("on");
@@ -60,8 +61,8 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
   const [paper, setPaper] = useAddress("paper"), photo = Number(paper) || null;
   const [whole, setWhole] = useState(false), [rowRaw, setRow] = useAddress("row"), at = Number(rowRaw) || null, setAt = (id: number | null) => setRow(id === null ? "" : String(id));
   const [change, setChange] = useState<Change | null>(null), [fixing, setFixing] = useState<Extract<Change, { kind: "fix" }> | null>(null);
-  const [historyOf, setHistoryOf] = useState<LogEntry | null>(null), [last, setLast] = useState<Change | null>(null), [typed, setTyped] = useTyped<TypedRow>(`rows|${feed.from}`);
-  const typing = useRef(false), [confirm, dialog] = useConfirm();
+  const [historyOf, setHistoryOf] = useState<LogEntry | null>(null), [mapRow, setMapRow] = useState<LogEntry | null>(null), [last, setLast] = useState<Change | null>(null), [typed, setTyped] = useTyped<TypedRow>(`rows|${feed.from}`);
+  const typing = useRef(false), toast = useToast(), [confirm, dialog] = useConfirm();
   const isPeriod = feed.from !== feed.to, canType = canRecord && !isPeriod;
 
   /** Another row or photo asks first when a fix is typed and not saved. */
@@ -145,7 +146,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
   const answers = (e: LogEntry): ReactNode => {
     if (!r.needsLook(e)) return null;
     const say = canAccept ? r.sayOf(e) : null;
-    if (lookKindOf(e) === "Missing from a parts map") return <Link href={partsMapHref(e.line, e.bom)}>Open the parts map</Link>;
+    if (lookKindOf(e) === "Missing from a parts map") return <span className="new-answers">{mapLines.includes(e.line) && e.review?.some((w) => missingPartOf(w) !== null) && <Button onClick={() => setMapRow(e)}>Add it to the map</Button>}<Link href={newHref(partsMapHref(e.line, e.bom))}>Open the parts map</Link></span>;
     return <span className="new-answers">{say && <Button onClick={() => answer(e)}>{say}</Button>}{canEdit(e) && <Button variant={say ? "quiet" : undefined} onClick={() => edit(e)}>Fix</Button>}</span>;
   };
   const orderLink = (e: LogEntry, to: { mo?: string; bom?: string }, face: ReactNode) => <Link href={dayHref(newHref(traceHref({ ...to, line: e.line })), d)}>{face}</Link>;
@@ -225,7 +226,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
               {!looking && <Button onClick={print} disabled={!rows.length}>Print</Button>}
               {!looking && dayDone}
             </>} /></div>
-          {looking && oneMap && <p className="new-says"><Link href={partsMapHref("TR", oneMap.bom)}>Fix the parts map of {oneMap.bom}</Link> and {rowsOf(oneMap.rows)} ask no more.</p>}
+          {looking && oneMap && <p className="new-says"><Link href={newHref(partsMapHref("TR", oneMap.bom))}>Fix the parts map of {oneMap.bom}</Link> and {rowsOf(oneMap.rows)} ask no more.</p>}
           {pieces && <p className="new-says"><b>These rows make the report&apos;s figure: {formatFigure(rows.reduce((n, e) => n + (pieces[e.id] ?? 0), 0))} pieces.</b> <button type="button" className="new-link" onClick={() => go({ output: "" })}>Show every row</button></p>}
           {r.error && <div className="new-says"><Notice tone="danger">{r.error}</Notice></div>}
         </>}
@@ -247,6 +248,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
                 : askedNow && looking ? <section className="new-asked"><b>{whatOf(askedNow)}</b><p>{whyOf(askedNow)}</p>{answers(askedNow)}</section> : undefined} />
           ) : fixing ? <SidePanel panelKey={`f${fixing.row.id}`} title="Fix the row" sub="Typed, no photo" onClose={() => void leave(() => undefined)}><FixBeside key={fixing.row.id} change={fixing} typed={typing} reviewed={lockOf(fixing)} onClose={() => setFixing(null)} onDone={done} /></SidePanel> : undefined}
       />
+      {mapRow && <AddToMap row={mapRow} onClose={() => setMapRow(null)} onSaved={(what) => { setMapRow(null); toast(what); router.refresh(); }} />}
       {change && <ChangeDialog change={change} reviewed={lockOf(change)} onClose={() => { setChange(null); settle.current?.no(); settle.current = null; }} onDone={(c) => { settle.current?.ok(); settle.current = null; done(c); }} />}
     </>
   );

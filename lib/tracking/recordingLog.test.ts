@@ -126,6 +126,8 @@ describe("Change history sentences of recorded rows", () => {
   it("a stored row as Change history hands it over ({ cells }, lib/server/audit.ts view) reads the same", () => {
     expect(trackRowSentence({ action: "insert", subject: "SF01/MO/1", changed: [], before: null, after: { cells: c } })).toBe("Recorded 4 × BODY at Cutting (Punch 3), 2026-12-08 Day");
     expect(trackRowSentence({ action: "insert", subject: "SF01/MO/1", changed: [], before: null, after: { cells: c, file: "cut.jpg" } })).toBe("Recorded 4 × BODY at Cutting (Punch 3), 2026-12-08 Day — from cut.jpg");
+    const line: Cell[] = ["TX", "14001E11M11", "Core", 2, "Beam lower", 2];
+    expect(trackRowSentence({ action: "update", subject: "Parts map 14001E11M11 · Core #2", changed: ["voided"], before: { cells: line }, after: { cells: line, voided: true } })).toBe("Voided a line of the parts map: 14001E11M11 · Core #2 Beam lower");
     expect(trackRowSentence({ action: "insert", subject: "Plan Dec-2026 PF01/MO/52035-001", changed: [], before: null, after: { cells: c, file: "12-2026 Rev_2.0.xlsx" } })).toBe("Added the plan order Dec-2026 PF01/MO/52035-001 — from 12-2026 Rev_2.0.xlsx");
     expect(trackRowSentence({ action: "insert", subject: "Attendance 2026-12-08 Day Welding TX", changed: [], before: null, after: { cells: [46364, "Day", "Welding TX", 7, 1] } })).toMatch(/present 7, absent 1$/);
   });

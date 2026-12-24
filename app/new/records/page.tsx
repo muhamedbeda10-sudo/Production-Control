@@ -7,6 +7,7 @@ import { RowsView } from "@/components/new/records/RowsView";
 import type { RecordsTab, TabCounts } from "@/components/new/records/RecordsViews";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { parseISODate } from "@/lib/domain/dates";
+import { PRODUCT_LINES } from "@/lib/domain/lines";
 import { shiftPermKey } from "@/lib/domain/permissions";
 import { ROSTER_DEPTS } from "@/lib/domain/shifts";
 import { userCan } from "@/lib/server/access";
@@ -54,5 +55,5 @@ export default async function NewRecordsPage({ searchParams }: { searchParams: P
   if (view === "machines") return <>{top}<MachinesView key={on} d={d} rows={await timed("new.records.machines", () => machineFeed(d.day, may.floor))} counts={counts} floor={may.floor} /></>;
   if (view === "papers") return <>{top}<PapersView key={on} {...props} noProduction={await noProductionFeed(d.day, user)} /></>;
   if (view === "outside") return <>{top}<OutsideView key={on} {...props} /></>;
-  return <>{top}<RowsView key={on} {...props} view={view} /></>;
+  return <>{top}<RowsView key={on} {...props} view={view} mapLines={PRODUCT_LINES.filter((l) => userCan(user, "partsMap.edit", l))} /></>;
 }

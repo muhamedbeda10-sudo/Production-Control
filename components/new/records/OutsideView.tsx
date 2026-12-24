@@ -25,7 +25,7 @@ const beyondOf = (e: LogEntry) => (isExtra(e) ? e.qty ?? 0 : e.went?.outside ?? 
 
 /** Records, Outside the plan (#1287, R012, ADR 0090): what the floor made beyond its orders, again, or for no plan,
  *  beside what each machine made on the plan. */
-export function OutsideView({ d, feed, counts, canFix, floor }: Omit<RowsViewProps, "view">) {
+export function OutsideView({ d, feed, counts, canFix, floor }: Omit<RowsViewProps, "view" | "mapLines">) {
   const r = useRecords(feed, d), [lineRaw, setLine] = useAddress("lineOf"), line = lineParam(lineRaw) ?? "", [kind, setKind] = useAddress("kind"), [paper, setPaper] = useAddress("paper"), photo = Number(paper) || null, [at, setAt] = useAddress("row");
   const live = r.rows.filter((e) => !e.voided && (!line || e.line === line)), all = live.filter((e) => outsideOf(e) !== null), rows = all.filter((e) => !kind || outsideOf(e) === kind);
   const machines = machineSides(live);

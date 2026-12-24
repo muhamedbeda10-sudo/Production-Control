@@ -341,6 +341,10 @@ export function trackRowSentence(r: { action: string; subject: string | null; ch
     return was && now ? `Changed the attendance of ${subject.slice(11)}: ${fig(was)} → ${fig(now)}` : `Recorded the attendance of ${subject.slice(11)}: ${fig(now)}${from}`;
   }
   if (subject.startsWith("Plan ")) return `${r.action === "insert" ? "Added" : r.action === "delete" ? "Removed" : "Changed"} the plan order ${subject.slice(5)}${from}`;
+  if (subject.startsWith("Parts map ")) {
+    const did = r.changed.includes("voided") ? "Voided" : r.changed.includes("restored") ? "Put back" : r.action === "insert" ? "Added" : r.action === "delete" ? "Removed" : "Changed";
+    return `${did} a line of the parts map: ${subject.slice(10)} ${text(row[4])}`.trim();
+  }
   // the reason is the line's own (AuditLine.reason), not the sentence's
   if (r.changed.includes("voided")) return `Voided the record of ${production(row)}`;
   if (r.changed.includes("restored")) return `Put back the record of ${production(row)}`;

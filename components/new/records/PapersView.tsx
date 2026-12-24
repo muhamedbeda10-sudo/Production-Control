@@ -40,7 +40,7 @@ export type NoProduction = Partial<Record<"Day" | "Night", (NoProductionRow & { 
 
 /** Records, Papers (#1287, R021): the papers of the day, a department and shift each, and where the pieces of the one
  *  picked went: no piece is lost between the paper and the orders. */
-export function PapersView({ d, feed, counts, canFix, floor, noProduction }: Omit<RowsViewProps, "view"> & { noProduction: NoProduction }) {
+export function PapersView({ d, feed, counts, canFix, floor, noProduction }: Omit<RowsViewProps, "view" | "mapLines"> & { noProduction: NoProduction }) {
   const r = useRecords(feed, d), href = useViewHref(), router = useRouter();
   const [lineRaw, setLine] = useAddress("lineOf"), line = lineParam(lineRaw) ?? "", [cell, setCell] = useAddress("cell"), [paper, setPaper] = useAddress("paper"), photo = Number(paper) || null;
   const [at, setAt] = useState<number | null>(null), [fixing, setFixing] = useState<Extract<Change, { kind: "fix" }> | null>(null), typing = useRef(false), [confirm, dialog] = useConfirm();
@@ -71,7 +71,7 @@ export function PapersView({ d, feed, counts, canFix, floor, noProduction }: Omi
     if (e.went?.at === "outside") return <>{formatFigure(e.went.outside)} more than the orders need{e.went.orders > 0 && <>, {formatFigure(e.went.orders)} on order {order}</>}</>;
     if (e.went?.at === "already") return e.placed.startsWith("in the count of") ? `Inside the floor count${e.placed.replace(/^in the count/, "").replace(/ · .*/, "")}` : "Counted by its cutting paper";
     if (e.went?.at === "step") return "Counted when its stage is done";
-    return <span className="new-answers"><span>{e.review?.[0] ?? "No order or part is known for it"}</span>{canFix && <Button onClick={() => void leave(() => { show(e); setFixing({ kind: "fix", row: e }); })}>Say what it is</Button>}{e.bom && <Link href={partsMapHref(e.line, e.bom)}>Its parts map</Link>}</span>;
+    return <span className="new-answers"><span>{e.review?.[0] ?? "No order or part is known for it"}</span>{canFix && <Button onClick={() => void leave(() => { show(e); setFixing({ kind: "fix", row: e }); })}>Say what it is</Button>}{e.bom && <Link href={newHref(partsMapHref(e.line, e.bom))}>Its parts map</Link>}</span>;
   };
   const columns: Column<LogEntry>[] = [
     { id: "part", header: "Part", value: (e) => componentName(e.part) || "No part name", width: 200, pinned: true, cell: (e) => <span className="new-two"><b>{componentName(e.part) || "No part name"}</b><RowKey id={e.id} />{(e.partsName || e.partsNo) && <span className="hd-muted">{e.partsName || e.partsNo}</span>}</span> },

@@ -246,3 +246,20 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
 .new-report-table[data-short] .hd-table-foot { display: none; }
 .new-report-table .hd-th-sort { text-align: inherit; }
 .new-report-table .hd-th .hd-clip { white-space: normal; overflow-wrap: normal; }
+
+/* Setup (#1289) */
+.new-map-page { display: flex; flex-direction: column; min-inline-size: 0; }
+.new-map-body { display: grid; gap: var(--hd-space-3); grid-template-columns: minmax(0, 1fr); padding: var(--hd-space-3) var(--hd-gutter) var(--hd-space-5); }
+.new-map-says { margin: 0; }
+.new-map { border: var(--hd-frame) solid var(--hd-border); border-radius: var(--hd-radius-block); background: var(--hd-surface); overflow: hidden; }
+.new-map [data-voided] { text-decoration: line-through; color: var(--hd-muted); }
+.new-hours { display: grid; gap: var(--hd-space-5); max-inline-size: 900px; }
+.new-hours > .hd-btn { justify-self: start; }
+.new-bar .new-tabs .hd-tabs { background: none; }
+.new-changes { display: grid; gap: 2px; }
+.new-token { display: flex; align-items: center; gap: var(--hd-space-2); }
+.new-token code { overflow-wrap: anywhere; user-select: all; }
+.new-change { min-inline-size: 0; grid-template-columns: minmax(0, 1fr); }
+/* A page that follows no day (Setup) keeps no empty second line in the phone's bar. */
+.hd-smallbar-start:has(> .new-top:empty) { display: none; }
+@media (max-width: 640px) { .hd-pagehead-row { flex-wrap: wrap; } .hd-pagehead-row > .hd-grow { flex-basis: 100%; } }

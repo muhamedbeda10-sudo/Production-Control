@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, Beside, Button, Facts, Figure, Figures, Link, Notice, PageHead, Section, SidePanel, Status } from "hadi-next";
@@ -10,7 +11,7 @@ import { useAddress } from "@/components/new/useAddress";
 import { componentName } from "@/lib/domain/componentName";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_WORD, hrefWithLine, type ProductLine } from "@/lib/domain/lines";
-import { partsMapHref, traceHref } from "@/lib/domain/links";
+import { traceHref } from "@/lib/domain/links";
 import { newHref } from "@/lib/domain/newPages";
 import { lateHow } from "@/lib/domain/orderBoard";
 import { orderHow } from "@/lib/domain/orderFigures";
@@ -19,6 +20,8 @@ import type { OrderPage } from "@/lib/server/orderPage";
 import { CLOSING_FROM } from "@/lib/tracking/closingFeed";
 import { noteSaysDone } from "@/lib/tracking/delays";
 import { orderSentence } from "@/lib/tracking/orderSays";
+
+const PartsMap = dynamic(() => import("@/components/new/setup/PartsMap").then((m) => m.PartsMap), { ssr: false });
 
 const days = (n: number) => `${formatFigure(n)} ${n === 1 ? "day" : "days"} late`;
 const many = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "" : "s"}`;
@@ -41,6 +44,7 @@ export function OneOrderPage({ page, line, d, canNote, canMap }: { page: OrderPa
     ...(page.scope === "bom" && one ? [{ key: "orders", label: many(one.rows.length, "order"), body: <OrdersOfIt one={one} late={page.late} line={line} hrefOf={hrefOf} /> }] : []),
     ...(page.planRows.length ? [{ key: "plan", label: "Plan rows", body: <PlanRows rows={page.planRows} name={page.name} /> }] : []),
     ...(page.closing.length ? [{ key: "closing", label: "Closing rows", body: <ClosingRows rows={page.closing} name={page.name} /> }] : []),
+    ...(canMap && page.bom ? [{ key: "map", label: "Parts map", body: <PartsMap line={line} model={page.bom} onChanged={() => router.refresh()} /> }] : []),
   ];
   // an order known from its papers alone has no plan to show: it opens on them
   const open = records.find((r) => r.key === (show || (one ? "" : "papers")));
@@ -53,7 +57,6 @@ export function OneOrderPage({ page, line, d, canNote, canMap }: { page: OrderPa
           {page.siblings.length > 0 && <>. Its family: {page.siblings.map((s, i) => <span key={s}>{i > 0 && ", "}<Link href={hrefOf({ bom: s })}>{s}</Link></span>)}</>}</>}
         actions={<>
           {records.map((r) => <Button key={r.key} aria-pressed={r === open} onClick={() => setShow(r === open ? "" : r.key)}>{r.label}</Button>)}
-          {canMap && page.bom && <Button onClick={() => router.push(partsMapHref(line, page.bom))}>Parts map</Button>}
           {page.scope === "mo" && <Button aria-pressed={side === "history"} onClick={() => setSide(side === "history" ? null : "history")}>History</Button>}
           {late && canNote && <Button variant="main" onClick={() => setSide("reason")}>Write the reason</Button>}
         </>} />

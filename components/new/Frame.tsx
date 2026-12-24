@@ -80,7 +80,7 @@ function Shell({ user, children }: { user: FrameUser; children: ReactNode }) {
       start={<div ref={setSlot} className="new-top" />}
       onSearch={() => setFinding(true)} searchWords="Find an MO or BoM"
       // the slot after the search, and the one the shell keeps in sight at every width (a phone has no menu to hold a foot)
-      notifications={<Setup links={nav.setup.filter((p) => p.id !== "new").map((p) => ({ ...p, href: carryPeriod(p.href, query) }))} now={`${plainPath(pathname)}${query ? `?${query}` : ""}`} name={user.name} />}
+      notifications={<Setup links={nav.setup.filter((p) => p.id !== "new").map((p) => ({ ...p, href: newHref(carryPeriod(p.href, query)) }))} now={`${plainPath(pathname)}${query ? `?${query}` : ""}`} name={user.name} />}
       banner={version && <Banner kind="update" action={<><Button onClick={version.reload}>Reload now</Button><Button variant="quiet" onClick={version.later}>Later</Button></>} />}
     >
       <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>
