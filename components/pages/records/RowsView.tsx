@@ -124,7 +124,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
     }
     return out;
   };
-  const { wrap, ticked } = useRowWork(rows, {
+  const { wrap, ticked, opens } = useRowWork(rows, {
     current: at, onOpen: openRow, onEdit: edit, onEditMany: canFix ? (rs) => { const some = rs.filter(canEdit); if (some.length === 1) edit(some[0]); else if (some.length) setChange({ kind: "fixes", rows: some }); } : undefined, onVoid: voidRows, onDuplicate: canType ? duplicate : undefined, menu,
     onUndo: undo ? () => setChange(undo) : undefined,
     onStep: (dir) => { const id = stepPaper(r.order, photo, dir); if (id !== null) void leave(() => openPhoto(id)); },
@@ -191,7 +191,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
   const askedNow = current && r.needsLook(current) && !fixing ? current : null;
 
   const table = wrap(
-    <DataTable key={view} fill={!printing && !typed.length} pageSize={typed.length ? 25 : undefined} name={`records-${view}`} label={looking ? "Rows to look at" : "Recorded rows"} noun={{ one: "row", other: "rows" }}
+    <DataTable key={view} fill={!printing && !typed.length} phone="cards" onOpen={opens} pageSize={typed.length ? 25 : undefined} name={`records-${view}`} label={looking ? "Rows to look at" : "Recorded rows"} noun={{ one: "row", other: "rows" }}
       toolbar={looking ? <>{looks.rows > 0 && <CountFilter label="Why they ask" value={why ? [why] : []} onChange={(v) => setWhy(v.find((x) => x !== why) ?? "")} options={looks.kinds.map((k) => ({ value: k.kind, label: k.kind, count: k.count }))} />}{dayDone}</> : undefined}
       columns={columns} rows={rows} rowKey={(e) => String(e.id)} openKey={at === null ? null : String(at)}
       rowTone={(e) => (e.voided || isExtra(e) ? undefined : ["Not counted", "Over plan"].includes(countedOf(e).word) ? "danger" : !looking && r.needsLook(e) ? "warning" : undefined)}
@@ -222,7 +222,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
             </div>} on={on}
             actions={<>
               {canType && !looking && <Button icon={<Plus size={16} aria-hidden />} onClick={addRow}>Type a row</Button>}
-              {!looking && <Button onClick={print} disabled={!rows.length}>Print</Button>}
+              {!looking && <Button className="new-wide-only" onClick={print} disabled={!rows.length}>Print</Button>}
               {!looking && dayDone}
             </>} /></div>
           {looking && oneMap && <p className="new-says"><Link href={partsMapHref("TR", oneMap.bom)}>Fix the parts map of {oneMap.bom}</Link> and {rowsOf(oneMap.rows)} ask no more.</p>}

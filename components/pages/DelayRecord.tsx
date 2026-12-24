@@ -44,7 +44,7 @@ export function DelayRecord({ rows, asOf, d, line, canNote }: { rows: DelayRow[]
           options={DELAY_STATES.map((s) => ({ value: s, label: WORD[s], count: orders.filter((o) => o.now.state === s).length })).filter((s) => s.count || s.value === state)} />
       </>}
       table={<div className="new-list">
-        <DataTable key={state} fill name="orders-delay-record" label={`Delay record, ${WORD[state]}`} noun={{ one: "order", other: "orders" }}
+        <DataTable key={state} fill phone="cards" name="orders-delay-record" label={`Delay record, ${WORD[state]}`} noun={{ one: "order", other: "orders" }}
           columns={columnsOf(state)} rows={shown} rowKey={(o) => o.now.moKey} onOpen={(o) => show(o.now.moKey)} openKey={open}
           bulk={canNote && state === "Open" ? (picked, clear) => <ReasonForAll day={d.day} rows={picked.map(lateRow)} done={clear} /> : undefined}
           onExport={(list, cols) => void downloadXlsx(list.map((o) => Object.fromEntries(cols.map((c) => [c.header, c.value(o) ?? ""]))), `Delay record ${WORD[state]} ${d.day}`, "Delay record")}
@@ -69,7 +69,7 @@ function columnsOf(state: DelayState): Column<NotedOrder>[] {
     ...done,
     { id: "late", header: "Days late", value: (o) => o.now.lateDue, width: 140, cell: (o) => (o.now.state === "Open" ? <Status tone="danger">{lateWords(o.now.lateDue)}</Status> : lateWords(o.now.lateDue)) },
     { id: "why", header: "Why late", value: whyOf, width: 170, cell: (o) => o.now.reasonNow || <span className="hd-muted">{whyOf(o) ?? NONE}</span> },
-    { id: "plan", header: "The plan", value: (o) => o.now.planNow, width: 230, cell: (o) => o.now.planNow || NONE },
+    { id: "plan", header: "The plan", value: (o) => o.now.planNow, width: 215, cell: (o) => o.now.planNow || NONE },
     { id: "notes", header: "Notes", value: (o) => o.notes.length, kind: "number", width: 80, cell: (o) => (o.notes.length ? formatFigure(o.notes.length) : NONE) },
   ];
 }

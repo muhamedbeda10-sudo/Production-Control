@@ -6,14 +6,14 @@ import { proposeTool } from "../actions";
 import { guarded, json } from "./result";
 import type { ActionDef, ReadTool } from "./types";
 
-// Data quality (brief phase 4), as the Log › Data quality page shows it (lib/tracking/dataQuality.ts).
+// Data quality (brief phase 4), as the Data checks page (Report) shows it (lib/tracking/dataQuality.ts).
 
 const MAX_ISSUES = 80;
 
 export const getDataQuality: ReadTool<{ source?: string; severity?: string; accepted?: boolean }> = {
   kind: "read", name: "get_data_quality", title: "Checking the records' quality", cacheable: true, access: "log.read",
   description:
-    "What needs correcting in the records, as Log › Data quality shows it: each source's health (Production papers (with the papers that look copied or carry an unreadable Parts #), Attendance, Off route (a row on a stage or machine its part's route in Setup › Factory settings › Routing does not have), Orders (closed below plan, above plan, no stage detail), Allocation, MTR, Parts maps, Reconciliation (with each line's Plan Tracker / Dashboard / Trace totals); Healthy / Requires review / Critical / Stale / Missing / Not applicable / Unable to evaluate; material cost, scrap, machine receipt of plans and ERP closing dates are not recorded: not applicable), the issues (the parts maps' findings are counted on their source only: read them with check_bom_parts, listed on Setup › Gaps; stable id, severity critical / review / info, source, line, MO, model, stage, qty and unit, day, what, the fix and the page that makes it), critical first, and the engine's consistency checks. Filter by source or severity. Use it to tell the person what to correct first.",
+    "What needs correcting in the records, as the Data checks (Report) shows it: each source's health (Production papers (with the papers that look copied or carry an unreadable Parts #), Attendance, Off route (a row on a stage or machine its part's route in Setup › Factory settings › Routing does not have), Orders (closed below plan, above plan, no stage detail), Allocation, MTR, Parts maps, Reconciliation (with each line's Orders page / Dashboard / Trace totals); Healthy / Requires review / Critical / Stale / Missing / Not applicable / Unable to evaluate; material cost, scrap, machine receipt of plans and ERP closing dates are not recorded: not applicable), the issues (the parts maps' findings are counted on their source only: read them with check_bom_parts, listed on Setup › Gaps; stable id, severity critical / review / info, source, line, MO, model, stage, qty and unit, day, what, the fix and the page that makes it), critical first, and the engine's consistency checks. Filter by source or severity. Use it to tell the person what to correct first.",
   schema: { type: "object", additionalProperties: false, properties: {
     accepted: { type: "boolean", description: "true = the findings accepted as they are (with their reason) in place of the ones to correct." },
     source: { type: "string", maxLength: 40, description: "One source, as the overview names it." },
@@ -49,7 +49,7 @@ const acceptCard: ActionDef<{ marks: string[]; reason?: string; put_back?: boole
     if (!i.put_back && hit.some((x) => x.severity === "critical")) return "A critical finding is corrected, never accepted.";
     return {
       title: `${i.put_back ? "Put back" : "Accept"} ${hit.length} data quality finding${hit.length === 1 ? "" : "s"}`,
-      summary: i.put_back ? "Back on Log › Data quality, to be corrected." : `Off Log › Data quality until more of the same are found: ${i.reason}`,
+      summary: i.put_back ? "Back on the Data checks (Report), to be corrected." : `Off the Data checks (Report) until more of the same are found: ${i.reason}`,
       changes: hit.slice(0, 20).map((x) => ({ label: x.source, before: x.what, after: i.put_back ? "on the list" : "accepted" })),
       risk: "low",
       snapshot: {},

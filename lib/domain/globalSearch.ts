@@ -5,10 +5,6 @@
 import { traceHref, trackerFindHref } from "./links";
 import { LINE_LABEL, lineParam, type ProductLine } from "./lines";
 
-/** The event that opens the search from somewhere else on the page (the AI
- *  ring's Search tile): dispatched on `window`, heard by the search itself. */
-export const OPEN_SEARCH_EVENT = "app:open-search";
-
 /** Fewer letters than this find too much to be a search. */
 export const SEARCH_MIN = 2;
 
@@ -174,32 +170,4 @@ export function searchHits(
     ));
   }
   return hits;
-}
-
-/** How many results the search remembers to offer again when it opens empty. */
-export const RECENT_MAX = 6;
-
-/** The remembered results with one more opened: the newest first, each once. */
-export function withRecent(recent: readonly SearchHit[], opened: SearchHit): SearchHit[] {
-  return [opened, ...recent.filter((h) => h.key !== opened.key)].slice(0, RECENT_MAX);
-}
-
-/** What the browser kept of the remembered results, read back: anything that
- *  is not a result with an in-app address is dropped. */
-export function readRecent(raw: string | null): SearchHit[] {
-  let rows: unknown;
-  try { rows = JSON.parse(raw ?? "[]"); } catch { return []; }
-  if (!Array.isArray(rows)) return [];
-  const inApp = (t: unknown): t is SearchTarget => {
-    const x = t as SearchTarget | null;
-    return !!x && typeof x.href === "string" && /^\/(?!\/)/.test(x.href) && typeof x.to === "string" && Object.hasOwn(DEST_LABEL, x.to)
-      // a recent kept before the search was in the address carried it apart (`find`): it is dropped
-      && !("find" in x);
-  };
-  const isHit = (v: unknown): v is SearchHit => {
-    const h = v as SearchHit;
-    return inApp(v) && typeof h.key === "string" && typeof h.title === "string" && typeof h.sub === "string"
-      && ["page", "bom", "order"].includes(h.kind) && Array.isArray(h.also) && h.also.every(inApp);
-  };
-  return rows.filter(isHit).slice(0, RECENT_MAX);
 }

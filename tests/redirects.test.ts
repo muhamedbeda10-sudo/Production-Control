@@ -37,6 +37,7 @@ describe("ADR 0130: an old address opens its new place, with its day, line and s
     ["/tracker?family=MB", "/orders?line=MB&family=MB"],
     ["/tracker?family=USS", "/orders?line=LV&family=USS"],
     ["/tracker?line=TR&status=delayed", "/orders?view=order&only=late&status=&line=TR"],
+    ["/tracker?mo=PF01%2FMO%2F1&line=TR", "/trace?mo=PF01%2FMO%2F1&line=TR"],
     ["/tracker/find?mo=PF01%2FMO%2F1", "/orders/find?mo=PF01%2FMO%2F1"],
     ["/log?day=2026-12-08&q=tank", "/records?day=2026-12-08&q=tank"],
     ["/log/delays?q=1", "/orders?view=delays&q=1"],

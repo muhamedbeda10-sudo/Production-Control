@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { delaysOf, delaysOfMo, latestNotes, notedOrders, noteRowOf, noteSaysDone, type DelayRow } from "./delays";
+import { delaysOf, delaysOfMo, notedOrders, noteSaysDone, type DelayRow } from "./delays";
 import { serialOf } from "@/lib/domain/dates";
 import type { OrderFigures } from "./engine";
 
@@ -39,13 +39,6 @@ it("hears a note that says the order is done (#1256)", () => {
   expect(noteSaysDone({ reason: "Material", action: "Welding stud" })).toBe(false);
 });
 
-it("keeps each MO's latest note up to the day (#1271)", () => {
-  const n = (mo: string, noted: string | null, revision = 1) => ({ mo, noted, revision }) as DelayRow;
-  const out = latestNotes([n("PF01/MO/1", "2026-12-06"), n("pf01/mo/1", "2026-12-08"), n("PF01/MO/1", "2026-12-23"), n("PF01/MO/2", null)], "2026-12-22");
-  expect(out["PF01/MO/1"].noted).toBe("2026-12-08");
-  expect(out["PF01/MO/2"].noted).toBeNull();
-});
-
 describe("the delay record, an order a row (#1281)", () => {
   const blank = { ...note(3, "2026-12-15", "Drawing", null), cells: [s("2026-12-15"), "MO-1 | SOI-1", "Drawing", "", ""] };
   const planned = { ...note(2, "2026-12-14", "Material", null), cells: [s("2026-12-14"), "MO-1 | SOI-1", "Material", "Steel on Sunday", "-"] };
@@ -60,12 +53,5 @@ describe("the delay record, an order a row (#1281)", () => {
     const [one] = notedOrders(rows, "sunday");
     expect(one.now).toMatchObject({ mo: "MO-1", reasonNow: "Drawing", planNow: "Steel on Sunday", action: "" });
     expect(notedOrders(rows, "sunday")).toHaveLength(1);
-  });
-  it("opens the form on what stands, so saving it never clears an older note's plan or day", () => {
-    const dated = { ...note(1, "2026-12-14", "Material", "2026-12-18"), cells: [s("2026-12-14"), "MO-1 | SOI-1", "Material", "Steel on Sunday", s("2026-12-18")] };
-    expect(noteRowOf(notedOrders(delaysOf([dated, blank], [order({})], new Map(), "2026-12-16"))[0].now))
-      .toMatchObject({ reason: "Drawing", action: "Steel on Sunday", expected: "2026-12-18", expectedTyped: true });
-    expect(noteRowOf(notedOrders(delaysOf([dated, note(2, "2026-12-15", "Drawing", null)], [order({})], new Map(), "2026-12-16"))[0].now))
-      .toMatchObject({ expected: "2026-12-20", expectedTyped: false });
   });
 });

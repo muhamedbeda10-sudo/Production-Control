@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDaysISO, daysBetweenISO, monthGrid, monthTitle, periodFromAddress, presetRange, pressDay, shiftMonthISO, slicerMax, slicerMin, slicerPresets, stepPeriod, weekStartISO } from "./dateSlicer";
+import { addDaysISO, daysBetweenISO, periodFromAddress, presetRange, stepPeriod, weekStartISO } from "./dateSlicer";
 
 describe("date slicer arithmetic", () => {
   const today = "2026-09-28"; // a Monday
@@ -19,23 +19,6 @@ describe("date slicer arithmetic", () => {
     expect(presetRange("lastMonth", "2026-01-15")).toEqual({ from: "2025-12-01", to: "2025-12-31" });
     expect(presetRange("next7", today)).toEqual({ from: today, to: "2026-10-04" });
     expect(presetRange("overdue", today, "2026-08-01")).toEqual({ from: "2026-08-01", to: "2026-09-27" });
-    expect(slicerPresets(["today", "last7"], today).map((p) => p.label)).toEqual(["Today", "Last 7 days"]);
-  });
-  it("lays a month out Saturday first, for the calendar", () => {
-    const dec = monthGrid("2026-12-15");
-    // 1 Dec 2026 is a Tuesday: Saturday, Sunday, Monday before it are empty
-    expect(dec[0]).toEqual([null, null, null, "2026-12-01", "2026-12-02", "2026-12-03", "2026-12-04"]);
-    expect(dec.flat().filter(Boolean)).toHaveLength(31);
-    expect(dec.every((w) => w.length === 7)).toBe(true);
-    expect(shiftMonthISO("2026-12-15", 1)).toBe("2027-01-01");
-    expect(shiftMonthISO("2026-01-15", -1)).toBe("2025-12-01");
-    expect(monthTitle("2026-12-15")).toBe("December 2026");
-  });
-  it("picks a period with two presses, either way round", () => {
-    expect(pressDay(null, "2026-12-10")).toEqual({ anchor: "2026-12-10" });
-    expect(pressDay("2026-12-10", "2026-12-14")).toEqual({ from: "2026-12-10", to: "2026-12-14" });
-    expect(pressDay("2026-12-14", "2026-12-10")).toEqual({ from: "2026-12-10", to: "2026-12-14" });
-    expect(pressDay("2026-12-10", "2026-12-10")).toEqual({ from: "2026-12-10", to: "2026-12-10" });
   });
   it("starts on Saturday", () => {
     expect(weekStartISO("2026-10-26")).toBe("2026-10-24"); // a Monday
@@ -44,25 +27,12 @@ describe("date slicer arithmetic", () => {
   });
 });
 
-describe("slicerMin", () => {
-  it("reaches back to every quick pick and every day given", () => {
-    expect(slicerMin(["last7", "last90"], "2026-12-10")).toBe(addDaysISO("2026-12-10", -89));
-    expect(slicerMin(["today"], "2026-12-10", "2026-01-05", null, undefined, "")).toBe("2026-01-05");
-    expect(slicerMin([], "2026-12-10")).toBe("2026-12-10");
-    expect(slicerMin(["overdue"], "2026-12-10")).toBe("2026-12-10");
-  });
-});
-
-describe("periodFromAddress and slicerMax (#455)", () => {
+describe("periodFromAddress (#455)", () => {
   it("takes a real period from the address, else the screen's quick pick", () => {
     expect(periodFromAddress({ from: "2026-12-01", to: "2026-12-08" }, "last7", "2026-12-12")).toMatchObject({ from: "2026-12-01", to: "2026-12-08" });
     const dflt = periodFromAddress({ from: "2026-12-09", to: "2026-12-01" }, "last7", "2026-12-12");
     expect(dflt).toMatchObject({ from: "2026-12-06", to: "2026-12-12", fallback: { label: "Last 7 days", from: "2026-12-06", to: "2026-12-12" } });
     expect(periodFromAddress({ from: "2026-13-45", to: "2026-12-08" }, "last30", "2026-12-12")).toMatchObject({ from: "2026-11-13", to: "2026-12-12" });
-  });
-  it("ends the strip at the latest day given", () => {
-    expect(slicerMax("2026-12-12", "2026-12-08", null, "2026-12-20")).toBe("2026-12-20");
-    expect(slicerMax("2026-12-12", undefined)).toBe("2026-12-12");
   });
 });
 

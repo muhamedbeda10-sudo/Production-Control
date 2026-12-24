@@ -73,7 +73,7 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d,
             <LineSwitch line={list.line} />
             <SearchInput label="Search in these orders" placeholder="Filter these orders" value={find} onChange={setFind} />
           </>} on={find.trim() ? 1 : 0}
-          actions={<Button icon={<Printer size={16} aria-hidden />} disabled={!rows.length} onClick={print}>Print this list</Button>} />
+          actions={<Button className="new-wide-only" icon={<Printer size={16} aria-hidden />} disabled={!rows.length} onClick={print}>Print this list</Button>} />
         <div className="new-filters">
           <CountFilter label="Show only" value={chip ? [chip] : []} onChange={(v) => setOnly(v.find((x) => x !== chip) ?? "")}
             options={CHIPS.map((c) => ({ value: c, label: c === "week" && weekNo ? `On week ${weekNo}'s plan` : CHIP[c], count: listed.filter(chipHolds[c]).length })).filter((c) => c.count || c.value === chip || c.value === "late")} />
@@ -90,7 +90,7 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d,
         </div>
       </>}
       table={<div className="new-list">
-        <DataTable key={list.line} fill={!printing} name={`orders-by-order-${list.line.toLowerCase()}`} label={`Orders, ${LINE_NAME[list.line]}`} noun={{ one: "order", other: "orders" }}
+        <DataTable key={list.line} fill={!printing} phone="cards" name={`orders-by-order-${list.line.toLowerCase()}`} label={`Orders, ${LINE_NAME[list.line]}`} noun={{ one: "order", other: "orders" }}
           columns={columns} rows={rows} rowKey={(x) => keyOf(x.row)} busy={loading}
           groupBy={by ? { key: (x) => x.group, head: (name, all) => <GroupHead week={by === "bom" && chip !== "week" ? weekNo : null} name={name} rows={all.map((x) => x.row)} /> } : undefined}
           bulk={canNote ? (picked, clear) => <ReasonForAll day={d.day} rows={picked.map((x) => x.row)} done={clear} /> : undefined}
@@ -113,18 +113,18 @@ const leftOf = (rows: Line[]) => <><b>{formatFigure(rows.reduce((n, { row }) => 
 
 function columnsOf(list: List, d: PageDay, hrefOf: (r: OrderRow) => string): Column<Line>[] {
   return [
-    { id: "mo", header: "Order", value: ({ row: r }) => r.mo, width: 175, pinned: true, cell: ({ row: r }) => (
+    { id: "mo", header: "Order", value: ({ row: r }) => r.mo, width: 170, pinned: true, cell: ({ row: r }) => (
       <span className="new-two"><Link href={hrefOf(r)}><b>{r.mo}</b></Link><span className="hd-muted">{r.bom}{r.urgent || r.priority ? <> <Badge>Urgent</Badge></> : null}{r.noMap ? <> <Link href={partsMapHref(list.line, r.bom)}>No parts map</Link></> : null}</span></span>) },
-    { id: "left", header: "Left", value: ({ row: r }) => r.left, kind: "number", width: list.line === "TR" ? 105 : 130, total: leftOf, cell: ({ row: r }) => (
+    { id: "left", header: "Left", value: ({ row: r }) => r.left, kind: "number", width: list.line === "TR" ? 100 : 130, total: leftOf, cell: ({ row: r }) => (
       <span className="new-two"><span><b>{formatFigure(r.left)}</b> of {formatFigure(r.required)}</span>{r.after && <span className="hd-muted">{formatFigure(r.after.units)} {TO_DO[r.after.at] ?? "to finish"}</span>}</span>) },
     { id: "due", header: "Due", value: ({ row: r }) => r.due, kind: "date", width: 125, cell: ({ row: r }) => (
       <span className="new-two"><span>{r.due ? formatDayShort(r.due) : NONE}</span>
         {r.late ? <Status tone="danger">{days(r.late.daysLate)}</Status> : r.expected ? <Status tone="warning">Expected {formatDayShort(r.expected)}</Status>
           : pastNotLate({ ...r, late: false }, d.day) ? <span className="hd-muted" title="What the weekly sheet dated for this order is made. What is left is on no weekly sheet, so it does not count as late.">Off the weekly sheet</span> : null}</span>) },
-    { id: "held", header: "Held at", value: ({ row: r }) => HELD_LABEL[r.held], width: 165, cell: ({ row: r }) => (
+    { id: "held", header: "Held at", value: ({ row: r }) => HELD_LABEL[r.held], width: 145, cell: ({ row: r }) => (
       <span className="new-two"><span>{HELD_LABEL[r.held]}</span>{r.heldPart && <span className="hd-muted">{r.heldPart}{r.waits ? `: ${lower(waitsWords(r.waits))}` : ""}</span>}{r.most && <span>Most at {STATION_LABEL[r.most.station].toLowerCase()}: {formatFigure(r.most.units)}</span>}</span>) },
-    { id: "why", header: "Why late", value: ({ row: r }) => (r.late ? r.late.reason ?? UNSAID : null), width: 125, cell: ({ row: r }) => (!r.late ? NONE : <span className="new-two">{r.late.reason ? <span>{r.late.reason}</span> : <span className="hd-muted" title={r.late.words || undefined}>No reason yet</span>}{r.late.says && r.left > 0 && <Status tone="warning"><span title="Its newest note says it is done">{formatFigure(r.left)} still open</span></Status>}</span>) },
-    ...list.columns.map((c): Column<Line> => ({ id: c.key, header: c.label, value: ({ row: r }) => r.cells[c.key]?.done ?? null, filterable: false, width: 102, cell: ({ row: r }) => <StageBar cell={r.cells[c.key]} /> })),
+    { id: "why", header: "Why late", value: ({ row: r }) => (r.late ? r.late.reason ?? UNSAID : null), width: 115, cell: ({ row: r }) => (!r.late ? NONE : <span className="new-two">{r.late.reason ? <span>{r.late.reason}</span> : <span className="hd-muted" title={r.late.words || undefined}>No reason yet</span>}{r.late.says && r.left > 0 && <Status tone="warning"><span title="Its newest note says it is done">{formatFigure(r.left)} still open</span></Status>}</span>) },
+    ...list.columns.map((c): Column<Line> => ({ id: c.key, header: c.label, value: ({ row: r }) => r.cells[c.key]?.done ?? null, filterable: false, width: 89, cell: ({ row: r }) => <StageBar cell={r.cells[c.key]} /> })),
   ];
 }
 const lower = (s: string) => s[0].toLowerCase() + s.slice(1);

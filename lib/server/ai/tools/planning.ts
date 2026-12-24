@@ -24,15 +24,15 @@ const onTracker = (mo: string, line: ProductLine) => orderHref({ mo, line });
 export function trackerSummaryTool(loaders = screenRows): ReadTool<Input> {
   return {
     kind: "read", cacheable: true, name: "get_tracker_summary", title: "Checking the production plan and priorities",
-    description: "The monthly Plan Tracker's exact calculated totals, stage cards and progress bottlenecks for TR, LV (USS / PSS panels) or MB (meter boxes). Uses the SAME filters and calculations as the screen, including OSP, excluded components and the core frame's shot blast. Use for plan summaries, totals, filtered orders and production-control priorities instead of re-creating completion with SQL. usePageFilters=true means the filters of the screen the request names, if any; explicit filters override it. Totals cover ALL matching orders; attention is a bounded list, not the total. Bottlenecks describe progress, not proven causes of delay. No due-date forecast is included; for timing read the Delayed MOs (get_production_report, parts delayed).",
+    description: "The monthly Orders page's exact calculated totals, stage cards and progress bottlenecks for TR, LV (USS / PSS panels) or MB (meter boxes). Uses the SAME filters and calculations as the screen, including OSP, excluded components and the core frame's shot blast. Use for plan summaries, totals, filtered orders and production-control priorities instead of re-creating completion with SQL. usePageFilters=true means the filters of the screen the request names, if any; explicit filters override it. Totals cover ALL matching orders; attention is a bounded list, not the total. Bottlenecks describe progress, not proven causes of delay. No due-date forecast is included; for timing read the Delayed MOs (get_production_report, parts delayed).",
     schema: { type: "object", additionalProperties: false, properties: {
       line: { type: "string", enum: [...PRODUCT_LINES] }, usePageFilters: { type: "boolean" }, filters: TRACKER_FILTER_SCHEMA,
       detailLimit: { type: "integer", minimum: 1, maximum: 30 },
     } },
     async run(input, ctx) {
       const line = input.line ?? ctx.line ?? "TR";
-      // each line's Plan Tracker is a screen of its own
-      if (!canSee(ctx.hidden, "tracker.read", line)) return { ok: false, text: `The ${LINE_LABEL[line]} Plan Tracker is not opened for this person.` };
+      // each line's Orders page is a screen of its own
+      if (!canSee(ctx.hidden, "tracker.read", line)) return { ok: false, text: `The ${LINE_LABEL[line]} Orders page is not opened for this person.` };
       let filters: TrackerFilters = {};
       if (input.usePageFilters) {
         if (!ctx.page || ctx.page.path !== "/orders" || ctx.page.filters.view === "weekly") return { ok: false, text: "No monthly tracker is open. Specify the scope explicitly (the weekly plan is not summarised here)." };
@@ -52,7 +52,7 @@ export function trackerSummaryTool(loaders = screenRows): ReadTool<Input> {
           mo: r.mo, bom: r.bom, required: r.state.required, complete: r.complete, remaining: r.remaining,
           onHold: r.hold.onHold, urgent: r.urgent, bottleneck: lvBottleneck(r.state), href: onTracker(r.mo, line),
         }));
-        return { ok: true, text: JSON.stringify({ scope, asOf, totals: trackerTotals(rows, (r) => r.state.required), stages: lvStageStats(rows), attention, attentionTruncated: rows.filter((r) => r.remaining > 0 || r.hold.onHold).length > limit, note: `${emptyScope(rows.length)}Units are ${LINE_WORD[line]}; completion is painting, not delivery. Attention is ordered by hold, urgency, then remaining quantity. No schedule lateness or root cause is inferred.` }), links: [{ label: `${line} Plan Tracker`, href: trackerHref(0, undefined, line) }, ...attention.map((r) => ({ label: `${r.mo} · ${r.bom}`, href: r.href }))] };
+        return { ok: true, text: JSON.stringify({ scope, asOf, totals: trackerTotals(rows, (r) => r.state.required), stages: lvStageStats(rows), attention, attentionTruncated: rows.filter((r) => r.remaining > 0 || r.hold.onHold).length > limit, note: `${emptyScope(rows.length)}Units are ${LINE_WORD[line]}; completion is painting, not delivery. Attention is ordered by hold, urgency, then remaining quantity. No schedule lateness or root cause is inferred.` }), links: [{ label: `${line} Orders page`, href: trackerHref(0, undefined, line) }, ...attention.map((r) => ({ label: `${r.mo} · ${r.bom}`, href: r.href }))] };
       }
       const all = await withLine("TR", () => loaders.tr());
       const rows = filterMasterTracker(all, filters);
@@ -61,7 +61,7 @@ export function trackerSummaryTool(loaders = screenRows): ReadTool<Input> {
         onHold: r.hold.onHold, urgent: r.urgent, progress: masterProgress(r), bottleneck: rowBottleneck(r.required, r.items),
         pendingQuantityDecision: r.pendingQty, href: onTracker(r.mo, "TR"),
       }));
-      return { ok: true, text: JSON.stringify({ scope, asOf, totals: trackerTotals(rows, (r) => r.required), components: trackerItemStats(rows, summaryStage(filters.deptStage)), attention, attentionTruncated: rows.filter((r) => r.remaining > 0 || r.hold.onHold || r.pendingQty).length > limit, note: `${emptyScope(rows.length)}Totals count complete transformer sets, except achievement: the average of every component's making stages (D221); component cards count pieces. OSP reduces in-house targets; CF finishes at shot blast. Attention is ordered by hold, urgency, then remaining sets. No schedule lateness or root cause is inferred.` }), links: [{ label: "Transformer Plan Tracker", href: trackerHref(0, "monthly", "TR") }, ...attention.map((r) => ({ label: `${r.mo} · ${r.bom}`, href: r.href }))] };
+      return { ok: true, text: JSON.stringify({ scope, asOf, totals: trackerTotals(rows, (r) => r.required), components: trackerItemStats(rows, summaryStage(filters.deptStage)), attention, attentionTruncated: rows.filter((r) => r.remaining > 0 || r.hold.onHold || r.pendingQty).length > limit, note: `${emptyScope(rows.length)}Totals count complete transformer sets, except achievement: the average of every component's making stages (D221); component cards count pieces. OSP reduces in-house targets; CF finishes at shot blast. Attention is ordered by hold, urgency, then remaining sets. No schedule lateness or root cause is inferred.` }), links: [{ label: "Transformer Orders page", href: trackerHref(0, "monthly", "TR") }, ...attention.map((r) => ({ label: `${r.mo} · ${r.bom}`, href: r.href }))] };
     },
   };
 }

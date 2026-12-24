@@ -64,6 +64,7 @@ const nextConfig: NextConfig = {
       to("/report/:path*", "/reports"),
       to("/reports/catalog", "/reports"),
       // Orders was the Plan Tracker and the Log's Delays
+      to("/tracker", "/trace", q("mo")),
       to("/tracker", "/orders?view=week", q("view", "weekly")),
       to("/tracker", "/orders?line=MB", q("family", "MB")),
       to("/tracker", "/orders?line=LV", q("family")),

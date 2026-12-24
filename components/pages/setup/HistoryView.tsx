@@ -50,8 +50,8 @@ export function HistoryView({ rows, more, since, filter, paged, tables }: { rows
     { ...plain, id: "when", header: "When", kind: "date", width: 150, pinned: true, value: (l) => l.atISO, cell: (l) => formatDateTime(l.atISO) },
     { ...plain, id: "who", header: "Who", width: 140, value: (l) => l.who, cell: (l) => <span className="new-two"><span>{l.who}</span>{l.byAssistant && <span className="hd-muted">by the assistant</span>}</span> },
     { ...plain, id: "kind", header: "Record", width: 175, value: (l) => l.kind, cell: (l) => <>{l.kind}{l.line && <> <Badge>{LINE_NAME[l.line]}</Badge></>}</> },
-    { ...plain, id: "about", header: "About", width: 210, value: aboutOf, cell: (l) => <span className="new-wrap">{l.order && (l.order.mo || l.order.bom) ? <Link href={traceHref({ mo: l.order.mo, bom: l.order.bom, line: l.line ?? undefined })}>{aboutOf(l)}</Link> : aboutOf(l) ?? NONE}</span> },
-    { ...plain, id: "what", header: "What changed", width: 520, value: (l) => l.what, cell: (l) => (
+    { ...plain, id: "about", header: "About", width: 185, value: aboutOf, cell: (l) => <span className="new-wrap">{l.order && (l.order.mo || l.order.bom) ? <Link href={traceHref({ mo: l.order.mo, bom: l.order.bom, line: l.line ?? undefined })}>{aboutOf(l)}</Link> : aboutOf(l) ?? NONE}</span> },
+    { ...plain, id: "what", header: "What changed", width: 420, value: (l) => l.what, cell: (l) => (
       <span className="new-wrap new-changes"><span>{l.what}{l.reason && <span className="hd-muted">. Why: <span dir="auto">{l.reason}</span></span>}</span>
         {l.changes.map((c) => <span key={c.label}><span className="hd-muted">{c.label}:</span> <span dir="auto">{c.from && c.from !== "—" ? <><s>{c.from}</s> becomes <b>{c.to}</b></> : <b>{c.to}</b>}</span></span>)}</span>) },
     { ...plain, id: "back", header: "Put back", width: 160, hidden: !lines.some((l) => l.restorable), value: () => null, cell: (l) => l.restorable && <Button icon={<Undo2 size={16} aria-hidden />} disabled={busy} onClick={() => void restore(l)}>Put back</Button> },
