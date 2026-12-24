@@ -31,6 +31,14 @@
       "at": "2026-12-24T10:44:06.177Z",
       "do": "start",
       "station": 8
+    },
+    {
+      "at": "2026-12-24T10:50:29.743Z",
+      "do": "pass",
+      "station": 8,
+      "note": "A001: two readers who did not install it set up their own copies: an unfinished release, a second piece left open and code written after its review were refused, two finished pieces were merged, and only the words after a rule's comma may change; their five remarks were mended",
+      "sheet": 3,
+      "mark": "f24dc51fd87e"
     }
   ]
 }
