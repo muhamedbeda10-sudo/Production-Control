@@ -1,6 +1,6 @@
 # Hadi in Production Control
 
-Hadi 0.17.0 for the check (`.github/hadi-gate.mjs`), 0.15.1 for every page. Way: existing. Station now: every page is on Hadi; its last look faults are being mended. Waiting for: nothing.
+Hadi 0.17.0 for the check (`.github/hadi-gate.mjs`), 0.17.3 for every page. Way: existing. Station now: 10, the remarks; every page is on Hadi (releases 83 to 87). Waiting for: nothing.
 Product: `docs/product.md`. Pages: `docs/design-system.md`. System: `docs/system.md`. What must not be lost: `docs/checklist.md`. Asks: `docs/asks.md`. Releases: `docs/release.md`. The line: `docs/line/`.
 
 ## Decisions
@@ -11,3 +11,28 @@ Product: `docs/product.md`. Pages: `docs/design-system.md`. System: `docs/system
 | 2026-12-24 | It runs on `pull_request` (`--public`) | `pull_request_target` | GitHub blocks that event in public repositories; a change under `.github/` is looked at by hand |
 | 2026-12-24 | No stop in Claude Code (`--stop`) | An entry in `.claude/` | Nothing of that kind goes into this repository |
 | 2026-12-24 | No standing rule in the check (`goOn` is false) | `--go-on` | Releases go by themselves; the plan of large work still waits for the owner |
+| 2026-12-24 | All the checking before a release; after it only the deployment's result and `/api/version` | Station 9's walk of the live pages | The owner's word for all applications |
+| 2026-12-24 | The papers keep their names here: pages in `docs/design-system.md`, tests in `docs/testing.md` and the release notes, tasks as GitHub Issues | A second set (`docs/design.md`, `docs/tests.md`, `docs/tasks/`) | One place for each thing |
+
+## Its own remarks
+
+- 2026-12-24, 0.17.3: a double press on the answer of a question on a phone presses once, but its second press lands on the bottom menu under it and changes the page (told to Hadi).
+- Phones are tried with touch on (`isMobile`, `hasTouch`): a small window alone shows the mouse's sizes.
+
+## Hadi's rules here (24-12-2026, at release 87)
+
+| Part | State | What was seen, and why |
+|---|---|---|
+| The flow and the story of each page | Applied | Five pages, each with its story in `docs/product.md`; Today opens on what to decide |
+| Calculations and rules | Applied | Kept apart from the look: 20 days, 36,321 figures the same at each release. Changes to a rule wait for the owner one by one |
+| The shape and what is always in sight | Applied | One bar: the pages, the day, the shift, the search |
+| Tables and entry | Applied | Hadi's `DataTable` everywhere, corrected in place, looks kept on the account. Hadi's check still counts 5 tables drawn by hand (print and typing) |
+| Reports and exports | Partly | The frame is Hadi's; what is inside the Production report, its widths and its Excel are the owner's own layout and stay |
+| The style | Partly | Hadi's, light and dark. 7 colours in `charts.css` are the app's own: the component colours the owner knows |
+| The assistant | Not applied | The owner took AI out of the app on 13-12; Claude works through the API |
+| The phone and the floor | Partly | Orders and Records are cards, no page moves sideways. The weekly plan, the parts maps and a report's sheet still move inside their frame; buttons are 44 px on touch, links in a line, the tick boxes and the heads of those three tables are smaller; a real phone was not tried |
+| After the release | Applied | `hadi-gate` stands before `master`; errors are kept in `ErrorLog` |
+| The papers | Partly | Asks, line, product, system and checklist are kept. The first pieces' line was written after the work, not during it |
+| The four reviews by another reader | Applied | Once for each piece |
+
+The list S01 to S24, measured on the trial copy: `docs/release.md`.

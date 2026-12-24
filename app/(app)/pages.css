@@ -12,7 +12,7 @@ body { margin: 0; }
   .hd-smallbar-start:has(.new-top) { min-inline-size: 0; max-inline-size: 100%; }
   .new-day > .hd-choose { padding-inline: 10px; }
   .new-day > .hd-choose > svg { display: none; }
-  .new-top .hd-segmented button { min-block-size: 38px; padding-inline: 9px; }
+  .new-top .hd-segmented button { min-block-size: 44px; padding-inline: 9px; }
 }
 @media print { .hd-topbar, .hd-smallbar { display: none; } }
 /* a page's own list stands in a frame, as drawn and agreed (Beda, 17 and 22-12) */
@@ -160,7 +160,7 @@ section.new-typed { margin: 0 var(--hd-gutter) var(--hd-space-4); padding: var(-
 .new-bar { padding: 10px var(--hd-gutter); }
 @media (min-width: 901px) { .new-wide .hd-pagebar-narrow { order: 4; flex: 1 1 100%; } }
 /* the words only a reader hears stay inside their list, so they never widen the page; a figure stands under its head */
-.hd-scroll, .new-far, .new-list .hd-editcell { position: relative; }
+.new-far, .new-list .hd-editcell { position: relative; }
 .new-list .hd-editcell[data-kind="number"] > button { flex-direction: row-reverse; }
 .hd-beside-open .new-ask { flex-direction: column; align-items: flex-start; gap: var(--hd-space-1); }
 .new-typed .hd-select { min-inline-size: 110px; }
