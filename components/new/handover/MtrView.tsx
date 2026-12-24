@@ -5,6 +5,7 @@ import { Badge, Button, CountFilter, DataTable, DateRange, Empty, Link, PageBar,
 import { DataPage } from "hadi-next/templates";
 import { downloadXlsx } from "@/components/ExportButton";
 import { useAddress, useGo } from "@/components/new/useAddress";
+import { usePrinting } from "@/components/new/usePrinting";
 import { formatDateTime, formatDate, formatDayShort, formatFigure } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
 import { newHref } from "@/lib/domain/newPages";
@@ -19,7 +20,7 @@ const runWords = (r: MtrRunView): { tone: "success" | "neutral" | "danger"; text
 
 /** Handover, MTR rows: the MTR sheet's own rows as they were read, and the readings. */
 export function MtrView({ rows, runs, readAt, from, to, d, counts, mtr }: ViewProps & { rows: MtrEntry[]; runs: MtrRunView[]; readAt: string | null; from: string; to: string; d: PageDay }) {
-  const go = useGo(), [q, setQ] = useAddress("q"), [only, setOnly] = useAddress("only"), [reads, setReads] = useState(false), needle = q.trim().toLowerCase();
+  const go = useGo(), [q, setQ] = useAddress("q"), [only, setOnly] = useAddress("only"), [reads, setReads] = useState(false), needle = q.trim().toLowerCase(), { printing } = usePrinting();
   const found = rows.filter((r) => !needle || [r.soi, r.msn, r.product, r.code, r.mtrNo, r.mo, r.status].some((x) => x.toLowerCase().includes(needle)));
   const shown = found.filter((r) => (only === "gone" ? r.gone : only === "voided" ? r.voided !== null : true)), gone = found.filter((r) => r.gone).length, voided = found.filter((r) => r.voided !== null).length;
   const columns: Column<MtrEntry>[] = [
@@ -40,10 +41,10 @@ export function MtrView({ rows, runs, readAt, from, to, d, counts, mtr }: ViewPr
       strip={<>
         <div className="new-bar new-wide"><PageBar label="Handover: views, days and search" views={<HandoverViews here="mtr" counts={counts} mtr={mtr} />} on={(needle ? 1 : 0) + (only ? 1 : 0)}
           filters={<div className="new-picks"><DateRange label="From and to" value={{ from, to }} onChange={(p) => go(p ? { from: p.from, to: p.to } : { from: "", to: "" })} /><SearchInput label="Search in these rows" placeholder="Filter these rows" value={q} onChange={setQ} /></div>}
-          actions={<Button aria-pressed={reads} onClick={() => setReads(!reads)}>{last ? `Read ${formatDateTime(last.at)}` : "Not read yet"}</Button>} /></div>
+          actions={<Button aria-pressed={reads} onClick={() => setReads(!reads)}>{last && words!.tone === "danger" ? <Status tone="danger">Last reading failed, {formatDateTime(last.at)}</Status> : readAt ? `Rows as of ${formatDateTime(readAt)}` : last ? `Read ${formatDateTime(last.at)}` : rows.length ? "Its readings" : "Not read yet"}</Button>} /></div>
         {gone + voided > 0 && <CountFilter label="Rows kept and not counted" value={only ? [only] : []} onChange={(v) => setOnly(v.find((x) => x !== only) ?? "")} options={[...(gone ? [{ value: "gone", label: "Gone from the sheet", count: gone }] : []), ...(voided ? [{ value: "voided", label: "Voided", count: voided }] : [])]} />}
       </>}
-      table={<div className="new-list"><DataTable fill name="handover-mtr" label="The MTR's own rows" noun={{ one: "row", other: "rows" }} columns={columns} rows={shown} rowKey={(r) => String(r.id)}
+      table={<div className="new-list"><DataTable fill={!printing} phone="cards" name="handover-mtr" label="The MTR's own rows" noun={{ one: "row", other: "rows" }} columns={columns} rows={shown} rowKey={(r) => String(r.id)}
         onExport={(list) => void downloadXlsx(list.map((r) => ({ Day: r.day ? formatDate(r.day) : r.dateText, SOI: r.soi, MSN: r.msn, Component: r.product, Code: r.code, "MTR #": r.mtrNo, Pieces: r.qty ?? "", State: r.status, Order: r.mo, Counted: mtrLive(r) ? "Yes" : r.gone ? "No: gone from the sheet" : "No: voided" })), `MTR rows ${from} to ${to}`, "MTR")}
         empty={rows.length ? <Empty title="No row matches" action={<Button onClick={() => { setQ(""); setOnly(""); }}>Clear the filters</Button>} /> : <Empty title={`No MTR row from ${formatDayShort(from)} to ${formatDayShort(to)}`} action={<Button onClick={() => go({ from: "", to: "" })}>See the last 30 days</Button>} />}
         note="The sum leaves out the rows gone from the sheet and the voided ones. The transformers only: a panel or a meter box has no MTR." /></div>}

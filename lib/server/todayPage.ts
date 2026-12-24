@@ -7,7 +7,7 @@ import { LINE_NAME, PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/
 import type { PageDay } from "@/lib/domain/pageDay";
 import { stationListOf } from "@/lib/domain/stationList";
 import { cellNum, cellText } from "@/lib/tracking/cells";
-import { decideFirst, kindRows, PACE, STOOD, type DecideOrder, type DecidePieces, type DecidePlan, type DecideReady, type DecideWait, type Decision, type KindRow } from "@/lib/tracking/decideFirst";
+import { decideFirst, kindRows, looseOf, PACE, STOOD, type DecideOrder, type DecidePieces, type DecidePlan, type DecideReady, type DecideWait, type Decision, type KindRow } from "@/lib/tracking/decideFirst";
 import { deliveryRiskOf } from "@/lib/tracking/deliveryRisk";
 import { LOG_COLS, type TrackOutput } from "@/lib/tracking/engine";
 import { workingDays } from "@/lib/tracking/kpis";
@@ -18,13 +18,16 @@ import { paintedOf } from "./handoverPage";
 import { boardOfRun } from "./orderBoard";
 import { lateList, wordsOf } from "./ordersByStation";
 import { daySteps, todayView, type DaySteps, type TodayLine, type TodayView } from "./today";
-import { engineTracker, logView, recordedDays, reportFor, type TrackerRun } from "./tracking";
+import { engineTracker, logView, paperDay, recordedDays, reportFor, type TrackerRun } from "./tracking";
 
 // The new Today page's feed (ADR 0134): the day's steps, what to decide first over the three lines (R016 to R020) and
 // each line by its types. Every figure is the one the page it opens shows; the rules are in lib/tracking/decideFirst.ts.
 
 export interface TodayLineRow { line: ProductLine; planned: number; made: number; left: number; late: number; finished: TodayLine; kinds: KindRow[] }
-export interface TodayPage { steps: DaySteps; painted: { orders: number; pieces: number } | null; rows: Decision[]; lines: TodayLineRow[]; shift: TodayView["shift"]; mtrTo: string | null }
+export interface TodayPage { steps: DaySteps; painted: { orders: number; pieces: number } | null; rows: Decision[]; lines: TodayLineRow[]; shift: TodayView["shift"]; mtrTo: string | null;
+  /** The pieces that wait for a missing part, a component of an order a row, the most first. */ waiting: DecideWait[];
+  /** The stops could not be read, so no machine that stood is named. */ stopsUnread: boolean;
+}
 
 /** The day's own pieces that stand on nothing (R021). */
 function nothingOf(run: TrackerRun, day: string): DecidePieces[] {
@@ -36,11 +39,11 @@ function nothingOf(run: TrackerRun, day: string): DecidePieces[] {
     return nothing ? [{ line, mo: cellText(c[LOG_COLS.mo]), part: componentName(cellText(c[LOG_COLS.part])), pieces: nothing }] : [];
   });
 }
-/** What stands on the orders with no whole unit to show for it, a component's stage a row: the Parts window's own loose pieces. */
+/** What stands on the orders with no whole unit to show for it, a component a row: the Parts window's own loose pieces. */
 function waitingOf(run: TrackerRun): DecideWait[] {
   return run.parts.flatMap((o) => {
     const line = screenLineOf(o.line);
-    return !line ? [] : o.components.flatMap((c) => c.stages.map((x): DecideWait => ({ line, mo: o.mo, part: componentName(c.component), stage: x.stage, done: x.done, plan: x.plan, pieces: x.parts.reduce((n, p) => n + Math.max(0, p.done - x.done * p.perUnit), 0) }))).filter((x) => x.pieces > 0);
+    return !line ? [] : o.components.flatMap((c) => looseOf({ line, mo: o.mo, part: componentName(c.component), stages: c.stages.map((x) => ({ ...x, parts: x.parts.map((p) => ({ key: `${p.no}|${p.name}`, done: p.done, perUnit: p.perUnit })) })) }) ?? []);
   });
 }
 /** What each line finished over its last recorded days up to the day: its units done then, less those done before them. */
@@ -63,11 +66,15 @@ function lineFeed(run: TrackerRun, line: ProductLine, d: PageDay, words: ReturnT
 
 const unitWord = (line: ProductLine, kind: string) => (line === "TR" && /^\d/.test(kind) ? `${kind} kVA` : kind);
 
-/** `lines` = the lines this person sees. Null while nothing is recorded. */
-export async function todayPage(d: PageDay, lines: readonly ProductLine[], now = new Date()): Promise<TodayPage | null> {
+/** What the person may open: the lines whose orders they see, the records, the floor's stops. */
+export interface TodaySees { lines: readonly ProductLine[]; records: boolean; floor: boolean }
+
+/** What the person may not open is not named. Null while nothing is recorded. */
+export async function todayPage(d: PageDay, { lines, records, floor }: TodaySees, now = new Date()): Promise<TodayPage | null> {
+  const asOf = await paperDay(d.day);
   const [run, rep, steps, view, late, log, painted, stops] = await Promise.all([
-    engineTracker(d.day), reportFor(d.day, "full"), daySteps(d.day, d.shift, now), todayView(d.day, d.shift, now), lateList(d.day), logView(d.day, d.day), paintedOf(d.day),
-    stopHoursIn(addDaysISO(d.day, 1 - STOOD.days), d.day, now).catch(() => []),
+    engineTracker(d.day), reportFor(asOf, "full"), daySteps(d.day, d.shift, now), todayView(d.day, d.shift, now), lateList(d.day), logView(d.day, d.day), paintedOf(d.day),
+    stopHoursIn(addDaysISO(d.day, 1 - STOOD.days), d.day, now).catch(() => null),
   ]);
   if (!run || !rep || !view || !late) return null;
   const risk = deliveryRiskOf(rep.out, serialOf(d.day)), pace = await paceOf(d.day, rep.out), offDays = String(rep.inp.settings.offDays ?? "");
@@ -78,12 +85,13 @@ export async function todayPage(d: PageDay, lines: readonly ProductLine[], now =
     workDays: d.day < end ? workingDays(addDaysISO(d.day, 1), end, offDays, serialOf) : 0,
     pace: pace[line] ?? null,
   }));
-  const machines = machineSides([...(log?.entries ?? []), ...(log?.extra ?? [])]).filter((m) => m.machine !== "No machine written");
+  const waiting = waitingOf(run).filter((w) => lines.includes(w.line)).sort((a, b) => b.pieces - a.pieces);
+  const machines = !records ? [] : machineSides([...(log?.entries ?? []), ...(log?.extra ?? [])]).filter((m) => m.machine !== "No machine written");
   return {
-    steps, painted: painted && { orders: painted.rows.length, pieces: painted.rows.reduce((n, o) => n + o.pieces, 0) }, shift: view.shift, mtrTo: run.mtrTo,
+    steps, waiting, stopsUnread: floor && stops === null, painted: painted && { orders: painted.rows.length, pieces: painted.rows.reduce((n, o) => n + o.pieces, 0) }, shift: view.shift, mtrTo: run.mtrTo,
     rows: decideFirst({
-      day: d.day, lines, names: LINE_NAME, unit: unitWord, orders, ready: feeds.flatMap((f) => f.ready), plans, nothing: nothingOf(run, d.day), waiting: waitingOf(run),
-      stops: stops.map((x) => ({ machine: x.machine, hours: x.hours, why: x.reason?.trim() || downtimeLabel(x.reasonCode, x.reason) })),
+      day: d.day, lines, names: LINE_NAME, unit: unitWord, orders, ready: feeds.flatMap((f) => f.ready), plans, nothing: records ? nothingOf(run, d.day) : [], waiting,
+      stops: (floor && stops ? stops : []).map((x) => ({ machine: x.machine, hours: x.hours, why: x.reason?.trim() || downtimeLabel(x.reasonCode, x.reason) })),
       machines: machines.map((m) => ({ machine: m.machine, on: m.on, pieces: m.beyond + m.other.pieces, sheets: m.other.sheets })),
     }),
     lines: view.lines.filter((l) => lines.includes(l.line)).map((l): TodayLineRow => {

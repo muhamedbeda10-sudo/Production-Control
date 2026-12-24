@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 export default async function NewTodayPage({ searchParams }: { searchParams: Promise<{ day?: string; shift?: string }> }) {
   await guardTab("/new/today");
   const d = await pageDay(await searchParams), hidden = hiddenTabsOf(await getCurrentUser());
-  const page = await timed("new.today", () => todayPage(d, PRODUCT_LINES.filter((l) => canSeePath(hidden, "/orders", l))));
+  const page = await timed("new.today", () => todayPage(d, { lines: PRODUCT_LINES.filter((l) => canSeePath(hidden, "/orders", l)), records: !hidden.has("/records"), floor: !hidden.has("/shifts") }));
   return (
     <>
       <DayShift d={d} /><NewCounts d={d} />

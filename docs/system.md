@@ -14,7 +14,7 @@ Beside `docs/product.md`. How the engine works is `docs/engine.md`, where code l
 | R006 | A department's achieved % = each component's made, no more than its target, over the targets of the components it works on | (20 + 10) / (20 + 20) = 75% | Engine |
 | R007 | Painting's achieved % leaves the core frame out on days none is painted | | **Not agreed yet** |
 | R008 | Ready at a station = components the station before has finished and this one has not, never under zero; counted in components, from all recorded so far. Cutting reads "still to cut"; fins stand under Welding as "still to make", outside the sum | 11 cut, 9 welded: 2 ready at Welding | `lib/domain/stationList.ts` |
-| R009 | One late list for every page: late as of the day on the page, off that day's own run. What is ready or left stays as R008 counts, and the page writes both days | Delivered on the 14th: still late on the 13th's page | `/new` reads it; the rest with the swap |
+| R009 | One late list for every page: late as of the day on the page, off that day's own run. What is ready or left stays as R008 counts, and the page writes both days. A day with no papers yet reads the last day before it that has them | Delivered on the 14th: still late on the 13th's page | `/new` reads it; the rest with the swap |
 | R010 | An order has a reason when one from the fixed list was picked in any of its notes; the last one picked counts. Words alone are shown and are no reason | | `/new` |
 | R011 | A photo is reviewed when the last open question on its rows is answered or fixed (a fix on a row that asked nothing reviews nothing); a changed quantity or an added row takes the mark off | | `/new` |
 | R012 | Units beyond their orders are counted, marked extra, and can be answered "extra, right" for that row and that quantity | | `/new` |
@@ -28,7 +28,7 @@ Beside `docs/product.md`. How the engine works is `docs/engine.md`, where code l
 | R020 | The order of "Decide first": late, will be late, a plan that will not finish (the widest gap first), pieces on nothing, pieces waiting for a part, machines that stood long, work outside the plan. Seven rows; the rest behind "Show more" | | `/new` |
 | R021 | A row's pieces stand where the engine placed them: on orders, waiting for another part, outside the orders, a step inside welding or blasting, counted already (bending of a transformer by its cutting paper, a paper older than a floor count), on nothing. They add up to the paper; rows in sheets stand apart (`lib/tracking/rowPlaces.ts`) | 120 pieces: 80 on orders, 30 waiting, 10 outside | `/new` |
 
-The pieces waiting for a part on Today are the Parts window's own loose pieces (what a stage was given and makes no whole unit yet), so an order the engine finished waits for nothing.
+The pieces waiting for a part on Today are what the Parts window says a stage was given and makes no whole unit yet. A piece cut and then bent counts once, at the stage where most of its part stand (`looseOf`, `lib/tracking/decideFirst.ts`), so an order the engine finished waits for nothing.
 
 ## Decisions
 

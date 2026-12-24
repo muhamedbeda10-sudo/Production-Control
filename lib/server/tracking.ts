@@ -935,6 +935,12 @@ export async function recordedDays(): Promise<readonly number[] | null> {
   return (await inputsInForce())?.days ?? null;
 }
 
+/** The day whose papers stand on a day: itself when it has papers, else the last recorded one before it. */
+export async function paperDay(day: string): Promise<string> {
+  const at = serialOf(day), last = at === null ? undefined : (await recordedDays())?.find((x) => x <= at);
+  return last === undefined ? day : isoOf(last);
+}
+
 /** The report a screen asks for by its address: ?day= (ISO; a recorded day, else the newest recorded, else the one
  *  the inputs were taken with) and ?shift= (full | day | night). Null when no inputs were taken yet. */
 export async function reportFor(day?: string | null, shift?: string | null) {

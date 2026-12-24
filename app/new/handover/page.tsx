@@ -10,7 +10,7 @@ import { periodFromAddress } from "@/lib/domain/dateSlicer";
 import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import { linePermKey } from "@/lib/domain/permissions";
 import { getCurrentUser, guardTab, hasPerm, hiddenTabsOf } from "@/lib/server/auth";
-import { getCloseoutData, getClosedDashboard } from "@/lib/server/closeout";
+import { getCloseoutData, getClosed } from "@/lib/server/closeout";
 import { handoverFeed } from "@/lib/server/handoverPage";
 import { pageDay } from "@/lib/server/pageDay";
 import { timed } from "@/lib/server/timing";
@@ -38,8 +38,8 @@ export default async function NewHandoverPage({ searchParams }: { searchParams: 
     return <>{top}<LogView key={closeoutScopeKey(scope)} {...of} entries={c.entries} scope={scope} totalRows={c.totalRows} knownSois={c.knownSois} d={d} can={can} /></>;
   }
   if (step === "closed") {
-    const data = await timed("new.handover.closed", () => getClosedDashboard(resolveClosedPeriod(sp, d.today), resolveClosedBasis(sp)));
-    return <>{top}<ClosedView {...of} data={data} /></>;
+    const c = await timed("new.handover.closed", () => getClosed(resolveClosedPeriod(sp, d.today), resolveClosedBasis(sp)));
+    return <>{top}<ClosedView {...of} data={c.data} rows={c.rows} d={d} can={can} /></>;
   }
   if (step === "mtr") {
     const { from, to } = periodFromAddress(sp, "last30", d.today), v = await timed("new.handover.mtr", () => mtrPageView(from, to));

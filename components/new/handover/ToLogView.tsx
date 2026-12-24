@@ -1,13 +1,14 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, DataTable, Empty, Link, Notice, PageBar, SearchInput, Segmented, useConfirm, type Column } from "hadi-next";
 import { DataPage } from "hadi-next/templates";
 import { addFromPlanTracker, undoLogged } from "@/app/handover/actions";
 import { downloadXlsx } from "@/components/ExportButton";
 import { useAddress } from "@/components/new/useAddress";
-import { formatDate, formatFigure } from "@/lib/domain/format";
+import { usePrinting } from "@/components/new/usePrinting";
+import { formatDate, formatDateTime, formatFigure } from "@/lib/domain/format";
 import { LINE_NAME, lineParam, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import { traceHref } from "@/lib/domain/links";
 import { newHref } from "@/lib/domain/newPages";
@@ -15,6 +16,8 @@ import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { CLOSING_FROM, closingKey, TO_LOG_HOW, type ClosingWait } from "@/lib/tracking/closingFeed";
 import { HandoverViews, type ViewProps } from "./HandoverViews";
 
+/** The last logging of this visit, so Undo stands also after another page was opened; the server takes off only what nobody worked on. */
+const LAST = "handover-last-logged";
 const some = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "" : "s"}`;
 const keyOf = (w: ClosingWait) => closingKey(w.mo, w.item, w.month);
 const sums = (ws: readonly ClosingWait[]) => `${some(ws.length, "row")}, ${some(new Set(ws.map((w) => w.mo)).size, "order")}, ${some(ws.reduce((n, w) => n + w.waiting, 0), "piece")}`;
@@ -24,7 +27,15 @@ const sums = (ws: readonly ClosingWait[]) => `${some(ws.length, "row")}, ${some(
 export function ToLogView({ rows, d, can, counts, mtr }: ViewProps & { rows: ClosingWait[]; d: PageDay; /** the lines this person may log */ can: Record<ProductLine, boolean> }) {
   const router = useRouter(), [confirm, dialog] = useConfirm(), [pending, start] = useTransition();
   const [lineRaw, setLine] = useAddress("lineOf"), line = lineParam(lineRaw) ?? "", [q, setQ] = useAddress("q"), needle = q.trim().toLowerCase();
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null), [logged, setLogged] = useState<readonly number[]>([]);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null), [logged, setLogged] = useState<readonly number[]>([]), { printing } = usePrinting();
+  useEffect(() => {
+    try {
+      const last = JSON.parse(sessionStorage.getItem(LAST) ?? "null") as { ids: number[]; at: string } | null;
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- the browser's own store, read once it is there
+      if (last?.ids.length) { setLogged(last.ids); setMsg({ ok: true, text: `The last logging: ${some(last.ids.length, "row")}, ${formatDateTime(last.at)}.` }); }
+    } catch { /* no store: Undo stands on this page only */ }
+  }, []);
+  const remember = (ids: readonly number[]) => { setLogged(ids); try { if (ids.length) sessionStorage.setItem(LAST, JSON.stringify({ ids, at: new Date().toISOString() })); else sessionStorage.removeItem(LAST); } catch { /* as above */ } };
   const shown = rows.filter((w) => (!line || w.line === line) && (!needle || [w.mo, w.bom, w.product, w.soi ?? "", w.month].some((x) => x.toLowerCase().includes(needle)))), able = shown.filter((w) => can[w.line]);
 
   const send = (work: () => Promise<void>, failed: string) => start(async () => { try { await work(); } catch { setMsg({ ok: false, text: failed }); } });
@@ -36,7 +47,7 @@ export function ToLogView({ rows, d, can, counts, mtr }: ViewProps & { rows: Clo
       fd.set("keys", mine.map(keyOf).join(","));
       const r = await addFromPlanTracker(fd);
       setMsg(r.ok ? { ok: true, text: r.data.added.length ? `${some(r.data.added.length, "row")} logged. Type each one's ERP number once it is printed.` : "The log holds them already." } : { ok: false, text: r.error });
-      if (r.ok) { setLogged(r.data.added); done?.(); router.refresh(); }
+      if (r.ok) { remember(r.data.added); done?.(); router.refresh(); }
     }, "The answer did not come back: refresh the page to see whether they were logged.");
   };
   const undo = () => send(async () => {
@@ -44,7 +55,7 @@ export function ToLogView({ rows, d, can, counts, mtr }: ViewProps & { rows: Clo
     fd.set("ids", logged.join(","));
     const r = await undoLogged(fd);
     setMsg(r.ok ? { ok: true, text: `${some(r.data.undone, "row")} taken off the log.${r.data.undone < logged.length ? " The others were worked on since, so they stay." : ""}` } : { ok: false, text: r.error });
-    setLogged([]);
+    remember([]);
     router.refresh();
   }, "The answer did not come back: refresh the page to see whether they were taken off.");
 
@@ -68,7 +79,7 @@ export function ToLogView({ rows, d, can, counts, mtr }: ViewProps & { rows: Clo
             actions={able.length > 0 && <Button variant="main" busy={pending} onClick={() => void log(able)}>Log all {formatFigure(able.length)}</Button>} /></div>
           {msg && <div className="new-says"><Notice tone={msg.ok ? "success" : "danger"}>{msg.text}{msg.ok && logged.length > 0 && <> <Button disabled={pending} onClick={undo}>Undo</Button></>}</Notice></div>}
         </>}
-        table={<div className="new-list"><DataTable fill name="handover-to-log" label="Finished, not logged" noun={{ one: "row", other: "rows" }} columns={columns} rows={shown} rowKey={keyOf}
+        table={<div className="new-list"><DataTable fill={!printing} phone="cards" name="handover-to-log" label="Finished, not logged" noun={{ one: "row", other: "rows" }} columns={columns} rows={shown} rowKey={keyOf}
           bulk={PRODUCT_LINES.some((l) => can[l]) ? (picked, clear) => <Button variant="main" disabled={pending || !picked.some((w) => can[w.line])} onClick={() => void log(picked, clear)}>Log these</Button> : undefined}
           onExport={(list) => void downloadXlsx(list.map((w) => ({ Order: w.mo, BoM: w.bom, Line: LINE_NAME[w.line], Component: w.product, "Plan month": w.month, "Finished since": w.since, "On the log": w.onLog, "To log": w.waiting })), "Finished, not logged", "To log")}
           empty={rows.length ? <Empty title="No row matches" action={<Button onClick={() => { setLine(""); setQ(""); }}>Clear the filters</Button>} /> : <Empty title="Everything finished is logged">A transformer component shows here once the MTR has it, a panel or a meter box once it is painted.</Empty>}

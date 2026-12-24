@@ -177,3 +177,19 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
 .new-wrong > svg { flex: none; color: var(--hd-warning); }
 .new-wrong[data-tone="danger"] > svg { color: var(--hd-danger); }
 .new-foot { margin: var(--hd-space-2) 0 0; }
+/* on paper: the list alone, wide, its codes whole; what is pressed stays on the screen */
+@page { size: landscape; margin: 10mm; }
+@media print {
+  .new-filters, .new-says, .new-tabs, .new-ask .new-answers, .new-foot button, .hd-panel, .hd-table .hd-box, .hd-table .hd-btn, .hd-card-head .hd-box { display: none !important; }
+  .hd-table :is(td, th) { overflow-wrap: normal; word-break: normal; }
+  .hd-table .new-two > :first-child, .hd-table .hd-link { white-space: nowrap; }
+  /* a head is painted again on every sheet only when nothing in it is placed by itself; the sum stands once, at the end */
+  .hd-table thead, .hd-table thead * { position: static !important; }
+  .hd-table tfoot { display: table-row-group; }
+  .hd-steps { grid-template-columns: repeat(4, 1fr); }
+  .hd-steps li { break-inside: avoid; }
+  .new-list, .new-list > .hd-table-wrap { display: block; overflow: visible; }
+}
+/* the line switch goes on under a phone's edge by itself, never cut */
+@media (max-width: 640px) { .new-picks .hd-segmented { max-inline-size: 100%; overflow-x: auto; } .new-list .hd-cards { overflow-y: auto; } }
+[data-kind="number"] > .new-two { align-items: flex-end; }

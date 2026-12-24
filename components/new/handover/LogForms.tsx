@@ -2,12 +2,12 @@
 
 import { useId, useState } from "react";
 import { Button, DateInput, Dialog, Field, Notice, NumberInput, Select, Textarea, TextInput } from "hadi-next";
-import { addCloseoutNote, setCloseoutStatus, updateCloseoutEntry, updateCloseoutGroup } from "@/app/handover/actions";
+import { addCloseoutNote, setCloseoutStatus, updateCloseoutEntry, updateCloseoutGroup, updateCloseoutNote } from "@/app/handover/actions";
 import { useUnsaved } from "@/components/useUnsaved";
 import { CLOSEOUT_CANCELLED_STATUS, CLOSEOUT_PRODUCTS, CLOSEOUT_STATUSES, cancelLocked, isCancelledStatus, reasonNotes } from "@/lib/domain/closeout";
 import { resolveLine, type ProductLine } from "@/lib/domain/lines";
 import { LV_PANELS } from "@/lib/domain/rules/routing";
-import { daysOf, lineWords, type LogLine, type Send } from "./LogView";
+import { daysOf, erpNumber, lineWords, notErp, type LogLine, type Send } from "./LogView";
 
 /** The components of a line, as its closings name them; another name may be typed. */
 const PRODUCTS_OF: Record<ProductLine, readonly string[]> = { TR: CLOSEOUT_PRODUCTS, LV: LV_PANELS, MB: ["DMB", "SMB"] };
@@ -22,10 +22,12 @@ export function EditForm({ line: l, knownSois, send, onClose }: { line: LogLine;
   useUnsaved(dirty && "The changes typed here");
   const set = (part: Partial<typeof form>) => setForm((f) => ({ ...f, ...part }));
   const locked = cancelLocked(e.status, reasonNotes(l.notes).length);
-  const need = !form.product.trim() ? "its component" : !form.closeoutMo.trim() ? "its ERP number" : !many && (form.qty === null || !form.date) ? "its day and pieces" : "";
+  // a number it had already stands as it is; a new one has the ERP's shape
+  const noErp = form.closeoutMo !== first.closeoutMo || !form.closeoutMo.trim() ? notErp(form.closeoutMo) : null;
+  const need = !form.product.trim() ? "its component" : noErp ? "its ERP number" : !many && (form.qty === null || !form.date) ? "its day and pieces" : "";
   const save = async () => {
     setBusy(true); setError("");
-    const shared = { soi: form.soi, product: form.product, closeoutMo: form.closeoutMo, status: form.status };
+    const shared = { soi: form.soi, product: form.product, closeoutMo: form.closeoutMo === first.closeoutMo ? form.closeoutMo : erpNumber(form.closeoutMo), status: form.status };
     const wrong = many
       ? await send(updateCloseoutGroup, { ids: l.rows.map((r) => r.id).join(","), versions: l.rows.map((r) => r.version).join(","), ...shared }, `${l.rows.length} rows saved.`, onClose)
       : await send(updateCloseoutEntry, { id: String(e.id), version: e.version, date: form.date, fgCode: form.fgCode, qty: String(form.qty ?? ""), ...shared }, "Saved.", onClose);
@@ -43,7 +45,7 @@ export function EditForm({ line: l, knownSois, send, onClose }: { line: LogLine;
           <Field label="SOI" optional><TextInput list={sois} value={form.soi} onChange={(ev) => set({ soi: ev.target.value })} /></Field>
           <Field label="Component"><TextInput list={parts} value={form.product} onChange={(ev) => set({ product: ev.target.value })} /></Field>
           {!many && <Field label="FG code" optional hint={e.fgGuessed ? "Made up from the component and its BoM: check it. Saving the row confirms it." : undefined}><TextInput value={form.fgCode} onChange={(ev) => set({ fgCode: ev.target.value })} /></Field>}
-          <Field label="ERP number"><TextInput placeholder="SF01/MO/…" value={form.closeoutMo} onChange={(ev) => set({ closeoutMo: ev.target.value })} /></Field>
+          <Field label="ERP number" error={form.closeoutMo.trim() ? noErp ?? undefined : undefined} hint={form.closeoutMo.trim() ? undefined : "The row is saved with its number. To change nothing but the state, use the row's own buttons."}><TextInput placeholder="SF01/MO/…" value={form.closeoutMo} onChange={(ev) => set({ closeoutMo: ev.target.value })} /></Field>
           {!many && <Field label="Pieces"><NumberInput min={0} step={1} value={form.qty} onChange={(v) => set({ qty: v })} /></Field>}
           <Field label="State" hint={locked ? "To cancel it, use Cancel it: it asks for the reason." : undefined}><Select value={form.status} onChange={(ev) => set({ status: ev.target.value })} options={picks(CLOSEOUT_STATUSES, e.status).filter((s) => !(locked && isCancelledStatus(s.value)))} /></Field>
         </div>
@@ -57,11 +59,18 @@ export function EditForm({ line: l, knownSois, send, onClose }: { line: LogLine;
 export function CancelForm({ line: l, send, onClose }: { line: LogLine; send: Send; onClose: () => void }) {
   const [why, setWhy] = useState(""), [error, setError] = useState(""), [busy, setBusy] = useState(false), said = reasonNotes(l.notes)[0];
   // the reason is kept once: a second try after a refusal does not write it again
-  const [kept, setKept] = useState(false);
+  const [kept, setKept] = useState<{ id: string; text: string } | null>(null);
   useUnsaved(!!why.trim() && "The reason typed here");
   const save = async () => {
     setBusy(true); setError("");
-    let wrong = why.trim() && !kept ? await send(addCloseoutNote, { id: String(l.head.id), text: why.trim() }, "Note saved.", () => setKept(true)) : null;
+    const text = why.trim();
+    let wrong: string | null = null;
+    if (text && !kept) {
+      const fd = new FormData();
+      fd.set("id", String(l.head.id)); fd.set("text", text);
+      const r = await addCloseoutNote(fd).catch(() => ({ ok: false as const, error: "The answer did not come back: refresh the page to see whether the reason was saved." }));
+      if (r.ok) setKept({ id: String(r.data.id), text }); else wrong = r.error;
+    } else if (text && kept && kept.text !== text) wrong = await send(updateCloseoutNote, { noteId: kept.id, text }, "Reason saved.", () => setKept({ id: kept.id, text }));
     wrong ??= await send(setCloseoutStatus, { ids: l.rows.map((r) => r.id).join(","), status: CLOSEOUT_CANCELLED_STATUS }, `${lineWords(l)} cancelled.`, onClose);
     setBusy(false);
     if (wrong) setError(wrong);

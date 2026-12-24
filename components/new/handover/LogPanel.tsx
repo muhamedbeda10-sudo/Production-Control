@@ -1,11 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Badge, Button, Empty, Facts, Field, Link, Section, SidePanel, Textarea, useConfirm } from "hadi-next";
 import { addCloseoutNote, deleteCloseoutNote, updateCloseoutNote } from "@/app/handover/actions";
-import { useUnsaved } from "@/components/useUnsaved";
-import type { CloseoutEntryView, CloseoutNoteView } from "@/lib/domain/closeout";
+import { reasonNotes, type CloseoutEntryView, type CloseoutNoteView } from "@/lib/domain/closeout";
 import { formatDateTime, formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_NAME, resolveLine } from "@/lib/domain/lines";
 import { orderHref, traceHref } from "@/lib/domain/links";
@@ -14,11 +13,13 @@ import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { daysOf, type LogLine, type Send } from "./LogView";
 
 const NONE = "–";
+/** A note being typed: kept while the panel is shut, on another row or another page of the list. */
+export interface Draft { at: number | "new"; text: string }
 type Action = { label: string; icon?: React.ReactNode; onSelect: () => void };
 
 /** One line of the closing log: what it is, its notes, and the rows it adds up. */
-export function LogPanel({ line: l, d, canEdit, busy, send, actions, onEditRow, onRemove, onClose }: {
-  line: LogLine; d: PageDay; canEdit: boolean; busy: boolean; send: Send; actions: readonly (Action | "line" | object)[]; onEditRow: (r: CloseoutEntryView) => void; onRemove: (rows: CloseoutEntryView[]) => void; onClose: () => void;
+export function LogPanel({ line: l, draft, onDraft, d, canEdit, busy, send, actions, onEditRow, onRemove, onClose }: {
+  line: LogLine; draft: Draft | null; onDraft: (x: Draft | null) => void; d: PageDay; canEdit: boolean; busy: boolean; send: Send; actions: readonly (Action | "line" | object)[]; onEditRow: (r: CloseoutEntryView) => void; onRemove: (rows: CloseoutEntryView[]) => void; onClose: () => void;
 }) {
   const e = l.head, line = resolveLine(e.line), orders = [...new Set(l.rows.map((r) => r.mo).filter((m): m is string => !!m))];
   return (
@@ -32,7 +33,7 @@ export function LogPanel({ line: l, d, canEdit, busy, send, actions, onEditRow, 
         { label: "ERP number", value: e.closeoutMo || "Not typed yet" },
         { label: "State", value: e.status },
       ]} />
-      <Notes line={l} canEdit={canEdit} busy={busy} send={send} />
+      <Notes line={l} draft={draft} onDraft={onDraft} canEdit={canEdit} busy={busy} send={send} />
       {l.rows.length > 1 && (
         <Section level={3} title={`Its ${l.rows.length} closings`} note="The ERP number and the state are written to them all">
           <ul className="new-moved">{l.rows.map((r) => (
@@ -47,10 +48,12 @@ export function LogPanel({ line: l, d, canEdit, busy, send, actions, onEditRow, 
 
 /** The notes, the newest first: what the ERP said and what was done. One is written, rewritten (it keeps its time and
  *  author) or deleted. */
-function Notes({ line: l, canEdit, busy, send }: { line: LogLine; canEdit: boolean; busy: boolean; send: Send }) {
-  const [at, setAt] = useState<number | "new" | null>(null), [text, setText] = useState(""), [confirm, dialog] = useConfirm();
+function Notes({ line: l, draft, onDraft, canEdit, busy, send }: { line: LogLine; draft: Draft | null; onDraft: (x: Draft | null) => void; canEdit: boolean; busy: boolean; send: Send }) {
+  const [at, setAt] = useState<number | "new" | null>(draft?.at ?? null), [text, setText] = useState(draft?.text ?? ""), [trail, setTrail] = useState(false), [confirm, dialog] = useConfirm();
   const was = typeof at === "number" ? l.notes.find((n) => n.id === at)?.text ?? "" : "", changed = at !== null && text.trim() !== was;
-  useUnsaved(changed && "The note typed here");
+  const own = reasonNotes(l.notes), auto = l.notes.filter((n) => n.auto), keep = useRef(onDraft);
+  useEffect(() => { keep.current = onDraft; });
+  useEffect(() => { keep.current(changed && at !== null ? { at, text } : null); }, [changed, at, text]);
   const open = (n: CloseoutNoteView | "new") => { setAt(n === "new" ? n : n.id); setText(n === "new" ? "" : n.text); }, shut = () => { setAt(null); setText(""); };
   const save = () => void (at === "new" ? send(addCloseoutNote, { id: String(l.head.id), text: text.trim() }, "Note saved.", shut) : send(updateCloseoutNote, { noteId: String(at), text: text.trim() }, "Note saved.", shut));
   const remove = async (n: CloseoutNoteView) => { if (await confirm({ title: "Delete this note?", body: n.text, confirm: "Delete the note", danger: true })) await send(deleteCloseoutNote, { noteId: String(n.id) }, "Note deleted."); };
@@ -59,14 +62,15 @@ function Notes({ line: l, canEdit, busy, send }: { line: LogLine; canEdit: boole
     <Section level={3} title="Notes" end={canEdit && at === null && <Button icon={<Plus size={16} aria-hidden />} onClick={() => open("new")}>Add a note</Button>}>
       {dialog}
       {at === "new" && box}
-      {!l.notes.length && at === null && <Empty title="No note yet">What the ERP said and what was done go here.</Empty>}
-      <ul className="new-moved">{l.notes.map((n) => (
+      {!own.length && at === null && <Empty title="No note yet">What the ERP said and what was done go here.</Empty>}
+      <ul className="new-moved">{[...own, ...(trail || auto.some((n) => n.id === at) ? auto : [])].map((n) => (
         <li key={n.id}>{at === n.id ? box : <>
           <span className="new-words" dir="auto">{n.blockedItem && <Badge tone="danger">{n.blockedItem}</Badge>} {n.text}</span>
           <div className="new-ask"><span className="hd-muted">{formatDateTime(n.atISO)}{n.by && `, ${n.by}`}</span>
             {canEdit && at === null && <span className="new-answers"><Button variant="quiet" icon={<Pencil size={16} aria-hidden />} aria-label="Rewrite this note" disabled={busy} onClick={() => open(n)} /><Button variant="quiet" icon={<Trash2 size={16} aria-hidden />} aria-label="Delete this note" disabled={busy} onClick={() => void remove(n)} /></span>}</div>
         </>}</li>
       ))}</ul>
+      {auto.length > 0 && <button type="button" className="new-link" aria-expanded={trail} onClick={() => setTrail(!trail)}>{trail ? "Hide" : "Show"} {auto.length === 1 ? "the line" : `the ${formatFigure(auto.length)} lines`} the log wrote itself</button>}
     </Section>
   );
 }

@@ -53,7 +53,10 @@ What Beda asked for since December that a new page must still do, by page. A box
 - [x] The closing log whole: ERP number in its cell, closed with Undo, cancelled with its reason, edited, deleted, rows of one closing together, notes
 - [x] Closed on the ERP by component against the days before, and by day
 - [x] The MTR's rows and its readings; rows gone or voided shown and not counted
-- [ ] Opened by a reader who did not build it: code, security, use, look
+- [x] One closed on the ERP by mistake opens again from "Closed, row by row"; Undo gives back each row's former state
+- [x] The rows behind "waiting for a part" open beside the page, each piece once
+- [x] Print on every view of Handover
+- [x] Opened by a reader who did not build it (24-12: code, security, use, look); the findings mended and tried again
 
 ## Report and Setup
 - [ ] The sheet and its Excel identical by cells

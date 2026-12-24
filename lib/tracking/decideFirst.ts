@@ -25,7 +25,8 @@ export interface DecideOrder {
 export interface DecideReady { line: ProductLine; mo: string; station: Station; ready: number }
 export interface DecidePlan { line: ProductLine; month: string; left: number; /** Working days of the month after the day. */ workDays: number; /** Units the line finished over the recorded days of the pace, any order, and how many days those are. */ pace: { made: number; days: number } | null }
 export interface DecidePieces { line: ProductLine; mo: string; part: string; pieces: number }
-/** Pieces of a component's stage given to an order that make no whole unit yet, with the units it has done of its plan. */
+/** Pieces of a component given to an order that make no whole unit yet, each once, with the stage that has most of them and
+ *  the units it has done of its plan. */
 export interface DecideWait extends DecidePieces { stage: string; done: number; plan: number }
 export interface DecideStop { machine: string; hours: number; why: string }
 export interface DecideMachine { machine: string; on: number; pieces: number; sheets: number }
@@ -33,7 +34,7 @@ export interface DecideMachine { machine: string; on: number; pieces: number; sh
 export type DecideKind = "late" | "soon" | "plan" | "nothing" | "waiting" | "stood" | "outside";
 export interface Decision {
   kind: DecideKind; tone: "danger" | "warning"; line: ProductLine | null;
-  what: string; where: string; much: string; muchMore: string; since: string; sinceMore: string; holds: string;
+  what: string; where: string; /** The one name its page is narrowed to: a machine, a plan month. */ at?: string; much: string; muchMore: string; since: string; sinceMore: string; holds: string;
 }
 
 const s = (n: number, one: string, many = `${one}s`) => `${formatFigure(n)} ${n === 1 ? one : many}`;
@@ -95,8 +96,8 @@ function planRow(p: DecidePlan, name: string, unit: (kind: string) => string, or
   return [{ gap: g.gap, row: {
     kind: "plan", tone: "danger", line: p.line, what: `${p.month.split(" ")[0]}'s plan will not finish`, where: name,
     much: `${s(p.left, "unit")} left`, muchMore: top(totals(orders.filter((o) => o.line === p.line && o.month === p.month), (o) => unit(o.kind), (o) => o.left), (k, n) => `${k} ${formatFigure(n)}`),
-    since: g.needs === null ? "No working day left" : `${s(p.workDays, "working day")} left`, sinceMore: "",
-    holds: `${g.needs === null ? "" : `Needs ${per(g.needs)} a day. `}The last ${s(p.pace!.days, "recorded day")} made ${formatFigure(g.made)} in all`,
+    at: p.month, since: g.needs === null ? "No working day left" : `${s(p.workDays, "working day")} left`, sinceMore: "",
+    holds: `${g.needs === null ? "" : `Needs ${per(g.needs)} a day. `}The last ${s(p.pace!.days, "recorded day")} finished ${formatFigure(g.made)} in all${p.line === "TR" ? ", those the MTR took with no paper too" : ""}`,
   } }];
 }
 
@@ -125,8 +126,8 @@ function stoodRow(stops: readonly DecideStop[]): Decision[] {
   if (!long.length) return [];
   const why = (m: string) => totals(stops.filter((x) => x.machine === m && x.why), (x) => x.why.split(/[;.,(]/)[0].trim().toLowerCase(), (x) => x.hours)[0]?.[0];
   return [{
-    kind: "stood", tone: "warning", line: null, what: `${s(long.length, "machine")} stood long`, where: joined(long.slice(0, 3).map(([m]) => m)),
-    much: s(Math.round(sum(long, ([, h]) => h) * 100) / 100, "hour"), muchMore: "", since: `The last ${STOOD.days} days`, sinceMore: `${STOOD.hours} hours or more`,
+    kind: "stood", tone: "warning", line: null, what: `${s(long.length, "machine")} stood long`, where: joined(long.slice(0, 3).map(([m]) => m)), ...(long.length === 1 && { at: long[0][0] }),
+    much: s(Math.round(sum(long, ([, h]) => h) * 100) / 100, "hour"), muchMore: "", since: `The last ${STOOD.days} days`, sinceMore: "",
     holds: long.slice(0, 3).map(([m, h]) => `${m} ${s(Math.round(h * 100) / 100, "hour")}${why(m) ? ` for ${why(m)}` : ""}`).join("; "),
   }];
 }
@@ -147,6 +148,17 @@ export interface DecideInput {
   /** A kind as it is said ("1500" of a transformer is "1500 kVA"). */ unit: (line: ProductLine, kind: string) => string;
   orders: readonly DecideOrder[]; ready: readonly DecideReady[]; plans: readonly DecidePlan[];
   nothing: readonly DecidePieces[]; waiting: readonly DecideWait[]; stops: readonly DecideStop[]; machines: readonly DecideMachine[];
+}
+
+/** A component of an order and the pieces of it that make no whole unit yet. A piece cut, then bent, is loose at both
+ *  stages and is one piece: each part counts once, at the stage that has most of it. Null = none waits. */
+export function looseOf(c: Pick<DecideWait, "line" | "mo" | "part"> & { stages: readonly { stage: string; done: number; plan: number; parts: readonly { key: string; done: number; perUnit: number }[] }[] }): DecideWait | null {
+  const most = new Map<string, number>(), at = c.stages.map((x) => ({ x, pieces: sum(x.parts, (p) => {
+    const loose = Math.max(0, p.done - x.done * p.perUnit);
+    most.set(p.key, Math.max(most.get(p.key) ?? 0, loose));
+    return loose;
+  }) })).sort((a, b) => b.pieces - a.pieces)[0];
+  return !at?.pieces ? null : { line: c.line, mo: c.mo, part: c.part, stage: at.x.stage, done: at.x.done, plan: at.x.plan, pieces: Math.round(sum([...most.values()], (n) => n)) };
 }
 
 /** The rows of "Decide first" in their order (R020): late, will be late, the plans that will not finish (the widest gap

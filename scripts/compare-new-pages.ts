@@ -1,7 +1,7 @@
 // The new pages' figures against today's (ADR 0134, D007), on the database the environment names. Reads only. By hand and
 // before a release, on a trial copy:
 //   DATABASE_URL=… npm run compare:new -- [--day YYYY-MM-DD] [--break]
-// Every recorded day and the three lines: By order, By station, the late orders and Plans against today's Orders feed; on
+// Every recorded day and the three lines: By order, By station, the late orders and Plans against today's Orders feed, and Today and Handover against today's; on
 // the newest day also the weekly plan, the delay notes and each open order's page. It prints "identical" or every figure
 // that differs, by name (exit 1). --break adds one to a figure on purpose: it must be caught.
 import { prisma } from "@/lib/db";
@@ -12,6 +12,12 @@ import { filterWeeklyDays } from "@/lib/domain/weeklyPlanView";
 import { notedOrders } from "@/lib/tracking/delays";
 import { COUNTED } from "@/lib/tracking/inputs";
 import { delaysView } from "@/lib/server/delays";
+import { handoverOf } from "@/lib/server/handover";
+import { handoverFeed } from "@/lib/server/handoverPage";
+import { pageDay } from "@/lib/server/pageDay";
+import { daySteps, todayView } from "@/lib/server/today";
+import { todayPage } from "@/lib/server/todayPage";
+import { formatFigure } from "@/lib/domain/format";
 import { oneOrder } from "@/lib/server/oneOrder";
 import { boardOfRun } from "@/lib/server/orderBoard";
 import { orderPage } from "@/lib/server/orderPage";
@@ -89,12 +95,32 @@ async function newestOnly(day: string) {
   }
 }
 
+/** Today and Handover: the steps, each line's figures and the pieces to give, against today's pages and the Orders page. */
+async function dayOn(day: string) {
+  const d = await pageDay({ day }), [page, steps, view, was, now] = await Promise.all([
+    todayPage(d, { lines: PRODUCT_LINES, records: true, floor: true }), daySteps(day, "full"), todayView(day, "full"), handoverOf(d), handoverFeed(day),
+  ]);
+  same(`${day} the steps`, page?.steps, steps);
+  for (const l of page!.lines) {
+    const old = view!.lines.find((x) => x.line === l.line)!, orders = await ordersByOrder(l.line, day, { withClosed: true, delivered: true });
+    for (const k of ["made", "target", "piles", "trend"] as const) same(`${day} ${l.line} today's ${k}`, l.finished[k], old[k]);
+    for (const [k, of] of [["planned", "required"], ["made", "made"], ["left", "left"]] as const) same(`${day} ${l.line} the line, ${k}`, l[k], sum(orders!.list.rows, (r) => r[of]));
+    same(`${day} ${l.line} the types' open orders`, sum(l.kinds, (k) => k.orders), orders!.list.rows.filter((r) => r.required > 0 && r.held !== "closed").length);
+    same(`${day} ${l.line} the types' late orders`, sum(l.kinds, (k) => k.late), l.late);
+  }
+  same(`${day} pieces waiting add up`, page!.rows.find((r) => r.kind === "waiting")?.much ?? "0 pieces", `${formatFigure(sum(page!.waiting, (w) => w.pieces))} pieces`);
+  same(`${day} to give, orders`, now.painted?.length, was.painted?.length);
+  same(`${day} to give, pieces`, sum(now.painted ?? [], (o) => o.pieces), sum(was.painted ?? [], (o) => o.pieces));
+  same(`${day} to log`, now.toLog, was.toLog);
+}
+
 async function main() {
   const all = ((await recordedDays()) ?? []).map(isoOf), days = only ? [only] : all;
   newest = all[0];
   for (const day of days) {
     const was = wrong.length;
     for (const line of PRODUCT_LINES) await lineOn(line, day);
+    await dayOn(day);
     if (day === newest) await newestOnly(day);
     console.log(`${day}: ${wrong.length === was ? "identical" : `${wrong.length - was} differ`}`);
   }

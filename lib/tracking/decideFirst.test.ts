@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decideFirst, kindRows, planGap, type DecideInput, type DecideOrder } from "./decideFirst";
+import { decideFirst, kindRows, looseOf, planGap, type DecideInput, type DecideOrder } from "./decideFirst";
 
 // Made-up orders: no figure here is the factory's.
 const order = (x: Partial<DecideOrder>): DecideOrder => ({ line: "TR", mo: "A-1", kind: "100", month: "March 2030", required: 10, made: 4, left: 6, held: "Cut", late: null, expected: null, due: null, ...x });
@@ -55,4 +55,16 @@ describe("kindRows", () => {
       { kind: "100", orders: 2, planned: 20, made: 8, left: 15, late: 1, most: { held: "Welding", units: 9 } },
     ]);
   });
+});
+
+describe("looseOf", () => {
+  const part = (key: string, done: number, perUnit = 1) => ({ key, done, perUnit });
+  const loose = (stages: Parameters<typeof looseOf>[0]["stages"]) => looseOf({ line: "MB", mo: "B-1", part: "Case", stages });
+  it("counts a piece cut and bent once, at the stage that has most of its order's", () => {
+    expect(loose([
+      { stage: "Cutting", done: 2, plan: 10, parts: [part("side", 8), part("back", 2), part("bracket", 10, 2)] },
+      { stage: "Bending", done: 1, plan: 10, parts: [part("side", 5), part("back", 1), part("bracket", 12, 2)] },
+    ])).toMatchObject({ pieces: 6 + 10, stage: "Bending", done: 1 });
+  });
+  it("is nothing when every piece is in a whole unit", () => expect(loose([{ stage: "Cutting", done: 3, plan: 10, parts: [part("side", 3), part("bracket", 6, 2)] }])).toBeNull());
 });
