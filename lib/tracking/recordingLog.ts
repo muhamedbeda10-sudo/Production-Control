@@ -249,7 +249,7 @@ const FIX_WORD: Record<keyof LogFix | keyof AttFix, string> = { day: "day", shif
 export function movedSince<T extends LogFix | AttFix>(now: T, was: T): string | null {
   const said = (v: unknown) => String(v ?? "").trim();
   const moved = (Object.keys(now) as (keyof T & keyof typeof FIX_WORD)[]).filter((k) => said(now[k]) !== said(was[k]));
-  return moved.length ? `Someone changed this row after the page was read: ${moved.map((k) => `${FIX_WORD[k]} is ${said(now[k]) || "empty"} now`).join(", ")}. Refresh the page, then change it.` : null;
+  return moved.length ? `This row changed after the page was read: ${moved.map((k) => `${FIX_WORD[k]} is ${said(now[k]) || "empty"} now`).join(", ")}. Close this and change the row as it stands now.` : null;
 }
 
 /** A fix as the Record papers checks take a row (logIssues): the parts # and note it keeps from the row's cells. */

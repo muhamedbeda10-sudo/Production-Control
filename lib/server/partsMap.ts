@@ -138,6 +138,12 @@ export async function mapLineOf(id: number): Promise<{ line: ProductLine | null;
   return r ? { line: r.line, model: String(r.cells[PMAP_COLS.model] ?? "").trim(), fields: mapLineFields(r.cells), voided: !!r.voidedAt } : null;
 }
 
+/** The map a recorded row counts by, by the address that asks for it (`rowMapHref`); the name asked when it has none. */
+export async function countedMap(line: ProductLine, ask: { of?: string; mo?: string; fg?: string; part?: string }): Promise<string> {
+  if (!ask.of) return "";
+  return (await partsMapView(line, ask.of, { mo: ask.mo, fg: ask.fg, component: ask.part }))?.model || ask.of;
+}
+
 /** A line's maps, and the lines of `model` (none asked: the one with the most lines). A name that is no map, or `counts`
  *  (an order's own question), gives the map the engine counts its papers by (of one component when it is named): its
  *  own, its FG's, its line's; none of them = no map, never another product's. */

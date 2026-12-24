@@ -439,11 +439,11 @@ async function changeOf(input: LogIn): Promise<LogChange | string> {
     if (!att) return `Row ${id} is not a production or attendance row of the Log — read the ids with get_log_rows.`;
     const set = input.set ?? {}, own = attFixOf(att);
     const fix = { ...own, ...Object.fromEntries(Object.entries(set).filter(([k]) => k in own)) };
-    const parsed = logChangeSchema.safeParse({ kind: "att", id, fix, anyway });
+    const parsed = logChangeSchema.safeParse({ kind: "att", id, fix, was: own, anyway });
     return parsed.success ? parsed.data : parsed.error.issues.map((x) => x.message).join("; ");
   }
-  const fix = { ...logFixOf(row), ...(input.set ?? {}) };
-  const parsed = logChangeSchema.safeParse({ kind: "fix", id, fix, anyway });
+  const was = logFixOf(row), fix = { ...was, ...(input.set ?? {}) };
+  const parsed = logChangeSchema.safeParse({ kind: "fix", id, fix, was, anyway });
   return parsed.success ? parsed.data : parsed.error.issues.map((x) => x.message).join("; ");
 }
 

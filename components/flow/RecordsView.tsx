@@ -25,7 +25,7 @@ import { componentName, componentWords } from "@/lib/domain/componentName";
 import { filterMatch } from "@/lib/domain/filterAddress";
 import { formatDate, formatDateTime, formatQty } from "@/lib/domain/format";
 import { lineParam, type ProductLine } from "@/lib/domain/lines";
-import { partsMapHref, traceHref } from "@/lib/domain/links";
+import { partsMapHref, rowMapHref, traceHref } from "@/lib/domain/links";
 import type { PageDay } from "@/lib/domain/pageDay";
 import { stepPaper, sumOf } from "@/lib/domain/rowPick";
 import type { SheetCols } from "@/lib/domain/sheet";
@@ -478,7 +478,7 @@ function RecordsTable({ rows: all, dated, shiftShown, whole, fold, needsLook, ca
     if (!needsLook(e) || e.voided) return null;
     const kind = lookKindOf(e);
     if (kind === "Missing from a parts map") return e.line === "TR" && e.bom && e.review!.some((w) => missingPartOf(w) !== null)
-      ? <Button size="sm" onClick={() => onMap(e)}>Add to the map</Button> : <Link className="fl-link" href={partsMapHref(e.line, e.bom || e.fg)}>Open the map</Link>;
+      ? <Button size="sm" onClick={() => onMap(e)}>Add to the map</Button> : <Link className="fl-link" href={rowMapHref({ ...e, mo: e.placedMo || e.mo })}>Open the map</Link>;
     const say = canAccept ? rightFor(kind) : null;
     return <>{say && <Button size="sm" onClick={() => onRight(e)}>{RIGHT_SAID[say].button}</Button>}{canEdit(e) && <Button size="sm" variant={say ? "ghost" : undefined} onClick={() => edit(e)}>{say ? "Fix" : "Fix the row"}</Button>}</>;
   };

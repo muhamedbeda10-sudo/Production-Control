@@ -70,6 +70,7 @@ describe("a box order's design map (#1165)", () => {
     expect(mapNamesFor("MB", p, { model: "TMB-2" })).toEqual(["TMB-2", "FG-P", "MB"]);
     expect(mapNamesFor("MB", p, { model: "FG-P", mo: "m2" })).toEqual(["TMB-2", "FG-P", "MB"]);
     expect(mapNamesFor("MB", p, { model: "FG-P" })).toEqual(["FG-P", "MB"]); // two designs, no order named
+    expect(mapNamesFor("MB", p, { model: "FG-D", fg: "FG-D" })).toEqual(["FG-D", "MB"]); // a paper with no order reads no design
     expect(mapNamesFor("MB", p, { model: "D1", mo: "" })).toEqual(["D1", "FG-D", "MB"]);
     expect(mapNamesFor("LV", p, { model: "NOPE" })).toEqual(["NOPE"]);
     expect(mapNamesFor("TR", [], { model: "99001E11M11" })).toEqual(["99001E11M11"]);

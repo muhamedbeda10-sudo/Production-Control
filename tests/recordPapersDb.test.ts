@@ -139,7 +139,7 @@ describe.skipIf(!URL)("recordPapers on a real database", () => {
     const ok = await T.reviewLogChange(first, ALL);
     expect(ok).toMatchObject({ rows: 1 });
     expect(await T.saveLogChange(first, (ok as { at: number }).at, by, "", ALL)).toEqual({ rows: 1 });
-    expect(await T.reviewLogChange({ kind: "att", id: rows[0].id, fix: { ...held, vacation: 4 }, was: held }, ALL)).toEqual({ error: expect.stringMatching(/absent is 1 now/) });
+    expect(await T.reviewLogChange({ kind: "att", id: rows[0].id, fix: { ...held, vacation: 4 }, was: held }, ALL)).toEqual({ moved: true, error: expect.stringMatching(/absent is 1 now/) });
     // a blank Present clears a typed figure: the row is voided, not deleted
     const s = { ...t, dept: "Shot Blasting" };
     expect(await T.saveTypedAttendance([s], by)).toEqual({ added: 1, changed: 0, cleared: 0 });
@@ -268,7 +268,7 @@ describe.skipIf(!URL)("recordPapers on a real database", () => {
     expect(await T.saveLogChange({ kind: "fix", id, fix: { ...fix, qty: 7 } }, at, by, "", ALL)).toEqual({ rows: 1 });
     // a page read before that fix changes another field: refused, the figure is not put back (#1291)
     const old = { kind: "fix" as const, id, fix: { ...fix, shift: "Night" }, was: fix };
-    expect(await T.reviewLogChange(old, ALL)).toEqual({ error: expect.stringMatching(/quantity is 7 now/) });
+    expect(await T.reviewLogChange(old, ALL)).toEqual({ moved: true, error: expect.stringMatching(/quantity is 7 now/) });
     expect(await T.reviewLogChange({ ...old, fix: { ...fix, qty: 7, shift: "Night" }, was: { ...fix, qty: 7 } }, ALL)).toMatchObject({ rows: 1 });
     expect(((await db.trackRow.findUniqueOrThrow({ where: { id } })).cells as Cell[]).slice(0, 7)).toEqual([46365, "Day", "Cutting", "Bodor 1 (B4-09)", "TX-12006", "Tank", 7]);
     const again = await review({ part: "Coil", qty: 5 });

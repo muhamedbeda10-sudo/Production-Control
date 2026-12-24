@@ -63,15 +63,24 @@ export function AttendanceView({ d, feed, counts, papers, shots, byPaper, canFix
   const duplicate = (rs: AttEntry[]) => add((k) => rs.map((a, i) => blankAttTyped(k + i, { shift: a.shift, dept: a.dept })));
   /** A figure changed in its cell saves at once; when its photo was reviewed, or the row now looks recorded already, the
    *  question comes up first. */
-  const saveCell = async (a: AttEntry, k: (typeof ATT_FIGURES)[number], v: number | null) => {
-    const seen: AttEntry = { ...a, ...Object.fromEntries(ATT_FIGURES.map((x) => [x, figure(a, x)])) }, was = attFixOf(seen), fix = { ...was, [k]: v }, issue = attFixIssue(fix);
+  // one after another: a cell left with Tab starts its save while the one before is on its way, and reads what that one kept
+  const kept = useRef<{ on: AttendanceFeed; of: Map<number, AttFix> }>({ on: feed, of: new Map() }), saving = useRef<Promise<unknown>>(Promise.resolve());
+  const saveCell = (a: AttEntry, k: (typeof ATT_FIGURES)[number], v: number | null) => {
+    const next = saving.current.then(() => saveOne(a, k, v));
+    saving.current = next.catch(() => {});
+    return next;
+  };
+  const saveOne = async (a: AttEntry, k: (typeof ATT_FIGURES)[number], v: number | null) => {
+    if (kept.current.on !== feed) kept.current = { on: feed, of: new Map() };
+    const was = kept.current.of.get(a.id) ?? attFixOf(a), seen: AttEntry = { ...a, ...was }, fix = { ...was, [k]: v }, issue = attFixIssue(fix);
     if (issue) throw new Error(issue[0].toUpperCase() + issue.slice(1));
     const edit = { kind: "att" as const, id: a.id, fix, was }, r = await reviewLog({ change: edit });
     if (!r.ok) throw new Error(r.error);
     if (r.data.flags.length || r.data.reviewed) return new Promise<void>((ok, no) => { settle.current = { ok, no: () => no(new Error("Not saved. Enter to be asked again, or Escape")) }; setFixing({ row: seen, preset: fix, asks: r.data }); });
     const s = await saveLog({ change: edit, at: r.data.at, reason: "" });
     if (!s.ok) throw new Error(s.error);
-    setMine({ on: feed, of: { ...(mine.on === feed ? mine.of : {}), [`${a.id}|${k}`]: v } });
+    kept.current.of.set(a.id, fix);
+    setMine((m) => ({ on: feed, of: { ...(m.on === feed ? m.of : {}), [`${a.id}|${k}`]: v } }));
     setUndo({ row: { ...a, ...fix }, preset: was });
     router.refresh();
   };
@@ -124,7 +133,7 @@ export function AttendanceView({ d, feed, counts, papers, shots, byPaper, canFix
         panel={historyOf ? <SidePanel panelKey={`h${historyOf.id}`} title={`History of ${whatOf(historyOf)}`} sub={formatDayShort(historyOf.day)} onClose={() => setHistoryOf(null)}><RowHistory query={`table=TrackRow&id=${historyOf.id}`} label={whatOf(historyOf)} onRestored={() => router.refresh()} /></SidePanel>
           : set && photo !== null ? <PhotoPanel id={photo} set={set} band={current?.recording === photo ? current.place ?? null : null} order={order} reviewed={reviewed} canFix={canFix} onMark={mark} more={byPaper[photo] && { att: 0, stops: byPaper[photo].stops }} onOpen={(id) => { setAt(null); setWhole(false); setPaper(String(id)); }} onClose={() => setPaper("")} /> : undefined}
       />
-      {fixing && <AttendanceFix {...fixing} onClose={() => { setFixing(null); settle.current?.no(); settle.current = null; }} onDone={() => { settle.current?.ok(); settle.current = null; router.refresh(); }} />}
+      {fixing && <AttendanceFix {...fixing} onClose={() => { setFixing(null); settle.current?.no(); settle.current = null; }} onDone={() => { settle.current?.ok(); settle.current = null; if (!fixing.preset) setUndo(null); router.refresh(); }} />}
       {change && <ChangeDialog change={change} reviewed={feed.rows.filter((a) => "ids" in change && change.ids.includes(a.id)).map((a) => (a.recording === null ? undefined : reviewed[a.recording])).find(Boolean)} onClose={() => setChange(null)} onDone={() => router.refresh()} />}
       {typing && canType && <TypeShift key={`${d.day}|${typing}`} feed={feed} groups={groups} day={d.day} shift={typing} onShift={(s) => setType(s)} onClose={() => setType("")} onSaved={() => router.refresh()} />}
     </>

@@ -13,6 +13,7 @@ import { getCurrentUser, guardTab } from "@/lib/server/auth";
 import { partsGaps } from "@/lib/server/bomPartsCheck";
 import { getShiftHours } from "@/lib/server/data";
 import { pageDay } from "@/lib/server/pageDay";
+import { countedMap } from "@/lib/server/partsMap";
 import { libraryView } from "@/lib/server/planLibrary";
 import { timed } from "@/lib/server/timing";
 
@@ -37,7 +38,7 @@ export default async function NewSetupPage({ searchParams }: { searchParams: Pro
     const line = lineParam(sp.line ?? "");
     if (table === "maps") {
       const mine = line && mapLines.includes(line) ? line : mapLines[0];
-      return <>{counts}<MapsPage key={mine} line={mine} lines={mapLines} model={sp.bom ?? ""} tabs={tabs} here="maps" /></>;
+      return <>{counts}<MapsPage key={mine} line={mine} lines={mapLines} model={sp.bom || (await countedMap(mine, sp))} tabs={tabs} here="maps" /></>;
     }
     const gap = gapTabOf(sp.gap);
     if (gap === "maps") return <>{counts}<MapGapsView key={line ?? "TR"} line={line ?? "TR"} found={await timed("new.setup.gaps", () => partsGaps(line ?? "TR"))} tabs={tabs} here="gaps:maps" /></>;

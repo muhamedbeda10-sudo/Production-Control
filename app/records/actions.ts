@@ -19,18 +19,24 @@ import { logDraftOf } from "@/lib/tracking/intake";
 
 const NO_INPUTS = "The report has no inputs yet.";
 
+/** A change refused; one whose row moved meanwhile also reads the page again, so the row stands as it is now (#1291). */
+function refused(r: { error: string; moved?: boolean }): never {
+  if (r.moved) refreshFigures();
+  throw new UserError(r.error);
+}
+
 /** The review of a change: the MOs whose figures move and the rows flagged; `at` is what Confirm sends back. */
 export const reviewLog = action(reviewLogSchema, { can: "papers.fix" }, async ({ change }, { user }) => {
   const r = await reviewLogChange(change, fixLines(user));
   if (!r) throw new UserError(NO_INPUTS);
-  if ("error" in r) throw new UserError(r.error);
+  if ("error" in r) refused(r);
   return r;
 }, "review the change");
 
 export const saveLog = action(saveLogSchema, { can: "papers.fix" }, async ({ change, at, reason }, { user }) => {
   const r = await saveLogChange(change, at, { id: user.id, name: user.name ?? user.email ?? null }, reason, fixLines(user));
   if ("stale" in r) throw new UserError("Something was recorded since the review: review it again.", "stale");
-  if ("error" in r) throw new UserError(r.error);
+  if ("error" in r) refused(r);
   refreshFigures();
   return r.rows;
 }, "save the change");

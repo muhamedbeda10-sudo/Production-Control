@@ -76,10 +76,18 @@ export function orderLanding(
   return { to: "tracker", line: target.line, text, closed: found.open === 0 };
 }
 
-/** A line's parts maps on Setup › Configuration (ADR 0043): opened on the map the BoM's or FG's papers count by
- *  (`mapNamesFor`): a transformer BoM's own, an LV panel's or a meter box's own, its FG's or its line's. */
+/** A line's parts maps on Setup › Configuration (ADR 0043): a transformer BoM's map opened on it; the LV panels' and
+ *  meter boxes' open on the line (a row of theirs: `rowMapHref`). */
 export function partsMapHref(line: ProductLine, bom?: string | null): string {
   const q = new URLSearchParams({ table: "maps", line });
-  if (bom) q.set("bom", bom);
+  if (bom && line === "TR") q.set("bom", bom);
+  return `/admin/library?${q}`;
+}
+
+/** The parts map a recorded row counts by, opened on Setup: the page finds it as the engine does (`countedMap`), so a line
+ *  is never added to an empty map beside it. */
+export function rowMapHref(row: { line: ProductLine; bom: string; fg: string; mo: string; part: string }): string {
+  const q = new URLSearchParams({ table: "maps", line: row.line });
+  for (const [k, v] of [["of", row.bom || row.fg], ["mo", row.mo], ["fg", row.fg], ["part", row.part]] as const) if (v) q.set(k, v);
   return `/admin/library?${q}`;
 }

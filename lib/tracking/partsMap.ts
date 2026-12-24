@@ -112,8 +112,9 @@ export function mapNamesFor(line: ProductLine, plan: Grid, ask: MapAsk): string[
     const mo = norm(r[C.mo]), o = { design: String(r[BOX_DESIGN] ?? "").trim(), fg: String(r[C.fg] ?? "").trim(), line: line === "LV" ? String(r[C.line as number] ?? "").trim() : line };
     if (mo && (ask.mo ? mo === norm(ask.mo) : [o.design, o.fg].some((x) => norm(x) === norm(ask.model)))) orders.push(o);
   }
-  const same = (a: string, b: string) => norm(a) === norm(b), found = names(orders.map((o) => o.design)), ofFg = orders.some((o) => same(o.fg, ask.model) && !same(o.design, ask.model));
-  const designs = ask.mo || found.length === 1 ? found : [];
+  const same = (a: string, b: string) => norm(a) === norm(b), found = names(orders.map((o) => o.design)), ofFg = same(ask.fg ?? "", ask.model) || orders.some((o) => same(o.fg, ask.model) && !same(o.design, ask.model));
+  // a paper (its FG is named) reads its order's design only when it names the order and no BoM of its own
+  const designs = ask.fg ? (ask.mo && ofFg ? found : []) : ask.mo || found.length === 1 ? found : [];
   return names([...(ofFg ? [...designs, ask.model] : [ask.model, ...designs]), ask.fg ?? "", ...orders.map((o) => o.fg), ...(orders.length ? orders.map((o) => o.line) : line === "MB" ? PMAP_LINES.MB : [])]);
 }
 

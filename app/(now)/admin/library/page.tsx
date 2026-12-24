@@ -5,6 +5,7 @@ import { libraryView } from "@/lib/server/planLibrary";
 import { libTable, type LibTableId } from "@/lib/domain/planLibrary";
 import { PRODUCT_LINES, lineParam, type ProductLine } from "@/lib/domain/lines";
 import { partsGaps } from "@/lib/server/bomPartsCheck";
+import { countedMap } from "@/lib/server/partsMap";
 import { gapTabOf } from "@/lib/domain/gaps";
 import { PlanLibrary } from "@/components/PlanLibrary";
 import { getShiftHours } from "@/lib/server/data";
@@ -45,7 +46,7 @@ export default async function PlanLibraryPage({ searchParams }: { searchParams: 
       canEdit={userCan(me, "planLibrary.edit")}
       mapLines={mapLines}
       mapLine={mapLines.includes(line) ? line : mapLines[0] ?? "TR"}
-      mapModel={sp.bom ?? null}
+      mapModel={sp.bom || (asked === "maps" && (await countedMap(line, sp))) || null}
     />
   );
 }

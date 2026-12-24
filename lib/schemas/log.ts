@@ -7,6 +7,8 @@ import { text } from "./common";
 
 const PICK = "Pick the rows to change.";
 const rows = z.array(z.number().int().positive(), { error: PICK }).max(500, { error: "At most 500 rows at once." });
+// a row as its page held it (#1291): compared whole, so never cut
+const whole = z.string().trim().max(5000);
 const anyway = rows.optional().transform((l) => l ?? []);
 
 const fix = z.object({
@@ -16,14 +18,16 @@ const fix = z.object({
 
 // an attendance row's figures (ADR 0120): whole numbers checked by the server (attFixIssue), a blank one null
 const figure = z.number().finite().nullable().catch(null);
-const attFix = z.object({ present: figure, absent: figure, vacation: figure, rental: figure, overtime: figure, leadman: figure, note: text(500) });
+const attFix = z.object({ present: figure, absent: figure, vacation: figure, rental: figure, overtime: figure, leadman: figure, note: text(1000, "The note is longer than 1,000 characters.") });
+const wasFix = z.object({ day: whole, shift: whole, stage: whole, machine: whole, fg: whole, part: whole, qty: z.number().finite().nullable(), mo: whole, bom: whole }).optional();
+const wasAtt = attFix.extend({ note: whole }).optional();
 
 export const logChangeSchema: z.ZodType<LogChange, unknown> = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("fix"), id: z.number({ error: PICK }).int().positive(), fix, was: fix.optional(), anyway }),
+  z.object({ kind: z.literal("fix"), id: z.number({ error: PICK }).int().positive(), fix, was: wasFix, anyway }),
   z.object({ kind: z.literal("void"), ids: rows.min(1, { error: PICK }), reason: text(300).refine((r) => r.length > 0, { error: "Say why it is voided." }) }),
   z.object({ kind: z.literal("restore"), ids: rows.min(1, { error: PICK }), anyway }),
-  z.object({ kind: z.literal("att"), id: z.number({ error: PICK }).int().positive(), fix: attFix, was: attFix.optional(), anyway }),
-  z.object({ kind: z.literal("fixes"), fixes: z.array(z.object({ id: z.number().int().positive(), fix, was: fix.optional() }), { error: PICK }).min(1, { error: PICK }).max(500, { error: "At most 500 rows at once." }), anyway }),
+  z.object({ kind: z.literal("att"), id: z.number({ error: PICK }).int().positive(), fix: attFix, was: wasAtt, anyway }),
+  z.object({ kind: z.literal("fixes"), fixes: z.array(z.object({ id: z.number().int().positive(), fix, was: wasFix }), { error: PICK }).min(1, { error: PICK }).max(500, { error: "At most 500 rows at once." }), anyway }),
 ], { error: PICK });
 
 export const reviewLogSchema = z.object({ change: logChangeSchema });

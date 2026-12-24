@@ -1554,8 +1554,10 @@ export type LogFlag = { id: number; what: string; why: string[] };
 type PlannedRow = { id: number; tab: RecordedTab; at: number; before: Cell[]; after: Cell[] };
 /** The tabs a void / put-back takes (an MTR row too, #1135: an older batch's supply the SOI would count on a newer MO). */
 type RecordedTab = "log" | "att" | "mtr" | typeof EXTRA_TAB;
+/** Why a change is not made; `moved`: its row changed since the page was read, so the page is read again. */
+type LogRefusal = { error: string; moved?: boolean };
 type LogPlan = { rows: PlannedRow[]; flags: LogFlag[] };
-async function logChangePlan(change: LogChange, may: ReadonlySet<ProductLine>): Promise<LogPlan | { error: string }> {
+async function logChangePlan(change: LogChange, may: ReadonlySet<ProductLine>): Promise<LogPlan | LogRefusal> {
   if (change.kind === "att") return attChangePlan(change, may);
   const fixes = fixesOf(change), pageHeld = heldOf(change), fixing = change.kind === "fix" || change.kind === "fixes";
   const ids = fixing ? [...fixes.keys()] : change.ids;
@@ -1581,7 +1583,7 @@ async function logChangePlan(change: LogChange, may: ReadonlySet<ProductLine>): 
       const fix = fixes.get(id)!;
       if (voided) return { error: "Put the row back before fixing it." };
       const was = pageHeld.get(id), moved = was ? movedSince(logFixOf(cells), was) : null;
-      if (moved) return { error: moved };
+      if (moved) return { error: moved, moved: true };
       // the rules a row of Record papers meets (REC-4): the lists, a machine on Cutting, a whole quantity above 0…
       if (!rules) {
         if (!held) return { error: "The report has no inputs yet." };
@@ -1610,7 +1612,7 @@ async function logChangePlan(change: LogChange, may: ReadonlySet<ProductLine>): 
 }
 
 /** An attendance row's fix (ADR 0120): a live row of the Log's attendance, its figures checked as a paper's. */
-async function attChangePlan(change: Extract<LogChange, { kind: "att" }>, may: ReadonlySet<ProductLine>): Promise<LogPlan | { error: string }> {
+async function attChangePlan(change: Extract<LogChange, { kind: "att" }>, may: ReadonlySet<ProductLine>): Promise<LogPlan | LogRefusal> {
   const issue = attFixIssue(change.fix);
   if (issue) return { error: `The attendance: ${issue}.` };
   const [order, machines] = await Promise.all([prisma.trackRow.findMany({ where: { ...COUNTED, tab: "att" }, select: { id: true, voidedAt: true, cells: true }, orderBy: { rowNo: "asc" } }), machineNames(prisma)]);
@@ -1618,7 +1620,7 @@ async function attChangePlan(change: Extract<LogChange, { kind: "att" }>, may: R
   if (!r) return { error: "That attendance row is no longer in Records: refresh the page." };
   if (r.voidedAt) return { error: "Put the row back before fixing it." };
   const before = r.cells as Cell[], after = attFixedCells(before, change.fix), moved = change.was ? movedSince(attFixOf(before), change.was) : null;
-  if (moved) return { error: moved };
+  if (moved) return { error: moved, moved: true };
   if (JSON.stringify(after) === JSON.stringify(before)) return { error: "Nothing to change: the row already reads so." };
   const rows: PlannedRow[] = [{ id: r.id, tab: "att", at, before, after }];
   // the same line check as a void of the row (its department's line)
@@ -1691,7 +1693,7 @@ export async function reviewInputsChange(key: string, change: (inp: TrackInputs)
 
 /** What a change would do, before it is saved: the MOs whose figures move, from -> to (the engine run with and
  *  without it, on the newest day, whole day). Nothing is written. `at` = the inputs it was reviewed on. */
-export async function reviewLogChange(change: LogChange, may: ReadonlySet<ProductLine>): Promise<{ at: number; rows: number; moved: MovedMo[]; flags: LogFlag[]; /** a row's paper was reviewed: the change needs its reason */ reviewed?: boolean; lines?: { id: number; before: string; after: string }[] } | { error: string } | null> {
+export async function reviewLogChange(change: LogChange, may: ReadonlySet<ProductLine>): Promise<{ at: number; rows: number; moved: MovedMo[]; flags: LogFlag[]; /** a row's paper was reviewed: the change needs its reason */ reviewed?: boolean; lines?: { id: number; before: string; after: string }[] } | LogRefusal | null> {
   const plan = await logChangePlan(change, may);
   if ("error" in plan) return plan;
   if (!plan.rows.length) { const held = await inputsInForce(); return held && { at: held.at, rows: 0, moved: [], flags: [] }; }
@@ -1734,7 +1736,7 @@ export async function inputsStamp(): Promise<number | null> {
 
 /** Saves a reviewed change: refused when the inputs moved since the review (`at`). Never deletes: a fix keeps the old
  *  cells in Change history, a void marks the row (who, when, why) and the engine reads a blank row in its place. */
-export async function saveLogChange(change: LogChange, at: number, by: { id: number | null; name: string | null }, reason: string, may: ReadonlySet<ProductLine>): Promise<{ rows: number } | { stale: true } | { error: string }> {
+export async function saveLogChange(change: LogChange, at: number, by: { id: number | null; name: string | null }, reason: string, may: ReadonlySet<ProductLine>): Promise<{ rows: number } | { stale: true } | LogRefusal> {
   const plan = await logChangePlan(change, may);
   if ("error" in plan) return plan;
   if (!plan.rows.length) return { rows: 0 };
