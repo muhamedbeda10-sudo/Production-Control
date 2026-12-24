@@ -1,0 +1,13 @@
+{
+  "piece": "L001",
+  "name": "The check of Hadi before master",
+  "way": "short",
+  "opened": "2026-12-24T10:41:27.473Z",
+  "log": [
+    {
+      "at": "2026-12-24T10:41:27.654Z",
+      "do": "start",
+      "station": 6
+    }
+  ]
+}

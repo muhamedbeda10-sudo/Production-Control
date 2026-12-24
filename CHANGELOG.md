@@ -5,6 +5,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 - Deploy note: one add-only migration (`ErrorLog`), nothing dropped or rewritten; the release before runs beside it.
+- **A check before `master`** (#1295, Beda 24-12, Hadi 0.17.0): a release passes only when each of its pieces was tested and reviewed (`.github/hadi-gate.mjs`, `docs/hadi.md`). No page, figure or data changed; commits to `dev` stay as they were.
 - **The app's own errors are kept where Claude reads them** (#1292, Beda 24-12, ADR 0136): a server error is one counted row per version in `ErrorLog`, cleaned of addresses, keys and rows' values; read with `query_database` after a release. No page changed.
 
 ## 2026-12-24 afternoon 83, Riyadh (the new pages to try beside today's #1287-#1289, two people on one row #1291)
