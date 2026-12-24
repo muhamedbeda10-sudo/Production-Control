@@ -180,9 +180,9 @@ export function dashboardReport(ctx: DashboardReportDeps) {
         const press = tl === 'MB' && s === 'Pressing', box = press && eq(p, 'BODY');
         // a box = the BODY's key part pressed (the DM box itself); its other Parts # (brackets, members) are no box (Beda 21-12)
         const boxPieces = function (i: number, qty: number) { const x = logX[i]; if (!x.partNos.length) return qty; const m = x.map; return m ? x.counts.reduce(function (a, [n, share]) { return a + (m[n] && m[n].key ? qty * share : 0); }, 0) : 0; };
-        // the word says what was pressed: "N Box" when every piece is the box itself (Part #1 of each BODY map, or a row with no
-        // Parts #); a top plate (#2, a key part too) in the cell makes it "N pcs" (#1305)
-        const isBox = function (i: number) { const n = logX[i].partNos; return n.every(function (x) { return Number(x) === 1; }); };
+        // the word says what was pressed: "N Box" when every piece counted is the box itself (Part #1 of each BODY map, or a row
+        // with no Parts #); a top plate (#2, a key part too) in the cell makes it "N pcs"; a bracket is not counted, so not named (#1305)
+        const isBox = function (i: number) { const x = logX[i]; return !x.partNos.length || x.counts.every(function ([n]) { return Number(n) === 1 || !(x.map && x.map[n] && x.map[n].key); }); };
         if (cv || press) { let pc = 0, boxes = box; const its: DeptPiece[] = []; log.forEach(function (r, i) {
           if (!(isOk(i) && rdNum && r.date === RD && isNum(r.qty) && !logX[i].step && eq(logX[i].stage, rs) && eq(r.part, p) && eq(logIJ[i][1], 'MB') && (!SHF || eq(r.shift, SHF)))) return;
           const n = box ? boxPieces(i, N(r.qty)) : N(r.qty); pc += n;

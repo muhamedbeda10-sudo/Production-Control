@@ -1,0 +1,27 @@
+{
+  "piece": "L006",
+  "name": "The press figure's word",
+  "way": "short",
+  "opened": "2026-12-24T15:10:15.983Z",
+  "log": [
+    {
+      "at": "2026-12-24T15:10:16.148Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-24T15:10:16.195Z",
+      "do": "pass",
+      "station": 6,
+      "note": "The press cell says Box only when every piece is the box itself; a top plate reads pcs; nothing else changed"
+    },
+    {
+      "at": "2026-12-24T15:10:16.439Z",
+      "do": "start",
+      "station": 7
+    }
+  ],
+  "was": [
+    "L005"
+  ]
+}

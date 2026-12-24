@@ -69,5 +69,6 @@ describe("the meter box press cell says what was pressed (ADR 0127, #1305)", () 
   });
   it("a bracket beside boxes is neither counted nor named", () => {
     expect(cellOf("1", "3")).toMatchObject({ shown: "100 Box", counted: 100 });
+    expect(cellOf("1,3")).toMatchObject({ shown: "100 Box", counted: 100 });
   });
 });
