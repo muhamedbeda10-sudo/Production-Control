@@ -98,14 +98,18 @@ export function planDesigns(plan: Grid, tab: BoxLine): { design: string; line: s
   return [...byFg.values()].filter((m) => m.size > 1).flatMap((m) => [...m.values()].map((design) => ({ design, line: lineOf.get(norm(design)) ?? tab })));
 }
 
-/** Whose papers are asked about: a BoM (a box order's design) or an FG, and when known the order and the paper's FG. */
+/** Whose papers are asked about: a BoM (a box order's design) or an FG (empty: only the order is known), and when known the order and the paper's FG. */
 export interface MapAsk { model: string; mo?: string; fg?: string }
 /** The names a parts map may stand under for an order's papers, in the engine's own look-up order
  *  (`mapKeyFor`, lib/tracking/engine/stages.ts): the BoM or the order's design, its FG, then its line's generic map. An
  *  FG asked with no order, whose orders carry several designs, reads none of theirs (a paper that names no order does not). */
 export function mapNamesFor(line: ProductLine, plan: Grid, ask: MapAsk): string[] {
   const names = (all: readonly string[]) => [...new Map(all.map((n) => [norm(n), n.trim()] as const).filter(([k]) => k)).values()];
-  if (line === "TR") return names([ask.model, ask.fg ?? ""]);
+  if (line === "TR") {
+    // a paper that names its order and no BoM: the order's own BoM
+    const T = PLAN.TX, noBom = !ask.model || norm(ask.model) === norm(ask.fg ?? ""), own = !noBom || !ask.mo ? undefined : plan.slice(3).find((r) => norm(r[T.mo]) === norm(ask.mo as string));
+    return names([ask.model, own ? String(own[T.bom] ?? "") : "", ask.fg ?? "", own ? String(own[T.fg] ?? "") : ""]);
+  }
   const C = PLAN[line], orders: { design: string; fg: string; line: string }[] = [];
   for (const r of plan.slice(3)) {
     if (String(r[0] ?? "").trim() === "TOT") break;
