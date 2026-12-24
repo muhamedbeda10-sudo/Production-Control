@@ -705,9 +705,7 @@ model PaperFormCode {
 /// A report on Reports (ADR 0107, #802): its definition stored as data (lib/domain/reports/spec.ts, checked by
 /// checkReportSpec), one tab each in `position` order. Made, changed and removed through the API's cards, so a report
 /// changes with no release; every change in Change history.
-/// A screen's look kept as data (#875, ADR 0115): `table:<id>` = a table's opening sort and column filters and its saved
-/// views; `colours` = the progress colour limits. Changed through the API's cards with no release; checked by
-/// lib/domain/viewSettings.ts on every write and read.
+/// Unread since ADR 0137: a table's look is kept on the account (`UserPref`). The rows stay (ADR 0115 has what they were).
 model ViewSetting {
   id        Int      @id @default(autoincrement())
   key       String   @unique

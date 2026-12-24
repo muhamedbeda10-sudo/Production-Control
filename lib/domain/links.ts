@@ -4,7 +4,7 @@
 // back from an order's page names the one the reader left, and the product line (?line=): it opens on that line, whoever
 // follows it.
 
-import { LINE_PARAM, type ProductLine } from "./lines";
+import { LINE_PARAM, hrefWithLine, type ProductLine } from "./lines";
 
 /** Where a "back to the orders" link should point. */
 export function trackerHref(planNo = 0, view?: string, line?: ProductLine): string {
@@ -16,13 +16,33 @@ export function trackerHref(planNo = 0, view?: string, line?: ProductLine): stri
   return s ? `/orders?${s}` : "/orders";
 }
 
-/** The Orders page of `line` opened on one order or code: the search on it, every other
- *  filter off (lib/domain/filterAddress.ts), the closed orders too when it is closed. */
+/** The Orders page of a line: its open orders by station, one week's promises, or every delay noted. */
+export const ordersHref = (view: "orders" | "week" | "delays", line: ProductLine): string => { const h = hrefWithLine("/orders", line); return view === "orders" ? h : `${h}&view=${view}`; };
+
+/** The Orders page of `line`, an order a row, opened on one order or code: the search on it, every other filter off,
+ *  the closed orders too when it is closed. */
 export function trackerFindHref(line: ProductLine, text: string, closed: boolean): string {
-  const qs = new URLSearchParams({ [LINE_PARAM]: line, q: text });
+  const qs = new URLSearchParams({ [LINE_PARAM]: line, view: "order", find: text });
   // the closed orders are sent only when asked for (?closed=1)
   if (closed) { qs.set("status", "all"); qs.set("closed", "1"); }
   return `/orders?${qs}`;
+}
+
+/** The words an older /orders address carried (a kept link, a report's), in today's: its search, its Late and No parts
+ *  map filters, and a grouping, which only the list of orders has. Null when it carries none. */
+export function ordersAddress(sp: Record<string, string | string[] | undefined>): string | null {
+  const one = (k: string) => { const v = sp[k]; return (Array.isArray(v) ? v[0] : v) ?? ""; };
+  // the words only the list of orders reads: an address that has one and names no view is that list's
+  const lists = ["by", "status", "month", "week", "closed"].some((k) => one(k)) && !one("view");
+  const old = lists || ["q", "late", "nomap", "nowhy", "family"].some((k) => sp[k] !== undefined);
+  if (!old) return null;
+  const qs = new URLSearchParams();
+  for (const k of Object.keys(sp)) if (!["q", "late", "nomap", "nowhy", "family"].includes(k) && one(k)) qs.set(k, one(k));
+  if (one("q")) qs.set("find", one("q"));
+  if (one("late")) qs.set("only", "late"); else if (one("nowhy")) qs.set("only", "unsaid"); else if (one("nomap")) qs.set("only", "nomap");
+  if (!qs.get("view") && (lists || qs.has("find") || qs.has("only"))) qs.set("view", "order");
+  const s = qs.toString();
+  return s ? `/orders?${s}` : "/orders";
 }
 
 /** A /trace link for one MO or BOM, carrying the origin so the trip back lands

@@ -24,7 +24,6 @@ export const updateCloseoutGroupSchema = z.object({ ...rows, versions: line, ...
 export const setCloseoutMoSchema = z.object({ ...rows, closeoutMo: line });
 export const setCloseoutStatusSchema = z.object({ ...rows, status: line });
 export const closeoutRowsSchema = z.object(rows);
-export const closeoutEntrySchema = z.object({ id: id("Invalid entry.") });
 export const addCloseoutNoteSchema = z.object({ id: id("Invalid entry."), text: note });
 export const updateCloseoutNoteSchema = z.object({ noteId: id("Invalid note."), text: note });
 export const deleteCloseoutNoteSchema = z.object({ noteId: id("Invalid note.") });

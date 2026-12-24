@@ -4,6 +4,8 @@ import { carryPeriod } from "./filterCarry";
 describe("carryPeriod (#842)", () => {
   it("takes the day to a screen of one day", () => {
     expect(carryPeriod("/records?view=stops", "day=2026-12-14&shift=day")).toBe("/records?view=stops&shift=day&day=2026-12-14");
+    expect(carryPeriod("/today", "from=2026-12-14&to=2026-12-14")).toBe("/today?day=2026-12-14");
+    expect(carryPeriod("/today", "from=2026-12-14&to=2026-12-16")).toBe("/today");
     expect(carryPeriod("/reports", "day=2026-12-14")).toBe("/reports?day=2026-12-14");
     expect(carryPeriod("/handover", "day=2026-12-14")).toBe("/handover?day=2026-12-14");
   });

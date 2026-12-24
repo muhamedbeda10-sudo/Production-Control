@@ -55,10 +55,12 @@ export async function reportArgs(spec: ReportSpec, sp: Search, now = new Date())
     const def = spec.filters.find((f) => f.kind === "period")?.default ?? "last7";
     // the newest recorded day alone (#1212) unless the address asks a period
     const newestOnly = def === NEWEST_DAY && !(parseISODate(one(sp.from)) && parseISODate(one(sp.to)));
+    // the day picked on the page before (the menu carries it): such a report opens on it when it has papers
+    const asked = one(sp.day), opens = newestOnly && days.includes(asked) ? asked : newest;
     const p = periodFromAddress({ from: one(sp.from), to: one(sp.to) }, (def === NEWEST_DAY ? "today" : def) as Parameters<typeof periodFromAddress>[1], today);
     periodDefault = newestOnly ? null : p.fallback.key;
-    to = newestOnly ? newest : p.to;
-    from = newestOnly ? newest : daysBetweenISO(p.from, p.to) >= REPORT_LIMITS.periodDays ? addDaysISO(to, -(REPORT_LIMITS.periodDays - 1)) : p.from;
+    to = newestOnly ? opens : p.to;
+    from = newestOnly ? opens : daysBetweenISO(p.from, p.to) >= REPORT_LIMITS.periodDays ? addDaysISO(to, -(REPORT_LIMITS.periodDays - 1)) : p.from;
     day = days.find((d) => d <= to) ?? newest; // the day sources read the period's last recorded day
   }
   let months: string[] = [], month: string | null = null;

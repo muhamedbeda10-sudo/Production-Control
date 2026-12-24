@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/db";
-import { userPrefMax, type UserPrefKey } from "@/lib/domain/userPrefs";
+import { USER_PREF_MAX, type UserPrefKey } from "@/lib/domain/userPrefs";
 
 /** The account's saved settings whose key starts with this prefix — the
  *  latest changed first, at most `take` of them. */
@@ -13,8 +13,8 @@ export async function getUserPrefsByPrefix(userId: number, prefix: string, take:
 }
 
 /** Keeps one of an account's own settings (cut to its key's longest): the screens' own save and the API's table
- *  layout card (lib/server/ai/tools/viewSettings.ts) write through it. */
+ *  look card (lib/server/ai/tools/tableLooks.ts) write through it. */
 export async function saveUserPrefOf(userId: number, key: UserPrefKey, value: string): Promise<void> {
-  const v = value.slice(0, userPrefMax(key));
+  const v = value.slice(0, USER_PREF_MAX);
   await prisma.userPref.upsert({ where: { userId_key: { userId, key } }, create: { userId, key, value: v }, update: { value: v } });
 }

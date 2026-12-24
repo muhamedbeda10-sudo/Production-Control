@@ -6,7 +6,6 @@
   "engine-in-client": {},
   "engine-run-in-client-bundle": {},
   "line-unions": {
-    "components/AttendanceTyping.tsx": 1,
     "lib/domain/permissions.ts": 1,
     "lib/domain/shifts.ts": 1,
     "lib/server/tracking.ts": 2,
@@ -24,8 +23,7 @@
   "logij-outside-engine": {},
   "prisma-in-ui": {
     "app/handover/actions.ts": 1,
-    "app/login/actions.ts": 1,
-    "app/profile/actions.ts": 1
+    "app/login/actions.ts": 1
   },
   "rules-import-nothing": {}
 }

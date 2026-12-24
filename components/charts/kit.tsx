@@ -1,6 +1,4 @@
 "use client";
-import { Badge } from "@/components/Badge";
-import { ChartAbout } from "@/components/ChartAbout";
 import { ChartZoom } from "@/components/charts/zoom";
 import { formatFigure, formatShare } from "@/lib/domain/format";
 
@@ -9,8 +7,7 @@ import { formatFigure, formatShare } from "@/lib/domain/format";
 //  - colours: the palette's first SIX categorical slots (validated light and
 //    dark — slots 7 and 8 are too close to 6 for a legend to separate), then
 //    "Other" in the neutral. A series keeps its slot for the whole view.
-//  - a card that carries only its title and its chart: what it means and
-//    how it is counted (`about`) opens from its title (ChartAbout);
+//  - a card that carries only its title and its chart;
 //  - stat tiles with a sparkline or a meter; a legend; a tooltip shell;
 //    a heatmap in one hue, light → dark; data bars for tables.
 
@@ -38,35 +35,14 @@ export const compact = (n: number) => (Math.abs(n) < 10_000 ? fmt(Math.round(n *
 
 export type TableRow = Record<string, string | number>;
 
-export function ChartCard({
-  title,
-  sub,
-  about,
-  data,
-  right,
-  className = "",
-  children,
-}: {
-  title: string;
-  /** A short caption under the title — an AI answer's chart's own. The
-   *  dashboards say nothing more on screen: what they would say is `about`. */
-  sub?: React.ReactNode;
-  /** What the card shows and how it is counted (its title's ⓘ). */
-  about?: string;
-  /** The chart's numbers (its table, `table`). */
-  data?: TableRow[];
-  right?: React.ReactNode;
-  className?: string;
-  children: React.ReactNode;
-}) {
+export function ChartCard({ title, sub, children }: { title: string; /** A short caption under the title. */ sub?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="viz-card">
       <div className="viz-head">
         <div className="viz-min">
-          <h2 className="viz-title"><ChartAbout title={title} about={about} /></h2>
+          <h2 className="viz-title">{title}</h2>
           {sub && <p className="viz-sub">{sub}</p>}
         </div>
-        {right && <div className="viz-row">{right}</div>}
       </div>
       {children}
     </section>
@@ -89,15 +65,6 @@ export function Sparkline({ values, width = 96, height = 28 }: { values: number[
       <circle cx={lastX} cy={y(values.at(-1)!)} r={3} fill="var(--viz-1)" stroke="var(--hd-surface)" strokeWidth={1.5} />
     </svg>
   );
-}
-
-/** A change as a badge — "▲ 3 pts", "▼ 12%", "• 0" — green where it is
- *  good news, red where bad, grey where `up` does not say (or nothing moved);
- *  what it is measured against on hover. */
-export function DeltaChip({ value, unit = "", up, title }: { value: number; unit?: string; up?: "good" | "bad"; title?: string }) {
-  const arrow = value > 0 ? "▲" : value < 0 ? "▼" : "•";
-  const tone = !up || value === 0 ? "neutral" : (value > 0) === (up === "good") ? "success" : "danger";
-  return <Badge tone={tone} title={title} className="tabnum">{arrow} {fmt(Math.abs(value), 1)}{unit}</Badge>;
 }
 
 // ---------------------------------------------------------------- legend & tooltip

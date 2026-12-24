@@ -1,0 +1,44 @@
+{
+  "piece": "L002",
+  "name": "The new pages take today's addresses",
+  "way": "short",
+  "opened": "2026-12-24T11:24:09.825Z",
+  "log": [
+    {
+      "at": "2026-12-24T11:24:09.955Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-24T11:26:00.348Z",
+      "do": "pass",
+      "station": 6,
+      "note": "The swap built: pages, addresses, the missing functions, guides; types, lint, build and first-load budget pass"
+    },
+    {
+      "at": "2026-12-24T11:26:00.535Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T11:26:11.503Z",
+      "do": "pass",
+      "station": 7,
+      "note": "A002: 27 pages opened wide and on a phone, light and dark, with no error; the search, closed orders, one order on the three lines, a SOI link, the checks and the ticked sums tried by hand; 1976 tests and 56 database tests pass; 20 recorded days give the same figures as the engine's feeds",
+      "sheet": 3
+    },
+    {
+      "at": "2026-12-24T11:26:11.826Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-24T12:31:34.363Z",
+      "do": "pass",
+      "station": 8,
+      "note": "A002: four readers who did not build it (code, security, use, look) and two later readings of the mends. Double press fixed another row, the report lost its day, a fast third press answered a row, a station's late count missed the fins: all mended and tried again on the running copy; 12 pages wide and phone, light and dark, no error; every old function sampled is there or named. May be released: yes for the swap; the last two points mended after their reading and re-run with the reader's own script",
+      "sheet": 3,
+      "mark": "71428f315eaf"
+    }
+  ]
+}

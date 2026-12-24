@@ -14,7 +14,7 @@ import type { Item } from "@/lib/domain/constants";
  * shown side by side in PRODUCT_ORDER, which is why the charts order their
  * series by it.
  *
- * The CSS values live in app/(now)/globals.css (--prod-1 … --prod-9, each with an
+ * The Excel values live in lib/domain/sheetBands.ts (--prod-1 … --prod-9, each with an
  * --prod-N-ink for text drawn ON the colour). Any other product name (Encloser,
  * Conservator — names the app knows but the log hardly uses) reads as "Other"
  * in grey: a tenth hue would not stay distinguishable.

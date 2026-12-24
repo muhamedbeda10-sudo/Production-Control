@@ -21,7 +21,7 @@ export async function lateList(day: string): Promise<LateOrder[] | null> {
   return rep?.out.result ? lateOrders(rep.out.result.orders, delays.rows, day) : null;
 }
 
-export const wordsOf = (late: readonly LateOrder[]) => new Map(late.map((o) => [o.mo.toUpperCase(), { moKey: o.moKey, daysLate: o.daysLate, reason: o.reason, words: o.words, says: o.says }]));
+export const wordsOf = (late: readonly LateOrder[]) => new Map(late.map((o) => [o.mo.toUpperCase(), { moKey: o.moKey, daysLate: o.daysLate, reason: o.reason, words: o.words, says: o.says, promised: o.promised }]));
 
 export interface OrdersByStation { list: StationList; late: LateOrder[]; mtrTo: string | null; papersTo: string | null }
 

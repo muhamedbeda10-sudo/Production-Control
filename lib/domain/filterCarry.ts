@@ -3,7 +3,6 @@
 // period (Records, a report of a period) on its period. It stays in the address, as every filter does.
 // Pure: what a link from the menu carries. The line is carried beside it (components/LineContext useCarryLine).
 
-import { plainPath } from "./newPages";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -16,7 +15,7 @@ const PERIOD_SCREENS = ["/reports", "/records"];
 
 const pathOf = (href: string) => href.split(/[?#]/)[0];
 /** A screen of the list: the path itself, or a report (/reports/<slug>). */
-const reads = (list: readonly string[], asked: string) => { const path = plainPath(asked); return list.some((s) => path === s || (s === "/reports" && path.startsWith("/reports/"))); };
+const reads = (list: readonly string[], asked: string) => { const path = asked; return list.some((s) => path === s || (s === "/reports" && path.startsWith("/reports/"))); };
 
 /** `href` with the day or period of the address on screen (`search`), where the screen it opens reads one and its own
  *  link names none. */
@@ -33,6 +32,8 @@ export function carryPeriod(href: string, search: string): string {
   if (withShift) q.set("shift", shift);
   if (from && to && ISO.test(from) && ISO.test(to) && from <= to && reads(PERIOD_SCREENS, path)) { q.set("from", from); q.set("to", to); }
   else if (day && ISO.test(day) && reads(DAY_SCREENS, path)) q.set("day", day);
+  // a period of one day is that day to a screen of one day
+  else if (from && from === to && ISO.test(from) && reads(DAY_SCREENS, path)) q.set("day", from);
   else if (!withShift) return href;
   return `${path}?${q}${hash ? `#${hash}` : ""}`;
 }

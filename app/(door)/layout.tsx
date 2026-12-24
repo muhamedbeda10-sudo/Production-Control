@@ -1,9 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
-import "hadi-next/fonts.css";
-import "hadi-next/styles.css";
-import "@/app/new/new.css";
-import { Door } from "@/components/new/Door";
+import "hadi-ui/fonts.css";
+import "hadi-ui/styles.css";
+import "@/app/(app)/pages.css";
+import { Door } from "@/components/pages/Door";
 import { THEME_KEY, themeChoice } from "@/lib/domain/theme";
 
 // The way in, for whoever is not signed in yet: a document of its own, with no menu and nothing of the factory on it.

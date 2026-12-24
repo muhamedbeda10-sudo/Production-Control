@@ -125,7 +125,7 @@ export function latestNotes(rows: readonly DelayRow[], day: string): Record<stri
   return out;
 }
 
-/** The MO a note is typed for (components/flow/DelayNotePanel.tsx): the form opens on what stands now, so saving it never
+/** The MO a note is typed for (components/pages/LateNote.tsx): the form opens on what stands now, so saving it never
  *  clears what an older note said. */
 export interface NoteRow { moKey: string; mo: string; product: string; fg: string; reason: string; action: string; expected: string | null; expectedTyped: boolean }
 export const noteRowOf = (r: DelayRow): NoteRow => ({ moKey: r.moKey, mo: r.mo, product: r.product, fg: r.fg, reason: r.reasonNow, action: r.planNow, expected: r.dayNow ?? r.expectedNow, expectedTyped: !!r.dayNow });
