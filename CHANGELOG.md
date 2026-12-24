@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Deploy note: no migration, no engine or data change. To go back: the release before it.
+- **Security updates of what the app stands on** (Beda 24-12): Next.js 16.5.3 (the makers' release of 15-12) with its image library, and two small packages. No page, figure or right changed. The automatic check of the packages had said nothing of it, so before a release the versions are held against their makers' own security pages too.
+
 ## 2026-12-24 morning 82, Riyadh (master `e0806fb`: a transformer unit waits for its core frame's blasting #1282)
 
 - Deploy note: no migration. The rule's day, 2026-12-23, was written on the core frame's Shot Blasting step right after the deploy; the 20 recorded days up to 22-12 kept their figures. To go back: blank that cell; or release 81, master `1e82c72`.

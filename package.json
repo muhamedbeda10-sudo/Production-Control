@@ -33,7 +33,7 @@
     "hadi-ui": "file:vendor/hadi-ui-0.5.2.tgz",
     "jszip": "^3.10.2",
     "lucide-react": "^1.25.0",
-    "next": "16.4.6",
+    "next": "16.5.3",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "recharts": "^3.9.2",
@@ -46,7 +46,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
-    "eslint-config-next": "16.4.6",
+    "eslint-config-next": "16.5.3",
     "postcss": "^8.5.23",
     "prisma": "^6.19.3",
     "tailwindcss": "^4",
@@ -57,7 +57,7 @@
   "allowScripts": {
     "prisma@6.19.3": true,
     "esbuild@0.28.1": true,
-    "sharp@0.35.5": true,
+    "sharp@0.35.6": true,
     "unrs-resolver@1.12.2": true,
     "@prisma/client@6.19.3": true,
     "@prisma/engines@6.19.3": true
