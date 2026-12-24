@@ -80,7 +80,7 @@ const headOf = (r: BoardRow, late: LateWord | null): Omit<StationRow, keyof AtSt
 function countOf(station: Station, rows: readonly StationRow[]): StationCount {
   const ready = rows.filter((r) => !r.toMake && r.ready > 0), mos = (list: readonly StationRow[]) => new Set(list.map((r) => r.mo)).size;
   const sum = (list: readonly StationRow[]) => list.reduce((n, r) => n + r.ready, 0);
-  return { station, ready: sum(ready), orders: mos(ready), late: mos(ready.filter((r) => r.late)), toMake: sum(rows.filter((r) => r.toMake)) };
+  return { station, ready: sum(ready), orders: mos(ready), late: mos(rows.filter((r) => r.late)), toMake: sum(rows.filter((r) => r.toMake)) };
 }
 
 /** How a station's figure is worked out. */

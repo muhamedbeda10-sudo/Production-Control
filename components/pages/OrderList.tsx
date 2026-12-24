@@ -45,7 +45,7 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, d, hasClos
 
   const months = useMemo(() => [...new Set(list.rows.flatMap((r) => r.months))].sort((a, b) => monthLabelSortKey(b) - monthLabelSortKey(a)), [list.rows]);
   // an address kept by hand may say the month alone; one no order has is no filter
-  const month = monthAsked === NO_MONTH ? monthAsked : months.find((m) => m === monthAsked || m.split(" ")[0] === monthAsked) ?? "";
+  const month = monthAsked === NO_MONTH ? monthAsked : months.find((m) => m === monthAsked || m.split(" ")[0].toLowerCase() === monthAsked.toLowerCase()) ?? "";
 
   const listed = useMemo(() => list.rows.filter((r) => {
     if (status === "hold" ? r.held !== "hold" : status === "closed" ? r.held !== "closed" : status !== "all" && r.held === "closed") return false;

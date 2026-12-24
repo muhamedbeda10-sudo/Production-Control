@@ -46,6 +46,8 @@ describe("ready at each station", () => {
   it("fins stand under welding as still to make, outside its sum", () => {
     const list = stationListOf({ line: "TR", columns, rows: [row("A", { cells: { TN: cell(10, { Cut: 6, Welding: 6 }) } })] }, new Map(), new Map([["A|", 7]]));
     expect(list.stations.find((s) => s.station === "Welding")).toEqual({ station: "Welding", ready: 0, orders: 0, late: 0, toMake: 7 });
+    const late = stationListOf({ line: "TR", columns, rows: [row("A", { cells: { TN: cell(10, { Cut: 6, Welding: 6 }) } })] }, new Map([["A", { moKey: "A | S", daysLate: 7, reason: null, words: "" }]]), new Map([["A|", 7]]));
+    expect(late.stations.find((s) => s.station === "Welding")).toMatchObject({ ready: 0, late: 1 }); // the count is the table's own
     expect(list.rows.find((r) => r.toMake)).toMatchObject({ part: "Fins", ready: 7, station: "Welding" });
   });
 
