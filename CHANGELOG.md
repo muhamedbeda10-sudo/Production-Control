@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Deploy note: one add-only migration (`ErrorLog`), nothing dropped or rewritten; the release before runs beside it.
+- **The app's own errors are kept where Claude reads them** (#1292, Beda 24-12, ADR 0136): a server error is one counted row per version in `ErrorLog`, cleaned of addresses, keys and rows' values; read with `query_database` after a release. No page changed.
+
 ## 2026-12-24 afternoon 83, Riyadh (the new pages to try beside today's #1287-#1289, two people on one row #1291)
 
 - Deploy note: no migration, no engine or data change; today's pages keep their addresses. To go back: release 82, master `e0806fb`.

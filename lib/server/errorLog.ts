@@ -2,10 +2,11 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { errorWords, sameError } from "@/lib/domain/errorWords";
 
-/** New writes a minute at most: a fault that repeats without end must not fill the database's connections. */
-const A_MINUTE = 60;
-const KEPT_DAYS = 90;
-let minute = { at: 0, n: 0 };
+/** Writes a minute at most, and of one error: a fault that repeats without end must not fill the database's connections
+ *  nor leave no room for another. So `times` is a floor. */
+const A_MINUTE = 60, OF_ONE = 5;
+const KEPT_DAYS = 90, KEPT_ROWS = 5000;
+let minute = { at: 0, n: 0, of: new Map<string, number>() };
 /** Loaded with the first error, not above: what only words an error needs no database. */
 let db: Promise<typeof import("@/lib/db")> | undefined;
 
@@ -21,17 +22,20 @@ async function keep(place: string, e: unknown): Promise<void> {
   if (!process.env.DATABASE_URL) return;
   const now = new Date();
   const at = Math.floor(now.getTime() / 60_000);
-  if (minute.at !== at) minute = { at, n: 0 };
-  if (++minute.n > A_MINUTE) return;
   const version = process.env.APP_VERSION ?? "";
   const w = errorWords(e);
   const mark = createHash("sha256").update(sameError(version, place, w)).digest("hex");
+  if (minute.at !== at) minute = { at, n: 0, of: new Map() };
+  const same = minute.of.get(mark) ?? 0;
+  if (same >= OF_ONE || minute.n >= A_MINUTE) return;
+  minute.of.set(mark, same + 1);
+  minute.n++;
   const { prisma } = await (db ??= import("@/lib/db"));
   const row = await prisma.errorLog.upsert({
     where: { mark },
     create: { mark, version, place: place.slice(0, 160), ...w, lastAt: now },
     update: { times: { increment: 1 }, lastAt: now },
-    select: { times: true },
+    select: { id: true, times: true },
   });
-  if (row.times === 1) await prisma.errorLog.deleteMany({ where: { lastAt: { lt: new Date(now.getTime() - KEPT_DAYS * 86_400_000) } } });
+  if (row.times === 1) await prisma.errorLog.deleteMany({ where: { OR: [{ lastAt: { lt: new Date(now.getTime() - KEPT_DAYS * 86_400_000) } }, { id: { lte: row.id - KEPT_ROWS } }] } });
 }
