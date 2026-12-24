@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { delaysOf, delaysOfMo, notedOrders, noteSaysDone, type DelayRow } from "./delays";
+import { delaysOf, delaysOfMo, notedOrders, noteSaysDone } from "./delays";
 import { serialOf } from "@/lib/domain/dates";
 import type { OrderFigures } from "./engine";
 

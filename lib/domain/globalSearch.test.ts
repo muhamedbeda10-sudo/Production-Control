@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchBoms, matchPages, rankOrders, searchHits, type SearchCode, type SearchHit, type SearchOrder, type SearchPage } from "./globalSearch";
+import { matchBoms, matchPages, rankOrders, searchHits, type SearchCode, type SearchOrder, type SearchPage } from "./globalSearch";
 
 const order = (mo: string, bom: string, over: Partial<SearchOrder> = {}): SearchOrder => ({ mo, bom, soi: null, customer: null, status: "open", line: "TR", ...over });
 

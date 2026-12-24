@@ -11,7 +11,7 @@ export const FLOOR_GUIDE = `Production
 - How the week went (this week, last week, a week of a day) is get_week_summary: per line the units made in the week, the plan to date, TR's weekly sheet, the Delayed MOs and their reasons, the week's machine stops. Say its markdown, then what was asked; the Saturday inbox report is the same summary of the week before.
 
 Where production is recorded
-- Every stage of both lines — the transformers' Fabrication, Welding, Shot Blast, Painting and Delivered, the panels' and meter boxes' Punching (with the press), Bending and Painting — is recorded from the plant's papers with Record papers on the Orders page (the AI reads the photo, the person checks the rows and confirms) or typed in this chat on a card (the records guide), and the tracking engine counts them (rows in "TrackRowLive"). Attendance comes the same way, or typed on Records. The Orders pages of both lines, the Dashboard and Records only read. The Floor pages, their worklists and the 3D Floor left the app (D210, D213): never send anyone to them.
+- Every stage of both lines — the transformers' Fabrication, Welding, Shot Blast, Painting and Delivered, the panels' and meter boxes' Punching (with the press), Bending and Painting — is recorded from the plant's papers through the API (propose_record_papers: the paper is read, the rows are checked on a card and confirmed; the records guide), and the tracking engine counts them (rows in "TrackRowLive"). Attendance comes the same way, or typed on Records. The Today, Orders and Report pages only read. The Floor pages, their worklists and the 3D Floor left the app (D210, D213): never send anyone to them.
 - A day's attendance by department is get_shift_day (the engine's count, as Records shows it).
 
 Machines

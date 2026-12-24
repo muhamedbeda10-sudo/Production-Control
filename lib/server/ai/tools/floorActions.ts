@@ -92,13 +92,13 @@ const delayNoteCard: ActionDef<DelayIn> = {
     const hits = rep.out.result.orders.filter((o) => normMo(o.mo) === normMo(i.mo));
     if (!hits.length) return `${i.mo} is not in the plans.`;
     const o = hits.find((x) => x.status === "Delayed") ?? hits[0];
-    if (hits.filter((x) => x.status === "Delayed").length > 1) return `${i.mo} is Delayed on more than one plan row: note it on Orders (Reports).`;
+    if (hits.filter((x) => x.status === "Delayed").length > 1) return `${i.mo} is Delayed on more than one plan row: note it on the Orders page.`;
     const n = delayNoteSchema.safeParse({ day: i.day, moKey: o.moKey, reason: i.reason, action: i.action ?? "", expected: i.expected ?? null });
     if (!n.success) return n.error.issues[0]?.message ?? "Check the note.";
     if (o.status !== "Delayed") return `Only a delayed MO takes a delay note: ${o.mo} is ${o.status || "not planned"} on ${i.day}.`;
     return {
       title: `Delay note for ${o.mo}`,
-      summary: `Kept as Orders keeps a note (a new MO Follow-up row), by the person through the API; it shows on the Dashboard report and its Excel from ${i.day}.`,
+      summary: `Kept as Orders keeps a note (a new MO Follow-up row), by the person through the API; it shows on the Orders page and in the reports from ${i.day}.`,
       changes: [
         { label: "Delay reason", before: String(o.delayReason || "none"), after: n.data.reason },
         { label: "Recovery plan", before: String(o.recoveryAction || "none"), after: n.data.action || "none" },

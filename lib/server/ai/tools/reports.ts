@@ -123,7 +123,7 @@ interface ReportIn { slug: string; title?: string; position?: number; spec: unkn
 
 const reportCard: ActionDef<ReportIn> = {
   name: "propose_report", title: "Add or change a report", access: "report.define", screens: ["/reports"],
-  description: "PROPOSE adding a report to Reports, or replacing a report's definition (same slug), or moving its tab (position: lower first; the Dashboard is 0). The definition is checked against the catalogue (get_report_catalog) first; try it with run_report. No release needed: the tab shows it once approved, and its Excel file and PDF come from it. Kept in Change history. It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve.",
+  description: "PROPOSE adding a report to Reports, or replacing a report's definition (same slug), or moving its tab (position: lower first). The definition is checked against the catalogue (get_report_catalog) first; try it with run_report. No release needed: the tab shows it once approved, and its Excel file and PDF come from it. Kept in Change history. It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve.",
   schema: {
     type: "object", additionalProperties: false, required: ["slug", "spec"],
     properties: {

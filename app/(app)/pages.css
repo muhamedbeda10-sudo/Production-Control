@@ -29,7 +29,7 @@ body { margin: 0; }
 /* a cell of two lines: the figure, and what belongs to it */
 .new-two { display: flex; flex-direction: column; white-space: normal; }
 /* an order's component: its count over a bar with a piece a stage */
-.new-stages { display: inline-flex; flex-direction: column; gap: 4px; inline-size: 80px; padding: 4px 5px; border-radius: 6px; }
+.new-stages { white-space: nowrap; display: inline-flex; flex-direction: column; gap: 4px; inline-size: 80px; padding: 4px 5px; border-radius: 6px; }
 .new-stages[data-holds] { background: var(--hd-warning-tint); }
 .new-stages > [aria-hidden] { display: flex; gap: 3px; }
 .new-stages i { flex: 1; block-size: 4px; border-radius: 2px; background: linear-gradient(to right, var(--hd-brand) var(--done), var(--hd-track) var(--done)); print-color-adjust: exact; }
@@ -201,14 +201,17 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
   .new-list, .new-list > .hd-table-wrap { display: block; overflow: visible; }
 }
 /* the line switch goes on under a phone's edge by itself, never cut */
-@media (max-width: 640px) { .new-picks .hd-segmented { max-inline-size: 100%; overflow-x: auto; } .new-list .hd-cards { overflow-y: auto; }
+@media (max-width: 640px) { .new-picks .hd-segmented { max-inline-size: 100%; overflow-x: auto; } .new-list .hd-cards { flex: 1 1 0; min-block-size: 0; overflow-y: auto; }
+  .new-list .hd-table-foot { flex: none; }
   /* the picks stand on one line that moves under the finger, so the cards begin higher */
   .new-filters .new-picks { flex-wrap: nowrap; overflow-x: auto; max-inline-size: 100%; padding-inline: 0; }
   .new-filters .new-picks > * { flex: none; }
-  .new-list > .hd-table-wrap { min-block-size: 60dvh; }
+  .new-look > .new-list > .hd-table-wrap { min-block-size: 60dvh; }
   .new-look { flex: none; grid-template-rows: auto; }
   .new-look > .new-by-machine { max-block-size: none; } }
 [data-kind="number"] > .new-two { align-items: flex-end; }
+/* a long head goes on a second line, never cut */
+.new-list .hd-th .hd-clip { white-space: normal; overflow-wrap: normal; text-align: inherit; }
 
 /* the Report (#1289): the sheet of the file, and beside it what to look at before it goes out */
 .new-report-page a.hd-btn { text-decoration: none; }
@@ -277,10 +280,12 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
 /* a phone's card: a long value wraps inside its half */
 .hd-cards dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .hd-cards dd { min-inline-size: 0; overflow-wrap: anywhere; }
-.hd-cards { grid-template-columns: minmax(0, 1fr); align-content: start; }
+/* the words for a screen reader stay inside the list that scrolls, never under the page */
+.hd-cards { position: relative; grid-template-columns: minmax(0, 1fr); align-content: start; }
 .hd-cards .hd-grow { min-inline-size: 0; }
-.hd-cards .new-stages { white-space: nowrap; inline-size: auto; min-inline-size: 80px; max-inline-size: 100%; }
+.hd-cards .new-stages { inline-size: auto; min-inline-size: 80px; max-inline-size: 100%; }
 .hd-cards .hd-editcell, .hd-cards .hd-editcell > button { justify-content: flex-start; text-align: start; margin-inline: 0; padding-inline: 0; }
+.new-list .hd-cards .hd-editcell[data-kind="number"] > button { flex-direction: row; }
 .hd-cards dl > div:has(.new-ask) { grid-column: 1 / -1; }
 .hd-cards .new-ask { flex-direction: column; align-items: flex-start; gap: var(--hd-space-1); }
 .new-token { display: flex; align-items: center; gap: var(--hd-space-2); }
