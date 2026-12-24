@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-24 evening 87, Riyadh (the phone, a small laptop, and what was left of the old pages #1298)
+## 2026-12-24 evening 87, Riyadh (master `f2059700`: the phone, a small laptop, and what was left of the old pages #1298)
 
 - Deploy note: no migration, no figure changed. Way back: release 86, master `fea7e19c`.
 - **Orders and Records are cards on a phone** (#1298): the quantity, the due day, how late and why stand in the card, in place of a table that moved sideways; the picks above are one line; pressing Details opens the row.
