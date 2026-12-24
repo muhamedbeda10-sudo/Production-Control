@@ -26,6 +26,11 @@
       "station": 7,
       "note": "A001: on a copy of the repository an unfinished release was refused (no piece, not reviewed, changed after review, a dropped table) and a finished one was let through and merged by the check, with a stand-in for GitHub; going back passed",
       "sheet": 3
+    },
+    {
+      "at": "2026-12-24T10:44:06.177Z",
+      "do": "start",
+      "station": 8
     }
   ]
 }

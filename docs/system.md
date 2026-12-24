@@ -4,29 +4,31 @@ Beside `docs/product.md`. How the engine works is `docs/engine.md`, where code l
 
 ## Rules
 
+The state's first word is what `hadi-gate` reads: `assumed` may still change; any other rule, once on `master`, needs the owner's yes to read differently. What stands after the comma may change freely.
+
 | No. | Rule | Example | State |
 |---|---|---|---|
-| R001 | A component's stage counts whole units: as many as its shortest part allows | Order A, tank: walls for 14, bases for 11, so 11 cut; the next unit waits for the base | Engine |
-| R002 | An order's finished units = the least of its components at their finishing step | Tank 9, top cover 12, core frame 15: finished 9, left 11 | Engine |
-| R003 | Delivered sets = the least of the components on the MTR | Tank 6, top cover 8: delivered 6 | Engine |
-| R004 | The units of a line stand each at the step they need next, and the piles add up to the plan | 3 + 4 + 13 = 20 | Engine |
-| R005 | A TR order is late when the weekly sheet in force is short on it and its due day is past; the due day itself is not late | Due on the 10th, seen on the 13th: 3 days | Engine |
-| R006 | A department's achieved % = each component's made, no more than its target, over the targets of the components it works on | (20 + 10) / (20 + 20) = 75% | Engine |
-| R007 | Painting's achieved % leaves the core frame out on days none is painted | | **Not agreed yet** |
-| R008 | Ready at a station = components the station before has finished and this one has not, never under zero; counted in components, from all recorded so far. Cutting reads "still to cut"; fins stand under Welding as "still to make", outside the sum | 11 cut, 9 welded: 2 ready at Welding | `lib/domain/stationList.ts` |
-| R009 | One late list for every page: late as of the day on the page, off that day's own run. What is ready or left stays as R008 counts, and the page writes both days. A day with no papers yet reads the last day before it that has them | Delivered on the 14th: still late on the 13th's page | `/new` reads it; the rest with the swap |
-| R010 | An order has a reason when one from the fixed list was picked in any of its notes; the last one picked counts. Words alone are shown and are no reason | | `/new` |
-| R011 | A photo is reviewed when the last open question on its rows is answered or fixed (a fix on a row that asked nothing reviews nothing); a changed quantity or an added row takes the mark off | | `/new` |
-| R012 | Units beyond their orders are counted, marked extra, and can be answered "extra, right" for that row and that quantity | | `/new` |
-| R013 | The "pieces on no order" warning counts the report's own day | | **Not agreed yet** |
-| R014 | A recorded row is voided, never deleted | | Today |
-| R015 | Will be late = due within 3 working days and expected after it (`lib/tracking/deliveryRisk.ts`) | Due on the 24th, expected on the 27th | `/new` |
-| R016 | A month plan will not finish when what is left over the working days left is more than the average the line finished over its last 7 recorded days, any order counted (`planGap`, `lib/tracking/decideFirst.ts`) | 60 left in 6 days needs 10 a day; 35 made in 7 days is 5 a day: it will not finish | `/new` |
-| R017 | A machine's usual day = the middle one of its last 10 worked days before the day shown, both shifts, none under 5 days. Under half of it is ▼, over double ▲; other work and sheets stand beside it, never in it (`lib/tracking/machineDays.ts`) | Days of 90, 100, 110, 400, 95: usual 100; 40 is ▼ | `/new` |
-| R018 | A machine stood long = 10 hours or more over the last 7 days | 6 and 5 hours: named; 9.5 hours: not | `/new` |
-| R019 | A machine is named for work outside the plan when what is written outside it that day is more than its pieces on the plan. Units are mixed, so it says "look here"; it is no sum | 30 on the plan, 20 pieces and 11 sheets off it: named; 10 sheets: not | `/new` |
-| R020 | The order of "Decide first": late, will be late, a plan that will not finish (the widest gap first), pieces on nothing, pieces waiting for a part, machines that stood long, work outside the plan. Seven rows; the rest behind "Show more" | | `/new` |
-| R021 | A row's pieces stand where the engine placed them: on orders, waiting for another part, outside the orders, a step inside welding or blasting, counted already (bending of a transformer by its cutting paper, a paper older than a floor count), on nothing. They add up to the paper; rows in sheets stand apart (`lib/tracking/rowPlaces.ts`) | 120 pieces: 80 on orders, 30 waiting, 10 outside | `/new` |
+| R001 | A component's stage counts whole units: as many as its shortest part allows | Order A, tank: walls for 14, bases for 11, so 11 cut; the next unit waits for the base | in use, Engine |
+| R002 | An order's finished units = the least of its components at their finishing step | Tank 9, top cover 12, core frame 15: finished 9, left 11 | in use, Engine |
+| R003 | Delivered sets = the least of the components on the MTR | Tank 6, top cover 8: delivered 6 | in use, Engine |
+| R004 | The units of a line stand each at the step they need next, and the piles add up to the plan | 3 + 4 + 13 = 20 | in use, Engine |
+| R005 | A TR order is late when the weekly sheet in force is short on it and its due day is past; the due day itself is not late | Due on the 10th, seen on the 13th: 3 days | in use, Engine |
+| R006 | A department's achieved % = each component's made, no more than its target, over the targets of the components it works on | (20 + 10) / (20 + 20) = 75% | in use, Engine |
+| R007 | Painting's achieved % leaves the core frame out on days none is painted | | assumed, not agreed yet |
+| R008 | Ready at a station = components the station before has finished and this one has not, never under zero; counted in components, from all recorded so far. Cutting reads "still to cut"; fins stand under Welding as "still to make", outside the sum | 11 cut, 9 welded: 2 ready at Welding | in use, `lib/domain/stationList.ts` |
+| R009 | One late list for every page: late as of the day on the page, off that day's own run. What is ready or left stays as R008 counts, and the page writes both days. A day with no papers yet reads the last day before it that has them | Delivered on the 14th: still late on the 13th's page | in use, `/new` reads it; the rest with the swap |
+| R010 | An order has a reason when one from the fixed list was picked in any of its notes; the last one picked counts. Words alone are shown and are no reason | | in use, `/new` |
+| R011 | A photo is reviewed when the last open question on its rows is answered or fixed (a fix on a row that asked nothing reviews nothing); a changed quantity or an added row takes the mark off | | in use, `/new` |
+| R012 | Units beyond their orders are counted, marked extra, and can be answered "extra, right" for that row and that quantity | | in use, `/new` |
+| R013 | The "pieces on no order" warning counts the report's own day | | assumed, not agreed yet |
+| R014 | A recorded row is voided, never deleted | | in use, Today |
+| R015 | Will be late = due within 3 working days and expected after it (`lib/tracking/deliveryRisk.ts`) | Due on the 24th, expected on the 27th | in use, `/new` |
+| R016 | A month plan will not finish when what is left over the working days left is more than the average the line finished over its last 7 recorded days, any order counted (`planGap`, `lib/tracking/decideFirst.ts`) | 60 left in 6 days needs 10 a day; 35 made in 7 days is 5 a day: it will not finish | in use, `/new` |
+| R017 | A machine's usual day = the middle one of its last 10 worked days before the day shown, both shifts, none under 5 days. Under half of it is ▼, over double ▲; other work and sheets stand beside it, never in it (`lib/tracking/machineDays.ts`) | Days of 90, 100, 110, 400, 95: usual 100; 40 is ▼ | in use, `/new` |
+| R018 | A machine stood long = 10 hours or more over the last 7 days | 6 and 5 hours: named; 9.5 hours: not | in use, `/new` |
+| R019 | A machine is named for work outside the plan when what is written outside it that day is more than its pieces on the plan. Units are mixed, so it says "look here"; it is no sum | 30 on the plan, 20 pieces and 11 sheets off it: named; 10 sheets: not | in use, `/new` |
+| R020 | The order of "Decide first": late, will be late, a plan that will not finish (the widest gap first), pieces on nothing, pieces waiting for a part, machines that stood long, work outside the plan. Seven rows; the rest behind "Show more" | | in use, `/new` |
+| R021 | A row's pieces stand where the engine placed them: on orders, waiting for another part, outside the orders, a step inside welding or blasting, counted already (bending of a transformer by its cutting paper, a paper older than a floor count), on nothing. They add up to the paper; rows in sheets stand apart (`lib/tracking/rowPlaces.ts`) | 120 pieces: 80 on orders, 30 waiting, 10 outside | in use, `/new` |
 
 The pieces waiting for a part on Today are what the Parts window says a stage was given and makes no whole unit yet. A piece cut and then bent counts once, at the stage where most of its part stand (`looseOf`, `lib/tracking/decideFirst.ts`), so an order the engine finished waits for nothing.
 
