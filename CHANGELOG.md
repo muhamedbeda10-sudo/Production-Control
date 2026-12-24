@@ -4,9 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-- **Hadi 0.17.3** (#1306): on a phone, a press on the message at the foot no longer presses the button under it; a question starts on Cancel, and a double press answers one question only; after Cancel the keyboard stands where it was.
+## 2026-12-24 evening 88, Riyadh (Hadi 0.17.3 #1306)
+
+- Deploy note: no migration, no figure changed. Way back: release 87, master `f2059700`.
+- **Hadi 0.17.3** (#1306): on a phone, a press on the message at the foot no longer presses the button under it; a question starts on Cancel, and a double press answers one question only; after Cancel the keyboard stands where it was (not yet after the right-click menu).
 - **Machine stops: Cancel keeps the ticks** (#1306): asking to delete ticked stops and pressing Cancel no longer clears what was ticked.
-- **The shift buttons are a finger wide on a phone** (#1306).
+- **The shift buttons are 44 px high on a phone** (#1306).
 
 ## 2026-12-24 evening 87, Riyadh (master `f2059700`: the phone, a small laptop, and what was left of the old pages #1298)
 
