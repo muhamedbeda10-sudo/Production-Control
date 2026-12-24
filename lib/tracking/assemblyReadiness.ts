@@ -8,7 +8,9 @@ import { isoOf } from "@/lib/domain/dates";
 import { orderHref } from "@/lib/domain/links";
 import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { cellText as text } from "./cells";
+import { SHOT, type Routing } from "@/lib/domain/rules/routing";
 import type { OrderParts, OrderPartsStage, TrackOutput } from "./engine";
+import { shotOpen } from "./engine/result";
 
 /** A component's stage balance on one order: whole sets made of the plan, left, and over. */
 export interface StageBalance { stage: string; plan: number; done: number; left: number }
@@ -19,12 +21,33 @@ export interface ComponentBalance { component: string; ready: number; holds: boo
 /** The plan stage a component is finished at (Routing's `finishOf`). */
 export type FinishOf = (line: string, component: string) => string;
 
-/** A component's stages up to its finish step: a stage after it is not making it. With no finish step known, every
- *  stage but Delivery. */
+const SHOT_STAGE = SHOT.toLowerCase();
+
+/** The Parts window with the Shot Blasting a transformer unit waits for (ADR 0135) as a stage of its component, after
+ *  its finish step: the units left there hold the order like any stage's. The figure is the engine's shot blasting to
+ *  date. A component whose route marks no wait on the day is given back as it is. */
+export function withShotWait(out: TrackOutput, partsOf: readonly OrderParts[], routing: Pick<Routing, "finishOf" | "waitsForShot">, day: string): readonly OrderParts[] {
+  const waits = new Set(partsOf.filter((p) => p.line === "TX").flatMap((p) => p.components.map((c) => c.component)).filter((c) => routing.waitsForShot("TX", c, day)));
+  if (!waits.size) return partsOf;
+  const lines = new Map(out.result.plans.TX.map((x) => [x.orderKey.toLowerCase(), x]));
+  return partsOf.map((p) => {
+    const x = p.line === "TX" ? lines.get(p.key.toLowerCase()) : undefined;
+    return !x ? p : { ...p, components: p.components.map((c) => {
+      const plan = c.stages[0]?.plan ?? 0, done = Math.min(plan, x.shotBlast[c.component] ?? 0);
+      const at = c.stages.findIndex((s) => s.stage === routing.finishOf("TX", c.component));
+      if (!waits.has(c.component) || at < 0 || !shotOpen(x, c.component)) return c;
+      return { ...c, stages: [...c.stages.slice(0, at + 1), { stage: SHOT, plan, done, left: plan - done, nextUnit: null, parts: [], madeDay: 0, madeNight: 0 }, ...c.stages.slice(at + 1)] };
+    }) };
+  });
+}
+
+/** A component's stages up to its finish step, and the shot blasting a unit waits for right after it (`withShotWait`):
+ *  a stage after them is not making it. With no finish step known, every stage but Delivery. */
 export function stagesToFinish(line: string, c: OrderParts["components"][number], finishOf?: FinishOf): OrderPartsStage[] {
   const finish = finishOf?.(line, c.component).trim().toLowerCase() ?? "";
   const at = finish ? c.stages.findIndex((s) => s.stage.trim().toLowerCase() === finish) : -1;
-  return at >= 0 ? c.stages.slice(0, at + 1) : c.stages.filter((s) => s.stage !== "Delivery");
+  const wait = at >= 0 && c.stages[at + 1]?.stage.trim().toLowerCase() === SHOT_STAGE ? 1 : 0;
+  return at >= 0 ? c.stages.slice(0, at + 1 + wait) : c.stages.filter((s) => s.stage !== "Delivery");
 }
 const readyOf = (stages: readonly OrderPartsStage[]) => (stages.length ? Math.min(...stages.map((s) => s.done)) : 0);
 

@@ -156,7 +156,7 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
     columns: [
       { ...t("Plan line", "line", true), oneOf: ROUTING_LINES }, t("Component", "component", true), n("Parts # (0 = the whole component)", "partNo", "int", true, 0),
       n("Step", "step", "int", true, 1), { ...t("Stage", "stage", true), oneOf: RECORD_STAGES }, { ...t("Machines (as papers write them)", "machines"), blank: "" },
-      yes("Finished here (TR)", "finish"), { ...d("Closes welding from (MB; blank = the last welding step)", "closesFrom"), blank: "" }, { ...t("Note", "note"), blank: "" },
+      yes("Finished here (TR)", "finish"), { ...d("Counts from (MB: this step closes welding; TR Shot Blasting: a unit waits for it)", "closesFrom"), blank: "" }, { ...t("Note", "note"), blank: "" },
     ],
   },
   // Setup › Forms (#1059, Beda 16-12): the printed papers and what each code on them counts as, the one map Hermes and

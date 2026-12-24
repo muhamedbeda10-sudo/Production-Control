@@ -33,7 +33,8 @@ export const ROUTING_LINES = ["TX", "MB", ...LV_PANELS] as const;
  *  line: a meter box's DMB and SMB maps number their parts alike). `machines`: the paper machine names allowed, comma
  *  separated ('' = any, or by hand). `finish`: the component is complete after this step (the engine reads it for TR,
  *  the one line whose components finish at different stages; MB and LV components finish at Painting). `closesFrom`: the
- *  day (YYYY-MM-DD) from which this welding step closes the component's welding ('' = not marked; ADR 0128). */
+ *  day (YYYY-MM-DD) from which this welding step closes the component's welding ('' = not marked; ADR 0128); on a Shot Blasting step after the
+ *  finish, the day from which a unit waits for the component's blasting before it is done (ADR 0135). */
 export interface RouteStep {
   line: string; component: string; partNo: number; step: number; stage: string; machines: string; finish: boolean; note: string; closesFrom?: string;
 }
@@ -52,6 +53,9 @@ export interface Routing {
   /** The plan stage a component is finished at: its finish step's; '' when its route has none (not made here: the
    *  transformer's Mono Frame, Drain Valve); Painting for a component with no route. */
   finishOf(line: unknown, component: unknown): string;
+  /** From a day (YYYY-MM-DD) marked on its Shot Blasting step (`closesFrom`), a unit waits for this component's blasting
+   *  before it counts as done, though the component's own figures still finish at `finishOf` (the core frame, ADR 0135). */
+  waitsForShot(line: unknown, component: unknown, day: string): boolean;
   /** Its route presses it: its Pressing step takes the plan's Bending slot (the meter box's BODY and BOTT). */
   pressed(line: unknown, component: unknown): boolean;
   /** What a paper row of it on a day (YYYY-MM-DD) moves: the plan stage and whether it is only a welding step. Its
@@ -134,6 +138,9 @@ export function routingOf(steps: readonly RouteStep[]): Routing {
       if (!s) return "Painting";
       const f = s.find((x) => x.finish);
       return f ? String(planStageOf(f.stage)) : "";
+    },
+    waitsForShot(line, component, day) {
+      return !!day && !!compSteps(line, component)?.some((x) => key(x.stage) === key(SHOT) && !!x.closesFrom && x.closesFrom <= day);
     },
     pressed(line, component) { return !!compSteps(line, component)?.some((x) => key(x.stage) === "pressing"); },
     recorded(line, component, stage, day) {

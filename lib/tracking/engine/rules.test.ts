@@ -781,3 +781,32 @@ describe("#871 the Parts window: a TR component not made here is no part of the 
     expect(orderPartsOf(baseOut).filter((b) => b.line !== "TX").every((b) => b.outside.length === 0)).toBe(true);
   });
 });
+
+describe("ADR 0135: a TX unit waits for its core frame's blasting from a day", () => {
+  // every unit of the fixture's day is blasted: its core frame blasting papers are left out, so some units wait
+  const log = base.log.filter((r) => !(/^shot/i.test(String(r[LOG_COLS.stage])) && String(r[LOG_COLS.part]) === "Core"));
+  /** That Log with the wait marked from a day on the core frame's Shot Blasting step, and more Log rows. */
+  const from = (day: string, more: Cell[][] = []) => run({
+    ...base, log: [...log, ...more],
+    settings: { ...base.settings, routing: DEFAULT_ROUTING.map((s) => (s.line === "TX" && s.component === "Core" && /^shot/i.test(s.stage) ? { ...s, closesFrom: day } : s)) } as TrackInputs["settings"],
+  });
+  const doneOf = (out: TrackOutput) => new Map(out.result.orders.map((o) => [String(o.key), Number(o.done)]));
+  const was = doneOf(run({ ...base, log, settings: { ...base.settings, routing: DEFAULT_ROUTING } as TrackInputs["settings"] }));
+  const held = () => { const now = doneOf(from(isoDay(RD))); return [...was].filter(([k, n]) => now.get(k)! < n).map(([key, before]) => ({ key, before, now: now.get(key)! })); };
+
+  it("a run of a day before the start does not move", () => {
+    expect(doneOf(from(isoDay(RD + 1)))).toEqual(was);
+  });
+  it("a run from the start on holds the units whose core frame is not blasted, of TX orders only", () => {
+    const xs = held(), tx = new Set(baseOut.result.orders.filter((o) => o.lineLabel === "TX").map((o) => String(o.key)));
+    expect(xs.length).toBeGreaterThan(0);
+    expect(xs.every((x) => tx.has(x.key))).toBe(true);
+    expect([...doneOf(from(isoDay(RD)))].every(([k, n]) => n <= was.get(k)!)).toBe(true);
+  });
+  it("a blasting paper frees the unit", () => {
+    const x = held()[0], o = baseOut.result.orders.find((y) => String(y.key) === x.key)!, P = baseOut.PLAN.TX;
+    const plan = base.plans.TX.find((r) => r[P.key] === o.key)!;
+    const row = rowOf(LOG_COLS, { date: RD, shift: "Day", stage: "Shot Blasting", part: "Core", fg: plan[P.fg], bom: plan[P.bom], mo: plan[P.mo], qty: 1 });
+    expect(doneOf(from(isoDay(RD), [row])).get(x.key)).toBe(x.now + 1);
+  });
+});

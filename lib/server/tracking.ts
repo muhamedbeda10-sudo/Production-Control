@@ -27,7 +27,7 @@ import { dashView, type DashLineView, type DashView } from "@/lib/tracking/dashb
 import { orderDuesOf, type OrderDue } from "@/lib/tracking/bomMap";
 import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
 import { APP_ROW0, TYPED_NOTE, attendanceDeptNames, attFiguresOf, attKeyOf, attRepeat, isTypedAtt, sumFigures, factoryNow, flagStops, PAPER_AGAIN, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type MachineName, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
-import { assemblyReadinessOf, type AssemblyReadiness } from "@/lib/tracking/assemblyReadiness";
+import { assemblyReadinessOf, withShotWait, type AssemblyReadiness } from "@/lib/tracking/assemblyReadiness";
 import { dueDays, lineDeliveryOf, receivedKey, weekDueLines, type LineDelivery } from "@/lib/tracking/deliveryKpis";
 import { notSuppliedOf, type NotSupplied } from "@/lib/tracking/notSupplied";
 import { expectedPapers, namesOrder, noAttendanceOf, overPlanOf, stageWarnings, type IntakeStageChecks, type PaperChip } from "@/lib/tracking/paperChecks";
@@ -1067,7 +1067,7 @@ export async function engineAssemblyReadiness(now = new Date()): Promise<Assembl
   const today = serialOf(factoryDayISO(now));
   if (!held || today === null) return null;
   const out = await runOf(held, { rd: today, shift: WHOLE_DAY }).out, routing = routingOf(held.inp.settings.routing);
-  return assemblyReadinessOf(out, orderPartsOf(out), today, (line, component) => routing.finishOf(line, component));
+  return assemblyReadinessOf(out, withShotWait(out, orderPartsOf(out), routing, isoOf(today)), today, (line, component) => routing.finishOf(line, component));
 }
 
 /** The screens' to-date run (the newest paper day, whole day) with its inputs, for Data Quality (brief phase 4): the

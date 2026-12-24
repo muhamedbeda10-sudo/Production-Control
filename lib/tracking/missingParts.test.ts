@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { readInputsFile } from "./numberLock";
 import { ENG, orderPartsOf, type OrderParts, type TrackOutput } from "./engine";
+import { DEFAULT_ROUTING, routingOf } from "@/lib/domain/rules/routing";
+import { kitBlocker, withShotWait } from "./assemblyReadiness";
 import { missingPartsOf } from "./missingParts";
 
 const part = (no: number, done: number, next = 0) => ({ no, name: `P${no}`, key: true, perUnit: 1, needed: 6, done, left: 6 - done, next, missing: next > 0, loose: 0 });
@@ -29,6 +31,23 @@ describe("missing parts (#1130)", () => {
   it("never lists Delivery when no finish step is known", () => {
     const got = missingPartsOf(run([{ key: "A", tab: "TX", done: 2 }]), [started]);
     expect(got[0].components[0].stages.map((s) => s.stage)).toEqual(["Cutting", "Welding"]);
+  });
+});
+
+describe("an order that waits only for its core frame's blasting (ADR 0135)", () => {
+  const core = block("A", "TX", { component: "Core", stages: [stage("Cutting", 6), stage("Welding", 6), stage("Painting", 1), stage("Delivery", 1)] });
+  const out = run([{ key: "A", tab: "TX", done: 4 }]);
+  Object.assign(out.result, { plans: { TX: [{ orderKey: "A", qty: 6, status: "In Progress", parts: [{ part: "Core", stages: [{ stage: "Painting", mark: null }] }], shotBlast: { Core: 4 } }] } });
+  const routing = routingOf(DEFAULT_ROUTING.map((s) => (s.line === "TX" && s.component === "Core" && s.stage === "Shot Blasting" ? { ...s, closesFrom: "2026-12-23" } : s)));
+  const finish = (line: string, c: string) => routing.finishOf(line, c);
+
+  it("names the blasting and its units left, from the day marked", () => {
+    const parts = withShotWait(out, [core], routing, "2026-12-23");
+    expect(missingPartsOf(out, parts, finish)[0].components).toMatchObject([{ component: "Core", waitsAt: "Shot Blasting", stages: [{ stage: "Shot Blasting", done: 4, left: 2 }] }]);
+    expect(kitBlocker(parts[0], 4, 6, finish)).toMatchObject({ component: "Core", stage: "Shot Blasting", wholeOrder: 2, releases: 2 });
+  });
+  it("changes nothing on a day before it", () => {
+    expect(withShotWait(out, [core], routing, "2026-12-22")).toEqual([core]);
   });
 });
 
