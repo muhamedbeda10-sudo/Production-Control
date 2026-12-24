@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **The meter box press figure says what was pressed** (#1305): the Daily Report reads "N Box" only for the box itself; a day of top plates reads "740 pcs", not "740 Box". The figures and Achieved are the same.
+
 ## 2026-12-24 evening 87, Riyadh (master `f2059700`: the phone, a small laptop, and what was left of the old pages #1298)
 
 - Deploy note: no migration, no figure changed. Way back: release 86, master `fea7e19c`.
