@@ -17,7 +17,7 @@ export const fixOf = (e: LogEntry): LogFix => ({ day: e.day, shift: e.shift, sta
 export const SHIFT_PICKS = SHIFT_NAMES.map((s) => ({ value: s, label: s }));
 /** The lists before they come (or when they cannot be read): the row's own values only. */
 export const NO_PICKS: FixPicks = { stages: [], machines: [], orders: [], lineParts: { TR: [], LV: [], MB: [] }, bomParts: {} };
-export const FIELD_NAME: Record<FixField, string> = { stage: "Stage", machine: "Machine", fg: "FG", part: "Part", mo: "MO", bom: "BOM" };
+export const FIELD_NAME: Record<FixField, string> = { stage: "Stage", machine: "Machine", fg: "FG", part: "Part", mo: "MO", bom: "BoM" };
 
 
 /** An MO picked brings its FG and BOM (an order has one). */

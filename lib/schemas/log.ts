@@ -68,8 +68,10 @@ export const addPaperAttSchema = z.object({
   rows: z.array(z.object({ date: text(10), shift: text(10), dept: text(120), fix: attFix, anyway: z.boolean().optional(), replace: z.boolean().optional() })).min(1).max(100),
 });
 
-/** A row said right as recorded: its unusual quantity (#1257) or its hard reading (#1270). */
-export const rowRightSchema = z.object({ id: z.number().int().positive(), say: z.enum(["qty", "read"]) });
+/** A row said right as recorded: its unusual quantity (#1257), its hard reading (#1270), its units beyond the orders (#1287). */
+export const rowRightSchema = z.object({ id: z.number().int().positive(), say: z.enum(["qty", "read", "extra"]) });
+
+export const closePhotoSchema = z.object({ id: z.number().int().positive() });
 
 /** Data quality findings accepted as they are, with the reason, or put back on the list (#1254), named by their marks. */
 const marks = z.array(z.string().min(1).max(1000), { error: "Pick the findings." }).min(1, { error: "Pick the findings." }).max(500, { error: "At most 500 findings at once." });

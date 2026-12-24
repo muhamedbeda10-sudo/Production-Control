@@ -24,8 +24,8 @@ Who: Beda, planner and the only person in the app. Claude records the day's pape
 |---|---|---|---|---|
 | Orders | What must each station do now; which order do I push | Opens by station with the components ready there, the latest order first, else the nearest due day; By order, Weekly plan, Plans and Delay record one press away; one reason written on several orders | 1 | Made at `/new/orders` |
 | One order | What is left, piece by piece | Its sentence, its missing parts by name, each component's expected finish beside its due day; papers, plan rows, parts map, closing rows and reasons from its buttons | 1 | Made at `/new/trace` |
-| Records | Is what was recorded right | The rows to look at by machine and shift, the photo beside the row; what can be right as written has a "right" answer, the rest its mending; the last answer or fix closes the photo, and the button always can. At least 13 rows at 1890 x 930 and 7 at 1280 x 720, with no sideways scroll | 2 | Not started |
-| Records, Attendance and Stops | Is every department in | Today's content with the library's parts | 2 | Not started |
+| Records | Is what was recorded right | The rows to look at by machine and shift, the photo beside the row; what can be right as written has a "right" answer, the rest its mending; the last answer or fix closes the photo, and the button always can. At least 13 rows at 1890 x 930 and 7 at 1280 x 720, with no sideways scroll | 2 | Built |
+| Records, Attendance and Stops | Is every department in | Today's content with the library's parts | 2 | Built |
 | Today | Where do I start; is anything stopping the report | The day's four steps, the units waiting at each station for late orders and the three lines fit one laptop window; each figure opens its rows; every count equals the page it opens | 3 | Not started |
 | Handover | What do I ask the next area to receive | The late first, with Copy; the closing log whole as the second view; the menu counts only what is painted and not on the MTR | 3 | Not started |
 | Report, Data quality | Send it; what to correct at the source | The sheet and its Excel identical; only the frame round it is new | 4 | Not started |

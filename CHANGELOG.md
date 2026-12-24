@@ -5,6 +5,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 - Deploy note: no migration, no engine or data change. To go back: the release before it.
+- **Records in the new pages** (#1287, Beda 23 and 24-12; `/new/records`, today's page did not change): seven views. To look at (the rows that ask, by machine and shift, the photo beside the row, the answer in it; a photo is marked reviewed after its last answer; "Extra, right"), All rows (typed, pasted, fixed, voided as before), Papers (where each paper's pieces went, no piece lost), Machines (the last 7 days against each one's usual day), Outside the plan (each kind alone, by machine), Attendance and Stops (7 and 30 days too).
 - **Security updates of what the app stands on** (Beda 24-12): Next.js 16.5.3 (the makers' release of 15-12) with its image library, and two small packages. No page, figure or right changed. The automatic check of the packages had said nothing of it, so before a release the versions are held against their makers' own security pages too.
 
 ## 2026-12-24 morning 82, Riyadh (master `e0806fb`: a transformer unit waits for its core frame's blasting #1282)

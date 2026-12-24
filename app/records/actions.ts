@@ -1,14 +1,15 @@
 "use server";
 
+import { userCan } from "@/lib/server/access";
 import { action } from "@/lib/server/action";
 import { refreshFigures } from "@/lib/server/refresh";
 import { UserError } from "@/lib/server/errors";
-import { markPaperReviewed, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
+import { closePhotoOf, markPaperReviewed, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
 import { acceptFindings, sayRowRight, putBackFindings } from "@/lib/server/dataQuality";
 import { fixPicksInForce } from "@/lib/server/intakeVocab";
 import { fixLines } from "@/lib/server/paperRights";
 import { noInput } from "@/lib/schemas/common";
-import { acceptFindingsSchema, addPaperAttSchema, markReviewedSchema, putBackFindingsSchema, rowRightSchema, reviewLogSchema, reviewTypedSchema, saveLogSchema, saveTypedSchema, turnPaperSchema } from "@/lib/schemas/log";
+import { acceptFindingsSchema, addPaperAttSchema, closePhotoSchema, markReviewedSchema, putBackFindingsSchema, rowRightSchema, reviewLogSchema, reviewTypedSchema, saveLogSchema, saveTypedSchema, turnPaperSchema } from "@/lib/schemas/log";
 import { addPaperAttendance, recordTypedRows, reviewTypedRows, turnRecordingPaper } from "@/lib/server/paperIntake";
 import { logDraftOf } from "@/lib/tracking/intake";
 
@@ -82,8 +83,17 @@ export const acceptQuality = action(acceptFindingsSchema, { can: "quality.accept
 /** A row is right as recorded, its unusual quantity (#1257) or its hard reading (#1270): that reason asks no more. */
 export const rowRight = action(rowRightSchema, { can: "quality.accept" }, async ({ id, say }, { user }) => {
   await sayRowRight(id, say, user.name ?? user.email ?? null);
+  const closed = userCan(user, "papers.fix") ? await closePhotoOf(id, { id: user.id, name: user.name ?? user.email ?? null }) : null;
   refreshFigures();
+  return { closed };
 }, "keep the row as right");
+
+/** A row that asked was fixed: its photo is reviewed when nothing on it asks any more (R011). */
+export const closePhoto = action(closePhotoSchema, { can: "papers.fix" }, async ({ id }, { user }) => {
+  const closed = await closePhotoOf(id, { id: user.id, name: user.name ?? user.email ?? null });
+  if (closed !== null) refreshFigures();
+  return { closed };
+}, "mark the photo reviewed");
 
 /** Accepted findings back on the list. */
 export const putBackQuality = action(putBackFindingsSchema, { can: "quality.accept" }, async ({ marks }) => {

@@ -29,14 +29,15 @@ What Beda asked for since December that a new page must still do, by page. A box
 - [x] Papers, plan rows, parts map, closing rows, handover, history
 
 ## Records
-- [ ] The photo opens beside the rows, upright, its rows marked; wheel zoom, turn, download
-- [ ] Press opens, double press edits, right press for the rest, several rows together, keys
-- [ ] Rows typed, pasted from Excel, duplicated, undone; what the reader missed added to the open paper
-- [ ] Production, Attendance and Stops worked the same way; plain rows only, no sums of departments
-- [ ] Missing papers, odd quantity, off the week's plan, extra marked; day reviewed
-- [ ] A row not counted is coloured, with no column for it
-- [ ] Where a paper's pieces went, and the name question
-- [ ] Machines beside their usual day; work outside the plan, each kind alone
+- [x] The photo opens beside the rows, upright, its rows marked; wheel zoom, turn, download
+- [x] Press opens, double press edits, right press for the rest, several rows together, keys
+- [x] Rows typed, pasted from Excel, duplicated, undone; what the reader missed added to the open paper
+- [x] Production, Attendance and Stops worked the same way; plain rows only, no sums of departments
+- [x] Missing papers, odd quantity, off the week's plan, extra marked; day reviewed
+- [x] A row not counted is coloured, with no column for it
+- [x] Where a paper's pieces went
+- [ ] The name question answered in the row, kept for the papers after it
+- [x] Machines beside their usual day; work outside the plan, each kind alone
 
 ## Today and Handover
 - [ ] The four steps; every count equals the page it opens

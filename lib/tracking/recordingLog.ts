@@ -10,6 +10,7 @@ import { fgLine, paperRowLine } from "./paperLine";
 import { RECORD_STAGES } from "./engine/layout";
 import { MAX_PEOPLE, SHIFT_NAMES, type LogDraft, type OpenOrder } from "./intake";
 import { PMAP_LINES, mapRowSubject, norm } from "./partsMap";
+import type { RowWent } from "./rowPlaces";
 import { EXTRA_TAB, extraLineOf, extraSubject } from "./extraWork";
 import { componentName } from "@/lib/domain/componentName";
 import { LINE_LABEL, PRODUCT_LINES, linesOfShop, screenLineOf, type ShopLine, type ProductLine } from "@/lib/domain/lines";
@@ -108,6 +109,8 @@ export interface LogEntry {
   offWeek?: boolean;
   /** The department whose paper it is on, as the engine places it (#1257); set by the Log's view only. */
   dept?: string;
+  /** Where its pieces went (lib/tracking/rowPlaces.ts, #1287); set by the Log's view only. */
+  went?: RowWent;
 }
 
 /** The database row the Log is built from. */

@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Badge, DataTable, Empty, Failed, History, Link, Loading, Status, type Column } from "hadi-next";
+import { Badge, DataTable, Empty, Link, Status, type Column } from "hadi-next";
 import { downloadXlsx } from "@/components/ExportButton";
+import { RowHistory } from "@/components/new/records/RowHistory";
 import { StageBar } from "@/components/new/StageBar";
 import { isCancelledStatus } from "@/lib/domain/closeout";
-import { auditLine, type AuditLine, type AuditRow } from "@/lib/domain/audit";
 import { formatDateTime, formatDayShort, formatFigure } from "@/lib/domain/format";
 import type { ProductLine } from "@/lib/domain/lines";
 import { HELD_LABEL, type BoardRow } from "@/lib/domain/orderBoard";
@@ -93,25 +92,5 @@ export function ClosingRows({ rows, name }: { rows: TraceCloseoutRow[]; name: st
     note={`Closed ${formatFigure(sum(live.filter((r) => r.done)))} of ${formatFigure(sum(live))}, cancelled rows aside.${needs ? ` ${formatFigure(needs)} need an MO.` : ""}`} />;
 }
 
-type Loaded = { lines: AuditLine[]; since: string | null } | "failed" | null;
 /** Who changed the order and its records, the newest first, off the change history. */
-export function OrderHistory({ mo }: { mo: string }) {
-  const [data, setData] = useState<Loaded>(null), [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    const stop = new AbortController();
-    fetch(`/api/history?mo=${encodeURIComponent(mo)}`, { signal: stop.signal })
-      .then(async (r) => {
-        if (!r.ok) return setData("failed");
-        const body = (await r.json()) as { rows?: AuditRow[]; since?: string | null };
-        setData({ lines: (body.rows ?? []).map(auditLine), since: body.since ?? null });
-      }).catch(() => { if (!stop.signal.aborted) setData("failed"); });
-    return () => stop.abort();
-  }, [mo, attempt]);
-  if (data === null) return <Loading />;
-  if (data === "failed") return <Failed title="The history did not open" onRetry={() => { setData(null); setAttempt((n) => n + 1); }}>Nothing was changed. Try again.</Failed>;
-  if (!data.lines.length) return <Empty title="No change kept">{data.since ? `The history is kept since ${formatDateTime(data.since)}.` : "Nothing was changed on this order."}</Empty>;
-  return <History label={`Changes of ${mo}`} changes={data.lines.flatMap((l) => {
-    const base = { who: l.who, when: l.atISO, what: [l.what, l.reason].filter(Boolean).join(". ") };
-    return l.changes.length ? l.changes.map((c, i) => ({ id: `${l.id}-${i}`, ...base, field: c.label, before: c.from, after: c.to })) : [{ id: String(l.id), ...base }];
-  })} />;
-}
+export const OrderHistory = ({ mo }: { mo: string }) => <RowHistory query={`mo=${encodeURIComponent(mo)}`} label={mo} />;
