@@ -65,7 +65,7 @@ export function ClosedView({ data, rows, d, can, counts, mtr }: ViewProps & { da
     { id: "soi", header: "SOI", value: (r) => r.soi, width: 115 },
     { id: "again", header: "Put back", value: () => null, width: 140, ...plain, sortable: false, cell: (r) => (can[resolveLine(r.line)] ? <Button variant="quiet" icon={<RotateCcw size={16} aria-hidden />} disabled={pending} onClick={() => reopen(r)}>Open again</Button> : NONE) },
   ];
-  const log = <Link href={`${"/handover"}?step=logged`}>Open the closing log</Link>;
+  const log = <Link href="/handover?step=logged">Open the closing log</Link>;
   return (
     <DataPage
       title="Closed on the ERP"

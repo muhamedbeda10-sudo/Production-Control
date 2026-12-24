@@ -36,12 +36,12 @@ export function usePastedRows(on: boolean, add: (text: string) => void) {
 }
 
 export interface RowWork<T> {
-  current: number | null; onOpen: (row: T) => void; onEdit?: (row: T) => void; onVoid?: (rows: T[]) => void; onUndo?: () => void; onDuplicate?: (rows: T[]) => void;
+  current: number | null; onOpen: (row: T) => void; onEdit?: (row: T) => void; /** E on several ticked rows; without it E asks for one row. */ onEditMany?: (rows: T[]) => void; onVoid?: (rows: T[]) => void; onUndo?: () => void; onDuplicate?: (rows: T[]) => void;
   /** ← →: the photo before or after. */ onStep?: (dir: -1 | 1) => void; menu: (rows: T[]) => MenuEntry[]; keys?: Record<string, () => void>;
 }
 
 export function useRowWork<T extends { id: number }>(rows: readonly T[], work: RowWork<T>) {
-  const [items, setItems] = useState<MenuEntry[]>([]), box = useRef<HTMLDivElement>(null), moved = useRef(false);
+  const [items, setItems] = useState<MenuEntry[]>([]), box = useRef<HTMLDivElement>(null), moved = useRef(false), pressed = useRef<{ id: number; at: number } | null>(null);
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
   // the rows ticked, as the table's own bar says them
   const ticked = useRef<T[]>([]);
@@ -50,8 +50,10 @@ export function useRowWork<T extends { id: number }>(rows: readonly T[], work: R
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const at = e.target instanceof Element ? e.target : null;
-      if (e.defaultPrevented || at?.closest("input, select, textarea, [contenteditable]") || overlay()) return;
       const { work, byId, rows } = live.current, inside = !!at && !!box.current?.contains(at);
+      // right after a tick the row's own box holds the focus: the letters still work on the ticked rows
+      const onTick = inside && !!at.closest('input[type="checkbox"]');
+      if (e.defaultPrevented || (!onTick && at?.closest("input, select, textarea, [contenteditable]")) || overlay()) return;
       const focused = inside ? byId.get(keyOf(at)) : undefined, cur = focused ?? (work.current === null ? undefined : byId.get(work.current));
       const chosen = ticked.current.length ? ticked.current : cur ? [cur] : [], mod = e.ctrlKey || e.metaKey, key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       const step = (dir: -1 | 1) => { const id = stepRow({ picked: [], anchor: work.current }, rows.map((r) => r.id), dir), row = id === null ? undefined : byId.get(id); if (row) work.onOpen(row); };
@@ -62,8 +64,9 @@ export function useRowWork<T extends { id: number }>(rows: readonly T[], work: R
       else if ((key === "ArrowLeft" || key === "ArrowRight") && !inside && !mod && !e.shiftKey && work.onStep) work.onStep(key === "ArrowRight" ? 1 : -1);
       else if (mod && key === "z" && work.onUndo) work.onUndo();
       else if (mod && key === "d" && work.onDuplicate && chosen.length) work.onDuplicate(chosen);
-      else if (mod || e.altKey || at?.closest(OWN)) done = false;
-      else if (key === "e" && chosen.length && work.onEdit) work.onEdit(cur ?? chosen[0]);
+      else if (mod || e.altKey || (at?.closest(OWN) && !onTick)) done = false;
+      else if (key === "e" && ticked.current.length > 1) work.onEditMany?.(ticked.current);
+      else if (key === "e" && chosen.length && work.onEdit) work.onEdit(chosen[0]);
       else if (key === "Delete" && chosen.length && work.onVoid) work.onVoid(chosen);
       else if (work.keys?.[key]) work.keys[key]();
       else done = false;
@@ -77,9 +80,16 @@ export function useRowWork<T extends { id: number }>(rows: readonly T[], work: R
       e.preventDefault(); e.stopPropagation();
       work.onStep(e.key === "ArrowRight" ? 1 : -1);
     };
+    // the first press opens the photo and the table narrows, so the second may land on another row, or on its button: a
+    // double press is about the row pressed first, wherever the second one lands
+    const first = () => (pressed.current && Date.now() - pressed.current.at < 700 ? live.current.byId.get(pressed.current.id) : undefined);
+    const onSecond = (e: MouseEvent) => { if (e.detail > 1 && first()) { e.preventDefault(); e.stopPropagation(); } };
+    const onDouble = () => { const row = first(); pressed.current = null; if (row && live.current.work.onEdit && !overlay()) { window.getSelection()?.removeAllRanges(); live.current.work.onEdit(row); } };
+    document.addEventListener("click", onSecond, true);
+    document.addEventListener("dblclick", onDouble);
     document.addEventListener("keydown", onSide, true);
     document.addEventListener("keydown", onKey);
-    return () => { document.removeEventListener("keydown", onSide, true); document.removeEventListener("keydown", onKey); };
+    return () => { document.removeEventListener("click", onSecond, true); document.removeEventListener("dblclick", onDouble); document.removeEventListener("keydown", onSide, true); document.removeEventListener("keydown", onKey); };
   }, []);
 
   const rowAt = (e: ReactMouseEvent) => (e.target instanceof Element ? byId.get(keyOf(e.target)) : undefined);
@@ -92,8 +102,7 @@ export function useRowWork<T extends { id: number }>(rows: readonly T[], work: R
         onKeyDownCapture={(e) => { moved.current = e.key === "ArrowUp" || e.key === "ArrowDown"; }}
         onPointerDownCapture={() => { moved.current = false; }}
         onFocus={(e) => { const r = moved.current && work.current !== null ? byId.get(keyOf(e.target)) : undefined; if (r && r.id !== work.current) work.onOpen(r); }}
-        onClick={(e) => { const r = rowAt(e); if (r && !own(e)) work.onOpen(r); }}
-        onDoubleClick={(e) => { const r = rowAt(e); if (r && !own(e) && work.onEdit) { window.getSelection()?.removeAllRanges(); work.onEdit(r); } }}
+        onClick={(e) => { const r = rowAt(e); if (!r || own(e)) { pressed.current = null; return; } pressed.current = { id: r.id, at: Date.now() }; work.onOpen(r); }}
         onContextMenuCapture={(e) => {
           const r = rowAt(e);
           // off the rows the browser's own menu opens

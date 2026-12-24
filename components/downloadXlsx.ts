@@ -16,10 +16,24 @@ export async function downloadWorkbook(sheets: readonly WorkbookSheet[], filenam
   const { workbookBytes, XLSX_TYPE } = await import("@/lib/excel/workbook");
   const made = await workbookBytes(sheets);
   if (!made.ok) throw new Error(made.error);
-  const url = URL.createObjectURL(new Blob([made.data], { type: XLSX_TYPE }));
+  save(new Blob([made.data], { type: XLSX_TYPE }), /\.xlsx$/i.test(filename) ? filename : `${filename}.xlsx`);
+}
+
+/** A file the server makes (a report's Excel), handed to the browser once it is made. Answers what went wrong, or null. */
+export async function downloadMade(href: string): Promise<string | null> {
+  const r = await fetch(href).catch(() => null);
+  if (!r) return "The server was not reached. Try again.";
+  if (!r.ok || !(r.headers.get("content-type") ?? "").includes("spreadsheet")) return "The file could not be made. Refresh the page and try again.";
+  const said = r.headers.get("content-disposition") ?? "", name = /filename="([^"]+)"/.exec(said)?.[1] ?? "report.xlsx";
+  save(await r.blob(), name);
+  return null;
+}
+
+function save(file: Blob, name: string) {
+  const url = URL.createObjectURL(file);
   const a = document.createElement("a");
   a.href = url;
-  a.download = /\.xlsx$/i.test(filename) ? filename : `${filename}.xlsx`;
+  a.download = name;
   a.click();
   // the download has its bytes once the click is handled
   setTimeout(() => URL.revokeObjectURL(url), 1000);

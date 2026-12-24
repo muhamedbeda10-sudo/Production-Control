@@ -8,7 +8,7 @@ describe("ADR 0115 + 0137: a table's look, set through the API (ADR 0137)", () =
     expect(checkTableLook("views", [{ name: "Late", state: {} }]).ok).toBe(true);
   });
   it("refuses what no table reads", () => {
-    for (const bad of ["not JSON", { sorting: [] }, { sort: [{ id: "due" }] }, { widths: { mo: 2 } }]) expect(checkTableLook("table", bad).ok).toBe(false);
+    for (const bad of ["not JSON", { sorting: [] }, { sort: [{ id: "due" }] }, { widths: { mo: 2 } }, { filters: { mo: null } }, { filters: { mo: "late" } }]) expect(checkTableLook("table", bad).ok).toBe(false);
     expect(checkTableLook("views", [{ name: "A", state: {} }, { name: "a", state: {} }]).ok).toBe(false);
   });
 });

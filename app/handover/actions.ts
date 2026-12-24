@@ -14,7 +14,7 @@ import { addRowNote, changeRows, guardRows } from "@/lib/server/closeoutWrites";
 import { PRODUCT_LINES } from "@/lib/domain/lines";
 import { normMo } from "@/lib/domain/mo";
 import {
-  addCloseoutNoteSchema, addFromPlanTrackerSchema, closeoutEntrySchema, closeoutRowsSchema, deleteCloseoutNoteSchema, setCloseoutMoSchema,
+  addCloseoutNoteSchema, addFromPlanTrackerSchema, closeoutRowsSchema, deleteCloseoutNoteSchema, setCloseoutMoSchema,
   setCloseoutStatusSchema, updateCloseoutEntrySchema, updateCloseoutGroupSchema, updateCloseoutNoteSchema,
 } from "@/lib/schemas/closeout";
 import type { z } from "zod";
@@ -171,13 +171,6 @@ export const deleteCloseoutNote = action(deleteCloseoutNoteSchema, "signedIn", a
   await prisma.closeoutNote.deleteMany({ where: { id: noteId } });
   refreshFigures();
 }, "delete the note");
-
-export const deleteCloseoutEntry = action(closeoutEntrySchema, "signedIn", async ({ id }) => {
-  await guardRows([id]);
-  const gone = await prisma.closeoutEntry.deleteMany({ where: { id } });
-  refreshFigures();
-  if (gone.count === 0) throw GONE();
-}, "delete the row");
 
 /** A merged line's head, edited like a row: the SOI, product, MO and status
  *  typed there land on every row under it. Each row keeps its own date and

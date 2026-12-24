@@ -122,6 +122,10 @@ describe("ADR 0137: the older words of an /orders address", () => {
     expect(ordersAddress({ nomap: "1" })).toBe("/orders?only=nomap&view=order");
     expect(ordersAddress({ line: "MB", family: "MB" })).toBe("/orders?line=MB");
     expect(ordersAddress({ by: "bom", day: "2026-12-08" })).toBe("/orders?by=bom&day=2026-12-08&view=order");
+    // a report's links: every order of the line, a plan month, the closed ones
+    expect(ordersAddress({ line: "TR", status: "all", closed: "1" })).toBe("/orders?line=TR&status=all&closed=1&view=order");
+    expect(ordersAddress({ line: "LV", month: "December", status: "" })).toBe("/orders?line=LV&month=December&view=order");
+    expect(ordersAddress({ nowhy: "1" })).toBe("/orders?only=unsaid&view=order");
     expect(ordersAddress({ view: "delays", q: "77" })).toBe("/orders?view=delays&find=77");
   });
   it("leaves today's words alone, what the search opens among them", () => {

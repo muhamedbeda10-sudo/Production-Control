@@ -18,7 +18,7 @@ export function useViewHref() {
     const q = new URLSearchParams({ view });
     for (const k of CARRY) { const v = sp.get(k); if (v) q.set(k, v); }
     for (const [k, v] of Object.entries(more)) if (v) q.set(k, v); else q.delete(k);
-    return `${"/records"}?${q}`;
+    return `/records?${q}`;
   };
 }
 

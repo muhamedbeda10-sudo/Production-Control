@@ -44,7 +44,7 @@ What the old pages did and the new ones do not, or do another way. Each is a cho
 
 | What | Now |
 |---|---|
-| The right-click menu on an order in the list | The order's own page, one press away |
+| The right-click menu on an order in the list (its parts, papers, map, note) | The order's own page, one press away |
 | A BoM's line with its stages summed, and "on this week's sheet" | By order, grouped by BoM; the BoM's own page; the Weekly plan |
 | BoMs on the week's sheet with no open order | The Weekly plan only |
 | Pieces blasted on no order, by component | One figure under the list |

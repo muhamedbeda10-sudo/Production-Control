@@ -32,6 +32,8 @@ export function carryPeriod(href: string, search: string): string {
   if (withShift) q.set("shift", shift);
   if (from && to && ISO.test(from) && ISO.test(to) && from <= to && reads(PERIOD_SCREENS, path)) { q.set("from", from); q.set("to", to); }
   else if (day && ISO.test(day) && reads(DAY_SCREENS, path)) q.set("day", day);
+  // a period of one day is that day to a screen of one day
+  else if (from && from === to && ISO.test(from) && reads(DAY_SCREENS, path)) q.set("day", from);
   else if (!withShift) return href;
   return `${path}?${q}${hash ? `#${hash}` : ""}`;
 }

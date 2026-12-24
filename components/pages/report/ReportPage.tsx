@@ -50,7 +50,7 @@ export async function ReportPage({ slug, sp }: { slug: string; sp: Search }) {
         excel={`/api/reports/run/${slug}${query.size ? `?${query}` : ""}`} scope={[scope.scope, ...scope.filters].join(" · ")} />
       <ReportFilters offers={shown.map((f) => f.kind)} d={d} months={args.months} slicers={slicers} presets={presetLinks(spec, slug, args.today)}
         value={{ from: args.from, to: args.to, shift: args.shift, month: args.month ?? "", line: args.line ?? "" }} defaults={{ from: plain?.from ?? "", to: plain?.to ?? "", shift: plain?.shift ?? "full" }}
-        page={page.id} pages={spec.pages.map((p) => { const q = new URLSearchParams(query); q.set("page", p.id); return { value: p.id, label: p.title, href: `${`/reports/${slug}`}?${q}` }; })} />
+        page={page.id} pages={spec.pages.map((p) => { const q = new URLSearchParams(query); q.set("page", p.id); return { value: p.id, label: p.title, href: `/reports/${slug}?${q}` }; })} />
       {/* what is left before it is sent stands beside the first page; the other pages' tables take the whole width, and it follows them */}
       <div className="new-report" data-alone={!dated || args.missingDay || page !== spec.pages[0] ? "" : undefined}>
         <div className="new-report-sheet">

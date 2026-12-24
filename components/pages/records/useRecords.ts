@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "hadi-ui";
-import { closePhoto, markReviewed, rowRight } from "@/app/records/actions";
+import { closePhoto, markReviewed, putBackQuality, rowRight } from "@/app/records/actions";
 import { undoFixes, type Change } from "@/components/logChange";
 import { componentName } from "@/lib/domain/componentName";
 import { formatFigure } from "@/lib/domain/format";
@@ -87,8 +87,20 @@ export function useRecords(feed: RecordsFeed, d: PageDay) {
     setRight((s) => new Set(s).add(key));
     void rowRight({ id: e.id, say }).catch(() => ({ ok: false as const, error: NOT_REACHED })).then((r) => {
       setError(r.ok ? "" : r.error);
-      if (r.ok) closed(r.data.closed); else setRight((s) => { const n = new Set(s); n.delete(key); return n; });
+      if (r.ok) {
+        const photo = r.data.closed;
+        if (photo !== null) setMarks((m) => ({ ...m, [photo]: { at: new Date().toISOString(), by: "you" } }));
+        toast(photo === null ? `${RIGHT_SAID[say].button}: kept` : CLOSED, { undo: () => void takeBack(key, photo) });
+      } else setRight((s) => { const n = new Set(s); n.delete(key); return n; });
     });
+  };
+  /** The answer just given is taken back: the row asks again, and the photo it closed is open again. */
+  const takeBack = async (key: string, photo: number | null) => {
+    const r = await putBackQuality({ marks: [key] }).catch(() => ({ ok: false as const, error: NOT_REACHED }));
+    setError(r.ok ? "" : r.error);
+    if (!r.ok) return;
+    setRight((s) => { const n = new Set(s); n.delete(key); return n; });
+    if (photo !== null) mark(photo, false);
   };
   /** After a fix: the page reads again, and a photo whose last question it answered is reviewed (R011). A row that asked
    *  nothing answers nothing: its photo waits for a person as before. */

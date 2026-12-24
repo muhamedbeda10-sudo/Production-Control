@@ -1,9 +1,10 @@
 "use client";
 
-import { createContext, useCallback, useContext, useTransition, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useState, useTransition, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, Download, Printer } from "lucide-react";
 import { Button, DateRange, IconButton, Notice, PageBar, PageHead, Segmented, Select } from "hadi-ui";
+import { downloadMade } from "@/components/downloadXlsx";
 import { DayShift } from "@/components/pages/DayShift";
 import { InTop } from "@/components/pages/Frame";
 import { Pick } from "@/components/pages/Pick";
@@ -25,6 +26,8 @@ function useMove() {
   const go = useContext(Moves), path = usePathname(), sp = useSearchParams();
   return (change: Record<string, string>) => {
     const q = new URLSearchParams(sp.toString());
+    // a period picked here is in place of the day the page before gave
+    if ("from" in change) q.delete("day");
     for (const [k, v] of Object.entries(change)) if (v) q.set(k, v); else q.delete(k);
     go(`${path}${q.size ? `?${q}` : ""}`);
   };
@@ -33,14 +36,16 @@ function useMove() {
 /** A report's name and its two exports (ADR 0107, Beda 15-12): its Excel file from the server for the filters shown, and
  *  the page printed as a PDF; with the other reports a pick away. */
 export function ReportHead({ title, about, sub, excel, scope, pages, reports, slug }: { title: string; about?: string; sub: string; excel: string; /** What the filters on screen cover, in words. */ scope: string; pages: number; reports: { value: string; label: string }[]; slug: string }) {
-  const go = useContext(Moves);
-  return (
+  const go = useContext(Moves), [making, setMaking] = useState(false), [wrong, setWrong] = useState("");
+  const exportExcel = async () => { setMaking(true); setWrong((await downloadMade(excel)) ?? ""); setMaking(false); };
+  return (<>
     <PageHead title={title} named sub={<span title={about}>{sub}</span>} actions={<span className="new-named hd-no-print">
       {reports.length > 1 && <Select aria-label="Report" value={slug} options={reports} onChange={(e) => go(`/reports/${e.target.value}`)} />}
       <Button icon={<Printer size={16} aria-hidden />} title={`This page as shown, ${scope}. Pick Save as PDF in the print window`} onClick={() => window.print()}>PDF</Button>
-      <a className="hd-btn hd-btn-main" href={excel} download title={`${scope}. ${pages === 1 ? "Its page is a sheet" : `All ${pages} pages, a sheet each`}, the charts as Excel's own`}><Download size={16} aria-hidden /> Export Excel</a>
+      <Button variant="main" busy={making} icon={<Download size={16} aria-hidden />} onClick={() => void exportExcel()} title={`${scope}. ${pages === 1 ? "Its page is a sheet" : `All ${pages} pages, a sheet each`}, the charts as Excel's own`}>{making ? "Making the file" : "Export Excel"}</Button>
     </span>} />
-  );
+    {wrong && <Notice tone="danger">{wrong}</Notice>}
+  </>);
 }
 
 export interface Slicer { param: string; label: string; value: string; options: { value: string; label: string }[] }

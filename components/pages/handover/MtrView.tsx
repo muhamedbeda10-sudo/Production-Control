@@ -24,14 +24,14 @@ export function MtrView({ rows, runs, readAt, from, to, d, counts, mtr }: ViewPr
   const shown = found.filter((r) => (only === "gone" ? r.gone : only === "voided" ? r.voided !== null : true)), gone = found.filter((r) => r.gone).length, voided = found.filter((r) => r.voided !== null).length;
   const columns: Column<MtrEntry>[] = [
     { id: "day", header: "Day", value: (r) => r.day || r.dateText || null, width: 120, pinned: true, cell: (r) => (r.day ? formatDayShort(r.day) : <Status tone="warning">{r.dateText || "No date"}</Status>) },
-    { id: "product", header: "Component", value: (r) => r.product || null, width: 220, cell: (r) => <span className="new-answers">{r.product || NONE}{r.gone && <Badge tone="warning">Gone from the sheet</Badge>}{r.voided !== null && <Badge>Voided: {r.voided}</Badge>}{!mtrLive(r) && <i data-voided hidden />}</span> },
+    { id: "product", header: "Component", value: (r) => r.product || null, width: 190, cell: (r) => <span className="new-answers">{r.product || NONE}{r.gone && <Badge tone="warning">Gone from the sheet</Badge>}{r.voided !== null && <Badge>Voided: {r.voided}</Badge>}{!mtrLive(r) && <i data-voided hidden />}</span> },
     { id: "qty", header: "Pieces", value: (r) => r.qty, kind: "number", width: 95, total: (rs) => formatFigure(mtrCounted(rs)), cell: (r) => (r.qty === null ? NONE : <b>{formatFigure(r.qty)}</b>) },
-    { id: "status", header: "State", value: (r) => (r.status ? mtrStatusWord(r.status) : null), width: 165 },
+    { id: "status", header: "State", value: (r) => (r.status ? mtrStatusWord(r.status) : null), width: 145 },
     { id: "mo", header: "Order", value: (r) => r.mo || null, width: 175, cell: (r) => (r.mo ? <Link href={dayHref(traceHref({ mo: r.mo }), d)}>{r.mo}</Link> : NONE) },
     { id: "soi", header: "SOI", value: (r) => r.soi || null, width: 120 },
     { id: "msn", header: "MSN", value: (r) => r.msn || null, width: 120 },
     { id: "code", header: "Code", value: (r) => r.code || null, width: 170 },
-    { id: "mtrNo", header: "MTR", value: (r) => r.mtrNo || null, width: 110 },
+    { id: "mtrNo", header: "MTR", value: (r) => r.mtrNo || null, width: 145 },
   ];
   const last = runs[0], words = last && runWords(last), count = (n: number | null) => (n === null ? NONE : formatFigure(n));
   return (

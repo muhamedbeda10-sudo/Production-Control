@@ -123,8 +123,10 @@ function XYFigure({ spec }: { spec: AiXYSpec }) {
   // what the chart is about keeps its colour; the rest steps back to gray
   const dim = (s: string) => !one && hl.size > 0 && !hl.has(s);
   const palette = useContext(ChartPalette);
-  const seriesColor = (s: string, i: number) => (dim(s) ? OTHER : palette?.fill[i] ?? catColor(i));
-  const seriesInk = (s: string, i: number) => (dim(s) ? INK_ON_OTHER : palette?.ink[i] ?? catInk(i));
+  // the two shifts keep their colours on every chart, whichever came first in its rows
+  const slot = (s: string, i: number) => (spec.series.every((x) => x === "Day" || x === "Night") ? (s === "Day" ? 0 : 1) : i);
+  const seriesColor = (s: string, i: number) => (dim(s) ? OTHER : palette?.fill[slot(s, i)] ?? catColor(slot(s, i)));
+  const seriesInk = (s: string, i: number) => (dim(s) ? INK_ON_OTHER : palette?.ink[slot(s, i)] ?? catInk(slot(s, i)));
   const rows = spec.data.map((d, k) => ({ name: d.name, ...d.values, [ROW]: k }));
   const totals = new Map(spec.data.map((d) => [d.name, spec.series.reduce((t, s) => t + (d.values[s] ?? 0), 0)]));
   const lastBar = spec.series.reduce((k, s, i) => (spec.kinds[s] === "bar" ? i : k), -1);

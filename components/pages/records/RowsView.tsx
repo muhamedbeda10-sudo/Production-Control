@@ -125,7 +125,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
     return out;
   };
   const { wrap, ticked } = useRowWork(rows, {
-    current: at, onOpen: openRow, onEdit: edit, onVoid: voidRows, onDuplicate: canType ? duplicate : undefined, menu,
+    current: at, onOpen: openRow, onEdit: edit, onEditMany: canFix ? (rs) => { const some = rs.filter(canEdit); if (some.length === 1) edit(some[0]); else if (some.length) setChange({ kind: "fixes", rows: some }); } : undefined, onVoid: voidRows, onDuplicate: canType ? duplicate : undefined, menu,
     onUndo: undo ? () => setChange(undo) : undefined,
     onStep: (dir) => { const id = stepPaper(r.order, photo, dir); if (id !== null) void leave(() => openPhoto(id)); },
     keys: {
@@ -164,7 +164,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
   const columns: Column<LogEntry>[] = [
     { id: "part", header: "Part", value: (e) => componentName(e.part) || "No part name", width: beside ? 170 : 220, pinned: true, cell: (e) => <span className="new-two"><b>{componentName(e.part) || "No part name"}</b><RowKey id={e.id} />{photo !== null && e.recording === photo && <i data-on-photo hidden />}{e.id === at && <i data-current hidden />}{e.voided && <i data-voided hidden />}{(e.partsName || e.partsNo) && <span className="hd-muted new-one" title={e.partsName || e.partsNo}>{e.partsName || e.partsNo}</span>}</span> },
     ...(isPeriod ? [{ id: "day", header: "Day", value: (e: LogEntry) => e.day, kind: "date" as const, width: 90, cell: (e: LogEntry) => formatDayShort(e.day) }] : []),
-    { id: "bom", header: "BoM", value: (e) => (isExtra(e) ? `Extra, ${e.extra}` : e.bom || e.fg || null), width: 160, cell: (e) => (isExtra(e) ? <span className="hd-muted">{e.extra}</span> : e.bom || e.fg ? <span className="new-two"><span>{orderLink(e, { bom: e.bom || e.fg }, e.bom || e.fg)}</span>{e.bom && e.fg && e.fg !== e.bom && <span className="hd-muted">{e.fg}</span>}</span> : NONE) },
+    { id: "bom", header: "BoM", value: (e) => (isExtra(e) ? `Extra, ${e.extra}` : e.bom || e.fg || null), width: 160, cell: (e) => (isExtra(e) ? <span className="hd-muted">{e.extra}</span> : e.bom || e.fg ? <span className="new-two"><span>{e.line === "TR" ? orderLink(e, { bom: e.bom || e.fg }, e.bom || e.fg) : e.placedMo ? orderLink(e, { mo: e.placedMo }, e.bom || e.fg) : e.bom || e.fg}</span>{e.bom && e.fg && e.fg !== e.bom && <span className="hd-muted">{e.fg}</span>}</span> : NONE) },
     { id: "qty", header: "Quantity", value: (e) => e.qty, kind: "number", width: 100, total: looking ? undefined : "sum", cell: (e) => {
       const pcs = isExtra(e) ? null : pieces ? pieces[e.id] : e.partsNo ? recordedPieces(e) : null;
       const face = <EditCell label={`Quantity of ${whatOf(e)}`} value={e.qty} kind="number" disabled={!canEdit(e)} check={(v) => (typeof v === "number" && v > 0 && Number.isInteger(v) ? null : "A whole number above 0; to take the row out, void it")} onSave={(v) => fixCell(e, { qty: v as number })} />;

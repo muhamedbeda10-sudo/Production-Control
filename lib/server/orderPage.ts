@@ -15,6 +15,7 @@ import { withLine } from "./line";
 import { getLvTrace } from "./lvTrace";
 import { lateList, wordsOf } from "./ordersByStation";
 import { oneOrder, type OneOrder } from "./oneOrder";
+import { logError } from "./errorLog";
 import { bomHasPartsMap } from "./partsMap";
 import { getTrace, type TraceCloseoutRow, type TraceResult } from "./trace";
 
@@ -53,7 +54,7 @@ export async function orderPage(line: ProductLine, of: { mo?: string; bom?: stri
   ]);
   if (!records) return null;
   const mos = one?.rows.map((r: BoardRow) => r.mo) ?? [];
-  const finishing = flow.then((f): OrderFinish => ({ expected: one && f ? expectedOf(one.needs, mos, f.rows.filter((r) => r.line === line)) : {}, paceDays: f?.paceDays ?? null }));
+  const finishing = flow.then((f): OrderFinish => ({ expected: one && f ? expectedOf(one.needs, mos, f.rows.filter((r) => r.line === line)) : {}, paceDays: f?.paceDays ?? null })).catch((e: unknown): OrderFinish => { logError("the expected finish of an order failed", e); return { expected: {}, paceDays: null }; });
   const finish = await Promise.race([finishing, new Promise<null>((r) => setTimeout(() => r(null), FINISH_WAIT_MS))]);
   const page: OrderPage = {
     ...records, one, finish, scope: of.mo ? "mo" : "bom",

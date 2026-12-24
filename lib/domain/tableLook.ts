@@ -6,7 +6,7 @@ import { z } from "zod";
 const id = z.string().min(1).max(60);
 const state = z.strictObject({
   sort: z.array(z.strictObject({ id, desc: z.boolean() })).max(5).default([]),
-  filters: z.record(id, z.unknown()).default({}),
+  filters: z.record(id, z.array(z.string().max(200)).max(500)).default({}),
   hidden: z.record(id, z.boolean()).default({}),
   order: z.array(id).max(120).default([]),
   widths: z.record(id, z.number().min(40).max(1200)).default({}),

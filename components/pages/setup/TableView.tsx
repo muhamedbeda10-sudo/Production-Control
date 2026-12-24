@@ -62,7 +62,7 @@ export function TableView({ view, content, title, tabs, here, canEdit }: {
             <SearchInput label={`Search in ${view.title}`} placeholder={`Search ${view.title.toLowerCase()}`} value={q} onChange={setQ} /></div>}
           on={(needle ? 1 : 0) + (pickAt >= 0 && pick ? 1 : 0) + (view.model ? 1 : 0)}
           actions={canEdit && <Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setChange({ kind: "add" })}>Add a row</Button>} /></div>}
-        table={<div className="new-list"><DataTable fill phone="cards" key={view.table} name={`setup-${view.table}`} label={view.title} noun={{ one: "row", other: "rows" }} columns={[...columns.slice(0, 1), ...files, ...columns.slice(1)]} rows={rows} rowKey={(r) => r.key}
+        table={<div className="new-list"><DataTable fill phone="cards" key={view.table} name={`setup-${view.table.toLowerCase()}`} label={view.title} noun={{ one: "row", other: "rows" }} columns={[...columns.slice(0, 1), ...files, ...columns.slice(1)]} rows={rows} rowKey={(r) => r.key}
           onOpen={(r) => { setRowKey(r.key); setFace(""); }} openKey={open?.key ?? null}
           onExport={(shown) => void downloadXlsx(shown.map((r) => Object.fromEntries(view.columns.map((c, i) => [headOf(c.header), r.cells[i]]))), view.title, view.title)}
           empty={<Empty title={view.rows.length ? "No row matches" : "No rows yet"} action={view.rows.length ? <Button onClick={reset}>Clear the filters</Button> : undefined}>{view.rows.length ? "Another word or choice has some." : canEdit ? "Add the first one here." : "Its rows show here."}</Empty>} /></div>}

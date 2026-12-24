@@ -21,7 +21,7 @@ body { margin: 0; }
 /* a choice in the bar over the ticked rows is as wide as its words, not the whole bar */
 .new-list .hd-bulk .hd-select { inline-size: auto; }
 
-.new-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-2) var(--hd-space-3); padding-inline-end: var(--hd-gutter); }
+.new-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-2) var(--hd-space-3); padding-inline: var(--hd-gutter); }
 .new-picks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-2) var(--hd-space-3); }
 .new-picks .hd-select { inline-size: auto; }
 .new-picks .hd-search { inline-size: 190px; }

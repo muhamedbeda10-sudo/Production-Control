@@ -32,13 +32,15 @@ export function trackerFindHref(line: ProductLine, text: string, closed: boolean
  *  map filters, and a grouping, which only the list of orders has. Null when it carries none. */
 export function ordersAddress(sp: Record<string, string | string[] | undefined>): string | null {
   const one = (k: string) => { const v = sp[k]; return (Array.isArray(v) ? v[0] : v) ?? ""; };
-  const old = sp.q !== undefined || sp.late !== undefined || sp.nomap !== undefined || sp.family !== undefined || (!!one("by") && !one("view"));
+  // the words only the list of orders reads: an address that has one and names no view is that list's
+  const lists = ["by", "status", "month", "week", "closed"].some((k) => one(k)) && !one("view");
+  const old = lists || ["q", "late", "nomap", "nowhy", "family"].some((k) => sp[k] !== undefined);
   if (!old) return null;
   const qs = new URLSearchParams();
-  for (const k of Object.keys(sp)) if (!["q", "late", "nomap", "family"].includes(k) && one(k)) qs.set(k, one(k));
+  for (const k of Object.keys(sp)) if (!["q", "late", "nomap", "nowhy", "family"].includes(k) && one(k)) qs.set(k, one(k));
   if (one("q")) qs.set("find", one("q"));
-  if (one("late")) qs.set("only", "late"); else if (one("nomap")) qs.set("only", "nomap");
-  if (!qs.get("view") && ["find", "only", "by"].some((k) => qs.has(k))) qs.set("view", "order");
+  if (one("late")) qs.set("only", "late"); else if (one("nowhy")) qs.set("only", "unsaid"); else if (one("nomap")) qs.set("only", "nomap");
+  if (!qs.get("view") && (lists || qs.has("find") || qs.has("only"))) qs.set("view", "order");
   const s = qs.toString();
   return s ? `/orders?${s}` : "/orders";
 }

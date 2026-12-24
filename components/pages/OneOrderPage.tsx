@@ -30,10 +30,10 @@ const many = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "
  *  from the buttons, and are in the address (`?show=`). */
 export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: OrderPage; /** The expected finish, when it was still being read as the page opened. */ later: Promise<OrderFinish> | null; line: ProductLine; d: PageDay; canNote: boolean; canMap: boolean }) {
   const { one, figures: f, notes } = page, router = useRouter();
-  const [came, setCame] = useState<OrderFinish | null>(null);
-  useEffect(() => { let on = true; void later?.then((x) => { if (on) setCame(x); }); return () => { on = false; }; }, [later]);
-  // after a write the finish read before stays until the new one is in
-  const finish = page.finish ?? came, expected = finish?.expected ?? {};
+  const [came, setCame] = useState<{ day: string; finish: OrderFinish } | null>(null);
+  useEffect(() => { let on = true; void (later ?? Promise.resolve(page.finish)).then((x) => { if (on && x) setCame({ day: d.day, finish: x }); }); return () => { on = false; }; }, [later, page.finish, d.day]);
+  // after a write the finish read before stays until the new one is in; another day's never does
+  const finish = page.finish ?? (came?.day === d.day ? came.finish : null), expected = finish?.expected ?? {};
   const [show, setShow] = useAddress("show"), [side, setSide] = useState<"reason" | "history" | null>(null);
   const row = page.scope === "mo" && one?.rows.length === 1 ? one.rows[0] : null, late = page.scope === "mo" ? page.late[page.name.toUpperCase()] : undefined;
   const hrefOf = (to: { mo?: string; bom?: string }) => dayHref(traceHref({ ...to, line }), d);

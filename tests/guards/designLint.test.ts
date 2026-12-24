@@ -26,10 +26,13 @@ const cssHex = (text: string) => text.replace(TOKEN_LINE, "").match(HEX)?.length
 
 const check = guard("designLint");
 
+/** Tables drawn by hand that no `new-scroll` holds. */
+const bareTables = (s: string) => Math.max(0, (s.match(/<table\b(?! className="viz-heat")/g) ?? []).length - (s.match(/className="[^"]*\bnew-scroll\b/g) ?? []).length);
+
 describe("UI kit only (docs/design-system.md)", () => {
   check("native-select", APP, /<select\b/g, "Use Hadi's Select, MultiSelect or Combobox, not a native <select>.");
   // a file with more tables than scrolling frames left one out; a chart drawn as a grid, the heat map, is `viz-heat`
-  check("unframed-table", TSX, (f) => Math.max(0, (code(f).match(/<table(?! className="viz-heat")/g) ?? []).length - (code(f).match(/className="[^"]*new-scroll/g) ?? []).length), "Use Hadi's DataTable; a small table of the page's own stands in a `new-scroll`.");
+  check("unframed-table", TSX, (f) => bareTables(code(f)), "Use Hadi's DataTable; a small table of the page's own stands in a `new-scroll`.");
   check("native-confirm", APP, CONFIRM, "Use Hadi's useConfirm, never the browser's confirm().");
   check("role-dialog", APP, /role=\{?["']dialog["']/g, "Use Hadi's Dialog or SidePanel.");
   check("native-date-input", APP, /type=\{?["'](?:date|datetime-local|month|week)["']/g, "Use Hadi's DateInput or DateRange.");
@@ -42,6 +45,7 @@ describe("UI kit only (docs/design-system.md)", () => {
   check("hex-in-css", CSS, (f) => cssHex(code(f)), "A hex colour is defined once as a token (--name: #hex) and used through it.");
 
   it("the patterns match what they should (sanity)", () => {
+    expect(bareTables('<div className="new-scroll"><table className="x"></table></div><table>')).toBe(1);
     expect('if (!confirm(`Delete?`)) return; await confirm({ title })'.match(CONFIRM)).toHaveLength(1);
     expect(["  --brand: #123abc;", "color: #fff;", "border: 1px solid #a1b2c3;"].map(cssHex)).toEqual([0, 1, 1]);
     expect("issue #243 and #fff".match(HEX)).toEqual(["#fff"]);
