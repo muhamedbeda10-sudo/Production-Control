@@ -8,6 +8,17 @@
       "at": "2026-12-24T10:41:27.654Z",
       "do": "start",
       "station": 6
+    },
+    {
+      "at": "2026-12-24T10:41:27.896Z",
+      "do": "pass",
+      "station": 6,
+      "note": "Installed from a copy of Hadi 0.17.0 (fecf8fc) with --main master and --public"
+    },
+    {
+      "at": "2026-12-24T10:41:28.192Z",
+      "do": "start",
+      "station": 7
     }
   ]
 }
