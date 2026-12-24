@@ -39,9 +39,13 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, d, hasClos
   mtrTo: string | null; /** Components blasted that stand on no order, by component. */ shotUnplaced: Partial<Record<string, number>> | null; d: PageDay; hasClosed: boolean; canNote: boolean;
 }) {
   const [find, setFind] = useAddress("find"), [only, setOnly] = useAddress("only"), [group, setGroup] = useAddress("by"), [held, setHeld] = useAddress("held");
-  const [status, setStatus] = useAddress("status"), [month, setMonth] = useAddress("month"), [week, setWeek] = useAddress("week"), [kind, setKind] = useAddress("kind"), [why, setWhy] = useAddress("why");
+  const [status, setStatus] = useAddress("status"), [monthAsked, setMonth] = useAddress("month"), [week, setWeek] = useAddress("week"), [kind, setKind] = useAddress("kind"), [why, setWhy] = useAddress("why");
   const { printing, print } = usePrinting(), loading = useClosedRows(status, hasClosed);
   const chip = CHIPS.find((c) => c === only) ?? null, by = GROUP_BY.find((g) => g === group) ?? null, near = group === NEAR;
+
+  const months = useMemo(() => [...new Set(list.rows.flatMap((r) => r.months))].sort((a, b) => monthLabelSortKey(b) - monthLabelSortKey(a)), [list.rows]);
+  // an address kept by hand may say the month alone; one no order has is no filter
+  const month = monthAsked === NO_MONTH ? monthAsked : months.find((m) => m === monthAsked || m.split(" ")[0] === monthAsked) ?? "";
 
   const listed = useMemo(() => list.rows.filter((r) => {
     if (status === "hold" ? r.held !== "hold" : status === "closed" ? r.held !== "closed" : status !== "all" && r.held === "closed") return false;
@@ -52,7 +56,6 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, d, hasClos
   const rows = useMemo(() => inOrder(listed.filter((r) => (!chip || chipHolds[chip](r)) && (!why || (r.late && (r.late.reason ?? UNSAID) === why))), near ? "near" : by), [listed, chip, why, by, near]);
   const reasons = useMemo(() => totals(listed.filter((r) => r.late), (r) => r.late!.reason ?? UNSAID, () => 1), [listed]);
   const kinds = useMemo(() => totals(list.rows.filter((r) => r.held !== "closed" && r.kva), (r) => r.kva, () => 1).sort((a, b) => a[0].localeCompare(b[0], "en", { numeric: true })), [list.rows]);
-  const months = useMemo(() => [...new Set(list.rows.flatMap((r) => r.months))].sort((a, b) => monthLabelSortKey(b) - monthLabelSortKey(a)), [list.rows]);
   const weeks = useMemo(() => (list.rows.some((r) => r.planWeek) ? planWeekOptions(list.rows.map((r) => r.planWeek)) : []), [list.rows]);
   const stations = HELD_ORDER.filter((h) => h === held || list.rows.some((r) => r.held === h));
   const picks = [find.trim(), chip, held, status, month, week, kind, why].filter(Boolean).length;

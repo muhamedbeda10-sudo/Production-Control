@@ -49,15 +49,14 @@ What the old pages did and the new ones do not, or do another way. Each is a cho
 | BoMs on the week's sheet with no open order | The Weekly plan only |
 | Pieces blasted on no order, by component | One figure under the list |
 | Several departments at once in the Weekly plan; what is left of a component at a stage; the view opening as it was left | One department at a time; By station has what is left |
-| A reason written from the Delay record; a note's change history; "late against expected" | Written from By station and By order; the history in Setup; the promised day beside the note |
+| A reason written from the Delay record; a note's change history; "late against expected" | Written from By station and By order; the history in Setup and on the order's page; the promised day beside the note |
 | The delay record's reason and line as filters over the page | On the columns' heads |
-| Late orders counted on each station | One count of late orders for the line |
 | "Priority" apart from "Urgent" | One word, Urgent |
 | The "not key" mark in an order's parts | The parts map says it |
 | Stage, machine and part changed in the cell | The Fix form (E, or the row's menu); the quantity stays in the cell |
 | The photo's width dragged | Fixed width; the photo zooms and opens on its own |
 | The map's head sorted and filtered; its Confidence column | The search and the two filters over it |
-| All / None for each part of the app in Users | Ticks one by one |
+| All / None for each part of the app in Users | Every right given or taken at once, or ticks one by one |
 | The card that explains a figure, on Handover | The line under the table says how it is counted |
 | Row density; views saved in the browser; page filters inside a saved view | One density; views kept on the account hold the table's columns, sort and column filters |
 | Colour limits and table views through the API | `propose_table_look`; the limits are fixed |

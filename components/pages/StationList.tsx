@@ -38,7 +38,7 @@ export function StationList({ list, d, mtrTo, canNote }: { list: List; d: PageDa
           on={find.trim() ? 1 : 0}
           actions={<Button icon={<Printer size={16} aria-hidden />} disabled={!rows.length} onClick={print}>Print this list</Button>} />
         <CountFilter label="Station" value={station ? [station] : []} onChange={(v) => { const next = v.find((x) => x !== station); if (next) setAt(next); }}
-          options={list.stations.map((s) => ({ value: s.station, label: STATION_LABEL[s.station], count: s.ready }))} />
+          options={list.stations.map((s) => ({ value: s.station, label: s.late ? `${STATION_LABEL[s.station]} (${formatFigure(s.late)} late)` : STATION_LABEL[s.station], count: s.ready }))} />
       </>}
       table={<div className="new-list">{!station ? <Empty title="No open order on this line">Its plan is finished, or none is in yet.</Empty> : (
         <DataTable key={`${list.line}|${station}`} fill={!printing} name={`orders-station-${station.toLowerCase()}`}

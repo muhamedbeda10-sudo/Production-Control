@@ -81,10 +81,10 @@ export function useRowWork<T extends { id: number }>(rows: readonly T[], work: R
       work.onStep(e.key === "ArrowRight" ? 1 : -1);
     };
     // the first press opens the photo and the table narrows, so the second may land on another row, or on its button: a
-    // double press is about the row pressed first, wherever the second one lands
+    // double press is about the row pressed first, wherever the second one lands (a third press soon after does nothing)
     const first = () => (pressed.current && Date.now() - pressed.current.at < 700 ? live.current.byId.get(pressed.current.id) : undefined);
     const onSecond = (e: MouseEvent) => { if (e.detail > 1 && first()) { e.preventDefault(); e.stopPropagation(); } };
-    const onDouble = () => { const row = first(); pressed.current = null; if (row && live.current.work.onEdit && !overlay()) { window.getSelection()?.removeAllRanges(); live.current.work.onEdit(row); } };
+    const onDouble = () => { const row = first(); if (row && live.current.work.onEdit && !overlay()) { window.getSelection()?.removeAllRanges(); live.current.work.onEdit(row); } };
     document.addEventListener("click", onSecond, true);
     document.addEventListener("dblclick", onDouble);
     document.addEventListener("keydown", onSide, true);
