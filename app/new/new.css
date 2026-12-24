@@ -89,7 +89,8 @@ body { margin: 0; }
 /* the picker that stands for the rail where the rail has no room */
 .new-narrow { display: none; }
 .new-paper { display: flex; flex-direction: column; min-inline-size: 0; min-block-size: 0; gap: var(--hd-space-2); padding: var(--hd-space-3) var(--hd-gutter) var(--hd-space-4) var(--hd-space-3); }
-.new-paper > h2 { margin: 0; font-size: 1.05rem; }
+.new-paper > header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-2); }
+.new-paper > header > h2 { flex: 1; margin: 0; font-size: 1.05rem; }
 .new-paper > .hd-table-wrap { border: var(--hd-frame) solid var(--hd-border); border-radius: var(--hd-radius-block); overflow: hidden; }
 /* a row's photo, its own mark and a voided row */
 .new-list tr:has([data-on-photo]) { background: var(--hd-brand-tint); }
@@ -101,7 +102,7 @@ body { margin: 0; }
 .new-asked { display: grid; gap: var(--hd-space-2); padding: var(--hd-space-3); border-radius: var(--hd-radius-block); background: var(--hd-warning-tint); }
 .new-asked p { margin: 0; }
 /* a photo needs more room than a list of facts */
-.hd-beside-open:has(.new-photo) { grid-template-columns: minmax(0, 1fr) minmax(360px, 42%); }
+@media (min-width: 901px) { .hd-beside-open:has(.new-photo) { grid-template-columns: minmax(0, 1fr) minmax(360px, 42%); } }
 .new-photo { display: grid; gap: var(--hd-space-2); }
 .new-photo-bar, .new-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-2); }
 .new-actions { justify-content: flex-end; }
@@ -148,8 +149,8 @@ section.new-typed { margin: 0 var(--hd-gutter) var(--hd-space-4); padding: var(-
 /* a view with many filters: they take the line under its tabs and actions */
 .new-bar { padding: 10px var(--hd-gutter); }
 @media (min-width: 901px) { .new-wide .hd-pagebar-narrow { order: 4; flex: 1 1 100%; } }
-/* the words only a reader hears stay inside their cell, and a figure stands under its head */
-.new-far, .new-list .hd-editcell { position: relative; }
+/* the words only a reader hears stay inside their list, so they never widen the page; a figure stands under its head */
+.hd-scroll, .new-far, .new-list .hd-editcell { position: relative; }
 .new-list .hd-editcell[data-kind="number"] > button { flex-direction: row-reverse; }
 .hd-beside-open .new-ask { flex-direction: column; align-items: flex-start; gap: var(--hd-space-1); }
 .new-typed .hd-select { min-inline-size: 110px; }
@@ -159,3 +160,12 @@ section.new-typed { margin: 0 var(--hd-gutter) var(--hd-space-4); padding: var(-
 /* only the name of a pressed first cell is underlined */
 button .new-two { display: inline-flex; }
 button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
+/* a row's second line that is only a name stays one line */
+.new-one { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.new-wrap { white-space: normal; }
+/* rows being typed keep fields wide enough to read, and the list above them keeps some height */
+.new-typed :is(.hd-combobox, .hd-field) { min-inline-size: 130px; }
+.new-typing > .new-list { flex: 1 0 auto; min-block-size: 240px; }
+@media (max-width: 640px) { .new-wide-only { display: none; } }
+.new-tabs { min-inline-size: 0; max-inline-size: 100%; }
+.new-change > .new-link { justify-self: start; }

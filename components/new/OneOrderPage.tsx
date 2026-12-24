@@ -82,7 +82,7 @@ export function OneOrderPage({ page, line, d, canNote, canMap }: { page: OrderPa
             {!notes.length && <p className="hd-muted">No reason yet. Every reason written on this order stays here, also after it is finished.</p>}
             {notes.map((n) => (
               <Facts key={n.id} items={[
-                { label: n.noted ? formatDayShort(n.noted) : "–", value: <><b>{n.reason || "No reason"}</b>{n.action && <div>{n.action}</div>}{n.expected && <div className="hd-muted">Expected {formatDayShort(n.expected)}</div>}{n.by && <div className="hd-muted">By {n.by}</div>}</> },
+                { label: n.noted ? formatDayShort(n.noted) : "–", value: <>{n.reason ? <b>{n.reason}</b> : !n.action && <span className="hd-muted">No reason written</span>}{n.action && <div>{n.action}</div>}{n.expected && <div className="hd-muted">Expected {formatDayShort(n.expected)}</div>}{n.by && <div className="hd-muted">By {n.by}</div>}</> },
               ]} />
             ))}
             {notes[0] && f.left > 0 && noteSaysDone(notes[0]) && <Notice tone="warning">The last note says done, but {many(f.left, "unit")} still to finish. Correct the note or record the missing papers.</Notice>}

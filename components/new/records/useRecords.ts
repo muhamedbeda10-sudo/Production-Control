@@ -16,6 +16,7 @@ import type { PhotoSet } from "./Photo";
 // The rows of a day as every view of Records reads them: the shift picked, the answers given on this visit, the photos'
 // review marks, and what each photo holds.
 
+const CLOSED = "Nothing on this photo asks any more: it is marked reviewed";
 const NOT_REACHED = "Not saved: check your connection and try again.";
 export const isExtra = (e: LogEntry) => e.extra !== undefined;
 export const whatOf = (e: LogEntry) => `${formatFigure(e.qty ?? 0)} ${componentName(e.part) || "units"} at ${e.stage || "no stage"}`;
@@ -32,7 +33,9 @@ export function undoOf(c: Change): Change | null {
 
 /** The photos' review marks: as the server has them, and what this visit set until it says so itself. */
 export function useMarks(kept: Record<number, Reviewed>) {
-  const [marks, setMarks] = useState<Record<number, Reviewed | null>>({}), [error, setError] = useState("");
+  const [marks, setMarks] = useState<Record<number, Reviewed | null>>({}), [error, setError] = useState(""), [said, setSaid] = useState(kept);
+  // the page read again: what the server says stands, a mark a change took off too
+  if (said !== kept) { setSaid(kept); setMarks({}); }
   const reviewed = useMemo(() => {
     const out: Record<number, Reviewed | undefined> = { ...kept };
     for (const [id, m] of Object.entries(marks)) out[Number(id)] = m ?? undefined;
@@ -75,7 +78,7 @@ export function useRecords(feed: RecordsFeed, d: PageDay) {
   /** The photos in the order the rows show them. */
   const order = useMemo(() => [...new Set(rows.map((e) => e.recording).filter((x): x is number => x !== null))], [rows]);
 
-  const closed = (recording: number | null) => { if (recording !== null) { setMarks((m) => ({ ...m, [recording]: { at: new Date().toISOString(), by: "you" } })); toast("Nothing on this photo asks any more: it is marked reviewed"); } };
+  const closed = (recording: number | null) => { if (recording !== null) { setMarks((m) => ({ ...m, [recording]: { at: new Date().toISOString(), by: "you" } })); toast(CLOSED); } };
   /** The row is right as recorded; when it was the photo's last question the photo is reviewed. */
   const sayRight = (e: LogEntry) => {
     const say = rightFor(lookKindOf(e));
@@ -87,11 +90,14 @@ export function useRecords(feed: RecordsFeed, d: PageDay) {
       if (r.ok) closed(r.data.closed); else setRight((s) => { const n = new Set(s); n.delete(key); return n; });
     });
   };
-  /** After a fix: the page reads again, and the photo is reviewed when nothing on it asks any more. */
-  const afterChange = (c: Change) => {
-    const id = c.kind === "fix" ? c.row.id : c.kind === "fixes" ? c.rows[0]?.id : null;
-    if (id != null && !("undo" in c && c.undo)) void closePhoto({ id }).then((r) => { if (r.ok) closed(r.data.closed); }).catch(() => undefined);
+  /** After a fix: the page reads again, and a photo whose last question it answered is reviewed (R011). A row that asked
+   *  nothing answers nothing: its photo waits for a person as before. */
+  const afterChange = async (c: Change) => {
+    const fixed = "undo" in c && c.undo ? [] : c.kind === "fix" ? [c.row] : c.kind === "fixes" ? c.rows : [];
+    const ofPhoto = new Map(fixed.filter(needsLook).map((e) => [e.recording, e.id]));
+    const answers = await Promise.all([...ofPhoto.values()].map((id) => closePhoto({ id }).catch(() => null)));
     router.refresh();
+    if (answers.some((r) => r?.ok && r.data.closed !== null)) toast(CLOSED);
   };
   const sayOf = (e: LogEntry) => { const say = rightFor(lookKindOf(e)); return say ? RIGHT_SAID[say].button : null; };
   return { rows, reviewed, needsLook, photos, order, mark, sayRight, sayOf, afterChange, error };

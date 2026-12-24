@@ -17,6 +17,8 @@ export function DayShift({ d }: { d: PageDay }) {
   const set = (key: "day" | "shift", value: string | null) => {
     const q = new URLSearchParams(sp.toString());
     if (value) q.set(key, value); else q.delete(key);
+    // a period, a photo and a row belong to the day they were opened on
+    if (key === "day") for (const k of ["from", "to", "paper", "row"]) q.delete(k);
     router.push(`${path}${q.size ? `?${q}` : ""}`);
   };
   const pick = (day: string | null) => { if (day) set("day", day); };

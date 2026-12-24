@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { Button, Checkbox, Dialog, Field, Notice, NumberInput, Textarea, TextInput } from "hadi-next";
 import { reviewLog, saveLog } from "@/app/records/actions";
+import { useUnsaved } from "@/components/useUnsaved";
 import { formatDayShort } from "@/lib/domain/format";
 import { ATT_FIGURES, attFixIssue, type AttEntry, type AttFix } from "@/lib/tracking/recordingLog";
 import { ATT_HEAD, attFixOf } from "./AttendanceView";
@@ -16,6 +17,7 @@ export function AttendanceFix({ row, preset, asks: asked, onClose, onDone }: { r
   const start0 = attFixOf(row), [fix, setFix] = useState<AttFix>(preset ?? start0), [reason, setReason] = useState(""), [asks, setAsks] = useState<FixAsks>(asked ?? { flags: [] });
   const [anyway, setAnyway] = useState(false), [error, setError] = useState(""), [busy, start] = useTransition();
   const typed = JSON.stringify(fix) !== JSON.stringify(start0), unticked = asks.flags.length > 0 && !anyway, noReason = !!asks.reviewed && !reason.trim();
+  useUnsaved(typed && "The figures typed here");
   // another figure is another question: the yes given for the last one does not pass it
   const set = (part: Partial<AttFix>) => { setAsks((a) => ({ ...a, flags: [] })); setAnyway(false); setFix((f) => ({ ...f, ...part })); };
   const save = () => {

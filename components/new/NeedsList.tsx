@@ -42,7 +42,7 @@ function StageUnits({ done, need, holds }: { done: number | null; need: number; 
 }
 function Ends({ e }: { e: Expected }) {
   if (!e.day) return <span className="hd-muted" title={`Nothing recorded lately at ${(e.at ?? "a stage it still has to pass").toLowerCase()}, and it has no target`}>No pace</span>;
-  return <span className="new-two"><b>{formatDayShort(e.day)}</b>{e.lateBy !== null && (e.lateBy > 0 ? <Status tone="danger">{formatFigure(e.lateBy)} working day{e.lateBy === 1 ? "" : "s"} late</Status> : <Status tone="success">In time</Status>)}{e.byTarget && <span className="hd-muted">by target</span>}</span>;
+  return <span className="new-two"><b>{formatDayShort(e.day)}</b>{e.lateBy !== null && (e.lateBy > 0 ? <Status tone="danger">After its due day</Status> : <Status tone="success">In time</Status>)}{e.byTarget && <span className="hd-muted">by target</span>}</span>;
 }
 /** The pieces a part is short for the next unit, at its first stage that lacks them. */
 function shortWords(p: NeedPart): string {

@@ -1745,7 +1745,6 @@ export async function saveLogChange(change: LogChange, at: number, by: { id: num
       for (const r of plan.rows) await tx.trackRow.update({ where: { id: r.id }, data: { cells: r.after, changedAt: now } });
       await audited(tx, plan.rows.map((r) => ({ entity: "TrackRow" as const, id: r.id, action: "update" as const, subject: rowSubject(r.tab, r.after), changed: r.tab === "att" ? attFixedFields(r.before, r.after) : fixedFields(r.before, r.after), before: { cells: r.before }, after: { cells: r.after }, reason: why, line: auditLineOf(r.tab, r.after) })), by);
       await asksAgain(tx, plan.rows.filter((r) => r.tab === "log" && r.before[LOG_COLS.qty] !== r.after[LOG_COLS.qty]).map((r) => r.id), by);
-      await asksAgain(tx, plan.rows.filter((r) => r.tab === "log" && r.before[LOG_COLS.qty] !== r.after[LOG_COLS.qty]).map((r) => r.id), by);
     } else {
       // a void keeps the row's own cells (struck through, left out of the figures); a put-back clears the mark
       const voiding = change.kind === "void", own = (r: PlannedRow) => (voiding ? r.before : r.after);

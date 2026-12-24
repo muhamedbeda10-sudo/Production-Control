@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactElement } from "react";
 import { ContextMenu, type MenuEntry } from "hadi-next";
+import { useUnsaved } from "@/components/useUnsaved";
 import { stepRow } from "@/lib/domain/rowPick";
 
 // A records table worked as in Excel (#931, Beda 16-12) over Hadi's own table: a press on a row makes it the current one
@@ -40,7 +41,7 @@ export interface RowWork<T> {
 }
 
 export function useRowWork<T extends { id: number }>(rows: readonly T[], work: RowWork<T>) {
-  const [items, setItems] = useState<MenuEntry[]>([]), box = useRef<HTMLDivElement>(null);
+  const [items, setItems] = useState<MenuEntry[]>([]), box = useRef<HTMLDivElement>(null), moved = useRef(false);
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
   // the rows ticked, as the table's own bar says them
   const ticked = useRef<T[]>([]);
@@ -68,8 +69,17 @@ export function useRowWork<T extends { id: number }>(rows: readonly T[], work: R
       else done = false;
       if (done) e.preventDefault();
     };
+    // a row is open: ← → go to the photo before or after, also when the table's own cursor stands in it
+    const onSide = (e: KeyboardEvent) => {
+      const { work } = live.current, at = e.target instanceof Element ? e.target : null;
+      if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey || work.current === null || !work.onStep) return;
+      if (!at || !box.current?.contains(at) || at.closest("input, select, textarea, [contenteditable]") || overlay()) return;
+      e.preventDefault(); e.stopPropagation();
+      work.onStep(e.key === "ArrowRight" ? 1 : -1);
+    };
+    document.addEventListener("keydown", onSide, true);
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    return () => { document.removeEventListener("keydown", onSide, true); document.removeEventListener("keydown", onKey); };
   }, []);
 
   const rowAt = (e: ReactMouseEvent) => (e.target instanceof Element ? byId.get(keyOf(e.target)) : undefined);
@@ -78,6 +88,10 @@ export function useRowWork<T extends { id: number }>(rows: readonly T[], work: R
   const wrap = (table: ReactElement) => (
     <ContextMenu items={items}>
       <div ref={box} className="new-list"
+        // the table's cursor moved up or down with the keys takes the open row, and its photo, along
+        onKeyDownCapture={(e) => { moved.current = e.key === "ArrowUp" || e.key === "ArrowDown"; }}
+        onPointerDownCapture={() => { moved.current = false; }}
+        onFocus={(e) => { const r = moved.current && work.current !== null ? byId.get(keyOf(e.target)) : undefined; if (r && r.id !== work.current) work.onOpen(r); }}
         onClick={(e) => { const r = rowAt(e); if (r && !own(e)) work.onOpen(r); }}
         onDoubleClick={(e) => { const r = rowAt(e); if (r && !own(e) && work.onEdit) { window.getSelection()?.removeAllRanges(); work.onEdit(r); } }}
         onContextMenuCapture={(e) => {
@@ -90,6 +104,16 @@ export function useRowWork<T extends { id: number }>(rows: readonly T[], work: R
     </ContextMenu>
   );
   return { wrap, ticked };
+}
+
+// what is being typed under a table, by its day: kept while the person looks at another view, day or order
+const kept = new Map<string, unknown[]>();
+/** The rows typed and not saved yet. They come back with their view; only leaving the application asks first. */
+export function useTyped<T>(key: string): [T[], (next: T[] | ((was: T[]) => T[])) => void] {
+  const [rows, setRows] = useState<T[]>(() => (kept.get(key) as T[] | undefined) ?? []);
+  useEffect(() => { if (rows.length) kept.set(key, rows); else kept.delete(key); }, [key, rows]);
+  useUnsaved(rows.length > 0 && "The rows typed here");
+  return [rows, setRows];
 }
 
 /** Tells the page which rows are ticked while the table's own bar shows. */

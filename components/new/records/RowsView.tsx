@@ -28,7 +28,7 @@ import type { Band } from "./Photo";
 import { PhotoPanel } from "./PhotoPanel";
 import { RecordsLine, RecordsViews, useGo, useViewHref, type TabCounts } from "./RecordsViews";
 import { isExtra, rowsOf, undoOf, useRecords, whatOf } from "./useRecords";
-import { RowKey, Ticked, usePastedRows, useRowWork } from "./useRowWork";
+import { RowKey, Ticked, usePastedRows, useRowWork, useTyped } from "./useRowWork";
 
 // Records, To look at and All rows (#1287, ADR 0130, ADR 0134): the rows the papers wrote, worked as in Excel (#931,
 // #941) beside their photo. To look at holds the rows with a reason, grouped by the machine and shift whose paper they
@@ -43,6 +43,8 @@ const NONE = "–";
 const SHOWS = { live: "Rows that count", unreviewed: "Photo not reviewed", fixed: "Fixed here", voided: "Voided", extra: "Extra work" } as const;
 type Show = keyof typeof SHOWS;
 const whyOf = (e: LogEntry) => (e.review ?? []).map((w) => componentWords(whyWords(w))).join(". ");
+/** The same in one line for the list: how many units are more than the orders need. */
+const shortWhy = (e: LogEntry) => (e.review ?? []).map((w) => { const over = /^More than the plan needs: ([\d,]+)/.exec(w); return over ? `${over[1]} more than the orders need` : componentWords(whyWords(w)); }).join(". ");
 /** What the engine says after the order it placed a row on: "5 units". */
 const placedRest = (e: LogEntry) => (e.placedMo && e.placed.startsWith(e.placedMo) ? e.placed.slice(e.placedMo.length).replace(/^[\s·×]+/, "") : "");
 /** The machine and shift whose paper a row is on. */
@@ -56,14 +58,11 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
   const [stage, setStage] = useAddress("stage"), [q, setQ] = useAddress("q"), [why, setWhy] = useAddress("why"), [cell, setCell] = useAddress("cell"), [group, setGroup] = useAddress("on");
   const [showRaw, setShow] = useAddress("show"), [kind, setKind] = useAddress("kind"), show: Show = showRaw in SHOWS ? (showRaw as Show) : kind === "extra" ? "extra" : "live";
   const [paper, setPaper] = useAddress("paper"), photo = Number(paper) || null;
-  const [whole, setWhole] = useState(false);
-  const [at, setAt] = useState<number | null>(null), [change, setChange] = useState<Change | null>(null), [fixing, setFixing] = useState<Extract<Change, { kind: "fix" }> | null>(null);
-  const [historyOf, setHistoryOf] = useState<LogEntry | null>(null), [last, setLast] = useState<Change | null>(null), [typed, setTyped] = useState<TypedRow[]>([]);
+  const [whole, setWhole] = useState(false), [rowRaw, setRow] = useAddress("row"), at = Number(rowRaw) || null, setAt = (id: number | null) => setRow(id === null ? "" : String(id));
+  const [change, setChange] = useState<Change | null>(null), [fixing, setFixing] = useState<Extract<Change, { kind: "fix" }> | null>(null);
+  const [historyOf, setHistoryOf] = useState<LogEntry | null>(null), [last, setLast] = useState<Change | null>(null), [typed, setTyped] = useTyped<TypedRow>(`rows|${feed.from}`);
   const typing = useRef(false), [confirm, dialog] = useConfirm();
   const isPeriod = feed.from !== feed.to, canType = canRecord && !isPeriod;
-  // what is typed and undone belongs to the day shown
-  const [shownOn, setShownOn] = useState(`${feed.from}|${feed.to}`);
-  if (shownOn !== `${feed.from}|${feed.to}`) { setShownOn(`${feed.from}|${feed.to}`); setTyped([]); setLast(null); setFixing(null); setAt(null); }
 
   /** Another row or photo asks first when a fix is typed and not saved. */
   const leave = async (then: () => void) => {
@@ -93,7 +92,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
   const edit = (e: LogEntry) => { if (canEdit(e) && fixing?.row.id !== e.id) void leave(() => { openPhoto(e.recording, e.id); setFixing({ kind: "fix", row: e }); }); };
   const voidRows = (rs: LogEntry[]) => { const live = rs.filter((x) => !x.voided); if (canFix && live.length) setChange({ kind: "void", ids: live.map((x) => x.id), what: live.length === 1 ? whatOf(live[0]) : rowsOf(live.length) }); };
   const duplicate = (rs: LogEntry[]) => setTyped((t) => { const k = Math.max(0, ...t.map((x) => x.key)) + 1; return [...t, ...rs.map((e, i) => typedFrom(e, k + i, feed.from))]; });
-  const done = (c: Change) => { setLast(c); setFixing(null); r.afterChange(c); };
+  const done = (c: Change) => { setLast(c); if (c.kind === "fix") setFixing((f) => (f?.row.id === c.row.id ? null : f)); void r.afterChange(c); };
   const undo = last ? undoOf(last) : null;
   /** What the change needs when its photo was reviewed. */
   const lockOf = (c: Change) => { const ids = c.kind === "fix" ? [c.row.id] : c.kind === "fixes" ? c.rows.map((x) => x.id) : c.ids; const rec = ids.map((id) => byId.get(id)?.recording ?? null).find((x) => x !== null && r.reviewed[x]); return rec == null ? undefined : r.reviewed[rec]; };
@@ -131,12 +130,12 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
     onStep: (dir) => { const id = stepPaper(r.order, photo, dir); if (id !== null) void leave(() => openPhoto(id)); },
     keys: {
       n: () => { const next = nextToReview(r.order.map((id) => ({ id })), r.reviewed, photo); if (next) void leave(() => openPhoto(next.id)); },
-      r: () => { if (canFix && photo !== null) r.mark(photo, !r.reviewed[photo]); },
+      r: () => { if (canFix && photo !== null && r.photos[photo]) r.mark(photo, !r.reviewed[photo]); },
     },
   });
 
   // rows copied in Excel and pasted anywhere outside a field are added to be reviewed and saved
-  const add = useCallback((more: (t: TypedRow[]) => TypedRow[]) => setTyped((t) => [...t, ...more(t)]), []);
+  const add = useCallback((more: (t: TypedRow[]) => TypedRow[]) => setTyped((t) => [...t, ...more(t)]), [setTyped]);
   usePastedRows(canType && !looking, (text) => add((t) => typedOfPaste(text, feed.from, Math.max(0, ...t.map((x) => x.key)) + 1)));
   const addRow = () => add((t) => [blankTyped(Math.max(0, ...t.map((x) => x.key)) + 1, feed.from, t.at(-1) ?? { shift: chosen?.shift ?? (d.shift === "full" ? "" : d.shift === "day" ? "Day" : "Night") })]);
 
@@ -163,7 +162,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
   };
   const beside = photo !== null;
   const columns: Column<LogEntry>[] = [
-    { id: "part", header: "Part", value: (e) => componentName(e.part) || "No part name", width: beside ? 170 : 210, pinned: true, cell: (e) => <span className="new-two"><b>{componentName(e.part) || "No part name"}</b><RowKey id={e.id} />{photo !== null && e.recording === photo && <i data-on-photo hidden />}{e.id === at && <i data-current hidden />}{e.voided && <i data-voided hidden />}{(e.partsName || e.partsNo) && <span className="hd-muted">{e.partsName || e.partsNo}</span>}</span> },
+    { id: "part", header: "Part", value: (e) => componentName(e.part) || "No part name", width: beside ? 170 : 220, pinned: true, cell: (e) => <span className="new-two"><b>{componentName(e.part) || "No part name"}</b><RowKey id={e.id} />{photo !== null && e.recording === photo && <i data-on-photo hidden />}{e.id === at && <i data-current hidden />}{e.voided && <i data-voided hidden />}{(e.partsName || e.partsNo) && <span className="hd-muted new-one" title={e.partsName || e.partsNo}>{e.partsName || e.partsNo}</span>}</span> },
     ...(isPeriod ? [{ id: "day", header: "Day", value: (e: LogEntry) => e.day, kind: "date" as const, width: 90, cell: (e: LogEntry) => formatDayShort(e.day) }] : []),
     { id: "bom", header: "BoM", value: (e) => (isExtra(e) ? `Extra, ${e.extra}` : e.bom || e.fg || null), width: 160, cell: (e) => (isExtra(e) ? <span className="hd-muted">{e.extra}</span> : e.bom || e.fg ? <span className="new-two"><span>{orderLink(e, { bom: e.bom || e.fg }, e.bom || e.fg)}</span>{e.bom && e.fg && e.fg !== e.bom && <span className="hd-muted">{e.fg}</span>}</span> : NONE) },
     { id: "qty", header: "Quantity", value: (e) => e.qty, kind: "number", width: 100, total: looking ? undefined : "sum", cell: (e) => {
@@ -175,15 +174,16 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
       { id: "machine", header: "Machine", value: (e: LogEntry) => e.machine || null, width: 130, hidden: beside, cell: (e: LogEntry) => <span className="new-two"><span>{e.machine || NONE}</span><span className="hd-muted">{e.stage}</span></span> },
       { id: "stage", header: "Stage", value: (e: LogEntry) => e.stage || null, width: 110, hidden: true },
       { id: "shift", header: "Shift", value: (e: LogEntry) => e.shift || null, width: 75, hidden: beside || d.shift !== "full" },
-      { id: "went", header: "Where it went", value: (e: LogEntry) => (e.voided ? "Voided" : isExtra(e) ? "Extra" : e.placed || null), width: 230, hidden: beside, cell: wentCell },
+      { id: "went", header: "Where it went", value: (e: LogEntry) => (e.voided ? "Voided" : isExtra(e) ? "Extra" : e.placed || null), width: 205, hidden: beside, cell: wentCell },
     ]),
-    { id: "why", header: "Why it asks", value: (e) => (r.needsLook(e) ? whyOf(e) : null), width: beside ? 260 : 320, cell: (e) => (r.needsLook(e) ? <span className="new-ask"><span>{whyOf(e)}</span>{answers(e)}</span> : e.changed && !e.voided ? <span className="hd-muted">Fixed here</span> : null) },
+    { id: "why", header: "Why it asks", value: (e) => (r.needsLook(e) ? whyOf(e) : null), width: beside ? 260 : looking ? 320 : 290, cell: (e) => (r.needsLook(e) ? <span className="new-ask"><span title={whyOf(e)}>{shortWhy(e)}</span>{answers(e)}</span> : e.changed && !e.voided ? <span className="hd-muted">Fixed here</span> : null) },
     { id: "note", header: "Note", value: (e) => ownNote(e.note) || null, width: 220, hidden: true },
   ];
   const excel = (rs: LogEntry[]) => rs.map((e) => ({ ...(isPeriod ? { Day: e.day } : {}), Shift: e.shift, Department: e.dept ?? "", Stage: e.stage, Machine: e.machine, FG: e.fg, BoM: e.bom, Part: componentName(e.part), "Parts #": e.partsName || e.partsNo, Quantity: e.qty, Pieces: isExtra(e) ? null : recordedPieces(e) ?? e.qty, "Where it went": e.voided ? "Voided" : isExtra(e) ? `Extra, ${e.extra}` : e.placed, "Why it asks": whyOf(e), Note: e.note }));
 
   const dayPhotos = [...new Set(r.rows.map((e) => e.recording).filter((x): x is number => x !== null))], left = dayPhotos.filter((id) => !r.reviewed[id]);
   const reviewDay = async () => { if (await confirm({ title: `Mark ${left.length === 1 ? "the photo left" : `the ${formatFigure(left.length)} photos left`} reviewed?`, body: `${toLook.length ? `${rowsOf(toLook.length)} still ask for a look and will ask no more. ` : ""}A change on a reviewed photo then needs its reason.`, confirm: "Mark the day reviewed" })) for (const id of left) r.mark(id, true); };
+  const dayDone = canFix && !isPeriod && dayPhotos.length > 0 && <Button variant={looking ? "main" : undefined} icon={<CheckCheck size={16} aria-hidden />} disabled={!left.length} onClick={() => void reviewDay()}>{left.length ? "Mark the day reviewed" : "The day is reviewed"}</Button>;
   const missing = missingCells(feed.grid, d.shift);
   const reset = () => { setLine(""); setStage(""); setQ(""); setWhy(""); setCell(""); setGroup(""); setShow(""); setKind(""); };
   const on = (line ? 1 : 0) + (looking ? (why ? 1 : 0) : (stages.length ? 1 : 0) + (needle ? 1 : 0) + (chosen ? 1 : 0) + (show !== "live" ? 1 : 0));
@@ -192,13 +192,14 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
 
   const table = wrap(
     <DataTable key={view} fill={!printing && !typed.length} pageSize={typed.length ? 25 : undefined} name={`records-${view}`} label={looking ? "Rows to look at" : "Recorded rows"} noun={{ one: "row", other: "rows" }}
+      toolbar={looking ? <>{looks.rows > 0 && <CountFilter label="Why they ask" value={why ? [why] : []} onChange={(v) => setWhy(v.find((x) => x !== why) ?? "")} options={looks.kinds.map((k) => ({ value: k.kind, label: k.kind, count: k.count }))} />}{dayDone}</> : undefined}
       columns={columns} rows={rows} rowKey={(e) => String(e.id)} openKey={at === null ? null : String(at)}
-      rowTone={(e) => (e.voided || isExtra(e) ? undefined : countedOf(e).word === "Not counted" ? "danger" : !looking && r.needsLook(e) ? "warning" : undefined)}
+      rowTone={(e) => (e.voided || isExtra(e) ? undefined : ["Not counted", "Over plan"].includes(countedOf(e).word) ? "danger" : !looking && r.needsLook(e) ? "warning" : undefined)}
       bulk={canFix || canType ? (picked, clear) => <><Ticked rows={picked} into={ticked} /><Bulk rows={picked} menu={menu(picked)} clear={clear} /></> : undefined}
       onExport={(shown) => void downloadXlsx(excel(shown), `Records ${feed.from}${isPeriod ? ` to ${feed.to}` : ""}`, looking ? "To look at" : "Records")}
       empty={looking ? <Empty title={toLook.length ? "Nothing here asks for a look" : "Every row is looked at"} action={toLook.length ? <Button onClick={reset}>Show what is left</Button> : <Button onClick={() => router.push(href("rows"))}>See all rows</Button>}>{toLook.length ? "Another machine or reason still has some." : `Nothing of ${formatDayShort(feed.to)} waits.`}</Empty>
         : <Empty title={!r.rows.length ? "Nothing is recorded on this day" : "No row matches"} action={r.rows.length ? <Button onClick={reset}>Clear the filters</Button> : undefined}>{chosen ? `No ${chosen.shift.toLowerCase()} paper from ${deptLabel(chosen.dept)} yet.` : "The rows show once the papers are recorded."}</Empty>}
-      note={<>{narrow ? <>This photo&apos;s rows. <button type="button" className="new-link" onClick={() => setWhole(true)}>Show all {formatFigure(all.length)}</button></> : !looking && photo !== null && whole && <button type="button" className="new-link" onClick={() => setWhole(false)}>Only this photo&apos;s rows</button>} Press a row for its photo, twice to fix it; the right button has the rest.</>} />,
+      note={<>{narrow ? <>This photo&apos;s rows. <button type="button" className="new-link" onClick={() => setWhole(true)}>Show all {formatFigure(all.length)}</button></> : !looking && photo !== null && whole && <button type="button" className="new-link" onClick={() => setWhole(false)}>Only this photo&apos;s rows</button>} <span className="new-wide-only">Press a row for its photo, twice to fix it; the right button has the rest.</span></>} />,
   );
 
   return (
@@ -215,16 +216,15 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
             <MultiSelect label="Stage" value={stages} onChange={(v) => setStage(v.join(","))} options={[...new Set(lineRows.map((e) => e.stage).filter(Boolean))].sort().map((s) => ({ value: s, label: s, count: lineRows.filter((e) => e.stage === s && !e.voided).length }))} />
             <Select aria-label="Which rows" value={show} onChange={(e) => { setKind(""); setShow(e.target.value === "live" ? "" : e.target.value); }} options={(Object.keys(SHOWS) as Show[]).map((s) => ({ value: s, label: SHOWS[s] }))} />
             <Field hideLabel label="Paper"><Combobox label="Paper" placeholder="Every paper" value={cell || null} onChange={(v) => setCell(v ?? "")} options={feed.grid.flatMap((g) => g.rows.flatMap((x) => (["Day", "Night"] as const).map((s) => ({ value: paperKey(x.dept, s), label: `${x.label} ${g.shop === "TR" ? "TR" : "LV/MB"}, ${s.toLowerCase()}` }))))} /></Field>
-            <DateRange label="Several days" value={isPeriod ? { from: feed.from, to: feed.to } : null} onChange={(p) => go(p && p.from < p.to ? { from: p.from, to: p.to, day: p.to } : { from: "", to: "" })} />
+            <DateRange label="Several days" value={{ from: feed.from, to: feed.to }} onChange={(p) => go(p && p.from < p.to ? { from: p.from, to: p.to, day: p.to } : { from: "", to: "" })} />
               </>}
               {looking && groups.length > 1 && <span className="new-narrow"><Select aria-label="Machine and shift" value={inGroup} placeholder="Every machine" onChange={(e) => setGroup(e.target.value)} options={groups.map(([g, n]) => ({ value: g, label: `${g.replace("~", ", ")} (${n})` }))} /></span>}
             </div>} on={on}
             actions={<>
               {canType && !looking && <Button icon={<Plus size={16} aria-hidden />} onClick={addRow}>Type a row</Button>}
               {!looking && <Button onClick={print} disabled={!rows.length}>Print</Button>}
-              {canFix && !isPeriod && dayPhotos.length > 0 && <Button variant={looking ? "main" : undefined} icon={<CheckCheck size={16} aria-hidden />} disabled={!left.length} onClick={() => void reviewDay()}>{left.length ? "Mark the day reviewed" : "The day is reviewed"}</Button>}
+              {!looking && dayDone}
             </>} /></div>
-          {looking && looks.rows > 0 && <CountFilter label="Why they ask" value={why ? [why] : []} onChange={(v) => setWhy(v.find((x) => x !== why) ?? "")} options={looks.kinds.map((k) => ({ value: k.kind, label: k.kind, count: k.count }))} />}
           {looking && oneMap && <p className="new-says"><Link href={partsMapHref("TR", oneMap.bom)}>Fix the parts map of {oneMap.bom}</Link> and {rowsOf(oneMap.rows)} ask no more.</p>}
           {pieces && <p className="new-says"><b>These rows make the report&apos;s figure: {formatFigure(rows.reduce((n, e) => n + (pieces[e.id] ?? 0), 0))} pieces.</b> <button type="button" className="new-link" onClick={() => go({ output: "" })}>Show every row</button></p>}
           {r.error && <div className="new-says"><Notice tone="danger">{r.error}</Notice></div>}
@@ -238,7 +238,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
             </nav>
             {table}
           </div>
-        ) : typed.length ? <div className="new-typing">{table}<TypedRows rows={typed} set={setTyped} line={line} day={feed.from} into={photo} onSaved={() => { setTyped([]); router.refresh(); }} /></div> : table}
+        ) : typed.length ? <div className="new-typing">{table}<TypedRows rows={typed} set={setTyped} line={line} day={feed.from} into={set ? photo : null} onSaved={() => { setTyped([]); router.refresh(); }} /></div> : table}
         panel={historyOf ? <SidePanel panelKey={`h${historyOf.id}`} title={`History of ${whatOf(historyOf)}`} sub={`${formatDayShort(historyOf.day)}, ${historyOf.shift}`} onClose={() => setHistoryOf(null)}><RowHistory query={`table=TrackRow&id=${historyOf.id}`} label={whatOf(historyOf)} onRestored={() => router.refresh()} /></SidePanel>
           : set && photo !== null ? (
             <PhotoPanel id={photo} set={set} band={band} order={r.order} reviewed={r.reviewed} canFix={canFix} onMark={r.mark} more={feed.tabs.byPaper[photo]}

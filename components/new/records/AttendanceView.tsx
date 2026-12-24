@@ -23,7 +23,7 @@ import { photoShort } from "./Photo";
 import { PhotoPanel } from "./PhotoPanel";
 import { RecordsLine, RecordsViews, type TabCounts } from "./RecordsViews";
 import { rowsOf, useMarks } from "./useRecords";
-import { RowKey, Ticked, usePastedRows, useRowWork } from "./useRowWork";
+import { RowKey, Ticked, usePastedRows, useRowWork, useTyped } from "./useRowWork";
 
 const ChangeDialog = dynamic(() => import("./ChangeForm").then((m) => m.ChangeDialog), { ssr: false });
 const AttendanceFix = dynamic(() => import("./AttendanceFix").then((m) => m.AttendanceFix), { ssr: false });
@@ -44,10 +44,8 @@ export function AttendanceView({ d, feed, counts, papers, shots, byPaper, canFix
   const [lineRaw, setLine] = useAddress("lineOf"), line = lineParam(lineRaw) ?? "", [q, setQ] = useAddress("q"), [showRaw, setShow] = useAddress("show"), gone = showRaw === "voided", [typeRaw, setType] = useAddress("type");
   const typing = typeRaw === "day" || typeRaw === "night" ? (typeRaw === "day" ? "Day" as const : "Night" as const) : null;
   const [paper, setPaper] = useAddress("paper"), photo = Number(paper) || null, [whole, setWhole] = useState(false);
-  const [at, setAt] = useState<number | null>(null), [typed, setTyped] = useState<AttTyped[]>([]), [change, setChange] = useState<Change | null>(null), [historyOf, setHistoryOf] = useState<AttEntry | null>(null);
-  const [fixing, setFixing] = useState<{ row: AttEntry; preset?: AttFix; asks?: FixAsks } | null>(null), settle = useRef<{ ok: () => void; no: () => void } | null>(null);
-  const [shownOn, setShownOn] = useState(d.day);
-  if (shownOn !== d.day) { setShownOn(d.day); setTyped([]); setAt(null); }
+  const [at, setAt] = useState<number | null>(null), [typed, setTyped] = useTyped<AttTyped>(`att|${d.day}`), [change, setChange] = useState<Change | null>(null), [historyOf, setHistoryOf] = useState<AttEntry | null>(null);
+  const [undo, setUndo] = useState<{ row: AttEntry; preset: AttFix } | null>(null), [fixing, setFixing] = useState<{ row: AttEntry; preset?: AttFix; asks?: FixAsks } | null>(null), settle = useRef<{ ok: () => void; no: () => void } | null>(null);
 
   const groups = feed.groups.filter((g) => !line || g.line === shopOf(line)), known = new Map(feed.groups.flatMap((g) => g.depts.map((x) => [x.trim().toLowerCase(), g.line] as const)));
   const needle = q.trim().toLowerCase(), hours = (a: AttEntry) => attendanceHours({ present: a.present ?? 0, overtime: a.overtime ?? 0 }, feed.hours.short, feed.hours.overtime).hours;
@@ -55,21 +53,26 @@ export function AttendanceView({ d, feed, counts, papers, shots, byPaper, canFix
     && (!needle || [a.dept, a.shift, a.note, a.source, a.by ?? ""].some((x) => x.toLowerCase().includes(needle))));
   const narrow = photo !== null && !whole && all.some((a) => a.recording === photo), rows = narrow ? all.filter((a) => a.recording === photo) : all;
   const paperName = (a: AttEntry) => (a.recording === null ? "" : photoShort(shots.photos[a.recording]?.files[0]?.name));
+  // a figure just saved shows at once, until the page has been read again
+  const [mine, setMine] = useState<{ on: AttendanceFeed; of: Record<string, number | null> }>({ on: feed, of: {} });
+  const figure = (a: AttEntry, k: (typeof ATT_FIGURES)[number]) => { const x = mine.on === feed ? mine.of[`${a.id}|${k}`] : undefined; return x === undefined ? a[k] : x; };
   const canEdit = (a: AttEntry) => canFix && !a.voided;
   const open = (a: AttEntry) => { setAt(a.id); setWhole(false); setPaper(a.recording === null ? "" : String(a.recording)); };
   const voidRows = (rs: AttEntry[]) => { const live = rs.filter((a) => !a.voided); if (canFix && live.length) setChange({ kind: "void", ids: live.map((a) => a.id), what: live.length === 1 ? whatOf(live[0]) : rowsOf(live.length) }); };
-  const add = useCallback((more: (from: number) => AttTyped[]) => setTyped((t) => [...t, ...more(Math.max(0, ...t.map((r) => r.key)) + 1)]), []);
+  const add = useCallback((more: (from: number) => AttTyped[]) => setTyped((t) => [...t, ...more(Math.max(0, ...t.map((r) => r.key)) + 1)]), [setTyped]);
   const duplicate = (rs: AttEntry[]) => add((k) => rs.map((a, i) => blankAttTyped(k + i, { shift: a.shift, dept: a.dept })));
   /** A figure changed in its cell saves at once; when its photo was reviewed, or the row now looks recorded already, the
    *  question comes up first. */
   const saveCell = async (a: AttEntry, k: (typeof ATT_FIGURES)[number], v: number | null) => {
-    const fix = { ...attFixOf(a), [k]: v }, issue = attFixIssue(fix);
+    const fix = { ...attFixOf(a), ...Object.fromEntries(ATT_FIGURES.map((x) => [x, figure(a, x)])), [k]: v }, issue = attFixIssue(fix);
     if (issue) throw new Error(issue[0].toUpperCase() + issue.slice(1));
     const edit = { kind: "att" as const, id: a.id, fix }, r = await reviewLog({ change: edit });
     if (!r.ok) throw new Error(r.error);
     if (r.data.flags.length || r.data.reviewed) return new Promise<void>((ok, no) => { settle.current = { ok, no: () => no(new Error("Not saved. Enter to be asked again, or Escape")) }; setFixing({ row: a, preset: fix, asks: r.data }); });
     const s = await saveLog({ change: edit, at: r.data.at, reason: "" });
     if (!s.ok) throw new Error(s.error);
+    setMine({ on: feed, of: { ...(mine.on === feed ? mine.of : {}), [`${a.id}|${k}`]: v } });
+    setUndo({ row: { ...a, ...fix }, preset: attFixOf(a) });
     router.refresh();
   };
   const menu = (rs: AttEntry[]): MenuEntry[] => {
@@ -82,18 +85,18 @@ export function AttendanceView({ d, feed, counts, papers, shots, byPaper, canFix
     if (canFix && out.length) items.push({ label: one ? "Put back" : `Put back ${rowsOf(out.length)}`, icon: <Undo2 size={16} />, onSelect: () => setChange({ kind: "restore", ids: out.map((a) => a.id), what: one ? whatOf(one) : rowsOf(out.length) }) });
     return items;
   };
-  const { wrap, ticked } = useRowWork(rows, { current: at, onOpen: open, onEdit: (a) => { if (canEdit(a)) setFixing({ row: a }); }, onVoid: voidRows, onDuplicate: canRecord ? duplicate : undefined, menu });
+  const { wrap, ticked } = useRowWork(rows, { current: at, onOpen: open, onEdit: (a) => { if (canEdit(a)) setFixing({ row: a }); }, onVoid: voidRows, onUndo: undo ? () => { setFixing(undo); setUndo(null); } : undefined, onDuplicate: canRecord ? duplicate : undefined, menu });
   // rows copied in Excel and pasted anywhere outside a field are added to be saved
   usePastedRows(canRecord, (text) => add((k) => attTypedOfPaste(text, k)));
 
   const beside = photo !== null;
   const columns: Column<AttEntry>[] = [
-    { id: "dept", header: "Department", value: (a) => a.dept, width: 220, pinned: true, cell: (a) => <span className="new-two"><b>{a.dept}</b><RowKey id={a.id} />{a.recording !== null && a.recording === photo && <i data-on-photo hidden />}{a.id === at && <i data-current hidden />}{a.voided && <i data-voided hidden />}{paperName(a) && <span className="hd-muted">{paperName(a)}</span>}</span> },
-    { id: "shift", header: "Shift", value: (a) => a.shift, width: 80 },
-    ...ATT_FIGURES.map((k): Column<AttEntry> => ({ id: k, header: ATT_HEAD[k], value: (a) => a[k], kind: "number", width: 92, total: "sum", hidden: beside && k !== "present" && k !== "absent" && k !== "overtime",
-      cell: (a) => <EditCell label={`${ATT_HEAD[k]} of ${whatOf(a)}`} value={a[k]} kind="number" disabled={!canEdit(a)} onSave={(v) => saveCell(a, k, v as number | null)} /> })),
-    { id: "hours", header: "Man-hours", value: (a) => Math.round(hours(a) * 10) / 10, kind: "number", width: 100, total: "sum" },
-    { id: "note", header: "Note", value: (a) => (a.voided ? [`Voided${a.voided.by ? ` by ${a.voided.by}` : ""}`, a.voided.reason].filter(Boolean).join(": ") : ownNote(a.note) || (a.recording === null ? "Typed, no paper" : null)), width: 260, hidden: beside },
+    { id: "dept", header: "Department", value: (a) => a.dept, width: 200, pinned: true, cell: (a) => <span className="new-two"><b>{a.dept}</b><RowKey id={a.id} />{a.recording !== null && a.recording === photo && <i data-on-photo hidden />}{a.id === at && <i data-current hidden />}{a.voided && <i data-voided hidden />}{paperName(a) && <span className="hd-muted">{paperName(a)}</span>}</span> },
+    { id: "shift", header: "Shift", value: (a) => a.shift, width: 75 },
+    ...ATT_FIGURES.map((k): Column<AttEntry> => ({ id: k, header: ATT_HEAD[k], value: (a) => figure(a, k), kind: "number", width: 100, total: "sum", hidden: beside && k !== "present" && k !== "absent" && k !== "overtime",
+      cell: (a) => <EditCell label={`${ATT_HEAD[k]} of ${whatOf(a)}`} value={figure(a, k)} kind="number" disabled={!canEdit(a)} onSave={(v) => saveCell(a, k, v as number | null)} /> })),
+    { id: "hours", header: "Man-hours", value: (a) => Math.round(hours(a) * 10) / 10, kind: "number", width: 115, total: "sum" },
+    { id: "note", header: "Note", value: (a) => (a.voided ? [`Voided${a.voided.by ? ` by ${a.voided.by}` : ""}`, a.voided.reason].filter(Boolean).join(": ") : ownNote(a.note) || (a.recording === null ? "Typed, no paper" : null)), width: 210, hidden: beside },
   ];
   const set = photo === null ? undefined : shots.photos[photo], current = rows.find((a) => a.id === at), order = [...new Set(feed.rows.map((a) => a.recording).filter((x): x is number => x !== null))];
   const reset = () => { setLine(""); setQ(""); setShow(""); };
@@ -116,14 +119,14 @@ export function AttendanceView({ d, feed, counts, papers, shots, byPaper, canFix
             onExport={(shown) => void downloadXlsx(shown.map((a) => ({ Shift: a.shift, Department: a.dept, ...Object.fromEntries(ATT_FIGURES.map((k) => [ATT_HEAD[k], a[k]])), "Man-hours": Math.round(hours(a) * 10) / 10, Note: a.note })), `Attendance ${d.day}`, "Attendance")}
             empty={<Empty title={gone ? "No row was voided" : feed.rows.length ? "No row matches" : "No attendance is recorded on this day"} action={line || needle || gone ? <Button onClick={reset}>Clear the filters</Button> : undefined}>{feed.rows.length ? "Another choice has some." : "It shows once the papers are recorded, or typed here."}</Empty>}
             note={<>{narrow ? <>This photo&apos;s rows. <button type="button" className="new-link" onClick={() => setWhole(true)}>Show all {formatFigure(all.length)}</button> </> : null}Man-hours: present × {feed.hours.short} h + overtime × {feed.hours.overtime} h. A department&apos;s shift is the sum of its rows. Press a figure to change it.</>} />)}
-          {typed.length > 0 && <TypedAttendance rows={typed} set={setTyped} day={d.day} depts={groups.flatMap((g) => g.depts)} into={photo} onSaved={() => { setTyped([]); router.refresh(); }} />}
+          {typed.length > 0 && <TypedAttendance rows={typed} set={setTyped} day={d.day} depts={groups.flatMap((g) => g.depts)} into={set ? photo : null} onSaved={() => { setTyped([]); router.refresh(); }} />}
         </div>}
         panel={historyOf ? <SidePanel panelKey={`h${historyOf.id}`} title={`History of ${whatOf(historyOf)}`} sub={formatDayShort(historyOf.day)} onClose={() => setHistoryOf(null)}><RowHistory query={`table=TrackRow&id=${historyOf.id}`} label={whatOf(historyOf)} onRestored={() => router.refresh()} /></SidePanel>
           : set && photo !== null ? <PhotoPanel id={photo} set={set} band={current?.recording === photo ? current.place ?? null : null} order={order} reviewed={reviewed} canFix={canFix} onMark={mark} more={byPaper[photo] && { att: 0, stops: byPaper[photo].stops }} onOpen={(id) => { setAt(null); setWhole(false); setPaper(String(id)); }} onClose={() => setPaper("")} /> : undefined}
       />
       {fixing && <AttendanceFix {...fixing} onClose={() => { setFixing(null); settle.current?.no(); settle.current = null; }} onDone={() => { settle.current?.ok(); settle.current = null; router.refresh(); }} />}
       {change && <ChangeDialog change={change} reviewed={feed.rows.filter((a) => "ids" in change && change.ids.includes(a.id)).map((a) => (a.recording === null ? undefined : reviewed[a.recording])).find(Boolean)} onClose={() => setChange(null)} onDone={() => router.refresh()} />}
-      {typing && canType && <TypeShift key={`${d.day}|${typing}|${feed.typed!.at}`} feed={feed} groups={groups} day={d.day} shift={typing} onShift={(s) => setType(s)} onClose={() => setType("")} onSaved={() => router.refresh()} />}
+      {typing && canType && <TypeShift key={`${d.day}|${typing}`} feed={feed} groups={groups} day={d.day} shift={typing} onShift={(s) => setType(s)} onClose={() => setType("")} onSaved={() => router.refresh()} />}
     </>
   );
 }

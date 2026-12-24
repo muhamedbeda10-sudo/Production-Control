@@ -16,13 +16,13 @@ Beside `docs/product.md`. How the engine works is `docs/engine.md`, where code l
 | R008 | Ready at a station = components the station before has finished and this one has not, never under zero; counted in components, from all recorded so far. Cutting reads "still to cut"; fins stand under Welding as "still to make", outside the sum | 11 cut, 9 welded: 2 ready at Welding | `lib/domain/stationList.ts` |
 | R009 | One late list for every page: late as of the day on the page, off that day's own run. What is ready or left stays as R008 counts, and the page writes both days | Delivered on the 14th: still late on the 13th's page | `/new` reads it; the rest with the swap |
 | R010 | An order has a reason when one from the fixed list was picked in any of its notes; the last one picked counts. Words alone are shown and are no reason | | `/new` |
-| R011 | A photo is reviewed when the last open question on its rows is answered or fixed; a changed quantity or an added row takes the mark off | | `/new` |
+| R011 | A photo is reviewed when the last open question on its rows is answered or fixed (a fix on a row that asked nothing reviews nothing); a changed quantity or an added row takes the mark off | | `/new` |
 | R012 | Units beyond their orders are counted, marked extra, and can be answered "extra, right" for that row and that quantity | | `/new` |
 | R013 | The "pieces on no order" warning counts the report's own day | | **Not agreed yet** |
 | R014 | A recorded row is voided, never deleted | | Today |
 | R015 | Will be late = due within 3 working days and expected after it (`lib/tracking/deliveryRisk.ts`) | Due on the 24th, expected on the 27th | `/new` |
 | R017 | A machine's usual day = the middle one of its last 10 worked days before the day shown, both shifts, none under 5 days. Under half of it is ▼, over double ▲; other work and sheets stand beside it, never in it (`lib/tracking/machineDays.ts`) | Days of 90, 100, 110, 400, 95: usual 100; 40 is ▼ | `/new` |
-| R021 | A row's pieces stand where the engine placed them: on orders, waiting for another part, outside the orders, a step inside welding or blasting, on nothing. The five add up to the paper; rows in sheets stand apart (`lib/tracking/rowPlaces.ts`) | 120 pieces: 80 on orders, 30 waiting, 10 outside | `/new` |
+| R021 | A row's pieces stand where the engine placed them: on orders, waiting for another part, outside the orders, a step inside welding or blasting, counted already (bending of a transformer by its cutting paper, a paper older than a floor count), on nothing. They add up to the paper; rows in sheets stand apart (`lib/tracking/rowPlaces.ts`) | 120 pieces: 80 on orders, 30 waiting, 10 outside | `/new` |
 
 Rules of the later pieces (a month plan that will not finish, a machine that stood long, the order of "Decide first") are written here when their piece starts.
 

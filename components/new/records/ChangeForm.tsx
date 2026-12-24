@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition, type ReactNode, type RefObject } from "react";
 import { Button, Checkbox, Combobox, DateInput, Dialog, Field, Notice, NumberInput, Select, TextInput } from "hadi-next";
 import { fixVocab, reviewLog, saveLog } from "@/app/records/actions";
+import { useLinksAsk } from "@/components/new/useLinksAsk";
 import { FIELD_NAME, fixOf, moFill, NO_PICKS, rowsWord, SHIFT_PICKS, type Change } from "@/components/logChange";
 import { componentName } from "@/lib/domain/componentName";
 import { formatFigure } from "@/lib/domain/format";
@@ -51,7 +52,8 @@ export function MovedOrders({ moved }: { moved: readonly MovedMo[] }) {
 
 const titleOf = (c: Change) => (c.kind === "fix" ? "Fix the row" : c.kind === "fixes" ? (c.fixes ? `Undo the fix of ${rowsWord(c.rows.length)}` : `Fix ${rowsWord(c.rows.length)} together`) : c.kind === "void" ? `Void ${c.what}` : `Put back ${c.what}`);
 
-function useChange({ change, reviewed: mark, onClose, onDone }: ChangeProps) {
+function useChange({ change, reviewed: mark, onClose, onDone, brief }: ChangeProps & { /** beside a photo: what is mended most stands first, the rest on a press */ brief?: boolean }) {
+  const [whole, setWhole] = useState(!brief), form = useRef<HTMLFormElement>(null);
   const [fix, setFix] = useState<LogFix | null>(change.kind === "fix" ? change.preset ?? fixOf(change.row) : null);
   // several rows together: a field set here goes on every row, a field left empty keeps each row's own
   const [bulk, setBulk] = useState<Partial<LogFix>>({});
@@ -84,6 +86,9 @@ function useChange({ change, reviewed: mark, onClose, onDone }: ChangeProps) {
   const known = (change.kind === "fix" && !!change.preset) || (change.kind === "fixes" && !!change.fixes) || (change.kind === "void" && !!change.reason) || change.kind === "restore";
   // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
   useEffect(() => { if (known) doReview(); }, []);
+  // then the cursor goes on to Save, so a second Enter saves
+  useEffect(() => { if (known && review && document.activeElement === form.current) form.current?.closest(".hd-dialog")?.querySelector<HTMLElement>("[data-go]")?.focus(); }, [known, review]);
+  const links = useLinksAsk(dirty && "What is typed in the fix");
   const doSave = () => review && input && start(async () => {
     setError("");
     const r = await saveLog({ change: input, at: review.at, reason }).catch(() => ({ ok: false as const, code: undefined, error: NOT_REACHED }));
@@ -101,19 +106,20 @@ function useChange({ change, reviewed: mark, onClose, onDone }: ChangeProps) {
       {change.kind === "fixes" && <p className="hd-muted">A field set here goes on every row; one left empty keeps each row&apos;s own.</p>}
       <div className="new-fix">
         <Field label="Quantity"><NumberInput value={own("qty") ? null : shown.qty} min={1} placeholder={own("qty") ? "Each row's own" : undefined} onChange={(v) => set({ qty: v })} /></Field>
-        {pick("part")}{pick("machine")}{pick("stage")}{pick("mo")}
+        {pick("part")}{pick("machine")}{pick("stage")}{whole && <>{pick("mo")}
         <Field label="Shift"><Select placeholder={own("shift") ? "Each row's own" : undefined} options={SHIFT_PICKS} value={own("shift") ? "" : shown.shift} onChange={(e) => set({ shift: e.target.value })} /></Field>
         <Field label="Day"><DateInput label="Day" value={own("day") ? null : shown.day} onChange={(v) => set({ day: v ?? (change.kind === "fixes" ? "" : shown.day) })} /></Field>
-        {pick("fg")}{pick("bom")}
+        {pick("fg")}{pick("bom")}</>}
       </div>
+      {!whole && <button type="button" className="new-link" onClick={() => setWhole(true)}>Its order, BoM, shift or day</button>}
     </>
   );
   const body = (
-    <form className="new-change" onSubmit={(e) => { e.preventDefault(); go(); }}>
+    <>{links}<form className="new-change" ref={form} tabIndex={-1} data-autofocus={known || undefined} onSubmit={(e) => { e.preventDefault(); go(); }}>
       {fields}
       {(change.kind !== "restore" || reviewed) && (
         <Field label={change.kind === "void" ? "Why is it voided?" : "Why?"} optional={!reviewed && change.kind !== "void"} hint={reviewed ? `Its photo was reviewed${reviewed.by ? ` by ${reviewed.by}` : ""}, so the reason is kept in the change history` : undefined}>
-          <TextInput value={reason} maxLength={300} placeholder={change.kind === "void" ? "A paper read twice, a wrong day" : "What was wrong"} onChange={(e) => { setReason(e.target.value); if (change.kind === "void") setReview(null); }} />
+          <TextInput data-autofocus={(change.kind === "void" && !known) || undefined} value={reason} maxLength={300} placeholder={change.kind === "void" ? "A paper read twice, a wrong day" : "What was wrong"} onChange={(e) => { setReason(e.target.value); if (change.kind === "void") setReview(null); }} />
         </Field>
       )}
       {!!review?.flags.length && (
@@ -127,13 +133,13 @@ function useChange({ change, reviewed: mark, onClose, onDone }: ChangeProps) {
       {review && <Notice tone="info"><b>What it changes</b><MovedOrders moved={review.moved} /></Notice>}
       {error && <Notice tone="danger">{error}</Notice>}
       <button type="submit" hidden aria-hidden tabIndex={-1} />
-    </form>
+    </form></>
   );
   const why = needsReason ? "Say why first" : undecided ? "Tick each row named above, or cancel" : undefined;
   const actions = (
     <>
       <Button onClick={onClose} disabled={pending}>Cancel</Button>
-      <Button variant={change.kind === "void" && review ? "danger" : "main"} busy={pending} disabled={needsReason || undecided > 0} title={why} onClick={go}>{!review ? "See what it changes" : change.kind === "void" ? "Void" : change.kind === "restore" ? "Put back" : "Save"}</Button>
+      <Button data-go variant={change.kind === "void" && review ? "danger" : "main"} busy={pending} disabled={needsReason || undecided > 0} title={why} onClick={go}>{!review ? "See what it changes" : change.kind === "void" ? "Void" : change.kind === "restore" ? "Put back" : "Save"}</Button>
     </>
   );
   return { title: titleOf(change), body, actions, dirty, pending };
@@ -147,7 +153,7 @@ export function ChangeDialog(props: ChangeProps) {
 /** One row's fix over its photo (#1270): the cursor on the quantity, the list usable all along. `typed` says whether
  *  something is typed and not saved, which another row asks before it takes its place. */
 export function FixBeside({ typed: typedRef, look, ...props }: ChangeProps & { typed: RefObject<boolean>; look?: ReactNode }) {
-  const c = useChange(props), box = useRef<HTMLDivElement>(null);
+  const c = useChange({ ...props, brief: true }), box = useRef<HTMLDivElement>(null);
   useEffect(() => { typedRef.current = c.dirty; return () => { typedRef.current = false; }; }, [typedRef, c.dirty]);
   useEffect(() => { const el = box.current?.querySelector<HTMLInputElement>("input"); el?.focus({ preventScroll: true }); el?.select(); }, []);
   const row = props.change.kind === "fix" ? props.change.row : null;

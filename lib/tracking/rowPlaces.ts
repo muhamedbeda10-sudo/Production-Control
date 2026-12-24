@@ -1,16 +1,18 @@
 // Where a recorded row's pieces went (R021, docs/system.md): on orders, waiting for another part of their unit, outside
-// the orders, a step inside welding or blasting, or on nothing. The engine's own verdict of the row (its placements and
+// the orders, a step inside welding or blasting, counted already by another paper or a floor count, or on nothing. The engine's own verdict of the row (its placements and
 // its Placed words), read and never worked out again. Pure.
 import type { LogCheck } from "./engine/result";
 import type { LogEntry } from "./recordingLog";
 
-export const WENT_LABEL = { orders: "On orders", waiting: "Waiting for another part", outside: "Outside the orders", nothing: "On nothing", step: "A step inside welding or blasting" } as const;
+export const WENT_LABEL = { orders: "On orders", waiting: "Waiting for another part", outside: "Outside the orders", nothing: "On nothing", step: "A step inside welding or blasting", already: "Counted already" } as const;
 export type Went = keyof typeof WENT_LABEL;
 /** A row's pieces by where they went; `at` = the place that names the row (the one that asks for something first). */
 export interface RowWent extends Record<Went, number> { at: Went }
-const NONE: Record<Went, number> = { orders: 0, waiting: 0, outside: 0, nothing: 0, step: 0 };
+const NONE: Record<Went, number> = { orders: 0, waiting: 0, outside: 0, nothing: 0, step: 0, already: 0 };
 
 const STEP = /^(weld step|shot blasting)\b/;
+/** TX bending is counted by its cutting paper (D148); a paper up to a floor count's day stands in that count (ADR 0055). */
+const ALREADY = /^(TX bending = cutting|in the count of )/;
 const LEFT_OVER = /(?:^|· )([\d,]+)(?: units)?(?: \([^)]*\))? not placed/;
 
 /** The verdict on a production row of so many pieces. A row partly on orders is parted in the units the engine placed. */
@@ -19,6 +21,7 @@ export function wentOf(check: Pick<LogCheck, "check" | "placed" | "placements"> 
   const placed = check?.placed.trim() ?? "";
   if (!check || !check.check.startsWith("✓")) return all("nothing");
   if (STEP.test(placed)) return all("step");
+  if (ALREADY.test(placed)) return all("already");
   const on = check.placements.reduce((n, p) => n + (p.units ?? 0), 0), over = Number(LEFT_OVER.exec(placed)?.[1].replace(/,/g, "") ?? 0);
   if (over > 0) {
     if (on <= 0) return all("outside");

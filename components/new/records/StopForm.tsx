@@ -6,6 +6,7 @@ import { addDowntime, updateDowntime } from "@/app/records/downtimeActions";
 import { SHIFT_PICKS } from "@/components/logChange";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { factoryDayISO, factoryWallClockMs } from "@/lib/domain/dates";
+import { useUnsaved } from "@/components/useUnsaved";
 import { DOWNTIME_REASONS, stopDurationLabel } from "@/lib/domain/downtime";
 import { stopPeriodBounds } from "@/lib/domain/downtimePeriods";
 import { formatDayShort } from "@/lib/domain/format";
@@ -20,10 +21,12 @@ export function StopForm({ row, resolve = false, day, machines, depts, paper, on
   const from = row?.dateISO ?? day, [now] = useState(() => new Date());
   const [first] = useState(() => ({
     machineId: row ? (row.machineId === null ? CUSTOM : String(row.machineId)) : "", customName: row && row.machineId === null ? row.machineName : "", customDept: row?.dept ?? (depts.length === 1 ? depts[0] : ""), customCentre: row?.centre ?? "",
-    startTime: row?.startTime ?? "", endTime: row?.endTime ?? "", endDate: resolve ? factoryDayISO(now) : row?.endDateISO ?? (row?.endTime ? addDaysISO(from, row.endsNextDay ? 1 : 0) : ""), endsNextDay: row?.endsNextDay ?? false,
+    startTime: row?.startTime ?? "", endTime: row?.endTime ?? "", // a stop of an older day opened from its own page most likely ran again on that day
+    endDate: resolve ? [factoryDayISO(now), day < from ? from : day].sort()[0] : row?.endDateISO ?? (row?.endTime ? addDaysISO(from, row.endsNextDay ? 1 : 0) : ""), endsNextDay: row?.endsNextDay ?? false,
     hours: row && !row.startTime ? row.hours : null as number | null, shift: row?.shift ?? "", reasonCode: row?.reasonCode ?? "", reason: row?.reason ?? "",
   }));
   const [form, setForm] = useState(first), [clock, setClock] = useState(row ? !!row.startTime : paper === null), [ask, setAsk] = useState<string | null>(null), [anyway, setAnyway] = useState(false), [error, setError] = useState(""), [busy, start] = useTransition();
+  useUnsaved(JSON.stringify(form) !== JSON.stringify(first) && "The stop typed here");
   // a field changed is another question: the yes given for the last one does not pass it
   const set = (part: Partial<typeof form>) => { setAsk(null); setAnyway(false); setError(""); setForm((f) => ({ ...f, ...part })); };
   const setTime = (key: "startTime" | "endTime", v: string) => {

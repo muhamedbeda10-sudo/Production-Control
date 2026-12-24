@@ -52,10 +52,10 @@ function waitsFor(e: Pick<LogEntry, "placedMo" | "part" | "stage">, orders: read
 }
 
 /** Each machine's last days up to the day, against its usual day (R017). */
-export async function machineFeed(day: string): Promise<MachineRow[]> {
+export async function machineFeed(day: string, floor: boolean): Promise<MachineRow[]> {
   const days = Array.from({ length: USUAL.shown }, (_, i) => addDaysISO(day, i - USUAL.shown + 1));
   const [rows, machines, stops] = await Promise.all([
-    recordedRows(), prisma.machine.findMany({ select: { name: true, dept: true, center: true } }), stopHoursIn(days[0], day, new Date()),
+    recordedRows(), prisma.machine.findMany({ select: { name: true, dept: true, center: true } }), floor ? stopHoursIn(days[0], day, new Date()) : [],
   ]);
   const centres = new Map(machines.map((m) => { const c = machineWorkCentre(m.dept, m.center); return [machineName(m.name).toLowerCase(), c ? WORK_CENTRE_LABEL[c] : m.dept]; }));
   return machineRowsOf(rows, days, (m) => centres.get(m.toLowerCase()) ?? "Not on the machine list", stops);

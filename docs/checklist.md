@@ -31,6 +31,7 @@ What Beda asked for since December that a new page must still do, by page. A box
 ## Records
 - [x] The photo opens beside the rows, upright, its rows marked; wheel zoom, turn, download
 - [x] Press opens, double press edits, right press for the rest, several rows together, keys
+- [x] Back opens a list where it was left; rows typed stay when another view is looked at; a fix typed asks before it is left
 - [x] Rows typed, pasted from Excel, duplicated, undone; what the reader missed added to the open paper
 - [x] Production, Attendance and Stops worked the same way; plain rows only, no sums of departments
 - [x] Missing papers, odd quantity, off the week's plan, extra marked; day reviewed
@@ -38,6 +39,7 @@ What Beda asked for since December that a new page must still do, by page. A box
 - [x] Where a paper's pieces went
 - [ ] The name question answered in the row, kept for the papers after it
 - [x] Machines beside their usual day; work outside the plan, each kind alone
+- [x] Opened by two readers who did not build it (24-12: code, security, use, look; also One order and Orders); their findings mended and tried again
 
 ## Today and Handover
 - [ ] The four steps; every count equals the page it opens

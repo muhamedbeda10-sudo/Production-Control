@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useTransition, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, useTransition, type KeyboardEvent } from "react";
 import { Plus, X } from "lucide-react";
 import { Button, Checkbox, Dialog, IconButton, Notice, NumberInput, Select } from "hadi-next";
 import { addPaperAtt } from "@/app/records/actions";
 import { saveTypedAtt } from "@/app/records/attendanceActions";
 import { SHIFT_PICKS } from "@/components/logChange";
+import { useUnsaved } from "@/components/useUnsaved";
 import { attendanceHours } from "@/lib/domain/attendanceFigures";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import type { AttendanceFeed } from "@/lib/server/recordsPage";
@@ -43,8 +44,11 @@ export function TypedAttendance({ rows, set, day, depts, into, onSaved }: { rows
     if (e.ctrlKey || e.metaKey) { e.preventDefault(); save(); }
     else if ((e.target as HTMLElement).getAttribute("aria-label") === ATT_HEAD.leadman && rows.at(-1)?.key === r.key) { e.preventDefault(); next(); }
   };
+  const box = useRef<HTMLElement>(null), count = rows.length, was = useRef(0);
+  // the row just added takes the typing
+  useEffect(() => { if (count > was.current) box.current?.querySelector<HTMLElement>("tbody tr:last-child select")?.focus(); was.current = count; }, [count]);
   return (
-    <section className="new-typed" aria-label="Attendance rows being typed">
+    <section className="new-typed" ref={box} aria-label="Attendance rows being typed">
       <header><b>{formatFigure(rows.length)} {rows.length === 1 ? "row" : "rows"} being typed, not saved</b><span className="hd-muted">{into === null ? "Paste rows from Excel to add them." : "They join the photo open beside."} Enter in the last figure adds the next row, Ctrl + Enter saves.</span></header>
       <div className="new-scroll"><table>
         <thead><tr>{["Shift", "Department", ...ATT_TYPED_FIGURES.map((k) => ATT_HEAD[k])].map((h) => <th key={h} scope="col">{h}</th>)}<th scope="col"><span className="hd-sr">Remove</span></th></tr></thead>
@@ -75,6 +79,7 @@ export function TypeShift({ feed, groups, day, shift, onShift, onClose, onSaved 
   const can = (dept: string) => feed.typable.includes(dept) && !feed.onPaper.includes(key(shift, dept));
   const changed = (dept: string) => { const p = kept(dept), x = draftOf(dept); return FIELDS.some((k) => x[k] !== (p?.[k] ?? null)); };
   const send = groups.flatMap((g) => g.depts).filter((x) => can(x) && changed(x) && (draftOf(x).present !== null || kept(x)));
+  useUnsaved(send.length > 0 && "The attendance typed here");
   const wait = feed.notStarted[shift], shown = new Set(groups.flatMap((g) => g.depts.map((x) => x.trim().toLowerCase()))), quiet = (feed.noProduction[shift] ?? []).filter((r) => shown.has(r.dept.trim().toLowerCase()) && (r.ticked || (r.rows === 0 && r.can)));
   const save = () => start(async () => {
     setError("");
@@ -92,7 +97,7 @@ export function TypeShift({ feed, groups, day, shift, onShift, onClose, onSaved 
           return <tr key={g.line + dept}><th scope="row">{dept}</th>
             {FIELDS.map((k) => <td key={k}><NumberInput aria-label={`${dept}: ${k}`} min={0} value={x[k]} disabled={!open || busy} onChange={(v) => setDrafts((s) => ({ ...s, [dept]: { ...draftOf(dept), [k]: v } }))} /></td>)}
             <td>{x.present === null ? "–" : formatFigure(attendanceHours({ present: x.present, overtime: x.overtime ?? 0 }, feed.hours.short, feed.hours.overtime).hours)}</td>
-            <td className="hd-muted">{open && changed(dept) ? (x.present !== null ? "Not saved" : p ? "Will be cleared" : "Present is needed") : feed.onPaper.includes(key(shift, dept)) ? "On its paper: change its row" : p ? p.from : "Not recorded"}</td></tr>;
+            <td className="hd-muted">{open && changed(dept) ? (x.present !== null ? "Not saved" : p ? "Will be cleared" : "Present is needed") : feed.onPaper.includes(key(shift, dept)) ? "On its paper: change it in the list" : p ? p.from : "Not recorded"}</td></tr>;
         })])}</tbody>
       </table></div>}
       {!wait && quiet.length > 0 && <section className="new-moved"><h3>Made nothing on this shift?</h3>{quiet.map((r) => <div key={r.dept}><b>{r.dept}</b><NoProductionTick row={r} day={day} shift={shift} onSaved={onSaved} /></div>)}</section>}

@@ -10,6 +10,7 @@ import { useCarryLine } from "@/components/LineContext";
 import { keptStore } from "@/components/new/keptStore";
 import { NAV_ICON } from "@/components/NavBits";
 import { useCanSee } from "@/components/TabAccess";
+import { useKeepPlace } from "@/components/new/useKeepPlace";
 import { useNewVersion } from "@/components/newVersion";
 import { useNavCounts } from "@/components/flow/navCounts";
 import { keepTheme, useThemeChoice } from "@/components/themeChoice";
@@ -48,6 +49,7 @@ export function Frame({ user, theme, kept, children }: { user: FrameUser; theme:
 function Shell({ user, children }: { user: FrameUser; children: ReactNode }) {
   const pathname = usePathname(), query = useSearchParams().toString(), router = useRouter();
   const canSee = useCanSee(), counts = useNavCounts(), carryLine = useCarryLine(), version = useNewVersion(), phone = useMedia("(max-width: 1023px)");
+  useKeepPlace();
   const [slot, setSlot] = useState<HTMLElement | null>(null), [finding, setFinding] = useState(false);
   const nav = appNav({ canSee, isAdmin: user.isAdmin, isOwner: user.isOwner }, { pathname: plainPath(pathname), search: query });
   // a link takes the day or period picked along, and the line on screen where the page reads one

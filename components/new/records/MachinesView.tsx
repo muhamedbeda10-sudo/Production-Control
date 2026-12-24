@@ -11,6 +11,8 @@ import { USUAL, type MachineRow } from "@/lib/tracking/machineDays";
 import { RecordsViews, useViewHref, type TabCounts } from "./RecordsViews";
 
 const NONE = "–";
+/** A figure here is a whole day of every line: its rows are opened so. */
+const WHOLE = { from: "", to: "", shift: "", lineOf: "", paper: "" };
 const FAR = { under: "Under half its usual", over: "Over double its usual" } as const;
 const hours = (h: number) => `${formatFigure(Math.round(h * 10) / 10)} h`;
 const otherOf = (m: MachineRow) => [m.other.pieces && `${formatFigure(m.other.pieces)} pieces`, m.other.sheets && `${formatFigure(m.other.sheets)} sheets`].filter(Boolean).join(", ");
@@ -31,12 +33,12 @@ export function MachinesView({ d, rows: all, counts, floor }: { d: PageDay; rows
       cell: (m) => {
         const x = m.days[i];
         if (x.pieces === null) return <span className="hd-muted">{NONE}</span>;
-        const face = <button type="button" className="new-link" title={`${x.far ? `${FAR[x.far]}. ` : ""}See its rows of ${formatDayShort(day)}`} onClick={() => router.push(href("rows", { day, q: m.machine, paper: "" }))}>{formatFigure(x.pieces)}</button>;
+        const face = <button type="button" className="new-link" title={`${x.far ? `${FAR[x.far]}. ` : ""}See its rows of ${formatDayShort(day)}`} onClick={() => router.push(href("rows", { day, q: m.machine, ...WHOLE }))}>{formatFigure(x.pieces)}</button>;
         return x.far ? <span className="new-far" data-far={x.far}>{x.far === "under" ? "▼" : "▲"}<span className="hd-sr"> {FAR[x.far]}</span> {face}</span> : face;
       },
     })),
     { id: "other", header: "Other work of the day", value: (m) => otherOf(m) || null, width: 170 },
-    { id: "stopped", header: `Stopped, ${USUAL.shown} days`, value: (m) => m.stopped || null, kind: "number", width: 140, cell: (m) => (m.stopped ? <button type="button" className="new-link" onClick={() => router.push(href("stops", { q: m.machine, span: String(USUAL.shown), paper: "" }))}>{hours(m.stopped)}</button> : <span className="hd-muted">{NONE}</span>) },
+    ...(floor ? [{ id: "stopped", header: `Stopped, ${USUAL.shown} days`, value: (m) => m.stopped || null, kind: "number", width: 140, cell: (m) => (m.stopped ? <button type="button" className="new-link" onClick={() => router.push(href("stops", { q: m.machine, span: String(USUAL.shown), ...WHOLE }))}>{hours(m.stopped)}</button> : <span className="hd-muted">{NONE}</span>) }] satisfies Column<MachineRow>[] : []),
   ];
   const reset = () => { setAt(""); setCentre(""); setQ(""); };
   return (
@@ -45,7 +47,7 @@ export function MachinesView({ d, rows: all, counts, floor }: { d: PageDay; rows
       strip={<>
         <PageBar label="Records: views and search" views={<RecordsViews here="machines" counts={counts} papers floor={floor} />} filters={<div className="new-picks"><SearchInput label="Search a machine" placeholder="Filter the machines" value={q} onChange={setQ} /></div>} on={needle ? 1 : 0} />
         <CountFilter label="Which machines" value={[...(at ? [at] : []), ...(centre ? [centre] : [])]} onChange={(v) => { const some: string[] = v.filter((x) => x === "far" || x === "stopped"), c = v.filter((x) => x !== "far" && x !== "stopped"); setAt(some.find((x) => x !== at) ?? (some.includes(at) ? at : "")); setCentre(c.find((x) => x !== centre) ?? (c.includes(centre) ? centre : "")); }}
-          options={[{ value: "far", label: "Far from its usual", count: far.length }, { value: "stopped", label: "Stopped", count: stood.length }, ...centres.map((c) => ({ value: c, label: c, count: all.filter((m) => m.centre === c).length }))]} />
+          options={[{ value: "far", label: "Far from its usual", count: far.length }, ...(floor ? [{ value: "stopped", label: "Stopped", count: stood.length }] : []), ...centres.map((c) => ({ value: c, label: c, count: all.filter((m) => m.centre === c).length }))]} />
       </>}
       table={<div className="new-list"><DataTable fill name="records-machines" label="Machines" noun={{ one: "machine", other: "machines" }} columns={columns} rows={rows} rowKey={(m) => m.machine}
         rowTone={(m) => (m.days.at(-1)?.far === "under" ? "danger" : undefined)}

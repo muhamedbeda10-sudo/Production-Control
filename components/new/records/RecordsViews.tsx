@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Segmented, Tabs } from "hadi-next";
 import { LINE_NAME } from "@/components/flow/LineLinks";
@@ -27,7 +28,10 @@ export function useViewHref() {
 export function RecordsViews({ here, counts, papers, floor }: { here: RecordsTab; counts: TabCounts; /** which of the two rights is held */ papers: boolean; floor: boolean }) {
   const href = useViewHref();
   const seen = TABS.filter(([v]) => (v === "attendance" || v === "stops" ? floor : papers));
-  return <Tabs label="Records" value={here} tabs={seen.map(([value, label]) => ({ value, label, count: counts[value], href: href(value) }))} />;
+  // on a phone the views stand on one line wider than the screen: the one shown is brought into sight
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => { box.current?.querySelector("[aria-current], [aria-selected=true]")?.scrollIntoView({ inline: "center", block: "nearest" }); }, [here]);
+  return <div ref={box} className="new-tabs"><Tabs label="Records" value={here} tabs={seen.map(([value, label]) => ({ value, label, count: counts[value], href: href(value) }))} /></div>;
 }
 
 /** The line, all three together to begin with (`?lineOf=`, as a report's link names it). */
