@@ -37,8 +37,9 @@ describe("what a held component waits for", () => {
 
 describe("the orders, a row each", () => {
   const rows = orderListOf(board([row("MO-1"), row("MO-2", { due: "2030-01-17" }), row("MO-3", { left: 0, held: "ShotBlast", cells: { CF: cell(20, [["Cut", 20], ["Welding", 20], ["ShotBlast", 12]], "ShotBlast") } })]), late,
-    { expected: new Map([["MO-1", "2030-02-02"], ["MO-2", "2030-02-02"]]), parts: new Map() }).rows;
+    { expected: new Map([["MO-1", "2030-02-02"], ["MO-2", "2030-02-02"]]), parts: new Map(), week: new Set(["MO-3"]) }).rows;
   const of = (mo: string) => rows.find((r) => r.mo === mo)!;
+  it("the orders the week plan promises", () => expect(rows.filter(chipHolds.week).map((r) => r.mo)).toEqual(["MO-3"]));
   it("a late order is late, not going to be; one expected after its day will be", () => {
     expect([of("MO-1").expected, of("MO-2").expected, of("MO-2").late?.daysLate]).toEqual(["2030-02-02", null, 5]);
     expect(rows.filter(chipHolds.late).map((r) => r.mo)).toEqual(["MO-2"]);

@@ -17,7 +17,7 @@ import { delaysView } from "@/lib/server/delays";
 import { getActiveLine } from "@/lib/server/line";
 import { ordersByOrder, ordersByStation } from "@/lib/server/ordersByStation";
 import { pageDay } from "@/lib/server/pageDay";
-import { monthPlans, weekPlan, weekPlans } from "@/lib/server/planViews";
+import { monthPlans, weekOrders, weekPlan, weekPlans } from "@/lib/server/planViews";
 import { timed } from "@/lib/server/timing";
 
 export const metadata = { title: "Orders — ATC" };
@@ -33,8 +33,8 @@ export default async function NewOrdersPage({ searchParams }: { searchParams: Pr
   const line = await getActiveLine(), d = await pageDay(sp);
   if (sp.view === "delays") {
     await guardTab("/orders/delays");
-    const record = await timed("new.delays", () => delaysView());
-    return <><DayShift d={d} /><NewCounts d={d} /><DelayRecord rows={record.rows} asOf={record.day} d={d} line={line} /></>;
+    const [record, user] = await Promise.all([timed("new.delays", () => delaysView()), getCurrentUser()]);
+    return <><DayShift d={d} /><NewCounts d={d} /><DelayRecord rows={record.rows} asOf={record.day} d={d} line={line} canNote={!!user && userCan(user, "report.delays") && d.day === record.day} /></>;
   }
   if (sp.view === "week") {
     await guardTab("/orders", "TR");
@@ -53,11 +53,12 @@ export default async function NewOrdersPage({ searchParams }: { searchParams: Pr
   }
   if (sp.view === "order") {
     const user = await getCurrentUser(), delivered = trackerPartsSeen(hiddenTabsOf(user), line).delivered, withClosed = sp.closed === "1";
-    const feed = await timed("new.orders.order", () => ordersByOrder(line, d.day, { withClosed, delivered }));
+    const reading = line === "TR" ? timed("new.orders.week", () => weekOrders(d.day)) : Promise.resolve(null);
+    const [feed, week] = await Promise.all([timed("new.orders.order", () => ordersByOrder(line, d.day, { withClosed, delivered, week: reading })), reading]);
     return (
       <>
         <DayShift d={d} /><NewCounts d={d} />
-        {feed ? <OrderList {...feed} d={d} hasClosed={withClosed} canNote={!!user && userCan(user, "report.delays") && d.days.includes(d.day)} /> : NOTHING}
+        {feed ? <OrderList {...feed} weekNo={week?.week ?? null} d={d} hasClosed={withClosed} canNote={!!user && userCan(user, "report.delays") && d.days.includes(d.day)} /> : NOTHING}
       </>
     );
   }

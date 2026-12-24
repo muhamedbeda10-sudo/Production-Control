@@ -21,6 +21,8 @@ export interface OrderRow extends Omit<BoardRow, "late" | "daysLate"> {
   most: { station: Station; units: number } | null;
   /** Units short at the stage that holds an order whose units all count as made, or made and not delivered. */
   after: { units: number; at: HeldAt } | null;
+  /** The week plan in work promises it. */
+  inWeek: boolean;
 }
 export interface OrderList extends Omit<OrderBoard, "rows"> { rows: OrderRow[] }
 
@@ -49,21 +51,22 @@ export const rowKeyOf = (r: Pick<BoardRow, "mo" | "months" | "bom">) => `${planR
 
 const heldCell = (r: BoardRow) => Object.values(r.cells).find((c) => c.holds);
 
-export function orderListOf(board: OrderBoard, late: ReadonlyMap<string, LateWord>, more: { expected: ReadonlyMap<string, string>; parts: ReadonlyMap<string, Pick<OrderParts, "components">> }): OrderList {
+export function orderListOf(board: OrderBoard, late: ReadonlyMap<string, LateWord>, more: { expected: ReadonlyMap<string, string>; parts: ReadonlyMap<string, Pick<OrderParts, "components">>; week?: ReadonlySet<string> }): OrderList {
   return { ...board, rows: board.rows.map((r) => {
     const mo = r.mo.toUpperCase(), cell = heldCell(r);
     const piles = cell ? atStations(cell) : [], at = piles.find((p) => p.station === r.held), top = piles.filter((p) => p !== at).sort((a, b) => b.ready - a.ready)[0];
     const undelivered = toDeliver(r), short = cell ? at?.ready ?? 0 : 0, isLate = late.get(mo) ?? null;
     return { ...r, late: isLate, expected: isLate ? null : more.expected.get(mo) ?? null, waits: waitsFor(r, more.parts.get(planRowKey(mo, r.months[0]))),
       most: at && top && top.ready > at.ready ? { station: top.station, units: top.ready } : null,
-      after: r.left > 0 ? null : short > 0 ? { units: short, at: r.held } : undelivered !== null ? { units: undelivered, at: "made" as const } : null };
+      after: r.left > 0 ? null : short > 0 ? { units: short, at: r.held } : undelivered !== null ? { units: undelivered, at: "made" as const } : null,
+      inWeek: !!more.week?.has(mo) };
   }) };
 }
 
-export const CHIPS = ["late", "soon", "unsaid", "nomap"] as const;
+export const CHIPS = ["late", "soon", "unsaid", "week", "nomap"] as const;
 export type Chip = (typeof CHIPS)[number];
 export const chipHolds: Record<Chip, (r: OrderRow) => boolean> = {
-  late: (r) => !!r.late, soon: (r) => !!r.expected, unsaid: (r) => !!r.late && !r.late.reason, nomap: (r) => r.noMap && r.held !== "closed",
+  late: (r) => !!r.late, soon: (r) => !!r.expected, unsaid: (r) => !!r.late && !r.late.reason, week: (r) => r.inWeek, nomap: (r) => r.noMap && r.held !== "closed",
 };
 
 /** The rows in the page's order: grouped, or as one list with the latest first, or with those closest to finished first

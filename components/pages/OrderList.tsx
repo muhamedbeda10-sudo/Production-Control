@@ -25,7 +25,7 @@ import { totals } from "@/lib/tracking/decideFirst";
 import { QUICK_STATUSES, matchesQuickStatus, isQuickStatus } from "@/lib/domain/trackerFocus";
 
 const NONE = "–", NO_MONTH = "—", NEAR = "near", UNSAID = "No reason yet";
-const CHIP: Record<Chip, string> = { late: "Late", soon: "Will be late", unsaid: "No reason yet", nomap: "No parts map" };
+const CHIP: Record<Chip, string> = { late: "Late", soon: "Will be late", unsaid: "No reason yet", week: "On the week plan", nomap: "No parts map" };
 const BY: Record<GroupBy, string> = { held: "Group by station", bom: "Group by BoM", week: "Group by week", due: "Group by due day" };
 const STATUS = [{ value: "hold", label: "On hold" }, ...QUICK_STATUSES.filter((s) => s.value !== "delayed"), { value: "closed", label: "Closed" }, { value: "all", label: "Open and closed" }];
 /** What is still to do at the stage that holds an order whose units are all made. */
@@ -34,9 +34,9 @@ const days = (n: number) => `${formatFigure(n)} ${n === 1 ? "day" : "days"} late
 
 /** Orders, By order (ADR 0134): an order a row, the latest first, with the component that holds it. Every filter is in
  *  the address. */
-export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, d, hasClosed, canNote }: {
+export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d, hasClosed, canNote }: {
   list: List; focus: Record<string, string[]>; /** How many orders of the line are closed. */ closed: number;
-  mtrTo: string | null; /** Components blasted that stand on no order, by component. */ shotUnplaced: Partial<Record<string, number>> | null; d: PageDay; hasClosed: boolean; canNote: boolean;
+  mtrTo: string | null; /** The week plan in work (transformers). */ weekNo: number | null; /** Components blasted that stand on no order, by component. */ shotUnplaced: Partial<Record<string, number>> | null; d: PageDay; hasClosed: boolean; canNote: boolean;
 }) {
   const [find, setFind] = useAddress("find"), [only, setOnly] = useAddress("only"), [group, setGroup] = useAddress("by"), [held, setHeld] = useAddress("held");
   const [status, setStatus] = useAddress("status"), [monthAsked, setMonth] = useAddress("month"), [week, setWeek] = useAddress("week"), [kind, setKind] = useAddress("kind"), [why, setWhy] = useAddress("why");
@@ -76,7 +76,7 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, d, hasClos
           actions={<Button icon={<Printer size={16} aria-hidden />} disabled={!rows.length} onClick={print}>Print this list</Button>} />
         <div className="new-filters">
           <CountFilter label="Show only" value={chip ? [chip] : []} onChange={(v) => setOnly(v.find((x) => x !== chip) ?? "")}
-            options={CHIPS.map((c) => ({ value: c, label: CHIP[c], count: listed.filter(chipHolds[c]).length })).filter((c) => c.count || c.value === chip || c.value === "late")} />
+            options={CHIPS.map((c) => ({ value: c, label: c === "week" && weekNo ? `On week ${weekNo}'s plan` : CHIP[c], count: listed.filter(chipHolds[c]).length })).filter((c) => c.count || c.value === chip || c.value === "late")} />
           <div className="new-picks">
           <Select aria-label="Group the orders" value={near ? NEAR : by ?? ""} onChange={(e) => setGroup(e.target.value)} placeholder="Latest first" options={[{ value: NEAR, label: "Closest to finished first" }, ...GROUP_BY.map((g) => ({ value: g, label: BY[g] }))]} />
           {kinds.length > 1 && <Select aria-label={list.line === "TR" ? "Size" : "Product"} value={kind} onChange={(e) => setKind(e.target.value)} placeholder={list.line === "TR" ? "Every size" : "Every product"} options={kinds.map(([k, n]) => ({ value: k, label: `${k}${list.line === "TR" ? " kVA" : ""} (${formatFigure(n)})` }))} />}
@@ -92,9 +92,9 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, d, hasClos
       table={<div className="new-list">
         <DataTable key={list.line} fill={!printing} name={`orders-by-order-${list.line.toLowerCase()}`} label={`Orders, ${LINE_NAME[list.line]}`} noun={{ one: "order", other: "orders" }}
           columns={columns} rows={rows} rowKey={(x) => keyOf(x.row)} busy={loading}
-          groupBy={by ? { key: (x) => x.group, head: (name, all) => <GroupHead name={name} rows={all.map((x) => x.row)} /> } : undefined}
+          groupBy={by ? { key: (x) => x.group, head: (name, all) => <GroupHead week={by === "bom" && chip !== "week" ? weekNo : null} name={name} rows={all.map((x) => x.row)} /> } : undefined}
           bulk={canNote ? (picked, clear) => <ReasonForAll day={d.day} rows={picked.map((x) => x.row)} done={clear} /> : undefined}
-          onExport={(shown) => void downloadXlsx(excelRows(shown.map((x) => x.row), list), `Orders ${list.line} ${d.day}`, "Orders")}
+          onExport={(shown) => void downloadXlsx(excelRows(shown.map((x) => x.row), list, weekNo), `Orders ${list.line} ${d.day}`, "Orders")}
           empty={loading ? <Empty title="Reading the closed orders">They come in a moment.</Empty> : picks ? <Empty title="No order matches these filters" action={<Button onClick={reset}>Clear the filters</Button>}>The box on top finds any order.</Empty> : <Empty title="No open order on this line">Its plan is finished, or none is in yet.</Empty>}
           note={<>Each bar: {list.reads}. Shaded = what holds the order. Late as of {formatDayShort(d.day)}{mtrTo && list.line === "TR" ? `, counted to the last MTR, ${formatDayShort(mtrTo)}` : ""}.{blasted > 0 ? ` ${formatFigure(blasted)} blasted on no order.` : ""}</>} />
       </div>}
@@ -105,9 +105,9 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, d, hasClos
 type Line = { row: OrderRow; group: string };
 
 /** A group's own row: how many orders, and how many of them late. What is left stands under its head. */
-function GroupHead({ name, rows }: { name: string; rows: readonly OrderRow[] }) {
-  const late = rows.filter((r) => r.late).length;
-  return <span className="new-two"><b>{name}</b><span className="hd-muted">{formatFigure(rows.length)} {rows.length === 1 ? "order" : "orders"}{late ? `, ${formatFigure(late)} late` : ""}</span></span>;
+function GroupHead({ name, rows, week }: { name: string; week: number | null; rows: readonly OrderRow[] }) {
+  const late = rows.filter((r) => r.late).length, promised = week ? rows.filter((r) => r.inWeek).length : 0;
+  return <span className="new-two"><b>{name}</b><span className="hd-muted">{formatFigure(rows.length)} {rows.length === 1 ? "order" : "orders"}{late ? `, ${formatFigure(late)} late` : ""}{promised ? `, ${formatFigure(promised)} on week ${week}'s plan` : ""}</span></span>;
 }
 const leftOf = (rows: Line[]) => <><b>{formatFigure(rows.reduce((n, { row }) => n + row.left, 0))}</b> of {formatFigure(rows.reduce((n, { row }) => n + row.required, 0))}</>;
 
@@ -130,9 +130,9 @@ function columnsOf(list: List, d: PageDay, hrefOf: (r: OrderRow) => string): Col
 const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
 
 /** The orders as a sheet: every component's stages as columns, so the file holds what the bars draw. */
-function excelRows(rows: readonly OrderRow[], list: List): Record<string, string | number>[] {
+function excelRows(rows: readonly OrderRow[], list: List, week: number | null): Record<string, string | number>[] {
   const line = (r: OrderRow): Record<string, string | number> => ({
-    Order: r.mo, BoM: r.bom, [list.line === "TR" ? "KVA" : "Product"]: r.kva, SOI: r.soi, "Plan months": r.months.join(", "), Week: r.planWeek ?? "", ...Object.fromEntries(r.facts.map((f) => [f.label, f.value])),
+    Order: r.mo, BoM: r.bom, [list.line === "TR" ? "KVA" : "Product"]: r.kva, SOI: r.soi, "Plan months": r.months.join(", "), Week: r.planWeek ?? "", ...(week ? { [`On week ${week}'s plan`]: r.inWeek ? "Yes" : "" } : {}), ...Object.fromEntries(r.facts.map((f) => [f.label, f.value])),
     Required: r.required, Made: r.made, Left: r.left, Status: r.status, Due: r.due ?? "", "Days late": r.late?.daysLate ?? "", Expected: r.expected ?? "",
     "Held at": HELD_LABEL[r.held], "Held by": r.heldPart, Waits: r.waits ? waitsWords(r.waits) : "", "Why late": r.late?.reason ?? "", "Recovery plan": r.recovery ?? "", "Promised for": r.late?.promised ?? "",
     ...Object.fromEntries(list.columns.flatMap((c) => (r.cells[c.key]?.segments ?? []).map((s) => [`${c.label} ${segmentWord(s.stage)}`, s.done]))),

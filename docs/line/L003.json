@@ -1,0 +1,44 @@
+{
+  "piece": "L003",
+  "name": "Three things of the old Orders pages back",
+  "way": "short",
+  "opened": "2026-12-24T12:41:18.350Z",
+  "log": [
+    {
+      "at": "2026-12-24T12:41:18.516Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-24T12:41:18.557Z",
+      "do": "pass",
+      "station": 6,
+      "note": "Built on the pages' own parts: several departments, the orders of the week plan in work, the reason in the delay record; types, lint, build pass"
+    },
+    {
+      "at": "2026-12-24T12:41:18.805Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T12:48:00.648Z",
+      "do": "pass",
+      "station": 7,
+      "note": "A003: 20 pages and 12 old addresses opened on the running copy, no error; 20 days and 36,321 figures identical; all 2,033 tests; several departments, the week chip and a reason saved from the record tried by hand",
+      "sheet": 3
+    },
+    {
+      "at": "2026-12-24T12:48:01.125Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-24T12:48:01.170Z",
+      "do": "pass",
+      "station": 8,
+      "note": "A003: a reader who did not build it: may be released, no MUST. Week set equal to the Weekly plan's on four days; reasons saved, refused and shown right; wide and phone. Their two SHOULDs (all departments changed the figures; the list read slower) mended as they asked and tried again",
+      "sheet": 3,
+      "mark": "2342733773c4"
+    }
+  ]
+}
