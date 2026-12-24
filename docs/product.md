@@ -45,11 +45,11 @@ What the old pages did and the new ones do not, or do another way. Each is a cho
 | What | Now |
 |---|---|
 | The right-click menu on an order in the list (its parts, papers, map, note) | The order's own page, one press away |
-| A BoM's line with its stages summed, and "on this week's sheet" | By order, grouped by BoM; the BoM's own page; the Weekly plan |
+| A BoM's line with its stages summed | By order, grouped by BoM; the BoM's own page |
 | BoMs on the week's sheet with no open order | The Weekly plan only |
 | Pieces blasted on no order, by component | One figure under the list |
-| Several departments at once in the Weekly plan; what is left of a component at a stage; the view opening as it was left | One department at a time; By station has what is left |
-| A reason written from the Delay record; a note's change history; "late against expected" | Written from By station and By order; the history in Setup and on the order's page; the promised day beside the note |
+| What is left of a component at a stage in the Weekly plan; the view opening as it was left | By station has what is left |
+| A note's change history; "late against expected" | The history in Setup and on the order's page; the promised day beside the note |
 | The delay record's reason and line as filters over the page | On the columns' heads |
 | "Priority" apart from "Urgent" | One word, Urgent |
 | The "not key" mark in an order's parts | The parts map says it |

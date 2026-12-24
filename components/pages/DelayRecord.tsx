@@ -6,9 +6,11 @@ import { Button, CountFilter, DataTable, Empty, Facts, Link, PageBar, SearchInpu
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { OrdersViews } from "@/components/pages/OrdersViews";
+import { ReasonForAll } from "@/components/pages/ReasonForAll";
 import { useAddress } from "@/components/pages/useAddress";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import type { ProductLine } from "@/lib/domain/lines";
+import type { LateWord } from "@/lib/domain/stationList";
 import { traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { DELAY_STATES, notedOrders, type DelayRow, type DelayState, type NotedOrder } from "@/lib/tracking/delays";
@@ -24,7 +26,7 @@ const lineOf = (r: DelayRow) => (r.line ? LINE_NAME[r.line] : r.planLine);
 
 /** The delay record (ADR 0134): a row for each order ever noted late or late now, on the three lines, with what stands
  *  today; its notes, every one of them, open beside it. Shows only: `lib/tracking/delays.ts` makes the rows. */
-export function DelayRecord({ rows, asOf, d, line }: { rows: DelayRow[]; /** The newest recorded day: where each order stands is read on it. */ asOf: string | null; d: PageDay; line: ProductLine }) {
+export function DelayRecord({ rows, asOf, d, line, canNote }: { rows: DelayRow[]; /** The newest recorded day: where each order stands is read on it. */ asOf: string | null; d: PageDay; line: ProductLine; canNote: boolean }) {
   const [at, setAt] = useAddress("state"), [find, setFind] = useAddress("find"), [open, show] = useAddress("order");
   const state = DELAY_STATES.find((s) => s === at) ?? "Open";
   const orders = useMemo(() => notedOrders(rows, find), [rows, find]);
@@ -44,14 +46,18 @@ export function DelayRecord({ rows, asOf, d, line }: { rows: DelayRow[]; /** The
       table={<div className="new-list">
         <DataTable key={state} fill name="orders-delay-record" label={`Delay record, ${WORD[state]}`} noun={{ one: "order", other: "orders" }}
           columns={columnsOf(state)} rows={shown} rowKey={(o) => o.now.moKey} onOpen={(o) => show(o.now.moKey)} openKey={open}
+          bulk={canNote && state === "Open" ? (picked, clear) => <ReasonForAll day={d.day} rows={picked.map(lateRow)} done={clear} /> : undefined}
           onExport={(list, cols) => void downloadXlsx(list.map((o) => Object.fromEntries(cols.map((c) => [c.header, c.value(o) ?? ""]))), `Delay record ${WORD[state]} ${d.day}`, "Delay record")}
           empty={find.trim() ? <Empty title={`No order here matches "${find.trim()}"`} action={<Button onClick={() => setFind("")}>Clear the search</Button>}>The counts above say where it is found.</Empty> : <Empty title="No order here">Nothing noted stands like this now.</Empty>}
           note={<>The three lines, {formatFigure(notes)} notes in all; press an order for its own. The latest first.{asOf ? ` Where each order stands is as of ${formatDayShort(asOf)}.` : ""}</>} />
       </div>}
-      panel={picked && <OrderNotes order={picked} href={hrefOf(picked.now)} onClose={() => show("")} />}
+      panel={picked && <OrderNotes order={picked} href={hrefOf(picked.now)} noteOn={canNote ? d.day : null} onClose={() => show("")} />}
     />
   );
 }
+
+/** An order of the record as the reason's own form names it: only one still late takes a reason. */
+const lateRow = ({ now }: NotedOrder): { mo: string; late: LateWord | null } => ({ mo: now.mo, late: now.state === "Open" ? { moKey: now.moKey, daysLate: now.lateDue ?? 0, reason: null, words: "" } : null });
 
 function columnsOf(state: DelayState): Column<NotedOrder>[] {
   const done: Column<NotedOrder>[] = state === "Closed" ? [{ id: "finished", header: "Finished", value: (o) => o.now.finished, kind: "date", width: 110, cell: (o) => shortDay(o.now.finished) }] : [];
@@ -69,7 +75,7 @@ function columnsOf(state: DelayState): Column<NotedOrder>[] {
 }
 
 /** One order's own history: each of its notes as it was written, the newest first. */
-function OrderNotes({ order: { now, notes }, href, onClose }: { order: NotedOrder; href: string; onClose: () => void }) {
+function OrderNotes({ order: { now, notes }, href, noteOn, onClose }: { order: NotedOrder; href: string; /** The day a reason is written on; null when none is taken. */ noteOn: string | null; onClose: () => void }) {
   return (
     <SidePanel panelKey={now.moKey} title={now.mo || now.moKey} sub={[now.fg || now.product, now.soi].filter(Boolean).join(", ")} onClose={onClose}
       actions={now.mo ? <Link href={href}>Open the order</Link> : undefined}>
@@ -79,7 +85,8 @@ function OrderNotes({ order: { now, notes }, href, onClose }: { order: NotedOrde
         ...(now.finished ? [{ label: "Finished", value: shortDay(now.finished) }] : []),
         { label: "Against its due day", value: lateWords(now.lateDue) },
       ]} />
-      {!notes.length && <Empty title="No note yet">Its reason is written from the By station list.</Empty>}
+      {noteOn && now.state === "Open" && <div className="new-picks"><ReasonForAll key={now.moKey} day={noteOn} rows={[lateRow({ now, notes })]} done={() => {}} /></div>}
+      {!notes.length && <Empty title="No note yet">{noteOn ? "Pick why it is late above." : "A reason is written on the newest recorded day."}</Empty>}
       {notes.map((n) => (
         <section key={n.id} aria-label={`Note ${n.revision}`}>
           <h3>{shortDay(n.noted)}</h3>

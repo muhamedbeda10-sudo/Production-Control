@@ -78,6 +78,12 @@ export async function weekPlan(week: number | null, day: string): Promise<WeekFe
   return { plan, orders, mtrTo: run.mtrTo };
 }
 
+/** The orders the week plan in work on `day` promises, as the Weekly plan shows them; null when no week is in. */
+export async function weekOrders(day: string): Promise<{ week: number; mos: Set<string> } | null> {
+  const feed = await weekPlan(null, day);
+  return feed && { week: feed.plan.planNo!, mos: new Set(feed.plan.days.flatMap((x) => x.rows.flatMap((r) => r.mos.map((mo) => mo.toUpperCase())))) };
+}
+
 /** The transformers' week plans, the one in work on `day` first. A week that is over is read on its own last recorded
  *  day: what was finished of it then, not what was made of it since. */
 export async function weekPlans(day: string): Promise<WeekPlan[]> {

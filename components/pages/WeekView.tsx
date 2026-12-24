@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useTransition, type ReactNode } from "react";
+import { useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Printer } from "lucide-react";
-import { Badge, Button, DataTable, Empty, Link, PageBar, SearchInput, Select, Status, type Column } from "hadi-ui";
+import { Badge, Button, DataTable, Empty, Link, MultiSelect, PageBar, SearchInput, Select, Status, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { OrdersViews } from "@/components/pages/OrdersViews";
@@ -37,9 +37,9 @@ export function WeekView({ plan, orders, mtrTo, d, line, seeDelivered, children 
 }) {
   const router = useRouter(), [going, go] = useTransition(), { printing, print } = usePrinting();
   const [find, setFind] = useAddress("find"), [stage, setStage] = useAddress("stage"), [shownDone, setShownDone] = useAddress("done"), [unfolded, setUnfolded] = useAddress("open");
-  const picked = WEEKLY_STAGES.filter((s) => s.value === stage && (seeDelivered || s.value !== "delivered")).map((s) => s.value).join(",");
-  const stages = useMemo(() => weeklyStagesOf(picked).filter((s) => seeDelivered || s !== "delivered"), [picked, seeDelivered]), metric = weeklyMetricOf(stages, !!picked);
-  const days = useMemo(() => filterWeeklyDays(plan.days, { q: find }, metric), [plan.days, find, metric]);
+  const departments = WEEKLY_STAGES.filter((s) => seeDelivered || s.value !== "delivered"), asked = stage.split(","), picked = departments.filter((s) => asked.includes(s.value)).map((s) => s.value).join(",");
+  const stages = weeklyStagesOf(picked).filter((s) => seeDelivered || s !== "delivered"), metric = weeklyMetricOf(stages, !!picked);
+  const days = filterWeeklyDays(plan.days, { q: find }, metric);
   const doneOf = (r: WeeklyPlanRow) => (weeklyCoverage(r, metric) ?? 0) >= 1;
   const flip = (list: string, key: string) => { const s = new Set(list.split(",").filter(Boolean)); if (!s.delete(key)) s.add(key); return [...s].join(","); };
   const isShown = (day: string) => shownDone.split(",").includes(day);
@@ -91,7 +91,7 @@ export function WeekView({ plan, orders, mtrTo, d, line, seeDelivered, children 
             <Select aria-label="Week" value={String(plan.planNo)} disabled={going} options={plan.planNos.map((w) => ({ value: String(w), label: `Week ${w}${w === plan.currentPlanNo ? ", this week" : ""}` }))}
               onChange={(e) => { const w = Number(e.target.value); go(() => router.push(dayHref(`${ordersHref("week", line)}${w === plan.currentPlanNo ? "" : `&plan=${w}`}`, d))); }} />
             <SearchInput label="Search in this week" placeholder="Filter these orders" value={find} onChange={setFind} />
-            <Select aria-label="Department" value={picked} onChange={(e) => setStage(e.target.value)} placeholder="Every department" options={WEEKLY_STAGES.filter((s) => seeDelivered || s.value !== "delivered").map((s) => ({ value: s.value, label: s.label }))} />
+            <MultiSelect label="Departments" value={picked ? picked.split(",") : []} onChange={(v) => setStage(v.join(","))} options={departments.map((s) => ({ value: s.value, label: s.label }))} />
           </div>} on={(needle ? 1 : 0) + (picked ? 1 : 0)}
           actions={<>
             <Button icon={<Printer size={16} aria-hidden />} disabled={!lines.length} onClick={print}>Print</Button>
@@ -100,7 +100,7 @@ export function WeekView({ plan, orders, mtrTo, d, line, seeDelivered, children 
         <p className="new-says"><b>Week {plan.planNo}{now ? " so far" : `, made to ${formatDayShort(d.day)}`}: {formatFigure(plan.covered)} of its {formatFigure(plan.req)} components finished{plan.req > 0 && `, ${formatPercent(plan.covered / plan.req)}`}.</b> {children}</p>
       </>}
       table={<div className="new-list new-week">
-        <DataTable key={`${plan.planNo}|${metric}`} fill={!printing} label={`Weekly plan, week ${plan.planNo}`} noun={{ one: "row", other: "rows" }} columns={columns} rows={lines} rowKey={(l) => l.key} busy={going}
+        <DataTable key={`${plan.planNo}|${picked}`} fill={!printing} label={`Weekly plan, week ${plan.planNo}`} noun={{ one: "row", other: "rows" }} columns={columns} rows={lines} rowKey={(l) => l.key} busy={going}
           groupBy={{
             key: (l) => l.day,
             closed: (iso) => !printing && !!days.find((x) => x.iso === iso)?.rows.every(doneOf),
