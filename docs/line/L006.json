@@ -19,6 +19,26 @@
       "at": "2026-12-24T15:10:16.439Z",
       "do": "start",
       "station": 7
+    },
+    {
+      "at": "2026-12-24T15:26:24.154Z",
+      "do": "pass",
+      "station": 7,
+      "note": "A006: on the trial copy the Daily Report reads 322 pcs on a day of top plates and 730 Box on a day of boxes, wide and phone, light and dark; compare:pages 6 days 8,779 figures identical; full test run green, the database tests in a second run once their scratch database had its tables",
+      "sheet": 3
+    },
+    {
+      "at": "2026-12-24T15:26:24.574Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-24T15:26:24.617Z",
+      "do": "pass",
+      "station": 8,
+      "note": "A006: a reader who did not build it: PASS. The label is right on the day view, on the phone and in the Excel file, and no figure, target or Achieved moved. One low remark, a box and a bracket on one paper row read pcs: put right as they proposed and tested. A report over several days always says pcs, as before: left",
+      "sheet": 3,
+      "mark": "d47ea739ebd5"
     }
   ],
   "was": [
