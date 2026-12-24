@@ -1,0 +1,44 @@
+{
+  "piece": "L007",
+  "name": "Hadi 0.17.5",
+  "way": "short",
+  "opened": "2026-12-24T17:13:54.524Z",
+  "log": [
+    {
+      "at": "2026-12-24T17:13:54.699Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-24T17:20:17.831Z",
+      "do": "pass",
+      "station": 6,
+      "note": "The pages are on hadi-ui 0.17.5; nothing of the app's own had to change"
+    },
+    {
+      "at": "2026-12-24T17:20:18.851Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T17:46:58.028Z",
+      "do": "pass",
+      "station": 7,
+      "note": "A007: 2028 tests pass, 20 pages and 12 old addresses open; by touch a double press on Cancel, Delete, Save and the message counted once and the page stayed, one stop and one account deleted; no page has the bar for saving; two presses on a records row open the fix form",
+      "sheet": 3
+    },
+    {
+      "at": "2026-12-24T17:46:58.471Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-24T17:50:49.534Z",
+      "do": "pass",
+      "station": 8,
+      "note": "A007: read by two readers who did not build it. The first tried it by touch and on a desk: the double press is repaired, but two presses on a records row no longer opened the fix form where the photo opens over it: must change. The second read the repair: 96 of 96 double presses opened photo and form, one press only the photo, Cancel twice pressed nothing under it, also by touch. Verdict: may be released. The test it asked to be stricter is stricter",
+      "sheet": 3,
+      "mark": "c497a7a6d277"
+    }
+  ]
+}

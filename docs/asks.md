@@ -10,3 +10,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A004 | Orders and Records easy to read on a phone and on a small laptop, and what was left of the old pages cleaned | 2026-12-24 | L004 |
 | A005 | Hadi 0.17.3: on a phone a press on the message at the foot never presses the button under it, and a double press answers one question; tried on the delete and confirm windows before the release | 2026-12-24 | L005 |
 | A006 | The meter box press figure in the daily report names what was pressed: top plates are not called boxes | 2026-12-24 | L006 |
+| A007 | Hadi 0.17.5: the second press of a double one never falls on what lay under a window that closed, and a bar for saving on a phone stands above the menu; tried by touch on the app's own delete, confirm and save screens | 2026-12-24 | L007 |

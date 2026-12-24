@@ -6,7 +6,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 Nothing yet.
 
-## 2026-12-24 evening 89, Riyadh (the meter box press figure's word #1305)
+## 2026-12-24 evening 90, Riyadh (Hadi 0.17.5 #1310)
+
+- Deploy note: no migration, no figure changed. Way back: release 89, master `809fb26b`.
+- **Hadi 0.17.5** (#1310): with a finger and with a mouse, the second press of a double one no longer falls on what lay under the window that closed (the menu at the foot, or a button). The library's bar for saving now stands above that menu; no page of the app has that bar. Two presses on a records row still open its fix form, also where the photo opens over the row.
+
+## 2026-12-24 evening 89, Riyadh (master `809fb26b`: the meter box press figure's word #1305)
 
 - Deploy note: no migration, no figure changed; the engine's version moves to B27, so the stored days are written again by themselves in the first minutes. Way back: release 88, master `03927b11`.
 - **The meter box press figure says what was pressed** (#1305): the Daily Report reads "N Box" only for the box itself; a day of top plates reads "740 pcs", not "740 Box". The figures and Achieved are the same.

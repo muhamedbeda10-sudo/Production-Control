@@ -6,6 +6,7 @@ import NextLink from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Download, LogOut, MonitorX, Moon, SlidersHorizontal, Sun } from "lucide-react";
 import { AppShell, Banner, Button, CommandPalette, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useConfirm, useMedia, useToast, type Command, type MenuEntry, type NavItem } from "hadi-ui";
+import "@/components/pages/earlyPress";
 import { useCarryLine } from "@/components/LineContext";
 import { keptStore } from "@/components/pages/keptStore";
 import { NAV_ICON } from "@/components/NavBits";
