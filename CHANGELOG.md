@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-24 afternoon 85, Riyadh (the new pages take the old ones' addresses #1296)
+
+- Deploy note: no migration; no table, row or photo is touched. Way back: release 84, master `8aaa6617`.
 - **The new pages are the app, and the old ones are gone** (#1296, Beda 24-12, ADR 0137): Today, Orders, one order, Records, Handover, Report, Setup and the sign-in open at today's addresses, all on Hadi's own components (0.15.1, one copy); an old address, and `/new/...`, opens its new place with the same day, line and search. The old pages' code, their kit and Tailwind left; no table, recorded row, photo, report or figure changed. What the old pages did and the new ones do another way or not at all is listed in `docs/product.md`, "Left out at the swap".
 - **Built before the old pages went** (#1296): the closed orders in By order; "No parts map" opens the map; the recovery plan and the promised day in the Orders file; one order opens at once after a save and its expected finish follows; the LV panels' and meter boxes' plan rows in one order; a SOI on the closing log opens its orders; the sum of the ticked attendance rows and stops; E on several ticked rows; Install the app, and Sign out on every device, in the Setup menu.
 - **A table's look through the API** (ADR 0137): `get_table_looks` and `propose_table_look` read and set the same layout the page keeps; the older tools for saved views, colour limits and layouts are gone (nothing was stored through them).
