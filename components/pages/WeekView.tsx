@@ -37,7 +37,9 @@ export function WeekView({ plan, orders, mtrTo, d, line, seeDelivered, children 
 }) {
   const router = useRouter(), [going, go] = useTransition(), { printing, print } = usePrinting();
   const [find, setFind] = useAddress("find"), [stage, setStage] = useAddress("stage"), [shownDone, setShownDone] = useAddress("done"), [unfolded, setUnfolded] = useAddress("open");
-  const departments = WEEKLY_STAGES.filter((s) => seeDelivered || s.value !== "delivered"), asked = stage.split(","), picked = departments.filter((s) => asked.includes(s.value)).map((s) => s.value).join(",");
+  const departments = WEEKLY_STAGES.filter((s) => seeDelivered || s.value !== "delivered"), asked = stage.split(","), chosen = departments.filter((s) => asked.includes(s.value));
+  // all of them is the whole plan again, measured by what is finished
+  const picked = chosen.length === departments.length ? "" : chosen.map((s) => s.value).join(",");
   const stages = weeklyStagesOf(picked).filter((s) => seeDelivered || s !== "delivered"), metric = weeklyMetricOf(stages, !!picked);
   const days = filterWeeklyDays(plan.days, { q: find }, metric);
   const doneOf = (r: WeeklyPlanRow) => (weeklyCoverage(r, metric) ?? 0) >= 1;

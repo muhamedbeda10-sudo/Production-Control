@@ -53,8 +53,8 @@ export default async function NewOrdersPage({ searchParams }: { searchParams: Pr
   }
   if (sp.view === "order") {
     const user = await getCurrentUser(), delivered = trackerPartsSeen(hiddenTabsOf(user), line).delivered, withClosed = sp.closed === "1";
-    const week = line === "TR" ? await timed("new.orders.week", () => weekOrders(d.day)) : null;
-    const feed = await timed("new.orders.order", () => ordersByOrder(line, d.day, { withClosed, delivered, week: week?.mos }));
+    const reading = line === "TR" ? timed("new.orders.week", () => weekOrders(d.day)) : Promise.resolve(null);
+    const [feed, week] = await Promise.all([timed("new.orders.order", () => ordersByOrder(line, d.day, { withClosed, delivered, week: reading })), reading]);
     return (
       <>
         <DayShift d={d} /><NewCounts d={d} />

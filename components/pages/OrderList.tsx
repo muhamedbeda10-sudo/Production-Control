@@ -92,9 +92,9 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d,
       table={<div className="new-list">
         <DataTable key={list.line} fill={!printing} name={`orders-by-order-${list.line.toLowerCase()}`} label={`Orders, ${LINE_NAME[list.line]}`} noun={{ one: "order", other: "orders" }}
           columns={columns} rows={rows} rowKey={(x) => keyOf(x.row)} busy={loading}
-          groupBy={by ? { key: (x) => x.group, head: (name, all) => <GroupHead week={by === "bom" ? weekNo : null} name={name} rows={all.map((x) => x.row)} /> } : undefined}
+          groupBy={by ? { key: (x) => x.group, head: (name, all) => <GroupHead week={by === "bom" && chip !== "week" ? weekNo : null} name={name} rows={all.map((x) => x.row)} /> } : undefined}
           bulk={canNote ? (picked, clear) => <ReasonForAll day={d.day} rows={picked.map((x) => x.row)} done={clear} /> : undefined}
-          onExport={(shown) => void downloadXlsx(excelRows(shown.map((x) => x.row), list), `Orders ${list.line} ${d.day}`, "Orders")}
+          onExport={(shown) => void downloadXlsx(excelRows(shown.map((x) => x.row), list, weekNo), `Orders ${list.line} ${d.day}`, "Orders")}
           empty={loading ? <Empty title="Reading the closed orders">They come in a moment.</Empty> : picks ? <Empty title="No order matches these filters" action={<Button onClick={reset}>Clear the filters</Button>}>The box on top finds any order.</Empty> : <Empty title="No open order on this line">Its plan is finished, or none is in yet.</Empty>}
           note={<>Each bar: {list.reads}. Shaded = what holds the order. Late as of {formatDayShort(d.day)}{mtrTo && list.line === "TR" ? `, counted to the last MTR, ${formatDayShort(mtrTo)}` : ""}.{blasted > 0 ? ` ${formatFigure(blasted)} blasted on no order.` : ""}</>} />
       </div>}
@@ -130,9 +130,9 @@ function columnsOf(list: List, d: PageDay, hrefOf: (r: OrderRow) => string): Col
 const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
 
 /** The orders as a sheet: every component's stages as columns, so the file holds what the bars draw. */
-function excelRows(rows: readonly OrderRow[], list: List): Record<string, string | number>[] {
+function excelRows(rows: readonly OrderRow[], list: List, week: number | null): Record<string, string | number>[] {
   const line = (r: OrderRow): Record<string, string | number> => ({
-    Order: r.mo, BoM: r.bom, [list.line === "TR" ? "KVA" : "Product"]: r.kva, SOI: r.soi, "Plan months": r.months.join(", "), Week: r.planWeek ?? "", ...(list.line === "TR" ? { "On the week plan": r.inWeek ? "Yes" : "" } : {}), ...Object.fromEntries(r.facts.map((f) => [f.label, f.value])),
+    Order: r.mo, BoM: r.bom, [list.line === "TR" ? "KVA" : "Product"]: r.kva, SOI: r.soi, "Plan months": r.months.join(", "), Week: r.planWeek ?? "", ...(week ? { [`On week ${week}'s plan`]: r.inWeek ? "Yes" : "" } : {}), ...Object.fromEntries(r.facts.map((f) => [f.label, f.value])),
     Required: r.required, Made: r.made, Left: r.left, Status: r.status, Due: r.due ?? "", "Days late": r.late?.daysLate ?? "", Expected: r.expected ?? "",
     "Held at": HELD_LABEL[r.held], "Held by": r.heldPart, Waits: r.waits ? waitsWords(r.waits) : "", "Why late": r.late?.reason ?? "", "Recovery plan": r.recovery ?? "", "Promised for": r.late?.promised ?? "",
     ...Object.fromEntries(list.columns.flatMap((c) => (r.cells[c.key]?.segments ?? []).map((s) => [`${c.label} ${segmentWord(s.stage)}`, s.done]))),
