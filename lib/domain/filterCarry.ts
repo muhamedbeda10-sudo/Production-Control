@@ -3,7 +3,6 @@
 // period (Records, a report of a period) on its period. It stays in the address, as every filter does.
 // Pure: what a link from the menu carries. The line is carried beside it (components/LineContext useCarryLine).
 
-import { plainPath } from "./newPages";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -16,7 +15,7 @@ const PERIOD_SCREENS = ["/reports", "/records"];
 
 const pathOf = (href: string) => href.split(/[?#]/)[0];
 /** A screen of the list: the path itself, or a report (/reports/<slug>). */
-const reads = (list: readonly string[], asked: string) => { const path = plainPath(asked); return list.some((s) => path === s || (s === "/reports" && path.startsWith("/reports/"))); };
+const reads = (list: readonly string[], asked: string) => { const path = asked; return list.some((s) => path === s || (s === "/reports" && path.startsWith("/reports/"))); };
 
 /** `href` with the day or period of the address on screen (`search`), where the screen it opens reads one and its own
  *  link names none. */

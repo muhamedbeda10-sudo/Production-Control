@@ -1,5 +1,7 @@
 # The pages are built anew beside today's, under `/new`
 
+**Ended by ADR 0137 (24-12):** the new pages took today's addresses and the old ones are gone.
+
 Beda 23-12 (#1279): the screens are built from the start on Hadi's own components, page by page; the engine, the data, the report and the rules stay. The new pages stand beside today's on the same data until Beda says to put them in their place.
 
 ## Decision

@@ -1,16 +1,9 @@
 {
   "hand-made-pill": {},
   "hand-made-seg": {},
-  "hand-made-tick": {
-    "app/admin/users/UsersManager.tsx": 1,
-    "components/ColumnOrder.tsx": 1,
-    "components/NoProductionTicks.tsx": 1,
-    "components/SheetHead.tsx": 2
-  },
+  "hand-made-tick": {},
   "hex-in-code": {},
-  "hex-in-css": {
-    "app/(now)/globals.css": 15
-  },
+  "hex-in-css": {},
   "native-confirm": {},
   "native-date-input": {},
   "native-select": {},

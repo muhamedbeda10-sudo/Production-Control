@@ -64,7 +64,7 @@ What Beda asked for since December that a new page must still do, by page. A box
 - [ ] Parts maps as a tree, gaps, factory settings, forms, users, change history
 
 ## Before each release
-- [ ] `npm run compare:new` says identical
+- [ ] `npm run compare:pages` says identical
 - [ ] Number lock and screen lock on the live inputs
 - [ ] Full tests, types, lint, build; one review on the release PR
 - [ ] Live version read and each new page opened

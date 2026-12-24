@@ -1,5 +1,7 @@
 # The look comes from the hadi-ui library
 
+**Superseded by ADR 0137 (24-12):** the pages are built from the library's own components; the app's kit is gone.
+
 Supersedes point 5 of ADR 0130 (a white page, thin rules, no cards, no shadows). Beda 22-12: his applications share one design system, Hadi (`hadi-ui`), and this app takes its modern look on every page at once.
 
 ## Decision

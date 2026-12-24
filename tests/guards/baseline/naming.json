@@ -8,14 +8,11 @@
   "cached report": {},
   "carry-over": {},
   "close-out": {
-    "components/CloseoutClient.tsx": 2,
-    "components/TraceView.tsx": 1,
     "lib/server/ai/guides/core.ts": 2,
     "lib/server/ai/guides/floor.ts": 1
   },
   "combined part": {},
   "complete sets": {
-    "components/TraceView.tsx": 1,
     "lib/server/ai/tools/tracker.ts": 1
   },
   "custom plan": {},
@@ -70,8 +67,6 @@
   "off-plan production": {},
   "old nest": {},
   "paper gaps": {
-    "components/NoProductionTicks.tsx": 1,
-    "components/ShiftHoursForm.tsx": 1,
     "lib/server/ai/tools/adminActions.ts": 1
   },
   "paper machine name": {
@@ -104,8 +99,6 @@
   "sheet layout": {},
   "sheets cap": {},
   "shot blast": {
-    "components/MtrNote.tsx": 1,
-    "components/WeeklyPlanTrackerTable.tsx": 1,
     "lib/domain/shifts.ts": 1,
     "lib/domain/terms.ts": 1,
     "lib/domain/workerSections.ts": 1,
@@ -139,7 +132,6 @@
   "unit nest": {},
   "units per layout": {},
   "work centre": {
-    "components/ShiftDowntime.tsx": 1,
     "lib/domain/aiScreen.ts": 1,
     "lib/domain/audit.ts": 1,
     "lib/domain/planLibrary.ts": 1,

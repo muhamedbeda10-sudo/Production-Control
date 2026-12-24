@@ -8,7 +8,6 @@
 // for everyone until it is ticked off.
 
 import { hrefWithLine, lineParam, LINE_PARAM, PRODUCT_LINES, type ProductLine } from "./lines";
-import { plainPath } from "./newPages";
 
 export interface TabDef {
   id: string;
@@ -116,8 +115,7 @@ const covers = (base: string, path: string) => (base === "/" ? path === "/" : pa
  *  share a route; `line` gives it where the address carries none. */
 export function tabForPath(pathname: string, line?: ProductLine | null): TabDef | null {
   const [rawPath, query] = pathname.split("#")[0].split("?");
-  // a page under /new has the rights of the one it is built to replace (ADR 0134)
-  const path = plainPath(rawPath || "/");
+  const path = rawPath || "/";
   // most addresses carry no query: read one only where there is
   const onLine = (query ? lineParam(new URLSearchParams(query).get(LINE_PARAM)) : null) ?? line ?? null;
   let best: { tab: TabDef; score: number } | null = null;

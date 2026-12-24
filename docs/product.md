@@ -22,18 +22,46 @@ Who: Beda, planner and the only person in the app. Claude records the day's pape
 
 | Page | Opened to decide | Done when | Piece | State |
 |---|---|---|---|---|
-| Orders | What must each station do now; which order do I push | Opens by station with the components ready there, the latest order first, else the nearest due day; By order, Weekly plan, Plans and Delay record one press away; one reason written on several orders | 1 | Made at `/new/orders` |
-| One order | What is left, piece by piece | Its sentence, its missing parts by name, each component's expected finish beside its due day; papers, plan rows, parts map, closing rows and reasons from its buttons | 1 | Made at `/new/trace` |
-| Records | Is what was recorded right | The rows to look at by machine and shift, the photo beside the row; what can be right as written has a "right" answer, the rest its mending; the last answer or fix closes the photo, and the button always can. At least 13 rows at 1890 x 930 and 7 at 1280 x 720, with no sideways scroll | 2 | Built |
-| Records, Attendance and Stops | Is every department in | Today's content with the library's parts | 2 | Built |
-| Today | What of the three lines to decide first; is anything stopping the report | "Decide first" opens the page: seven rows, the most harmful first, each with how much, since when, what holds it and one link to the page the figure is from; then the day's four steps, then each line by its types; the shift's attendance, stops and machines from one button | 3 | Made at `/new/today` |
-| Handover | What do I ask the next area to receive | Opens on what is painted and still here, the late first, with Copy; To log, the closing log whole, what was closed and the MTR's rows one press away; the menu counts the orders to give | 3 | Made at `/new/handover` |
-| Report, Data quality | Send it; what to correct at the source | The sheet and its Excel identical; only the frame round it is new | 4 | Not started |
-| Setup | Correct what the figures read | Same functions with the library's parts | 4 | Not started |
+| Orders | What must each station do now; which order do I push | Opens by station with the components ready there, the latest order first, else the nearest due day; By order, Weekly plan, Plans and Delay record one press away; one reason written on several orders | 1 | Live |
+| One order | What is left, piece by piece | Its sentence, its missing parts by name, each component's expected finish beside its due day; papers, plan rows, parts map, closing rows and reasons from its buttons | 1 | Live |
+| Records | Is what was recorded right | The rows to look at by machine and shift, the photo beside the row; what can be right as written has a "right" answer, the rest its mending; the last answer or fix closes the photo, and the button always can. At least 13 rows at 1890 x 930 and 7 at 1280 x 720, with no sideways scroll | 2 | Live |
+| Records, Attendance and Stops | Is every department in | Today's content with the library's parts | 2 | Live |
+| Today | What of the three lines to decide first; is anything stopping the report | "Decide first" opens the page: seven rows, the most harmful first, each with how much, since when, what holds it and one link to the page the figure is from; then the day's four steps, then each line by its types; the shift's attendance, stops and machines from one button | 3 | Live |
+| Handover | What do I ask the next area to receive | Opens on what is painted and still here, the late first, with Copy; To log, the closing log whole, what was closed and the MTR's rows one press away; the menu counts the orders to give | 3 | Live |
+| Report, Data quality | Send it; what to correct at the source | The sheet and its Excel identical; only the frame round it is new | 4 | Live |
+| Setup | Correct what the figures read | Same functions with the library's parts | 4 | Live |
 | API, Excel | Claude's work, the manager's file | Untouched: same answers, the file identical by cells | | Kept |
 
 Orders opens by station because one order can have components ready at several stations at once: listed under the one station that holds it, most of a department's work is out of its sight. By due day the orders lump on a few days, and by BoM nearly every order stands alone, so both are groupings of By order and not the first view.
 
-## Order of the work
+## How it was built
 
-1 Orders and One order; 2 Records; 3 Today and Handover; 4 the Report's frame and Setup; 5 the old pages deleted. Each of the first four is released twice: at `/new` to try beside today's, then swapped onto today's addresses. **The swap, any delete, and the rules R007 and R013 each wait for a yes of their own from Beda.**
+Four pieces, each at `/new` beside the old pages (releases 81 and 83), then the swap (ADR 0137): 1 Orders and One order; 2 Records; 3 Today and Handover; 4 the Report's frame and Setup; 5 today's addresses, the old pages' code out. The rules R007 and R013 each still wait for a yes of their own from Beda.
+
+## Left out at the swap
+
+What the old pages did and the new ones do not, or do another way. Each is a choice that can be taken back; nothing recorded was lost.
+
+| What | Now |
+|---|---|
+| The right-click menu on an order in the list | The order's own page, one press away |
+| A BoM's line with its stages summed, and "on this week's sheet" | By order, grouped by BoM; the BoM's own page; the Weekly plan |
+| BoMs on the week's sheet with no open order | The Weekly plan only |
+| Pieces blasted on no order, by component | One figure under the list |
+| Several departments at once in the Weekly plan; what is left of a component at a stage; the view opening as it was left | One department at a time; By station has what is left |
+| A reason written from the Delay record; a note's change history; "late against expected" | Written from By station and By order; the history in Setup; the promised day beside the note |
+| The delay record's reason and line as filters over the page | On the columns' heads |
+| Late orders counted on each station | One count of late orders for the line |
+| "Priority" apart from "Urgent" | One word, Urgent |
+| The "not key" mark in an order's parts | The parts map says it |
+| Stage, machine and part changed in the cell | The Fix form (E, or the row's menu); the quantity stays in the cell |
+| The photo's width dragged | Fixed width; the photo zooms and opens on its own |
+| The map's head sorted and filtered; its Confidence column | The search and the two filters over it |
+| All / None for each part of the app in Users | Ticks one by one |
+| The card that explains a figure, on Handover | The line under the table says how it is counted |
+| Row density; views saved in the browser; page filters inside a saved view | One density; views kept on the account hold the table's columns, sort and column filters |
+| Colour limits and table views through the API | `propose_table_look`; the limits are fixed |
+| Export on a chart | The table under the chart, and the report's Excel |
+| Recent searches; Ctrl+Enter in the search | Enter opens it in Orders, its page one press away |
+| Links to a recording (`?rec=`) and to one department shift (`?sec=`) | Links to the day and the paper |
+| The account's photo | None was set |

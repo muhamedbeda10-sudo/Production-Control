@@ -135,7 +135,7 @@ Deletable estimate: about **3.1k** (DEBT-1) + **2.7k** (DEBT-2) + **4.0k** (DEBT
 ## 4. Tooling and dependencies
 
 ### DEBT-17 (Medium) Three spreadsheet libraries; exceljs carries the audit findings
-- `xlsx` (SheetJS 0.20.3 from `https://cdn.sheetjs.com/...tgz`, package.json; 13 importing files), `exceljs` (1 file: `lib/excel/workbook.ts`, used by `components/ExportButton.tsx` and `app/api/report/excel/route.ts`), `jszip` (`lib/tracking/excelReport.ts`, `scripts/tracking-report-template.mjs`).
+- `xlsx` (SheetJS 0.20.3 from `https://cdn.sheetjs.com/...tgz`, package.json; 13 importing files), `exceljs` (1 file: `lib/excel/workbook.ts`, used by `components/downloadXlsx.tsx` and `app/api/report/excel/route.ts`), `jszip` (`lib/tracking/excelReport.ts`, `scripts/tracking-report-template.mjs`).
 - exceljs brings the high Zip Slip in `unzipper`, `archiver`, and all 6 deprecated transitive packages (`fstream`, `inflight`, `glob@7`, `rimraf@2`, `uuid@8`, `lodash.isequal`).
 - The CDN tarball is integrity-pinned (good) but invisible to `npm audit`/Dependabot and makes `npm ci` depend on cdn.sheetjs.com.
 - Recommendation: port `lib/excel/workbook.ts` to SheetJS or the jszip template writer and drop exceljs; `npm audit fix` for zod (non-breaking).

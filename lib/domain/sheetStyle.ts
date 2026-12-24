@@ -13,7 +13,7 @@ import { lookColumnOf, type SheetLook } from "./sheetLook";
 import { EXCEL_THEME as THEME } from "./excelTheme";
 
 /** A colour as Excel takes it (ARGB). The colours below are the app's tokens
- *  (app/(now)/globals.css), light theme — a workbook has no dark one. */
+ *  (components/charts/charts.css), light theme — a workbook has no dark one. */
 export const argb = (hex: string) => `FF${hex.replace("#", "").toUpperCase()}`;
 
 export const SHEET_THEMES = {

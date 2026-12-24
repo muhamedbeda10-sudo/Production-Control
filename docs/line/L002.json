@@ -1,0 +1,24 @@
+{
+  "piece": "L002",
+  "name": "The new pages take today's addresses",
+  "way": "short",
+  "opened": "2026-12-24T11:24:09.825Z",
+  "log": [
+    {
+      "at": "2026-12-24T11:24:09.955Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-24T11:26:00.348Z",
+      "do": "pass",
+      "station": 6,
+      "note": "The swap built: pages, addresses, the missing functions, guides; types, lint, build and first-load budget pass"
+    },
+    {
+      "at": "2026-12-24T11:26:00.535Z",
+      "do": "start",
+      "station": 7
+    }
+  ]
+}

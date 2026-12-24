@@ -2,8 +2,7 @@
   "intl": {
     "components/AiChartForms.tsx": 2,
     "components/charts/kit.tsx": 1,
-    "lib/domain/dates.ts": 1,
-    "lib/domain/sheet.ts": 1
+    "lib/domain/dates.ts": 1
   },
   "to-fixed": {
     "components/AiChartForms.tsx": 4,

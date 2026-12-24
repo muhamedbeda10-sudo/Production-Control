@@ -16,19 +16,19 @@ The state's first word is what `hadi-gate` reads: `assumed` may still change; an
 | R006 | A department's achieved % = each component's made, no more than its target, over the targets of the components it works on | (20 + 10) / (20 + 20) = 75% | in use, Engine |
 | R007 | Painting's achieved % leaves the core frame out on days none is painted | | assumed, not agreed yet |
 | R008 | Ready at a station = components the station before has finished and this one has not, never under zero; counted in components, from all recorded so far. Cutting reads "still to cut"; fins stand under Welding as "still to make", outside the sum | 11 cut, 9 welded: 2 ready at Welding | in use, `lib/domain/stationList.ts` |
-| R009 | One late list for every page: late as of the day on the page, off that day's own run. What is ready or left stays as R008 counts, and the page writes both days. A day with no papers yet reads the last day before it that has them | Delivered on the 14th: still late on the 13th's page | in use, `/new` reads it; the rest with the swap |
-| R010 | An order has a reason when one from the fixed list was picked in any of its notes; the last one picked counts. Words alone are shown and are no reason | | in use, `/new` |
-| R011 | A photo is reviewed when the last open question on its rows is answered or fixed (a fix on a row that asked nothing reviews nothing); a changed quantity or an added row takes the mark off | | in use, `/new` |
-| R012 | Units beyond their orders are counted, marked extra, and can be answered "extra, right" for that row and that quantity | | in use, `/new` |
+| R009 | One late list for every page: late as of the day on the page, off that day's own run. What is ready or left stays as R008 counts, and the page writes both days. A day with no papers yet reads the last day before it that has them | Delivered on the 14th: still late on the 13th's page | in use |
+| R010 | An order has a reason when one from the fixed list was picked in any of its notes; the last one picked counts. Words alone are shown and are no reason | | in use |
+| R011 | A photo is reviewed when the last open question on its rows is answered or fixed (a fix on a row that asked nothing reviews nothing); a changed quantity or an added row takes the mark off | | in use |
+| R012 | Units beyond their orders are counted, marked extra, and can be answered "extra, right" for that row and that quantity | | in use |
 | R013 | The "pieces on no order" warning counts the report's own day | | assumed, not agreed yet |
 | R014 | A recorded row is voided, never deleted | | in use, Today |
-| R015 | Will be late = due within 3 working days and expected after it (`lib/tracking/deliveryRisk.ts`) | Due on the 24th, expected on the 27th | in use, `/new` |
-| R016 | A month plan will not finish when what is left over the working days left is more than the average the line finished over its last 7 recorded days, any order counted (`planGap`, `lib/tracking/decideFirst.ts`) | 60 left in 6 days needs 10 a day; 35 made in 7 days is 5 a day: it will not finish | in use, `/new` |
-| R017 | A machine's usual day = the middle one of its last 10 worked days before the day shown, both shifts, none under 5 days. Under half of it is ▼, over double ▲; other work and sheets stand beside it, never in it (`lib/tracking/machineDays.ts`) | Days of 90, 100, 110, 400, 95: usual 100; 40 is ▼ | in use, `/new` |
-| R018 | A machine stood long = 10 hours or more over the last 7 days | 6 and 5 hours: named; 9.5 hours: not | in use, `/new` |
-| R019 | A machine is named for work outside the plan when what is written outside it that day is more than its pieces on the plan. Units are mixed, so it says "look here"; it is no sum | 30 on the plan, 20 pieces and 11 sheets off it: named; 10 sheets: not | in use, `/new` |
-| R020 | The order of "Decide first": late, will be late, a plan that will not finish (the widest gap first), pieces on nothing, pieces waiting for a part, machines that stood long, work outside the plan. Seven rows; the rest behind "Show more" | | in use, `/new` |
-| R021 | A row's pieces stand where the engine placed them: on orders, waiting for another part, outside the orders, a step inside welding or blasting, counted already (bending of a transformer by its cutting paper, a paper older than a floor count), on nothing. They add up to the paper; rows in sheets stand apart (`lib/tracking/rowPlaces.ts`) | 120 pieces: 80 on orders, 30 waiting, 10 outside | in use, `/new` |
+| R015 | Will be late = due within 3 working days and expected after it (`lib/tracking/deliveryRisk.ts`) | Due on the 24th, expected on the 27th | in use |
+| R016 | A month plan will not finish when what is left over the working days left is more than the average the line finished over its last 7 recorded days, any order counted (`planGap`, `lib/tracking/decideFirst.ts`) | 60 left in 6 days needs 10 a day; 35 made in 7 days is 5 a day: it will not finish | in use |
+| R017 | A machine's usual day = the middle one of its last 10 worked days before the day shown, both shifts, none under 5 days. Under half of it is ▼, over double ▲; other work and sheets stand beside it, never in it (`lib/tracking/machineDays.ts`) | Days of 90, 100, 110, 400, 95: usual 100; 40 is ▼ | in use |
+| R018 | A machine stood long = 10 hours or more over the last 7 days | 6 and 5 hours: named; 9.5 hours: not | in use |
+| R019 | A machine is named for work outside the plan when what is written outside it that day is more than its pieces on the plan. Units are mixed, so it says "look here"; it is no sum | 30 on the plan, 20 pieces and 11 sheets off it: named; 10 sheets: not | in use |
+| R020 | The order of "Decide first": late, will be late, a plan that will not finish (the widest gap first), pieces on nothing, pieces waiting for a part, machines that stood long, work outside the plan. Seven rows; the rest behind "Show more" | | in use |
+| R021 | A row's pieces stand where the engine placed them: on orders, waiting for another part, outside the orders, a step inside welding or blasting, counted already (bending of a transformer by its cutting paper, a paper older than a floor count), on nothing. They add up to the paper; rows in sheets stand apart (`lib/tracking/rowPlaces.ts`) | 120 pieces: 80 on orders, 30 waiting, 10 outside | in use |
 
 The pieces waiting for a part on Today are what the Parts window says a stage was given and makes no whole unit yet. A piece cut and then bent counts once, at the stage where most of its part stand (`looseOf`, `lib/tracking/decideFirst.ts`), so an order the engine finished waits for nothing.
 
@@ -37,11 +37,11 @@ The pieces waiting for a part on Today are what the Parts window says a stage wa
 | No. | Decided | Why |
 |---|---|---|
 | D001 | The engine, the database, the API, the Excel and the reports stay; the screens are built again page by page | The rules are proven by two locks; the complaint is about the pages |
-| D002 | The new pages stand at `/new/...` in the same application, on the same data, until accepted | Real rows, nothing to keep in step. A reason given there is real (ADR 0134) |
-| D003 | The new pages use the library's own components, under the package name `hadi-next`; the old pages keep `hadi-ui` | Each stays as it is until its page is swapped |
+| D002 | The new pages stood at `/new/...` beside the old ones, then took their addresses; the old pages' code went (ADR 0134, 0137) | Real rows, nothing to keep in step |
+| D003 | One library, `hadi-ui`, used whole: its components, stylesheet and fonts | One look and one behaviour on every page |
 | D004 | Five pages on top and Setup | Beda (ADR 0130) |
 | D006 | No table changes in pieces 1 to 4 | No page needs one; the way back is the release before |
-| D007 | The new pages' figures are held against today's before every release: `npm run compare:new`, every recorded day and three lines. A difference is on the agreed list (R009) or stops the release | |
+| D007 | The pages' figures are held against the engine's own feeds when a page's feed changes: `npm run compare:pages`, every recorded day and three lines. A difference is on the agreed list (R009) or stops the release | |
 
 ## The parts
 
@@ -51,7 +51,7 @@ flowchart TB
   claude([Claude, records the papers]) --> api
   mtr[/MTR sheet/] -->|scheduled task| api
   subgraph app[Production Control]
-    pages["Pages: today's and /new"] --> actions["Actions: who asks, may they, is it right"]
+    pages["Pages"] --> actions["Actions: who asks, may they, is it right"]
     api["API /api/v1"] --> actions
     actions --> server["Server functions, lib/server"]
     pages --> server

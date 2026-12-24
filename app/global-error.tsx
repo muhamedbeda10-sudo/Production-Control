@@ -1,50 +1,31 @@
 "use client";
 
 import { useEffect } from "react";
-import { Archivo } from "next/font/google";
-import { ErrorState } from "@/components/ErrorState";
-import { LOOK, THEME_INIT_SCRIPT } from "@/components/themeInit";
+import { Failed, HadiProvider } from "hadi-ui";
+import { Page } from "hadi-ui/templates";
+import "hadi-ui/fonts.css";
+import "hadi-ui/styles.css";
+import { useThemeChoice } from "@/components/themeChoice";
 import { isStaleDeployError, reloadForNewBuild } from "@/lib/domain/staleDeploy";
-import "./(now)/globals.css";
 
-// When the root layout itself fails (a data load behind the navigation threw):
-// Next replaces the whole layout with this file, so it carries its own <html>
-// and <body>, the stylesheet, the font and the theme class the layout would
-// have applied. Same words as app/(now)/error.tsx — plain, the digest to quote, the
-// retry. The detail stays in the server log.
-
-const archivo = Archivo({
-  variable: "--font-sans-latin",
-  subsets: ["latin"],
-  display: "swap",
-});
+// When the root layout itself fails (a data load behind the navigation threw): Next replaces the whole layout with this
+// file, so it carries its own document and look. Same words as app/(app)/error.tsx. The detail stays in the server log.
 
 export default function GlobalError({ error, unstable_retry }: { error: Error & { digest?: string }; unstable_retry: () => void }) {
-  const stale = isStaleDeployError(error);
+  const stale = isStaleDeployError(error), theme = useThemeChoice(null);
   useEffect(() => {
     if (stale) reloadForNewBuild();
     else console.error(error);
   }, [error, stale]);
   return (
-    <html lang="en" dir="ltr" className={`${archivo.variable} hd-root h-full`} {...LOOK} suppressHydrationWarning>
-      <head>
-        <title>Steel Fabrication</title>
-        {/* The layout's theme script, repeated because the layout is gone. */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
-      </head>
-      <body className="min-h-full flex flex-col antialiased">
-        <main className="flex-1 w-full px-3 py-3 md:px-5 md:py-4">
-          <div >
-            {stale ? (
-              <ErrorState title="A new version of the app was installed" detail="Nothing was changed. Reload the page to continue." onRetry={() => window.location.reload()} />
-            ) : (
-              <ErrorState
-                detail={<>Nothing was changed. Try again; if it keeps failing, send the admin this reference: <code className="ltr">{error.digest ?? "—"}</code></>}
-                onRetry={unstable_retry}
-              />
-            )}
-          </div>
-        </main>
+    <html lang="en-GB" dir="ltr" suppressHydrationWarning>
+      <head><title>Steel Fabrication</title></head>
+      <body>
+        <HadiProvider fullPage density="compact" locale="en-GB" theme={theme}>
+          <Page>{stale
+            ? <Failed title="A new version of the app was installed" onRetry={() => window.location.reload()}>Nothing was changed. Reload the page to continue.</Failed>
+            : <Failed title="This page did not load" onRetry={unstable_retry}>Nothing was changed. Try again; if it keeps failing, send this reference: <code>{error.digest ?? "–"}</code></Failed>}</Page>
+        </HadiProvider>
       </body>
     </html>
   );
