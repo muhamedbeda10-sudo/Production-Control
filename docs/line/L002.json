@@ -19,6 +19,18 @@
       "at": "2026-12-24T11:26:00.535Z",
       "do": "start",
       "station": 7
+    },
+    {
+      "at": "2026-12-24T11:26:11.503Z",
+      "do": "pass",
+      "station": 7,
+      "note": "A002: 27 pages opened wide and on a phone, light and dark, with no error; the search, closed orders, one order on the three lines, a SOI link, the checks and the ticked sums tried by hand; 1976 tests and 56 database tests pass; 20 recorded days give the same figures as the engine's feeds",
+      "sheet": 3
+    },
+    {
+      "at": "2026-12-24T11:26:11.826Z",
+      "do": "start",
+      "station": 8
     }
   ]
 }
