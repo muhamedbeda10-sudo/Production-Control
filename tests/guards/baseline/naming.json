@@ -8,8 +8,7 @@
   "cached report": {},
   "carry-over": {},
   "close-out": {
-    "lib/server/ai/guides/core.ts": 2,
-    "lib/server/ai/guides/floor.ts": 1
+    "lib/server/ai/guides/core.ts": 2
   },
   "combined part": {},
   "complete sets": {
