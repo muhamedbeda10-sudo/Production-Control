@@ -31,6 +31,14 @@
       "at": "2026-12-24T17:46:58.471Z",
       "do": "start",
       "station": 8
+    },
+    {
+      "at": "2026-12-24T17:50:49.534Z",
+      "do": "pass",
+      "station": 8,
+      "note": "A007: read by two readers who did not build it. The first tried it by touch and on a desk: the double press is repaired, but two presses on a records row no longer opened the fix form where the photo opens over it: must change. The second read the repair: 96 of 96 double presses opened photo and form, one press only the photo, Cancel twice pressed nothing under it, also by touch. Verdict: may be released. The test it asked to be stricter is stricter",
+      "sheet": 3,
+      "mark": "c497a7a6d277"
     }
   ]
 }
