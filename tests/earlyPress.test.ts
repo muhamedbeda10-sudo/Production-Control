@@ -10,7 +10,10 @@ describe("the double press on a records row", () => {
   it("is heard before a listener that comes later and stops the press", async () => {
     const page = new EventTarget();
     vi.stubGlobal("window", page);
+    const added = vi.spyOn(page, "addEventListener");
     const { onEarlyPress } = await import("@/components/pages/earlyPress");
+    // on the way down, as the library listens: on the way up its guard has stopped the press already
+    expect(added.mock.calls.map(([name, , how]) => [name, how])).toEqual([["click", true], ["dblclick", true]]);
     // the library's own guard, put there when its provider starts
     for (const name of ["click", "dblclick"]) page.addEventListener(name, (e) => e.stopImmediatePropagation(), true);
     const heard: string[] = [];

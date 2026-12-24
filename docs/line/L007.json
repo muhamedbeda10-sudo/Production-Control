@@ -19,6 +19,18 @@
       "at": "2026-12-24T17:20:18.851Z",
       "do": "start",
       "station": 7
+    },
+    {
+      "at": "2026-12-24T17:46:58.028Z",
+      "do": "pass",
+      "station": 7,
+      "note": "A007: 2028 tests pass, 20 pages and 12 old addresses open; by touch a double press on Cancel, Delete, Save and the message counted once and the page stayed, one stop and one account deleted; no page has the bar for saving; two presses on a records row open the fix form",
+      "sheet": 3
+    },
+    {
+      "at": "2026-12-24T17:46:58.471Z",
+      "do": "start",
+      "station": 8
     }
   ]
 }
