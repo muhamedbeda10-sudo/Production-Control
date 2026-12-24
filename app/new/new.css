@@ -6,6 +6,14 @@ body { margin: 0; }
 .new-top > * { flex: none; }
 .new-top > .hd-input { inline-size: auto; }
 .new-day { display: flex; align-items: center; }
+/* a phone: the day and the shift share the bar's second line, a period takes its own; each choice a finger wide */
+@media (max-width: 600px) {
+  .new-top { flex-wrap: wrap; justify-content: center; gap: var(--hd-space-1); min-inline-size: 0; }
+  .hd-smallbar-start:has(.new-top) { min-inline-size: 0; max-inline-size: 100%; }
+  .new-day > .hd-choose { padding-inline: 10px; }
+  .new-day > .hd-choose > svg { display: none; }
+  .new-top .hd-segmented button { min-block-size: 38px; padding-inline: 9px; }
+}
 @media print { .hd-topbar, .hd-smallbar { display: none; } }
 /* a page's own list stands in a frame, as drawn and agreed (Beda, 17 and 22-12) */
 .new-list { display: flex; flex-direction: column; flex: 1; min-block-size: 0; min-inline-size: 0; padding: var(--hd-space-3) var(--hd-gutter) var(--hd-space-4); }
@@ -259,7 +267,7 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
 .new-hours > .hd-btn { justify-self: start; }
 .new-bar .new-tabs .hd-tabs { background: none; }
 .new-changes { display: grid; gap: 2px; }
-.new-named { display: inline-flex; align-items: center; gap: var(--hd-space-2); vertical-align: middle; }
+.new-named { display: inline-flex; flex-wrap: nowrap; align-items: center; gap: var(--hd-space-2); vertical-align: middle; }
 /* a phone's card: a long value wraps inside its half */
 .hd-cards dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .hd-cards dd { min-inline-size: 0; overflow-wrap: anywhere; }

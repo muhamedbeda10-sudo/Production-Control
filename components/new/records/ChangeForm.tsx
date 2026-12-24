@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition, type ReactNode, type RefObj
 import { Button, Checkbox, Combobox, DateInput, Dialog, Field, Notice, NumberInput, Select, TextInput } from "hadi-next";
 import { fixVocab, reviewLog, saveLog } from "@/app/records/actions";
 import { useLinksAsk } from "@/components/new/useLinksAsk";
-import { FIELD_NAME, fixOf, moFill, NO_PICKS, rowsWord, SHIFT_PICKS, type Change } from "@/components/logChange";
+import { FIELD_NAME, fixOf, moFill, savedAs, NO_PICKS, rowsWord, SHIFT_PICKS, type Change } from "@/components/logChange";
 import { componentName } from "@/lib/domain/componentName";
 import { formatFigure } from "@/lib/domain/format";
 import type { LogChange } from "@/lib/server/tracking";
@@ -66,8 +66,8 @@ function useChange({ change, reviewed: mark, onClose, onDone, brief }: ChangePro
 
   const shown = change.kind === "fix" ? fix : editing && change.kind === "fixes" ? { ...fixOf(change.rows[0]), ...bulk } : null;
   const line = change.kind === "fix" ? change.row.line : change.kind === "fixes" ? change.rows[0].line : null;
-  const input: LogChange | null = change.kind === "fix" ? fix && { kind: "fix", id: change.row.id, fix, anyway: [...anyway] }
-    : change.kind === "fixes" ? { kind: "fixes", fixes: change.fixes ?? change.rows.map((r) => ({ id: r.id, fix: { ...fixOf(r), ...bulk } })), anyway: [...anyway] }
+  const input: LogChange | null = change.kind === "fix" ? fix && { kind: "fix", id: change.row.id, fix, was: fixOf(change.row), anyway: [...anyway] }
+    : change.kind === "fixes" ? { kind: "fixes", fixes: change.fixes ?? change.rows.map((r) => ({ id: r.id, fix: { ...fixOf(r), ...bulk }, was: fixOf(r) })), anyway: [...anyway] }
       : change.kind === "void" ? { kind: "void", ids: change.ids, reason } : { kind: "restore", ids: change.ids, anyway: [...anyway] };
   // a row that meets one recorded already needs its own yes (REC-3)
   const undecided = review?.flags.filter((f) => !anyway.has(f.id)).length ?? 0;
@@ -92,7 +92,7 @@ function useChange({ change, reviewed: mark, onClose, onDone, brief }: ChangePro
   const doSave = () => review && input && start(async () => {
     setError("");
     const r = await saveLog({ change: input, at: review.at, reason }).catch(() => ({ ok: false as const, code: undefined, error: NOT_REACHED }));
-    if (r.ok) { onDone(change); onClose(); return; }
+    if (r.ok) { onDone(savedAs(change, input)); onClose(); return; }
     setError(r.error);
     if (r.code === "stale") setReview(null);
   });

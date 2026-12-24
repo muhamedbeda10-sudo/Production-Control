@@ -101,7 +101,8 @@ export function planDesigns(plan: Grid, tab: BoxLine): { design: string; line: s
 /** Whose papers are asked about: a BoM (a box order's design) or an FG, and when known the order and the paper's FG. */
 export interface MapAsk { model: string; mo?: string; fg?: string }
 /** The names a parts map may stand under for an order's papers, in the engine's own look-up order
- *  (`mapKeyFor`, lib/tracking/engine/stages.ts): the BoM or the order's design, its FG, then its line's generic map. */
+ *  (`mapKeyFor`, lib/tracking/engine/stages.ts): the BoM or the order's design, its FG, then its line's generic map. An
+ *  FG asked with no order, whose orders carry several designs, reads none of theirs (a paper that names no order does not). */
 export function mapNamesFor(line: ProductLine, plan: Grid, ask: MapAsk): string[] {
   const names = (all: readonly string[]) => [...new Map(all.map((n) => [norm(n), n.trim()] as const).filter(([k]) => k)).values()];
   if (line === "TR") return names([ask.model, ask.fg ?? ""]);
@@ -111,7 +112,9 @@ export function mapNamesFor(line: ProductLine, plan: Grid, ask: MapAsk): string[
     const mo = norm(r[C.mo]), o = { design: String(r[BOX_DESIGN] ?? "").trim(), fg: String(r[C.fg] ?? "").trim(), line: line === "LV" ? String(r[C.line as number] ?? "").trim() : line };
     if (mo && (ask.mo ? mo === norm(ask.mo) : [o.design, o.fg].some((x) => norm(x) === norm(ask.model)))) orders.push(o);
   }
-  return names([ask.model, ...orders.map((o) => o.design), ask.fg ?? "", ...orders.map((o) => o.fg), ...(orders.length ? orders.map((o) => o.line) : line === "MB" ? PMAP_LINES.MB : [])]);
+  const same = (a: string, b: string) => norm(a) === norm(b), found = names(orders.map((o) => o.design)), ofFg = orders.some((o) => same(o.fg, ask.model) && !same(o.design, ask.model));
+  const designs = ask.mo || found.length === 1 ? found : [];
+  return names([...(ofFg ? [...designs, ask.model] : [ask.model, ...designs]), ask.fg ?? "", ...orders.map((o) => o.fg), ...(orders.length ? orders.map((o) => o.line) : line === "MB" ? PMAP_LINES.MB : [])]);
 }
 
 /** The components in the plan's order (lib/tracking/planMarks.ts), for the rows' order. */

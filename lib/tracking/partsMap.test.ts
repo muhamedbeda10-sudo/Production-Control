@@ -68,7 +68,8 @@ describe("a box order's design map (#1165)", () => {
   it("the maps an order's papers may count by, in the engine's order: its design, its FG, its line's; never another's", () => {
     const p = plan(row("M1", "FG-P", "TMB-1"), row("M2", "FG-P", "TMB-2"), row("M3", "FG-D", "D1"));
     expect(mapNamesFor("MB", p, { model: "TMB-2" })).toEqual(["TMB-2", "FG-P", "MB"]);
-    expect(mapNamesFor("MB", p, { model: "FG-P", mo: "m2" })).toEqual(["FG-P", "TMB-2", "MB"]);
+    expect(mapNamesFor("MB", p, { model: "FG-P", mo: "m2" })).toEqual(["TMB-2", "FG-P", "MB"]);
+    expect(mapNamesFor("MB", p, { model: "FG-P" })).toEqual(["FG-P", "MB"]); // two designs, no order named
     expect(mapNamesFor("MB", p, { model: "D1", mo: "" })).toEqual(["D1", "FG-D", "MB"]);
     expect(mapNamesFor("LV", p, { model: "NOPE" })).toEqual(["NOPE"]);
     expect(mapNamesFor("TR", [], { model: "99001E11M11" })).toEqual(["99001E11M11"]);

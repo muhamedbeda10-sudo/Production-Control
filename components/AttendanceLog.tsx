@@ -71,7 +71,7 @@ export function AttendanceLog({ rows: all, hrs, canFix, empty, addTo }: {
     const issue = attFixIssue(fix);
     if (issue) { setError(`${a.dept}: ${issue}.`); return; }
     setError("");
-    const change = { kind: "att" as const, id: a.id, fix };
+    const change = { kind: "att" as const, id: a.id, fix, was: attFixOf(a) };
     const r = await reviewLog({ change }).catch(() => ({ ok: false as const, error: "The change could not be checked: try again." }));
     if (!r.ok) { setError(r.error); return; }
     if (r.data.flags.length || r.data.reviewed) { setFixing({ row: a, preset: fix, asks: r.data }); return; }

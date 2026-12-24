@@ -76,10 +76,10 @@ export function orderLanding(
   return { to: "tracker", line: target.line, text, closed: found.open === 0 };
 }
 
-/** A line's parts maps on Setup › Configuration (ADR 0043): a transformer BoM's map opened on it; the LV panels' and
- *  meter boxes' maps are per product line, so theirs open on the line. */
+/** A line's parts maps on Setup › Configuration (ADR 0043): opened on the map the BoM's or FG's papers count by
+ *  (`mapNamesFor`): a transformer BoM's own, an LV panel's or a meter box's own, its FG's or its line's. */
 export function partsMapHref(line: ProductLine, bom?: string | null): string {
   const q = new URLSearchParams({ table: "maps", line });
-  if (bom && line === "TR") q.set("bom", bom);
+  if (bom) q.set("bom", bom);
   return `/admin/library?${q}`;
 }

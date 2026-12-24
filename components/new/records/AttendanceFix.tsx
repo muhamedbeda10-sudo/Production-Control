@@ -25,7 +25,7 @@ export function AttendanceFix({ row, preset, asks: asked, onClose, onDone }: { r
     if (issue) { setError(`The attendance: ${issue}.`); return; }
     start(async () => {
       setError("");
-      const change = { kind: "att" as const, id: row.id, fix, anyway: anyway ? [row.id] : [] };
+      const change = { kind: "att" as const, id: row.id, fix, was: start0, anyway: anyway ? [row.id] : [] };
       const r = await reviewLog({ change }).catch(() => ({ ok: false as const, error: "The change could not be checked: try again." }));
       if (!r.ok) { setError(r.error); return; }
       setAsks(r.data);

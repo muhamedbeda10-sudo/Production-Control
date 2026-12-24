@@ -43,7 +43,7 @@ import { plantSettings, seedPlantSettings } from "@/lib/server/plantSettings";
 import { addedView, applyTxPlanDiff, changeKinds, doneOf, monthTotals, reasonAskedOf, movedOrders, txPlanDiff, type MovedOrder, type PlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlanFile } from "@/lib/tracking/boxPlanUpload";
 import { EXTRA_TAB, extraCells, extraEntries, extraFlags, type ExtraDraft } from "@/lib/tracking/extraWork";
-import { paperFlags as logPaperFlags, attEntries, attFixIssue, attFixedCells, attFixedFields, auditLineOf, rowLines, fixedFields, fixDraft, fixedLogCells, logEntries, logRowWords, movedMos, movedStages, rowSubject, zeroEntries, type AttEntry, type AttFix, type LogEntry, type LogFix, type LogSourceRow, type MovedMo, type MovedStage, type PaperStop, type ZeroEntry, recordedPieces } from "@/lib/tracking/recordingLog";
+import { paperFlags as logPaperFlags, attEntries, attFixIssue, attFixOf, attFixedCells, attFixedFields, auditLineOf, rowLines, fixedFields, fixDraft, fixedLogCells, logEntries, logFixOf, movedSince, logRowWords, movedMos, movedStages, rowSubject, zeroEntries, type AttEntry, type AttFix, type LogEntry, type LogFix, type LogSourceRow, type MovedMo, type MovedStage, type PaperStop, type ZeroEntry, recordedPieces } from "@/lib/tracking/recordingLog";
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrColsOf, mtrDates, mtrFromSheet, mtrKeyOf, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
 import { UserError } from "@/lib/server/errors";
 import { SHIFTS, shiftOf } from "@/lib/tracking/days";
@@ -1536,14 +1536,17 @@ export interface MtrRunView {
 }
 
 /** A change to recorded production rows: fix one row, void rows (one or a whole recording), or put voided rows back.
- *  `anyway`: the flagged rows the person ticked to count again (one tick per row, as Confirm of Record papers). */
-export type LogChange = { kind: "fix"; id: number; fix: LogFix; anyway?: number[] } | { kind: "void"; ids: number[]; reason: string } | { kind: "restore"; ids: number[]; anyway?: number[] }
+ *  `anyway`: the flagged rows the person ticked to count again (one tick per row, as Confirm of Record papers).
+ *  `was`: the row as the page held it, so a change made meanwhile is not put back (#1291). */
+export type LogChange = { kind: "fix"; id: number; fix: LogFix; was?: LogFix; anyway?: number[] } | { kind: "void"; ids: number[]; reason: string } | { kind: "restore"; ids: number[]; anyway?: number[] }
   /** Several production rows fixed together (#931): the Log's rows picked and edited as one, or an undo of a fix. */
-  | { kind: "fixes"; fixes: { id: number; fix: LogFix }[]; anyway?: number[] }
+  | { kind: "fixes"; fixes: { id: number; fix: LogFix; was?: LogFix }[]; anyway?: number[] }
   /** A paper's own attendance row's figures and note (ADR 0120, #977). */
-  | { kind: "att"; id: number; fix: AttFix; anyway?: number[] };
+  | { kind: "att"; id: number; fix: AttFix; was?: AttFix; anyway?: number[] };
 /** A change's fixes by row id: one fix, several, or none (a void, a put-back). */
 const fixesOf = (c: LogChange): Map<number, LogFix> => new Map(c.kind === "fix" ? [[c.id, c.fix]] : c.kind === "fixes" ? c.fixes.map((f) => [f.id, f.fix]) : []);
+/** The rows of a change as its page held them. */
+const heldOf = (c: LogChange): Map<number, LogFix> => new Map((c.kind === "fix" ? [c] : c.kind === "fixes" ? c.fixes : []).flatMap((f) => (f.was ? [[f.id, f.was] as const] : [])));
 /** A row of a change that meets what is recorded (already recorded, a possible re-read, its paper recorded again). */
 export type LogFlag = { id: number; what: string; why: string[] };
 
@@ -1554,7 +1557,7 @@ type RecordedTab = "log" | "att" | "mtr" | typeof EXTRA_TAB;
 type LogPlan = { rows: PlannedRow[]; flags: LogFlag[] };
 async function logChangePlan(change: LogChange, may: ReadonlySet<ProductLine>): Promise<LogPlan | { error: string }> {
   if (change.kind === "att") return attChangePlan(change, may);
-  const fixes = fixesOf(change), fixing = change.kind === "fix" || change.kind === "fixes";
+  const fixes = fixesOf(change), pageHeld = heldOf(change), fixing = change.kind === "fix" || change.kind === "fixes";
   const ids = fixing ? [...fixes.keys()] : change.ids;
   if (!ids.length || ids.length > 500) return { error: "Pick the rows to change." };
   // the inputs a fix is checked against, and the plans that say a row's line (only when the person lacks a line)
@@ -1577,6 +1580,8 @@ async function logChangePlan(change: LogChange, may: ReadonlySet<ProductLine>): 
     if (fixing) {
       const fix = fixes.get(id)!;
       if (voided) return { error: "Put the row back before fixing it." };
+      const was = pageHeld.get(id), moved = was ? movedSince(logFixOf(cells), was) : null;
+      if (moved) return { error: moved };
       // the rules a row of Record papers meets (REC-4): the lists, a machine on Cutting, a whole quantity above 0…
       if (!rules) {
         if (!held) return { error: "The report has no inputs yet." };
@@ -1612,7 +1617,8 @@ async function attChangePlan(change: Extract<LogChange, { kind: "att" }>, may: R
   const at = order.findIndex((r) => r.id === change.id), r = order[at];
   if (!r) return { error: "That attendance row is no longer in Records: refresh the page." };
   if (r.voidedAt) return { error: "Put the row back before fixing it." };
-  const before = r.cells as Cell[], after = attFixedCells(before, change.fix);
+  const before = r.cells as Cell[], after = attFixedCells(before, change.fix), moved = change.was ? movedSince(attFixOf(before), change.was) : null;
+  if (moved) return { error: moved };
   if (JSON.stringify(after) === JSON.stringify(before)) return { error: "Nothing to change: the row already reads so." };
   const rows: PlannedRow[] = [{ id: r.id, tab: "att", at, before, after }];
   // the same line check as a void of the row (its department's line)

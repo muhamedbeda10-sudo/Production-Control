@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "hadi-next";
 import { closePhoto, markReviewed, rowRight } from "@/app/records/actions";
-import { fixOf, type Change } from "@/components/logChange";
+import { undoFixes, type Change } from "@/components/logChange";
 import { componentName } from "@/lib/domain/componentName";
 import { formatFigure } from "@/lib/domain/format";
 import type { PageDay } from "@/lib/domain/pageDay";
@@ -25,8 +25,8 @@ export const rowsOf = (n: number) => `${formatFigure(n)} ${n === 1 ? "row" : "ro
 /** What undoes a change just saved (Ctrl + Z): a fix fixed back, a void put back, a put back voided again. */
 export function undoOf(c: Change): Change | null {
   if ("undo" in c && c.undo) return null;
-  if (c.kind === "fix") return { kind: "fixes", rows: [c.row], fixes: [{ id: c.row.id, fix: fixOf(c.row) }], undo: true };
-  if (c.kind === "fixes") return { kind: "fixes", rows: c.rows, fixes: c.rows.map((r) => ({ id: r.id, fix: fixOf(r) })), undo: true };
+  if (c.kind === "fix") return { kind: "fixes", rows: [c.row], fixes: undoFixes([c.row], c.saved), undo: true };
+  if (c.kind === "fixes") return { kind: "fixes", rows: c.rows, fixes: undoFixes(c.rows, c.saved), undo: true };
   if (c.kind === "void") return { kind: "restore", ids: c.ids, what: c.what, undo: true };
   return { kind: "void", ids: c.ids, what: c.what, reason: "Undo of a put back", undo: true };
 }

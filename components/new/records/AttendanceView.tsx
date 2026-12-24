@@ -64,15 +64,15 @@ export function AttendanceView({ d, feed, counts, papers, shots, byPaper, canFix
   /** A figure changed in its cell saves at once; when its photo was reviewed, or the row now looks recorded already, the
    *  question comes up first. */
   const saveCell = async (a: AttEntry, k: (typeof ATT_FIGURES)[number], v: number | null) => {
-    const fix = { ...attFixOf(a), ...Object.fromEntries(ATT_FIGURES.map((x) => [x, figure(a, x)])), [k]: v }, issue = attFixIssue(fix);
+    const seen: AttEntry = { ...a, ...Object.fromEntries(ATT_FIGURES.map((x) => [x, figure(a, x)])) }, was = attFixOf(seen), fix = { ...was, [k]: v }, issue = attFixIssue(fix);
     if (issue) throw new Error(issue[0].toUpperCase() + issue.slice(1));
-    const edit = { kind: "att" as const, id: a.id, fix }, r = await reviewLog({ change: edit });
+    const edit = { kind: "att" as const, id: a.id, fix, was }, r = await reviewLog({ change: edit });
     if (!r.ok) throw new Error(r.error);
-    if (r.data.flags.length || r.data.reviewed) return new Promise<void>((ok, no) => { settle.current = { ok, no: () => no(new Error("Not saved. Enter to be asked again, or Escape")) }; setFixing({ row: a, preset: fix, asks: r.data }); });
+    if (r.data.flags.length || r.data.reviewed) return new Promise<void>((ok, no) => { settle.current = { ok, no: () => no(new Error("Not saved. Enter to be asked again, or Escape")) }; setFixing({ row: seen, preset: fix, asks: r.data }); });
     const s = await saveLog({ change: edit, at: r.data.at, reason: "" });
     if (!s.ok) throw new Error(s.error);
     setMine({ on: feed, of: { ...(mine.on === feed ? mine.of : {}), [`${a.id}|${k}`]: v } });
-    setUndo({ row: { ...a, ...fix }, preset: attFixOf(a) });
+    setUndo({ row: { ...a, ...fix }, preset: was });
     router.refresh();
   };
   const menu = (rs: AttEntry[]): MenuEntry[] => {

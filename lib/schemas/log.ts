@@ -19,11 +19,11 @@ const figure = z.number().finite().nullable().catch(null);
 const attFix = z.object({ present: figure, absent: figure, vacation: figure, rental: figure, overtime: figure, leadman: figure, note: text(500) });
 
 export const logChangeSchema: z.ZodType<LogChange, unknown> = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("fix"), id: z.number({ error: PICK }).int().positive(), fix, anyway }),
+  z.object({ kind: z.literal("fix"), id: z.number({ error: PICK }).int().positive(), fix, was: fix.optional(), anyway }),
   z.object({ kind: z.literal("void"), ids: rows.min(1, { error: PICK }), reason: text(300).refine((r) => r.length > 0, { error: "Say why it is voided." }) }),
   z.object({ kind: z.literal("restore"), ids: rows.min(1, { error: PICK }), anyway }),
-  z.object({ kind: z.literal("att"), id: z.number({ error: PICK }).int().positive(), fix: attFix, anyway }),
-  z.object({ kind: z.literal("fixes"), fixes: z.array(z.object({ id: z.number().int().positive(), fix }), { error: PICK }).min(1, { error: PICK }).max(500, { error: "At most 500 rows at once." }), anyway }),
+  z.object({ kind: z.literal("att"), id: z.number({ error: PICK }).int().positive(), fix: attFix, was: attFix.optional(), anyway }),
+  z.object({ kind: z.literal("fixes"), fixes: z.array(z.object({ id: z.number().int().positive(), fix, was: fix.optional() }), { error: PICK }).min(1, { error: PICK }).max(500, { error: "At most 500 rows at once." }), anyway }),
 ], { error: PICK });
 
 export const reviewLogSchema = z.object({ change: logChangeSchema });

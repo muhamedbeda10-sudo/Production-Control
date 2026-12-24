@@ -14,7 +14,7 @@ import { HoverSelect } from "@/components/HoverSelect";
 import { PageActions } from "@/components/PageBar";
 import { LineFilter } from "@/components/flow/LineLinks";
 import { LogTabs, type LogTabCounts } from "@/components/LogTabs";
-import { FIELD_NAME, fixOf, NO_PICKS, rowsWord, type Change } from "@/components/logChange";
+import { FIELD_NAME, fixOf, NO_PICKS, rowsWord, undoFixes, type Change } from "@/components/logChange";
 import { PaperPanel, usePaperOnly, usePaperPanel, useShownPaper, type PaperSet } from "@/components/PaperPanel";
 import { Button } from "@/components/primitives";
 import { PickFoot, useRowPick } from "@/components/RowPick";
@@ -62,8 +62,8 @@ type Fixing = Extract<Change, { kind: "fix" }>;
 
 /** What undoes a change just saved (Ctrl + Z): a fix fixed back, a void put back, a put-back voided again. */
 function undoOf(c: Change): Change | null {
-  if (c.kind === "fix") return { kind: "fixes", rows: [c.row], fixes: [{ id: c.row.id, fix: fixOf(c.row) }], undo: true };
-  if (c.kind === "fixes") return { kind: "fixes", rows: c.rows, fixes: c.rows.map((r) => ({ id: r.id, fix: fixOf(r) })), undo: true };
+  if (c.kind === "fix") return { kind: "fixes", rows: [c.row], fixes: undoFixes([c.row], c.saved), undo: true };
+  if (c.kind === "fixes") return { kind: "fixes", rows: c.rows, fixes: undoFixes(c.rows, c.saved), undo: true };
   if (c.kind === "void") return { kind: "restore", ids: c.ids, what: c.what, undo: true };
   return { kind: "void", ids: c.ids, what: c.what, reason: "Undo of a put-back", undo: true };
 }
@@ -478,7 +478,7 @@ function RecordsTable({ rows: all, dated, shiftShown, whole, fold, needsLook, ca
     if (!needsLook(e) || e.voided) return null;
     const kind = lookKindOf(e);
     if (kind === "Missing from a parts map") return e.line === "TR" && e.bom && e.review!.some((w) => missingPartOf(w) !== null)
-      ? <Button size="sm" onClick={() => onMap(e)}>Add to the map</Button> : <Link className="fl-link" href={partsMapHref(e.line, e.bom)}>Open the map</Link>;
+      ? <Button size="sm" onClick={() => onMap(e)}>Add to the map</Button> : <Link className="fl-link" href={partsMapHref(e.line, e.bom || e.fg)}>Open the map</Link>;
     const say = canAccept ? rightFor(kind) : null;
     return <>{say && <Button size="sm" onClick={() => onRight(e)}>{RIGHT_SAID[say].button}</Button>}{canEdit(e) && <Button size="sm" variant={say ? "ghost" : undefined} onClick={() => edit(e)}>{say ? "Fix" : "Fix the row"}</Button>}</>;
   };

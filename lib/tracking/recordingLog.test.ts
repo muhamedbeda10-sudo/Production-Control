@@ -1,9 +1,10 @@
+import { fixOf } from "@/components/logChange";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, orderPartsOf, type Cell, type LogCheck, type OrderParts, type TrackInputs, type TrackOutput } from "./engine";
 import { voidedCells } from "./inputs";
-import { attFixedCells, attFixedFields, attFixIssue, attFixOf, fixedFields, fixedLogCells, lineOfLog, logEntries, movedMos, movedStages, rowLines, rowSubject, trackRowChanges, trackRowSentence, zeroEntries, type LogSourceRow } from "./recordingLog";
+import { attFixedCells, attFixedFields, attFixIssue, attEntries, attFixOf, fixedFields, fixedLogCells, lineOfLog, logEntries, logFixOf, movedSince, movedMos, movedStages, rowLines, rowSubject, trackRowChanges, trackRowSentence, zeroEntries, type LogSourceRow } from "./recordingLog";
 import { zeroCells } from "./zeroPapers";
 
 // H4: the Log, fix / void. A void is a blank row in the row's place: every figure equals a run in which the row was never
@@ -184,5 +185,21 @@ describe("an attendance row fixed on the Log (ADR 0120)", () => {
     expect(attFixIssue({ ...none, present: -1 })).toMatch(/^figures must be whole numbers/);
     expect(attFixIssue({ ...none, present: 2.5 })).toMatch(/^figures must be whole numbers/);
     expect(attFixIssue({ ...none, present: 0 })).toBeNull();
+  });
+});
+
+describe("a row changed by someone else after the page was read (#1291)", () => {
+  it("is said with the figure it holds now; a row that did not move passes", () => {
+    const row = logFixOf([46370, "Day", "Cutting", "M1", "FG-1", "Part A", 40, "", "", "MO-1", ""]);
+    expect(movedSince(row, { ...row })).toBeNull();
+    expect(movedSince({ ...row, qty: 41 }, row)).toMatch(/quantity is 41 now/);
+    const att = attFixOf([46370, "Day", "Welding TX", 12, 1, "", 2, 4, 1, "x"]);
+    expect(movedSince({ ...att, absent: null }, att)).toMatch(/absent is empty now/);
+  });
+  it("a page's row reads as the server's on every recorded row, so an unchanged row is never refused", () => {
+    const i = inp(), src = (r: Cell[], n: number) => ({ id: n, rowNo: n, cells: r, origin: "app", recordingId: null, voidedAt: null, voidedBy: null, voidReason: null }) as unknown as Parameters<typeof attEntries>[0][number];
+    const log = i.log.map(src), checks = log.map(() => ({ check: "✓", line: "", placements: [], placed: "" })) as unknown as Parameters<typeof logEntries>[1];
+    expect(logEntries(log, checks).flatMap((e, n) => movedSince(logFixOf(log[n].cells as Cell[]), fixOf(e)) ?? [])).toEqual([]);
+    expect(attEntries(i.att.map(src)).flatMap((a, n) => movedSince(attFixOf(i.att[n]), a) ?? [])).toEqual([]);
   });
 });

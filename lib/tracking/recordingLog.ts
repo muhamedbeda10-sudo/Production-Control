@@ -242,6 +242,16 @@ export function logFixOf(cells: readonly Cell[]): LogFix {
   return { day: dayOf(cells[LOG.date]), shift: text(cells[LOG.shift]), stage: text(cells[LOG.stage]), machine: text(cells[LOG.machine]), fg: text(cells[LOG.fg]), part: text(cells[LOG.part]), qty: typeof qty === "number" ? qty : null, mo: text(cells[LOG.mo]), bom: text(cells[LOG.bom]) };
 }
 
+const FIX_WORD: Record<keyof LogFix | keyof AttFix, string> = { day: "day", shift: "shift", stage: "stage", machine: "machine", fg: "FG", part: "part", qty: "quantity", mo: "MO", bom: "BoM", present: "present", absent: "absent", vacation: "vacation", rental: "rental", overtime: "overtime", leadman: "leadman", note: "note" };
+/** Why a fix is refused when its row was changed by someone else after the page was read (#1291): `was` = the row as the
+ *  page held it, `now` = as it is kept. Null while they agree: the fix sends every field, so an old page would put the
+ *  other person's figure back. */
+export function movedSince<T extends LogFix | AttFix>(now: T, was: T): string | null {
+  const said = (v: unknown) => String(v ?? "").trim();
+  const moved = (Object.keys(now) as (keyof T & keyof typeof FIX_WORD)[]).filter((k) => said(now[k]) !== said(was[k]));
+  return moved.length ? `Someone changed this row after the page was read: ${moved.map((k) => `${FIX_WORD[k]} is ${said(now[k]) || "empty"} now`).join(", ")}. Refresh the page, then change it.` : null;
+}
+
 /** A fix as the Record papers checks take a row (logIssues): the parts # and note it keeps from the row's cells. */
 export function fixDraft(cells: readonly Cell[], fix: LogFix): LogDraft {
   return { date: fix.day, shift: SHIFT_NAMES.find((s) => s === fix.shift) ?? "", stage: fix.stage, machine: fix.machine, fg: fix.fg, part: fix.part, qty: fix.qty, partsNo: text(cells[LOG.partsNo]), mo: fix.mo, bom: fix.bom, note: text(cells[LOG.note]), sure: true, file: -1 };

@@ -133,6 +133,13 @@ describe.skipIf(!URL)("recordPapers on a real database", () => {
     const r = await T.reviewLogChange({ kind: "restore", ids: [rows[0].id] }, ALL);
     expect(await T.saveLogChange({ kind: "restore", ids: [rows[0].id] }, (r as { at: number }).at, by, "", ALL)).toEqual({ rows: 1 });
     expect((await db.trackRow.findUniqueOrThrow({ where: { id: rows[0].id } })).voidedAt).toBeNull();
+    // two people on one attendance row (#1291): the page read before the first change is refused
+    const held = { present: 12, absent: 0, vacation: null, rental: null, overtime: 2, leadman: null, note: ((await T.attRowCells(rows[0].id))![9] ?? "") as string };
+    const first = { kind: "att" as const, id: rows[0].id, fix: { ...held, absent: 1 }, was: held };
+    const ok = await T.reviewLogChange(first, ALL);
+    expect(ok).toMatchObject({ rows: 1 });
+    expect(await T.saveLogChange(first, (ok as { at: number }).at, by, "", ALL)).toEqual({ rows: 1 });
+    expect(await T.reviewLogChange({ kind: "att", id: rows[0].id, fix: { ...held, vacation: 4 }, was: held }, ALL)).toEqual({ error: expect.stringMatching(/absent is 1 now/) });
     // a blank Present clears a typed figure: the row is voided, not deleted
     const s = { ...t, dept: "Shot Blasting" };
     expect(await T.saveTypedAttendance([s], by)).toEqual({ added: 1, changed: 0, cleared: 0 });
@@ -259,6 +266,10 @@ describe.skipIf(!URL)("recordPapers on a real database", () => {
     const at = (dup as { at: number }).at;
     expect(await T.saveLogChange({ kind: "fix", id, fix: { ...fix, part: "Coil", qty: 5 } }, at, by, "", ALL)).toEqual({ error: expect.stringMatching(/Tick each row/) });
     expect(await T.saveLogChange({ kind: "fix", id, fix: { ...fix, qty: 7 } }, at, by, "", ALL)).toEqual({ rows: 1 });
+    // a page read before that fix changes another field: refused, the figure is not put back (#1291)
+    const old = { kind: "fix" as const, id, fix: { ...fix, shift: "Night" }, was: fix };
+    expect(await T.reviewLogChange(old, ALL)).toEqual({ error: expect.stringMatching(/quantity is 7 now/) });
+    expect(await T.reviewLogChange({ ...old, fix: { ...fix, qty: 7, shift: "Night" }, was: { ...fix, qty: 7 } }, ALL)).toMatchObject({ rows: 1 });
     expect(((await db.trackRow.findUniqueOrThrow({ where: { id } })).cells as Cell[]).slice(0, 7)).toEqual([46365, "Day", "Cutting", "Bodor 1 (B4-09)", "TX-12006", "Tank", 7]);
     const again = await review({ part: "Coil", qty: 5 });
     expect(await T.saveLogChange({ kind: "fix", id, fix: { ...fix, part: "Coil", qty: 5 }, anyway: [id] }, (again as { at: number }).at, by, "two coils", ALL)).toEqual({ rows: 1 });

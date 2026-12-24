@@ -8,6 +8,7 @@ import { Badge, Button, Checkbox, DataTable, Dialog, Empty, Facts, Field, IconBu
 import { DataPage } from "hadi-next/templates";
 import { createUser, deleteUser, makeUserApiToken, resetUserPassword, revokeUserApiToken, setUserActive, updateUserPerms } from "@/app/admin/users/actions";
 import { useAddress } from "@/components/new/useAddress";
+import { useLinksAsk } from "@/components/new/useLinksAsk";
 import { useUnsaved } from "@/components/useUnsaved";
 import { ACCESS_AREAS, AREA_PERM_KEYS, accessItemHint, rightsHeld, unplacedArea } from "@/lib/domain/accessAreas";
 import { API_TOKEN_DAYS, apiTokenState, type ApiTokenState } from "@/lib/domain/apiTokens";
@@ -152,7 +153,7 @@ function PasswordForm({ of, onClose, onSaved }: { of: Account; onClose: () => vo
 /** An account's API tokens (ADR 0076): a program works the app as this account with one. The token is shown once. */
 function Tokens({ of, now, onNew }: { of: Account; now: Date; /** A token not copied yet is on screen, or no more. */ onNew: (on: boolean) => void }) {
   const router = useRouter(), toast = useToast(), [confirm, dialog] = useConfirm(), [name, setName] = useState(""), [days, setDays] = useState("90"), [made, setMade] = useState(""), [error, setError] = useState(""), [busy, start] = useTransition();
-  useUnsaved(!!made && "The new token, not shown again,");
+  const leave = useLinksAsk(!!made && "The new token, not shown again,");
   const make = () => start(async () => {
     const r = await makeUserApiToken(formOf({ userId: String(of.id), name, days })).catch(() => ({ ok: false as const, error: "No answer came back: refresh the page to see whether the token was made." }));
     if (r.ok) { setMade(r.data); onNew(true); setName(""); setError(""); router.refresh(); } else setError(r.error);
@@ -164,7 +165,7 @@ function Tokens({ of, now, onNew }: { of: Account; now: Date; /** A token not co
   const copy = () => { void navigator.clipboard?.writeText(made).then(() => toast("Copied. Keep it as a secret, never in a file or a chat"), () => setError("It did not copy: select it and copy it by hand.")); };
   return (
     <Section title="API tokens" note="A program with one works the app as this account, with its rights; what it changes is in the history under this name.">
-      {dialog}
+      {dialog}{leave}
       <div className="new-change">
         {made && <Notice tone="warning"><b>Copy the new token now: it is not shown again.</b><span className="new-token"><code>{made}</code><IconButton label="Copy the token" icon={<Copy size={16} aria-hidden />} onClick={copy} /></span></Notice>}
         {of.tokens.length > 0 && <ul className="new-moved">{of.tokens.map((t) => { const s = apiTokenState(t, now); return (

@@ -36,11 +36,11 @@ function useMove() {
 export function ReportHead({ title, about, sub, excel, scope, pages, reports, slug }: { title: string; about?: string; sub: string; excel: string; /** What the filters on screen cover, in words. */ scope: string; pages: number; reports: { value: string; label: string }[]; slug: string }) {
   const go = useContext(Moves);
   return (
-    <PageHead title={title} named sub={<span title={about}>{sub}</span>} actions={<>
-      {reports.length > 1 && <Select className="hd-no-print" aria-label="Report" value={slug} options={reports} onChange={(e) => go(newHref(`/reports/${e.target.value}`))} />}
+    <PageHead title={title} named sub={<span title={about}>{sub}</span>} actions={<span className="new-named hd-no-print">
+      {reports.length > 1 && <Select aria-label="Report" value={slug} options={reports} onChange={(e) => go(newHref(`/reports/${e.target.value}`))} />}
       <Button icon={<Printer size={16} aria-hidden />} title={`This page as shown, ${scope}. Pick Save as PDF in the print window`} onClick={() => window.print()}>PDF</Button>
       <a className="hd-btn hd-btn-main" href={excel} download title={`${scope}. ${pages === 1 ? "Its page is a sheet" : `All ${pages} pages, a sheet each`}, the charts as Excel's own`}><Download size={16} aria-hidden /> Export Excel</a>
-    </>} />
+    </span>} />
   );
 }
 
