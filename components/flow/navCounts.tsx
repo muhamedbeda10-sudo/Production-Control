@@ -13,7 +13,7 @@ const none: NavCounts = {};
 export const useNavCounts = (): NavCounts => useSyncExternalStore(subscribe, () => now, () => none);
 
 export function SetNavCounts(p: NavCounts) {
-  const { late, missing, toLog } = p;
-  useEffect(() => { now = { late, missing, toLog }; for (const f of readers) f(); }, [late, missing, toLog]);
+  const { late, missing, toLog, toGive } = p;
+  useEffect(() => { now = { late, missing, toLog, toGive }; for (const f of readers) f(); }, [late, missing, toLog, toGive]);
   return null;
 }

@@ -6,14 +6,13 @@ import { downloadXlsx } from "@/components/ExportButton";
 import { useAddress } from "@/components/new/useAddress";
 import { componentName } from "@/lib/domain/componentName";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
-import { LINE_NAME } from "@/components/flow/LineLinks";
-import { lineParam } from "@/lib/domain/lines";
+import { LINE_NAME, lineParam } from "@/lib/domain/lines";
 import { traceHref } from "@/lib/domain/links";
 import { newHref } from "@/lib/domain/newPages";
 import { dayHref } from "@/lib/domain/pageDay";
 import { inSheets, machineName } from "@/lib/tracking/machineDays";
-import { recordedPieces, type LogEntry } from "@/lib/tracking/recordingLog";
-import { OUTSIDE, OUTSIDE_LABEL, outsideOf } from "@/lib/tracking/rowPlaces";
+import type { LogEntry } from "@/lib/tracking/recordingLog";
+import { machineSides, OUTSIDE, OUTSIDE_LABEL, outsideOf } from "@/lib/tracking/rowPlaces";
 import { PhotoPanel } from "./PhotoPanel";
 import { RecordsLine, RecordsViews } from "./RecordsViews";
 import type { RowsViewProps } from "./RowsView";
@@ -29,12 +28,7 @@ const beyondOf = (e: LogEntry) => (isExtra(e) ? e.qty ?? 0 : e.went?.outside ?? 
 export function OutsideView({ d, feed, counts, canFix, floor }: Omit<RowsViewProps, "view">) {
   const r = useRecords(feed, d), [lineRaw, setLine] = useAddress("lineOf"), line = lineParam(lineRaw) ?? "", [kind, setKind] = useAddress("kind"), [paper, setPaper] = useAddress("paper"), photo = Number(paper) || null, [at, setAt] = useAddress("row");
   const live = r.rows.filter((e) => !e.voided && (!line || e.line === line)), all = live.filter((e) => outsideOf(e) !== null), rows = all.filter((e) => !kind || outsideOf(e) === kind);
-  const machines = [...live.reduce((m, e) => {
-    const k = machineName(e.machine) || "No machine written", x = m.get(k) ?? { on: 0, beyond: 0, other: 0 };
-    if (isExtra(e)) x.other += e.qty ?? 0;
-    else if (e.went) { x.beyond += e.went.outside; x.on += (recordedPieces(e) ?? e.qty ?? 0) - e.went.outside; }
-    return m.set(k, x);
-  }, new Map<string, { on: number; beyond: number; other: number }>())].filter(([, x]) => x.beyond + x.other > 0).sort((a, b) => b[1].beyond + b[1].other - a[1].beyond - a[1].other);
+  const machines = machineSides(live);
   const columns: Column<LogEntry>[] = [
     { id: "part", header: "What was made", value: (e) => componentName(e.part) || "No name", width: 210, pinned: true, cell: (e) => <span className="new-two"><b>{componentName(e.part) || "No name"}</b><RowKey id={e.id} /><span className="hd-muted">{e.bom || e.fg}</span></span> },
     { id: "qty", header: "Quantity", value: beyondOf, kind: "number", width: 105, cell: (e) => (isExtra(e) && inSheets(e) ? `${formatFigure(beyondOf(e))} sheets` : formatFigure(beyondOf(e))) },
@@ -63,9 +57,9 @@ export function OutsideView({ d, feed, counts, canFix, floor }: Omit<RowsViewPro
           note="Scrap is written on no paper yet, so it is not here. Each quantity is in its own unit, so they are not added up." /></div>
         {machines.length > 0 && <aside className="new-groups new-by-machine" aria-label="By machine">
           <h2>By machine</h2>
-          {machines.map(([m, x]) => { const whole = x.on + x.beyond + x.other, pct = (n: number) => `${(100 * n) / whole}%`; return (
-            <div key={m}><b>{m}</b><span className="hd-muted">{[x.on && `${formatFigure(x.on)} on the plan`, x.beyond && `${formatFigure(x.beyond)} beyond it`, x.other && `${formatFigure(x.other)} other work`].filter(Boolean).join(", ")}</span>
-              <i aria-hidden><b style={{ inlineSize: pct(x.on) }} data-on /><b style={{ inlineSize: pct(x.beyond) }} data-beyond /><b style={{ inlineSize: pct(x.other) }} data-other /></i></div>
+          {machines.map((m) => { const other = m.other.pieces + m.other.sheets, whole = m.on + m.beyond + other, pct = (n: number) => `${(100 * n) / whole}%`; return (
+            <div key={m.machine}><b>{m.machine}</b><span className="hd-muted">{[m.on && `${formatFigure(m.on)} on the plan`, m.beyond && `${formatFigure(m.beyond)} beyond it`, other && `${formatFigure(other)} other work`].filter(Boolean).join(", ")}</span>
+              <i aria-hidden><b style={{ inlineSize: pct(m.on) }} data-on /><b style={{ inlineSize: pct(m.beyond) }} data-beyond /><b style={{ inlineSize: pct(other) }} data-other /></i></div>
           ); })}
         </aside>}
       </div>}

@@ -8,7 +8,7 @@ import { Badge, Button, Combobox, CountFilter, DataTable, DateRange, EditCell, E
 import { DataPage } from "hadi-next/templates";
 import { fixOf, type Change } from "@/components/logChange";
 import { downloadXlsx } from "@/components/ExportButton";
-import { useAddress } from "@/components/new/useAddress";
+import { useAddress, useGo } from "@/components/new/useAddress";
 import { usePrinting } from "@/components/new/usePrinting";
 import { componentName, componentWords } from "@/lib/domain/componentName";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
@@ -26,7 +26,7 @@ import { recordedPieces, type LogEntry, type LogFix } from "@/lib/tracking/recor
 import { WENT_LABEL } from "@/lib/tracking/rowPlaces";
 import type { Band } from "./Photo";
 import { PhotoPanel } from "./PhotoPanel";
-import { RecordsLine, RecordsViews, useGo, useViewHref, type TabCounts } from "./RecordsViews";
+import { RecordsLine, RecordsViews, useViewHref, type TabCounts } from "./RecordsViews";
 import { isExtra, rowsOf, undoOf, useRecords, whatOf } from "./useRecords";
 import { RowKey, Ticked, usePastedRows, useRowWork, useTyped } from "./useRowWork";
 

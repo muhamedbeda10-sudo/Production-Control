@@ -42,9 +42,18 @@ What Beda asked for since December that a new page must still do, by page. A box
 - [x] Opened by two readers who did not build it (24-12: code, security, use, look; also One order and Orders); their findings mended and tried again
 
 ## Today and Handover
-- [ ] The four steps; every count equals the page it opens
-- [ ] "Decide first", 7 rows at most
-- [ ] Painted and not on the MTR, the late first, with Copy; the MTR rows; the closing log whole
+- [x] "Decide first", 7 rows at most, the three lines together; each row opens the page its figure is from
+- [x] The four steps; every count equals the page it opens
+- [x] Each line by its types: planned, made, left, late, where most of it stands
+- [x] Made against the target over the last seven days, from the line's row
+- [x] The shift in figures: present, absent, man-hours, stops, machines, pieces to Area 2
+- [x] Closest to finished first, and why orders are late with counts, on Orders, By order
+- [x] Painted and not on the MTR, the late first, with Copy
+- [x] To log: all together or the ticked, its counts read first, taken back with Undo
+- [x] The closing log whole: ERP number in its cell, closed with Undo, cancelled with its reason, edited, deleted, rows of one closing together, notes
+- [x] Closed on the ERP by component against the days before, and by day
+- [x] The MTR's rows and its readings; rows gone or voided shown and not counted
+- [ ] Opened by a reader who did not build it: code, security, use, look
 
 ## Report and Setup
 - [ ] The sheet and its Excel identical by cells

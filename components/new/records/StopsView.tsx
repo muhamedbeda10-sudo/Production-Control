@@ -8,7 +8,7 @@ import { Badge, Button, CountFilter, DataTable, Empty, Notice, PageBar, SearchIn
 import { DataPage } from "hadi-next/templates";
 import { deleteDowntime } from "@/app/records/downtimeActions";
 import { downloadXlsx } from "@/components/ExportButton";
-import { useAddress } from "@/components/new/useAddress";
+import { useAddress, useGo } from "@/components/new/useAddress";
 import { downtimeLabel, stopDurationLabel } from "@/lib/domain/downtime";
 import { liveStopHours } from "@/lib/domain/downtimePeriods";
 import { formatDayShort } from "@/lib/domain/format";
@@ -17,7 +17,7 @@ import { isRosterDept, ROSTER_DEPT_LINE, rosterDeptName, WORK_CENTRE_LABEL, type
 import type { DowntimeDay, DowntimeRowDTO } from "@/lib/server/downtime";
 import type { FloorProps } from "./AttendanceView";
 import { PhotoPanel } from "./PhotoPanel";
-import { RecordsLine, RecordsViews, useGo } from "./RecordsViews";
+import { RecordsLine, RecordsViews } from "./RecordsViews";
 import { useMarks } from "./useRecords";
 import { RowKey, Ticked, useRowWork } from "./useRowWork";
 

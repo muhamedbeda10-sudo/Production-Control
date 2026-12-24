@@ -169,3 +169,11 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 640px) { .new-wide-only { display: none; } }
 .new-tabs { min-inline-size: 0; max-inline-size: 100%; }
 .new-change > .new-link { justify-self: start; }
+/* Today (#1288): its blocks one under the other; what is wrong with its mark, whose shape says it too */
+.new-today { display: grid; gap: var(--hd-space-4); grid-template-columns: minmax(0, 1fr); }
+.new-today > .hd-btn { justify-self: start; }
+.new-today .hd-table-wrap { border: var(--hd-frame) solid var(--hd-border); border-radius: var(--hd-radius-block); overflow: hidden; }
+.new-wrong { display: flex; align-items: center; gap: var(--hd-space-2); white-space: normal; }
+.new-wrong > svg { flex: none; color: var(--hd-warning); }
+.new-wrong[data-tone="danger"] > svg { color: var(--hd-danger); }
+.new-foot { margin: var(--hd-space-2) 0 0; }

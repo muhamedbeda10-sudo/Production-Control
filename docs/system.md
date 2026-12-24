@@ -21,10 +21,14 @@ Beside `docs/product.md`. How the engine works is `docs/engine.md`, where code l
 | R013 | The "pieces on no order" warning counts the report's own day | | **Not agreed yet** |
 | R014 | A recorded row is voided, never deleted | | Today |
 | R015 | Will be late = due within 3 working days and expected after it (`lib/tracking/deliveryRisk.ts`) | Due on the 24th, expected on the 27th | `/new` |
+| R016 | A month plan will not finish when what is left over the working days left is more than the average the line finished over its last 7 recorded days, any order counted (`planGap`, `lib/tracking/decideFirst.ts`) | 60 left in 6 days needs 10 a day; 35 made in 7 days is 5 a day: it will not finish | `/new` |
 | R017 | A machine's usual day = the middle one of its last 10 worked days before the day shown, both shifts, none under 5 days. Under half of it is ▼, over double ▲; other work and sheets stand beside it, never in it (`lib/tracking/machineDays.ts`) | Days of 90, 100, 110, 400, 95: usual 100; 40 is ▼ | `/new` |
+| R018 | A machine stood long = 10 hours or more over the last 7 days | 6 and 5 hours: named; 9.5 hours: not | `/new` |
+| R019 | A machine is named for work outside the plan when what is written outside it that day is more than its pieces on the plan. Units are mixed, so it says "look here"; it is no sum | 30 on the plan, 20 pieces and 11 sheets off it: named; 10 sheets: not | `/new` |
+| R020 | The order of "Decide first": late, will be late, a plan that will not finish (the widest gap first), pieces on nothing, pieces waiting for a part, machines that stood long, work outside the plan. Seven rows; the rest behind "Show more" | | `/new` |
 | R021 | A row's pieces stand where the engine placed them: on orders, waiting for another part, outside the orders, a step inside welding or blasting, counted already (bending of a transformer by its cutting paper, a paper older than a floor count), on nothing. They add up to the paper; rows in sheets stand apart (`lib/tracking/rowPlaces.ts`) | 120 pieces: 80 on orders, 30 waiting, 10 outside | `/new` |
 
-Rules of the later pieces (a month plan that will not finish, a machine that stood long, the order of "Decide first") are written here when their piece starts.
+The pieces waiting for a part on Today are the Parts window's own loose pieces (what a stage was given and makes no whole unit yet), so an order the engine finished waits for nothing.
 
 ## Decisions
 

@@ -2,8 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Segmented } from "hadi-next";
-import { LINE_NAME } from "@/components/flow/LineLinks";
-import { LINE_PARAM, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
+import { LINE_NAME, LINE_PARAM, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 
 /** The line of a page whose line is its address (`?line=`); the day, the shift and the view go along. */
 export function LineSwitch({ line }: { line: ProductLine }) {

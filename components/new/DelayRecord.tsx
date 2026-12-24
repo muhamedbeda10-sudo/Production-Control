@@ -1,12 +1,12 @@
 "use client";
 
+import { LINE_NAME } from "@/lib/domain/lines";
 import { useMemo } from "react";
 import { Button, CountFilter, DataTable, Empty, Facts, Link, PageBar, SearchInput, SidePanel, Status, type Column } from "hadi-next";
 import { DataPage } from "hadi-next/templates";
 import { downloadXlsx } from "@/components/ExportButton";
 import { OrdersViews } from "@/components/new/OrdersViews";
 import { useAddress } from "@/components/new/useAddress";
-import { LINE_NAME } from "@/components/flow/LineLinks";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import type { ProductLine } from "@/lib/domain/lines";
 import { traceHref } from "@/lib/domain/links";

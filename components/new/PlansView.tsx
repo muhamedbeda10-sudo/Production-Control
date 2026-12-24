@@ -1,5 +1,6 @@
 "use client";
 
+import { LINE_NAME } from "@/lib/domain/lines";
 import { useMemo, type ReactNode } from "react";
 import { Download, Printer } from "lucide-react";
 import { Button, DataTable, Empty, Facts, Link, PageBar, Section, Select, SidePanel, Status, type Column } from "hadi-next";
@@ -7,7 +8,6 @@ import { DataPage } from "hadi-next/templates";
 import { downloadXlsx } from "@/components/ExportButton";
 import { OrdersViews } from "@/components/new/OrdersViews";
 import { useAddress } from "@/components/new/useAddress";
-import { LINE_NAME } from "@/components/flow/LineLinks";
 import { ordersHref } from "@/components/flow/OrdersTabs";
 import { monthLabelSortKey } from "@/lib/domain/dates";
 import { formatDayShort, formatFigure, formatPercent } from "@/lib/domain/format";
