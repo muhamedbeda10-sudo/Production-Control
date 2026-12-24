@@ -5,3 +5,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | No. | Asked | Date | Lands in |
 |---|---|---|---|
 | A001 | A check that lets a release through only when what is in it was tested and reviewed, in every application | 2026-12-24 | L001 |
+| A002 | The check brought to its newest version: a release whose tests never ran is refused too | 2026-12-24 | L002 |

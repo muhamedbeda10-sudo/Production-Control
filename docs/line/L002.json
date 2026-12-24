@@ -1,0 +1,13 @@
+{
+  "piece": "L002",
+  "name": "Hadi 0.17.1 for the check",
+  "way": "short",
+  "opened": "2026-12-24T11:57:39.169Z",
+  "log": [
+    {
+      "at": "2026-12-24T11:57:39.362Z",
+      "do": "start",
+      "station": 6
+    }
+  ]
+}
