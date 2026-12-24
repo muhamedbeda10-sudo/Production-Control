@@ -3,7 +3,8 @@
 // tab grids (plans, Daily Report, ...) stay for the Excel report; the screens read this.
 import { num0, type Cell, type Grid, type Value } from "./values";
 import { PLAN, type Line } from "./layout";
-import { TX_PART, boxPlanRow, planBands, productionRecords, txPlanRow, type PlanStage } from "./inputs/tables";
+import { boxPlanRow, planBands, txPlanRow, type PlanStage } from "./inputs/tables";
+import { SHOT_PART, placeShots } from "./shotPlacement";
 import type { AttArea, DeptAttendance } from "./report/att";
 import { SHOT, type Routing } from "../../domain/rules/routing";
 import type { DashDelayedList, DashHeat, DashLine, DashStageShares, LineFigures, Order, PaperGaps, PlanOut, TrackInputs } from "./types";
@@ -178,21 +179,15 @@ export interface TrackingResultOfDeps {
 
 const txt = (c: Value) => (c === undefined || c === null ? "" : String(c).trim());
 const low = (c: Value) => txt(c).toLowerCase();
-/** The Log's TX component names (lower case) as plan parts. */
-const SHOT_PART: Readonly<Record<string, string>> = Object.fromEntries(Object.values(TX_PART).map((p) => [p.toLowerCase(), p]));
-
 const cellOf = (stage: PlanStage, value: Value): PlanCell => {
   const t = txt(value);
   return { stage, done: num0(value), mark: t === "-" ? "none" : t === "OSP" ? "osp" : null, value };
 };
 
 /**
- * Shot blasting to date per TX order line and part: the Log's valid TX 'Shot Blasting' rows of whole components (a row
- * with Parts # is pieces and makes no unit), up to the report day, put on the TX plan's orders of their FG (and BoM when
- * the row names one): the MO the row names first, else oldest first in the plan's order among the orders not yet
- * Finished, never past what an order still takes of the part (its quantity; none when the plan buys the part or the
- * model lacks it). The plan has no shot-blast column; this is its to-date figure. The Log is read as recorded (the run's
- * own records fill a blank FG in, which would place rows elsewhere). Painting closes shot blasting (#797, Beda 15-12): a
+ * Shot blasting to date per TX order line and part: its papers up to the report day as `placeShots` puts them on the
+ * orders, never past an order's quantity (none when the plan buys the part or the model lacks it). The plan has no
+ * shot-blast column; this is its to-date figure. Painting closes shot blasting (#797, Beda 15-12): a
  * part whose route has Shot Blasting is never below its plan Painting cell (the core's: its last plan stage), a floor
  * under the papers, never added to them (ADR 0025).
  */
@@ -203,25 +198,8 @@ export function shotOpen(x: TxOrderLine, part: string): boolean {
 }
 
 function shotBlastToDate(inp: TrackInputs, logIJ: TrackingResultOfDeps["logIJ"], lines: TxOrderLine[], routing: Routing): void {
-  const rd = typeof inp.rd === "number" ? inp.rd : Infinity;
   const open = (x: TxOrderLine, part: string) => (shotOpen(x, part) ? num0(x.qty) : 0);
-  const give = (x: TxOrderLine, part: string, q: number) => {
-    const have = x.shotBlast[part] ?? 0, put = Math.min(q, Math.max(0, open(x, part) - have));
-    if (put > 0) x.shotBlast = { ...x.shotBlast, [part]: have + put };
-    return q - put;
-  };
-  productionRecords(inp.log).forEach((r, i) => {
-    const part = SHOT_PART[low(r.part)], q = r.qty, day = r.date;
-    if (!part || !/^shot blast/i.test(txt(r.stage)) || txt(r.partsNo) || typeof q !== "number" || q <= 0 || typeof day !== "number" || day > rd) return;
-    const [check, line] = logIJ[i] ?? [];
-    if (!txt(check).startsWith("✓") || txt(line) !== "TX") return;
-    const mo = low(r.mo), fg = low(r.fg), bom = low(r.bom);
-    const fits = lines.filter((x) => low(x.fg) === fg && (!bom || low(x.bom) === bom));
-    const pinned = mo ? fits.filter((x) => low(x.mo) === mo || low(x.mo).endsWith(`/${mo}`)) : [];
-    // an order the plan marks Finished takes only what names it
-    let left = q;
-    for (const x of [...pinned, ...fits.filter((y) => y.status !== "Finished")]) if (left > 0) left = give(x, part, left);
-  });
+  for (const p of placeShots(inp, logIJ, lines, open)) p.line.shotBlast = { ...p.line.shotBlast, [p.part]: (p.line.shotBlast[p.part] ?? 0) + p.qty };
   for (const x of lines) x.shotPapers = { ...x.shotBlast };
   for (const x of lines) for (const p of x.parts) {
     if (!SHOT_PART[low(p.part)] || routing.noStage("TX", p.part, SHOT)) continue;
