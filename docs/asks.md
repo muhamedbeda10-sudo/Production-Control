@@ -9,3 +9,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A003 | Three things of the old Orders pages back: several departments in the week plan, the orders on the week plan in the list, the reason written in the delay record | 2026-12-24 | L003 |
 | A004 | Orders and Records easy to read on a phone and on a small laptop, and what was left of the old pages cleaned | 2026-12-24 | L004 |
 | A005 | Hadi 0.17.3: on a phone a press on the message at the foot never presses the button under it, and a double press answers one question; tried on the delete and confirm windows before the release | 2026-12-24 | L005 |
+| A006 | The meter box press figure in the daily report names what was pressed: top plates are not called boxes | 2026-12-24 | L006 |

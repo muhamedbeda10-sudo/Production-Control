@@ -10,4 +10,8 @@ press moved on each MO are unchanged (Plan Tracker, Trace, the drill's MO rows).
 `lineDeptSection` (`lib/tracking/engine/report/dashboard.ts`), beside the hinge cover / glass pieces (D119). Number and
 screen locks re-taken: only the report's MB Pressing cells moved.
 
-_No rule test: the number and screen locks pin the cell (lib/tracking/numberLock.test.ts, screenLock.test.ts)._
+24-12 (#1305): the word follows what was pressed. "N Box" only when every piece is the box itself (Parts #1, or a row
+with no Parts #); the top plate (Parts #2) is a key part too, so a day that pressed plates read "740 Box" and now reads
+"740 pcs". Label only: the pieces counted and Achieved are as before.
+
+_The word: lib/tracking/productionFigures.test.ts. No other rule test: the number and screen locks pin the cell (lib/tracking/numberLock.test.ts, screenLock.test.ts)._

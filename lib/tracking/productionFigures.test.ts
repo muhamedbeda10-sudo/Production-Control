@@ -50,3 +50,25 @@ describe("production report figures (#802)", () => {
       out.mtr.rows.filter((r) => /^G$/i.test(tagOf(r))).map((r) => [r[1], r[2], r[3], r[r.length - 3]]));
   }, 120_000);
 });
+
+describe("the meter box press cell says what was pressed (ADR 0127, #1305)", () => {
+  const rd = ENG.logDays(inp)[0];
+  const cellOf = (...parts: string[]) => {
+    const press = parts.map((p) => [rd, "Day", "Pressing", "MB Press", "FG-LV-B-DMB-000002", "BODY", 100, "", p, "", ""]);
+    const log = inp.log.filter((r) => !(r[0] === rd && /^(pressing|bending)$/i.test(String(r[2])) && r[5] === "BODY"));
+    const out = ENG.computeAll({ ...inp, rd, shift: "", log: [...log, ...press] }) as TrackOutput;
+    return out.result.production.depts.find((d) => d.group === "MB" && d.dept === "Pressing" && d.component === "BODY");
+  };
+  it("the box itself (Parts #1), or a row with no Parts #, reads Box", () => {
+    expect(cellOf("1")).toMatchObject({ shown: "100 Box", counted: 100 });
+    expect(cellOf("")).toMatchObject({ shown: "100 Box", counted: 100 });
+  });
+  it("top plates (Parts #2) read pcs, alone or beside boxes, with the same figures", () => {
+    expect(cellOf("2")).toMatchObject({ shown: "100 pcs", counted: 100 });
+    expect(cellOf("1", "2")).toMatchObject({ shown: "200 pcs", counted: 200 });
+  });
+  it("a bracket beside boxes is neither counted nor named", () => {
+    expect(cellOf("1", "3")).toMatchObject({ shown: "100 Box", counted: 100 });
+    expect(cellOf("1,3")).toMatchObject({ shown: "100 Box", counted: 100 });
+  });
+});
