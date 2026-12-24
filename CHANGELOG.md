@@ -4,7 +4,14 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-## 2026-12-24 evening 88, Riyadh (Hadi 0.17.3 #1306)
+Nothing yet.
+
+## 2026-12-24 evening 89, Riyadh (the meter box press figure's word #1305)
+
+- Deploy note: no migration, no figure changed; the engine's version moves to B27, so the stored days are written again by themselves in the first minutes. Way back: release 88, master `03927b11`.
+- **The meter box press figure says what was pressed** (#1305): the Daily Report reads "N Box" only for the box itself; a day of top plates reads "740 pcs", not "740 Box". The figures and Achieved are the same.
+
+## 2026-12-24 evening 88, Riyadh (master `03927b11`: Hadi 0.17.3 #1306)
 
 - Deploy note: no migration, no figure changed. Way back: release 87, master `f2059700`.
 - **Hadi 0.17.3** (#1306): on a phone, a press on the message at the foot no longer presses the button under it; a question starts on Cancel, and a double press answers one question only; after Cancel the keyboard stands where it was (not yet after the right-click menu).
