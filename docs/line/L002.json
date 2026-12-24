@@ -8,6 +8,31 @@
       "at": "2026-12-24T11:57:39.362Z",
       "do": "start",
       "station": 6
+    },
+    {
+      "at": "2026-12-24T12:00:42.962Z",
+      "do": "decide",
+      "id": "L002-D1",
+      "kind": "permission",
+      "what": "hadi-gate goes to 0.17.1 and names the tests that must have run; .github/workflows/ci.yml gives that job a name without a comma and always tests when run by hand. No right is added"
+    },
+    {
+      "at": "2026-12-24T12:00:43.009Z",
+      "do": "pass",
+      "station": 6,
+      "note": "0.17.1 put in with init, the application's own check named, its job renamed"
+    },
+    {
+      "at": "2026-12-24T12:00:43.229Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T12:00:43.266Z",
+      "do": "pass",
+      "station": 7,
+      "note": "A002: on a copy a finished release was refused while its tests never ran, were skipped or failed, and merged once they passed; going back passed with a word",
+      "sheet": 3
     }
   ]
 }
