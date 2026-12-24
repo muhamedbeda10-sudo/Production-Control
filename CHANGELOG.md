@@ -8,7 +8,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 - Deploy note: no migration, no figure changed. Way back: release 86, master `fea7e19c`.
 - **Orders and Records are cards on a phone** (#1298): the quantity, the due day, how late and why stand in the card, in place of a table that moved sideways; the picks above are one line; pressing Details opens the row.
-- **Nothing cut on a small laptop (1280 px)** (#1298): Orders, the delay record, Records, the MTR's rows, the data checks and the change history fit their columns. By order on the meter boxes, with its eight components, still moves sideways.
+- **Nothing cut on a small laptop (1280 px)** (#1298): Orders, the delay record, Records, the MTR's rows, the data checks and the change history fit their columns. By order on the meter boxes, with its eight components, and the stops over 30 days still move sideways.
 - **A BoM pasted from Excel with no heads is read as a BoM**, no longer as an FG (#1298).
 - **An old link to one order** (`/tracker?mo=`) opens that order (#1298).
 - **The API's guides and tools name the pages as they are now**, and code nothing used any more is out (#1298).
