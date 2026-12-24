@@ -1,4 +1,5 @@
 import "server-only";
+import { logError } from "@/lib/server/errorLog";
 import { canSee } from "@/lib/domain/access";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { addDaysISO, presetRange, weekStartISO } from "@/lib/domain/dateSlicer";
@@ -22,12 +23,12 @@ export async function alertsOf(hidden: ReadonlySet<string>, now: Date): Promise<
   if ((await engineDayOff(now)) !== false) return null;
   const day = factoryDayISO(now), seen = linesSeen(hidden);
   if (!canSee(hidden, "report.read") || seen.length === 0) return [];
-  const [reads, week] = await Promise.all([Promise.allSettled(WATCHES.map((w) => w.read(now))), weekReport(day, now).catch((e) => { console.error("alerts: the week's report failed", e); return null; })]);
+  const [reads, week] = await Promise.all([Promise.allSettled(WATCHES.map((w) => w.read(now))), weekReport(day, now).catch((e) => { logError("alerts: the week's report failed", e); return null; })]);
   const out: Alert[] = [];
   if (week) out.push({ tag: week.tag, title: week.title, kind: "report", markdown: weekSummaryMarkdown(hidden.has("shifts") ? { ...week.s, stops: null } : week.s, seen) });
   WATCHES.forEach((w, i) => {
     const r = reads[i];
-    if (r.status === "rejected") { console.error(`alerts: the ${w.tag} read failed`, r.reason); return; }
+    if (r.status === "rejected") { logError(`alerts: the ${w.tag} read failed`, r.reason); return; }
     if (!r.value) return;
     const byLine = w.byLine(r.value), lines = seen.filter((l) => byLine[l].length > 0);
     if (lines.length) out.push({ tag: w.tag, title: w.title(day), kind: "alert", markdown: w.markdown(r.value, lines) });

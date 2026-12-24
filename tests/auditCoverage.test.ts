@@ -24,6 +24,7 @@ const NOT_AUDITED: Record<string, string> = {
   // records that are their own history: append-only, each row with who and when
   TrackMeta: "the stamp of the inputs in force, moved by every logged recording",
   MtrSyncRun: "the MTR sync's run log, itself a log (ADR 0008)",
+  ErrorLog: "the app's own errors (ADR 0136), itself a log: written by the server alone, nothing of the factory's in it",
   ImportFile: "a file read, by its hash, with who and when; never changed",
   ClosingCutover: "Closing's cutover figures, frozen once (#275)",
   ClosingCutoverRun: "when Closing's cutover was frozen",

@@ -1,4 +1,5 @@
 import { bearerOk, envSecret } from "@/lib/server/scheduler";
+import { logError } from "@/lib/server/errorLog";
 import { mtrSyncRuns } from "@/lib/server/tracking";
 import { runMtrSync } from "@/lib/server/mtrSyncRun";
 
@@ -36,7 +37,7 @@ export async function GET(request: Request) {
   try {
     return answer({ ok: true, runs: await mtrSyncRuns() });
   } catch (e) {
-    console.error("mtr sync: the runs could not be read", e);
+    logError("mtr sync: the runs could not be read", e);
     return answer({ ok: false, error: "The runs could not be read (see the server's logs)." }, 500);
   }
 }

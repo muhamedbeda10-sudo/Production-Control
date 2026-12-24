@@ -628,7 +628,7 @@ describe("the route", () => {
     const res = await post({ auth: ok, body: bodyOf([...TEN, mtr(46365)]) });
     expect(res.status).toBe(200);
     expect(stored()).toHaveLength(11);
-    expect(console.error).toHaveBeenCalledWith("mtr sync: the run could not be logged", expect.any(Error));
+    expect(console.error).toHaveBeenCalledWith("[mtr sync: the run could not be logged]", expect.any(Error));
   });
 
   it("gives the last 20 runs, newest first", async () => {

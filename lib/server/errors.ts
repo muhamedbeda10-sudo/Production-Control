@@ -1,5 +1,6 @@
 import "server-only";
 import type { ResultCode } from "@/lib/domain/result";
+import { logError } from "@/lib/server/errorLog";
 
 /**
  * An error whose message was written for the person: thrown on purpose (often
@@ -27,7 +28,7 @@ export class UserError extends Error {
  * query path and the database host; the driver's name constraints and
  * columns. Shop-floor users cannot act on any of that, and the host must not
  * be printed to them. `userMessage` keeps the full error in the server log
- * (console.error, so Vercel's log drain picks it up) and returns a single
+ * (`logError`: the container's log, and its few words in ErrorLog) and returns a single
  * plain sentence to show instead.
  *
  * What comes back, in order:
@@ -74,11 +75,14 @@ export async function refusalOf(check: () => unknown): Promise<string | null> {
 }
 
 export function userMessage(e: unknown, what: string): string {
-  console.error(`[${what}]`, e);
-  if (e instanceof UserError) return e.message;
+  // a refusal written for the person is no fault of the app: the container's log only, never ErrorLog
+  if (e instanceof UserError || (prismaCodeOf(e) === null && isOwnSentence(e))) {
+    console.error(`[${what}]`, e);
+    return e.message;
+  }
+  logError(what, e);
   const prismaCode = prismaCodeOf(e);
   if (prismaCode !== null) return prismaSentence(prismaCode, what);
-  if (isOwnSentence(e)) return e.message;
   return generic(what);
 }
 

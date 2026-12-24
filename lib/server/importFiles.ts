@@ -1,4 +1,5 @@
 import "server-only";
+import { logError } from "@/lib/server/errorLog";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { isSha256, type ImportFileRef, type ImportKind, type PriorImport } from "@/lib/domain/importGuard";
@@ -45,7 +46,7 @@ export async function noteImport(a: {
     });
     return row.id;
   } catch (e) {
-    console.error("[import file] not kept", e);
+    logError("[import file] not kept", e);
     return null;
   }
 }

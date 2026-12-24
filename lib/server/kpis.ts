@@ -1,4 +1,5 @@
 import "server-only";
+import { logError } from "@/lib/server/errorLog";
 import { isoOf, serialOf } from "@/lib/domain/dates";
 import { stopsPareto } from "@/lib/domain/downtime";
 import { round1 } from "@/lib/domain/shifts";
@@ -23,7 +24,7 @@ const KINDS: readonly KpiPeriodKind[] = ["week", "month"];
 export async function kpisOf(day: string, now = new Date()): Promise<KpiPeriod[] | null> {
   const [serials, hrs, wipNow, del] = await Promise.all([
     recordedDays(), getShiftHours(), engineWipAging(now).catch(() => null),
-    engineDelivery(now).catch((e) => { console.error("KPIs: the delivery KPIs failed", e); return null; }), // once a report: a run per oven day
+    engineDelivery(now).catch((e) => { logError("KPIs: the delivery KPIs failed", e); return null; }), // once a report: a run per oven day
   ]);
   const wip = wipNow ? Object.fromEntries(PRODUCT_LINES.map((l) => [l, wipSummary(wipNow, l)])) : undefined;
   const delivery = del ? Object.fromEntries(del.lines.map((l) => [l.line, kpiDeliveryOf(l)])) : undefined;

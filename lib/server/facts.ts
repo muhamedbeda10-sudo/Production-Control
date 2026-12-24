@@ -1,4 +1,5 @@
 import "server-only";
+import { logError } from "@/lib/server/errorLog";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { isoOf, serialOf } from "@/lib/domain/dates";
@@ -37,7 +38,7 @@ const hashOf = (f: unknown) => createHash("sha1").update(JSON.stringify(f)).dige
 
 function runPass(): Promise<void> {
   if (F.pass) { F.again = true; return F.pass; }
-  F.pass = pass().catch((e) => console.error("facts: the pass stopped", e)).finally(() => {
+  F.pass = pass().catch((e) => logError("facts: the pass stopped", e)).finally(() => {
     F.pass = null;
     if (F.again) { F.again = false; void runPass(); }
     else void warmAfterWrites(); // the rest of the background runs, once the facts are done

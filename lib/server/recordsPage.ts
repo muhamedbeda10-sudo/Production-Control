@@ -1,4 +1,5 @@
 import "server-only";
+import { logError } from "@/lib/server/errorLog";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { componentName } from "@/lib/domain/componentName";
 import { formatFigure } from "@/lib/domain/format";
@@ -80,7 +81,7 @@ export interface AttendanceFeed {
 /** Records › Attendance: the day's rows as recorded and what a shift typed by hand starts from (#977, #269, ADR 0042). */
 export async function attendanceFeed(day: string, me: User): Promise<AttendanceFeed> {
   const [hours, eng, typed, sources, rows, noProduction] = await Promise.all([
-    getShiftHours(), engineShifts(day).catch((e: unknown) => { console.error("[records] the engine's attendance failed", e); return null; }), attOfDay(day).catch(() => null), attSourcesOf(day), attRowsOfDay(day), noProductionFeed(day, me),
+    getShiftHours(), engineShifts(day).catch((e: unknown) => { logError("[records] the engine's attendance failed", e); return null; }), attOfDay(day).catch(() => null), attSourcesOf(day), attRowsOfDay(day), noProductionFeed(day, me),
   ]);
   const groups = (eng?.groups ?? []).map((g) => ({ line: g.line, depts: g.rows.map((r) => r.dept) })), now = factoryNow(new Date());
   return {
