@@ -84,7 +84,7 @@ export function partsMapHref(line: ProductLine, bom?: string | null): string {
   return `/admin/library?${q}`;
 }
 
-/** The parts map a recorded row counts by, opened on Setup: the page finds it as the engine does (`countedMap`), so a line
+/** The parts map a recorded row counts by (`mo` = the order written on the paper, not the one it was placed on), opened on Setup: the page finds it as the engine does (`countedMap`), so a line
  *  is never added to an empty map beside it. */
 export function rowMapHref(row: { line: ProductLine; bom: string; fg: string; mo: string; part: string }): string {
   const q = new URLSearchParams({ table: "maps", line: row.line });

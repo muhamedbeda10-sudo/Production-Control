@@ -80,7 +80,7 @@ export function AddToMap({ row, onClose, onSaved }: { row: LogEntry; onClose: ()
   const of = row.bom || row.fg;
   useEffect(() => {
     let live = true;
-    void readPartsMap({ line: row.line, model: of, counts: { mo: row.placedMo || row.mo, fg: row.fg, component: row.part } }).catch(() => ({ ok: false as const, error: "Check your connection and try again." }))
+    void readPartsMap({ line: row.line, model: of, counts: { mo: row.mo, fg: row.fg, component: row.part } }).catch(() => ({ ok: false as const, error: "Check your connection and try again." }))
       .then((r) => { if (!live) return; if (r.ok) setView(r.data); else setError(r.error); });
     return () => { live = false; };
   }, [row, of, attempt]);
