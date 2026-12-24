@@ -1,6 +1,6 @@
 # Design system
 
-The look and the parts are **Hadi's** (`hadi-ui`, `vendor/hadi-ui-<version>.tgz`, 0.15.1 now), used whole: its components, its stylesheet and its fonts (ADR 0137). How each part is used is in the library itself: `node_modules/hadi-ui/docs/` (`components.md`, `guide.md`, `modules.md`, `templates.md`). This file holds only what is this application's own.
+The look and the parts are **Hadi's** (`hadi-ui`, `vendor/hadi-ui-<version>.tgz`, 0.17.3 now), used whole: its components, its stylesheet and its fonts (ADR 0137). How each part is used is in the library itself: `node_modules/hadi-ui/docs/` (`components.md`, `guide.md`, `modules.md`, `templates.md`). This file holds only what is this application's own.
 
 1. **Build from the library's parts.** No hand-made filter, menu, dialog, side panel, tab, switch, badge or table. What the library lacks, and any other application would want, is asked of the Hadi project; it is never repaired here.
 2. **A server component** takes its parts from `components/pages/kit.ts`, never from `hadi-ui`, which would send the whole library to the browser.
