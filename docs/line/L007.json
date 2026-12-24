@@ -1,0 +1,24 @@
+{
+  "piece": "L007",
+  "name": "Hadi 0.17.5",
+  "way": "short",
+  "opened": "2026-12-24T17:13:54.524Z",
+  "log": [
+    {
+      "at": "2026-12-24T17:13:54.699Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-24T17:20:17.831Z",
+      "do": "pass",
+      "station": 6,
+      "note": "The pages are on hadi-ui 0.17.5; nothing of the app's own had to change"
+    },
+    {
+      "at": "2026-12-24T17:20:18.851Z",
+      "do": "start",
+      "station": 7
+    }
+  ]
+}

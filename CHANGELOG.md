@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-Nothing yet.
+- **Hadi 0.17.5** (#1310): on a phone, the second press of a double one no longer falls on what lay under the window that closed (the menu at the foot, or a button). The library's bar for saving now stands above that menu; no page of the app has that bar.
 
 ## 2026-12-24 evening 89, Riyadh (the meter box press figure's word #1305)
 

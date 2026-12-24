@@ -1,6 +1,7 @@
 # Hadi in Production Control
 
-Hadi 0.17.0 for the check (`.github/hadi-gate.mjs`), 0.17.3 for every page. Way: existing. Station now: 10, the remarks; every page is on Hadi (releases 83 to 87). Waiting for: nothing.
+Hadi 0.17.0 for the check (`.github/hadi-gate.mjs`), 0.17.5 for every page. Way: existing. Station now: 10, the remarks; every page is on Hadi (releases 83 to 87). Waiting for: nothing.
+Faults looked at: H004 (24-12: none of the four is here: H001 one person uses the app and the reviewed writes refuse a stale one, H002 a name with a slash or a leading dot is refused, H003 no CSV, and Excel files hold text as text, H004 ADR 0051 compares the tree).
 Product: `docs/product.md`. Pages: `docs/design-system.md`. System: `docs/system.md`. What must not be lost: `docs/checklist.md`. Asks: `docs/asks.md`. Releases: `docs/release.md`. The line: `docs/line/`.
 
 ## Decisions
@@ -16,7 +17,8 @@ Product: `docs/product.md`. Pages: `docs/design-system.md`. System: `docs/system
 
 ## Its own remarks
 
-- 2026-12-24, 0.17.3: a double press on the answer of a question on a phone presses once, but its second press lands on the bottom menu under it and changes the page (told to Hadi).
+- 2026-12-24: a double press on the answer of a question on a phone landed its second press on the menu under it. Repaired in Hadi 0.17.4, tried here by touch: one press counts and the page stays.
+- 2026-12-24, 0.17.5, not repaired in Hadi yet: a list drawn as cards on a phone shows no total (Orders by station and by order, Records, the Handover's steps); printing a list of over 80 rows gives the rows in view and then empty pages where the page does not use `usePrinting` (seen in Setup's paper codes and Change history).
 - Phones are tried with touch on (`isMobile`, `hasTouch`): a small window alone shows the mouse's sizes.
 
 ## Hadi's rules here (24-12-2026, at release 87)
