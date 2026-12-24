@@ -1,4 +1,5 @@
 import "server-only";
+import { logError } from "@/lib/server/errorLog";
 import { factoryDayISO, isoOf } from "@/lib/domain/dates";
 import { machineStopTrend, stopsPareto, type MachineTrend } from "@/lib/domain/downtime";
 import { round1 } from "@/lib/domain/shifts";
@@ -30,7 +31,7 @@ export async function weekSummary(from: string, to: string, now: Date): Promise<
   const { windows, cut } = trendWeeks(from, to, factoryDayISO(now));
   const [days, sheet, [stops, ...earlier]] = await Promise.all([
     recordedDays(),
-    engineWeekly(null, to).catch((e) => { console.error("week summary: the weekly view failed", e); return null; }),
+    engineWeekly(null, to).catch((e) => { logError("week summary: the weekly view failed", e); return null; }),
     stopHoursByWindow(windows, now),
   ]);
   if (!days) return null;

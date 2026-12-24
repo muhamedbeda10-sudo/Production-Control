@@ -1,4 +1,5 @@
 import "server-only";
+import { logError } from "@/lib/server/errorLog";
 import { randomBytes } from "node:crypto";
 import type { User } from "@prisma/client";
 import { prisma } from "@/lib/db";
@@ -77,7 +78,7 @@ export async function apiCall(request: Request, fn: (user: User) => Promise<Resp
     const out = await actingAs(row.userId, fn);
     return out ?? apiRefusal(401, "auth", "The token's account is deactivated.");
   } catch (e) {
-    console.error("API: the call failed", e);
+    logError("API: the call failed", e);
     return apiRefusal(500, "error", "The call failed on the server. Nothing was changed unless the answer said so; try again.");
   }
 }

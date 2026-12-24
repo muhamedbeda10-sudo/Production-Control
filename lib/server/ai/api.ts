@@ -1,4 +1,5 @@
 import "server-only";
+import { logError } from "@/lib/server/errorLog";
 import { randomUUID } from "node:crypto";
 import type { User } from "@prisma/client";
 import { prisma } from "@/lib/db";
@@ -69,7 +70,7 @@ export async function apiRunTool(user: User, name: string, raw: Record<string, u
     r = await tool.run(checked.input, ctx);
   } catch (e) {
     // the error stays in the server's log: the caller gets a fixed sentence (ADR 0076)
-    console.error(`API: ${name} failed`, e);
+    logError(`API: ${name} failed`, e);
     r = { ok: false, text: "The look-up failed on the server. Nothing was changed; try again, or narrow the input." };
   }
   return apiAnswer(answerOf(r), r.ok ? 200 : 422);

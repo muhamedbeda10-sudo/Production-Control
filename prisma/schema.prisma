@@ -1014,3 +1014,27 @@ model Request {
 
   @@index([status, due])
 }
+
+// The app's own errors on the server (#1292, ADR 0136): one row per error and version, counted; kept 90 days after the
+// last time. After a release: the rows of the new version whose place and message the version before did not have.
+// An error only the browser saw, and one while the database is down, are not here.
+model ErrorLog {
+  id        Int      @id @default(autoincrement())
+  // what makes two errors the same one: version, place, kind and the message without its numbers, hashed
+  mark      String   @unique
+  // the commit the server ran (as /api/version says it), "" when not built by a deploy
+  version   String
+  // what the app was doing: the action's words, or the method and the page's address without its values
+  place     String
+  // the error's class, with the database's code when it has one
+  kind      String
+  // its words in short, with no address, email or key
+  message   String
+  // the first lines of the app's own code it passed
+  stack     String   @default("")
+  times     Int      @default(1)
+  createdAt DateTime @default(now())
+  lastAt    DateTime @default(now())
+
+  @@index([lastAt])
+}

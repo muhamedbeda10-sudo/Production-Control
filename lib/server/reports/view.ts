@@ -1,4 +1,5 @@
 import "server-only";
+import { logError } from "@/lib/server/errorLog";
 import { addDaysISO, daysBetweenISO, periodFromAddress } from "@/lib/domain/dateSlicer";
 import { factoryDayISO, isoOf, parseISODate } from "@/lib/domain/dates";
 import { lineParam, type ProductLine } from "@/lib/domain/lines";
@@ -122,7 +123,7 @@ async function rowsOf(q: Query, a: ReportArgs, now: Date): Promise<Row[]> {
   const days = src.grain === "day" && src.days && s.from !== s.to ? a.days.filter((d) => d >= s.from && d <= s.to) : null;
   const rows = (days
     ? Promise.all(days.map(async (d) => ({ day: d, rows: await rowsOf({ ...q, offset: undefined }, { ...a, day: d, from: d, to: d }, now) }))).then((per) => sumDays(src, per) ?? [])
-    : loadSource(src.id as SourceId, s)).catch((e: unknown) => { console.error(`report source ${src.id} failed`, e); kept.delete(k); throw e; });
+    : loadSource(src.id as SourceId, s)).catch((e: unknown) => { logError(`report source ${src.id} failed`, e); kept.delete(k); throw e; });
   kept.set(k, { at: t, rows });
   if (kept.size > KEEP) kept.delete(kept.keys().next().value!);
   return rows;

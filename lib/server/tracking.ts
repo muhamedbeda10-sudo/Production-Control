@@ -1,4 +1,5 @@
 import "server-only";
+import { logError } from "@/lib/server/errorLog";
 import { deliveryRiskOf, type DeliveryRisk } from "@/lib/tracking/deliveryRisk";
 import { stuckWorkOf, wipAgingOf, type StuckWork, type WipAging } from "@/lib/tracking/stuckWork";
 import { createHash } from "node:crypto";
@@ -226,7 +227,7 @@ export async function logMtrRun(e: MtrRunEntry, at = new Date()): Promise<void> 
       },
     });
   } catch (err) {
-    console.error("mtr sync: the run could not be logged", err);
+    logError("mtr sync: the run could not be logged", err);
   }
 }
 
@@ -546,7 +547,7 @@ function seedFromSheetFinal(): Promise<boolean> {
       console.warn(`tracking: SEEDED an empty database with the sheet's last state (09-12, ${r.rows} rows) from ${SHEET_FINAL}`);
       return true;
     } catch (e) {
-      console.error("tracking: the sheet's last state could not be taken", e);
+      logError("tracking: the sheet's last state could not be taken", e);
       return false;
     } finally {
       S.seeding = null;

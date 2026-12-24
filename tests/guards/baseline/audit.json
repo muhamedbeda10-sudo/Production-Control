@@ -4,6 +4,7 @@
     "AuditLog": 1,
     "ClosingCutover": 1,
     "ClosingCutoverRun": 1,
+    "ErrorLog": 1,
     "FactAttendance": 1,
     "FactDay": 1,
     "FactDept": 1,
