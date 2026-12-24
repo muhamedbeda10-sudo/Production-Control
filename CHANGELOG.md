@@ -4,6 +4,15 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-24 evening 87, Riyadh (the phone, a small laptop, and what was left of the old pages #1298)
+
+- Deploy note: no migration, no figure changed. Way back: release 86, master `fea7e19c`.
+- **Orders and Records are cards on a phone** (#1298): the quantity, the due day, how late and why stand in the card, in place of a table that moved sideways; the picks above are one line; pressing Details opens the row.
+- **Nothing cut on a small laptop (1280 px)** (#1298): Orders, the delay record, Records, the MTR's rows, the data checks and the change history fit their columns. By order on the meter boxes, with its eight components, and the stops over 30 days still move sideways.
+- **A BoM pasted from Excel with no heads is read as a BoM**, no longer as an FG (#1298).
+- **An old link to one order** (`/tracker?mo=`) opens that order (#1298).
+- **The API's guides and tools name the pages as they are now**, and code nothing used any more is out (#1298).
+
 ## 2026-12-24 afternoon 86, Riyadh (three things of the old Orders pages back #1301)
 
 - Deploy note: no migration. Way back: release 85, master `279ee2ca`.

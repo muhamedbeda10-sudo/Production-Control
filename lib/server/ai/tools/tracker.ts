@@ -8,14 +8,14 @@ import { LINE_LABEL, PRODUCT_LINES, isBoxLine, type ProductLine } from "@/lib/do
 import { lvItemLabel, madeOfLabel, partPerBox } from "@/lib/domain/meterBox";
 import { type ReadTool } from "./types";
 
-// The Plan Tracker for the assistant: the orders as the tracker computes
-// them (since D208 the tracking engine's plans, as the Plan Tracker shows them). Read only: nothing on an order is
+// The Orders page for the assistant: the orders as the tracker computes
+// them (since D208 the tracking engine's plans, as the Orders page shows them). Read only: nothing on an order is
 // changed from the tracker (its numbers are recorded with Record papers).
 
 const MO = { type: "string", minLength: 1, maxLength: 60, description: "The MO number exactly as on the plan (e.g. PF01/MO/12345)." } as const;
 const MOS = (max: number) => ({ type: "array", items: MO, minItems: 1, maxItems: max, description: "MO numbers exactly as on the plan." }) as const;
 
-/** The Plan Tracker's rows exactly as the screen has them (app/tracker/page.tsx): the tracking engine's plans (D208);
+/** The Orders page's rows exactly as the screen has them (app/tracker/page.tsx): the tracking engine's plans (D208);
  *  none while nothing is recorded in the app. */
 export const screenRows = {
   tr: async () => (await engineTracker())?.tr ?? [],
@@ -34,7 +34,7 @@ interface GetOrdersInput {
 }
 
 /** The line's whole order list (no MO or BoM asked; the Orders Registry's list, which left the app 15-12): one short row
- *  per Plan Tracker order, in the tracker's order, at most this many. */
+ *  per Orders page order, in the tracker's order, at most this many. */
 const LIST_MAX = 600;
 
 export const getOrders: ReadTool<GetOrdersInput> = {
@@ -43,14 +43,14 @@ export const getOrders: ReadTool<GetOrdersInput> = {
   cacheable: true,
   title: "Reading the orders on the tracker",
   description:
-    "The orders exactly as the Plan Tracker computes them: status, hold, priority, required quantity, the qty a plan import is holding back, plan months, the spec columns, and per component what is cut, welded, shot blasted, painted (never the core frame) and delivered, what is made outside (OSP), which components the order does not need, and how many complete sets are done and left. An LV order made part by part lists its parts' own stages; a meter box's Box assy (BOX) and Bottom cover assy (BTM) are pressed after their punch, so they carry punching (the punched) and pressing (the pressed — what bending can take). Give MO numbers or a BOM. With neither: the line's whole order list (the Orders Registry's, which left the app 15-12), one short row per order (MO, SOI, customer, BOM, FG, kVA, product, required, plan months, status, sets done / left), narrowed to a plan month with month.",
+    "The orders exactly as the Orders page computes them: status, hold, priority, required quantity, the qty a plan import is holding back, plan months, the spec columns, and per component what is cut, welded, shot blasted, painted (never the core frame) and delivered, what is made outside (OSP), which components the order does not need, and how many complete sets are done and left. An LV order made part by part lists its parts' own stages; a meter box's Box assy (BOX) and Bottom cover assy (BTM) are pressed after their punch, so they carry punching (the punched) and pressing (the pressed — what bending can take). Give MO numbers or a BOM. With neither: the line's whole order list (the Orders Registry's, which left the app 15-12), one short row per order (MO, SOI, customer, BOM, FG, kVA, product, required, plan months, status, sets done / left), narrowed to a plan month with month.",
   schema: {
     type: "object",
     properties: {
       mos: { ...MOS(60) },
       bom: { type: "string", minLength: 1, maxLength: 60, description: "A BOM — every order on it." },
       line: { type: "string", enum: [...PRODUCT_LINES], description: "TR transformers, LV panels (USS / PSS) or MB meter boxes; defaults to the line the request names (?line=)." },
-      month: { type: "string", minLength: 1, maxLength: 20, description: "The whole list only: the orders of this plan month, as the Plan Tracker names it (e.g. Dec-2026)." },
+      month: { type: "string", minLength: 1, maxLength: 20, description: "The whole list only: the orders of this plan month, as the Orders page names it (e.g. Dec-2026)." },
     },
     additionalProperties: false,
   },
@@ -62,8 +62,8 @@ export const getOrders: ReadTool<GetOrdersInput> = {
   async run(i, ctx) {
     const want = (mo: string, bom: string) => (i.mos ? i.mos.includes(mo) : true) && (i.bom ? bom.toUpperCase() === i.bom : true);
     const line = i.line ?? ctx.line ?? "TR";
-    // each line's Plan Tracker is a screen of its own (as get_tracker_summary)
-    if (!canSeePath(ctx.hidden, "/orders", line)) return { ok: false, text: `The ${LINE_LABEL[line]} Plan Tracker is not opened for this person.` };
+    // each line's Orders page is a screen of its own (as get_tracker_summary)
+    if (!canSeePath(ctx.hidden, "/orders", line)) return { ok: false, text: `The ${LINE_LABEL[line]} Orders page is not opened for this person.` };
     if (!i.mos && !i.bom) return orderList(line, i.month);
     if (isBoxLine(line)) {
       const rows = rowsOfLine(await screenRows.lv(), line).filter((r) => want(r.mo, r.bom));
@@ -135,11 +135,11 @@ async function orderList(line: ProductLine, month: string | undefined) {
       mo: r.mo, soi: r.soi, urgent: r.urgent, customer: r.customer, bom: r.bom, kva: r.kva, rating: r.rating, colorRal: r.colorRal,
       required: r.required, months: r.months, status: r.status, completeSets: r.complete, setsLeft: r.remaining,
     }));
-  if (rows.length === 0) return { ok: true, text: `No ${LINE_LABEL[line]} order${month ? ` in ${month}` : ""} on the Plan Tracker.` };
+  if (rows.length === 0) return { ok: true, text: `No ${LINE_LABEL[line]} order${month ? ` in ${month}` : ""} on the Orders page.` };
   const shown = rows.slice(0, LIST_MAX);
   return {
     ok: true,
-    links: [{ label: `${LINE_LABEL[line]} Plan Tracker`, href: `/orders?line=${line}` }],
+    links: [{ label: `${LINE_LABEL[line]} Orders page`, href: `/orders?line=${line}` }],
     text: JSON.stringify({ line, month: month ?? null, orders: rows.length, required: rows.reduce((s, r) => s + r.required, 0), ...(rows.length > shown.length ? { shown: shown.length } : {}), rows: shown }),
   };
 }

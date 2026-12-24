@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchBoms, matchPages, RECENT_MAX, rankOrders, readRecent, searchHits, withRecent, type SearchCode, type SearchHit, type SearchOrder, type SearchPage } from "./globalSearch";
+import { matchBoms, matchPages, rankOrders, searchHits, type SearchCode, type SearchOrder, type SearchPage } from "./globalSearch";
 
 const order = (mo: string, bom: string, over: Partial<SearchOrder> = {}): SearchOrder => ({ mo, bom, soi: null, customer: null, status: "open", line: "TR", ...over });
 
@@ -118,18 +118,3 @@ describe("searchHits — where a line opens", () => {
   });
 });
 
-describe("recent results", () => {
-  const h = (key: string): SearchHit => ({ kind: "order", key, title: key, sub: "", to: "trace", href: `/trace?mo=${key}`, also: [] });
-
-  it("puts the one just opened first, each once, up to its limit", () => {
-    expect(withRecent([h("a"), h("b")], h("b")).map((x) => x.key)).toEqual(["b", "a"]);
-    expect(withRecent(Array.from({ length: 9 }, (_, i) => h(`k${i}`)), h("new"))).toHaveLength(RECENT_MAX);
-  });
-
-  it("reads back only results with an in-app address", () => {
-    expect(readRecent(JSON.stringify([h("a")]))).toEqual([h("a")]);
-    expect(readRecent(JSON.stringify([{ ...h("a"), to: "constructor" }, { ...h("a"), href: "//evil.example" }, { ...h("b"), href: "https://evil.example" }, { ...h("c"), also: [{ to: "trace", href: "javascript:alert(1)" }] }, { title: 1 }]))).toEqual([]);
-    expect(readRecent("not json")).toEqual([]);
-    expect(readRecent(null)).toEqual([]);
-  });
-});

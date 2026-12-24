@@ -13,10 +13,10 @@ import type { ReadTool, ToolCtx } from "./types";
 
 const LINE = { type: "string", enum: [...PRODUCT_LINES], description: "TR transformers, LV panels (USS / PSS) or MB meter boxes; defaults to the line the request names (?line=)." } as const;
 
-/** The line asked, if this person sees its Plan Tracker. */
+/** The line asked, if this person sees its Orders page. */
 function lineOf(i: { line?: ProductLine }, ctx: ToolCtx): ProductLine | string {
   const line = i.line ?? ctx.line ?? "TR";
-  return userCan(ctx.user, "tracker.read", line) ? line : `The ${LINE_LABEL[line]} Plan Tracker is not opened for this person.`;
+  return userCan(ctx.user, "tracker.read", line) ? line : `The ${LINE_LABEL[line]} Orders page is not opened for this person.`;
 }
 
 export const getActiveBomsTool: ReadTool<{ line?: ProductLine; delayedOnly?: boolean }> = {
@@ -26,7 +26,7 @@ export const getActiveBomsTool: ReadTool<{ line?: ProductLine; delayedOnly?: boo
   cacheable: true,
   access: "tracker.read",
   description:
-    "Every BoM active on a line now (Trace's landing list): a BoM with an open MO on the line's plans, or on the weekly sheet in force (TR). Per BoM: open MOs, plan qty and complete units of those MOs, the earliest stage with work left (`at`), how many parts hold its next whole unit back (`missing`), Delayed MOs, the earliest due day, whether it is on the plan month in force / the weekly sheet, and whether it has a parts map. Sorted Delayed first, then missing parts, then the earliest due. Read it for 'which BoMs are stuck / late / missing parts'; one BoM's detail is get_bom_map.",
+    "Every BoM active on a line now (the active list): a BoM with an open MO on the line's plans, or on the weekly sheet in force (TR). Per BoM: open MOs, plan qty and complete units of those MOs, the earliest stage with work left (`at`), how many parts hold its next whole unit back (`missing`), Delayed MOs, the earliest due day, whether it is on the plan month in force / the weekly sheet, and whether it has a parts map. Sorted Delayed first, then missing parts, then the earliest due. Read it for 'which BoMs are stuck / late / missing parts'; one BoM's detail is get_bom_map.",
   schema: { type: "object", properties: { line: LINE, delayedOnly: { type: "boolean", description: "Only BoMs with a Delayed MO or a missing part." } }, additionalProperties: false },
   status: () => "Reading the active BoMs",
   async run(i, ctx) {
@@ -78,7 +78,7 @@ export const getBomMapTool: ReadTool<{ line?: ProductLine; bom?: string; mo?: st
   cacheable: true,
   access: "tracker.read",
   description:
-    "One BoM (or one MO: give `mo`) followed down to each part, as Trace's Map tab draws it: its MOs (qty, complete, engine status Delayed / In Progress / Completed, due day, delay reason, the weekly sheet's days), each component with its stage pipeline (plan / done / left) and what each stage waits on (units ready from the stage before, or the stage and the parts holding its next unit back with the pieces short), each Parts # at every stage (needed, done, left, pieces short for the next unit, missing = holds it back), the drawing names a part's line holds (TR), map lines no paper names yet, and the last papers (day, shift, stage, machine, pieces, MO). Parts already done are left out unless all=true. Use it for 'where is BoM X', 'what holds MO Y back', 'which parts of X are missing', 'what did the floor make of X'. Every figure is the engine's: quote them, never recompute.",
+    "One BoM (or one MO: give `mo`) followed down to each part, as the order's page draws it: its MOs (qty, complete, engine status Delayed / In Progress / Completed, due day, delay reason, the weekly sheet's days), each component with its stage pipeline (plan / done / left) and what each stage waits on (units ready from the stage before, or the stage and the parts holding its next unit back with the pieces short), each Parts # at every stage (needed, done, left, pieces short for the next unit, missing = holds it back), the drawing names a part's line holds (TR), map lines no paper names yet, and the last papers (day, shift, stage, machine, pieces, MO). Parts already done are left out unless all=true. Use it for 'where is BoM X', 'what holds MO Y back', 'which parts of X are missing', 'what did the floor make of X'. Every figure is the engine's: quote them, never recompute.",
   schema: {
     type: "object",
     properties: {

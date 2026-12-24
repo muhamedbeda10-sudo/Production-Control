@@ -68,7 +68,7 @@ const hashOf = (p: string) => p.slice(HASHED.length, p.lastIndexOf(":"));
 
 const getAccounts: ReadTool<{ id?: number }> = {
   kind: "read", name: "get_accounts", title: "Reading the accounts", access: "accounts.manage",
-  description: "The app's accounts as Admin › Users & Permissions shows them: each one's id, name, email, owner (who holds every key), admin, open or closed, the keys it holds, the screens it sees (a screen that opens only with a key counts with it) and its API tokens in use; with the catalogue: every key (its label and group) and every screen (its id and name). id: one account only. Read it before a propose_account_ card: keys and screens are named as here.",
+  description: "The app's accounts as Setup › Users shows them: each one's id, name, email, owner (who holds every key), admin, open or closed, the keys it holds, the screens it sees (a screen that opens only with a key counts with it) and its API tokens in use; with the catalogue: every key (its label and group) and every screen (its id and name). id: one account only. Read it before a propose_account_ card: keys and screens are named as here.",
   schema: { type: "object", additionalProperties: false, properties: { id: { ...ID, description: "One account only." } } },
   run: guarded(async (i) => {
     const now = new Date();

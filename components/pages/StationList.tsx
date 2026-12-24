@@ -36,12 +36,12 @@ export function StationList({ list, d, mtrTo, canNote }: { list: List; d: PageDa
           views={<OrdersViews d={d} line={list.line} />}
           filters={<><LineSwitch line={list.line} /><SearchInput label="Search in these orders" placeholder="Filter these orders" value={find} onChange={setFind} /></>}
           on={find.trim() ? 1 : 0}
-          actions={<Button icon={<Printer size={16} aria-hidden />} disabled={!rows.length} onClick={print}>Print this list</Button>} />
+          actions={<Button className="new-wide-only" icon={<Printer size={16} aria-hidden />} disabled={!rows.length} onClick={print}>Print this list</Button>} />
         <CountFilter label="Station" value={station ? [station] : []} onChange={(v) => { const next = v.find((x) => x !== station); if (next) setAt(next); }}
           options={list.stations.map((s) => ({ value: s.station, label: s.late ? `${STATION_LABEL[s.station]} (${formatFigure(s.late)} late)` : STATION_LABEL[s.station], count: s.ready }))} />
       </>}
       table={<div className="new-list">{!station ? <Empty title="No open order on this line">Its plan is finished, or none is in yet.</Empty> : (
-        <DataTable key={`${list.line}|${station}`} fill={!printing} name={`orders-station-${station.toLowerCase()}`}
+        <DataTable key={`${list.line}|${station}`} fill={!printing} phone="cards" name={`orders-station-${station.toLowerCase()}`}
           label={`${STATION_LABEL[station]}, ${LINE_NAME[list.line]}`} noun={{ one: "line", other: "lines" }}
           columns={columns} rows={rows} rowKey={(r) => r.key}
           bulk={canNote ? (picked, clear) => <ReasonForAll day={d.day} rows={picked} done={clear} /> : undefined}
@@ -60,13 +60,13 @@ function columnsOf(station: Station, hrefOf: (r: StationRow) => string): Column<
     { id: "coming", header: "Still before it", value: (r) => r.coming, kind: "number", width: 130, total: "sum", cell: (r) => (r.coming ? formatFigure(r.coming) : NONE) }];
   return [
     { id: "mo", header: "Order", value: (r) => r.mo, width: 190, pinned: true, cell: (r) => <Link href={hrefOf(r)}><b>{r.mo}</b></Link> },
-    { id: "bom", header: "BoM", value: (r) => r.bom, width: 170 },
-    { id: "part", header: "Component", value: (r) => r.part, width: 210, cell: (r) => <>{r.part}{r.hold ? <> <Badge>On hold</Badge></> : r.priority ? <> <Badge>Urgent</Badge></> : null}{r.ahead > 0 && <> <Status tone="warning">{formatFigure(r.ahead)} ahead of its papers</Status></>}</> },
+    { id: "bom", header: "BoM", value: (r) => r.bom, width: 150 },
+    { id: "part", header: "Component", value: (r) => r.part, width: 190, cell: (r) => <>{r.part}{r.hold ? <> <Badge>On hold</Badge></> : r.priority ? <> <Badge>Urgent</Badge></> : null}{r.ahead > 0 && <> <Status tone="warning">{formatFigure(r.ahead)} ahead of its papers</Status></>}</> },
     { id: "ready", header: READY_LABEL[station], value: (r) => r.ready, kind: "number", width: 130, total: sumReady, cell: (r) => (r.toMake ? <>{formatFigure(r.ready)} to make</> : <b>{formatFigure(r.ready)}</b>) },
     ...coming,
     { id: "due", header: "Due", value: (r) => r.due, kind: "date", width: 100, cell: (r) => (r.due ? formatDayShort(r.due) : NONE) },
     { id: "late", header: "Days late", value: (r) => r.late?.daysLate ?? null, width: 140, cell: (r) => (r.late ? <Status tone="danger">{plural(r.late.daysLate, "day")} late</Status> : NONE) },
-    { id: "why", header: "Why late", value: (r) => (r.late ? r.late.reason ?? "No reason yet" : null), width: 190, cell: (r) => (!r.late ? NONE : r.late.reason ?? <span className="hd-muted" title={r.late.words || undefined}>No reason yet</span>) },
+    { id: "why", header: "Why late", value: (r) => (r.late ? r.late.reason ?? "No reason yet" : null), width: 160, cell: (r) => (!r.late ? NONE : r.late.reason ?? <span className="hd-muted" title={r.late.words || undefined}>No reason yet</span>) },
   ];
 }
 

@@ -7,6 +7,10 @@ describe("ADR 0118: rows typed on the Log (#941)", () => {
     const rows = typedOfPaste("Day\tCutting\tHegstar\tTX-14003\tTank\t7\t12\tPF01/MO/47920\n\n", "2026-12-16", 5);
     expect(rows).toEqual([{ key: 5, date: "2026-12-16", shift: "Day", stage: "Cutting", machine: "Hegstar", fg: "TX-14003", bom: "", part: "Tank", partsNo: "7", qty: 12, mo: "PF01/MO/47920" }]);
   });
+  it("reads a BoM in a paste with no heads as a BoM, never as an FG (#1298)", () => {
+    expect(typedOfPaste("Day\tCutting\tHegstar\t44003E19M13\tTank\t7\t12", "2026-12-16", 1)[0]).toMatchObject({ fg: "", bom: "44003E19M13" });
+    expect(typedOfPaste("Day\tCutting\tHegstar\tfg-lv-1\tTank\t7\t12", "2026-12-16", 1)[0]).toMatchObject({ fg: "fg-lv-1", bom: "" });
+  });
   it("reads a paste by its heads", () => {
     const rows = typedOfPaste("Qty\tStage\tBOM\tParts #\n1,200\tWelding\t44003E19M13\t3-5", "2026-12-16", 1);
     expect(rows[0]).toMatchObject({ qty: 1200, stage: "Welding", bom: "44003E19M13", partsNo: "3-5", date: "2026-12-16" });

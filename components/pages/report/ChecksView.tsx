@@ -48,13 +48,13 @@ export function ChecksView({ dq, canAccept, d }: { dq: DataQuality; canAccept: b
     : <span>A critical finding is corrected, never accepted.</span>);
   const columns: Column<Kind>[] = [
     { id: "severity", header: "How bad", value: (k) => SEVERITY[k.issues[0].severity].word, width: 120, pinned: true, cell: (k) => { const s = SEVERITY[k.issues[0].severity]; return <Status tone={s.tone}>{s.word}</Status>; } },
-    { id: "what", header: "What", value: (k) => (k.issues.length > 1 ? k.issues[0].alike : k.issues[0].what), width: 330, cell: (k) => <span className="new-two">{k.issues.length > 1 ? <b>{k.issues[0].alike}</b> : k.issues[0].what}{k.issues.length === 1 && why(k.issues[0])}</span> },
+    { id: "what", header: "What", value: (k) => (k.issues.length > 1 ? k.issues[0].alike : k.issues[0].what), width: 295, cell: (k) => <span className="new-two">{k.issues.length > 1 ? <b>{k.issues[0].alike}</b> : k.issues[0].what}{k.issues.length === 1 && why(k.issues[0])}</span> },
     { id: "count", header: "Findings", value: (k) => k.issues.length, kind: "number", width: 95, total: "sum" },
-    { id: "source", header: "Where from", value: (k) => k.issues[0].source, width: 115 },
-    { id: "line", header: "Line", value: (k) => lineWord(same(k, (i) => i.line) ?? "") || null, width: 115 },
-    { id: "mo", header: "Order", value: mosOf, width: 165, cell: (k) => (same(k, (i) => i.mo) === null ? mosOf(k) : order(k.issues[0])) },
-    { id: "day", header: "Newest", value: newest, kind: "date", width: 105, cell: (k) => { const day = newest(k); return day ? formatDayShort(day) : NONE; } },
-    { id: "fix", header: "Correct it", value: (k) => k.issues[0].fix, width: 220, cell: (k) => (same(k, (i) => i.href) === null ? <span className="hd-muted">{k.issues[0].fix}</span> : go(k.issues[0])) },
+    { id: "source", header: "Where from", value: (k) => k.issues[0].source, width: 105 },
+    { id: "line", header: "Line", value: (k) => lineWord(same(k, (i) => i.line) ?? "") || null, width: 105 },
+    { id: "mo", header: "Order", value: mosOf, width: 155, cell: (k) => (same(k, (i) => i.mo) === null ? mosOf(k) : order(k.issues[0])) },
+    { id: "day", header: "Newest", value: newest, kind: "date", width: 95, cell: (k) => { const day = newest(k); return day ? formatDayShort(day) : NONE; } },
+    { id: "fix", header: "Correct it", value: (k) => k.issues[0].fix, width: 175, cell: (k) => (same(k, (i) => i.href) === null ? <span className="hd-muted">{k.issues[0].fix}</span> : go(k.issues[0])) },
   ];
   const rowsOf = (k: Kind) => (
     <DataTable label={k.issues[0].alike} zoom={false} {...(k.issues.length > 50 ? { pageSize: 50 } : {})} rows={k.issues} rowKey={(i) => i.id} noun={{ one: "finding", other: "findings" }}

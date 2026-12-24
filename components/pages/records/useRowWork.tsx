@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactElement } from "react";
-import { ContextMenu, type MenuEntry } from "hadi-ui";
+import { useMedia, ContextMenu, type MenuEntry } from "hadi-ui";
 import { useUnsaved } from "@/components/useUnsaved";
 import { stepRow } from "@/lib/domain/rowPick";
 
@@ -41,6 +41,7 @@ export interface RowWork<T> {
 }
 
 export function useRowWork<T extends { id: number }>(rows: readonly T[], work: RowWork<T>) {
+  const phone = useMedia("(max-width: 640px)");
   const [items, setItems] = useState<MenuEntry[]>([]), box = useRef<HTMLDivElement>(null), moved = useRef(false), pressed = useRef<{ id: number; at: number } | null>(null);
   const byId = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
   // the rows ticked, as the table's own bar says them
@@ -112,7 +113,7 @@ export function useRowWork<T extends { id: number }>(rows: readonly T[], work: R
         }}>{table}</div>
     </ContextMenu>
   );
-  return { wrap, ticked };
+  return { wrap, ticked, /** On a phone a row is a card, opened by its own button. */ opens: phone ? work.onOpen : undefined };
 }
 
 // what is being typed under a table, by its day: kept while the person looks at another view, day or order

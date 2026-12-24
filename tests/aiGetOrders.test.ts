@@ -34,8 +34,8 @@ describe("get_orders", () => {
   it("reads no line whose Plan Tracker is hidden from the person, as get_tracker_summary", async () => {
     h.engine.mockResolvedValue({ tr: [], lv: [lvRow("MO-E", 40)] });
     const lvHidden = { ...ctx, hidden: new Set(["tracker.lv"]) };
-    expect(await getOrders.run({ bom: "FG-LV-B-DMB-000002", line: "LV" }, lvHidden)).toEqual({ ok: false, text: "The LV Panels Plan Tracker is not opened for this person." });
-    expect(await getOrders.run({ bom: "X", line: "TR" }, { ...ctx, hidden: new Set(["tracker"]) })).toEqual({ ok: false, text: "The Transformers Plan Tracker is not opened for this person." });
+    expect(await getOrders.run({ bom: "FG-LV-B-DMB-000002", line: "LV" }, lvHidden)).toEqual({ ok: false, text: "The LV Panels Orders page is not opened for this person." });
+    expect(await getOrders.run({ bom: "X", line: "TR" }, { ...ctx, hidden: new Set(["tracker"]) })).toEqual({ ok: false, text: "The Transformers Orders page is not opened for this person." });
     // the other line is still read
     expect((await getOrders.run({ bom: "X", line: "TR" }, lvHidden)).ok).toBe(true);
     expect(h.engine).toHaveBeenCalledTimes(1);

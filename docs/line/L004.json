@@ -1,0 +1,44 @@
+{
+  "piece": "L004",
+  "name": "Phone cards and a small laptop",
+  "way": "short",
+  "opened": "2026-12-24T13:10:28.875Z",
+  "log": [
+    {
+      "at": "2026-12-24T13:10:29.062Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-24T13:10:29.110Z",
+      "do": "pass",
+      "station": 6,
+      "note": "Orders and Records are cards on a phone; the columns fit at 1280 px; the unused code of the old pages is out"
+    },
+    {
+      "at": "2026-12-24T13:10:29.396Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T13:10:29.440Z",
+      "do": "pass",
+      "station": 7,
+      "note": "A004: 2023 tests pass, type check and lint clean, 20 pages and 12 old addresses open with no error on the trial copy, 36321 figures the same, the phone and 1280 px looked at in pictures",
+      "sheet": 3
+    },
+    {
+      "at": "2026-12-24T13:10:29.894Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-24T13:28:24.795Z",
+      "do": "pass",
+      "station": 8,
+      "note": "A004: read once by a reader who did not build it (code, security, use, look on the running copy). It found a blank page under By order on a phone, the foot cut, heads cut at 1280 px and guide words naming a page that left: all mended and measured again on the trial copy. Left for Hadi: cards show no total row",
+      "sheet": 3,
+      "mark": "45e6a07363b0"
+    }
+  ]
+}

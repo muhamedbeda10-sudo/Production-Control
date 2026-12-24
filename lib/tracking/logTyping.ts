@@ -62,6 +62,8 @@ export function typedOfPaste(text: string, date: string, firstKey: number): Type
       else if (f === "date") r.date = v ? dayOfPaste(v) : date;
       else r[f] = v;
     });
+    // with no heads the fourth column is the Log's "FG · BOM": a code that is no FG's is a BoM
+    if (!named && r.fg && !/^(FG|TX)-/i.test(r.fg)) { r.bom = r.fg; r.fg = ""; }
     return r;
   }).filter((r) => !typedEmpty(r) || r.stage);
 }

@@ -49,7 +49,7 @@ export function OutsideView({ d, feed, counts, canFix, floor }: Omit<RowsViewPro
         {r.error && <div className="new-says"><Notice tone="danger">{r.error}</Notice></div>}
       </>}
       table={<div className="new-look" data-end>
-        <div className="new-list"><DataTable fill name="records-outside" label="Work outside the plan" noun={{ one: "row", other: "rows" }} columns={columns} rows={rows} rowKey={(e) => String(e.id)} openKey={at || null}
+        <div className="new-list"><DataTable fill phone="cards" name="records-outside" label="Work outside the plan" noun={{ one: "row", other: "rows" }} columns={columns} rows={rows} rowKey={(e) => String(e.id)} openKey={at || null}
           onOpen={(e) => { setAt(String(e.id)); setPaper(e.recording === null ? "" : String(e.recording)); }}
           empty={<Empty title="Nothing outside the plan" action={kind || line ? <Button onClick={() => { setKind(""); setLine(""); }}>Clear the filters</Button> : undefined}>Every piece of {formatDayShort(feed.to)} is on an order.</Empty>}
           onExport={(shown) => void downloadXlsx(shown.map((e) => ({ "What was made": componentName(e.part), Quantity: beyondOf(e), Unit: isExtra(e) && inSheets(e) ? "Sheets" : "Pieces", Kind: OUTSIDE_LABEL[outsideOf(e)!], Stage: e.stage, Machine: e.machine, Shift: e.shift, Line: LINE_NAME[e.line], BoM: e.bom || e.fg, Order: e.placedMo || e.mo, Note: e.note })), `Outside the plan ${feed.from}`, "Outside the plan")}

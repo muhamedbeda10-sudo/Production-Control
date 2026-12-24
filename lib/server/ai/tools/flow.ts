@@ -15,7 +15,7 @@ import type { ReadTool } from "./types";
 const LINE_PROP = { type: "string", enum: [...PRODUCT_LINES], description: "One line; all the person sees when left out." } as const;
 const DAY_PROP = { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "A recorded day (YYYY-MM-DD); the newest when left out." } as const;
 const MAX_ROWS = 120;
-const noLine = (line?: ProductLine) => (line ? `The ${line} Plan Tracker is not opened for this person.` : "No line's Plan Tracker is opened for this person.");
+const noLine = (line?: ProductLine) => (line ? `The ${line} Orders page is not opened for this person.` : "No line's Orders page is opened for this person.");
 const lineIn = (raw: Record<string, unknown>) => raw.line === undefined || isProductLine(raw.line);
 const dayIn = (v: unknown) => v === undefined || (typeof v === "string" && parseISODate(v) !== null);
 const cut = <T>(rows: T[]) => ({ found: rows.length, rows: rows.slice(0, MAX_ROWS), ...(rows.length > MAX_ROWS ? { more: rows.length - MAX_ROWS } : {}) });

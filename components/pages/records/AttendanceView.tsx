@@ -95,7 +95,7 @@ export function AttendanceView({ d, feed, counts, papers, shots, byPaper, canFix
     if (canFix && out.length) items.push({ label: one ? "Put back" : `Put back ${rowsOf(out.length)}`, icon: <Undo2 size={16} />, onSelect: () => setChange({ kind: "restore", ids: out.map((a) => a.id), what: one ? whatOf(one) : rowsOf(out.length) }) });
     return items;
   };
-  const { wrap, ticked } = useRowWork(rows, { current: at, onOpen: open, onEdit: (a) => { if (canEdit(a)) setFixing({ row: a }); }, onVoid: voidRows, onUndo: undo ? () => { setFixing(undo); setUndo(null); } : undefined, onDuplicate: canRecord ? duplicate : undefined, menu });
+  const { wrap, ticked, opens } = useRowWork(rows, { current: at, onOpen: open, onEdit: (a) => { if (canEdit(a)) setFixing({ row: a }); }, onVoid: voidRows, onUndo: undo ? () => { setFixing(undo); setUndo(null); } : undefined, onDuplicate: canRecord ? duplicate : undefined, menu });
   // rows copied in Excel and pasted anywhere outside a field are added to be saved
   usePastedRows(canRecord, (text) => add((k) => attTypedOfPaste(text, k)));
 
@@ -106,7 +106,7 @@ export function AttendanceView({ d, feed, counts, papers, shots, byPaper, canFix
     ...ATT_FIGURES.map((k): Column<AttEntry> => ({ id: k, header: ATT_HEAD[k], value: (a) => figure(a, k), kind: "number", width: 100, total: "sum", hidden: beside && k !== "present" && k !== "absent" && k !== "overtime",
       cell: (a) => <EditCell label={`${ATT_HEAD[k]} of ${whatOf(a)}`} value={figure(a, k)} kind="number" disabled={!canEdit(a)} onSave={(v) => saveCell(a, k, v as number | null)} /> })),
     { id: "hours", header: "Man-hours", value: (a) => Math.round(hours(a) * 10) / 10, kind: "number", width: 115, total: "sum" },
-    { id: "note", header: "Note", value: (a) => (a.voided ? [`Voided${a.voided.by ? ` by ${a.voided.by}` : ""}`, a.voided.reason].filter(Boolean).join(": ") : ownNote(a.note) || (a.recording === null ? "Typed, no paper" : null)), width: 210, hidden: beside },
+    { id: "note", header: "Note", value: (a) => (a.voided ? [`Voided${a.voided.by ? ` by ${a.voided.by}` : ""}`, a.voided.reason].filter(Boolean).join(": ") : ownNote(a.note) || (a.recording === null ? "Typed, no paper" : null)), width: 195, hidden: beside },
   ];
   const set = photo === null ? undefined : shots.photos[photo], current = rows.find((a) => a.id === at), order = [...new Set(feed.rows.map((a) => a.recording).filter((x): x is number => x !== null))];
   const reset = () => { setLine(""); setQ(""); setShow(""); };
@@ -124,7 +124,7 @@ export function AttendanceView({ d, feed, counts, papers, shots, byPaper, canFix
           {markError && <div className="new-says"><Notice tone="danger">{markError}</Notice></div>}
         </>}
         table={<div className="new-typing">
-          {wrap(<DataTable fill={!typed.length} pageSize={typed.length ? 25 : undefined} name="records-attendance" label="Attendance rows" noun={{ one: "row", other: "rows" }} columns={columns} rows={rows} rowKey={(a) => String(a.id)} openKey={at === null ? null : String(at)}
+          {wrap(<DataTable fill={!typed.length} phone="cards" onOpen={opens} pageSize={typed.length ? 25 : undefined} name="records-attendance" label="Attendance rows" noun={{ one: "row", other: "rows" }} columns={columns} rows={rows} rowKey={(a) => String(a.id)} openKey={at === null ? null : String(at)}
             bulk={canFix || canRecord ? (picked, clear) => <><Ticked rows={picked} into={ticked} /><span>{formatFigure(picked.reduce((n, a) => n + (a.present ?? 0), 0))} present, {formatFigure(Math.round(picked.reduce((n, a) => n + hours(a), 0) * 10) / 10)} man-hours</span>{menu(picked).filter((m) => m !== "line").map((m) => <Button key={m.label} variant={m.danger ? "danger" : undefined} icon={m.icon} onClick={() => { m.onSelect(); clear(); }}>{m.label}</Button>)}</> : undefined}
             onExport={(shown) => void downloadXlsx(shown.map((a) => ({ Shift: a.shift, Department: a.dept, ...Object.fromEntries(ATT_FIGURES.map((k) => [ATT_HEAD[k], a[k]])), "Man-hours": Math.round(hours(a) * 10) / 10, Note: a.note })), `Attendance ${d.day}`, "Attendance")}
             empty={<Empty title={gone ? "No row was voided" : feed.rows.length ? "No row matches" : "No attendance is recorded on this day"} action={line || needle || gone ? <Button onClick={reset}>Clear the filters</Button> : undefined}>{feed.rows.length ? "Another choice has some." : "It shows once the papers are recorded, or typed here."}</Empty>}

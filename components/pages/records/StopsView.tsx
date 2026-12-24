@@ -71,7 +71,7 @@ export function StopsView({ d, data, span, counts, papers, shots, byPaper, canFi
     if (can.length) out.push("line", { label: can.length === 1 ? "Delete" : `Delete ${can.length} stops`, icon: <Trash2 size={16} />, danger: true, keys: "Delete", onSelect: () => void remove(can) });
     return out;
   };
-  const { wrap, ticked } = useRowWork(rows, { current: at, onOpen: open, onEdit: (r) => edit(r), onVoid: (rs) => void remove(rs), menu });
+  const { wrap, ticked, opens } = useRowWork(rows, { current: at, onOpen: open, onEdit: (r) => edit(r), onVoid: (rs) => void remove(rs), menu });
   const beside = photo !== null, dayOf = (r: DowntimeRowDTO) => r.dateISO ?? d.day;
   const columns: Column<Row>[] = [
     { id: "machine", header: "Machine", value: (r) => r.machineName, width: 190, pinned: true, cell: (r) => <span className="new-two"><b>{r.machineName}</b><RowKey id={r.id} />{r.recording != null && r.recording === photo && <i data-on-photo hidden />}{r.id === at && <i data-current hidden />}<span className="hd-muted">{whereOf(r)}{r.machineId === null && <> <Badge>Not on the list</Badge></>}</span></span> },
@@ -100,7 +100,7 @@ export function StopsView({ d, data, span, counts, papers, shots, byPaper, canFi
           {mine.length > 1 && <CountFilter label="Why they stopped" value={why ? [why] : []} onChange={(v) => setWhy(v.find((x) => x !== why) ?? "")} options={[...(mine.some((r) => r.isOpen) ? [{ value: "open", label: "Still stopped", count: mine.filter((r) => r.isOpen).length }] : []), ...reasons.filter(([k]) => k !== "none").map(([k, n]) => ({ value: k, label: downtimeLabel(k), count: n }))]} />}
           {(error || markError) && <div className="new-says"><Notice tone="danger">{error || markError}</Notice></div>}
         </>}
-        table={wrap(<DataTable fill name="records-stops" label="Machine stops" noun={{ one: "stop", other: "stops" }} columns={columns} rows={rows} rowKey={(r) => String(r.id)} openKey={at === null ? null : String(at)} rowTone={(r) => (r.isOpen ? "warning" : undefined)}
+        table={wrap(<DataTable fill phone="cards" onOpen={opens} name="records-stops" label="Machine stops" noun={{ one: "stop", other: "stops" }} columns={columns} rows={rows} rowKey={(r) => String(r.id)} openKey={at === null ? null : String(at)} rowTone={(r) => (r.isOpen ? "warning" : undefined)}
           bulk={editable.length ? (picked, clear) => <><Ticked rows={picked} into={ticked} /><span>{stopDurationLabel(picked.reduce((n, r) => n + r.hours, 0))} in all</span>{menu(picked).filter((m) => m !== "line").map((m) => <Button key={m.label} variant={m.danger ? "danger" : undefined} icon={m.icon} onClick={() => { m.onSelect(); clear(); }}>{m.label}</Button>)}</> : undefined}
           onExport={(shown) => void downloadXlsx(shown.map((r) => ({ Day: dayOf(r), Shift: r.shift ?? "", Machine: r.machineName, Centre: whereOf(r), From: r.startTime ?? "", To: r.isOpen ? "Still stopped" : r.endTime ?? "", Hours: Math.round(r.hours * 100) / 100, Why: downtimeLabel(r.reasonCode, r.reason), Note: r.reason ?? "", "Recorded by": r.recordedBy ?? "" })), `Machine stops ${d.day}`, "Stops")}
           empty={<Empty title={mine.length || !data.rows.length ? `No machine stopped ${words}` : "No stop matches"} action={line || needle || why ? <Button onClick={reset}>Clear the filters</Button> : span === 1 ? <Button onClick={() => go({ span: "7" })}>See 7 days</Button> : undefined}>{data.rows.length ? "Another choice has some." : "A stop shows once its paper is recorded, or recorded here."}</Empty>}
