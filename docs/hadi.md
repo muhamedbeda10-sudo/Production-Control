@@ -17,7 +17,7 @@ Product: `docs/product.md`. Pages: `docs/design-system.md`. System: `docs/system
 
 ## Its own remarks
 
-- 2026-12-24: a double press on the answer of a question on a phone landed its second press on the menu under it. Repaired in Hadi 0.17.4, tried here by touch: one press counts and the page stays.
+- 2026-12-24: a double press on the answer of a question on a phone landed its second press on the menu under it. Repaired in Hadi 0.17.4, tried here by touch: one press counts and the page stays. It also dropped the second press on a records row whose photo opened over it (fix form); the app hears that one first, `components/pages/earlyPress.ts` (told to Hadi).
 - 2026-12-24, 0.17.5, not repaired in Hadi yet: a list drawn as cards on a phone shows no total (Orders by station and by order, Records, the Handover's steps); printing a list of over 80 rows gives the rows in view and then empty pages where the page does not use `usePrinting` (seen in Setup's paper codes and Change history).
 - Phones are tried with touch on (`isMobile`, `hasTouch`): a small window alone shows the mouse's sizes.
 
