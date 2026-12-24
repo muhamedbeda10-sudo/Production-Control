@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import type { Prisma } from "@prisma/client";
 import { RESTORE_TABLES, restoreRefusal, type AuditAction, type AuditRow } from "@/lib/domain/audit";
+import { LIB_TABLES } from "@/lib/domain/planLibrary";
 import { stillGone } from "@/lib/server/auditRestore";
 
 // Reading the audit log (written by the database's audit_rows trigger) for a
@@ -10,8 +11,10 @@ import { stillGone } from "@/lib/server/auditRestore";
 
 /** The rows of a history, the newest first: no more than this. */
 const READ = 300;
+/** Setup's tables (the factory settings, the forms, the temporary maps). */
+export const SETUP_TABLES: readonly string[] = LIB_TABLES.map((t) => t.model);
 /** The tables whose single rows a screen may ask the history of. */
-export const ROW_HISTORY_TABLES: readonly string[] = ["HandoverEntry", "MasterOrder", "CloseoutEntry", "ReturnEntry", "TrackRow", "MachineDowntime"];
+export const ROW_HISTORY_TABLES: readonly string[] = ["HandoverEntry", "MasterOrder", "CloseoutEntry", "ReturnEntry", "TrackRow", "MachineDowntime", ...SETUP_TABLES];
 
 /** What the asking account may read. */
 export interface HistoryAccess {

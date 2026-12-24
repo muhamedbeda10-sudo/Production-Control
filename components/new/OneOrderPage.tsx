@@ -44,7 +44,7 @@ export function OneOrderPage({ page, line, d, canNote, canMap }: { page: OrderPa
     ...(page.scope === "bom" && one ? [{ key: "orders", label: many(one.rows.length, "order"), body: <OrdersOfIt one={one} late={page.late} line={line} hrefOf={hrefOf} /> }] : []),
     ...(page.planRows.length ? [{ key: "plan", label: "Plan rows", body: <PlanRows rows={page.planRows} name={page.name} /> }] : []),
     ...(page.closing.length ? [{ key: "closing", label: "Closing rows", body: <ClosingRows rows={page.closing} name={page.name} /> }] : []),
-    ...(canMap && page.bom ? [{ key: "map", label: "Parts map", body: <PartsMap line={line} model={page.bom} onChanged={() => router.refresh()} /> }] : []),
+    ...(canMap && page.bom ? [{ key: "map", label: "Parts map", body: <PartsMap line={line} model={page.bom} mo={page.scope === "mo" ? page.name : ""} onChanged={() => router.refresh()} /> }] : []),
   ];
   // an order known from its papers alone has no plan to show: it opens on them
   const open = records.find((r) => r.key === (show || (one ? "" : "papers")));

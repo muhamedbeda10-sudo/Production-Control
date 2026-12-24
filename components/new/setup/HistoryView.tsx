@@ -49,28 +49,28 @@ export function HistoryView({ rows, more, since, filter, paged, tables }: { rows
   const plain = { sortable: false, filterable: false } as const; // one page of many is on screen: the server orders and narrows
   const columns: Column<AuditLine>[] = [
     { ...plain, id: "when", header: "When", kind: "date", width: 150, pinned: true, value: (l) => l.atISO, cell: (l) => formatDateTime(l.atISO) },
-    { ...plain, id: "who", header: "Who", width: 140, value: (l) => l.who },
+    { ...plain, id: "who", header: "Who", width: 140, value: (l) => l.who, cell: (l) => <span className="new-two"><span>{l.who}</span>{l.byAssistant && <span className="hd-muted">by the assistant</span>}</span> },
     { ...plain, id: "kind", header: "Record", width: 175, value: (l) => l.kind, cell: (l) => <>{l.kind}{l.line && <> <Badge>{LINE_NAME[l.line]}</Badge></>}</> },
     { ...plain, id: "about", header: "About", width: 210, value: aboutOf, cell: (l) => <span className="new-wrap">{l.order && (l.order.mo || l.order.bom) ? <Link href={newHref(traceHref({ mo: l.order.mo, bom: l.order.bom, line: l.line ?? undefined }))}>{aboutOf(l)}</Link> : aboutOf(l) ?? NONE}</span> },
     { ...plain, id: "what", header: "What changed", width: 520, value: (l) => l.what, cell: (l) => (
       <span className="new-wrap new-changes"><span>{l.what}{l.reason && <span className="hd-muted">. Why: <span dir="auto">{l.reason}</span></span>}</span>
         {l.changes.map((c) => <span key={c.label}><span className="hd-muted">{c.label}:</span> <span dir="auto">{c.from && c.from !== "—" ? <><s>{c.from}</s> becomes <b>{c.to}</b></> : <b>{c.to}</b>}</span></span>)}</span>) },
-    { ...plain, id: "back", header: "Put back", width: 125, hidden: !lines.some((l) => l.restorable), value: () => null, cell: (l) => l.restorable && <Button icon={<Undo2 size={16} aria-hidden />} disabled={busy} onClick={() => void restore(l)}>Put back</Button> },
+    { ...plain, id: "back", header: "Put back", width: 160, hidden: !lines.some((l) => l.restorable), value: () => null, cell: (l) => l.restorable && <Button icon={<Undo2 size={16} aria-hidden />} disabled={busy} onClick={() => void restore(l)}>Put back</Button> },
   ];
   return (
     <>
       {dialog}
       <DataPage title="Change history"
         strip={<>
-          <div className="new-bar new-wide"><PageBar label="Change history: filters" on={on} filters={<div className="new-picks">
-            <SearchInput label="Search the history" placeholder="An order, an email or a person" value={q} onChange={setQ} />
+          <div className="new-bar new-wide"><PageBar label="Change history: filters" views={<b className="new-name">Change history</b>} on={on} filters={<div className="new-picks">
+            <SearchInput label="Search the history" placeholder="Order or person" value={q} onChange={setQ} />
             <Pick label="Record" all="Every record" value={filter.table} options={tables} onChange={(v) => go({ table: v })} />
             <Select aria-label="Kind of change" value={filter.action} options={ACTIONS} onChange={(e) => go({ action: e.target.value })} />
             <DateRange label="Days" value={filter.from && filter.to ? { from: filter.from, to: filter.to } : null} onChange={(r) => go({ from: r?.from ?? "", to: r?.to ?? "" })} />
           </div>} /></div>
           {error && <div className="new-says"><Notice tone="danger">{error}</Notice></div>}
         </>}
-        table={<div className="new-list"><DataTable fill name="setup-history" label="Change history" noun={{ one: "change", other: "changes" }} busy={busy} columns={columns} rows={lines} rowKey={(l) => String(l.id)}
+        table={<div className="new-list"><DataTable fill phone="cards" name="setup-history" label="Change history" noun={{ one: "change", other: "changes" }} busy={busy} columns={columns} rows={lines} rowKey={(l) => String(l.id)}
           onExport={(shown) => void downloadXlsx(shown.map((l) => ({ When: formatDateTime(l.atISO), Who: l.who, Record: l.kind, About: aboutOf(l) ?? "", "What changed": [l.what, ...l.changes.map((c) => `${c.label}: ${c.from ? `${c.from} becomes ` : ""}${c.to}`)].join("; "), Why: l.reason })), "Change history", "Changes")}
           note={<>{paged && <><Link href={hrefOf({})}>Back to the newest</Link> </>}{more && last !== undefined && <><Link href={hrefOf({ before: String(last) })}>Older changes</Link> </>}{since && <span className="hd-muted">Kept since {formatDateTime(since)}.</span>}</>}
           empty={<Empty title={on || paged ? "No change matches" : "No change yet"} action={on ? <Button onClick={() => { setQ(""); go({ table: "", action: "", q: "", from: "", to: "" }); }}>Clear the filters</Button> : undefined}>{on || paged ? "Wider dates or another word may have some." : "Every change to an order, a record, an account or a setting shows here."}</Empty>} /></div>} />

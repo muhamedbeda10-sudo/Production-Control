@@ -98,6 +98,22 @@ export function planDesigns(plan: Grid, tab: BoxLine): { design: string; line: s
   return [...byFg.values()].filter((m) => m.size > 1).flatMap((m) => [...m.values()].map((design) => ({ design, line: lineOf.get(norm(design)) ?? tab })));
 }
 
+/** Whose papers are asked about: a BoM (a box order's design) or an FG, and when known the order and the paper's FG. */
+export interface MapAsk { model: string; mo?: string; fg?: string }
+/** The names a parts map may stand under for an order's papers, in the engine's own look-up order
+ *  (`mapKeyFor`, lib/tracking/engine/stages.ts): the BoM or the order's design, its FG, then its line's generic map. */
+export function mapNamesFor(line: ProductLine, plan: Grid, ask: MapAsk): string[] {
+  const names = (all: readonly string[]) => [...new Map(all.map((n) => [norm(n), n.trim()] as const).filter(([k]) => k)).values()];
+  if (line === "TR") return names([ask.model, ask.fg ?? ""]);
+  const C = PLAN[line], orders: { design: string; fg: string; line: string }[] = [];
+  for (const r of plan.slice(3)) {
+    if (String(r[0] ?? "").trim() === "TOT") break;
+    const mo = norm(r[C.mo]), o = { design: String(r[BOX_DESIGN] ?? "").trim(), fg: String(r[C.fg] ?? "").trim(), line: line === "LV" ? String(r[C.line as number] ?? "").trim() : line };
+    if (mo && (ask.mo ? mo === norm(ask.mo) : [o.design, o.fg].some((x) => norm(x) === norm(ask.model)))) orders.push(o);
+  }
+  return names([ask.model, ...orders.map((o) => o.design), ask.fg ?? "", ...orders.map((o) => o.fg), ...(orders.length ? orders.map((o) => o.line) : line === "MB" ? PMAP_LINES.MB : [])]);
+}
+
 /** The components in the plan's order (lib/tracking/planMarks.ts), for the rows' order. */
 const COMPONENT_ORDER = ["Core", "Top Cover", "Tank", "Cable Box", "Mono Box", "Arrester Bracket"];
 const order = (c: string) => { const i = COMPONENT_ORDER.indexOf(c); return i < 0 ? COMPONENT_ORDER.length : i; };
@@ -233,6 +249,14 @@ export function changedMapFields(before: readonly Cell[], after: readonly Cell[]
     : k === "group" ? JSON.stringify([...a.group].sort()) === JSON.stringify([...b.group].sort())
     : String(a[k]).trim() === String(b[k]).trim();
   return (Object.keys(a) as (keyof MapLineFields)[]).filter((k) => !same(k));
+}
+
+const FIELD_WORD: Record<keyof MapLineFields, string> = { component: "Component", partNo: "Part #", name: "Name", pcs: "Pieces a unit", key: "Key part", bent: "Bent", libNames: "Drawings", group: "Parts in it" };
+/** What an edit changed on a map line, each field before and after, in words. */
+export function changedMapWords(before: readonly Cell[], after: readonly Cell[]): { label: string; from: string; to: string }[] {
+  const a = mapLineFields(before), b = mapLineFields(after);
+  const say = (v: Required<MapLineFields>[keyof MapLineFields]) => (Array.isArray(v) ? v.join(", ") : typeof v === "boolean" ? (v ? "Yes" : "No") : String(v ?? "")) || "—";
+  return (changedMapFields(before, after) as (keyof MapLineFields)[]).map((k) => ({ label: FIELD_WORD[k], from: say(a[k]), to: say(b[k]) }));
 }
 
 /** A map row's name in Change history: "Parts map 10004E13M14 · Cable Box #7". */

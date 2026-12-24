@@ -2,12 +2,13 @@
 
 import { createContext, useCallback, useContext, useTransition, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Download, Printer } from "lucide-react";
-import { Button, DateRange, Notice, PageBar, PageHead, Segmented, Select } from "hadi-next";
+import { ChevronLeft, ChevronRight, Download, Printer } from "lucide-react";
+import { Button, DateRange, IconButton, Notice, PageBar, PageHead, Segmented, Select } from "hadi-next";
 import { DayShift } from "@/components/new/DayShift";
 import { InTop } from "@/components/new/Frame";
 import { Pick } from "@/components/new/Pick";
 import { ViewTabs } from "@/components/new/ViewTabs";
+import { stepPeriod } from "@/lib/domain/dateSlicer";
 import { LINE_NAME, PRODUCT_LINES } from "@/lib/domain/lines";
 import { newHref } from "@/lib/domain/newPages";
 import { SHIFT_WORD, type PageDay } from "@/lib/domain/pageDay";
@@ -59,6 +60,8 @@ export function ReportFilters({ offers, d, value, defaults, months, slicers, pre
   const oldest = d.days.at(-1), last = d.today > d.newest ? d.today : d.newest;
   const on = [value.month, value.line, ...slicers.map((s) => s.value)].filter(Boolean).length;
   const reset = () => move(Object.fromEntries(["month", "line", ...slicers.map((s) => s.param)].map((k) => [k, ""])));
+  const setPeriod = (p: { from: string; to: string } | null) => move(p && (p.from !== defaults.from || p.to !== defaults.to) ? { from: p.from, to: p.to } : { from: "", to: "" });
+  const before = stepPeriod(value.from, value.to, -1, oldest ?? value.from, last), after = stepPeriod(value.from, value.to, 1, oldest ?? value.from, last);
   const picks = <div className="new-picks">
     {has("line") && <Segmented label="Line" value={value.line} onChange={(l) => move({ line: l })} options={[{ value: "", label: "All lines" }, ...PRODUCT_LINES.map((l) => ({ value: l, label: LINE_NAME[l] }))]} />}
     {has("planMonth") && <Pick label="Plan month" all="All plan months" value={value.month} options={months.map((m) => ({ value: m, label: m }))} onChange={(m) => move({ month: m })} />}
@@ -70,7 +73,11 @@ export function ReportFilters({ offers, d, value, defaults, months, slicers, pre
   return (
     <>
       {has("day") ? <DayShift d={d} shift={has("shift")} /> : (has("period") || has("shift")) && <InTop>
-        {has("period") && <DateRange label="From and to" min={oldest} max={last} value={{ from: value.from, to: value.to }} onChange={(p) => move(p && (p.from !== defaults.from || p.to !== defaults.to) ? { from: p.from, to: p.to } : { from: "", to: "" })} />}
+        {has("period") && <div className="new-day" role="group" aria-label="Period">
+          <IconButton label="The period before" variant="quiet" icon={<ChevronLeft size={18} aria-hidden />} disabled={!before} onClick={() => setPeriod(before)} />
+          <DateRange label="From and to" min={oldest} max={last} value={{ from: value.from, to: value.to }} onChange={setPeriod} />
+          <IconButton label="The period after" variant="quiet" icon={<ChevronRight size={18} aria-hidden />} disabled={!after} onClick={() => setPeriod(after)} />
+        </div>}
         {has("shift") && <Segmented label="Shift" value={value.shift} onChange={(s) => move({ shift: s === defaults.shift ? "" : s })} options={SHIFTS.map((s) => ({ value: s, label: SHIFT_WORD[s] }))} />}
       </InTop>}
       {(any || pages.length > 1) && <div className="new-report-bar hd-no-print" data-many={pages.length > SOME || undefined}>

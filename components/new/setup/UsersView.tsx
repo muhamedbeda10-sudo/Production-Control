@@ -32,7 +32,7 @@ const formOf = (o: Record<string, string | readonly string[]>) => { const fd = n
  *  ticked on its own: there are no roles. */
 export function UsersView({ users, me, now }: { users: Account[]; me: number; now: string }) {
   const router = useRouter(), toast = useToast(), [confirm, dialog] = useConfirm(), [busy, start] = useTransition(), [error, setError] = useState("");
-  const [q, setQ] = useAddress("q"), [openId, setOpenId] = useAddress("account"), [form, setForm] = useState<"add" | "access" | "password" | null>(null);
+  const [q, setQ] = useAddress("q"), [openId, setOpenId] = useAddress("account"), [form, setForm] = useState<"add" | "access" | "password" | null>(null), [fresh, setFresh] = useState(false);
   const needle = q.trim().toLowerCase(), rows = users.filter((u) => !needle || `${u.name} ${u.email}`.toLowerCase().includes(needle)), open = users.find((u) => String(u.id) === openId);
   const run = (act: () => Promise<Answer>, said: string, after?: () => void) => start(async () => {
     const r = await act().catch(() => ({ ok: false as const, error: LOST }));
@@ -44,6 +44,11 @@ export function UsersView({ users, me, now }: { users: Account[]; me: number; no
   };
   const close = async (u: Account) => {
     if (!u.active || await confirm({ title: `Close the account of ${u.name}?`, body: "They are signed out and cannot sign in; the account and its rights stay, and it can be opened again.", confirm: "Close it" })) run(() => setUserActive(formOf({ id: String(u.id), active: u.active ? "false" : "true" })), u.active ? "The account is closed" : "The account is open again");
+  };
+  // a new token is shown once: leaving its account asks first
+  const show = async (id: string) => {
+    if (fresh && id !== openId && !(await confirm({ title: "Leave the new token?", body: "It is not shown again. Copy it first, or stop it and make another.", confirm: "Leave it", danger: true }))) return;
+    setFresh(false); setError(""); setOpenId(id);
   };
   const columns: Column<Account>[] = [
     { id: "name", header: "Who", width: 260, pinned: true, value: (u) => u.name, cell: (u) => <span className="new-two"><b>{u.name}{u.id === me && <> <Badge>You</Badge></>}</b><span className="hd-muted">{u.email}</span></span> },
@@ -58,10 +63,10 @@ export function UsersView({ users, me, now }: { users: Account[]; me: number; no
     <>
       {dialog}
       <DataPage title="Users"
-        strip={<><div className="new-bar new-wide"><PageBar label="Users: search" on={needle ? 1 : 0} filters={<div className="new-picks"><SearchInput label="Search the accounts" placeholder="Name or email" value={q} onChange={setQ} /></div>} actions={<Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setForm("add")}>Add an account</Button>} /></div>
+        strip={<><div className="new-bar new-wide"><PageBar label="Users: search" views={<b className="new-name">Users</b>} on={needle ? 1 : 0} filters={<div className="new-picks"><SearchInput label="Search the accounts" placeholder="Name or email" value={q} onChange={setQ} /></div>} actions={<Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setForm("add")}>Add an account</Button>} /></div>
           {error && <div className="new-says"><Notice tone="danger">{error}</Notice></div>}</>}
-        table={<div className="new-list"><DataTable fill name="setup-users" label="Accounts" noun={{ one: "account", other: "accounts" }} columns={columns} rows={rows} rowKey={(u) => String(u.id)} onOpen={(u) => { setError(""); setOpenId(String(u.id)); }} openKey={open ? String(open.id) : null} empty={<Empty title="No account matches" action={<Button onClick={() => setQ("")}>Clear the search</Button>}>Another word may find it.</Empty>} /></div>}
-        panel={open && <SidePanel panelKey={String(open.id)} title={open.name} sub={open.email} onClose={() => setOpenId("")}>
+        table={<div className="new-list"><DataTable fill phone="cards" name="setup-users" label="Accounts" noun={{ one: "account", other: "accounts" }} columns={columns} rows={rows} rowKey={(u) => String(u.id)} onOpen={(u) => void show(String(u.id))} openKey={open ? String(open.id) : null} empty={<Empty title="No account matches" action={<Button onClick={() => setQ("")}>Clear the search</Button>}>Another word may find it.</Empty>} /></div>}
+        panel={open && <SidePanel panelKey={String(open.id)} title={open.name} sub={open.email} onClose={() => void show("")}>
           <div className="new-change">
             <Facts items={[{ label: "Standing", value: standingOf(open) }, { label: "Account", value: open.active ? "Open" : "Closed: cannot sign in" }, { label: "Sees", value: `${pagesOf(open)} of ${TABS.length} pages` }, { label: "May change", value: `${rightsOf(open)} of ${AREA_PERM_KEYS.length} rights` }]} />
             <div className="new-answers">
@@ -70,7 +75,7 @@ export function UsersView({ users, me, now }: { users: Account[]; me: number; no
               {open.id !== me && <Button disabled={busy} icon={open.active ? <UserX size={16} aria-hidden /> : <UserCheck size={16} aria-hidden />} onClick={() => void close(open)}>{open.active ? "Close the account" : "Open it again"}</Button>}
               {open.id !== me && <Button variant="quiet" disabled={busy} icon={<Trash2 size={16} aria-hidden />} onClick={() => void remove(open)}>Delete</Button>}
             </div>
-            <Tokens key={open.id} of={open} now={new Date(now)} />
+            <Tokens key={open.id} of={open} now={new Date(now)} onNew={setFresh} />
           </div>
         </SidePanel>} />
       {form === "add" && <AccountForm others={users} onClose={() => setForm(null)} onSaved={(said) => { setForm(null); toast(said); router.refresh(); }} />}
@@ -120,7 +125,7 @@ function AccountForm({ of, others, onClose, onSaved }: { of?: Account; others: A
           {others.length > 0 && <Field label="Start from another account" optional hint="Its rights and pages as they are now; nothing stays linked"><Select value="" options={[{ value: "", label: "None" }, ...others.map((u) => ({ value: String(u.id), label: u.name }))]} onChange={(e) => copy(e.target.value)} /></Field>}
         </div>}
         <div className="new-day-head"><span>{shown === 0 ? <Status tone="warning">No page is open: it sees nothing</Status> : `Sees ${shown} of ${TABS.length} pages`}{!of?.isOwner && `, holds ${rightsHeld(new Set(v.perms))} of ${AREA_PERM_KEYS.length} rights`}</span>
-          <span className="new-answers"><Button variant="quiet" onClick={() => set({ hidden: [] })}>Show every page</Button><Button variant="quiet" onClick={() => set({ hidden: TABS.map((t) => t.id) })}>Hide every page</Button></span></div>
+          <span className="new-answers"><Button variant="quiet" onClick={() => set({ hidden: [] })}>Show every page</Button><Button variant="quiet" onClick={() => set({ hidden: TABS.map((t) => t.id) })}>Hide every page</Button>{!of?.isOwner && <><Button variant="quiet" onClick={() => set({ perms: [...new Set([...v.perms, ...AREA_PERM_KEYS])] })}>Give every right</Button><Button variant="quiet" onClick={() => set({ perms: v.perms.filter((k) => !AREA_PERM_KEYS.includes(k)) })}>Take every right</Button></>}</span></div>
         {of?.isOwner && <p className="hd-muted">The owner holds every right; the pages it sees are its own choice.</p>}
         <Permissions label={`What ${name} sees and may change`} roles={[{ id: "one", name: "Given" }]}
           groups={AREAS.map((a) => ({ name: a.title, acts: [...a.see.map((i) => ({ id: sees(i.id), name: `Sees: ${i.label}` })), ...(of?.isOwner ? [] : a.edit.map((i) => ({ id: may(i.id), name: `May change: ${i.label}`, note: accessItemHint(i, "edit") })))] })).filter((g) => g.acts.length)}
@@ -145,16 +150,16 @@ function PasswordForm({ of, onClose, onSaved }: { of: Account; onClose: () => vo
 }
 
 /** An account's API tokens (ADR 0076): a program works the app as this account with one. The token is shown once. */
-function Tokens({ of, now }: { of: Account; now: Date }) {
+function Tokens({ of, now, onNew }: { of: Account; now: Date; /** A token not copied yet is on screen, or no more. */ onNew: (on: boolean) => void }) {
   const router = useRouter(), toast = useToast(), [confirm, dialog] = useConfirm(), [name, setName] = useState(""), [days, setDays] = useState("90"), [made, setMade] = useState(""), [error, setError] = useState(""), [busy, start] = useTransition();
   useUnsaved(!!made && "The new token, not shown again,");
   const make = () => start(async () => {
     const r = await makeUserApiToken(formOf({ userId: String(of.id), name, days })).catch(() => ({ ok: false as const, error: "No answer came back: refresh the page to see whether the token was made." }));
-    if (r.ok) { setMade(r.data); setName(""); setError(""); router.refresh(); } else setError(r.error);
+    if (r.ok) { setMade(r.data); onNew(true); setName(""); setError(""); router.refresh(); } else setError(r.error);
   });
   const stop = async (t: TokenRow) => {
     if (!(await confirm({ title: `Stop the token "${t.name}"?`, body: `The one ending in ${t.hint}. Whatever uses it is refused from its next call, and it cannot be started again.`, confirm: "Stop it", danger: true }))) return;
-    start(async () => { const r = await revokeUserApiToken(formOf({ id: String(t.id) })).catch(() => ({ ok: false as const, error: LOST })); setError(r.ok ? "" : r.error); if (r.ok) { toast("The token is stopped"); if (made.endsWith(t.hint)) setMade(""); router.refresh(); } });
+    start(async () => { const r = await revokeUserApiToken(formOf({ id: String(t.id) })).catch(() => ({ ok: false as const, error: LOST })); setError(r.ok ? "" : r.error); if (r.ok) { toast("The token is stopped"); if (made.endsWith(t.hint)) { setMade(""); onNew(false); } router.refresh(); } });
   };
   const copy = () => { void navigator.clipboard?.writeText(made).then(() => toast("Copied. Keep it as a secret, never in a file or a chat"), () => setError("It did not copy: select it and copy it by hand.")); };
   return (

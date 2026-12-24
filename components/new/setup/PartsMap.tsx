@@ -31,26 +31,28 @@ const keeps: Record<Keep, (r: MapRowView) => boolean> = { all: () => true, key: 
 /** A row of the tree: a component, or a line under it (a Part group holds its single parts). */
 type Node = { id: string; component: string; count: number; row?: undefined; inside: Node[] } | { id: string; row: MapRowView; inside: Node[] };
 
-export function PartsMap({ line, model, onModel, views, lines, onChanged }: {
+export function PartsMap({ line, model, mo = "", onModel, views, lines, onChanged }: {
   line: ProductLine;
   /** The BoM (or the line's own map) asked for; "" the one with the most lines. */ model: string;
-  /** Another map picked; without it the map is the order's, named and not picked. */ onModel?: (model: string) => void;
+  /** Another map picked; without it the map is the one the order's (or the BoM's) papers count by, named and not picked. */ mo?: string; onModel?: (model: string) => void;
   views?: ReactNode; lines?: ReactNode; onChanged?: () => void;
 }) {
+  const picks = !!onModel; // Setup picks any map; an order shows its own
   const [view, setView] = useState<PartsMapView | null>(null), [error, setError] = useState(""), [busy, start] = useTransition(), toast = useToast();
   const [q, setQ] = useState(""), [component, setComponent] = useState(""), [keep, setKeep] = useState<Keep>("all");
   const [change, setChange] = useState<MapChange | null>(null), [historyOf, setHistoryOf] = useState<MapRowView | null>(null), asked = useRef(0);
   const load = useCallback(() => start(async () => {
-    const n = ++asked.current, r = await readPartsMap({ line, model }).catch(() => ({ ok: false as const, error: "Check your connection and try again." }));
+    const n = ++asked.current, r = await readPartsMap({ line, model, ...(picks ? {} : { counts: { mo } }) }).catch(() => ({ ok: false as const, error: "Check your connection and try again." }));
     if (n !== asked.current) return; // a later pick's answer wins
     if (r.ok) { setError(""); setView(r.data); } else setError(r.error);
-  }), [line, model]);
+  }), [line, model, mo, picks]);
   useEffect(() => { load(); }, [load]);
 
   const rows = useMemo(() => view?.rows ?? [], [view]), needle = q.trim().toLowerCase(), narrowed = !!needle || !!component || keep !== "all";
   const shown = rows.filter((r) => keeps[keep](r) && (!component || r.component === component) && (!needle || [componentName(r.component), String(r.partNo ?? ""), r.name, ...r.libNames].some((x) => x.toLowerCase().includes(needle))));
   const line2 = (l: { row: MapRowView; parts: MapRowView[] }): Node => ({ id: String(l.row.id), row: l.row, inside: l.parts.map((p) => ({ id: `${l.row.id}|${p.id}`, row: p, inside: [] })) });
   const tree: Node[] = mapTreeOf(rows, shown).map((c) => ({ id: c.component, component: c.component, count: c.lines.length, inside: c.lines.map(line2) }));
+  const found = !!needle || keep !== "all"; // what is looked for may stand inside a group: they open
   const live = rows.filter((r) => !r.voided).length, orders = view?.models.find((m) => m.model === view.model)?.orders ?? null;
   const other = !!model && !!view?.model && view.model.toUpperCase() !== model.trim().toUpperCase();
   const done = (what: string) => { setChange(null); toast(what); load(); onChanged?.(); };
@@ -65,21 +67,20 @@ export function PartsMap({ line, model, onModel, views, lines, onChanged }: {
 
   const body = error ? <Failed title="The parts map did not open" onRetry={load}>{error}</Failed>
     : !view ? <Loading />
-    : !view.model ? <Empty title="No parts map on this line yet">A map comes with its BoM&apos;s plan, or ask Claude to bring it in.</Empty>
+    : !view.model ? <Empty title={model ? `${model} has no parts map` : "No parts map on this line yet"}>A map comes with its BoM&apos;s plan, or ask Claude to bring it in.</Empty>
     : <>
-      <p className="new-map-says"><b>{view.model}</b> <span className="hd-muted">{formatFigure(live)} {live === 1 ? "line" : "lines"}{orders ? `, ${formatFigure(orders)} plan ${orders === 1 ? "order" : "orders"}` : ""}{other && `. ${model} has no map of its own: its papers count by this one`}</span></p>
+      <p className="new-map-says"><b>{view.model}</b> <span className="hd-muted">{formatFigure(live)} {live === 1 ? "line" : "lines"}{orders ? `, ${formatFigure(orders)} plan ${orders === 1 ? "order" : "orders"}` : ""}{other && live > 0 && `. The papers of ${model} count by it.`}</span></p>
       {line === "TR" && !live && !busy && <PasteMap key={view.model} bom={view.model} onSaved={done} />}
-      {tree.length ? <div className="new-map" aria-busy={busy || undefined}><TreeTable key={needle ? "found" : "all"} name="parts-map" label={`Parts map of ${view.model}`} rows={tree} rowKey={(n) => n.id} under={(n) => (n.inside.length ? n.inside : undefined)} startOpen={needle ? 2 : 1}
+      {tree.length ? <div className="new-map" aria-busy={busy || undefined}><TreeTable key={found ? "found" : "all"} name="parts-map" label={`Parts map of ${view.model}`} rows={tree} rowKey={(n) => n.id} under={(n) => (n.inside.length ? n.inside : undefined)} startOpen={found ? 2 : 1}
         columns={[
-          { id: "name", header: "Part", width: 330, value: (n) => (n.row ? n.row.name : componentName(n.component)), cell: (n) => (!n.row ? <b>{componentName(n.component)} <span className="hd-muted">{n.count} {n.count === 1 ? "line" : "lines"}</span></b>
-            : <span className="new-two"><span data-voided={n.row.voided ? "" : undefined}>{n.row.partNo !== null && <b>{n.row.partNo}</b>} {n.row.name || NONE}{n.row.group.length > 0 && <> <Badge>{n.row.group.length} {n.row.group.length === 1 ? "part" : "parts"} in it</Badge></>}</span>
-              {n.row.voided && <span className="hd-muted">Voided{n.row.voided.by ? ` by ${n.row.voided.by}` : ""}, {formatDayShort(n.row.voided.at.slice(0, 10))}{n.row.voided.reason ? `: ${n.row.voided.reason}` : ""}</span>}</span>) },
+          { id: "name", header: "Part", width: 370, value: (n) => (n.row ? n.row.name : componentName(n.component)), cell: (n) => (!n.row ? <b>{componentName(n.component)} <span className="hd-muted">{n.count} {n.count === 1 ? "line" : "lines"}</span></b>
+            : <span className="new-named"><span className="new-two"><span data-voided={n.row.voided ? "" : undefined}>{n.row.partNo !== null && <b>{n.row.partNo}</b>} {n.row.name || NONE}{n.row.group.length > 0 && <> <Badge>{n.row.group.length} {n.row.group.length === 1 ? "part" : "parts"} in it</Badge></>}</span>
+              {n.row.voided && <span className="hd-muted">Voided{n.row.voided.by ? ` by ${n.row.voided.by}` : ""}, {formatDayShort(n.row.voided.at.slice(0, 10))}{n.row.voided.reason ? `: ${n.row.voided.reason}` : ""}</span>}</span><Menu align="end" items={menu(n.row)} trigger={<IconButton label={`Change ${mapLineWords(n.row)}`} tip={false} icon={<MoreHorizontal size={16} aria-hidden />} />} /></span>) },
           ...(line === "TR" ? [{ id: "drawings", header: "Drawings", width: 260, value: get((r) => r.libNames.join(" / ") || null), cell: cell((r) => <span className="new-wrap">{r.libNames.join(" / ") || NONE}</span>) }] : []),
           { id: "pcs", header: "Pieces a unit", kind: "number" as const, width: 110, value: get((r) => r.pcs), cell: cell((r) => (r.pcs === null ? NONE : formatFigure(r.pcs))) },
           { id: "key", header: "Key part", width: 90, value: get((r) => yesNo(r.key)), cell: cell((r) => yesNo(r.key)) },
           { id: "bent", header: "Bent", width: 75, value: get((r) => yesNo(r.bent)), cell: cell((r) => yesNo(r.bent)) },
-          { id: "from", header: "Comes from", width: 170, value: get(fromOf), cell: cell((r) => <span className="new-two" title={r.source || undefined}><span>{fromOf(r)}</span>{(r.changed || r.confidence === "Low") && <span className="hd-muted">{[r.changed && "changed here", r.confidence === "Low" && "not sure of it"].filter(Boolean).join(", ")}</span>}</span>) },
-          { id: "do", header: "Change", width: 80, value: () => null, cell: cell((r) => <Menu align="end" items={menu(r)} trigger={<IconButton label={`Change ${mapLineWords(r)}`} tip={false} icon={<MoreHorizontal size={16} aria-hidden />} />} />) },
+          { id: "from", header: "Comes from", width: 170, value: get(fromOf), cell: cell((r) => <span className="new-two" title={[r.source, r.confidence && `Confidence: ${r.confidence}`].filter(Boolean).join(". ") || undefined}><span>{fromOf(r)}</span>{(r.changed || r.confidence === "Low") && <span className="hd-muted">{[r.changed && "changed here", r.confidence === "Low" && "not sure of it"].filter(Boolean).join(", ")}</span>}</span>) },
         ]} /></div>
         : narrowed ? <Empty title="No line matches" action={<Button onClick={reset}>Clear the filters</Button>}>Another word or choice has some.</Empty>
         : <Empty title="This map has no lines yet">{line === "TR" ? "Add its lines here, or paste the approved map above." : "Add its lines here."}</Empty>}

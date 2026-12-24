@@ -9,7 +9,7 @@ import { isoOf } from "@/lib/domain/dates";
 import { fgLine, paperRowLine } from "./paperLine";
 import { RECORD_STAGES } from "./engine/layout";
 import { MAX_PEOPLE, SHIFT_NAMES, type LogDraft, type OpenOrder } from "./intake";
-import { PMAP_LINES, mapRowSubject, norm } from "./partsMap";
+import { PMAP_LINES, changedMapWords, mapRowSubject, norm } from "./partsMap";
 import type { RowWent } from "./rowPlaces";
 import { EXTRA_TAB, extraLineOf, extraSubject } from "./extraWork";
 import { componentName } from "@/lib/domain/componentName";
@@ -361,6 +361,7 @@ export function trackRowChanges(r: { subject: string | null; changed: readonly s
   if (!was || !now) return [];
   const subject = r.subject ?? "";
   if (subject.startsWith("Attendance ")) return [];
+  if (subject.startsWith("Parts map ")) return changedMapWords(was, now);
   if (subject.startsWith("Plan ")) {
     // a plan order's changed fields (lib/tracking/planUpload.ts FIELDS: Quantity, Remarks) are its changed cells, in column order
     const cols = now.flatMap((c, i) => (text(c) !== text(was[i]) ? [i] : []));

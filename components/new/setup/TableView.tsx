@@ -9,6 +9,7 @@ import { DataPage } from "hadi-next/templates";
 import { downloadXlsx } from "@/components/ExportButton";
 import { Pick } from "@/components/new/Pick";
 import { useAddress, useGo } from "@/components/new/useAddress";
+import { componentName } from "@/lib/domain/componentName";
 import { formatDate } from "@/lib/domain/format";
 import { libTable } from "@/lib/domain/planLibrary";
 import type { LibraryRowView, LibraryView } from "@/lib/server/planLibrary";
@@ -24,7 +25,7 @@ const NONE = "–";
 type Col = LibraryView["columns"][number];
 const isNumber = (c: Col) => c.kind !== "text" && c.kind !== "date" && c.kind !== "bool";
 /** A part number of 0 stands for no part of its own ("Parts # (0 = the whole component)"). */
-const shownCell = (c: Col, v: string) => (!v ? NONE : v === "0" && /\(0 = /.test(c.header) ? "Whole" : c.kind === "date" ? formatDate(v) : c.kind === "bool" ? (v === "yes" ? "Yes" : "No") : v);
+const shownCell = (c: Col, v: string) => (!v ? NONE : v === "0" && /\(0 = /.test(c.header) ? "Whole" : c.kind === "date" ? formatDate(v) : c.kind === "bool" ? (v === "yes" ? "Yes" : "No") : c.header === "Component" ? componentName(v) : v);
 const columnOf = (c: Col, i: number, pinned: boolean): Column<LibraryRowView> => ({
   id: c.header, header: headOf(c.header), pinned, kind: isNumber(c) ? "number" : c.kind === "date" ? "date" : "text", width: isNumber(c) ? 110 : c.kind === "bool" ? 130 : pinned ? 200 : /^(Note|Qty columns)$/.test(c.header) ? 300 : 170,
   value: (r) => (r.cells[i] === "" ? null : isNumber(c) && !Number.isNaN(Number(r.cells[i])) ? Number(r.cells[i]) : shownCell(c, r.cells[i])),
@@ -42,7 +43,7 @@ export function TableView({ view, content, title, tabs, here, canEdit }: {
   const pickAt = spec.pickBy ? spec.columns.findIndex((c) => c.field === spec.pickBy) : -1, keyAt = view.keyHeader ? view.columns.findIndex((c) => c.header === view.keyHeader) : -1;
   const nameOf = (r: LibraryRowView) => (keyAt >= 0 ? r.cells[keyAt] : [0, 1].map((i) => r.cells[i]).filter(Boolean).join(", ")) || "this row";
   const needle = q.trim().toLowerCase();
-  const rows = view.rows.filter((r) => (pickAt < 0 || !pick || r.cells[pickAt] === pick) && (!needle || r.cells.some((c) => c.toLowerCase().includes(needle))));
+  const rows = view.rows.filter((r) => (pickAt < 0 || !pick || r.cells[pickAt] === pick) && (!needle || r.cells.some((c, i) => c.toLowerCase().includes(needle) || shownCell(view.columns[i], c).toLowerCase().includes(needle))));
   // a form's list is short (Beda 16-12); elsewhere a column no row fills is left out of the list and kept in the form
   const columns = useMemo(() => view.columns.map((c, i) => [c, i] as const)
     .filter(([c, i]) => (spec.shown ? spec.shown.includes(spec.columns[i].field) : c.required || view.rows.some((r) => r.cells[i] !== "")))
@@ -61,7 +62,7 @@ export function TableView({ view, content, title, tabs, here, canEdit }: {
             <SearchInput label={`Search in ${view.title}`} placeholder={`Search ${view.title.toLowerCase()}`} value={q} onChange={setQ} /></div>}
           on={(needle ? 1 : 0) + (pickAt >= 0 && pick ? 1 : 0) + (view.model ? 1 : 0)}
           actions={canEdit && <Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setChange({ kind: "add" })}>Add a row</Button>} /></div>}
-        table={<div className="new-list"><DataTable fill key={view.table} name={`setup-${view.table}`} label={view.title} noun={{ one: "row", other: "rows" }} columns={[...columns.slice(0, 1), ...files, ...columns.slice(1)]} rows={rows} rowKey={(r) => r.key}
+        table={<div className="new-list"><DataTable fill phone="cards" key={view.table} name={`setup-${view.table}`} label={view.title} noun={{ one: "row", other: "rows" }} columns={[...columns.slice(0, 1), ...files, ...columns.slice(1)]} rows={rows} rowKey={(r) => r.key}
           onOpen={(r) => { setRowKey(r.key); setFace(""); }} openKey={open?.key ?? null}
           onExport={(shown) => void downloadXlsx(shown.map((r) => Object.fromEntries(view.columns.map((c, i) => [headOf(c.header), r.cells[i]]))), view.title, view.title)}
           empty={<Empty title={view.rows.length ? "No row matches" : "No rows yet"} action={view.rows.length ? <Button onClick={reset}>Clear the filters</Button> : undefined}>{view.rows.length ? "Another word or choice has some." : canEdit ? "Add the first one here." : "Its rows show here."}</Empty>} /></div>}
@@ -93,7 +94,9 @@ function RowOpen({ view, row, content, name, asked, onFace }: { view: LibraryVie
 /** What each code printed on a form counts as. */
 function Codes({ view, by, owner }: { view: LibraryView; by: string; owner: string }) {
   const spec = libTable(view.table)!, byAt = spec.columns.findIndex((c) => c.field === by), rows = view.rows.filter((r) => r.cells[byAt] === owner);
-  const columns = view.columns.map((c, i) => [c, i] as const).filter(([, i]) => i !== byAt && rows.some((r) => r.cells[i] !== "")).map(([c, i], n) => ({ ...columnOf(c, i, n === 0), width: n === 0 ? 150 : isNumber(c) ? 80 : 130 }));
+  // a paper of one line says it in its name: the same line on every code is left out
+  const same = (i: number) => rows.every((r) => r.cells[i] === rows[0]?.cells[i]);
+  const columns = view.columns.map((c, i) => [c, i] as const).filter(([, i]) => i !== byAt && !(spec.columns[i].field === "line" && same(i)) && rows.some((r) => r.cells[i] !== "")).map(([c, i], n) => ({ ...columnOf(c, i, n === 0), width: n === 0 ? 150 : isNumber(c) ? 80 : 130 }));
   return (
     <Section title="Codes on the form" note="Each code printed on it, and what it counts as.">
       <DataTable name="setup-form-codes" label={`Codes of ${owner}`} noun={{ one: "code", other: "codes" }} columns={columns} rows={rows} rowKey={(r) => r.key} empty={<Empty title="No codes on this form yet">They show here once the form&apos;s map is written.</Empty>} />

@@ -5,7 +5,8 @@ import { productLine, text } from "./common";
 // Parts maps on Plan orders (app/orders/partsMapActions.ts).
 
 /** A line's maps, and the lines of one of them (none picked: the list only). */
-export const partsMapViewSchema = z.object({ line: productLine, model: text(120).optional().transform((m) => m || null) });
+export const partsMapViewSchema = z.object({ line: productLine, model: text(120).optional().transform((m) => m || null),
+  /** Asked for an order's papers: the map they count by, not the one named so. */ counts: z.object({ mo: text(60).optional(), fg: text(120).optional(), component: text(60).optional() }).optional() });
 
 const LINE = "Pick a map line.";
 const rowId = z.number({ error: LINE }).int({ error: LINE }).positive({ error: LINE });

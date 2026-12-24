@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { Button, Empty, Failed, History, Loading, Notice, useConfirm } from "hadi-next";
 import { restoreFromHistory } from "@/app/admin/history/actions";
 import { auditLine, type AuditLine, type AuditRow } from "@/lib/domain/audit";
-import { formatDateTime } from "@/lib/domain/format";
+import { factoryStamp, formatDateTime } from "@/lib/domain/format";
 
 type Loaded = { lines: AuditLine[]; since: string | null } | "failed" | null;
 
@@ -39,7 +39,7 @@ export function RowHistory({ query, label, onRestored }: { query: string; label:
       {error && <Notice tone="danger">{error}</Notice>}
       {back && <Notice tone="warning" action={<Button busy={busy} onClick={() => void restore()}>Put it back</Button>}>This row was deleted.</Notice>}
       <History label={`Changes of ${label}`} changes={data.lines.flatMap((l) => {
-        const base = { who: l.who, when: l.atISO, what: [l.what, l.reason].filter(Boolean).join(". ") };
+        const base = { who: l.who, when: factoryStamp(l.atISO), what: [l.what, l.reason].filter(Boolean).join(". ") };
         return l.changes.length ? l.changes.map((c, i) => ({ id: `${l.id}-${i}`, ...base, field: c.label, before: c.from, after: c.to })) : [{ id: String(l.id), ...base }];
       })} />
     </>

@@ -14,7 +14,7 @@ import { Cell, cellWords } from "./Cell";
 /** A table this long gets its own foot with the zoom; a short one is read as it stands. */
 const LONG = 25;
 /** Points a letter, a head's letter and what stands beside each take, and the sheet a table shares at a usual width. */
-const CHAR = 7.4, HEAD = 7.2, ROOM = 30, MENU = 50, MOST = 300, SHEET = 1090;
+const CHAR = 7.4, HEAD = 7.2, ROOM = 30, MENU = 58, MOST = 300, SHEET = 1090;
 
 type Row = TableRow & { i: number };
 const wordsOf = (c: CellView) => [...(c.t || "").split("\n"), c.s ?? ""];
@@ -56,6 +56,7 @@ export function ReportTable({ view, day, canNote }: { view: TableView; day: stri
       value: (r) => { const v = r.cells[k].v; return c.numeric ? (typeof v === "number" ? v : null) : r.cells[k].t || null; },
       cell: (r) => <Cell c={r.cells[k]} col={c} />,
       width: widths[k],
+      ...(k === 0 && sums ? { total: (rs: Row[]) => (!view.total && rs.some((r) => r.g !== rs[0].g) ? null : <b>Total</b>) } : {}),
       ...(k > 0 && sums && typeof sums[k]?.v === "number" ? { total: sumOf(k) } : {}),
     }));
   };
@@ -73,6 +74,7 @@ export function ReportTable({ view, day, canNote }: { view: TableView; day: stri
       toolbar={view.search || view.filters.length > 0 ? <div className="new-picks">
         {view.search && <SearchInput label="Search in this table" placeholder="Filter these rows" value={q} onChange={(v) => setWord({ [view.search!.param]: v })} />}
         {picks.map(({ f, v }) => <Pick key={f.param} label={f.label} all={`All: ${f.label.toLowerCase()}`} value={v} options={f.options} onChange={(x) => setWord({ [f.param]: x })} />)}
+        {!long && narrowed && <span className="hd-muted" role="status">{rows.length} of {view.rows.length} rows</span>}
       </div> : undefined}
       empty={narrowed ? <Empty title="Nothing under these filters" action={<Button onClick={clear}>Clear them</Button>} /> : <Empty title={view.empty} />}
     />

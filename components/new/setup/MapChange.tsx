@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { Button, Checkbox, Dialog, Failed, Field, Loading, Notice, NumberInput, Select, TextInput } from "hadi-next";
+import { Button, Checkbox, Dialog, Empty, Failed, Field, Loading, Notice, NumberInput, Select, TextInput } from "hadi-next";
 import { readPartsMap, reviewMapLine, saveMapLine } from "@/app/orders/partsMapActions";
 import { MovedOrders } from "@/components/new/records/ChangeForm";
 import { useUnsaved } from "@/components/useUnsaved";
@@ -77,15 +77,17 @@ export function MapChangeDialog({ line, model, parts, change, onClose, onSaved }
  *  number the paper wrote and the name other maps give it. Kept on the map, the papers after it are read by it. */
 export function AddToMap({ row, onClose, onSaved }: { row: LogEntry; onClose: () => void; onSaved: (what: string) => void }) {
   const [view, setView] = useState<PartsMapView | null>(null), [error, setError] = useState(""), [attempt, again] = useState(0);
+  const of = row.bom || row.fg;
   useEffect(() => {
     let live = true;
-    void readPartsMap({ line: row.line, model: row.bom }).catch(() => ({ ok: false as const, error: "Check your connection and try again." }))
+    void readPartsMap({ line: row.line, model: of, counts: { mo: row.placedMo || row.mo, fg: row.fg, component: row.part } }).catch(() => ({ ok: false as const, error: "Check your connection and try again." }))
       .then((r) => { if (!live) return; if (r.ok) setView(r.data); else setError(r.error); });
     return () => { live = false; };
-  }, [row, attempt]);
-  if (!view) return <Dialog open title={`Add to the parts map of ${row.bom}`} onClose={onClose}>{error ? <Failed title="The parts map did not open" onRetry={() => { setError(""); again((n) => n + 1); }}>{error}</Failed> : <Loading />}</Dialog>;
+  }, [row, of, attempt]);
+  if (!view) return <Dialog open title={`Add to the parts map of ${of}`} onClose={onClose}>{error ? <Failed title="The parts map did not open" onRetry={() => { setError(""); again((n) => n + 1); }}>{error}</Failed> : <Loading />}</Dialog>;
+  if (!view.model) return <Dialog open title={`Add to the parts map of ${of}`} onClose={onClose}><Empty title={`${of} has no parts map`}>Its whole map comes in first: Setup, Parts maps.</Empty></Dialog>;
   const partNo = (row.review ?? []).map(missingPartOf).find((n) => n !== null) ?? null;
   // "7 Supporting rod angle ribs · 9 …": the name after its number
   const name = (row.partsName ?? "").split(" · ").find((x) => x.startsWith(`${partNo} `))?.slice(String(partNo).length + 1) ?? "";
-  return <MapChangeDialog line={row.line} model={row.bom} parts={view.parts} change={{ kind: "add", initial: { component: row.part, partNo, name } }} onClose={onClose} onSaved={onSaved} />;
+  return <MapChangeDialog line={row.line} model={view.model} parts={view.parts} change={{ kind: "add", initial: { component: row.part, partNo, name } }} onClose={onClose} onSaved={onSaved} />;
 }
