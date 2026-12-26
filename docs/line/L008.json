@@ -1,0 +1,31 @@
+{
+  "piece": "L008",
+  "name": "The old check before master is taken out",
+  "way": "short",
+  "opened": "2026-12-26T15:58:23.486Z",
+  "log": [
+    {
+      "at": "2026-12-26T15:58:23.687Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-26T15:58:23.735Z",
+      "do": "decide",
+      "id": "L008-D1",
+      "kind": "permission",
+      "what": "hadi-gate is taken out of the repository"
+    },
+    {
+      "at": "2026-12-26T15:58:23.881Z",
+      "do": "pass",
+      "station": 6,
+      "note": "taken out: the check, its settings, its workflow, and what the papers say of it"
+    },
+    {
+      "at": "2026-12-26T15:58:24.194Z",
+      "do": "start",
+      "station": 7
+    }
+  ]
+}
