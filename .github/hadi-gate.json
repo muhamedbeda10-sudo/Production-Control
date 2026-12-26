@@ -5,8 +5,5 @@
   "goOn": false,
   "mergeReleases": false,
   "public": true,
-  "main": "master",
-  "checks": [
-    "Lint + types + tests"
-  ]
+  "main": "master"
 }

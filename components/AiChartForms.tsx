@@ -53,7 +53,6 @@ export function ScatterFigure({ spec }: { spec: AiScatterSpec }) {
     <ChartFrame
       title={spec.title}
       sub={[spec.xLabel && `across: ${spec.xLabel}`, spec.yLabel && `up: ${spec.yLabel}`, spec.sized && "size: the third measure"].filter(Boolean).join(" · ") || undefined}
-      rows={spec.points.map((p) => ({ Name: p.name, ...(named.length ? { Group: p.group } : {}), [spec.xLabel || "x"]: p.x, [spec.yLabel || "y"]: p.y, ...(spec.sized ? { Size: p.size ?? 0 } : {}) }))}
       legend={named.map((g) => ({ label: g, color: groupColor(named, g) }))}
     >
       <div style={{ height: 300 }} dir="ltr">
@@ -105,7 +104,6 @@ export function HeatmapFigure({ spec }: { spec: AiHeatmapSpec }) {
     <ChartFrame
       title={spec.title}
       sub={spec.unit ? `In ${spec.unit} · darker is more` : "Darker is more"}
-      rows={spec.rows.map((r, i) => ({ " ": r, ...Object.fromEntries(spec.cols.map((c, j) => [c, spec.values[i][j]])) }))}
     >
       <div dir="ltr">
         <Heatmap rows={spec.rows} cols={spec.cols} values={spec.values} totals={spec.totals} format={(v) => compact(v)}
@@ -129,7 +127,6 @@ export function ProgressFigure({ spec }: { spec: AiProgressSpec }) {
     <ChartFrame
       title={spec.title}
       sub={spec.unit ? `In ${spec.unit}` : undefined}
-      rows={spec.items.map((it) => ({ Item: it.label, Done: it.value, ...(anyTarget ? { Target: it.target ?? "" } : {}), Reached: pct(it.target !== null ? it.value / it.target : it.value / 100) }))}
     >
       <ul className="viz-list viz-loose">
         {spec.items.map((it, k) => {
@@ -168,7 +165,6 @@ export function FunnelFigure({ spec }: { spec: AiFunnelSpec }) {
     <ChartFrame
       title={spec.title}
       sub={spec.unit ? `In ${spec.unit}` : undefined}
-      rows={spec.data.map((d, k) => ({ Stage: d.name, [spec.unit || "Value"]: d.value, "Of the first": pct(d.value / first), "From the stage before": k === 0 ? "—" : pct(spec.data[k - 1].value ? d.value / spec.data[k - 1].value : 0) }))}
     >
       <ol className="viz-list">
         {spec.data.map((d, k) => (
@@ -210,7 +206,6 @@ export function WaterfallFigure({ spec }: { spec: AiWaterfallSpec }) {
     <ChartFrame
       title={spec.title}
       sub={spec.unit ? `In ${spec.unit}` : undefined}
-      rows={spec.data.map((d) => ({ Step: d.name, Change: d.total ? "" : d.value, Total: d.end }))}
       legend={[{ label: "Total", color: TOTAL }, { label: "Up", color: RISE }, { label: "Down", color: FALL }]}
     >
       <div ref={box} style={{ height: 280 }} dir="ltr">
@@ -282,7 +277,6 @@ export function GanttFigure({ spec }: { spec: AiGanttSpec }) {
     <ChartFrame
       title={spec.title}
       sub={`${dayLabel.format(spec.from)} → ${dayLabel.format(spec.to - 1)}`}
-      rows={spec.tasks.map((t) => ({ Row: t.row, Job: t.label, ...(named.length ? { Group: t.group } : {}), Start: t.startText, End: t.endText }))}
       legend={named.map((g) => ({ label: g, color: groupColor(named, g) }))}
     >
       <div className="viz-plot" dir="ltr">
@@ -356,7 +350,6 @@ export function DumbbellFigure({ spec }: { spec: AiDumbbellSpec }) {
     <ChartFrame
       title={spec.title}
       sub={spec.unit ? `In ${spec.unit}` : undefined}
-      rows={spec.data.map((d) => ({ " ": d.name, [a]: d.a, [b]: d.b, Change: Math.round((d.b - d.a) * 1000) / 1000 }))}
       legend={[{ label: a, color: A }, { label: b, color: B }]}
     >
       <div className="viz-plot" dir="ltr">
@@ -422,7 +415,6 @@ export function TreemapFigure({ spec }: { spec: AiTreemapSpec }) {
     <ChartFrame
       title={spec.title}
       sub={`${compact(total)}${unitOf(spec.unit)} in all`}
-      rows={spec.data.map((d) => ({ Name: d.name, ...(named.length ? { Group: d.group } : {}), [spec.unit || "Value"]: d.value, Share: pct(total ? d.value / total : 0, 1) }))}
       legend={named.map((g) => ({ label: g, color: treeColor(named, g) }))}
     >
       <div style={{ height: 300 }} dir="ltr">
@@ -461,7 +453,6 @@ export function GaugeFigure({ spec }: { spec: AiGaugeSpec }) {
     <ChartFrame
       title={spec.title}
       sub={spec.unit ? `In ${spec.unit}` : undefined}
-      rows={spec.items.map((it) => ({ Item: it.label || spec.title || "Value", Value: it.value, ...(anyTarget ? { Target: it.target ?? "" } : {}), Min: it.min, Max: it.max }))}
     >
       <div className="viz-dials">
         {spec.items.map((it, k) => {
@@ -512,7 +503,6 @@ export function BoxplotFigure({ spec }: { spec: AiBoxplotSpec }) {
     <ChartFrame
       title={spec.title}
       sub={`${spec.unit ? `In ${spec.unit} · ` : ""}the box holds the middle half, the line in it the median`}
-      rows={spec.data.map((d) => ({ " ": d.name, Count: d.n, Min: d.min, Q1: d.q1, Median: d.median, Q3: d.q3, Max: d.max, Mean: d.mean, Outliers: d.outliers.length }))}
     >
       <div className="viz-plot" dir="ltr">
         <div className="viz-names">
@@ -574,7 +564,6 @@ export function SankeyFigure({ spec }: { spec: AiSankeySpec }) {
     <ChartFrame
       title={spec.title}
       sub={spec.unit ? `In ${spec.unit} · each band's width is how much flowed` : "Each band's width is how much flowed"}
-      rows={spec.links.map((l) => ({ From: spec.nodes[l.source], To: spec.nodes[l.target], [spec.unit || "Value"]: l.value }))}
     >
       <div className="viz-scroll" dir="ltr">
         <div ref={box} style={{ height, minWidth }}>
@@ -607,7 +596,6 @@ export function CalendarFigure({ spec }: { spec: AiCalendarSpec }) {
     <ChartFrame
       title={spec.title}
       sub={`${spec.unit ? `In ${spec.unit} · ` : ""}${spec.days} days · ${compact(spec.total)}${unitOf(spec.unit)} in all · darker is more`}
-      rows={spec.months.flatMap((m) => m.weeks.flat().filter((d): d is NonNullable<typeof d> => !!d && d.value !== null).map((d) => ({ Date: d.date, [spec.unit || "Value"]: d.value! })))}
     >
       <div className="viz-wrap viz-loose" dir="ltr">
         {spec.months.map((m) => (
@@ -661,7 +649,6 @@ export function ControlFigure({ spec }: { spec: AiControlSpec }) {
     <ChartFrame
       title={spec.title}
       sub={[spec.unit && `In ${spec.unit}`, spec.given ? "limits as given" : "limits at 3 sigma unless given", outs ? `${outs} outside the limits` : "all inside the limits"].filter(Boolean).join(" · ")}
-      rows={spec.data.map((d) => ({ " ": d.name, [spec.unit || "Value"]: d.value, "Outside": d.out ? "yes" : "" }))}
       legend={[{ label: "Inside the limits", color: catColor(0) }, { label: "Outside the limits", color: OUT }]}
     >
       <div ref={box} style={{ height: 280 }} dir="ltr">

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { countedOf, openReasons, rightFor, rightMark, rightReadMark, nextToReview, placeOf, reviewCounts, reviewKindOf, reviewReasons, unusualQtyOf, weekPlanMosOf, oneMapOf, whyWords, missingPartOf, rightQtyMark } from "./logReview";
 import { nameAtStage, partsNamesOf } from "./partsMap";
-import { NO_PICK, pickRow, stepPaper, stepRow, sumOf } from "@/lib/domain/rowPick";
+import { stepPaper, stepRow, sumOf } from "@/lib/domain/rowPick";
 
 describe("Log review (#931)", () => {
   it("names why a row needs a look, and none for a voided one", () => {
@@ -23,14 +23,10 @@ describe("Log review (#931)", () => {
     expect(nextToReview(ps, { 3: { at: "", by: null } }, 2)?.id).toBe(1);
     expect(nextToReview(ps, { 1: { at: "", by: null }, 2: { at: "", by: null }, 3: { at: "", by: null } }, null)).toBeNull();
   });
-  it("picks rows as Excel: click, Ctrl + click, Shift + click, the arrows", () => {
+  it("steps over the rows with the arrows", () => {
     const order = [10, 11, 12, 13];
-    const one = pickRow(NO_PICK, order, 11);
-    expect(one.picked).toEqual([11]);
-    expect(pickRow(one, order, 13, { add: true }).picked).toEqual([11, 13]);
-    expect(pickRow(one, order, 13, { run: true }).picked).toEqual([11, 12, 13]);
-    expect(stepRow(one, order, 1)).toBe(12);
-    expect(stepRow(NO_PICK, order, -1)).toBe(13);
+    expect(stepRow({ picked: [11], anchor: 11 }, order, 1)).toBe(12);
+    expect(stepRow({ picked: [], anchor: null }, order, -1)).toBe(13);
     expect(stepPaper([5, 5, 6, 7], 7, 1)).toBe(5);
     expect(sumOf([{ q: 2 }, { q: null }, { q: 3 }], (r) => r.q)).toBe(5);
   });

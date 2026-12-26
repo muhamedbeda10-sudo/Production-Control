@@ -24,7 +24,7 @@ const subscribe = (f: () => void) => {
   return () => { window.removeEventListener("storage", f); window.removeEventListener(CHANGED, f); };
 };
 
-/** The theme a page of /new is drawn in: the choice kept, else the device's. `sent` is what the server read in the cookie. */
+/** The theme a page is drawn in: the choice kept, else the device's. `sent` is what the server read in the cookie. */
 export function useThemeChoice(sent: ThemeChoice | null): ThemeChoice | "system" {
   const t = useSyncExternalStore(subscribe, () => stored() ?? sent, () => sent);
   // a choice made before the cookie was there reaches the server from the next page on

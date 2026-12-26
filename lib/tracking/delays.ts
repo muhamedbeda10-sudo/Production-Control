@@ -113,22 +113,9 @@ export const noteSaysDone = (n: Pick<DelayRow, "reason" | "action">): boolean =>
   return /\b(done|finished|completed?)\b/i.test(words) && !/\b(not|no|will|to be|until|till|when|once|before|if|after|unless)\b/i.test(words);
 };
 
-/** Each MO's newest note up to `day`, by its number (upper case): what the Orders page says of a late order (#1271). A
- *  delayed MO with no note yet is there with none. */
-export function latestNotes(rows: readonly DelayRow[], day: string): Record<string, DelayRow> {
-  const out: Record<string, DelayRow> = {};
-  for (const r of rows) {
-    if (!r.mo || (r.noted && r.noted > day)) continue;
-    const k = r.mo.toUpperCase(), had = out[k];
-    if (!had || (r.noted ?? "") > (had.noted ?? "") || (r.noted === had.noted && r.revision > had.revision)) out[k] = r;
-  }
-  return out;
-}
-
-/** The MO a note is typed for (components/flow/DelayNotePanel.tsx): the form opens on what stands now, so saving it never
+/** The MO a note is typed for (components/pages/LateNote.tsx): the form opens on what stands now, so saving it never
  *  clears what an older note said. */
 export interface NoteRow { moKey: string; mo: string; product: string; fg: string; reason: string; action: string; expected: string | null; expectedTyped: boolean }
-export const noteRowOf = (r: DelayRow): NoteRow => ({ moKey: r.moKey, mo: r.mo, product: r.product, fg: r.fg, reason: r.reasonNow, action: r.planNow, expected: r.dayNow ?? r.expectedNow, expectedTyped: !!r.dayNow });
 
 /** One order of the delay record: where it stands now (its newest row) and every note it has, the newest first. */
 export interface NotedOrder { now: DelayRow; notes: DelayRow[] }

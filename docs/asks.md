@@ -5,4 +5,9 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | No. | Asked | Date | Lands in |
 |---|---|---|---|
 | A001 | A check that lets a release through only when what is in it was tested and reviewed, in every application | 2026-12-24 | L001 |
-| A002 | The check brought to its newest version: a release whose tests never ran is refused too | 2026-12-24 | L002 |
+| A002 | Every page redone on Hadi, the new pages in the place of the old ones, and the code of the old ones taken out; nothing recorded is lost | 2026-12-24 | L002 |
+| A003 | Three things of the old Orders pages back: several departments in the week plan, the orders on the week plan in the list, the reason written in the delay record | 2026-12-24 | L003 |
+| A004 | Orders and Records easy to read on a phone and on a small laptop, and what was left of the old pages cleaned | 2026-12-24 | L004 |
+| A005 | Hadi 0.17.3: on a phone a press on the message at the foot never presses the button under it, and a double press answers one question; tried on the delete and confirm windows before the release | 2026-12-24 | L005 |
+| A006 | The meter box press figure in the daily report names what was pressed: top plates are not called boxes | 2026-12-24 | L006 |
+| A007 | Hadi 0.17.5: the second press of a double one never falls on what lay under a window that closed, and a bar for saving on a phone stands above the menu; tried by touch on the app's own delete, confirm and save screens | 2026-12-24 | L007 |

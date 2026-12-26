@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { orderHref, orderLanding, trackerHref, traceHref } from "./links";
+import { orderHref, orderLanding, ordersAddress, trackerFindHref, trackerHref, traceHref } from "./links";
 
 describe("trackerHref", () => {
   it("sends a weekly reader back to the WEEKLY table, not the monthly one", () => {
@@ -112,5 +112,26 @@ describe("orderLanding", () => {
 
   it("keeps an account that does not see the tracker on the trace", () => {
     expect(orderLanding(mo, { orders: 1, open: 1 }, false)).toEqual({ to: "trace", href: "/trace?mo=MO-1&line=TR" });
+  });
+});
+
+describe("ADR 0137: the older words of an /orders address", () => {
+  it("reads them in today's, on the list of orders", () => {
+    expect(ordersAddress({ line: "TR", q: "14003" })).toBe("/orders?line=TR&find=14003&view=order");
+    expect(ordersAddress({ line: "LV", late: "1", status: "" })).toBe("/orders?line=LV&only=late&view=order");
+    expect(ordersAddress({ nomap: "1" })).toBe("/orders?only=nomap&view=order");
+    expect(ordersAddress({ line: "MB", family: "MB" })).toBe("/orders?line=MB");
+    expect(ordersAddress({ by: "bom", day: "2026-12-08" })).toBe("/orders?by=bom&day=2026-12-08&view=order");
+    // a report's links: every order of the line, a plan month, the closed ones
+    expect(ordersAddress({ line: "TR", status: "all", closed: "1" })).toBe("/orders?line=TR&status=all&closed=1&view=order");
+    expect(ordersAddress({ line: "LV", month: "December", status: "" })).toBe("/orders?line=LV&month=December&view=order");
+    expect(ordersAddress({ nowhy: "1" })).toBe("/orders?only=unsaid&view=order");
+    expect(ordersAddress({ view: "delays", q: "77" })).toBe("/orders?view=delays&find=77");
+  });
+  it("leaves today's words alone, what the search opens among them", () => {
+    for (const sp of [{}, { view: "week", plan: "50" }, { view: "order", by: "bom", find: "x", only: "late" }]) expect(ordersAddress(sp)).toBeNull();
+    const to = trackerFindHref("TR", "SF01/MO/1", true);
+    expect(to).toBe("/orders?line=TR&view=order&find=SF01%2FMO%2F1&status=all&closed=1");
+    expect(ordersAddress(Object.fromEntries(new URL(to, "http://a").searchParams))).toBeNull();
   });
 });

@@ -45,7 +45,7 @@ export interface SheetDress {
   calcs?: Readonly<Record<string, Calc>>;
 }
 
-/** The app's colour tokens a band is named by (app/(now)/globals.css, light theme — a workbook has no dark one). */
+/** The colour tokens a band is named by, in their light values: a workbook has no dark one. */
 const TOKEN_HEX: Readonly<Record<string, string>> = {
   "prod-1": "#2a78d6", "prod-2": "#eb6834", "prod-3": "#1baf7a", "prod-4": "#eda100", "prod-5": "#e87ba4",
   "prod-6": "#008300", "prod-7": "#4a3aa7", "prod-8": "#e34948", "prod-9": "#008c9e", "prod-other": "#8a938f",

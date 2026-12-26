@@ -1,0 +1,44 @@
+{
+  "piece": "L005",
+  "name": "Hadi 0.17.3",
+  "way": "short",
+  "opened": "2026-12-24T15:18:47.494Z",
+  "log": [
+    {
+      "at": "2026-12-24T15:18:47.652Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-24T15:25:07.170Z",
+      "do": "pass",
+      "station": 6,
+      "note": "The pages are on hadi-ui 0.17.3; our own line for the scroll is out; Cancel keeps the ticked stops; the shift buttons are 44 px"
+    },
+    {
+      "at": "2026-12-24T15:25:08.510Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-24T15:35:41.224Z",
+      "do": "pass",
+      "station": 7,
+      "note": "A005: 2023 tests pass, 20 pages and 12 old addresses open; on a touch phone the cross of the message closed the message only and the account stayed, a double press deleted one stop only, Cancel kept the ticks and the focus",
+      "sheet": 3
+    },
+    {
+      "at": "2026-12-24T15:35:41.700Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-24T15:35:41.765Z",
+      "do": "pass",
+      "station": 8,
+      "note": "A005: read by a reader who did not build it, who tried it on touch and on a desk. The cross of the message at 390 and 320 px closed the message and left the question open; a held Enter left the question on Cancel; a refusal in the middle kept the right ticks; 23 addresses with nothing sideways. Verdict: may be released. Seven lines for the list, none stops",
+      "sheet": 3,
+      "mark": "de9142d6a483"
+    }
+  ]
+}

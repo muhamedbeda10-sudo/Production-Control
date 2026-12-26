@@ -23,7 +23,7 @@ export function movedUrl(pathname: string, search: string): URL {
 export function proxy(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
   if (process.env.VERCEL) return NextResponse.redirect(movedUrl(pathname, request.nextUrl.search), 308);
-  if (pathname === "/login" || pathname === "/new/login") return NextResponse.next();
+  if (pathname === "/login") return NextResponse.next();
   if (!request.cookies.get("atc_session")?.value) {
     const login = new URL("/login", request.url);
     return NextResponse.redirect(login);

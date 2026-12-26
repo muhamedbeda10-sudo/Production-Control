@@ -4,9 +4,52 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-- **The check before `master` also asks for the app's own tests** (#1295, Hadi 0.17.1): a release whose tests did not run and pass on the very version that goes out is refused; a quick way stays for going back. CI's job is called `Lint + types + tests` now. No page, figure or data changed.
+Nothing yet.
 
-## 2026-12-24 afternoon 84, Riyadh (the app's own errors kept #1292, a check before `master` #1295)
+## 2026-12-24 evening 90, Riyadh (Hadi 0.17.5 #1310)
+
+- Deploy note: no migration, no figure changed. Way back: release 89, master `809fb26b`.
+- **Hadi 0.17.5** (#1310): with a finger and with a mouse, the second press of a double one no longer falls on what lay under the window that closed (the menu at the foot, or a button). The library's bar for saving now stands above that menu; no page of the app has that bar. Two presses on a records row still open its fix form, also where the photo opens over the row.
+
+## 2026-12-24 evening 89, Riyadh (master `809fb26b`: the meter box press figure's word #1305)
+
+- Deploy note: no migration, no figure changed; the engine's version moves to B27, so the stored days are written again by themselves in the first minutes. Way back: release 88, master `03927b11`.
+- **The meter box press figure says what was pressed** (#1305): the Daily Report reads "N Box" only for the box itself; a day of top plates reads "740 pcs", not "740 Box". The figures and Achieved are the same.
+
+## 2026-12-24 evening 88, Riyadh (master `03927b11`: Hadi 0.17.3 #1306)
+
+- Deploy note: no migration, no figure changed. Way back: release 87, master `f2059700`.
+- **Hadi 0.17.3** (#1306): on a phone, a press on the message at the foot no longer presses the button under it; a question starts on Cancel, and a double press answers one question only; after Cancel the keyboard stands where it was (not yet after the right-click menu).
+- **Machine stops: Cancel keeps the ticks** (#1306): asking to delete ticked stops and pressing Cancel no longer clears what was ticked.
+- **The shift buttons are 44 px high on a phone** (#1306).
+
+## 2026-12-24 evening 87, Riyadh (master `f2059700`: the phone, a small laptop, and what was left of the old pages #1298)
+
+- Deploy note: no migration, no figure changed. Way back: release 86, master `fea7e19c`.
+- **Orders and Records are cards on a phone** (#1298): the quantity, the due day, how late and why stand in the card, in place of a table that moved sideways; the picks above are one line; pressing Details opens the row.
+- **Nothing cut on a small laptop (1280 px)** (#1298): Orders, the delay record, Records, the MTR's rows, the data checks and the change history fit their columns. By order on the meter boxes, with its eight components, and the stops over 30 days still move sideways.
+- **A BoM pasted from Excel with no heads is read as a BoM**, no longer as an FG (#1298).
+- **An old link to one order** (`/tracker?mo=`) opens that order (#1298).
+- **The API's guides and tools name the pages as they are now**, and code nothing used any more is out (#1298).
+
+## 2026-12-24 afternoon 86, Riyadh (three things of the old Orders pages back #1301)
+
+- Deploy note: no migration. Way back: release 85, master `279ee2ca`.
+- **Several departments at once in the Weekly plan** (#1301): the columns, the heads, the print and the Excel follow them; all of them is the whole plan.
+- **The orders on the week plan in the list** (#1301): By order has "On week N's plan", says it on a BoM's group and in the Excel; the same orders as the Weekly plan in work that day.
+- **A reason written in the Delay record** (#1301): for the ticked late orders or for the one open beside them, on the newest recorded day.
+- **All the checking comes before a release** (Beda 24-12): `CLAUDE.md`, `docs/release.md`.
+
+## 2026-12-24 afternoon 85, Riyadh (master `279ee2ca`: the new pages take the old ones' addresses #1296)
+
+- Deploy note: no migration; no table, row or photo is touched. Way back: release 84, master `8aaa6617`.
+- **The new pages are the app, and the old ones are gone** (#1296, Beda 24-12, ADR 0137): Today, Orders, one order, Records, Handover, Report, Setup and the sign-in open at today's addresses, all on Hadi's own components (0.15.1, one copy); an old address, and `/new/...`, opens its new place with the same day, line and search. The old pages' code, their kit and Tailwind left; no table, recorded row, photo, report or figure changed. What the old pages did and the new ones do another way or not at all is listed in `docs/product.md`, "Left out at the swap".
+- **Built before the old pages went** (#1296): the closed orders in By order; "No parts map" opens the map; the recovery plan and the promised day in the Orders file; one order opens at once after a save and its expected finish follows; the LV panels' and meter boxes' plan rows in one order; a SOI on the closing log opens its orders; the sum of the ticked attendance rows and stops; E on several ticked rows; Install the app, and Sign out on every device, in the Setup menu.
+- **A table's look through the API** (ADR 0137): `get_table_looks` and `propose_table_look` read and set the same layout the page keeps; the older tools for saved views, colour limits and layouts are gone (nothing was stored through them).
+- **The late orders on each station** (#1296): By station says beside each station how many late orders wait there, as the old list did.
+- **Found by the readers and mended** (#1296): a double press in Records is about the row pressed first, wherever the second one lands; the Production report opens on the day picked on the page before; an answer given on a row can be taken back; a SOI on the closing log opens its own line.
+
+## 2026-12-24 afternoon 84, Riyadh (master `8aaa6617`: the app's own errors kept #1292, a check before `master` #1295)
 
 - Deploy note: one add-only migration (`ErrorLog`), nothing dropped or rewritten; the release before runs beside it. Its one read right (`ai_reader` on `ErrorLog`) has Beda's yes of 24-12. To go back: release 83, master `6c0c1722`.
 - **A check before `master`** (#1295, Beda 24-12, Hadi 0.17.0): a release passes only when each of its pieces was tested and reviewed (`.github/hadi-gate.mjs`, `docs/hadi.md`). No page, figure or data changed; commits to `dev` stay as they were.

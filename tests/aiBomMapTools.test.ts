@@ -44,8 +44,8 @@ describe("get_bom_map", () => {
 
   it("reads no line whose Plan Tracker is hidden from the person", async () => {
     h.map.mockResolvedValue(map);
-    expect(await getBomMapTool.run({ bom: "X", line: "LV" }, { ...ctx, user: { ...ctx.user, hiddenTabs: "tracker.lv" } })).toEqual({ ok: false, text: "The LV Panels Plan Tracker is not opened for this person." });
-    expect(await getActiveBomsTool.run({ line: "TR" }, { ...ctx, user: { ...ctx.user, hiddenTabs: "tracker" } })).toEqual({ ok: false, text: "The Transformers Plan Tracker is not opened for this person." });
+    expect(await getBomMapTool.run({ bom: "X", line: "LV" }, { ...ctx, user: { ...ctx.user, hiddenTabs: "tracker.lv" } })).toEqual({ ok: false, text: "The LV Panels Orders page is not opened for this person." });
+    expect(await getActiveBomsTool.run({ line: "TR" }, { ...ctx, user: { ...ctx.user, hiddenTabs: "tracker" } })).toEqual({ ok: false, text: "The Transformers Orders page is not opened for this person." });
     expect(h.map).not.toHaveBeenCalled();
     expect(h.active).not.toHaveBeenCalled();
   });

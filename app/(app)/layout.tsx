@@ -1,0 +1,45 @@
+import type { Metadata, Viewport } from "next";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import "hadi-ui/fonts.css";
+import "hadi-ui/styles.css";
+import "@/components/charts/charts.css";
+import "./pages.css";
+import { AccessRefresh } from "@/components/AccessRefresh";
+import { LineProvider } from "@/components/LineContext";
+import { TabAccessProvider } from "@/components/TabAccess";
+import { Frame } from "@/components/pages/Frame";
+import { accessStamp } from "@/lib/domain/permissions";
+import { THEME_KEY, themeChoice } from "@/lib/domain/theme";
+import { MAX_NEW_PREFS, NEW_PREFIX } from "@/lib/domain/userPrefs";
+import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
+import { ownLine } from "@/lib/server/line";
+import { getUserPrefsByPrefix } from "@/lib/server/userPrefs";
+
+// The document of every page behind the sign-in, on Hadi (ADR 0137); the way in has its own (app/(door)/layout.tsx).
+
+export const metadata: Metadata = {
+  title: "Steel Fabrication",
+  applicationName: "Steel Fabrication",
+  appleWebApp: { capable: true, title: "Steel Fabrication", statusBarStyle: "default" },
+  icons: { apple: "/icons/apple-touch-icon.png" },
+};
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover" };
+
+export default async function AppLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const [jar, kept] = await Promise.all([cookies(), getUserPrefsByPrefix(user.id, NEW_PREFIX, MAX_NEW_PREFS)]);
+  return (
+    <html lang="en-GB" dir="ltr" suppressHydrationWarning>
+      <body>
+        <LineProvider line={ownLine(user)}>
+          <TabAccessProvider hidden={[...hiddenTabsOf(user)]}>
+            <AccessRefresh stamp={accessStamp(user)} />
+            <Frame user={{ id: user.id, name: user.name, isAdmin: user.isAdmin, isOwner: user.isOwner }} theme={themeChoice(jar.get(THEME_KEY)?.value)} kept={kept}>{children}</Frame>
+          </TabAccessProvider>
+        </LineProvider>
+      </body>
+    </html>
+  );
+}

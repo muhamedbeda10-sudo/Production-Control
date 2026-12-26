@@ -56,16 +56,20 @@ const nextConfig: NextConfig = {
     const q = (key: string, value?: string) => ({ type: "query" as const, key, ...(value ? { value } : {}) });
     const to = (source: string, destination: string, ...has: ReturnType<typeof q>[]) => ({ source, destination, permanent: false, ...(has.length ? { has } : {}) });
     return [
+      // the pages stood under /new while they were built (ADR 0137)
+      to("/new", "/"),
+      to("/new/:path*", "/:path*"),
       // Today was the Dashboard; the reports' old addresses
       to("/dashboard/:path*", "/today"),
       to("/report/:path*", "/reports"),
       to("/reports/catalog", "/reports"),
       // Orders was the Plan Tracker and the Log's Delays
+      to("/tracker", "/trace", q("mo")),
       to("/tracker", "/orders?view=week", q("view", "weekly")),
       to("/tracker", "/orders?line=MB", q("family", "MB")),
       to("/tracker", "/orders?line=LV", q("family")),
-      to("/tracker", "/orders?late=1&status=", q("status", "delayed")),
-      to("/tracker", "/orders?nomap=1&status=", q("status", "missing")),
+      to("/tracker", "/orders?view=order&only=late&status=", q("status", "delayed")),
+      to("/tracker", "/orders?view=order&only=nomap&status=", q("status", "missing")),
       to("/tracker", "/orders"),
       to("/tracker/find", "/orders/find"),
       to("/log/delays", "/orders?view=delays"),

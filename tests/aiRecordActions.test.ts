@@ -173,7 +173,7 @@ describe("ADR 0061: propose_record_papers", () => {
     h.flags = { log: [], att: [{ why: ["already typed on Shifts: 9 present"], again: false, replaces: true }] };
     expect(await yes({ record_anyway: true })).toMatch(/\(replace\)/);
     const p = (await yes({ replace: true, record_anyway: true })) as Proposal;
-    expect(p.changes[0].after).toMatch(/replaces the figure typed on Shifts/);
+    expect(p.changes[0].after).toMatch(/replaces the figure typed on Records/);
     expect(p.changes[0].after).not.toMatch(/recorded anyway/);
     expect(p.snapshot.att).toMatchObject([{ replace: true }]);
     expect((p.snapshot.att as object[])[0]).not.toHaveProperty("anyway"); // a yes to a question nobody asked is dropped

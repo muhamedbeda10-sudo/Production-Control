@@ -40,7 +40,7 @@ export function atStations(cell: Pick<BoardCell, "need" | "segments">): AtStatio
 }
 
 /** Why an order is late, as the late list says it (lib/tracking/lateOrders.ts). */
-export interface LateWord { /** The order as a delay note names it. */ moKey: string; daysLate: number; reason: string | null; words: string; /** Its newest note says it is done, and it is not. */ says?: boolean }
+export interface LateWord { /** The order as a delay note names it. */ moKey: string; daysLate: number; reason: string | null; words: string; /** Its newest note says it is done, and it is not. */ says?: boolean; /** The completion day its notes promise. */ promised?: string | null }
 
 export interface StationRow extends AtStation {
   key: string; mo: string; bom: string; product: string; customer: string; soi: string;
@@ -80,7 +80,7 @@ const headOf = (r: BoardRow, late: LateWord | null): Omit<StationRow, keyof AtSt
 function countOf(station: Station, rows: readonly StationRow[]): StationCount {
   const ready = rows.filter((r) => !r.toMake && r.ready > 0), mos = (list: readonly StationRow[]) => new Set(list.map((r) => r.mo)).size;
   const sum = (list: readonly StationRow[]) => list.reduce((n, r) => n + r.ready, 0);
-  return { station, ready: sum(ready), orders: mos(ready), late: mos(ready.filter((r) => r.late)), toMake: sum(rows.filter((r) => r.toMake)) };
+  return { station, ready: sum(ready), orders: mos(ready), late: mos(rows.filter((r) => r.late)), toMake: sum(rows.filter((r) => r.toMake)) };
 }
 
 /** How a station's figure is worked out. */

@@ -123,8 +123,10 @@ function XYFigure({ spec }: { spec: AiXYSpec }) {
   // what the chart is about keeps its colour; the rest steps back to gray
   const dim = (s: string) => !one && hl.size > 0 && !hl.has(s);
   const palette = useContext(ChartPalette);
-  const seriesColor = (s: string, i: number) => (dim(s) ? OTHER : palette?.fill[i] ?? catColor(i));
-  const seriesInk = (s: string, i: number) => (dim(s) ? INK_ON_OTHER : palette?.ink[i] ?? catInk(i));
+  // the two shifts keep their colours on every chart, whichever came first in its rows
+  const slot = (s: string, i: number) => (spec.series.every((x) => x === "Day" || x === "Night") ? (s === "Day" ? 0 : 1) : i);
+  const seriesColor = (s: string, i: number) => (dim(s) ? OTHER : palette?.fill[slot(s, i)] ?? catColor(slot(s, i)));
+  const seriesInk = (s: string, i: number) => (dim(s) ? INK_ON_OTHER : palette?.ink[slot(s, i)] ?? catInk(slot(s, i)));
   const rows = spec.data.map((d, k) => ({ name: d.name, ...d.values, [ROW]: k }));
   const totals = new Map(spec.data.map((d) => [d.name, spec.series.reduce((t, s) => t + (d.values[s] ?? 0), 0)]));
   const lastBar = spec.series.reduce((k, s, i) => (spec.kinds[s] === "bar" ? i : k), -1);
@@ -188,7 +190,6 @@ function XYFigure({ spec }: { spec: AiXYSpec }) {
     <ChartFrame
       title={spec.title}
       sub={[spec.unit && `In ${spec.unit}`, percent && "shares of each total", hl.size > 0 && one && `${spec.highlight.join(", ")} picked out`].filter(Boolean).join(" · ") || undefined}
-      rows={spec.data.map((d) => ({ " ": d.name, ...d.values }))}
       legend={[...spec.series.map((s, i) => ({ label: s, color: seriesColor(s, i), line: spec.kinds[s] === "line" })),
         ...(narrow && !percent ? spec.targets.map((t) => ({ label: targetCaption(t.label, compact(t.value)), color: "var(--hd-text)", line: true })) : [])]}
     >
@@ -285,7 +286,7 @@ function PieFigure({ spec }: { spec: AiPieSpec }) {
   const sliceColor = (d: { name: string }, i: number) => (isOther(d, i) ? OTHER : palette?.fill[i] ?? catColor(i));
   const sliceInk = (d: { name: string } | undefined, i: number) => (isOther(d, i) ? INK_ON_OTHER : palette?.ink[i] ?? catInk(i));
   return (
-    <ChartFrame title={spec.title} sub={spec.unit ? `In ${spec.unit}` : undefined} rows={spec.data.map((d) => ({ Name: d.name, [s]: d.values[s], Share: formatPercent(total > 0 ? d.values[s] / total : 0) }))}>
+    <ChartFrame title={spec.title} sub={spec.unit ? `In ${spec.unit}` : undefined}>
       <div className="viz-wrap viz-middle">
         <div style={{ width: 200, height: 200 }} className="viz-pie" dir="ltr">
           <ResponsiveContainer width="100%" height="100%">
@@ -350,7 +351,6 @@ function ParetoFigure({ spec }: { spec: AiParetoSpec }) {
     <ChartFrame
       title={spec.title}
       sub={`${spec.vital} of ${spec.data.length} make 80% of the ${compact(total)}${unitOf(spec.unit)}`}
-      rows={spec.data.map((d) => ({ Cause: d.name, [spec.unit || "Count"]: d.value, Share: pct(d.share, 1), Cumulative: pct(d.cumulative, 1) }))}
       legend={[{ label: "The vital few (80%)", color: catColor(0) }, { label: "The rest", color: OTHER }]}
     >
       <div style={{ height: Math.max(140, spec.data.length * 28 + 40) }} dir="ltr">
@@ -384,7 +384,6 @@ function HistogramFigure({ spec }: { spec: AiHistogramSpec }) {
     <ChartFrame
       title={spec.title}
       sub={`${fmt(spec.n)} values · median ${fmt(spec.median)}${unitOf(spec.unit)} · mean ${fmt(spec.mean)}${unitOf(spec.unit)}`}
-      rows={spec.bins.map((b) => ({ From: b.from, To: b.to, Count: b.count }))}
     >
       <div ref={box} style={{ height: 260 }} dir="ltr">
         <ResponsiveContainer width="100%" height="100%">
@@ -419,7 +418,6 @@ function RadarFigure({ spec }: { spec: AiRadarSpec }) {
     <ChartFrame
       title={spec.title}
       sub={spec.unit ? `In ${spec.unit}` : undefined}
-      rows={spec.data.map((d) => ({ Measure: d.name, ...d.values }))}
       legend={spec.series.map((s, i) => ({ label: s, color: catColor(i), line: true }))}
     >
       <div ref={box} style={{ height: 300 }} dir="ltr">

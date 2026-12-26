@@ -6,7 +6,7 @@
 import { chartInputOf, NATIVE_FORMS, type ChartForm } from "./charts";
 import { hrefOf, pickHref } from "./links";
 import { sourceOf, type Calc } from "./sources";
-import { progressTone } from "@/lib/domain/viewSettings";
+import { progressTone } from "@/lib/domain/tone";
 import type { Accent, Block, CardsBlock, CellRule, ChartBlock, ColumnSpec, Condition, Format, LinkSpec, MetersBlock, NotesBlock, Query, ShapeSpec, SparkSpec, TableBlock, TileIcon, TilesBlock, TileSpec, Tone, TreeBlock, XlStyle } from "./spec";
 import { fill, fillRaw, formatValue, holds, isEmpty, type Ctx, type Row } from "./template";
 import { totalOf } from "./total";

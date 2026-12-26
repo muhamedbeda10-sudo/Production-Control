@@ -22,15 +22,14 @@
     "ai:schema": "tsx scripts/gen-ai-schema.ts",
     "access:doc": "tsx scripts/gen-access-doc.ts",
     "generate": "tsx scripts/gen-ai-schema.ts",
-    "compare:new": "tsx --import ./scripts/allow-server-only.mjs scripts/compare-new-pages.ts",
+    "compare:pages": "tsx --import ./scripts/allow-server-only.mjs scripts/compare-pages.ts",
     "check:premerge": "node scripts/premerge.mjs",
     "db:reset": "node scripts/local-db-only.mjs && prisma migrate reset --force"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
     "exceljs": "^4.4.0",
-    "hadi-next": "file:vendor/hadi-ui-0.15.1.tgz",
-    "hadi-ui": "file:vendor/hadi-ui-0.5.2.tgz",
+    "hadi-ui": "file:vendor/hadi-ui-0.17.5.tgz",
     "jszip": "^3.10.2",
     "lucide-react": "^1.25.0",
     "next": "16.5.3",
@@ -41,15 +40,12 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.5.3",
-    "postcss": "^8.5.23",
     "prisma": "^6.19.3",
-    "tailwindcss": "^4",
     "tsx": "^4.23.0",
     "typescript": "^5",
     "vitest": "^4.1.12"

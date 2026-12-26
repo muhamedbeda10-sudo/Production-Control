@@ -16,10 +16,12 @@ export interface LateOrder {
   words: string;
   /** The newest note says it is done, and units are still open. */
   says: boolean;
+  /** The completion day that stands after its newest note; null = none was given. */
+  promised: string | null;
 }
 
 type Order = Pick<OrderFigures, "moKey" | "mo" | "tab" | "status" | "dueDate">;
-type Note = Pick<DelayRow, "moKey" | "noted" | "revision" | "reason" | "action">;
+type Note = Pick<DelayRow, "moKey" | "noted" | "revision" | "reason" | "action" | "dayNow">;
 
 /** The late orders of one day's run, the latest first. An MO planned twice is one order: its latest record. */
 export function lateOrders(orders: readonly Order[], notes: readonly Note[], day: string): LateOrder[] {
@@ -34,7 +36,7 @@ export function lateOrders(orders: readonly Order[], notes: readonly Note[], day
     if (had && had.daysLate >= daysLate) continue;
     const said = (byMo.get(o.moKey) ?? []).sort((a, b) => b.noted!.localeCompare(a.noted!) || b.revision - a.revision), last = said[0];
     const reason = said.map((n) => delayReasonOf(n.reason)).find((r) => r) ?? null;
-    out.set(key, { moKey: o.moKey, mo, line, due, daysLate, reason, words: last ? [delayReasonOf(last.reason) ? "" : last.reason, last.action].filter(Boolean).join(": ") : "", says: !!last && noteSaysDone(last) });
+    out.set(key, { moKey: o.moKey, mo, line, due, daysLate, reason, words: last ? [delayReasonOf(last.reason) ? "" : last.reason, last.action].filter(Boolean).join(": ") : "", says: !!last && noteSaysDone(last), promised: last?.dayNow ?? null });
   }
   return [...out.values()].sort((a, b) => b.daysLate - a.daysLate || a.mo.localeCompare(b.mo));
 }

@@ -55,7 +55,7 @@ describe("every reader of TrackRow counts as the engine does", () => {
   it("finds the readers (the scan itself works)", () => {
     expect(READERS.length).toBeGreaterThanOrEqual(13);
     // all of them there today, the "No production" tick's (#269), the Parts Map's writer (#268) and the delay notes' (#511) and their record (#1006), a quantity said right (#1257), the month and week plans and the comparison script (#1281)
-    expect(READERS.every((r) => /^(lib\/server\/(tracking|planViews|zeroPapers|partsMap|managementReport|delays|dataQuality)|scripts\/compare-new-pages)\.ts:/.test(r.at))).toBe(true);
+    expect(READERS.every((r) => /^(lib\/server\/(tracking|planViews|zeroPapers|partsMap|managementReport|delays|dataQuality)|scripts\/compare-pages)\.ts:/.test(r.at))).toBe(true);
   });
 
   // a new reader fails here until it spreads COUNTED, names its origins, or says why it takes every origin

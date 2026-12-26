@@ -4,7 +4,7 @@
 //
 // A route's first-load JS = the app's root chunks (.next/build-manifest.json rootMainFiles) + every chunk its page
 // tree loads (the entryJSFiles of .next/server/app/<route>/page_client-reference-manifest.js), each gzipped (level 9,
-// as Next counted it). Budget: 250 kB per route, 300 kB for the Plan Tracker and the assistant, 290 kB for a page under /new. A route over its
+// as Next counted it). Budget: 290 kB per route (ADR 0137: Hadi's shell, menus and dialogs, about 80 kB, are shared by every page). A route over its
 // budget when the baseline was taken is an exception that may only shrink: its limit is its baseline figure.
 // The baseline (tests/guards/baseline/bundleBudget.json) records every route; --write re-takes it, and refuses to
 // raise an exception (raising a budget needs an ADR, docs/performance.md 5).
@@ -20,9 +20,7 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 const NEXT = path.join(ROOT, ".next");
 const BASELINE = path.join(ROOT, "tests/guards/baseline/bundleBudget.json");
 const KB = 1000;
-const BUDGET = 250;
-const WIDER = { "/tracker": 300 }; // the Plan Tracker (docs/performance.md 3)
-const NEW = 290; // a page under /new (ADR 0134): Hadi's shell, menus and dialogs come whole, about 80 kB the pages share
+const BUDGET = 290;
 const NOISE = 0.5; // kB an exception may move by with no change of its own (chunk names are hashes, gzip shifts a little)
 const write = process.argv.includes("--write");
 
@@ -34,7 +32,7 @@ if (!existsSync(path.join(NEXT, "build-manifest.json"))) {
 /** The page manifests of the build: [route, manifest file]. */
 function pages(dir = path.join(NEXT, "server/app"), rel = "") {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
-    // a route group, (now), is no part of the address
+    // a route group, (app), is no part of the address
     if (e.isDirectory()) return pages(path.join(dir, e.name), /^\(.+\)$/.test(e.name) ? rel : `${rel}/${e.name}`);
     return e.name === "page_client-reference-manifest.js" ? [[rel || "/", path.join(dir, e.name)]] : [];
   });
@@ -72,21 +70,20 @@ const sizes = Object.fromEntries(pages().sort(([a], [b]) => a.localeCompare(b)).
 
 const first = !existsSync(BASELINE); // the first baseline takes the routes as they are
 const old = first ? { routes: {} } : JSON.parse(readFileSync(BASELINE, "utf8"));
-const budgetOf = (route) => WIDER[route] ?? (/^\/new(\/|$)/.test(route) ? NEW : BUDGET);
 /** A route's limit: its budget, or its baseline figure when that was over the budget (an exception, may only shrink). */
 const limitOf = (route) => {
   const was = old.routes[route] ?? 0;
-  return was > budgetOf(route) ? Math.round((was + NOISE) * 10) / 10 : budgetOf(route);
+  return was > BUDGET ? Math.round((was + NOISE) * 10) / 10 : BUDGET;
 };
 
 const failures = [], shrunk = [];
 console.log("route".padEnd(28), "first-load JS (gzip)".padStart(22), "limit".padStart(10));
 for (const [route, { kb, engineChunks }] of Object.entries(sizes)) {
   const limit = limitOf(route);
-  const mark = kb > limit ? "  OVER" : limit > budgetOf(route) ? "  (exception, may only shrink)" : "";
+  const mark = kb > limit ? "  OVER" : limit > BUDGET ? "  (exception, may only shrink)" : "";
   console.log(route.padEnd(28), `${kb.toFixed(1)} kB`.padStart(22), `${limit.toFixed(1)} kB`.padStart(10) + mark);
   if (kb > limit) failures.push(`${route}: ${kb.toFixed(1)} kB over its ${limit} kB limit`);
-  else if (limit > budgetOf(route) && kb < limit - 2 * NOISE) shrunk.push(route);
+  else if (limit > BUDGET && kb < limit - 2 * NOISE) shrunk.push(route);
   if (engineChunks.length) failures.push(`${route}: the engine's core is in ${engineChunks.join(", ")} (client code imports engine types only)`);
 }
 
@@ -99,7 +96,7 @@ if (write) {
     process.exit(1);
   }
   // an exception keeps its old figure when it grew within the noise: re-taking the baseline never raises one
-  const routes = Object.fromEntries(Object.entries(sizes).map(([r, { kb }]) => [r, old.routes[r] > budgetOf(r) ? Math.min(kb, old.routes[r]) : kb]));
+  const routes = Object.fromEntries(Object.entries(sizes).map(([r, { kb }]) => [r, old.routes[r] > BUDGET ? Math.min(kb, old.routes[r]) : kb]));
   writeFileSync(BASELINE, `${JSON.stringify({ takenAt: new Date().toISOString().slice(0, 10), unit: "kB gzip, first-load JS", routes }, null, 2)}\n`);
   console.log(`\nbaseline written: ${path.relative(ROOT, BASELINE)}`);
 }

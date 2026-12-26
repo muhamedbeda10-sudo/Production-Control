@@ -2,11 +2,10 @@
 
 import { createContext, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { AlertTriangle, CheckCircle2, XCircle } from "lucide-react";
-import { ChartCard, Legend, TipBox, fmt, type TableRow } from "@/components/charts/kit";
+import { ChartCard, Legend, TipBox, fmt } from "@/components/charts/kit";
 import { PlotText, textWidth } from "@/components/charts/labels";
 
 export { PlotText, textWidth };
-import { ExportButton } from "@/components/ExportButton";
 import { ChartZoom } from "@/components/charts/zoom";
 import type { AiTone } from "@/lib/domain/aiChart";
 import { formatDayShort } from "@/lib/domain/format";
@@ -26,29 +25,21 @@ export const valueText = (v: number, unit: string) => `${fmt(v)}${unitOf(unit)}`
  *  chart draws without a frame of its own. */
 export const FramelessChart = createContext(false);
 
-/** Inside a report (ADR 0107), whose Excel file already holds every chart's numbers, a chart has no Export of its own. */
-export const ChartExportOff = createContext(false);
-
 /** A report's own series colours (its definition's, #823): each fill and the ink that reads inside it; else the palette's. */
 export const ChartPalette = createContext<{ fill: string[]; ink: string[] } | null>(null);
-
-const fileOf = (title: string) => title.replace(/[^\w؀-ۿ -]+/g, "").slice(0, 60) || "ai-chart";
 
 export function ChartFrame({
   title,
   sub,
-  rows,
   legend,
   children,
 }: {
   title: string;
   sub?: ReactNode;
-  /** The chart's numbers — its export. */
-  rows: TableRow[];
   legend?: { label: string; color: string; line?: boolean }[];
   children: ReactNode;
 }) {
-  const frameless = useContext(FramelessChart), exportOff = useContext(ChartExportOff);
+  const frameless = useContext(FramelessChart);
   if (frameless) {
     return (
       <>
@@ -59,9 +50,7 @@ export function ChartFrame({
   }
   return (
     <ChartCard
-      title={title || "Chart"} sub={sub ? <span dir="auto">{sub}</span> : undefined}  data={rows}
-      right={exportOff ? undefined : <ExportButton rows={rows} filename={fileOf(title)} sheetName="Data" label="Export" />}
-    >
+      title={title || "Chart"} sub={sub ? <span dir="auto">{sub}</span> : undefined}>
       <ChartZoom>{children}</ChartZoom>
       {legend && legend.length > 1 && (
         <div className="viz-under">

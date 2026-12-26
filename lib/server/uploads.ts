@@ -1,41 +1,25 @@
 import "server-only";
 import path from "node:path";
-import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, writeFile } from "node:fs/promises";
 import type { User } from "@prisma/client";
 import { getCurrentUser } from "@/lib/server/auth";
 import { mayOpenPapers } from "@/lib/server/paperRights";
 import { contentDisposition, savedName } from "@/lib/domain/download";
 import { UPLOAD_TYPES, uploadExt } from "@/lib/domain/uploadFiles";
 
-// The files people attach — today a person's own photo on their round button;
-// a worklist note's photos from before are still served — opened only by
-// someone signed in.
+// The files the app keeps: the production papers; a person's photo and a worklist note's photos from before are still
+// served. Opened only by someone signed in.
 //
 // Where they are kept: on the server's disk (the app's own uploads/ folder, a
 // persistent volume in production — DEPLOY.md), served by
 // app/uploads/<folder>/[name] with the checks below.
 //
 // The app once kept them in a Vercel Blob store; that store is no longer used.
-// An address left from then (/files/… or https://…) is not served or deleted
-// here — the account simply moves on when it is replaced or removed.
+// An address left from then (/files/… or https://…) is not served here.
 
 export type UploadFolder = "notes" | "avatars" | "papers";
 export const UPLOAD_FOLDERS: readonly UploadFolder[] = ["notes", "avatars", "papers"];
 export const isUploadFolder = (v: string): v is UploadFolder => (UPLOAD_FOLDERS as readonly string[]).includes(v);
-
-/** Store one checked file; its address. */
-async function storeOne(folder: UploadFolder, ext: string, bytes: Buffer): Promise<string> {
-  const dir = path.join(/*turbopackIgnore: true*/ process.cwd(), "uploads", folder);
-  await mkdir(dir, { recursive: true });
-  const name = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}${ext}`;
-  await writeFile(path.join(dir, name), bytes);
-  return `/uploads/${folder}/${name}`;
-}
-
-/** Store bytes already checked by the caller (an avatar, shrunk and typed). */
-export async function storeChecked(folder: UploadFolder, ext: string, bytes: Buffer): Promise<string> {
-  return storeOne(folder, ext, bytes);
-}
 
 // ---- the production papers (H4): every paper recorded (through the API) is kept under its content's hash, so the same
 // paper read twice is one file, and its recording (TrackRecording.files) links to it ----
@@ -59,20 +43,6 @@ export async function paperUrl(sha256: string): Promise<string | null> {
     try { await access(path.join(papersDir(), `${sha256}${ext}`)); return `/uploads/papers/${sha256}${ext}`; } catch { /* not this one */ }
   }
   return null;
-}
-
-/** Delete a stored file. One already gone is fine — the row has moved on. */
-export async function dropStored(url: string | null | undefined): Promise<void> {
-  if (!url) return;
-  try {
-    // only the app's own folder — an old Blob address has nothing here to delete
-    if (url.startsWith("/uploads/")) {
-      const [, , folder, name] = url.split("/");
-      if (isUploadFolder(folder) && SAFE_NAME.test(name ?? "")) await rm(path.join(/*turbopackIgnore: true*/ process.cwd(), "uploads", folder, name));
-    }
-  } catch {
-    /* already gone */
-  }
 }
 
 // ---- who may open a file, folder by folder: a worklist note's photos and people's round buttons are for everyone

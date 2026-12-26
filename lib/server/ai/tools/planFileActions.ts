@@ -184,7 +184,7 @@ interface OrderIn {
   product?: string; design?: string; sec?: string;
 }
 
-/** The card's fields as the plan's typed order (the Plan Tracker's form had the same fields). */
+/** The card's fields as the plan's typed order (the Orders page's form had the same fields). */
 const typedOf = (i: OrderIn): AnyTypedOrder => i.plan === "TX"
   ? { plan: "TX", order: { month: i.month ?? "", mo: i.mo, bom: i.bom ?? "", qty: i.qty, fg: i.fg, soi: i.soi, kva: i.kva ?? null, kv: i.kv, type: i.type, remark: i.remark } }
   : { plan: i.plan, order: { month: i.month ?? "", mo: i.mo, product: i.product ?? "", fg: i.fg ?? "", qty: i.qty, soi: i.soi, design: i.design, sec: i.sec } };

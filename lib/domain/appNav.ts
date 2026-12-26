@@ -4,7 +4,6 @@
 // The shell (components/AppNav) draws it.
 
 import { PRODUCT_LINES, hrefWithLine } from "./lines";
-import { newHref } from "./newPages";
 import type { SearchPage } from "./globalSearch";
 import { LIB_TABLES, groupOf, libTable } from "./planLibrary";
 
@@ -79,8 +78,6 @@ export function appNav(a: NavAccess, at: NavLocation): AppNav {
     ...only({ id: "forms", href: `${LIBRARY}?table=forms`, label: "Forms", icon: "forms", title: "The printed daily papers and what every code on them counts as", open: seesLibrary, on: inLibrary && group === "forms" }),
     ...only({ id: "users", href: "/admin/users", label: "Users", icon: "users", title: "Accounts, passwords, API tokens and what each can edit", open: a.isOwner, on: under("/admin/users") }),
     ...only({ id: "history", href: "/admin/history", label: "Change history", icon: "history", title: "Who changed what and when, and deleted rows put back", open: a.canSee("/admin/history") && a.isAdmin, on: under("/admin/history") }),
-    // the way in to the pages built anew, beside today's until they take their place (ADR 0134)
-    ...only({ id: "new", href: orders ? newHref(orders) : "/new", label: "New Orders page (trial)", icon: "orders", title: "The Orders page being built anew, on the same data; today's page stays as it is", open: orders !== null, on: false, allLines: false }),
   ];
 
   // the pages' other faces, by the names people look for
@@ -89,7 +86,7 @@ export function appNav(a: NavAccess, at: NavLocation): AppNav {
     ...pages.map((p) => ({ href: p.href, label: p.label, group: "Pages", ...(p.id === "orders" ? { also: "Plan Tracker" } : p.id === "records" ? { also: "Log" } : p.id === "report" ? { also: "Reports" } : {}) })),
     ...face("/orders?line=TR&view=week", "Weekly plan", "Orders Plan Tracker"),
     ...face("/orders?view=delays", "Delay notes", "Orders late MOs Log Delays"),
-    ...face("/orders?by=bom", "Active BoMs", "Orders Trace"),
+    ...face("/orders?view=order&by=bom", "Active BoMs", "Orders Trace"),
     ...face("/records?view=attendance", "Attendance", "Records Log Shifts", floor),
     ...face("/records?view=stops", "Machine stops", "Records Log Shifts downtime", floor),
     ...face("/handover?step=mtr", "MTR deliveries", "Handover Log"),

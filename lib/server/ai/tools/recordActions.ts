@@ -24,10 +24,10 @@ import type { AiActionChange as AiActionChangeRow } from "@/lib/domain/aiActions
 import type { NumberSchema } from "@/lib/domain/aiInput";
 import type { ActionDef, ReadTool } from "./types";
 
-// Recording and the Log, as the assistant does them for the person (ADR 0061): it records papers typed through the API and
+// Recording and Records, as the assistant does them for the person (ADR 0061): it records papers typed through the API and
 // fixes, voids or puts back recorded rows — each a card prepared by the screens' own checks (Record papers'
-// lib/server/paperIntake.ts, the Log's reviewLogChange) and, approved, saved by the screens' own writes as that person,
-// marked in Change history as the assistant's. It reads the lists a row is checked against and the Log's rows.
+// lib/server/paperIntake.ts, Records' reviewLogChange) and, approved, saved by the screens' own writes as that person,
+// marked in Change history as the assistant's. It reads the lists a row is checked against and Records' rows.
 
 const DAY = { type: "string", format: "date", description: "A day, YYYY-MM-DD (the shift's start day)." } as const;
 const SHIFT = { type: "string", enum: [...SHIFT_NAMES], description: "Day or Night." } as const;
@@ -66,8 +66,8 @@ const getRecordingLists: ReadTool<{ search?: string; reading_rules?: boolean }> 
 
 const VOIDED = ["live", "voided", "all"] as const;
 const getLogRows: ReadTool<{ from: string; to?: string; mo?: string; machine?: string; stage?: string; line?: string; rows?: (typeof VOIDED)[number] }> = {
-  kind: "read", name: "get_log_rows", title: "Reading the Log", access: "log.read", cacheable: true,
-  description: "The recorded rows of a day or a period, as the Log page lists them — production rows (id, day, shift, stage, machine, FG, part, Parts #, qty, MO, BOM, line, where the engine placed it, who recorded it and from what, voided or not) attendance rows (id, day, shift, department, present, absent, overtime) and extra work (lines on no plan: id, line, stage, machine, item, qty, kind, MO), and the MTR rows of the period (TR supply: id, day, SOI, MSN, product, qty, MTR #, status, MO). The ids are what propose_log_change fixes, voids or puts back (extra work and MTR rows: void / put back only; an MTR row of an older batch that its SOI would count on a newer MO is voided, #1135). `mo` also matches an MTR row's SOI. At most 31 days at once; narrow with mo / machine / stage / line.",
+  kind: "read", name: "get_log_rows", title: "Reading Records", access: "log.read", cacheable: true,
+  description: "The recorded rows of a day or a period, as the Records page lists them — production rows (id, day, shift, stage, machine, FG, part, Parts #, qty, MO, BOM, line, where the engine placed it, who recorded it and from what, voided or not) attendance rows (id, day, shift, department, present, absent, overtime) and extra work (lines on no plan: id, line, stage, machine, item, qty, kind, MO), and the MTR rows of the period (TR supply: id, day, SOI, MSN, product, qty, MTR #, status, MO). The ids are what propose_log_change fixes, voids or puts back (extra work and MTR rows: void / put back only; an MTR row of an older batch that its SOI would count on a newer MO is voided, #1135). `mo` also matches an MTR row's SOI. At most 31 days at once; narrow with mo / machine / stage / line.",
   schema: {
     type: "object", additionalProperties: false, required: ["from"],
     properties: {
@@ -95,13 +95,13 @@ const getLogRows: ReadTool<{ from: string; to?: string; mo?: string; machine?: s
       attendance: { count: att.length, ...capped(att, (a) => ({ id: a.id, day: a.day, shift: a.shift, dept: a.dept, present: a.present, absent: a.absent, vacation: a.vacation ?? undefined, rental: a.rental ?? undefined, overtime: a.overtime, leadman: a.leadman ?? undefined, recording: a.recording ?? undefined, by: a.by, voided: a.voided ?? undefined })) },
       extra: { count: extra.length, ...capped(extra, (e) => ({ id: e.id, day: e.day, shift: e.shift, line: e.line, stage: e.stage, machine: e.machine, item: e.part, qty: e.qty, kind: e.extra, mo: e.mo || undefined, note: e.note || undefined, by: e.by, voided: e.voided ?? undefined })) },
       mtr: { count: mtr.length, ...capped(mtr, (e) => ({ id: e.id, day: e.day, soi: e.soi, msn: e.msn, product: e.product, qty: e.qty, mtrNo: e.mtrNo, status: e.status, mo: e.mo || undefined, voided: e.voided ?? undefined })) },
-    }, [{ label: "Log", href: `/records?day=${v.from}${v.to !== v.from ? `&to=${v.to}` : ""}` }]);
-  }, "read the Log"),
+    }, [{ label: "Records", href: `/records?day=${v.from}${v.to !== v.from ? `&to=${v.to}` : ""}` }]);
+  }, "read Records"),
 };
 
 const getDayPapers: ReadTool<{ day: string }> = {
   kind: "read", name: "get_day_papers", title: "Reading a day's papers", access: "log.read", cacheable: true,
-  description: "A day's production with its papers (#673): each recording that holds a live row of the day — who recorded it and when, the words its rows were read from (`text`), its kept papers (`photo` = GET it with the token) and its production and attendance rows (ids as get_log_rows has them); the day's rows of no recording (typed on Shifts, the sheet's) last, recording null. Use it to answer \"send me day X's production\" with the photos.",
+  description: "A day's production with its papers (#673): each recording that holds a live row of the day — who recorded it and when, the words its rows were read from (`text`), its kept papers (`photo` = GET it with the token) and its production and attendance rows (ids as get_log_rows has them); the day's rows of no recording (typed on Records, the sheet's) last, recording null. Use it to answer \"send me day X's production\" with the photos.",
   schema: { type: "object", additionalProperties: false, required: ["day"], properties: { day: DAY } },
   run: guarded(async (i) => {
     const papers = await dayPapers(i.day);
@@ -115,7 +115,7 @@ const getDayPapers: ReadTool<{ day: string }> = {
         attendance: p.att.map((a) => ({ id: a.id, shift: a.shift, dept: a.dept, present: a.present, absent: a.absent, vacation: a.vacation ?? undefined, rental: a.rental ?? undefined, overtime: a.overtime, leadman: a.leadman ?? undefined, note: a.note || undefined })),
         extra: p.extra.length ? p.extra.map((e) => ({ id: e.id, shift: e.shift, line: e.line, stage: e.stage, machine: e.machine, item: e.part, qty: e.qty, kind: e.extra, mo: e.mo || undefined, note: e.note || undefined })) : undefined,
       })),
-    }, [{ label: "Log", href: `/records?day=${i.day}` }]);
+    }, [{ label: "Records", href: `/records?day=${i.day}` }]);
   }, "read the day's papers"),
 };
 
@@ -143,7 +143,7 @@ interface RecordSnap {
   /** The production cells previewed and the sets they left on each stage they move (brief 03): a save after the inputs
    *  moved shows the new balances first when they differ. Older cards have none. */
   cells?: Cell[][]; sets?: string[];
-  /** Where each row is written on the photo, when the reader said (#931): the Log zooms onto it. */
+  /** Where each row is written on the photo, when the reader said (#931): Records zooms onto it. */
   places?: RowPlaces;
 }
 
@@ -176,7 +176,7 @@ export function chatDrafts(input: RecordIn, now: Date, withPhoto: boolean): { lo
 const flagWords = (f: RowFlag) => f.why.join(", ");
 const attWords = (r: AttDraft) => `${rowSubject("att", attCells(r, ""))}: ${r.present ?? 0} present${r.absent ? `, ${r.absent} absent` : ""}${r.overtime ? `, ${r.overtime} h overtime` : ""}`;
 const movedLine = (m: MovedMo): AiActionChangeRow => ({ label: `MO ${m.mo}`, before: `${m.was.done} done${m.was.status ? ` · ${m.was.status}` : ""}`, after: `${m.now.done} done${m.now.status ? ` · ${m.now.status}` : ""}` });
-/** The engine's verdict on a new row as the Log shows it: where it was placed, or why it was not. */
+/** The engine's verdict on a new row as Records shows it: where it was placed, or why it was not. */
 const engineVerdict = (c: LogCheck | undefined): string[] =>
   !c ? [] : c.check.startsWith("✓") ? (c.placed ? [`placed: ${c.placed}`] : []) : [`not counted: ${c.check}`];
 const MAX_STAGES = 12, MAX_PARTS = 6;
@@ -215,15 +215,15 @@ const ROW_FIELDS = {
   shift: { ...SHIFT, description: "Day or Night. Left out with no date: the shift running now." },
   place: {
     type: "object", additionalProperties: false, required: ["top", "bottom"],
-    description: "Where the row is written on the photo sent (photo_file_id): a band from the top (0) to the foot (1) of the paper held upright (a photo taken sideways: as it reads once turned), e.g. {top: 0.42, bottom: 0.47}. The Log zooms onto it when the row is opened. Leave out when not sure.",
+    description: "Where the row is written on the photo sent (photo_file_id): a band from the top (0) to the foot (1) of the paper held upright (a photo taken sideways: as it reads once turned), e.g. {top: 0.42, bottom: 0.47}. Records zooms onto it when the row is opened. Leave out when not sure.",
     properties: { top: { type: "number", minimum: 0, maximum: 1 }, bottom: { type: "number", minimum: 0, maximum: 1 } },
   },
 } as const;
-const SURE = { type: "boolean", description: "false when a figure or code of the row was hard to read or chosen by you (say what in note): the Log tints it for a look." } as const;
+const SURE = { type: "boolean", description: "false when a figure or code of the row was hard to read or chosen by you (say what in note): Records tints it for a look." } as const;
 
 const recordPapers: ActionDef<RecordIn> = {
   name: "propose_record_papers", title: "Record production", access: "papers.record", screens: TRACKING_SCREENS,
-  description: "PROPOSE recording production, attendance and / or extra work (a line on no plan: recut, repair, repaint, a part made extra) read off a paper (a paper's lines, a quantity made, a department's people), as Record papers records a paper — all three lines TR, LV and MB, by machine and Parts #. It changes nothing by itself: it shows the person an approval card with every row and the MOs whose figures move; the rows are recorded only when they tap Approve, as them, checked again then. Write each field exactly as get_recording_lists has it. A row the person gave no day or shift for takes the shift running now (the card shows it). A row ahead of the stage before (welding before cutting: papers come out of order) is recorded and marked on the card; the engine counts the earlier stage up to it until its paper comes. A refusal says which row and why: fix the row, or ask the person (a row already recorded or a possible re-read needs their yes in record_anyway; attendance: record each paper's OWN figures, one row per department per paper — never add another paper's people into it; the department's shift is the sum of its papers' rows (ADR 0120); a row that looks recorded already (the same machine in both notes, or the same figures) needs their yes in record_anyway, so name the machine at the start of the note; a figure typed on Shifts for it is replaced only with replace).",
+  description: "PROPOSE recording production, attendance and / or extra work (a line on no plan: recut, repair, repaint, a part made extra) read off a paper (a paper's lines, a quantity made, a department's people), as Record papers records a paper — all three lines TR, LV and MB, by machine and Parts #. It changes nothing by itself: it shows the person an approval card with every row and the MOs whose figures move; the rows are recorded only when they tap Approve, as them, checked again then. Write each field exactly as get_recording_lists has it. A row the person gave no day or shift for takes the shift running now (the card shows it). A row ahead of the stage before (welding before cutting: papers come out of order) is recorded and marked on the card; the engine counts the earlier stage up to it until its paper comes. A refusal says which row and why: fix the row, or ask the person (a row already recorded or a possible re-read needs their yes in record_anyway; attendance: record each paper's OWN figures, one row per department per paper — never add another paper's people into it; the department's shift is the sum of its papers' rows (ADR 0120); a row that looks recorded already (the same machine in both notes, or the same figures) needs their yes in record_anyway, so name the machine at the start of the note; a figure typed on Records for it is replaced only with replace).",
   schema: {
     type: "object", additionalProperties: false,
     properties: {
@@ -247,13 +247,13 @@ const recordPapers: ActionDef<RecordIn> = {
           properties: {
             ...ROW_FIELDS, sure: SURE, dept: TEXT("The department, as the lists have it (depts)."), present: { type: "number", minimum: 0, maximum: 2000, description: "People present." },
             absent: NUM("People absent."), vacation: NUM("On vacation."), rental: NUM("Rented workers."), overtime: NUM("Overtime hours."), leadman: NUM("Leadmen."), note: TEXT("A note kept on the row.", 300),
-            replace: { type: "boolean", description: "Only when the person said to replace the department's figure typed on Shifts for that shift (another paper's rows are never replaced: they add up)." },
+            replace: { type: "boolean", description: "Only when the person said to replace the department's figure typed on Records for that shift (another paper's rows are never replaced: they add up)." },
             record_anyway: { type: "boolean", description: "Only when the person said to record a row flagged as recorded already (a possible repeat, twice in this review, its paper recorded before): it is another crew." },
           },
         },
       },
       extra: {
-        type: "array", maxItems: MAX_EXTRA, description: "Extra work: a paper's line that is on no plan and no parts map (a part cut again, a repair, a repaint, a part made extra, a logo plate). Kept with the paper and shown on the Log (Extra work) and the Production report's Extra work page; it moves no plan figure. Never put such a line in production.",
+        type: "array", maxItems: MAX_EXTRA, description: "Extra work: a paper's line that is on no plan and no parts map (a part cut again, a repair, a repaint, a part made extra, a logo plate). Kept with the paper and shown on Records (Extra work) and the Production report's Extra work page; it moves no plan figure. Never put such a line in production.",
         items: {
           type: "object", additionalProperties: false, required: ["line", "stage", "item", "qty", "kind"],
           properties: {
@@ -269,7 +269,7 @@ const recordPapers: ActionDef<RecordIn> = {
       },
       photo_file_id: { type: "integer", minimum: 1, description: "When the rows were read off a paper sent with POST /api/v1/files (a photo, or the Excel file / PDF a department sent): its fileId. The file is kept with the recording as its paper, and a paper recorded before is flagged." },
       source_text: TEXT("The words the rows were read from, as sent (a supervisor's message, the caption with the photo, a typed paper): kept with the recording and given back by get_day_papers.", 4000),
-      into_recording: { type: "integer", minimum: 1, description: "Rows MISSED on a paper already recorded (a recording of get_day_papers): they join that recording, shown with its paper on the Log, instead of making a new one. Not with photo_file_id." },
+      into_recording: { type: "integer", minimum: 1, description: "Rows MISSED on a paper already recorded (a recording of get_day_papers): they join that recording, shown with its paper on Records, instead of making a new one. Not with photo_file_id." },
     },
   },
   parse: (raw) => {
@@ -307,7 +307,7 @@ const recordPapers: ActionDef<RecordIn> = {
         after: [`${logRowWords(cells[i])} · ${[r.machine, r.mo || r.bom || r.fg, r.partsNo && `Parts # ${r.partsNo}`].filter(Boolean).join(" · ")}${r.anyway ? " (recorded anyway)" : ""}`,
           ...engineVerdict(review?.checks[i]), ...ahead[i].map((w) => `ahead: ${w}, the later stage closes the earlier one`), ...looks[i].map((w) => `check: ${w}`)].join(" · "),
       })),
-      ...att.map((r, i) => ({ label: `Attendance ${i + 1}`, after: `${attWords(r)}${r.replace ? " (replaces the figure typed on Shifts)" : ""}${r.anyway ? " (recorded anyway: its people are added to the shift)" : ""}` })),
+      ...att.map((r, i) => ({ label: `Attendance ${i + 1}`, after: `${attWords(r)}${r.replace ? " (replaces the figure typed on Records)" : ""}${r.anyway ? " (recorded anyway: its people are added to the shift)" : ""}` })),
       ...extra.map((r, i) => ({ label: `Extra work ${i + 1}`, after: [`${r.qty} × ${r.item} · ${r.kind} · ${r.line} ${r.stage}${r.machine ? ` · ${r.machine}` : ""}${r.mo ? ` · for ${r.mo}` : ""}, ${r.date} ${r.shift}${r.anyway ? " (recorded anyway)" : ""}`,
         "on no plan: moves no figure"].join(" · ") })),
       ...movedLines(review?.moved ?? []),
@@ -318,7 +318,7 @@ const recordPapers: ActionDef<RecordIn> = {
     const what = [log.length && `${log.length} production row${log.length === 1 ? "" : "s"}`, att.length && `${att.length} attendance row${att.length === 1 ? "" : "s"}`, extra.length && `${extra.length} extra work row${extra.length === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
     return {
       title: `Record ${what}`,
-      summary: `Recorded as Record papers records a paper, ${paper ? "read off the photo sent" : "typed"}, by ${ctx.user.name ?? "you"} through the API. ${review?.moved.length ? `${review.moved.length} MO${review.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."} A wrong row is fixed or voided on the Log after.`,
+      summary: `Recorded as Record papers records a paper, ${paper ? "read off the photo sent" : "typed"}, by ${ctx.user.name ?? "you"} through the API. ${review?.moved.length ? `${review.moved.length} MO${review.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."} A wrong row is fixed or voided on Records after.`,
       changes: rows, risk: "low",
       snapshot: { at: review?.at ?? (await inputsStamp()), log, att, extra, files, text: input.source_text?.trim() || undefined, into: input.into_recording, cells, sets: setsOf(review?.stages ?? []),
         ...(paper ? { places: { log: (input.production ?? []).map((r) => r.place ?? null), att: (input.attendance ?? []).map((r) => r.place ?? null), extra: (input.extra ?? []).map((r) => r.place ?? null) } } : {}) } satisfies RecordSnap as unknown as Record<string, unknown>,
@@ -420,7 +420,7 @@ const paperTurn: ActionDef<TurnIn> = {
   },
 };
 
-// ---------------------------------------------------------------- the Log: fix, void, put back
+// ---------------------------------------------------------------- Records: fix, void, put back
 
 const KINDS = ["fix", "void", "restore"] as const;
 interface LogIn { kind: (typeof KINDS)[number]; row_ids: number[]; set?: Partial<Record<keyof LogFix, string | number | null>> & Partial<Record<keyof AttFix, string | number | null>>; reason?: string; record_anyway_ids?: number[] }
@@ -436,7 +436,7 @@ async function changeOf(input: LogIn): Promise<LogChange | string> {
   if (!row) {
     // an attendance row: its own figures and note (ADR 0120)
     const att = await attRowCells(id);
-    if (!att) return `Row ${id} is not a production or attendance row of the Log — read the ids with get_log_rows.`;
+    if (!att) return `Row ${id} is not a production or attendance row of Records — read the ids with get_log_rows.`;
     const set = input.set ?? {}, own = attFixOf(att);
     const fix = { ...own, ...Object.fromEntries(Object.entries(set).filter(([k]) => k in own)) };
     const parsed = logChangeSchema.safeParse({ kind: "att", id, fix, was: own, anyway });
@@ -457,7 +457,7 @@ const FIX_FIELDS = {
 
 const logChange: ActionDef<LogIn> = {
   name: "propose_log_change", title: "Change recorded rows", access: "papers.fix", screens: TRACKING_SCREENS,
-  description: "PROPOSE a change to rows already recorded, as the Log page makes it: fix ONE production row's fields (day, shift, stage, machine, FG, part, qty, MO, BOM — only the fields in `set` change; the Parts # and note stay) or ONE attendance row's figures (present, absent, vacation, rental, overtime, leadman, note: a paper's own attendance; the department's shift = the sum of its papers' rows), void rows (production, attendance, extra work or MTR rows — never deleted: kept struck through, left out of every figure; needs the person's reason), or put voided rows back. It changes nothing by itself: it shows an approval card with each row before → after and the MOs whose figures move; it is saved only when they tap Approve, as them, and only while nothing was recorded since. Read the rows' ids with get_log_rows first. A fixed or put-back row that meets one already recorded is flagged: ask the person, and send their yes in record_anyway_ids.",
+  description: "PROPOSE a change to rows already recorded, as the Records page makes it: fix ONE production row's fields (day, shift, stage, machine, FG, part, qty, MO, BOM — only the fields in `set` change; the Parts # and note stay) or ONE attendance row's figures (present, absent, vacation, rental, overtime, leadman, note: a paper's own attendance; the department's shift = the sum of its papers' rows), void rows (production, attendance, extra work or MTR rows — never deleted: kept struck through, left out of every figure; needs the person's reason), or put voided rows back. It changes nothing by itself: it shows an approval card with each row before → after and the MOs whose figures move; it is saved only when they tap Approve, as them, and only while nothing was recorded since. Read the rows' ids with get_log_rows first. A fixed or put-back row that meets one already recorded is flagged: ask the person, and send their yes in record_anyway_ids.",
   schema: {
     type: "object", additionalProperties: false, required: ["kind", "row_ids"],
     properties: {
@@ -483,7 +483,7 @@ const logChange: ActionDef<LogIn> = {
     const verb = { fix: "Fix", fixes: "Fix", att: "Fix", void: "Void", restore: "Put back" }[change.kind];
     return {
       title: `${verb} ${r.rows} recorded row${r.rows === 1 ? "" : "s"}`,
-      summary: `${verb === "Fix" ? "The row is fixed" : verb === "Void" ? "The rows are voided (kept struck through, left out of every figure; they can be put back)" : "The rows count again"}, as the Log does it, by the person through the assistant. ${r.moved.length ? `${r.moved.length} MO${r.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."}`,
+      summary: `${verb === "Fix" ? "The row is fixed" : verb === "Void" ? "The rows are voided (kept struck through, left out of every figure; they can be put back)" : "The rows count again"}, as Records does it, by the person through the assistant. ${r.moved.length ? `${r.moved.length} MO${r.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."}`,
       changes: [...(r.lines ?? []).map((l) => ({ label: `Row ${l.id}`, before: l.before, after: `${l.after}${r.flags.some((f) => f.id === l.id) ? " (counted anyway)" : ""}` })), ...movedLines(r.moved), ...(input.reason ? [{ label: "Reason", after: input.reason }] : [])],
       risk: (change.kind === "fix" || change.kind === "att") && r.rows === 1 ? "low" : "high",
       snapshot: { at: r.at, change } as unknown as Record<string, unknown>,

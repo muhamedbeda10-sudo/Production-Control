@@ -1,40 +1,33 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { LOOK } from "../components/themeInit";
+import { PRODUCT_LINES } from "@/lib/domain/lines";
+import { lineColor } from "@/components/pages/report/look";
 
-// ADR 0131: the look comes from the hadi-ui library; this app names its tokens and never keeps a second value of its own.
+// ADR 0137: the look is Hadi's own stylesheet; the app adds what stands on its pages and the charts, in Hadi's tokens.
 
-const css = readFileSync("app/(now)/globals.css", "utf8");
-const adopt = readFileSync("node_modules/hadi-ui/dist/adopt.css", "utf8");
-const root = css.slice(css.indexOf(":root {"), css.indexOf("html.dark {"));
-const dark = css.slice(css.indexOf("html.dark {"), css.indexOf("@theme inline"));
+const own = ["app/(app)/pages.css", "components/charts/charts.css"].map((f) => readFileSync(f, "utf8")).join("\n");
+const dist = "node_modules/hadi-ui/dist";
+const hadi = readdirSync(dist).filter((f) => f.endsWith(".css") || f.endsWith(".js")).map((f) => readFileSync(`${dist}/${f}`, "utf8")).join("\n");
 
-describe("the look comes from the library (ADR 0131)", () => {
-  it("the page carries it, the error page too", () => {
-    for (const f of ["app/(now)/layout.tsx", "app/global-error.tsx"]) expect(readFileSync(f, "utf8")).toMatch(/hd-root[^\n]*\{\.\.\.LOOK\}/);
-    expect(adopt).toContain(`.hd-root[data-density="${LOOK["data-density"]}"]`);
+describe("ADR 0137 + 0134 + 0131: one library, one look", () => {
+  it("every document takes the library's stylesheet and frame", () => {
+    for (const f of ["app/(app)/layout.tsx", "app/(door)/layout.tsx", "app/global-error.tsx"]) expect(readFileSync(f, "utf8"), f).toContain('import "hadi-ui/styles.css"');
+    expect(existsSync("postcss.config.mjs")).toBe(false);
   });
-
-  it("the shared tokens point at the library's, with no dark value of their own", () => {
-    for (const t of ["background", "surface", "surface-2", "foreground", "muted", "border", "ctl-border", "brand", "brand-fill", "brand-ink", "on-brand", "ok-bg", "ok-fg", "warn-bg", "warn-fg", "bad-bg", "bad-fg", "info-bg", "info-fg"]) {
-      expect(root, t).toMatch(new RegExp(`--${t}: var\\(--hd-`));
-      expect(dark, t).not.toMatch(new RegExp(`--${t}:`));
-    }
+  it("every token the app reads is the library's or its own", () => {
+    // a share, a colour or a width a component hands to its own element
+    const code = readdirSync("components", { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".tsx")).map((f) => readFileSync(`components/${f}`, "utf8")).join("\n");
+    const defined = (t: string) => own.includes(`${t}:`) || hadi.includes(`${t}:`) || hadi.includes(`"${t}"`);
+    expect([...new Set([...own.matchAll(/var\((--[\w-]+)/g)].map((m) => m[1]))].filter((t) => !defined(t) && !code.includes(`"${t}"`))).toEqual([]);
   });
-
-  it("every library token the app reads is one the library has", () => {
-    const used = new Set([...css.matchAll(/var\((--(?:hd|m)-[\w-]+)/g), ...readFileSync("app/(now)/flow.css", "utf8").matchAll(/var\((--(?:hd|m)-[\w-]+)/g)].map((m) => m[1]));
-    expect([...used].filter((t) => !adopt.includes(`${t}:`))).toEqual([]);
-  });
-
-  it("paper is always light: the dark values are the screen's", () => {
-    expect(css).toMatch(/@media screen \{\nhtml\.dark \{/);
-    expect(adopt).toMatch(/@media screen\{\.hd-root:is\(\[data-theme="dark"\],\.dark\)\{/);
-  });
-
-  // two while the pages are built anew (ADR 0134): today's pages on `hadi-ui`, /new on `hadi-next`
-  it("no copy of the library but the installed ones", () => {
+  it("no copy of the library but the installed one", () => {
     const { dependencies } = JSON.parse(readFileSync("package.json", "utf8")) as { dependencies: Record<string, string> };
-    expect(readdirSync("vendor").map((f) => `file:vendor/${f}`).sort()).toEqual([dependencies["hadi-ui"], dependencies["hadi-next"]].sort());
+    expect(readdirSync("vendor").map((f) => `file:vendor/${f}`)).toEqual([dependencies["hadi-ui"]]);
+  });
+  it("each line keeps a colour of its own in the charts, light and dark, with an ink for the words on it", () => {
+    const names = PRODUCT_LINES.map((l) => /^var\((--viz-\d)\)$/.exec(lineColor(l))![1]);
+    expect(new Set(names).size).toBe(PRODUCT_LINES.length);
+    const light = own.slice(own.indexOf(":root {"), own.indexOf('[data-theme="dark"] {')), dark = own.slice(own.indexOf('[data-theme="dark"] {'));
+    for (const n of names) for (const theme of [light, dark]) for (const t of [n, `${n}-ink`]) expect(theme).toMatch(new RegExp(`${t}: #`));
   });
 });

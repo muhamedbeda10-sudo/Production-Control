@@ -21,7 +21,7 @@ export async function lateList(day: string): Promise<LateOrder[] | null> {
   return rep?.out.result ? lateOrders(rep.out.result.orders, delays.rows, day) : null;
 }
 
-export const wordsOf = (late: readonly LateOrder[]) => new Map(late.map((o) => [o.mo.toUpperCase(), { moKey: o.moKey, daysLate: o.daysLate, reason: o.reason, words: o.words, says: o.says }]));
+export const wordsOf = (late: readonly LateOrder[]) => new Map(late.map((o) => [o.mo.toUpperCase(), { moKey: o.moKey, daysLate: o.daysLate, reason: o.reason, words: o.words, says: o.says, promised: o.promised }]));
 
 export interface OrdersByStation { list: StationList; late: LateOrder[]; mtrTo: string | null; papersTo: string | null }
 
@@ -39,12 +39,12 @@ export interface OrdersByOrder extends Pick<OrdersFeed, "focus" | "closed" | "mt
 
 /** A line's orders, a row each: the Orders feed, with why each is late (the one late list), the day it is expected when
  *  that is after its due day (the day's own run) and the parts its held component waits for. */
-export async function ordersByOrder(line: ProductLine, day: string, opts: { withClosed: boolean; delivered: boolean }): Promise<OrdersByOrder | null> {
-  const [feed, late, run, rep] = await Promise.all([ordersFeed(line, day, opts), lateList(day), engineTracker(day), paperDay(day).then((x) => reportFor(x, "full"))]);
+export async function ordersByOrder(line: ProductLine, day: string, opts: { withClosed: boolean; delivered: boolean; /** The orders of the week plan in work. */ week?: Promise<{ mos: ReadonlySet<string> } | null> }): Promise<OrdersByOrder | null> {
+  const [feed, late, run, rep, week] = await Promise.all([ordersFeed(line, day, opts), lateList(day), engineTracker(day), paperDay(day).then((x) => reportFor(x, "full")), opts.week]);
   if (!feed || !late || !run || !rep) return null;
   const soon = deliveryRiskOf(rep.out, serialOf(day)).byLine[line], parts = new Map(run.parts.filter((p) => screenLineOf(p.line) === line).map((p) => [planRowKey(p.mo.toUpperCase(), monthName(p.month)), p]));
   return {
-    list: orderListOf(feed.board, wordsOf(late.filter((o) => o.line === line)), { expected: new Map(soon.map((o) => [o.mo.toUpperCase(), o.projected])), parts }),
+    list: orderListOf(feed.board, wordsOf(late.filter((o) => o.line === line)), { expected: new Map(soon.map((o) => [o.mo.toUpperCase(), o.projected])), parts, week: week?.mos }),
     focus: feed.focus, closed: feed.closed, mtrTo: feed.mtrTo, shotUnplaced: feed.shotUnplaced,
   };
 }
