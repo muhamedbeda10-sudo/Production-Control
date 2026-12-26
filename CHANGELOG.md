@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-Nothing yet.
+- **The old check before `master` is taken out** (#1312): `hadi-gate` no longer waits for a yes written on GitHub. The tests, the build and the review by another reader stay before every release. Nothing in the app changes.
 
 ## 2026-12-24 evening 90, Riyadh (Hadi 0.17.5 #1310)
 

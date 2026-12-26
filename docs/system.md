@@ -4,7 +4,7 @@ Beside `docs/product.md`. How the engine works is `docs/engine.md`, where code l
 
 ## Rules
 
-The state's first word is what `hadi-gate` reads: `assumed` may still change; any other rule, once on `master`, needs the owner's yes to read differently. What stands after the comma may change freely.
+The state's first word says how firm a rule is: `assumed` may still change; any other rule, once on `master`, needs the owner's yes to read differently. What stands after the comma may change freely.
 
 | No. | Rule | Example | State |
 |---|---|---|---|
