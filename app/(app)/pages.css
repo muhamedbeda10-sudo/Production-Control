@@ -332,6 +332,8 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
 .dash-period { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-2) var(--hd-space-3); }
 .dash-two { display: grid; gap: var(--hd-space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: start; }
 .dash-two > *, .dash-heat { min-inline-size: 0; }
+/* the heat has no frame, so its edge is the page's, and a phone fits its four days */
+.dash-heat > .hd-heat { padding-inline: 0; }
 /* More, on a phone: a page a row, a finger high */
 .dash-more { display: grid; gap: var(--hd-space-2); }
 .dash-more a { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 2px var(--hd-space-3); padding: var(--hd-space-3); border: var(--hd-frame) solid var(--hd-border); border-radius: var(--hd-radius-block); background: var(--hd-surface); color: var(--hd-text); text-decoration: none; }

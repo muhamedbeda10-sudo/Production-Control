@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dailyTitle, deptRows, deptTitle, lateLines, lateTitle, machineSums, machineTitle, planRoad, queueTitle, roadsTitle, stationQueues, type LinePlan, type QueueStep } from "./monthDashboard";
+import { dailyTitle, deptRows, deptTitle, lateLines, lateTitle, machineSums, machineTitle, planRoad, queueTitle, readyKey, roadsTitle, stationQueues, zeroIsSaid, type LinePlan, type QueueStep } from "./monthDashboard";
 import type { MachineRow } from "./machineDays";
 
 const DAYS = Array.from({ length: 31 }, (_, i) => `2026-12-${String(i + 1).padStart(2, "0")}`);
@@ -27,6 +27,7 @@ describe("the plan's road (R016, R022, R023)", () => {
     expect(planRoad(plan({ planned: 0, left: 0 }), DAYS, "2026-12-26", new Map(), works)).toMatchObject({ state: "none", end: null });
     expect(planRoad(plan({ pace: null }), DAYS, "2026-12-26", new Map(), works)).toMatchObject({ state: "unknown", end: null });
     expect(planRoad(plan({ workDays: 0 }), DAYS, "2026-12-31", new Map(), works)).toMatchObject({ state: "short", needs: null, end: 180 });
+    expect(planRoad(plan({ workDays: 0, pace: null }), DAYS, "2026-12-31", new Map(), works)).toMatchObject({ state: "short", end: 180 });
   });
   it("heads the three with what they come to", () => {
     const of = (line: LinePlan["line"], over: Partial<LinePlan> = {}) => planRoad(plan({ line, ...over }), DAYS, "2026-12-26", new Map(), works);
@@ -34,22 +35,25 @@ describe("the plan's road (R016, R022, R023)", () => {
     expect(roadsTitle([of("TR"), of("LV", { left: 1 }), of("MB")])).toBe("At this pace the transformers and meter boxes will not finish the December plan");
     expect(roadsTitle([of("TR", { left: 1 }), of("LV", { left: 0 })])).toBe("Every December plan finishes at this pace");
     expect(roadsTitle([of("TR", { pace: null })])).toBe("Too few recorded days to say how December ends");
+    expect(roadsTitle([of("TR", { workDays: 0, pace: null }), of("LV", { workDays: 0, left: 0 })])).toBe("The transformers did not finish the December plan");
+    expect(roadsTitle([of("TR", { workDays: 0 }), of("LV", { workDays: 0 })])).toBe("No line finished its December plan");
     expect(roadsTitle([of("TR", { planned: 0, left: 0 })])).toBe("No line has a plan for this month");
   });
 });
 
 it("counts the days a line reached its target over the working days", () => {
-  const p = (made: number | null, target: number | null) => ({ day: "", state: "made" as const, made, target, diff: null });
-  expect(dailyTitle({ line: "TR", points: [p(30, 30), p(29, 30), p(null, 30), p(40, null)] })).toBe("Transformers reached the target on 1 of 3 working days");
+  const p = (made: number | null, target: number | null, state: "made" | "unrecorded" = "made") => ({ day: "", state, made, target, diff: null });
+  expect(dailyTitle({ line: "TR", points: [p(30, 30), p(29, 30), p(0, 30), p(null, 30, "unrecorded"), p(40, null)] })).toBe("Transformers reached the target on 1 of 3 working days with papers");
 });
 
 describe("the queues (R024)", () => {
   const q = (line: QueueStep["line"], component: string, stage: string, waiting: number, daysToClear: number | null): QueueStep => ({ line, component, stage, waiting, daysToClear });
   it("a station is as slow as its slowest component, and one with no pace comes last", () => {
-    const rows = stationQueues([q("TR", "Tank", "Painting", 40, 4), q("TR", "Core", "Painting", 10, 9.5), q("LV", "CASE", "Painting", 6, 20), q("MB", "BODY", "Welding", 900, null), q("TR", "Tank", "Delivery", 0, 0)], ["TR", "LV", "MB"]);
-    expect(rows.map((r) => [r.line, r.station, r.days, r.waiting])).toEqual([["LV", "Painting", 20, 6], ["TR", "Painting", 9.5, 50], ["MB", "Welding", null, 900]]);
+    const rows = stationQueues([q("TR", "Tank", "Painting", 40, 4), q("TR", "Core", "Painting", 10, 9.5), q("LV", "CASE", "Painting", 6, 20), q("MB", "BODY", "Welding", 900, null), q("TR", "Tank", "Delivery", 0, 0), q("LV", "CASE", "Welding", 3, 1)], ["TR", "LV", "MB"],
+      new Map([[readyKey("TR", "Painting"), 47], [readyKey("LV", "Painting"), 6], [readyKey("MB", "Welding"), 900]]));
+    expect(rows.map((r) => [r.line, r.station, r.days, r.waiting])).toEqual([["LV", "Painting", 20, 6], ["TR", "Painting", 9.5, 47], ["MB", "Welding", null, 900]]);
     expect(queueTitle(rows)).toBe("Painting is the longest queue on two lines");
-    expect(queueTitle(rows.slice(0, 1))).toBe("The longest queue is painting of the LV panels: 20 working days");
+    expect(queueTitle(rows.slice(0, 1))).toBe("The longest queue is painting of the LV panels: 20 working days of CASE");
     expect(queueTitle([])).toBe("Nothing waits between the stations");
   });
 });
@@ -57,11 +61,19 @@ describe("the queues (R024)", () => {
 describe("the departments", () => {
   const days = ["2026-12-03", "2026-12-04", "2026-12-05"], cell = (day: string, dept: string, achieved: number | null, group = "LV") => ({ day, group, dept, achieved });
   it("leaves the day off empty and names who finished nothing most", () => {
-    const rows = deptRows([cell(days[0], "Painting", 0), cell(days[1], "Painting", 0), cell(days[2], "Painting", 0), cell(days[0], "Cutting", 0.456), cell(days[2], "Cutting", 1), cell(days[0], "Welding", 0.5, "TX")], days, works, ["TR", "LV"]);
+    const rows = deptRows([cell(days[0], "Painting", 0), cell(days[1], "Painting", 0), cell(days[2], "Painting", 0), cell(days[0], "Cutting", 0.456), cell(days[2], "Cutting", 1), cell(days[0], "Welding", 0.5, "TX")], days, works, ["TR", "LV"], { papers: [], none: days.map((day) => ({ day, dept: "Painting" })), mtr: new Set() });
     expect(rows.map((r) => [r.label, r.values])).toEqual([["Transformers: welding", [50, null, null]], ["LV panels: painting", [0, null, 0]], ["LV panels: cutting", [46, null, 100]]]);
     expect(deptTitle(rows)).toBe("Painting of the LV panels finished nothing on 2 of 2 working days");
     expect(deptTitle(rows.slice(2))).toBe("Cutting of the LV panels was under its target on 1 of 2 working days");
   });
+});
+
+it("a department's zero is one only when something of it came in (R025)", () => {
+  const day = "2026-12-05", came = { papers: [{ day, line: "MB", stage: "Bending", machine: "B5-22" }, { day, line: "LV", stage: "Cutting", machine: "" }, { day, line: "MB", stage: "Grinding", machine: "" }], none: [{ day, dept: "painting" }], mtr: new Set(["2026-12-06"]) };
+  const said = (line: LinePlan["line"], dept: string, on = day) => zeroIsSaid(line, dept, on, came);
+  expect([said("MB", "Bending"), said("MB", "Pressing"), said("LV", "Bending"), said("MB", "Welding"), said("TR", "Painting"), said("TR", "Welding"), said("TR", "Delivery"), said("TR", "Delivery", "2026-12-06")]).toEqual([true, false, true, true, true, false, false, true]);
+  const rows = deptRows([{ day, group: "TX", dept: "Welding", achieved: 0 }, { day: "2026-12-06", group: "TX", dept: "Welding", achieved: 0.4 }], [day, "2026-12-06"], works, ["TR"], came);
+  expect(rows).toMatchObject([{ values: [null, 40], silent: 1 }]);
 });
 
 it("machines: what stood longest first, then the days worked", () => {

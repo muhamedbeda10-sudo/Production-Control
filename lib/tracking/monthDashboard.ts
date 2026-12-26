@@ -1,9 +1,10 @@
-// The Dashboard (#1320, ADR 0140; R022 to R024, docs/system.md): will the month's plan finish, and what holds it. Its
+// The Dashboard (#1320, ADR 0140; R022 to R025, docs/system.md): will the month's plan finish, and what holds it. Its
 // figures are the engine's and the stored facts'; what stands here once is how they are laid beside each other: the even
 // road to the plan, the month's end at the pace, a station's queue, and the finding each part is headed with. Pure.
 import { componentName } from "@/lib/domain/componentName";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_NAME, LINE_UNIT, LINE_WORD, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
+import { MB_WSTEPS } from "@/lib/domain/rules/routing";
 import type { Station } from "@/lib/domain/stationList";
 import type { TrendLine } from "./dashboardTrend";
 import { joined, planGap, type DecidePlan } from "./decideFirst";
@@ -30,7 +31,7 @@ export interface PlanRoad {
  *  run; `works` = a working day. The day itself reads the plan as it stands on the page. */
 export function planRoad(p: LinePlan, days: readonly string[], day: string, done: ReadonlyMap<string, number>, works: (day: string) => boolean): PlanRoad {
   const now = Math.max(0, p.planned - p.left), pace = p.pace?.days ? p.pace.made / p.pace.days : null, all = days.filter(works).length;
-  const cap = (x: number) => Math.min(p.planned, x), end = p.planned && pace !== null ? cap(now + pace * p.workDays) : null;
+  const cap = (x: number) => Math.min(p.planned, x), end = !p.planned ? null : p.workDays <= 0 ? now : pace === null ? null : cap(now + pace * p.workDays);
   let last: number | null = null, ahead = 0, passed = 0;
   const finished: PlanRoad["finished"] = [], expected: PlanRoad["expected"] = [], needed: PlanRoad["needed"] = [];
   for (const d of days) {
@@ -43,7 +44,7 @@ export function planRoad(p: LinePlan, days: readonly string[], day: string, done
   }
   return {
     line: p.line, month: p.month, planned: p.planned, done: now, left: p.left, workDays: p.workDays, pace, end, needs: p.workDays > 0 ? p.left / p.workDays : null, finished, expected, needed,
-    state: p.planned <= 0 ? "none" : p.left <= 0 ? "finished" : pace === null ? "unknown" : planGap(p) ? "short" : "finishes",
+    state: p.planned <= 0 ? "none" : p.left <= 0 ? "finished" : p.workDays <= 0 ? "short" : pace === null ? "unknown" : planGap(p) ? "short" : "finishes",
   };
 }
 
@@ -51,6 +52,10 @@ export function planRoad(p: LinePlan, days: readonly string[], day: string, done
 export function roadsTitle(roads: readonly PlanRoad[]): string {
   const plans = roads.filter((r) => r.state !== "none"), short = plans.filter((r) => r.state === "short"), month = plans[0]?.month.split(" ")[0];
   if (!plans.length) return "No line has a plan for this month";
+  if (plans[0].workDays <= 0) {
+    if (!short.length) return `Every ${month} plan is finished`;
+    return short.length === plans.length && plans.length > 1 ? `No line finished its ${month} plan` : `The ${joined(short.map((r) => LINE_WORD[r.line]))} did not finish the ${month} plan`;
+  }
   if (short.length === plans.length && plans.length > 1) return `At this pace no line finishes its ${month} plan`;
   if (short.length) return `At this pace the ${joined(short.map((r) => LINE_WORD[r.line]))} will not finish the ${month} plan`;
   return plans.some((r) => r.state === "unknown") ? `Too few recorded days to say how ${month} ends` : `Every ${month} plan finishes at this pace`;
@@ -61,54 +66,79 @@ export const perDay = (x: number) => (x > 0 && x < 1 ? "less than 1" : n(x >= 10
 // ---------- the units finished a day ----------
 
 /** The working days of the period with a target, and on how many the line reached it. A day with no paper of the line
- *  finished nothing, and is told apart in the figures. */
+ *  is not one it missed: it is left out here and told apart under the chart. */
 export function dailyTitle(t: Pick<TrendLine, "line" | "points">): string {
-  const days = t.points.filter((p) => p.target !== null), hit = days.filter((p) => p.made !== null && p.made >= p.target!).length;
-  return days.length ? `${LINE_NAME[t.line]} reached the target on ${n(hit)} of ${some(days.length, "working day")}` : `${LINE_NAME[t.line]}: no target is set for these days`;
+  const days = t.points.filter((p) => p.target !== null && p.state !== "unrecorded"), hit = days.filter((p) => p.made !== null && p.made >= p.target!).length;
+  return days.length ? `${LINE_NAME[t.line]} reached the target on ${n(hit)} of ${some(days.length, "working day")} with papers` : `${LINE_NAME[t.line]}: no working day with papers and a target`;
 }
 
 // ---------- the queue of each station ----------
 
 export interface QueueStep { line: ProductLine; component: string; stage: string; waiting: number; daysToClear: number | null; worst?: boolean }
-export interface StationQueue { line: ProductLine; stage: string; station: Station; /** "Transformers: welding", and as a phone has room for it. */ label: string; short: string; /** Working days to clear its longest component's queue at the pace (R024). */ days: number | null; component: string; waiting: number }
+export interface StationQueue { line: ProductLine; stage: string; station: Station; /** "Transformers: welding", and as a phone has room for it. */ label: string; short: string; /** Working days to clear its longest component's queue at the pace (R024). */ days: number | null; /** That component, its units waiting, and the components of the whole station. */ component: string; units: number; waiting: number }
 const STATION: Record<string, Station> = { pressing: "Pressing", bending: "Bending", welding: "Welding", "shot blasting": "ShotBlast", painting: "Painting", delivery: "Delivered" };
 
+/** `ready` = the components a station has to work on as Orders counts them (R002), the one count of what waits; a station
+ *  Orders has none for is left out. */
+export type ReadyAt = ReadonlyMap<string, number>;
+export const readyKey = (line: ProductLine, station: Station) => `${line}|${station}`;
 /** A line's stations with work waiting, the longest first: a station is as slow as its slowest component. One with no
  *  pace for any of them comes last, its days not known. */
-export function stationQueues(rows: readonly QueueStep[], lines: readonly ProductLine[]): StationQueue[] {
+export function stationQueues(rows: readonly QueueStep[], lines: readonly ProductLine[], ready: ReadyAt): StationQueue[] {
   const by = new Map<string, QueueStep[]>();
   for (const r of rows) if (r.waiting > 0 && lines.includes(r.line) && STATION[r.stage.toLowerCase()]) by.set(`${r.line}|${r.stage}`, [...(by.get(`${r.line}|${r.stage}`) ?? []), r]);
   return [...by.values()].map((of): StationQueue => {
     const slow = [...of].sort((a, b) => (b.daysToClear ?? -1) - (a.daysToClear ?? -1) || b.waiting - a.waiting)[0], { line, stage } = slow;
-    return { line, stage, station: STATION[stage.toLowerCase()], label: `${LINE_NAME[line]}: ${stage.toLowerCase()}`, short: `${line}: ${stage.toLowerCase()}`, days: slow.daysToClear, component: componentName(slow.component), waiting: of.reduce((x, r) => x + r.waiting, 0) };
-  }).sort((a, b) => (b.days ?? -1) - (a.days ?? -1) || b.waiting - a.waiting);
+    return { line, stage, station: STATION[stage.toLowerCase()], label: `${LINE_NAME[line]}: ${stage.toLowerCase()}`, short: `${line}: ${stage.toLowerCase()}`, days: slow.daysToClear, component: componentName(slow.component), units: slow.waiting, waiting: ready.get(readyKey(line, STATION[stage.toLowerCase()])) ?? 0 };
+  }).filter((q) => q.waiting > 0).sort((a, b) => (b.days ?? -1) - (a.days ?? -1) || b.waiting - a.waiting);
 }
 export function queueTitle(queues: readonly StationQueue[]): string {
   const known = queues.filter((q) => q.days !== null), first = known[0];
   if (!first) return queues.length ? "No station has a pace to clear its queue at" : "Nothing waits between the stations";
   const longest = PRODUCT_LINES.flatMap((l) => known.find((q) => q.line === l) ?? []), same = longest.filter((q) => q.stage === first.stage);
   if (same.length > 1) return `${first.stage} is the longest queue on ${same.length === PRODUCT_LINES.length ? "the three" : "two"} lines`;
-  return `The longest queue is ${first.stage.toLowerCase()} of the ${LINE_WORD[first.line]}: ${some(Math.round(first.days!), "working day")}`;
+  return `The longest queue is ${first.stage.toLowerCase()} of the ${LINE_WORD[first.line]}: ${some(Math.round(first.days!), "working day")} of ${first.component}`;
 }
 
 // ---------- the departments ----------
 
+/** The paper stages behind a department's figure: an LV panel's bending may be read off its cutting (ADR 0104), a meter box's
+ *  welding has steps of its own, and its pressing is written as Pressing or as Bending on the press. */
+export function deptStages(line: ProductLine, dept: string): string[] {
+  if (dept === "Cutting / Bending" || (dept === "Bending" && line === "LV")) return ["Cutting", "Bending"];
+  if (dept === "Pressing") return ["Pressing", "Bending"];
+  return dept === "Welding" && line === "MB" ? ["Welding", ...MB_WSTEPS] : [dept];
+}
+/** What came in of a day: the paper rows by line, stage and machine, the departments ticked "No production", and the days
+ *  the MTR has rows of. */
+export interface CameIn { papers: readonly { day: string; line: string; stage: string; machine: string }[]; none: readonly { day: string; dept: string }[]; mtr: ReadonlySet<string> }
+/** Whether a department's zero on a day is a real one: something of it came in, or it was ticked as having made nothing. */
+export function zeroIsSaid(line: ProductLine, dept: string, day: string, came: CameIn): boolean {
+  if (dept === "Delivery") return came.mtr.has(day);
+  const stages = deptStages(line, dept).map((s) => s.toLowerCase()), press = /press/i;
+  return came.none.some((z) => z.day === day && stages.includes(z.dept.trim().toLowerCase()))
+    || came.papers.some((p) => p.day === day && p.line === line && stages.includes(p.stage.toLowerCase()) && (dept !== "Pressing" || press.test(p.stage) || press.test(p.machine)));
+}
+
 export interface DeptDay { day: string; group: string; dept: string; achieved: number | null }
-export interface DeptRow { line: ProductLine; dept: string; label: string; short: string; /** Percent of the day's target (R006); null = a day off, no paper at all, or no target. */ values: (number | null)[] }
+export interface DeptRow { line: ProductLine; dept: string; label: string; short: string; /** Percent of the day's target (R006); null = a day off, no paper of it at all, or no target. */ values: (number | null)[]; /** The working days nothing of it came in. */ silent: number }
 const LINE_OF: Record<string, ProductLine> = { TX: "TR", LV: "LV", MB: "MB" };
 
 /** A row a department, a column a day of the period; days off are left empty. */
-export function deptRows(cells: readonly DeptDay[], days: readonly string[], works: (day: string) => boolean, lines: readonly ProductLine[]): DeptRow[] {
-  const by = new Map<string, { line: ProductLine; dept: string; of: Map<string, number | null> }>();
+export function deptRows(cells: readonly DeptDay[], days: readonly string[], works: (day: string) => boolean, lines: readonly ProductLine[], came: CameIn): DeptRow[] {
+  const by = new Map<string, { line: ProductLine; dept: string; of: Map<string, number | null>; silent: number }>();
   for (const c of cells) {
     const line = LINE_OF[c.group];
     if (!line || !lines.includes(line)) continue;
-    const k = `${line}|${c.dept}`, row = by.get(k) ?? { line, dept: c.dept, of: new Map<string, number | null>() };
-    row.of.set(c.day, c.achieved);
+    const k = `${line}|${c.dept}`, row = by.get(k) ?? { line, dept: c.dept, of: new Map<string, number | null>(), silent: 0 };
+    // the engine writes 0 for a day with a target, a paper or not: only what came in makes it a zero
+    const said = c.achieved !== 0 || zeroIsSaid(line, c.dept, c.day, came);
+    if (!said && works(c.day)) row.silent++;
+    row.of.set(c.day, said ? c.achieved : null);
     by.set(k, row);
   }
   return [...by.values()].sort((a, b) => PRODUCT_LINES.indexOf(a.line) - PRODUCT_LINES.indexOf(b.line)).map((r) => ({
-    line: r.line, dept: r.dept, label: `${LINE_NAME[r.line]}: ${r.dept.toLowerCase()}`, short: `${r.line}: ${r.dept.toLowerCase()}`,
+    line: r.line, dept: r.dept, label: `${LINE_NAME[r.line]}: ${r.dept.toLowerCase()}`, short: `${r.line}: ${r.dept.toLowerCase()}`, silent: r.silent,
     values: days.map((d) => { const x = works(d) ? r.of.get(d) ?? null : null; return x === null ? null : Math.round(x * 100); }),
   })).filter((r) => r.values.some((v) => v !== null));
 }

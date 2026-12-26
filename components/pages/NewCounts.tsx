@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import { SetNavCounts } from "@/components/navCounts";
 import type { PageDay } from "@/lib/domain/pageDay";
+import { canSeePath } from "@/lib/domain/tabs";
+import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
 import { lateList } from "@/lib/server/ordersByStation";
 import { paintedOf } from "@/lib/server/handoverPage";
 import { navCounts } from "@/lib/server/today";
@@ -12,6 +14,8 @@ export function NewCounts({ d }: { d: PageDay }) {
 }
 
 async function Counts({ d }: { d: PageDay }) {
+  const hidden = hiddenTabsOf(await getCurrentUser()), sees = (path: string) => canSeePath(hidden, path);
   const [counts, late, painted] = await Promise.all([navCounts(d.day, d.shift), lateList(d.day).catch(() => null), paintedOf(d.day).catch(() => null)]);
-  return <SetNavCounts {...counts} late={late ? late.length : counts.late} toGive={painted?.rows.length} />;
+  // a count goes only to who sees its page
+  return <SetNavCounts late={sees("/orders") ? late?.length ?? counts.late : undefined} missing={sees("/records") ? counts.missing : undefined} toLog={sees("/handover") ? counts.toLog : undefined} toGive={sees("/handover") ? painted?.rows.length : undefined} />;
 }

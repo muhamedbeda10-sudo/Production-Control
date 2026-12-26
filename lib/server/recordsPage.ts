@@ -111,7 +111,8 @@ export async function stopsFeed(from: string, to: string): Promise<DowntimeDay> 
   for (let d = from; d <= to; d = addDaysISO(d, 1)) days.push(d);
   const all = await Promise.all(days.map((d) => getDowntimeDay(d))), by = new Map<number, DowntimeDay["rows"][number]>();
   for (const x of all) for (const r of x.rows) { const was = by.get(r.id); by.set(r.id, was ? { ...was, dayHours: (was.dayHours ?? 0) + (r.dayHours ?? 0) } : r); }
-  return { ...all.at(-1)!, rows: [...by.values()].sort((a, b) => (b.dateISO ?? "").localeCompare(a.dateISO ?? "")) };
+  const last = all.at(-1) ?? await getDowntimeDay(to);
+  return { ...last, rows: [...by.values()].sort((a, b) => (b.dateISO ?? "").localeCompare(a.dateISO ?? "")) };
 }
 
 /** What the page's tabs count: the photos' own rows as the Log counts them, the rest off the same feed. */

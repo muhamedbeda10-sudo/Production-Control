@@ -7,19 +7,19 @@ import { useAddress } from "@/components/pages/useAddress";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { hrefWithLine, LINE_NAME } from "@/lib/domain/lines";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
-import { MB_WSTEPS } from "@/lib/domain/rules/routing";
 import type { DashboardDays } from "@/lib/server/dashboardPage";
-import { dailyTitle, deptTitle, lateTitle, machineTitle, type DeptRow, type MachineSum } from "@/lib/tracking/monthDashboard";
+import { dailyTitle, deptStages, deptTitle, lateTitle, machineTitle, type DeptRow, type MachineSum } from "@/lib/tracking/monthDashboard";
 
 const NONE = "–";
 /** The machines in sight before the rest are asked for, and the days a phone has room for. */
-const MACHINES = 10, PHONE_MACHINES = 4, PHONE_DAYS = 4;
+const MACHINES = 10, PHONE_MACHINES = 4, PHONE_DAYS = 4, TABLET_DAYS = 10;
 
 /** The Records rows of a day, or of a period, narrowed as the figure pressed counts them. */
 const rowsHref = (q: Record<string, string>) => `/records?${new URLSearchParams({ view: "rows", ...q })}`;
 
 /** What the days of the period show (#1320): units a day, late orders, departments and machines. */
 export function DaysPart({ days: x, d, floor, records }: { days: DashboardDays; d: PageDay; floor: boolean; records: boolean }) {
+  if (!x.recorded) return <Empty title="No day of this period is recorded">Pick another period, or a later day.</Empty>;
   return (
     <>
       <div className="dash-two"><Daily x={x} records={records} /><Late x={x} d={d} /></div>
@@ -55,27 +55,23 @@ function Late({ x, d }: { x: DashboardDays; d: PageDay }) {
   );
 }
 
-/** The rows behind a department's cell, as Records keeps them: a pressing paper is written as Pressing or as Bending on the
- *  press, an LV panel's bending may be read off its cutting (ADR 0104), a meter box's welding has steps of its own. */
-const behind = (r: DeptRow): Record<string, string> => {
-  if (r.dept === "Cutting / Bending" || (r.dept === "Bending" && r.line === "LV")) return { stage: "Cutting,Bending" };
-  if (r.dept === "Pressing") return { stage: "Pressing,Bending", q: "press" };
-  return { stage: r.dept === "Welding" && r.line === "MB" ? ["Welding", ...MB_WSTEPS].join(",") : r.dept };
-};
+/** The rows behind a department's cell, as Records keeps them. */
+const behind = (r: DeptRow) => ({ stage: deptStages(r.line, r.dept).join(","), ...(r.dept === "Pressing" ? { q: "press" } : {}) });
 const cellHref = (r: DeptRow, day: string) => (r.dept === "Delivery" ? `/handover?step=mtr&from=${day}&to=${day}` : rowsHref({ day, lineOf: r.line, ...behind(r) }));
 
 function Departments({ x, records }: { x: DashboardDays; records: boolean }) {
-  const router = useRouter(), phone = useMedia("(max-width: 900px)"), [back, setBack] = useState(0);
-  // a phone has room for a few days: those with a figure, the last ones first
-  const read = x.days.map((_, i) => i).filter((i) => x.depts.some((r) => r.values[i] !== null)), last = Math.max(0, read.length - back * PHONE_DAYS);
-  const shown = phone ? read.slice(Math.max(0, last - PHONE_DAYS), last) : x.days.map((_, i) => i);
+  const router = useRouter(), phone = useMedia("(max-width: 900px)"), narrow = useMedia("(max-width: 1200px)"), few = phone ? PHONE_DAYS : TABLET_DAYS, [back, setBack] = useState(0);
+  // a phone or a tablet has room for a few days: those with a figure, the last ones first
+  const read = x.days.map((_, i) => i).filter((i) => x.depts.some((r) => r.values[i] !== null)), last = Math.max(0, read.length - back * few), silent = x.depts.reduce((n, r) => n + r.silent, 0);
+  const shown = narrow ? read.slice(Math.max(0, last - few), last) : x.days.map((_, i) => i);
   return (
     <Section title={deptTitle(x.depts)} note="Each department's share of its target a day, in percent. A day counts whole components, none over its own target"
-      end={phone && read.length > PHONE_DAYS && <span className="new-answers"><Button disabled={last <= PHONE_DAYS} onClick={() => setBack(back + 1)}>Earlier days</Button><Button disabled={!back} onClick={() => setBack(back - 1)}>Later days</Button></span>}>
+      end={narrow && read.length > few && <span className="new-answers"><Button disabled={last <= few} onClick={() => setBack(back + 1)}>Earlier days</Button><Button disabled={!back} onClick={() => setBack(back - 1)}>Later days</Button></span>}>
       {!x.depts.length ? <Empty title="No department has a paper in these days" /> : (
         <div className="dash-heat">
           <Heat title="Percent of the target" unit="%" tone="success" rows={x.depts.map((r) => (phone ? r.short : r.label))} columns={shown.map((i) => (phone ? formatDayShort(x.days[i]) : String(Number(x.days[i].slice(8)))))} values={x.depts.map((r) => shown.map((i) => r.values[i]))}
             onOpen={records ? (row, column) => { if (x.depts[row].values[shown[column]] !== null) router.push(cellHref(x.depts[row], x.days[shown[column]])); } : undefined} />
+          {silent > 0 && <p className="hd-muted new-foot">A dash is a day off, or a day nothing came in of the department ({formatFigure(silent)} on working days): no paper, or for delivery no MTR row. A 0 is a day it made no whole component.</p>}
         </div>
       )}
     </Section>
@@ -91,9 +87,9 @@ function Machines({ x, floor }: { x: DashboardDays; floor: boolean }) {
   const columns: Column<MachineSum>[] = [
     { id: "machine", header: "Machine", value: (m) => m.machine, width: 190, ...plain, cell: (m) => <span className="new-two"><Link href={inRows(m)}>{m.machine}</Link><span className="hd-muted">{m.centre}</span></span> },
     { id: "worked", header: "Days worked", value: (m) => m.worked, kind: "number", width: 120, ...plain, cell: (m) => `${formatFigure(m.worked)} of ${formatFigure(x.recorded)}` },
+    ...(stops ? [{ id: "stood", header: "Hours stood", value: (m) => m.stood, kind: "number", width: 120, ...plain, cell: (m) => (m.stood ? <Link href={`/records?${new URLSearchParams({ view: "stops", ...of, q: m.machine })}`}>{formatFigure(m.stood)} h</Link> : NONE) }] satisfies Column<MachineSum>[] : []),
     { id: "pieces", header: "Pieces, day by day", value: () => "", width: 230, ...plain, cell: (m) => <Spark label={`${m.machine}: pieces a day`} values={m.pieces} /> },
     { id: "usual", header: "Its usual day", value: (m) => m.usual, kind: "number", width: 125, ...plain, cell: (m) => (m.usual === null ? <span className="hd-muted">Too few days</span> : formatFigure(Math.round(m.usual))) },
-    ...(stops ? [{ id: "stood", header: "Hours stood", value: (m) => m.stood, kind: "number", width: 120, ...plain, cell: (m) => (m.stood ? <Link href={`/records?${new URLSearchParams({ view: "stops", ...of, q: m.machine })}`}>{formatFigure(m.stood)} h</Link> : NONE) }] satisfies Column<MachineSum>[] : []),
   ];
   return (
     <Section title={machineTitle(x.machines, stops)} note={`The days each machine worked of the ${formatFigure(x.recorded)} with papers, and its pieces as the papers write them${stops ? ". Hours stood leave planned maintenance out" : ""}`}>

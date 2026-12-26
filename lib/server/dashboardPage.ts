@@ -1,19 +1,20 @@
 import "server-only";
 import { addDaysISO, daysBetweenISO, presetRange } from "@/lib/domain/dateSlicer";
-import { serialOf } from "@/lib/domain/dates";
+import { isoOf, serialOf } from "@/lib/domain/dates";
 import { DOWNTIME_REASONS } from "@/lib/domain/downtime";
 import { isProductLine, type ProductLine } from "@/lib/domain/lines";
 import type { DashboardPeriod } from "@/lib/domain/dashboardPeriod";
 import { stationListOf } from "@/lib/domain/stationList";
 import type { PageDay } from "@/lib/domain/pageDay";
+import { cellText } from "@/lib/tracking/cells";
 import type { TrendLine } from "@/lib/tracking/dashboardTrend";
 import { isOff } from "@/lib/tracking/engine";
-import { deptRows, lateLines, machineSums, planRoad, stationQueues, type DeptRow, type LateDay, type LateLine, type MachineSum, type PlanRoad, type StationQueue } from "@/lib/tracking/monthDashboard";
+import { deptRows, lateLines, machineSums, planRoad, readyKey, stationQueues, type DeptRow, type LateDay, type LateLine, type MachineSum, type PlanRoad, type StationQueue } from "@/lib/tracking/monthDashboard";
 import { monthName } from "@/lib/tracking/oldTracker";
 import { bottlenecksView } from "./componentFlow";
 import { dashboardTrendOf } from "./dashboardTrend";
 import { stopHoursIn } from "./downtime";
-import { factDeptDays, factOrderDays } from "./facts";
+import { factCameIn, factDeptDays, factOrderDays } from "./facts";
 import { linePlans, monthOf, paceOf } from "./linePlans";
 import { logError } from "./errorLog";
 import { boardOfRun } from "./orderBoard";
@@ -52,7 +53,7 @@ const orderDays = oncePerInputs(async (from: string, to: string) => {
 export interface DashboardPlan {
   roads: PlanRoad[]; days: string[]; workDays: number; queues: StationQueue[];
   /** Components no paper has cut yet, a line each, as Orders counts them. */ toCut: { line: ProductLine; components: number }[];
-  /** The queues could not be read. */ queuesUnread: boolean;
+  /** Failed = the queues could not be read; early = no day is recorded up to the page's. */ queuesAre: "read" | "failed" | "early";
 }
 
 /** The month's plans and the queues as of the day; null while nothing is recorded. */
@@ -61,14 +62,17 @@ export async function dashboardPlan(d: PageDay, { lines }: DashboardSees): Promi
   out.catch(() => {}); // its failure is own's, handled below
   const month = monthOf(d.day), days = eachDay(month.from, month.to);
   const [run, rep, pace, facts, flow] = await Promise.all([
-    engineTracker(d.day), own, paceOf(d.day, out), orderDays(month.from, d.day), bottlenecksView(asOf).catch((e: unknown) => { logError("[dashboard] the queues failed", e); return null; }),
+    engineTracker(d.day), own, paceOf(d.day, out), orderDays(month.from, d.day), bottlenecksView(asOf).catch((e: unknown) => { logError("[dashboard] the queues failed", e); return undefined; }),
   ]);
   if (!run || !rep) return null;
+  // what waits at each station, as Orders by station counts it
+  const stations = lines.map((line) => ({ line, at: stationListOf(boardOfRun(run, line, d.day).board, new Map()).stations }));
+  const ready = new Map(stations.flatMap(({ line, at }) => at.map((s) => [readyKey(line, s.station), s.ready] as const)));
   const offDays = String(rep.inp.settings.offDays ?? ""), plans = linePlans(run, lines, d.day, pace, offDays);
   return {
-    days, workDays: plans[0]?.workDays ?? 0, queuesUnread: flow === null, queues: stationQueues(flow?.rows ?? [], lines),
+    days, workDays: plans[0]?.workDays ?? 0, queuesAre: flow === undefined ? "failed" : flow === null ? "early" : "read", queues: stationQueues(flow?.rows ?? [], lines, ready),
     roads: plans.map((p) => planRoad(p, days, d.day, facts.done.get(`${p.line}|${p.month}`) ?? new Map(), worksOn(offDays))),
-    toCut: lines.map((line) => ({ line, components: stationListOf(boardOfRun(run, line, d.day).board, new Map()).stations.find((s) => s.station === "Cut")?.ready ?? 0 })),
+    toCut: lines.map((line) => ({ line, components: ready.get(readyKey(line, "Cut")) ?? 0 })),
   };
 }
 
@@ -87,8 +91,8 @@ export function periodDays(d: PageDay, period: DashboardPeriod): { from: string;
 /** What the period shows, day by day; null while nothing is recorded. */
 export async function dashboardDays(d: PageDay, period: DashboardPeriod, { lines, records, floor }: DashboardSees, now = new Date()): Promise<DashboardDays | null> {
   const { from, to } = periodDays(d, period), days = eachDay(from, to), recorded = new Set(d.days.filter((x) => x >= from && x <= to));
-  const [rep, trend, depts, orders, stops] = await Promise.all([
-    reportFor(await paperDay(to), "full"), dashboardTrendOf(to, days.length), factDeptDays(from, to), orderDays(from, to),
+  const [rep, trend, depts, came, orders, stops] = await Promise.all([
+    reportFor(await paperDay(to), "full"), dashboardTrendOf(to, days.length), factDeptDays(from, to), factCameIn(from, to), orderDays(from, to),
     floor ? stopHoursIn(from, to, now).catch((e: unknown) => { logError("[dashboard] the stops failed", e); return null; }) : [],
   ]);
   if (!rep || !trend) return null;
@@ -96,7 +100,10 @@ export async function dashboardDays(d: PageDay, period: DashboardPeriod, { lines
   const machines = records ? await machineDaysFeed(days, (stops ?? []).filter((s) => !planned.has(s.reasonCode ?? ""))) : [];
   return {
     from, to, days, recorded: recorded.size, trend: trend.filter((t) => lines.includes(t.line)), stopsUnread: stops === null, machines: machineSums(machines),
-    depts: deptRows(depts.map((r) => ({ day: isoDay(r.day), group: r.group, dept: r.dept, achieved: r.achieved })), days, worksOn(String(rep.inp.settings.offDays ?? "")), lines),
+    depts: deptRows(depts.map((r) => ({ day: isoDay(r.day), group: r.group, dept: r.dept, achieved: r.achieved })), days, worksOn(String(rep.inp.settings.offDays ?? "")), lines, {
+      papers: came.papers.map((p) => ({ ...p, day: isoDay(p.day) })), mtr: new Set(came.mtr.map((m) => isoDay(m.day))),
+      none: rep.inp.zero.flatMap(([at, , dept]) => (typeof at === "number" ? [{ day: isoOf(Math.floor(at)), dept: cellText(dept) }] : [])),
+    }),
     late: lateLines(orders.late, days, recorded, lines),
   };
 }

@@ -36,11 +36,13 @@ export default async function NewRecordsPage({ searchParams }: { searchParams: P
   const hidden = hiddenTabsOf(user), may = { papers: !hidden.has("/records"), floor: !hidden.has("/shifts") };
   const can = { canFix: userCan(user, "papers.fix"), canRecord: userCan(user, "papers.record"), canAccept: userCan(user, "quality.accept") };
   // one day, or a period of them for the rows and the stops (?from=&to=, #455, #1320)
-  const iso = (v?: string) => (v && parseISODate(v) ? v : null), from = iso(sp.from), to = iso(sp.to), period = (view === "rows" || view === "stops") && from && to && from < to && (view === "rows" || daysBetweenISO(from, to) < MOST_DAYS) ? { from, to } : null;
-  const d = await pageDay({ ...sp, day: period?.to ?? sp.day ?? (view === "rows" || view === "stops" ? sp.from : undefined) });
+  const iso = (v?: string) => (v && parseISODate(v) ? v : null), from = iso(sp.from), to = iso(sp.to), asked = (view === "rows" || view === "stops") && from && to && from < to && (view === "rows" || daysBetweenISO(from, to) < MOST_DAYS) ? { from, to } : null;
+  const d = await pageDay({ ...sp, day: asked?.to ?? sp.day ?? (view === "rows" || view === "stops" ? sp.from : undefined) });
+  // stops that have not come yet are no period: the page's own day stands
+  const period = asked && (view === "rows" || asked.from <= d.day) ? asked : null;
   const top = <><DayShift d={d} /><NewCounts d={d} /></>;
   const output = view === "rows" && !period ? DAY_STEPS.find(([stage]) => stage === sp.output)?.[0] : undefined;
-  const feed = await timed("new.records", () => recordsFeed(period?.from ?? d.day, period?.to ?? d.day, output));
+  const feed = await timed("new.records", () => (view === "stops" ? recordsFeed(d.day, d.day) : recordsFeed(period?.from ?? d.day, period?.to ?? d.day, output)));
   if (!feed) return <>{top}<Page><PageHead title="Records" /><Empty title="Nothing is recorded yet">The papers show here once they are recorded.</Empty></Page></>;
   // another day or period opens clean: what was open, picked and typed belongs to the one before
   const on = `${view}|${feed.from}|${feed.to}`, counts: TabCounts = countsOf(feed, d.shift);
@@ -51,7 +53,7 @@ export default async function NewRecordsPage({ searchParams }: { searchParams: P
   }
   if (view === "stops") {
     const span = period ? "period" : sp.span === "7" ? 7 : sp.span === "30" ? 30 : 1, since = span === "period" ? period!.from : addDaysISO(d.day, 1 - span), data = await timed("new.records.stops", () => stopsFeed(since, d.day));
-    return <>{top}<StopsView key={on} d={d} data={data} span={span} since={since} counts={counts} papers={may.papers} shots={await photosFeed([...data.rows.map((r) => r.recording ?? null), Number(sp.paper) || null])} byPaper={feed.tabs.byPaper} canFix={can.canFix} editable={ROSTER_DEPTS.filter((x) => hasPerm(user, shiftPermKey(x)))} /></>;
+    return <>{top}<StopsView key={on} d={d} data={data} span={span} since={since} counts={period ? { ...counts, stops: data.rows.length } : counts} papers={may.papers} shots={await photosFeed([...data.rows.map((r) => r.recording ?? null), Number(sp.paper) || null])} byPaper={feed.tabs.byPaper} canFix={can.canFix} editable={ROSTER_DEPTS.filter((x) => hasPerm(user, shiftPermKey(x)))} /></>;
   }
   const props = { d, feed, counts, ...can, floor: may.floor };
   if (view === "machines") return <>{top}<MachinesView key={on} d={d} rows={await timed("new.records.machines", () => machineFeed(d.day, may.floor))} counts={counts} floor={may.floor} /></>;

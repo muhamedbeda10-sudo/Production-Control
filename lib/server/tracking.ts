@@ -972,7 +972,7 @@ export async function engineTracker(day?: string | null): Promise<TrackerRun | n
   const held = await inputsInForce();
   if (!held) return null;
   const past = day ? serialOf(day) : null;
-  // an older day (the five pages carry one day, #1256) reads that day's own run; the newest, or none, reads to date
+  // an older day (the pages carry one day, #1256) reads that day's own run; the newest, or none, reads to date
   if (past !== null && held.days[0] !== undefined && past < held.days[0]) {
     const kept = (held.dayRows ??= new Map());
     let got = kept.get(past);

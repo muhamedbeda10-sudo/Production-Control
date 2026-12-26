@@ -210,6 +210,18 @@ export async function factDeptDays(from: string, to: string) {
   return days.length ? prisma.factDept.findMany({ where: { day: { in: days }, shift: "" }, distinct: ["day", "group", "dept"], orderBy: [{ day: "asc" }, { id: "asc" }], select: { day: true, group: true, dept: true, achieved: true } }) : [];
 }
 
+/** What came in on each recorded day of a period: the stages and machines its papers name, by line, and the days with rows
+ *  of the MTR. It tells a department that made nothing from one whose paper is missing (#1320). */
+export async function factCameIn(from: string, to: string) {
+  const days = await freshDays(from, to, "later");
+  if (!days.length) return { papers: [], mtr: [] };
+  const [papers, mtr] = await Promise.all([
+    prisma.factPaper.groupBy({ by: ["day", "line", "stage", "machine"], where: { day: { in: days } } }),
+    prisma.factShift.findMany({ where: { day: { in: days }, shift: "", mtrLines: { gt: 0 } }, select: { day: true } }),
+  ]);
+  return { papers, mtr };
+}
+
 /** A recorded day's MO facts (stages and parts, with their order key) in the run's order, current; null when the day is
  *  not recorded. What the Plan Tracker's sources of one day read (#1104). */
 export async function dayFacts(day: string) {

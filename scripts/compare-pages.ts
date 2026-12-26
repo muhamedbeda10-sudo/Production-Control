@@ -143,6 +143,7 @@ async function dashboardOn(day: string) {
     const to = flow!.rows.filter((q) => q.line === line && q.daysToClear !== null).map((q) => q.daysToClear!);
     same(`${day} ${line} the Dashboard's longest queue`, Math.max(0, ...plan!.queues.filter((q) => q.line === line).map((q) => q.days ?? 0)), Math.max(0, ...to));
   }
+  for (const q of plan!.queues) same(`${day} ${q.label}, components waiting`, q.waiting, (await ordersByStation(q.line, day))!.list.stations.find((s) => s.station === q.station)?.ready);
   const share = new Map(facts!.depts.map((x) => [`${x.group === "TX" ? "TR" : x.group}|${x.dept}`, x.achieved === null ? null : Math.round(x.achieved * 100)]));
   for (const r of days!.depts) if (r.values[at] !== null) same(`${day} ${r.label}, percent of the target`, r.values[at], share.get(`${r.line}|${r.dept}`));
   for (const m of machines) same(`${day} ${m.machine}, pieces`, days!.machines.find((x) => x.machine === m.machine)?.pieces[at] ?? null, m.days.at(-1)!.pieces);

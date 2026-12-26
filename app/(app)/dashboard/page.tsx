@@ -27,6 +27,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const { from, to } = periodDays(d, period);
   const top = <><DayShift d={d} shift={false} /><NewCounts d={d} /></>;
   if (!d.days.length) return <>{top}<Page><PageHead title="Dashboard" /><Empty title="No tracking data yet">The figures show once the plans and papers are in.</Empty></Page></>;
+  if (!sees.lines.length) return <>{top}<Page><PageHead title="Dashboard" /><Empty title="The Dashboard reads the orders">Your account does not see the Orders page of any line.</Empty></Page></>;
   return (
     <>
       {top}
