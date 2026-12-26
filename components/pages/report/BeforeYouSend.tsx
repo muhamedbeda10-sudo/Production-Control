@@ -1,7 +1,9 @@
 import { cache } from "react";
 import { Fold, Link, Section, Status } from "@/components/pages/kit";
 import { formatDayShort } from "@/lib/domain/format";
+import { TellStory } from "@/components/pages/helpers";
 import { dayReadiness } from "@/lib/server/dayReadiness";
+import { reportStory } from "@/lib/tracking/pageStories";
 import type { ReadinessItem } from "@/lib/tracking/reportReadiness";
 
 const SHOWN = 5;
@@ -26,6 +28,7 @@ export async function BeforeYouSend({ day, shift }: { day: string; shift: Shift 
   const says = items.length ? `${warns} warning${warns === 1 ? "" : "s"}, ${blocks ? `${blocks} block${blocks === 1 ? "s" : ""} it` : "nothing blocks"}` : `Nothing to put right on ${formatDayShort(day)}`;
   return (
     <Section title="Before you send it" note={says}>
+      <TellStory page="report" story={reportStory(items, formatDayShort(day))} />
       {items.length ? <ul>{items.slice(0, SHOWN).map((i, n) => <Check key={n} i={i} />)}</ul> : <Status tone="success">Ready to send</Status>}
       {rest.length > 0 && <Fold title={`${rest.length} more`}><ul>{rest.map((i, n) => <Check key={n} i={i} />)}</ul></Fold>}
       {all}

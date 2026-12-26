@@ -1,17 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Copy, Printer } from "lucide-react";
 import { Sums, Badge, Button, DataTable, Empty, Link, Notice, PageBar, SearchInput, Status, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { useAddress } from "@/components/pages/useAddress";
+import { TellStory } from "@/components/pages/helpers";
 import { usePrinting } from "@/components/pages/usePrinting";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
 import { itemLabel } from "@/lib/domain/orderBoard";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { PAINTED_HOW, type PaintedOrder } from "@/lib/tracking/paintedNotOnMtr";
+import { handoverStory } from "@/lib/tracking/pageStories";
 import { HandoverViews, type ViewProps } from "./HandoverViews";
 
 const NONE = "–";
@@ -30,6 +32,7 @@ export function PaintedView({ rows, mtrTo, d, counts, mtr }: ViewProps & { rows:
     try { await navigator.clipboard.writeText([HEADS.join("\t"), ...list.map((o) => cells(o).join("\t"))].join("\n")); setMsg({ ok: true, text: `${some(list.length, "order")} copied.` }); }
     catch { setMsg({ ok: false, text: "The browser refused the copy. Allow the clipboard for this site and try again." }); }
   };
+  const story = useMemo(() => rows && handoverStory(rows, counts.tolog, (mo) => dayHref(traceHref({ mo, line: "TR" }), d), dayHref("/handover?step=tolog", d)), [rows, counts.tolog, d]);
   const columns: Column<(typeof shown)[number]>[] = [
     { id: "mo", header: "Order", value: (o) => o.mo, width: 190, pinned: true, cell: (o) => <span className="new-two"><Link href={dayHref(traceHref({ mo: o.mo, line: "TR" }), d)}><b>{o.mo}</b></Link><span className="hd-muted">{o.bom}</span></span> },
     { id: "late", header: "Late", value: (o) => o.daysLate, kind: "number", width: 110, cell: (o) => (o.daysLate === null ? NONE : <Status tone="danger">{some(o.daysLate, "day")}</Status>) },
@@ -40,6 +43,7 @@ export function PaintedView({ rows, mtrTo, d, counts, mtr }: ViewProps & { rows:
     <DataPage
       title="Painted, not on the MTR"
       strip={<>
+        {story && <TellStory page="handover" story={story} />}
         <div className="new-bar"><PageBar label="Handover: views and search" views={<HandoverViews here="give" counts={counts} mtr={mtr} />} on={needle ? 1 : 0}
           filters={<div className="new-picks"><SearchInput label="Search in these orders" placeholder="Filter these orders" value={q} onChange={setQ} /></div>}
           actions={shown.length > 0 && <><Button icon={<Printer size={16} aria-hidden />} onClick={print}>Print</Button><Button variant="main" icon={<Copy size={16} aria-hidden />} onClick={() => void copy(shown)}>Copy the list</Button></>} /></div>

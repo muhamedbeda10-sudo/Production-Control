@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { CircleAlert, TriangleAlert } from "lucide-react";
 import { Beside, Button, DataTable, Empty, Explained, Figure, Figures, Link, Notice, PageHead, Section, SidePanel, Spark, Status, Steps, TreeTable, type Column, type SidePanelProps, type Step } from "hadi-ui";
 import { Page } from "hadi-ui/templates";
+import { setRound, TellStory } from "@/components/pages/helpers";
 import { useAddress } from "@/components/pages/useAddress";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { hrefWithLine, LINE_NAME, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
@@ -12,6 +13,7 @@ import { HELD_LABEL } from "@/lib/domain/orderBoard";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { daySteps } from "@/lib/tracking/daySteps";
 import type { TodayLineRow, TodayPage as Feed } from "@/lib/server/todayPage";
+import { todayStory } from "@/lib/tracking/pageStories";
 import { FIRST_ROWS, joined, type Decision, type KindRow } from "@/lib/tracking/decideFirst";
 
 const NONE = "–";
@@ -40,9 +42,11 @@ export function TodayPage({ page, d }: { page: Feed; d: PageDay }) {
   const rows = more ? page.rows : page.rows.slice(0, FIRST_ROWS), hidden = page.rows.slice(FIRST_ROWS);
   const line = PRODUCT_LINES.find((l) => l === open), of = page.lines.find((l) => l.line === line);
   const panel = open === "shift" ? <ShiftPanel page={page} d={d} onClose={() => setOpen("")} /> : open === "waiting" ? <WaitingPanel page={page} d={d} onClose={() => setOpen("")} /> : of ? <LinePanel row={of} d={d} steps={page.lines.length > 1 ? { keys: page.lines.map((l) => l.line), now: of.line, onGo: setOpen } : undefined} onClose={() => setOpen("")} /> : undefined;
+  const story = useMemo(() => todayStory(page.rows.map((row) => ({ row, href: opens(row, d).href ?? dayHref("/today?open=waiting", d) })), page.lines), [page, d]);
   return (
     <Beside name="today" panel={panel}>
       <Page>
+        <TellStory page="today" story={story} />
         <PageHead title={d.day === d.today ? "Today: decide first" : `${formatDayShort(d.day)}: decide first`}
           sub={`${d.day === d.today ? "The three lines together, the most harmful first" : d.day === d.newest ? `The last day with papers, the most harmful first. Nothing is recorded for ${formatDayShort(d.today)} yet.` : "An older day, as it was recorded, the most harmful first"}${d.shift === "full" ? "" : ". Both shifts; the steps under it are the shift picked"}`} />
         <div className="new-today">
@@ -50,7 +54,7 @@ export function TodayPage({ page, d }: { page: Feed; d: PageDay }) {
             empty={<Empty title="Nothing asks for a decision">No order is late or will be, every plan finishes, and no piece waits.</Empty>} />
           {page.stopsUnread && <Notice tone="warning">The machine stops could not be read just now, so no machine that stood is named here. Refresh the page to try again.</Notice>}
           {hidden.length > 0 && <Button variant="quiet" aria-expanded={more} onClick={() => setMore(!more)}>{more ? "Show the first seven only" : `Show ${formatFigure(hidden.length)} more: ${joined(hidden.map((r) => `${r.what.toLowerCase()}${r.line ? ` (${LINE_NAME[r.line]})` : ""}`))}`}</Button>}
-          <Section title="The day's four steps" note={d.shift === "full" ? "Both shifts" : d.shift === "day" ? "Day shift" : "Night shift"} end={page.shift && <Button aria-pressed={open === "shift"} onClick={() => setOpen(open === "shift" ? "" : "shift")}>The shift in figures</Button>}>
+          <Section title="The day's four steps" note={d.shift === "full" ? "Both shifts" : d.shift === "day" ? "Day shift" : "Night shift"} end={<>{page.shift && <Button aria-pressed={open === "shift"} onClick={() => setOpen(open === "shift" ? "" : "shift")}>The shift in figures</Button>}<Button onClick={() => setRound(0)}>Go through them</Button></>}>
             <Steps label="The day's four steps" steps={daySteps(page.steps, page.painted).map(({ how, ...s }): Step => ({ ...s, figure: how ? <Explained label={s.label} {...how}>{s.figure}</Explained> : s.figure, action: <Link href={dayHref(s.href, d)}>{s.link}</Link> }))} />
           </Section>
           <Section title="The lines and their types" note={`Open orders of the plans in work, counted to ${formatDayShort(page.mtrTo && page.mtrTo > d.day ? page.mtrTo : d.day)}`}>

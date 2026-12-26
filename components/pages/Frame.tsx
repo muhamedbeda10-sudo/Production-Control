@@ -6,18 +6,18 @@ import dynamic from "next/dynamic";
 import NextLink from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ALargeSmall, Download, LogOut, MonitorX, Moon, Sun } from "lucide-react";
-import { AppShell, Banner, Button, CommandPalette, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useConfirm, useMedia, useToast, Sign, type SignName, type Command, type MenuEntry, type NavItem } from "hadi-ui";
+import { AppShell, Banner, Button, CommandPalette, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useConfirm, useMedia, useToast, RingButton, Sign, StoryButton, type Command, type MenuEntry, type NavItem } from "hadi-ui";
 import { useCarryLine } from "@/components/LineContext";
 import { keptStore } from "@/components/pages/keptStore";
 import { NAV_ICON, NAV_SIGN } from "@/components/NavBits";
 import { useCanSee } from "@/components/TabAccess";
+import { setRound, useRound, useTold } from "@/components/pages/helpers";
 import { useKeepPlace } from "@/components/pages/useKeepPlace";
 import { useNewVersion } from "@/components/newVersion";
 import { useNavCounts } from "@/components/navCounts";
 import { keepTheme, useThemeChoice } from "@/components/themeChoice";
-import { appNav, navHere, type NavPage } from "@/lib/domain/appNav";
+import { appNav, DAY_ROUND, navHere, type NavPage } from "@/lib/domain/appNav";
 import { carryPeriod } from "@/lib/domain/filterCarry";
-import { formatFigure } from "@/lib/domain/format";
 import { SEARCH_MIN, searchHits, type SearchAccess, type SearchCode, type SearchOrder } from "@/lib/domain/globalSearch";
 import { sizesOf, type ChosenSizes } from "@/lib/domain/userPrefs";
 import type { ThemeChoice } from "@/lib/domain/theme";
@@ -30,6 +30,9 @@ import { signOut, signOutEverywhere } from "@/lib/signOut";
 
 const ICON = 18;
 const Explains = dynamic(() => import("@/components/pages/Explains"), { ssr: false });
+const PageStoryView = dynamic(() => import("@/components/pages/PageStoryView"), { ssr: false });
+const DayRound = dynamic(() => import("@/components/pages/DayRound"), { ssr: false });
+const Ring = dynamic(() => import("@/components/pages/Ring"), { ssr: false });
 const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice"), { ssr: false });
 
 const TopSlot = createContext<HTMLElement | null>(null);
@@ -78,7 +81,15 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
     const count = waits[p.id];
     return { href: go(p), label: p.label, icon: <Sign name={NAV_SIGN[p.id]} />, current: p.on, count: p.id in waits ? count ?? null : undefined };
   });
-  const here = navHere(nav);
+  const here = navHere(nav), told = useTold(), round = useRound();
+  // the story stays open on its own page, and over to the next one while that comes in
+  const [telling, setTelling] = useState<{ page: string; from: string | null } | null>(null), address = `${pathname}?${query}`;
+  const mine = told && told.page === here?.id ? told : null;
+  if (telling && telling.from === null && telling.page === mine?.page) setTelling({ ...telling, from: address });
+  else if (telling?.from && telling.from !== address) setTelling(null);
+  const chapter = nav.pages.findIndex((p) => p.id === telling?.page), after = chapter < 0 ? undefined : nav.pages[chapter + 1];
+  const steps = DAY_ROUND.filter((s) => nav.pages.some((p) => p.id === s.page));
+  const step = (at: number) => { if (!steps[at]) { setRound(null); return; } setRound(at); router.push(carryPeriod(steps[at].href, query)); };
   const pages: Command[] = nav.search.map((p) => ({ id: `page|${p.href}`, label: p.label, group: "Pages", words: `${p.group ?? ""} ${p.also ?? ""}`, run: () => router.push(p.href) }));
   const find = async (text: string): Promise<Command[]> => {
     if (text.trim().length < SEARCH_MIN) return [];
@@ -97,12 +108,16 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
       brand={<NextLink href="/" className="new-brand" aria-label="ATC, home">ATC</NextLink>}
       start={<div ref={openSlot} className="new-top" />}
       onSearch={() => setFinding(true)} searchWords="Find an MO or BoM"
+      story={mine && <StoryButton open={!!telling} onOpen={() => setTelling({ page: mine.page, from: address })} />}
       // a phone has no foot of the menu, so Setup stands in its bar
-      foot={!phone && foot} notifications={phone && foot}
+      foot={!phone && <><RingButton label="Actions: also the mouse's wheel, or Ctrl and ." />{foot}</>} notifications={phone && <><RingButton label="Actions" />{foot}</>}
       banner={version && <Banner kind="update" action={<><Button onClick={version.reload}>Reload now</Button><Button variant="quiet" onClick={version.later}>Later</Button></>} />}
     >
       <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>
       <Explains />
+      <Ring pages={nav.pages} name={here?.label ?? "ATC"} go={go} onSearch={() => setFinding(true)} onStory={mine && (() => setTelling({ page: mine.page, from: address }))} onRound={() => step(0)} onSize={() => setSizing(true)} />
+      {telling && chapter >= 0 && <PageStoryView key={telling.page} told={mine?.page === telling.page ? mine : null} name={nav.pages[chapter].label} sign={NAV_SIGN[telling.page]} chapter={{ n: chapter + 1, of: nav.pages.length }} next={after && { page: after.label, onGo: () => { setTelling({ page: after.id, from: null }); router.push(go(after)); } }} onClose={() => setTelling(null)} />}
+      {round !== null && steps[round] && <DayRound steps={steps} at={round} onStep={step} onStop={() => setRound(null)} />}
       {sizing && <SizeChoice value={sizes} onChange={onSizes} onClose={() => setSizing(false)} />}
       <CommandPalette open={finding} onOpen={setFinding} commands={pages} find={find} />
     </AppShell>

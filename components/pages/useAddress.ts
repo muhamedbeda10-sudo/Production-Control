@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 /** A choice of the page kept in its address, so Back and a sent link open the list as it was left. "" takes it out. */
@@ -12,6 +12,13 @@ export function useAddress(key: string): [string, (value: string) => void] {
     if (kept) q.set(key, kept); else q.delete(key);
     window.history.replaceState(null, "", `${path}${q.size ? `?${q}` : ""}`);
   }, [key, path]);
+  // a link to this same page changes the address under it; what is typed here is in the address already
+  const at = sp.get(key) ?? "";
+  useEffect(() => {
+    const now = new URLSearchParams(window.location.search).get(key) ?? "";
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the address is outside React, and only now is it the new one
+    setValue((v) => (v.trim() === now ? v : now));
+  }, [at, key]);
   return [value, set];
 }
 

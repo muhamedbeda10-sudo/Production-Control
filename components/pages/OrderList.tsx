@@ -1,6 +1,6 @@
 "use client";
 
-import { LINE_NAME } from "@/lib/domain/lines";
+import { hrefWithLine, LINE_NAME } from "@/lib/domain/lines";
 import { useCallback, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
@@ -14,6 +14,7 @@ import { OrdersViews } from "@/components/pages/OrdersViews";
 import { ReasonForAll } from "@/components/pages/ReasonForAll";
 import { StageBar } from "@/components/pages/StageBar";
 import { useAddress, useGo } from "@/components/pages/useAddress";
+import { TellStory } from "@/components/pages/helpers";
 import { usePrinting } from "@/components/pages/usePrinting";
 import { monthLabelSortKey } from "@/lib/domain/dates";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
@@ -25,6 +26,7 @@ import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { planWeekMatches, planWeekOptions } from "@/lib/domain/planWeek";
 import { STATION_LABEL } from "@/lib/domain/stationList";
 import { totals } from "@/lib/tracking/decideFirst";
+import { orderStory } from "@/lib/tracking/pageStories";
 import type { OrderDates } from "@/lib/tracking/orderDates";
 import { QUICK_STATUSES, matchesQuickStatus, isQuickStatus } from "@/lib/domain/trackerFocus";
 
@@ -73,10 +75,12 @@ export function OrderList({ list, dates, focus, closed, mtrTo, shotUnplaced, wee
   const flow = useMemo(() => (drawn === "flow" ? orderFlowOf(rows.map((x) => x.row), kindOf) : null), [drawn, rows, kindOf]);
   const inNode = useMemo(() => (flow && flow.nodes.some((n) => n.id === node) ? new Set(flow.links.filter((l) => l.from === node || l.to === node).flatMap((l) => l.rows)) : null), [flow, node]);
 
+  const story = useMemo(() => orderStory(list.rows, (c) => dayHref(`${hrefWithLine("/orders", list.line)}&view=order&only=${c}`, d), (mo) => dayHref(traceHref({ mo, line: list.line }), d)), [list, d]);
   return (
     <DataPage
       title="Orders"
       strip={<>
+        <TellStory page="orders" story={story} />
         <PageBar label="Orders: views, line and filters" views={<OrdersViews here="order" d={d} line={list.line} />}
           filters={<>
             <LineSwitch line={list.line} />

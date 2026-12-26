@@ -98,5 +98,14 @@ export function appNav(a: NavAccess, at: NavLocation): AppNav {
   return { pages, setup, search };
 }
 
+/** The day's round, page after page in the order of the work. */
+export const DAY_ROUND: readonly { page: string; label: string; href: string }[] = [
+  { page: "today", label: "Decide first", href: "/today" },
+  { page: "records", label: "Papers", href: "/records?view=papers" },
+  { page: "records", label: "Rows to look at", href: "/records" },
+  { page: "handover", label: "Handover", href: "/handover" },
+  { page: "report", label: "Report", href: "/reports" },
+];
+
 /** The page the address on screen is of; null off the menu. */
 export const navHere = (nav: AppNav): NavPage | null => [...nav.pages, ...nav.setup].find((p) => p.on) ?? null;

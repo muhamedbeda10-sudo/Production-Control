@@ -36,7 +36,7 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
   useEffect(() => { let on = true; void (later ?? Promise.resolve(page.finish)).then((x) => { if (on && x) setCame({ day: d.day, finish: x }); }); return () => { on = false; }; }, [later, page.finish, d.day]);
   // after a write the finish read before stays until the new one is in; another day's never does
   const finish = page.finish ?? (came?.day === d.day ? came.finish : null), expected = finish?.expected ?? {};
-  const [show, setShow] = useAddress("show"), [as, setAs] = useAddress("as"), [side, setSide] = useState<"reason" | "history" | null>(null);
+  const [show, setShow] = useAddress("show"), [as, setAs] = useAddress("as"), [side, setSide] = useAddress("side");
   const row = page.scope === "mo" && one?.rows.length === 1 ? one.rows[0] : null, late = page.scope === "mo" ? page.late[page.name.toUpperCase()] : undefined;
   const hrefOf = (to: { mo?: string; bom?: string }) => dayHref(traceHref({ ...to, line }), d);
   const orders = dayHref(hrefWithLine("/orders", line), d);
@@ -62,7 +62,7 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
           {page.siblings.length > 0 && <>. Its family: {page.siblings.map((s, i) => <span key={s}>{i > 0 && ", "}<Link href={hrefOf({ bom: s })}>{s}</Link></span>)}</>}</>}
         actions={<>
           {records.map((r) => <Button key={r.key} aria-pressed={r === open} onClick={() => setShow(r === open ? "" : r.key)}>{r.label}</Button>)}
-          {page.scope === "mo" && <Button aria-pressed={side === "history"} onClick={() => setSide(side === "history" ? null : "history")}>History</Button>}
+          {page.scope === "mo" && <Button aria-pressed={side === "history"} onClick={() => setSide(side === "history" ? "" : "history")}>History</Button>}
           {late && canNote && <Button variant="main" onClick={() => setSide("reason")}>Write the reason</Button>}
         </>} />
       {says && <Notice tone={late ? "danger" : ends.some((e) => (e.lateBy ?? 0) > 0) ? "warning" : f.left > 0 ? "info" : "success"}><b>{says.lead}.</b>{says.rest && ` ${says.rest}.`}</Notice>}
@@ -100,12 +100,12 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
       </>}
     </div>
   );
-  const panel = side === "reason" && late ? (
-    <SidePanel panelKey="reason" title={`Why is ${page.name} late?`} sub={`Kept on ${formatDayShort(d.day)}, with your name`} onClose={() => setSide(null)}>
-      <LateNote day={d.day} of={{ mo: page.name, moKey: late.moKey, reason: notes[0]?.reason ?? "", action: notes[0]?.action ?? "", expected: notes[0]?.expected ?? null, expectedTyped: !!notes[0]?.expected }} done={() => { setSide(null); router.refresh(); }} />
+  const panel = side === "reason" && late && canNote ? (
+    <SidePanel panelKey="reason" title={`Why is ${page.name} late?`} sub={`Kept on ${formatDayShort(d.day)}, with your name`} onClose={() => setSide("")}>
+      <LateNote day={d.day} of={{ mo: page.name, moKey: late.moKey, reason: notes[0]?.reason ?? "", action: notes[0]?.action ?? "", expected: notes[0]?.expected ?? null, expectedTyped: !!notes[0]?.expected }} done={() => { setSide(""); router.refresh(); }} />
     </SidePanel>
-  ) : side === "history" ? (
-    <SidePanel panelKey="history" title="History" sub={`Who changed ${page.name} and its records`} onClose={() => setSide(null)}><OrderHistory mo={page.name} /></SidePanel>
+  ) : side === "history" && page.scope === "mo" ? (
+    <SidePanel panelKey="history" title="History" sub={`Who changed ${page.name} and its records`} onClose={() => setSide("")}><OrderHistory mo={page.name} /></SidePanel>
   ) : undefined;
 
   const group = one?.group;

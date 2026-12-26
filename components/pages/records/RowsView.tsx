@@ -3,11 +3,12 @@
 import dynamic from "next/dynamic";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, CheckCheck, Copy, FileImage, History as HistoryIcon, Pencil, Plus, Undo2 } from "lucide-react";
-import { Sums, Badge, Button, Combobox, CountFilter, DataTable, DateRange, EditCell, Empty, Field, Link, MultiSelect, Notice, PageBar, SearchInput, Select, SidePanel, Status, useConfirm, useToast, type Column, type MenuEntry } from "hadi-ui";
+import { Ban, Check, CheckCheck, Copy, ExternalLink, FileImage, History as HistoryIcon, Pencil, Plus, Undo2 } from "lucide-react";
+import { Sums, Badge, Button, Combobox, CountFilter, DataTable, DateRange, EditCell, Empty, Field, Link, MultiSelect, Notice, PageBar, SearchInput, Select, SidePanel, Status, useConfirm, useToast, type Column, type MenuEntry, type RingOf } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { fixOf, type Change } from "@/components/logChange";
 import { downloadXlsx } from "@/components/downloadXlsx";
+import { TellStory, useRowRing } from "@/components/pages/helpers";
 import { useAddress, useGo } from "@/components/pages/useAddress";
 import { usePrinting } from "@/components/pages/usePrinting";
 import { componentName, componentWords } from "@/lib/domain/componentName";
@@ -21,6 +22,7 @@ import { stepPaper } from "@/lib/domain/rowPick";
 import type { RecordsFeed } from "@/lib/server/recordsPage";
 import { countedOf, lookKindOf, missingPartOf, nextToReview, oneMapOf, openReasons, reviewCounts, rightFor, rightMark, whyWords } from "@/lib/tracking/logReview";
 import { blankTyped, typedFrom, typedOfPaste, type TypedRow } from "@/lib/tracking/logTyping";
+import { recordsStory } from "@/lib/tracking/pageStories";
 import { recordedPieces, type LogEntry, type LogFix } from "@/lib/tracking/recordingLog";
 import { WENT_LABEL } from "@/lib/tracking/rowPlaces";
 import type { Band } from "./Photo";
@@ -134,6 +136,27 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
     },
   });
 
+  // the ring of a row: what its menu, its cells and its photo offer, each always at its own place
+  const ringOf = (row: Element): RingOf | null => {
+    // a row of the table, or its card on a phone
+    const e = byId.get(Number(row.querySelector("[data-row-key]")?.getAttribute("data-row-key") ?? NaN));
+    if (!e) return null;
+    const say = canAccept && !e.voided && r.needsLook(e) ? r.sayOf(e) : null, rec = e.recording, mo = e.placedMo || e.mo, gone = !!e.voided, may = canFix ? undefined : "Your account does not change records";
+    const size = 18, no = gone ? "It is voided" : undefined;
+    return { kind: "Row", name: whatOf(e), mark: row.closest("tr[data-row]") ?? row, items: [
+      { id: "photo", label: "Photo", icon: <FileImage size={size} />, says: "The paper it was read from", off: rec === null ? "It has no photo" : undefined, run: () => openRow(e) },
+      { id: "right", label: say || "It is right", icon: <Check size={size} />, says: "Keeps it as it is written; it asks no more", off: say ? undefined : no ?? "It asks for no answer", run: () => answer(e) },
+      { id: "fix", label: "Fix", icon: <Pencil size={size} />, says: "Opens the row beside its photo to put it right", off: may ?? no ?? (canEdit(e) ? undefined : "Extra work is changed on its own view"), run: () => edit(e) },
+      { id: "copy", label: "Copy as new", icon: <Copy size={size} />, says: "A new row typed from this one", off: canType ? undefined : "Only on a single day, by who records papers", run: () => duplicate([e]) },
+      { id: "reviewed", label: "Photo reviewed", icon: <CheckCheck size={size} />, says: "All of its photo's rows are looked at", off: may ?? (rec === null ? "It has no photo" : r.reviewed[rec] ? "It is reviewed already" : undefined), run: () => { if (rec !== null) r.mark(rec, true); } },
+      { id: "order", label: "Its order", icon: <ExternalLink size={size} />, says: "The order its pieces went to", off: mo ? undefined : "It is on no order", run: () => router.push(dayHref(traceHref({ mo, line: e.line }), d)) },
+      { id: "history", label: "History", icon: <HistoryIcon size={size} />, says: "Who changed it and when", run: () => setHistoryOf(e) },
+      gone ? { id: "void", label: "Put back", icon: <Undo2 size={size} />, says: "It counts again, once you confirm", off: may, run: () => setChange({ kind: "restore", ids: [e.id], what: whatOf(e) }) }
+        : { id: "void", label: "Void", icon: <Ban size={size} />, says: "It counts no more, once you confirm; it can be put back", off: may, run: () => voidRows([e]) },
+    ] };
+  };
+  useRowRing(ringOf);
+
   // rows copied in Excel and pasted anywhere outside a field are added to be reviewed and saved
   const add = useCallback((more: (t: TypedRow[]) => TypedRow[]) => setTyped((t) => [...t, ...more(t)]), [setTyped]);
   usePastedRows(canType && !looking, (text) => add((t) => typedOfPaste(text, feed.from, Math.max(0, ...t.map((x) => x.key)) + 1)));
@@ -161,6 +184,10 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
     );
   };
   const beside = photo !== null;
+  const asking = r.rows.filter(r.needsLook), missing = missingCells(feed.grid, d.shift);
+  const machines = [...asking.reduce((m, e) => m.set(groupOf(e), (m.get(groupOf(e)) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
+  const story = recordsStory({ total: r.rows.filter((e) => !e.voided).length, look: asking.length, kinds: reviewCounts(asking).kinds, missing: missing.map((m) => ({ name: `${deptLabel(m.dept)} ${m.shift.toLowerCase()}` })), papersHref: href("papers"),
+    machines: machines.map(([g, count]) => ({ name: g.replace("~", ", ").replace(/, $/, ""), count, href: href("look", { on: g }) })) });
   const columns: Column<LogEntry>[] = [
     { id: "part", header: "Part", value: (e) => componentName(e.part) || "No part name", width: beside ? 170 : 220, pinned: true, cell: (e) => <span className="new-two"><b>{componentName(e.part) || "No part name"}</b><RowKey id={e.id} />{photo !== null && e.recording === photo && <i data-on-photo hidden />}{e.id === at && <i data-current hidden />}{e.voided && <i data-voided hidden />}{(e.partsName || e.partsNo) && <span className="hd-muted new-one" title={e.partsName || e.partsNo}>{e.partsName || e.partsNo}</span>}</span> },
     ...(isPeriod ? [{ id: "day", header: "Day", value: (e: LogEntry) => e.day, kind: "date" as const, width: 90, cell: (e: LogEntry) => formatDayShort(e.day) }] : []),
@@ -184,7 +211,6 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
   const dayPhotos = [...new Set(r.rows.map((e) => e.recording).filter((x): x is number => x !== null))], left = dayPhotos.filter((id) => !r.reviewed[id]);
   const reviewDay = async () => { if (await confirm({ title: `Mark ${left.length === 1 ? "the photo left" : `the ${formatFigure(left.length)} photos left`} reviewed?`, body: `${toLook.length ? `${rowsOf(toLook.length)} still ask for a look and will ask no more. ` : ""}A change on a reviewed photo then needs its reason.`, confirm: "Mark the day reviewed" })) for (const id of left) r.mark(id, true); };
   const dayDone = canFix && !isPeriod && dayPhotos.length > 0 && <Button variant={looking ? "main" : undefined} icon={<CheckCheck size={16} aria-hidden />} disabled={!left.length} onClick={() => void reviewDay()}>{left.length ? "Mark the day reviewed" : "The day is reviewed"}</Button>;
-  const missing = missingCells(feed.grid, d.shift);
   const reset = () => { setLine(""); setStage(""); setQ(""); setWhy(""); setCell(""); setGroup(""); setShow(""); setKind(""); };
   const on = (line ? 1 : 0) + (looking ? (why ? 1 : 0) : (stages.length ? 1 : 0) + (needle ? 1 : 0) + (chosen ? 1 : 0) + (show !== "live" ? 1 : 0));
   const set = photo === null ? undefined : r.photos[photo];
@@ -208,6 +234,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
       <DataPage
         title={looking ? "Records to look at" : "All recorded rows"}
         strip={<>
+          {looking && !isPeriod && <TellStory page="records" story={story} />}
           <div className="new-bar"><PageBar label="Records: views, line and filters" views={<RecordsViews here={view} counts={{ ...counts, look: r.rows.filter(r.needsLook).length }} papers floor={floor} />}
             filters={<div className="new-picks">
               <RecordsLine line={line} onLine={setLine} />

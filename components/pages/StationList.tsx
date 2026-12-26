@@ -1,6 +1,6 @@
 "use client";
 
-import { LINE_NAME } from "@/lib/domain/lines";
+import { hrefWithLine, LINE_NAME } from "@/lib/domain/lines";
 import { useMemo } from "react";
 import { Printer } from "lucide-react";
 import { Sums, Badge, Button, CountFilter, DataTable, Empty, Link, PageBar, SearchInput, Status, type Column } from "hadi-ui";
@@ -10,11 +10,13 @@ import { LineSwitch } from "@/components/pages/LineSwitch";
 import { OrdersViews } from "@/components/pages/OrdersViews";
 import { ReasonForAll } from "@/components/pages/ReasonForAll";
 import { useAddress } from "@/components/pages/useAddress";
+import { TellStory } from "@/components/pages/helpers";
 import { usePrinting } from "@/components/pages/usePrinting";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { READY_LABEL, STATION_LABEL, openingStation, searchRows, stationHow, type Station, type StationList as List, type StationRow } from "@/lib/domain/stationList";
+import { stationStory } from "@/lib/tracking/pageStories";
 
 const NONE = "–";
 const plural = (n: number, one: string, many = `${one}s`) => `${formatFigure(n)} ${n === 1 ? one : many}`;
@@ -28,10 +30,12 @@ export function StationList({ list, d, mtrTo, canNote }: { list: List; d: PageDa
   const hrefOf = (r: StationRow) => dayHref(traceHref({ mo: r.mo, line: list.line }), d);
   const columns = station ? columnsOf(station, hrefOf) : [];
   const count = list.stations.find((s) => s.station === station);
+  const story = useMemo(() => stationStory(list, (s) => dayHref(`${hrefWithLine("/orders", list.line)}&at=${s}`, d), (mo) => dayHref(traceHref({ mo, line: list.line }), d)), [list, d]);
   return (
     <DataPage
       title="Orders by station"
       strip={<>
+        <TellStory page="orders" story={story} />
         <PageBar label="Orders: views, line and search"
           views={<OrdersViews d={d} line={list.line} />}
           filters={<><LineSwitch line={list.line} /><SearchInput label="Search in these orders" placeholder="Filter these orders" value={find} onChange={setFind} /></>}
