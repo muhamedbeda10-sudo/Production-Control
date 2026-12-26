@@ -13,7 +13,7 @@ Product: `docs/product.md`. Pages: `docs/design-system.md`. System: `docs/system
 | 2026-12-24 | No stop in Claude Code (`--stop`) | An entry in `.claude/` | Nothing of that kind goes into this repository |
 | 2026-12-24 | No standing rule in the check (`goOn` is false) | `--go-on` | Releases go by themselves; the plan of large work still waits for the owner |
 | 2026-12-24 | All the checking before a release; after it only the deployment's result and `/api/version` | Station 9's walk of the live pages | The owner's word for all applications |
-| 2026-12-26 | `hadi-gate` is taken out (#1312); `master` asks for the job `Lint, types and tests` in its place. Way back: a PR that reverts the merge, and the rule on `master` set to `hadi-gate` again | Keeping it beside the tests | The owner's answer on 26-12: agreed once in the conversation, the work goes on to the merge. The three rows above on the check are past |
+| 2026-12-26 | `hadi-gate` is taken out (#1312); `master` asks for the job `Lint, types and tests` in its place. Way back: a PR that reverts the merge, and the rule on `master` set to `hadi-gate` again | Keeping it beside the tests | The owner's answer on 26-12: agreed once in the conversation, the work goes on to the merge. The rows of 24-12 on the check are past |
 | 2026-12-24 | The papers keep their names here: pages in `docs/design-system.md`, tests in `docs/testing.md` and the release notes, tasks as GitHub Issues | A second set (`docs/design.md`, `docs/tests.md`, `docs/tasks/`) | One place for each thing |
 
 ## Its own remarks
