@@ -74,7 +74,7 @@ export function StopsView({ d, data, span, counts, papers, shots, byPaper, canFi
   const { wrap, ticked, opens } = useRowWork(rows, { current: at, onOpen: open, onEdit: (r) => edit(r), onVoid: (rs) => void remove(rs), menu });
   const beside = photo !== null, dayOf = (r: DowntimeRowDTO) => r.dateISO ?? d.day;
   const columns: Column<Row>[] = [
-    { id: "machine", header: "Machine", value: (r) => r.machineName, width: 190, pinned: true, cell: (r) => <span className="new-two"><b>{r.machineName}</b><RowKey id={r.id} />{r.recording != null && r.recording === photo && <i data-on-photo hidden />}{r.id === at && <i data-current hidden />}<span className="hd-muted">{whereOf(r)}{r.machineId === null && <> <Badge>Not on the list</Badge></>}</span></span> },
+    { id: "machine", header: "Machine", value: (r) => r.machineName, width: 190, pinned: true, cell: (r) => <span className="new-two"><b>{r.machineName}</b><RowKey id={r.id} />{r.recording != null && r.recording === photo && <i data-on-photo hidden />}{r.id === at && <i data-current hidden />}<span className="hd-muted">{whereOf(r)}{r.machineId === null && <> <Status tone="warning">Not on the list</Status></>}</span></span> },
     { id: "day", header: "Day", value: dayOf, kind: "date", width: 85, hidden: span === 1 && data.rows.every((r) => dayOf(r) === d.day), cell: (r) => formatDayShort(dayOf(r)) },
     { id: "shift", header: "Shift", value: (r) => r.shift ?? null, width: 75 },
     { id: "start", header: "From", value: (r) => r.startTime ?? null, width: 110, cell: (r) => r.startTime ?? <span className="hd-muted">No clock time</span> },

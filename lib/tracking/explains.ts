@@ -1,0 +1,145 @@
+import { USUAL } from "./machineDays";
+import { WENT_LABEL } from "./rowPlaces";
+import type { How } from "@/lib/domain/how";
+
+// What the words of the pages mean (#1317): one line for a column that is worked out and for a state, read by the card
+// that opens over it (components/pages/Explains.tsx). A word that says itself (Order, Machine, Shift) has none. The rule
+// itself lives where the figure is worked out; this says it in words, once for every page.
+
+/** A word's meaning. `tone` = a state's own colour. */
+export interface Said extends Pick<How, "counts" | "rule" | "source"> { tone?: "danger" | "warning" | "success" | "info" | "unknown" }
+type Words = Record<string, Said>;
+
+/** A page as the words know it: its view, where one word means another thing there. */
+export type SaidOn = "today" | "station" | "order" | "week" | "plans" | "delays" | "trace" | "records" | "handover" | "checks";
+
+const PAPERS = "Shift papers", PLANS = "Plan files", BOTH = "Plan files, shift papers and the MTR", LOG = "Closing log";
+
+/** Said the same on every page. */
+const EVERYWHERE: Words = {
+  "Due": { counts: "The day the order is asked for: a transformer's from the week plan, else the end of its plan month.", source: "Plan files and the weekly plan" },
+  "Days late": { counts: "Days from the due day to the day on screen. The due day itself is not late.", source: "Plan files and the weekly plan" },
+  "Why late": { counts: "The last reason picked for the order, from one fixed list.", rule: "Older notes stay in the Delay record.", source: "The notes typed here" },
+  "Held at": { counts: "The station the order waits at: where the component that holds it stands.", source: BOTH },
+  "Parts #": { counts: "The part's number on the parts map and on the paper.", source: "Parts maps" },
+  "Expected finish": { counts: "The day its last unit is expected, at the floor's pace of the last recorded days.", rule: "What the orders up to this one still owe each stage, over that stage's pace. The slowest stage sets the day.", source: "Plan files and shift papers" },
+  "Man-hours": { counts: "Hours worked: people present by the shift's hours, with their overtime.", source: "Attendance papers" },
+  "Urgent": { counts: "The plan marks it urgent. It is made before the others.", tone: "warning", source: PLANS },
+  "On hold": { counts: "The plan holds it: nothing is asked of the floor until it is released.", tone: "unknown", source: PLANS },
+  "Voided": { counts: "Kept to be seen, counted in no figure. It can be put back.", tone: "unknown" },
+  "Extra": { counts: "Work beyond the orders or on no plan. It stays with its paper.", source: PAPERS },
+  "No parts map": { counts: "The app does not know which parts its BoM is made of, so its papers cannot be checked part by part.", tone: "warning", source: "Parts maps" },
+  "In time": { counts: "Expected on its due day or before it.", tone: "success" },
+  "After its due day": { counts: "Expected later than its due day, at the floor's pace.", tone: "danger" },
+};
+
+const PLAN_WORDS: Words = {
+  "Planned": { counts: "The units the plan asks for.", source: PLANS },
+  "Made": { counts: "Whole units finished: every component through its last step here.", source: PAPERS },
+};
+
+const ON: Record<SaidOn, Words> = {
+  today: {
+    ...PLAN_WORDS,
+    "What is wrong": { counts: "What asks for a decision, over the three lines, the most harmful first.", rule: "Late, then will be late, plans that will not finish, pieces on nothing, pieces waiting for a part, machines that stood, work outside the plan." },
+    "How much": { counts: "The size of it: units of the orders, pieces or hours. They are different things, so they are never added up." },
+    "Since": { counts: "The oldest of them, or the day it begins." },
+    "What holds it": { counts: "The station or the part most of it waits for." },
+    "Open orders": { counts: "Orders of the plans in work not finished yet.", source: BOTH },
+    "Left": { counts: "Units still to finish: planned less made.", source: BOTH },
+    "Late": { counts: "Orders past their due day and not finished. The due day itself is not late.", tone: "danger", source: BOTH },
+    "Where most of it stands": { counts: "The step most of its units need next." },
+    "Finished": { counts: "Whole units whose last missing piece was recorded that day.", source: PAPERS },
+    "Target": { counts: "What management asked of the line for that day.", source: "Setup, Targets" },
+    "Gap": { counts: "Finished less the target of that day." },
+    "Whole units": { counts: "Units of the component complete at that stage, of what the order asks." },
+  },
+  station: {
+    "Still before it": { counts: "Units of the component the stations before have not finished yet, so they cannot be worked here.", source: BOTH },
+  },
+  order: { "Left": { counts: "Whole units of the order still to finish.", source: BOTH } },
+  week: {
+    "Left": { counts: "Whole units of the order still to finish, as By order says.", source: BOTH },
+    "Month": { counts: "Whole units the month's plan asks of the order.", source: PLANS },
+    "Finished": { counts: "How much of what the week asked is finished.", source: "The weekly sheet, shift papers and the MTR" },
+    "Req": { counts: "Pieces the week asks for on that day.", source: "The weekly sheet" },
+  },
+  plans: {
+    ...PLAN_WORDS,
+    "Left": { counts: "Units of the plan still to finish.", source: BOTH },
+    "Late": { counts: "Its orders past their due day and not finished.", tone: "danger", source: BOTH },
+    "Added since": { counts: "Orders that came into the plan here, by a file or typed. What the old sheet brought is not in it.", source: "Change history" },
+    "Changed": { counts: "Orders changed after they came: their quantity, BoM, product or month.", source: "Change history" },
+    "Cancelled": { counts: "Orders whose quantity was set to 0.", source: "Change history" },
+    "Kept": { counts: "How many of the components the week asked for were finished, with what earlier weeks left.", rule: "A week that is over is read on its own last recorded day.", source: "The weekly sheet and shift papers" },
+  },
+  delays: {
+    "The plan": { counts: "How it recovers, in the words of its newest note.", source: "The notes typed here" },
+    "Notes": { counts: "Every note written on the order, the older ones too." },
+  },
+  trace: {
+    "Left": { counts: "Whole units still to finish.", source: BOTH },
+    "Finished": { counts: "Whole units with every component through its last step here.", source: BOTH },
+    "Ordered": { counts: "The units its plan asks for.", source: PLANS },
+    "What it needs": { counts: "What the component still lacks at each stage, the first stage first.", source: BOTH },
+    "In a unit": { counts: "Pieces of the part one unit takes.", source: "Parts maps" },
+    "For the next unit": { counts: "Pieces still short for one more whole unit.", rule: "The pieces past the last whole unit are counted first." },
+    "Units": { counts: "Units this paper counted on the order. Extra work counts none.", source: PAPERS },
+    "Planner's balance": { counts: "What the weekly sheet itself writes as still to make.", source: "The weekly sheet" },
+  },
+  records: {
+    "Quantity": { counts: "The quantity as its paper writes it.", source: PAPERS },
+    "Where it went": { counts: "The order the row was counted on, or why it was counted on none.", rule: "The first open order of the queue that still needs the part takes it." },
+    "Where they went": { counts: "Where the app counted the row's pieces. The places add up to the paper." },
+    "Why it asks": { counts: "Why the row waits for a person: hard to read, more than the plan needs, off its route, an unusual quantity or a part on no map." },
+    "Its usual day": { counts: `The middle one of its last ${USUAL.days} worked days before this one, none under ${USUAL.least} days.`, source: PAPERS },
+    "Other work of the day": { counts: "What its papers of the day write on no plan.", source: PAPERS },
+    "Hours": { counts: "How long it stood. A stop with no clock time on its paper has its hours only.", source: PAPERS },
+    [WENT_LABEL.orders]: { counts: "Pieces counted on an order.", source: PAPERS },
+    [WENT_LABEL.waiting]: { counts: "Counted on an order whose unit still lacks another part. They become units once it is made.", source: PAPERS },
+    [WENT_LABEL.outside]: { counts: "Beyond what the orders need, and work on no plan.", source: PAPERS },
+    [WENT_LABEL.nothing]: { counts: "The app knows no order or part for them. None should stay here.", tone: "danger", source: PAPERS },
+    [WENT_LABEL.step]: { counts: "A step on the way: its part counts once the stage is done.", source: PAPERS },
+    [WENT_LABEL.already]: { counts: "Counted by its cutting paper, or inside a count made on the floor. It is not added again.", source: PAPERS },
+    "Off the week": { counts: "Counted on a transformer order that is not on the week plan in work.", tone: "unknown", source: "The weekly sheet" },
+    "Still stopped": { counts: "Nobody has written that it runs again.", tone: "warning" },
+  },
+  handover: {
+    "Late": { counts: "Days from the order's due day to the day on screen.", tone: "danger", source: "Plan files and the weekly plan" },
+    "Painted, still in our area": { counts: "Pieces painted and not on the MTR yet. A core frame is not painted: it counts once blasted.", source: "Shift papers and the MTR" },
+    "To log": { counts: "Finished and not on the closing log yet.", rule: "What is finished, less what the log holds.", source: "Shift papers, the MTR and the closing log" },
+    "On the log": { counts: "What the closing log holds already of this order's component.", source: LOG },
+    "ERP number": { counts: "The order's own number on the ERP, typed when it is closed there.", source: LOG },
+    "A day": { counts: "The quantity closed over the days of the period.", source: LOG },
+    "The days before": { counts: "The same number of days just before these.", source: LOG },
+    "Change": { counts: "Closed in these days less the days before.", source: LOG },
+    "MSN": { counts: "The code the MTR writes for the BoM.", source: "The MTR sheet" },
+    "Gone from the sheet": { counts: "The row is on the MTR sheet no longer. It is kept here and not counted.", tone: "warning", source: "The MTR sheet" },
+    "Needs its MO": { counts: "Its number on the ERP is not typed yet.", tone: "warning", source: LOG },
+  },
+  checks: {
+    "How bad": { counts: "Critical changes a figure. Look at it may, and is worth a person's look." },
+    "Findings": { counts: "How many findings of this kind stand together in the row." },
+  },
+};
+
+/** The page an address shows, for its words; null = a page with none (the reports' own tables, Setup). */
+export function saidOn(path: string, query: URLSearchParams): SaidOn | null {
+  const [, page, sub] = path.split("/");
+  if (page === "orders") return ({ order: "order", week: "week", plans: "plans", delays: "delays" } as const)[query.get("view") ?? ""] ?? "station";
+  if (page === "reports") return sub === "checks" ? "checks" : null;
+  return page === "today" || page === "trace" || page === "records" || page === "handover" ? page : null;
+}
+
+/** What a word means on a page; null = it says itself. */
+export function meaningOf(on: SaidOn | null, word: string): Said | null {
+  if (!on) return null;
+  const own = ON[on];
+  return Object.hasOwn(own, word) ? own[word] : Object.hasOwn(EVERYWHERE, word) ? EVERYWHERE[word] : null;
+}
+
+/** Every word with the page it is said on, for the test that finds one no page draws. */
+export const allSaid = (): { on: SaidOn | null; word: string; said: Said }[] => [
+  ...Object.entries(EVERYWHERE).map(([word, said]) => ({ on: null, word, said })),
+  ...(Object.keys(ON) as SaidOn[]).flatMap((on) => Object.entries(ON[on]).map(([word, said]) => ({ on, word, said }))),
+];

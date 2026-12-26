@@ -55,7 +55,7 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
 
   const main = (
     <div className="new-order-main">
-      <PageHead named title={<>{page.name}{closed && <> <Badge>Closed</Badge></>}{row && (row.urgent || row.priority) && <> <Badge>Urgent</Badge></>}{page.noPartsMap && <> <Badge>No parts map</Badge></>}</>}
+      <PageHead named title={<>{page.name}{closed && <> <Badge>Closed</Badge></>}{row && (row.urgent || row.priority) && <> <Badge>Urgent</Badge></>}{page.noPartsMap && <> <Status tone="warning">No parts map</Status></>}</>}
         sub={<>{page.scope === "mo" ? page.bom && <Link href={hrefOf({ bom: page.bom })}>{page.bom}</Link> : one && many(one.rows.length, "order")}{facts && `, ${facts}`}
           {page.siblings.length > 0 && <>. Its family: {page.siblings.map((s, i) => <span key={s}>{i > 0 && ", "}<Link href={hrefOf({ bom: s })}>{s}</Link></span>)}</>}</>}
         actions={<>

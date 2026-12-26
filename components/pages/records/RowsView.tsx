@@ -155,7 +155,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
     const c = countedOf(e);
     return (
       <span className="new-two">
-        <span>{e.placedMo ? orderLink(e, { mo: e.placedMo }, e.placed.startsWith(e.placedMo) ? e.placedMo : e.placed) : e.went ? WENT_LABEL[e.went.at] : e.placed || NONE}{e.offWeek && <> <Badge>Off the week</Badge></>}</span>
+        <span>{e.placedMo ? orderLink(e, { mo: e.placedMo }, e.placed.startsWith(e.placedMo) ? e.placedMo : e.placed) : e.went ? WENT_LABEL[e.went.at] : e.placed || NONE}{e.offWeek && <> <Status tone="unknown">Off the week</Status></>}</span>
         <span className="hd-muted" title={c.why}>{feed.waits[e.id] ?? (e.went && e.went.at !== "orders" ? (e.placedMo ? WENT_LABEL[e.went.at] : e.went.at === "step" ? "" : e.placed) : placedRest(e))}</span>
       </span>
     );

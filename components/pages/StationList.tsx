@@ -61,7 +61,7 @@ function columnsOf(station: Station, hrefOf: (r: StationRow) => string): Column<
   return [
     { id: "mo", header: "Order", value: (r) => r.mo, width: 168, pinned: true, cell: (r) => <Link href={hrefOf(r)}><b>{r.mo}</b></Link> },
     { id: "bom", header: "BoM", value: (r) => r.bom, width: 125 },
-    { id: "part", header: "Component", value: (r) => r.part, width: 137, cell: (r) => <>{r.part}{r.hold ? <> <Badge>On hold</Badge></> : r.priority ? <> <Badge>Urgent</Badge></> : null}{r.ahead > 0 && <> <Status tone="warning">{formatFigure(r.ahead)} ahead of its papers</Status></>}</> },
+    { id: "part", header: "Component", value: (r) => r.part, width: 137, cell: (r) => <>{r.part}{r.hold ? <> <Status tone="unknown">On hold</Status></> : r.priority ? <> <Badge>Urgent</Badge></> : null}{r.ahead > 0 && <> <Status tone="warning">{formatFigure(r.ahead)} ahead of its papers</Status></>}</> },
     { id: "ready", header: READY_LABEL[station], value: (r) => r.ready, kind: "number", width: 100, total: sumReady, cell: (r) => (r.toMake ? <>{formatFigure(r.ready)} to make</> : <b>{formatFigure(r.ready)}</b>) },
     ...coming,
     { id: "due", header: "Due", value: (r) => r.due, kind: "date", width: 75, cell: (r) => (r.due ? formatDayShort(r.due) : NONE) },

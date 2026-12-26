@@ -112,7 +112,7 @@ export function PapersView({ d, feed, counts, canFix, floor, noProduction }: Omi
       </div>}
       panel={set && photo !== null ? <PhotoPanel id={photo} set={set} band={current?.recording === photo ? current.place ?? null : null} order={photosHere} reviewed={r.reviewed} canFix={canFix} onMark={r.mark} more={feed.tabs.byPaper[photo]} onOpen={(id) => void leave(() => { setAt(null); setPaper(String(id)); })} onClose={() => void leave(() => setPaper(""))}
         above={fixing ? <FixBeside key={fixing.row.id} change={fixing} typed={typing} reviewed={fixing.row.recording !== null ? r.reviewed[fixing.row.recording] : undefined} onClose={() => setFixing(null)} onDone={(c) => { setFixing(null); void r.afterChange(c); }} />
-          : current ? <section className="new-asked"><b>{whatOf(current)}</b>{current.voided && <Badge>Voided</Badge>}<p>{words(current)}</p></section> : undefined} />
+          : current ? <section className="new-asked"><b>{whatOf(current)}</b>{current.voided && <Status tone="unknown">Voided</Status>}<p>{words(current)}</p></section> : undefined} />
         : fixing ? <SidePanel panelKey={`f${fixing.row.id}`} title="Fix the row" sub="Typed, no photo" onClose={() => void leave(() => undefined)}><FixBeside key={fixing.row.id} change={fixing} typed={typing} onClose={() => setFixing(null)} onDone={(c) => { setFixing(null); void r.afterChange(c); }} /></SidePanel> : undefined}
     />
   </>);

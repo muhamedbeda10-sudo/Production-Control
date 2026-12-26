@@ -29,6 +29,7 @@ import { signOut, signOutEverywhere } from "@/lib/signOut";
 // of the page's first line. The menu is the app's own (lib/domain/appNav.ts).
 
 const ICON = 18;
+const Explains = dynamic(() => import("@/components/pages/Explains"), { ssr: false });
 const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice"), { ssr: false });
 
 const TopSlot = createContext<HTMLElement | null>(null);
@@ -101,6 +102,7 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
       banner={version && <Banner kind="update" action={<><Button onClick={version.reload}>Reload now</Button><Button variant="quiet" onClick={version.later}>Later</Button></>} />}
     >
       <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>
+      <Explains />
       {sizing && <SizeChoice value={sizes} onChange={onSizes} onClose={() => setSizing(false)} />}
       <CommandPalette open={finding} onOpen={setFinding} commands={pages} find={find} />
     </AppShell>
