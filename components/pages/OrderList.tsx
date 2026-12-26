@@ -1,9 +1,11 @@
 "use client";
 
 import { LINE_NAME } from "@/lib/domain/lines";
-import { useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
 import { Printer } from "lucide-react";
-import { Sums, Badge, Button, CountFilter, DataTable, Empty, Link, PageBar, SearchInput, Select, Status, type Column } from "hadi-ui";
+import { Sums, Badge, Button, CountFilter, DataTable, Empty, Link, Loading, PageBar, SearchInput, Segmented, Select, Status, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { useClosedRows } from "@/components/useSetParam";
@@ -11,19 +13,23 @@ import { LineSwitch } from "@/components/pages/LineSwitch";
 import { OrdersViews } from "@/components/pages/OrdersViews";
 import { ReasonForAll } from "@/components/pages/ReasonForAll";
 import { StageBar } from "@/components/pages/StageBar";
-import { useAddress } from "@/components/pages/useAddress";
+import { useAddress, useGo } from "@/components/pages/useAddress";
 import { usePrinting } from "@/components/pages/usePrinting";
 import { monthLabelSortKey } from "@/lib/domain/dates";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { partsMapHref, traceHref } from "@/lib/domain/links";
 import { GROUP_BY, HELD_LABEL, HELD_ORDER, pastNotLate, segmentWord, type GroupBy, type HeldAt } from "@/lib/domain/orderBoard";
 import { CHIPS, chipHolds, inOrder, orderHas, rowKeyOf as keyOf, waitsWords, type Chip, type OrderList as List, type OrderRow } from "@/lib/domain/orderList";
+import { orderFlowOf } from "@/lib/domain/orderFlow";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { planWeekMatches, planWeekOptions } from "@/lib/domain/planWeek";
 import { STATION_LABEL } from "@/lib/domain/stationList";
 import { totals } from "@/lib/tracking/decideFirst";
+import type { OrderDates } from "@/lib/tracking/orderDates";
 import { QUICK_STATUSES, matchesQuickStatus, isQuickStatus } from "@/lib/domain/trackerFocus";
 
+const OrdersDates = dynamic(() => import("@/components/pages/OrdersDates"), { ssr: false, loading: () => <Loading rows={8} /> });
+const OrdersFlow = dynamic(() => import("@/components/pages/OrdersFlow"), { ssr: false, loading: () => <Loading rows={4} /> });
 const NONE = "–", NO_MONTH = "—", NEAR = "near", UNSAID = "No reason yet";
 const CHIP: Record<Chip, string> = { late: "Late", soon: "Will be late", unsaid: "No reason yet", week: "On the week plan", nomap: "No parts map" };
 const BY: Record<GroupBy, string> = { held: "Group by station", bom: "Group by BoM", week: "Group by week", due: "Group by due day" };
@@ -34,8 +40,8 @@ const days = (n: number) => `${formatFigure(n)} ${n === 1 ? "day" : "days"} late
 
 /** Orders, By order (ADR 0134): an order a row, the latest first, with the component that holds it. Every filter is in
  *  the address. */
-export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d, hasClosed, canNote }: {
-  list: List; focus: Record<string, string[]>; /** How many orders of the line are closed. */ closed: number;
+export function OrderList({ list, dates, focus, closed, mtrTo, shotUnplaced, weekNo, d, hasClosed, canNote }: {
+  list: List; /** Each order's first paper and expected finish, read when they are drawn over their days. */ dates: Promise<Record<string, OrderDates> | "failed" | null> | null; focus: Record<string, string[]>; /** How many orders of the line are closed. */ closed: number;
   mtrTo: string | null; /** The week plan in work (transformers). */ weekNo: number | null; /** Components blasted that stand on no order, by component. */ shotUnplaced: Partial<Record<string, number>> | null; d: PageDay; hasClosed: boolean; canNote: boolean;
 }) {
   const [find, setFind] = useAddress("find"), [only, setOnly] = useAddress("only"), [group, setGroup] = useAddress("by"), [held, setHeld] = useAddress("held");
@@ -60,9 +66,12 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d,
   const stations = HELD_ORDER.filter((h) => h === held || list.rows.some((r) => r.held === h));
   const picks = [find.trim(), chip, held, status, month, week, kind, why].filter(Boolean).length;
   const reset = () => { for (const set of [setFind, setOnly, setHeld, setStatus, setMonth, setWeek, setKind, setWhy]) set(""); };
-  const hrefOf = (r: OrderRow) => dayHref(traceHref({ mo: r.mo, line: list.line }), d);
+  const hrefOf = (r: OrderRow) => dayHref(traceHref({ mo: r.mo, line: list.line }), d), asked = useSearchParams(), [node, setNode] = useState("");
+  const kindOf = useCallback((k: string) => (list.line === "TR" && /^\d/.test(k) ? `${k} kVA` : k), [list.line]);
   const blasted = Object.values(shotUnplaced ?? {}).reduce<number>((n, q) => n + (q ?? 0), 0);
-  const columns = columnsOf(list, d, hrefOf);
+  const columns = columnsOf(list, d, hrefOf), go = useGo(), drawn = asked.get("as") === "dates" && dates ? "dates" : asked.get("as") === "flow" ? "flow" : "";
+  const flow = useMemo(() => (drawn === "flow" ? orderFlowOf(rows.map((x) => x.row), kindOf) : null), [drawn, rows, kindOf]);
+  const inNode = useMemo(() => (flow && flow.nodes.some((n) => n.id === node) ? new Set(flow.links.filter((l) => l.from === node || l.to === node).flatMap((l) => l.rows)) : null), [flow, node]);
 
   return (
     <DataPage
@@ -72,8 +81,9 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d,
           filters={<>
             <LineSwitch line={list.line} />
             <SearchInput label="Search in these orders" placeholder="Filter these orders" value={find} onChange={setFind} />
+            <Segmented label="Drawn as" value={drawn || "list"} onChange={(v) => go({ as: v === "list" ? "" : v })} options={[{ value: "list", label: "List" }, { value: "dates", label: "Over their days" }, { value: "flow", label: "Where they stand" }]} />
           </>} on={find.trim() ? 1 : 0}
-          actions={<Button className="new-wide-only" icon={<Printer size={16} aria-hidden />} disabled={!rows.length} onClick={print}>Print this list</Button>} />
+          actions={!drawn && <Button className="new-wide-only" icon={<Printer size={16} aria-hidden />} disabled={!rows.length} onClick={print}>Print this list</Button>} />
         <div className="new-filters">
           <CountFilter label="Show only" value={chip ? [chip] : []} onChange={(v) => setOnly(v.find((x) => x !== chip) ?? "")}
             options={CHIPS.map((c) => ({ value: c, label: c === "week" && weekNo ? `On week ${weekNo}'s plan` : CHIP[c], count: listed.filter(chipHolds[c]).length })).filter((c) => c.count || c.value === chip || c.value === "late")} />
@@ -89,9 +99,10 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d,
           </div>
         </div>
       </>}
-      table={<div className="new-list">
-        <DataTable key={list.line} fill={!printing} full phone="cards" name={`orders-by-order-${list.line.toLowerCase()}`} label={`Orders, ${LINE_NAME[list.line]}`} noun={{ one: "order", other: "orders" }}
-          columns={columns} rows={rows} rowKey={(x) => keyOf(x.row)} busy={loading}
+      table={drawn && !rows.length ? <Empty title="No order matches these filters" action={<Button onClick={reset}>Clear the filters</Button>} /> : drawn === "dates" ? <OrdersDates rows={rows.map((x) => x.row)} dates={dates!} d={d} nameOf={kindOf} hrefOf={hrefOf} /> : <div className="new-list">
+        {flow && <OrdersFlow flow={flow} line={list.line} open={inNode ? node : ""} orders={inNode?.size ?? 0} onOpen={setNode} />}
+        <DataTable key={list.line} fill={!printing && !drawn} full phone="cards" name={`orders-by-order-${list.line.toLowerCase()}`} label={`Orders, ${LINE_NAME[list.line]}`} noun={{ one: "order", other: "orders" }}
+          columns={columns} rows={inNode ? rows.filter((x) => inNode.has(keyOf(x.row))) : rows} rowKey={(x) => keyOf(x.row)} busy={loading}
           groupBy={by ? { key: (x) => x.group, head: (name, all) => <GroupHead week={by === "bom" && chip !== "week" ? weekNo : null} name={name} rows={all.map((x) => x.row)} /> } : undefined}
           bulk={canNote ? (picked, clear) => <><Sums items={[{ label: "Left", amounts: picked.map((x) => ({ value: x.row.left, unit: "units" })) }]} /><ReasonForAll day={d.day} rows={picked.map((x) => x.row)} done={clear} /></> : undefined}
           onExport={(shown) => void downloadXlsx(excelRows(shown.map((x) => x.row), list, weekNo), `Orders ${list.line} ${d.day}`, "Orders")}

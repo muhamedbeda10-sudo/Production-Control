@@ -15,8 +15,9 @@ import { userCan } from "@/lib/server/access";
 import { getCurrentUser, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { delaysView } from "@/lib/server/delays";
 import { getActiveLine } from "@/lib/server/line";
-import { ordersByOrder, ordersByStation } from "@/lib/server/ordersByStation";
+import { ordersByOrder, ordersByStation, ordersOverDays } from "@/lib/server/ordersByStation";
 import { pageDay } from "@/lib/server/pageDay";
+import { logError } from "@/lib/server/errorLog";
 import { monthPlans, weekOrders, weekPlan, weekPlans } from "@/lib/server/planViews";
 import { timed } from "@/lib/server/timing";
 
@@ -53,12 +54,14 @@ export default async function NewOrdersPage({ searchParams }: { searchParams: Pr
   }
   if (sp.view === "order") {
     const user = await getCurrentUser(), delivered = trackerPartsSeen(hiddenTabsOf(user), line).delivered, withClosed = sp.closed === "1";
+    // read beside the page: after a write its first making takes some seconds
+    const dates = sp.as === "dates" ? timed("new.orders.dates", () => ordersOverDays(line, d.day)).catch((e: unknown) => { logError("the orders over their days failed", e); return "failed" as const; }) : null;
     const reading = line === "TR" ? timed("new.orders.week", () => weekOrders(d.day)) : Promise.resolve(null);
     const [feed, week] = await Promise.all([timed("new.orders.order", () => ordersByOrder(line, d.day, { withClosed, delivered, week: reading })), reading]);
     return (
       <>
         <DayShift d={d} /><NewCounts d={d} />
-        {feed ? <OrderList {...feed} weekNo={week?.week ?? null} d={d} hasClosed={withClosed} canNote={!!user && userCan(user, "report.delays") && d.days.includes(d.day)} /> : NOTHING}
+        {feed ? <OrderList {...feed} dates={dates} weekNo={week?.week ?? null} d={d} hasClosed={withClosed} canNote={!!user && userCan(user, "report.delays") && d.days.includes(d.day)} /> : NOTHING}
       </>
     );
   }

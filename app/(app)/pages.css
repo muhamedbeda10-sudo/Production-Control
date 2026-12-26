@@ -306,3 +306,10 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
 @media (min-width: 1024px) { .hd-shell[data-corner] .new-order > :not(.new-rail) { padding-block-start: 52px; } }
 /* a report's name line stands above its bar, beside the search: its export buttons end before it */
 @media (min-width: 1024px) { .hd-shell[data-corner] .new-report-page > .hd-pagehead { padding-inline-end: calc(var(--hd-corner-size, 0px) + 24px); } }
+/* the orders drawn over their days, and by where they stand with their own table under it (#1318) */
+.new-dates { gap: var(--hd-space-2); }
+@media (max-width: 1023px) { .new-list.new-dates { flex: none; } .new-dates > :first-child { block-size: 65dvh; } }
+.new-dates > p { padding-block: var(--hd-space-2); }
+.new-list:has(> .new-flow) { overflow-y: auto; }
+.new-list:has(> .new-flow) > * { flex: none; }
+.new-flow > p { display: flex; align-items: center; gap: var(--hd-space-2); padding-block: var(--hd-space-2); }
