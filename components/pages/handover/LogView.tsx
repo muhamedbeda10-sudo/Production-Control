@@ -8,6 +8,7 @@ import { DataPage } from "hadi-ui/templates";
 import { deleteCloseoutEntries, setCloseoutMo, setCloseoutStatus } from "@/app/handover/actions";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { RowKey, Ticked, useRowWork } from "@/components/pages/records/useRowWork";
+import { useSteps } from "@/components/pages/useSteps";
 import { useAddress, useGo } from "@/components/pages/useAddress";
 import { useLinksAsk } from "@/components/pages/useLinksAsk";
 import { usePrinting } from "@/components/pages/usePrinting";
@@ -98,6 +99,7 @@ export function LogView({ entries, scope, totalRows, knownSois, d, can, counts, 
     if (mine.length) out.push("line", { label: one ? "Delete" : `Delete ${mine.length} lines`, icon: <Trash2 size={16} />, danger: true, keys: "Delete", onSelect: () => void remove(mine) });
     return out;
   };
+  const { onShown, steps } = useSteps(at && String(at.id), setOpen);
   const { wrap, ticked } = useRowWork(lines, { current: at?.id ?? null, onOpen: (l) => setOpen(String(l.id)), onEdit: (l) => { if (canEdit(l)) setForm({ line: l, kind: "edit" }); }, onVoid: (ls) => void remove(ls), menu });
 
   const beside = at !== null, orders = (l: LogLine) => [...new Set(l.rows.map((r) => r.mo).filter((m): m is string => !!m))];
@@ -130,7 +132,7 @@ export function LogView({ entries, scope, totalRows, knownSois, d, can, counts, 
       <DataPage
         title="On the closing log"
         strip={<>
-          <div className="new-bar new-wide"><PageBar label="Handover: views and filters" views={<HandoverViews here="logged" counts={counts} mtr={mtr} />} on={[line, q.trim(), status, period].filter(Boolean).length}
+          <div className="new-bar"><PageBar label="Handover: views and filters" views={<HandoverViews here="logged" counts={counts} mtr={mtr} />} on={[line, q.trim(), status, period].filter(Boolean).length}
             filters={<div className="new-picks">
               <Segmented label="Line" value={line || "all"} onChange={(v) => setLine(v === "all" ? "" : v)} options={[{ value: "all", label: "All lines" }, ...PRODUCT_LINES.map((l) => ({ value: l, label: LINE_NAME[l] }))]} />
               <SearchInput label="Search in the log" placeholder="Filter the log" value={q} onChange={setQ} />
@@ -141,12 +143,12 @@ export function LogView({ entries, scope, totalRows, knownSois, d, can, counts, 
           {totals.length > 1 && <CountFilter label="Pieces by component" value={product ? [product] : []} onChange={(v) => setProduct(v.find((x) => x !== product) ?? "")} options={totals.map((t) => ({ value: t.product, label: t.product, count: t.qty }))} />}
           {msg && <div className="new-says"><Notice tone={msg.ok ? "success" : "danger"}>{msg.text}{msg.undo && <> <Button disabled={pending} onClick={() => void undo()}>Undo</Button></>}</Notice></div>}
         </>}
-        table={wrap(<DataTable fill={!printing} phone="cards" onOpen={phone ? (l) => setOpen(String(l.id)) : undefined} name="handover-log" label="On the closing log" noun={{ one: "line", other: "lines" }} columns={columns} rows={lines} rowKey={(l) => String(l.id)} openKey={at ? String(at.id) : null} rowTone={(l) => (l.head.tone === "bad" && !isCancelledStatus(l.head.status) ? "danger" : undefined)}
+        table={wrap(<DataTable fill={!printing} phone="cards" onOpen={phone ? (l) => setOpen(String(l.id)) : undefined} name="handover-log" label="On the closing log" noun={{ one: "line", other: "lines" }} columns={columns} rows={lines} rowKey={(l) => String(l.id)} openKey={at ? String(at.id) : null} onShown={onShown} rowTone={(l) => (l.head.tone === "bad" && !isCancelledStatus(l.head.status) ? "danger" : undefined)}
           bulk={PRODUCT_LINES.some((l) => can[l]) ? (chosen, clear) => <><Ticked rows={chosen} into={ticked} /><Button icon={<Check size={16} aria-hidden />} disabled={pending} onClick={() => void finish(chosen, clear)}>Mark closed</Button><Button variant="danger" icon={<Trash2 size={16} aria-hidden />} disabled={pending} onClick={() => void remove(chosen, clear)}>Delete</Button></> : undefined}
           onExport={(list) => void downloadXlsx(list.flatMap((l) => l.rows).map((r) => ({ Date: formatDate(r.dateISO), SOI: r.soi ?? "", BoM: r.bom.boms.join(" / "), "FG code": r.fgCode, Component: r.product, "ERP number": r.closeoutMo, Order: r.mo ?? "", Pieces: r.qty, State: r.status, "Logged by": r.by ?? "", Notes: r.notes.map((n) => n.text).join("\n") })), "Closing log", "Closing log")}
           empty={entries.length ? <Empty title="No row matches" action={narrowed ? <Button onClick={reset}>Clear the filters</Button> : undefined}>A cancelled row shows when its state is picked. A closed one is on the closed list.</Empty> : <Empty title={period ? "Nothing waits from these days" : "Nothing waits to be closed"} action={elsewhere ? <Button onClick={() => go({ log: "" })}>Show every day</Button> : undefined}>Rows come in from To log, and leave for the closed list once closed.</Empty>}
           note={<>{elsewhere > 0 && <><button type="button" className="new-link" onClick={() => go({ log: "" })}>{formatFigure(elsewhere)} more on other days</button>. </>}<span className="new-wide-only">Press a row for its notes, twice to edit it; the right button has the rest. {LOGGED_HOW.counts}</span></>} />)}
-        panel={at ? <LogPanel key={at.id} line={at} draft={drafts[at.id] ?? null} onDraft={(x) => setDrafts((all) => { const { [at.id]: _, ...rest } = all; return x ? { ...rest, [at.id]: x } : rest; })} d={d} canEdit={canEdit(at)} busy={pending} send={send} actions={actionsOf(at)} onEditRow={(r) => setForm({ kind: "edit", line: { id: r.id, head: r, rows: [r], qty: r.qty, notes: r.notes } })} onRemove={(rows) => void remove([{ ...at, id: rows[0].id, head: rows[0], rows }])} onClose={() => setOpen("")} /> : undefined}
+        panel={at ? <LogPanel key={at.id} line={at} steps={steps} draft={drafts[at.id] ?? null} onDraft={(x) => setDrafts((all) => { const { [at.id]: _, ...rest } = all; return x ? { ...rest, [at.id]: x } : rest; })} d={d} canEdit={canEdit(at)} busy={pending} send={send} actions={actionsOf(at)} onEditRow={(r) => setForm({ kind: "edit", line: { id: r.id, head: r, rows: [r], qty: r.qty, notes: r.notes } })} onRemove={(rows) => void remove([{ ...at, id: rows[0].id, head: rows[0], rows }])} onClose={() => setOpen("")} /> : undefined}
       />
       {form?.kind === "edit" && <EditForm line={form.line} knownSois={knownSois} send={send} onClose={() => setForm(null)} />}
       {form?.kind === "cancel" && <CancelForm line={form.line} send={send} onClose={() => setForm(null)} />}

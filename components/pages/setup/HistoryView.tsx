@@ -61,7 +61,7 @@ export function HistoryView({ rows, more, since, filter, paged, tables }: { rows
       {dialog}
       <DataPage title="Change history"
         strip={<>
-          <div className="new-bar new-wide"><PageBar label="Change history: filters" views={<b className="new-name">Change history</b>} on={on} filters={<div className="new-picks">
+          <div className="new-bar"><PageBar label="Change history: filters" views={<b className="new-name">Change history</b>} on={on} filters={<div className="new-picks">
             <SearchInput label="Search the history" placeholder="Order or person" value={q} onChange={setQ} />
             <Pick label="Record" all="Every record" value={filter.table} options={tables} onChange={(v) => go({ table: v })} />
             <Select aria-label="Kind of change" value={filter.action} options={ACTIONS} onChange={(e) => go({ action: e.target.value })} />

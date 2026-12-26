@@ -15,6 +15,7 @@ import { ordersHref, traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { PLAN_HISTORY_FROM, planDayWords, type PlanMove } from "@/lib/domain/planDays";
 import type { MonthPlan, WeekPlan } from "@/lib/tracking/planHistory";
+import { useSteps, type Steps } from "@/components/pages/useSteps";
 
 const NONE = "–", ALL = "all";
 const KIND: Record<PlanMove["kind"], string> = { added: "Added", changed: "Corrected", cancelled: "Cancelled", moved: "Moved here" };
@@ -34,10 +35,11 @@ export function PlansView({ plans, d, line, children }: { plans: MonthPlan[]; d:
   const shown = useMemo(() => plans.filter((p) => (month === ALL ? true : month ? p.month === month : p.left > 0)), [plans, month]);
   const months = useMemo(() => [...new Set(plans.map((p) => p.month).filter(Boolean))].sort((a, b) => monthLabelSortKey(b) - monthLabelSortKey(a)), [plans]);
   const picked = plans.find((p) => p.key === open);
+  const { onShown, steps } = useSteps(picked && open, show);
   return (
     <DataPage
       title="Plans"
-      panel={picked && <PlanPanel plan={picked} d={d} byRow={rows === "1"} onByRow={(on) => setRows(on ? "1" : "")} onClose={() => show("")} />}
+      panel={picked && <PlanPanel plan={picked} d={d} steps={steps} byRow={rows === "1"} onByRow={(on) => setRows(on ? "1" : "")} onClose={() => show("")} />}
       strip={<PageBar label="Orders: views and plan month" views={<OrdersViews here="plans" d={d} line={line} />}
         filters={<div className="new-picks"><Select aria-label="Plan month" value={month} onChange={(e) => { setMonth(e.target.value); show(""); }} placeholder="Open plans" options={[...months.map((m) => ({ value: m, label: m })), { value: ALL, label: "Every plan" }]} /></div>} on={month ? 1 : 0}
         actions={<>
@@ -45,7 +47,7 @@ export function PlansView({ plans, d, line, children }: { plans: MonthPlan[]; d:
           <Button icon={<Download size={16} aria-hidden />} disabled={!shown.length} onClick={() => void downloadXlsx(shown.map(sheetRow), `Plans ${d.day}`, "Plans")}>Excel</Button>
         </>} />}
       table={<div className="new-list new-plans">
-        <DataTable label="Month plans" noun={{ one: "plan", other: "plans" }} zoom={false} columns={COLUMNS} rows={shown} rowKey={(p) => p.key} onOpen={(p) => show(p.key)} openKey={open}
+        <DataTable label="Month plans" noun={{ one: "plan", other: "plans" }} zoom={false} columns={COLUMNS} rows={shown} rowKey={(p) => p.key} onOpen={(p) => show(p.key)} openKey={open} onShown={onShown}
           groupBy={{ key: (p) => p.line, head: (l) => <b>{LINE_NAME[l as ProductLine]}</b> }}
           empty={<Empty title="No open plan" action={<Button onClick={() => setMonth(ALL)}>Show every plan</Button>}>Every order planned is made.</Empty>}
           note={<>Press a plan for all that happened to it. Made and late as of {formatDayShort(d.day)}.</>} />
@@ -70,10 +72,10 @@ const COLUMNS: Column<MonthPlan>[] = [
 const sheetRow = (p: MonthPlan) => ({ Line: LINE_NAME[p.line], "Month plan": nameOf(p), "Came from": sourceOf(p), Orders: p.orders, Planned: p.planned, Made: p.made, Left: p.left, Late: p.late, "Added since": p.added, Changed: p.changed, Cancelled: p.cancelled });
 
 /** All that happened to one plan, the newest day first; with `byRow` each order under its day. */
-function PlanPanel({ plan: p, d, byRow, onByRow, onClose }: { plan: MonthPlan; d: PageDay; byRow: boolean; onByRow: (on: boolean) => void; onClose: () => void }) {
+function PlanPanel({ plan: p, d, steps, byRow, onByRow, onClose }: { plan: MonthPlan; d: PageDay; steps: Steps; byRow: boolean; onByRow: (on: boolean) => void; onClose: () => void }) {
   const orders = dayHref(`${ordersHref("orders", p.line)}&view=order&status=${ALL}&closed=1&month=${encodeURIComponent(p.month || "—")}`, d);
   return (
-    <SidePanel panelKey={p.key} title={`${LINE_NAME[p.line]}, ${nameOf(p)}`} sub="Everything that happened to it, newest first" onClose={onClose}
+    <SidePanel panelKey={p.key} steps={steps} title={`${LINE_NAME[p.line]}, ${nameOf(p)}`} sub="Everything that happened to it, newest first" onClose={onClose}
       actions={<><Link href={orders}>Open its orders</Link>{p.days.length > 0 && <Button aria-pressed={byRow} onClick={() => onByRow(!byRow)}>What changed, row by row</Button>}</>}>
       {p.days.map((day) => (
         <Section key={`${day.day}|${day.file}`} level={3} title={formatDayShort(day.day)} note={day.file ? `File ${day.file}` : undefined}>

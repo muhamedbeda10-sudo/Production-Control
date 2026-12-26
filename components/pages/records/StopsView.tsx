@@ -93,7 +93,7 @@ export function StopsView({ d, data, span, counts, papers, shots, byPaper, canFi
       <DataPage
         title="Machine stops"
         strip={<>
-          <div className="new-bar new-wide"><PageBar label="Records: views, line and filters" views={<RecordsViews here="stops" counts={counts} papers={papers} floor />}
+          <div className="new-bar"><PageBar label="Records: views, line and filters" views={<RecordsViews here="stops" counts={counts} papers={papers} floor />}
             filters={<div className="new-picks"><RecordsLine line={line} onLine={setLine} /><Segmented label="Days" value={String(span)} onChange={(v) => go({ span: v === "1" ? "" : v })} options={[{ value: "1", label: "This day" }, { value: "7", label: "7 days" }, { value: "30", label: "30 days" }]} /><SearchInput label="Search in these stops" placeholder="Filter these stops" value={q} onChange={setQ} /></div>}
             on={(line ? 1 : 0) + (needle ? 1 : 0) + (span > 1 ? 1 : 0)}
             actions={editable.length > 0 && <Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setForm({ row: null })}>Record a stop</Button>} /></div>

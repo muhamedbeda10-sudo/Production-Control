@@ -116,7 +116,7 @@ export function AttendanceView({ d, feed, counts, papers, shots, byPaper, canFix
       <DataPage
         title="Attendance"
         strip={<>
-          <div className="new-bar new-wide"><PageBar label="Records: views, line and filters" views={<RecordsViews here="attendance" counts={counts} papers={papers} floor />}
+          <div className="new-bar"><PageBar label="Records: views, line and filters" views={<RecordsViews here="attendance" counts={counts} papers={papers} floor />}
             filters={<div className="new-picks"><RecordsLine line={line} onLine={setLine} /><SearchInput label="Search in these rows" placeholder="Filter these rows" value={q} onChange={setQ} /><Select aria-label="Which rows" value={gone ? "voided" : "live"} onChange={(e) => setShow(e.target.value === "voided" ? "voided" : "")} options={[{ value: "live", label: "Rows that count" }, { value: "voided", label: "Voided" }]} /></div>}
             on={(line ? 1 : 0) + (needle ? 1 : 0) + (gone ? 1 : 0)}
             actions={<>{canRecord && <Button icon={<Plus size={16} aria-hidden />} onClick={() => add((k) => [blankAttTyped(k, { shift: d.shift === "night" ? "Night" : d.shift === "day" ? "Day" : "" })])}>Type a row</Button>}{canType && <Button variant="main" onClick={() => setType(d.shift === "night" ? "night" : "day")}>Type a whole shift</Button>}</>} /></div>

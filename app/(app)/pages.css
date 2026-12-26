@@ -2,6 +2,11 @@
    look. Colours, type, corners and spaces come from its tokens. */
 body { margin: 0; }
 .new-brand { color: var(--hd-brand); font-weight: 800; text-decoration: none; }
+/* Setup in the menu's foot reads as one of its entries; the account is a round button with the person's letters */
+.new-setup-open { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; inline-size: 100%; min-block-size: 48px; border: 0; border-radius: var(--hd-radius-control); background: none; color: var(--hd-text); font: inherit; font-size: 11px; cursor: pointer; }
+.new-setup-open:hover { background: var(--hd-quiet); }
+.new-setup-open[data-here] { background: var(--hd-brand-tint); color: var(--hd-link); font-weight: 700; }
+.new-account { border-radius: 50%; background: var(--hd-quiet); font-size: 12px; }
 .new-top { display: flex; align-items: center; gap: var(--hd-space-3); white-space: nowrap; }
 .new-top > * { flex: none; }
 .new-top > .hd-input { inline-size: auto; }
@@ -158,7 +163,8 @@ section.new-typed { margin: 0 var(--hd-gutter) var(--hd-space-4); padding: var(-
 .new-picks > * { inline-size: auto; }
 /* a view with many filters: they take the line under its tabs and actions */
 .new-bar { padding: 10px var(--hd-gutter); }
-@media (min-width: 901px) { .new-wide .hd-pagebar-narrow { order: 4; flex: 1 1 100%; } }
+/* the day and the shift stand beside a page's views, so what narrows its rows has the second line, on every page */
+@media (min-width: 901px) { .hd-main .hd-pagebar-narrow { order: 4; flex: 1 1 100%; } }
 /* the words only a reader hears stay inside their list, so they never widen the page; a figure stands under its head */
 .new-far, .new-list .hd-editcell { position: relative; }
 .new-list .hd-editcell[data-kind="number"] > button { flex-direction: row-reverse; }

@@ -38,7 +38,7 @@ export function MtrView({ rows, runs, readAt, from, to, d, counts, mtr }: ViewPr
     <DataPage
       title="The MTR's own rows"
       strip={<>
-        <div className="new-bar new-wide"><PageBar label="Handover: views, days and search" views={<HandoverViews here="mtr" counts={counts} mtr={mtr} />} on={(needle ? 1 : 0) + (only ? 1 : 0)}
+        <div className="new-bar"><PageBar label="Handover: views, days and search" views={<HandoverViews here="mtr" counts={counts} mtr={mtr} />} on={(needle ? 1 : 0) + (only ? 1 : 0)}
           filters={<div className="new-picks"><DateRange label="From and to" value={{ from, to }} onChange={(p) => go(p ? { from: p.from, to: p.to } : { from: "", to: "" })} /><SearchInput label="Search in these rows" placeholder="Filter these rows" value={q} onChange={setQ} /></div>}
           actions={<Button aria-pressed={reads} onClick={() => setReads(!reads)}>{last && words!.tone === "danger" ? <Status tone="danger">Last reading failed, {formatDateTime(last.at)}</Status> : readAt ? `Rows as of ${formatDateTime(readAt)}` : last ? `Read ${formatDateTime(last.at)}` : rows.length ? "Its readings" : "Not read yet"}</Button>} /></div>
         {gone + voided > 0 && <CountFilter label="Rows kept and not counted" value={only ? [only] : []} onChange={(v) => setOnly(v.find((x) => x !== only) ?? "")} options={[...(gone ? [{ value: "gone", label: "Gone from the sheet", count: gone }] : []), ...(voided ? [{ value: "voided", label: "Voided", count: voided }] : [])]} />}

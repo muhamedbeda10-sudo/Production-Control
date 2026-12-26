@@ -208,7 +208,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
       <DataPage
         title={looking ? "Records to look at" : "All recorded rows"}
         strip={<>
-          <div className={looking ? "new-bar" : "new-bar new-wide"}><PageBar label="Records: views, line and filters" views={<RecordsViews here={view} counts={{ ...counts, look: r.rows.filter(r.needsLook).length }} papers floor={floor} />}
+          <div className="new-bar"><PageBar label="Records: views, line and filters" views={<RecordsViews here={view} counts={{ ...counts, look: r.rows.filter(r.needsLook).length }} papers floor={floor} />}
             filters={<div className="new-picks">
               <RecordsLine line={line} onLine={setLine} />
               {!looking && <>

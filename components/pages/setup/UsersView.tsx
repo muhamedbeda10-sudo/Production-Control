@@ -15,6 +15,7 @@ import { API_TOKEN_DAYS, apiTokenState, type ApiTokenState } from "@/lib/domain/
 import { formatDate, formatDateTime, formatFigure } from "@/lib/domain/format";
 import { parsePerms } from "@/lib/domain/permissions";
 import { TABS, parseHiddenTabs } from "@/lib/domain/tabs";
+import { useSteps } from "@/components/pages/useSteps";
 
 /** A token as Users lists it: never its hash. */
 export type TokenRow = Omit<ApiToken, "hash" | "userId">;
@@ -60,14 +61,15 @@ export function UsersView({ users, me, now }: { users: Account[]; me: number; no
     { id: "api", header: "API", width: 120, value: (u) => (u.apiActive ? "Has a token" : null) },
     { id: "added", header: "Added", kind: "date", width: 115, value: (u) => new Date(u.createdAt).toISOString(), cell: (u) => formatDate(u.createdAt) },
   ];
+  const { onShown, steps } = useSteps(open && String(open.id), (id) => void show(id));
   return (
     <>
       {dialog}
       <DataPage title="Users"
-        strip={<><div className="new-bar new-wide"><PageBar label="Users: search" views={<b className="new-name">Users</b>} on={needle ? 1 : 0} filters={<div className="new-picks"><SearchInput label="Search the accounts" placeholder="Name or email" value={q} onChange={setQ} /></div>} actions={<Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setForm("add")}>Add an account</Button>} /></div>
+        strip={<><div className="new-bar"><PageBar label="Users: search" views={<b className="new-name">Users</b>} on={needle ? 1 : 0} filters={<div className="new-picks"><SearchInput label="Search the accounts" placeholder="Name or email" value={q} onChange={setQ} /></div>} actions={<Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setForm("add")}>Add an account</Button>} /></div>
           {error && <div className="new-says"><Notice tone="danger">{error}</Notice></div>}</>}
-        table={<div className="new-list"><DataTable fill phone="cards" name="setup-users" label="Accounts" noun={{ one: "account", other: "accounts" }} columns={columns} rows={rows} rowKey={(u) => String(u.id)} onOpen={(u) => void show(String(u.id))} openKey={open ? String(open.id) : null} empty={<Empty title="No account matches" action={<Button onClick={() => setQ("")}>Clear the search</Button>}>Another word may find it.</Empty>} /></div>}
-        panel={open && <SidePanel panelKey={String(open.id)} title={open.name} sub={open.email} onClose={() => void show("")}>
+        table={<div className="new-list"><DataTable fill phone="cards" name="setup-users" label="Accounts" noun={{ one: "account", other: "accounts" }} columns={columns} rows={rows} rowKey={(u) => String(u.id)} onOpen={(u) => void show(String(u.id))} onShown={onShown} openKey={open ? String(open.id) : null} empty={<Empty title="No account matches" action={<Button onClick={() => setQ("")}>Clear the search</Button>}>Another word may find it.</Empty>} /></div>}
+        panel={open && <SidePanel panelKey={String(open.id)} steps={steps} title={open.name} sub={open.email} onClose={() => void show("")}>
           <div className="new-change">
             <Facts items={[{ label: "Standing", value: standingOf(open) }, { label: "Account", value: open.active ? "Open" : "Closed: cannot sign in" }, { label: "Sees", value: `${pagesOf(open)} of ${TABS.length} pages` }, { label: "May change", value: `${rightsOf(open)} of ${AREA_PERM_KEYS.length} rights` }]} />
             <div className="new-answers">

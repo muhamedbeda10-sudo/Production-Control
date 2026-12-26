@@ -22,8 +22,9 @@ import type { ThemeChoice } from "@/lib/domain/theme";
 import { installApp, useInstallWay } from "@/components/installApp";
 import { signOut, signOutEverywhere } from "@/lib/signOut";
 
-// The frame of every page: the five pages on top with what waits on each, the day and the shift of the page on screen
-// (DayShift), the search and Setup. The menu is the app's own (lib/domain/appNav.ts).
+// The frame of every page (ADR 0139): the five pages at the side, each a model with its word and what waits there, then
+// Setup and the account at its foot; the day and the shift of the page on screen (DayShift) and the search in the corner
+// of the page's first line. The menu is the app's own (lib/domain/appNav.ts).
 
 const ICON = 18;
 
@@ -82,16 +83,16 @@ function Shell({ user, children }: { user: FrameUser; children: ReactNode }) {
       .map((h) => ({ id: h.key, label: h.sub ? `${h.title} · ${h.sub}` : h.title, group: h.kind === "bom" ? "BoMs" : "Orders", words: text, run: () => router.push(h.href) }));
   };
 
-  const setup = <Setup links={nav.setup.map((p) => ({ ...p, href: carryPeriod(p.href, query) }))} name={user.name} />;
+  const foot = <Foot links={nav.setup.map((p) => ({ ...p, href: carryPeriod(p.href, query) }))} name={user.name} phone={phone} />;
 
   return (
     <AppShell
-      nav="side" top="corner" bottomBar title={here?.label ?? "ATC"} items={items}
+      nav="side" menu="always-narrow" top="corner" bottomBar title={here?.label ?? "ATC"} items={items}
       brand={<NextLink href="/" className="new-brand" aria-label="ATC, home">ATC</NextLink>}
       start={<div ref={openSlot} className="new-top" />}
       onSearch={() => setFinding(true)} searchWords="Find an MO or BoM"
       // a phone has no foot of the menu, so Setup stands in its bar
-      foot={!phone && setup} notifications={phone && setup}
+      foot={!phone && foot} notifications={phone && foot}
       banner={version && <Banner kind="update" action={<><Button onClick={version.reload}>Reload now</Button><Button variant="quiet" onClick={version.later}>Later</Button></>} />}
     >
       <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>
@@ -100,15 +101,18 @@ function Shell({ user, children }: { user: FrameUser; children: ReactNode }) {
   );
 }
 
-function Setup({ links, name }: { links: NavPage[]; name: string }) {
+/** The person's two letters on the account's button. */
+const letters = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
+
+/** Setup's pages and the account: two buttons at the foot of the menu, one menu in a phone's bar, which has room for one. */
+function Foot({ links, name, phone }: { links: NavPage[]; name: string; phone: boolean }) {
   const router = useRouter(), { theme } = useHadi(), [leaving, leave] = useTransition(), install = useInstallWay(), toast = useToast(), [confirm, dialog] = useConfirm();
   const everywhere = async () => { if (await confirm({ title: "Sign out on every device?", body: "This one too. Work typed and not saved on any of them is lost.", confirm: "Sign out everywhere", danger: true })) leave(() => signOutEverywhere()); };
-  const items: MenuEntry[] = [
-    ...links.map((l): MenuEntry => {
-      const Icon = NAV_ICON[l.icon];
-      return { label: l.label, icon: <Icon size={ICON} aria-hidden />, onSelect: () => router.push(l.href) };
-    }),
-    "line",
+  const setup = links.map((l): MenuEntry => {
+    const Icon = NAV_ICON[l.icon];
+    return { label: l.label, icon: <Icon size={ICON} aria-hidden />, onSelect: () => router.push(l.href) };
+  });
+  const account: MenuEntry[] = [
     theme === "dark"
       ? { label: "Switch to light", icon: <Sun size={ICON} aria-hidden />, onSelect: () => keepTheme("light") }
       : { label: "Switch to dark", icon: <Moon size={ICON} aria-hidden />, onSelect: () => keepTheme("dark") },
@@ -116,5 +120,12 @@ function Setup({ links, name }: { links: NavPage[]; name: string }) {
     { label: `Sign out ${name}`, icon: <LogOut size={ICON} aria-hidden />, disabled: leaving, onSelect: () => leave(() => signOut()) },
     { label: "Sign out on every device", icon: <MonitorX size={ICON} aria-hidden />, disabled: leaving, onSelect: () => void everywhere() },
   ];
-  return <>{dialog}<Menu align="end" items={items} trigger={<IconButton label="Setup and account" tip={false} icon={<Sign name="machine" />} className="new-setup" />} /></>;
+  if (phone) return <>{dialog}<Menu align="end" items={setup.length ? [...setup, "line", ...account] : account} trigger={<IconButton label="Setup and account" tip={false} icon={<Sign name="dial" />} className="new-setup" />} /></>;
+  return (
+    <>
+      {dialog}
+      {setup.length > 0 && <Menu items={setup} trigger={<button type="button" className="new-setup-open" data-here={links.some((l) => l.on) || undefined}><Sign name="dial" />Setup</button>} />}
+      <Menu items={account} trigger={<IconButton label={`Account: ${name}`} tip={false} icon={<b aria-hidden>{letters(name)}</b>} className="new-account" />} />
+    </>
+  );
 }

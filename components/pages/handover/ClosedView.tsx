@@ -69,7 +69,7 @@ export function ClosedView({ data, rows, d, can, counts, mtr }: ViewProps & { da
   return (
     <DataPage
       title="Closed on the ERP"
-      strip={<div className="new-bar new-wide"><PageBar label="Handover: views and days" views={<HandoverViews here="closed" counts={counts} mtr={mtr} />} on={(period.range === "30d" ? 0 : 1) + (basis === "closed" ? 0 : 1)}
+      strip={<div className="new-bar"><PageBar label="Handover: views and days" views={<HandoverViews here="closed" counts={counts} mtr={mtr} />} on={(period.range === "30d" ? 0 : 1) + (basis === "closed" ? 0 : 1)}
         filters={<div className="new-picks">
           <DateRange label="From and to" value={all ? null : { from: period.fromISO!, to: period.toISO }} onChange={(p) => go(p ? { range: "custom", from: p.from, to: p.to } : { range: "all", from: "", to: "" })} />
           <Segmented label="Each row counts on" value={basis} onChange={(b) => go({ basis: b === "closed" ? "" : b })} options={CLOSED_BASES.map((b) => ({ value: b, label: CLOSED_BASIS_LABEL[b] }))} />

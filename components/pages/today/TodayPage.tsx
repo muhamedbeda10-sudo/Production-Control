@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { CircleAlert, TriangleAlert } from "lucide-react";
-import { Beside, Button, DataTable, Empty, Explained, Figure, Figures, Link, Notice, PageHead, Section, SidePanel, Spark, Status, Steps, TreeTable, type Column, type Step } from "hadi-ui";
+import { Beside, Button, DataTable, Empty, Explained, Figure, Figures, Link, Notice, PageHead, Section, SidePanel, Spark, Status, Steps, TreeTable, type Column, type SidePanelProps, type Step } from "hadi-ui";
 import { Page } from "hadi-ui/templates";
 import { useAddress } from "@/components/pages/useAddress";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
@@ -39,9 +39,9 @@ export function TodayPage({ page, d }: { page: Feed; d: PageDay }) {
   const [more, setMore] = useState(false), [open, setOpen] = useAddress("open");
   const rows = more ? page.rows : page.rows.slice(0, FIRST_ROWS), hidden = page.rows.slice(FIRST_ROWS);
   const line = PRODUCT_LINES.find((l) => l === open), of = page.lines.find((l) => l.line === line);
-  const panel = open === "shift" ? <ShiftPanel page={page} d={d} onClose={() => setOpen("")} /> : open === "waiting" ? <WaitingPanel page={page} d={d} onClose={() => setOpen("")} /> : of ? <LinePanel row={of} d={d} onClose={() => setOpen("")} /> : undefined;
+  const panel = open === "shift" ? <ShiftPanel page={page} d={d} onClose={() => setOpen("")} /> : open === "waiting" ? <WaitingPanel page={page} d={d} onClose={() => setOpen("")} /> : of ? <LinePanel row={of} d={d} steps={page.lines.length > 1 ? { keys: page.lines.map((l) => l.line), now: of.line, onGo: setOpen } : undefined} onClose={() => setOpen("")} /> : undefined;
   return (
-    <Beside panel={panel}>
+    <Beside name="today" panel={panel}>
       <Page>
         <PageHead title={d.day === d.today ? "Today: decide first" : `${formatDayShort(d.day)}: decide first`}
           sub={`${d.day === d.today ? "The three lines together, the most harmful first" : d.day === d.newest ? `The last day with papers, the most harmful first. Nothing is recorded for ${formatDayShort(d.today)} yet.` : "An older day, as it was recorded, the most harmful first"}${d.shift === "full" ? "" : ". Both shifts; the steps under it are the shift picked"}`} />
@@ -103,12 +103,12 @@ function lineColumns(d: PageDay, open: (line: string) => void): Pick<Column<Node
 }
 
 /** A line's last seven days against its target, and its units by the station each needs next. */
-function LinePanel({ row, d, onClose }: { row: TodayLineRow; d: PageDay; onClose: () => void }) {
+function LinePanel({ row, d, steps, onClose }: { row: TodayLineRow; d: PageDay; steps: SidePanelProps["steps"]; onClose: () => void }) {
   // a transformer painted and not delivered is made too
   const past = row.finished.piles.reduce((n, p) => n + (p.key === "done" || p.key === "deliver" ? p.qty ?? 0 : 0), 0), early = row.made - past, some = (n: number) => `${formatFigure(n)} unit${n === 1 ? "" : "s"}`;
   const l = row.finished, days = [...l.trend].reverse(), orders = dayHref(hrefWithLine("/orders", row.line), d);
   return (
-    <SidePanel panelKey={row.line} title={LINE_NAME[row.line]} sub={`Finished: ${finishedWords(row).toLowerCase()}`} onClose={onClose} actions={<Link href={orders}>Its orders by station</Link>}>
+    <SidePanel panelKey={row.line} steps={steps} title={LINE_NAME[row.line]} sub={`Finished: ${finishedWords(row).toLowerCase()}`} onClose={onClose} actions={<Link href={orders}>Its orders by station</Link>}>
       <Section level={3} title="The last seven days" note={<Spark label="Units finished, the last seven days" values={l.trend.map((p) => p.made)} limit={l.target ?? undefined} />}>
         <DataTable label={`${LINE_NAME[row.line]}, the last seven days`} zoom={false} rows={days} rowKey={(p) => p.day} columns={[
           { id: "day", header: "Day", value: (p) => p.day, kind: "date", width: 105, sortable: false, filterable: false, cell: (p) => formatDayShort(p.day) },

@@ -16,6 +16,7 @@ import type { LibraryRowView, LibraryView } from "@/lib/server/planLibrary";
 import type { RowChange } from "./RowDialog";
 import { SetupViews, type SetupTab } from "./SetupViews";
 import { headOf, hintOf } from "./tableWords";
+import { useSteps } from "@/components/pages/useSteps";
 
 const RowDialog = dynamic(() => import("./RowDialog").then((m) => m.RowDialog), { ssr: false });
 const RowHistory = dynamic(() => import("@/components/pages/records/RowHistory").then((m) => m.RowHistory), { ssr: false });
@@ -51,11 +52,12 @@ export function TableView({ view, content, title, tabs, here, canEdit }: {
   const files: Column<LibraryRowView>[] = spec.files ? [{ id: "files", header: "Files", width: 160, value: (r) => r.files?.map((f) => f.label).join(" and ") || null,
     cell: (r) => (r.files?.length ? <span className="new-answers">{r.files.map((f, i) => <Button key={f.label} variant="quiet" onClick={() => { setRowKey(r.key); setFace(`file-${i}`); }}>{f.label}</Button>)}</span> : NONE) }] : [];
   const open = view.rows.find((r) => r.key === rowKey), many = view.rows.length !== 1;
+  const { onShown, steps } = useSteps(open?.key, setRowKey);
   const reset = () => { setQ(""); setPick(""); if (view.model) go({ model: "", q: "", pick: "" }); };
   return (
     <>
       <DataPage title={view.title}
-        strip={<div className="new-bar new-wide"><PageBar label={`${title}: tables, search and filters`} views={<SetupViews label={title} tabs={tabs} here={here} />}
+        strip={<div className="new-bar"><PageBar label={`${title}: tables, search and filters`} views={<SetupViews label={title} tabs={tabs} here={here} />}
           filters={<div className="new-picks">
             {pickAt >= 0 && <Pick label={headOf(view.columns[pickAt].header)} all={`Every ${headOf(view.columns[pickAt].header).toLowerCase()}`} value={pick} onChange={setPick} options={(view.columns[pickAt].oneOf ?? [...new Set(view.rows.map((r) => r.cells[pickAt]))]).map((o) => ({ value: o, label: o }))} />}
             {spec.byModel && view.models.length > 0 && <Pick label="BoM" all="Every BoM" value={view.model ?? ""} onChange={(v) => go({ model: v })} options={view.models.map((m) => ({ value: m, label: m }))} />}
@@ -63,10 +65,10 @@ export function TableView({ view, content, title, tabs, here, canEdit }: {
           on={(needle ? 1 : 0) + (pickAt >= 0 && pick ? 1 : 0) + (view.model ? 1 : 0)}
           actions={canEdit && <Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setChange({ kind: "add" })}>Add a row</Button>} /></div>}
         table={<div className="new-list"><DataTable fill phone="cards" key={view.table} name={`setup-${view.table.toLowerCase()}`} label={view.title} noun={{ one: "row", other: "rows" }} columns={[...columns.slice(0, 1), ...files, ...columns.slice(1)]} rows={rows} rowKey={(r) => r.key}
-          onOpen={(r) => { setRowKey(r.key); setFace(""); }} openKey={open?.key ?? null}
+          onOpen={(r) => { setRowKey(r.key); setFace(""); }} openKey={open?.key ?? null} onShown={onShown}
           onExport={(shown) => void downloadXlsx(shown.map((r) => Object.fromEntries(view.columns.map((c, i) => [headOf(c.header), r.cells[i]]))), view.title, view.title)}
           empty={<Empty title={view.rows.length ? "No row matches" : "No rows yet"} action={view.rows.length ? <Button onClick={reset}>Clear the filters</Button> : undefined}>{view.rows.length ? "Another word or choice has some." : canEdit ? "Add the first one here." : "Its rows show here."}</Empty>} /></div>}
-        panel={open && <SidePanel panelKey={open.key} title={nameOf(open)} sub={many ? view.title : undefined} onClose={() => setRowKey("")}
+        panel={open && <SidePanel panelKey={open.key} steps={steps} title={nameOf(open)} sub={many ? view.title : undefined} onClose={() => setRowKey("")}
           actions={canEdit && <><Button icon={<Pencil size={16} aria-hidden />} onClick={() => setChange({ kind: "edit", row: open })}>Edit</Button><Button variant="quiet" icon={<Trash2 size={16} aria-hidden />} onClick={() => setChange({ kind: "delete", row: open })}>Delete</Button></>}>
           <RowOpen key={open.key} view={view} row={open} content={content} name={nameOf(open)} asked={face} onFace={setFace} />
         </SidePanel>} />

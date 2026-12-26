@@ -28,7 +28,7 @@ export function MapGapsView({ line, found, tabs, here }: { line: ProductLine; fo
   return (
     <DataPage title="Gaps in the parts maps"
       strip={<>
-        <div className="new-bar new-wide"><PageBar label="Setup: views, line and search" views={<SetupViews label="Parts maps" tabs={tabs} here={here} />}
+        <div className="new-bar"><PageBar label="Setup: views, line and search" views={<SetupViews label="Parts maps" tabs={tabs} here={here} />}
           filters={<div className="new-picks"><Segmented label="Line" value={line} onChange={(l) => router.push(gapsHref("maps", l as ProductLine))} options={PRODUCT_LINES.map((l) => ({ value: l, label: LINE_NAME[l] }))} /><SearchInput label="Search in the gaps" placeholder="BoM, part or word" value={q} onChange={setQ} /></div>} on={needle ? 1 : 0} /></div>
         {kinds.length > 1 && <CountFilter label="Kind of gap" value={kind ? [kind] : []} onChange={(v) => setKind(v.find((x) => x !== kind) ?? "")} options={kinds.map((k) => ({ value: k, label: k, count: all.filter((g) => g.label === k).length }))} />}
       </>}

@@ -1,6 +1,6 @@
 # Navigation
 
-The app is **five pages and a Setup button** (ADR 0130; the model is `lib/domain/appNav.ts`, tested: the top bar, the phone's bar and the search all draw it).
+The app is **five pages and a Setup button** (ADR 0130; the model is `lib/domain/appNav.ts`, tested: the menu at the side, the phone's bar and the search all draw it).
 
 | Page | Address | Answers | Its views |
 | --- | --- | --- | --- |
@@ -10,9 +10,9 @@ The app is **five pages and a Setup button** (ADR 0130; the model is `lib/domain
 | **Handover** | `/handover` | What to ask the next area to receive | Painted and still here; `?step=tolog`, `logged`, `closed`, `mtr` |
 | **Report** | `/reports/<slug>` | What to check before the report goes out, and the report as Excel opens it | Data quality `/reports/checks` |
 
-**One order** is `/trace?mo=` (or `?bom=`): it lights Orders. **Setup** (the button at the end of the bar): Parts maps, Factory settings, Forms, Users, Change history, then the account (light or dark, install the app, sign out here or on every device). A new page or view needs the owner.
+**One order** is `/trace?mo=` (or `?bom=`): it lights Orders. **Setup** (the last entry of the menu, the account under it; one button on a phone): Parts maps, Factory settings, Forms, Users, Change history, then the account (light or dark, install the app, sign out here or on every device). A new page or view needs the owner.
 
-**The top bar** (`components/pages/Frame.tsx` over Hadi's `AppShell`) holds what the whole app shares and nothing else: the pages with their counts of the day (late orders, missing papers, orders to give: `components/pages/NewCounts.tsx`), the day and the shift (`components/pages/DayShift.tsx`), the search and Setup. A page's title, views, filters and actions stand in the page (`PageBar`). On a phone the five pages are a bar at the foot, and the day and shift stay on top.
+**The menu at the side** (ADR 0139, `components/pages/Frame.tsx` over Hadi's `AppShell`) holds what the whole app shares and nothing else: the pages with their counts of the day (late orders, missing papers, orders to give: `components/pages/NewCounts.tsx`), the day and the shift (`components/pages/DayShift.tsx`) at the head of the page's first line, the search in its corner, and Setup. A page's title, views, filters and actions stand in the page (`PageBar`). On a phone the five pages are a bar at the foot, and the day and shift stay on top.
 
 **What travels in the address:** the day (`?day=`), the shift (`?shift=`), a period where a page reads one (`lib/domain/filterCarry.ts`, `dayHref`), the line (`?line=`), and every filter (`lib/domain/filterAddress.ts`). Nothing opens over a page that should have an address: details of a row are a side panel beside the list, a question or an edit form is a dialog (`docs/design-system.md`).
 

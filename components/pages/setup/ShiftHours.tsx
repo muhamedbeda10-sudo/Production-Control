@@ -33,7 +33,7 @@ export function ShiftHours({ hours, tabs, here }: { hours: Hours; tabs: readonly
   return (
     <>
       {ask}
-      <div className="new-bar new-wide"><PageBar label="Factory settings: tables" views={<SetupViews label="Factory settings" tabs={tabs} here={here} />} /></div>
+      <div className="new-bar"><PageBar label="Factory settings: tables" views={<SetupViews label="Factory settings" tabs={tabs} here={here} />} /></div>
       <Page>
         <form className="new-hours" onSubmit={(e) => { e.preventDefault(); if (dirty && !empty && !busy) save(); }}>
           <Section title="Hours worked in a shift" note="Every man-hour counted reads them. A day recorded before keeps its shift and is counted with the new hours.">

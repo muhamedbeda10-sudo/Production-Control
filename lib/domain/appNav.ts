@@ -1,4 +1,4 @@
-// The app's one menu (ADR 0130): five pages in the top bar (a phone's bottom bar), and Setup behind one button. A page's
+// The app's one menu (ADR 0130): five pages in the menu at the side (ADR 0139; a phone's bottom bar), and Setup behind one button. A page's
 // other faces (the weekly plan, the delay notes, the attendance, the closing log…) open from the page itself; the
 // search (Ctrl+K) offers every one of them by name. Pure: what an account is offered and which page an address is of.
 // The shell (components/AppNav) draws it.

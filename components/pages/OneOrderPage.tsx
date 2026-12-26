@@ -108,7 +108,7 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
 
   const group = one?.group;
   return (
-    <Beside panel={panel}>
+    <Beside name="order" panel={panel}>
       <div className="new-order" data-alone={group ? undefined : ""}>
         {group && (
           <nav className="new-rail hd-no-print" aria-label={`Orders held at ${group.label.toLowerCase()}`}>

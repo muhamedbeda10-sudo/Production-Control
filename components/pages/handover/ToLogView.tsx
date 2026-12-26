@@ -73,7 +73,7 @@ export function ToLogView({ rows, d, can, counts, mtr }: ViewProps & { rows: Clo
       <DataPage
         title="Finished, not logged"
         strip={<>
-          <div className="new-bar new-wide"><PageBar label="Handover: views, line and search" views={<HandoverViews here="tolog" counts={counts} mtr={mtr} />} on={(line ? 1 : 0) + (needle ? 1 : 0)}
+          <div className="new-bar"><PageBar label="Handover: views, line and search" views={<HandoverViews here="tolog" counts={counts} mtr={mtr} />} on={(line ? 1 : 0) + (needle ? 1 : 0)}
             filters={<div className="new-picks"><Segmented label="Line" value={line || "all"} onChange={(v) => setLine(v === "all" ? "" : v)} options={[{ value: "all", label: "All lines" }, ...PRODUCT_LINES.map((l) => ({ value: l, label: LINE_NAME[l] }))]} /><SearchInput label="Search in these rows" placeholder="Filter these rows" value={q} onChange={setQ} /></div>}
             actions={able.length > 0 && <Button variant="main" busy={pending} onClick={() => void log(able)}>Log all {formatFigure(able.length)}</Button>} /></div>
           {msg && <div className="new-says"><Notice tone={msg.ok ? "success" : "danger"}>{msg.text}{msg.ok && logged.length > 0 && <> <Button disabled={pending} onClick={undo}>Undo</Button></>}</Notice></div>}

@@ -87,7 +87,7 @@ export function PartsMap({ line, model, mo = "", onModel, views, lines, onChange
     </>;
   return (
     <div className="new-map-page">
-      <div className="new-bar new-wide"><PageBar label="Parts map: its BoM, its search and its filters" views={views}
+      <div className="new-bar"><PageBar label="Parts map: its BoM, its search and its filters" views={views}
         filters={<div className="new-picks">{lines}
           {onModel && <Field hideLabel label={line === "TR" ? "BoM" : "Map"}><Combobox label={line === "TR" ? "BoM" : "Map"} value={view?.model ?? (model || null)} placeholder="Pick a map" options={(view?.models ?? []).map((m) => ({ value: m.model, label: m.model }))} onChange={(v) => { if (v) { reset(); onModel(v); } }} /></Field>}
           <SearchInput label="Search in this map" placeholder="Part, number or drawing" value={q} onChange={setQ} />
@@ -95,7 +95,7 @@ export function PartsMap({ line, model, mo = "", onModel, views, lines, onChange
           <Select aria-label="Which lines" value={keep} onChange={(e) => setKeep(e.target.value as Keep)} options={(Object.keys(KEEPS) as Keep[]).map((k) => ({ value: k, label: KEEPS[k] }))} /></div>}
         on={(needle ? 1 : 0) + (component ? 1 : 0) + (keep !== "all" ? 1 : 0)}
         actions={view?.model && <Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setChange({ kind: "add" })}>Add a line</Button>} /></div>
-      <Beside panel={historyOf && <SidePanel panelKey={String(historyOf.id)} title={mapLineWords(historyOf)} sub={view?.model} onClose={() => setHistoryOf(null)}><RowHistory query={`table=TrackRow&id=${historyOf.id}`} label={mapLineWords(historyOf)} /></SidePanel>}>
+      <Beside name="parts-map" panel={historyOf && <SidePanel panelKey={String(historyOf.id)} title={mapLineWords(historyOf)} sub={view?.model} onClose={() => setHistoryOf(null)}><RowHistory query={`table=TrackRow&id=${historyOf.id}`} label={mapLineWords(historyOf)} /></SidePanel>}>
         <div className="new-map-body">{body}</div>
       </Beside>
       {change && view?.model && <MapChangeDialog line={line} model={view.model} parts={view.parts} change={change} onClose={() => setChange(null)} onSaved={done} />}

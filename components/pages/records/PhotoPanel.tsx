@@ -1,9 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { CheckCheck, SkipBack, SkipForward } from "lucide-react";
+import { CheckCheck, SkipForward } from "lucide-react";
 import { Button, IconButton, Link, SidePanel } from "hadi-ui";
-import { stepPaper } from "@/lib/domain/rowPick";
 import { formatDateTime } from "@/lib/domain/format";
 import { nextToReview, type Reviewed } from "@/lib/tracking/logReview";
 import { Photo, photoBy, photoShort, type Band, type PhotoSet } from "./Photo";
@@ -16,10 +15,9 @@ export function PhotoPanel({ id, set, band, order, reviewed, canFix, onMark, onO
   onMark: (id: number, on: boolean) => void; onOpen: (id: number) => void; onClose: () => void; above?: ReactNode;
   /** how many attendance rows and stops of the day are on it */ more?: { att: number; stops: number };
 }) {
-  const href = useViewHref(), mark = reviewed[id], back = order.length > 1 ? stepPaper(order, id, -1) : null, next = nextToReview(order.map((x) => ({ id: x })), reviewed, id);
+  const href = useViewHref(), mark = reviewed[id], next = nextToReview(order.map((x) => ({ id: x })), reviewed, id);
   return (
-    <SidePanel quiet panelKey={String(id)} title={photoShort(set.files[0]?.name) || "Typed, no photo"} sub={photoBy(set)} onClose={onClose} actions={<>
-      {back !== null && back !== id && <IconButton label="The photo before (left arrow)" icon={<SkipBack size={16} aria-hidden />} onClick={() => onOpen(back)} />}
+    <SidePanel quiet panelKey={String(id)} steps={order.length > 1 && order.includes(id) ? { keys: order.map(String), now: String(id), onGo: (k) => onOpen(Number(k)) } : undefined} title={photoShort(set.files[0]?.name) || "Typed, no photo"} sub={photoBy(set)} onClose={onClose} actions={<>
       {next && <IconButton label="The next photo not reviewed (N)" icon={<SkipForward size={16} aria-hidden />} onClick={() => onOpen(next.id)} />}
       {canFix && <Button icon={<CheckCheck size={16} aria-hidden />} aria-pressed={!!mark} title={mark ? `Reviewed by ${mark.by ?? "someone"}, ${formatDateTime(mark.at)}: press to take the mark off` : "Every row of this photo is right (R)"} onClick={() => onMark(id, !mark)}>{mark ? "Reviewed" : "Mark reviewed"}</Button>}
     </>}>

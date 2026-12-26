@@ -75,7 +75,7 @@ export function ChecksView({ dq, canAccept, d }: { dq: DataQuality; canAccept: b
     empty={on ? <Empty title="No finding matches" action={<Button onClick={clear}>Clear the filters</Button>} /> : <Empty title={accepted ? "Nothing accepted" : "Nothing to correct"} />} />;
   return (
     <DataPage title="Data checks"
-      strip={<div className="new-bar new-wide"><PageBar label="Data checks: views and filters" on={on}
+      strip={<div className="new-bar"><PageBar label="Data checks: views and filters" on={on}
         views={<><b className="new-name">Data checks</b><ViewTabs label="Views of the data checks" value={holds ? "reconcile" : accepted ? "accepted" : "issues"} onChange={(v) => setView(v === "issues" ? "" : v)} tabs={[{ value: "issues", label: "To correct", count: dq.issues.length }, { value: "accepted", label: "Accepted", count: dq.accepted.length }, { value: "reconcile", label: "Do the totals agree", ...(failed ? { count: failed } : {}) }]} /></>}
         filters={holds ? undefined : <div className="new-picks">
           <SearchInput label="Search in the findings" placeholder="Filter these rows" value={q} onChange={setQ} />
