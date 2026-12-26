@@ -302,3 +302,7 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 640px) { .hd-pagehead-row { flex-wrap: wrap; } .hd-pagehead-row > .hd-grow { flex-basis: 100%; } }
 /* a panel beside the whole page (Today, one order) begins under the day, the shift and the search in the corner */
 @media (min-width: 1024px) { .hd-shell[data-corner] .hd-main > .hd-beside > .hd-panel { padding-block-start: 52px; } }
+/* one order has no bar of its own: its head begins under that corner, its list of orders beside it stays at the top */
+@media (min-width: 1024px) { .hd-shell[data-corner] .new-order > :not(.new-rail) { padding-block-start: 52px; } }
+/* a report's name line stands above its bar, beside the search: its export buttons end before it */
+@media (min-width: 1024px) { .hd-shell[data-corner] .new-report-page > .hd-pagehead { padding-inline-end: calc(var(--hd-corner-size, 0px) + 24px); } }

@@ -64,15 +64,15 @@ const lateRow = ({ now }: NotedOrder): { mo: string; late: LateWord | null } => 
 function columnsOf(state: DelayState): Column<NotedOrder>[] {
   const done: Column<NotedOrder>[] = state === "Closed" ? [{ id: "finished", header: "Finished", value: (o) => o.now.finished, kind: "date", width: 110, cell: (o) => shortDay(o.now.finished) }] : [];
   return [
-    { id: "mo", header: "Order", value: (o) => o.now.mo || o.now.moKey, width: 190, pinned: true, cell: (o) => <b>{o.now.mo || o.now.moKey}</b> },
-    { id: "line", header: "Line", value: (o) => lineOf(o.now), width: 130 },
-    { id: "fg", header: "FG", value: (o) => o.now.fg || o.now.product, width: 170 },
-    { id: "due", header: "Due", value: (o) => o.now.due, kind: "date", width: 90, cell: (o) => shortDay(o.now.due) },
+    { id: "mo", header: "Order", value: (o) => o.now.mo || o.now.moKey, width: 168, pinned: true, cell: (o) => <b>{o.now.mo || o.now.moKey}</b> },
+    { id: "line", header: "Line", value: (o) => lineOf(o.now), width: 105 },
+    { id: "fg", header: "FG", value: (o) => o.now.fg || o.now.product, width: 115 },
+    { id: "due", header: "Due", value: (o) => o.now.due, kind: "date", width: 75, cell: (o) => shortDay(o.now.due) },
     ...done,
-    { id: "late", header: "Days late", value: (o) => o.now.lateDue, width: 140, cell: (o) => (o.now.state === "Open" ? <Status tone="danger">{lateWords(o.now.lateDue)}</Status> : lateWords(o.now.lateDue)) },
-    { id: "why", header: "Why late", value: whyOf, width: 170, cell: (o) => o.now.reasonNow || <span className="hd-muted">{whyOf(o) ?? NONE}</span> },
-    { id: "plan", header: "The plan", value: (o) => o.now.planNow, width: 215, cell: (o) => o.now.planNow || NONE },
-    { id: "notes", header: "Notes", value: (o) => o.notes.length, kind: "number", width: 80, cell: (o) => (o.notes.length ? formatFigure(o.notes.length) : NONE) },
+    { id: "late", header: "Days late", value: (o) => o.now.lateDue, width: 112, cell: (o) => (o.now.state === "Open" ? <Status tone="danger">{lateWords(o.now.lateDue)}</Status> : lateWords(o.now.lateDue)) },
+    { id: "why", header: "Why late", value: whyOf, width: 135, cell: (o) => o.now.reasonNow || <span className="hd-muted">{whyOf(o) ?? NONE}</span> },
+    { id: "plan", header: "The plan", value: (o) => o.now.planNow, width: 160, cell: (o) => o.now.planNow || NONE },
+    { id: "notes", header: "Notes", value: (o) => o.notes.length, kind: "number", width: 75, cell: (o) => (o.notes.length ? formatFigure(o.notes.length) : NONE) },
   ];
 }
 

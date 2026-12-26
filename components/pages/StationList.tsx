@@ -57,16 +57,16 @@ const sumReady = (rows: StationRow[]) => formatFigure(rows.reduce((n, r) => n + 
 
 function columnsOf(station: Station, hrefOf: (r: StationRow) => string): Column<StationRow>[] {
   const coming: Column<StationRow>[] = station === "Cut" ? [] : [
-    { id: "coming", header: "Still before it", value: (r) => r.coming, kind: "number", width: 130, total: "sum", cell: (r) => (r.coming ? formatFigure(r.coming) : NONE) }];
+    { id: "coming", header: "Still before it", value: (r) => r.coming, kind: "number", width: 100, total: "sum", cell: (r) => (r.coming ? formatFigure(r.coming) : NONE) }];
   return [
-    { id: "mo", header: "Order", value: (r) => r.mo, width: 190, pinned: true, cell: (r) => <Link href={hrefOf(r)}><b>{r.mo}</b></Link> },
-    { id: "bom", header: "BoM", value: (r) => r.bom, width: 150 },
-    { id: "part", header: "Component", value: (r) => r.part, width: 190, cell: (r) => <>{r.part}{r.hold ? <> <Badge>On hold</Badge></> : r.priority ? <> <Badge>Urgent</Badge></> : null}{r.ahead > 0 && <> <Status tone="warning">{formatFigure(r.ahead)} ahead of its papers</Status></>}</> },
-    { id: "ready", header: READY_LABEL[station], value: (r) => r.ready, kind: "number", width: 130, total: sumReady, cell: (r) => (r.toMake ? <>{formatFigure(r.ready)} to make</> : <b>{formatFigure(r.ready)}</b>) },
+    { id: "mo", header: "Order", value: (r) => r.mo, width: 168, pinned: true, cell: (r) => <Link href={hrefOf(r)}><b>{r.mo}</b></Link> },
+    { id: "bom", header: "BoM", value: (r) => r.bom, width: 125 },
+    { id: "part", header: "Component", value: (r) => r.part, width: 137, cell: (r) => <>{r.part}{r.hold ? <> <Badge>On hold</Badge></> : r.priority ? <> <Badge>Urgent</Badge></> : null}{r.ahead > 0 && <> <Status tone="warning">{formatFigure(r.ahead)} ahead of its papers</Status></>}</> },
+    { id: "ready", header: READY_LABEL[station], value: (r) => r.ready, kind: "number", width: 100, total: sumReady, cell: (r) => (r.toMake ? <>{formatFigure(r.ready)} to make</> : <b>{formatFigure(r.ready)}</b>) },
     ...coming,
-    { id: "due", header: "Due", value: (r) => r.due, kind: "date", width: 100, cell: (r) => (r.due ? formatDayShort(r.due) : NONE) },
-    { id: "late", header: "Days late", value: (r) => r.late?.daysLate ?? null, width: 140, cell: (r) => (r.late ? <Status tone="danger">{plural(r.late.daysLate, "day")} late</Status> : NONE) },
-    { id: "why", header: "Why late", value: (r) => (r.late ? r.late.reason ?? "No reason yet" : null), width: 160, cell: (r) => (!r.late ? NONE : r.late.reason ?? <span className="hd-muted" title={r.late.words || undefined}>No reason yet</span>) },
+    { id: "due", header: "Due", value: (r) => r.due, kind: "date", width: 75, cell: (r) => (r.due ? formatDayShort(r.due) : NONE) },
+    { id: "late", header: "Days late", value: (r) => r.late?.daysLate ?? null, width: 112, cell: (r) => (r.late ? <Status tone="danger">{plural(r.late.daysLate, "day")} late</Status> : NONE) },
+    { id: "why", header: "Why late", value: (r) => (r.late ? r.late.reason ?? "No reason yet" : null), width: 130, cell: (r) => (!r.late ? NONE : r.late.reason ?? <span className="hd-muted" title={r.late.words || undefined}>No reason yet</span>) },
   ];
 }
 
