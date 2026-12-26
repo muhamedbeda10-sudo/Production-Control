@@ -11,6 +11,7 @@ import {
   type FlowFact, type FlowOrder, type FlowRules,
 } from "@/lib/tracking/componentFlow";
 import { factStageFlow } from "./facts";
+import { oncePerInputs } from "./perInputs";
 import { reportFor } from "./tracking";
 
 // The component flow's reads (#1109, ADR 0125): the stored facts of the days a view needs, the run of its day for the
@@ -60,7 +61,8 @@ async function factsBetween(from: string, to: string): Promise<FlowFact[]> {
 }
 
 /** The bottlenecks of a recorded day (the newest when none is asked). */
-export async function bottlenecksView(day?: string | null) {
+export const bottlenecksView = oncePerInputs(bottlenecks);
+async function bottlenecks(day?: string | null) {
   const run = await flowRun(day);
   if (!run) return null;
   const iso = isoOf(run.rd), facts = await factsBetween(addDaysISO(iso, -HISTORY_DAYS), iso);
@@ -69,7 +71,8 @@ export async function bottlenecksView(day?: string | null) {
 
 /** Every open MO's components with the day each finishes at the pace and its due day: TR a component's last oven day on
  *  the weekly sheet in force (else the order's due day), LV / MB the order's (its plan month's end). */
-export async function componentFinishView(day?: string | null) {
+export const componentFinishView = oncePerInputs(componentFinish);
+async function componentFinish(day?: string | null) {
   const run = await flowRun(day);
   if (!run) return null;
   const iso = isoOf(run.rd), facts = await factsBetween(addDaysISO(iso, -HISTORY_DAYS), iso);

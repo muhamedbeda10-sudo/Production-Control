@@ -1,0 +1,51 @@
+{
+  "piece": "L008",
+  "name": "The old check before master is taken out",
+  "way": "short",
+  "opened": "2026-12-26T15:58:23.486Z",
+  "log": [
+    {
+      "at": "2026-12-26T15:58:23.687Z",
+      "do": "start",
+      "station": 6
+    },
+    {
+      "at": "2026-12-26T15:58:23.735Z",
+      "do": "decide",
+      "id": "L008-D1",
+      "kind": "permission",
+      "what": "hadi-gate is taken out of the repository"
+    },
+    {
+      "at": "2026-12-26T15:58:23.881Z",
+      "do": "pass",
+      "station": 6,
+      "note": "taken out: the check, its settings, its workflow, and what the papers say of it"
+    },
+    {
+      "at": "2026-12-26T15:58:24.194Z",
+      "do": "start",
+      "station": 7
+    },
+    {
+      "at": "2026-12-26T16:01:35.085Z",
+      "do": "pass",
+      "station": 7,
+      "note": "A008: the full check ran on the tree without the three files: types, lint, the unit suite and the build passed (the records' tests skip here for want of a database and run on GitHub)",
+      "sheet": 3
+    },
+    {
+      "at": "2026-12-26T16:01:35.437Z",
+      "do": "start",
+      "station": 8
+    },
+    {
+      "at": "2026-12-26T16:03:00.316Z",
+      "do": "pass",
+      "station": 8,
+      "note": "A008: read by one who did not build it, nothing holds it: only the three files went, no test, script, package or Dockerfile needs them, every changed path is outside the deploy; three sentences of the papers were mended after it",
+      "sheet": 3,
+      "mark": "1609458ca0f5"
+    }
+  ]
+}

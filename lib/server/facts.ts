@@ -1,11 +1,11 @@
 import "server-only";
 import { logError } from "@/lib/server/errorLog";
-import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { isoOf, serialOf } from "@/lib/domain/dates";
 import { ENG, type DeptPiece } from "@/lib/tracking/engine";
 import type { Prisma } from "@prisma/client";
-import { factsOf, shiftFactsOf, type DayFacts, type FactShiftWord, type ShiftFacts } from "@/lib/tracking/facts";
+import { type DayFacts, type FactShiftWord, type ShiftFacts } from "@/lib/tracking/facts";
+import type { EngineTurn } from "@/lib/server/enginePool";
 import { FACTS_EAGER_DAYS, factsSource, inputsStamp, warmAfterWrites } from "@/lib/server/tracking";
 
 // The facts (#974, ADR 0119): each recorded day's engine run (whole day) flattened (lib/tracking/facts.ts) and stored, so
@@ -33,9 +33,6 @@ export function factsChanged(): void {
   F.timer = setTimeout(() => { F.timer = null; void runPass(); }, QUIET_MS);
 }
 
-/** A day's facts as one fingerprint: the same means the same rows (a write elsewhere moved only the stamp). */
-const hashOf = (f: unknown) => createHash("sha1").update(JSON.stringify(f)).digest("base64");
-
 function runPass(): Promise<void> {
   if (F.pass) { F.again = true; return F.pass; }
   F.pass = pass().catch((e) => logError("facts: the pass stopped", e)).finally(() => {
@@ -62,8 +59,8 @@ async function pass(): Promise<void> {
     const whole = !done.whole.has(rd), shifts = i < SHIFT_EAGER_DAYS && !done.shifts.has(rd);
     if (!whole && !shifts) continue;
     if ((await inputsStamp()) !== src.at) return; // a newer write: its own pass starts over once the writes settle
-    if (whole) { await buildDay(src, rd); await sleep(GAP_MS); }
-    if (shifts) { await buildShifts(src, rd); await sleep(GAP_MS); }
+    if (whole) { await buildDay(src, rd, "background"); await sleep(GAP_MS); }
+    if (shifts) { await buildShifts(src, rd, "background"); await sleep(GAP_MS); }
   }
   // a day no longer recorded (all its papers voided) keeps no facts
   const recorded = new Set(src.days.map((d) => isoOf(d)));
@@ -81,22 +78,22 @@ async function pass(): Promise<void> {
 type Source = NonNullable<Awaited<ReturnType<typeof factsSource>>>;
 
 /** Builds one day's facts and replaces its rows (one at a time per day and stamp). */
-function buildDay(src: Source, rd: number): Promise<void> {
+function buildDay(src: Source, rd: number, turn: EngineTurn = "page"): Promise<void> {
   const k = `${src.at}|${rd}`;
   let got = F.building.get(k);
   if (!got) {
     got = (async () => {
       const t0 = Date.now();
-      const f = factsOf(await src.run(rd), src.log, rd, src.rowNos, src.pmap);
-      await save(rd, f, src.at, Date.now() - t0);
+      const { facts, hash } = await src.facts(rd, turn);
+      await save(rd, facts, hash, src.at, Date.now() - t0);
     })().finally(() => F.building.delete(k));
     F.building.set(k, got);
   }
   return got;
 }
 
-async function save(rd: number, f: DayFacts, at: number, ms: number): Promise<void> {
-  const day = dayDate(rd), ver = new Date(at), hash = hashOf(f);
+async function save(rd: number, f: DayFacts, hash: string, at: number, ms: number): Promise<void> {
+  const day = dayDate(rd), ver = new Date(at);
   await prisma.$transaction(async (tx) => {
     // the day's row is locked: two builds of one day never interleave, and an older stamp never replaces a newer one
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(974, ${rd}::int)`;
@@ -138,14 +135,12 @@ async function saveShifts(tx: Tx, day: Date, all: ShiftFacts[]): Promise<number>
 }
 
 /** Builds one day's Day and Night facts (a run of each shift), once its whole-day facts are of the same stamp. */
-function buildShifts(src: Source, rd: number): Promise<void> {
+function buildShifts(src: Source, rd: number, turn: EngineTurn = "page"): Promise<void> {
   const k = `${src.at}|${rd}|shifts`;
   let got = F.building.get(k);
   if (!got) {
     got = (async () => {
-      const all: ShiftFacts[] = [];
-      for (const shift of ["Day", "Night"] as const) all.push(shiftFactsOf(await src.runShift(rd, shift), shift, src.pmap));
-      const day = dayDate(rd), shiftHash = hashOf(all);
+      const { shifts: all, hash: shiftHash } = await src.shifts(rd, turn), day = dayDate(rd);
       await prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(974, ${rd}::int)`;
         const had = await tx.factDay.findUnique({ where: { day }, select: { ver: true, shiftHash: true } });
@@ -160,13 +155,19 @@ function buildShifts(src: Source, rd: number): Promise<void> {
   return got;
 }
 
+/** Two days at a time: as many as the engine's threads take side by side on the server. */
+async function eachOf(days: number[], build: (rd: number) => Promise<void>): Promise<void> {
+  const rest = [...days], one = async () => { for (let rd = rest.shift(); rd !== undefined; rd = rest.shift()) await build(rd); };
+  await Promise.all([one(), one()]);
+}
+
 /** Makes the recorded days of a period current (building the stale ones), and gives them (ISO days). */
-async function freshDays(from: string, to: string): Promise<Date[]> {
+async function freshDays(from: string, to: string, turn: EngineTurn = "page"): Promise<Date[]> {
   const src = await factsSource();
   if (!src) return [];
   const want = src.days.filter((d) => { const iso = isoOf(d); return iso >= from && iso <= to; });
   const done = await currentDays(src.at);
-  for (const rd of want) if (!done.whole.has(rd)) await buildDay(src, rd);
+  await eachOf(want.filter((rd) => !done.whole.has(rd)), (rd) => buildDay(src, rd, turn));
   return want.map(dayDate);
 }
 
@@ -187,9 +188,9 @@ export async function factPaperRows(from: string, to: string) {
 }
 
 /** The stage facts of a period as the component flow reads them (#1109): one row per MO x component x stage a day,
- *  with the order's key and what the day made. */
+ *  with the order's key and what the day made. A page shows them once they are ready: their runs give way to a page's. */
 export async function factStageFlow(from: string, to: string) {
-  const days = await freshDays(from, to);
+  const days = await freshDays(from, to, "later");
   return days.length ? prisma.factStage.findMany({
     where: { day: { in: days } }, orderBy: [{ day: "asc" }, { id: "asc" }],
     select: { day: true, line: true, orderKey: true, mo: true, status: true, planned: true, component: true, stage: true, plan: true, done: true, madeDay: true, madeNight: true },

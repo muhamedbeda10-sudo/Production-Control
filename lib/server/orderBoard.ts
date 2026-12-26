@@ -22,8 +22,17 @@ function noMapOf(run: TrackerRun, line: ProductLine): Set<string> {
   return new Set(lineOrders(run, line).filter((o) => !mapped(o)).map((o) => o.bom.trim().toLowerCase()));
 }
 
-/** A line's orders of one run, the closed ones only when asked. */
+/** A line's orders of one run, the closed ones only when asked: read once per run (Today, the menu's counts and the late
+ *  list ask for the same boards). */
 export function boardOfRun(run: TrackerRun, line: ProductLine, day: string, withClosed = false): { board: OrderBoard; closed: number } {
+  const key = `${line}|${day}|${withClosed}`, kept = boards.get(run) ?? new Map<string, ReturnType<typeof readBoard>>();
+  boards.set(run, kept);
+  const got = kept.get(key) ?? readBoard(run, line, day, withClosed);
+  kept.set(key, got);
+  return got;
+}
+const boards = new WeakMap<TrackerRun, Map<string, ReturnType<typeof readBoard>>>();
+function readBoard(run: TrackerRun, line: ProductLine, day: string, withClosed: boolean): { board: OrderBoard; closed: number } {
   const tr = openFirst(line === "TR" ? run.tr : [], withClosed), lv = openFirst(line === "TR" ? [] : rowsOfLine(run.lv, line).filter((r) => !isPlanHeading(r)), withClosed);
   return { board: orderBoardOf(line, day, { tr: tr.rows, lv: lv.rows }, duesOf(run, line), noMapOf(run, line)), closed: tr.closedTotal + lv.closedTotal };
 }

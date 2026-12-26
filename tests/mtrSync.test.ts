@@ -118,6 +118,13 @@ vi.mock("@/lib/db", () => {
     auditActorNow: async () => null, auditReasonNow: () => null,
     prisma: {
       trackRow, trackMeta, mtrSyncRun,
+      // the inputs loaded whole (loadInputs): a tab's rows as one JSON text, the gone rows and the old 'lists' left out
+      $queryRaw: async (sql: TemplateStringsArray, ...[gone, lists]: unknown[]) => {
+        if (!sql.join("?").includes(`"origin" <> ? AND "tab" <> ?`)) throw new Error(`unexpected query ${sql.join("?")}`);
+        db.allRowsLoads++;
+        const live = db.rows.filter((r) => r.origin !== gone && r.tab !== lists).sort((a, b) => a.rowNo - b.rowNo);
+        return [...new Set(live.map((r) => r.tab))].map((tab) => ({ tab, rows: JSON.stringify(live.filter((r) => r.tab === tab).map((r) => [r.rowNo, r.cells, r.origin, null, r.voidedAt ? r.voidedAt.getTime() : null])) }));
+      },
       // all or nothing, as a database transaction
       $transaction: async (f: (t: ReturnType<typeof txOf>) => Promise<unknown>) => {
         const before = clone({ rows: db.rows, meta: db.meta, audit: db.audit }), held = new Set<unknown>();
