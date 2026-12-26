@@ -300,3 +300,5 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
 /* A page that follows no day (Setup) keeps no empty second line in the phone's bar. */
 .hd-smallbar-start:has(> .new-top:empty) { display: none; }
 @media (max-width: 640px) { .hd-pagehead-row { flex-wrap: wrap; } .hd-pagehead-row > .hd-grow { flex-basis: 100%; } }
+/* a panel beside the whole page (Today, one order) begins under the day, the shift and the search in the corner */
+@media (min-width: 1024px) { .hd-shell[data-corner] .hd-main > .hd-beside > .hd-panel { padding-block-start: 52px; } }
