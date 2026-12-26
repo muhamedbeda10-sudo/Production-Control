@@ -28,9 +28,11 @@ function standOf(r: OrderRow, { from, to }: OrderDates): { word: string; tone: T
   if (r.held === "closed") return { word: "Closed", tone: "success" };
   if (r.late) return { word: `${formatFigure(r.late.daysLate)} day${r.late.daysLate === 1 ? "" : "s"} late`, tone: "danger" };
   if (r.held === "hold") return { word: "On hold", tone: "unknown" };
+  if (r.expected) return { word: "Will be late", tone: "warning" };
+  if (r.held === "made") return { word: "Made, to deliver", tone: "success" };
   if (to && r.due && to > r.due) return { word: "After its due day", tone: "warning" };
   if (to) return { word: "In time", tone: "success" };
-  return from ? { word: "No pace", tone: "unknown" } : { word: "Not started", tone: "unknown" };
+  return r.held === "idle" && !from ? { word: "Not started", tone: "unknown" } : { word: "No expected day", tone: "unknown" };
 }
 
 function Drawn({ rows, dates, d, nameOf, hrefOf }: Props & { dates: Dates }) {
@@ -52,9 +54,9 @@ function Drawn({ rows, dates, d, nameOf, hrefOf }: Props & { dates: Dates }) {
   return (
     <div className="new-list new-dates">
       <DateRows label="Orders over their days" rows={rows} rowKey={rowKeyOf} time={near.now} near={near} today={d.day} names={{ head: "Order", wide: 165 }} last={{ head: "How it stands", wide: 185 }} high={52} draw={draw}
-        tell={(r, mark) => { const x = dates[r.mo.toUpperCase()] ?? NOT_KNOWN; return mark === "due" ? `Due ${formatDayShort(r.due!)}` : `${x.from ? `First paper ${formatDayShort(x.from)}` : "No paper in the app"}, ${x.to ? `expected ${formatDayShort(x.to)}` : "no pace to expect it by"}${r.due ? `, due ${formatDayShort(r.due)}` : ""}`; }}
+        tell={(r, mark) => { const x = dates[r.mo.toUpperCase()] ?? NOT_KNOWN; return mark === "due" ? `Due ${formatDayShort(r.due!)}` : `${x.from ? `First paper ${formatDayShort(x.from)}` : "No paper of it here"}, ${x.to ? `expected ${formatDayShort(x.to)}` : "no pace to expect it by"}${r.due ? `, due ${formatDayShort(r.due)}` : ""}`; }}
         onOpen={(r) => router.push(hrefOf(r))} />
-      <p className="hd-muted">A stretch goes from the first paper to the day the last component is expected at the floor&apos;s pace; it fades where a stage has no pace, and is a thin line from today where the app holds no paper of it. The dot is the due day. Press an order to open it.</p>
+      <p className="hd-muted">A stretch goes from the first paper to the day the last component is expected at the floor&apos;s pace; it fades where a stage has no pace, and is a thin line from today where the app holds no paper of it. The list expects an order by its line&apos;s target a day, this drawing by each stage&apos;s own pace, so the two days can differ. The dot is the due day. Press an order to open it.</p>
     </div>
   );
 }

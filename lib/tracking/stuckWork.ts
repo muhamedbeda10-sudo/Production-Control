@@ -108,6 +108,16 @@ export const stuckWorkMarkdown = (s: StuckWork, lines: readonly ProductLine[]): 
 export interface WipOrder { line: ProductLine; mo: string; bom: string; required: number; complete: number; remaining: number; firstPaper: string; ageDays: number; href: string }
 export interface WipAging { asOf: string; byLine: ByLine<WipOrder> }
 
+/** The first paper of an order, one of several numbers too ("A + B"): the earliest of theirs; null = none. `first` is papersByMo's. */
+export const firstPaperOf = (first: ReadonlyMap<string, number>, mo: string): number | null =>
+  mo.split(/\s*\+\s*/).reduce<number | null>((m, x) => { const d = first.get(moKey(x)); return d !== undefined && (m === null || d < m) ? d : m; }, null);
+
+/** The first papers of every order of a line, the finished ones too. */
+export function firstPapersOf(run: { tr: readonly Pick<MasterTrackerRow, "mo">[]; lv: readonly Pick<LvTrackerRow, "mo" | "family">[]; log: readonly (readonly Cell[])[]; checks: readonly LogCheck[] }, line: ProductLine, today: number): { mo: string; firstPaper: string }[] {
+  const { first } = papersByMo(run.log, run.checks, today), rows = line === "TR" ? run.tr : run.lv.filter((r) => boxLineOf(r.family) === line);
+  return rows.flatMap(({ mo }) => { const fp = firstPaperOf(first, mo); return fp === null ? [] : [{ mo, firstPaper: isoOf(fp) }]; });
+}
+
 /** The work in progress per line, oldest first: open orders with something left on which a paper was placed (the first
  *  day the app has one: work from before the app counts from its first paper here). Age = calendar days to `today`. */
 export function wipAgingOf(run: { tr: readonly MasterTrackerRow[]; lv: readonly LvTrackerRow[]; log: readonly (readonly Cell[])[]; checks: readonly LogCheck[] }, today: number): WipAging {
@@ -115,7 +125,7 @@ export function wipAgingOf(run: { tr: readonly MasterTrackerRow[]; lv: readonly 
   const { first } = papersByMo(run.log, run.checks, today);
   const push = (line: ProductLine, r: { mo: string; bom: string; complete: number; remaining: number; status: string }, required: number) => {
     if (r.status === "closed" || r.remaining <= 0) return;
-    const fp = r.mo.split(/\s*\+\s*/).reduce<number | null>((m, mo) => { const d = first.get(moKey(mo)); return d !== undefined && (m === null || d < m) ? d : m; }, null);
+    const fp = firstPaperOf(first, r.mo);
     if (fp === null) return;
     byLine[line].push({ line, mo: r.mo, bom: r.bom, required, complete: r.complete, remaining: r.remaining, firstPaper: isoOf(fp), ageDays: today - fp, href: orderHref({ mo: r.mo, line }) });
   };

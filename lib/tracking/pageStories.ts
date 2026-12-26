@@ -60,12 +60,12 @@ export function orderStory(all: readonly OrderRow[], only: (chip: "soon" | "unsa
   const held = totals(late, (r) => HELD_LABEL[r.held], () => 1), why = totals(late.filter((r) => r.late!.reason), (r) => r.late!.reason!, () => 1)[0], worst = late[0];
   return {
     question: { title: "Which order do I push, and what holds it?", text: "The latest order first, each with the component that holds it.", lit: TABLE },
-    now: { title: `${late.length ? n(late.length) : "None"} of ${some(open.length, "open order")} ${is(late.length || 1)} late`, text: soon ? `${n(soon)} more will be late.` : "No other order is expected late.", lit: [".hd-countfilter", ...TABLE], bars: held.map(([label, value]) => ({ id: label, label, value, tone: "danger" })) },
+    now: { title: `${late.length ? n(late.length) : "None"} of ${some(open.length, "open order")} ${is(late.length || 1)} late`, text: soon ? `${n(soon)} more will be late.` : "No other order due in the next three working days is expected late.", lit: [".hd-countfilter", ...TABLE], bars: held.map(([label, value]) => ({ id: label, label, value, tone: "danger" })) },
     meaning: held.length ? { title: `${n(held[0][1])} of the late orders ${is(held[0][1])} held at one place: ${held[0][0].toLowerCase()}`, text: [why && `The reason written most: ${why[0].toLowerCase()}, on ${some(why[1], "order")}`, unsaid && `${n(unsaid)} with no reason yet`].filter(Boolean).join(". "), lit: TABLE } : { title: "What is open is on its way", lit: TABLE },
     decide: decide("Start with these", [
       ...(worst ? [{ id: "worst", figure: n(worst.late!.daysLate), says: `Push ${worst.mo}`, why: `Days late, the most of all. Held at ${HELD_LABEL[worst.held].toLowerCase()}${worst.heldPart ? `, ${worst.heldPart.toLowerCase()}` : ""}`, tone: "danger" as const, href: orderHref(worst.mo) }] : []),
       ...(unsaid ? [{ id: "unsaid", figure: n(unsaid), says: "Write why they are late", why: "Tick several and write one reason for them", tone: "warning" as const, href: only("unsaid") }] : []),
-      ...(soon ? [{ id: "soon", figure: n(soon), says: "Save the orders that will be late", why: "Expected after their due day at the floor's pace", tone: "warning" as const, href: only("soon") }] : []),
+      ...(soon ? [{ id: "soon", figure: n(soon), says: "Save the orders that will be late", why: "Expected after their due day at the line's target a day", tone: "warning" as const, href: only("soon") }] : []),
     ]),
   };
 }
@@ -90,10 +90,10 @@ export function handoverStory(rows: readonly PaintedOrder[], toLog: number, orde
   return {
     question: { title: "What do I ask the next area to receive?", text: "Transformer pieces painted here and not on the MTR yet.", lit: TABLE },
     now: { title: rows.length ? `${some(pieces, "piece")} of ${some(rows.length, "order")} ${is(pieces)} painted and still here` : "Every painted piece is on the MTR", lit: TABLE, bars: [...rows].sort((a, b) => b.pieces - a.pieces).slice(0, 5).map((o, i) => ({ id: `${o.mo}|${i}`, label: o.mo, value: o.pieces, why: o.daysLate === null ? undefined : `${some(o.daysLate, "day")} late`, tone: o.daysLate === null ? undefined : "danger" })) },
-    meaning: late.length ? { title: `${n(late.length)} of these orders ${is(late.length)} late, the oldest by ${some(oldest, "day")}`, text: "Their work here is done: only the handover is missing.", lit: TABLE } : { title: rows.length ? "None of these orders is late" : "Nothing waits here for the next area", lit: TABLE },
+    meaning: late.length ? { title: `${n(late.length)} of these orders ${is(late.length)} late, the oldest by ${some(oldest, "day")}`, text: "These pieces are done here; the rest of the order may not be.", lit: TABLE } : { title: rows.length ? "None of these orders is late" : "Nothing waits here for the next area", lit: TABLE },
     decide: decide("Ask for the late ones first", [
       ...rows.slice(0, 2).map((o, i) => ({ id: `${o.mo}|${i}`, figure: n(o.pieces), says: `Hand over ${o.mo}`, why: o.daysLate === null ? "Pieces painted, not late" : `Pieces painted, ${some(o.daysLate, "day")} late`, tone: o.daysLate === null ? undefined : "danger" as const, href: orderHref(o.mo) })),
-      ...(toLog ? [{ id: "log", figure: n(toLog), says: "Write the closing log", why: "On the MTR and not on the log yet", tone: "warning" as const, href: logHref }] : []),
+      ...(toLog ? [{ id: "log", figure: n(toLog), says: "Write the closing log", why: "Finished and not on the closing log yet", tone: "warning" as const, href: logHref }] : []),
     ]),
   };
 }

@@ -1,7 +1,6 @@
 // Orders over their days (#1318): from the first paper to the day the last component is expected at the floor's pace.
 // Both are read elsewhere (stuckWork.ts, componentFlow.ts) and only brought together by order here. Pure.
 import type { FinishRow } from "./componentFlow";
-import type { WipOrder } from "./stuckWork";
 
 export interface OrderDates {
   /** Its first paper; null = none in the app. */ from: string | null;
@@ -9,7 +8,7 @@ export interface OrderDates {
 }
 
 /** By order number, in capitals. */
-export function orderDatesOf(started: readonly Pick<WipOrder, "mo" | "firstPaper">[], finishes: readonly Pick<FinishRow, "mo" | "finish">[]): Record<string, OrderDates> {
+export function orderDatesOf(started: readonly { mo: string; firstPaper: string }[], finishes: readonly Pick<FinishRow, "mo" | "finish">[]): Record<string, OrderDates> {
   const out: Record<string, OrderDates> = {}, blind = new Set<string>();
   const at = (mo: string) => (out[mo.toUpperCase()] ??= { from: null, to: null });
   for (const s of started) { const o = at(s.mo); if (!o.from || s.firstPaper < o.from) o.from = s.firstPaper; }

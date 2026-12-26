@@ -20,8 +20,8 @@ export function orderMapOf(name: string, f: { ordered: number; finished: number 
   const held = (r: NeedRow) => (r.left > 0 ? r.holds : null), order = [...rows].sort((a, b) => Number(b === top) - Number(a === top) || b.left / b.need - a.left / a.need);
   for (const r of order) {
     const at = held(r), worst = r === top, tone: Tone = !at ? "success" : worst ? "danger" : "warning", id = `component|${r.key}`;
-    const done = r.stages.find((s) => s.stage === at)?.done ?? r.need, day = expected[r.key]?.day;
-    pieces.push({ id, column: 2, name: r.name, under: at ? `${formatFigure(done)} of ${formatFigure(r.need)} ${DONE_LABEL[at]}${day ? `, expected ${formatDayShort(day)}` : ""}` : "Finished", tone, holds: !!at, worst, of: r.key });
+    const done = r.stages.find((s) => s.stage === at)?.done ?? r.need, sent = r.stages.find((s) => s.stage === "Delivered"), toDeliver = sent ? r.need - sent.done : 0, day = expected[r.key]?.day;
+    pieces.push({ id, column: 2, name: r.name, under: at ? `${formatFigure(done)} of ${formatFigure(r.need)} ${DONE_LABEL[at]}${day ? `, expected ${formatDayShort(day)}` : ""}` : toDeliver > 0 ? `Done here, ${formatFigure(toDeliver)} to deliver` : "Finished", tone, holds: !!at, worst, of: r.key });
     ties.push({ from: id, to: "order", tone, holds: !!at });
     if (!at) continue;
     stations.set(at, [...(stations.get(at) ?? []), r]);

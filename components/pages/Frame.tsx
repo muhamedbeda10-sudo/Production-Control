@@ -13,6 +13,7 @@ import { NAV_ICON, NAV_SIGN } from "@/components/NavBits";
 import { useCanSee } from "@/components/TabAccess";
 import { setRound, useRound, useTold } from "@/components/pages/helpers";
 import { useKeepPlace } from "@/components/pages/useKeepPlace";
+import { useLeave } from "@/components/pages/useLinksAsk";
 import { useNewVersion } from "@/components/newVersion";
 import { useNavCounts } from "@/components/navCounts";
 import { keepTheme, useThemeChoice } from "@/components/themeChoice";
@@ -70,6 +71,7 @@ export function Frame({ user, theme, kept, children }: { user: FrameUser; theme:
 function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: ChosenSizes; onSizes: (s: ChosenSizes) => void; children: ReactNode }) {
   const pathname = usePathname(), query = useSearchParams().toString(), router = useRouter();
   const canSee = useCanSee(), counts = useNavCounts(), carryLine = useCarryLine(), version = useNewVersion(), phone = useMedia("(max-width: 1023px)");
+  const [leave, asks] = useLeave();
   useKeepPlace();
   const [slot, openSlot] = useSlot(), [finding, setFinding] = useState(false), [sizing, setSizing] = useState(false);
   const nav = appNav({ canSee, isAdmin: user.isAdmin, isOwner: user.isOwner }, { pathname: pathname, search: query });
@@ -89,7 +91,7 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
   else if (telling?.from && telling.from !== address) setTelling(null);
   const chapter = nav.pages.findIndex((p) => p.id === telling?.page), after = chapter < 0 ? undefined : nav.pages[chapter + 1];
   const steps = DAY_ROUND.filter((s) => nav.pages.some((p) => p.id === s.page));
-  const step = (at: number) => { if (!steps[at]) { setRound(null); return; } setRound(at); router.push(carryPeriod(steps[at].href, query)); };
+  const step = (at: number) => { if (!steps[at]) setRound(null); else leave(carryPeriod(steps[at].href, query), () => setRound(at)); };
   const pages: Command[] = nav.search.map((p) => ({ id: `page|${p.href}`, label: p.label, group: "Pages", words: `${p.group ?? ""} ${p.also ?? ""}`, run: () => router.push(p.href) }));
   const find = async (text: string): Promise<Command[]> => {
     if (text.trim().length < SEARCH_MIN) return [];
@@ -114,9 +116,10 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
       banner={version && <Banner kind="update" action={<><Button onClick={version.reload}>Reload now</Button><Button variant="quiet" onClick={version.later}>Later</Button></>} />}
     >
       <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>
+      {asks}
       <Explains />
-      <Ring pages={nav.pages} name={here?.label ?? "ATC"} go={go} onSearch={() => setFinding(true)} onStory={mine && (() => setTelling({ page: mine.page, from: address }))} onRound={() => step(0)} onSize={() => setSizing(true)} />
-      {telling && chapter >= 0 && <PageStoryView key={telling.page} told={mine?.page === telling.page ? mine : null} name={nav.pages[chapter].label} sign={NAV_SIGN[telling.page]} chapter={{ n: chapter + 1, of: nav.pages.length }} next={after && { page: after.label, onGo: () => { setTelling({ page: after.id, from: null }); router.push(go(after)); } }} onClose={() => setTelling(null)} />}
+      <Ring onGo={leave} pages={nav.pages} name={here?.label ?? "ATC"} go={go} onSearch={() => setFinding(true)} onStory={mine && (() => setTelling({ page: mine.page, from: address }))} onRound={() => step(0)} onSize={() => setSizing(true)} />
+      {telling && chapter >= 0 && <PageStoryView key={telling.page} told={mine?.page === telling.page ? mine : null} name={nav.pages[chapter].label} sign={NAV_SIGN[telling.page]} chapter={{ n: chapter + 1, of: nav.pages.length }} next={after && { page: after.label, onGo: () => leave(go(after), () => setTelling({ page: after.id, from: null })) }} onGo={leave} onClose={() => setTelling(null)} />}
       {round !== null && steps[round] && <DayRound steps={steps} at={round} onStep={step} onStop={() => setRound(null)} />}
       {sizing && <SizeChoice value={sizes} onChange={onSizes} onClose={() => setSizing(false)} />}
       <CommandPalette open={finding} onOpen={setFinding} commands={pages} find={find} />

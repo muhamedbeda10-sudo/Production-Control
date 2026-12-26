@@ -8,7 +8,7 @@ import { deliveryRiskOf } from "@/lib/tracking/deliveryRisk";
 import { lateOrders, type LateOrder } from "@/lib/tracking/lateOrders";
 import { monthName } from "@/lib/tracking/oldTracker";
 import { orderDatesOf, type OrderDates } from "@/lib/tracking/orderDates";
-import { wipAgingOf } from "@/lib/tracking/stuckWork";
+import { firstPapersOf } from "@/lib/tracking/stuckWork";
 import { componentFinishView } from "./componentFlow";
 import { delaysView } from "./delays";
 import { boardOfRun, ordersFeed, type OrdersFeed } from "./orderBoard";
@@ -38,11 +38,11 @@ export async function ordersByStation(line: ProductLine, day: string): Promise<O
   };
 }
 
-/** Each open order of a line by its number: its first paper and the day it is expected at the floor's pace. Null when
+/** Each order of a line by its number: its first paper and the day it is expected at the floor's pace. Null when
  *  nothing is recorded. */
 export async function ordersOverDays(line: ProductLine, day: string): Promise<Record<string, OrderDates> | null> {
   const [run, finish] = await Promise.all([engineTracker(day), paperDay(day).then(componentFinishView)]);
-  return run && finish ? orderDatesOf(wipAgingOf(run, serialOf(day)!).byLine[line], finish.rows.filter((r) => r.line === line)) : null;
+  return run && finish ? orderDatesOf(firstPapersOf(run, line, serialOf(day)!), finish.rows.filter((r) => r.line === line)) : null;
 }
 
 export interface OrdersByOrder extends Pick<OrdersFeed, "focus" | "closed" | "mtrTo" | "shotUnplaced"> { list: OrderList }
