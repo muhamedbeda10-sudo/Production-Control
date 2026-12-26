@@ -35,7 +35,7 @@ Product: `docs/product.md`. Pages: `docs/design-system.md`. System: `docs/system
 | The assistant | Not applied | The owner took AI out of the app on 13-12; Claude works through the API |
 | The phone and the floor | Partly | Orders and Records are cards, no page moves sideways. The weekly plan, the parts maps and a report's sheet still move inside their frame; buttons are 44 px on touch, links in a line, the tick boxes and the heads of those three tables are smaller; a real phone was not tried |
 | After the release | Applied | The tests stand before `master`; errors are kept in `ErrorLog` |
-| The papers | Partly | Asks, line, product, system and checklist are kept. The first pieces' line was written after the work, not during it |
+| The papers | Partly | Asks, product, system and checklist are kept. The old check's line is closed since 26-12; its first pieces were written after the work, not during it |
 | The four reviews by another reader | Applied | Once for each piece |
 
 The list S01 to S24, measured on the trial copy: `docs/release.md`.
