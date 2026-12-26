@@ -13,7 +13,8 @@ import { runEngineJob, type EngineJobName, type EngineJobs } from "@/lib/trackin
 // and the background never holds more than one thread. With no built worker (a developer's `next dev`, a script, the
 // tests) or a worker that fails, the same job runs here, as it always did: slower, the same figures.
 
-const FILE = path.join(process.cwd(), "scripts/dist/engine-worker.cjs");
+// the bundler must not look for the file: it is built apart, after the app
+const FILE = path.join(/* turbopackIgnore: true */ process.cwd(), "scripts/dist/engine-worker.cjs");
 /** Two at least (a page's runs go side by side), one processor left for the pages and the database where there are more. */
 const SIZE = Math.min(3, Math.max(2, availableParallelism() - 1));
 /** The inputs a thread keeps: those in force and the ones before them, for the pages still being made. */
@@ -41,8 +42,7 @@ const P = (G.__enginePool ??= { ver: ENG.VER, threads: [], waiting: [], ids: new
 if (process.env.NODE_ENV === "production" && process.env.NEXT_PHASE !== "phase-production-build" && !existsSync(FILE) && !G.__engineTold) { G.__engineTold = true; logError("engine worker: not built, the runs are made in the server", new Error("scripts/dist/engine-worker.cjs is missing")); }
 
 function start(): void {
-  // the bundler must not look for the file: it is built apart, after the app
-  const worker = new Worker(/* turbopackIgnore: true */ FILE);
+  const worker = new Worker(FILE);
   worker.unref();
   const t: Thread = { worker, ready: false, job: null, sent: [] };
   P.threads.push(t);
