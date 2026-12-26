@@ -4,6 +4,7 @@ import type { ProductLine } from "@/lib/domain/lines";
 import { cellKey } from "@/lib/tracking/cells";
 import { engineActiveBoms } from "./bomMap";
 import { liveMapsOf } from "./partsMap";
+import { oncePerInputs } from "./perInputs";
 
 // The BoM parts check's server side (#529): a line's active BoMs (Trace's landing list) and its maps' live lines, handed
 // to the pure check
@@ -11,7 +12,8 @@ import { liveMapsOf } from "./partsMap";
 
 /** Every finding on a line's active BoMs (`bom`: that BoM only), and how many BoMs were checked. Null while the inputs
  *  are not loaded. */
-export async function bomPartsCheck(line: ProductLine, bom?: string | null): Promise<{ boms: number; issues: PartsIssue[] } | null> {
+export const bomPartsCheck = oncePerInputs(checkOf);
+async function checkOf(line: ProductLine, bom?: string | null): Promise<{ boms: number; issues: PartsIssue[] } | null> {
   const [active, maps] = await Promise.all([engineActiveBoms(line), liveMapsOf(line)]);
   if (!active || !maps) return null;
   const boms = active.boms.filter((b) => !bom?.trim() || cellKey(b.bom) === cellKey(bom));
