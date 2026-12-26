@@ -3,8 +3,9 @@
 1. Every screen usable in <= 2 s on a mid phone over 4G (Lighthouse mobile LCP <= 2.5 s).
 2. The engine's `computeAll` on the fixture stays within 1.3x its stored baseline (about 0.3-0.5 s today); server time <= 800 ms warm, <= 2.5 s cold.
 3. First-load JS <= 290 KB gzipped per route (ADR 0137): Hadi's shell, menus, dialogs and dates are shared by every page and kept by the browser. Client code imports engine types only; a server component takes its parts from `components/pages/kit.ts`.
-4. Big libraries load on demand (`components/LazyCharts.tsx`, ExcelJS on Export); slow data streams in `Suspense`; a long table draws the rows in view (Hadi's `DataTable`, `fill`).
-5. Raising a budget needs an ADR.
+4. The engine runs on worker threads (ADR 0138, `lib/server/enginePool.ts`): a server file asks it with `engineRun` / `engineJob` and says whose turn it is (`page`, `later`, `background`), never `ENG.computeAll` on a request. What several pages read is worked out once per change of the inputs (`oncePerInputs`, `storedRead`).
+5. Big libraries load on demand (`components/LazyCharts.tsx`, ExcelJS on Export); slow data streams in `Suspense`; a long table draws the rows in view (Hadi's `DataTable`, `fill`).
+6. Raising a budget needs an ADR.
 
 ## Enforced by
 

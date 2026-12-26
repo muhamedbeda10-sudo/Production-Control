@@ -64,9 +64,11 @@ describe("every reader of TrackRow counts as the engine does", () => {
     expect(ok, call).toBe(true);
   });
 
-  it("the app's code reads TrackRow with no raw SQL (raw SQL would pass round COUNTED)", () => {
-    const raw = SOURCE_DIRS.flatMap(sources).filter((f) => /\$queryRaw[\s\S]{0,400}"TrackRow"/.test(readFileSync(path.join(ROOT, f), "utf8")));
-    expect(raw).toEqual([]);
+  // one reader is raw SQL, for its speed (#1314): the engine's inputs, which leave the gone rows out by the same MTR_GONE
+  // (tests/factsDb.test.ts reads a set with a gone and a voided row back through it)
+  it("the app's code reads TrackRow with no raw SQL but the inputs' own, which says COUNTED's rule (raw SQL would pass round it)", () => {
+    const raw = SOURCE_DIRS.flatMap(sources).flatMap((f) => [...readFileSync(path.join(ROOT, f), "utf8").matchAll(/\$queryRaw[\s\S]{0,400}"TrackRow"[^`]*`/g)].map((m) => [f, /"origin" <> \$\{MTR_GONE\}/.test(m[0])]));
+    expect(raw).toEqual([["lib/server/tracking.ts", true]]);
   });
 
   it("COUNTED and counted() are the one rule: a gone row out, every other origin in", () => {

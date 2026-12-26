@@ -4,6 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-26 evening 91, Riyadh (the speed #1314; the old check before `master` out #1312)
+
+- Deploy note: no migration, no figure changed. Way back: release 90, master `ab96330b`.
+- **Pages open two to three times faster, most of them more** (#1314, ADR 0138): the calculations run beside the server and no longer hold the other pages; the Log, the MTR, the checks and an order's expected finish are worked out once per change. On the trial copy: one order 2.4 s -> 0.1 s, Today 0.5 -> 0.1, Records 0.3 -> 0.1, the checks 0.55 -> 0.16; the first opening of Today right after a write 9.7 -> 5.4 s. No figure, rule or screen changes.
 - **The old check before `master` is taken out** (#1312): `hadi-gate` no longer waits for a yes written on GitHub. The tests, the build and the review by another reader stay before every release. Nothing in the app changes.
 
 ## 2026-12-24 evening 90, Riyadh (Hadi 0.17.5 #1310)

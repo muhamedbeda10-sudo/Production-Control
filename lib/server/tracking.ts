@@ -25,12 +25,14 @@ import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf, toISODate } from "@/lib/domain/dates";
 import { downtimeLabel } from "@/lib/domain/downtime";
 import { ATT_COLS, dashboardPieceRows, ENG, LOG_COLS, isOff, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, weeklyPlanLines, RISK_WORKDAYS, workdayIntl, mtrDetailsOf, MTR_COLS } from "@/lib/tracking/engine";
+import { PACE } from "@/lib/tracking/decideFirst";
+import { TREND_DAYS } from "@/lib/tracking/dashboardTrend";
 import { dashView, type DashLineView, type DashView } from "@/lib/tracking/dashboard";
 import { orderDuesOf, type OrderDue } from "@/lib/tracking/bomMap";
 import { blocksOfBom, bomOfMo, partsOfBom, partsOfMo } from "@/lib/tracking/orderParts";
 import { APP_ROW0, TYPED_NOTE, attendanceDeptNames, attFiguresOf, attKeyOf, attRepeat, isTypedAtt, sumFigures, factoryNow, flagStops, PAPER_AGAIN, sameFigures, intakeVocab, logCells, logIssues, paperFlags, typedAttCells, type AttFigures, type LogDraft, type MachineName, type PaperFlags, type TypedAtt } from "@/lib/tracking/intake";
 import { assemblyReadinessOf, withShotWait, type AssemblyReadiness } from "@/lib/tracking/assemblyReadiness";
-import { dueDays, lineDeliveryOf, receivedKey, weekDueLines, type LineDelivery } from "@/lib/tracking/deliveryKpis";
+import { dueDays, lineDeliveryOf, weekDueLines, type LineDelivery } from "@/lib/tracking/deliveryKpis";
 import { notSuppliedOf, type NotSupplied } from "@/lib/tracking/notSupplied";
 import { expectedPapers, namesOrder, noAttendanceOf, overPlanOf, stageWarnings, type IntakeStageChecks, type PaperChip } from "@/lib/tracking/paperChecks";
 import { engineWeeklyTracker } from "@/lib/tracking/engineWeekly";
@@ -56,6 +58,8 @@ import { normMo } from "@/lib/domain/mo";
 import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { moLines, OFF_LINE, offLine } from "@/lib/tracking/paperLine";
 import { timed } from "@/lib/server/timing";
+import { engineJob, engineRun, type EngineTurn } from "@/lib/server/enginePool";
+import { figuresOfRun, type DayFigures } from "@/lib/tracking/engineJobs";
 import type { AttSource } from "@/lib/domain/attSources";
 
 // The tracking engine's inputs in the database, and the engine run on them (app cutover from the planning sheet, S1).
@@ -489,22 +493,28 @@ export async function attOfDay(dayISO: string): Promise<{ at: number; depts: str
   return { at: held.at, depts: attendanceDeptNames(held.inp), rows };
 }
 
-/** The inputs in force as a meta row reads them: the MTR rows the sheet no longer has (MTR_GONE) left out. */
-type LoadedRow = { tab: string; rowNo: number; cells: unknown; origin: string; recordedAt: Date | null; voidedAt: Date | null };
+/** The inputs in force as a meta row reads them: the MTR rows the sheet no longer has (MTR_GONE) left out. The rows come
+ *  as one text a tab: 28,000 of them one by one take five times as long. */
+type LoadedRow = { rowNo: number; cells: Cell[]; origin: string; recordedAt: Date | null; voidedAt: Date | null };
 async function loadInputs(meta: { rd: number | null; shift: string; mtrError: boolean }, asOf: (r: LoadedRow) => LoadedRow = (r) => r): Promise<TrackInputs> {
-  // the rows counted (COUNTED: an MTR row gone from the sheet is kept, not counted); fromRows blanks a voided row (H4)
-  // the stored rows (the 'lists' rows an older database still holds are not read: the settings are their own tables, ADR 0083)
-  const [rows, settings] = await Promise.all([
-    prisma.trackRow.findMany({ where: { ...COUNTED, tab: { not: LISTS_TAB } }, select: { tab: true, rowNo: true, cells: true, origin: true, recordedAt: true, voidedAt: true } }),
+  // the rows counted (COUNTED's rule: an MTR row gone from the sheet is kept, not counted); fromRows blanks a voided row
+  // (H4); the 'lists' rows an older database still holds are not read: the settings are their own tables, ADR 0083
+  const [tabs, settings] = await Promise.all([
+    prisma.$queryRaw<{ tab: InputRow["tab"]; rows: string }[]>`
+      SELECT "tab", '[' || string_agg(json_build_array("rowNo", "cells", "origin", extract(epoch from "recordedAt") * 1000, extract(epoch from "voidedAt") * 1000)::text, ',' ORDER BY "rowNo") || ']' AS "rows"
+      FROM "TrackRow" WHERE "origin" <> ${MTR_GONE} AND "tab" <> ${LISTS_TAB} GROUP BY "tab"`,
     plantSettings(),
   ]);
-  return fromRows({ rd: meta.rd ?? "", shift: meta.shift, mtrError: meta.mtrError }, rows.map(asOf) as unknown as InputRow[], settings);
+  const at = (ms: number | null) => (ms === null ? null : new Date(ms));
+  const rows = tabs.flatMap(({ tab, rows }) => (JSON.parse(rows) as [number, Cell[], string, number | null, number | null][])
+    .map(([rowNo, cells, origin, recordedAt, voidedAt]): InputRow => ({ tab, ...asOf({ rowNo, cells, origin, recordedAt: at(recordedAt), voidedAt: at(voidedAt) }) })));
+  return fromRows({ rd: meta.rd ?? "", shift: meta.shift, mtrError: meta.mtrError }, rows, settings);
 }
 
 // The inputs in force and the engine's result for a few report days + shifts (a run takes about half a second), kept
 // in memory until the inputs change (TrackMeta.importedAt): reading 20,000 input rows again per screen is the slow part.
 // A load or a run already under way is shared by the requests that arrive meanwhile.
-type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>>; whatIf: Map<string, Promise<TrackOutput>>; warmed?: boolean; dayFigures?: Map<number, Promise<DayFigures>>; dayRows?: Map<number, Promise<TrackerRun>> };
+type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>>; whatIf: Map<string, Promise<TrackOutput>>; warmed?: boolean; dayFigures?: Map<number, Promise<DayFigures>>; dayRows?: Map<number, Promise<TrackerRun>>; reads?: Map<string, Promise<unknown>> };
 /** The Plan Tracker's run, as engineTracker keeps it. */
 /** An order's status and due day as the engine reads them (by its plan key, as the Parts window's blocks carry it). */
 export type TrackerRun = { dashboard: DashLineView[]; stages: DashView["stages"]; tr: MasterTrackerRow[]; lv: LvTrackerRow[]; finsLeft: ReadonlyMap<string, number>; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; checks: LogCheck[]; parts: readonly OrderParts[]; dues: ReadonlyMap<string, OrderDue>; pmap: Grid; mtrTo: string | null; papersTo: string | null; countedTo: string | null };
@@ -577,7 +587,7 @@ const WHOLE_DAY = SHIFTS[0].engine; // the screens' own run; the engine's Paper 
 // The report screens' day picker (the Dashboard's above all) moves back a day at a time: once one is opened on a set of
 // inputs, the previous days' whole-day runs are made in the background, one at a time with a pause between them (a run
 // holds the server for about half a second), so a picked day finds its run ready instead of waiting for it.
-const PREVIOUS_DAYS = 5, WARM_GAP_MS = 250;
+const PREVIOUS_DAYS = 5, WARM_GAP_MS = 250, RECENT_WAIT_MS = 5_000;
 function warmRecentDays(held: Held) {
   if (held.warmed) return;
   held.warmed = true;
@@ -585,23 +595,31 @@ function warmRecentDays(held: Held) {
   const runs = held.days.slice(1, 1 + PREVIOUS_DAYS).map((rd) => ({ rd, shift: WHOLE_DAY as string })).filter((r) => !held.runs.has(`${r.rd}|${r.shift}`));
   const next = (i: number) => {
     if (S.cache !== held || i >= runs.length) return;
-    void runOf(held, runs[i]).out.catch(() => {}).finally(() => setTimeout(() => next(i + 1), WARM_GAP_MS));
+    void runOf(held, runs[i], "background").out.catch(() => {}).finally(() => setTimeout(() => next(i + 1), WARM_GAP_MS));
   };
-  setTimeout(() => next(0), WARM_GAP_MS);
+  setTimeout(() => next(0), RECENT_WAIT_MS);
 }
 
 /** Loads the inputs and makes the newest day's run, which every screen opens on (app/api/tracking/warm: the server's
  *  start, so the first screen opened after a deploy does not wait for it; and after every write). The engine's own
  *  consistency checks of that run are logged as an error when one fails (H5 S5; no screen for it yet). */
 export async function warmTracking(): Promise<void> {
-  await engineTracker().catch(() => null);
   const held = await inputsInForce().catch(() => null), rd = held?.days[0];
   if (!held || rd === undefined) return;
-  const out = await runOf(held, { rd, shift: WHOLE_DAY }).out.catch(() => null);
+  const [out] = await Promise.all([runOf(held, { rd, shift: WHOLE_DAY }).out.catch(() => null), engineTracker().catch(() => null)]);
   const failed = out?.result.checks.filter((c) => !c.ok) ?? [];
   if (failed.length) console.error(`tracking ${isoOf(rd)}: ${failed.length} of the engine's consistency checks failed: ${failed.map((c) => `${c.name} (${c.what})`).join("; ")}`);
+  void warmToday(held);
   // the facts follow the inputs (#974): rebuilt in the background once the writes settle (imported here: facts.ts reads this file)
   void import("./facts").then((f) => f.factsChanged()).catch(() => {});
+}
+
+/** What Today reads of the past days (its trend's and its pace's), made at once after a write, two side by side, so the
+ *  page opens on them made; a newer write stops them. */
+async function warmToday(held: Held): Promise<void> {
+  const week = held.days.filter((d) => d > held.days[0] - TREND_DAYS), rest = [...new Set([...week, ...held.days.slice(PACE, PACE + 1)])];
+  const one = async () => { for (let rd = rest.shift(); rd !== undefined && S.cache === held; rd = rest.shift()) await dayFigures(held, rd, "later").catch(() => {}); };
+  await Promise.all([one(), one()]);
 }
 
 /** The background runs that can wait until the writes settle (#1187): the day figures' oven days with no paper. The
@@ -612,28 +630,25 @@ export async function warmAfterWrites(): Promise<void> {
   if (held) warmDayFigures(held);
 }
 
-/** What the facts are built from (#974, lib/server/facts.ts): the inputs' stamp, the recorded days (newest first), the
- *  Log, the stored row number of each Log row (empty when the rows moved since the inputs were loaded), and a whole-day
- *  run of a recorded day: the screens' own when it is kept, else one made apart and not kept (a pass over every day must
- *  not push the screens' runs out). Null when there are no inputs. */
-export async function factsSource(): Promise<{
-  at: number; days: number[]; log: Cell[][]; rowNos: number[]; pmap: TrackInputs["pmap"]; run: (rd: number) => Promise<TrackOutput>; runShift: (rd: number, shift: "Day" | "Night") => Promise<TrackOutput>;
-} | null> {
+/** What the facts are built from (#974, lib/server/facts.ts): the inputs' stamp, the recorded days (newest first), and a
+ *  day's facts (its whole day's, its two shifts') with their fingerprint, worked out beside the server (ADR 0138). A
+ *  paper's fact carries the stored row number of its Log row (none when the rows moved since the inputs were loaded).
+ *  Null when there are no inputs. */
+export async function factsSource() {
   const held = await inputsInForce();
   if (!held) return null;
   const rows = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: "log" }, select: { rowNo: true }, orderBy: { rowNo: "asc" } });
   const rowNos = rows.length === held.inp.log.length ? rows.map((r) => r.rowNo) : [];
-  const run = (rd: number) => {
-    const out = held.runs.get(`${rd}|${WHOLE_DAY}`) ?? timed("engine-day", () => Promise.resolve().then(() => ENG.computeAll({ ...held.inp, rd, shift: WHOLE_DAY })));
-    // the same run gives the day's figures the Dashboard reads (#976): one run of a day per inputs serves both
+  const facts = async (rd: number, turn: EngineTurn) => {
+    const got = await timed("engine-day", () => engineJob("facts", held.inp, { rd, rowNos }, { base: held.inp, turn }));
+    // the same run gives the day's figures Today reads (#976): one run of a day per inputs serves both
     const kept = (held.dayFigures ??= new Map());
-    if (!kept.has(rd)) { const got = out.then((o) => figuresOfRun(o, rd)); kept.set(rd, got); got.catch(() => kept.delete(rd)); }
-    return out;
+    if (!kept.has(rd)) kept.set(rd, Promise.resolve(got.figures));
+    return got;
   };
-  // a shift's own run (#1104): its facts are what the report day's Day / Night figures read; not kept, the facts are
-  const runShift = (rd: number, shift: "Day" | "Night") =>
-    timed("engine-shift", () => Promise.resolve().then(() => ENG.computeAll({ ...held.inp, rd, shift: SHIFTS[shift === "Day" ? 1 : 2].engine })));
-  return { at: held.at, days: held.days, log: held.inp.log as Cell[][], rowNos, pmap: held.inp.pmap, run, runShift };
+  // a run of each shift (#1104): their facts are what the report day's Day / Night figures read
+  const shifts = (rd: number, turn: EngineTurn) => timed("engine-shift", () => engineJob("shifts", held.inp, { rd }, { base: held.inp, turn }));
+  return { at: held.at, days: held.days, facts, shifts };
 }
 
 // ---------- a monthly plan file into the plan list (TX: Beda 09-12 18:01, D219; LV / MB: #243) ----------
@@ -827,13 +842,13 @@ export async function trackingInputs(): Promise<TrackInputs | null> {
   return (await inputsInForce())?.inp ?? null;
 }
 
-function runOf(held: Held, opts: { rd?: number; shift?: string }): { out: Promise<TrackOutput>; inp: TrackInputs } {
+function runOf(held: Held, opts: { rd?: number; shift?: string }, turn: EngineTurn = "page"): { out: Promise<TrackOutput>; inp: TrackInputs } {
   const inp: TrackInputs = { ...held.inp, ...(opts.rd !== undefined ? { rd: opts.rd } : {}), ...(opts.shift ? { shift: opts.shift } : {}) };
   const key = `${inp.rd}|${inp.shift}`;
   let out = held.runs.get(key);
   if (out) { held.runs.delete(key); held.runs.set(key, out); } // the oldest unused goes first
   else {
-    out = timed("engine", () => Promise.resolve().then(() => ENG.computeAll(inp)));
+    out = timed("engine", () => engineRun(inp, { base: held.inp, turn }));
     held.runs.set(key, out);
     out.catch(() => held.runs.delete(key));
     if (held.runs.size > KEEP) held.runs.delete(held.runs.keys().next().value as string);
@@ -853,49 +868,36 @@ function toDateRun(held: Held): { out: Promise<TrackOutput>; inp: TrackInputs } 
 const WHAT_IF_KEEP = 2; // a few: a review is opened, looked at, confirmed (or asked again from a second tab)
 /** A run on the inputs in force with a change (a plan file, papers under review, a Log fix), kept by what the change
  *  is: a review asked twice (a second click, two tabs, two people at once) makes one run, and a run under way is
- *  shared (audit DATA-9). It starts after the requests already waiting (a run holds the server about half a second). */
+ *  shared (audit DATA-9). */
 function whatIfRun(held: Held, change: string, inp: () => TrackInputs): Promise<TrackOutput> {
   const key = createHash("sha1").update(change).digest("base64");
   let out = held.whatIf.get(key);
   if (out) { held.whatIf.delete(key); held.whatIf.set(key, out); return out; }
-  out = new Promise<void>((r) => setImmediate(r)).then(() => timed("engine-review", async () => ENG.computeAll(inp())));
+  out = timed("engine-review", () => engineRun(inp(), { base: held.inp }));
   held.whatIf.set(key, out);
   out.catch(() => held.whatIf.delete(key));
   if (held.whatIf.size > WHAT_IF_KEEP) held.whatIf.delete(held.whatIf.keys().next().value as string);
   return out;
 }
 
-/** What a past day's own run gives the figures read day by day: each line's units made on the day (the Dashboard's
- *  trend, #782) and each TR MO component's finished units, painted or delivered, whichever is more (the delivery KPIs'
- *  oven days, as the weekly sheet's delay rule reads it, #628). One run of the day per inputs serves both, and only
- *  these few figures are kept (a run is about 7 MB); the day's run is read from the screens' cache when it is there,
- *  else made once and not kept, so the trend never pushes the screens' runs out (#976). */
-type DayFigures = { made: Partial<Record<ProductLine, number>>; finished: Map<string, number> };
-
-function figuresOfRun(o: TrackOutput, rd: number): DayFigures {
-  const finished = new Map<string, number>();
-  for (const b of orderPartsOf(o)) {
-    if (b.line !== "TX") continue;
-    for (const c of b.components) {
-      const fin = c.stages.filter((x) => x.stage === "Delivery" || x.stage === "Painting");
-      const k = receivedKey(rd, b.mo, c.component);
-      if (fin.length && !finished.has(k)) finished.set(k, Math.max(...fin.map((x) => x.done)));
-    }
-  }
-  return { made: Object.fromEntries(dashView(o, null).lines.map((l) => [screenLineOf(l.key), l.madeToday])), finished };
-}
-
-function dayFigures(held: Held, rd: number): Promise<DayFigures> {
+/** A past day's figures (lib/tracking/engineJobs.ts), kept per inputs: read from the screens' run of the day when it is
+ *  there, else from a run made for them and not kept (#976). */
+function dayFigures(held: Held, rd: number, turn: EngineTurn = "page"): Promise<DayFigures> {
   const kept = (held.dayFigures ??= new Map());
   let got = kept.get(rd);
   if (!got) {
-    const out = held.runs.get(`${rd}|${WHOLE_DAY}`)
-      ?? new Promise<void>((r) => setImmediate(r)).then(() => timed("engine-day", async () => ENG.computeAll({ ...held.inp, rd, shift: WHOLE_DAY })));
-    got = out.then((o) => figuresOfRun(o, rd));
+    const out = held.runs.get(`${rd}|${WHOLE_DAY}`);
+    got = out ? out.then((o) => figuresOfRun(o, rd)) : timed("engine-day", () => engineJob("figures", held.inp, { rd }, { base: held.inp, turn }));
     kept.set(rd, got);
     got.catch(() => kept.delete(rd));
   }
   return got;
+}
+
+/** Each line's units done to date as of recorded day `rd`, whole day (its pace). Null for a day with no production row. */
+export async function doneOnRecordedDay(rd: number): Promise<Partial<Record<ProductLine, number>> | null> {
+  const held = await inputsInForce();
+  return held?.days.includes(rd) ? (await dayFigures(held, rd)).done : null;
 }
 
 /** Each line's units made on recorded day `rd`, whole day (the Dashboard's made on the day). Null for a day with no
@@ -926,7 +928,7 @@ function warmDayFigures(held: Held, now = new Date()) {
   const days = [...new Set([...week, ...due, ...month])].filter((d) => !recorded.has(d) && !held.dayFigures?.has(d));
   const next = (i: number) => {
     if (S.cache !== held || i >= days.length) return;
-    void dayFigures(held, days[i]).catch(() => {}).finally(() => setTimeout(() => next(i + 1), WARM_GAP_MS));
+    void dayFigures(held, days[i], "background").catch(() => {}).finally(() => setTimeout(() => next(i + 1), WARM_GAP_MS));
   };
   setTimeout(() => next(0), WARM_GAP_MS);
 }
@@ -1013,7 +1015,7 @@ export async function engineTrackerRecordedBefore(before: number, recordedBefore
   }));
   const rd = ENG.logDays(inp).find((d) => d < before);
   if (rd === undefined) return { tr: [], lv: [] };
-  const out = ENG.computeAll({ ...inp, rd, shift: WHOLE_DAY });
+  const out = await engineRun({ ...inp, rd, shift: WHOLE_DAY }, { base: inp });
   return { tr: trTrackerRows(out), lv: lvTrackerRows(out) };
 }
 
@@ -1237,15 +1239,12 @@ export async function intakeStageWarnings(log: LogDraft[], days = STAGE_CHECK_DA
 
 const LOG_ROW_SELECT = { id: true, rowNo: true, cells: true, origin: true, recordedBy: true, recordedAt: true, fromFile: true, recordingId: true, changedAt: true, voidedAt: true, voidedBy: true, voidReason: true } as const;
 
-/** The Log page: a day's production rows (with the MO the engine placed each on), attendance rows and "No production"
- *  ticks (Zero Papers, #335), the papers of their recordings, and the days that hold a row (newest first). The newest
- *  recorded day when none is asked; a period (`day` to `toDay`, #455) lists every day of it, newest first. */
-export async function logView(day: string | null, toDay: string | null = day, output?: string): Promise<{ counted?: Record<number, number>; at: number; from: string; to: string; days: string[]; entries: LogEntry[]; att: AttEntry[]; zero: ZeroEntry[]; extra: LogEntry[]; stops: PaperStop[]; files: Record<number, RecordedFile[]>; texts: Record<number, string>; reviewed: Record<number, Reviewed>; missing: MissingPaper[]; grid: PaperGroup[] } | null> {
-  const held = await inputsInForce();
-  if (!held) return null;
+/** Every Log, attendance, "No production" and extra work row as the Log page reads it on the to-date run: what each row
+ *  needs a look for, its parts by name, the engine's words on it. Once per change of the inputs (every write of a
+ *  recorded row moves their stamp); a page takes the days it shows. */
+async function readLog(held: Held) {
   const run = toDateRun(held);
-  const [saidRight, rows, attRows, zeroRows, extraRows, out] = await Promise.all([
-    prisma.qualityAccepted.findMany({ where: { OR: RIGHT_MARKS.map((m) => ({ mark: { startsWith: m } })) }, select: { mark: true } }).then((ms) => new Set(ms.map((m) => m.mark))),
+  const [rows, attRows, zeroRows, extraRows, out] = await Promise.all([
     prisma.trackRow.findMany({ where: { ...COUNTED, tab: "log" }, select: LOG_ROW_SELECT }),
     prisma.trackRow.findMany({ where: { ...COUNTED, tab: "att" }, select: LOG_ROW_SELECT, orderBy: { rowNo: "asc" } }),
     prisma.trackRow.findMany({ where: { ...COUNTED, tab: "zero" }, select: LOG_ROW_SELECT, orderBy: { rowNo: "asc" } }),
@@ -1268,9 +1267,52 @@ export async function logView(day: string | null, toDay: string | null = day, ou
     });
     const odd = unusual.get(e.id);
     if (odd) e.review.push(odd);
-    // what a person said is right is asked about no more (#1257, #1270)
-    e.review = openReasons(e, saidRight);
   });
+  const att = attEntries(attRows as unknown as LogSourceRow[]), zero = zeroEntries(zeroRows as unknown as LogSourceRow[]), extra = extraEntries(extraRows as unknown as LogSourceRow[]);
+  for (const e of [...extra, ...att]) e.review = reviewReasons({ check: "", note: e.note, voided: !!e.voided });
+  const days = [...new Set([...all, ...att, ...zero, ...extra].map((e) => e.day).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort().reverse();
+  return { run, all, att, zero, extra, days, checkOf: new Map(all.map((e, n) => [e.id, checks[n]])) };
+}
+type LogRead = Awaited<ReturnType<typeof readLog>>;
+
+/** The stored MTR rows as the MTR page lists them, the gone ones too (marked, never counted). */
+async function readMtr(): Promise<MtrEntry[]> {
+  // every origin: the rows the sheet no longer has are listed too, marked gone (mtrEntries), and counted nowhere
+  const stored = await prisma.trackRow.findMany({ where: { tab: "mtr" }, select: { id: true, rowNo: true, cells: true, origin: true, voidedAt: true, voidReason: true } });
+  return mtrEntries(stored as unknown as StoredMtrRow[]);
+}
+
+/** Every recorded row, production and extra work, as the papers wrote it. */
+async function readRecorded(): Promise<LogEntry[]> {
+  const rows = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: { in: ["log", EXTRA_TAB] } }, select: { ...LOG_ROW_SELECT, tab: true } });
+  const of = (extra: boolean) => rows.filter((r) => (r.tab === EXTRA_TAB) === extra) as unknown as LogSourceRow[];
+  return [...logEntries(of(false), []), ...extraEntries(of(true))];
+}
+
+/** The stored rows read once per change of the inputs, shared by the pages that list them; a reader never changes them. */
+interface StoredReads { log: LogRead; mtr: MtrEntry[]; recorded: LogEntry[] }
+const READS: { [K in keyof StoredReads]: (held: Held) => Promise<StoredReads[K]> } = { log: readLog, mtr: readMtr, recorded: readRecorded };
+function storedRead<K extends keyof StoredReads>(held: Held, name: K): Promise<StoredReads[K]> {
+  const kept = (held.reads ??= new Map()) as Map<K, Promise<StoredReads[K]>>;
+  let got = kept.get(name);
+  if (!got) { kept.set(name, (got = READS[name](held))); got.catch(() => kept.delete(name)); }
+  return got;
+}
+
+/** The Log page: a day's production rows (with the MO the engine placed each on), attendance rows and "No production"
+ *  ticks (Zero Papers, #335), the papers of their recordings, and the days that hold a row (newest first). The newest
+ *  recorded day when none is asked; a period (`day` to `toDay`, #455) lists every day of it, newest first. */
+export async function logView(day: string | null, toDay: string | null = day, output?: string): Promise<{ counted?: Record<number, number>; at: number; from: string; to: string; days: string[]; entries: LogEntry[]; att: AttEntry[]; zero: ZeroEntry[]; extra: LogEntry[]; stops: PaperStop[]; files: Record<number, RecordedFile[]>; texts: Record<number, string>; reviewed: Record<number, Reviewed>; missing: MissingPaper[]; grid: PaperGroup[] } | null> {
+  const held = await inputsInForce();
+  if (!held) return null;
+  const [saidRight, read] = await Promise.all([
+    prisma.qualityAccepted.findMany({ where: { OR: RIGHT_MARKS.map((m) => ({ mark: { startsWith: m } })) }, select: { mark: true } }).then((ms) => new Set(ms.map((m) => m.mark))),
+    storedRead(held, "log"),
+  ]);
+  const { run, all, days, checkOf } = read;
+  // the rows of the days asked, each its own copy: what this page adds to a row is not kept with the read; what a person
+  // said is right is asked about no more (#1257, #1270)
+  const own = (e: LogEntry): LogEntry => ({ ...e, review: openReasons(e, saidRight) });
   // The dashboard counts pieces, while the Log keeps each paper's original quantity.
   // Join by position BEFORE filtering or reversing. Only a dashboard link needs this run.
   const rd = output && day && day === toDay ? serialOf(day) : null;
@@ -1282,21 +1324,15 @@ export async function logView(day: string | null, toDay: string | null = day, ou
       if (row.stage === output && all[row.index]) counted[all[row.index].id] = row.pieces;
     }
   }
-  const allAtt = attEntries(attRows as unknown as LogSourceRow[]);
-  const allZero = zeroEntries(zeroRows as unknown as LogSourceRow[]);
-  const allExtra = extraEntries(extraRows as unknown as LogSourceRow[]);
-  for (const e of allExtra) e.review = openReasons({ ...e, review: reviewReasons({ check: "", note: e.note, voided: !!e.voided }) }, saidRight);
-  for (const a of allAtt) a.review = reviewReasons({ check: "", note: a.note, voided: !!a.voided });
-  const days = [...new Set([...all, ...allAtt, ...allZero, ...allExtra].map((e) => e.day).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)))].sort().reverse();
   // Only an unspecified day defaults to the newest. An explicit empty day must stay empty.
   const period = !!day && !!toDay && toDay > day;
   const from = day && serialOf(day) !== null ? day : days[0] ?? "", to = period ? toDay! : from;
   const inPeriod = (d: string) => d >= from && d <= to;
   // newest first: by day, and in a day the latest recorded first (as one day always listed them)
-  const entries = all.filter((e) => inPeriod(e.day)).reverse().sort((a, b) => b.day.localeCompare(a.day));
-  const att = allAtt.filter((e) => inPeriod(e.day)).sort((a, b) => b.day.localeCompare(a.day));
-  const zero = allZero.filter((e) => inPeriod(e.day)).sort((a, b) => b.day.localeCompare(a.day));
-  const extra = allExtra.filter((e) => inPeriod(e.day)).reverse().sort((a, b) => b.day.localeCompare(a.day));
+  const entries = all.filter((e) => inPeriod(e.day)).map(own).reverse().sort((a, b) => b.day.localeCompare(a.day));
+  const att = read.att.filter((e) => inPeriod(e.day)).map((e) => ({ ...e })).sort((a, b) => b.day.localeCompare(a.day));
+  const zero = read.zero.filter((e) => inPeriod(e.day)).sort((a, b) => b.day.localeCompare(a.day));
+  const extra = read.extra.filter((e) => inPeriod(e.day)).map(own).reverse().sort((a, b) => b.day.localeCompare(a.day));
   const recs = [...new Set([...entries, ...att, ...extra].map((e) => e.recording).filter((x): x is number => x !== null))];
   const [kept, stopRows] = await Promise.all([
     recs.length ? prisma.trackRecording.findMany({ where: { id: { in: recs } }, select: { id: true, files: true, text: true, reviewedAt: true, reviewedBy: true, places: true } }) : [],
@@ -1323,7 +1359,6 @@ export async function logView(day: string | null, toDay: string | null = day, ou
   const missing: MissingPaper[] = dayOut ? papersOfDayOf(from, expectedPapers(dayOut)).missing : [];
   const grid = dayOut ? paperGridOf(dayOut.result.papers.expected) : [];
   for (const e of [...entries, ...extra]) e.dept = rowDept(e);
-  const checkOf = new Map(all.map((e, n) => [e.id, checks[n]]));
   for (const e of entries) if (!e.voided) e.went = wentOf(checkOf.get(e.id), recordedPieces(e) ?? e.qty ?? 0);
   for (const e of extra) if (!e.voided) e.went = extraWent(e.qty ?? 0);
   const files: Record<number, RecordedFile[]> = Object.fromEntries(kept.map((r) => [r.id, r.files as unknown as RecordedFile[]]));
@@ -1333,10 +1368,9 @@ export async function logView(day: string | null, toDay: string | null = day, ou
 }
 
 /** Every recorded row, production and extra work, as the papers wrote it: no engine run (Records › Machines, #1287). */
-export async function recordedRows(): Promise<LogEntry[]> {
-  const rows = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: { in: ["log", EXTRA_TAB] } }, select: { ...LOG_ROW_SELECT, tab: true } });
-  const of = (extra: boolean) => rows.filter((r) => (r.tab === EXTRA_TAB) === extra) as unknown as LogSourceRow[];
-  return [...logEntries(of(false), []), ...extraEntries(of(true))];
+export async function recordedRows(): Promise<readonly LogEntry[]> {
+  const held = await inputsInForce();
+  return held ? storedRead(held, "recorded") : readRecorded();
 }
 
 /** The Log's tabs' counts (#1003): its live production + extra work rows over the days shown, the attendance rows and
@@ -1495,13 +1529,12 @@ export async function extraWorkOfMos(mos: ReadonlySet<string>): Promise<LogEntry
 /** The MTR page (#456): the stored MTR rows of a period, the gone ones too (marked, never counted), and the hourly
  *  sync's last runs. */
 export async function mtrPageView(from: string | null, to: string | null): Promise<{ rows: MtrEntry[]; days: string[]; readAt: string | null; runs: MtrRunView[] }> {
-  const [stored, meta, runs] = await Promise.all([
-    // every origin: the rows the sheet no longer has are listed too, marked gone (mtrEntries), and counted nowhere
-    prisma.trackRow.findMany({ where: { tab: "mtr" }, select: { id: true, rowNo: true, cells: true, origin: true, voidedAt: true, voidReason: true } }),
+  const held = await inputsInForce();
+  const [all, meta, runs] = await Promise.all([
+    held ? storedRead(held, "mtr") : readMtr(),
     prisma.trackMeta.findFirst({ select: { mtrReadAt: true } }),
     prisma.mtrSyncRun.findMany({ orderBy: { at: "desc" }, take: 20, select: { id: true, at: true, source: true, by: true, result: true, read: true, added: true, changed: true, gone: true, revived: true, missing: true, badQty: true, datesSkipped: true, tookMs: true, message: true } }),
   ]);
-  const all = mtrEntries(stored as unknown as StoredMtrRow[]);
   return {
     rows: mtrInPeriod(all, from, to),
     days: [...new Set(all.map((e) => e.day).filter(Boolean))].sort(),
@@ -1519,8 +1552,7 @@ export async function mtrReconcileView(): Promise<{ cutoff: string; alloc: MtrAl
   if (!held) return null;
   const run = toDateRun(held), out = await run.out, d = mtrDetailsOf(out);
   if (!d || typeof run.inp.rd !== "number") return null;
-  const stored = await prisma.trackRow.findMany({ where: { tab: "mtr" }, select: { id: true, rowNo: true, cells: true, origin: true, voidedAt: true, voidReason: true } });
-  const entries = mtrEntries(stored as unknown as StoredMtrRow[]);
+  const entries = await storedRead(held, "mtr");
   const done = run.inp.mtr.filter((r) => /^done$/i.test(String(r[MTR_COLS.status] ?? "").trim()));
   const doneOut = await whatIfRun(held, `mtr-done-only|${run.inp.rd}`, () => ({ ...run.inp, mtr: done }));
   const deliveredOf = (o: TrackOutput) => new Map(o.result.orders.filter((x) => x.tab === "TX" && x.mo).map((x) => [x.mo, Number(x.deliveredToDate) || 0] as const));

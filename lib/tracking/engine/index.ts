@@ -2,7 +2,7 @@
 // screens show out (TrackOutput). Rules change here, with their ADR (docs/adr/); the number lock (numberLock.ts) proves a
 // refactor changes no number.
 import { VER, computeAll, logDays } from "./core";
-export { closedNoPaperOf, dashboardPieceRows, logRowsOf, mtrDetailsOf, orderPartsOf, traceFiguresOf, weekCompsOf, type LogRowRead, type MtrDetails, type TraceFigure } from "./core";
+export { closedNoPaperOf, dashboardPieceRows, logRowsOf, mtrDetailsOf, orderPartsOf, packRun, traceFiguresOf, unpackRun, weekCompsOf, type LogRowRead, type MtrDetails, type PackedRun, type TraceFigure } from "./core";
 export { moKey, partNos, weeklyBalance } from "./inputs/text";
 export { IN_COUNT } from "./counts";
 export { weeksInForce } from "./weeks";

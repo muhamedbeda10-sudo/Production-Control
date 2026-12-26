@@ -329,6 +329,14 @@ interface RunDetails { figures: TraceFigure[]; parts: OrderParts[]; pieceRows: P
 function detailsOf(out: object) {
   return (out as { [DETAILS]?: RunDetails })[DETAILS];
 }
+/** A run and what is kept beside it (out of JSON), as one plain value a worker thread can post. */
+export interface PackedRun { out: ReturnType<typeof computeAll>; details: RunDetails | undefined }
+export const packRun = (out: ReturnType<typeof computeAll>): PackedRun => ({ out, details: detailsOf(out) });
+/** The run a worker thread posted, with what is kept beside it back in its place. */
+export function unpackRun({ out, details }: PackedRun): ReturnType<typeof computeAll> {
+  if (details) Object.defineProperty(out, DETAILS, { value: details });
+  return out;
+}
 
 /** Source positions in the same order as logChecks. */
 export function dashboardPieceRows(out: object): readonly PieceSource[] {

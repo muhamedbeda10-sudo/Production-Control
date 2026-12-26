@@ -32,7 +32,8 @@ function weekDaysOf(w: WeeklyPlanTracker | null): Map<string, MapMo["week"]> {
 export async function engineActiveBoms(line: ProductLine): Promise<{ boms: ActiveBom[]; month: string; countedTo: string | null } | null> {
   const t = await engineTracker();
   if (!t) return null;
-  const week = hasWeeklyPlan(line) ? await engineWeekly(null).catch(() => null) : null;
+  // a failed read is an error, not a shorter list: the parts check keeps what it gets here until the next change
+  const week = hasWeeklyPlan(line) ? await engineWeekly(null) : null;
   const weekBoms = new Set((week?.days ?? []).flatMap((d) => d.rows.map((r) => cellKey(r.bom))).filter(Boolean));
   const month = monthInForce();
   return { boms: activeBoms({ orders: lineOrders(t, line), blocks: t.parts.filter((p) => screenLineOf(p.line) === line), month, weekBoms, hasMap: hasMapOf(t.pmap, line) }), month, countedTo: t.countedTo };

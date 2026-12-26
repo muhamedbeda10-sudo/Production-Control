@@ -43,9 +43,9 @@ export interface OrderPage {
   siblings: string[]; noPartsMap: boolean;
 }
 
-/** How long the page waits for the expected finish. It reads the stored facts of the last 40 days, which a write leaves to
+/** How long the page waits for the expected finish: kept per change of the inputs, it is there at once. Its first making reads the stored facts of the last 40 days, which a write leaves to
  *  be built again: then the page opens without it and fills it in. */
-const FINISH_WAIT_MS = 1500;
+const FINISH_WAIT_MS = 200;
 
 export async function orderPage(line: ProductLine, of: { mo?: string; bom?: string }, day: string, see: { closeout: boolean }): Promise<{ page: OrderPage; later: Promise<OrderFinish> | null } | null> {
   const flow = componentFinishView(day).catch((e) => { console.error("[order] expected finish", e); return null; });
