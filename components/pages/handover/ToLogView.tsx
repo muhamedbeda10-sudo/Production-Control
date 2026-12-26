@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, DataTable, Empty, Link, Notice, PageBar, SearchInput, Segmented, useConfirm, type Column } from "hadi-ui";
+import { Sums, Button, DataTable, Empty, Link, Notice, PageBar, SearchInput, Segmented, useConfirm, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { addFromPlanTracker, undoLogged } from "@/app/handover/actions";
 import { downloadXlsx } from "@/components/downloadXlsx";
@@ -78,8 +78,8 @@ export function ToLogView({ rows, d, can, counts, mtr }: ViewProps & { rows: Clo
             actions={able.length > 0 && <Button variant="main" busy={pending} onClick={() => void log(able)}>Log all {formatFigure(able.length)}</Button>} /></div>
           {msg && <div className="new-says"><Notice tone={msg.ok ? "success" : "danger"}>{msg.text}{msg.ok && logged.length > 0 && <> <Button disabled={pending} onClick={undo}>Undo</Button></>}</Notice></div>}
         </>}
-        table={<div className="new-list"><DataTable fill={!printing} phone="cards" name="handover-to-log" label="Finished, not logged" noun={{ one: "row", other: "rows" }} columns={columns} rows={shown} rowKey={keyOf}
-          bulk={PRODUCT_LINES.some((l) => can[l]) ? (picked, clear) => <Button variant="main" disabled={pending || !picked.some((w) => can[w.line])} onClick={() => void log(picked, clear)}>Log these</Button> : undefined}
+        table={<div className="new-list"><DataTable fill={!printing} full phone="cards" name="handover-to-log" label="Finished, not logged" noun={{ one: "row", other: "rows" }} columns={columns} rows={shown} rowKey={keyOf}
+          bulk={PRODUCT_LINES.some((l) => can[l]) ? (picked, clear) => <><Sums items={[{ label: "To log", amounts: picked.map((w) => ({ value: w.waiting, unit: "pieces" })) }]} /><Button variant="main" disabled={pending || !picked.some((w) => can[w.line])} onClick={() => void log(picked, clear)}>Log these</Button></> : undefined}
           onExport={(list) => void downloadXlsx(list.map((w) => ({ Order: w.mo, BoM: w.bom, Line: LINE_NAME[w.line], Component: w.product, "Plan month": w.month, "Finished since": w.since, "On the log": w.onLog, "To log": w.waiting })), "Finished, not logged", "To log")}
           empty={rows.length ? <Empty title="No row matches" action={<Button onClick={() => { setLine(""); setQ(""); }}>Clear the filters</Button>} /> : <Empty title="Everything finished is logged">A transformer component shows here once the MTR has it, a panel or a meter box once it is painted.</Empty>}
           note={TO_LOG_HOW.counts} /></div>}

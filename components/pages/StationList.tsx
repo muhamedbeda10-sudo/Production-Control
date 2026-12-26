@@ -3,7 +3,7 @@
 import { LINE_NAME } from "@/lib/domain/lines";
 import { useMemo } from "react";
 import { Printer } from "lucide-react";
-import { Badge, Button, CountFilter, DataTable, Empty, Link, PageBar, SearchInput, Status, type Column } from "hadi-ui";
+import { Sums, Badge, Button, CountFilter, DataTable, Empty, Link, PageBar, SearchInput, Status, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { LineSwitch } from "@/components/pages/LineSwitch";
@@ -41,10 +41,10 @@ export function StationList({ list, d, mtrTo, canNote }: { list: List; d: PageDa
           options={list.stations.map((s) => ({ value: s.station, label: s.late ? `${STATION_LABEL[s.station]} (${formatFigure(s.late)} late)` : STATION_LABEL[s.station], count: s.ready }))} />
       </>}
       table={<div className="new-list">{!station ? <Empty title="No open order on this line">Its plan is finished, or none is in yet.</Empty> : (
-        <DataTable key={`${list.line}|${station}`} fill={!printing} phone="cards" name={`orders-station-${station.toLowerCase()}`}
+        <DataTable key={`${list.line}|${station}`} fill={!printing} full phone="cards" name={`orders-station-${station.toLowerCase()}`}
           label={`${STATION_LABEL[station]}, ${LINE_NAME[list.line]}`} noun={{ one: "line", other: "lines" }}
           columns={columns} rows={rows} rowKey={(r) => r.key}
-          bulk={canNote ? (picked, clear) => <ReasonForAll day={d.day} rows={picked} done={clear} /> : undefined}
+          bulk={canNote ? (picked, clear) => <><Sums items={[{ label: "Ready", amounts: picked.filter((r) => !r.toMake).map((r) => ({ value: r.ready, unit: "components" })) }]} /><ReasonForAll day={d.day} rows={picked} done={clear} /></> : undefined}
           onExport={(shown, cols) => void downloadXlsx(excelRows(shown, cols), `Orders ${list.line} ${STATION_LABEL[station]} ${d.day}`, STATION_LABEL[station])}
           empty={find.trim() ? <Empty title={`Nothing here matches "${find.trim()}"`} action={<Button onClick={() => setFind("")}>Clear the search</Button>}>Only this station&apos;s list is searched. The box on top finds any order.</Empty> : <Empty title="Nothing waits here">The station before has finished nothing this one has not.</Empty>}
           note={<>{stationHow(station).counts} {count?.toMake ? `Fins still to make: ${formatFigure(count.toMake)}, not in the sum. ` : ""}The latest order first, then the nearest due day. Late as of {formatDayShort(d.day)}{mtrTo ? `, counted to the last MTR, ${formatDayShort(mtrTo)}` : ""}.</>} />

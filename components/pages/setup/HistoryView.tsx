@@ -69,7 +69,7 @@ export function HistoryView({ rows, more, since, filter, paged, tables }: { rows
           </div>} /></div>
           {error && <div className="new-says"><Notice tone="danger">{error}</Notice></div>}
         </>}
-        table={<div className="new-list"><DataTable fill phone="cards" name="setup-history" label="Change history" noun={{ one: "change", other: "changes" }} busy={busy} columns={columns} rows={lines} rowKey={(l) => String(l.id)}
+        table={<div className="new-list"><DataTable fill full phone="cards" name="setup-history" label="Change history" noun={{ one: "change", other: "changes" }} busy={busy} columns={columns} rows={lines} rowKey={(l) => String(l.id)}
           onExport={(shown) => void downloadXlsx(shown.map((l) => ({ When: formatDateTime(l.atISO), Who: l.who, Record: l.kind, About: aboutOf(l) ?? "", "What changed": [l.what, ...l.changes.map((c) => `${c.label}: ${c.from ? `${c.from} becomes ` : ""}${c.to}`)].join("; "), Why: l.reason })), "Change history", "Changes")}
           note={<>{paged && <><Link href={hrefOf({})}>Back to the newest</Link> </>}{more && last !== undefined && <><Link href={hrefOf({ before: String(last) })}>Older changes</Link> </>}{since && <span className="hd-muted">Kept since {formatDateTime(since)}.</span>}</>}
           empty={<Empty title={on || paged ? "No change matches" : "No change yet"} action={on ? <Button onClick={() => { setQ(""); go({ table: "", action: "", q: "", from: "", to: "" }); }}>Clear the filters</Button> : undefined}>{on || paged ? "Wider dates or another word may have some." : "Every change to an order, a record, an account or a setting shows here."}</Empty>} /></div>} />

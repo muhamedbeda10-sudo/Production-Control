@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Ban, CheckCheck, Copy, FileImage, History as HistoryIcon, Pencil, Plus, Undo2 } from "lucide-react";
-import { Badge, Button, Combobox, CountFilter, DataTable, DateRange, EditCell, Empty, Field, Link, MultiSelect, Notice, PageBar, SearchInput, Select, SidePanel, Status, useConfirm, useToast, type Column, type MenuEntry } from "hadi-ui";
+import { Sums, Badge, Button, Combobox, CountFilter, DataTable, DateRange, EditCell, Empty, Field, Link, MultiSelect, Notice, PageBar, SearchInput, Select, SidePanel, Status, useConfirm, useToast, type Column, type MenuEntry } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { fixOf, type Change } from "@/components/logChange";
 import { downloadXlsx } from "@/components/downloadXlsx";
@@ -191,7 +191,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
   const askedNow = current && r.needsLook(current) && !fixing ? current : null;
 
   const table = wrap(
-    <DataTable key={view} fill={!printing && !typed.length} phone="cards" onOpen={opens} pageSize={typed.length ? 25 : undefined} name={`records-${view}`} label={looking ? "Rows to look at" : "Recorded rows"} noun={{ one: "row", other: "rows" }}
+    <DataTable key={view} fill={!printing && !typed.length} full phone="cards" onOpen={opens} pageSize={typed.length ? 25 : undefined} name={`records-${view}`} label={looking ? "Rows to look at" : "Recorded rows"} noun={{ one: "row", other: "rows" }}
       toolbar={looking ? <>{looks.rows > 0 && <CountFilter label="Why they ask" value={why ? [why] : []} onChange={(v) => setWhy(v.find((x) => x !== why) ?? "")} options={looks.kinds.map((k) => ({ value: k.kind, label: k.kind, count: k.count }))} />}{dayDone}</> : undefined}
       columns={columns} rows={rows} rowKey={(e) => String(e.id)} openKey={at === null ? null : String(at)}
       rowTone={(e) => (e.voided || isExtra(e) ? undefined : ["Not counted", "Over plan"].includes(countedOf(e).word) ? "danger" : !looking && r.needsLook(e) ? "warning" : undefined)}
@@ -257,7 +257,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
 export function Bulk({ rows, menu, clear }: { rows: LogEntry[]; menu: MenuEntry[]; clear: () => void }) {
   const live = rows.filter((e) => !e.voided);
   return <>
-    <span>{formatFigure(live.reduce((n, e) => n + (e.qty ?? 0), 0))} in all</span>
+    <Sums items={[{ label: "In all", amounts: live.map((e) => ({ value: e.qty, unit: "as written" })) }]} />
     {menu.filter((m) => m !== "line").map((m) => <Button key={m.label} variant={m.danger ? "danger" : undefined} icon={m.icon} onClick={() => { m.onSelect(); clear(); }}>{m.label}</Button>)}
   </>;
 }

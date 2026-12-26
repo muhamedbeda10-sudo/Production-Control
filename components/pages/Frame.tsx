@@ -2,9 +2,10 @@
 
 import { createContext, useCallback, useContext, useState, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import dynamic from "next/dynamic";
 import NextLink from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Download, LogOut, MonitorX, Moon, Sun } from "lucide-react";
+import { ALargeSmall, Download, LogOut, MonitorX, Moon, Sun } from "lucide-react";
 import { AppShell, Banner, Button, CommandPalette, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useConfirm, useMedia, useToast, Sign, type SignName, type Command, type MenuEntry, type NavItem } from "hadi-ui";
 import { useCarryLine } from "@/components/LineContext";
 import { keptStore } from "@/components/pages/keptStore";
@@ -18,6 +19,7 @@ import { appNav, navHere, type NavPage } from "@/lib/domain/appNav";
 import { carryPeriod } from "@/lib/domain/filterCarry";
 import { formatFigure } from "@/lib/domain/format";
 import { SEARCH_MIN, searchHits, type SearchAccess, type SearchCode, type SearchOrder } from "@/lib/domain/globalSearch";
+import { sizesOf, type ChosenSizes } from "@/lib/domain/userPrefs";
 import type { ThemeChoice } from "@/lib/domain/theme";
 import { installApp, useInstallWay } from "@/components/installApp";
 import { signOut, signOutEverywhere } from "@/lib/signOut";
@@ -27,6 +29,7 @@ import { signOut, signOutEverywhere } from "@/lib/signOut";
 // of the page's first line. The menu is the app's own (lib/domain/appNav.ts).
 
 const ICON = 18;
+const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice"), { ssr: false });
 
 const TopSlot = createContext<HTMLElement | null>(null);
 /** What the page on screen puts in the top bar: its day and shift. */
@@ -51,18 +54,20 @@ export interface FrameUser { id: number; name: string; isAdmin: boolean; isOwner
 
 export function Frame({ user, theme, kept, children }: { user: FrameUser; theme: ThemeChoice | null; /** What the person set on these pages before. */ kept: { key: string; value: string }[]; children: ReactNode }) {
   const [store] = useState(() => keptStore(kept)); // one for the visit: another one is read again
+  const [sizes, setSizes] = useState(() => sizesOf(store.read("sizes")));
+  const keepSizes = (next: ChosenSizes) => { setSizes(next); store.write("sizes", next); };
   return (
-    <HadiProvider fullPage store={store} density="compact" locale="en-GB" theme={useThemeChoice(theme)} link={NextLink}>
-      <ToastProvider><Shell user={user}>{children}</Shell></ToastProvider>
+    <HadiProvider fullPage store={store} density={sizes.density} textSize={sizes.text} locale="en-GB" theme={useThemeChoice(theme)} link={NextLink}>
+      <ToastProvider><Shell user={user} sizes={sizes} onSizes={keepSizes}>{children}</Shell></ToastProvider>
     </HadiProvider>
   );
 }
 
-function Shell({ user, children }: { user: FrameUser; children: ReactNode }) {
+function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: ChosenSizes; onSizes: (s: ChosenSizes) => void; children: ReactNode }) {
   const pathname = usePathname(), query = useSearchParams().toString(), router = useRouter();
   const canSee = useCanSee(), counts = useNavCounts(), carryLine = useCarryLine(), version = useNewVersion(), phone = useMedia("(max-width: 1023px)");
   useKeepPlace();
-  const [slot, openSlot] = useSlot(), [finding, setFinding] = useState(false);
+  const [slot, openSlot] = useSlot(), [finding, setFinding] = useState(false), [sizing, setSizing] = useState(false);
   const nav = appNav({ canSee, isAdmin: user.isAdmin, isOwner: user.isOwner }, { pathname: pathname, search: query });
   // a link takes the day or period picked along, and the line on screen where the page reads one
   const go = (p: NavPage) => carryPeriod(p.allLines ? p.href : carryLine(p.href), query);
@@ -83,7 +88,7 @@ function Shell({ user, children }: { user: FrameUser; children: ReactNode }) {
       .map((h) => ({ id: h.key, label: h.sub ? `${h.title} · ${h.sub}` : h.title, group: h.kind === "bom" ? "BoMs" : "Orders", words: text, run: () => router.push(h.href) }));
   };
 
-  const foot = <Foot links={nav.setup.map((p) => ({ ...p, href: carryPeriod(p.href, query) }))} name={user.name} phone={phone} />;
+  const foot = <Foot links={nav.setup.map((p) => ({ ...p, href: carryPeriod(p.href, query) }))} name={user.name} phone={phone} onSize={() => setSizing(true)} />;
 
   return (
     <AppShell
@@ -96,6 +101,7 @@ function Shell({ user, children }: { user: FrameUser; children: ReactNode }) {
       banner={version && <Banner kind="update" action={<><Button onClick={version.reload}>Reload now</Button><Button variant="quiet" onClick={version.later}>Later</Button></>} />}
     >
       <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>
+      {sizing && <SizeChoice value={sizes} onChange={onSizes} onClose={() => setSizing(false)} />}
       <CommandPalette open={finding} onOpen={setFinding} commands={pages} find={find} />
     </AppShell>
   );
@@ -105,7 +111,7 @@ function Shell({ user, children }: { user: FrameUser; children: ReactNode }) {
 const letters = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
 
 /** Setup's pages and the account: two buttons at the foot of the menu, one menu in a phone's bar, which has room for one. */
-function Foot({ links, name, phone }: { links: NavPage[]; name: string; phone: boolean }) {
+function Foot({ links, name, phone, onSize }: { links: NavPage[]; name: string; phone: boolean; onSize: () => void }) {
   const router = useRouter(), { theme } = useHadi(), [leaving, leave] = useTransition(), install = useInstallWay(), toast = useToast(), [confirm, dialog] = useConfirm();
   const everywhere = async () => { if (await confirm({ title: "Sign out on every device?", body: "This one too. Work typed and not saved on any of them is lost.", confirm: "Sign out everywhere", danger: true })) leave(() => signOutEverywhere()); };
   const setup = links.map((l): MenuEntry => {
@@ -116,6 +122,7 @@ function Foot({ links, name, phone }: { links: NavPage[]; name: string; phone: b
     theme === "dark"
       ? { label: "Switch to light", icon: <Sun size={ICON} aria-hidden />, onSelect: () => keepTheme("light") }
       : { label: "Switch to dark", icon: <Moon size={ICON} aria-hidden />, onSelect: () => keepTheme("dark") },
+    { label: "Size of words and rows", icon: <ALargeSmall size={ICON} aria-hidden />, onSelect: onSize },
     ...(install ? [{ label: "Install the app", icon: <Download size={ICON} aria-hidden />, onSelect: () => (install === "prompt" ? void installApp() : toast("In Safari press Share, then Add to Home Screen")) }] : []),
     { label: `Sign out ${name}`, icon: <LogOut size={ICON} aria-hidden />, disabled: leaving, onSelect: () => leave(() => signOut()) },
     { label: "Sign out on every device", icon: <MonitorX size={ICON} aria-hidden />, disabled: leaving, onSelect: () => void everywhere() },

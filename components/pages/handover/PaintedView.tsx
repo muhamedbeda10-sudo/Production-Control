@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Copy, Printer } from "lucide-react";
-import { Badge, Button, DataTable, Empty, Link, Notice, PageBar, SearchInput, Status, type Column } from "hadi-ui";
+import { Sums, Badge, Button, DataTable, Empty, Link, Notice, PageBar, SearchInput, Status, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { useAddress } from "@/components/pages/useAddress";
@@ -45,8 +45,8 @@ export function PaintedView({ rows, mtrTo, d, counts, mtr }: ViewProps & { rows:
           actions={shown.length > 0 && <><Button icon={<Printer size={16} aria-hidden />} onClick={print}>Print</Button><Button variant="main" icon={<Copy size={16} aria-hidden />} onClick={() => void copy(shown)}>Copy the list</Button></>} /></div>
         {msg && <div className="new-says"><Notice tone={msg.ok ? "success" : "danger"}>{msg.text}</Notice></div>}
       </>}
-      table={<div className="new-list"><DataTable fill={!printing} phone="cards" name="handover-painted" label="Painted, not on the MTR" noun={{ one: "order", other: "orders" }} columns={columns} rows={shown} rowKey={(o) => o.key} rowTone={(o) => (o.daysLate === null ? undefined : "danger")}
-        bulk={(picked) => <Button icon={<Copy size={16} aria-hidden />} onClick={() => void copy(picked)}>Copy these</Button>}
+      table={<div className="new-list"><DataTable fill={!printing} full phone="cards" name="handover-painted" label="Painted, not on the MTR" noun={{ one: "order", other: "orders" }} columns={columns} rows={shown} rowKey={(o) => o.key} rowTone={(o) => (o.daysLate === null ? undefined : "danger")}
+        bulk={(picked) => <><Sums items={[{ label: "To give", amounts: picked.map((o) => ({ value: o.pieces, unit: "pieces" })) }]} /><Button icon={<Copy size={16} aria-hidden />} onClick={() => void copy(picked)}>Copy these</Button></>}
         onExport={(list) => void downloadXlsx(list.map((o) => Object.fromEntries(HEADS.map((h, i) => [h, cells(o)[i]]))), `Painted, not on the MTR ${d.day}`, "To give")}
         empty={rows === null ? <Empty title="No tracking data yet">The orders show once the plans and papers are in.</Empty> : rows.length ? <Empty title="No order matches" action={<Button onClick={() => setQ("")}>Clear the search</Button>} /> : <Empty title="Every painted transformer piece is on the MTR" />}
         note={<><span>Counted to {formatDayShort(d.day)} by the papers{mtrTo ? `, to ${formatDayShort(mtrTo)} by the MTR` : ""}.</span> <span className="new-wide-only">{PAINTED_HOW.rule}</span></>} /></div>}
