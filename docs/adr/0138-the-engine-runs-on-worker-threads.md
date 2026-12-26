@@ -6,7 +6,7 @@ Beda 26-12 (#1314): make the app two to three times faster. A run of the engine 
 
 1. **The runs are jobs on a few worker threads** (`lib/server/enginePool.ts`, the thread `scripts/engine-worker.ts`): two on the factory's server. The server's own thread draws pages and reads the database.
 2. **A job works from the inputs alone** (`lib/tracking/engineJobs.ts`): the run itself, a day's few figures, a day's facts, its shifts' facts. The big ones stay in the thread and only what is read of them comes back.
-3. **A page's job goes first**, then what a page shows after it, then the background, which never holds more than one thread.
+3. **A page's job goes first**, then what a page shows after it, then the background, which never holds more than one thread. A job already asked for keeps the turn it was asked with.
 4. **The same code runs in the server when there is no thread**: no built worker (development, scripts, tests), another version, or a thread that ended. Slower, the same figures, and the error is kept (ADR 0136).
 5. **What several pages read is worked out once per change of the inputs** (`oncePerInputs`, `storedRead`): the Log with its reviews, the MTR rows, the finish of the components. Every write of a recorded row moves the inputs' stamp, so nothing old is shown.
 

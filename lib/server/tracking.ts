@@ -618,7 +618,7 @@ export async function warmTracking(): Promise<void> {
  *  page opens on them made; a newer write stops them. */
 async function warmToday(held: Held): Promise<void> {
   const week = held.days.filter((d) => d > held.days[0] - TREND_DAYS), rest = [...new Set([...week, ...held.days.slice(PACE, PACE + 1)])];
-  const one = async () => { for (let rd = rest.shift(); rd !== undefined && S.cache === held; rd = rest.shift()) await dayFigures(held, rd).catch(() => {}); };
+  const one = async () => { for (let rd = rest.shift(); rd !== undefined && S.cache === held; rd = rest.shift()) await dayFigures(held, rd, "later").catch(() => {}); };
   await Promise.all([one(), one()]);
 }
 

@@ -35,8 +35,10 @@ type Job = { n: number; id: number; base: TrackInputs; name: EngineJobName; ask:
 type Thread = { worker: Worker; ready: boolean; job: Job | null; sent: number[] };
 type Pool = { ver: string; threads: Thread[]; waiting: Job[]; ids: WeakMap<TrackInputs, number>; next: number; ended: number; off: boolean };
 // one pool per server process: Next builds the pages, the routes and the start-up hook as separate bundles
-const G = globalThis as { __enginePool?: Pool };
+const G = globalThis as { __enginePool?: Pool; __engineTold?: boolean };
 const P = (G.__enginePool ??= { ver: ENG.VER, threads: [], waiting: [], ids: new WeakMap(), next: 1, ended: 0, off: process.env.NODE_ENV !== "production" || !existsSync(FILE) });
+// told once, by the running server (the app's own build comes before the worker's)
+if (process.env.NODE_ENV === "production" && process.env.NEXT_PHASE !== "phase-production-build" && !existsSync(FILE) && !G.__engineTold) { G.__engineTold = true; logError("engine worker: not built, the runs are made in the server", new Error("scripts/dist/engine-worker.cjs is missing")); }
 
 function start(): void {
   // the bundler must not look for the file: it is built apart, after the app
@@ -101,12 +103,13 @@ export interface EngineAsk { /** The inputs in force the job's own are made from
 /** A job on `inp`, on a worker thread; here when there is none, or when the thread ended under it. */
 export async function engineJob<K extends EngineJobName>(name: K, inp: TrackInputs, ask: EngineJobs[K]["ask"], { base, turn = "page" }: EngineAsk): Promise<EngineJobs[K]["got"]> {
   if (P.off) return Promise.resolve().then(() => runEngineJob(name, inp, ask));
-  while (P.threads.length < SIZE) start();
   // only what differs from the inputs the thread holds goes with the job
   const over = Object.fromEntries(Object.entries(inp).filter(([k, v]) => v !== base[k as keyof TrackInputs])) as Partial<TrackInputs>;
   let id = P.ids.get(base);
   if (id === undefined) P.ids.set(base, (id = P.next++));
   try {
+    // a thread that cannot be started: the job is made here
+    while (P.threads.length < SIZE) start();
     return await new Promise<EngineJobs[K]["got"]>((done, failed) => {
       P.waiting.push({ n: P.next++, id, base, name, ask, over, turn, done: done as (got: unknown) => void, failed });
       pump();

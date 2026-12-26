@@ -72,9 +72,10 @@ export interface TodaySees { lines: readonly ProductLine[]; records: boolean; fl
 /** What the person may not open is not named. Null while nothing is recorded. */
 export async function todayPage(d: PageDay, { lines, records, floor }: TodaySees, now = new Date()): Promise<TodayPage | null> {
   const asOf = await paperDay(d.day);
-  const own = reportFor(asOf, "full");
+  const own = reportFor(asOf, "full"), out = own.then((r) => r?.out ?? null);
+  out.catch(() => {}); // its failure is own's, handled below
   const [run, rep, pace, steps, view, late, log, painted, stops] = await Promise.all([
-    engineTracker(d.day), own, paceOf(d.day, own.then((r) => r?.out ?? null)), daySteps(d.day, d.shift, now), todayView(d.day, d.shift, now), lateList(d.day), logView(d.day, d.day), paintedOf(d.day),
+    engineTracker(d.day), own, paceOf(d.day, out), daySteps(d.day, d.shift, now), todayView(d.day, d.shift, now), lateList(d.day), logView(d.day, d.day), paintedOf(d.day),
     stopHoursIn(addDaysISO(d.day, 1 - STOOD.days), d.day, now).catch(() => null),
   ]);
   if (!run || !rep || !view || !late) return null;
