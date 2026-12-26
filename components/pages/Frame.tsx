@@ -1,15 +1,14 @@
 "use client";
 
-import { createContext, useContext, useState, useTransition, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useState, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import NextLink from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Download, LogOut, MonitorX, Moon, SlidersHorizontal, Sun } from "lucide-react";
-import { AppShell, Banner, Button, CommandPalette, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useConfirm, useMedia, useToast, type Command, type MenuEntry, type NavItem } from "hadi-ui";
-import "@/components/pages/earlyPress";
+import { Download, LogOut, MonitorX, Moon, Sun } from "lucide-react";
+import { AppShell, Banner, Button, CommandPalette, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useConfirm, useMedia, useToast, Sign, type SignName, type Command, type MenuEntry, type NavItem } from "hadi-ui";
 import { useCarryLine } from "@/components/LineContext";
 import { keptStore } from "@/components/pages/keptStore";
-import { NAV_ICON } from "@/components/NavBits";
+import { NAV_ICON, NAV_SIGN } from "@/components/NavBits";
 import { useCanSee } from "@/components/TabAccess";
 import { useKeepPlace } from "@/components/pages/useKeepPlace";
 import { useNewVersion } from "@/components/newVersion";
@@ -35,6 +34,18 @@ export function InTop({ children }: { children: ReactNode }) {
   return slot && createPortal(children, slot);
 }
 
+/** Where the day and shift stand. The shell draws that place at the head of the page's own bar, else in the corner, and for
+ *  a moment in both: the one that stays is taken. */
+function useSlot() {
+  const [there, setThere] = useState<readonly HTMLElement[]>([]);
+  const open = useCallback((el: HTMLElement | null) => {
+    if (!el) return;
+    setThere((was) => [...was, el]);
+    return () => setThere((was) => was.filter((x) => x !== el));
+  }, []);
+  return [there.at(-1) ?? null, open] as const;
+}
+
 export interface FrameUser { id: number; name: string; isAdmin: boolean; isOwner: boolean }
 
 export function Frame({ user, theme, kept, children }: { user: FrameUser; theme: ThemeChoice | null; /** What the person set on these pages before. */ kept: { key: string; value: string }[]; children: ReactNode }) {
@@ -50,17 +61,15 @@ function Shell({ user, children }: { user: FrameUser; children: ReactNode }) {
   const pathname = usePathname(), query = useSearchParams().toString(), router = useRouter();
   const canSee = useCanSee(), counts = useNavCounts(), carryLine = useCarryLine(), version = useNewVersion(), phone = useMedia("(max-width: 1023px)");
   useKeepPlace();
-  const [slot, setSlot] = useState<HTMLElement | null>(null), [finding, setFinding] = useState(false);
+  const [slot, openSlot] = useSlot(), [finding, setFinding] = useState(false);
   const nav = appNav({ canSee, isAdmin: user.isAdmin, isOwner: user.isOwner }, { pathname: pathname, search: query });
   // a link takes the day or period picked along, and the line on screen where the page reads one
   const go = (p: NavPage) => carryPeriod(p.allLines ? p.href : carryLine(p.href), query);
-  const waits: Record<string, [number | undefined, string]> = { orders: [counts.late, "late"], records: [counts.missing, "missing"], handover: [counts.toGive, "to give"] };
+  const waits: Record<string, number | undefined> = { orders: counts.late, records: counts.missing, handover: counts.toGive };
   const items = nav.pages.map((p): NavItem => {
-    const Icon = NAV_ICON[p.icon], [n, word] = waits[p.id] ?? [0, ""];
-    // the count says what it counts, as drawn and agreed: the shell writes what it is given, though its type names a
-    // number; the bar at a phone's foot has room for the number alone
-    const count = n === undefined ? null : n ? (phone ? n : (`${formatFigure(n)} ${word}` as unknown as number)) : undefined;
-    return { href: go(p), label: p.label, icon: <Icon size={ICON} aria-hidden />, current: p.on, count };
+    // how many wait, in a badge on the page's sign; its row has no room for the word beside it
+    const count = waits[p.id];
+    return { href: go(p), label: p.label, icon: <Sign name={NAV_SIGN[p.id]} />, current: p.on, count: p.id in waits ? count ?? null : undefined };
   });
   const here = navHere(nav);
   const pages: Command[] = nav.search.map((p) => ({ id: `page|${p.href}`, label: p.label, group: "Pages", words: `${p.group ?? ""} ${p.also ?? ""}`, run: () => router.push(p.href) }));
@@ -73,14 +82,16 @@ function Shell({ user, children }: { user: FrameUser; children: ReactNode }) {
       .map((h) => ({ id: h.key, label: h.sub ? `${h.title} · ${h.sub}` : h.title, group: h.kind === "bom" ? "BoMs" : "Orders", words: text, run: () => router.push(h.href) }));
   };
 
+  const setup = <Setup links={nav.setup.map((p) => ({ ...p, href: carryPeriod(p.href, query) }))} name={user.name} />;
+
   return (
     <AppShell
-      nav="top" bottomBar title={here?.label ?? "ATC"} items={items}
+      nav="side" top="corner" bottomBar title={here?.label ?? "ATC"} items={items}
       brand={<NextLink href="/" className="new-brand" aria-label="ATC, home">ATC</NextLink>}
-      start={<div ref={setSlot} className="new-top" />}
+      start={<div ref={openSlot} className="new-top" />}
       onSearch={() => setFinding(true)} searchWords="Find an MO or BoM"
-      // the slot after the search, and the one the shell keeps in sight at every width (a phone has no menu to hold a foot)
-      notifications={<Setup links={nav.setup.map((p) => ({ ...p, href: carryPeriod(p.href, query) }))} name={user.name} />}
+      // a phone has no foot of the menu, so Setup stands in its bar
+      foot={!phone && setup} notifications={phone && setup}
       banner={version && <Banner kind="update" action={<><Button onClick={version.reload}>Reload now</Button><Button variant="quiet" onClick={version.later}>Later</Button></>} />}
     >
       <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>
@@ -105,5 +116,5 @@ function Setup({ links, name }: { links: NavPage[]; name: string }) {
     { label: `Sign out ${name}`, icon: <LogOut size={ICON} aria-hidden />, disabled: leaving, onSelect: () => leave(() => signOut()) },
     { label: "Sign out on every device", icon: <MonitorX size={ICON} aria-hidden />, disabled: leaving, onSelect: () => void everywhere() },
   ];
-  return <>{dialog}<Menu align="end" items={items} trigger={<IconButton label="Setup and account" tip={false} icon={<SlidersHorizontal size={ICON} aria-hidden />} />} /></>;
+  return <>{dialog}<Menu align="end" items={items} trigger={<IconButton label="Setup and account" tip={false} icon={<Sign name="machine" />} className="new-setup" />} /></>;
 }
