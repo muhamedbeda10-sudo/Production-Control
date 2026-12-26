@@ -11,7 +11,7 @@ export interface Said extends Pick<How, "counts" | "rule" | "source"> { tone?: "
 type Words = Record<string, Said>;
 
 /** A page as the words know it: its view, where one word means another thing there. */
-export type SaidOn = "today" | "station" | "order" | "week" | "plans" | "delays" | "trace" | "records" | "handover" | "checks";
+export type SaidOn = "today" | "dashboard" | "station" | "order" | "week" | "plans" | "delays" | "trace" | "records" | "handover" | "checks";
 
 const PAPERS = "Shift papers", PLANS = "Plan files", BOTH = "Plan files, shift papers and the MTR", LOG = "Closing log";
 
@@ -49,10 +49,15 @@ const ON: Record<SaidOn, Words> = {
     "Left": { counts: "Units still to finish: planned less made.", source: BOTH },
     "Late": { counts: "Orders past their due day and not finished. The due day itself is not late.", rule: "A transformer order counts only while the weekly sheet asks for more of it.", tone: "danger", source: BOTH },
     "Where most of it stands": { counts: "The step most of its units need next." },
+    "Whole units": { counts: "Units of the component complete at that stage, of what the order asks." },
+  },
+  dashboard: {
     "Finished": { counts: "Whole units whose last missing piece was recorded that day.", source: PAPERS },
     "Target": { counts: "What management asked of the line for that day.", source: "Setup, Targets" },
-    "Gap": { counts: "Finished less the target of that day." },
-    "Whole units": { counts: "Units of the component complete at that stage, of what the order asks." },
+    "Days worked": { counts: "Days of the period with a paper that names the machine, of the days with any paper.", source: PAPERS },
+    "Pieces, day by day": { counts: "What the papers write on the machine each day, each day beside the others. A gap is a day it was not named on.", source: PAPERS },
+    "Its usual day": { counts: `The middle one of its last ${USUAL.days} worked days before the last day shown, none under ${USUAL.least} days.`, source: PAPERS },
+    "Hours stood": { counts: "Hours the machine was down in the period, planned maintenance left out.", source: "Machine stops" },
   },
   station: {
     "Still before it": { counts: "Units of the component the stations before have not finished yet, so they cannot be worked here.", source: BOTH },
@@ -128,7 +133,7 @@ export function saidOn(path: string, query: URLSearchParams): SaidOn | null {
   const [, page, sub] = path.split("/");
   if (page === "orders") return ({ order: "order", week: "week", plans: "plans", delays: "delays" } as const)[query.get("view") ?? ""] ?? "station";
   if (page === "reports") return sub === "checks" ? "checks" : null;
-  return page === "today" || page === "trace" || page === "records" || page === "handover" ? page : null;
+  return page === "today" || page === "dashboard" || page === "trace" || page === "records" || page === "handover" ? page : null;
 }
 
 /** What a word means on a page; null = it says itself. */

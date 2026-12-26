@@ -13,3 +13,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A007 | Hadi 0.17.5: the second press of a double one never falls on what lay under a window that closed, and a bar for saving on a phone stands above the menu; tried by touch on the app's own delete, confirm and save screens | 2026-12-24 | L007 |
 | A008 | The old check that waits for a written yes before a merge is taken out; the tests, the build and the review by another reader stay | 2026-12-26 | L008 |
 | A009 | The app two to three times faster, every figure the same | 2026-12-26 | #1314 |
+| A014 | A Dashboard for the three lines together: will the month's plan finish and what holds it, with the departments and the machines followed in it | 2026-12-26 | #1320 |

@@ -29,6 +29,9 @@ The state's first word says how firm a rule is: `assumed` may still change; any 
 | R019 | A machine is named for work outside the plan when what is written outside it that day is more than its pieces on the plan. Units are mixed, so it says "look here"; it is no sum | 30 on the plan, 20 pieces and 11 sheets off it: named; 10 sheets: not | in use |
 | R020 | The order of "Decide first": late, will be late, a plan that will not finish (the widest gap first), pieces on nothing, pieces waiting for a part, machines that stood long, work outside the plan. Seven rows; the rest behind "Show more" | | in use |
 | R021 | A row's pieces stand where the engine placed them: on orders, waiting for another part, outside the orders, a step inside welding or blasting, counted already (bending of a transformer by its cutting paper, a paper older than a floor count), on nothing. They add up to the paper; rows in sheets stand apart (`lib/tracking/rowPlaces.ts`) | 120 pieces: 80 on orders, 30 waiting, 10 outside | in use |
+| R022 | The road a month's plan needs is even: the plan shared over the month's working days, days off left out. It is drawn, never a target (`planRoad`, `lib/tracking/monthDashboard.ts`) | 100 units, 20 working days: 50 by the tenth | in use, Dashboard |
+| R023 | Expected at the month's end = made to date and R016's pace over the working days left, never above the plan. Under the days R016 needs, nothing is expected and the page says so | 40 made, 2 a day, 10 days left: 60 | in use, Dashboard |
+| R024 | A station's days of work = the days of its slowest component, not the sum: components are made side by side. A component with work and no pace is named apart, never 0 | Tank 9 days, Core 4: 9 | in use, Dashboard |
 
 The pieces waiting for a part on Today are what the Parts window says a stage was given and makes no whole unit yet. A piece cut and then bent counts once, at the stage where most of its part stand (`looseOf`, `lib/tracking/decideFirst.ts`), so an order the engine finished waits for nothing.
 
@@ -39,7 +42,7 @@ The pieces waiting for a part on Today are what the Parts window says a stage wa
 | D001 | The engine, the database, the API, the Excel and the reports stay; the screens are built again page by page | The rules are proven by two locks; the complaint is about the pages |
 | D002 | The new pages stood at `/new/...` beside the old ones, then took their addresses; the old pages' code went (ADR 0134, 0137) | Real rows, nothing to keep in step |
 | D003 | One library, `hadi-ui`, used whole: its components, stylesheet and fonts | One look and one behaviour on every page |
-| D004 | Five pages on top and Setup | Beda (ADR 0130) |
+| D004 | Six pages at the side and Setup; no figure on both Today and the Dashboard | Beda (ADR 0130, 0139, 0140) |
 | D006 | No table changes in pieces 1 to 4 | No page needs one; the way back is the release before |
 | D007 | The pages' figures are held against the engine's own feeds when a page's feed changes: `npm run compare:pages`, every recorded day and three lines. A difference is on the agreed list (R009) or stops the release | |
 

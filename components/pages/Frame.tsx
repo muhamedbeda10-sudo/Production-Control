@@ -17,7 +17,7 @@ import { useLeave } from "@/components/pages/useLinksAsk";
 import { useNewVersion } from "@/components/newVersion";
 import { useNavCounts } from "@/components/navCounts";
 import { keepTheme, useThemeChoice } from "@/components/themeChoice";
-import { appNav, DAY_ROUND, navHere, type NavPage } from "@/lib/domain/appNav";
+import { appNav, DAY_ROUND, MORE, navHere, PHONE_BAR, type NavPage } from "@/lib/domain/appNav";
 import { carryPeriod } from "@/lib/domain/filterCarry";
 import { SEARCH_MIN, searchHits, type SearchAccess, type SearchCode, type SearchOrder } from "@/lib/domain/globalSearch";
 import { sizesOf, type ChosenSizes } from "@/lib/domain/userPrefs";
@@ -25,7 +25,7 @@ import type { ThemeChoice } from "@/lib/domain/theme";
 import { installApp, useInstallWay } from "@/components/installApp";
 import { signOut, signOutEverywhere } from "@/lib/signOut";
 
-// The frame of every page (ADR 0139): the five pages at the side, each a model with its word and what waits there, then
+// The frame of every page (ADR 0139): the pages at the side, each a model with its word and what waits there, then
 // Setup and the account at its foot; the day and the shift of the page on screen (DayShift) and the search in the corner
 // of the page's first line. The menu is the app's own (lib/domain/appNav.ts).
 
@@ -78,12 +78,16 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
   // a link takes the day or period picked along, and the line on screen where the page reads one
   const go = (p: NavPage) => carryPeriod(p.allLines ? p.href : carryLine(p.href), query);
   const waits: Record<string, number | undefined> = { orders: counts.late, records: counts.missing, handover: counts.toGive };
-  const items = nav.pages.map((p): NavItem => {
+  const every = nav.pages.map((p): NavItem & { id: string } => {
     // how many wait, in a badge on the page's sign; its row has no room for the word beside it
     const count = waits[p.id];
-    return { href: go(p), label: p.label, icon: <Sign name={NAV_SIGN[p.id]} />, current: p.on, count: p.id in waits ? count ?? null : undefined };
+    return { id: p.id, href: go(p), label: p.label, icon: <Sign name={NAV_SIGN[p.id]} />, current: p.on, count: p.id in waits ? count ?? null : undefined };
   });
-  const here = navHere(nav), told = useTold(), round = useRound();
+  const here = navHere(nav);
+  // a phone's bar has room for five: the rest of the pages wait behind More, and so do their counts
+  const inBar = every.filter((i) => PHONE_BAR.includes(i.id)), rest = every.filter((i) => !inBar.includes(i)), known = rest.flatMap((i) => i.count ?? []);
+  const items: NavItem[] = !phone ? every : [...inBar, { href: carryPeriod(MORE, query), label: "More", icon: <Sign name="dial" />, current: pathname === MORE || !!here && !PHONE_BAR.includes(here.id), count: known.length ? known.reduce((n, c) => n + c, 0) : undefined }];
+  const told = useTold(), round = useRound();
   // the story stays open on its own page, and over to the next one while that comes in
   const [telling, setTelling] = useState<{ page: string; from: string | null } | null>(null), address = `${pathname}?${query}`;
   const mine = told && told.page === here?.id ? told : null;
@@ -106,7 +110,7 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
 
   return (
     <AppShell
-      nav="side" menu="always-narrow" top="corner" bottomBar title={here?.label ?? "ATC"} items={items}
+      nav="side" menu="always-narrow" top="corner" bottomBar title={here?.label ?? (pathname === MORE ? "More" : "ATC")} items={items}
       brand={<NextLink href="/" className="new-brand" aria-label="ATC, home">ATC</NextLink>}
       start={<div ref={openSlot} className="new-top" />}
       onSearch={() => setFinding(true)} searchWords="Find an MO or BoM"

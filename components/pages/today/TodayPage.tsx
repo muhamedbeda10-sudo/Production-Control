@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { CircleAlert, TriangleAlert } from "lucide-react";
-import { Beside, Button, DataTable, Empty, Explained, Figure, Figures, Link, Notice, PageHead, Section, SidePanel, Spark, Status, Steps, TreeTable, type Column, type SidePanelProps, type Step } from "hadi-ui";
+import { Beside, Button, DataTable, Empty, Explained, Figure, Figures, Link, Notice, PageHead, Section, SidePanel, Status, Steps, TreeTable, type Column, type SidePanelProps, type Step } from "hadi-ui";
 import { Page } from "hadi-ui/templates";
 import { setRound, TellStory } from "@/components/pages/helpers";
 import { useAddress } from "@/components/pages/useAddress";
@@ -27,7 +27,7 @@ function opens(r: Decision, d: PageDay): { word: string; href?: string } {
   switch (r.kind) {
     case "late": return { word: "Late orders", href: orders("view=order&only=late") };
     case "soon": return { word: "Will be late", href: orders("view=order&only=soon") };
-    case "plan": return { word: "The plan", href: orders(`view=plans${r.at ? `&month=${encodeURIComponent(r.at)}` : ""}`) };
+    case "plan": return { word: "The Dashboard", href: dayHref("/dashboard", { ...d, shift: "full" }) };
     case "nothing": return { word: "Its rows", href: records("look") };
     case "waiting": return { word: "Its orders" };
     case "stood": return { word: "Their stops", href: records(`stops&span=7${r.at ? `&q=${encodeURIComponent(r.at)}` : ""}`) };
@@ -106,25 +106,17 @@ function lineColumns(d: PageDay, open: (line: string) => void): Pick<Column<Node
   ];
 }
 
-/** A line's last seven days against its target, and its units by the station each needs next. */
+/** A line's units by the station each needs next; its days against the target are on the Dashboard. */
 function LinePanel({ row, d, steps, onClose }: { row: TodayLineRow; d: PageDay; steps: SidePanelProps["steps"]; onClose: () => void }) {
   // a transformer painted and not delivered is made too
   const past = row.finished.piles.reduce((n, p) => n + (p.key === "done" || p.key === "deliver" ? p.qty ?? 0 : 0), 0), early = row.made - past, some = (n: number) => `${formatFigure(n)} unit${n === 1 ? "" : "s"}`;
-  const l = row.finished, days = [...l.trend].reverse(), orders = dayHref(hrefWithLine("/orders", row.line), d);
+  const l = row.finished, orders = dayHref(hrefWithLine("/orders", row.line), d);
   return (
-    <SidePanel panelKey={row.line} steps={steps} title={LINE_NAME[row.line]} sub={`Finished: ${finishedWords(row).toLowerCase()}`} onClose={onClose} actions={<Link href={orders}>Its orders by station</Link>}>
-      <Section level={3} title="The last seven days" note={<Spark label="Units finished, the last seven days" values={l.trend.map((p) => p.made)} limit={l.target ?? undefined} />}>
-        <DataTable label={`${LINE_NAME[row.line]}, the last seven days`} zoom={false} rows={days} rowKey={(p) => p.day} columns={[
-          { id: "day", header: "Day", value: (p) => p.day, kind: "date", width: 105, sortable: false, filterable: false, cell: (p) => formatDayShort(p.day) },
-          { id: "made", header: "Finished", value: (p) => p.made, kind: "number", width: 95, sortable: false, filterable: false, cell: (p) => (p.made === null ? <span className="hd-muted">{p.state === "off" ? "Day off" : "No paper"}</span> : <b>{formatFigure(p.made)}</b>) },
-          { id: "target", header: "Target", value: (p) => p.target, kind: "number", width: 80, sortable: false, filterable: false, cell: (p) => (p.target === null ? NONE : formatFigure(p.target)) },
-          { id: "diff", header: "Gap", value: (p) => p.diff, kind: "number", width: 85, sortable: false, filterable: false, cell: (p) => (p.diff === null ? NONE : <Status tone={p.diff < 0 ? "danger" : "success"}>{p.diff > 0 ? "+" : p.diff < 0 ? "−" : ""}{formatFigure(Math.abs(p.diff))}</Status>) },
-        ]} />
-        <p className="hd-muted">{l.madeHow.counts} {l.madeHow.rule}</p>
-      </Section>
+    <SidePanel panelKey={row.line} steps={steps} title={LINE_NAME[row.line]} sub={`Finished: ${finishedWords(row).toLowerCase()}`} onClose={onClose} actions={<><Link href={orders}>Its orders by station</Link><Link href={dayHref(`/dashboard?of=${row.line}`, { ...d, shift: "full" })}>Its days on the Dashboard</Link></>}>
       <Section level={3} title="Where its units stand" note={`${formatFigure(l.planned)} planned`}>
         <Figures label="Where its units stand">{l.piles.map((p) => <Figure key={p.key} value={p.qty === null ? NONE : formatFigure(p.qty)} label={p.label} note={p.note ?? undefined} />)}</Figures>
         <p className="hd-muted">{l.pilesHow.counts}{early > 0 && ` The line's own row counts ${formatFigure(row.made)} made: ${some(early)} of them an order counts already, before the papers of the last steps came in, so they stand here at the step those papers are for.`}</p>
+        <p className="hd-muted">Finished on the day: {l.madeHow.counts} {l.madeHow.rule}</p>
       </Section>
     </SidePanel>
   );

@@ -1,10 +1,11 @@
 # Navigation
 
-The app is **five pages and a Setup button** (ADR 0130; the model is `lib/domain/appNav.ts`, tested: the menu at the side, the phone's bar and the search all draw it).
+The app is **six pages and a Setup button** (ADR 0130, ADR 0140; the model is `lib/domain/appNav.ts`, tested: the menu at the side, the phone's bar and the search all draw it).
 
 | Page | Address | Answers | Its views |
 | --- | --- | --- | --- |
 | **Today** | `/today` | What of the three lines to decide first | |
+| **Dashboard** | `/dashboard` | Will the month's plan finish, and what holds it | The period `?period=week`, `last`, else the month; the line of the units a day `?of=` |
 | **Orders** | `/orders` | What each station does now, which order to push | By station; By order `?view=order` (`&by=bom`, week, due day); Weekly plan `?view=week`; Plans `?view=plans`; Delay record `?view=delays` |
 | **Records** | `/records` | Is what was recorded right | To look at; All rows, Papers, Machines, Outside the plan, Attendance, Stops (`?view=`) |
 | **Handover** | `/handover` | What to ask the next area to receive | Painted and still here; `?step=tolog`, `logged`, `closed`, `mtr` |
@@ -12,11 +13,11 @@ The app is **five pages and a Setup button** (ADR 0130; the model is `lib/domain
 
 **One order** is `/trace?mo=` (or `?bom=`): it lights Orders. **Setup** (the last entry of the menu, the account under it; one button on a phone): Parts maps, Factory settings, Forms, Users, Change history, then the account (light or dark, install the app, sign out here or on every device). A new page or view needs the owner.
 
-**The menu at the side** (ADR 0139, `components/pages/Frame.tsx` over Hadi's `AppShell`) holds what the whole app shares and nothing else: the pages with their counts of the day (late orders, missing papers, orders to give: `components/pages/NewCounts.tsx`), the day and the shift (`components/pages/DayShift.tsx`) at the head of the page's first line, the search in its corner, and Setup. A page's title, views, filters and actions stand in the page (`PageBar`). On a phone the five pages are a bar at the foot, and the day and shift stay on top.
+**The menu at the side** (ADR 0139, `components/pages/Frame.tsx` over Hadi's `AppShell`) holds what the whole app shares and nothing else: the pages with their counts of the day (late orders, missing papers, orders to give: `components/pages/NewCounts.tsx`), the day and the shift (`components/pages/DayShift.tsx`) at the head of the page's first line, the search in its corner, and Setup. A page's title, views, filters and actions stand in the page (`PageBar`). On a phone the bar at the foot holds Today, Dashboard, Orders, Report and More (`/more`: Records, Handover, Setup and the account; `PHONE_BAR`, `MORE`), and the day and shift stay on top.
 
 **What travels in the address:** the day (`?day=`), the shift (`?shift=`), a period where a page reads one (`lib/domain/filterCarry.ts`, `dayHref`), the line (`?line=`), and every filter (`lib/domain/filterAddress.ts`). Nothing opens over a page that should have an address: details of a row are a side panel beside the list, a question or an edit form is a dialog (`docs/design-system.md`).
 
-**The screens that left** (Dashboard, Plan Tracker, Log, Shifts, Closing, Closed dashboard) and the `/new` addresses of releases 81 to 83 open their new place with the same day, line and search: `redirects()` in `next.config.ts`, `tests/redirects.test.ts`. `/shifts` stays only as the name of a right (Attendance and Stops), so an account's ticked screens keep their meaning.
+**The screens that left** (Plan Tracker, Log, Shifts, Closing, Closed dashboard) and the `/new` addresses of releases 81 to 83 open their new place with the same day, line and search: `redirects()` in `next.config.ts`, `tests/redirects.test.ts`. `/shifts` stays only as the name of a right (Attendance and Stops), so an account's ticked screens keep their meaning.
 
 **Search from anywhere** (`lib/domain/globalSearch.ts`, tested; the box is Hadi's). Ctrl+K opens one box on any page: a few letters of an MO, a code (BoM), an SOI or a customer list the orders that hold them (`GET /api/search`), and the pages by their new and old names. Enter opens it in Orders, on its own line.
 
@@ -24,7 +25,7 @@ The app is **five pages and a Setup button** (ADR 0130; the model is `lib/domain
 
 **Product lines (TR / LV / MB, ADR 0026).** A page whose rows depend on the line carries the line switch first in its filters; a page that only narrows its rows by line has an All choice too. The line is in the address (`?line=LV`): the proxy copies it into a request header that `getActiveLine` (`lib/server/line.ts`) reads, so the page's loaders and its actions agree. With no line named, Orders opens on the person's own (`defaultLineOf`); its views that read no line carry the one left as `?on=`, so the way back opens it.
 
-**Users and screens** (`lib/domain/accessAreas.ts`, `lib/domain/tabs.ts`, `lib/domain/permissions.ts`, tested). Each account has the keys it holds and the screens it sees, ticked on the account itself: there are no roles. The form is a card per part of the app (`ACCESS_AREAS`), and every screen and key sits in exactly one. The screens' ids are the ones the accounts were ticked with (`tracker`, `log`, `shifts`, `closeout`…); only their names and addresses follow the five pages.
+**Users and screens** (`lib/domain/accessAreas.ts`, `lib/domain/tabs.ts`, `lib/domain/permissions.ts`, tested). Each account has the keys it holds and the screens it sees, ticked on the account itself: there are no roles. The form is a card per part of the app (`ACCESS_AREAS`), and every screen and key sits in exactly one. The screens' ids are the ones the accounts were ticked with (`tracker`, `log`, `shifts`, `closeout`…); only their names and addresses follow the pages; the Dashboard goes with Today and Report (`report.production`).
 
 **Meter boxes part by part** (`lib/domain/meterBox.ts`, tested).
 A Double (product DMB…) or Single (SMB…) meter box of the meter boxes' plan is eight parts — Box assy, Main doors, Bottom cover assy, Inner top / bottom door assy, Hinge cover, Door glass holder, Insulation cover — each punched, bent and painted on its own under its own ledger item code (`MB-BOX` … `MB-INS`; the transformers' monobloc box stays `MB`).

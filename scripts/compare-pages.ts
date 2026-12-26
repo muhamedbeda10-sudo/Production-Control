@@ -1,7 +1,8 @@
 // The pages' figures against the engine's own feeds that the API and the reports read (D007), on the database the environment
 // names. Reads only. By hand, when a page's feed changes, on a trial copy:
 //   DATABASE_URL=… npm run compare:pages -- [--day YYYY-MM-DD] [--break]
-// Every recorded day and the three lines: By order, By station, the late orders and Plans against the Orders board, and Today and Handover against theirs; on
+// Every recorded day and the three lines: By order, By station, the late orders and Plans against the Orders board, Today and Handover against theirs, and the
+// Dashboard against Today, Orders, Records and the report's own reads; on
 // the newest day also the weekly plan, the delay notes and each open order's page. It prints "identical" or every figure
 // that differs, by name (exit 1). --break adds one to a figure on purpose: it must be caught.
 import { prisma } from "@/lib/db";
@@ -11,6 +12,13 @@ import type { BoardRow } from "@/lib/domain/orderBoard";
 import { filterWeeklyDays } from "@/lib/domain/weeklyPlanView";
 import { notedOrders } from "@/lib/tracking/delays";
 import { COUNTED } from "@/lib/tracking/inputs";
+import { dashboardDays, dashboardPlan } from "@/lib/server/dashboardPage";
+import { dashboardTrendOf } from "@/lib/server/dashboardTrend";
+import { shiftFacts } from "@/lib/server/facts";
+import { machineFeed, stopsFeed } from "@/lib/server/recordsPage";
+import { bottlenecksView } from "@/lib/server/componentFlow";
+import { daysBetweenISO, monthTitle } from "@/lib/domain/dateSlicer";
+import { DOWNTIME_REASONS } from "@/lib/domain/downtime";
 import { delaysView } from "@/lib/server/delays";
 import { handoverOf } from "@/lib/server/handover";
 import { handoverFeed } from "@/lib/server/handoverPage";
@@ -103,7 +111,7 @@ async function dayOn(day: string) {
   same(`${day} the steps`, page?.steps, steps);
   for (const l of page!.lines) {
     const old = view!.lines.find((x) => x.line === l.line)!, orders = await ordersByOrder(l.line, day, { withClosed: true, delivered: true });
-    for (const k of ["made", "target", "piles", "trend"] as const) same(`${day} ${l.line} today's ${k}`, l.finished[k], old[k]);
+    for (const k of ["made", "target", "piles"] as const) same(`${day} ${l.line} today's ${k}`, l.finished[k], old[k]);
     for (const [k, of] of [["planned", "required"], ["made", "made"], ["left", "left"]] as const) same(`${day} ${l.line} the line, ${k}`, l[k], sum(orders!.list.rows, (r) => r[of]));
     same(`${day} ${l.line} the types' open orders`, sum(l.kinds, (k) => k.orders), orders!.list.rows.filter((r) => r.required > 0 && r.held !== "closed").length);
     same(`${day} ${l.line} the types' late orders`, sum(l.kinds, (k) => k.late), l.late);
@@ -114,6 +122,36 @@ async function dayOn(day: string) {
   same(`${day} to log`, now.toLog, was.toLog);
 }
 
+/** The days from the first one ever recorded to the page's. */
+const recordedDaysOf = (d: { day: string; days: string[] }) => daysBetweenISO(d.days.at(-1)!, d.day) + 1;
+
+/** The Dashboard: its plans against the month plans of Orders, its last point against the day's own facts, its days against
+ *  the page or report each opens. */
+async function dashboardOn(day: string) {
+  const d = await pageDay({ day }), all = { lines: PRODUCT_LINES, records: true, floor: true }, month = monthTitle(day);
+  const [plan, days, plans, trend, facts, late, machines, flow, stops] = await Promise.all([
+    dashboardPlan(d, all), dashboardDays(d, "month", all), monthPlans(day), dashboardTrendOf(day, Math.min(Number(day.slice(8)), recordedDaysOf(d))), shiftFacts(day, ""), lateList(day), machineFeed(day, false), bottlenecksView(day),
+    day === newest ? stopsFeed(`${day.slice(0, 8)}01`, day) : null,
+  ]);
+  const at = days!.days.indexOf(day);
+  for (const line of PRODUCT_LINES) {
+    const r = plan!.roads.find((x) => x.line === line)!, p = plans!.find((x) => x.line === line && x.month === month);
+    same(`${day} ${line} the Dashboard's plan, planned`, r.planned, p?.planned ?? 0);
+    same(`${day} ${line} the Dashboard's plan, left`, r.left, p?.left ?? 0);
+    same(`${day} ${line} the Dashboard's units a day`, days!.trend.find((t) => t.line === line)?.points, trend!.find((t) => t.line === line)?.points);
+    same(`${day} ${line} the Dashboard's late orders`, days!.late.find((l) => l.line === line)?.values[at] ?? 0, late!.filter((o) => o.line === line).length);
+    const to = flow!.rows.filter((q) => q.line === line && q.daysToClear !== null).map((q) => q.daysToClear!);
+    same(`${day} ${line} the Dashboard's longest queue`, Math.max(0, ...plan!.queues.filter((q) => q.line === line).map((q) => q.days ?? 0)), Math.max(0, ...to));
+  }
+  const share = new Map(facts!.depts.map((x) => [`${x.group === "TX" ? "TR" : x.group}|${x.dept}`, x.achieved === null ? null : Math.round(x.achieved * 100)]));
+  for (const r of days!.depts) if (r.values[at] !== null) same(`${day} ${r.label}, percent of the target`, r.values[at], share.get(`${r.line}|${r.dept}`));
+  for (const m of machines) same(`${day} ${m.machine}, pieces`, days!.machines.find((x) => x.machine === m.machine)?.pieces[at] ?? null, m.days.at(-1)!.pieces);
+  if (stops) {
+    const planned = new Set<string>(DOWNTIME_REASONS.filter((r) => r.planned).map((r) => r.code)), hours = sum(stops.rows.filter((r) => !planned.has(r.reasonCode ?? "")), (r) => r.dayHours ?? 0);
+    same("the hours the machines stood in the month", Math.round(sum(days!.machines, (m) => m.stood)), Math.round(hours));
+  }
+}
+
 async function main() {
   const all = ((await recordedDays()) ?? []).map(isoOf), days = only ? [only] : all;
   newest = all[0];
@@ -121,6 +159,7 @@ async function main() {
     const was = wrong.length;
     for (const line of PRODUCT_LINES) await lineOn(line, day);
     await dayOn(day);
+    await dashboardOn(day);
     if (day === newest) await newestOnly(day);
     console.log(`${day}: ${wrong.length === was ? "identical" : `${wrong.length - was} differ`}`);
   }

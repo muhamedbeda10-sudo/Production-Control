@@ -1,4 +1,4 @@
-// What each of the five pages tells about itself when its story is opened (#1319): the question it answers, how it
+// What each page of the menu tells about itself when its story is opened (#1319): the question it answers, how it
 // stands, what that means and what there is to decide. Every figure is one the page shows already: these only put them
 // into sentences. Pure.
 import { formatFigure } from "@/lib/domain/format";
@@ -7,10 +7,11 @@ import { HELD_LABEL } from "@/lib/domain/orderBoard";
 import type { OrderRow } from "@/lib/domain/orderList";
 import { STATION_LABEL, type Station, type StationList } from "@/lib/domain/stationList";
 import { totals, type Decision } from "./decideFirst";
+import { perDay, queueTitle, roadsTitle, type PlanRoad, type StationQueue } from "./monthDashboard";
 import type { PaintedOrder } from "./paintedNotOnMtr";
 import type { ReadinessItem } from "./reportReadiness";
 
-export type StoryPage = "today" | "orders" | "records" | "handover" | "report";
+export type StoryPage = "today" | "dashboard" | "orders" | "records" | "handover" | "report";
 export interface StoryBar { id: string; label: string; value: number; why?: string; tone?: "danger" | "warning" }
 export interface StoryWay { id: string; figure: string; says: string; why?: string; tone?: "danger" | "warning" | "success"; href: string }
 export interface StoryBeat { title: string; text?: string; /** Where on the page it is seen, the first one in sight. */ lit?: string[] }
@@ -33,6 +34,20 @@ export function todayStory(rows: readonly { row: Decision; href: string }[], lin
     now: { title: late ? `${some(late, "order")} ${is(late)} late` : "No order is late", text: "What each line still has to make is on its own row.", lit: ['.new-today [aria-label="The lines and their types"]'], bars: lines.map((l) => ({ id: l.line, label: LINE_NAME[l.line], value: l.late, why: `${some(l.left, "unit")} left`, tone: l.late ? "danger" : undefined })) },
     meaning: first ? { title: `First: ${first.what}`, text: [first.where, first.much, first.since, first.holds].filter(Boolean).join(". "), lit: table } : { title: "Every plan finishes and no piece waits", lit: table },
     decide: decide("Start with these", rows.slice(0, 3).map(({ row: r, href }) => ({ id: `${r.kind}|${r.line ?? ""}`, figure: /^[\d,.]+/.exec(r.much)?.[0] ?? "!", says: `${DO[r.kind]}${r.line ? `: ${LINE_WORD[r.line]}` : ""}`, why: `${r.much}. ${r.holds}`, tone: r.tone, href })), table),
+  };
+}
+
+/** Dashboard: whether the plans finish, and the station that holds the most days. */
+export function dashboardStory(plans: readonly { road: PlanRoad; href: string }[], longest: readonly { queue: StationQueue; href: string }[]): PageStory {
+  const roads = plans.map((p) => p.road), cards = [".dash-lines"], short = plans.filter((p) => p.road.state === "short").sort((a, b) => (a.road.end ?? 0) / a.road.planned - (b.road.end ?? 0) / b.road.planned);
+  return {
+    question: { title: "Will the month's plan finish, and what holds it?", text: "Each line on its own plan, at the pace of its last recorded days.", lit: cards },
+    now: { title: roadsTitle(roads), lit: cards, bars: plans.filter((p) => p.road.end !== null).map(({ road: r }) => ({ id: r.line, label: LINE_NAME[r.line], value: Math.round(r.end!), why: `Of ${n(r.planned)} planned, by the month's end`, tone: r.state === "short" ? "danger" as const : undefined })) },
+    meaning: { title: longest.length ? queueTitle(longest.map((q) => q.queue)) : "No station's queue is known in days", text: longest[0] ? `${longest[0].queue.component} waits there the longest.` : undefined, lit: [".new-today"] },
+    decide: decide("Start with these", [
+      ...short.slice(0, 2).map(({ road: r, href }) => ({ id: r.line, figure: n(r.left), says: `Catch up with the plan: ${LINE_WORD[r.line]}`, why: r.needs === null ? "Units left and no working day" : `Units left. It needs ${perDay(r.needs)} a working day and makes ${perDay(r.pace ?? 0)}`, tone: "danger" as const, href })),
+      ...longest.map(({ queue: q, href }) => ({ id: "queue", figure: n(Math.round(q.days!)), says: `Clear the queue: ${q.label.toLowerCase().replace("lv", "LV")}`, why: "Working days to clear what waits there", tone: "warning" as const, href })),
+    ], cards),
   };
 }
 

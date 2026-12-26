@@ -92,12 +92,12 @@ function soonRow(line: ProductLine, name: string, unit: (kind: string) => string
 function planRow(p: DecidePlan, name: string, unit: (kind: string) => string, orders: readonly DecideOrder[]): { gap: number; row: Decision }[] {
   const g = planGap(p);
   if (!g) return [];
-  const per = (n: number) => formatFigure(n >= 100 ? Math.round(n) : Math.round(n * 10) / 10);
   return [{ gap: g.gap, row: {
     kind: "plan", tone: "danger", line: p.line, what: `${p.month.split(" ")[0]}'s plan will not finish`, where: name,
     much: `${s(p.left, "unit")} left`, muchMore: top(totals(orders.filter((o) => o.line === p.line && o.month === p.month), (o) => unit(o.kind), (o) => o.left), (k, n) => `${k} ${formatFigure(n)}`),
     at: p.month, since: g.needs === null ? "No working day left" : `${s(p.workDays, "working day")} left`, sinceMore: "",
-    holds: `${g.needs === null ? "" : `Needs ${per(g.needs)} a day. `}The last ${s(p.pace!.days, "recorded day")} finished ${formatFigure(g.made)} in all${p.line === "TR" ? ", those the MTR took with no paper too" : ""}`,
+    // what it needs a day and what the line makes stand on the Dashboard, which the row opens (#1320)
+    holds: g.needs === null ? "Units are left and no working day" : `More a day is needed than the line made on its last ${s(p.pace!.days, "recorded day")}`,
   } }];
 }
 

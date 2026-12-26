@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appNav, navHere, type NavAccess, type NavLocation } from "./appNav";
+import { appNav, navHere, PHONE_BAR, type NavAccess, type NavLocation } from "./appNav";
 import { matchPages } from "./globalSearch";
 
 const owner: NavAccess = { canSee: () => true, isAdmin: true, isOwner: true };
@@ -7,11 +7,16 @@ const at = (pathname: string, search = ""): NavLocation => ({ pathname, search }
 const hiding = (...hidden: string[]): NavAccess["canSee"] => (href) => !hidden.includes(href);
 const labels = (ps: { label: string }[]) => ps.map((p) => p.label);
 
-describe("ADR 0130: five pages and Setup", () => {
-  it("offers the owner the five pages in the day's order, and Setup's five", () => {
+describe("ADR 0130, 0140: six pages and Setup", () => {
+  it("offers the owner the six pages in the day's order, and Setup's five", () => {
     const nav = appNav(owner, at("/today"));
-    expect(labels(nav.pages)).toEqual(["Today", "Orders", "Records", "Handover", "Report"]);
+    expect(labels(nav.pages)).toEqual(["Today", "Dashboard", "Orders", "Records", "Handover", "Report"]);
     expect(labels(nav.setup)).toEqual(["Parts maps", "Factory settings", "Forms", "Users", "Change history"]);
+  });
+
+  it("ADR 0140: a phone's bar holds four of them, and More", () => {
+    expect(PHONE_BAR.length).toBeLessThanOrEqual(4);
+    expect(appNav(owner, at("/today")).pages.filter((p) => !PHONE_BAR.includes(p.id)).map((p) => p.label)).toEqual(["Records", "Handover"]);
   });
 
   it("ADR 0110: no way to the cutting planner, a separate application", () => {
@@ -19,20 +24,20 @@ describe("ADR 0130: five pages and Setup", () => {
   });
 
   it("offers only what the account sees; Users the owner's, Change history an admin's", () => {
-    expect(labels(appNav({ ...owner, canSee: hiding("/handover", "/records", "/shifts") }, at("/today")).pages)).toEqual(["Today", "Orders", "Report"]);
+    expect(labels(appNav({ ...owner, canSee: hiding("/handover", "/records", "/shifts") }, at("/today")).pages)).toEqual(["Today", "Dashboard", "Orders", "Report"]);
     expect(labels(appNav({ ...owner, isOwner: false }, at("/today")).setup)).toEqual(["Parts maps", "Factory settings", "Forms", "Change history"]);
     expect(labels(appNav({ canSee: () => true, isAdmin: false, isOwner: false }, at("/today")).setup)).toEqual(["Parts maps", "Factory settings", "Forms"]);
   });
 
   it("opens Records on the attendance for an account that sees the floor's records and not the papers", () => {
     const floor = appNav({ ...owner, canSee: hiding("/records") }, at("/today")), papers = appNav({ ...owner, canSee: hiding("/shifts") }, at("/today"));
-    expect(floor.pages[2]).toMatchObject({ label: "Records", href: "/records?view=attendance" });
-    expect(papers.pages[2]).toMatchObject({ label: "Records", href: "/records" });
+    expect(floor.pages[3]).toMatchObject({ label: "Records", href: "/records?view=attendance" });
+    expect(papers.pages[3]).toMatchObject({ label: "Records", href: "/records" });
     expect(papers.search.map((p) => p.href)).not.toContain("/records?view=attendance");
   });
 
   it("opens Orders on a line the account sees", () => {
-    expect(appNav({ ...owner, canSee: hiding("/orders", "/orders?line=TR") }, at("/today")).pages[1]).toMatchObject({ label: "Orders", href: "/orders?line=LV" });
+    expect(appNav({ ...owner, canSee: hiding("/orders", "/orders?line=TR") }, at("/today")).pages[2]).toMatchObject({ label: "Orders", href: "/orders?line=LV" });
   });
 
   it("lights the page an address is of, whichever of its faces it opens", () => {

@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **A Dashboard page** (#1320, ADR 0140): will the month's plan finish and what holds it, on the three lines together: each plan's road and where it ends at this pace, the days of work waiting at each station, then for a week or the month the units a day, the late orders, the departments and the machines. Every figure opens its rows. Today's table of the last seven days moved there. The stops of Records open over a period. On a phone: Today, Dashboard, Orders, Report and More. No figure and no rule changed.
+
 ## 2026-12-26 evening 91, Riyadh (the speed #1314; the old check before `master` out #1312)
 
 - Deploy note: no migration, no figure changed. Way back: release 90, master `ab96330b`.

@@ -31,7 +31,6 @@ async function sentTo(address: string): Promise<string | null> {
 describe("ADR 0130: an old address opens its new place, with its day, line and search", () => {
   it.each([
     ["/new", "/"],
-    ["/dashboard?day=2026-12-08", "/today?day=2026-12-08"],
     ["/tracker?line=LV&q=14003", "/orders?line=LV&q=14003"],
     ["/tracker?view=weekly&plan=49", "/orders?view=week&plan=49"],
     ["/tracker?family=MB", "/orders?line=MB&family=MB"],

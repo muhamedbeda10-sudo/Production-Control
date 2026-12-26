@@ -313,3 +313,27 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
 .new-list:has(> .new-flow) { overflow-y: auto; }
 .new-list:has(> .new-flow) > * { flex: none; }
 .new-flow > p { display: flex; align-items: center; gap: var(--hd-space-2); padding-block: var(--hd-space-2); }
+/* the Dashboard (#1320): a card a line beside each other, its parts under them */
+.dash-lines { display: grid; gap: var(--hd-space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.dash-card { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--hd-space-2); min-inline-size: 0; padding: var(--hd-space-4); border: var(--hd-frame) solid var(--hd-border); border-radius: var(--hd-radius-block); background: var(--hd-surface); }
+.dash-card h3 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--hd-space-2); margin: 0; font-size: 16px; }
+.dash-card p { margin: 0; }
+.dash-end b { font-size: 32px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+/* what is expected is dashed; Hadi 0.19.0 draws it by itself (`expected` on a series), and this line goes then */
+.month-plan .hd-plot g[data-hue="1"] { --hue: var(--hd-brand); }
+.month-plan .hd-plot g[data-hue="1"] * { stroke: var(--hd-brand); }
+.month-plan .hd-plot g[data-hue="1"] circle { fill: var(--hd-surface); }
+.month-plan .hd-plot g[data-hue="1"] > .hd-line { stroke-dasharray: 7 5; }
+.dash-key { display: flex; flex-wrap: wrap; gap: var(--hd-space-1) var(--hd-space-3); font-size: 13px; color: var(--hd-muted); }
+.dash-key > span { display: inline-flex; align-items: center; gap: 6px; }
+.dash-key i { inline-size: 18px; border-block-start: 3px solid var(--hd-brand); }
+.dash-key i[data-of="needed"] { border-color: var(--hd-muted); }
+.dash-key i[data-of="expected"] { border-block-start-style: dashed; }
+.dash-period { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-2) var(--hd-space-3); }
+.dash-two { display: grid; gap: var(--hd-space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: start; }
+.dash-two > *, .dash-heat { min-inline-size: 0; }
+/* More, on a phone: a page a row, a finger high */
+.dash-more { display: grid; gap: var(--hd-space-2); }
+.dash-more a { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 2px var(--hd-space-3); padding: var(--hd-space-3); border: var(--hd-frame) solid var(--hd-border); border-radius: var(--hd-radius-block); background: var(--hd-surface); color: var(--hd-text); text-decoration: none; }
+.dash-more a > :is(.hd-sign, svg) { grid-row: 1 / span 2; justify-self: center; }
+.dash-more a > .hd-muted { grid-column: 2 / -1; font-size: 13px; }

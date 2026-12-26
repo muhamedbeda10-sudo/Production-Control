@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, FileImage, History as HistoryIcon, Pencil, Plus, Trash2 } from "lucide-react";
-import { Badge, Button, CountFilter, DataTable, Empty, Notice, PageBar, SearchInput, Segmented, SidePanel, Status, useConfirm, type Column, type MenuEntry } from "hadi-ui";
+import { Button, CountFilter, DataTable, Empty, Notice, PageBar, SearchInput, Segmented, SidePanel, Status, useConfirm, type Column, type MenuEntry } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { deleteDowntime } from "@/app/records/downtimeActions";
 import { downloadXlsx } from "@/components/downloadXlsx";
@@ -31,7 +31,7 @@ export const stopWords = (r: DowntimeRowDTO) => `${r.machineName}, ${stopDuratio
 
 /** Records, Stops (#1287, R018): the machines that stood in the day, the week or the month up to it, how long and why. A
  *  stop still open has its answer in its row. */
-export function StopsView({ d, data, span, counts, papers, shots, byPaper, canFix, editable }: FloorProps & { data: DowntimeDay; /** how many days up to the day on screen */ span: 1 | 7 | 30; editable: RosterDept[] }) {
+export function StopsView({ d, data, span, since, counts, papers, shots, byPaper, canFix, editable }: FloorProps & { data: DowntimeDay; /** how many days up to the day on screen, or the days the address names */ span: 1 | 7 | 30 | "period"; /** the first of them */ since: string; editable: RosterDept[] }) {
   const router = useRouter(), go = useGo(), { reviewed, mark, error: markError } = useMarks(shots.reviewed), [confirm, dialog] = useConfirm(), [, start] = useTransition();
   const [lineRaw, setLine] = useAddress("lineOf"), line = lineParam(lineRaw) ?? "", [q, setQ] = useAddress("q"), [why, setWhy] = useAddress("why"), [paper, setPaper] = useAddress("paper"), photo = Number(paper) || null, [whole, setWhole] = useState(false);
   const [at, setAt] = useState<number | null>(null), [form, setForm] = useState<{ row: DowntimeRowDTO | null; resolve?: boolean } | null>(null), [historyOf, setHistoryOf] = useState<DowntimeRowDTO | null>(null), [error, setError] = useState("");
@@ -80,13 +80,13 @@ export function StopsView({ d, data, span, counts, papers, shots, byPaper, canFi
     { id: "start", header: "From", value: (r) => r.startTime ?? null, width: 110, cell: (r) => r.startTime ?? <span className="hd-muted">No clock time</span> },
     { id: "end", header: "To", value: (r) => (r.isOpen ? "Still stopped" : r.endTime ?? null), width: 190, cell: (r) => (r.isOpen ? <span className="new-answers"><Status tone="warning">Still stopped</Status>{canEdit(r) && <Button onClick={() => edit(r, true)}>It runs again</Button>}</span> : r.endTime ? <>{r.endTime}{r.endDateISO && r.endDateISO !== dayOf(r) && <span className="hd-muted"> {formatDayShort(r.endDateISO)}</span>}</> : NONE) },
     { id: "hours", header: "Hours", value: (r) => Math.round(r.hours * 100) / 100, kind: "number", width: 90, cell: (r) => stopDurationLabel(r.hours) },
-    { id: "within", header: span === 1 ? "On this day" : `In these ${span} days`, value: (r) => Math.round(r.dayHours * 100) / 100, kind: "number", width: 120, total: (rs) => stopDurationLabel(rs.reduce((n, r) => n + r.dayHours, 0)), cell: (r) => stopDurationLabel(r.dayHours) },
+    { id: "within", header: span === 1 ? "On this day" : span === "period" ? "In these days" : `In these ${span} days`, value: (r) => Math.round(r.dayHours * 100) / 100, kind: "number", width: 120, total: (rs) => stopDurationLabel(rs.reduce((n, r) => n + r.dayHours, 0)), cell: (r) => stopDurationLabel(r.dayHours) },
     { id: "why", header: "Why", value: (r) => downtimeLabel(r.reasonCode, r.reason), width: 230, cell: (r) => <span className="new-two"><span>{downtimeLabel(r.reasonCode, r.reason)}</span>{r.reasonCode && r.reason && <span className="hd-muted" dir="auto">{r.reason}</span>}</span> },
     { id: "by", header: "Recorded by", value: (r) => r.recordedBy ?? null, width: 130, hidden: beside },
   ];
   const set = photo === null ? undefined : shots.photos[photo], order = [...new Set(data.rows.map((r) => r.recording ?? null).filter((x): x is number => x !== null))];
   const reset = () => { setLine(""); setQ(""); setWhy(""); };
-  const words = span === 1 ? "on this day" : `in these ${span} days`;
+  const words = span === 1 ? "on this day" : span === "period" ? "in these days" : `in these ${span} days`;
   return (
     <>
       {dialog}
@@ -94,8 +94,8 @@ export function StopsView({ d, data, span, counts, papers, shots, byPaper, canFi
         title="Machine stops"
         strip={<>
           <div className="new-bar"><PageBar label="Records: views, line and filters" views={<RecordsViews here="stops" counts={counts} papers={papers} floor />}
-            filters={<div className="new-picks"><RecordsLine line={line} onLine={setLine} /><Segmented label="Days" value={String(span)} onChange={(v) => go({ span: v === "1" ? "" : v })} options={[{ value: "1", label: "This day" }, { value: "7", label: "7 days" }, { value: "30", label: "30 days" }]} /><SearchInput label="Search in these stops" placeholder="Filter these stops" value={q} onChange={setQ} /></div>}
-            on={(line ? 1 : 0) + (needle ? 1 : 0) + (span > 1 ? 1 : 0)}
+            filters={<div className="new-picks"><RecordsLine line={line} onLine={setLine} /><Segmented label="Days" value={String(span)} onChange={(v) => v !== "period" && go({ span: v === "1" ? "" : v, from: "", to: "", ...(span === "period" ? { day: d.day } : {}) })} options={[...(span === "period" ? [{ value: "period", label: `${formatDayShort(since)} to ${formatDayShort(d.day)}` }] : []), { value: "1", label: "This day" }, { value: "7", label: "7 days" }, { value: "30", label: "30 days" }]} /><SearchInput label="Search in these stops" placeholder="Filter these stops" value={q} onChange={setQ} /></div>}
+            on={(line ? 1 : 0) + (needle ? 1 : 0) + (span !== 1 ? 1 : 0)}
             actions={editable.length > 0 && <Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setForm({ row: null })}>Record a stop</Button>} /></div>
           {mine.length > 1 && <CountFilter label="Why they stopped" value={why ? [why] : []} onChange={(v) => setWhy(v.find((x) => x !== why) ?? "")} options={[...(mine.some((r) => r.isOpen) ? [{ value: "open", label: "Still stopped", count: mine.filter((r) => r.isOpen).length }] : []), ...reasons.filter(([k]) => k !== "none").map(([k, n]) => ({ value: k, label: downtimeLabel(k), count: n }))]} />}
           {(error || markError) && <div className="new-says"><Notice tone="danger">{error || markError}</Notice></div>}

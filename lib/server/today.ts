@@ -11,7 +11,6 @@ import type { PageShift } from "@/lib/domain/pageDay";
 import { round1 } from "@/lib/domain/shifts";
 import { cellNum } from "@/lib/tracking/cells";
 import { dashView, type DashLine } from "@/lib/tracking/dashboard";
-import type { TrendPoint } from "@/lib/tracking/dashboardTrend";
 import { noteSaysDone } from "@/lib/tracking/delays";
 import { attendanceRecords } from "@/lib/tracking/engine/inputs/tables";
 import { reviewCounts, type ReviewKind } from "@/lib/tracking/logReview";
@@ -76,7 +75,6 @@ export interface TodayLine extends LinePiles {
   /** Units made on the day in the shift picked; null = the day has no paper of the line. */
   made: number | null; target: number | null;
   /** How the units made and the line's piles are worked out. */ madeHow: How; pilesHow: How;
-  trend: TrendPoint[];
 }
 export interface LateOrder extends Pick<BoardRow, "mo" | "bom" | "kva" | "left" | "required" | "daysLate" | "held" | "heldPart" | "progress"> {
   line: ProductLine; note: string; says: boolean;
@@ -118,7 +116,7 @@ const noteWords = (r: Pick<BoardRow, "reason" | "recovery">, says: boolean): str
 
 export async function todayView(day: string, shift: PageShift, now = new Date()): Promise<TodayView | null> {
   const [run, rep, trend, stops, hrs] = await Promise.all([
-    engineTracker(day), reportFor(day, shift), dashboardTrendOf(day),
+    engineTracker(day), reportFor(day, shift), dashboardTrendOf(day, 1),
     stopHoursIn(day, day, now).catch(() => null), getShiftHours(),
   ]);
   if (!run || !rep) return null;
@@ -140,7 +138,7 @@ export async function todayView(day: string, shift: PageShift, now = new Date())
       const made = !has ? null : shift === "day" ? L?.madeDay ?? 0 : shift === "night" ? L?.madeNight ?? 0 : today.made;
       return {
         ...piles, pilesHow: pilesHow(piles), madeHow: madeHow(made, L, shift), line, open: boards[i].length, late: boards[i].filter((r) => r.late).length,
-        made, target: today?.target ?? null, trend: points,
+        made, target: today?.target ?? null,
       };
     }),
     late: {

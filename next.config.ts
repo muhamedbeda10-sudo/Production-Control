@@ -59,8 +59,7 @@ const nextConfig: NextConfig = {
       // the pages stood under /new while they were built (ADR 0137)
       to("/new", "/"),
       to("/new/:path*", "/:path*"),
-      // Today was the Dashboard; the reports' old addresses
-      to("/dashboard/:path*", "/today"),
+      // the reports' old addresses; /dashboard is a page again (ADR 0140)
       to("/report/:path*", "/reports"),
       to("/reports/catalog", "/reports"),
       // Orders was the Plan Tracker and the Log's Delays

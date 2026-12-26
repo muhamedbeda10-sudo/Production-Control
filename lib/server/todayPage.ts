@@ -1,25 +1,24 @@
 import "server-only";
 import { componentName } from "@/lib/domain/componentName";
-import { addDaysISO, monthTitle, shiftMonthISO } from "@/lib/domain/dateSlicer";
+import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { serialOf } from "@/lib/domain/dates";
 import { downtimeLabel } from "@/lib/domain/downtime";
-import { LINE_NAME, PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
+import { LINE_NAME, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import type { PageDay } from "@/lib/domain/pageDay";
 import { stationListOf } from "@/lib/domain/stationList";
 import { cellNum, cellText } from "@/lib/tracking/cells";
-import { decideFirst, kindRows, looseOf, PACE, STOOD, type DecideOrder, type DecidePieces, type DecidePlan, type DecideReady, type DecideWait, type Decision, type KindRow } from "@/lib/tracking/decideFirst";
+import { decideFirst, kindRows, looseOf, STOOD, type DecideOrder, type DecidePieces, type DecideReady, type DecideWait, type Decision, type KindRow } from "@/lib/tracking/decideFirst";
 import { deliveryRiskOf } from "@/lib/tracking/deliveryRisk";
-import { LOG_COLS, type TrackOutput } from "@/lib/tracking/engine";
-import { doneByLine } from "@/lib/tracking/engineJobs";
-import { workingDays } from "@/lib/tracking/kpis";
+import { LOG_COLS } from "@/lib/tracking/engine";
 import { lineOfLog, recordedPieces } from "@/lib/tracking/recordingLog";
 import { machineSides, wentOf } from "@/lib/tracking/rowPlaces";
 import { stopHoursIn } from "./downtime";
 import { paintedOf } from "./handoverPage";
+import { linePlans, paceOf } from "./linePlans";
 import { boardOfRun } from "./orderBoard";
 import { lateList, wordsOf } from "./ordersByStation";
 import { daySteps, todayView, type DaySteps, type TodayLine, type TodayView } from "./today";
-import { doneOnRecordedDay, engineTracker, logView, paperDay, recordedDays, reportFor, type TrackerRun } from "./tracking";
+import { engineTracker, logView, paperDay, reportFor, type TrackerRun } from "./tracking";
 
 // The new Today page's feed (ADR 0134): the day's steps, what to decide first over the three lines (R016 to R020) and
 // each line by its types. Every figure is the one the page it opens shows; the rules are in lib/tracking/decideFirst.ts.
@@ -47,12 +46,6 @@ function waitingOf(run: TrackerRun): DecideWait[] {
     return !line ? [] : o.components.flatMap((c) => looseOf({ line, mo: o.mo, part: componentName(c.component), stages: c.stages.map((x) => ({ ...x, parts: x.parts.map((p) => ({ key: `${p.no}|${p.name}`, done: p.done, perUnit: p.perUnit })) })) }) ?? []);
   });
 }
-/** What each line finished over its last recorded days up to the day: its units done then, less those done before them. */
-async function paceOf(day: string, now: Promise<TrackOutput | null>): Promise<Partial<Record<ProductLine, DecidePlan["pace"]>>> {
-  const days = ((await recordedDays()) ?? []).filter((x) => x <= serialOf(day)!), before = days[PACE], [was, out] = await Promise.all([before === undefined ? null : doneOnRecordedDay(before), now]), done = out && doneByLine(out);
-  return was && done ? Object.fromEntries(PRODUCT_LINES.map((l) => [l, { made: Math.max(0, (done[l] ?? 0) - (was[l] ?? 0)), days: PACE }])) : {};
-}
-
 /** A line's orders and stations of the run, as "Decide first" reads them. */
 function lineFeed(run: TrackerRun, line: ProductLine, d: PageDay, words: ReturnType<typeof wordsOf>, expected: ReadonlyMap<string, string>) {
   const { board } = boardOfRun(run, line, d.day);
@@ -81,12 +74,8 @@ export async function todayPage(d: PageDay, { lines, records, floor }: TodaySees
   if (!run || !rep || !view || !late) return null;
   const risk = deliveryRiskOf(rep.out, serialOf(d.day)), offDays = String(rep.inp.settings.offDays ?? "");
   const feeds = lines.map((line) => lineFeed(run, line, d, wordsOf(late.filter((o) => o.line === line)), new Map(risk.byLine[line].map((o) => [o.mo.toUpperCase(), o.projected]))));
-  const orders = feeds.flatMap((f) => f.orders), month = monthTitle(d.day), end = addDaysISO(shiftMonthISO(d.day, 1), -1);
-  const plans = lines.map((line): DecidePlan => ({
-    line, month, left: orders.filter((o) => o.line === line && o.month === month).reduce((n, o) => n + o.left, 0),
-    workDays: d.day < end ? workingDays(addDaysISO(d.day, 1), end, offDays, serialOf) : 0,
-    pace: pace[line] ?? null,
-  }));
+  const orders = feeds.flatMap((f) => f.orders);
+  const plans = linePlans(run, lines, d.day, pace, offDays);
   const waiting = waitingOf(run).filter((w) => lines.includes(w.line)).sort((a, b) => b.pieces - a.pieces);
   const machines = !records ? [] : machineSides([...(log?.entries ?? []), ...(log?.extra ?? [])]).filter((m) => m.machine !== "No machine written");
   return {

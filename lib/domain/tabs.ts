@@ -58,7 +58,7 @@ export const TABS: TabDef[] = [
   // the meter boxes' Plan Tracker: the same route on ?line=MB (ADR 0026)
   { id: TRACKER_MB_TAB, label: "Orders — Meter Boxes", paths: ["/orders"], line: "MB" },
   // Reports (was the Dashboard; the id stays for the rights already given); the old addresses are sent on in next.config.ts
-  { id: "report.production", label: "Today and Report", paths: ["/today", "/reports"] },
+  { id: "report.production", label: "Today, Dashboard and Report", paths: ["/today", "/dashboard", "/reports"] },
   // an order or a code stage by stage (its log rows, who recorded them): a screen of its own since the audit of
   // 10-12 — an account made before keeps it (it is not in their hidden list), a new one starts with it closed
   { id: "trace", label: "Orders — one order", paths: ["/trace"] },
