@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-Nothing yet.
+- **Hadi 0.25.2** (#1402): the last of what the app held by itself around the side panel is the library's (a hidden panel's keys, the handle of its edge, room for the way back, the second press of a double one). New: words typed in a panel that waits behind another are asked about before a press in the list takes its place. No figure changed.
 
 ## 2026-12-27 evening 117, Riyadh (Hadi 0.25.1 #1397)
 
