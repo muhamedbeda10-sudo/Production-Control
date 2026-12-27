@@ -4,7 +4,16 @@
 
 import { queriesOf } from "./run";
 import { sourceOf } from "./sources";
-import type { ExcelNav, FilterSpec, Output, PageSpec, ReportSpec } from "./spec";
+import type { ColumnSpec, ExcelNav, FilterSpec, Output, PageSpec, ReportSpec } from "./spec";
+
+/** A column as the file writes it: without what is drawn on the screen alone (#1343). */
+const forFile = (c: ColumnSpec): ColumnSpec => {
+  if (!c.dots && !c.rules?.some((r) => r.kind === "bar" && r.show)) return c;
+  const file = { ...c }, left = c.rules?.filter((r) => !(r.kind === "bar" && r.show));
+  delete file.dots;
+  if (left?.length) file.rules = left; else delete file.rules;
+  return file;
+};
 
 const on = (out: Output) => (x: { show?: Output }) => !x.show || x.show === out;
 
@@ -14,9 +23,10 @@ export function specFor<S extends Pick<ReportSpec, "pages">>(spec: S, out: Outpu
     const sections = p.sections.filter(shows).flatMap((s) => {
       // a table whose columns all show on the other output goes too
       // a drawing is the Excel file's own (#999): never on the screen
-      const blocks = s.blocks.filter((b) => shows(b) && !(out === "screen" && b.kind === "drawing")).flatMap((b) => {
-        if (b.kind !== "table" || !b.columns.some((c) => c.show)) return [b];
-        const columns = b.columns.filter(shows);
+      const blocks = s.blocks.filter((b) => shows(b) && !(out === "screen" && b.kind === "drawing")).flatMap((b): (typeof s.blocks)[number][] => {
+        if (b.kind !== "table") return [b];
+        const kept = b.columns.some((c) => c.show) ? b.columns.filter(shows) : b.columns, columns = out === "excel" ? kept.map(forFile) : kept;
+        if (columns.length === b.columns.length && columns.every((c, i) => c === b.columns[i])) return [b];
         return columns.length ? [{ ...b, columns }] : [];
       });
       return blocks.length || !s.blocks.length ? [{ ...s, blocks }] : [];
