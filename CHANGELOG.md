@@ -5,6 +5,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 - **A second quick press saves nothing by mistake** (#1392): a macro's bar stays half a second after its last Done, and on a narrow window a table has no Full screen, so no button that saves lies under the finger.
+- **Hadi 0.25.0** (#1397): what the app did by itself is the library's now: an open panel that stands still, a double press on a macro's bar, the open view brought into sight. New by itself: a filter keeps in its list what is chosen though no row has it any more, so it can be taken off; Full screen is back on narrow windows. No figure changed.
 
 ## 2026-12-27 evening 115, Riyadh (Hadi 0.24.0 #1388)
 
