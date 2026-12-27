@@ -8,7 +8,8 @@ import { Button, DataTable, Empty, Facts, Link, Section, SidePanel, type Column 
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { LINE_HUE, LineSign } from "@/components/pages/PartSign";
-import { LateBar, LeftBar, ShareBar } from "@/components/pages/orders/Bars";
+import { LateBar, ShareBar } from "@/components/pages/orders/Bars";
+import { StandsBar, StationsOf } from "@/components/pages/plans/PlanStations";
 import { PlansTabs } from "@/components/pages/plans/PlansTabs";
 import { useAddress } from "@/components/pages/useAddress";
 import { monthLabelSortKey } from "@/lib/domain/dates";
@@ -17,11 +18,14 @@ import type { ProductLine } from "@/lib/domain/lines";
 import { ordersHref, plansHref, traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { PLAN_HISTORY_FROM, planDayWords, type PlanMove } from "@/lib/domain/planDays";
-import type { MonthPlan, WeekPlan } from "@/lib/tracking/planHistory";
+import { planStandsAt, type PlanAt } from "@/lib/domain/planStations";
+import type { MonthPlan as StoredPlan, WeekPlan } from "@/lib/tracking/planHistory";
 import { useSteps, type Steps } from "@/components/pages/useSteps";
 import { Strip } from "@/components/pages/strip/Strip";
 import { Choice } from "@/components/pages/strip/Choice";
 
+/** A plan with where its units stand (R036). */
+type MonthPlan = StoredPlan & { at: PlanAt[] };
 const NONE = "–", ALL = "all";
 const KIND: Record<PlanMove["kind"], string> = { added: "Added", changed: "Corrected", cancelled: "Cancelled", moved: "Moved here" };
 /** A line's own band, as its colour everywhere: green, blue, purple. */
@@ -56,7 +60,7 @@ export function PlansView({ plans, d, week, children }: { plans: MonthPlan[]; d:
         <DataTable label="Month plans" noun={{ one: "plan", other: "plans" }} zoom={false} columns={columnsOf(Math.max(1, ...shown.map((p) => p.late)))} rows={shown} rowKey={(p) => p.key} onOpen={(p) => show(p.key)} openKey={open} onShown={onShown}
           groupBy={{ key: (p) => p.line, hue: (l) => LINE_HUE[l], head: (l, rows) => <span className="group-says"><LineSign line={l} size={32} /><b>{LINE_NAME[l as ProductLine]}</b><span>{many(rows.reduce((n, p) => n + p.left, 0), "unit")} left of {formatFigure(rows.reduce((n, p) => n + p.planned, 0))}</span></span> }}
           empty={<Empty title="No open plan" action={<Button onClick={() => setMonth(ALL)}>Show every plan</Button>}>Every order planned is made.</Empty>}
-          note={<>Press a plan for all that happened to it. Made and late as of {formatDayShort(d.day)}.</>} />
+          note={<>Press a plan for its orders at every station and all that happened to it. Made and late as of {formatDayShort(d.day)}.</>} />
         {children}
         <p className="hd-muted">What came, when and from which file is complete from {formatDayShort(PLAN_HISTORY_FROM)} on.</p>
       </div>}
@@ -69,20 +73,22 @@ const columnsOf = (/** The most late of the plans shown: where the bar is full. 
   { id: "orders", header: "Orders", value: (p) => p.orders, kind: "number", width: 85, filterable: false },
   { id: "planned", header: "Planned", value: (p) => p.planned, kind: "number", width: 95, hidden: true, filterable: false },
   { id: "made", header: "Made", value: (p) => p.made, kind: "number", width: 85, filterable: false },
-  { id: "left", header: "Left", value: (p) => p.left, kind: "number", width: 170, filterable: false, cell: (p) => <LeftBar left={p.left} required={p.planned} line={p.line} /> },
+  { id: "left", header: "Left", value: (p) => p.left, kind: "number", width: 140, filterable: false, cell: (p) => <><b>{formatFigure(p.left)}</b> of {formatFigure(p.planned)}</> },
+  { id: "stands", header: "Where it stands", value: (p) => planStandsAt(p.made, p.at), width: 430, filterable: false, cell: (p) => <StandsBar plan={p} /> },
   { id: "late", header: "Late", value: (p) => p.late, kind: "number", width: 80, filterable: false, cell: (p) => (p.late ? <LateBar days={p.late} full={mostLate} /> : NONE) },
   { id: "added", header: "Added since", value: (p) => p.added, kind: "number", width: 115, filterable: false, cell: (p) => some(p.added) },
   { id: "changed", header: "Changed", value: (p) => p.changed, kind: "number", width: 95, filterable: false, cell: (p) => some(p.changed) },
   { id: "cancelled", header: "Cancelled", value: (p) => p.cancelled, kind: "number", width: 115, filterable: false, cell: (p) => some(p.cancelled) },
 ];
-const sheetRow = (p: MonthPlan) => ({ Line: LINE_NAME[p.line], "Month plan": nameOf(p), "Came from": sourceOf(p), Orders: p.orders, Planned: p.planned, Made: p.made, Left: p.left, Late: p.late, "Added since": p.added, Changed: p.changed, Cancelled: p.cancelled });
+const sheetRow = (p: MonthPlan) => ({ Line: LINE_NAME[p.line], "Month plan": nameOf(p), "Came from": sourceOf(p), Orders: p.orders, Planned: p.planned, Made: p.made, Left: p.left, "Where it stands": planStandsAt(p.made, p.at), Late: p.late, "Added since": p.added, Changed: p.changed, Cancelled: p.cancelled });
 
 /** All that happened to one plan, the newest day first; with `byRow` each order under its day. */
 function PlanPanel({ plan: p, d, steps, byRow, onByRow, onClose }: { plan: MonthPlan; d: PageDay; steps: Steps; byRow: boolean; onByRow: (on: boolean) => void; onClose: () => void }) {
   const orders = dayHref(`${ordersHref("order", p.line)}&status=${ALL}&closed=1&month=${encodeURIComponent(p.month || "—")}`, d);
   return (
-    <SidePanel panelKey={p.key} steps={steps} title={`${LINE_NAME[p.line]}, ${nameOf(p)}`} sub="Everything that happened to it, newest first" onClose={onClose}
+    <SidePanel panelKey={p.key} steps={steps} title={`${LINE_NAME[p.line]}, ${nameOf(p)}`} sub="Where it stands, then all that happened to it" onClose={onClose}
       actions={<><Link href={orders}>Open its orders</Link>{p.days.length > 0 && <Button aria-pressed={byRow} onClick={() => onByRow(!byRow)}>What changed, row by row</Button>}</>}>
+      {p.at.length > 0 && <Section level={3} title="Where it stands" note="A unit stands where its least finished part waits"><StationsOf plan={p} d={d} /></Section>}
       {p.days.map((day) => (
         <Section key={`${day.day}|${day.file}`} level={3} title={formatDayShort(day.day)} note={day.file ? `File ${day.file}` : undefined}>
           <p>{planDayWords(day)}</p>

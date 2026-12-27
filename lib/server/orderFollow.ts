@@ -18,10 +18,11 @@ export interface Followed { from: string; to: string; rows: FollowRow[] }
 export async function followedOrders(from: string, to: string, lines: readonly ProductLine[]): Promise<Followed | null> {
   const days = (await recordedDays())?.map(isoOf).sort() ?? [], last = days.filter((d) => d <= to).at(-1);
   if (!last) return null;
-  // the day an order was made is read off the stored days: those of the period stand first, or new papers finish nothing
-  await factDaysBuilt(from, last);
+  // the day an order was made is read off the stored days: those of the period stand first, or new papers finish nothing,
+  // and the recorded day before it, or an order made long ago reads as made on the period's first day
+  await factDaysBuilt(days.filter((d) => d < from).at(-1) ?? from, last);
   const [run, call, ended, log] = await Promise.all([
-    engineTracker(last), ordersToCall(last, lines), finishedOrders(last, lines), logView(from, to),
+    engineTracker(last), ordersToCall(last, lines).then(async (c) => c && { feed: (await c.later) ?? c.feed }), finishedOrders(last, lines), logView(from, to),
   ]);
   if (!run || !call || !ended || !log) return null;
   const at = serialOf(last)!, papers = papersByMo(run.log, run.checks, at).last, stuck = stuckWorkOf(run, at).byLine;

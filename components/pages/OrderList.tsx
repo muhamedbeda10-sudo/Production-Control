@@ -11,17 +11,20 @@ import { LineSwitch } from "@/components/pages/LineSwitch";
 import { ReasonForAll } from "@/components/pages/ReasonForAll";
 import { StageBar } from "@/components/pages/StageBar";
 import { useAddress } from "@/components/pages/useAddress";
+import { useLater } from "@/components/pages/useLater";
 import { usePrinting } from "@/components/pages/usePrinting";
 import { useLookList } from "@/components/pages/panel/lookStore";
 import { useMoved, type MovedOf } from "@/components/pages/orders/useMoved";
 import { monthLabelSortKey } from "@/lib/domain/dates";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
+import { endSays, expectedSays } from "@/lib/domain/orderEnd";
 import { partsMapHref, traceHref } from "@/lib/domain/links";
 import { GROUP_BY, HELD_LABEL, HELD_ORDER, pastNotLate, segmentWord, type GroupBy, type HeldAt } from "@/lib/domain/orderBoard";
 import { CHIPS, chipHolds, inOrder, orderHas, rowKeyOf as keyOf, waitsWords, type Chip, type OrderList as List, type OrderRow } from "@/lib/domain/orderList";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { planWeekMatches, planWeekOptions } from "@/lib/domain/planWeek";
 import { STATION_LABEL } from "@/lib/domain/stationList";
+import type { OrdersByOrder } from "@/lib/server/ordersByStation";
 import { totals } from "@/lib/tracking/workRules";
 import { QUICK_STATUSES, matchesQuickStatus, isQuickStatus } from "@/lib/domain/trackerFocus";
 import { Strip } from "@/components/pages/strip/Strip";
@@ -42,10 +45,11 @@ const days = (n: number) => `${formatFigure(n)} ${n === 1 ? "day" : "days"} late
 
 /** Orders, By order (ADR 0134): an order a row, the latest first, with the component that holds it. Every filter is in
  *  the address. */
-export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d, hasClosed, canNote }: {
-  list: List; focus: Record<string, string[]>; /** How many orders of the line are closed. */ closed: number;
-  mtrTo: string | null; /** The week plan in work (transformers). */ weekNo: number | null; /** Components blasted that stand on no order, by component. */ shotUnplaced: Partial<Record<string, number>> | null; d: PageDay; hasClosed: boolean; canNote: boolean;
+export function OrderList({ feed, later, weekNo, d, hasClosed, canNote }: {
+  feed: OrdersByOrder; /** The same orders with their expected finish, while it is still being read. */ later: Promise<OrdersByOrder> | null;
+  /** The week plan in work (transformers). */ weekNo: number | null; d: PageDay; hasClosed: boolean; canNote: boolean;
 }) {
+  const { dated, list, focus, closed, mtrTo, shotUnplaced } = useLater(feed, later);
   const [find, setFind] = useAddress("find"), [only, setOnly] = useAddress("only"), [group, setGroup] = useAddress("by");
   const [status, setStatus] = useAddress("status"), [held, setHeld] = useChoices("held", HELD_ORDER), [monthRaw] = useAddress("month");
   const { printing, print } = usePrinting(), loading = useClosedRows(status, hasClosed);
@@ -106,7 +110,7 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d,
         <DataTable key={list.line} fill={!printing} full phone="cards" name={`orders-by-order-${list.line.toLowerCase()}`} label={`Orders, ${LINE_NAME[list.line]}`} noun={{ one: "order", other: "orders" }}
           toolbar={<>
             <CountFilter label="Show only" value={chip ? [chip] : []} onChange={(v) => setOnly(v.find((x) => x !== chip) ?? "")}
-              options={CHIPS.map((c) => ({ value: c, label: c === "week" && weekNo ? `On week ${weekNo}'s plan` : CHIP[c], count: listed.filter(chipHolds[c]).length })).filter((c) => c.count || c.value === chip || c.value === "late")} />
+              options={CHIPS.map((c) => ({ value: c, label: c === "week" && weekNo ? `On week ${weekNo}'s plan` : c === "soon" && !dated ? "Will be late, being worked out" : CHIP[c], count: listed.filter(chipHolds[c]).length })).filter((c) => c.count || c.value === chip || c.value === "late" || (c.value === "soon" && !dated))} />
             <span className="new-pick"><Select aria-label="Group the orders" value={near ? NEAR : by ?? ""} onChange={(e) => setGroup(e.target.value)} placeholder="Latest first" options={[{ value: NEAR, label: "Closest to finished first" }, ...GROUP_BY.map((g) => ({ value: g, label: BY[g] }))]} /></span>
           </>}
           onShown={onShown} columns={columns} rows={rows} rowKey={(x) => keyOf(x.row)} busy={loading}
@@ -136,8 +140,9 @@ function columnsOf(list: List, d: PageDay, hrefOf: (r: OrderRow) => string, move
       <span className="new-two"><span><b>{formatFigure(r.left)}</b> of {formatFigure(r.required)}</span>{r.after && <span className="hd-muted">{formatFigure(r.after.units)} {TO_DO[r.after.at] ?? "to finish"}</span>}</span>) },
     { id: "due", header: "Due", value: ({ row: r }) => r.due, kind: "date", width: 125, cell: ({ row: r }) => (
       <span className="new-two"><span>{r.due ? formatDayShort(r.due) : NONE}</span>
-        {r.late ? <Status tone="danger">{days(r.late.daysLate)}</Status> : r.expected ? <Status tone="warning">Expected {formatDayShort(r.expected)}</Status>
-          : pastNotLate({ ...r, late: false }, d.day) ? <span className="hd-muted" title="What the weekly sheet dated for this order is made. What is left is on no weekly sheet, so it does not count as late.">Off the weekly sheet</span> : null}</span>) },
+        {r.late ? <Status tone="danger">{days(r.late.daysLate)}</Status> : r.expected && r.end ? <Status tone="warning">{expectedSays(r.end)}</Status>
+          : pastNotLate({ ...r, late: false }, d.day) ? <span className="hd-muted" title="What the weekly sheet dated for this order is made. What is left is on no weekly sheet, so it does not count as late.">Off the weekly sheet</span> : null}
+        {!r.expected && r.end?.day && r.left > 0 && <span className="hd-muted">{expectedSays(r.end)}</span>}</span>) },
     { id: "held", header: "Held at", value: ({ row: r }) => HELD_LABEL[r.held], width: 145, cell: ({ row: r }) => (
       <span className="new-two"><span>{HELD_LABEL[r.held]}</span>{r.heldPart && <span className="hd-muted">{r.heldPart}{r.waits ? `: ${lower(waitsWords(r.waits))}` : ""}</span>}{r.most && <span>Most at {STATION_LABEL[r.most.station].toLowerCase()}: {formatFigure(r.most.units)}</span>}</span>) },
     { id: "why", header: "Why late", value: ({ row: r }) => (r.late ? r.late.reason ?? UNSAID : null), width: 115, cell: ({ row: r }) => (!r.late ? NONE : <span className="new-two">{r.late.reason ? <span>{r.late.reason}</span> : <span className="hd-muted" title={r.late.words || undefined}>No reason yet</span>}{r.late.says && r.left > 0 && <Status tone="warning"><span title="Its newest note says it is done">{formatFigure(r.left)} still open</span></Status>}</span>) },
@@ -150,7 +155,7 @@ const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
 function excelRows(rows: readonly OrderRow[], list: List, week: number | null): Record<string, string | number>[] {
   const line = (r: OrderRow): Record<string, string | number> => ({
     Order: r.mo, BoM: r.bom, [list.line === "TR" ? "KVA" : "Product"]: r.kva, SOI: r.soi, "Plan months": r.months.join(", "), Week: r.planWeek ?? "", ...(week ? { [`On week ${week}'s plan`]: r.inWeek ? "Yes" : "" } : {}), ...Object.fromEntries(r.facts.map((f) => [f.label, f.value])),
-    Required: r.required, Made: r.made, Left: r.left, Status: r.status, Due: r.due ?? "", "Days late": r.late?.daysLate ?? "", Expected: r.expected ?? "",
+    Required: r.required, Made: r.made, Left: r.left, Status: r.status, Due: r.due ?? "", "Days late": r.late?.daysLate ?? "", Expected: r.end?.day ?? "", "Expected, in words": r.end && r.left > 0 ? endSays(r.end) : "",
     "Held at": HELD_LABEL[r.held], "Held by": r.heldPart, Waits: r.waits ? waitsWords(r.waits) : "", "Why late": r.late?.reason ?? "", "Recovery plan": r.recovery ?? "", "Promised for": r.late?.promised ?? "",
     ...Object.fromEntries(list.columns.flatMap((c) => (r.cells[c.key]?.segments ?? []).map((s) => [`${c.label} ${segmentWord(s.stage)}`, s.done]))),
   });

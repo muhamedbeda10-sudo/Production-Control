@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { BoardCell, BoardColumn } from "./orderBoard";
 import type { OrderRow } from "./orderList";
-import { boxesSays, barsOf, callOf, callRow, callsOf, callTypes, expectedWords, holdsWords, type CallRow, type CallTo } from "./orderCalls";
+import { formatDayShort } from "./format";
+import type { OrderEnd } from "./orderEnd";
+import { boxesSays, barsOf, callOf, callRow, callsOf, callTypes, holdsWords, type CallRow, type CallTo } from "./orderCalls";
 import { MB_PART_LABEL } from "./boxParts";
 import type { OrderPart, OrderParts } from "@/lib/tracking/engine";
 
@@ -79,16 +81,10 @@ describe("what holds an order, in one line", () => {
 });
 
 describe("the expected finish", () => {
-  const x = { line: "TR" as const, columns: COLUMNS, planEnd: "2030-01-31" };
-  it("a day, not known, or past the plan's end with the station it waits for", () => {
-    expect(expectedWords({ day: "2030-01-20", at: "Welding" }, "2030-01-31")).not.toMatch(/After/);
-    expect(expectedWords({ day: "2030-03-20", at: "Welding" }, "2030-01-31")).toBe("After the plan ends, welding");
-    expect(expectedWords(null, null)).toBe("Not known yet");
-  });
-  it("an order that will be late shows the day that names it so, never the other forecast", () => {
-    const r = callRow(order("A", { expected: "2030-02-03" }), { ...x, finish: { day: "2030-01-10", at: "Welding" } });
-    expect(r).toMatchObject({ group: "soon", expected: "2030-02-03" });
-    expect(callRow(order("A", { late: lateFor(2), expected: "2030-02-03" }), { ...x, finish: { day: "2030-01-10", at: "Welding" } })).toMatchObject({ group: "late", expected: "2030-01-10" });
+  const x = { line: "TR" as const, columns: COLUMNS }, end = (day: string | null): OrderEnd => ({ day, component: "Tank", at: "Welding", unknown: [] });
+  it("is the order's one day in every group, however far, or not known yet", () => {
+    for (const o of [order("A"), order("A", { expected: "2030-06-03" }), order("A", { late: lateFor(2) })]) expect(callRow(o, { ...x, finish: end("2030-06-03") })).toMatchObject({ expected: "2030-06-03", expectedSays: formatDayShort("2030-06-03") });
+    expect(callRow(order("A"), { ...x, finish: null })).toMatchObject({ expected: null, expectedSays: "Not known yet" });
   });
   it("says nothing while it is still being read", () => {
     expect(callRow(order("A"), x).expectedSays).toBe("");
@@ -96,7 +92,7 @@ describe("the expected finish", () => {
 });
 
 describe("the page's groups", () => {
-  const of = (o: OrderRow, to: CallTo): CallRow & { to: CallTo } => ({ ...callRow(o, { line: "TR", columns: COLUMNS, planEnd: null }), to });
+  const of = (o: OrderRow, to: CallTo): CallRow & { to: CallTo } => ({ ...callRow(o, { line: "TR", columns: COLUMNS }), to });
   const calls = callsOf([
     of(order("W1", { late: lateFor(9), held: "Welding" }), "Welding"), of(order("C1", { late: lateFor(1), left: 5 }), "Cut"), of(order("C2", { late: lateFor(4), left: 7 }), "Cut"),
     of(order("S1", { late: lateFor(30) }), "start"), of(order("S2", { late: lateFor(30) }), "start"), of(order("S3", { late: lateFor(30) }), "start"),

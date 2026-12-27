@@ -1,5 +1,7 @@
 # The week stands beside what the plant really does
 
+> Points 2 to 4 changed by ADR 0148: the day beside a line is its order's one expected finish, and the delay moves no day.
+
 Beda 27-12: plan from the data we have. Tried on the past nine weekly sheets, the sheet picks the right orders and its days run about a week ahead of the days things leave. So the first step (his choice the same day) changes no plan: beside each line of the transformers' week stands the day it is likely to leave and whether it fits.
 
 ## Decision

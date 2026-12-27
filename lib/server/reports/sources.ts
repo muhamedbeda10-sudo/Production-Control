@@ -57,7 +57,9 @@ import { fitWords } from "@/lib/tracking/looseFits";
 import { faultSays, shortName } from "@/lib/tracking/treeSays";
 import { finishedOrders, workingOn } from "@/lib/server/ordersNow";
 import { plansOverview } from "@/lib/server/plansPage";
-import { monthPlans, weekPlan } from "@/lib/server/planViews";
+import { STATION_LABEL } from "@/lib/domain/stationList";
+import { queueLength } from "@/lib/domain/rules/queues";
+import { monthPlans, planNeeds, weekPlan } from "@/lib/server/planViews";
 import { weekRealityOf } from "@/lib/server/weekReality";
 import { realityKey } from "@/lib/domain/weekReality";
 import { oncePerInputs } from "@/lib/server/perInputs";
@@ -289,12 +291,12 @@ async function dayResult(a: SourceArgs) {
 }
 
 async function departments(a: SourceArgs): Promise<Row[]> {
-  const f = await shiftFacts(a.day, FACT_SHIFT[a.shift]);
+  const [f, needs] = await Promise.all([shiftFacts(a.day, FACT_SHIFT[a.shift]), planNeeds(a.day)]);
   return (f?.depts ?? []).map((d) => {
     const line = DASH_LINE[d.group as DashLine], shown = d.shownNum ?? d.shownText;
     return {
       line, lineName: lineName(line), dept: d.dept, stage: d.stage, component: d.component, label: d.label,
-      units: d.units, pieces: d.pieces || null, shown, shownFormat: typeof shown === "number" ? "int" : "text", target: d.target, counted: d.counted, achieved: d.achieved,
+      units: d.units, pieces: d.pieces || null, shown, shownFormat: typeof shown === "number" ? "int" : "text", target: d.target, needs: line ? needs(line, d.stage) : null, counted: d.counted, achieved: d.achieved,
       // a figure opens its paper rows only when it has some
       fig: d.fig || null, figTitle: d.figTitle, behind: d.figTitle ? "records" : d.stage === "Delivery" && shown !== null ? "mtr" : null,
       // the Sources table of its units (its pieces short of a whole unit are on day-pcs, Beda 21-12)
@@ -655,7 +657,7 @@ async function missingParts(a: SourceArgs): Promise<Row[]> {
 
 // ── the component flow (#1109, ADR 0125) ──
 async function bottlenecks(a: SourceArgs): Promise<Row[]> {
-  return ((await bottlenecksView(a.day))?.rows ?? []).map((b) => ({ ...b, lineName: lineName(b.line), byTarget: yes(b.byTarget), worst: yes(b.worst) }));
+  return ((await bottlenecksView(a.day))?.rows ?? []).map((b) => ({ ...b, lineName: lineName(b.line), byTarget: yes(b.byTarget), queue: queueLength(b.daysToClear), worst: yes(b.worst) }));
 }
 async function componentFinish(a: SourceArgs): Promise<Row[]> {
   return ((await componentFinishView(a.day))?.rows ?? []).map((f) => ({ ...f, lineName: lineName(f.line), late: yes(f.late) }));
@@ -807,10 +809,13 @@ async function plansOfMonths(a: SourceArgs): Promise<Row[]> {
     const road = now?.roads.find((r) => r.line === p.line && r.month === p.month);
     return {
       ...withLine(p.line), month: p.month, inWork: yes(!!road), orders: p.orders, planned: road?.planned ?? p.planned, made: road?.done ?? p.made, left: road?.left ?? p.left, late: p.late,
-      state: road ? ROAD_LABEL[road.state] : null, pace: perDayShown(road?.pace), needs: perDayShown(road?.needs), workDays: road?.workDays ?? null, end: road && road.end !== null ? Math.round(road.end) : null,
+      state: road ? ROAD_LABEL[road.state] : null, pace: perDayShown(road?.pace), needs: perDayShown(road?.needs), workDays: road?.workDays ?? null, ends: road?.ends ?? null, end: road && road.end !== null ? Math.round(road.end) : null,
       came: p.came, added: p.added, changed: p.changed, cancelled: p.cancelled, later: p.later,
     };
   });
+}
+async function planStations(a: SourceArgs): Promise<Row[]> {
+  return ((await monthPlans(a.day)) ?? []).flatMap((p) => p.at.flatMap((x) => x.orders.map((o) => ({ ...withLine(p.line), month: p.month, station: STATION_LABEL[x.station], mo: o.mo, bom: o.bom || null, type: o.kva || null, units: o.units }))));
 }
 async function planChanges(a: SourceArgs): Promise<Row[]> {
   return ((await monthPlans(a.day)) ?? []).flatMap((p) => p.days.flatMap((d) => d.moves.map((m) => ({
@@ -825,7 +830,7 @@ async function weekOfPlan(a: SourceArgs): Promise<Row[]> {
     return d.rows.flatMap((r) => (r.orders?.length ? r.orders.map((o) => ({ mo: o.mo, items: o.items, likely: real?.rows[realityKey(d.iso, r.bom, o.mo)] })) : [{ mo: r.mos[0] ?? null, items: r.items, likely: real?.rows[realityKey(d.iso, r.bom)] }]).flatMap(({ mo, items, likely }) =>
       (Object.entries(items) as [Item, WeeklyPlanCell][]).map(([component, c]) => ({
         ...withLine("TR"), week: plan!.planNo, day: carried ? null : d.iso, carried: yes(carried), passed: yes(d.isPast && !carried), mo, bom: r.bom, soi: (mo && feed!.orders[mo]?.soi) || r.soi, component: TX_ITEM_PART[component] ?? component, asked: c.req, finished: c.finish, left: Math.max(0, c.req - c.finish),
-        likely: likely?.items[component]?.leaves ?? null, fits: likely?.items[component]?.fits ?? null,
+        likely: likely?.items[component]?.finish ?? null, fits: likely?.items[component]?.fits ?? null, why: { papers: "too few papers", made: "finished on its order already", noPart: "its order does not list this component", noPlan: "its order is on no month plan", none: null }[likely?.items[component]?.why ?? "none"],
       }))));
   });
 }
@@ -835,7 +840,7 @@ const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
   departments, deptPieces, deptAttendance, machineLog, records, mtrWeek, checks, quality,
   moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, delays, asks, dayThings: dayThingRows, monthCompare: monthCompareRows, targets,
   factStages, factParts, factPapers, bottlenecks, componentFinish, kitComponents, forecastChecks, missingParts,
-  workedOrders, orderWork, finishedOrders: finished, orderFollow, bomTree: bomTreeRows, dayTree: dayTreeRows, looseParts: looseRows, monthPlans: plansOfMonths, planChanges, weekPlan: weekOfPlan,
+  workedOrders, orderWork, finishedOrders: finished, orderFollow, bomTree: bomTreeRows, dayTree: dayTreeRows, looseParts: looseRows, monthPlans: plansOfMonths, planStations, planChanges, weekPlan: weekOfPlan,
 };
 
 /** A source's rows for the report's filters; [] when the data cannot be read (the block says it is empty). */

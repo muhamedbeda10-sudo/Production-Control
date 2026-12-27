@@ -60,14 +60,14 @@ export interface BomTreeIn {
   line: ProductLine; name: string; bom: string; scope: "mo" | "bom"; map: string | null; day: string;
   orders: BomTree["orders"]; needs: readonly NeedRow[]; lines: readonly TreeLine[]; rows: readonly LogEntry[];
   /** Every row of the BoM, for what its map does not explain: an order's own rows miss those placed on none. */ mapRows?: readonly LogEntry[];
-  /** The share of a row's pieces the order asked about took; whole when not given. */ share?: (e: LogEntry) => number;
+  /** The pieces of a row the order asked about took; all of them when not given. */ took?: (e: LogEntry) => number;
   madeBy?: string[];
   /** The refused lines of the map: what is wrong with each, by its id. */ refused: Readonly<Record<number, string>>;
 }
 
 /** The last papers kept under a part. */
 export const PAPERS_KEPT = 8;
-export const paperOf = (e: LogEntry, share = 1): TreePaper => ({ id: e.id, day: e.day, shift: e.shift, stage: e.stage, machine: machineName(e.machine), pieces: Math.round((e.qty ?? 0) * share), recording: e.recording });
+export const paperOf = (e: LogEntry, pieces = e.qty ?? 0): TreePaper => ({ id: e.id, day: e.day, shift: e.shift, stage: e.stage, machine: machineName(e.machine), pieces, recording: e.recording });
 const newest = (a: TreePaper, b: TreePaper) => b.day.localeCompare(a.day) || b.id - a.id;
 /** The pieces some rows made: the most of any one stage, since a piece cut and then bent is one piece. */
 export function madeOf(rows: readonly Pick<LogEntry, "stage" | "qty">[]): number {
@@ -90,7 +90,7 @@ function partOf(id: string, x: Pick<TreePart, "no" | "name" | "per" | "key" | "g
 const first = (a: TreePart, b: TreePart) => Number(!!b.fault) - Number(!!a.fault) || Number(b.short > 0) - Number(a.short > 0) || Number(b.key) - Number(a.key) || (a.no ?? 1e9) - (b.no ?? 1e9);
 
 export function bomTreeOf(a: BomTreeIn): BomTree {
-  const counts = (e: LogEntry) => !e.voided && e.extra === undefined, live = a.rows.filter(counts), wide = (a.mapRows ?? a.rows).filter(counts), took = (e: LogEntry) => paperOf(e, a.share?.(e)), top = holdsMost(a.needs);
+  const counts = (e: LogEntry) => !e.voided && e.extra === undefined, live = a.rows.filter(counts), wide = (a.mapRows ?? a.rows).filter(counts), took = (e: LogEntry) => paperOf(e, a.took?.(e)), top = holdsMost(a.needs);
   const names: { component: string; row: NeedRow | null }[] = a.needs.map((row) => ({ component: a.lines.find((l) => sameComponent(l.component, row.name) || l.component === row.key)?.component ?? (a.line === "TR" ? TR_NAME[row.key] ?? row.key : row.key), row }));
   const known = (c: string) => names.some((n) => sameComponent(n.component, c));
   for (const c of [...a.lines.map((l) => l.component), ...wide.filter((e) => lookKindOf(e) === "Missing from a parts map").map((e) => e.part)]) if (c && !known(c)) names.push({ component: c, row: null });

@@ -4,7 +4,8 @@ import type { Glance, LookTone } from "@/lib/domain/look";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { PIECE_MOST } from "@/lib/domain/cardPieces";
 import { NEED_STAGES, type NeedRow } from "./orderNeeds";
-import { holdsMost, orderSentence, saysOf, type Expected } from "./orderSays";
+import type { OrderEnd } from "@/lib/domain/orderEnd";
+import { holdsMost, orderSentence, saysOf } from "./orderSays";
 import type { PlanRoad } from "./planRoads";
 import { perDay } from "./planRoads";
 
@@ -26,13 +27,11 @@ export function roadOf(needs: readonly NeedRow[]): Glance["road"] {
 }
 
 /** What an order says first, and what holds it. */
-export function orderWords(f: { ordered: number; left: number }, needs: readonly NeedRow[], expected: Record<string, Expected>, daysLate: number | null): { lead: string; tone: LookTone; holds?: string; expected: string | null } {
-  const top = holdsMost(needs), days = needs.filter((r) => r.left > 0).map((r) => expected[r.key]?.day ?? null);
+export function orderWords(f: { ordered: number; left: number }, needs: readonly NeedRow[], whole: OrderEnd | null, daysLate: number | null): { lead: string; tone: LookTone; holds?: string } {
+  const top = holdsMost(needs);
   return {
-    lead: orderSentence(f, needs, expected, daysLate).lead, tone: daysLate ? "danger" : f.left > 0 ? "warning" : "success",
+    lead: orderSentence(f, needs, whole, daysLate).lead, tone: daysLate ? "danger" : f.left > 0 ? "warning" : "success",
     ...(top ? { holds: `${top.name}: ${saysOf(top).replace(/^./, (c) => c.toLowerCase())}` } : {}),
-    // one component with no pace leaves the whole order's day unknown
-    expected: days.length && days.every((d) => d !== null) ? days.reduce((a, d) => (d! > a! ? d : a)) : null,
   };
 }
 

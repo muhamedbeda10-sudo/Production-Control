@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { bomTreeOf, type BomTreeIn } from "./bomTree";
-import { dayTreeOf } from "./dayTree";
+import { byBom, dayTreeOf } from "./dayTree";
 import { fitsOf, fitWords, type FitBom } from "./looseFits";
 import { planStageOf } from "@/lib/domain/rules/routing";
 import type { NeedRow } from "./orderNeeds";
 import type { LogEntry } from "./recordingLog";
+import { partedBy } from "./rowPlaces";
 import { componentSays, dayBomSays, daySays, lackSays, partSays, rootSays, shortName } from "./treeSays";
 
 // The trees of #1398, on made-up figures.
@@ -49,7 +50,7 @@ describe("a BoM's tree", () => {
 
   it("an order's own tree takes its share of a row, and still names what the BoM's rows miss on the map", () => {
     const own = row(1, { partsNo: "1", qty: 8 }), other = row(2, { partsNo: "7", qty: 5, review: ["Part # 7 not in the parts map of B1"] });
-    const t = treeOf({ scope: "mo", rows: [own], mapRows: [own, other], share: () => 0.25 }), wall = t.components[0].parts.find((p) => p.no === 1);
+    const t = treeOf({ scope: "mo", rows: [own], mapRows: [own, other], took: () => 2 }), wall = t.components[0].parts.find((p) => p.no === 1);
     expect([wall?.papers[0].pieces, t.faults]).toEqual([2, 1]);
   });
 
@@ -90,6 +91,23 @@ describe("a day's units and shares", () => {
   it("a row of two parts gives each half of what went on no order", () => {
     const c = day([row(1, { partsNo: "1, 2", qty: 5, went: { orders: 0, outside: 10, waiting: 0, nothing: 0, step: 0, already: 0, at: null } as unknown as LogEntry["went"] })], []);
     expect([c.parts.map((p) => p.went.outside), c.went.outside]).toEqual([[5, 5], 10]);
+  });
+});
+
+describe("a row on several orders", () => {
+  const two = row(1, { stage: "Painting", qty: 28, mo: "", placedOn: [{ mo: "1", units: 10 }, { mo: "2", units: 18 }], went: { orders: 28, outside: 0, waiting: 0, nothing: 0, step: 0, already: 0, at: "orders" } });
+  const bomOf = (e: LogEntry) => ({ line: "TR" as const, bom: e.placedOn?.[0]?.mo === "2" ? "B2" : "B1" });
+  it("of two BoMs stands under each with its own share; of one it stays one row", () => {
+    expect(byBom(two, bomOf).map((e) => [bomOf(e).bom, e.qty, e.went?.orders, e.placedOn?.length])).toEqual([["B1", 10, 10, 1], ["B2", 18, 18, 1]]);
+    expect(byBom(two, () => ({ line: "TR", bom: "B1" }))).toEqual([two]);
+  });
+  it("the shares are whole and add up", () => {
+    expect([partedBy(5, [1, 1]), partedBy(7, [5, 2]), partedBy(1, [1, 1, 1]), partedBy(4, [0, 0])]).toEqual([[3, 2], [5, 2], [1, 0, 0], [4, 0]]);
+  });
+  it("a stage's units stand on the papers that placed them, by the stage the engine read", () => {
+    const stud = row(1, { stage: "Stud Welding", planStage: "Welding", qty: 250, placedOn: [{ mo: "1", units: 250 }] }), step = row(2, { stage: "Welding", planStage: "Welding", qty: 90, went: { orders: 0, outside: 0, waiting: 0, nothing: 0, step: 90, already: 0, at: "step" } });
+    const [c] = dayTreeOf({ day: "2026-12-20", rows: [stud, step], made: [{ line: "TR", bom: "B1", component: "Tank", stage: "Welding", units: 250 }], needs: new Map(), bomOf }).boms[0].components;
+    expect(c.stages.map((s) => [s.stage, s.units, s.step])).toEqual([["Welding", 0, true], ["Stud Welding", 250, false]]);
   });
 });
 

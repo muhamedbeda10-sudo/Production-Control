@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Copy } from "lucide-react";
@@ -28,6 +28,7 @@ import type { PaintedOrder } from "@/lib/tracking/paintedNotOnMtr";
 import { useLookList } from "@/components/pages/panel/lookStore";
 import { useLinePicks } from "./LinePicks";
 import { useMoved, type MovedOf } from "./useMoved";
+import { useLater } from "@/components/pages/useLater";
 import { OrdersInside, OrdersTabs } from "./OrdersTabs";
 import { Strip } from "@/components/pages/strip/Strip";
 
@@ -49,9 +50,7 @@ interface Props {
 /** Orders (#1324, ADR 0141): which orders to push, and who to call. An order stands in one group only: the late by the
  *  department to ask, then what will be late, what Area 2 has to take, what is finished and not closed, and the rest. */
 export function CallsPage({ feed: first, later, lines, d, canNote, handover }: Props) {
-  const [came, setCame] = useState<{ of: OrdersToCall; feed: OrdersToCall } | null>(null);
-  useEffect(() => { let on = true; void later?.then((x) => { if (on) setCame({ of: first, feed: x }); }); return () => { on = false; }; }, [later, first]);
-  const feed = came?.of === first ? came.feed : first;
+  const feed = useLater(first, later);
   const { line, shown, type, rows: listed, on, clear, pickLine, pickType } = useLinePicks(feed.rows, lines), moved = useMoved(listed, d), rows = moved.rows, [open, setOpen] = useAddress("open"), [asking, setAsking] = useState<CallGroup | null>(null);
   const { printing, print } = usePrinting(), router = useRouter(), toast = useToast();
   const calls = useMemo(() => callsOf(rows), [rows]), same = useMemo(() => bomCounts(feed.rows), [feed.rows]);
@@ -87,10 +86,11 @@ export function CallsPage({ feed: first, later, lines, d, canNote, handover }: P
           </Section>
         ))}
         {calls.soon.length > 0 && <Folded title="Will be late" note={`${some(calls.soon.length, "order")}, expected after the due day`} {...fold("soon")}>
-          {table("Will be late", calls.soon, { tone: "warning", foot: <span className="hd-muted">Expected here = all the line still owes up to the order, over its target a day.</span> })}
+          {table("Will be late", calls.soon, { tone: "warning" })}
         </Folded>}
       </div>} />
       <div className="new-today new-calls">
+        {!feed.dated && <p className="hd-muted">What will be late is being worked out.</p>}
         {boxesLine && <Section title={boxes.length > 1 ? "LV panels and meter boxes" : LINE_NAME[boxes[0]]} note={boxesLine} end={<Link href={dayHref(`${plansHref()}?of=${boxes[0]}`, d)}>Open Plans</Link>} />}
         {painted && painted.length > 0 && <Folded title="Painted, ask Area 2 to take them" note={`${some(painted.length, "order")}, ${some(painted.reduce((n, o) => n + o.pieces, 0), "component")}`} {...fold("painted")}
           end={<Button icon={<Copy size={16} aria-hidden />} onClick={() => void copyPainted(painted).then((x) => toast(x.text))}>Copy the list</Button>}>
@@ -146,7 +146,7 @@ function columnsOf(d: PageDay, late: boolean, lines: number, /** A meter box has
     late ? { id: "late", header: "Days late", value: (r) => r.daysLate, kind: "number", width: 120, cell: (r) => <LateBar days={r.daysLate ?? 0} /> }
       : { id: "due", header: "Due", value: (r) => r.due, kind: "date", width: 115, cell: (r) => (!r.due ? NONE : r.due < d.day ? <span className="new-two"><span>{formatDayShort(r.due)}</span><span className="hd-muted">rest on no weekly sheet</span></span> : formatDayShort(r.due)) },
     { id: "parts", header: "Components finished", value: (r) => shareOf(r), width: many ? 235 : 185, filterable: false, cell: (r) => (r.bars.length ? <PartBars name={r.mo} quantity={r.required} parts={r.bars} heldAt={r.holdsBar ?? undefined} /> : NONE) },
-    { id: "expected", header: "Expected", value: (r) => r.expected, width: 130, cell: (r) => (r.expected ? r.expectedSays : <span className="hd-muted">{r.expectedSays || "Being worked out"}</span>) },
+    { id: "expected", header: "Expected", value: (r) => r.expected, width: 130, cell: (r) => (r.expected ? <span className="new-wrap">{r.expectedSays}</span> : <span className="hd-muted">{r.expectedSays || "Being worked out"}</span>) },
     { id: "holds", header: "What holds it", value: (r) => r.holds, width: 265, cell: (r) => { const sign = r.holdsBar && partDrawing(r.holdsBar); return <span className="sign-two">{sign && <PartSign of={sign} size={28} />}<span className="new-wrap">{r.holds}</span></span>; } },
     late ? { id: "why", header: "Why late", value: (r) => r.reason ?? UNSAID, width: 130, cell: (r) => (r.reason ? <span title={r.words || undefined}>{r.reason}</span> : <span className="hd-muted" title={r.words || undefined}>{UNSAID}</span>) }
       : { id: "step", header: "Waits at", value: (r) => HELD_LABEL[r.held], width: 115 },
