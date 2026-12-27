@@ -6,6 +6,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 Nothing yet.
 
+## 2026-12-27 evening 110, Riyadh (a report over a period opens again)
+
+- Deploy note: no migration, no figure changed. Way back: release 108, master `614f792a` (109 has the fault).
+- **A report over a period opens again**: since 109 the Production report and every report read over a period showed "This page did not load"; its period's part, fetched on its own, waited without a place of its own and took the frame down with it.
+
 ## 2026-12-27 evening 109, Riyadh (one strip on top of every page #1369)
 
 - Deploy note: no migration, no recorded figure changed. Way back: release 108, master `614f792a`.

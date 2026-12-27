@@ -17,7 +17,8 @@ import { QuietHead } from "@/components/pages/QuietHead";
 import type { ProductLine } from "@/lib/domain/lines";
 import type { PageShift } from "@/lib/domain/pageDay";
 
-const PeriodPick = dynamic(() => import("./PeriodPick"));
+// its own wait: it stands in the frame, and a wait that reached the frame took the page down with it
+const PeriodPick = dynamic(() => import("./PeriodPick"), { loading: () => <div className="new-day" /> });
 const Moves = createContext<(href: string) => void>(() => {});
 /** The report's body: a picked line, period or month answers at once (the figures dim while the new ones come). */
 export function ReportBody({ behind, children }: { behind: Behind | null; children: ReactNode }) {
