@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, type ReactNode } from "react";
-import NextLink from "next/link";
+import { PageLink } from "@/components/pages/PageLink";
 import { DataTable, type Column } from "hadi-ui";
 import { Look } from "@/components/pages/look/Look";
 import type { DrawnCell, DrawnColumn, DrawnTable } from "@/lib/domain/assistant/drawnTable";
@@ -19,7 +19,7 @@ const breaking = (s: string): ReactNode => s.split(/(?<=_)/).map((x, i) => <Frag
 function Name({ of, bare, boms }: { of: DrawnCell; bare: boolean; boms: ReadonlySet<string> }) {
   const part = (s: string) => {
     const model = boms.has(s), said = model ? breaking(s) : shortMo(s);
-    return bare || s === "–" ? said : <NextLink href={traceHref(model ? { bom: s } : { mo: s })}>{said}</NextLink>;
+    return bare || s === "–" ? said : <PageLink href={traceHref(model ? { bom: s } : { mo: s })}>{said}</PageLink>;
   };
   return <span className="new-ask-name" dir="ltr"><b data-long={of.text.length > 13 || undefined}>{part(of.text)}</b>{of.sub && <small>{part(of.sub)}</small>}</span>;
 }

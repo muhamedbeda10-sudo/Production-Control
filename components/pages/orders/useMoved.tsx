@@ -9,6 +9,7 @@ import { formatDateTime, formatFigure } from "@/lib/domain/format";
 import type { PageDay } from "@/lib/domain/pageDay";
 import type { Moved } from "@/lib/server/panel/moved";
 import { moKey, type Move } from "@/lib/tracking/movedSince";
+import { RowMark } from "../RowMark";
 
 /** One read serves the lists opened after each other within a minute: the look is the visit's, not a list's. */
 const FRESH_MS = 60_000;
@@ -50,6 +51,7 @@ const NAMED = 2;
 function MovedWords({ list }: { list: readonly Move[] }) {
   return (
     <span className="moved-words">
+      <RowMark is="moved" />
       {list.slice(0, NAMED).map((m) => <span key={m.part} data-back={m.back || undefined}>{m.part} {m.was && <><s>{m.was}</s><ArrowRight size={13} aria-label="now" /></>}<b>{m.now}</b></span>)}
       {list.length > NAMED && <span>and {formatFigure(list.length - NAMED)} more</span>}
     </span>

@@ -25,6 +25,7 @@ import { RowKey, Ticked, useRowWork } from "./useRowWork";
 import { LineFilter, Strip } from "@/components/pages/strip/Strip";
 import { Choice } from "@/components/pages/strip/Choice";
 import { useShown } from "@/components/pages/strip/useShown";
+import { RowMark } from "../RowMark";
 
 const RowHistory = dynamic(() => import("./RowHistory").then((m) => m.RowHistory), { ssr: false });
 const StopForm = dynamic(() => import("./StopForm").then((m) => m.StopForm), { ssr: false });
@@ -83,7 +84,7 @@ export function StopsView({ d, data, span, papers, shots, byPaper, canFix, edita
   const beside = photo !== null, dayOf = (r: DowntimeRowDTO) => r.dateISO ?? d.day;
   const longest = Math.max(1, ...rows.map((r) => r.hours));
   const columns: Column<Row>[] = [
-    { id: "machine", header: "Machine", value: (r) => r.machineName, width: 190, pinned: true, cell: (r) => { const sign = workDrawing(r.machineName, whereOf(r)); return <span className="sign-two">{sign && <PartSign of={sign} size={28} />}<span className="new-two"><b>{r.machineName}</b><RowKey id={r.id} />{r.recording != null && r.recording === photo && <i data-on-photo hidden />}{r.id === at && <i data-current hidden />}<span className="hd-muted">{whereOf(r)}{r.machineId === null && <> <Status tone="warning">Not on the list</Status></>}</span></span></span>; } },
+    { id: "machine", header: "Machine", value: (r) => r.machineName, width: 190, pinned: true, cell: (r) => { const sign = workDrawing(r.machineName, whereOf(r)); return <span className="sign-two">{sign && <PartSign of={sign} size={28} />}<span className="new-two"><b>{r.machineName}</b><RowKey id={r.id} />{r.recording != null && r.recording === photo && <RowMark is="photo" />}{r.id === at && <RowMark is="current" />}<span className="hd-muted">{whereOf(r)}{r.machineId === null && <> <Status tone="warning">Not on the list</Status></>}</span></span></span>; } },
     { id: "day", header: "Day", value: dayOf, kind: "date", width: 85, hidden: span === 1 && data.rows.every((r) => dayOf(r) === d.day), cell: (r) => formatDayShort(dayOf(r)) },
     { id: "shift", header: "Shift", value: (r) => r.shift ?? null, width: 75 },
     { id: "start", header: "From", value: (r) => r.startTime ?? null, width: 110, cell: (r) => r.startTime ?? <span className="hd-muted">No clock time</span> },

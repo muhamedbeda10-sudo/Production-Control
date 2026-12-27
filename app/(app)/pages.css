@@ -37,7 +37,7 @@ body { margin: 0; }
 .strip .hd-tabs { flex-wrap: nowrap; overflow-x: auto; }
 .strip .hd-tabs > * { flex: none; }
 /* many views stand closer, so that the last one is in sight at his window */
-.strip .hd-tabs:has(> :nth-child(12)) > * { padding-inline: var(--hd-space-2); }
+.strip .hd-tabs > :nth-last-child(n+12), .strip .hd-tabs > :nth-last-child(n+12) ~ * { padding-inline: var(--hd-space-2); }
 .strip .hd-pagebar-actions { flex-wrap: nowrap; inline-size: auto; white-space: nowrap; }
 .strip-filters { display: flex; align-items: center; gap: var(--hd-space-3); min-block-size: 32px; }
 /* the filters grow narrow together before the line is too full; the room around them is for the ring of the one in hand */
@@ -168,10 +168,10 @@ td:has(> .new-stages, > * > .new-stages) { text-overflow: clip; }
 .new-paper > header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-2); }
 .new-paper > header > h2 { flex: 1; margin: 0; font-size: 1.05rem; }
 .new-paper > .hd-table-wrap { border: var(--hd-frame) solid var(--hd-card-line); border-radius: var(--hd-radius-block); overflow: hidden; }
-/* a row's photo, its own mark and a voided row */
-.new-list tr:has([data-on-photo]) { background: var(--hd-brand-tint); }
-.new-list tr:has([data-current]) td:first-child { box-shadow: inset 3px 0 0 var(--hd-brand); }
-.new-list tr:has([data-voided]) :is(b, td[data-kind="number"]) { text-decoration: line-through; color: var(--hd-muted); }
+/* a row's photo, its own mark and a voided row: said on the row by RowMark, never looked for with :has() (docs/performance.md, 7) */
+.new-list tr[data-row-photo] { background: var(--hd-brand-tint); }
+.new-list tr[data-row-current] td:first-child { box-shadow: inset 3px 0 0 var(--hd-brand); }
+.new-list tr[data-row-voided] :is(b, td[data-kind="number"]) { text-decoration: line-through; color: var(--hd-muted); }
 .new-answers { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-2); }
 .new-ask { display: flex; align-items: center; justify-content: space-between; gap: var(--hd-space-3); white-space: normal; }
 .new-ask > .new-answers { flex: none; flex-wrap: nowrap; }
@@ -451,7 +451,7 @@ a.fmap-stop:hover { background: var(--hd-quiet); }
 .moved-words > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 5px; }
 .moved-words s { color: var(--hd-muted); }
 .moved-words [data-back] b { color: var(--hd-danger); }
-.hd-root .hd-table tr:has(.moved-words) > :is(td, th) { background: color-mix(in srgb, var(--hd-brand) 9%, var(--hd-surface)); }
+.hd-root .hd-table tr[data-row-moved] > :is(td, th) { background: color-mix(in srgb, var(--hd-brand) 9%, var(--hd-surface)); }
 @media print { .moved-bar, .moved-words { display: none; } }
 
 /* What is open beside the page stands still (#1379) under what the frame has on top: the new version's line, and the bar of

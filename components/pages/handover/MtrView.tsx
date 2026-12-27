@@ -18,6 +18,7 @@ import { HandoverViews, type ViewProps } from "./HandoverViews";
 import { Strip } from "@/components/pages/strip/Strip";
 import { useShown } from "@/components/pages/strip/useShown";
 import { OrdersTabs } from "@/components/pages/orders/OrdersTabs";
+import { RowMark } from "../RowMark";
 
 const NONE = "–";
 const runWords = (r: MtrRunView): { tone: "success" | "neutral" | "danger"; text: string } => r.result === "ok" ? { tone: "success", text: "Taken" } : r.result === "unchanged" ? { tone: "neutral", text: "No change" } : { tone: "danger", text: r.result.startsWith("rejected:") ? `Refused: ${r.result.slice(9)}` : "Failed" };
@@ -31,7 +32,7 @@ export function MtrView({ rows, runs, readAt, from, to, d, counts, mtr }: ViewPr
     { id: "day", header: "Day", value: (r) => r.day || r.dateText || null, width: 110, pinned: true, cell: (r) => (r.day ? formatDayShort(r.day) : <Status tone="warning">{r.dateText || "No date"}</Status>) },
     { id: "msn", header: "MSN", value: (r) => r.msn || null, width: 140, cell: (r) => (r.msn ? <b className="order-bom">{r.msn}</b> : NONE) },
     { id: "mo", header: "Order", value: (r) => r.mo || null, width: 165, cell: (r) => (r.mo ? <Link href={dayHref(traceHref({ mo: r.mo }), d)}>{r.mo}</Link> : NONE) },
-    { id: "product", header: "Component", value: (r) => r.product || null, width: 175, cell: (r) => <span className="new-answers">{r.product || NONE}{r.gone && <Status tone="warning">Gone from the sheet</Status>}{r.voided !== null && <Status tone="unknown">Voided: {r.voided}</Status>}{!mtrLive(r) && <i data-voided hidden />}</span> },
+    { id: "product", header: "Component", value: (r) => r.product || null, width: 175, cell: (r) => <span className="new-answers">{r.product || NONE}{r.gone && <Status tone="warning">Gone from the sheet</Status>}{r.voided !== null && <Status tone="unknown">Voided: {r.voided}</Status>}{!mtrLive(r) && <RowMark is="voided" />}</span> },
     { id: "qty", header: "Pieces", value: (r) => r.qty, kind: "number", width: 95, total: (rs) => formatFigure(mtrCounted(rs)), cell: (r) => (r.qty === null ? NONE : <b>{formatFigure(r.qty)}</b>) },
     { id: "status", header: "State", value: (r) => (r.status ? mtrStatusWord(r.status) : null), width: 145 },
     { id: "soi", header: "SOI", value: (r) => r.soi || null, width: 120 },

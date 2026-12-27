@@ -1,5 +1,5 @@
 import dynamic from "next/dynamic";
-import NextLink from "next/link";
+import { PageLink } from "@/components/pages/PageLink";
 import { Proposal, readAnswer, type AnswerParts, type Turn } from "hadi-ui";
 import type { AssistantAnswer } from "@/lib/domain/assistant/answer";
 import { tableIn } from "@/lib/domain/assistant/drawnTable";
@@ -48,7 +48,7 @@ export function sinceTurn(s: SinceShown, bare = false): Turn {
   return {
     id: SINCE, from: "assistant", state: "done",
     answer: { says: `${s.asked ? "من آخر مرة سألتني، " : ""}${s.from === s.to ? `الأوردرات يوم ${day(s.to)}` : `الأوردرات من ${day(s.from)} لحد ${day(s.to)}`}`, figures: figures.map(([label, n]) => ({ label, value: formatFigure(n) })) },
-    body: !bare && <div className="hd-row new-ask-ways">{[["Working now", "/orders?view=now"], ["Finished", "/orders?view=finished"], ["Orders to push", "/orders"]].map(([label, href]) => <NextLink key={href} href={href} className="hd-btn">{label}</NextLink>)}</div>,
+    body: !bare && <div className="hd-row new-ask-ways">{[["Working now", "/orders?view=now"], ["Finished", "/orders?view=finished"], ["Orders to push", "/orders"]].map(([label, href]) => <PageLink key={href} href={href} className="hd-btn">{label}</PageLink>)}</div>,
   };
 }
 
@@ -72,7 +72,7 @@ export function turnsOf(asks: readonly AskShown[], onCard: (card: CardShown, sav
             {cards.map((c) => c.paper ? <PaperCard key={c.id} card={c} paper={c.paper} onCard={onCard} onMend={onMend} /> : <div key={c.id} className={c.state === "failed" ? "new-card-over" : undefined}><Proposal title={c.title} changes={c.changes.map(inOwnWay)} state={c.state} applyLabel={c.save} onApply={() => onCard(c, true)} onDiscard={() => onCard(c, false)} result={c.error || undefined} /></div>)}
             {choices.length > 0 && <Choices asks={said.text} choices={choices} said={after?.question} onChoose={after ? undefined : onChoose} />}
             {given.length > 0 && <Handed given={given} />}
-            {buttons.length > 0 && <div className="hd-row new-ask-ways">{buttons.map((b) => <NextLink key={b.href + b.label} href={b.href} className="hd-btn"><span dir="auto">{b.label}</span></NextLink>)}</div>}
+            {buttons.length > 0 && <div className="hd-row new-ask-ways">{buttons.map((b) => <PageLink key={b.href + b.label} href={b.href} className="hd-btn"><span dir="auto">{b.label}</span></PageLink>)}</div>}
             {noted.length > 0 && <NotedLines ask={a.id} noted={noted} last={!after} />}
           </> }),
         }),

@@ -11,7 +11,7 @@ vi.mock("@/lib/server/pageDay", () => ({ pageDay: async () => ({ day: "2026-12-0
 vi.mock("@/components/pages/DayShift", () => ({ DayShift: () => null }));
 vi.mock("@/components/pages/NewCounts", () => ({ NewCounts: () => null }));
 vi.mock("@/components/pages/OneOrderPage", () => ({ OneOrderPage: () => null }));
-vi.mock("@/components/pages/kit", () => ({ Empty: () => null, Link: () => null, Page: () => null, PageHead: () => null }));
+vi.mock("@/components/pages/kit", () => ({ Empty: () => null, Link: () => null, Loading: () => null, Page: () => null, PageHead: () => null }));
 import TracePage from "@/app/(app)/trace/page";
 const open = (sp: Record<string, string>) => TracePage({ searchParams: Promise.resolve(sp) });
 const read = (line: string, of: { mo?: string; bom?: string }) => expect(h.page).toHaveBeenCalledWith(line, of, "2026-12-08", { closeout: true });

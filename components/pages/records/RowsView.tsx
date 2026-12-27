@@ -38,6 +38,7 @@ import { RowsOrTree } from "@/components/pages/tree/RowsOrTree";
 import { Choice } from "@/components/pages/strip/Choice";
 import { Choices, useChoices } from "@/components/pages/strip/Choices";
 import { useShown } from "@/components/pages/strip/useShown";
+import { RowMark } from "../RowMark";
 
 // Records, To look at and All rows (#1287, ADR 0130, ADR 0134): the rows the papers wrote, worked as in Excel (#931,
 // #941) beside their photo. To look at holds the rows with a reason, grouped by the machine and shift whose paper they
@@ -195,7 +196,7 @@ export function RowsView({ d, feed, view, canFix, canRecord, canAccept, floor, m
   };
   const beside = photo !== null;
   const columns: Column<LogEntry>[] = [
-    { id: "part", header: "Part", value: (e) => componentName(e.part) || "No part name", width: beside ? 170 : 220, pinned: true, cell: (e) => <NamedPart part={e.part}><b>{componentName(e.part) || "No part name"}</b><RowKey id={e.id} />{photo !== null && e.recording === photo && <i data-on-photo hidden />}{e.id === at && <i data-current hidden />}{e.voided && <i data-voided hidden />}{(e.partsName || e.partsNo) && <span className="hd-muted new-one" title={e.partsName || e.partsNo}>{e.partsName || e.partsNo}</span>}</NamedPart> },
+    { id: "part", header: "Part", value: (e) => componentName(e.part) || "No part name", width: beside ? 170 : 220, pinned: true, cell: (e) => <NamedPart part={e.part}><b>{componentName(e.part) || "No part name"}</b><RowKey id={e.id} />{photo !== null && e.recording === photo && <RowMark is="photo" />}{e.id === at && <RowMark is="current" />}{e.voided && <RowMark is="voided" />}{(e.partsName || e.partsNo) && <span className="hd-muted new-one" title={e.partsName || e.partsNo}>{e.partsName || e.partsNo}</span>}</NamedPart> },
     ...(isPeriod ? [{ id: "day", header: "Day", value: (e: LogEntry) => e.day, kind: "date" as const, width: 90, cell: (e: LogEntry) => formatDayShort(e.day) }] : []),
     { id: "bom", header: "BoM", value: (e) => (isExtra(e) ? `Extra, ${e.extra}` : e.bom || e.fg || null), width: looking ? 130 : 160, cell: (e) => (isExtra(e) ? <span className="hd-muted">{e.extra}</span> : e.bom || e.fg ? <span className="new-two"><span>{e.line === "TR" ? orderLink(e, { bom: e.bom || e.fg }, e.bom || e.fg) : e.placedMo ? orderLink(e, { mo: e.placedMo }, e.bom || e.fg) : e.bom || e.fg}</span>{e.bom && e.fg && e.fg !== e.bom && <span className="hd-muted">{e.fg}</span>}</span> : NONE) },
     { id: "qty", header: "Quantity", value: (e) => e.qty, kind: "number", width: looking ? 88 : 100, total: looking ? undefined : "sum", cell: (e) => {
