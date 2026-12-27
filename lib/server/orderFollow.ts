@@ -19,8 +19,9 @@ export interface Followed { from: string; to: string; rows: FollowRow[] }
 export async function followedOrders(from: string, to: string, lines: readonly ProductLine[], turn?: EngineTurn): Promise<Followed | null> {
   const days = (await recordedDays())?.map(isoOf).sort() ?? [], last = days.filter((d) => d <= to).at(-1);
   if (!last || last < from) return null; // days with no papers are not days with no work
-  // the day an order was made is read off the stored days: those of the period stand first, or new papers finish nothing
-  await factDaysBuilt(from, last, turn);
+  // the day an order was made is read off the stored days: those of the period stand first, or new papers finish nothing,
+  // and the recorded day before it, or an order made long ago reads as made on the period's first day
+  await factDaysBuilt(days.filter((d) => d < from).at(-1) ?? from, last, turn);
   const [run, call, ended, log] = await Promise.all([
     engineTracker(last), ordersToCall(last, lines).then(async (c) => c && { feed: (await c.later) ?? c.feed }), finishedOrders(last, lines), logView(from, to),
   ]);
