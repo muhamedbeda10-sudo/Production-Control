@@ -18,9 +18,6 @@ import "./panel.css";
 
 const WHAT: Record<Thing["kind"], string> = { order: "Order", station: "Station", type: "Type", rows: "Recorded rows", figure: "Figure", machine: "Machine" };
 
-/** Where Alt with an arrow is the field's own, as the library has it. */
-const FIELD = "textarea,select,[contenteditable=true],[role=combobox],[role=slider],[role=separator],[role=listbox],input:not([type=checkbox],[type=button],[type=submit])";
-
 /** Tells the way back what this one is called. */
 function Titled({ of }: { of: string }) { useLookTitle(of); return null; }
 
@@ -43,18 +40,6 @@ export default function LookPanel({ href, thing, onClose }: { href: string; thin
     return () => window.removeEventListener("keydown", onKey);
   }, [before, after]);
 
-  // Alt with an arrow steps this panel alone: heard before the page's own panel, which stands hidden behind it and steps too
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if ((e.key !== "ArrowUp" && e.key !== "ArrowDown") || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.defaultPrevented) return;
-      if ((e.target instanceof Element && e.target.closest(FIELD)) || document.querySelector(".hd-dialog,.hd-float,.hd-menu,[role=dialog][aria-modal=true]")) return;
-      const to = e.key === "ArrowUp" ? before : after;
-      e.preventDefault();
-      if (to) panelLeave(() => stepLook(to));
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [before, after]);
   useEffect(() => forgetTitles, []);
 
   // Escape closes this panel alone: the page's own one behind it stays as it was left

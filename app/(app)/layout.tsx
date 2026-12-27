@@ -17,6 +17,7 @@ import { THEME_KEY, themeChoice } from "@/lib/domain/theme";
 import { MAX_NEW_PREFS, NEW_PREFIX } from "@/lib/domain/userPrefs";
 import { userCan } from "@/lib/server/access";
 import { connected } from "@/lib/server/assistant/provider";
+import { cardsHeld } from "@/lib/domain/cardPieces";
 import { cardLists } from "@/lib/server/cardPieces";
 import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
 import { ownLine } from "@/lib/server/line";
@@ -45,7 +46,7 @@ export default async function AppLayout({ children }: Readonly<{ children: React
         <LineProvider line={ownLine(user)}>
           <TabAccessProvider hidden={[...hiddenTabsOf(user)]}>
             <AccessRefresh stamp={accessStamp(user)} />
-            <Frame user={{ id: user.id, name: user.name, isAdmin: user.isAdmin, isOwner: user.isOwner, asks }} theme={themeChoice(jar.get(THEME_KEY)?.value)} opens={!jar.has(OPENED_COOKIE)} kept={kept} cards={cards}>{children}</Frame>
+            <Frame user={{ id: user.id, name: user.name, isAdmin: user.isAdmin, isOwner: user.isOwner, asks }} theme={themeChoice(jar.get(THEME_KEY)?.value)} opens={!jar.has(OPENED_COOKIE)} kept={kept} cards={cardsHeld(cards)}>{children}</Frame>
           </TabAccessProvider>
         </LineProvider>
       </body>

@@ -10,7 +10,7 @@ import { useNewVersion } from "@/components/newVersion";
 import { AtcLogo, AtcOpens } from "@/components/pages/AtcLogo";
 import { keptStore } from "@/components/pages/keptStore";
 import { followDevice, keepTheme, useThemeChoice } from "@/components/themeChoice";
-import type { CardLists } from "@/lib/domain/cardPieces";
+import type { CardsHeld } from "@/lib/domain/cardPieces";
 import type { ThemeChoice } from "@/lib/domain/theme";
 import { sizesOf, type ChosenSizes } from "@/lib/domain/userPrefs";
 import { signOut } from "@/lib/signOut";
@@ -24,7 +24,7 @@ const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice"), { ssr:
 const KeptList = dynamic(() => import("@/components/pages/assistant/KeptList"), { ssr: false });
 const ICON = 18;
 
-export function PhoneApp({ name, theme, opens, kept, cards }: { name: string; theme: ThemeChoice | null; opens: boolean; kept: { key: string; value: string }[]; /** What the cards hold, where it was changed. */ cards: CardLists }) {
+export function PhoneApp({ name, theme, opens, kept, cards }: { name: string; theme: ThemeChoice | null; opens: boolean; kept: { key: string; value: string }[]; /** What the cards hold, where it was changed. */ cards: CardsHeld }) {
   const [store] = useState(() => keptStore(kept)), [sizes, setSizes] = useState(() => sizesOf(store.read("sizes"))), look = useThemeChoice(theme);
   return (
     <HadiProvider fullPage store={store} density="comfortable" textSize={sizes.text} locale="en-GB" theme={look}>

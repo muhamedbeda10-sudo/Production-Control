@@ -117,5 +117,3 @@ button.thing-cell:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--thing-b
 }
 .thing-log[data-short] > div { grid-template-columns: 62px 1fr; }
 .thing-went { justify-items: end; font-weight: 400; max-inline-size: 190px; }
-/* The way back says a BoM and its order: room for both */
-.thing-host .hd-panel-back { max-inline-size: 26em; }

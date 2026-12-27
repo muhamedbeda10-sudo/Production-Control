@@ -6,7 +6,7 @@ import dynamic from "next/dynamic";
 import NextLink from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ALargeSmall, Download, LogOut, MessageSquareQuote, MonitorX, Moon, Sun } from "lucide-react";
-import { AppShell, Banner, Button, CommandPalette, HadiProvider, IconButton, Menu, RingButton, ToastProvider, useHadi, useConfirm, useMedia, useToast, type Command, type MenuEntry, type NavItem } from "hadi-ui";
+import { AppShell, Banner, Button, CommandPalette, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useConfirm, useMedia, useToast, type Command, type MenuEntry, type NavItem } from "hadi-ui";
 import { useCarryLine } from "@/components/LineContext";
 import { AtcLogo, AtcOpens } from "@/components/pages/AtcLogo";
 import { keptStore } from "@/components/pages/keptStore";
@@ -15,7 +15,7 @@ import { useCanSee } from "@/components/TabAccess";
 import { useKeepPlace } from "@/components/pages/useKeepPlace";
 import { closeLook } from "@/components/pages/panel/lookStore";
 import { CardListsProvider } from "@/components/pages/look/pieces";
-import type { CardLists } from "@/lib/domain/cardPieces";
+import type { CardsHeld } from "@/lib/domain/cardPieces";
 import { useLookPress } from "@/components/pages/panel/useLookPress";
 import { useLeave } from "@/components/pages/useLinksAsk";
 import { useNewVersion } from "@/components/newVersion";
@@ -43,6 +43,7 @@ const Explains = dynamic(() => import("@/components/pages/Explains").then((m) =>
 const AssistantOpen = dynamic(() => import("@/components/pages/assistant/AssistantOpen").then((m) => m.default).catch(() => Nothing), { ssr: false });
 const AssistantPanel = dynamic(() => import("@/components/pages/assistant/AssistantPanel").then((m) => m.default).catch(() => PartMissing), { ssr: false });
 const Ring = dynamic(() => import("@/components/pages/Ring").then((m) => m.default).catch(() => Nothing), { ssr: false });
+const RingButton = dynamic(() => import("@/components/pages/Ring").then((m) => m.RingButton).catch(() => Nothing), { ssr: false, loading: () => <i aria-hidden style={{ inlineSize: 32, blockSize: 32 }} /> });
 const LookPanel = dynamic(() => import("@/components/pages/panel/LookPanel").then((m) => m.default).catch(() => PartMissing), { ssr: false, loading: () => <div className="thing-host" /> });
 const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice").then((m) => m.default).catch(() => PartMissing), { ssr: false });
 
@@ -82,7 +83,7 @@ export function InTop({ children }: { children: ReactNode }) {
 
 export interface FrameUser { id: number; name: string; isAdmin: boolean; isOwner: boolean; /** May ask the assistant, and it is connected. */ asks: boolean }
 
-export function Frame({ user, theme, opens, kept, cards, children }: { user: FrameUser; theme: ThemeChoice | null; /** The first page of a visit. */ opens: boolean; /** What the person set on these pages before. */ kept: { key: string; value: string }[]; /** What the cards hold, where it was changed. */ cards: CardLists; children: ReactNode }) {
+export function Frame({ user, theme, opens, kept, cards, children }: { user: FrameUser; theme: ThemeChoice | null; /** The first page of a visit. */ opens: boolean; /** What the person set on these pages before. */ kept: { key: string; value: string }[]; /** What the cards hold, where it was changed. */ cards: CardsHeld; children: ReactNode }) {
   const [store] = useState(() => keptStore(kept)); // one for the visit: another one is read again
   const [sizes, setSizes] = useState(() => sizesOf(store.read("sizes")));
   const keepSizes = (next: ChosenSizes) => { setSizes(next); store.write("sizes", next); };

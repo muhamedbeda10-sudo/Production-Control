@@ -1,6 +1,6 @@
 import type { Meaning } from "hadi-ui";
 import { formatPeriod } from "@/lib/domain/dateSlicer";
-import { rowsOf, type CardPiece } from "@/lib/domain/cardPieces";
+import type { CardPiece } from "@/lib/domain/cardPieces";
 import type { Cell, ColumnView, TableRow } from "@/lib/domain/reports/run";
 import { PartSign, partDrawing } from "@/components/pages/PartSign";
 import { cellWords } from "./Cell";
@@ -55,7 +55,7 @@ export function cardOf(t: CardOf, k: number, row: TableRow | null): Meaning | nu
   }
   // a figure: how it stands beside the column's others
   if (typeof c.v === "number" && c.v !== 0 && k > 0) {
-    const rank = has("figure", "rank"), beside = rowsOf("figure", rank), name = namesOf(t), all = t.rows.flatMap((r) => { const v = r.cells[k].v; return typeof v === "number" && v > 0 ? [{ r, v }] : []; }).sort((a, b) => b.v - a.v);
+    const rank = has("figure", "rank"), beside = rank?.most ?? 0, name = namesOf(t), all = t.rows.flatMap((r) => { const v = r.cells[k].v; return typeof v === "number" && v > 0 ? [{ r, v }] : []; }).sort((a, b) => b.v - a.v);
     const at = all.findIndex((x) => x.r === row), shown = all.slice(0, beside), above = all.filter((x) => x.v > all[at]?.v).length, same = all.filter((x) => x.v === all[at]?.v).length - 1;
     if (at >= beside) shown[beside - 1] = all[at];
     // told only where the rows have names of their own and are not all the same
@@ -64,6 +64,6 @@ export function cardOf(t: CardOf, k: number, row: TableRow | null): Meaning | nu
   }
   // a name or a link: the row's own words beside it
   if (!c.h || nothing(c)) return null;
-  const facts = !has("name", "row") ? [] : t.columns.flatMap((x, i) => { const v = row.cells[i]; return i === k || nothing(v) || one(v.t).length > LONG ? [] : [{ label: x.label, value: cellWords(v), ...(x.group ? { of: x.group } : {}) }]; }).slice(0, rowsOf("name", has("name", "row")));
+  const facts = !has("name", "row") ? [] : t.columns.flatMap((x, i) => { const v = row.cells[i]; return i === k || nothing(v) || one(v.t).length > LONG ? [] : [{ label: x.label, value: cellWords(v), ...(x.group ? { of: x.group } : {}) }]; }).slice(0, has("name", "row")?.most ?? 0);
   return { title, of: c.s ?? (k ? first : t.title), sign, value: { text: one(c.t) }, facts, press: has("name", "opens") && opens };
 }
