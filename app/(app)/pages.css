@@ -15,6 +15,8 @@ body { margin: 0; }
 .new-top > * { flex: none; }
 .new-top > .hd-input { inline-size: auto; }
 .new-day { display: flex; align-items: center; }
+/* one width for every day, so the views beside it stand still from the 8th to the 27th */
+.new-day > .hd-choose { min-inline-size: 142px; }
 /* a phone: the day has the bar's second line, each press a finger wide */
 @media (max-width: 600px) {
   .new-top { flex-wrap: wrap; justify-content: center; gap: 0; min-inline-size: 0; }

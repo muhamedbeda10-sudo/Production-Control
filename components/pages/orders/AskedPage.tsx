@@ -34,8 +34,8 @@ type Open = { as: "again" | "send" | "cancel"; row: AskRow } | { as: "words" } |
  *  to be asked again. The papers close it (R032); a plain sentence is closed by hand. */
 export function AskedPage({ asks, next, lines, canAsk, d }: { asks: Asks; next: string; d: PageDay; lines: readonly ProductLine[]; canAsk: boolean }) {
   const [lineRaw, setLine] = useAddress("line"), [show, setShow] = useAddress("show"), [open, setOpen] = useState<Open>(null), [saving, start] = useTransition(), toast = useToast();
-  const named = lineParam(lineRaw), line = named && lines.includes(named) ? named : null, ofLine = asks.rows.filter((r) => !line || r.line === line), bom = useBoms(ofLine), mine = ofLine.filter(bom.holds), ended = show === "ended";
-  const live = mine.filter((r) => ASK_LIVE.has(r.state)), rows = ended ? mine.filter((r) => !ASK_LIVE.has(r.state)) : live, close = () => setOpen(null);
+  const named = lineParam(lineRaw), line = named && lines.includes(named) ? named : null, ended = show === "ended", ofLine = asks.rows.filter((r) => !line || r.line === line), bom = useBoms(ofLine.filter((r) => ASK_LIVE.has(r.state) !== ended)), mine = ofLine.filter(bom.holds);
+  const live = mine.filter((r) => ASK_LIVE.has(r.state)), rows = ended ? mine.filter((r) => !ASK_LIVE.has(r.state)) : live, close = () => setOpen(null), clear = () => { setLine(""); bom.clear(); };
   const run = (what: () => Promise<{ ok: boolean; error?: string }>, says: string) => start(async () => { const r = await what().catch(() => ({ ok: false, error: LOST })); toast(r.ok ? says : r.error ?? LOST); });
   const menu = (r: AskRow): MenuEntry[] => [
     { label: "Pass it on", onSelect: () => setOpen({ as: "send", row: r }) },
@@ -64,12 +64,12 @@ export function AskedPage({ asks, next, lines, canAsk, d }: { asks: Asks; next: 
     <Page>
       <QuietHead>What was asked of the departments, and did it come?</QuietHead>
       <Strip label="Orders" views={<OrdersTabs here="asked" d={d} />} line={<LineFilter value={line ?? ""} lines={lines} onPick={(l) => { setLine(l); bom.clear(); }} />} filters={bom.pick}
-        on={(line ? 1 : 0) + (bom.boms.length ? 1 : 0)} onClear={() => { setLine(""); bom.clear(); }}
+        on={(line ? 1 : 0) + (bom.boms.length ? 1 : 0)} onClear={clear}
         actions={canAsk ? <Button icon={<Plus size={16} aria-hidden />} onClick={() => setOpen({ as: "words" })}>Write a request</Button> : undefined} excel={{ run: excel, off: !rows.length }} />
       <div className="new-today">
         <DataTable onShown={onShown} toolbar={<CountFilter label="Which requests" value={[ended ? "ended" : "waiting"]} onChange={(v) => { const to = v.find((x) => x !== (ended ? "ended" : "waiting")); if (to) setShow(to === "ended" ? "ended" : ""); }} options={SHOWS.map(([value, label]) => ({ value: value || "waiting", label, count: value ? mine.length - live.length : live.length }))} />}
           key={ended ? "ended" : "waiting"} label={ended ? "Requests that ended" : "Requests that wait"} name="orders-asked" zoom={false} pageSize={50} phone="cards" noun={{ one: "request", other: "requests" }} columns={columns} rows={rows} rowKey={(r) => String(r.id)} rowTone={(r) => (r.state === "missed" || r.state === "past" ? "danger" : undefined)}
-          empty={<Empty title={ended ? "No request ended yet" : "Nothing waits for a department"}>{ended ? "One stands here once its papers came, or it was cancelled." : "Press Ask for it on a row of By station, or beside an order. It shows here until its papers are in."}</Empty>} />
+          empty={line || bom.boms.length ? <Empty title="No request matches these filters" action={<Button onClick={clear}>Clear the filters</Button>} /> : <Empty title={ended ? "No request ended yet" : "Nothing waits for a department"}>{ended ? "One stands here once its papers came, or it was cancelled." : "Press Ask for it on a row of By station, or beside an order. It shows here until its papers are in."}</Empty>} />
         {asks.papersTo && <p className="hd-muted new-foot">Papers to {formatDayShort(asks.papersTo)}. A request closes by itself once they show it.</p>}
       </div>
       {open?.as === "again" && <AskForm line={open.row.line} mo={open.row.mo} bom={open.row.bom} month={open.row.month} at={open.row.station && { part: open.row.partKey, station: open.row.station }} onClose={close} />}

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { FileSpreadsheet, Printer, X } from "lucide-react";
 import { Button, PageBar, SearchInput, Segmented, useMedia } from "hadi-ui";
@@ -31,7 +31,9 @@ export interface StripProps {
  *  page's own filters, what takes them off, and the search at the end. */
 export function Strip({ label, views, sub, line, shift, filters, find, on = 0, onClear, drops = [], actions, print, excel }: StripProps) {
   const router = useRouter(), go = useGo(), small = useMedia("(max-width: 900px)"), shiftOn = shift !== undefined && shift !== "full", count = on + (shiftOn ? 1 : 0);
-  const clear = () => {
+  const clear = (e: MouseEvent<HTMLElement>) => {
+    // the button leaves with the last filter: the keyboard stays among them
+    e.currentTarget.parentElement?.focus({ preventScroll: true });
     onClear?.();
     // what the server answers goes in one step, read after the page's own words are out of the address
     const q = new URLSearchParams(window.location.search), words = [...drops, ...(shiftOn ? ["shift"] : [])];
@@ -48,7 +50,7 @@ export function Strip({ label, views, sub, line, shift, filters, find, on = 0, o
       <PageBar label={`${label}: views`} views={views} actions={(actions || (any && !small)) && <>{actions}{!small && files}</>} />
       {(sub || line || shift || filters || find || (small && any)) && (
         <div className="strip-filters" role="group" aria-label={`${label}: filters`}>
-          <div className="strip-narrow">
+          <div className="strip-narrow" tabIndex={-1}>
             {sub && <div className="strip-sub">{sub}</div>}
             {line}
             {shift && <ShiftFilter shift={shift} onPick={(s) => go({ shift: s === "full" ? "" : s })} />}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Button, CountFilter, DataTable, DateRange, Empty, Link, SidePanel, Status, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
@@ -22,7 +23,7 @@ const runWords = (r: MtrRunView): { tone: "success" | "neutral" | "danger"; text
 
 /** Handover, MTR rows: the MTR sheet's own rows as they were read, and the readings. */
 export function MtrView({ rows, runs, readAt, from, to, d, counts, mtr }: ViewProps & { rows: MtrEntry[]; runs: MtrRunView[]; readAt: string | null; from: string; to: string; d: PageDay }) {
-  const go = useGo(), [q, setQ] = useAddress("q"), [only, setOnly] = useAddress("only"), [reads, setReads] = useState(false), needle = q.trim().toLowerCase(), { printing } = usePrinting();
+  const go = useGo(), ranged = useSearchParams().has("from"), [q, setQ] = useAddress("q"), [only, setOnly] = useAddress("only"), [reads, setReads] = useState(false), needle = q.trim().toLowerCase(), { printing } = usePrinting();
   const found = rows.filter((r) => !needle || [r.soi, r.msn, r.product, r.code, r.mtrNo, r.mo, r.status].some((x) => x.toLowerCase().includes(needle)));
   const shown = found.filter((r) => (only === "gone" ? r.gone : only === "voided" ? r.voided !== null : true)), gone = found.filter((r) => r.gone).length, voided = found.filter((r) => r.voided !== null).length;
   const columns: Column<MtrEntry>[] = [
@@ -44,7 +45,7 @@ export function MtrView({ rows, runs, readAt, from, to, d, counts, mtr }: ViewPr
       strip={<>
         <Strip label="Handover" views={<OrdersTabs here="handover" d={d} />} sub={<HandoverViews here="mtr" counts={counts} mtr={mtr} />}
           filters={<DateRange label="From and to" value={{ from, to }} onChange={(p) => go(p ? { from: p.from, to: p.to } : { from: "", to: "" })} />}
-          find={{ label: "Search in these rows", placeholder: "Filter these rows", value: q, onChange: setQ }} on={(needle ? 1 : 0) + (only ? 1 : 0)} onClear={() => { setQ(""); setOnly(""); }}
+          find={{ label: "Search in these rows", placeholder: "Filter these rows", value: q, onChange: setQ }} on={(needle ? 1 : 0) + (only ? 1 : 0) + (ranged ? 1 : 0)} drops={["from", "to"]} onClear={() => { setQ(""); setOnly(""); }}
           actions={<Button aria-pressed={reads} onClick={() => setReads(!reads)}>{last && words!.tone === "danger" ? <Status tone="danger">Last reading failed, {formatDateTime(last.at)}</Status> : readAt ? `Rows as of ${formatDateTime(readAt)}` : last ? `Read ${formatDateTime(last.at)}` : rows.length ? "Its readings" : "Not read yet"}</Button>}
           excel={{ run: () => excel(inView()), off: !shown.length }} />
       </>}

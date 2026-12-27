@@ -7,9 +7,9 @@ import { bomChoices, choicesOf, choicesWord } from "@/lib/domain/choices";
 import type { ChoiceOption } from "./Choice";
 
 /** One filter of the strip that takes several choices together. */
-export function Choices({ label, value, options, onChange }: { label: string; value: string[]; options: ChoiceOption[]; onChange: (value: string[]) => void }) {
+export function Choices({ label, value, options, onChange, goneAs }: { label: string; value: string[]; options: ChoiceOption[]; /** How a picked choice no row has now is written, when its word is not its name. */ goneAs?: (value: string) => string; onChange: (value: string[]) => void }) {
   // one picked that no row has now stays in the list, so what narrows is always named and can be taken off
-  const gone = value.filter((v) => !options.some((o) => o.value === v)).map((v) => ({ value: v, label: v, count: 0 }));
+  const gone = value.filter((v) => !options.some((o) => o.value === v)).map((v) => ({ value: v, label: goneAs?.(v) ?? v, count: 0 }));
   return <MultiSelect steady label={label} value={value} options={gone.length ? [...options, ...gone] : options} onChange={onChange} />;
 }
 
