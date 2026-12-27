@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Assistant, Button, useMedia, useToast } from "hadi-ui";
 import { FILE_TYPES } from "@/lib/domain/assistant/records";
@@ -47,12 +47,9 @@ export default function AssistantPanel({ page, onClose }: { /** The page on scre
   }, []);
 
   const closed = !!month?.blocked || held.away !== null;
-  const ask = (question: string, more = false, files: readonly File[] = []) => void send({ question: question || READ, more, files, place: sees ? address : "", picked: picked ? pickedRows() : [], pickedOf: picked });
-  // the words of a choice go with the page as it stands when it is pressed
-  const pressed = useRef(ask);
-  useEffect(() => { pressed.current = ask; });
+  const ask = useCallback((question: string, more = false, files: readonly File[] = []) => void send({ question: question || READ, more, files, place: sees ? address : "", picked: picked ? pickedRows() : [], pickedOf: picked }), [sees, address, picked]);
   const stop = () => void stopIt().then((why) => { if (why) toast(why); });
-  const turns = useMemo(() => turnsOf(held.asks, (c, save) => void pressCard(c, save).then((why) => { if (why) toast(why); else if (save) router.refresh(); }), mendCard, false, closed ? undefined : (words) => pressed.current(words)), [held.asks, toast, router, closed]), done = last?.state === "done" && !!last.answer;
+  const turns = useMemo(() => turnsOf(held.asks, (c, save) => void pressCard(c, save).then((why) => { if (why) toast(why); else if (save) router.refresh(); }), mendCard, false, closed ? undefined : (words) => ask(words)), [held.asks, toast, router, closed, ask]), done = last?.state === "done" && !!last.answer;
 
   return (
     <Assistant

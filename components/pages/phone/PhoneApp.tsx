@@ -2,8 +2,8 @@
 
 import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
 import dynamic from "next/dynamic";
-import { ALargeSmall, Download, LogOut, Menu as MenuIcon, Moon, Sun } from "lucide-react";
-import { Banner, Button, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useToast, type MenuEntry } from "hadi-ui";
+import { ALargeSmall, Download, LogOut, ListChecks, Menu as MenuIcon, Moon, Sun } from "lucide-react";
+import { Banner, Button, HadiProvider, Dialog, IconButton, Menu, ToastProvider, useHadi, useToast, type MenuEntry } from "hadi-ui";
 import { CardListsProvider } from "@/components/pages/look/pieces";
 import { installApp, useInstallWay } from "@/components/installApp";
 import { useNewVersion } from "@/components/newVersion";
@@ -21,6 +21,7 @@ import PhoneAssistant from "./PhoneAssistant";
 // person's own choices. Nothing here leads to a page of the app. Its look is app/(phone)/phone.css alone.
 
 const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice"), { ssr: false });
+const KeptList = dynamic(() => import("@/components/pages/assistant/KeptList"), { ssr: false });
 const ICON = 18;
 
 export function PhoneApp({ name, theme, opens, kept, cards }: { name: string; theme: ThemeChoice | null; opens: boolean; kept: { key: string; value: string }[]; /** What the cards hold, where it was changed. */ cards: CardLists }) {
@@ -36,7 +37,7 @@ export function PhoneApp({ name, theme, opens, kept, cards }: { name: string; th
 const subscribe = (f: () => void) => { window.addEventListener("online", f); window.addEventListener("offline", f); return () => { window.removeEventListener("online", f); window.removeEventListener("offline", f); }; };
 
 function Screen({ name, sizes, onSizes }: { name: string; sizes: ChosenSizes; onSizes: (s: ChosenSizes) => void }) {
-  const { theme } = useHadi(), online = useSyncExternalStore(subscribe, () => navigator.onLine, () => true), version = useNewVersion(), [sizing, setSizing] = useState(false);
+  const { theme } = useHadi(), online = useSyncExternalStore(subscribe, () => navigator.onLine, () => true), version = useNewVersion(), [sizing, setSizing] = useState(false), [keeps, setKeeps] = useState(false);
   useEffect(() => {
     // the phone's own bar goes on from the head of the page
     const head = document.querySelector(".hd-assistant-head");
@@ -50,18 +51,20 @@ function Screen({ name, sizes, onSizes }: { name: string; sizes: ChosenSizes; on
       <div className="new-phone-in">
         <PhoneAssistant online={online} />
         <span className="new-phone-logo"><AtcLogo size={17} name="ATC" /></span>
-        <span className="new-phone-menu"><OwnMenu name={name} onSize={() => setSizing(true)} /></span>
+        <span className="new-phone-menu"><OwnMenu name={name} onSize={() => setSizing(true)} onKept={() => setKeeps(true)} /></span>
       </div>
       {sizing && <SizeChoice value={sizes} onChange={onSizes} onClose={() => setSizing(false)} />}
+      {keeps && <Dialog open onClose={() => setKeeps(false)} title="What it keeps of you"><KeptList /></Dialog>}
     </main>
   );
 }
 
-function OwnMenu({ name, onSize }: { name: string; onSize: () => void }) {
+function OwnMenu({ name, onSize, onKept }: { name: string; onSize: () => void; onKept: () => void }) {
   const { theme } = useHadi(), install = useInstallWay(), toast = useToast(), [leaving, leave] = useTransition();
   const items: MenuEntry[] = [
     ...(install ? [{ label: "Install the app", icon: <Download size={ICON} aria-hidden />, onSelect: () => (install === "prompt" ? void installApp() : toast("In Safari press Share, then Add to Home Screen")) }] : []),
     theme === "dark" ? { label: "Switch to light", icon: <Sun size={ICON} aria-hidden />, onSelect: () => keepTheme("light") } : { label: "Switch to dark", icon: <Moon size={ICON} aria-hidden />, onSelect: () => keepTheme("dark") },
+    { label: "What it keeps of you", icon: <ListChecks size={ICON} aria-hidden />, onSelect: onKept },
     { label: "Size of words", icon: <ALargeSmall size={ICON} aria-hidden />, onSelect: onSize },
     { label: `Sign out ${name}`, icon: <LogOut size={ICON} aria-hidden />, disabled: leaving, onSelect: () => { forgetPhone(); leave(() => signOut()); } },
   ];

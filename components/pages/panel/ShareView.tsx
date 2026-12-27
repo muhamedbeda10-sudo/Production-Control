@@ -5,6 +5,7 @@ import { Copy, Download, Share2 } from "lucide-react";
 import { Button, Loading, Notice, useToast } from "hadi-ui";
 import { canSend, sendFile } from "@/components/shareFile";
 import { Card } from "./draw";
+import "./panel.css";
 import { drawShare, type ShareContent } from "./sharePicture";
 
 const never = () => () => undefined;

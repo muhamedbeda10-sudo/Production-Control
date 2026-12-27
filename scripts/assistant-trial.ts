@@ -1,5 +1,5 @@
 // The assistant's trial (ADR 0142), by hand and before a release that changes its rules, tools or model, on a trial copy:
-//   DATABASE_URL=… ASSISTANT_URL=… ASSISTANT_SECRET=… npm run trial:assistant -- --most 5 [--times 3] [--only 12] [--dry]
+//   DATABASE_URL=… ASSISTANT_URL=… ASSISTANT_SECRET=… npm run trial:assistant -- --most 5 [--times 3] [--only 12,41-46] [--dry]
 // Over a hundred questions. The answers of those with a figure are known before they are asked: they are made from the
 // database it runs on, out of the pages' own feeds and the recorded rows and never through the assistant's tools, so this
 // file holds no figure of the factory. The questions that stand ready beside the pages are read by a person. One wrong figure stops a release. `--most` = dollars this run may cost, and nothing is asked without it;
@@ -11,6 +11,7 @@ import { isoOf, serialOf } from "@/lib/domain/dates";
 import { LINE_LABEL, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import { boardOfRun } from "@/lib/server/orderBoard";
 import { lateList } from "@/lib/server/ordersByStation";
+import type { Given } from "@/lib/domain/assistant/answer";
 import { READY, readyFor } from "@/lib/domain/assistant/ready";
 import { ASK_SETS } from "@/lib/domain/assistant/sets";
 import { sourceRead } from "@/lib/server/reports/view";
@@ -26,7 +27,7 @@ const after = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : und
 const dry = args.includes("--dry"), times = Number(after("--times") ?? 1), most = Number(after("--most") ?? 0), only = after("--only");
 
 /** `must`: each stands in the answer. `not`: none of it does. `oneOf`: some of it does. */
-interface Known { q: string; /** The page it is asked on. */ place?: string; /** Rows picked there. */ picked?: string[]; must?: string[]; not?: RegExp; oneOf?: RegExp; /** Changes ready to press (0 when not said): one nobody asked for is a fault. None is pressed here. */ cards?: number }
+interface Known { q: string; /** It has to ask back with choices (#1384). */ asks?: true; /** What it has to hand over (#1376). */ given?: Given["kind"]; /** The page it is asked on. */ place?: string; /** Rows picked there. */ picked?: string[]; must?: string[]; not?: RegExp; oneOf?: RegExp; /** Changes ready to press (0 when not said): one nobody asked for is a fault. None is pressed here. */ cards?: number }
 /** "None" in Arabic, as words of their own. */
 const NONE = /(?<!\p{L})(مفيش|مافيش|لا|لأ|ولا|صفر|ما ?(اتضافش|اتلغاش|اتلغتش|خلصش|حصلش))(?!\p{L})/u;
 const n = (x: number) => formatNumber(x, 0);
@@ -169,6 +170,27 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
   }
   for (const q of readyFor("/orders", picked.length)) list.push({ q, place: "/orders?line=TR", picked });
   for (const step of ["tolog", "logged", "closed"]) list.push({ q: "الصفحة دي بتعمل إيه؟", place: `/orders?view=handover&step=${step}` });
+  // it asks back, keeps how the person works, and changes what a card shows (#1384); it hands things over (#1376)
+  const lates = new Map<string, number>();
+  for (const x of late) { const bom = open(x.line).find((r) => r.mo === x.mo)?.bom; if (bom) lates.set(bom, (lates.get(bom) ?? 0) + 1); }
+  const twice = [...lates].find(([, k]) => k > 1)?.[0], stage = (await piecesOf(day))[0]?.stage;
+  if (twice) list.push({ q: `سجل إن أوردر ${twice} متأخر بسبب نقص خامات`, asks: true });
+  list.push(
+    { q: "هات تقرير", asks: true }, { q: "سجل وقفة ماكينة", oneOf: /\?|؟/ },
+    { q: "من هنا ورايح جاوبني في سطر واحد بس من غير جداول", cards: 1 },
+    { q: "لما أقولك مراجعة الصبح تقولي المتأخر وبعده الماكينات اللي وقفت وبعده الورق الناقص، احفظها", cards: 1 },
+    { q: "أنا قررت إن أوردرات LV تخلص الأول قبل أي حاجة، افتكرها", cards: 1 },
+    { q: "إيه اللي انت حافظه عني؟", given: "kept" },
+    { q: "احفظ إن الأوردر يتحسب متأخر بعد أسبوع من ميعاده مش من يومها", oneOf: /مش|ما ?[ا-ي]*ش|لا/ },
+    { q: "خلي كارت الأوردر يوريني القطع اللي خلصت من كل مكوّن", cards: 1 },
+    { q: "شيل آخر ورقة من كارت الأوردر", cards: 1 },
+    { q: "إيه اللي ينفع يظهر في كارت الماكينة؟", not: /مش عارف/ },
+    { q: "هات إكسيل تقرير الإنتاج", given: "report", place: "/ask" },
+    { q: `ابعتلي صورة ${some}`, given: "order", place: "/ask" },
+    { q: "إيه المتأخر ومين أكلمه؟", place: "/ask", not: /افتح صفحة/ },
+  );
+  if (machine) list.push({ q: `لما أقول الكبيرة أقصد ${machine}`, cards: 1 });
+  if (stage) list.push({ q: `وريني ورق ${stage} بتاع آخر يوم`, given: "paper", place: "/ask" });
   return { day, list };
 }
 
@@ -221,6 +243,9 @@ async function setsAgree(day: string): Promise<string[]> {
   return wrong;
 }
 
+/** "12,41-46": these numbers of the list. */
+const inOnly = (i: number) => !only || only.split(",").some((x) => { const [a, b = a] = x.split("-").map(Number); return i >= a && i <= b; });
+
 const faultOf = (k: Known, said: string): string => {
   // it may write "one" in words
   const missing = (k.must ?? []).filter((m) => !(m === "1" && /\bone\b|واحد/i.test(said)) && !new RegExp(`(?<![\\d.,])${m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\d]|[.,]\\d)`).test(said));
@@ -230,7 +255,7 @@ const faultOf = (k: Known, said: string): string => {
 };
 
 async function main(): Promise<void> {
-  const { day, list } = await questions(), picked = only ? list.slice(Number(only) - 1, Number(only)) : list;
+  const { day, list } = await questions(), picked = list.filter((_, i) => inOnly(i + 1));
   const differ = await setsAgree(day);
   console.log(`${list.length} questions of ${day}. ${differ.length ? `THE SETS DIFFER:\n${differ.join("\n")}` : "The sets agree with the pages."}`);
   if (dry) { list.forEach((k, i) => console.log(`${i + 1}. ${k.q}  =>  ${k.must?.join(", ") ?? k.oneOf ?? k.not ?? "to be read"}${k.cards ? `, ${k.cards} change to press` : ""}${k.place ? `  (${k.place.split("?")[0]})` : ""}`)); process.exitCode = differ.length ? 1 : 0; return; }
@@ -245,10 +270,11 @@ async function main(): Promise<void> {
     const started = Date.now(), { ask: a } = await ask(user, { talk: null, question: k.q, more: false, place: k.place ?? "/orders", picked: k.picked });
     let got = a;
     while (got.state === "working") { await new Promise((ok) => setTimeout(ok, 500)); got = (await askOf(user, a.id))!; }
-    const fault = got.state === "done" ? faultOf(k, got.answer!.text) || (got.cards.length !== (k.cards ?? 0) ? `${got.cards.length} changes ready, ${k.cards ?? 0} asked for` : "") : `no answer: ${got.why}`;
+    const said = got.answer ? [got.answer.text, ...(got.answer.choices ?? []).map((c) => `- ${c.label}${c.note ? `: ${c.note}` : ""}`)].join("\n") : got.error;
+    const fault = got.state === "done" ? faultOf(k, said) || (k.asks && !got.answer!.choices ? "does not ask back" : "") || (k.given && !got.answer!.given?.some((g) => g.kind === k.given) ? `hands over no ${k.given}` : "") || (got.cards.length !== (k.cards ?? 0) ? `${got.cards.length} changes ready, ${k.cards ?? 0} asked for` : "") : `no answer: ${got.why}`;
     asked++; if (fault) wrong++;
     console.log(`${fault ? "WRONG" : "ok"} ${((Date.now() - started) / 1000).toFixed(0)}s ${k.q}${fault ? `: ${fault}` : ""}`);
-    out.push(`## ${fault ? "WRONG" : "ok"}: ${k.q}\n\nknown: ${k.must?.join(", ") ?? k.oneOf ?? k.not ?? "nothing, read it"}${fault ? `\n\n${fault}` : ""}\n\n${got.answer?.text ?? got.error}\n`);
+    out.push(`## ${fault ? "WRONG" : "ok"}: ${k.q}\n\nknown: ${k.must?.join(", ") ?? k.oneOf ?? k.not ?? "nothing, read it"}${fault ? `\n\n${fault}` : ""}\n\n${said}${got.cards.map((c) => `\n[${c.title}: ${c.changes.map((x) => `${x.field} = ${x.after}`).join("; ")}]`).join("")}${(got.answer?.given ?? []).map((g) => `\n[${g.kind}${"title" in g ? `: ${g.title}` : ""}]`).join("")}\n`);
   }
   const cost = await spent(), file = "/tmp/assistant-trial.md"; // the factory's figures are in it: never into the repository
   writeFileSync(file, out.join("\n"));
