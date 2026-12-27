@@ -50,15 +50,21 @@ What Beda asked for since December that a new page must still do, by page. A box
 - [x] A row not counted is coloured, with no column for it
 - [x] Where a paper's pieces went
 - [ ] The name question answered in the row, kept for the papers after it
-- [x] Machines beside their usual day; work outside the plan, each kind alone
 - [x] Opened by two readers who did not build it (24-12: code, security, use, look; also One order and Orders); their findings mended and tried again
 
-## Today and the handover (inside Orders)
-- [x] "Decide first", 7 rows at most, the three lines together; each row opens the page its figure is from
-- [x] The four steps; every count equals the page it opens
-- [x] Each line by its types: planned, made, left, late, where most of it stands
-- [x] Made against the target over the last seven days, from the line's row
-- [x] The shift in figures: present, absent, man-hours, stops, machines, pieces to Area 2
+## Today
+- [x] A paper owed is named by machine and shift, answered in its place, taken back with Undo
+- [x] The rows that need an answer, the shifts with no attendance, the work on no order: each count equals the list it opens
+- [x] Every machine beside its usual day, day and night, with its stops and what it made outside; a press opens its days and rows
+- [x] What the day added up to by department; no share where nothing came in
+- [x] Work on no order over a week or a month, by kind
+- [x] The rows, the papers, the people and the stops one press away, their old addresses kept
+
+## Orders: what is worked on, what is finished
+- [x] Working now: every piece of the day's papers on its order, or said to be on none and why
+- [x] Finished: which kind of finished is said; what Area 2 has to take comes first, then the newest
+
+## The handover (inside Orders)
 - [x] Closest to finished first, and why orders are late with counts, on Orders, By order
 - [x] Painted and not on the MTR, the late first, with Copy
 - [x] To log: all together or the ticked, its counts read first, taken back with Undo

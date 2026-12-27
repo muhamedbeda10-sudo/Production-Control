@@ -17,3 +17,5 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A020 | Each page ends in a decision: Orders opens on the late orders by the department to call, with one reason for a group; the handover stands inside it | 2026-12-27 | #1324 |
 | A021 | A page for the plans: will each month finish, what was added and cancelled and when, what is left by type, the queues, the week, and a list that was sent beside the plan | 2026-12-27 | #1325 |
 | A011 | An assistant inside the app that answers from the records and never writes a figure of its own; four releases | 2026-12-27 | #1328 |
+| A022 | See at once what each machine did and what is missing from the day, the rows and the people one press away | 2026-12-27 | #1326 |
+| A023 | A screen for the orders being worked on now, and one for the orders that finished | 2026-12-27 | #1324 |

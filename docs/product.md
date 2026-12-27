@@ -8,26 +8,26 @@ Who: Beda, planner and the only person in the app. Claude records the day's pape
 
 | No. | Need | Where it is answered | Piece |
 |---|---|---|---|
-| N1 | Production recorded right, for the right machine; a name nobody knows is asked about, the paper never stops | Records: the name question | 2 |
+| N1 | Production recorded right, for the right machine; a name nobody knows is asked about, the paper never stops | Today: the rows that need an answer | #1326 |
 | N2 | Pieces gather: each paper says where its pieces went, and the parts add up to the paper | Records: on orders, waiting for a part, outside the orders, on nothing | 2 |
 | N3 | Each order: where it reached, what holds it, what the next unit misses | One order: the sentence on top. Orders: the missing part under "Held at" | 1 |
 | N4 | What is late and why; what will be late | Orders, By order: Late, Will be late, the reason | 1 |
 | N5 | Follow the plans although they grow | Plans: will each month finish, what was added and cancelled and when; Every plan: its file, changed, made, left; a list that was sent beside the plan | #1325 |
-| N6 | Follow the machines: little, much, the difference | Records, Machines: the last 7 days beside the usual day | 2 |
-| N7 | Rework, extra work, repair, scrap seen fast | Records, Outside the plan, each kind alone. Scrap says "not recorded yet" until Beda says where it is written | 2 |
-| N8 | Decide fast over all lines, by type | Today: "Decide first" (7 rows at most), then the types under each line | 3 |
-| N9 | Machine stops easy to reach | One press from the machine's row, and on Today when a machine stood long | 2, 3 |
+| N6 | Follow the machines: little, much, the difference | Today opens on every machine, day and night, beside its usual day; a press opens its last days and its rows | #1326 |
+| N7 | Rework, extra work, repair, scrap seen fast | Today, "Work on no order", each kind with its count; the week and the month by kind one press away. Scrap says "not recorded yet" until its box is on the paper (#1327) | #1326 |
+| N8 | Decide fast over all lines, by type | Orders: who to call, over the three lines; Plans: what is left by type | #1324, #1325 |
+| N9 | Machine stops easy to reach | On the machine's row on Today, and its People and stops view | #1326 |
 
 ## Pages
 
 | Page | Opened to decide | Done when | Piece | State |
 |---|---|---|---|---|
-| Orders | Which order do I push, and who do I call | Opens on the late orders of the three lines by the department to ask, an order once, with what holds it by part number and when it is expected; one reason for a whole group; then what will be late, what Area 2 has to take, what is finished and not closed, and the rest by station (ADR 0141). All orders, By station and Delay record one press away | #1324 | Built, not live |
+| Orders | Which order do I push, and who do I call | Opens on the late orders of the three lines by the department to ask, an order once, with what holds it by part number and when it is expected; one reason for a whole group; then what will be late, what Area 2 has to take, what is finished and not closed, and the rest by station (ADR 0141). **Working now** (what the papers of the day worked on: by which machine or station, what is left, the next station) and **Finished** (by which finished: made and still here, handed over, made) stand beside it. All orders, By station and Delay record one press away | #1324 | Built, not live |
 | Plans | Will the month finish, and what do I move for it | A card a line: where its month ends at this pace, what it needs a day and makes, what was added and cancelled. What is left by type, a line at a time; the days of queue at each station; the late orders day by day; the week, what it carried and the days that passed open. Every plan, the week day by day, and a pasted list beside the plan one press away (ADR 0141) | #1325 | Built, not live |
 | One order | What is left, piece by piece | Its sentence, its missing parts by name, each component's expected finish beside its due day; papers, plan rows, parts map, closing rows and reasons from its buttons | 1 | Live |
-| Records | Is what was recorded right | The rows to look at by machine and shift, the photo beside the row; what can be right as written has a "right" answer, the rest its mending; the last answer or fix closes the photo, and the button always can. At least 13 rows at 1890 x 930 and 7 at 1280 x 720, with no sideways scroll | 2 | Live |
-| Records, Attendance and Stops | Is every department in | Today's content with the library's parts | 2 | Live |
-| Today | What of the three lines to decide first; is anything stopping the report | "Decide first" opens the page: seven rows, the most harmful first, each with how much, since when, what holds it and one link to the page the figure is from; then the day's four steps, then each line by its types; the shift's attendance, stops and machines from one button | 3 | Live |
+| Records (inside Today) | Is what was recorded right | The rows that need an answer first; what can be right as written has a "right" answer, the rest its mending; the last answer or fix closes the photo, and the button always can. The photo beside the row; at least 13 rows at 1890 x 930 and 7 at 1280 x 720, with no sideways scroll | 2, #1326 | Live; inside Today built, not live |
+| People and stops (inside Today) | Is every department in | Attendance and stops, worked as the rows are | 2, #1326 | Live; inside Today built, not live |
+| Today | What did each machine do, and what is still owed to the day | Four questions with their answers in place: which paper has not come in (by machine and shift, R025), which rows need an answer, which shift has no attendance, what was made on no order. Under them every machine, day and night, beside its usual day, with its stops and its work outside; then what the day added up to by department. The rows and the people one press away (ADR 0141) | #1326 | Built, not live |
 | Orders, the handover (was a page) | What do I ask the next area to receive | What is painted and still here, the late first, with Copy, in a group of Orders; To log, the closing log whole, what was closed and the MTR's rows one press away | 3 | Live |
 | Report, Data quality | Send it; what to correct at the source | The sheet and its Excel identical; only the frame round it is new | 4 | Live |
 | Setup | Correct what the figures read | Same functions with the library's parts | 4 | Live |
@@ -37,7 +37,7 @@ Orders opened by station until ADR 0141, because one order can have components r
 
 ## How it was built
 
-Four pieces, each at `/new` beside the old pages (releases 81 and 83), then the swap (ADR 0137): 1 Orders and One order; 2 Records; 3 Today and Handover; 4 the Report's frame and Setup; 5 today's addresses, the old pages' code out. The rules R007 and R013 each still wait for a yes of their own from Beda.
+Four pieces, each at `/new` beside the old pages (releases 81 and 83), then the swap (ADR 0137): 1 Orders and One order; 2 Records; 3 Today and Handover; 4 the Report's frame and Setup; 5 today's addresses, the old pages' code out. The rule R007 still waits for a yes of its own from Beda; R013 was agreed on 27-12.
 
 ## Left out at the swap
 

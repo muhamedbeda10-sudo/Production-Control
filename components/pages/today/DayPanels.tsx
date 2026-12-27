@@ -33,7 +33,7 @@ export function LinePanel({ line: l, d, steps, onClose }: { line: TodayLine; d: 
   );
 }
 
-/** The orders whose pieces wait for a missing part: what "Decide first" adds up. */
+/** The orders whose pieces wait for a missing part: behind "waiting for a part". */
 export function WaitingPanel({ page, d, onClose }: { page: Feed; d: PageDay; onClose: () => void }) {
   const rows = page.waiting;
   return (

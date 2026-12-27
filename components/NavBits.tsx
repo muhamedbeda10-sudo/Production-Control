@@ -11,5 +11,5 @@ export const NAV_ICON: Record<NavIcon, IconType> = {
   library: Library, database: Database, forms: FileText, users: Users, history: History,
 };
 
-/** The model each of the five pages has in the menu, by the page's id. */
+/** The model each of the pages has in the menu, by the page's id. */
 export const NAV_SIGN: Record<string, SignName> = { today: "calendar", orders: "transformer", plans: "months", report: "gauge" };
