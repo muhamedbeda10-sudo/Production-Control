@@ -10,7 +10,7 @@
 .hd-root .hd-tabs > * > .hd-badge { padding: 0 8px; border-radius: 99px; font-variant-numeric: tabular-nums; }
 @media (pointer: coarse) { .hd-root .hd-tabs > * { min-block-size: var(--hd-touch); } }
 
-/* a report reads at arm's length: its figures large, nothing under 14 px */
+/* a report reads at arm's length: the library's comfortable sizes, whatever the pages' rows are set to */
 .new-report-table .hd-table { --hd-fs-note: 14px; --hd-fs-table: 15px; font-variant-numeric: tabular-nums; }
 .new-report-table .hd-table thead :is(th, td) { background: var(--hd-quiet); color: var(--hd-text); font-weight: 600; }
 .new-report-table .hd-table tbody [data-kind="number"] { font-weight: 600; }
@@ -50,7 +50,7 @@
 
 /* a line's card: how far each station came of its target */
 .up-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--hd-space-3); }
-.up-card { min-inline-size: 0; padding: var(--hd-space-3) var(--hd-space-4); border: var(--hd-frame) solid var(--hd-border); border-block-start: 4px solid var(--accent); border-radius: var(--hd-radius-block); background: var(--hd-surface); }
+.up-card { min-inline-size: 0; padding: var(--hd-space-3) var(--hd-space-4); border: var(--hd-frame) solid var(--hd-card-line); border-block-start: 4px solid var(--accent); border-radius: var(--hd-radius-block); background: var(--hd-surface); }
 .up-card h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 var(--hd-space-2); font-size: 16px; }
 .up-card > div { display: flex; gap: 8px; }
 .up-card b { line-height: 1.4; }
@@ -79,8 +79,9 @@
 .fig-bar[data-on] { font-weight: 700; }
 
 /* cards of different sizes, one drawing each, a soft light in the company's green (Hadi's Tiles once they are out) */
+.tiles-room { container: tiles / inline-size; }
 .tiles { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--hd-space-3); }
-.tile { --light: var(--hd-brand); position: relative; display: flex; flex-direction: column; gap: var(--hd-space-3); grid-column: span 4; min-inline-size: 0; padding: 18px 20px; border: var(--hd-frame) solid var(--hd-border); border-radius: 18px; background: radial-gradient(95% 75% at 50% 108%, color-mix(in srgb, var(--light) 24%, transparent), transparent 78%) var(--hd-surface); overflow: hidden; }
+.tile { --light: var(--hd-brand); position: relative; display: flex; flex-direction: column; gap: var(--hd-space-3); grid-column: span 4; min-inline-size: 0; padding: 18px 20px; border: var(--hd-frame) solid var(--hd-card-line); border-radius: 18px; background: radial-gradient(95% 75% at 50% 108%, color-mix(in srgb, var(--light) 24%, transparent), transparent 78%) var(--hd-surface); overflow: hidden; }
 .tile::before { content: ""; position: absolute; inset-block-start: 0; inset-inline: 14%; block-size: 2px; background: linear-gradient(90deg, transparent, var(--light), transparent); }
 .tile[data-asks]::before { background: linear-gradient(90deg, transparent, var(--hd-warning-fill), transparent); }
 .tile[data-size="tall"] { grid-row: span 2; }
@@ -127,8 +128,8 @@
 .tile-days u { inline-size: 100%; border-radius: 6px 6px 0 0; background: color-mix(in srgb, var(--hd-success-fill) 62%, var(--hd-surface)); print-color-adjust: exact; }
 .tile-days [data-now] u { background: var(--hd-success-fill); }
 .tile-days [data-low] u { background: var(--hd-danger-fill); }
-@media (max-width: 1250px) { .tile, .tile[data-size="small"] { grid-column: span 6; } .tile[data-size="wide"] { grid-column: span 6; } }
-@media (max-width: 760px) { .tile, .tile[data-size] { grid-column: 1 / -1; grid-row: auto; } .tile { padding: 16px; } .tile footer > a { display: inline-flex; align-items: center; min-block-size: 44px; } }
+@container tiles (max-width: 1150px) { .tile, .tile[data-size="small"] { grid-column: span 6; } .tile[data-size="wide"] { grid-column: span 6; } }
+@container tiles (max-width: 700px) { .tile, .tile[data-size] { grid-column: 1 / -1; grid-row: auto; } .tile { padding: 16px; } .tile footer > a { display: inline-flex; align-items: center; min-block-size: 44px; } }
 
 /* a machine or an order by its drawing, a figure with its bar under or beside it */
 .sign-two { display: flex; align-items: center; gap: 8px; min-inline-size: 0; }

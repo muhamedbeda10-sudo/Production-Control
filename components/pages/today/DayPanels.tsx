@@ -15,7 +15,7 @@ const NONE = "–";
 const finishedWords = (l: TodayLine) => (l.made === null ? "No paper of the day" : `${formatFigure(l.made)} that day${l.target === null ? "" : `, target ${formatFigure(l.target)}`}`);
 
 /** A line's last seven days against its target, and its units by the station each needs next. */
-export function LinePanel({ line: l, d, steps, onClose }: { line: TodayLine; d: PageDay; steps: SidePanelProps["steps"]; onClose: () => void }) {
+function LinePanel({ line: l, d, steps, onClose }: { line: TodayLine; d: PageDay; steps: SidePanelProps["steps"]; onClose: () => void }) {
   const days = [...l.trend].reverse(), orders = dayHref(ordersHref("station", l.line), d);
   return (
     <SidePanel panelKey={l.line} steps={steps} title={LINE_NAME[l.line]} sub={`Finished: ${finishedWords(l).toLowerCase()}`} onClose={onClose} actions={<Link href={orders}>Its orders by station</Link>}>
@@ -37,7 +37,7 @@ export function LinePanel({ line: l, d, steps, onClose }: { line: TodayLine; d: 
 }
 
 /** A department's day by component, whole units against the target of each (#1333): behind its share in the table. */
-export function DeptPanel({ of: x, d, rowsHref, onClose }: { of: { key: string; label: string; line: ProductLine; share: DeptShare }; d: PageDay; rowsHref: string | null; onClose: () => void }) {
+function DeptPanel({ of: x, d, rowsHref, onClose }: { of: { key: string; label: string; line: ProductLine; share: DeptShare }; d: PageDay; rowsHref: string | null; onClose: () => void }) {
   const { parts, share, word } = x.share, units = parts.filter((p) => p.units !== null), pieces = parts.filter((p) => p.units === null);
   return (
     <SidePanel panelKey={x.key} title={`${x.label}${word && `: ${word}`}`} sub={`${LINE_NAME[x.line]}, ${formatDayShort(d.day)}, ${d.shift === "full" ? "both shifts" : `${d.shift} shift`}${share === null ? "" : `: ${share}% of the target`}`} onClose={onClose} actions={rowsHref && <Link href={rowsHref}>Its rows of the day</Link>}>
@@ -52,7 +52,7 @@ export function DeptPanel({ of: x, d, rowsHref, onClose }: { of: { key: string; 
 }
 
 /** The orders whose pieces wait for a missing part: behind "waiting for a part". */
-export function WaitingPanel({ page, d, onClose }: { page: Feed; d: PageDay; onClose: () => void }) {
+function WaitingPanel({ page, d, onClose }: { page: Feed; d: PageDay; onClose: () => void }) {
   const rows = page.waiting;
   return (
     <SidePanel panelKey="waiting" title="Pieces wait for a missing part" sub={`${formatFigure(rows.reduce((n, r) => n + r.pieces, 0))} pieces on ${formatFigure(new Set(rows.map((r) => r.mo)).size)} orders`} onClose={onClose} actions={<Link href={dayHref("/reports/missing-parts", d)}>The parts each one lacks</Link>}>
@@ -67,7 +67,7 @@ export function WaitingPanel({ page, d, onClose }: { page: Feed; d: PageDay; onC
 }
 
 /** The shift's attendance, stops, machines and deliveries. */
-export function ShiftPanel({ page, d, onClose }: { page: Feed; d: PageDay; onClose: () => void }) {
+function ShiftPanel({ page, d, onClose }: { page: Feed; d: PageDay; onClose: () => void }) {
   const v = page.shift;
   const to = (view: string) => dayHref(`${view === "machines" ? "/today" : `/records?view=${view}`}`, d);
   return (
@@ -84,4 +84,12 @@ export function ShiftPanel({ page, d, onClose }: { page: Feed; d: PageDay; onClo
       )}
     </SidePanel>
   );
+}
+
+/** What a press on Today opens beside it, but for a machine: the shift, what waits, a department's figure, a line. */
+export function DayPanel({ page, d, open, dept, line, rowsHref, onGo, onClose }: { page: Feed; d: PageDay; open: string; dept?: Parameters<typeof DeptPanel>[0]["of"]; line?: TodayLine; rowsHref: string | null; onGo: (key: string) => void; onClose: () => void }) {
+  if (open === "shift") return <ShiftPanel page={page} d={d} onClose={onClose} />;
+  if (open === "waiting") return <WaitingPanel page={page} d={d} onClose={onClose} />;
+  if (dept) return <DeptPanel of={dept} d={d} rowsHref={rowsHref} onClose={onClose} />;
+  return line && <LinePanel line={line} d={d} steps={page.lines.length > 1 ? { keys: page.lines.map((l) => l.line), now: line.line, onGo } : undefined} onClose={onClose} />;
 }

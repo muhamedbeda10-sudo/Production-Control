@@ -22,7 +22,7 @@
 .look-ring circle[data-done] { stroke: var(--hd-brand); }
 .look-ring > span { display: grid; justify-items: center; line-height: 1.1; }
 .look-ring b { font-size: 16px; }
-.look-ring small { font-size: 11px; }
+.look-ring small { font-size: 12px; }
 
 .look-road { display: grid; gap: 5px; }
 .look-road > div { display: grid; grid-template-columns: minmax(0, 1fr) repeat(var(--stops), 46px); align-items: center; }
@@ -30,7 +30,7 @@
 .look-road > [data-worst] > span { font-weight: 700; }
 .look-road > [data-head] small { text-align: center; }
 .look-road i { position: relative; justify-self: center; display: grid; place-items: center; inline-size: 30px; block-size: 30px; border: 2px solid var(--hd-edge); border-radius: 50%; background: linear-gradient(to top, var(--hd-brand-tint) var(--done), var(--hd-surface) var(--done)); font-style: normal; }
-.look-road i b { font-size: 11px; }
+.look-road i b { font-size: 12px; }
 /* the way between two stations */
 .look-road i:not(:last-child)::after { content: ""; position: absolute; inset-inline-start: 100%; margin-inline-start: 2px; inline-size: 16px; block-size: 2px; background: var(--hd-edge); }
 .look-road i[data-full] { border-color: var(--hd-brand); background: var(--hd-brand); color: var(--hd-on-brand); }
@@ -46,12 +46,12 @@
 .look-days[data-small] { --room: 30px; }
 .look-days > div { position: relative; display: flex; align-items: flex-end; gap: 5px; block-size: calc(var(--room) + 36px); padding-block: 0 17px; }
 .look-days > div > span:not([data-mark]) { flex: 1; min-inline-size: 0; block-size: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; }
-.look-days b { z-index: 1; padding-inline: 2px; background: color-mix(in srgb, var(--hd-surface), var(--hd-text) 3%); font-size: 11px; font-weight: 500; line-height: 1.5; }
+.look-days b { z-index: 1; padding-inline: 2px; background: color-mix(in srgb, var(--hd-surface), var(--hd-text) 3%); font-size: 12px; font-weight: 500; line-height: 1.5; }
 .look-days span > i { flex: none; display: flex; align-items: flex-end; inline-size: 100%; max-inline-size: 30px; block-size: max(2px, calc(var(--high) * var(--room))); border-radius: 3px 3px 0 0; background: color-mix(in srgb, var(--fill, var(--hd-brand)) 50%, var(--hd-surface)); }
 .look-days [data-now] > i { background: var(--fill, var(--hd-brand)); }
 .look-days [data-now] > b { font-size: 13px; font-weight: 700; }
 .look-days span > i > i { inline-size: 100%; block-size: calc(var(--high) * 100%); border-radius: inherit; background: var(--hd-text); }
-.look-days span > small { position: absolute; inset-block-start: 100%; font-size: 11px; }
+.look-days span > small { position: absolute; inset-block-start: 100%; font-size: 12px; }
 .look-days [data-now] > small { color: var(--hd-text); font-weight: 700; }
 /* the part of a day that is asked about stands dark in its bar */
 .look-days [data-mark] { position: absolute; inset-inline: 0; inset-block-end: calc(17px + var(--at) * var(--room)); border-block-start: 2px dashed var(--hd-edge); }
@@ -65,6 +65,7 @@
 .look-bars ul { display: grid; gap: 5px; margin-block-start: 4px; }
 .look-bars li { display: grid; grid-template-columns: 148px 1fr minmax(56px, auto); align-items: center; gap: 8px; }
 .look-bars li span { line-height: 1.25; overflow-wrap: anywhere; }
+.look-bars li span small { display: block; }
 .look-bars li b { text-align: end; }
 .look-bars li > i { position: relative; block-size: 12px; border-radius: 3px; background: linear-gradient(to right, var(--fill, var(--hd-brand)) var(--wide), var(--hd-track) var(--wide)); }
 .look-bars li > i[data-to]::after { content: ""; position: absolute; inset-block: -3px; inset-inline-start: calc(var(--to) - 1px); inline-size: 2px; background: var(--hd-text); }
@@ -87,7 +88,7 @@
   .look-lead p { font-size: 14px; }
   .look-ring { inline-size: 52px; block-size: 52px; }
   .look-ring b { font-size: 14px; }
-  .look-ring small { font-size: 10px; line-height: 1; }
+  .look-ring small { font-size: 11px; line-height: 1; }
   .look-road { gap: 3px; }
   .look-road i { inline-size: 26px; block-size: 26px; }
   .look-road i[data-off] { block-size: 0; inline-size: 100%; }

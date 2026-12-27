@@ -14,6 +14,8 @@ import { NAV_ICON, NavSign } from "@/components/NavBits";
 import { useCanSee } from "@/components/TabAccess";
 import { useKeepPlace } from "@/components/pages/useKeepPlace";
 import { closeLook } from "@/components/pages/panel/lookStore";
+import { CardListsProvider } from "@/components/pages/look/pieces";
+import type { CardLists } from "@/lib/domain/cardPieces";
 import { useLookPress } from "@/components/pages/panel/useLookPress";
 import { useLeave } from "@/components/pages/useLinksAsk";
 import { useNewVersion } from "@/components/newVersion";
@@ -58,7 +60,7 @@ function PartMissing({ onClose }: { onClose: () => void }) {
 }
 
 /** It reads and answers; nothing it is asked for is done yet (ADR 0142, the first release). */
-const WORDS = { askAbout: "Ask about anything in the app: this page, an order, a figure and why it is so." };
+const WORDS = { askAbout: "Ask about anything in the app: this page, an order, a figure and why it is so.", newMacro: "New macro" };
 
 const TopSlot = createContext<HTMLElement | null>(null);
 /** What the page on screen puts in the top bar: its day and shift. */
@@ -69,13 +71,13 @@ export function InTop({ children }: { children: ReactNode }) {
 
 export interface FrameUser { id: number; name: string; isAdmin: boolean; isOwner: boolean; /** May ask the assistant, and it is connected. */ asks: boolean }
 
-export function Frame({ user, theme, opens, kept, children }: { user: FrameUser; theme: ThemeChoice | null; /** The first page of a visit. */ opens: boolean; /** What the person set on these pages before. */ kept: { key: string; value: string }[]; children: ReactNode }) {
+export function Frame({ user, theme, opens, kept, cards, children }: { user: FrameUser; theme: ThemeChoice | null; /** The first page of a visit. */ opens: boolean; /** What the person set on these pages before. */ kept: { key: string; value: string }[]; /** What the cards hold, where it was changed. */ cards: CardLists; children: ReactNode }) {
   const [store] = useState(() => keptStore(kept)); // one for the visit: another one is read again
   const [sizes, setSizes] = useState(() => sizesOf(store.read("sizes")));
   const keepSizes = (next: ChosenSizes) => { setSizes(next); store.write("sizes", next); };
   return (
     <HadiProvider fullPage strings={WORDS} store={store} density={sizes.density} textSize={sizes.text} locale="en-GB" theme={useThemeChoice(theme)} link={NextLink}>
-      <ToastProvider><Shell user={user} sizes={sizes} onSizes={keepSizes}>{children}</Shell></ToastProvider>
+      <ToastProvider><CardListsProvider value={cards}><Shell user={user} sizes={sizes} onSizes={keepSizes}>{children}</Shell></CardListsProvider></ToastProvider>
       {opens && <AtcOpens />}
     </HadiProvider>
   );
@@ -89,7 +91,7 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
   useLookPress();
   // what is open beside the page, unless the page is itself where it stands
   const look = lookOf(query), beside = look && besideOf(bare(`${pathname}?${query}`), look.href) ? look : null;
-  const [slot, setSlot] = useState<HTMLElement | null>(null), [finding, setFinding] = useState(false), [sizing, setSizing] = useState(false), [asking, setAsking] = useState(false);
+  const [slot, setSlot] = useState<HTMLElement | null>(null), [finding, setFinding] = useState(false), [sizing, setSizing] = useState(false), [asking, setAsking] = useState(false), [macros, setMacros] = useState<Command[]>([]);
   const closeAsking = () => setAsking(false);
   const nav = appNav({ canSee, isAdmin: user.isAdmin, isOwner: user.isOwner }, { pathname: pathname, search: query });
   // a link takes the day or period picked along, and the line on screen where the page reads one
@@ -131,9 +133,9 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
       {beside && <Apart key={beside.thing.kind} instead={<PartMissing onClose={closeLook} />}><LookPanel href={onDayOf(beside.href, query)} thing={beside.thing} onClose={closeLook} /></Apart>}
       {asks}
       <Explains />
-      <Ring onGo={leave} pages={nav.pages} name={here?.label ?? nav.setup.find((l) => l.on)?.label ?? "ATC"} go={go} onSearch={() => setFinding(true)} onSize={() => setSizing(true)} />
+      <Ring onGo={leave} pages={nav.pages} name={here?.label ?? nav.setup.find((l) => l.on)?.label ?? "ATC"} go={go} onSearch={() => setFinding(true)} onSize={() => setSizing(true)} onMacros={setMacros} />
       {sizing && <SizeChoice value={sizes} onChange={onSizes} onClose={() => setSizing(false)} />}
-      <CommandPalette open={finding} onOpen={setFinding} commands={pages} find={find} />
+      <CommandPalette open={finding} onOpen={setFinding} commands={macros.length ? [...pages, ...macros] : pages} find={find} />
     </AppShell>
   );
 }

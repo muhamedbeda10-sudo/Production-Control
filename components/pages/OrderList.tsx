@@ -122,7 +122,7 @@ function columnsOf(list: List, d: PageDay, hrefOf: (r: OrderRow) => string, move
   return [
     { id: "mo", header: "BoM", value: ({ row: r }) => orderWords(r.bom, r.mo), width: list.line === "TR" ? 170 : 235, pinned: true, cell: ({ row: r }) => (
       <OrderName bom={r.bom} mo={r.mo} href={hrefOf(r)}>{(r.urgent || r.priority || r.noMap) && <span>{r.urgent || r.priority ? <Badge>Urgent</Badge> : null}{r.noMap ? <> <Link href={partsMapHref(list.line, r.bom)}>No parts map</Link></> : null}</span>}{!byBom && <SameBom bom={r.bom} line={list.line} count={same.get(r.bom)} d={d} />}{moved(r.mo)}</OrderName>) },
-    { id: "left", header: "Left", value: ({ row: r }) => r.left, kind: "number", width: list.line === "TR" ? 100 : 130, total: leftOf, cell: ({ row: r }) => (
+    { id: "left", header: "Left", value: ({ row: r }) => r.left, kind: "number", width: list.line === "TR" ? 100 : 150, total: leftOf, cell: ({ row: r }) => (
       <span className="new-two"><span><b>{formatFigure(r.left)}</b> of {formatFigure(r.required)}</span>{r.after && <span className="hd-muted">{formatFigure(r.after.units)} {TO_DO[r.after.at] ?? "to finish"}</span>}</span>) },
     { id: "due", header: "Due", value: ({ row: r }) => r.due, kind: "date", width: 125, cell: ({ row: r }) => (
       <span className="new-two"><span>{r.due ? formatDayShort(r.due) : NONE}</span>
@@ -131,7 +131,7 @@ function columnsOf(list: List, d: PageDay, hrefOf: (r: OrderRow) => string, move
     { id: "held", header: "Held at", value: ({ row: r }) => HELD_LABEL[r.held], width: 145, cell: ({ row: r }) => (
       <span className="new-two"><span>{HELD_LABEL[r.held]}</span>{r.heldPart && <span className="hd-muted">{r.heldPart}{r.waits ? `: ${lower(waitsWords(r.waits))}` : ""}</span>}{r.most && <span>Most at {STATION_LABEL[r.most.station].toLowerCase()}: {formatFigure(r.most.units)}</span>}</span>) },
     { id: "why", header: "Why late", value: ({ row: r }) => (r.late ? r.late.reason ?? UNSAID : null), width: 115, cell: ({ row: r }) => (!r.late ? NONE : <span className="new-two">{r.late.reason ? <span>{r.late.reason}</span> : <span className="hd-muted" title={r.late.words || undefined}>No reason yet</span>}{r.late.says && r.left > 0 && <Status tone="warning"><span title="Its newest note says it is done">{formatFigure(r.left)} still open</span></Status>}</span>) },
-    ...list.columns.map((c): Column<Line> => ({ id: c.key, header: c.label, value: ({ row: r }) => r.cells[c.key]?.done ?? null, filterable: false, width: 89, cell: ({ row: r }) => <StageBar cell={r.cells[c.key]} /> })),
+    ...list.columns.map((c): Column<Line> => ({ id: c.key, header: c.label, value: ({ row: r }) => r.cells[c.key]?.done ?? null, filterable: false, width: list.line === "TR" ? 95 : 108, cell: ({ row: r }) => <StageBar cell={r.cells[c.key]} /> })),
   ];
 }
 const lower = (s: string) => s[0].toLowerCase() + s.slice(1);
