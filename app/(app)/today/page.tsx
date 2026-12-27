@@ -38,6 +38,6 @@ async function page({ searchParams }: { searchParams: Promise<{ day?: string; sh
     return <>{top}<OutsidePage key={`${d.day}|${span}`} d={d} rows={rows} from={from} span={span} floor={may.floor} canFix={userCan(user, "papers.fix")} /></>;
   }
   const lines = PRODUCT_LINES.filter((l) => canSeePath(hidden, "/orders", l)), glance = may.records && lines.length ? dayGlance(d.day, lines) : Promise.resolve(null);
-  const [page] = await Promise.all([timed("new.today", () => todayPage(d, { lines, ...may })), soonEnough(glance.catch(() => null))]);
-  return <>{top}{page ? <TodayPage key={`${d.day}|${d.shift}`} page={page} glance={glance} d={d} canAnswer={userCan(user, "quality.accept")} {...may} /> : <Page><PageHead title="Today" /><Empty title="No tracking data yet">The figures show once the plans and papers are in.</Empty></Page>}</>;
+  const [page, soon] = await Promise.all([timed("new.today", () => todayPage(d, { lines, ...may })), soonEnough(glance.then((is) => ({ is }), () => null))]);
+  return <>{top}{page ? <TodayPage key={`${d.day}|${d.shift}`} page={page} glance={soon ?? glance} d={d} canAnswer={userCan(user, "quality.accept")} {...may} /> : <Page><PageHead title="Today" /><Empty title="No tracking data yet">The figures show once the plans and papers are in.</Empty></Page>}</>;
 }

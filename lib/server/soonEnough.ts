@@ -5,4 +5,4 @@ import "server-only";
 const WAIT_MS = 200;
 
 /** What is ready in that time, else null. */
-export const soonEnough = <T,>(read: Promise<T>): Promise<T | null> => Promise.race([read, new Promise<null>((r) => setTimeout(() => r(null), WAIT_MS))]);
+export const soonEnough = <T,>(read: Promise<T>, wait = WAIT_MS): Promise<T | null> => Promise.race([read, new Promise<null>((r) => setTimeout(() => r(null), wait))]);

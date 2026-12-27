@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **Plans and Today** (#1414): what follows the page (the weeks, the late orders by day, the month) comes with it when it is ready in time.
+
 ## 2026-12-27 night 125, Riyadh (the pages open and move faster #1414)
 
 - Deploy note: no migration, no figure changed. Way back: release 124, master `fe8cccd1`.
