@@ -39,7 +39,7 @@ import { mtrReport } from "./report/mtrTab";
 
 // The rules' version: stamped on every stored day (raw.v). A stored day of another version is computed again before a
 // month adds it up (Report.gs rsMonths_). Raise it whenever a rule changes what a day's numbers mean.
-const VER = '2026-12-24 B27';
+const VER = '2026-12-27 B28';
 // ---------- main: the steps of one run, in order ----------
 function computeAll(inp: TrackInputs) {
   const RD = inp.rd as number, rdNum = isNum(RD); // RD is '' when there is no report day: every use below is guarded by rdNum
@@ -56,7 +56,7 @@ function computeAll(inp: TrackInputs) {
   applyCounts(calc); // the counts on the floor (ADR 0055): openings, and the papers they hold
   const { partStages, eff, effBP, pBucketList, pBuckets, doneIn, log, wholeU, logX, isOk, logIJ, PCS_ONLY, partsLabel, bucketState, cumThrough, cumWin, legKey, legName, pmap, PCS_R0, cutAsBent, MB_CUT_PARTS, findMO } = logRecordsOf({ ...day, I, calc, heldTo, fgTab, inp, lvParts, orders, routing, txParts });
   const logView: LogView = { log, logIJ, logX };
-  const { sBefore, sOnDay, sOn, allocZ, sAll, sOnDayE, pinME, pinBE, pinZE, sOnE, sBeforeM, bpS, bpM, bpB, bpZ, lineShift } = cutSumsOf({ ...day, doneIn, eff, effBP, pBucketList, pBuckets, routeOf, tally });
+  const { sBefore, sOnDay, sOn, allocZ, sAll, sOnDayE, pinME, pinBE, pinZE, sOnE, sBeforeM, bpS, bpM, bpB, bpZ, lineShift, noOrderUnits } = cutSumsOf({ ...day, doneIn, eff, effBP, pBucketList, pBuckets, routeOf, tally });
   const mtr = mtrCounted(I.mtr, mtrItems, soiBomsOf(orders).soiBoms); // the MTR lines in component units, the one reading every count uses (ADR 0108)
   const { mtrPre, mtrPreM, mtrBefore, mtrTo, mtrMax, REV_FROM, soiBoms, bomName, mtrRev, mtrUnmapped, mtrAccessory, mtrPaired } = mtrSupplyOf({ ...day, I, MS, mtr, orders });
   const { txDone, minifs, calcByKey, compAch, pendO, placedRow, logPlaced, byZ, rollGrp, combos, openOf, notPlacedWhy, mtrOver, mtrOverTo } = stageFiguresOf({ ...logView, PCS_ONLY, allocZ, bpB, bpM, bpS, bpZ, calc, eff, isOk, mtrBefore, mtrPre, mtrPreM, mtrTo, pinBE, pinME, pinZE, routeOf, routing, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU });
@@ -180,7 +180,7 @@ function computeAll(inp: TrackInputs) {
   const mkF: keyof Order = SHF === 'Day' ? 'finishedDayShift' : (SHF === 'Night' ? 'finishedNightShift' : 'finishedOnDay');
   const heatLog: Grid = []; // heat()'s all-MOs cells, for the consistency check
   const deptCells: DeptCell[] = []; // the department tables' cells by name (the production report's, #802)
-  const { deptSection, lineDeptSection, partSection, planLines, planShares, planDone, planHeat, planDelayed, planFixed } = dashboardReport({ ...logView, ...day, HEAD6, LN3, MB_CUT_PARTS, get MSCOPE() { return MSCOPE; }, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, minifs, mkF, moHead, mtr, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, routing, so, srcDelivery, srcDept, srcDeptKey, tgtOrBlank, workedToday, deptCells });
+  const { deptSection, lineDeptSection, partSection, planLines, planShares, planDone, planHeat, planDelayed, planFixed } = dashboardReport({ ...logView, ...day, HEAD6, LN3, MB_CUT_PARTS, get MSCOPE() { return MSCOPE; }, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, noOrderUnits, minifs, mkF, moHead, mtr, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, routing, so, srcDelivery, srcDept, srcDeptKey, tgtOrBlank, workedToday, deptCells });
   const drB = stack([side(deptSection(), attSection('ATTENDANCE  ·  TR', 'TR')), E,
     side(lineDeptSection('LV PANELS  ·  DEPARTMENTS', [...LV_PANELS], LVP, STAGES4, 'USS').concat(E,
       lineDeptSection('METER BOXES  ·  DEPARTMENTS', ['MB'], MBP, ['Cutting', 'Pressing'].concat(STAGES4.slice(1)), 'MB')), attSection('ATTENDANCE  ·  LV / MB', 'LV'))]);

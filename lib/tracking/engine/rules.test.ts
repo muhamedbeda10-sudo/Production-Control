@@ -810,3 +810,61 @@ describe("ADR 0135: a TX unit waits for its core frame's blasting from a day", (
     expect(doneOf(from(isoDay(RD), [row])).get(x.key)).toBe(x.now + 1);
   });
 });
+
+describe("ADR 0139: a transformer model whose order is not on the plan yet", () => {
+  // two orders of one BoM are enough: any model the plan holds, with its orders taken off, is a model with no order
+  const P = baseOut.PLAN.TX, MODEL = "99999E11M11", MO = "PF01/MO/99999";
+  const row = (stage: string, part: string, qty: number, more: Partial<Record<keyof typeof LOG_COLS, Cell>> = {}) => record({ date: RD, shift: "Day", stage, part, qty, bom: MODEL, ...more });
+  const dept = (out: TrackOutput, stage: string, component: string) => out.result.production.depts.find((d) => d.group === "TX" && d.stage === stage && d.component === component)!;
+  const unitsOf = (out: TrackOutput, stage: string, component: string) => dept(out, stage, component).units ?? 0;
+  const rows = [row("Welding", "Core", 2), row("Shot Blasting", "Core", 3), row("Welding", "Fins", 9, { shift: "Night" }), row("Painting", "Tank", 2)];
+  const without = run(withLog(...rows));
+  /** The same Log once the model's order is on the plan: a plan row and its stage rows copied off an open order. */
+  const like = txOpen("Tank"), planned = (() => {
+    const inp = structuredClone(withLog(...rows)), src = inp.plans.TX.find((r) => r[P.key] === like.key)!, key = "TX-99999";
+    inp.plans.TX.push(src.map((v, i) => (i === P.key ? key : i === P.bom ? MODEL : i === P.mo ? MO : v)));
+    inp.calc.push(...inp.calc.filter((c) => c[CALC_COLS.moKey] === like.key).map((c) => c.map((v, i) => (i === CALC_COLS.moKey ? key : i === CALC_COLS.opening ? "" : v))));
+    return run(inp);
+  })();
+
+  it("counts in the day's figures of its line, on no order, and says so", () => {
+    expect(unitsOf(without, "Welding", "Core")).toBe(unitsOf(baseOut, "Welding", "Core") + 2);
+    expect(unitsOf(without, "Shot Blasting", "Core")).toBe(unitsOf(baseOut, "Shot Blasting", "Core") + 3);
+    expect(unitsOf(without, "Welding", "Fins")).toBe(unitsOf(baseOut, "Welding", "Fins") + 9);
+    expect(unitsOf(without, "Painting", "Tank")).toBe(unitsOf(baseOut, "Painting", "Tank") + 2);
+    expect(dept(without, "Welding", "Fins").noOrder).toEqual([{ bom: MODEL, day: 0, night: 9 }]);
+    expect(dept(without, "Welding", "Fins").overNight).toBe(dept(baseOut, "Welding", "Fins").overNight);
+    const said = without.result.logChecks.slice(-4);
+    expect(said.map((c) => [c.check, c.line, c.placements.length])).toEqual(rows.map(() => [`✓ · no order for ${MODEL} yet`, "TX", 0]));
+    // no order moves
+    expect(ordersOf(without)).toEqual(ordersOf(baseOut));
+  });
+  it("counts once when its order is on the plan: the same day's figures, now on the order", () => {
+    for (const [stage, part] of [["Welding", "Core"], ["Shot Blasting", "Core"], ["Welding", "Fins"], ["Painting", "Tank"]]) {
+      expect(unitsOf(planned, stage, part)).toBe(unitsOf(without, stage, part));
+      expect(dept(planned, stage, part).noOrder).toEqual([]);
+    }
+    expect(planned.result.logChecks.slice(-4).every((c) => !c.check.includes("no order for"))).toBe(true);
+    expect(planned.result.logChecks.at(-1)!.placements.map((p) => p.units)).toEqual([2]);
+  });
+  it("shows cut pieces of a model with no parts map as pieces, never units", () => {
+    const cut = run(withLog(row("Cutting", "Tank", 28, { machine: "Bodor 1 (B4-09)", partsNo: "1" })));
+    expect(unitsOf(cut, "Cutting", "Tank")).toBe(unitsOf(baseOut, "Cutting", "Tank"));
+    expect(dept(cut, "Cutting", "Tank").pieces).toBe(dept(baseOut, "Cutting", "Tank").pieces + 28);
+  });
+  it("says a bending paper is counted by its cutting, and names the model of blasted pieces", () => {
+    const out = run(withLog(row("Bending", "Tank", 4, { partsNo: "1" }), row("Shot Blasting", "Core", 2, { partsNo: "1" })));
+    expect(out.result.logChecks.at(-2)!.placed).toMatch(/^TX bending = cutting/);
+    expect(dept(out, "Shot Blasting", "Core").loose).toContainEqual({ ref: MODEL, part: "Part 1", pcs: 2 });
+  });
+  it("never meets a BoM the plans hold, however many FGs list it", () => {
+    const boms = [...new Set(base.plans.TX.map((r) => String(r[P.bom] ?? "")).filter((b) => /^\d{5}E/.test(b)))];
+    const out = run(withLog(...boms.map((bom) => row("Welding", "Core", 1, { bom }))));
+    expect(out.result.logChecks.slice(-boms.length).filter((c) => c.check.includes("no order for"))).toEqual([]);
+  });
+  it("leaves a row that names no model, or a part no transformer has, as it was: pieces only", () => {
+    const out = run(withLog(row("Welding", "Core", 2, { bom: "" }), row("Welding", "Logo plate", 2)));
+    expect(out.result.logChecks.slice(-2).map((c) => c.check.startsWith("✓ · pieces only"))).toEqual([true, true]);
+    expect(unitsOf(out, "Welding", "Core")).toBe(unitsOf(baseOut, "Welding", "Core"));
+  });
+});

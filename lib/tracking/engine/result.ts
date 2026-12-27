@@ -137,10 +137,14 @@ export interface DeptCell {
   /** Units the cell counts that moved no MO's stage, per shift: made over an MO's plan (Beda 17-12, #1141); 0 where the
    *  cell is not read by MO (pieces, shot blasting, delivery). A shift's units = its MOs' units of the shift + this. */
   overDay: number; overNight: number;
+  /** Units the cell counts of models with no order on the plans, per BoM and shift (ADR 0139): beside the units above. */
+  noOrder: NoOrderUnits[];
   /** The pieces of the cell's `pieces`, each with the MO (else the BoM) and the part it is of: they sum to `pieces`
    *  (Beda 21-12: a pcs figure opens its own rows). */
   loose: DeptPiece[];
 }
+/** Units of a department cell made of a model no order on the plans asks for yet, per shift. */
+export interface NoOrderUnits { bom: string; day: number; night: number }
 /** Pieces of a department cell that made no whole unit: the MO (else BoM) they went on, the part, how many. */
 export interface DeptPiece { ref: string; part: string; pcs: number }
 /** One machine x line x FG / BoM x MO x part # row of Machine Logs: pieces per shift, the key of its records. */

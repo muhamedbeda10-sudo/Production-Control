@@ -50,6 +50,11 @@ describe("Log review (#931)", () => {
 });
 
 describe("the Log's review helpers (#1003)", () => {
+  it("names a model with no order yet, and asks for its order (ADR 0139)", () => {
+    const why = reviewReasons({ check: "✓ · no order for 44007E11M11 yet", note: "", voided: false });
+    expect(why).toEqual(["no order for 44007E11M11 yet"]);
+    expect([reviewKindOf(why[0]), whyWords(why[0])]).toEqual(["Order not in the plan", "No order for 44007E11M11 yet"]);
+  });
   it("says whether a row counts, and why", () => {
     const base = { voided: null, placed: "PF01/MO/1 ×2", placedOk: true, review: [] as string[] };
     expect(countedOf(base).word).toBe("Counted");
