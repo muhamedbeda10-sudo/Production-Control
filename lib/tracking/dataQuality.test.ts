@@ -30,6 +30,12 @@ describe("dataQualityOf", () => {
     expect(d.issues[0]).toMatchObject({ mo: "PF01/MO/1", qty: 10, href: "/records?day=2026-12-13" });
     expect(d.sources.find((s) => s.source === "Production papers")!.health).toBe("Critical");
   });
+  it("rows of a model with no order yet are one finding a model, not among the pieces on no order (ADR 0139)", () => {
+    const row = (day: string) => ({ day, qty: 2, mo: "", stage: "Welding", part: "Core" });
+    const check = (c: string) => ({ check: c, line: "TX", placed: "", placements: [], byUnits: false });
+    const d = dataQualityOf(base({ log: [row("2026-12-12"), row("2026-12-13"), row("2026-12-11")], logChecks: [check("✓ · no order for X1 yet"), check("✓ · no parts map for X1 Core: not counted in units · no order for X1 yet"), check("✓ · pieces only: no FG (standard part)")] }));
+    expect(d.issues.map((i) => [i.id, i.rows, i.severity, i.model, i.day])).toEqual([["no-order:X1", 2, "review", "X1", "2026-12-13"], ["unallocated:TX", 1, "info", "", "2026-12-11"]]);
+  });
   it("an MTR sync older than 3 hours is stale; a failed one is critical", () => {
     expect(dataQualityOf(base({ mtr: { ...base().mtr, lastRun: { at: "2026-12-14T01:00:00.000Z", result: "ok", message: null } } })).sources.find((s) => s.source === "MTR")!.health).toBe("Stale");
     const f = dataQualityOf(base({ mtr: { ...base().mtr, lastRun: { at: "2026-12-14T05:30:00.000Z", result: "error", message: "403" } } }));

@@ -420,13 +420,18 @@ const madeOf = (a: SourceArgs, st: { madeDay: number; madeNight: number }) => {
   return { madeDay, madeNight, today: (madeDay ?? 0) + (madeNight ?? 0) || null };
 };
 
-/** The Daily Report cells' units that moved no MO's stage (over an MO's plan, Beda 17-12, #1141), one row each off the
- *  whole day's run like the MO rows, so the day's rows per MO + these sum to the cell. */
-async function overPlanRows(a: SourceArgs): Promise<Row[]> {
+/** The Daily Report cells' units that moved no MO's stage, off the whole day's run like the MO rows, so the day's rows
+ *  per MO + these sum to the cell: a row of the units over an MO's plan (Beda 17-12, #1141) and one per BoM no order on
+ *  the plans asks for yet (Beda 27-12, ADR 0139). */
+async function offOrderRows(a: SourceArgs): Promise<Row[]> {
   const f = await shiftFacts(a.day, FACT_SHIFT.full);
   return (f?.depts ?? []).flatMap((d) => {
-    const line = DASH_LINE[d.group as DashLine], made = madeOf(a, { madeDay: d.overDay, madeNight: d.overNight });
-    return made.today ? [{ line, lineName: lineName(line), mo: "Over plan", design: "Over plan", status: "Over plan", component: d.component, stage: d.stage, ...made }] : [];
+    const line = DASH_LINE[d.group as DashLine];
+    const row = (status: string, mo: string, design: string, day: number, night: number): Row[] => {
+      const made = madeOf(a, { madeDay: day, madeNight: night });
+      return made.today ? [{ line, lineName: lineName(line), mo, design, status, component: d.component, stage: d.stage, ...made }] : [];
+    };
+    return [...row("Over plan", "Over plan", "Over plan", d.overDay, d.overNight), ...d.noOrder.flatMap((u) => row("No order yet", `No order yet · ${u.bom}`, u.bom, u.day, u.night))];
   });
 }
 
@@ -460,7 +465,7 @@ async function moStages(a: SourceArgs): Promise<Row[]> {
       doneOf: st.plan ? `${st.done}/${st.plan}` : null, stuckAt: waits.get([st.orderKey, st.component].join("\u0000")) ?? null,
     };
   });
-  return rows.concat(await overPlanRows(a));
+  return rows.concat(await offOrderRows(a));
 }
 
 async function moParts(a: SourceArgs): Promise<Row[]> {
