@@ -6,11 +6,16 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 Nothing yet.
 
-## 2026-12-27 afternoon 96, Riyadh (the day each line of the week is likely to leave #1338; an older day shows only its own work #1334)
+## 2026-12-27 afternoon 97, Riyadh (the day each line of the week is likely to leave #1338; an older day shows only its own work #1334)
 
-- Deploy note: no migration, nothing recorded changes. The engine's version moves to B29, so the stored days are written again in the background for some minutes. Way back: release 95, master `762b5690`.
+- Deploy note: no migration, nothing recorded changes. The engine's version moves to B29, so the stored days are written again in the background for some minutes. Way back: release 96, master `MASTER96`.
 - **The week says when each line is likely to leave, and what fits** (#1338, ADR 0144, R028 to R030): Plans, The week has a column Likely out beside the sheet: the day the plant is likely to reach (the sheet's day and the delay of the last four weeks, learned from the MTR) and whether the stations reach it by that week's end at their pace; the head says how many components fit and which stations are full. In the Excel too, and for the assistant's tools (`get_week_reality`). Nothing on the sheet or the orders changes. Transformers alone: the other lines' plans carry no week.
 - **An older day shows only what was recorded up to it** (#1334, ADR 0143): its stage cells, parts and plan status no longer hold work made after it, so the forecast accuracy and the on-time delivery by the oven day are checked against what was really made by then (both go down). The weeks that are over ("week 50 ended at") go down to what was finished by their end. Every other figure of today's pages, every order's Done and the production of every day are the same. The pace of a station counts the day a component finishes once, not twice, so some queue days and finish days in the Production flow report move. The engine's version moves to B29, so the stored days are written again by themselves.
+
+## 2026-12-27 afternoon 96, Riyadh (the dark look is a charcoal #1342)
+
+- Deploy note: no migration, no figure changed. Way back: release 95, master `762b5690`.
+- **The dark look is a soft charcoal** (#1342): ground, tables, heads, lines and grey words have no green in them any more, the reds and ambers are calmer, and the grey words are lighter than before. Green stands only for a press, what is chosen and "good". The light look and what is printed do not change.
 
 ## 2026-12-27 afternoon 95, Riyadh (Orders, Plans and Today as pages that end in a decision #1324 #1325 #1326; the round menu #1331; the assistant's knowledge #1337; a double press #1339)
 
