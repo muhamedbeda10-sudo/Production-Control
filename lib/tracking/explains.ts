@@ -11,7 +11,7 @@ export interface Said extends Pick<How, "counts" | "rule" | "source"> { tone?: "
 type Words = Record<string, Said>;
 
 /** A page as the words know it: its view, where one word means another thing there. */
-export type SaidOn = "today" | "calls" | "now" | "finished" | "station" | "order" | "month" | "week" | "plans" | "delays" | "trace" | "records" | "outside" | "handover" | "checks";
+export type SaidOn = "today" | "calls" | "now" | "asked" | "finished" | "station" | "order" | "month" | "week" | "plans" | "delays" | "trace" | "records" | "outside" | "handover" | "checks";
 
 const PAPERS = "Shift papers", PLANS = "Plan files", BOTH = "Plan files, shift papers and the MTR", LOG = "Closing log";
 
@@ -67,6 +67,14 @@ const ON: Record<Exclude<SaidOn, "outside">, Words> = {
     "Units finished": { counts: "Whole units of it finished that day: every component through its last step here.", source: PAPERS },
     "Left": { counts: "Whole units of the order still to finish, of what it asks.", source: BOTH },
     "Next station": { counts: "Where the component furthest behind stands, and what it waits for.", source: BOTH },
+  },
+  asked: {
+    "Came since": { counts: "Units the station finished of it since it was asked, of the units asked.", rule: "It closes by itself at what was done then and what was asked. A voided paper opens it again.", source: BOTH },
+    "Missed": { counts: "Its day is over, that day's papers of the department are in, and it is still short.", tone: "danger", source: PAPERS },
+    "Waits for a paper": { counts: "Its day is over and it is short, and a paper of the department for that day is not in yet. Nobody is late until it is.", tone: "warning", source: PAPERS },
+    "Past its day": { counts: "A sentence nobody closed by its day.", tone: "danger" },
+    "Due today": { counts: "Needed by the end of today, the night shift included.", tone: "info" },
+    "Not in the plan now": { counts: "The order or the component left the plan, so nothing can be counted. Cancel it, or ask again.", tone: "unknown", source: PLANS },
   },
   finished: {
     "All made on": { counts: "The first recorded day with every unit of it made.", source: PAPERS },
@@ -161,7 +169,7 @@ const wordsOn = (on: SaidOn): Words => (on === "outside" ? { ...ON.records, ...O
 export function saidOn(path: string, query: URLSearchParams): SaidOn | null {
   const [, page, sub] = path.split("/");
   if (page === "today" && query.get("view") === "outside") return "outside";
-  if (page === "orders") return ({ now: "now", finished: "finished", order: "order", station: "station", delays: "delays", handover: "handover" } as const)[query.get("view") ?? ""] ?? "calls";
+  if (page === "orders") return ({ now: "now", asked: "asked", finished: "finished", order: "order", station: "station", delays: "delays", handover: "handover" } as const)[query.get("view") ?? ""] ?? "calls";
   if (page === "plans") { const view = query.get("view"); return view === "all" ? "plans" : view === "week" ? "week" : view === "compare" ? null : "month"; }
   if (page === "reports") return sub === "checks" ? "checks" : null;
   return page === "today" || page === "trace" || page === "records" || page === "handover" ? page : null;

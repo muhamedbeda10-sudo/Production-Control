@@ -4,14 +4,13 @@
 import { formatDayShort, formatFigure } from "./format";
 import type { BoardRow, OrderBoard } from "./orderBoard";
 import { several } from "./orderCalls";
-import type { Station } from "./stationList";
+import { FINS, type Station } from "./stationList";
 import type { ProductLine } from "./lines";
 
 export const ASK_STATIONS = ["Cut", "Pressing", "Bending", "Welding", "ShotBlast", "Painting", "Delivered"] as const satisfies readonly Station[];
 /** The department a station is asked by. */
 export const ASK_DEPT: Record<Station, string> = { Cut: "Cutting", Pressing: "Pressing", Bending: "Bending", Welding: "Welding", ShotBlast: "Shot blasting", Painting: "Painting", Delivered: "Area 2" };
-/** The fins of a transformer: a figure of the plan row, no column of the board. */
-export const FINS = "fins";
+export { FINS } from "./stationList";
 export const WORDS_MAX = 300;
 
 /** How a request was ended by a person. */
@@ -37,6 +36,17 @@ export function standingOf(board: Pick<OrderBoard, "rows">, at: { mo: string; mo
 export function rowOf(board: Pick<OrderBoard, "rows">, at: { mo: string; month: string }): BoardRow | null {
   const mine = board.rows.filter((r) => r.mo.toUpperCase() === at.mo.toUpperCase());
   return mine.find((r) => r.months.includes(at.month)) ?? (mine.length === 1 ? mine[0] : null);
+}
+
+/** What can be asked of an order: a component at a station that has units left there. */
+export interface AskChoice { part: string; name: string; station: Station; done: number; need: number }
+/** Every one of them, in the board's order of components, each along its route. */
+export function askChoices(board: OrderBoard, at: { mo: string; month: string }, finsLeft: (row: BoardRow) => number): AskChoice[] {
+  const parts = [...board.columns.map((c) => ({ key: c.key, name: c.label })), { key: FINS, name: "Fins" }];
+  return parts.flatMap(({ key, name }) => ASK_STATIONS.flatMap((station) => {
+    const s = standingOf(board, { ...at, part: key, station }, finsLeft);
+    return s && s.need - s.done > 0 ? [{ part: key, name, station, done: Math.floor(s.done), need: s.need }] : [];
+  }));
 }
 
 export interface AskFacts {
@@ -94,6 +104,6 @@ export const byState = <T extends { state: AskState; due: string; id: number }>(
 
 /** A request in words to paste in a message. */
 export function askMessage(a: { to: string; line: ProductLine; mo: string; bom: string; what: string; due: string; units: boolean; done: number | null; need: number | null }): string {
-  const order = a.mo ? `Order ${a.mo}${a.bom ? ` (${a.bom})` : ""}` : "";
+  const order = !a.mo ? "" : a.bom ? `BoM ${a.bom}, order ${a.mo}` : `Order ${a.mo}`; // the BoM first: it is what the floor and the owner look for
   return [a.to && `${a.to}, please`, order, a.units ? `Needed: ${a.what}` : a.what, `By the end of ${formatDayShort(a.due)}`, a.units && a.done !== null && a.need !== null ? `Done so far: ${formatFigure(a.done)} of ${formatFigure(a.need)}` : ""].filter(Boolean).join("\n");
 }

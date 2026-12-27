@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **Ask a department for it** (#1345, ADR 0146, R032): on a row of By station, or beside an order, ask for so many of a component by a day; copy the words or a picture to send. Orders has a new list, Asked for: what came since, what is missed, what waits for a paper. A request closes by itself once the papers show it, and is missed only when that day's papers are in. A plain sentence with a day can be kept too, and is closed by hand. Through the API too (`get_asks`, `propose_ask`, `propose_ask_end`). New table `DeptAsk`, additive; no figure changes.
+- A reason typed with a change is kept in Change history where the write is a single one (it was lost for an accepted finding and for a request's end).
+
 ## 2026-12-27 afternoon 104, Riyadh (the assistant prepares a change #1359 and follows the orders by itself #1362; both hidden until it is connected)
 
 - Deploy note: no migration, no recorded figure changed; the panel does not show before the relay is set. Way back: release 103, master `a2665bc0`.

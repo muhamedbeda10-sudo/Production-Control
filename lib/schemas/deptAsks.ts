@@ -32,6 +32,8 @@ export const endAskSchema = z.object({
   reason: typed(200, "reason"),
 });
 
+export const askIdSchema = z.object({ id: id("Pick the request again.") });
+
 export type AskUnits = z.output<typeof askUnitsSchema>;
 export type AskWords = z.output<typeof askWordsSchema>;
 export type EndAsk = z.output<typeof endAskSchema>;

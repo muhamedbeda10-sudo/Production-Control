@@ -71,7 +71,7 @@ describe("its words", () => {
     expect(besideWords("cancelled", { ...x, reason: "Order moved" })).toBe("Order moved");
   });
   it("make a message to pass on", () => {
-    expect(askMessage({ to: "Painting", line: "TR", mo: "1-A", bom: "M1", what: "22 top covers", due: "2026-12-28", units: true, done: 8, need: 30 }).split("\n")).toEqual(["Painting, please", "Order 1-A (M1)", "Needed: 22 top covers", expect.stringMatching(/^By the end of 28 Dec/), "Done so far: 8 of 30"]);
+    expect(askMessage({ to: "Painting", line: "TR", mo: "1-A", bom: "M1", what: "22 top covers", due: "2026-12-28", units: true, done: 8, need: 30 }).split("\n")).toEqual(["Painting, please", "BoM M1, order 1-A", "Needed: 22 top covers", expect.stringMatching(/^By the end of 28 Dec/), "Done so far: 8 of 30"]);
   });
   it("the day it was reached is the first of its recorded days", () => {
     expect(reachedOn([{ day: "2026-12-29", done: 31 }, { day: "2026-12-27", done: 12 }, { day: "2026-12-28", done: 30 }], 30)).toBe("2026-12-28");

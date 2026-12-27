@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { ASK_STATE_LABEL } from "@/lib/domain/deptAsks";
 import { WENT_LABEL } from "./rowPlaces";
 import { allSaid, meaningOf, saidOn } from "./explains";
 
@@ -32,7 +33,7 @@ describe("the words of the pages", () => {
   });
   it("explains only words a page still draws", () => {
     const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(join(dir, f.name)) : /\.tsx?$/.test(f.name) ? [readFileSync(join(dir, f.name), "utf8")] : []));
-    const drawn = files("components/pages").join("\n"), stages = Object.values(WENT_LABEL) as string[];
+    const drawn = files("components/pages").join("\n"), stages = [...Object.values(WENT_LABEL), ...Object.values(ASK_STATE_LABEL)] as string[];
     expect(allSaid().map((s) => s.word).filter((w) => !stages.includes(w) && !drawn.includes(`"${w}"`) && !drawn.includes(`>${w}<`))).toEqual([]);
   });
 });

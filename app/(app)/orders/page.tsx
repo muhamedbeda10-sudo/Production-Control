@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { DayShift } from "@/components/pages/DayShift";
 import { NewCounts } from "@/components/pages/NewCounts";
-import { DelayRecord, FinishedPage, OrderList, StationList, WorkingPage } from "@/components/pages/OrdersLazyViews";
+import { AskedPage, DelayRecord, FinishedPage, OrderList, StationList, WorkingPage } from "@/components/pages/OrdersLazyViews";
 import { CallsPage } from "@/components/pages/orders/CallsPage";
 import { HandoverPart } from "./handover";
 import { Empty, PageHead, Page } from "@/components/pages/kit";
@@ -10,6 +10,7 @@ import { ordersAddress } from "@/lib/domain/links";
 import { canSeePath, trackerPartsSeen } from "@/lib/domain/tabs";
 import { userCan } from "@/lib/server/access";
 import { getCurrentUser, guardTab, hiddenTabsOf } from "@/lib/server/auth";
+import { deptAsks, nextWorkDay } from "@/lib/server/deptAsks";
 import { delaysView } from "@/lib/server/delays";
 import { handoverFeed } from "@/lib/server/handoverPage";
 import { getActiveLine } from "@/lib/server/line";
@@ -29,7 +30,7 @@ const NOTHING = <Page><PageHead title="Orders" /><Empty title="No tracking data 
 const VIEWS = ["order", "station"];
 
 /** Orders (ADR 0141): which orders to push and who to call, over the lines together; `?view=now` the orders the day's
- *  papers worked on, `?view=finished` those with every unit made. Its other lists: `?view=order` every
+ *  papers worked on, `?view=finished` those with every unit made, `?view=asked` what the departments were asked for. Its other lists: `?view=order` every
  *  order of a line in one table, `?view=station` what a station can take now, `?view=handover` what Area 2 has to take and
  *  the closing, `?view=delays` every delay ever noted, the finished orders' too. The plans and the week are /plans. */
 export default async function NewOrdersPage({ searchParams }: { searchParams: Promise<{ day?: string; shift?: string; view?: string; closed?: string; plan?: string; [word: string]: string | undefined }> }) {
@@ -49,6 +50,10 @@ export default async function NewOrdersPage({ searchParams }: { searchParams: Pr
     if (sp.view === "now") {
       const now = await timed("new.orders.now", () => workingOn(d.day, lines, d.shift));
       return <><DayShift d={d} /><NewCounts d={d} />{now ? <WorkingPage feed={now} lines={lines} d={d} /> : NOTHING}</>;
+    }
+    if (sp.view === "asked") {
+      const [asks, next] = await timed("new.orders.asked", () => Promise.all([deptAsks(), nextWorkDay()]));
+      return <><NewCounts d={d} /><AskedPage asks={{ ...asks, rows: asks.rows.filter((r) => lines.includes(r.line)) }} next={next} lines={lines} canAsk={!!user && userCan(user, "orders.ask")} /></>;
     }
     if (sp.view === "finished") {
       const finished = await timed("new.orders.finished", () => finishedOrders(d.day, lines));
@@ -83,7 +88,7 @@ export default async function NewOrdersPage({ searchParams }: { searchParams: Pr
       <DayShift d={d} /><NewCounts d={d} />
       {feed ? (
         <StationList list={delivered ? feed.list : { ...feed.list, stations: feed.list.stations.filter((s) => s.station !== "Delivered"), rows: feed.list.rows.filter((r) => r.station !== "Delivered") }}
-          d={d} mtrTo={line === "TR" ? feed.mtrTo : null} canNote={!!user && userCan(user, "report.delays") && d.days.includes(d.day)} />
+          d={d} mtrTo={line === "TR" ? feed.mtrTo : null} canNote={!!user && userCan(user, "report.delays") && d.days.includes(d.day)} canAsk={!!user && userCan(user, "orders.ask", line)} />
       ) : NOTHING}
     </>
   );

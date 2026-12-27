@@ -1,7 +1,7 @@
 import "server-only";
 import type { DeptAsk, Prisma } from "@prisma/client";
 import { prisma, withAuditReason } from "@/lib/db";
-import { ASK_DEPT, ASK_LIVE, askedWords, askMessage, besideWords, byState, FINS, reachedOn, rowOf, standingOf, standsOf, stateWords, type AskEnd, type AskState, type Standing } from "@/lib/domain/deptAsks";
+import { askChoices, ASK_DEPT, ASK_LIVE, askedWords, askMessage, besideWords, byState, FINS, reachedOn, rowOf, standingOf, standsOf, stateWords, type AskChoice, type AskEnd, type AskState, type Standing } from "@/lib/domain/deptAsks";
 import { factoryDayISO, isoOf, parseISODate, serialOf, toISODate } from "@/lib/domain/dates";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
@@ -124,6 +124,16 @@ export async function nextWorkDay(at = new Date()): Promise<string> {
   let d = serialOf(factoryDayISO(at))! + 1;
   for (let i = 0; i < 7 && isOff(d, off); i++) d++;
   return isoOf(d);
+}
+
+/** What the form of a request opens on: the day it proposes, what can be asked of the order, and what was asked of it and
+ *  still waits. */
+export interface AskOpening { next: string; today: string; papersTo: string | null; mo: string; bom: string; month: string; choices: AskChoice[]; waiting: AskRow[] }
+export async function askOpening(line: ProductLine, at: { mo: string; month: string }, now = new Date()): Promise<AskOpening> {
+  const [n, next, asks] = await Promise.all([nowOf(now), nextWorkDay(now), deptAsks({ line, mo: at.mo }, now)]), board = n.board(line), row = rowOf(board, at);
+  if (!row) throw new UserError(`${at.mo} is not in this line's plans: refresh the page.`, "stale");
+  const spot = { mo: row.mo, month: at.month || (row.months[0] ?? "") };
+  return { next, today: n.today, papersTo: n.run.papersTo, ...spot, bom: row.bom, choices: askChoices(board, spot, finsOf(n.run)), waiting: asks.rows.filter((r) => ASK_LIVE.has(r.state) && r.qty !== null) };
 }
 
 export interface AskReview { row: BoardRow; month: string; part: string; standing: Standing; closesAt: number; again: AskRow | null; /** The requests of the same thing it was checked beside. */ beside: number[]; message: string }

@@ -102,7 +102,7 @@ describe.skipIf(!URL)("requests to a department on a real database", () => {
   it("a sentence for a department or about an order, closed by hand", async () => {
     await A.askWords({ line: "TR", mo: "", station: "Cut", words: "Send the drawing of the base", due: "2026-12-28" }, by, AT);
     const { message } = await A.askWords({ line: "MB", mo: "9-mb", station: null, words: "Photo of the door", due: "2026-12-28" }, by, AT);
-    expect(message).toContain("Order 9-MB (M1)");
+    expect(message).toContain("BoM M1, order 9-MB");
     expect((await A.deptAsks({}, LATER)).rows.map((r) => r.state)).toEqual(["past", "past"]);
     await A.endAsk({ id: 1, as: "done", reason: "" }, by, LATER);
     expect((await A.deptAsks({}, LATER)).rows.map((r) => [r.id, r.state])).toEqual([[2, "past"], [1, "done"]]);
