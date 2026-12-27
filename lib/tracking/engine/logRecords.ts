@@ -91,6 +91,10 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
   let eff: Effect[] = [];
   const pBuckets: Record<string, Bucket> = {};
   let pBucketList: string[] = [];
+  // A transformer model the plans hold no order of (Beda 27-12, ADR 0139): the row names its BoM alone and no order gives
+  // that BoM an FG. Its work is the line's production of the day under the BoM's own name, on no order; once the order is
+  // on the plan the BoM finds its FG above and the same rows count on it, so never twice. Only TX plans name a BoM.
+  function modelNoOrder(x: LogExtra, lr: LogRow) { return blank(lr.fg) && x.bom && !bomFgs[lc(x.bom)] && !x.order && txParts[lc(str(lr.part))] ? x.bom : ''; }
   const PCS_ONLY = '✓ · pieces only: '; // counted as pieces in the reports, never placed on a plan (Beda 06-12: 'record them too')
   log.forEach(function (lr, i) {
     const x: LogExtra = { mo: lr.mo, bom: trimS(lr.bom), partsNo: lr.partsNo, order: undefined, partNos: [], counts: [], map: null, model: '', pinMO: '', pinBOM: '' };
@@ -99,13 +103,15 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
       const fs = keysOf(bomFgs[lc(x.bom)]);
       if (fs.length === 1) lr.fg = bomFgs[lc(x.bom)][fs[0]]; else if (fs.length > 1 && lc(x.bom) in bomOpenFg) lr.fg = bomOpenFg[lc(x.bom)];
     }
-    const A = lr.date, B = lr.shift, C = lr.stage, E = lr.fg, F = lr.part, G = lr.qty; let I = '', Jl: Cell = '';
-    const isTX = !blank(E) && fgTab.TX[lc(str(E))] !== undefined, boms = isTX ? fgBoms[lc(str(E))] : null;
+    const noOrder = modelNoOrder(x, lr);
+    const A = lr.date, B = lr.shift, C = lr.stage, E = noOrder || lr.fg, F = lr.part, G = lr.qty; let I = '', Jl: Cell = '';
+    const isTX = !!noOrder || !blank(E) && fgTab.TX[lc(str(E))] !== undefined, boms = isTX ? fgBoms[lc(str(E))] : null;
     const ws = isWStep(C), isMB = !blank(E) && fgTab.MB[lc(str(E))] !== undefined;
     if (!blank(G)) {
       if (!blank(x.mo) && !x.order) I = x.order === null ? '⚠ MO matches several plan rows' : '⚠ MO not in plan';
       else if (blank(A) || blank(B) || blank(C) || blank(F)) I = '⚠ Missing data';
       else if (blank(E)) I = PCS_ONLY + 'no FG (standard part)'; // recorded as pieces (Beda 06-12 04:51)
+      else if (noOrder) I = '✓';
       else if (x.order && !eq(x.order.fg, E)) I = '⚠ MO is for ' + str(x.order.fg);
       else if (!fgInList[lc(str(E))]) I = '⚠ FG not in plan';
       else if (isTX) I = !txParts[lc(str(F))] ? PCS_ONLY + 'not a plan part' : '✓';
@@ -141,15 +147,16 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
         }
         // a bucket with no parts map never makes a unit, but its pieces still show on the report day
         const bk = [x.map ? '' : 'NM', x.pinMO ? 'MO:' + x.pinMO : (x.pinBOM ? 'BOM:' + x.pinBOM : 'FG:' + lc(str(E))), lc(str(x.stage)), lc(str(F))].join('|');
-        if (!pBuckets[bk]) { pBuckets[bk] = { rows: [], map: x.map || {}, fg: E, stage: x.stage, part: F, line: Jl, pinMO: x.pinMO, pinBOM: x.pinBOM, model: x.model, ref: x.order ? str(col(x.order.row, PLAN[x.order.tab].mo)) : x.model, ...(x.order ? { order: x.order } : {}) }; pBucketList.push(bk); }
+        if (!pBuckets[bk]) { pBuckets[bk] = { rows: [], map: x.map || {}, fg: E, stage: x.stage, part: F, line: Jl, pinMO: x.pinMO, pinBOM: x.pinBOM, model: x.model, ref: x.order ? str(col(x.order.row, PLAN[x.order.tab].mo)) : x.model, ...(x.order ? { order: x.order } : {}), ...(noOrder ? { noOrder: true } : {}) }; pBucketList.push(bk); }
         pBuckets[bk].rows.push(i);
       } else if (Jl === 'MB' && MB_CUT_PARTS.has(lc(str(F)))) { // papers count pieces at every stage, the plan counts boxes (Beda 06-12: hinge covers bent / welded in pcs)
         x.pcsPerUnit = mbPiecesOfPlanPart(F, x.order && x.order.tab === 'MB' ? kindOf(x.order) : fgKind[lc(str(E))] ?? null); // a Single box: one glass holder (ADR 0093)
         const ck = ['CV', x.pinMO ? 'MO:' + x.pinMO : (x.pinBOM ? 'BOM:' + x.pinBOM : 'FG:' + lc(str(E))), lc(str(x.stage)), lc(str(F))].join('|');
         if (!pBuckets[ck]) { pBuckets[ck] = { rows: [], map: { 1: { pcs: x.pcsPerUnit } }, conv: x.pcsPerUnit, fg: E, stage: x.stage, part: F, line: Jl, pinMO: x.pinMO, pinBOM: x.pinBOM, model: x.model, ref: '' }; pBucketList.push(ck); }
         pBuckets[ck].rows.push(i);
-      } else eff.push({ date: A, shift: B, stage: x.stage, fg: E, part: F, qty: G, line: Jl, pinMO: x.pinMO, pinBOM: x.pinBOM, row: i });
+      } else eff.push({ date: A, shift: B, stage: x.stage, fg: E, part: F, qty: G, line: Jl, pinMO: x.pinMO, pinBOM: x.pinBOM, row: i, ...(noOrder ? { noOrder: true } : {}) });
     }
+    if (noOrder && I.charAt(0) === '✓') { x.noOrder = true; I += ' · no order for ' + noOrder + ' yet'; }
     logIJ.push([I, Jl]); logX.push(x);
   });
   // a part-level bucket that makes units: not one with no parts map, nor a meter box's pieces per box, nor a TX bending

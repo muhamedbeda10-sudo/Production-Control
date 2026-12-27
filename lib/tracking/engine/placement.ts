@@ -1,7 +1,8 @@
 // Placement of the Log's records on the MOs (D133, D149): the sums per cut window, the allocation of each FG | stage | part
 // over its MOs (MO pin, then BoM pin, then the FG oldest first), and why a record was not placed (H5 S2).
 import type { LogView, Effect, CutKey, Cuts, OrderStage, Sums, SomeCuts, Route, Placed, Bucket, ReportDay } from "./types";
-import { eq, isNum, str, addTo, lc, type Cell, fmtInt, sumIf } from "./values";
+import { N, eq, isNum, str, addTo, lc, type Cell, fmtInt, sumIf } from "./values";
+import type { NoOrderUnits } from "./result";
 import { bomKey, moNo, pinSum } from "./stages";
 
 export interface CutTallyOfDeps extends ReportDay {
@@ -95,6 +96,7 @@ export function notPlacedOf(ctx: NotPlacedOfDeps) {
   // Why a Log row's qty is on no MO: [qty not placed, text], or null when all of it is placed. One wording for the Check
   // column and the review list (Delayed MOs tab). Rows on finished orders stay flagged the same way (Beda 07-12 13:06).
   function notPlacedWhy(i: number): [number, string] | null {
+    if (logX[i].noOrder) return null; // its check says so already: no order of its model to go on
     const r = log[i], x = logX[i], g = placedRow[i], un = g ? g.notPlaced : 0; if (!(un > 0)) return null;
     const list = byZ[lc(str(r.fg) + '|' + str(x.stage) + '|' + str(r.part))] || [];
     if (!list.length) return [un, 'not placed: no MO of this FG has ' + str(r.part) + ' ' + lc(str(x.stage))];
@@ -134,15 +136,23 @@ export function cutSumsOf(ctx: CutSumsOfDeps) {
   // the same report-day sums with part-level work counted as the day's own units (whole-component rows as they are)
   const sOnE: Sums = {}, sOnDayE: Sums = {}, sLineE: Sums = {}, sLineAllE: Sums = {}, pinME: SomeCuts = { b: pinM.b, d: {}, o: {} }, pinBE: SomeCuts = { b: pinB.b, d: {}, o: {} }, pinZE: SomeCuts = { b: pinZ.b, d: {}, o: {} };
   const { addE } = dayEffectsOf({ pinBE, pinME, pinZE, sLineAllE, sLineE, sOnDayE, sOnE });
+  const noOrder: Record<string, Record<string, NoOrderUnits>> = {}; // the report day's units of models with no order, per line | stage | part and BoM (ADR 0139)
+  function addNoOrder(e: Pick<Effect, 'fg' | 'stage' | 'part' | 'line'>, day: Cell, night: Cell) {
+    const k = lc(str(e.line) + '|' + str(e.stage) + '|' + str(e.part)), bom = str(e.fg), at = (noOrder[k] = noOrder[k] || {}), u = (at[lc(bom)] = at[lc(bom)] || { bom, day: 0, night: 0 });
+    u.day += N(day); u.night += N(night);
+  }
   if (rdNum) {
-    eff.forEach(function (e) { if (e.row === undefined || e.date !== RD) return; const d = eq(e.shift, 'Day'); addE(e, e.qty, d ? e.qty : 0, d ? 0 : e.qty); });
+    eff.forEach(function (e) { if (e.row === undefined || e.date !== RD) return; const d = eq(e.shift, 'Day'); addE(e, e.qty, d ? e.qty : 0, d ? 0 : e.qty); if (e.noOrder) addNoOrder(e, d ? e.qty : 0, d ? 0 : e.qty); });
     pBucketList.forEach(function (bk) {
       const b = pBuckets[bk], a = doneIn(b, ''); if (!a) return;
       addE({ fg: b.fg, stage: b.stage, part: b.part, line: b.line, pinMO: b.pinMO, pinBOM: b.pinBOM }, a, doneIn(b, 'Day'), doneIn(b, 'Night'));
+      if (b.noOrder) addNoOrder(b, doneIn(b, 'Day'), doneIn(b, 'Night'));
     });
   }
   function lineShift(l: string, s: string, p: string, shift: string) { // report-day units per line/stage/part/shift ; shift '*' = whole day
     return shift === '*' ? sumIf(sLineAllE, l + '|' + s + '|' + p) : sumIf(sLineE, l + '|' + s + '|' + p + '|' + shift);
   }
-  return { sBefore, sOnDay, sOn, allocZ, sAll, sOnDayE, pinME, pinBE, pinZE, sOnE, sBeforeM, bpS, bpM, bpB, bpZ, lineShift };
+  /** The units of `lineShift` that are of models with no order on the plans, per BoM. */
+  function noOrderUnits(l: string, s: string, p: string): NoOrderUnits[] { return Object.values(noOrder[lc(l + '|' + s + '|' + p)] || {}); }
+  return { sBefore, sOnDay, sOn, allocZ, sAll, sOnDayE, pinME, pinBE, pinZE, sOnE, sBeforeM, bpS, bpM, bpB, bpZ, lineShift, noOrderUnits };
 }

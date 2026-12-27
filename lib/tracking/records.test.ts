@@ -8,6 +8,7 @@ describe("where a row's pieces went (R021)", () => {
   it("reads the engine's verdict", () => {
     expect(wentOf({ check: "✓", placed: "PF01/MO/1 ×5 units", placements: [on("PF01/MO/1", 5)] }, 10)).toMatchObject({ orders: 10, at: "orders" });
     expect(wentOf({ check: "✓", placed: "PF01/MO/1 · unit not complete yet", placements: [on("PF01/MO/1", null)] }, 8)).toMatchObject({ waiting: 8, at: "waiting" });
+    expect(wentOf({ check: "✓ · no order for X yet", placed: "no order for its model yet", placements: [] }, 6)).toMatchObject({ outside: 6, nothing: 0, at: "outside" });
     expect(wentOf({ check: "✓", placed: "weld step · not on the plan", placements: [] }, 7)).toMatchObject({ step: 7, at: "step" });
     expect(wentOf({ check: "✓", placed: "TX bending = cutting: production counts by the cutting paper", placements: [] }, 9)).toMatchObject({ already: 9, nothing: 0, at: "already" });
     expect(wentOf({ check: "✓", placed: "in the count of 09/12 · not added again", placements: [] }, 9)).toMatchObject({ already: 9, at: "already" });
