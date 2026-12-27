@@ -22,6 +22,7 @@ import { plansOverview } from "@/lib/server/plansPage";
 import { monthPlans, weekPlan } from "@/lib/server/planViews";
 import { weekRealityOf } from "@/lib/server/weekReality";
 import { madeFile } from "@/lib/server/assistant/madeFile";
+import { namedRows } from "@/lib/server/assistant/models";
 import { keepPaper } from "@/lib/server/assistant/papers";
 import { ask, askOf } from "@/lib/server/assistant/talks";
 
@@ -276,7 +277,7 @@ async function setsAgree(day: string): Promise<string[]> {
   same("the week fits", add(asked, "fits"), (await weekRealityOf(day))?.fits ?? 0);
   // a column the model is told of and that no row holds is answered as "not known"
   for (const s of ASK_SETS) {
-    const got = (await sourceRead(s.id, {}))!.rows, gone = got.length ? s.show.filter((c) => !got.some((r) => c in r)) : [];
+    const got = await namedRows(s.id, day, (await sourceRead(s.id, {}))!.rows as Record<string, unknown>[]), gone = got.length ? s.show.filter((c) => !got.some((r) => c in r)) : [];
     if (gone.length) wrong.push(`${s.id}: no row has ${gone.join(", ")}`);
   }
   return wrong;

@@ -253,6 +253,29 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
     }
   }, 60_000);
 
+  it("reads the open columns of production alone, whatever the query is written like (#1384)", async () => {
+    const { aiRows } = await import("@/lib/server/ai/reader");
+    // past the check on purpose: what the database itself holds back
+    for (const q of [`SELECT note FROM "FactPaper"`, `SELECT "recordedBy" FROM "MachineDowntime"`, `SELECT name FROM "User"`, `SELECT id FROM public."User"`, `SELECT id FROM public."FactPaper"`, `SELECT id FROM public."CloseoutEntry"`, `SELECT id FROM public."AssistantKept"`, `SELECT word FROM "ts_stat"('select to_tsvector(name) from public."Us'||'er"')`, `SELECT rolpassword FROM pg_authid`]) expect(await aiRows(q, 5), q).toHaveProperty("error");
+    expect(await aiRows(`SELECT ("Machine")::text AS x, current_user AS who FROM "Machine" LIMIT 1`, 5)).not.toHaveProperty("error");
+    const { LOOK_TABLES } = await import("@/lib/domain/assistant/lookUp");
+    for (const t of Object.keys(LOOK_TABLES)) expect(await aiRows(`SELECT count(*) AS n FROM "${t}"`, 5), t).toMatchObject({ rows: [{ n: expect.any(Number) }] });
+  });
+
+  it("a change of the app's own is made ready with a yes to it alone, and what is not on the list is refused (#1384)", async () => {
+    const { decideCard } = await import("@/lib/server/assistant/cards"), me = await db.user.findUniqueOrThrow({ where: { id: owner } });
+    const change = (name: string, input: unknown) => call("prepare_change", { change: name, input: JSON.stringify(input) });
+    const r = await ask(model(change("propose_cards_shown", { show: false }), text("Ready.")), "turn the cards off");
+    expect(r.cards).toMatchObject([{ state: "waiting" }]);
+    expect((await decideCard(me, r.cards[0].id, true)).state).toBe("done");
+    await expect(decideCard(await db.user.findUniqueOrThrow({ where: { id: other } }), r.cards[0].id, true)).rejects.toThrow();
+    for (const no of ["propose_account_access", "propose_shift_hours", "propose_library_change"]) expect((await ask(model(change(no, {}), text("That is changed in Setup.")), "x")).cards, no).toEqual([]);
+    expect((await ask(model(call("read_app", { read: "get_accounts", input: "{}" }), text("I cannot read that.")), "x")).cards).toEqual([]);
+    expect(JSON.stringify(asked.at(-1))).toMatch(/is_error":true/);
+    const back = await ask(model(change("propose_cards_shown", { show: true }), text("Ready.")), "turn the cards on");
+    await decideCard(me, back.cards[0].id, true);
+  });
+
   it("a card of the API is not pressed here, and an answer that is not shown leaves none to press", async () => {
     const { decideCard } = await import("@/lib/server/assistant/cards"), { actingAs } = await import("@/lib/server/auth"), me = await db.user.findUniqueOrThrow({ where: { id: owner } });
     const api = await db.aiAction.create({ data: { userId: owner, toolUseId: "api_x", tool: "propose_machine_stop", input: {}, title: "x", summary: "", changes: [], risk: "low" } });

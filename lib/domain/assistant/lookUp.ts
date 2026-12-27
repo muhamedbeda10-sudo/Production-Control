@@ -2,10 +2,11 @@
 // SELECT over the tables of production, worked out by the database itself under the read-only login. What it may name is
 // a list of its own here, not what that login can reach; the names go into it and come back out as symbols.
 
-import { blockedTableIn, sqlCode } from "@/lib/domain/ai";
+import { blockedTableIn } from "@/lib/domain/ai";
 import type { Format } from "@/lib/domain/reports/spec";
 import { isEmpty } from "@/lib/domain/reports/template";
 import { Refused } from "./ask";
+import { checkLook } from "./lookCheck";
 import type { Ledger, NameLetter } from "./ledger";
 import type { Names } from "./names";
 import { HIDDEN } from "./sets";
@@ -34,36 +35,43 @@ export const LOOK_TABLES: Readonly<Record<string, string>> = {
   PaperForm: `the printed papers: id, name, line, stage, machines, rev, columns, active`,
   PaperFormCode: `the codes on them: "formId", code, name, line, component, "partNo", stage, fg`,
 };
-/** Words typed by people and who typed them, and files: in no table of these. */
+/** The columns of each that are open: the view of the same name holds these alone (migration assistant_look). */
+export const LOOK_COLUMNS: Readonly<Record<string, string>> = {
+  FactStage: "id day line month mo soi fg bom status planned orderDone achievement component stage plan done left nextUnit madeDay madeNight",
+  FactPart: "id day line month mo fg status component stage partsNo part key perUnit needed done left next missing loose",
+  FactPaper: "id day logRow rowNo shift stage paperStage machine line moWritten fg bom partsNo part qty pieces check counted mo units",
+  FactDept: "id day shift group dept stage component label units pieces counted target achieved overDay overNight",
+  FactMachine: "id day shift stage machine line fgBom mo part dayPcs nightPcs",
+  FactAttendance: "id day shift area dept total present absent vacation rental overtime leadman",
+  FactShift: "id day shift machines entries issues supplied present presentTR presentLV absent",
+  FactShiftStage: "id day shift stage pieces dayPieces nightPieces",
+  FactDay: "day",
+  MachineDowntime: "id date machineId customName customDept startTime endTime isOpen endDate hours reasonCode shift",
+  Machine: "id name code dept center active",
+  DeptAsk: "id line mo bom part station qty doneAt askedOn due ended",
+  Target: "id line stage component machine perDay fromDay toDay",
+  Settings: "id offDays shiftShortH shiftLongH overtimeH",
+  PlantDept: "id name area",
+  PlantDeptPaper: "id deptId line dayPaper nightPaper",
+  LibComponent: "id line name perUnit",
+  LibRouting: "id line component partNo step stage machines finish",
+  LibMtrItem: ["id", "item", "component", "setPart"].join(" "),
+  PaperForm: "id name line stage machines rev columns active",
+  PaperFormCode: "id formId code name line component partNo stage fg",
+};
+/** Words typed by people and who typed them, and files: in no table of these, and no name of a column made here. */
 const CLOSED = ["note", "reason", "recordedBy", "createdBy", "endedBy", "endReason", "words", "decided", "file", "excel", "noOrder"];
-/** They give a row whole, a table's insides, or a name in pieces that no list knows again. */
-const NEVER = /\b(?:row_to_json|to_jsonb?|jsonb?_\w+|array_to_json|xml\w*|left|right|substr|substring|split_part|overlay|reverse|translate|replace|regexp_\w+|string_to_\w+|encode|decode|md5|sha\d+|ascii|format|convert\w*|current_setting|version|quote_\w+)\s*\(|\b(?:pg_\w+|information_schema|_prisma\w*|current_user|session_user)\b/i;
-/** What follows a table and is no short name of it. */
-const NOT_SHORT = "on|where|join|left|right|inner|cross|full|group|order|limit|using|union|natural|having|window|except|intersect|offset|fetch";
 
 /** Rows the model is shown, rows a made file takes, letters of a query. */
 export const LOOK_ROWS = 60, SHEET_ROWS = 2000, LOOK_LONG = 6000;
 
+const SHUT: ReadonlySet<string> = new Set(CLOSED.map((w) => w.toLowerCase())), TABLES: ReadonlySet<string> = new Set(Object.keys(LOOK_TABLES));
+
 /** The query with the real names and figures in the place of the symbols. `raws`: a model's name as the tables have it. */
 export function lookSql(sql: string, ledger: Ledger, raws: (model: string) => readonly string[], others: readonly string[]): string {
-  if (/--|\/\*|\$\w*\$|\bE'/i.test(sql)) throw new Refused("Write the query without comments and without escaped texts.");
-  const code = sqlCode(sql);
   const closed = blockedTableIn(sql, others);
   if (closed) throw new Refused(`"${closed}" cannot be read. The tables are: ${Object.keys(LOOK_TABLES).join(", ")}.`);
-  const never = NEVER.exec(code);
-  if (never) throw new Refused(`"${never[0]}" is not used here. Give the columns as they are.`);
-  if (/(\bselect|\bdistinct|\ball|,|\.)\s*\*/i.test(code)) throw new Refused("Name the columns you want in place of *.");
-  // a figure of the model's own among the columns would come back as one of the records
-  const own = /(?:\bselect(?:\s+distinct)?|,)\s*\(?\s*-?\d+(?:\.\d+)?\s*\)?(?:::\w+)?\s*(?:as\s+)?"?[a-z_]\w*"?\s*(?=,|\bfrom\b|\bunion\b|\)|$)/i.exec(code);
-  if (own) throw new Refused("A column holds a number of your own. Give figures of the records alone.");
-  const word = CLOSED.find((w) => new RegExp(`"${w}"|(?<![\\w"])${w.toLowerCase()}(?![\\w"])`).test(code));
-  if (word) throw new Refused(`"${word}" holds words people typed and is not read here, nor used as a name.`);
-  // a table's own name or its short one, alone, is its row whole with every closed column in it
-  const shorts = [...code.matchAll(new RegExp(`"(\\w+)"\\s+(?:as\\s+)?(?!(?:${NOT_SHORT})\\b)"?([a-z]\\w*)"?`, "gi"))].filter((m) => LOOK_TABLES[m[1]]).map((m) => m[2]);
-  for (const short of new Set(shorts)) {
-    const alone = [...code.matchAll(new RegExp(`(?<![\\w".])"?${short}"?(?![\\w"])(?!\\s*\\.)`, "gi"))].length;
-    if (alone > shorts.filter((x) => x === short).length) throw new Refused(`"${short}" is the short name of a table and stands alone, which is a row whole. Name its columns, and use no other thing by that name.`);
-  }
+  checkLook(sql, SHUT, TABLES, ledger);
   // a symbol stands for its name inside a text, and for its figure anywhere
   let out = sql.replace(/(?:\s*((?<![<>])=|<>|!=))?(\s*)'\s*\[{0,2}\s*([a-zA-Z]{1,2}\d+)\s*\]{0,2}\s*'/g, (as, op: string | undefined, gap: string, s: string) => {
     const name = ledger.nameOf(s), f = name ? null : ledger.figureOf(s);

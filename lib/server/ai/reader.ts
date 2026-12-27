@@ -32,12 +32,14 @@ const STATEMENT_TIMEOUT = "15s";
 /** One query under the role's limits, on a connection handed back clean: the
  *  statement timeout is set LOCAL to the transaction, which the query itself
  *  cannot change for the next one. */
-async function readRows(sql: string): Promise<Record<string, unknown>[]> {
+async function readRows(sql: string, look = false): Promise<Record<string, unknown>[]> {
   const client = await readerClient();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const rows = await Promise.race([
     client.$transaction(async (tx) => {
       await tx.$executeRawUnsafe(`SET LOCAL statement_timeout = '${STATEMENT_TIMEOUT}'`);
+      // the assistant's query sees the open columns of the tables of production and nothing else (migration assistant_look)
+      if (look) { await tx.$executeRawUnsafe("SET LOCAL ROLE assistant_reader"); await tx.$executeRawUnsafe("SET LOCAL search_path = look"); }
       return tx.$queryRawUnsafe<{ ai_row: unknown }[]>(sql);
     }, { timeout: QUERY_TIMEOUT_MS, maxWait: WAIT_MS }),
     new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("The query took too long — narrow it down.")), QUERY_TIMEOUT_MS + WAIT_MS); }),
@@ -77,7 +79,7 @@ export async function aiRows(sql: string, limit: number): Promise<{ rows: Record
   const prepared = prepareSql(sql, limit);
   if ("error" in prepared) return prepared;
   try {
-    const rows = await readRows(prepared.sql);
+    const rows = await readRows(prepared.sql, true);
     return rows.some((r) => AI_ROW_CUT in r) ? { error: "A row is too long: take fewer columns." } : { rows };
   } catch (e) {
     return { error: busy(e) ? READER_BUSY_TEXT : errorText(e) };

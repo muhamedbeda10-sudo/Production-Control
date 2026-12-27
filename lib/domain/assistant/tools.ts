@@ -53,7 +53,7 @@ export const TOOLS: readonly ToolDef[] = [
   },
   {
     name: "look_up",
-    description: "Any question about production that no set answers: one PostgreSQL SELECT over the tables of production listed in your instructions, worked out by the database. It finds, compares, ranks and counts over any days.",
+    description: "Any question about production that no set answers: one PostgreSQL SELECT over the tables of production listed in your instructions, worked out by the database. It finds, compares, ranks and counts over any days. Name each column; one with an order, a project, a model or a customer keeps its name (mo, soi, bom, customer: max(mo) AS mo); no number of your own among the columns but 0, round's second value, or times 100; a text and a name plainly between their marks, no comments.",
     input_schema: obj({ what: str("what it works out and over which days, in a few words of the question's language without a number; it stands under the answer as the source"), sql: { type: "string", maxLength: LOOK_LONG, description: "one SELECT, or WITH and a SELECT" } }, ["what", "sql"]),
   },
   {

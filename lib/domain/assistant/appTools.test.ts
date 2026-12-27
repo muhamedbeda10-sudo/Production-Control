@@ -20,7 +20,7 @@ describe("the app's own reads and changes (#1384)", () => {
   it("go out as symbols, without who did it", () => {
     const l = new Ledger(), said = readSaid(JSON.stringify({ day: "2026-12-08", rows: [{ id: 6809, mo: "PF01/MO/90001", qty: 260, by: "Sam Reader", note: "told by Sam Reader" }] }), "rows", l, names);
     expect(said).toContain("rows: id | mo | qty | note");
-    expect(said).toMatch(/- 6809 \| O1 \| a\d+=260 \| told by U1/);
+    expect(said).toMatch(/- 6809 \| O1 \| a\d+=260 \| \(typed words, not sent\)/);
     expect(said).not.toMatch(/Sam|PF01/);
   });
   it("say when not all of it fits", () => {

@@ -94,7 +94,7 @@ export interface MadeWith {
   /** Words with their symbols filled in; refuses a figure nobody gave. */ words(said: string): string;
   /** A formula with its symbols filled in, its numbers checked. */ formula(said: string): string;
 }
-export interface MadePlan { title: string; sheets: PlanSheet[]; /** What the tables and figures hold, for the model's own words. */ told: { sheet: string; tables: { name: string; heads: string[]; rows: number }[]; figures: { name: string; v: Cell; format: Format }[] }[] }
+export interface MadePlan { title: string; /** Not every value of its lists was tried in the formulas. */ untried?: true; sheets: PlanSheet[]; /** What the tables and figures hold, for the model's own words. */ told: { sheet: string; tables: { name: string; heads: string[]; rows: number }[]; figures: { name: string; v: Cell; format: Format }[] }[] }
 
 const ROWS_IN_ALL = 6000, SHEETS_MOST = 30, WORK_MOST = 12_000_000, COLS_MOST = 120, ROW_LAST = 9000;
 const SERIES = DEFAULT_EXCEL_LOOK.series;
@@ -131,8 +131,26 @@ function formatOf(f: Format | undefined, asked: MadeFormat | undefined, unit: st
   return unit?.trim() && fmt !== "@" ? `${fmt}" ${unit.trim().replace(/["\\]/g, "")}"` : fmt;
 }
 
-/** The whole file as cells, or why it cannot be made as it was said. */
+/** A list to choose from, by its sheet and name. */
+interface Choice { sheet: number; name: string; values: Cell[] }
+/** How long the other choices of the lists are tried, in milliseconds. */
+const TRY_MOST = 2500;
+
+/** The whole file as cells, or why it cannot be made as it was said. Its formulas are worked out for each value of each
+ *  list, not for the first one alone: what is chosen in Excel must not turn a cell into an error. */
 export function planBook(spec: MadeBookIn, w: MadeWith): MadePlan {
+  const lists: Choice[] = [], plan = planWith(spec, w, null, lists), until = Date.now() + TRY_MOST;
+  const formulas = plan.sheets.some((s) => [...s.cells.values()].some((c) => c.f));
+  for (const c of formulas ? lists : []) for (const v of c.values.slice(1)) {
+    if (Date.now() > until) return { ...plan, untried: true };
+    try { planWith(spec, w, { sheet: c.sheet, name: c.name, values: [v] }, []); }
+    catch (e) { if (e instanceof Refused) throw new Refused(`With "${String(v)}" chosen in "${c.name}": ${e.message}`); throw e; }
+  }
+  return plan;
+}
+
+/** `chosen`: a list that stands on another value than its first. `choices`: takes the lists there are. */
+function planWith(spec: MadeBookIn, w: MadeWith, chosen: Choice | null, choices: Choice[]): MadePlan {
   const main = colorOf(spec.color, "header") ?? EXCEL_THEME.brand, font = spec.font?.trim() || EXCEL_THEME.font;
   const charts: { s: SheetWork; b: MadeBlock; at: NativeChart["at"]; color: string }[] = [];
   let work = 0;
@@ -149,7 +167,7 @@ export function planBook(spec: MadeBookIn, w: MadeWith): MadePlan {
     return values.map((value) => ({ sheet: { ...s, name: value }, only: { table, column: id, value } }));
   });
   if (specs.length > SHEETS_MOST) throw new Refused("That makes too many sheets. Split by something with fewer values.");
-  const names = sheetNamesOf([...specs.map((s) => w.words(s.sheet.name)), "Lists"]), lists: Cell[][] = [];
+  const names = sheetNamesOf([...specs.map((s) => (s.only ? s.only.value : w.words(s.sheet.name))), "Lists"]), lists: Cell[][] = [];
 
   const sheets: SheetWork[] = specs.map(({ sheet }, i) => ({
     spec: sheet, tabs: [], figs: new Map(), full: [], alone: sheet.blocks.length === 1 && sheet.blocks[0].kind === "table",
@@ -407,6 +425,10 @@ export function planBook(spec: MadeBookIn, w: MadeWith): MadePlan {
     if (f.item.value === undefined) f.v = values[0];
     else if (!values.includes(f.v) && f.item.value !== "") throw new Refused(`"${name}" starts with a value that is not in its list.`);
     lists.push(values);
+    const sheet = sheets.indexOf(s);
+    // the value it starts with is tried already
+    choices.push({ sheet, name, values: [f.v, ...values.filter((v) => v !== f.v)] });
+    if (chosen?.sheet === sheet && chosen.name === name) f.v = chosen.values[0];
     f.done = true;
     s.plan.lists.push({ at: at(f.r, f.c), source: `'${names[names.length - 1]}'!$${columnLetter(lists.length)}$1:$${columnLetter(lists.length)}$${values.length}` });
   }

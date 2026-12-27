@@ -1,6 +1,7 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { Ledger } from "./ledger";
-import { daysOf, formatOf, lookSaid, lookSql, tableOf } from "./lookUp";
+import { daysOf, formatOf, LOOK_COLUMNS, LOOK_TABLES, lookSaid, lookSql, tableOf } from "./lookUp";
 import { Names } from "./names";
 
 // The assistant's general read (#1384): what a query may name, and what of its rows goes out.
@@ -23,9 +24,27 @@ describe("a query of the assistant", () => {
     for (const s of [`SELECT usename FROM pg_user`, `SELECT 1 FROM information_schema.tables`, `SELECT query_to_xml('x')`, `SELECT current_user`]) expect(() => sql(s), s).toThrow();
   });
   it("gives no words typed by people, no row whole and no name in pieces", () => {
-    for (const s of [`SELECT note FROM "FactPaper"`, `SELECT "recordedBy" FROM "MachineDowntime"`, `SELECT reason FROM "MachineDowntime"`, `SELECT * FROM "FactPaper"`, `SELECT p.* FROM "FactPaper" p`, `SELECT p FROM "FactPaper" p`, `SELECT p::text FROM "FactPaper" AS p`, `SELECT row_to_json(p) FROM "FactPaper" p`, `SELECT left(mo, 4) FROM "FactPaper"`, `SELECT mo /* x */ FROM "FactPaper"`, `SELECT mo -- x`]) expect(() => sql(s), s).toThrow();
-    for (const s of [`SELECT 777 AS pieces FROM "FactPaper"`, `SELECT mo, 777 AS pieces FROM "FactPaper"`]) expect(() => sql(s), s).toThrow();
-    for (const s of [`SELECT count(*) FROM "FactPaper" p WHERE p.qty * 2 > 4`, `SELECT "reasonCode" FROM "MachineDowntime"`, `SELECT p.mo, q.mo FROM "FactPaper" p JOIN "FactPaper" q ON p.id = q.id`]) expect(() => sql(s), s).not.toThrow();
+    for (const q of [`SELECT note FROM "FactPaper"`, `SELECT NOTE AS said FROM "FactPaper"`, `SELECT "recordedBy" FROM "MachineDowntime"`, `SELECT * FROM "FactPaper"`, `SELECT p.* FROM "FactPaper" p`, `SELECT p FROM "FactPaper" p`, `SELECT p::text FROM "FactPaper" AS p`, `SELECT ("FactPaper")::text AS x FROM "FactPaper"`, `SELECT row_to_json(p) FROM "FactPaper" p`, `SELECT left(mo, 4) AS mo FROM "FactPaper"`, `SELECT mo /* x */ FROM "FactPaper"`, `SELECT mo -- x`,
+      `SELECT c FROM "FactPaper" AS p(a, b, c)`, `SELECT c FROM "FactPaper" sum(a, b, c)`, `WITH t(a, b, c) AS (SELECT id, day, shift FROM "FactPaper") SELECT c FROM t`, `WITH t AS (TABLE "DeptAsk") SELECT id FROM t`, `SELECT stage FROM "FactPaper" WHERE stage LIKE'\\' , note AS x`, `SELECT stage AS "it's" FROM "FactPaper"`, `SELECT stage FROM "FactPaper" WHERE stage = E'a'`,
+      `SELECT "ts_stat"('select 1') AS x FROM "Machine"`, `SELECT ts_stat('select 1') AS x FROM "Machine"`, `SELECT pg_read_file('x') AS x FROM "Machine"`, `SELECT set_config('role', 'none', true) AS x FROM "Machine"`, `SELECT repeat('x', 100) AS x FROM "Machine"`, `SELECT x FROM pg_roles`, `SELECT id FROM public."Machine"`, `WITH t AS (SELECT id, name FROM "Machine") SELECT t FROM t`, `SELECT name FROM "Machine"; SELECT 1`, `DELETE FROM "Machine"`]) expect(() => sql(q), q).toThrow();
+  });
+  it("gives back no figure and no name as something else", () => {
+    for (const q of [`SELECT 777 AS pieces FROM "FactPaper"`, `SELECT mo, 777 AS pieces FROM "FactPaper"`, `SELECT '596' AS made FROM "FactPaper"`, `SELECT 500+96 AS made FROM "FactPaper"`, `SELECT CASE WHEN true THEN 596 END AS made FROM "FactPaper"`, `SELECT sum(done)+50 AS made FROM "FactStage"`, `SELECT 100 * 1 AS made FROM "FactStage"`, `SELECT coalesce(sum(done), 596) AS made FROM "FactStage"`, `SELECT x.made FROM (SELECT 596 AS made FROM "Machine") x`,
+      `SELECT "moWritten" AS written FROM "FactPaper"`, `SELECT max(mo) FROM "FactPaper"`, `SELECT mo AS stage FROM "FactPaper"`, `SELECT mo || bom AS mo FROM "FactPaper"`, `SELECT x.a FROM (SELECT mo a FROM "FactPaper") x`]) expect(() => sql(q), q).toThrow();
+  });
+  it("takes the queries that are asked every day", () => {
+    for (const q of [`SELECT count(*) FROM "FactPaper" p WHERE p.qty * 2 > 4`, `SELECT "reasonCode" FROM "MachineDowntime"`, `SELECT p.mo, q.mo FROM "FactPaper" p JOIN "FactPaper" q ON p.id = q.id`,
+      `SELECT component, coalesce(sum(units), 0) AS units FROM "FactPaper" GROUP BY component`, `SELECT dept, round(avg(achieved)::numeric, 2) AS rate FROM "FactDept" WHERE day = 'a1' GROUP BY dept`, `SELECT mo, done / nullif(plan, 0) AS share FROM "FactStage"`, `SELECT stage, sum(done) * 100.0 / sum(plan) AS percent FROM "FactStage" GROUP BY 1 ORDER BY 2 DESC LIMIT 10`,
+      `SELECT DISTINCT ON ("logRow") "logRow", qty FROM "FactPaper" WHERE qty > 596`, `SELECT m.name, count(DISTINCT s.date::date) AS days, sum(s.hours) AS hours FROM "MachineDowntime" s JOIN "Machine" m ON m.id = s."machineId" WHERE s.date >= 'a1' GROUP BY m.name HAVING count(*) > 2`,
+      `WITH last AS (SELECT max(day) AS day FROM "FactDay"), d AS (SELECT f.machine, f.day, sum(f."dayPcs" + f."nightPcs") AS pieces FROM "FactMachine" f, last WHERE f.shift = '' AND f.day > last.day - interval '7 days' GROUP BY f.machine, f.day) SELECT machine, day::date AS day, pieces, row_number() OVER (PARTITION BY machine ORDER BY pieces DESC) AS place, avg(pieces) OVER (ORDER BY day ROWS 6 PRECEDING) AS level FROM d ORDER BY pieces DESC`,
+      `SELECT max(mo) AS mo, count(mo) AS orders, sum(CASE WHEN line = 'TR' AND done > 5 THEN done ELSE 0 END) AS made, count(*) FILTER (WHERE left > 3) AS late FROM "FactStage" GROUP BY bom`, `SELECT extract(week FROM day) AS week, to_char(day, 'YYYY-MM') AS month_of, string_agg(DISTINCT stage, ', ') AS stages FROM "FactPaper" GROUP BY 1, 2`,
+      `SELECT x.machine, x.pieces FROM (SELECT machine, sum(qty) pieces FROM "FactPaper" GROUP BY machine) x WHERE x.pieces > 100 UNION ALL SELECT name, 0 * id AS pieces FROM "Machine"`, `SELECT mo, (SELECT count(*) FROM "FactPaper" p WHERE p.mo = s.mo) AS papers FROM "FactStage" s WHERE EXISTS (SELECT 1 FROM "Machine")`, `SELECT day, "group", pieces FROM "FactDept" WHERE shift IN ('Day', 'Night') AND day BETWEEN '2026-12-01' AND '2026-12-08'`]) expect(() => sql(q), q).not.toThrow();
+  });
+  it("reads the columns its views hold, and tells of no other", () => {
+    const made = readFileSync("prisma/migrations/20270201090000_assistant_look/migration.sql", "utf8"), views = Object.fromEntries([...made.matchAll(/CREATE VIEW look\."(\w+)" AS SELECT (.*) FROM public\."\1";/g)].map((m) => [m[1], m[2].replace(/[",]/g, "")]));
+    expect(views).toEqual(LOOK_COLUMNS);
+    expect(Object.keys(LOOK_TABLES)).toEqual(Object.keys(LOOK_COLUMNS));
+    for (const [t, about] of Object.entries(LOOK_TABLES)) for (const [, c] of about.matchAll(/"(\w+)"/g)) expect(` ${LOOK_COLUMNS[t]} `, `${t}.${c}`).toContain(` ${c} `);
   });
   it("says which days it is of", () => {
     expect(daysOf(`x BETWEEN '2026-12-03' AND '2026-12-08'`)).toEqual({ from: "2026-12-03", to: "2026-12-08" });

@@ -15,8 +15,8 @@ export const DRAWING_COLORS: Readonly<Record<string, string>> = {
 
 const TAGS = new Set("a abbr b bdi br caption circle clippath code col colgroup dd defs div dl dt ellipse em figcaption figure footer g h1 h2 h3 h4 header hr i li line lineargradient marker mask ol p path pattern polygon polyline radialgradient rect section small span stop strong style sub sup svg symbol table tbody td text textpath tfoot th thead title tr tspan u ul use".split(" "));
 const DENIED: readonly [RegExp, string][] = [
-  [/<!|<\?/, "comments and declarations"], [/\son[a-z]+\s*=/i, "handlers such as onclick"], [/\b(?:src|srcset|srcdoc|action|formaction|poster|background)\s*=/i, "anything fetched"],
-  [/url\(\s*(?!["']?#)/i, "url() of anything but its own parts"], [/@import|@font-face|expression\(|javascript:|-moz-binding/i, "imports and scripts"], [/\bhref\s*=\s*(?!["']#)/i, "links"], [/&#|\\[0-9a-f]/i, "characters written by their number"],
+  [/<!|<\?|\/\*/, "comments and declarations"], [/[\s/"']on[a-z]+\s*=/i, "handlers such as onclick"], [/\b(?:src|srcset|srcdoc|action|formaction|poster|background)\s*=/i, "anything fetched"],
+  [/url\(\s*(?!["']?#)/i, "url() of anything but its own parts"], [/@import|@font-face|expression\(|javascript:|-moz-binding|image-set|(?<![-\w])(?:image|src)\(/i, "imports and scripts"], [/\bhref\s*=\s*(?!["']#)/i, "links"], [/&#|\\[0-9a-f]/i, "characters written by their number"],
 ];
 const DIGIT = /[0-9٠-٩۰-۹]/;
 
@@ -27,7 +27,8 @@ export function drawingOf(html: string, ledger: Ledger, spoken: Spoken): string 
   for (const [bad, what] of DENIED) if (bad.test(html)) throw new Refused(`A drawing cannot hold ${what}.`);
   const styles = [...html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]).join("\n");
   // what a style writes on the page is words like any other
-  for (const [, said] of `${styles} ${html}`.matchAll(/content\s*:\s*([^;}]*)/gi)) if (DIGIT.test(said) || /counter/.test(said)) throw new Refused("A figure cannot be written by a style. Write it as a symbol in the drawing.");
+  for (const [, said] of `${styles} ${html}`.matchAll(/(?<![-\w])content\s*:\s*([^;}]*)/gi)) if (!/^(?:none|normal|(["'])[^"'\p{N}]*\1)\s*(?:!important\s*)?["']?$/iu.test(said.trim())) throw new Refused("A style writes only plain words without a figure. Write a figure as a symbol in the drawing.");
+  for (const [, name, said] of html.matchAll(/\s(title|aria-[a-z]+|alt|label)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi)) if (DIGIT.test(said)) throw new Refused(`"${name}" holds a figure. Write it as a symbol between the tags.`);
   const words = html.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, " ").replace(/<[^>]*>/g, "\n");
   if (/[<>]/.test(words)) throw new Refused("A tag of the drawing is not closed.");
   if (!words.trim()) throw new Refused("The drawing has no words.");

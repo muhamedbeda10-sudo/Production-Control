@@ -20,6 +20,18 @@ On its way since 27-12 (ADR 0142, #1328), in four releases; the first answers qu
 
 **What it prepares and the person saves** (#1359, release 2): `CHANGES` (`lib/domain/assistant/changes.ts`) names each change it may prepare and the API's card behind it: a late order's reason, a shift with no production, a machine stop. The model's symbols become the real names (`prepared`, `lib/server/assistant/cards.ts`), the page's own review makes the card with the rights of whoever asked, and it stands under the answer with every field that will be saved. Only the person's press saves it (`decideCard`), by the page's own write, into Change history. Up to five under one answer; a card is offered with its answer or not at all; one made by the API is not pressed here. Each question tells the model what became of the last ten of its talk. What is not in `CHANGES` it cannot do: accounts, rights, rules, targets.
 
+**Any question over the records** (#1384): `look_up`, one SELECT over the tables of `LOOK_TABLES` (`lib/domain/assistant/lookUp.ts`), checked word by word (`lookCheck.ts`) and run as `assistant_reader` over the views of the schema `look`. A new column for it = the view (a migration), `LOOK_COLUMNS` and the table's line; a test holds the three together.
+
+**Any change the API has a card for** (#1384): `how_to`, `read_app` and `prepare_change` over the lists `APP_READS` and `APP_CHANGES` (`lib/domain/assistant/appTools.ts`). What is on no list is not reached. Words typed on papers and rows are left out of what a read sends.
+
+**It asks back and it keeps** (#1384): an answer may end in choices that are pressed; how the person likes to be answered, their named ways of working, their own words and decisions stand in `AssistantKept`, each kept by their press, shown and removed in the panel, and told to the model with every talk. None of it overrides a rule, a right or a figure.
+
+**It hands over** (#1376, #1384): a kept paper's photo, an order's picture, a report's Excel, an Excel file it makes (`make_excel`: blocks, charts, lists, formulas; `lib/domain/assistant/madeBook.ts` lays it out, `lib/excel/madeBook.ts` writes it, 14 days kept), one like a file that was sent (`read_file`), and a free drawing (`draw`). A photo of a paper never goes through the provider on this way. A file has no macros.
+
+**On a phone it is alone** (#1375): the app opens on `/ask` and leads to no page; what a page would show stands in the chat. Installed from the browser. When the provider or the limit is out, a few ready questions are answered by the app itself (`phoneReady.ts`).
+
+**Which model** (#1384): it is told with each question the model and the effort it runs on, from the relay's own answer (`runsOn`), and says so when asked.
+
 **When it does not answer**, the reason is in `WHY_SAID` (`lib/domain/assistant/answer.ts`). The limit of a month is `AssistantSetup.monthMost`, what was spent `AssistantSpend`.
 
 **The API is not this**: the project's Claude works the app through [the API](api.md) with its own tools and `propose_*` cards (ADR 0076, ADR 0061), and none of it counts on the limit.

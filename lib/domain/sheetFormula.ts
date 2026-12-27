@@ -5,6 +5,8 @@
 //   [Sheet!Made]     the whole column of a sheet
 //   {Line}           the cell above the table by that name; {Sheet!Line} the one of another sheet
 
+import { factoryDayISO } from "./dates";
+
 export type Cell = string | number | boolean | null;
 export class FormulaError extends Error {}
 /** A value Excel shows as an error, such as a division by zero. */
@@ -208,7 +210,7 @@ export const FUNCTIONS: Readonly<Record<string, Fn>> = {
   INT: maths([1, 1], Math.floor), ABS: maths([1, 1], Math.abs), SQRT: maths([1, 1], Math.sqrt), POWER: maths([2, 2], (a, b) => a ** b), MOD: maths([2, 2], (a, b) => (b ? a - b * Math.floor(a / b) : new Bad("#DIV/0!"))),
   LEFT: words([1, 2], (s, n = "1") => s.slice(0, Number(n))), RIGHT: words([1, 2], (s, n = "1") => (Number(n) ? s.slice(-Number(n)) : "")), MID: words([3, 3], (s, a, n) => s.slice(Number(a) - 1, Number(a) - 1 + Number(n))),
   LEN: words([1, 1], (s) => s.length), UPPER: words([1, 1], (s) => s.toUpperCase()), LOWER: words([1, 1], (s) => s.toLowerCase()), TRIM: words([1, 1], (s) => s.trim().replace(/ +/g, " ")), CONCATENATE: words([1, MANY], (...s) => s.join("")),
-  TODAY: { takes: [0, 0], run: () => Math.floor((Date.now() - EPOCH) / DAY_MS) },
+  TODAY: { takes: [0, 0], run: () => serialOfDay(factoryDayISO(new Date())) },
   YEAR: maths([1, 1], (n) => dateOf(n).getUTCFullYear()), MONTH: maths([1, 1], (n) => dateOf(n).getUTCMonth() + 1), DAY: maths([1, 1], (n) => dateOf(n).getUTCDate()),
   WEEKDAY: maths([1, 2], (n, from = 1) => { const d = dateOf(n).getUTCDay(); return from === 2 ? ((d + 6) % 7) + 1 : from === 1 ? d + 1 : new Bad("#NUM!"); }), DATE: maths([3, 3], (y, m, d) => (Date.UTC(y, m - 1, d) - EPOCH) / DAY_MS),
 };

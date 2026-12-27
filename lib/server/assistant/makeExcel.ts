@@ -15,6 +15,7 @@ import { clearOldFiles } from "@/lib/server/ai/apiFiles";
 import { sha256Hex } from "@/lib/server/importFiles";
 import { MADE_KIND } from "./madeFile";
 import { lookRows } from "./lookUp";
+import { wordsSent } from "./readFile";
 import { setRows, type Desk } from "./tools";
 
 // An Excel file made in the talk (#1384): the model says its shape and which rows, the app reads them, works the formulas
@@ -29,7 +30,7 @@ export async function makeExcel(d: Desk, spec: MadeBookIn): Promise<string> {
   if (d.given.filter((g) => g.kind === "made").length >= FILES_MOST) throw new Refused("No more files fit under one answer.");
   const rows = new Map<MadeBlock, Rows>();
   for (const b of reads) rows.set(b, await read(d, b));
-  const said = new Spoken(d.spoken);
+  const said = new Spoken(`${d.spoken}\n${await wordsSent(d)}`);
   const plan = planBook(spec, { rows, value: (s) => said.value(s, d.ledger), words: (s) => said.text(s, d.ledger), formula: (s) => said.formula(s, d.ledger) });
   const bytes = await madeBookBytes(plan.sheets), name = `${plan.title.replace(/[^\p{L}\p{N} ._-]+/gu, " ").replace(/\s+/g, " ").trim().slice(0, 80) || "Production"}.xlsx`;
   await clearOldFiles();
@@ -42,6 +43,7 @@ export async function makeExcel(d: Desk, spec: MadeBookIn): Promise<string> {
       ...s.tables.map((t) => `${d.ledger.text(t.name, "a table")} (${d.ledger.figure(t.rows, "int", "its rows", from)} rows: ${t.heads.map((h) => d.ledger.text(d.names.hidden(h, d.ledger, true), "a head", undefined, h)).join(", ")})`),
       ...s.figures.map((f) => `${d.ledger.text(d.names.hidden(f.name, d.ledger, true), "a figure's name", undefined, f.name)} ${typeof f.v === "number" ? d.ledger.figure(f.format === "day" ? isoOf(f.v) : f.v, f.format, f.name, from) : d.ledger.text(d.names.hidden(String(f.v ?? "empty"), d.ledger, true), f.name, undefined, String(f.v ?? "empty"))}`),
     ].join("; ") || "charts and words"}`),
+    plan.untried ? "Its lists are too long to try each value in the formulas: put IFERROR around a division and make it again, unless it has one." : "",
     plan.told.length > 12 ? "and the sheets after them." : "",
   ].filter(Boolean).join("\n");
 }

@@ -44,12 +44,11 @@ export async function readFile(d: Desk, { file, sheet, from_row = 1 }: { file: s
     merges.length ? `Merged: ${merges.join(", ")}.` : "", await chartsIn(kept.data),
     "Each cell: its place, its look in brackets where it has one, its content. A number is a symbol. What you make by its shape takes its colours, heads and order.",
   ].filter(Boolean);
-  let size = out.join("\n").length, r = Math.max(1, from_row), words = "";
+  let size = out.join("\n").length, r = Math.max(1, from_row);
   for (; r <= rows; r++) {
     const line = grid[r - 1].slice(0, COLS_MOST).flatMap((v, c) => {
       const cell = ws.getRow(r).getCell(c + 1), look = r < from_row + 30 ? lookIn(cell) : "";
       if (v === null || v === "") return look.includes("fill") && cell.master === cell ? [`${columnLetter(c + 1)}${r} (${look})`] : [];
-      if (typeof v === "string") words += ` ${v}`;
       const f = cell.formula ? ` by the formula ${cell.formula.slice(0, 120)}` : "";
       const said = v instanceof Date ? d.ledger.figure(toISODate(v), "day", "the file sent") : typeof v === "number" ? d.ledger.figure(v, /%/.test(cell.numFmt ?? "") ? "pct" : Number.isInteger(v) ? "int" : "num", "the file sent") : say(String(v).slice(0, 300));
       return [`${columnLetter(c + 1)}${r}${look && ` (${look})`} ${said}${r < from_row + 30 ? f : ""}`];
@@ -59,11 +58,18 @@ export async function readFile(d: Desk, { file, sheet, from_row = 1 }: { file: s
     out.push(line);
     size += line.length + 1;
   }
-  // a number in the words of their own file is one the person gave
-  d.spoken += `\n${words}`;
   if (r <= rows) out.push(`The rows from ${r} on are not here: read on with from_row ${r} when you need them.`);
   if (cols > COLS_MOST) out.push("The columns further to the right were left out.");
   return out.join("\n");
+}
+
+/** The words in the Excel files of the talk: a number in them is one the person gave, in every question after too. */
+export async function wordsSent(d: Desk): Promise<string> {
+  const ids = [...d.papers.values()].filter(isSheetFile).map((f) => f.id);
+  if (!ids.length) return "";
+  const kept = await prisma.aiFile.findMany({ where: { id: { in: ids }, userId: d.userId }, select: { data: true } });
+  const books = await Promise.all(kept.map((k) => readWorkbook(k.data).catch(() => null)));
+  return books.flatMap((b) => (b ? b.names.flatMap((n) => gridOf(b, n, true).flat().filter((v) => typeof v === "string")) : [])).join(" ");
 }
 
 async function chartsIn(data: Uint8Array): Promise<string> {

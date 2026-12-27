@@ -70,6 +70,8 @@ export function inputOf(said: string | undefined, schema: JsonSchema, ledger: Le
 
 /** Who did it, where a file lies and what the app keeps for itself: none of it goes out. */
 const KEPT_BACK = /^(by|user|userId|email|createdBy|recordedBy|files?|photo|photos|url|href|link|links|sha256|hash|token|password)$/i;
+/** Words people typed on a paper or a row: a name nobody knows here could stand in them. */
+const TYPED = /^(note|notes|lastNote|words)$/i, NOT_SENT = "(typed words, not sent)";
 const IS_ID = /^(id|ids|key|.*Id|recording|row|rowNo|total|found|limit|page)$/;
 const READ_MOST = 24_000;
 type Json = Record<string, unknown>;
@@ -89,7 +91,8 @@ export function readSaid(text: string, of: string, ledger: Ledger, names: Names)
     const s = String(v);
     return /^\d{4}-\d{2}-\d{2}$/.test(s) ? ledger.figure(s, "day", k, from) : IS_ID.test(k) ? words(s) : ledger.text(words(s).replace(/\s*\n\s*/g, " ").slice(0, 400), k, from, s.slice(0, 400));
   };
-  const keep = (o: Json) => Object.entries(o).filter(([k, v]) => !KEPT_BACK.test(k) && !(v && typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length));
+  const keep = (o: Json) => Object.entries(o).filter(([k, v]) => !KEPT_BACK.test(k) && !(v && typeof v === "object" && !Array.isArray(v) && !Object.keys(v).length))
+    .map(([k, v]): [string, unknown] => [k, typeof v === "string" && v && (TYPED.test(k) || (k === "text" && "recording" in o)) ? NOT_SENT : v]);
   const push = (out: string[], line: string): boolean => { if (size + line.length > READ_MOST) { cut = true; return false; } size += line.length + 1; out.push(line); return true; };
   const walk = (v: unknown, k: string, out: string[]): void => {
     if (cut) return;
