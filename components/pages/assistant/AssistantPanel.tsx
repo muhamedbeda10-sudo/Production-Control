@@ -64,7 +64,7 @@ export default function AssistantPanel({ page, onClose }: { /** The page on scre
       {...talks}
       full={full} onFull={setFull}
       onRetry={closed ? undefined : (t) => { if (t.id === SINCE) return void readSince(); const a = held.asks.find((x) => `a${x.id}` === t.id); if (a) void send({ question: a.question, more: a.more, again: a.id }); }}
-      extra={(t) => done && t.id === `a${last.id}` && !last.more && !last.answer!.choices && !last.cards.length && !busy && !closed && <Button className="new-ask-more" onClick={() => ask(MORE, true)}><span lang="ar">{MORE}</span></Button>}
+      extra={(t) => done && t.id === `a${last.id}` && !last.more && !last.answer!.choices && !last.cards.length && !busy && !closed && <Button onClick={() => ask(MORE, true)}><span lang="ar">{MORE}</span></Button>}
     />
   );
 }

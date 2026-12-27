@@ -118,7 +118,7 @@ export function WeekView({ plan, orders, mtrTo, d, seeDelivered, later, children
         <DataTable key={`${plan.planNo}|${picked}|${wide}`} name={`plans-week${wide ? "-all" : ""}`} fill={!printing} full phone={wide ? undefined : "cards"} label={`Weekly plan, week ${plan.planNo}${wide ? ", all stations" : ""}`} noun={{ one: "row", other: "rows" }} columns={columns} rows={lines} rowKey={(l) => l.key} busy={going}
           toolbar={<Button aria-pressed={wide} onClick={() => setWide(wide ? "" : "1")}>All stations</Button>}
           groupBy={{
-            key: (l) => l.day,
+            key: (l) => l.day, narrowed: needle,
             closed: (iso) => !printing && !!days.find((x) => x.iso === iso)?.rows.every(doneOf),
             head: (iso) => { const day = days.find((x) => x.iso === iso); return day && <DayHead day={day} done={day.rows.filter(doneOf).length} shown={isShown(iso)} onDone={() => setShownDone(flip(shownDone, iso))} />; },
           }}

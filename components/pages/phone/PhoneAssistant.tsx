@@ -54,7 +54,7 @@ export default function PhoneAssistant({ online }: { online: boolean }) {
       onRetry={closed ? undefined : (t) => { if (t.id === SINCE) return void readSince(); const a = held.asks.find((x) => `a${x.id}` === t.id); if (a) void send({ question: a.question, more: a.more, again: a.id }); }}
       extra={(t) => <>
         <ReadAloud text={plainAnswer(t.answer ?? t.text ?? "")} />
-        {done && t.id === `a${last.id}` && !last.more && !last.answer!.choices && !last.cards.length && !busy && !closed && <Button className="new-ask-more" onClick={() => ask(MORE, true)}><span lang="ar">{MORE}</span></Button>}
+        {done && t.id === `a${last.id}` && !last.more && !last.answer!.choices && !last.cards.length && !busy && !closed && <Button onClick={() => ask(MORE, true)}><span lang="ar">{MORE}</span></Button>}
       </>}
       tools={(box) => <><Draft {...box} online={online} /><CameraButton /><Microphone {...box} /></>}
     />

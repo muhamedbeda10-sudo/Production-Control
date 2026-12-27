@@ -31,8 +31,9 @@ export function useLookPress() {
       window.history.pushState(at.state, "", at.href);
       panelLeave(() => goBack());
     };
-    window.addEventListener("click", onClick, true);
+    // a step later, so that Hadi's guard is on the window first: the second of a double press opens nothing under a button that went
+    const late = window.setTimeout(() => window.addEventListener("click", onClick, true));
     window.addEventListener("popstate", onPop, true);
-    return () => { window.clearInterval(keep); window.removeEventListener("click", onClick, true); window.removeEventListener("popstate", onPop, true); };
+    return () => { window.clearInterval(keep); window.clearTimeout(late); window.removeEventListener("click", onClick, true); window.removeEventListener("popstate", onPop, true); };
   }, []);
 }

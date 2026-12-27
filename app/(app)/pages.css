@@ -321,6 +321,7 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
 .new-report[data-alone] > .new-send ul { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--hd-space-3) var(--hd-space-5); }
 .new-few { margin: 0; padding-inline-start: 1.2em; }
 @media (max-width: 1240px) { .new-report { grid-template-columns: minmax(0, 1fr); } .new-send { position: static; } }
+.new-send .hd-status { white-space: normal; } /* a long title goes on under itself, so it does not push the list out of its card */
 @media print { .new-report { grid-template-columns: minmax(0, 1fr); padding: 0; } .new-part { break-inside: auto; } }
 .new-report-table[data-short] .hd-table-foot { display: none; }
 .new-report-table .hd-th-sort { text-align: inherit; }
@@ -444,7 +445,6 @@ a.fmap-stop:hover { background: var(--hd-quiet); }
 .new-card-over .hd-btn { display: none; }
 /* The way back to the newest answer stands over the box on a phone too, where the box is taller (told to Hadi) */
 @media (max-width: 640px) { .hd-root .hd-assistant-down { inset-block-end: 212px; } }
-.hd-root .hd-answer-tools .new-ask-more { inline-size: auto; padding-inline: 12px; white-space: nowrap; }
 
 /* What moved since the last look (ADR 0145): its order alone lights up, the old figure beside the new one. */
 .moved-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 14px; border: 1px solid color-mix(in srgb, var(--hd-brand) 45%, var(--hd-border)); border-radius: 12px; background: color-mix(in srgb, var(--hd-brand) 8%, var(--hd-surface)); }
@@ -456,14 +456,14 @@ a.fmap-stop:hover { background: var(--hd-quiet); }
 .hd-root .hd-table tr:has(.moved-words) > :is(td, th) { background: color-mix(in srgb, var(--hd-brand) 9%, var(--hd-surface)); }
 @media print { .moved-bar, .moved-words { display: none; } }
 
-/* An open side panel stands still (#1379): it keeps the window's height while the page scrolls, and the wheel over it never
-   reaches the page, at its end or where it has nothing to scroll. On a page that fills the window its row does that. */
+/* What is open beside the page stands still (#1379) under what the frame has on top: the new version's line, and the bar of
+   a narrow window (its height from the frame). Hadi does the same for a page's own panel; the wheel over any panel's head
+   leaves the page too, and the handle of its edge stays in sight on a long page. */
 @media screen and (min-width: 901px) {
-  /* under what the frame has on top: the new version's line, and the bar of a narrow window (its height from the frame) */
   .hd-shell { --over: calc(var(--hd-banner-size, 0px) + var(--bar-size, 0px)); }
-  .hd-shell .thing-host > .hd-panel, .hd-main > .hd-beside > .hd-panel { position: sticky; inset-block-start: var(--over); align-self: start; block-size: calc(100dvh - var(--over)); }
-  .hd-panel, .hd-panel-body { overscroll-behavior: contain; }
+  .hd-shell .thing-host > .hd-panel { position: sticky; inset-block-start: var(--over); block-size: calc(100dvh - var(--over)); }
   .hd-panel { overflow: hidden; }
+  .hd-panel, .hd-panel-body { overscroll-behavior: contain; }
   .hd-main > .hd-beside > .hd-edge::after { position: sticky; display: block; inset-block-start: calc(50dvh - 22px); }
 }
 
@@ -525,10 +525,6 @@ a.fmap-stop:hover { background: var(--hd-quiet); }
 .new-macro-steps li::before{content:counter(step) ".";color:var(--hd-muted);font-variant-numeric:tabular-nums}
 .new-macro-steps li>.hd-grow{flex:1 1 180px;min-inline-size:0;overflow-wrap:anywhere}
 .new-macro[data-gone] strong{text-decoration:line-through}
-/* The bar of a macro stands over a phone's menu, not on it: a person goes from page to page while it is open */
-:root:has(.hd-bottom) .hd-stepbar { inset-block-end: calc(var(--hd-bottom-size, 57px) + 12px); }
-/* On a narrow window a table is as wide as the screen already, and a second quick press on Full screen would reach the card under it: a Reading is right saves at one press */
-@media (max-width: 640px) { .hd-toolbar .hd-btn:has(> .lucide-maximize-2) { display: none; } }
 
 /* Plans, Month against month: a change off one line, more to its right and less to its left. */
 .change b { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
