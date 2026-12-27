@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Assistant, Button, useMedia, useToast } from "hadi-ui";
+import { Assistant, Button, plainAnswer, ReadAloud, useMedia, useToast } from "hadi-ui";
 import { FILE_TYPES } from "@/lib/domain/assistant/records";
 import { seesSaid } from "@/lib/domain/assistant/picked";
 import { readyFor } from "@/lib/domain/assistant/ready";
@@ -12,6 +12,7 @@ import { fresh, isBusy, mendCard, pressCard, readSince, send, stopIt, takeUp, us
 import { takeDropped } from "./files";
 import { pickedRows, usePickedCount } from "./pickedRows";
 import { MORE, READ, SINCE, sinceTurn, turnsOf } from "./turns";
+import Speak from "./Speak";
 import { useTalks } from "./useTalks";
 
 // The assistant beside the page (ADR 0142, #1330), drawn by Hadi: it asks and shows, and works out nothing. The page on
@@ -64,7 +65,11 @@ export default function AssistantPanel({ page, onClose }: { /** The page on scre
       {...talks}
       full={full} onFull={setFull}
       onRetry={closed ? undefined : (t) => { if (t.id === SINCE) return void readSince(); const a = held.asks.find((x) => `a${x.id}` === t.id); if (a) void send({ question: a.question, more: a.more, again: a.id }); }}
-      extra={(t) => done && t.id === `a${last.id}` && !last.more && !last.answer!.choices && !last.cards.length && !busy && !closed && <Button onClick={() => ask(MORE, true)}><span lang="ar">{MORE}</span></Button>}
+      extra={(t) => <>
+        <ReadAloud text={plainAnswer(t.answer ?? t.text ?? "")} />
+        {done && t.id === `a${last.id}` && !last.more && !last.answer!.choices && !last.cards.length && !busy && !closed && <Button onClick={() => ask(MORE, true)}><span lang="ar">{MORE}</span></Button>}
+      </>}
+      tools={(box) => <Speak {...box} />}
     />
   );
 }
