@@ -1,12 +1,13 @@
 "use client";
 
-import { DataTable, Empty, Figure, Figures, Link, Section, SidePanel, Spark, Status, type SidePanelProps } from "hadi-ui";
+import { Against, DataTable, Empty, Figure, Figures, Link, Section, SidePanel, Spark, Status, type SidePanelProps } from "hadi-ui";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
-import { LINE_NAME } from "@/lib/domain/lines";
+import { LINE_NAME, type ProductLine } from "@/lib/domain/lines";
 import { handoverHref, ordersHref, traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { TodayLine } from "@/lib/server/today";
 import type { TodayPage as Feed } from "@/lib/server/todayPage";
+import { deptTitle, type DeptShare } from "@/lib/tracking/dayDepts";
 
 const NONE = "–";
 const finishedWords = (l: TodayLine) => (l.made === null ? "No paper of the day" : `${formatFigure(l.made)} that day${l.target === null ? "" : `, target ${formatFigure(l.target)}`}`);
@@ -29,6 +30,17 @@ export function LinePanel({ line: l, d, steps, onClose }: { line: TodayLine; d: 
         <Figures label="Where its units stand">{l.piles.map((p) => <Figure key={p.key} value={p.qty === null ? NONE : formatFigure(p.qty)} label={p.label} note={p.note ?? undefined} />)}</Figures>
         <p className="hd-muted">{l.pilesHow.counts}</p>
       </Section>
+    </SidePanel>
+  );
+}
+
+/** A department's day by component, whole units against the target of each (#1333): behind its share in the table. */
+export function DeptPanel({ of: x, d, rowsHref, onClose }: { of: { key: string; label: string; line: ProductLine; share: DeptShare }; d: PageDay; rowsHref: string | null; onClose: () => void }) {
+  const { parts, share, word } = x.share, pieces = parts.every((p) => p.units === null);
+  return (
+    <SidePanel panelKey={x.key} title={`${x.label}${word && `: ${word}`}`} sub={`${LINE_NAME[x.line]}, ${formatDayShort(d.day)}, ${d.shift === "full" ? "both shifts" : `${d.shift} shift`}${share === null ? "" : `: ${share}% of the target`}`} onClose={onClose} actions={rowsHref && <Link href={rowsHref}>Its rows of the day</Link>}>
+      <Against title={deptTitle(parts)} words={{ actual: pieces ? "Pieces" : "Whole units", plan: "Target" }}
+        items={parts.map((p) => ({ label: p.name, actual: pieces ? p.pieces : p.units, plan: p.target, unit: pieces ? "pieces" : "units", note: !pieces && p.units === 0 && p.pieces > 0 ? `${formatFigure(p.pieces)} pieces, no whole unit` : undefined }))} />
     </SidePanel>
   );
 }

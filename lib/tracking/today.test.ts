@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayDepts, type CameIn, type DeptFact } from "./dayDepts";
+import { dayDepts, deptTitle, type CameIn, type DeptFact } from "./dayDepts";
 import { rowDept } from "./paperGrid";
 import { dayMachines, machinesTitle } from "./dayMachines";
 import { answerMark, machineAsks } from "./machinePapers";
@@ -71,6 +71,18 @@ describe("what the day added up to (R026)", () => {
   it("a figure's rows are found by every stage behind it", () => {
     const [cut] = dayDepts({ facts: [fact({ group: "MB", dept: "Pressing" }), fact({ group: "LV", dept: "Bending" })], lines: ["LV", "MB"], came: came(), waits: [], mtrTo: null, works: true });
     expect([cut.cells.MB[0].rows, cut.cells.LV[0].rows]).toEqual([{ stage: "Pressing,Bending", q: "press" }, { stage: "Cutting,Bending", q: "" }]);
+  });
+  it("a share opens its components, the furthest under its target first, one with no target last (#1333)", () => {
+    const { parts } = of([fact({ component: "Fins", units: 8, target: null }), fact({}), fact({ component: "Core", units: 3 })], came()).cells.TR[0];
+    expect(parts.map((p) => [p.name, p.units, p.target])).toEqual([["Core", 3, 30], ["Tank", 15, 30], ["Fins", 8, null]]);
+    expect(deptTitle(parts)).toBe("Core is the furthest under its target");
+  });
+  it("says what the components came to", () => {
+    const p = (name: string, units: number | null, target: number | null = 30) => ({ name, units, pieces: 9, target });
+    expect(deptTitle([p("Core", 0), p("Tank", 15)])).toBe("No whole core");
+    expect(deptTitle([p("Core", 0), p("Tank", 0)])).toBe("No whole unit of any component");
+    expect(deptTitle([p("Core", 30), p("Tank", 40)])).toBe("Every component met its target");
+    expect(deptTitle([p("Case", null)])).toBe("What each component made");
   });
 });
 

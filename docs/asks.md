@@ -20,3 +20,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A022 | See at once what each machine did and what is missing from the day, the rows and the people one press away | 2026-12-27 | #1326 |
 | A023 | A screen for the orders being worked on now, and one for the orders that finished | 2026-12-27 | #1324 |
 | A024 | The things done most to an order, a machine or a row where the hand is, in one round menu | 2026-12-26 | #1331 |
+| A025 | Charts that make the pages easier: what each part is enough for, how a plan grew, the week by day, a department's components, the stops by cause, one colour a component | 2026-12-27 | #1333 |

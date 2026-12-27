@@ -3,7 +3,7 @@
 import { Fragment, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ChartColumn, Clock, Download, FileImage, ListFilter } from "lucide-react";
-import { Beside, Button, DataTable, Empty, Link, Notice, PageBar, Section, Status, useMedia, type Column, type RingOf } from "hadi-ui";
+import { Beside, Button, DataTable, Empty, Notice, PageBar, Section, Status, useMedia, type Column, type RingOf } from "hadi-ui";
 import { Page } from "hadi-ui/templates";
 import { downloadWorkbook } from "@/components/downloadXlsx";
 import { QuietHead } from "@/components/pages/QuietHead";
@@ -19,7 +19,7 @@ import type { TodayPage as Feed } from "@/lib/server/todayPage";
 import type { DeptDayRow } from "@/lib/tracking/dayDepts";
 import { machinesTitle, rowMachine, type Amount, type DayMachine, type MachineState } from "@/lib/tracking/dayMachines";
 import { DayCards } from "./DayCards";
-import { LinePanel, ShiftPanel, WaitingPanel } from "./DayPanels";
+import { DeptPanel, LinePanel, ShiftPanel, WaitingPanel } from "./DayPanels";
 import { DayTabs } from "./DayTabs";
 import { MachinePanel } from "./MachinePanel";
 
@@ -42,7 +42,7 @@ export function TodayPage({ page, d, canAnswer, records, floor }: { page: Feed; 
   const r = useRecords(page.feed, d), href = useViewHref(), [open, setOpen] = useAddress("open"), [every, setEvery] = useAddress("machines");
   const router = useRouter(), phone = useMedia("(max-width: 640px)");
   const live = r.rows.filter((e) => !e.voided), quiet = page.machines.filter((m) => m.state === "none"), machines = every === "all" ? page.machines : page.machines.filter((m) => m.state !== "none");
-  const line = page.lines.find((l) => l.line === open), machine = open.startsWith("m:") ? page.machines.find((m) => m.key === open.slice(2)) : undefined, waiting = page.waiting.reduce((n, w) => n + w.pieces, 0);
+  const line = page.lines.find((l) => l.line === open), dept = pickedDept(page, open), machine = open.startsWith("m:") ? page.machines.find((m) => m.key === open.slice(2)) : undefined, waiting = page.waiting.reduce((n, w) => n + w.pieces, 0);
   const close = () => setOpen(""), toggle = (key: string) => setOpen(open === key ? "" : key);
   // the ring of a machine: what its row and its panel offer; the table holds the whole day, so its rows are not of a shift
   useRowRing((row): RingOf | null => {
@@ -61,6 +61,7 @@ export function TodayPage({ page, d, canAnswer, records, floor }: { page: Feed; 
       rows={[...page.feed.entries, ...page.feed.extra].filter((e) => !e.voided && rowMachine(e)?.toLowerCase() === machine.key.toLowerCase())} stops={page.stops.filter((s) => s.machine.replace(/\s*\(.*\)\s*$/, "").trim().toLowerCase() === machine.key.toLowerCase())}
       steps={{ keys: machines.map((m) => `m:${m.key}`), now: open, onGo: setOpen }} />
     : open === "shift" ? <ShiftPanel page={page} d={d} onClose={close} /> : open === "waiting" ? <WaitingPanel page={page} d={d} onClose={close} />
+    : dept ? <DeptPanel of={dept} d={d} rowsHref={records && dept.share.rows ? href("rows", { lineOf: dept.line, ...dept.share.rows }) : null} onClose={close} />
     : line ? <LinePanel line={line} d={d} steps={page.lines.length > 1 ? { keys: page.lines.map((l) => l.line), now: line.line, onGo: setOpen } : undefined} onClose={close} /> : undefined;
   const excel = () => void downloadWorkbook([
     { name: "Machines", rows: page.machines.map((m) => ({ Machine: m.machine, Group: m.station ? "Station" : m.centre, Day: m.day, Night: m.night, "Its usual day": m.usual === null ? null : Math.round(m.usual), "Difference %": m.diff === null ? null : Math.round(m.diff * 100), State: STATE[m.state].word, "Most of what it made": mostWords(m.most, 4), "Outside the orders": outsideWords(m), "Hours stopped, 7 days": Math.round(m.stood * 10) / 10 })) },
@@ -82,8 +83,8 @@ export function TodayPage({ page, d, canAnswer, records, floor }: { page: Feed; 
               {quiet.length > 0 && <button type="button" className="new-link day-quiet" onClick={() => setEvery(every === "all" ? "" : "all")}>{every === "all" ? "Leave out those that wrote nothing" : `${formatFigure(quiet.length)} more wrote nothing: ${quiet.slice(0, 6).map((m) => m.machine).join(", ")}${quiet.length > 6 ? "…" : ""}`}</button>}
             </Section>
           )}
-          <Section title="What the day added up to" note={`Whole units against the target${d.shift === "full" ? "" : `, ${d.shift} shift`}. Press a figure for its rows`} end={<span className="new-answers">{waiting > 0 && <Button aria-pressed={open === "waiting"} onClick={() => toggle("waiting")}>{formatFigure(waiting)} pieces wait for another part</Button>}<Button aria-pressed={open === "shift"} onClick={() => toggle("shift")}>The shift in figures</Button></span>}>
-            <DataTable label="What the day added up to" zoom={false} phone="cards" rows={page.lines.length ? [...page.depts, FINISHED] : []} empty={<Empty title="No line is shown to this account">They show with the right to see a line and its orders.</Empty>} rowKey={(x) => x.key} columns={deptColumns(page, d, (l, rows) => href("rows", { lineOf: l, ...rows }), toggle, records)} />
+          <Section title="What the day added up to" note={`Whole units against the target${d.shift === "full" ? "" : `, ${d.shift} shift`}. Press a figure for its components`} end={<span className="new-answers">{waiting > 0 && <Button aria-pressed={open === "waiting"} onClick={() => toggle("waiting")}>{formatFigure(waiting)} pieces wait for another part</Button>}<Button aria-pressed={open === "shift"} onClick={() => toggle("shift")}>The shift in figures</Button></span>}>
+            <DataTable label="What the day added up to" zoom={false} phone="cards" rows={page.lines.length ? [...page.depts, FINISHED] : []} empty={<Empty title="No line is shown to this account">They show with the right to see a line and its orders.</Empty>} rowKey={(x) => x.key} columns={deptColumns(page, d, open, toggle)} />
           </Section>
         </div>
       </Page>
@@ -91,6 +92,12 @@ export function TodayPage({ page, d, canAnswer, records, floor }: { page: Feed; 
   );
 }
 
+/** The department's figure a press opened, by its row, its line and its step ("d:cut:LV:bent"). */
+function pickedDept(page: Feed, open: string) {
+  const [d, row, line, word] = open.split(":"), of = d === "d" ? page.depts.find((x) => x.key === row) : undefined, l = page.lines.find((x) => x.line === line)?.line;
+  const share = of && l && of.cells[l].find((c) => c.word === (word ?? "") && c.state === "made");
+  return share ? { key: open, label: of.label, line: l, share } : undefined;
+}
 /** A machine is a card on a phone: what it made and what it asks, the rest in its panel. */
 const PHONE = new Set(["machine", "day", "night", "usual", "state"]);
 const plain = { sortable: false, filterable: false } as const;
@@ -114,14 +121,15 @@ const FINISHED: DeptDayRow = { key: "finished", label: "Finished units", cells: 
 const finishedWords = (l: Feed["lines"][number]) => (l.made === null ? "No paper" : `${formatFigure(l.made)}${l.target === null ? "" : ` of ${formatFigure(l.target)}`}`);
 const shareWords = (x: DeptDayRow, line: ProductLine) => x.cells[line].map((c) => `${c.state === "nopaper" ? (x.key === "deliver" ? "No MTR row" : "No paper") : c.share === null ? "–" : `${c.share}%`}${c.word && ` ${c.word}`}`).join(", ") || "–";
 
-function deptColumns(page: Feed, d: PageDay, rowsOf: (line: ProductLine, rows: { stage: string; q: string }) => string, toggle: (key: string) => void, records: boolean): Column<DeptDayRow>[] {
+const deptKey = (row: string, line: ProductLine, word: string) => `d:${row}:${line}:${word}`;
+function deptColumns(page: Feed, d: PageDay, open: string, toggle: (key: string) => void): Column<DeptDayRow>[] {
   const share = (x: DeptDayRow, line: ProductLine): ReactNode => {
     const of = page.lines.find((l) => l.line === line)!;
     if (x.key === "finished") return <button type="button" className="new-link day-press" onClick={() => toggle(line)}>{finishedWords(of)}</button>;
     const cells = x.cells[line];
     if (!cells.length || cells.every((c) => c.state === "nowork")) return NONE;
     if (cells.every((c) => c.state === "nopaper")) return <span className="day-nopaper">{x.key === "deliver" ? "No MTR row" : "No paper"}</span>;
-    return <span className="new-wrap">{cells.map((c, i) => <Fragment key={c.word}>{i > 0 && ", "}{c.state === "nopaper" ? <span className="day-nopaper">none {c.word}</span> : c.share === null ? "–" : records && c.rows ? <Link className="day-press" href={rowsOf(line, c.rows)}>{c.share}%{c.word && ` ${c.word}`}</Link> : `${c.share}% ${c.word}`}</Fragment>)}</span>;
+    return <span className="new-wrap">{cells.map((c, i) => <Fragment key={c.word}>{i > 0 && ", "}{c.state === "nopaper" ? <span className="day-nopaper">none {c.word}</span> : c.state === "nowork" ? "–" : <button type="button" className="new-link day-press" aria-pressed={open === deptKey(x.key, line, c.word)} aria-label={`${x.label}, ${LINE_NAME[line]}${c.word && `, ${c.word}`}: ${c.share === null ? "its components" : `${c.share}%`}`} onClick={() => toggle(deptKey(x.key, line, c.word))}>{c.share === null ? "Made" : `${c.share}%`}{c.word && ` ${c.word}`}</button>}</Fragment>)}</span>;
   };
   return [
     { id: "dept", header: "Department", value: (x) => x.label, width: 170, ...plain, cell: (x) => <b>{x.label}</b> },

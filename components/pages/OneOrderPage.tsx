@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Badge, Beside, Button, Facts, Figure, Figures, IconButton, Link, Loading, Notice, PageHead, Section, SidePanel, Status } from "hadi-ui";
 import { Copy } from "lucide-react";
 import { NeedsList } from "@/components/pages/NeedsList";
+import { PartsEnough } from "@/components/pages/PartsEnough";
 import { ClosingRows, OrderHistory, OrderPapers, OrdersOfIt, PlanRows } from "@/components/pages/OrderRecords";
 import { LateNote } from "@/components/pages/LateNote";
 import { useCopy } from "@/components/pages/useCopy";
@@ -84,6 +85,7 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
           how={{ counts: "The day its last component is expected.", rule: `What the orders up to this one still owe at each stage, over that stage's pace of the last ${finish?.paceDays ?? 0} recorded days; the slowest stage sets the day. A stage with no papers takes its target.`, source: "Shift papers and the plan's order" }} />}
       </Figures></div>
       {open ? <Section title={open.label} end={one && <Button variant="quiet" onClick={() => setShow("")}>Back to what finishes it</Button>}>{open.body}</Section> : one && <>
+        {f.left > 0 && !closed && <PartsEnough needs={one.needs} line={line} />}
         <Section title={one.finish.title} note={one.finish.sub} end={one.needs.length > 0 && <Button aria-pressed={as === "map"} onClick={() => setAs(as === "map" ? "" : "map")}>As a map</Button>}>
           {as === "map" && one.needs.length > 0 ? <OrderMap map={orderMapOf(page.name, f, one.needs, expected, late?.daysLate ?? null)} says={Object.fromEntries(one.needs.map((r) => [r.key, saysOf(r)]))} stations={dayHref(ordersHref("station", line), d)} /> : <NeedsList rows={one.needs} expected={finish ? expected : null} ordered={f.ordered} note={<>
             Units out of {formatFigure(f.ordered)}{one.needs.some((r) => r.need > f.ordered) && "; a part made more than once a unit counts its pieces"}.{one.outside.map((x) => ` ${componentName(x.name)} comes from outside: ${formatFigure(x.done)} supplied.`)}

@@ -3,8 +3,9 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { Ban, History as HistoryIcon, MoreHorizontal, Pencil, Plus, Undo2 } from "lucide-react";
-import { Badge, Beside, Button, Combobox, Empty, Failed, Field, Fold, IconButton, Loading, Menu, Notice, PageBar, SearchInput, Select, SidePanel, Textarea, TreeTable, useToast, type MenuEntry } from "hadi-ui";
-import { pasteBomMap, readPartsMap } from "@/app/orders/partsMapActions";
+import { Badge, Beside, Button, Combobox, Empty, Failed, Field, Fold, IconButton, Loading, Menu, Notice, PageBar, SearchInput, Segmented, Select, SidePanel, Textarea, TreeTable, useToast, type MenuEntry } from "hadi-ui";
+import { pasteBomMap, readMapOrders, readPartsMap } from "@/app/orders/partsMapActions";
+import { PartsEnough } from "@/components/pages/PartsEnough";
 import { MovedOrders } from "@/components/pages/records/ChangeForm";
 import { useUnsaved } from "@/components/useUnsaved";
 import { componentName } from "@/lib/domain/componentName";
@@ -12,6 +13,7 @@ import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import type { ProductLine } from "@/lib/domain/lines";
 import type { MapRowView, PartsMapView } from "@/lib/server/partsMap";
 import { mapTreeOf, TYPED_SOURCE } from "@/lib/tracking/partsMap";
+import { enoughStages } from "@/lib/tracking/partsEnough";
 import type { MovedMo } from "@/lib/tracking/recordingLog";
 import { MapChangeDialog, mapLineWords, type MapChange } from "./MapChange";
 
@@ -40,6 +42,7 @@ export function PartsMap({ line, model, mo = "", onModel, views, lines, onChange
   const picks = !!onModel; // Setup picks any map; an order shows its own
   const [view, setView] = useState<PartsMapView | null>(null), [error, setError] = useState(""), [busy, start] = useTransition(), toast = useToast();
   const [q, setQ] = useState(""), [component, setComponent] = useState(""), [keep, setKeep] = useState<Keep>("all");
+  const [made, setMade] = useState(false); // what its orders have made of its parts, in place of its lines
   const [change, setChange] = useState<MapChange | null>(null), [historyOf, setHistoryOf] = useState<MapRowView | null>(null), asked = useRef(0);
   const load = useCallback(() => start(async () => {
     const n = ++asked.current, r = await readPartsMap({ line, model, ...(picks ? {} : { counts: { mo } }) }).catch(() => ({ ok: false as const, error: "Check your connection and try again." }));
@@ -65,7 +68,9 @@ export function PartsMap({ line, model, mo = "", onModel, views, lines, onChange
   const cell = (f: (r: MapRowView) => ReactNode) => function LineCell(n: Node) { return n.row ? f(n.row) : <></>; }; // a component's row says its name alone
   const reset = () => { setQ(""); setComponent(""); setKeep("all"); };
 
-  const body = error ? <Failed title="The parts map did not open" onRetry={load}>{error}</Failed>
+  const hasOrders = picks && !!orders;
+  const body = made && hasOrders && view?.model ? <MapOrders key={`${line}|${view.model}|${view.at}`} line={line} model={view.model} />
+    : error ? <Failed title="The parts map did not open" onRetry={load}>{error}</Failed>
     : !view ? <Loading />
     : !view.model ? <Empty title={model ? `${model} has no parts map` : "No parts map on this line yet"}>A map comes with its BoM&apos;s plan, or ask Claude to bring it in.</Empty>
     : <>
@@ -90,6 +95,7 @@ export function PartsMap({ line, model, mo = "", onModel, views, lines, onChange
       <div className="new-bar"><PageBar label="Parts map: its BoM, its search and its filters" views={views}
         filters={<div className="new-picks">{lines}
           {onModel && <Field hideLabel label={line === "TR" ? "BoM" : "Map"}><Combobox label={line === "TR" ? "BoM" : "Map"} value={view?.model ?? (model || null)} placeholder="Pick a map" options={(view?.models ?? []).map((m) => ({ value: m.model, label: m.model }))} onChange={(v) => { if (v) { reset(); onModel(v); } }} /></Field>}
+          {hasOrders && <Segmented label="Show" value={made ? "made" : "lines"} onChange={(v) => setMade(v === "made")} options={[{ value: "lines", label: "Its lines" }, { value: "made", label: "Enough for" }]} />}
           <SearchInput label="Search in this map" placeholder="Part, number or drawing" value={q} onChange={setQ} />
           <Select aria-label="Component" value={component} onChange={(e) => setComponent(e.target.value)} options={[{ value: "", label: "Every component" }, ...[...new Set(rows.map((r) => r.component))].map((c) => ({ value: c, label: componentName(c) }))]} />
           <Select aria-label="Which lines" value={keep} onChange={(e) => setKeep(e.target.value as Keep)} options={(Object.keys(KEEPS) as Keep[]).map((k) => ({ value: k, label: KEEPS[k] }))} /></div>}
@@ -101,6 +107,17 @@ export function PartsMap({ line, model, mo = "", onModel, views, lines, onChange
       {change && view?.model && <MapChangeDialog line={line} model={view.model} parts={view.parts} change={change} onClose={() => setChange(null)} onSaved={done} />}
     </div>
   );
+}
+
+/** What the orders of a map on the plan have made of its parts (#1333): read when it is asked for. */
+function MapOrders({ line, model }: { line: ProductLine; model: string }) {
+  const [got, setGot] = useState<Awaited<ReturnType<typeof readMapOrders>> | null>(null), [again, setAgain] = useState(0);
+  useEffect(() => { let on = true; void readMapOrders({ line, model }).catch(() => ({ ok: false as const, error: "Check your connection and try again." })).then((r) => { if (on) setGot(r); }); return () => { on = false; }; }, [line, model, again]);
+  if (!got) return <Loading rows={6} />;
+  if (!got.ok) return <Failed title="What its orders have made did not open" onRetry={() => { setGot(null); setAgain((n) => n + 1); }}>{got.error}</Failed>;
+  const o = got.data;
+  if (!o || !enoughStages(o.needs).length) return <Empty title={o ? "No part of it is counted by its number" : "No order of this map is on the plan"}>{o ? "Its papers write whole components." : "It shows once an order comes."}</Empty>;
+  return <PartsEnough always needs={o.needs} line={line} note={`${formatFigure(o.orders)} order${o.orders === 1 ? "" : "s"} of ${model} on the plan, papers to ${formatDayShort(o.day)}`} />;
 }
 
 /** A transformer BoM with no line yet: its whole approved map pasted from Excel, shown with the orders it moves first. */

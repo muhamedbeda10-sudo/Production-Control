@@ -328,6 +328,7 @@ p.new-links { display: flex; }
 .plan-two > * { min-inline-size: 0; }
 /* a station's name with its component is read whole: the days are of that component */
 .plan-two .hd-lying span { white-space: normal; }
+.plan-h3 { margin: 0 0 var(--hd-space-2); font-size: 16px; }
 .plan-words { display: inline-block; white-space: normal; }
 /* Today (#1326): what the day asks in cards, each machine against its usual day */
 /* the filters of the day's rows share their line with the buttons */
@@ -373,3 +374,8 @@ p.new-links { display: flex; }
 .now-bar i { display: block; block-size: 100%; background: var(--hd-brand); }
 .now-off { display: grid; gap: 2px; margin-block-start: var(--hd-space-3); }
 .new-late-word { color: var(--hd-danger); }
+/* what each part is enough for (#1333): a card a component */
+.new-enough { display: grid; gap: var(--hd-space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
+.new-enough > * { min-inline-size: 0; }
+/* the stops by machine and cause over their table (#1333) */
+.new-stop-bars { min-inline-size: 0; }

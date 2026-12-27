@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, FileImage, History as HistoryIcon, Pencil, Plus, Trash2 } from "lucide-react";
-import { Badge, Button, CountFilter, DataTable, Empty, Notice, PageBar, SearchInput, Segmented, SidePanel, Status, useConfirm, type Column, type MenuEntry } from "hadi-ui";
+import { Badge, Button, Chart, CountFilter, DataTable, Empty, Notice, PageBar, SearchInput, Segmented, SidePanel, Status, useConfirm, type Column, type MenuEntry } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { deleteDowntime } from "@/app/records/downtimeActions";
 import { downloadXlsx } from "@/components/downloadXlsx";
@@ -15,6 +15,7 @@ import { formatDayShort } from "@/lib/domain/format";
 import { lineParam, shopOf } from "@/lib/domain/lines";
 import { isRosterDept, ROSTER_DEPT_LINE, rosterDeptName, WORK_CENTRE_LABEL, type RosterDept } from "@/lib/domain/shifts";
 import type { DowntimeDay, DowntimeRowDTO } from "@/lib/server/downtime";
+import { stopBars } from "@/lib/tracking/stopBars";
 import type { FloorProps } from "./AttendanceView";
 import { PhotoPanel } from "./PhotoPanel";
 import { RecordsLine, RecordsViews } from "./RecordsViews";
@@ -47,6 +48,7 @@ export function StopsView({ d, data, span, counts, papers, shots, byPaper, canFi
   const all = mine.filter((r) => !why || (why === "open" ? r.isOpen : r.reasonCode === why));
   const narrow = photo !== null && !whole && all.some((r) => r.recording === photo), rows = narrow ? all.filter((r) => r.recording === photo) : all;
   const reasons = [...mine.reduce((m, r) => m.set(r.reasonCode ?? "none", (m.get(r.reasonCode ?? "none") ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
+  const bars = narrow ? null : stopBars(all.map((r) => ({ machine: r.machineName, reason: r.reasonCode, hours: r.dayHours })), data.rows.map((r) => r.reasonCode));
   const open = (r: Row) => { setAt(r.id); setWhole(false); setPaper(r.recording == null ? "" : String(r.recording)); };
   const edit = (r: DowntimeRowDTO, resolve = false) => { if (canEdit(r)) setForm({ row: r, resolve }); };
   const remove = async (rs: Row[]) => {
@@ -98,6 +100,8 @@ export function StopsView({ d, data, span, counts, papers, shots, byPaper, canFi
             on={(line ? 1 : 0) + (needle ? 1 : 0) + (span > 1 ? 1 : 0)}
             actions={editable.length > 0 && <Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setForm({ row: null })}>Record a stop</Button>} /></div>
           {mine.length > 1 && <CountFilter label="Why they stopped" value={why ? [why] : []} onChange={(v) => setWhy(v.find((x) => x !== why) ?? "")} options={[...(mine.some((r) => r.isOpen) ? [{ value: "open", label: "Still stopped", count: mine.filter((r) => r.isOpen).length }] : []), ...reasons.filter(([k]) => k !== "none").map(([k, n]) => ({ value: k, label: downtimeLabel(k), count: n }))]} />}
+          {bars && photo === null && <div className="new-stop-bars"><Chart title={bars.title} kind="stacked" names unit="hours" height={190} labels={bars.machines} series={bars.causes}
+            note={`Hours stopped ${span === 1 ? "on this day" : `in these ${span} days`}, ${bars.others ? "the machines that stood longest" : "a bar a machine"}. Press a bar for its stops`} onOpen={(m, _, i) => { if (!bars.others || i < bars.machines.length - 1) setQ(m); }} /></div>}
           {(error || markError) && <div className="new-says"><Notice tone="danger">{error || markError}</Notice></div>}
         </>}
         table={wrap(<DataTable fill full phone="cards" onOpen={opens} name="records-stops" label="Machine stops" noun={{ one: "stop", other: "stops" }} columns={columns} rows={rows} rowKey={(r) => String(r.id)} openKey={at === null ? null : String(at)} rowTone={(r) => (r.isOpen ? "warning" : undefined)}

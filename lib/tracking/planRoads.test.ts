@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 import type { MonthPlan } from "./planHistory";
-import { lateLines, lateTitle, perDay, planChanges, planRoad, queueTitle, readyKey, roadsTitle, stationQueues, weekSays, weekTitle, type LinePlan, type QueueStep } from "./planRoads";
+import { lateLines, lateTitle, perDay, planChanges, planGrew, planRoad, queueTitle, readyKey, roadsTitle, stationQueues, weekDaysTitle, weekSays, weekTitle, type LinePlan, type QueueStep } from "./planRoads";
 
 const plan = (over: Partial<LinePlan> = {}): LinePlan => ({ line: "TR", month: "December 2026", planned: 270, left: 90, workDays: 5, pace: { made: 70, days: 7 }, ...over });
 
@@ -59,12 +59,14 @@ describe("the queues (R023)", () => {
   });
 });
 
-it("the week: what it finished, what earlier weeks left, and the days that passed open", () => {
+it("the week: what it finished, what earlier weeks left, and what each day asked", () => {
   const cell = (req: number, painted: number) => ({ req, cut: req, weld: req, shb: req, painted, finish: painted, delivered: 0, na: 0, over: 0, osp: 0 }), row = (painted: number) => ({ bom: "B", mos: ["1"], items: { TANK: cell(10, painted) } });
-  const day = (iso: string, label: string, isPast: boolean, ...rows: ReturnType<typeof row>[]) => ({ iso, label, isPast, isToday: false, rows });
+  const day = (iso: string, label: string, isPast: boolean, ...rows: ReturnType<typeof row>[]) => ({ iso, label, isPast, isToday: false, rows, req: rows.length * 10, covered: rows.reduce((s, r) => s + r.items.TANK.finish, 0) });
   const week = { planNo: 51, req: 50, covered: 30, days: [day("2026-12-19-balance", "Balance", true, row(0), row(10)), day("2026-12-20", "Sunday 20 Dec", true, row(5), row(10)), day("2026-12-21", "Monday 21 Dec", true, row(10)), day("2026-12-24", "Thursday 24 Dec", false, row(0))] } as unknown as WeeklyPlanTracker;
   const w = weekSays(week)!;
-  expect(w).toEqual({ week: 51, asked: 50, finished: 30, carried: 1, passed: [{ day: "Sunday", open: 1 }] });
+  expect(w).toEqual({ week: 51, asked: 50, finished: 30, before: { asked: 20, finished: 10 }, days: [{ day: "Sun 20", asked: 20, finished: 15 }, { day: "Mon 21", asked: 10, finished: 10 }, { day: "Thu 24", asked: 10, finished: 0 }] });
+  expect(weekDaysTitle(w)).toBe("Thu 24 has the most left: 10 of 10");
+  expect(weekDaysTitle({ days: [{ day: "Sun 20", asked: 5, finished: 5 }] })).toBe("Every day of the week is finished");
   expect(weekTitle(w)).toBe("Week 51 finished 60% of its sheet");
   expect(weekSays(null)).toBeNull();
 });
@@ -75,4 +77,23 @@ it("late orders: a day with no paper is a gap, and a line that had none is left 
   expect(lateTitle(lines, days)).toBe("3 fewer late transformer orders than on 3 Dec");
   expect(lateTitle([], days)).toBe("No order was late this month");
   expect(lateTitle([], days, false)).toBe("No day of this month is recorded yet");
+});
+
+describe("how a plan came to what it asks for (made-up units)", () => {
+  const plan = (planned: number, grew: [string, number][], fromSheet = 3) => ({ line: "MB" as const, planned, fromSheet, grew: grew.map(([day, units]) => ({ day, units })) });
+  it("goes from the first plan to the plan now, a step a day", () => {
+    const g = planGrew(plan(220, [["2026-12-17", 10], ["2026-12-24", -5], ["2026-12-27", 100]]))!;
+    expect(g).toEqual({ title: "Meter boxes: 100 of the 105 units added came on 27 Dec", from: { label: "First plan", value: 115 }, steps: [{ label: "17 Dec", value: 10 }, { label: "24 Dec", value: -5 }, { label: "27 Dec", value: 100 }], to: 220 });
+    expect(g.from.value + g.steps.reduce((s, x) => s + x.value, 0)).toBe(g.to);
+  });
+  it("begins with its first day when no sheet brought it, and says when nothing moved since", () => {
+    expect(planGrew(plan(50, [["2026-12-09", 40], ["2026-12-10", 10]], 0))).toMatchObject({ title: "Meter boxes: 10 units came after the first plan", from: { label: "First plan, 9 Dec", value: 40 }, steps: [{ label: "10 Dec", value: 10 }] });
+    expect(planGrew(plan(40, [["2026-12-09", 40]], 0))).toBeNull();
+    expect(planGrew(plan(40, []))).toBeNull();
+  });
+  it("names the days that moved it most and adds up the others", () => {
+    const g = planGrew(plan(1000, [["2026-12-01", 1], ["2026-12-02", 2], ["2026-12-03", 300], ["2026-12-04", 40], ["2026-12-05", 50], ["2026-12-06", 60], ["", 7]]))!;
+    expect(g.steps).toEqual([{ label: "3 Dec", value: 300 }, { label: "4 Dec", value: 40 }, { label: "5 Dec", value: 50 }, { label: "6 Dec", value: 60 }, { label: "3 other days", value: 10 }]);
+    expect(g.from.value).toBe(540);
+  });
 });
