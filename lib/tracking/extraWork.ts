@@ -12,8 +12,8 @@ import type { LogEntry, LogSourceRow } from "./recordingLog";
 
 /** The TrackRow tab extra work is kept under (not an engine input: `INPUT_TABS` leaves it out). */
 export const EXTRA_TAB = "extra";
-/** What kind of work it was. */
-export const EXTRA_KINDS = ["Recut", "Repair", "Repaint", "Extra part", "Other"] as const;
+/** What kind of work it was. Rework = a step done again on the same piece (studs, grinding); Scrap = pieces thrown away. */
+export const EXTRA_KINDS = ["Recut", "Repair", "Repaint", "Rework", "Scrap", "Extra part", "Other"] as const;
 export type ExtraKind = (typeof EXTRA_KINDS)[number];
 
 /** An extra-work row's columns. */
@@ -74,11 +74,22 @@ export function extraCells(r: ExtraDraft, from: string): Cell[] {
 
 const text = (c: Cell | undefined) => (c === undefined || c === null ? "" : String(c).trim());
 
-/** An extra-work row in words (Change history, a review). */
-export const extraSubject = (cells: readonly Cell[]): string =>
-  `Extra work ${typeof cells[EXTRA_COLS.date] === "number" ? isoOf(Math.floor(cells[EXTRA_COLS.date] as number)) : ""} ${text(cells[EXTRA_COLS.shift])} ${text(cells[EXTRA_COLS.item])}`.replace(/\s+/g, " ").trim();
+const squeezed = (s: string) => s.replace(/\s+/g, " ").trim();
+const whenOf = (cells: readonly Cell[]) => { const d = cells[EXTRA_COLS.date]; return `Extra work ${typeof d === "number" ? isoOf(Math.floor(d)) : ""} ${text(cells[EXTRA_COLS.shift])}`; };
+/** What an extra-work row is about (Change history's subject). */
+export const extraSubject = (cells: readonly Cell[]): string => squeezed(`${whenOf(cells)} ${text(cells[EXTRA_COLS.item])}`);
+/** An extra-work row whole, in words (a review, a card, a line of Change history), its kind with it. */
+export const extraWords = (cells: readonly Cell[]): string => {
+  const qty = cells[EXTRA_COLS.qty];
+  return squeezed(`${whenOf(cells)}: ${typeof qty === "number" ? qty : "?"} × ${text(cells[EXTRA_COLS.item])}, ${extraKindOf(cells)}`);
+};
 /** An extra-work row's line, when it names one. */
 export const extraLineOf = (cells: readonly Cell[]): ProductLine | null => { const l = text(cells[EXTRA_COLS.line]); return isProductLine(l) ? l : null; };
+
+/** An extra-work row's kind, as the screens say it. */
+export const extraKindOf = (cells: readonly Cell[]): string => text(cells[EXTRA_COLS.kind]) || "Other";
+/** A row's cells with another kind: nothing else of it changes. */
+export const withKind = (cells: readonly Cell[], kind: ExtraKind): Cell[] => Array.from({ length: Math.max(cells.length, EXTRA_COLS.kind + 1) }, (_, i) => (i === EXTRA_COLS.kind ? kind : cells[i] ?? ""));
 
 /** The stored rows as the Log's entries (one shape with the production rows, so the Day summary and Machine output read
  *  them as they read a paper's line): the item is the part, `extra` its kind; no FG, Parts # or placement. */
@@ -92,23 +103,24 @@ export function extraEntries(rows: readonly LogSourceRow[]): LogEntry[] {
       placed: "", placedOk: false, placedMo: text(c[EXTRA_COLS.mo]), origin: r.origin === "app" ? "app" : "sheet", by: r.recordedBy,
       at: r.recordedAt?.toISOString() ?? null, source: r.fromFile ?? "", recording: r.recordingId, changed: r.changedAt !== null,
       voided: r.voidedAt ? { at: r.voidedAt.toISOString(), by: r.voidedBy, reason: r.voidReason } : null,
-      extra: text(c[EXTRA_COLS.kind]) || "Other",
+      extra: extraKindOf(c),
     };
   });
 }
 
-/** An extra-work row's identity: everything but its note (a paper's line read twice is the same line). */
-const keyOf = (cells: readonly Cell[]) => cells.slice(0, EXTRA_COLS.note).map((c, i) => (i === EXTRA_COLS.date && typeof c === "number" ? String(Math.floor(c)) : text(c).toLowerCase())).join("|");
+/** An extra-work row's identity: everything but its note (a paper's line read twice is the same line)
+ *  and its kind, which may have been changed since (#1327); two kinds on one paper are two lines. */
+const keyOf = (cells: readonly Cell[]) => cells.slice(0, EXTRA_COLS.note).map((c, i) => (i === EXTRA_COLS.kind ? "" : i === EXTRA_COLS.date && typeof c === "number" ? String(Math.floor(c)) : text(c).toLowerCase())).join("|");
 
 /** Why an extra-work row is not simply recorded (Beda 14-12: never the same work twice): the same line already recorded
  *  (live rows only), or twice in this review. Null: clean; else recorded only when "record anyway" is ticked on it. */
 export function extraFlags(held: readonly (readonly Cell[])[], rows: readonly (readonly Cell[])[]): (string[] | null)[] {
   const was = new Set(held.map(keyOf)), seen = new Set<string>();
   return rows.map((c) => {
-    const k = keyOf(c), why: string[] = [];
+    const k = keyOf(c), own = `${k}|${extraKindOf(c).toLowerCase()}`, why: string[] = [];
     if (was.has(k)) why.push("already recorded");
-    if (seen.has(k)) why.push("twice in this review");
-    seen.add(k);
+    if (seen.has(own)) why.push("twice in this review");
+    seen.add(own);
     return why.length ? why : null;
   });
 }

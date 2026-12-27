@@ -117,6 +117,11 @@ describe("Change history sentences of recorded rows", () => {
   it("papers, voids, put-backs, fixes, attendance", () => {
     expect(trackRowSentence({ action: "insert", subject: "SF01/MO/1", changed: [], before: null, after: c })).toBe("Recorded 4 × BODY at Cutting (Punch 3), 2026-12-08 Day");
     expect(trackRowSentence({ action: "update", subject: "SF01/MO/1", changed: ["voided"], before: { cells: c }, after: { cells: c, voided: true, reason: "twice" } })).toBe("Voided the record of 4 × BODY at Cutting (Punch 3), 2026-12-08 Day");
+    // extra work: its kind before and after (#1327)
+    const x = (kind: string) => [46364, "Day", "TR", "Painting", "", "Logo plate", 6, kind, "", "from a.jpg"];
+    const kindChange = { action: "update", subject: "Extra work 2026-12-08 Day Logo plate", changed: ["kind"], before: { cells: x("Other") }, after: { cells: x("Scrap") } };
+    expect(trackRowSentence(kindChange)).toMatch(/^Fixed the record of Extra work \S+ Day: 6 × Logo plate, Other$/);
+    expect(trackRowChanges(kindChange)).toEqual([{ label: "Kind", from: "Other", to: "Scrap" }]);
     expect(trackRowSentence({ action: "update", subject: "SF01/MO/1", changed: ["restored"], before: { cells: c, voided: true }, after: { cells: c } })).toMatch(/^Put back/);
     const fixed = [...c]; fixed[6] = 6;
     expect(trackRowSentence({ action: "update", subject: "SF01/MO/1", changed: ["qty"], before: { cells: c }, after: { cells: fixed } })).toMatch(/^Fixed the record of 4 × BODY/);
