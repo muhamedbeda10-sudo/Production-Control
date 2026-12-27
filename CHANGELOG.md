@@ -6,6 +6,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 Nothing yet.
 
+## 2026-12-27 afternoon 98, Riyadh (scrap and rework have a name #1327)
+
+- Deploy note: no migration, no recorded figure changed. Way back: release 97, master `04b28cef`.
+- **Scrap and rework have a name** (#1327): extra work takes two more kinds, Rework (a step done again: studs, grinding) and Scrap (pieces thrown away, never taken off the good ones). They stand beside the machine on Today and in Work on no order, each with its count. The kind of an extra work row is changed from its menu on All rows, one row or several, or by Claude; its quantity and its day stay, the old kind is kept in Change history. No figure changes.
+
 ## 2026-12-27 afternoon 97, Riyadh (the day each line of the week is likely to leave #1338; an older day shows only its own work #1334; the assistant's panel, not connected yet #1330)
 
 - Deploy note: no migration, nothing recorded changes. The engine's version moves to B29, so the stored days are written again in the background for some minutes. Way back: release 96, master `dfffc5d9`.
