@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { BoardCell, BoardColumn } from "./orderBoard";
 import type { OrderRow } from "./orderList";
-import { boxesSays, callOf, callRow, callsOf, callTypes, expectedWords, holdsWords, type CallRow, type CallTo } from "./orderCalls";
+import { boxesSays, barsOf, callOf, callRow, callsOf, callTypes, expectedWords, holdsWords, type CallRow, type CallTo } from "./orderCalls";
+import { MB_PART_LABEL } from "./boxParts";
 import type { OrderPart, OrderParts } from "@/lib/tracking/engine";
 
 // #1324, ADR 0141: the late orders by who to call, then the others in their own groups.
@@ -27,6 +28,31 @@ describe("who a late order asks for", () => {
   it("Area 2 when all is made, and whoever holds it when it is on hold", () => {
     expect(callOf(order("A", { held: "made" }))).toBe("made");
     expect(callOf(order("A", { held: "hold" }))).toBe("hold");
+  });
+});
+
+describe("an order's components, a bar each", () => {
+  const bars = (more: Partial<OrderRow>) => barsOf(order("A", more), "TR", COLUMNS);
+  it("draws what is finished, tells one not begun from one the order does not have, and marks the one that holds it", () => {
+    expect(bars({ cells: { TN: cell(30, [["Cut", 27], ["Welding", 10]], "Cut"), CF: cell(30, [["Cut", 0]]) } })).toEqual({ holdsBar: "Tank", bars: [
+      { name: "Tank", short: "TN", done: 10, applies: true }, { name: "Core frame", short: "CF", done: 0, applies: true }, { name: "Cable box", short: "CB", done: 0, applies: false }] });
+  });
+  it("counts a unit bought outside as ready", () => {
+    expect(bars({ cells: { TN: { ...cell(10, [["Cut", 10]]), outside: 20 } } }).bars[0].done).toBe(30);
+    expect(bars({ cells: { TN: { ...cell(0, [["Cut", 0]]), outside: 30 } } }).bars[0]).toMatchObject({ name: "Tank, bought outside", done: 30, applies: true });
+  });
+  it("counts a component of several pieces a box by the boxes it is enough for", () => {
+    const hinge = (done: number) => barsOf(order("A", { cells: { HNG: { ...cell(90, [["Cut", 90]]), done } } }), "MB", [{ key: "HNG", label: "Hinge cover" }]).bars[0].done;
+    expect([hinge(90), hinge(44), hinge(2)]).toEqual([30, 14, 0]);
+  });
+  it("marks none when no component is named, and draws none for an order made whole", () => {
+    expect(bars({ cells: { TN: cell(30, [["Cut", 30]]) } }).holdsBar).toBeNull();
+    expect(barsOf(order("A", { cells: { whole: cell(30, [["Cut", 3]], "Cut") } }), "LV", [{ key: "whole", label: "Panel" }])).toEqual({ bars: [], holdsBar: null });
+  });
+  it("shortens a meter box's names to letters that differ", () => {
+    const short = barsOf(order("A", { cells: { BOX: cell(1, [["Cut", 1]]) } }), "MB", Object.entries(MB_PART_LABEL).map(([key, label]) => ({ key, label }))).bars.map((b) => b.short);
+    expect(short.slice(0, 8)).toEqual(["BO", "MD", "BC", "IT", "IB", "HC", "DG", "IC"]);
+    expect(new Set(short).size).toBe(short.length);
   });
 });
 

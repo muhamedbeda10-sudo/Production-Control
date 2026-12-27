@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Download } from "lucide-react";
-import { Button, Chart, DataTable, Empty, Link, LyingBars, Notice, PageBar, Section, Segmented, Status, useMedia, type Column } from "hadi-ui";
+import { Bridge, Button, Chart, DataTable, Empty, Link, LyingBars, Notice, PageBar, Section, Segmented, Status, useMedia, type Column } from "hadi-ui";
 import { Page } from "@/components/pages/Page";
 import { downloadWorkbook } from "@/components/downloadXlsx";
 import { PlansTabs } from "@/components/pages/plans/PlansTabs";
@@ -15,7 +15,7 @@ import { ordersHref, plansHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { PlanCard, PlansOverview } from "@/lib/server/plansPage";
 import type { KindRow } from "@/lib/tracking/workRules";
-import { lateTitle, perDay, queueTitle, roadsTitle, weekTitle, type LateLine, type RoadState, type StationQueue } from "@/lib/tracking/planRoads";
+import { lateTitle, perDay, queueTitle, roadsTitle, weekDaysTitle, weekTitle, type LateLine, type RoadState, type StationQueue } from "@/lib/tracking/planRoads";
 
 const NONE = "–";
 const some = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "" : "s"}`;
@@ -37,6 +37,7 @@ export function MonthPage({ plan, d, late, ended }: { plan: PlansOverview; d: Pa
   const router = useRouter(), phone = useMedia("(max-width: 640px)"), [ofRaw, setOf] = useAddress("of");
   const asked = lineParam(ofRaw), of = plan.types.find((t) => t.line === asked) ?? plan.types[0], over = plan.workDays <= 0;
   const known = plan.queues.filter((q) => q.days !== null), unknown = plan.queues.filter((q) => q.days === null), toCut = plan.toCut.filter((c) => c.components > 0);
+  const grew = plan.roads.flatMap((r) => (r.plan?.grew ? [{ r, plan: r.plan, g: r.plan.grew }] : [])), week = plan.week, weekHref = dayHref(plansHref("week"), d);
   return (
     <Page>
       <QuietHead>Will the plan finish, and what changed in it?</QuietHead>
@@ -48,6 +49,13 @@ export function MonthPage({ plan, d, late, ended }: { plan: PlansOverview; d: Pa
           <p className="hd-muted new-foot">Made counts the month&apos;s own plan to date, the units the MTR took with no paper too. The pace is what the line finished over its last 7 recorded days, any order.</p>
           {plan.older.length > 0 && <p className="new-foot">Other months still open: {plan.older.map((p, i) => <span key={p.key}>{i > 0 && ", "}<Link href={planHref(p, d, p.key)}>{LINE_NAME[p.line]}, {p.month || "no month"}</Link> {formatFigure(p.left)} left</span>)}.</p>}
         </Section>
+        {grew.length > 0 && (
+          <Section title="How the plans came to what they ask for" note="Units on the month's plan, a step a day it changed">
+            <div className="plan-lines">{grew.map(({ r, plan: p, g }) => (
+              <article key={r.line} className="plan-card"><Bridge title={g.title} from={g.from} steps={g.steps} to={{ label: "The plan now", value: g.to }} better="less" /><p><Link href={planHref(r, d, p.key)}>What came, order by order</Link></p></article>
+            ))}</div>
+          </Section>
+        )}
         <div className="plan-two">
           <Section title="What is left, by type" note="Every open order, older months too"
             end={plan.types.length > 1 && <Segmented label="Line" value={of.line} onChange={(v) => setOf(v)} options={plan.types.map((t) => ({ value: t.line, label: phone ? t.line : LINE_NAME[t.line] }))} />}>
@@ -62,12 +70,17 @@ export function MonthPage({ plan, d, late, ended }: { plan: PlansOverview; d: Pa
             {toCut.length > 0 && <p className="new-foot">Components not cut yet: {toCut.map((c, i) => <span key={c.line}>{i > 0 && ", "}{LINE_NAME[c.line]} <Link href={dayHref(`${ordersHref("station", c.line)}&at=Cut`, d)}>{formatFigure(c.components)}</Link></span>)}.</p>}
           </Section>
         </div>
-        {plan.week && (
-          <Section title={weekTitle(plan.week)} note={`Transformers: ${formatFigure(plan.week.finished)} of ${formatFigure(plan.week.asked)} components`} end={<Link href={dayHref(plansHref("week"), d)}>Open the week, day by day</Link>}>
-            <p className="new-foot">
-              {plan.week.carried > 0 && `${some(plan.week.carried, "row")} left from earlier weeks ${plan.week.carried === 1 ? "is" : "are"} still open. `}
-              {plan.week.passed.length > 0 ? `Days that passed with rows still open: ${plan.week.passed.map((p) => `${p.day} ${formatFigure(p.open)}`).join(", ")}. ` : "No day passed with a row still open. "}{ended}
-            </p>
+        {week && (
+          <Section title={weekTitle(week)} note={`Transformers: ${formatFigure(week.finished)} of ${formatFigure(week.asked)} components`} end={<Link href={weekHref}>Open the week, day by day</Link>}>
+            <div className="plan-two">
+              {week.days.length > 0 && <Chart title={weekDaysTitle(week)} unit="components" height={230} names figures={!phone} labels={week.days.map((x) => x.day)} onOpen={() => router.push(weekHref)}
+                series={[{ name: "Asked for that day", values: week.days.map((x) => x.asked), plan: true }, { name: "Finished", values: week.days.map((x) => x.finished) }]} />}
+              <div>
+                {week.asked > week.finished && <><h3 className="plan-h3">What is left: {some(week.asked - week.finished, "component")}</h3>
+                  <LyingBars label="What is left of the week's sheet" unit="components" items={[{ label: "From earlier weeks", value: week.before.asked - week.before.finished }, { label: "From this week", value: week.asked - week.finished - (week.before.asked - week.before.finished) }].map((x) => ({ ...x, onOpen: () => router.push(weekHref) }))} /></>}
+                <p className="new-foot">{week.before.asked > 0 && `Earlier weeks ask for ${formatFigure(week.before.asked)} of it, ${formatFigure(week.before.finished)} finished. `}{ended}</p>
+              </div>
+            </div>
           </Section>
         )}
         {late}

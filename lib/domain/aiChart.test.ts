@@ -26,7 +26,7 @@ describe("bars, lines, areas and combos", () => {
 
   it("finds the series itself when none are listed, and caps them", () => {
     const row = Object.fromEntries([["name", "A"], ...Array.from({ length: 9 }, (_, i) => [`s${i}`, i])]);
-    expect(as({ type: "line", data: [row] }, "line").series).toEqual(["s0", "s1", "s2", "s3", "s4", "s5"]);
+    expect(as({ type: "line", data: [row] }, "line").series).toEqual(["s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7"]);
   });
 
   it("stacks into shares, draws target lines and picks out what matters", () => {

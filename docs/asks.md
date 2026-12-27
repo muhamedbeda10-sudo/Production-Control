@@ -24,3 +24,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A024 | The things done most to an order, a machine or a row where the hand is, in one round menu | 2026-12-26 | #1331 |
 | A025 | The dark look with no green in it, easy on the eyes: the soft charcoal picked from two drawings | 2026-12-27 | #1342 |
 | A026 | Plan from the data there is: first the day each line of the week is likely to leave and whether it fits; an older day shows only what was recorded up to it | 2026-12-27 | #1334, #1338 |
+| A027 | Charts that make the pages easier: what each part is enough for, how a plan grew, the week by day, a department's components, the stops by cause, one colour a component | 2026-12-27 | #1333 |
