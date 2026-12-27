@@ -6,6 +6,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 Nothing yet.
 
+## 2026-12-27 afternoon 94, Riyadh (a card says what a word means #1317)
+
+- Deploy note: no migration, no figure changed. Way back: release 93, master `29513d8f`.
+- **A card says what a word means** (#1317): rest the mouse on a worked out column or a state (a finger: tap it; the keys: ?) and a small card says how it is counted, its rule and where it comes from, on Today, Orders, one order, Records, Handover and the checks. A word that says itself has none.
+
 ## 2026-12-27 afternoon 93, Riyadh (the menu at the side #1316; the assistant's part behind the pages #1329)
 
 - Deploy note: one add-only migration (four empty tables), nothing dropped or rewritten; no figure changed. Way back: release 92, master `f71af2d0`.
