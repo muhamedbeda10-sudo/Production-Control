@@ -2,7 +2,7 @@
 
 import { useState, type CSSProperties } from "react";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
-import type { Glance, LookDays } from "@/lib/domain/look";
+import type { Glance, LookDays, LookList } from "@/lib/domain/look";
 
 // The small drawings of a look (#1355): a ring, an order's way through its stations, the last days, the parts of what is
 // left, figures against their target, and the row on its photo. Colours are Hadi's; every figure is written beside its mark.
@@ -71,14 +71,14 @@ export function Shares({ of: s }: { of: NonNullable<Glance["shares"]> }) {
   );
 }
 
-export function Bars({ of: b }: { of: NonNullable<Glance["bars"]> }) {
+export function Bars({ of: b }: { of: LookList }) {
   const most = Math.max(1, ...b.items.map((x) => Math.max(x.n, x.of ?? x.all ?? 0)));
   return (
     <figure className="look-bars">
       <figcaption>{b.label}</figcaption>
       <ul>{b.items.map((x) => (
-        <li key={x.name} data-tone={x.of === null ? undefined : x.n >= x.of ? "success" : x.n < x.of / 2 ? "danger" : "warning"}>
-          <span>{x.name}</span><i aria-hidden style={css({ "--wide": `${Math.round((x.n / most) * 100)}%`, ...(x.of === null ? {} : { "--to": `${Math.round((x.of / most) * 100)}%` }) })} data-to={x.of === null ? undefined : ""} /><b>{formatFigure(x.n)}{(x.of ?? x.all) === undefined || (x.of === null && !x.all) ? "" : <small> of {formatFigure(x.of ?? x.all ?? 0)}</small>}</b>
+        <li key={`${x.name}|${x.sub ?? ""}`} data-tone={x.of === null ? undefined : x.n >= x.of ? "success" : x.n < x.of / 2 ? "danger" : "warning"}>
+          <span>{x.name}{x.sub && <small>{x.sub}</small>}</span><i aria-hidden style={css({ "--wide": `${Math.round((x.n / (b.share && x.all ? x.all : most)) * 100)}%`, ...(x.of === null ? {} : { "--to": `${Math.round((x.of / most) * 100)}%` }) })} data-to={x.of === null ? undefined : ""} /><b>{formatFigure(x.n)}{(x.of ?? x.all) === undefined || (x.of === null && !x.all) ? "" : <small> of {formatFigure(x.of ?? x.all ?? 0)}</small>}</b>
         </li>
       ))}</ul>
     </figure>

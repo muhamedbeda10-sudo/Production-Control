@@ -1,11 +1,13 @@
 import "server-only";
-import type { Glance, LookAsk } from "@/lib/domain/look";
+import { PIECE_MOST } from "@/lib/domain/cardPieces";
+import { drawnDays, type Glance, type LookAsk, type LookList } from "@/lib/domain/look";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { isoOf, serialOf } from "@/lib/domain/dates";
 import type { PageDay } from "@/lib/domain/pageDay";
 import { componentName } from "@/lib/domain/componentName";
 import { formatDateTime, formatDayShort, formatFigure } from "@/lib/domain/format";
-import { LINE_NAME, type ProductLine } from "@/lib/domain/lines";
+import { rowsOfLine } from "@/lib/domain/lv";
+import { LINE_NAME, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import { HELD_LABEL, type HeldAt } from "@/lib/domain/orderBoard";
 import { typeOf } from "@/lib/domain/orderCalls";
 import { recordedPieces } from "@/lib/domain/rules/partNumbers";
@@ -13,10 +15,10 @@ import { machineWorkCentre, WORK_CENTRE_LABEL } from "@/lib/domain/shifts";
 import { prisma } from "@/lib/db";
 import { deptsOfRow, lineOfGroup, rowLabel } from "@/lib/tracking/dayDepts";
 import { dayMachines, rowMachine, type DayMachine } from "@/lib/tracking/dayMachines";
-import { addedByDay, drawnDays, lastPaper, manyOf, orderWords, roadOf, roadWords, usualWords } from "@/lib/tracking/look";
+import { addedByDay, lastPaper, manyOf, orderWords, roadOf, roadWords, usualWords } from "@/lib/tracking/look";
 import { inSheets, machineName } from "@/lib/tracking/machineDays";
 import { expectedOf } from "@/lib/tracking/orderSays";
-import { workByOrder } from "@/lib/tracking/ordersNow";
+import { workByOrder, type WorkBy } from "@/lib/tracking/ordersNow";
 import { planRoad } from "@/lib/tracking/planRoads";
 import { WENT_LABEL } from "@/lib/tracking/rowPlaces";
 import { kindRows, totals } from "@/lib/tracking/workRules";
@@ -50,23 +52,32 @@ async function lastDays(day: string, n = DAYS): Promise<string[]> {
 const soon = <T,>(p: Promise<T>, ms = 250): Promise<T | null> => Promise.race([p.catch((e: unknown) => { logError("a glance's read failed", e); return null; }), new Promise<null>((r) => setTimeout(() => r(null), ms))]);
 const PARTIAL = { partial: true as const }, isWhole = (g: Glance | null) => !g?.partial;
 const shortMo = (mo: string) => mo.replace(/^.*\/MO\//, "");
+/** An order as it is named everywhere: its BoM first, its number after it (Beda 27-12). */
+const named = (bom: string | undefined, mo: string) => [bom, shortMo(mo)].filter(Boolean).join(", ");
+const listName = (bom: string | undefined, mo: string) => (bom ? { name: bom, sub: shortMo(mo) } : { name: shortMo(mo) });
 
 /** Every row up to a day, each on the line the engine placed it on, as Today reads them. */
 const logTo = oncePerInputs(async (day: string) => { const log = await logView("2000-01-01", day); return log && [...log.entries, ...log.extra]; }, 3);
 
 // ---------- the order and the BoM ----------
 
-interface Worked { day: string; pieces: number; stage: string; machine: string }
+type Run = NonNullable<Awaited<ReturnType<typeof engineTracker>>>;
+/** The orders of the plans, as the rows' pieces are placed on them. */
+const knownMos = (run: Run, lines: readonly ProductLine[] = PRODUCT_LINES) => new Set([...(lines.includes("TR") ? run.tr : []), ...lines.flatMap((l) => (l === "TR" ? [] : rowsOfLine(run.lv, l)))].map((r) => r.mo.trim().toUpperCase()));
+/** The lists with something in them, as long as a card may ask for. */
+const listed = (all: readonly LookList[]): LookList[] => all.flatMap((l) => (l.items.length ? [{ ...l, items: l.items.slice(0, PIECE_MOST) }] : []));
+
+interface Worked { day: string; pieces: number; stage: string; machine: string; by: WorkBy[] }
 /** Every order's worked days, its pieces of each and the station that made most of them: Working now's own rule (#1324). */
 const worked = oncePerInputs(async (day: string): Promise<Map<string, Worked[]>> => {
   const [log, run] = await Promise.all([logTo(day), engineTracker(day)]), out = new Map<string, Worked[]>();
   if (!log || !run) return out;
-  const known = new Set([...run.tr, ...run.lv].map((r) => r.mo.trim().toUpperCase())), byDay = new Map<string, typeof log>();
+  const known = knownMos(run), byDay = new Map<string, typeof log>();
   for (const e of log) byDay.set(e.day, [...(byDay.get(e.day) ?? []), e]);
   for (const [d, rows] of [...byDay].sort((a, b) => a[0].localeCompare(b[0]))) {
     for (const [mo, by] of workByOrder(rows, known).by) {
       const most = [...by].sort((a, b) => b.pieces - a.pieces)[0];
-      if (most) out.set(mo, [...(out.get(mo) ?? []), { day: d, pieces: by.reduce((n, w) => n + w.pieces, 0), stage: most.stage, machine: most.machine }]);
+      if (most) out.set(mo, [...(out.get(mo) ?? []), { day: d, pieces: by.reduce((n, w) => n + w.pieces, 0), stage: most.stage, machine: most.machine, by }]);
     }
   }
   return out;
@@ -80,16 +91,21 @@ async function orderLook(line: ProductLine, of: { mo?: string; bom?: string }, d
   const says = orderWords({ ordered, left }, one.needs, finish?.got ? expectedOf(one.needs, mos, finish.got.rows.filter((r) => r.line === line)) : {}, daysLate);
   const by = new Map<string, number>(), all = mos.flatMap((m) => work.get(m.toUpperCase()) ?? []).sort((a, b) => a.day.localeCompare(b.day)), last = all.at(-1);
   for (const w of all) by.set(w.day, (by.get(w.day) ?? 0) + w.pieces);
+  const at = totals(all.flatMap((w) => w.by), (w) => [w.stage, w.machine].filter(Boolean).join(", "), (w) => w.pieces);
   const [first] = one.rows, due = one.rows.map((r) => r.due).filter((d) => !!d).sort()[0], reason = of.mo ? mine[0]?.reason : null;
   return {
-    ...(finish ? {} : PARTIAL), title: of.mo ? shortMo(first.mo) : first.bom, of: [typeOf(line, first.kva), first.customer, of.mo ? first.bom : manyOf(mos.length, "order")].filter(Boolean).join(", "),
+    ...(finish ? {} : PARTIAL), title: first.bom || shortMo(first.mo), of: [of.mo ? first.bom && shortMo(first.mo) : manyOf(mos.length, "order"), typeOf(line, first.kva), first.customer].filter(Boolean).join(", "),
     lead: says.lead, tone: says.tone, ring: { done: Math.max(0, ordered - left), of: ordered }, road: roadOf(one.needs), ...(says.holds ? { holds: says.holds } : {}),
-    days: drawnDays({ label: `Pieces on it, the last ${days.length} recorded days`, days: days.map((d) => ({ day: d, n: by.get(d) ?? 0 })), mark: null }),
+    days: drawnDays({ label: "Pieces on it a day", days: days.map((d) => ({ day: d, n: by.get(d) ?? 0 })), mark: null }),
+    lists: listed([
+      { id: "made", label: "Finished of each component", share: true, items: one.needs.filter((r) => r.need > 0).map((r) => ({ name: r.name, n: Math.max(0, r.need - r.left), of: null, all: r.need })) },
+      { id: "stations", label: "Pieces recorded on it, by station", items: at.map(([name, n]) => ({ name, n, of: null })) },
+    ]),
     facts: [
-      ...(due && left > 0 ? [{ label: "Due", value: formatDayShort(due), ...(daysLate ? { tone: "danger" as const } : {}) }] : []),
-      ...(says.expected ? [{ label: "Expected finish", value: formatDayShort(says.expected), ...(due && says.expected > due ? { tone: "danger" as const } : {}) }] : []),
-      ...(last ? [{ label: "Last paper", value: lastPaper(last) }] : left > 0 ? [{ label: "Papers", value: "None names it yet" }] : []),
-      ...(reason ? [{ label: "Why late", value: reason }] : []),
+      ...(due && left > 0 ? [{ id: "due", label: "Due", value: formatDayShort(due), ...(daysLate ? { tone: "danger" as const } : {}) }] : []),
+      ...(says.expected ? [{ id: "expected", label: "Expected finish", value: formatDayShort(says.expected), ...(due && says.expected > due ? { tone: "danger" as const } : {}) }] : []),
+      ...(last ? [{ id: "paper", label: "Last paper", value: lastPaper(last) }] : left > 0 ? [{ id: "paper", label: "Papers", value: "None names it yet" }] : []),
+      ...(reason ? [{ id: "reason", label: "Why late", value: reason }] : []),
     ],
   };
 }
@@ -108,15 +124,19 @@ const machineDays = (m: DayMachine, mine?: number): Glance["days"] => drawnDays(
   days: m.days.map((d, i) => ({ day: d.day, n: d.pieces, ...(mine !== undefined && i === m.days.length - 1 ? { mine } : {}) })),
 });
 
-async function machineLook(name: string, day: string, floor: boolean): Promise<Glance | null> {
-  const from = addDaysISO(day, -6), [{ machines }, stops] = await Promise.all([machinesOf(day), floor ? soon(stopHoursByWindow([{ from, to: day }], new Date())) : null]);
+async function machineLook(name: string, day: string, floor: boolean, lines: readonly ProductLine[]): Promise<Glance | null> {
+  const from = addDaysISO(day, -6), [{ machines }, stops, log, run] = await Promise.all([machinesOf(day), floor ? soon(stopHoursByWindow([{ from, to: day }], new Date())) : null, logTo(day), engineTracker(day)]);
   const m = machines.find((x) => x.key.toLowerCase() === name.toLowerCase());
   if (!m) return null;
   const mine = (stops?.[0] ?? []).filter((s) => machineName(s.machine).toLowerCase() === m.key.toLowerCase()), hours = mine.reduce((n, s) => n + s.hours, 0);
+  const onOrders = run ? workByOrder((log ?? []).filter((r) => r.day === day && rowMachine(r)?.toLowerCase() === m.key.toLowerCase()), knownMos(run, lines)).by : [], bomOf = new Map(run ? [...run.tr, ...run.lv].map((r) => [r.mo.trim().toUpperCase(), r.bom]) : []);
   return {
     ...(floor && !stops ? PARTIAL : {}), title: m.machine, of: m.station ? "A station that writes no machine" : m.centre, ...usualWords(m.pieces, m.usual), days: machineDays(m),
-    ...(m.most.length ? { bars: { label: "What it made that day", items: m.most.slice(0, 4).map((x) => ({ name: x.what, n: x.n, of: null })) } } : {}),
-    facts: [...(m.day !== null || m.night !== null ? [{ label: "Day, night", value: `${formatFigure(m.day ?? 0)}, ${formatFigure(m.night ?? 0)}` }] : []), ...(hours > 0 ? [{ label: "Stopped, 7 days", value: `${formatFigure(Math.round(hours * 10) / 10)} h`, tone: "warning" as const }] : [])],
+    lists: listed([
+      { id: "made", label: "What it made that day", items: m.most.map((x) => ({ name: x.what, n: x.n, of: null })) },
+      { id: "orders", label: "Its pieces that day, by order", items: [...onOrders].map(([mo, by]) => ({ ...listName(bomOf.get(mo), mo), n: by.reduce((n, w) => n + w.pieces, 0), of: null })).sort((a, b) => b.n - a.n) },
+    ]),
+    facts: [...(m.day !== null || m.night !== null ? [{ id: "shifts", label: "Day, night", value: `${formatFigure(m.day ?? 0)}, ${formatFigure(m.night ?? 0)}` }] : []), ...(hours > 0 ? [{ id: "stops", label: "Stopped, 7 days", value: `${formatFigure(Math.round(hours * 10) / 10)} h`, tone: "warning" as const }] : [])],
   };
 }
 
@@ -137,10 +157,11 @@ async function rowLook(id: number, lines: readonly ProductLine[]): Promise<Glanc
     ...(m ? { days: machineDays(m, e.extra !== undefined || e.voided ? undefined : pieces) } : {}),
     ...(image ? { photo: { url: image.url!, turn: image.turn ?? 0, top: e.place?.top ?? 0, bottom: e.place?.bottom ?? 0 } } : {}),
     facts: [
-      ...(e.went ? [{ label: "Where it went", value: e.went.at === "orders" ? `Order ${shortMo(e.placedMo)}` : e.went.at === "waiting" ? feed.waits[e.id] ?? WENT_LABEL.waiting : WENT_LABEL[e.went.at], ...(e.went.at === "nothing" ? { tone: "danger" as const } : e.went.at === "waiting" ? { tone: "warning" as const } : {}) }] : []),
-      ...(order && ordered ? [{ label: "That order", value: left > 0 ? `${formatFigure(left)} of ${formatFigure(ordered)} still to finish` : `All ${formatFigure(ordered)} finished` }] : []),
-      ...(m?.usual ? [{ label: "Its usual day", value: manyOf(Math.round(m.usual), "piece") }] : []),
-      ...(paper?.at ? [{ label: "Recorded", value: [paper.by, formatDateTime(paper.at)].filter(Boolean).join(", ") }] : e.by || e.at ? [{ label: "Recorded", value: [e.by, e.at && formatDateTime(e.at)].filter(Boolean).join(", ") }] : []),
+      ...(e.went ? [{ id: "went", label: "Where it went", value: e.went.at === "orders" ? named(order?.rows[0].bom, e.placedMo) : e.went.at === "waiting" ? feed.waits[e.id] ?? WENT_LABEL.waiting : WENT_LABEL[e.went.at], ...(e.went.at === "nothing" ? { tone: "danger" as const } : e.went.at === "waiting" ? { tone: "warning" as const } : {}) }] : []),
+      ...(order && ordered ? [{ id: "order", label: "That order", value: left > 0 ? `${formatFigure(left)} of ${formatFigure(ordered)} still to finish` : `All ${formatFigure(ordered)} finished` }] : []),
+      ...(m?.usual ? [{ id: "usual", label: "Its usual day", value: manyOf(Math.round(m.usual), "piece") }] : []),
+      ...(paper?.at ? [{ id: "recorded", label: "Recorded", value: [paper.by, formatDateTime(paper.at)].filter(Boolean).join(", ") }] : e.by || e.at ? [{ id: "recorded", label: "Recorded", value: [e.by, e.at && formatDateTime(e.at)].filter(Boolean).join(", ") }] : []),
+      ...(e.note.trim() ? [{ id: "note", label: "Its note", value: e.note.trim() }] : []),
     ],
   };
 }
@@ -150,6 +171,11 @@ async function rowLook(id: number, lines: readonly ProductLine[]): Promise<Glanc
 const heldShares = (rows: readonly { held: HeldAt; left: number }[]): Glance["shares"] => {
   const of = totals(rows.filter((r) => r.held !== "closed"), (r) => HELD_LABEL[r.held], (r) => r.left).map(([label, n]) => ({ label, n }));
   return of.length ? { label: "Where what is left stands", of } : undefined;
+};
+
+const leftOfTypes = (line: ProductLine, open: readonly { kva: string; left: number; required: number }[]): LookList => {
+  const of = new Map(totals(open, (r) => typeOf(line, r.kva), (r) => r.required));
+  return { id: "types", label: "Left of each type, of what its open orders ask", items: totals(open, (r) => typeOf(line, r.kva), (r) => r.left).map(([name, n]) => ({ name, n, of: null, all: of.get(name) })) };
 };
 
 async function lineLook(line: ProductLine, day: string): Promise<Glance | null> {
@@ -163,11 +189,11 @@ async function lineLook(line: ProductLine, day: string): Promise<Glance | null> 
   return {
     title: LINE_NAME[line], of: `The plan of ${road.month}`, ...roadWords(road), ring: { done: road.done, of: road.planned },
     days: mine ? drawnDays({ label: "Units finished a day", mark: at?.target ? { value: at.target, label: "target" } : null, days: mine.points.filter((p) => p.state !== "off").map((p) => ({ day: p.day, n: p.made, target: p.target })) }) : [],
-    shares: heldShares(board),
+    lists: listed([leftOfTypes(line, board.filter((r) => r.held !== "closed"))]), shares: heldShares(board),
     facts: [
-      ...(at && at.made !== null ? [{ label: `Finished ${formatDayShort(at.day)}`, value: `${formatFigure(at.made)}${at.target === null ? "" : ` of ${formatFigure(at.target)}`}`, ...(at.diff !== null && at.diff < 0 ? { tone: "danger" as const } : {}) }] : []),
-      { label: "Late orders of it", value: formatFigure(lateOf.length), ...(lateOf.length ? { tone: "danger" as const } : {}) },
-      ...(all.length > lateOf.length ? [{ label: "Late from other plans", value: formatFigure(all.length - lateOf.length), tone: "danger" as const }] : []),
+      ...(at && at.made !== null ? [{ id: "finished", label: `Finished ${formatDayShort(at.day)}`, value: `${formatFigure(at.made)}${at.target === null ? "" : ` of ${formatFigure(at.target)}`}`, ...(at.diff !== null && at.diff < 0 ? { tone: "danger" as const } : {}) }] : []),
+      { id: "late", label: "Late orders of it", value: formatFigure(lateOf.length), ...(lateOf.length ? { tone: "danger" as const } : {}) },
+      ...(all.length > lateOf.length ? [{ id: "other", label: "Late from other plans", value: formatFigure(all.length - lateOf.length), tone: "danger" as const }] : []),
     ],
   };
 }
@@ -177,12 +203,11 @@ async function planLook(key: string, day: string, lines: readonly ProductLine[])
   const [plans, run] = await Promise.all([keptPlans(day), engineTracker(day)]), plan = plans?.find((p) => p.key === key);
   if (!plan || !run || !lines.includes(plan.line)) return null;
   const { line, month } = plan, open = boardOfRun(run, line, day).board.rows.filter((r) => r.required > 0 && (r.months[0] ?? "") === month && r.held !== "closed");
-  const kinds = totals(open, (r) => typeOf(line, r.kva), (r) => r.left).slice(0, 6), of = totals(open, (r) => typeOf(line, r.kva), (r) => r.required);
   return {
     title: `${LINE_NAME[line]}, ${month || "no month"}`, of: manyOf(plan.orders, "order"), lead: plan.left > 0 ? `${formatFigure(plan.left)} of ${formatFigure(plan.planned)} still to finish` : `All ${formatFigure(plan.planned)} finished`,
     tone: plan.late ? "danger" : plan.left > 0 ? "warning" : "success", ring: { done: plan.made, of: plan.planned },
-    ...(kinds.length ? { bars: { label: "Left of each type, of what its open orders ask", items: kinds.map(([name, n]) => ({ name, n, of: null, all: of.find(([k]) => k === name)?.[1] })) } } : {}), shares: heldShares(open),
-    facts: [{ label: "Late orders", value: formatFigure(plan.late), ...(plan.late ? { tone: "danger" as const } : {}) }, ...(plan.changed || plan.cancelled ? [{ label: "Changed, cancelled", value: `${formatFigure(plan.changed)}, ${formatFigure(plan.cancelled)}` }] : [])],
+    lists: listed([leftOfTypes(line, open)]), shares: heldShares(open),
+    facts: [{ id: "late", label: "Late orders", value: formatFigure(plan.late), ...(plan.late ? { tone: "danger" as const } : {}) }, ...(plan.changed || plan.cancelled ? [{ id: "changes", label: "Changed, cancelled", value: `${formatFigure(plan.changed)}, ${formatFigure(plan.cancelled)}` }] : [])],
   };
 }
 const keptPlans = oncePerInputs((day: string) => monthPlans(day));
@@ -198,15 +223,16 @@ async function typeLook(line: ProductLine, kind: string, day: string): Promise<G
   const [run, late, done] = await Promise.all([engineTracker(day), lateList(day), soon(doneToDate(day), 600)]);
   if (!run) return null;
   const of = (closed: boolean) => boardOfRun(run, line, day, closed).board.rows.filter((r) => r.required > 0 && typeOf(line, r.kva) === kind), open = of(false).filter((r) => r.held !== "closed");
-  const words = wordsOf((late ?? []).filter((o) => o.line === line)), lateOf = open.flatMap((r) => { const w = words.get(r.mo.toUpperCase()); return w ? [{ mo: r.mo, days: w.daysLate }] : []; }).sort((a, b) => b.days - a.days);
+  const words = wordsOf((late ?? []).filter((o) => o.line === line)), lateOf = open.flatMap((r) => { const w = words.get(r.mo.toUpperCase()); return w ? [{ mo: r.mo, bom: r.bom, days: w.daysLate }] : []; }).sort((a, b) => b.days - a.days);
   const [sum] = kindRows(open.map((r) => ({ kind, held: r.held, required: r.required, made: r.made, left: r.left, late: words.has(r.mo.toUpperCase()) })));
   if (!sum) return null;
   const mos = new Set(of(true).map((r) => r.mo.trim().toUpperCase())), mine = (done?.rows ?? []).filter((r) => r.line === line && mos.has(r.mo));
   const days = done ? addedByDay(done.days.map((d) => ({ day: d, done: mine.filter((r) => r.day === d).reduce((n, r) => n + r.done, 0) }))) : [];
   return {
     ...(done ? {} : PARTIAL), title: kind, of: `${LINE_NAME[line]}, ${manyOf(sum.orders, "open order")}`, lead: `${formatFigure(sum.left)} of ${formatFigure(sum.planned)} still to finish`, tone: sum.late ? "danger" : "warning", ring: { done: sum.made, of: sum.planned },
-    days: drawnDays({ label: "Units finished a day", days, mark: null }), shares: heldShares(open),
-    facts: [{ label: "Late orders", value: formatFigure(sum.late), ...(sum.late ? { tone: "danger" as const } : {}) }, ...(lateOf[0] ? [{ label: "The latest", value: `${shortMo(lateOf[0].mo)}, ${manyOf(lateOf[0].days, "day")}`, tone: "danger" as const }] : [])],
+    days: drawnDays({ label: "Units finished a day", days, mark: null }),
+    lists: listed([{ id: "latest", label: "Its late orders, days late", items: lateOf.map((o) => ({ ...listName(o.bom, o.mo), n: o.days, of: null })) }]), shares: heldShares(open),
+    facts: [{ id: "late", label: "Late orders", value: formatFigure(sum.late), ...(sum.late ? { tone: "danger" as const } : {}) }, ...(lateOf[0] ? [{ id: "top", label: "The latest", value: `${named(lateOf[0].bom, lateOf[0].mo)}, ${manyOf(lateOf[0].days, "day")}`, tone: "danger" as const }] : [])],
   };
 }
 
@@ -224,10 +250,10 @@ async function deptLook(line: ProductLine, key: string, d: Pick<PageDay, "day" |
     title: rowLabel(key), of: [LINE_NAME[line], formatDayShort(d.day), d.shift !== "full" && `${d.shift} shift`].filter(Boolean).join(", "),
     ...(!made.length ? { lead: key === "deliver" ? "The MTR has no row of it yet" : "Its paper has not come in", tone: "warning" as const } : own.length ? { lead: short ? `${formatFigure(short)} of ${manyOf(own.length, "component")} under the day's target` : "Every component made its target", tone: short ? "danger" as const : "success" as const }
       : { lead: shares.length ? `Of the day's target: ${shares.map((x) => `${x.dept.toLowerCase()} ${formatFigure(x.share)}%`).join(", ")}` : "Nothing counted that day", ...(shares.length ? { tone: shares.every((x) => x.share >= 100) ? "success" as const : "danger" as const } : {}) }),
-    ...(own.length ? { bars: { label: "Whole units against the target", items: [...own].sort((a, b) => a.units! / (a.target || 1) - b.units! / (b.target || 1)).slice(0, 6).map((r) => ({ name: name(r), n: r.units!, of: r.target })) } }
-      : pieces.length ? { bars: { label: "Pieces that day", items: pieces.slice(0, 5).map((r) => ({ name: name(r), n: Math.round(r.pieces), of: null })) } } : {}),
+    lists: listed([own.length ? { id: "against", label: "Whole units against the target", items: [...own].sort((a, b) => a.units! / (a.target || 1) - b.units! / (b.target || 1)).map((r) => ({ name: name(r), n: r.units!, of: r.target })) }
+      : { id: "against", label: "Pieces that day", items: pieces.map((r) => ({ name: name(r), n: Math.round(r.pieces), of: null })) }]),
     days: depts.flatMap((dept) => drawnDays({ label: `${depts.length > 1 ? `${dept}, share` : "Share"} of the target a day${d.shift === "full" ? "" : ", both shifts"}`, percent: true, mark: { value: 100, label: "target" }, days: days.map((on) => { const x = rows.find((r) => isoDay(r.day) === on && lineOfGroup(r.group) === line && r.dept === dept && r.achieved !== null); return { day: on, n: x ? Math.round(x.achieved! * 100) : null }; }) })),
-    facts: made.length && owed.length ? [{ label: "No paper yet", value: owed.map((x) => x.toLowerCase()).join(", "), tone: "warning" as const }] : [],
+    facts: made.length && owed.length ? [{ id: "owed", label: "No paper yet", value: owed.map((x) => x.toLowerCase()).join(", "), tone: "warning" as const }] : [],
   };
 }
 
@@ -241,7 +267,7 @@ const keptType = oncePerInputs((line: string, kind: string, day: string) => type
 export async function look(ask: LookAsk & { day: string }, sees: LookSees): Promise<Glance | null> {
   const { kind, id, line, day } = ask;
   if (kind === "row") return sees.records && /^\d{1,9}$/.test(id) ? rowLook(Number(id), sees.orders) : null;
-  if (kind === "machine") return sees.records ? machineLook(id, day, sees.floor) : null;
+  if (kind === "machine") return sees.records ? machineLook(id, day, sees.floor, sees.orders) : null;
   if (kind === "order" || kind === "bom") {
     if (!sees.trace) return null;
     // a link that names no line: the line that has the order

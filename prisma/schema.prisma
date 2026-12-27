@@ -727,6 +727,16 @@ model QualityAccepted {
   updatedAt  DateTime @updatedAt
 }
 
+/// What the card over a kind of thing holds (lib/domain/cardPieces.ts); no row = as it came.
+model CardList {
+  id        Int      @id @default(autoincrement())
+  kind      String   @unique
+  pieces    Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+}
+
 model ReportDef {
   id        Int      @id @default(autoincrement())
   slug      String   @unique // the report's word in its address: /reports/<slug>

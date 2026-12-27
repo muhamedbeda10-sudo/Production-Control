@@ -12,20 +12,25 @@ export interface LookAsk { kind: LookKind; id: string; line?: ProductLine | null
 export type LookTone = "danger" | "warning" | "success";
 /** The last days as bars: a day's figure (null = nothing recorded), the part of it asked about, and what it is held to. */
 export interface LookDays { label: string; days: { day: string; n: number | null; mine?: number; target?: number | null }[]; mark: { value: number; label: string } | null; percent?: boolean }
+export interface LookList { id: string; label: string; /** Each bar is its share of its own `all`, not of the longest. */ share?: true; items: { name: string; /** Small under the name. */ sub?: string; n: number; /** Its target. */ of: number | null; /** What it is a part of. */ all?: number }[] }
+/** Everything known of a thing. Which of it a card shows, and in what order, is its list's (cardPieces.ts). */
 export interface Glance {
   title: string; of: string;
   /** What to know first, in one sentence. */ lead: string; tone?: LookTone;
   ring?: { done: number; of: number };
   /** An order's way through its stations: how many of each component's units are through each. */
-  road?: { stages: string[]; rows: { name: string; worst: boolean; cells: ({ done: number; need: number; holds: boolean } | null)[] }[]; more: number };
+  road?: { stages: string[]; rows: { name: string; worst: boolean; cells: ({ done: number; need: number; holds: boolean } | null)[] }[]; /** Past the rows given. */ more: number };
   /** What holds it, in words. */ holds?: string;
   /** Where what is left stands. */ shares?: { label: string; of: { label: string; n: number }[] };
-  /** Figures against their target. */ bars?: { label: string; items: { name: string; n: number; /** Its target. */ of: number | null; /** What it is a part of. */ all?: number }[] };
+  /** Lists drawn as bars, each by the id of its piece (cardPieces.ts), the first row first. */ lists?: LookList[];
   days?: LookDays[];
   /** The row on its paper's photo. */ photo?: { url: string; turn: number; top: number; bottom: number };
-  facts: { label: string; value: string; tone?: LookTone }[];
+  /** Single facts, each by the id of its piece. */ facts: { id: string; label: string; value: string; tone?: LookTone }[];
   /** A part of it is still being worked out: it is asked again a moment later. */ partial?: true;
 }
+
+/** Bars worth drawing: at least one day has a figure over zero. */
+export const drawnDays = (d: LookDays): LookDays[] => (d.days.some((x) => (x.n ?? 0) > 0) ? [d] : []);
 
 /** One look, by one name: what is kept, and what is asked for. */
 export const lookKey = (a: LookAsk): string => new URLSearchParams({ kind: a.kind, id: a.id, ...(a.line ? { line: a.line } : {}), ...(a.day ? { day: a.day } : {}), ...(a.shift ? { shift: a.shift } : {}) }).toString();

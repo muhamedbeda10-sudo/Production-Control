@@ -65,6 +65,7 @@
 .look-bars ul { display: grid; gap: 5px; margin-block-start: 4px; }
 .look-bars li { display: grid; grid-template-columns: 148px 1fr minmax(56px, auto); align-items: center; gap: 8px; }
 .look-bars li span { line-height: 1.25; overflow-wrap: anywhere; }
+.look-bars li span small { display: block; }
 .look-bars li b { text-align: end; }
 .look-bars li > i { position: relative; block-size: 12px; border-radius: 3px; background: linear-gradient(to right, var(--fill, var(--hd-brand)) var(--wide), var(--hd-track) var(--wide)); }
 .look-bars li > i[data-to]::after { content: ""; position: absolute; inset-block: -3px; inset-inline-start: calc(var(--to) - 1px); inline-size: 2px; background: var(--hd-text); }

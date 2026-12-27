@@ -56,7 +56,7 @@ export const ACTIONS = {
   "report.read": { label: "Read the reports (every report, their Excel and PDF; the API's get_reports, run_report)", screen: "/reports" },
   "report.delays": { label: "Type a delayed MO's delay reason, recovery plan and expected date on a report's orders table", screen: "/reports", key: "report.delays" },
   "report.define": { label: "Add, change, order or remove a report: its definition (the API's propose_report / propose_report_remove cards)", screen: "/reports", who: "owner" },
-  "views.define": { label: "Set the look of a table on this account: its sort, filters, columns and saved views (the API's propose_table_look card, ADR 0137)", screen: "/admin/users", who: "owner" },
+  "views.define": { label: "Set the look of a table on this account: its sort, filters, columns and saved views, and what the card over a thing holds (the API's propose_table_look and propose_card_pieces, ADR 0137, #1370)", screen: "/admin/users", who: "owner" },
   // ---- the assistant beside the pages (ADR 0142) ----
   "assistant.use": { label: "Ask the assistant beside the pages, and keep one's own talks with it", screen: "/today", who: "owner" },
   "assistant.limit": { label: "Set the assistant's limit for a month", screen: "/today", who: "owner" },
