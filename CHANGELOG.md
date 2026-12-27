@@ -7,6 +7,19 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **The assistant prepares a change, the person saves it** (#1359, not connected yet): why an order is late, a shift with no production, a machine stop. It stands under the answer with all that will be saved, and one press saves it as the page does. No rule or calculation changes. Through the API too: a machine stop's card shows its note, the day it ends on and the quarter hours that will be saved, and refuses an end that has not come yet; a stop over midnight counts on each of its two days, as one typed on the page; a delay note leaves the older recovery plan and expected day as they are unless they are sent, and is out of date once the order's notes changed.
 - **The assistant follows the orders by itself** (#1362, not connected yet): it opens on what moved since you asked it last (worked on, finished, stopped, will be late), and "what is new in the orders" needs no order and no day. The counts are the Orders page's own and ask nothing of the model.
 
+## 2026-12-27 afternoon 102, Riyadh (the card over a thing brings what is not in view, drawn #1355)
+
+- Deploy note: no migration, no figure changed. Way back: release 101, master `206e04b7`.
+- **The card over a thing brings what is not in view, drawn** (#1355): stand on an order (its number anywhere, a report too, or any cell of its row) and see how much is finished, its components' way through the stations with the one that holds it, its last ten days, when it is due and expected, its last paper and why it is late. On a recorded row: its machine's days against the usual one with this row marked, its paper's photo on the row, where it went, who recorded it. On a machine, a line's plan, a month plan, a type and a department of the day: the last days against the usual day or the target, what is left and where it stands. What a word means moved to the column's head, a state and one line at the foot; a cell with nothing new has no card. No figure or rule changes.
+
+## 2026-12-27 afternoon 101, Riyadh (the Report's tables and the tabs with life #1343)
+
+- Deploy note: no migration, no recorded figure changed. Way back: release 100, master `9d18b825`; the Production report's older definition is put back first (Change history), since release 100 refuses the new keys.
+- **The Report's tables and the tabs have life** (#1343, step 1 of 3): a department's figure fills its cell up to its target, in its line's colour; Achieved is a figure with a bar and its last days; each component has its drawing over its column and beside its name; a list with nothing in it is one sentence. The figures are larger and no word is under 14 px. The chosen tab of every page is a filled button, and a count stands only where something waits.
+- **A card over every figure and link of a report** (#1343): the figure's last recorded days against its target and the orders it went on, or where it stands in its list; a link says what a press opens.
+- A definition may ask for a dot a person (`dots`), a bar on the screen alone (`show: "screen"`) and shares standing side by side for each line (`each`); the Excel file does not change. No figure or rule changes, no migration.
+- Hadi 0.21.0: figures bolder than dashes, whole heads on narrow columns, lines between many columns.
+
 ## 2026-12-27 afternoon 100, Riyadh (the logo in motion, the 3D way in and new models in the menu #1350)
 
 - Deploy note: no migration, no figure changed. Way back: release 99, master `73894c26`.

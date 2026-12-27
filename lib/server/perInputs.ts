@@ -4,15 +4,15 @@ import { inputsStamp } from "./tracking";
 
 /** A read worked out once per change of the inputs, factory day and arguments, and shared by who asks meanwhile: for a
  *  read whose every source moves the inputs' stamp (the recorded rows, the plans, the parts maps, the settings) and that
- *  its readers do not change. The last `keep` asks stay. */
-export function oncePerInputs<A extends (string | null | undefined)[], T>(make: (...ask: A) => Promise<T>, keep = 6): (...ask: A) => Promise<T> {
+ *  its readers do not change. The last `keep` asks stay; an answer that is not `whole` is given and not kept. */
+export function oncePerInputs<A extends (string | null | undefined)[], T>(make: (...ask: A) => Promise<T>, keep = 6, whole: (got: T) => boolean = () => true): (...ask: A) => Promise<T> {
   const kept = new Map<string, Promise<T>>();
   return async (...ask) => {
     const key = JSON.stringify([await inputsStamp(), factoryDayISO(new Date()), ...ask.map((a) => a ?? null)]);
     let got = kept.get(key);
     if (!got) {
       kept.set(key, (got = make(...ask)));
-      got.catch(() => kept.delete(key));
+      got.then((x) => { if (!whole(x)) kept.delete(key); }, () => kept.delete(key));
       if (kept.size > keep) kept.delete(kept.keys().next().value as string);
     }
     return got;

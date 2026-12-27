@@ -25,4 +25,6 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A025 | The dark look with no green in it, easy on the eyes: the soft charcoal picked from two drawings | 2026-12-27 | #1342 |
 | A026 | Plan from the data there is: first the day each line of the week is likely to leave and whether it fits; an older day shows only what was recorded up to it | 2026-12-27 | #1334, #1338 |
 | A027 | Charts that make the pages easier: what each part is enough for, how a plan grew, the week by day, a department's components, the stops by cause, one colour a component | 2026-12-27 | #1333 |
+| A028 | Tables with life on every page: filled cells, drawings, small charts, cards over the figures of the reports, and better tabs (step 1: the Report and the tabs) | 2026-12-27 | #1343 |
 | A030 | The logo moves, a 3D way in, and the menu's signs made anew as real models with full colour, light and shadow | 2026-12-27 | #1350 |
+| A031 | A card over any order, row or figure that says something new, with drawings and charts, and not the meaning of the word | 2026-12-27 | #1355 |

@@ -17,7 +17,11 @@ export type SourceInput = "day" | "period" | "shift" | "planMonth";
 export interface Calc { op: "sum" | "sub" | "left" | "div" | "capped"; of: readonly string[]; w?: readonly number[]; by?: readonly string[];
   /** Rounded to this many decimals (as the screen shows it). */
   round?: number }
-export interface SourceColumn { id: string; label: string; format: Format; about?: string; calc?: Calc }
+export interface SourceColumn { id: string; label: string; format: Format; about?: string; calc?: Calc;
+  /** The figure is held to a target (#1343): `by` of `of` is how far it came, which the screen fills its cell with; `key`
+   *  names the same figure on another day. */
+  reach?: Reach }
+export interface Reach { by: string; of: string; key: readonly string[] }
 /** How a day source's rows of several days add up when a report reads a period (#1212): `sum` groups the days' rows by
  *  `key`, adds the `add` fields, keeps every other field as the latest day's that holds one and rebuilds the derived
  *  columns and a units + pieces `cell` ("21 units + 54 pcs", as the engine writes it); `stack` lists each day's rows with
@@ -147,7 +151,7 @@ export const REPORT_SOURCES = [
     days: { kind: "sum", key: ["line", "dept", "stage", "component", "label"], add: ["units", "pieces", "target", "counted"], cell: { field: "shown", units: "units", pieces: "pieces", format: "shownFormat" } },
     about: "The Daily Report's department tables (the engine's): per line group (Transformers; LV panels USS + PSS; Meter boxes), department and component, the whole units the department finished on the day (shift), the pieces that made no whole unit, the cell as the report shows it (\"21 units + 54 pcs\"; empty where the component has no such stage), the line's target a day and the department's achievement. TR Bending is its Cutting (one Cutting / Bending row), USS Bending reads its Cutting here (ADR 0104); Delivery = the MTR of the day.",
     columns: [...LINE, c("dept", "Department"), c("stage", "Stage", "text", "the plan stage the row reads"), c("component", "Component key", "text", "as the papers write it (Core)"), c("label", "Component"),
-      c("units", "Units", "int", "whole units finished"), c("pieces", "Pieces", "int", "pieces that made no whole unit (a box part's pieces)"), c("shown", "Made", "text", "the cell as the report shows it"),
+      c("units", "Units", "int", "whole units finished"), c("pieces", "Pieces", "int", "pieces that made no whole unit (a box part's pieces)"), { ...c("shown", "Made", "text", "the cell as the report shows it"), reach: { by: "counted", of: "target", key: ["line", "dept", "label"] } },
       c("shownFormat", "Made format", "text", "int when the cell is a number, else text"), c("target", "Target / day", "int"),
       c("counted", "Counted units", "int", "the units Achieved counts for the component (empty where it has no such stage)"),
       c("achieved", "Achieved", "pct", "the department row's: units up to the target ÷ the target, per component", { op: "capped", of: ["counted", "target"], by: ["line", "dept"] }),

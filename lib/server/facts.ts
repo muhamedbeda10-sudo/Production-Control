@@ -51,6 +51,15 @@ async function currentDays(at: number): Promise<{ whole: Set<number>; shifts: Se
   return { whole: new Set(cur.map(serial)), shifts: new Set(cur.filter((d) => d.shiftVer?.getTime() === at).map(serial)) };
 }
 
+/** Those of the days (ISO) whose facts of the shift ('' = Day + Night) are current: what may be drawn beside a page
+ *  without a run of the engine for it. */
+export async function daysAtHand(days: readonly string[], shift: FactShiftWord): Promise<string[]> {
+  const src = await factsSource();
+  if (!src) return [];
+  const { whole, shifts } = await currentDays(src.at);
+  return days.filter((d) => { const rd = serialOf(d); return rd !== null && (shift ? shifts : whole).has(rd); });
+}
+
 async function pass(): Promise<void> {
   const src = await factsSource();
   if (!src) return;
@@ -205,6 +214,18 @@ export async function factStageFlow(from: string, to: string) {
 export async function factOrderDays(from: string, to: string) {
   const days = await freshDays(from, to, "later");
   return days.length ? prisma.factStage.groupBy({ by: ["day", "line", "mo", "status"], where: { day: { in: days } } }) : [];
+}
+
+/** The units done to date of each order as every recorded day of a period left it, once a day (the days of a type, #1355). */
+export async function factOrderDone(from: string, to: string) {
+  const days = await freshDays(from, to, "later");
+  return days.length ? prisma.factStage.groupBy({ by: ["day", "line", "orderKey", "mo", "orderDone"], where: { day: { in: days } } }) : [];
+}
+
+/** The Daily Report's cells of every recorded day of a period, both shifts: what the card of a department draws (#1355). */
+export async function factDeptDays(from: string, to: string) {
+  const days = await freshDays(from, to, "later");
+  return days.length ? prisma.factDept.findMany({ where: { day: { in: days }, shift: "" }, orderBy: [{ day: "asc" }, { id: "asc" }], select: { day: true, group: true, dept: true, stage: true, component: true, label: true, units: true, pieces: true, target: true, achieved: true } }) : [];
 }
 
 /** A recorded day's MO facts (stages and parts, with their order key) in the run's order, current; null when the day is

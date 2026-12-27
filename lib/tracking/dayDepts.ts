@@ -28,6 +28,12 @@ const ROWS: readonly { key: string; label: string; depts: readonly [dept: string
   { key: "deliver", label: "Delivery", depts: [["Delivery", ""]] },
 ];
 
+/** A row's departments on a line, as its cells name them: what the card over one of them is made of (#1355). */
+export const deptsOfRow = (key: string, line: ProductLine, facts: readonly DeptFact[]): string[] =>
+  (ROWS.find((r) => r.key === key)?.depts ?? []).map(([dept]) => dept).filter((dept) => facts.some((f) => GROUP[f.group] === line && f.dept === dept));
+export const rowLabel = (key: string): string => ROWS.find((r) => r.key === key)?.label ?? "";
+export const lineOfGroup = (group: string): ProductLine | undefined => GROUP[group];
+
 const STEP: Record<string, string> = { cut: "cutting", pressed: "pressing", bent: "bending" };
 
 /** The paper stages behind a department's figure: an LV panel's bending may be read off its cutting (ADR 0104), a meter

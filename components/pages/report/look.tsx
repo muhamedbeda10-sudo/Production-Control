@@ -17,6 +17,9 @@ export const accentColor = (a: Accent | undefined, line?: string): string | unde
 /** The ink that reads on an accent's fill (a value written inside a bar). */
 export const accentInk = (a: Accent): string => (a === "warn" ? "var(--viz-3-ink)" : "var(--viz-1-ink)");
 
+/** How a share stands to its target, for a bar's colour: under half, on its way, near it or there. */
+export const shareTone = (v: unknown): "none" | "low" | "part" | "good" => (typeof v !== "number" ? "none" : v < 0.5 ? "low" : v < 0.8 ? "part" : "good");
+
 /** A figure's words in its tone; a share's heat also takes a light ground. */
 export function toneStyle(n: CellTone | undefined): CSSProperties | undefined {
   if (!n || n === "muted") return n ? { color: STATE.muted } : undefined;
@@ -29,14 +32,13 @@ export function toneStyle(n: CellTone | undefined): CSSProperties | undefined {
 export const hadiTone = (n: CellTone | undefined) => (n === "ok" ? "success" : n === "warn" ? "warning" : n === "bad" ? "danger" : "neutral") as "success" | "warning" | "danger" | "neutral";
 
 const tint = (c: string, share: number) => `color-mix(in srgb, ${c} ${share}%, transparent)`;
-/** What a column's rules made of a cell (#828), as its ground: a bar of its size, a colour on the scale low to high, or
+/** What a column's rules made of a cell (#828), as its ground: a colour on the scale low to high, or
  *  the colour its condition gave (a light fill, its words in the colour). */
 export function markStyle(x: CellMark | undefined, col: Pick<ColumnView, "rules">): CSSProperties | undefined {
   if (!x) return undefined;
-  const bar = col.rules?.find((r) => r.kind === "bar"), scale = col.rules?.find((r) => r.kind === "scale");
+  const scale = col.rules?.find((r) => r.kind === "scale");
   const layers: string[] = [], style: CSSProperties = {}, flat = (c: string) => layers.push(`linear-gradient(${c}, ${c})`);
   if (x.accent) { const c = accentColor(x.accent)!; flat(tint(c, 16)); style.color = c; style.fontWeight = 600; }
-  if (x.bar !== undefined && bar?.kind === "bar") { const w = Math.round(x.bar * 100); layers.push(`linear-gradient(to right, ${tint(accentColor(bar.accent ?? "brand")!, 26)} ${w}%, transparent ${w}%)`); }
   if (x.scale !== undefined && scale?.kind === "scale") flat(tint(`color-mix(in srgb, ${accentColor(scale.high ?? "ok")} ${Math.round(x.scale * 100)}%, ${accentColor(scale.low ?? "bad")})`, 22));
   return layers.length ? { ...style, backgroundImage: layers.join(", ") } : undefined;
 }
