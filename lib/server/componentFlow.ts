@@ -1,7 +1,7 @@
 import "server-only";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
-import { isoOf, serialOf } from "@/lib/domain/dates";
-import { isProductLine, type ProductLine } from "@/lib/domain/lines";
+import { factoryDayISO, isoOf, serialOf } from "@/lib/domain/dates";
+import { isProductLine, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { routingOf, routingLines } from "@/lib/domain/rules/routing";
 import { targetRowOn } from "@/lib/domain/rules/targets";
 import { isShotBlastStage } from "@/lib/domain/terms";
@@ -9,12 +9,13 @@ import { cellText } from "@/lib/tracking/cells";
 import { isOff, logLines, weekCompsOf, type TrackOutput } from "@/lib/tracking/engine";
 import { targetRows } from "@/lib/tracking/plantSettings";
 import {
-  PACE_DAYS, accuracySummaryOf, bottlenecksOf, componentFinishesOf, finishRowsOf, forecastChecksOf, lateComponentsOf, corePace, paceAt, pacesOf,
+  PACE_DAYS, accuracySummaryOf, bottlenecksOf, componentFinishesOf, finishRowsOf, forecastChecksOf, lateComponentsOf, finishedOf, spentDay,
   type FlowFact, type FlowOrder, type FlowRules,
 } from "@/lib/tracking/componentFlow";
+import { endKey, orderEnds, type OrderEnd } from "@/lib/domain/orderEnd";
 import { factStageFlow } from "./facts";
 import { oncePerInputs } from "./perInputs";
-import { reportFor } from "./tracking";
+import { paperDay, recordedDays, reportFor } from "./tracking";
 
 // The component flow's reads (#1109, ADR 0125): the stored facts of the days a view needs, the run of its day for the
 // orders (plan rank, open, due day) and the plant's settings (Routing, days off, targets), handed to the pure rules in
@@ -41,6 +42,8 @@ async function flowRun(day?: string | null) {
       }
       return null;
     },
+    // each shot blast paper of a core frame, in units
+    blasted: logLines(rep.inp.log).flatMap((r) => (isShotBlastStage(cellText(r.stage)) && lc(cellText(r.part)) === "core" && !cellText(r.partsNo) && typeof r.date === "number" && typeof r.qty === "number" ? [{ day: Math.floor(r.date), qty: r.qty }] : [])),
   };
   return { out: rep.out, inp: rep.inp, rd: rep.rd, rules, orderOf: ordersOf(rep.out) };
 }
@@ -62,20 +65,6 @@ async function factsBetween(from: string, to: string): Promise<FlowFact[]> {
   });
 }
 
-/** The pace of a line's stages on a recorded day, with the days off and the inputs it was read from (the weekly sheet beside
- *  what the plant does, ADR 0144). */
-export async function paceOn(line: ProductLine, day: string) {
-  const run = await flowRun(day);
-  if (!run) return null;
-  const facts = await factsBetween(addDaysISO(day, -HISTORY_DAYS), day), paces = pacesOf(facts, run.rd);
-  const blasted = logLines(run.inp.log).flatMap((r) => (isShotBlastStage(cellText(r.stage)) && lc(cellText(r.part)) === "core" && !cellText(r.partsNo) && typeof r.date === "number" && typeof r.qty === "number" ? [{ day: Math.floor(r.date), qty: r.qty }] : []));
-  const core = line === "TR" ? corePace(facts, run.rd, blasted) : null;
-  return { inp: run.inp, rd: run.rd, isOff: run.rules.isOff, pace: (component: string, stage: string) => {
-    const blasts = line === "TR" && component === "Core" && stage === "Painting"; // no blast paper = the target, never the MTR's pace
-    return (blasts ? core : null) ?? paceAt(blasts ? new Map() : paces, run.rules, line, component, stage, run.rd)?.perDay ?? null;
-  } };
-}
-
 /** The bottlenecks of a recorded day (the newest when none is asked). */
 export const bottlenecksView = oncePerInputs(bottlenecks);
 async function bottlenecks(day?: string | null) {
@@ -85,18 +74,36 @@ async function bottlenecks(day?: string | null) {
   return { asOf: iso, rows: bottlenecksOf(facts, run.rd, run.rules, (k) => run.orderOf(k)?.open ?? false) };
 }
 
+async function spentOn(rd: number): Promise<number> {
+  return spentDay(rd, (await recordedDays())?.[0] ?? null, serialOf(factoryDayISO(new Date())));
+}
+
 /** Every open MO's components with the day each finishes at the pace and its due day: TR a component's last oven day on
- *  the weekly sheet in force (else the order's due day), LV / MB the order's (its plan month's end). */
+ *  the weekly sheet in force (else the order's due day), LV / MB the order's (its plan month's end). `ends` = each one
+ *  whole, by `endOfKey`. */
 export const componentFinishView = oncePerInputs(componentFinish);
+export const endOfKey = (line: ProductLine, mo: string, component: string) => `${endKey(line, mo)}|${lc(component)}`;
 async function componentFinish(day?: string | null) {
   const run = await flowRun(day);
   if (!run) return null;
-  const iso = isoOf(run.rd), facts = await factsBetween(addDaysISO(iso, -HISTORY_DAYS), iso);
+  const iso = isoOf(run.rd), facts = await factsBetween(addDaysISO(iso, -HISTORY_DAYS), iso), spent = await spentOn(run.rd);
   const week = new Map(weekCompsOf(run.out).map((w) => [`${String(w.key)}\u0000${lc(w.component)}`, w.due]));
   const dueOf = (key: string, component: string) => week.get(`${key}\u0000${lc(component)}`) ?? run.orderOf(key)?.due ?? null;
-  const rows = finishRowsOf(componentFinishesOf(facts, run.rd, run.rules, run.orderOf), dueOf, run.rules.isOff);
-  return { asOf: iso, paceDays: PACE_DAYS, rows };
+  const finishes = componentFinishesOf(facts, run.rd, run.rules, run.orderOf, undefined, spent), rows = finishRowsOf(finishes, dueOf, run.rules.isOff);
+  return { asOf: iso, spent, isOff: run.rules.isOff, paceDays: PACE_DAYS, rows, ends: new Map(finishes.map((f) => [endOfKey(f.line, f.mo, f.component), f])), papersTo: run.rd, inp: run.inp,
+    /** Every order the plans hold, open or not, by `endKey`. */ planned: new Set(run.out.result.orders.flatMap((o) => { const line = screenLineOf(o.tab); return o.plannedQty > 0 && line ? [endKey(line, o.mo)] : []; })),
+    /** Every component an order holds with nothing left of it, by `endOfKey`. */ finished: new Set(finishedOf(facts, run.rd, run.rules).map((r) => endOfKey(r.line, r.mo, r.component))) };
 }
+
+/** The one expected finish of every open order (R035) as of a page's day: what every page, card and sheet says. */
+export const orderEndsView = oncePerInputs(async (day: string): Promise<Map<string, OrderEnd>> =>
+  orderEnds((await componentFinishView(await paperDay(day)))?.rows ?? []));
+
+/** How long a page waits for the expected finishes: kept per change of the inputs, they are there at once. After a write
+ *  the stored facts they read may be built again: the page then opens without them and fills them in. */
+const FINISH_WAIT_MS = 200;
+/** What is ready in that time, else null. */
+export const soonEnough = <T,>(read: Promise<T>): Promise<T | null> => Promise.race([read, new Promise<null>((r) => setTimeout(() => r(null), FINISH_WAIT_MS))]);
 
 /** The components projected after their due day, per line, for the morning alert (the newest recorded day). */
 export async function lateComponentsView() {

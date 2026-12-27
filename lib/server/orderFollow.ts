@@ -21,7 +21,7 @@ export async function followedOrders(from: string, to: string, lines: readonly P
   // the day an order was made is read off the stored days: those of the period stand first, or new papers finish nothing
   await factDaysBuilt(from, last);
   const [run, call, ended, log] = await Promise.all([
-    engineTracker(last), ordersToCall(last, lines), finishedOrders(last, lines), logView(from, to),
+    engineTracker(last), ordersToCall(last, lines).then(async (c) => c && { feed: (await c.later) ?? c.feed }), finishedOrders(last, lines), logView(from, to),
   ]);
   if (!run || !call || !ended || !log) return null;
   const at = serialOf(last)!, papers = papersByMo(run.log, run.checks, at).last, stuck = stuckWorkOf(run, at).byLine;

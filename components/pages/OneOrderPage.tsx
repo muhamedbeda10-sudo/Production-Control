@@ -23,6 +23,7 @@ import type { MapRowView } from "@/lib/server/partsMap";
 import { CLOSING_FROM } from "@/lib/tracking/closingFeed";
 import { noteSaysDone } from "@/lib/tracking/delays";
 import { orderMapOf } from "@/lib/tracking/orderMap";
+import { endSays } from "@/lib/domain/orderEnd";
 import { orderSentence, saysOf } from "@/lib/tracking/orderSays";
 
 const OrderMap = dynamic(() => import("@/components/pages/OrderMap"), { ssr: false, loading: () => <Loading rows={6} /> });
@@ -55,8 +56,7 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
   const row = page.scope === "mo" && one?.rows.length === 1 ? one.rows[0] : null, late = page.scope === "mo" ? page.late[page.name.toUpperCase()] : undefined;
   const hrefOf = (to: { mo?: string; bom?: string }) => dayHref(traceHref({ ...to, line }), d);
   const orders = dayHref(hrefWithLine("/orders", line), d);
-  const says = one ? orderSentence(f, one.needs, expected, late?.daysLate ?? null) : null;
-  const ends = Object.values(expected), last = ends.some((e) => !e.day) ? null : ends.reduce<string | null>((a, e) => (!a || e.day! > a ? e.day : a), null);
+  const whole = finish?.whole ?? null, says = one ? orderSentence(f, one.needs, whole, late?.daysLate ?? null) : null;
   const closed = !!one && one.rows.every((r) => r.held === "closed"), how = orderHow(line, f);
 
   const records = [
@@ -82,7 +82,7 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
           {page.scope === "mo" && <Button aria-pressed={side === "history"} onClick={() => setSide(side === "history" ? "" : "history")}>History</Button>}
           {late && canNote && <Button variant="main" onClick={() => setSide("reason")}>Write the reason</Button>}
         </>} />
-      {says && <Notice tone={late ? "danger" : ends.some((e) => (e.lateBy ?? 0) > 0) ? "warning" : f.left > 0 ? "info" : "success"}><b>{says.lead}.</b>{says.rest && ` ${says.rest}.`}</Notice>}
+      {says && <Notice tone={late ? "danger" : Object.values(expected).some((e) => (e.lateBy ?? 0) > 0) ? "warning" : f.left > 0 ? "info" : "success"}><b>{says.lead}.</b>{says.rest && ` ${says.rest}.`}</Notice>}
       <div className="new-figs"><Figures label={`Figures of ${page.name}`}>
         <Figure value={formatFigure(f.ordered)} label="ordered" how={how.ordered} />
         <Figure value={formatFigure(f.finished)} label="finished" how={how.finished} />
@@ -92,8 +92,8 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
           ? <Figure value={formatFigure(late.daysLate)} unit={late.daysLate === 1 ? "day" : "days"} label="late" tone="danger" note={`due ${formatDayShort(row.due)}`} how={lateHow(row.due, d.day)} />
           : <Figure value={row.due ? formatDayShort(row.due) : "–"} label={row.due ? "due" : "no due day"} />)}
         {!finish && f.left > 0 && !closed && <Figure value="…" label="expected finish" note="being worked out" />}
-        {ends.length > 0 && <Figure value={last ? formatDayShort(last) : "–"} label={last ? "expected finish" : "no pace to expect by"} note={last ? "at the floor's pace" : undefined}
-          how={{ counts: "The day its last component is expected.", rule: `What the orders up to this one still owe at each stage, over that stage's pace of the last ${finish?.paceDays ?? 0} recorded days; the slowest stage sets the day. A stage with no papers takes its target.`, source: "Shift papers and the plan's order" }} />}
+        {whole && f.left > 0 && <Figure value={whole.day ? endSays(whole) : "–"} label={whole.day ? "expected finish" : "expected finish not known yet"} note={whole.unknown.length ? `${componentName(whole.unknown[0].component)}: too few papers` : "at the floor's pace"}
+          how={{ counts: "The day its last component is expected.", rule: `Its units walked through their stations day by day, at each one's pace of the last ${finish?.paceDays ?? 0} recorded days: the orders being worked on first, a unit one station a day.`, source: "Shift papers and the plan's order" }} />}
       </Figures></div>
       {open ? <Section title={open.label} end={one && <Button variant="quiet" onClick={() => setShow("")}>Back to what finishes it</Button>}>{open.body}</Section> : one && <>
         {f.left > 0 && !closed && <PartsEnough needs={one.needs} line={line} />}

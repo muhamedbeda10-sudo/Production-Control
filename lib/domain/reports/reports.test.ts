@@ -378,6 +378,10 @@ describe("#943: the screen and the Excel file apart, by definition", () => {
     const pageOf = (id: string, x = {}) => ({ id, title: id, sections: [{ blocks: [{ kind: "text", text: "x" }] }], ...x });
     const lastOne = checkReportSpec({ v: 1, title: "T", filters: [], pages: [pageOf("search", { screenLast: true }), pageOf("daily")] });
     expect(lastOne.ok && [specFor(lastOne.spec, "screen"), specFor(lastOne.spec, "excel")].map((x) => x.pages.map((p) => p.id))).toEqual([["daily", "search"], ["search", "daily"]]);
+    // a pivot's column after its own that shows on the screen alone is in no file (#1395)
+    const wide = { pages: [{ id: "p", title: "P", sections: [{ blocks: [{ kind: "table" as const, query: { source: "departments" as const }, columns: [{ field: "dept" }, { field: "target" }, { field: "needs", show: "screen" as const }], pivot: { rows: ["dept"], cols: "label", value: "shown", after: ["target", "needs"] } }] }] }] };
+    const afterOf = (out: "screen" | "excel") => (specFor(wide, out).pages[0].sections[0].blocks[0] as { pivot: { after: string[] } }).pivot.after;
+    expect([afterOf("screen"), afterOf("excel")]).toEqual([["target", "needs"], ["target"]]);
     const onlyScreen = specFor({ pages: [{ id: "p", title: "P", sections: [{ blocks: [{ kind: "table", query: { source: "orders" }, columns: [{ field: "mo", show: "screen" }] }, { kind: "text", text: "x" }] }] }] } as ReportSpec, "excel");
     expect(onlyScreen.pages[0].sections[0].blocks.map((b) => b.kind)).toEqual(["text"]);
   });

@@ -96,7 +96,7 @@ function LineCard({ road: r, over, end, d }: { road: PlanCard; /** No working da
           <p className="plan-end"><b>{formatFigure(says)}</b> <span className="hd-muted">of {formatFigure(r.planned)} {r.end === null || over ? "made to date" : `by ${formatDayShort(end)}, at this pace`}</span></p>
           {/* the line under it says the same in words */}
           <div className="plan-bar" aria-hidden style={{ "--plan": lineColor(r.line) } as CSSProperties}><i style={{ inlineSize: share(r.done) }} /><i data-expected style={{ inlineSize: share(Math.max(0, says - r.done)) }} /></div>
-          <p>{r.left <= 0 ? "Every unit of the plan is made." : <>Made {formatFigure(r.done)}. {r.needs === null ? <>{formatFigure(r.left)} left and no working day</> : <>Needs <b>{perDay(r.needs)}</b> a working day</>}{r.pace === null || over ? "." : <>, makes <b>{perDay(r.pace)}</b>.</>}</>}</p>
+          <p>{r.left <= 0 ? "Every unit of the plan is made." : <>Made {formatFigure(r.done)}. {r.needs === null ? <>{formatFigure(r.left)} left and no working day</> : <>Needs <b>{perDay(r.needs)}</b> a working day</>}{r.pace === null || over ? "." : <>, makes <b>{perDay(r.pace)}</b>.</>}{r.ends && <> At this pace it finishes <b>{formatDayShort(r.ends)}</b>.</>}</>}</p>
           {r.plan && <p><Link href={planHref(r, d, r.plan.key)}>{r.plan.changes}</Link></p>}
         </>
       )}

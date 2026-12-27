@@ -4,8 +4,16 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **Hadi 0.25.1** (#1397): what the app did by itself is the library's now: an open panel that stands still, a double press on a macro's bar, the open view brought into sight. New by itself: in Setup's tables a filter in a column's head opens the closed groups that hold what it found, and they go back when it goes; so does the search of Plans' week with a day that is all finished; a filter keeps in its list what is chosen though no row has it any more, so it can be taken off; Full screen is back on narrow windows. No figure changed.
+
+## 2026-12-27 evening 116, Riyadh (one expected finish #1393, one queue limit #1394, the plan's need #1395, where each plan stands #1396)
+
+- Deploy note: no migration; no recorded figure and no engine figure changed. Way back: release 115, master `85dc134d`. Right after it the reports `production` and `flow` take their new column and colours through the API; their definitions before it are kept beside the project's files.
 - **A second quick press saves nothing by mistake** (#1392): a macro's bar stays half a second after its last Done, and on a narrow window a table has no Full screen, so no button that saves lies under the finger.
-- **Hadi 0.25.0** (#1397): what the app did by itself is the library's now: an open panel that stands still, a double press on a macro's bar, the open view brought into sight. New by itself: a filter keeps in its list what is chosen though no row has it any more, so it can be taken off; Full screen is back on narrow windows. No figure changed.
+- **One expected finish for an order** (#1393, R035, ADR 0148; a calculation changed, by Beda's yes of 27-12): Orders, an order's page and its panel, Plans' week, the cards and the assistant read one day from one calculation. Before, Orders and The week each had their own, and one order could have two. What is worked on now goes first, then what is begun, then the rest. A station with too few papers gives no day: "Not before" the latest known, or "Not known yet". The KPIs and the at-risk warning keep the engine's; the morning alert of late components follows the new day and says how many have none. A line of the week with no answer says why: too few papers, finished on its order already, a part its order does not list, or an order on no month plan.
+- **One limit for a queue's colour** (#1394, R023): the source `bottlenecks` says `queue` short, growing or long, and the two reports' tables between departments take their colour from it, as the map of the factory does: amber from 5 working days, red over 10. (The two reports are changed through the API right after the release.)
+- **What the plan needs, beside the target** (#1395, R022, R037): the Daily Report's department tables show on the screen what the month's plan still needs of each department a working day (the Excel file is as it was; the report is changed through the API right after the release), and Plans says the day each plan finishes at its pace.
+- **Where each plan stands** (#1396, R036): Every plan shows its units by station in one bar; a plan pressed opens its stations, a station its orders, BoM first, an order its own page. New report source `planStations`, which the assistant reads too.
 
 ## 2026-12-27 evening 115, Riyadh (Hadi 0.24.0 #1388)
 

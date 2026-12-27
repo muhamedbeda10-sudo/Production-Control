@@ -1,9 +1,10 @@
 // The orders at risk of missing their due day (ADR 0062, #522): read off the engine's orders, never worked out here.
 // The engine judges each open order (`atRisk`, `projectedFinish`, lib/tracking/engine/weeklyPlan.ts); this lists them
-// per line for the assistant's tool and the morning alert, and beside it what the pages call "will be late". Pure.
+// per line for the assistant's tool and the morning alert, and hands the pages what they judge "will be late" by. Pure.
 import { isoOf } from "@/lib/domain/dates";
 import { orderHref } from "@/lib/domain/links";
 import { formatDayShort } from "@/lib/domain/format";
+import type { DueOrder } from "@/lib/domain/orderEnd";
 import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { cellText as text } from "./cells";
 import { emptyByLine, lineTables, type ByLine } from "./watchList";
@@ -59,20 +60,12 @@ export const deliveryRiskOf = (out: TrackOutput, rd: number | null): DeliveryRis
   byLine: byLineOf(out.result.orders.filter((o) => o.atRisk && typeof o.projectedFinish === "number")),
 });
 
-/** The orders the pages say will be late (R015, ADR 0141): a transformer order still open, not late, and projected after
- *  its due day however far that is; a panel's and a meter box's stays the engine's own word, since their plans are due
- *  on one day and nearly all of them would be named (Plans says that in one line). */
-export function willBeLateOf(out: TrackOutput): ByLine<RiskOrder> {
-  const seen = new Set<string>();
-  return byLineOf(out.result.orders.filter((o) => {
-    if (screenLineOf(o.tab) !== "TR") return o.atRisk && typeof o.projectedFinish === "number";
-    // the engine projects an order that is late or still open; an MO on two plan rows is one order
-    if (o.status !== "In Progress" || typeof o.projectedFinish !== "number" || typeof o.dueDate !== "number" || o.projectedFinish <= o.dueDate) return false;
-    const mo = text(o.mo).toUpperCase(), fresh = !mo || !seen.has(mo);
-    seen.add(mo);
-    return fresh;
-  }));
-}
+/** Every order with what the pages judge it by (R015, `willBeLate` in lib/domain/orderEnd.ts): whether it is open and not
+ *  late, its due day, and the engine's own word for one due soon. */
+export const dueOrdersOf = (out: TrackOutput): DueOrder[] => out.result.orders.flatMap((o) => {
+  const line = screenLineOf(o.tab), mo = text(o.mo) || text(o.key);
+  return line && mo ? [{ line, mo, open: o.status === "In Progress", due: typeof o.dueDate === "number" ? isoOf(o.dueDate) : null, atRisk: !!o.atRisk }] : [];
+});
 
 /** The morning alert's words (Markdown): one table per line, each MO a link to the Plan Tracker. */
 export const deliveryRiskMarkdown = (r: DeliveryRisk, lines: readonly ProductLine[]): string => lineTables(r.byLine, lines, {
