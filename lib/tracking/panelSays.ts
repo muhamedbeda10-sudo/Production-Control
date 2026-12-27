@@ -16,6 +16,8 @@ const DO: Record<NeedStage, string> = { Cut: "Cut", Press: "Press", Bend: "Bend"
 export const CALL: Record<NeedStage, string> = { Cut: "Cutting", Press: "Pressing", Bend: "Bending", Weld: "Welding", Blast: "Shot blasting", Paint: "Painting", Delivered: "Area 2" };
 const AT: Partial<Record<HeldAt, NeedStage>> = { Cut: "Cut", Pressing: "Press", Bending: "Bend", Welding: "Weld", ShotBlast: "Blast", Painting: "Paint" };
 export const STATION_STAGE: Record<Station, NeedStage> = { Cut: "Cut", Pressing: "Press", Bending: "Bend", Welding: "Weld", ShotBlast: "Blast", Painting: "Paint", Delivered: "Delivered" };
+/** The station of a stage. */
+export const STATION_OF = Object.fromEntries(Object.entries(STATION_STAGE).map(([station, stage]) => [stage, station])) as Record<NeedStage, Station>;
 /** A stage as the recorded rows and the stored facts name it. */
 export const RECORDED_AS: Record<NeedStage, string> = { Cut: "Cutting", Press: "Pressing", Bend: "Bending", Weld: "Welding", Blast: "Shot Blasting", Paint: "Painting", Delivered: "Delivery" };
 

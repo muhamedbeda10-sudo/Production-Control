@@ -1114,3 +1114,34 @@ model AssistantSpend {
   asks      Int      @default(0)
   createdAt DateTime @default(now())
 }
+
+/// What was asked of a department (#1345, ADR 0146): "qty" units of the component "part" (its column's key) at "station"
+/// of the order "mo" by the day "due", or a plain sentence ("words", no qty). Whether it came, is missed or waits for a
+/// paper is worked out when read (lib/domain/deptAsks.ts), never stored. Ended by a person: "ended" done | cancelled | again.
+model DeptAsk {
+  id        Int       @id @default(autoincrement())
+  line      String // TR | LV | MB
+  mo        String    @default("") // '' = a sentence about no order
+  month     String    @default("") // the order's plan month ("Dec 2026"): an order may stand in two
+  bom       String    @default("")
+  part      String    @default("")
+  station   String    @default("") // Cut | Pressing | Bending | Welding | ShotBlast | Painting | Delivered; '' = none named
+  qty       Int?
+  // what the station had done of it when asked, and the last day with papers then
+  doneAt    Int?
+  askedOn   DateTime  @db.Date
+  words     String    @default("")
+  due       DateTime  @db.Date
+  ended     String?
+  endedAt   DateTime?
+  endedBy   String?
+  endReason String    @default("")
+  // the missed request this one asks for again
+  againOf   Int?
+  createdBy String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([mo])
+  @@index([endedAt])
+}

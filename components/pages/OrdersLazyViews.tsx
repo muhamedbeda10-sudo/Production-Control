@@ -10,6 +10,7 @@ export const StationList = dynamic(() => import("./StationList").then((m) => m.S
 export const DelayRecord = dynamic(() => import("./DelayRecord").then((m) => m.DelayRecord));
 export const WorkingPage = dynamic(() => import("./orders/WorkingPage").then((m) => m.WorkingPage));
 export const FinishedPage = dynamic(() => import("./orders/FinishedPage").then((m) => m.FinishedPage));
+export const AskedPage = dynamic(() => import("./orders/AskedPage").then((m) => m.AskedPage));
 export const WeekView = dynamic(() => import("./plans/WeekView").then((m) => m.WeekView));
 export const PlansView = dynamic(() => import("./plans/PlansView").then((m) => m.PlansView));
 export const WeekPlans = dynamic(() => import("./plans/PlansView").then((m) => m.WeekPlans));
