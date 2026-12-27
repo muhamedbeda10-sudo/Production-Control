@@ -36,3 +36,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A037 | Figures and writing clearer to read | 2026-12-27 | #1365 |
 | A038 | Say by words what each card shows and have it done | 2026-12-27 | #1370 |
 | A039 | The BoM stands first and largest wherever an order is named, its number after it | 2026-12-27 | #1370 |
+| A040 | A switch that turns the cards on hover on or off, as in the other application | 2026-12-27 | #1380 |

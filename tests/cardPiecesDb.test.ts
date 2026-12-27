@@ -50,6 +50,16 @@ describe.skipIf(!URL)("what a card holds, kept", () => {
     await approve(await propose({ as_it_came: true }));
     expect(await lists()).toEqual({});
   });
+  it("turns the cards off and on for this account (#1380)", async () => {
+    await db.userPref.deleteMany({ where: { userId: ownerId, key: "new:cards" } });
+    const turn = async (show: boolean) => { const r = await run("propose_cards_shown", { show }); expect(r.ok, r.text).toBe(true); return approve(r.action!.id); };
+    expect((await run("propose_cards_shown", { show: true })).text).toMatch(/on already/);
+    expect((await turn(false)).status).toBe("executed");
+    expect((await run("get_card_pieces", {})).text).toContain('"shown":false');
+    expect((await turn(true)).status).toBe("executed");
+    expect((await run("get_card_pieces", {})).text).toContain('"shown":true');
+    await db.userPref.deleteMany({ where: { userId: ownerId, key: "new:cards" } });
+  });
   it("refuses a piece the card has not, a change to nothing, and one made before another change", async () => {
     expect((await run("propose_card_pieces", { kind: "machine", reason: "x", pieces: [{ id: "road" }] })).text).toMatch(/no piece "road"/);
     expect((await run("propose_card_pieces", { kind: "machine", reason: "x" })).text).toMatch(/send pieces/);

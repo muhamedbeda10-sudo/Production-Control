@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-Nothing yet.
+- **A switch for the cards** (#1380): "Explain what I point at" in the account's menu, "Cards off" in the round menu; kept on the account, on until it is turned off. With it off no card opens over what the mouse rests on, on any page or report; a press opens the side panel as before. By asking too: `propose_cards_shown`; `get_card_pieces` says how it stands. No migration, no figure changed.
 
 ## 2026-12-27 evening 108, Riyadh (clearer words and figures #1365, and what each card shows is a saved list #1370)
 

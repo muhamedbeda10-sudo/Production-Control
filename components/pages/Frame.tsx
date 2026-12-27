@@ -5,7 +5,7 @@ import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import NextLink from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ALargeSmall, Download, LogOut, MonitorX, Moon, Sun } from "lucide-react";
+import { ALargeSmall, Download, LogOut, MessageSquareQuote, MonitorX, Moon, Sun } from "lucide-react";
 import { AppShell, Banner, Button, CommandPalette, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useConfirm, useMedia, useToast, RingButton, type Command, type MenuEntry, type NavItem } from "hadi-ui";
 import { useCarryLine } from "@/components/LineContext";
 import { AtcLogo, AtcOpens } from "@/components/pages/AtcLogo";
@@ -25,7 +25,7 @@ import { appNav, navHere, type NavPage } from "@/lib/domain/appNav";
 import { carryPeriod } from "@/lib/domain/filterCarry";
 import { besideOf, bare, lookOf, onDayOf } from "@/lib/domain/panel";
 import type { SearchAccess, SearchCode, SearchOrder } from "@/lib/domain/globalSearch";
-import { sizesOf, type ChosenSizes } from "@/lib/domain/userPrefs";
+import { CARDS_KEY, cardsShown, NEW_PREFIX, sizesOf, type ChosenSizes } from "@/lib/domain/userPrefs";
 import type { ThemeChoice } from "@/lib/domain/theme";
 import { installApp, useInstallWay } from "@/components/installApp";
 import { signOut, signOutEverywhere } from "@/lib/signOut";
@@ -75,15 +75,19 @@ export function Frame({ user, theme, opens, kept, cards, children }: { user: Fra
   const [store] = useState(() => keptStore(kept)); // one for the visit: another one is read again
   const [sizes, setSizes] = useState(() => sizesOf(store.read("sizes")));
   const keepSizes = (next: ChosenSizes) => { setSizes(next); store.write("sizes", next); };
+  // turned by the person here, or for them by the assistant: then the page's next read brings it
+  const sent = kept.find((p) => p.key === `${NEW_PREFIX}${CARDS_KEY}`)?.value, [read, setRead] = useState(sent), [hover, setHover] = useState(() => cardsShown(store.read(CARDS_KEY)));
+  if (sent !== read) { setRead(sent); setHover(sent !== "false"); }
+  const keepHover = (on: boolean) => { setHover(on); store.write(CARDS_KEY, on); };
   return (
     <HadiProvider fullPage strings={WORDS} store={store} density={sizes.density} textSize={sizes.text} locale="en-GB" theme={useThemeChoice(theme)} link={NextLink}>
-      <ToastProvider><CardListsProvider value={cards}><Shell user={user} sizes={sizes} onSizes={keepSizes}>{children}</Shell></CardListsProvider></ToastProvider>
+      <ToastProvider><CardListsProvider value={cards}><Shell user={user} sizes={sizes} onSizes={keepSizes} hover={hover} onHover={keepHover}>{children}</Shell></CardListsProvider></ToastProvider>
       {opens && <AtcOpens />}
     </HadiProvider>
   );
 }
 
-function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: ChosenSizes; onSizes: (s: ChosenSizes) => void; children: ReactNode }) {
+function Shell({ user, sizes, onSizes, hover, onHover, children }: { user: FrameUser; sizes: ChosenSizes; onSizes: (s: ChosenSizes) => void; /** The cards open over what the mouse rests on (#1380). */ hover: boolean; onHover: (on: boolean) => void; children: ReactNode }) {
   const pathname = usePathname(), query = useSearchParams().toString();
   const canSee = useCanSee(), counts = useNavCounts(), carryLine = useCarryLine(), version = useNewVersion(), phone = useMedia("(max-width: 1023px)");
   const [leave, asks] = useLeave();
@@ -115,7 +119,9 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
       .map((h) => ({ id: h.key, label: h.sub ? `${h.title} · ${h.sub}` : h.title, group: h.kind === "bom" ? "BoMs" : "Orders", words: text, run: () => leave(h.also.find((t) => t.to === "trace")?.href ?? h.href) }));
   };
 
-  const foot = <Foot links={nav.setup.map((p) => ({ ...p, href: carryPeriod(p.href, query) }))} name={user.name} phone={phone} onSize={() => setSizing(true)} />;
+  const toast = useToast();
+  const turnCards = () => { onHover(!hover); toast(hover ? "The cards are off. A press still opens the side panel" : "The cards are on: rest the mouse on anything"); };
+  const foot = <Foot links={nav.setup.map((p) => ({ ...p, href: carryPeriod(p.href, query) }))} name={user.name} phone={phone} onSize={() => setSizing(true)} cards={hover} onCards={turnCards} />;
 
   return (
     <AppShell
@@ -132,8 +138,8 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
       <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>
       {beside && <Apart key={beside.thing.kind} instead={<PartMissing onClose={closeLook} />}><LookPanel href={onDayOf(beside.href, query)} thing={beside.thing} onClose={closeLook} /></Apart>}
       {asks}
-      <Explains />
-      <Ring onGo={leave} pages={nav.pages} name={here?.label ?? nav.setup.find((l) => l.on)?.label ?? "ATC"} go={go} onSearch={() => setFinding(true)} onSize={() => setSizing(true)} onMacros={setMacros} />
+      {hover && <Explains />}
+      <Ring onGo={leave} pages={nav.pages} name={here?.label ?? nav.setup.find((l) => l.on)?.label ?? "ATC"} go={go} onSearch={() => setFinding(true)} onSize={() => setSizing(true)} cards={hover} onCards={turnCards} onMacros={setMacros} />
       {sizing && <SizeChoice value={sizes} onChange={onSizes} onClose={() => setSizing(false)} />}
       <CommandPalette open={finding} onOpen={setFinding} commands={macros.length ? [...pages, ...macros] : pages} find={find} />
     </AppShell>
@@ -144,7 +150,7 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
 const letters = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
 
 /** Setup's pages and the account: two buttons at the foot of the menu, one menu in a phone's bar, which has room for one. */
-function Foot({ links, name, phone, onSize }: { links: NavPage[]; name: string; phone: boolean; onSize: () => void }) {
+function Foot({ links, name, phone, onSize, cards, onCards }: { links: NavPage[]; name: string; phone: boolean; onSize: () => void; cards: boolean; onCards: () => void }) {
   const router = useRouter(), { theme } = useHadi(), [leaving, leave] = useTransition(), install = useInstallWay(), toast = useToast(), [confirm, dialog] = useConfirm();
   const everywhere = async () => { if (await confirm({ title: "Sign out on every device?", body: "This one too. Work typed and not saved on any of them is lost.", confirm: "Sign out everywhere", danger: true })) leave(() => signOutEverywhere()); };
   const setup = links.map((l): MenuEntry => {
@@ -156,6 +162,7 @@ function Foot({ links, name, phone, onSize }: { links: NavPage[]; name: string; 
       ? { label: "Switch to light", icon: <Sun size={ICON} aria-hidden />, onSelect: () => keepTheme("light") }
       : { label: "Switch to dark", icon: <Moon size={ICON} aria-hidden />, onSelect: () => keepTheme("dark") },
     { label: "Size of words and rows", icon: <ALargeSmall size={ICON} aria-hidden />, onSelect: onSize },
+    { label: "Explain what I point at", icon: <MessageSquareQuote size={ICON} aria-hidden />, keys: cards ? "✓" : "off", onSelect: onCards },
     ...(install ? [{ label: "Install the app", icon: <Download size={ICON} aria-hidden />, onSelect: () => (install === "prompt" ? void installApp() : toast("In Safari press Share, then Add to Home Screen")) }] : []),
     { label: `Sign out ${name}`, icon: <LogOut size={ICON} aria-hidden />, disabled: leaving, onSelect: () => leave(() => signOut()) },
     { label: "Sign out on every device", icon: <MonitorX size={ICON} aria-hidden />, disabled: leaving, onSelect: () => void everywhere() },
