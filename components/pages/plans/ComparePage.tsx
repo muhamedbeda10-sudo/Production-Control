@@ -11,22 +11,25 @@ import { formatFigure } from "@/lib/domain/format";
 import { LINE_NAME, type ProductLine } from "@/lib/domain/lines";
 import { traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
-import { againstOf, compareList, diffText, monthsOf, readList, type Against, type DiffKind, type DiffRow, type PlanOrderRow } from "@/lib/domain/planCompare";
+import { againstOf, compareList, diffText, monthsOf, planIndex, readList, type Against, type DiffKind, type DiffRow, type PlanOrderRow } from "@/lib/domain/planCompare";
 
 const NONE = "–", OPEN = "open";
 const KIND: Record<DiffKind, string> = { missing: "In their list, not in our plans", cancelled: "In their list, cancelled here", line: "In their list, on another line here", qty: "Different quantity", ours: "In our plan, not in their list", same: "The same" };
+/** The list as it was left: an order opened from it and Back does not ask for the paste again. */
+let kept: { text: string; picked: Against | null; qty: number | undefined } = { text: "", picked: null, qty: undefined };
 const some = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "" : "s"}`;
 
 /** Plans, Compare with a list (#1325): a list somebody sent, pasted, beside the plan in the app: what is only there, only
  *  here, and what differs. It changes nothing; a plan is changed by its file. */
 export function ComparePage({ orders, lines, d }: { orders: PlanOrderRow[]; lines: readonly ProductLine[]; d: PageDay }) {
-  const [text, setText] = useState(""), [picked, pick] = useState<Against | null>(null), toast = useToast();
+  const [{ text, picked, qty }, keep] = useState(kept), toast = useToast();
+  const set = (change: Partial<typeof kept>) => { kept = { text, picked, qty, ...change }; keep(kept); }, pick = (to: Against) => set({ picked: to });
   // a long list is read after the keys are on screen
-  const said = useDeferredValue(text), list = useMemo(() => readList(said), [said]);
-  const fits = useMemo(() => againstOf(list.rows, orders), [list, orders]);
+  const said = useDeferredValue(text), index = useMemo(() => planIndex(orders), [orders]), list = useMemo(() => readList(said, index, qty), [said, index, qty]);
+  const fits = useMemo(() => againstOf(list.rows, index), [list, index]);
   const against = picked ?? fits ?? { line: lines[0], month: "" }, months = monthsOf(orders, against.line).sort((a, b) => monthLabelSortKey(b) - monthLabelSortKey(a));
-  const rows = useMemo(() => (list.rows.length ? compareList(list.rows, orders, { line: against.line, month: against.month }) : []), [list, orders, against.line, against.month]);
-  const differ = rows.filter((r) => r.kind !== "same"), same = rows.length - differ.length, noQty = list.rows.length > 0 && list.rows.every((r) => r.qty === null);
+  const rows = useMemo(() => (list.rows.length ? compareList(list.rows, index, { line: against.line, month: against.month }) : []), [list, index, against.line, against.month]);
+  const differ = rows.filter((r) => r.kind !== "same"), same = rows.length - differ.length;
   const copy = () => void navigator.clipboard.writeText(diffText(rows)).then(() => toast(`${some(differ.length, "difference")} copied`), () => toast("Not copied: the browser refused the clipboard"));
   return (
     <Page>
@@ -37,10 +40,12 @@ export function ComparePage({ orders, lines, d }: { orders: PlanOrderRow[]; line
           <Button className="new-wide-only" icon={<Download size={16} aria-hidden />} disabled={!rows.length} onClick={() => void downloadXlsx(rows.map((r) => ({ Order: r.mo, State: KIND[r.kind], "Their list": r.theirs ?? "", "In the app": r.ours ?? "", Difference: r.words })), `Plan against a list ${d.day}`, "Compared")}>Excel</Button>
         </>} />
       <div className="new-today">
-        <Field label="Their list" hint="Copy the cells from Excel or the message, the heads too. It needs the order numbers; with a quantity column the quantities are compared as well."><Textarea dir="auto" rows={7} value={text} onChange={(e) => { setText(e.target.value); if (!e.target.value.trim()) pick(null); }} /></Field>
+        <Field label="Their list" hint="Copy the cells from Excel or the message, the heads too. It needs the order numbers; with a quantity column the quantities are compared as well."><Textarea dir="auto" rows={7} value={text} onChange={(e) => set({ text: e.target.value, qty: undefined, ...(e.target.value.trim() ? {} : { picked: null }) })} /></Field>
         {list.rows.length > 0 && <>
           <div className="new-picks">
-            <span>Read {some(list.rows.length, "order")}{list.unread > 0 && `; ${some(list.unread, "line")} with no order number left out`}{noQty ? "; no quantity in it" : list.qtyHead ? `; quantity from "${list.qtyHead}"` : ""}. Against</span>
+            <span>Read {some(list.rows.length, "order")}{list.unread > 0 && `; ${some(list.unread, "line")} with no order number left out`}{list.columns.length ? "; the quantity from" : "; no quantity in it"}</span>
+            {list.columns.length > 0 && <Select aria-label="The quantity's column" value={String(list.qtyAt ?? -1)} onChange={(e) => set({ qty: Number(e.target.value) })} options={[...list.columns.map((c) => ({ value: String(c.at), label: c.name })), { value: "-1", label: "No column" }]} />}
+            <span>Against</span>
             {lines.length > 1 && <Segmented label="Line" value={against.line} onChange={(v) => { const line = lines.find((l) => l === v)!; pick(fits?.line === line ? fits : { line, month: "" }); }} options={lines.map((l) => ({ value: l, label: LINE_NAME[l] }))} />}
             <Select aria-label="Plan" value={against.month || OPEN} onChange={(e) => pick({ line: against.line, month: e.target.value === OPEN ? "" : e.target.value })} options={[...months.map((m) => ({ value: m, label: `Plan of ${m}` })), { value: OPEN, label: "Every open order" }]} />
           </div>

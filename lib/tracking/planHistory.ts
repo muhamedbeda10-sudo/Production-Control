@@ -30,6 +30,8 @@ export interface MonthPlan {
   added: number; changed: number; cancelled: number;
   /** Orders the sheet brought: no day and no file was kept for them. */
   fromSheet: number;
+  /** Orders that came after the day: the day's figures hold them, its history does not. */
+  later: number;
   days: PlanDay[];
 }
 
@@ -71,7 +73,7 @@ export function monthPlansOf(rows: readonly StoredPlanRow[], audit: readonly Pla
   for (const a of audit) if (a.day <= day) auditOf.set(a.rowId, [...(auditOf.get(a.rowId) ?? []), a]);
   const planOf = (line: ProductLine, month: string) => {
     const key = `${line}|${month}`;
-    return plans.get(key) ?? plans.set(key, { key, line, month, file: null, came: null, typed: null, orders: 0, planned: 0, made: 0, left: 0, late: 0, added: 0, changed: 0, cancelled: 0, fromSheet: 0, days: [] }).get(key)!;
+    return plans.get(key) ?? plans.set(key, { key, line, month, file: null, came: null, typed: null, orders: 0, planned: 0, made: 0, left: 0, late: 0, added: 0, changed: 0, cancelled: 0, fromSheet: 0, later: 0, days: [] }).get(key)!;
   };
   const put = (p: MonthPlan, on: string, file: string | null, move: PlanMove) => {
     let d = p.days.find((x) => x.day === on && x.file === file);
@@ -81,8 +83,10 @@ export function monthPlansOf(rows: readonly StoredPlanRow[], audit: readonly Pla
   };
   for (const r of rows) {
     const C = COLS[r.tab], mo = cellText(r.cells[C.mo]), month = monthLabel(r.cells[C.month]), qty = num(r.cells[C.qty]);
-    if (!isOrder(mo) || qty === null || (r.came && r.came > day)) continue;
-    const p = planOf(r.line, month), log = auditOf.get(r.id) ?? [];
+    if (!isOrder(mo) || qty === null) continue;
+    const p = planOf(r.line, month);
+    if (r.came && r.came > day) { if (qty > 0) p.later++; continue; }
+    const log = auditOf.get(r.id) ?? [];
     if (qty === 0) p.cancelled++;
     if (r.came) {
       // it was added to the plan it came with, whatever plan it was moved to since

@@ -5,7 +5,7 @@
 // the newest day also the weekly plan, the delay notes and each open order's page. It prints "identical" or every figure
 // that differs, by name (exit 1). --break adds one to a figure on purpose: it must be caught.
 import { prisma } from "@/lib/db";
-import { factoryDayISO, isoOf } from "@/lib/domain/dates";
+import { isoOf } from "@/lib/domain/dates";
 import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import type { BoardRow } from "@/lib/domain/orderBoard";
 import { filterWeeklyDays } from "@/lib/domain/weeklyPlanView";
@@ -78,15 +78,12 @@ async function lineOn(line: ProductLine, day: string) {
   same(`${at} orders to call`, calls.map((r) => r.key).sort(), due.map((r) => `${line}|${keyOf(r)}`).sort());
   same(`${at} left on the orders to call`, sum(calls, (r) => r.left), sum(due, (r) => r.left));
   same(`${at} late orders to call`, [...new Set(calls.filter((r) => r.group === "late").map((r) => r.mo.toUpperCase()))].sort(), mine.filter((m) => due.some((r) => r.mo.toUpperCase() === m)));
-  // Plans: the month plans together hold what the orders hold; an order of a month whose plan came after the day is on none yet
-  const plans = (await monthPlans(day))!.filter((p) => p.line === line), planned = before.filter((r) => r.required > 0 && r.months.some((m) => plans.some((p) => p.month === m)));
+  // Plans: the month plans together hold what the orders hold
+  const plans = (await monthPlans(day))!.filter((p) => p.line === line), planned = before.filter((r) => r.required > 0);
   for (const k of ["planned", "left"] as const) same(`${at} plans ${k}`, sum(plans, (p) => p[k]), sum(planned, (r) => (k === "planned" ? r.required : Math.max(0, r.left))));
 }
 
 async function newestOnly(day: string) {
-  // with every plan that has come by now, no order is left out of them
-  const now = factoryDayISO(new Date()), run = (await engineTracker(now))!, plans = (await monthPlans(now))!;
-  for (const line of PRODUCT_LINES) same(`every order is on a plan, ${line}`, sum(plans.filter((p) => p.line === line), (p) => p.planned), sum(boardOfRun(run, line, now, true).board.rows, (r) => r.required));
   const [first, weeks] = await Promise.all([engineWeekly(null, day), weekPlan(null, day)]);
   for (const w of first?.planNos ?? []) {
     const [before, now] = await Promise.all([engineWeekly(w, day), weekPlan(w, day)]);

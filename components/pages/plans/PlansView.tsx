@@ -24,6 +24,7 @@ const some = (n: number) => (n ? formatFigure(n) : NONE);
 const many = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "" : "s"}`;
 /** The file in force and the day it came; a plan of the sheet says so. */
 function sourceOf(p: MonthPlan): string {
+  if (p.later && !p.file && !p.typed && !p.fromSheet) return "Came after this day";
   if (p.file) return `File ${p.file}${p.came ? `, ${formatDayShort(p.came)}` : ""}`;
   return `${p.fromSheet ? "The sheet" : "Typed"}${p.typed ? `${p.fromSheet ? ", then typed" : ""}, ${formatDayShort(p.typed)}` : ""}`;
 }

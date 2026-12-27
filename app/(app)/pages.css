@@ -323,3 +323,5 @@ p.new-links { display: flex; }
 .plan-bar i[data-expected] { background: repeating-linear-gradient(90deg, transparent 0 4px, var(--hd-brand) 4px 9px); }
 .plan-two { display: grid; gap: var(--hd-space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); align-items: start; }
 .plan-two > * { min-inline-size: 0; }
+/* a station's name with its component is read whole: the days are of that component */
+.plan-two .hd-lying span { white-space: normal; }

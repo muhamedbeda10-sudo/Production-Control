@@ -50,12 +50,12 @@ export const perDay = (x: number) => (x > 0 && x < 1 ? "less than 1" : n(x >= 10
 /** The days of a plan's changes named one by one before they are only added up. */
 const NAMED_DAYS = 2;
 /** What was added to a month plan and cancelled in it, on one line: "82 orders: 27 added on 9 Dec, 4 on 18 Dec, 5 cancelled". */
-export function planChanges(p: Pick<MonthPlan, "orders" | "days" | "changed" | "cancelled">): string {
+export function planChanges(p: Pick<MonthPlan, "orders" | "days" | "changed" | "cancelled" | "later">): string {
   const added = p.days.flatMap((d) => { const x = d.moves.filter((m) => m.kind === "added" || m.kind === "moved").length; return x ? [{ day: d.day, x }] : []; }).sort((a, b) => a.day.localeCompare(b.day));
   const all = added.reduce((s, a) => s + a.x, 0);
   const said = [
     ...(added.length > NAMED_DAYS ? [`${n(all)} added on ${n(added.length)} days, the last on ${formatDayShort(added.at(-1)!.day)}`] : added.map((a, i) => `${n(a.x)} ${i ? "" : "added "}on ${formatDayShort(a.day)}`)),
-    ...(p.changed ? [`${n(p.changed)} corrected`] : []), ...(p.cancelled ? [`${n(p.cancelled)} cancelled`] : []),
+    ...(p.changed ? [`${n(p.changed)} corrected`] : []), ...(p.cancelled ? [`${n(p.cancelled)} cancelled`] : []), ...(p.later ? [`${n(p.later)} came after this day`] : []),
   ];
   return `${some(p.orders, "order")}${said.length ? `: ${said.join(", ")}` : ", nothing changed since it came"}`;
 }
@@ -63,7 +63,7 @@ export function planChanges(p: Pick<MonthPlan, "orders" | "days" | "changed" | "
 // ---------- the queue of each station ----------
 
 export interface QueueStep { line: ProductLine; component: string; stage: string; waiting: number; daysToClear: number | null }
-export interface StationQueue { line: ProductLine; stage: string; station: Station; /** "Transformers, welding", and as a phone has room for it. */ label: string; short: string; /** Working days to clear its longest component's queue at the pace (R023). */ days: number | null; /** That component, its units waiting, and the components of the whole station. */ component: string; units: number; waiting: number }
+export interface StationQueue { line: ProductLine; stage: string; station: Station; /** "Transformers, welding", and as a phone has room for it. */ label: string; short: string; /** Working days to clear its longest component's queue at the pace (R023). */ days: number | null; /** That component, its units waiting, and the components of the whole station. */ component: string; /** As Orders names it, to find it there. */ find: string; units: number; waiting: number }
 const STATION: Record<string, Station> = { pressing: "Pressing", bending: "Bending", welding: "Welding", "shot blasting": "ShotBlast", painting: "Painting", delivery: "Delivered" };
 
 /** `ready` = the components a station has to work on as Orders counts them (R008), the one count of what waits; a station
@@ -76,8 +76,10 @@ export function stationQueues(rows: readonly QueueStep[], lines: readonly Produc
   const by = new Map<string, QueueStep[]>();
   for (const r of rows) if (r.waiting > 0 && lines.includes(r.line) && STATION[r.stage.toLowerCase()]) by.set(`${r.line}|${r.stage}`, [...(by.get(`${r.line}|${r.stage}`) ?? []), r]);
   return [...by.values()].map((of): StationQueue => {
-    const slow = [...of].sort((a, b) => (b.daysToClear ?? -1) - (a.daysToClear ?? -1) || b.waiting - a.waiting)[0], { line, stage } = slow, station = STATION[stage.toLowerCase()];
-    return { line, stage, station, label: `${LINE_NAME[line]}, ${stage.toLowerCase()}`, short: `${line}, ${stage.toLowerCase()}`, days: slow.daysToClear, component: componentName(slow.component), units: slow.waiting, waiting: ready.get(readyKey(line, station)) ?? 0 };
+    const slow = [...of].sort((a, b) => (b.daysToClear ?? -1) - (a.daysToClear ?? -1) || b.waiting - a.waiting)[0], { line, stage } = slow, at = STATION[stage.toLowerCase()];
+    // a transformer's painting takes its shot blast too in the facts, and Orders has a station for each: the days open the one with the most work
+    const [blast, own] = [at === "Painting" ? ready.get(readyKey(line, "ShotBlast")) ?? 0 : 0, ready.get(readyKey(line, at)) ?? 0], station = blast > own ? "ShotBlast" : at, name = blast ? "blasting and painting" : stage.toLowerCase();
+    return { line, stage, station, label: `${LINE_NAME[line]}, ${name}`, short: `${line}, ${name}`, days: slow.daysToClear, component: componentName(slow.component), find: slow.component.replace(/^Arrester Bracket$/i, "Arrester"), units: slow.waiting, waiting: own + blast };
   }).filter((q) => q.waiting > 0).sort((a, b) => (b.days ?? -1) - (a.days ?? -1) || b.waiting - a.waiting);
 }
 export function queueTitle(queues: readonly StationQueue[]): string {
@@ -112,7 +114,8 @@ export function lateLines(rows: readonly LateDay[], days: readonly string[], rec
   const at = new Map(rows.map((r) => [`${r.line}|${r.day}`, r.late]));
   return lines.map((line) => ({ line, values: days.map((d) => (recorded.has(d) ? at.get(`${line}|${d}`) ?? 0 : null)) })).filter((l) => l.values.some((v) => v));
 }
-export function lateTitle(lines: readonly LateLine[], days: readonly string[]): string {
+export function lateTitle(lines: readonly LateLine[], days: readonly string[], recorded = true): string {
+  if (!recorded) return "No day of this month is recorded yet";
   const total = days.map((_, i) => (lines.some((l) => l.values[i] !== null) ? lines.reduce((x, l) => x + (l.values[i] ?? 0), 0) : null));
   const from = total.findIndex((v) => v !== null), to = total.findLastIndex((v) => v !== null);
   if (from < 0) return "No order was late this month";

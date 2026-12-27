@@ -23,9 +23,11 @@ const STATE: Record<RoadState, { tone: "danger" | "success" | "neutral"; word: s
   short: { tone: "danger", word: "Will not finish" }, finishes: { tone: "success", word: "Will finish" },
 };
 /** A plan's row under Every plan, with all that happened to it open beside it. */
-const planHref = (r: { line: ProductLine; month: string }, d: PageDay, key?: string) => dayHref(`${plansHref("all", r.line)}&month=${encodeURIComponent(r.month)}${key ? `&plan=${encodeURIComponent(key)}` : ""}`, d);
+const planHref = (r: { line: ProductLine; month: string }, d: PageDay, key: string) => dayHref(`${plansHref("all")}&month=${encodeURIComponent(r.month)}&plan=${encodeURIComponent(key)}`, d);
+/** The plan's own orders, in one list. */
+const ordersOf = (r: { line: ProductLine; month: string }, d: PageDay) => dayHref(`${ordersHref("order", r.line)}&month=${encodeURIComponent(r.month)}`, d);
 /** The station in Orders, on the component its days are of (`whole` = all of it). */
-const queueHref = (q: StationQueue, d: PageDay, whole = false) => dayHref(`${ordersHref("station", q.line)}&at=${q.station}${whole ? "" : `&find=${encodeURIComponent(q.component)}`}`, d);
+const queueHref = (q: StationQueue, d: PageDay, whole = false) => dayHref(`${ordersHref("station", q.line)}&at=${q.station}${whole ? "" : `&find=${encodeURIComponent(q.find)}`}`, d);
 
 /** Plans (#1325, ADR 0141, R016, R022, R023): will each line's month finish, what is left of the work by type, which
  *  station has the longest queue, and how the week goes. `late` = the late orders by day, `ended` = the weeks before:
@@ -43,7 +45,7 @@ export function MonthPage({ plan, d, late, ended }: { plan: PlansOverview; d: Pa
         <Section title={roadsTitle(plan.roads)} note={over ? "No working day of the month is left" : `${some(plan.workDays, "working day")} left after ${formatDayShort(d.day)}`}>
           <div className="plan-lines">{plan.roads.map((r) => <LineCard key={r.line} road={r} over={over} end={plan.monthEnd} d={d} />)}</div>
           <p className="hd-muted new-foot">Made counts the month&apos;s own plan to date, the units the MTR took with no paper too. The pace is what the line finished over its last 7 recorded days, any order.</p>
-          {plan.older.length > 0 && <p className="new-foot">Other months still open: {plan.older.map((p, i) => <span key={`${p.line}|${p.month}`}>{i > 0 && ", "}<Link href={planHref(p, d)}>{LINE_NAME[p.line]}, {p.month || "no month"}</Link> {formatFigure(p.left)} left</span>)}.</p>}
+          {plan.older.length > 0 && <p className="new-foot">Other months still open: {plan.older.map((p, i) => <span key={p.key}>{i > 0 && ", "}<Link href={planHref(p, d, p.key)}>{LINE_NAME[p.line]}, {p.month || "no month"}</Link> {formatFigure(p.left)} left</span>)}.</p>}
         </Section>
         <div className="plan-two">
           <Section title="What is left, by type" note="Every open order, older months too"
@@ -77,7 +79,7 @@ function LineCard({ road: r, over, end, d }: { road: PlanCard; /** No working da
   const s = STATE[r.state], name = LINE_NAME[r.line], says = Math.round(r.end ?? r.done), share = (n: number) => `${Math.min(100, (n / Math.max(1, r.planned)) * 100)}%`;
   return (
     <article className="plan-card">
-      <h3><Link href={planHref(r, d)}>{name}</Link><Status tone={s.tone}>{over && r.state === "short" ? "Not finished" : s.word}</Status></h3>
+      <h3><Link href={ordersOf(r, d)}>{name}</Link><Status tone={s.tone}>{over && r.state === "short" ? "Not finished" : s.word}</Status></h3>
       {r.state === "none" ? <p className="hd-muted">No order of this line is on the plan of {r.month}.</p> : (
         <>
           <p className="plan-end"><b>{formatFigure(says)}</b> <span className="hd-muted">of {formatFigure(r.planned)} {r.end === null || over ? "made to date" : `by ${formatDayShort(end)}, at this pace`}</span></p>
@@ -93,22 +95,22 @@ function LineCard({ road: r, over, end, d }: { road: PlanCard; /** No working da
 
 function kindColumns(line: ProductLine, d: PageDay, /** What is left stands beside the type: a narrow screen shows no more. */ phone: boolean): Column<KindRow>[] {
   const figure = (id: string, header: string, value: (r: KindRow) => number, width: number): Column<KindRow> => ({ id, header, value, kind: "number", width });
-  const plan = [figure("orders", "Orders", (r) => r.orders, 85), figure("planned", "Planned", (r) => r.planned, 95), figure("made", "Made", (r) => r.made, 85)];
+  const plan = [figure("orders", "Orders", (r) => r.orders, 75), figure("planned", "Planned", (r) => r.planned, 85), figure("made", "Made", (r) => r.made, 75)];
   const left: Column<KindRow>[] = [
-    { ...figure("left", "Left", (r) => r.left, 85), cell: (r) => <b>{formatFigure(r.left)}</b> },
-    { ...figure("late", "Late", (r) => r.late, 80), cell: (r) => (r.late ? <Status tone="danger">{formatFigure(r.late)}</Status> : NONE) },
+    { ...figure("left", "Left", (r) => r.left, 75), cell: (r) => <b>{formatFigure(r.left)}</b> },
+    { ...figure("late", "Late", (r) => r.late, 75), cell: (r) => (r.late ? <Status tone="danger">{formatFigure(r.late)}</Status> : NONE) },
   ];
   return [
-    { id: "kind", header: "Type", value: (r) => r.kind, width: phone ? 120 : 150, pinned: true, cell: (r) => <Link href={dayHref(`${hrefWithLine("/orders", line)}&type=${encodeURIComponent(`${line}|${r.kind}`)}`, d)}>{r.kind}</Link> },
+    { id: "kind", header: "Type", value: (r) => r.kind, width: phone ? 120 : 125, pinned: true, cell: (r) => <Link href={dayHref(`${hrefWithLine("/orders", line)}&type=${encodeURIComponent(`${line}|${r.kind}`)}`, d)}>{r.kind}</Link> },
     ...(phone ? [...left, ...plan] : [...plan, ...left]),
   ];
 }
 
 /** The late orders at the end of each day of the month: is it getting better. */
-export function LateDays({ days, lines }: { days: string[]; lines: LateLine[] }) {
-  if (!lines.length) return <Section title={lateTitle(lines, days)} />;
+export function LateDays({ days, recorded, lines }: { days: string[]; recorded: boolean; lines: LateLine[] }) {
+  if (!lines.length) return <Section title={lateTitle(lines, days, recorded)} />;
   return (
-    <Section title={lateTitle(lines, days)} note="Orders past their due day and not finished, at the end of each recorded day">
+    <Section title={lateTitle(lines, days, recorded)} note="Orders past their due day and not finished, at the end of each recorded day">
       <Chart bare kind="line" height={200} title="Late orders by day" labels={days.map((x) => formatDayShort(x))} series={lines.map((l) => ({ name: LINE_NAME[l.line], values: l.values }))} />
     </Section>
   );
