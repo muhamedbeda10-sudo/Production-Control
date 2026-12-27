@@ -53,7 +53,7 @@ export default async function NewOrdersPage({ searchParams }: { searchParams: Pr
     }
     if (sp.view === "asked") {
       const [asks, next] = await timed("new.orders.asked", () => Promise.all([deptAsks(), nextWorkDay()]));
-      return <><NewCounts d={d} /><AskedPage asks={{ ...asks, rows: asks.rows.filter((r) => lines.includes(r.line)) }} next={next} d={d} lines={lines} canAsk={!!user && userCan(user, "orders.ask")} /></>;
+      return <><DayPick d={d} today /><NewCounts d={d} /><AskedPage asks={{ ...asks, rows: asks.rows.filter((r) => lines.includes(r.line)) }} next={next} d={d} lines={lines} canAsk={!!user && userCan(user, "orders.ask")} /></>;
     }
     if (sp.view === "finished") {
       const finished = await timed("new.orders.finished", () => finishedOrders(d.day, lines));
