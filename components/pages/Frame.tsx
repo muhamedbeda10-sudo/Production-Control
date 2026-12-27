@@ -20,7 +20,7 @@ import { useNavCounts } from "@/components/navCounts";
 import { keepTheme, useThemeChoice } from "@/components/themeChoice";
 import { appNav, navHere, type NavPage } from "@/lib/domain/appNav";
 import { carryPeriod } from "@/lib/domain/filterCarry";
-import { besideOf, bare, lookOf } from "@/lib/domain/panel";
+import { besideOf, bare, lookOf, onDayOf } from "@/lib/domain/panel";
 import { SEARCH_MIN, searchHits, type SearchAccess, type SearchCode, type SearchOrder } from "@/lib/domain/globalSearch";
 import { sizesOf, type ChosenSizes } from "@/lib/domain/userPrefs";
 import type { ThemeChoice } from "@/lib/domain/theme";
@@ -106,7 +106,7 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
     if (!r.ok) throw new Error("The search did not answer. Try again.");
     const d = (await r.json()) as { orders?: SearchOrder[]; codes?: SearchCode[]; can?: SearchAccess };
     return searchHits([], d.orders ?? [], d.codes ?? [], text, d.can ?? {})
-      .map((h) => ({ id: h.key, label: h.sub ? `${h.title} · ${h.sub}` : h.title, group: h.kind === "bom" ? "BoMs" : "Orders", words: text, run: () => leave(h.href) }));
+      .map((h) => ({ id: h.key, label: h.sub ? `${h.title} · ${h.sub}` : h.title, group: h.kind === "bom" ? "BoMs" : "Orders", words: text, run: () => leave(h.also.find((t) => t.to === "trace")?.href ?? h.href) }));
   };
 
   const foot = <Foot links={nav.setup.map((p) => ({ ...p, href: carryPeriod(p.href, query) }))} name={user.name} phone={phone} onSize={() => setSizing(true)} />;
@@ -124,7 +124,7 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
       banner={version && <Banner kind="update" action={<><Button onClick={version.reload}>Reload now</Button><Button variant="quiet" onClick={version.later}>Later</Button></>} />}
     >
       <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>
-      {beside && <Apart key={beside.thing.kind} instead={<PartMissing onClose={closeLook} />}><LookPanel href={beside.href} thing={beside.thing} onClose={closeLook} /></Apart>}
+      {beside && <Apart key={beside.thing.kind} instead={<PartMissing onClose={closeLook} />}><LookPanel href={onDayOf(beside.href, query)} thing={beside.thing} onClose={closeLook} /></Apart>}
       {asks}
       <Explains />
       <Ring onGo={leave} pages={nav.pages} name={here?.label ?? nav.setup.find((l) => l.on)?.label ?? "ATC"} go={go} onSearch={() => setFinding(true)} onSize={() => setSizing(true)} />

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bare, besideOf, lookOf, onDayOf, stepsOf, thingOf, withLook } from "./panel";
+import { bare, besideOf, homeOf, keptHref, lookOf, onDayOf, stepsOf, thingOf, withLook } from "./panel";
 
 const order = "/trace?mo=PF01%2FMO%2F1&line=TR";
 
@@ -31,6 +31,15 @@ describe("ADR 0145: what opens beside a page", () => {
   it("follows the page's day unless the address names its own", () => {
     expect(onDayOf("/trace?mo=1", "?day=2026-01-02&shift=day")).toBe("/trace?mo=1&day=2026-01-02&shift=day");
     expect(onDayOf("/trace?mo=1&day=2026-01-05", "?day=2026-01-02")).toBe("/trace?mo=1&day=2026-01-05");
+  });
+  it("keeps no day that is the page's own, so the panel follows the page; a figure's and its rows' day is theirs", () => {
+    expect(keptHref("/trace?mo=1&day=2026-01-02", "?day=2026-01-02")).toBe("/trace?mo=1");
+    expect(keptHref("/trace?mo=1&day=2026-01-05", "?day=2026-01-02")).toBe("/trace?mo=1&day=2026-01-05");
+    expect(keptHref("/records?day=2026-01-02&q=Saw", "?day=2026-01-02")).toBe("/records?day=2026-01-02&q=Saw");
+  });
+  it("opens the order itself for a link that searches Orders for it", () => {
+    expect(homeOf("/orders/find?mo=1&line=LV")).toBe("/trace?mo=1&line=LV");
+    expect(homeOf("/orders/find?soi=S1")).toBe("/orders/find?soi=S1");
   });
   it("steps over the list's things of the same kind, each once", () => {
     expect(stepsOf(["/trace?mo=1", "/trace?mo=1&day=2026-01-02", "/plans", "/today?open=m:Saw", "/trace?mo=2"], thingOf("/trace?mo=2")!).map((s) => s.href)).toEqual(["/trace?mo=1", "/trace?mo=2"]);

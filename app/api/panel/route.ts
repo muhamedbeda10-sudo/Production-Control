@@ -26,7 +26,7 @@ async function read(to: URL, part: string | null, user: User) {
       return part === "finish" ? { finish: await orderFinish(q, d) } : part === "days" ? orderDays(q, d) : orderPanel(q, d, user);
     case "station": return lines.includes(resolveLine(q.get("line"))) ? stationPanel(q, d) : "closed";
     case "type": return lines.includes(resolveLine(q.get("type")?.split("|")[0])) ? typePanel(q, d) : "closed";
-    case "figure": return userCan(user, "report.read") ? figurePanel(q, d) : "closed";
+    case "figure": return userCan(user, "report.read") ? figurePanel(q, d, userCan(user, "log.read")) : "closed";
     case "rows": return userCan(user, "log.read") ? rowsPanel(q, d) : "closed";
     case "machine": return userCan(user, "log.read") ? machinePanel(q, d, { lines, floor: userCan(user, "shifts.read") }) : "closed";
   }
@@ -36,7 +36,7 @@ export const GET = withServerTiming(async (request: Request) => {
   const user = await getCurrentUser();
   if (!user) return say("Sign in again to open this.", 401);
   const q = new URL(request.url).searchParams, href = q.get("to") ?? "";
-  if (!thingOf(href)) return say("This has no panel.", 404);
+  if (!thingOf(href) || href.includes("%00") || href.includes("\0")) return say("This has no panel.", 404);
   const found = await timed("panel", () => read(new URL(href, "http://app"), q.get("part"), user));
   if (found === "closed") return say("Your account does not open this.", 403);
   return found ? Response.json(found, { headers: { "Cache-Control": "no-store" } }) : say("Nothing is recorded under this name on this day.", 404);

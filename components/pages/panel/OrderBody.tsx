@@ -53,7 +53,7 @@ export function OrderBody({ feed, href, frame }: { feed: OrderPanel; href: strin
   const d: PageDay = { day, shift: "full", newest: "", today: "", days: [] }, at = (to: { mo?: string; bom?: string }) => { const q = new URL(href, "http://app").searchParams.get("day"), link = traceHref({ ...to, line }); return q ? dayHref(link, d) : link; };
   const go = (v: View) => panelLeave(() => { setMend(null); setView(v === view ? "" : v); }), done = () => { panelsChanged(); router.refresh(); };
   const live = papers.filter((p) => p.kind === "paper" && (p.qty > 0 || !!p.pieces)).slice(0, 5), short = page.name.replace(/^.*\/MO\//, "");
-  const sub = <>{[LINE_NAME[line], row?.kva && line === "TR" ? `${row.kva} kVA` : row?.kva, `${formatFigure(f.ordered)} ${f.ordered === 1 ? "unit" : "units"}`].filter(Boolean).join(", ")}{page.scope === "mo" && page.bom && <>, <Link href={at({ bom: page.bom })}>{page.bom}</Link></>}{row?.soi && `, ${row.soi}`}</>;
+  const sub = <>{[LINE_NAME[line], row?.kva && line === "TR" ? `${row.kva} kVA` : row?.kva, `${formatFigure(f.ordered)} ${f.ordered === 1 ? "unit" : "units"}`].filter(Boolean).join(", ")}{page.scope === "mo" && page.bom && <>, <Link href={at({ bom: page.bom })}>{page.bom}</Link></>}{row?.soi && `, ${row.soi}`}, {formatDayShort(day)}</>;
   const button = (v: View, label: string) => <Button key={v} aria-pressed={view === v} onClick={() => go(v)}>{label}</Button>;
   const foot = <>
     {late && can.note && button("reason", page.notes.length ? "Why it is late" : "Write why it is late")}
@@ -80,7 +80,7 @@ export function OrderBody({ feed, href, frame }: { feed: OrderPanel; href: strin
   return frame(short, sub, foot, <>
     {one && <PushCard push={push} />}
     {view ? <>{records[view]}<div><Button variant="quiet" onClick={() => go("")}>Back to the order</Button></div></> : <>
-      {mend && row && <><MendForm mo={row.mo} bom={row.bom} line={line} day={day} row={mend.row} stage={mend.stage} onClose={() => panelLeave(() => setMend(null))} onSaved={() => { setMend(null); done(); }} />{grid}</>}
+      {mend && row && <><MendForm key={`${mend.row.key}|${mend.stage}`} mo={row.mo} bom={row.bom} line={line} day={day} row={mend.row} stage={mend.stage} onClose={() => panelLeave(() => setMend(null))} onSaved={() => { setMend(null); done(); }} />{grid}</>}
       {!mend && one && <>
         <Row kind="three">
           <Card title="Whole units" center><Ring value={f.finished} of={f.ordered} /></Card>

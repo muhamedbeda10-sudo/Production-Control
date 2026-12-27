@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useEffect, useSyncExternalStore } from "react";
-import { bare, besideOf, lookOf, onDayOf, stepsOf, thingOf, withLook } from "@/lib/domain/panel";
+import { bare, besideOf, homeOf, keptHref, lookOf, onDayOf, stepsOf, thingOf, withLook } from "@/lib/domain/panel";
 
 // What is open beside the page (ADR 0145): kept in the page's own address (`?look=`), so Back closes it, a refresh keeps
 // it and a sent link opens it. How many presses deep the panel is stands in the browser's own history beside it, so its
@@ -37,10 +37,11 @@ export function useLookList(hrefs: readonly string[]) { useEffect(() => { whole 
 
 /** Opens the thing an address leads to beside the page. False = it is a page of its own, or the page on screen is where
  *  it stands: go there. `among` = the addresses of the list it was pressed in. */
-export function openLook(to: string, among: readonly string[] = []): boolean {
+export function openLook(link: string, among: readonly string[] = []): boolean {
+  const to = homeOf(link);
   const page = bare(here()), thing = besideOf(page, bare(to));
   if (!thing) return false;
-  const open = lookOf(window.location.search), href = onDayOf(bare(to), window.location.search);
+  const open = lookOf(window.location.search), href = keptHref(bare(to), window.location.search);
   if (open?.thing.key === thing.key && open.href === href) return true;
   panelLeave(() => {
     const own = stepsOf(whole, thing);
@@ -49,10 +50,10 @@ export function openLook(to: string, among: readonly string[] = []): boolean {
   });
   return true;
 }
-/** The address a neighbour opens at: on the page's own day. */
+/** The address a neighbour is read at: on the page's own day. */
 export const readAheadOf = (href: string) => onDayOf(bare(href), window.location.search);
 /** To the one before or after: the same panel, so Back does not walk the list again. */
-export function stepLook(href: string) { write(readAheadOf(href), depth(), false); told(); }
+export function stepLook(href: string) { write(keptHref(bare(href), window.location.search), depth(), false); told(); }
 export function closeLook() {
   const n = depth();
   if (n > 0) window.history.go(-n); else { write(null, 0, false); told(); }

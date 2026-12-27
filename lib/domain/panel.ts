@@ -82,6 +82,17 @@ export function onDayOf(href: string, search: string): string {
   return `${u.pathname}${u.search}${u.hash}`;
 }
 
+/** The address the page keeps for a thing: without the day where it is the page's own, so the panel follows the page when
+ *  its day is changed. A figure and recorded rows are of the day they name. */
+export function keptHref(href: string, search: string): string {
+  const u = read(href), here = new URLSearchParams(search), kind = thingOf(href)?.kind;
+  if (!u || kind === "figure" || kind === "rows" || (u.searchParams.get("day") ?? "") !== (here.get("day") ?? "") || (u.searchParams.get("shift") ?? here.get("shift")) !== here.get("shift")) return href;
+  for (const k of ["day", "shift"]) u.searchParams.delete(k);
+  return `${u.pathname}${u.search}${u.hash}`;
+}
+/** An order's own page, for the link that searches Orders for it. */
+export const homeOf = (href: string): string => (href.startsWith("/orders/find?") && thingOf(href) ? href.replace("/orders/find?", "/trace?") : href);
+
 /** The things of a list the arrows go over: the same kind, each once, in the list's order. */
 export function stepsOf(hrefs: readonly string[], now: Thing): { key: string; href: string }[] {
   const seen = new Set<string>();

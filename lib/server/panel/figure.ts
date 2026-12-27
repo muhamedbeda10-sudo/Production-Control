@@ -1,7 +1,7 @@
 import "server-only";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { componentName } from "@/lib/domain/componentName";
-import { figureTitle } from "@/lib/domain/figureTitle";
+import { figureTitle, sameFigure } from "@/lib/domain/figureTitle";
 import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import type { PageDay } from "@/lib/domain/pageDay";
 import { recordedPieces } from "@/lib/domain/rules/partNumbers";
@@ -17,24 +17,32 @@ import { cellDays, lineOfGroup, type CellDay } from "./cellDays";
 // target and its days, a machine's line, or the rows a link of Records names. The figure itself is the page's own.
 
 export interface FigureRow { id: number; day: string; shift: string; stage: string; machine: string; part: string; partsNo: string; partsName: string; pieces: number; mo: string; bom: string; recording: number | null; place: LogEntry["place"]; line: ProductLine; extra: boolean }
+export type Sum = [name: string, pieces: number];
 export interface FigurePanel {
   kind: "figure" | "rows"; day: string; to: string; line: ProductLine | null; stage: string; component: string;
   /** The report's own figure: its units, the pieces short of a unit, its target. Null = the rows alone. */
   value: { n: number; unit: "units" | "pieces"; loose: number; target: number | null } | null;
   shift: "" | "Day" | "Night"; byShift: { Day: number; Night: number }; /** The same two in the figure's own unit. */ days: CellDay[];
-  rows: FigureRow[]; photos: Record<number, RecordingPapers>;
+  /** What all its rows add up to, each list the most first. */ sums: { rows: number; pieces: number; orders: Sum[]; parts: Sum[]; machines: Sum[] };
+  /** The rows, the first ones of a long list. */ rows: FigureRow[]; photos: Record<number, RecordingPapers>;
 }
 
 const rowOf = (e: LogEntry): FigureRow => ({ id: e.id, day: e.day, shift: e.shift, stage: e.stage, machine: e.machine, part: componentName(e.part), partsNo: e.partsNo, partsName: e.partsName ?? "", pieces: (e.extra !== undefined ? e.qty : recordedPieces(e) ?? e.qty) ?? 0, mo: e.placedMo || e.mo, bom: e.bom || e.fg, recording: e.recording, place: e.place, line: e.line, extra: e.extra !== undefined });
 const piecesOf = (rows: readonly FigureRow[], shift: string) => rows.reduce((n, r) => n + (r.shift.toLowerCase() === shift ? r.pieces : 0), 0);
+const sumBy = (rows: readonly FigureRow[], of: (r: FigureRow) => string): Sum[] => { const by = new Map<string, number>(); for (const r of rows) by.set(of(r), (by.get(of(r)) ?? 0) + r.pieces); return [...by].sort((a, b) => b[1] - a[1]); };
+/** The most rows a panel is sent; what they add up to is of all of them. */
+const MOST = 400;
+const listed = (rows: readonly FigureRow[]): Pick<FigurePanel, "rows" | "sums"> => ({ rows: rows.slice(0, MOST), sums: { rows: rows.length, pieces: rows.reduce((n, r) => n + r.pieces, 0), orders: sumBy(rows, (r) => r.mo), parts: sumBy(rows, (r) => r.part), machines: sumBy(rows, (r) => r.machine) } });
 const only = <T>(xs: readonly T[]): T | null => { const s = new Set(xs); return s.size === 1 ? xs[0] : null; };
 const photosOf = async (rows: readonly FigureRow[]) => (await photosFeed(rows.map((r) => r.recording).filter((x, i, a) => a.indexOf(x) === i).slice(0, 6))).photos;
 
 /** A figure of the Daily report or of a machine's line, by the title the report gives it. */
-export async function figurePanel(q: URLSearchParams, d: PageDay): Promise<FigurePanel | null> {
+export async function figurePanel(q: URLSearchParams, d: PageDay, photos: boolean): Promise<FigurePanel | null> {
   const title = q.get("fig") ?? "", at = figureTitle(title), day = at.day ?? d.day, f = await shiftFacts(day, at.shift);
   if (!f) return null;
-  const cell = f.depts.find((x) => x.figTitle === title), machine = f.machines.find((x) => x.figTitle === title), records = f.records.filter((r) => r.title === title);
+  // the report writes a title with its components by their one name; the facts keep the engine's own
+  const is = (t: string | null) => t !== null && sameFigure(t, title);
+  const cell = f.depts.find((x) => is(x.figTitle)), machine = f.machines.find((x) => is(x.figTitle)), records = f.records.filter((r) => is(r.title));
   if (!cell && !machine && !records.length) return null;
   const [rowNos, feed] = await Promise.all([factRowNos(day, records.map((r) => r.logRow)), recordsFeed(day, day)]);
   // every origin: the numbers come off the facts, which hold only what the engine read
@@ -48,7 +56,7 @@ export async function figurePanel(q: URLSearchParams, d: PageDay): Promise<Figur
     kind: "figure", day, to: day, line, stage, component, shift: at.shift,
     value: cell ? { n: shown ?? cell.pieces, unit: shown !== null ? "units" : "pieces", loose: shown !== null ? cell.pieces : 0, target: cell.target } : { n: machine ? machine.dayPcs + machine.nightPcs : sum, unit: "pieces", loose: 0, target: null },
     byShift: byDay !== null && byNight !== null ? { Day: byDay, Night: byNight } : { Day: piecesOf(rows, "day"), Night: piecesOf(rows, "night") },
-    days: cell && line ? await cellDays({ line, stage: cell.stage, component: cell.component }, addDaysISO(day, -9), day) : [], rows, photos: await photosOf(rows),
+    days: cell && line ? await cellDays({ line, stage: cell.stage, component: cell.component }, addDaysISO(day, -9), day) : [], ...listed(rows), photos: photos ? await photosOf(rows) : {},
   };
 }
 
@@ -62,6 +70,6 @@ export async function rowsPanel(q: URLSearchParams, d: PageDay): Promise<FigureP
   const line = lineOf ?? only(rows.map((r) => r.line)), stage = only(rows.map((r) => r.stage)) ?? "", component = only(rows.map((r) => r.part)) ?? "";
   return {
     kind: "rows", day: feed.from, to: feed.to, line, stage, component, value: null, shift: "", byShift: { Day: piecesOf(rows, "day"), Night: piecesOf(rows, "night") },
-    days: [], rows: rows.slice(0, 400), photos: await photosOf(rows),
+    days: [], ...listed(rows), photos: await photosOf(rows),
   };
 }

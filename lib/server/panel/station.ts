@@ -25,7 +25,7 @@ export interface StationPart {
 }
 export interface StationPanel { kind: "station"; line: ProductLine; day: string; station: Station; name: string; parts: StationPart[]; late: number; orders: number; toMake: number; /** What it made of the part that waits longest. */ made: { part: string; days: CellDay[] } | null }
 
-const isStation = (s: string): s is Station => s in STATION_LABEL;
+const isStation = (s: string): s is Station => Object.hasOwn(STATION_LABEL, s);
 /** A name of a component on a list and in the facts: "Arrester" and "Arrester Bracket". */
 const same = (a: string, b: string) => { const [x, y] = [a.toLowerCase(), b.toLowerCase()]; return x === y || x.startsWith(`${y} `) || y.startsWith(`${x} `); };
 

@@ -15,10 +15,10 @@ import { Card } from "./draw";
 /** A red cell pressed: the row that is missing, filled in from the cell. It is a row typed in Records: the same lists,
  *  the same checks, what it changes shown first, and nothing saved before the person's own press (#941). */
 export function MendForm({ mo, bom, line, day, row, stage, onClose, onSaved }: { mo: string; bom: string; line: ProductLine; day: string; row: NeedRow; stage: NeedStage; onClose: () => void; onSaved: () => void }) {
-  const start: TypedRow = { ...blankTyped(1, day), stage: RECORDED_AS[stage], part: paperPartOf(line, row), mo, bom };
+  const [start] = useState<TypedRow>(() => ({ ...blankTyped(1, day), stage: RECORDED_AS[stage], part: paperPartOf(line, row), mo, bom }));
   const [r, setR] = useState(start), [saving, setSaving] = useState(false), picks = useFixPicks(true), toast = useToast();
   const fg = r.fg || (picks?.orders.find((o) => o.mo === mo)?.fg ?? ""), put = (part: Partial<TypedRow>) => setR((x) => ({ ...x, ...part }));
-  const asks = useLinksAsk((r.qty !== null || r.shift !== "" || r.machine !== "" || r.partsNo !== "") && "The row typed here");
+  const asks = useLinksAsk((Object.keys(start) as (keyof TypedRow)[]).some((k) => r[k] !== start[k]) && "The row typed here");
   const pick = (field: "stage" | "machine" | "part", label: string) => <Field label={label}><PickField field={field} line={line} picks={picks} value={r[field]} onChange={(v) => put({ [field]: v })}
     fix={{ day: r.date, shift: r.shift, stage: r.stage, machine: r.machine, fg, part: r.part, qty: r.qty, mo, bom }} /></Field>;
   return (
