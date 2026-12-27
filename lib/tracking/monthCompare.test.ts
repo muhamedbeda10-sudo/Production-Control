@@ -58,6 +58,10 @@ describe("what is compared", () => {
     expect(got.rows.map((r) => [r.name, r.before, r.now, r.pieces, r.days])).toEqual([["Welding", 50, 50, false, [10, 10]], ["Welding, hinge covers", 90, 90, true, [10, 10]]]);
     expect(deptTitle(got.rows)).toBe("Every department made about as much as before");
   });
+  it("a day whose pieces made no whole unit has its paper; a part that never makes one is counted in pieces", () => {
+    const got = deptsCompared(days.flatMap((d, i) => [cell(d, "TR", "Welding", i > 16 ? 0 : 5, 12), cell(d, "TR", "Shot Blasting", 0, 30)]), sides, ["TR"], works);
+    expect(got.rows.map((r) => [r.name, r.before, r.now, r.pieces, r.days])).toEqual([["Shot Blasting", 300, 300, true, [10, 10]], ["Welding", 50, 35, false, [10, 10]]]);
+  });
   it("over a month asks for papers on 8 days in 10: missing papers are no fall", () => {
     const month = monthSides("2027-01-31", works)!, on = [...range("2026-12-01", 62)].filter(works);
     const got = deptsCompared(on.filter((d) => d < "2027-01-01" || d <= "2027-01-12").map((d) => cell(d, "TR", "Painting", 10)), month, ["TR"], works);

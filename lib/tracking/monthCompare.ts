@@ -65,10 +65,11 @@ export interface DeptDay { day: string; line: ProductLine | undefined; dept: str
  *  (delivery) is no department's: it stands with what was handed over. */
 export function deptsCompared(cells: readonly DeptDay[], sides: Sides, lines: readonly ProductLine[], works: Works): { rows: DeptCompared[]; left: DeptCompared[] } {
   const mine = cells.flatMap((c) => (c.line && lines.includes(c.line) && c.dept !== "Delivery" && works(c.day) && (inside(sides.now, c.day) || inside(sides.before, c.day)) ? [{ ...c, line: c.line, at: `${c.line}|${c.dept}` }] : []));
-  const whole = new Set(mine.filter((c) => c.units !== null).map((c) => `${c.at}|${c.component}`)), by = new Map<string, { line: ProductLine; dept: string; at: string; pieces: boolean; parts: Set<string>; days: Map<string, number> }>();
+  const whole = new Set(mine.filter((c) => (c.units ?? 0) > 0).map((c) => `${c.at}|${c.component}`)), by = new Map<string, { line: ProductLine; dept: string; at: string; pieces: boolean; parts: Set<string>; days: Map<string, number> }>();
   for (const c of mine) {
     const pieces = !whole.has(`${c.at}|${c.component}`), n = pieces ? c.pieces : c.units ?? 0, key = `${c.at}${pieces ? "|pieces" : ""}`;
-    if (n === 0) continue;
+    // a day whose pieces made no whole unit has its paper all the same
+    if (!c.units && !c.pieces) continue;
     const d = by.get(key) ?? { line: c.line, dept: c.dept, at: c.at, pieces, parts: new Set(), days: new Map() };
     d.parts.add(plural(componentName(c.component), 2)); d.days.set(c.day, (d.days.get(c.day) ?? 0) + n); by.set(key, d);
   }
@@ -82,6 +83,8 @@ export function deptsCompared(cells: readonly DeptDay[], sides: Sides, lines: re
 
 /** What the MTR took; `now` and `before` name the sides: the months, or their days. */
 export interface HandedCompare { sides: Sides; now: string; before: string; rows: Compared[]; /** The MTR's last whole day up to the one asked. */ to: string }
+/** The transformers cannot be compared: the MTR does not reach back far enough, or has no whole day yet. */
+export interface HandedShort { sides: null; /** Its first day; "" while it has none. */ first: string }
 /** The departments; `sides` null while the papers do not reach back far enough. */
 export interface DeptsCompare { sides: Sides | null; rows: DeptCompared[]; left: DeptCompared[]; /** The first day with papers. */ first: string }
 

@@ -83,7 +83,7 @@ export function factoryMap(lines: readonly { line: ProductLine; loads: readonly 
 /** Where the work piles up, as the map's heading: the stations over the limit, the one on most lines first. */
 export function mapTitle(map: readonly MapLine[]): string {
   const all = map.flatMap((m) => m.stops.map((s) => ({ line: m.line, s }))), known = all.filter((x) => x.s.days !== null), few = all.filter((x) => x.s.state === "few" || (x.s.state === "days" && x.s.unknown > 0)).length;
-  if (!known.length) return few ? "Too few papers to say where work piles up" : "Nothing waits between the stations";
+  if (!known.length) return few ? "Not known yet where work piles up" : "Nothing waits between the stations";
   const by = new Map<string, typeof known>();
   for (const x of known) if (x.s.length === "long") { const k = x.s.station === "ShotBlast" ? "Painting" : x.s.station; by.set(k, [...(by.get(k) ?? []), x]); }
   const longest = (xs: typeof known) => Math.max(...xs.map((x) => x.s.days!));

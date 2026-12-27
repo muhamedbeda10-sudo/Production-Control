@@ -42,7 +42,7 @@ describe("the map of the factory (R023, made-up units)", () => {
     expect(title([tr, mb], [calm, q("MB", "Case", "Bending", 48)])).toBe("Bending is where work piles up, on the meter boxes");
     expect(title([tr], [calm, q("TR", "Tank", "Painting", 2)])).toBe("No station has more than 10 days of work waiting");
     expect(title([tr], [calm, q("TR", "Tank", "Painting", null, 2)])).toBe("No station is known to have more than 10 days of work, and 1 holds parts whose days are not known");
-    expect(title([tr], [])).toBe("Too few papers to say where work piles up");
+    expect(title([tr], [])).toBe("Not known yet where work piles up");
     expect(title([{ line: "LV", loads: [load("Painting")] }], [])).toBe("Nothing waits between the stations");
   });
   it("a plate is about four days, one at least where work waits, and the tallest pile stops", () => {
