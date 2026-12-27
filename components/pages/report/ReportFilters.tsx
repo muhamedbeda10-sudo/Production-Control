@@ -13,13 +13,14 @@ import { stepPeriod } from "@/lib/domain/dateSlicer";
 import { LINE_NAME, PRODUCT_LINES } from "@/lib/domain/lines";
 import { SHIFT_WORD, type PageDay } from "@/lib/domain/pageDay";
 import type { FilterKind } from "@/lib/domain/reports/spec";
+import { BehindFigures, type Behind } from "./behind";
 
 const Moves = createContext<(href: string) => void>(() => {});
 /** The report's body: a picked line, period or month answers at once (the figures dim while the new ones come). */
-export function ReportBody({ children }: { children: ReactNode }) {
+export function ReportBody({ behind, children }: { behind: Behind | null; children: ReactNode }) {
   const router = useRouter(), [pending, start] = useTransition();
   const go = useCallback((href: string) => start(() => router.push(href, { scroll: false })), [router]);
-  return <Moves.Provider value={go}><div className="new-report-page" aria-busy={pending || undefined}>{children}</div></Moves.Provider>;
+  return <BehindFigures.Provider value={behind}><Moves.Provider value={go}><div className="new-report-page" aria-busy={pending || undefined}>{children}</div></Moves.Provider></BehindFigures.Provider>;
 }
 /** The address with some of its words changed ("" takes one out), opened. */
 function useMove() {
