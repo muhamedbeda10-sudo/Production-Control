@@ -14,6 +14,8 @@ const NONE: Record<Went, number> = { orders: 0, waiting: 0, outside: 0, nothing:
 const STEP = /^(weld step|shot blasting)\b/;
 /** TX bending is counted by its cutting paper (D148); a paper up to a floor count's day stands in that count (ADR 0055). */
 const ALREADY = /^(TX bending = cutting|in the count of )/;
+/** A model no order on the plans asks for yet (ADR 0139): all of the row's pieces stand outside the orders. */
+const NO_ORDER = /^no order for its model yet/;
 const LEFT_OVER = /(?:^|· )([\d,]+)(?: units)?(?: \([^)]*\))? not placed/;
 
 /** The verdict on a production row of so many pieces. A row partly on orders is parted in the units the engine placed. */
@@ -23,6 +25,7 @@ export function wentOf(check: Pick<LogCheck, "check" | "placed" | "placements"> 
   if (!check || !check.check.startsWith("✓")) return all("nothing");
   if (STEP.test(placed)) return all("step");
   if (ALREADY.test(placed)) return all("already");
+  if (NO_ORDER.test(placed)) return all("outside");
   const on = check.placements.reduce((n, p) => n + (p.units ?? 0), 0), over = Number(LEFT_OVER.exec(placed)?.[1].replace(/,/g, "") ?? 0);
   if (over > 0) {
     if (on <= 0) return all("outside");

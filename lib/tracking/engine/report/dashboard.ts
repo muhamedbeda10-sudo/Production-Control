@@ -8,7 +8,7 @@ import { LVP, LV_PANELS, MBP, SHOT, STAGES, STAGES4, TXP, planStageOf } from "..
 import type { Routing } from "../../../domain/rules/routing";
 import { bandPQ, bandRows, onLine, pcsCell, pctTxt, reportStageOf, DASH_DEL, DONE_W, dashPad } from "./format";
 import type { OrderStage, Order, Sums, Rows, UnitField, CalcNum, MonthScope, LineFigures, DashBlock, PartsProgress, Shift, ReportDay, LogView, DashLine, DashStageShares, DashHeat, DashHeatRow, DashDelayedList, DashDelayedMo } from "../types";
-import type { DeptCell, DeptPiece } from "../result";
+import type { DeptCell, DeptPiece, NoOrderUnits } from "../result";
 
 export interface DashboardReportDeps extends ReportDay, LogView {
   routing: Routing;
@@ -32,6 +32,7 @@ export interface DashboardReportDeps extends ReportDay, LogView {
   inScope: (o: Order) => boolean;
   isOk: (i: number) => boolean;
   lineShift: (l: string, s: string, p: string, shift: string) => number;
+  noOrderUnits: (l: string, s: string, p: string) => NoOrderUnits[];
   minifs: (key: Cell, stage: string, f: UnitField) => number;
   mkF: keyof Order;
   moHead: (o: Order) => [number, number, Cell];
@@ -58,7 +59,7 @@ export interface DashboardReportDeps extends ReportDay, LogView {
 export const dashLineOf = (ls: readonly string[]): DashLine => (ls[0] === 'TX' ? 'TX' : ls[0] === 'MB' ? 'MB' : 'LV');
 
 export function dashboardReport(ctx: DashboardReportDeps) {
-  const { HEAD6, LN3, MB_CUT_PARTS, RD, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, log, logIJ, logX, minifs, mkF, moHead, mtr, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, rdNum, routing, so, srcDelivery, srcDept, srcDeptKey, tgtOrBlank, workedToday, deptCells } = ctx;
+  const { HEAD6, LN3, MB_CUT_PARTS, RD, SHF, SHORT, SHT, TF, calcByKey, cell, co, combos, cp, detLink, fgBom, hasLS, heatLog, inScope, isOk, lineShift, noOrderUnits, log, logIJ, logX, minifs, mkF, moHead, mtr, noOrd, openOf, orders, partsProgress, pcsLink, piecesOn, qSh, rdNum, routing, so, srcDelivery, srcDept, srcDeptKey, tgtOrBlank, workedToday, deptCells } = ctx;
 
   // One row per part the MO has; TODAY stages, then DONE TO DATE stages side by side (same look for TX, MB, LV; Beda 05-12 11:07).
   function partSection(title: string, ls: string[], parts: string[], stages: string[], label?: Record<string, string>) {
@@ -99,15 +100,17 @@ export function dashboardReport(ctx: DashboardReportDeps) {
   }
   // the units a cell counts that moved no MO's stage, per shift (Beda 17-12, #1141): the shift's units less what its MOs'
   // stage took in it
-  function overOf(ls: Cell[], stageOf: (l: Cell) => string, p: string): { overDay: number; overNight: number } {
+  function overOf(ls: Cell[], stageOf: (l: Cell) => string, p: string): Pick<DeptCell, 'overDay' | 'overNight' | 'noOrder'> {
     let day = 0, night = 0;
+    const noOrder = ls.flatMap(function (l) { return noOrderUnits(str(l), stageOf(l), p); });
+    noOrder.forEach(function (u) { day -= u.day; night -= u.night; }); // named on their own rows, not over a plan (ADR 0139)
     ls.forEach(function (l) { day += lineShift(str(l), stageOf(l), p, 'Day'); night += lineShift(str(l), stageOf(l), p, 'Night'); });
     Object.keys(calcByKey).forEach(function (k) { calcByKey[k].forEach(function (c) {
       if (eq(c.part, p) && ls.some(function (l) { return eq(c.line, l) && eq(c.stage, stageOf(l)); })) { day -= N(c.todayDayShift); night -= N(c.todayNightShift); }
     }); });
-    return { overDay: Math.max(day, 0), overNight: Math.max(night, 0) };
+    return { overDay: Math.max(day, 0), overNight: Math.max(night, 0), noOrder };
   }
-  const NO_OVER = { overDay: 0, overNight: 0 };
+  const NO_OVER = { overDay: 0, overNight: 0, noOrder: [] };
   function shownOf(v: Cell): number | string | null { return v === '-' ? null : isNum(v) ? v : str(v); }
   function loose(lefts: PartsProgress['left']) { return lefts.reduce(function (t, x) { return t + x.q; }, 0); }
   // the cell's pieces short of a whole unit by MO (else BoM) and part: the rows a pcs figure opens (Beda 21-12)
@@ -122,7 +125,7 @@ export function dashboardReport(ctx: DashboardReportDeps) {
     log.forEach(function (r, i) {
       if (!logX[i].shot || !isOk(i) || !rdNum || r.date !== RD || !isNum(r.qty) || !eq(logIJ[i][1], 'TX') || (SHF && !eq(r.shift, SHF))) return;
       const k = lc(str(r.part)) + (logX[i].partNos.length ? '|p' : '|u'), pc = paperPieces(N(r.qty), logX[i].partNos); shotQ[k] = (shotQ[k] || 0) + pc;
-      if (logX[i].partNos.length && pc) (shotPcs[lc(str(r.part))] = shotPcs[lc(str(r.part))] || []).push({ ref: str(r.mo) || str(r.fg), part: 'Part ' + str(logX[i].partsNo), pcs: pc });
+      if (logX[i].partNos.length && pc) (shotPcs[lc(str(r.part))] = shotPcs[lc(str(r.part))] || []).push({ ref: str(r.mo) || str(r.fg) || logX[i].bom, part: 'Part ' + str(logX[i].partsNo), pcs: pc });
     });
     // TX bending = its cutting (ADR 0018): one row 'Cutting / Bending', never a copied Bending row (Beda 14-12, #717)
     ['Cutting', 'Welding', SHOT].concat(STAGES.slice(3)).forEach(function (s) {
