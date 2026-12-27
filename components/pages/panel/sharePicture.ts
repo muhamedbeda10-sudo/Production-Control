@@ -6,7 +6,7 @@ import { formatDayShort, formatFigure } from "@/lib/domain/format";
 // stands. Drawn on a canvas in the light look, whatever the screen's, in the application's own colours.
 
 export interface ShareContent {
-  /** The department it is for. */ to: string | null; day: string; title: string;
+  /** The department it is for. */ to: string | null; day: string; /** The last papers counted, where that is another day. */ papersTo?: string; title: string;
   big: { n: number; words: string } | null; /** What it is about, a line each, the first in bold. */ about: string[];
   late: string | null; due: string | null;
   columns: string[]; rows: { key: string; name: string; need: number; cells: (number | null)[]; hold: number | null }[];
@@ -83,6 +83,6 @@ export async function drawShare(x: ShareContent): Promise<Blob> {
     y += 24;
   }
   say("ATC", PAD, high - 40, font(32, 800), col.ok);
-  say(`Papers to ${formatDayShort(x.day)}`, WIDE - PAD, high - 40, font(28), col.soft, "right");
+  say(`Papers to ${formatDayShort(x.papersTo ?? x.day)}`, WIDE - PAD, high - 40, font(28), col.soft, "right");
   return new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(new Error("no picture"))), "image/png"));
 }

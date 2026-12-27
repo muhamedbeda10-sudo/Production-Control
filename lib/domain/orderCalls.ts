@@ -29,7 +29,8 @@ export function callOf(r: Pick<OrderRow, "held" | "cells">): CallTo {
 const DONE_WORD: Record<string, string> = { Cut: "cut", Punching: "cut", Pressing: "pressed", Bending: "bent", Welding: "welded", ShotBlast: "blasted", Painting: "painted" };
 const TO_DO: Partial<Record<HeldAt, string>> = { Cut: "cut", Pressing: "press", Bending: "bend", Welding: "weld", ShotBlast: "blast", Painting: "paint" };
 const list = (xs: readonly string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
-const several = (n: number, name: string) => `${formatFigure(n)} ${n === 1 || /(s|assy)$/.test(name) ? name : /(x|ch|sh)$/.test(name) ? `${name}es` : `${name}s`}`;
+/** A count of a component, its name in small letters: "22 top covers", "1 tank". */
+export const several = (n: number, name: string) => `${formatFigure(n)} ${n === 1 || /(s|assy)$/.test(name) ? name : /(x|ch|sh)$/.test(name) ? `${name}es` : `${name}s`}`;
 /** The parts named before the others are only counted. */
 const NAMED = 2;
 

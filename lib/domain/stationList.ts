@@ -39,11 +39,14 @@ export function atStations(cell: Pick<BoardCell, "need" | "segments">): AtStatio
   });
 }
 
+/** The fins of a transformer: a figure of the plan row, no column of the board. */
+export const FINS = "fins";
+
 /** Why an order is late, as the late list says it (lib/tracking/lateOrders.ts). */
 export interface LateWord { /** The order as a delay note names it. */ moKey: string; daysLate: number; reason: string | null; words: string; /** Its newest note says it is done, and it is not. */ says?: boolean; /** The completion day its notes promise. */ promised?: string | null }
 
 export interface StationRow extends AtStation {
-  key: string; mo: string; bom: string; product: string; customer: string; soi: string;
+  key: string; mo: string; month: string; /** The component's column on the board; `fins` for the fins. */ partKey: string; bom: string; product: string; customer: string; soi: string;
   part: string; required: number; left: number; due: string | null; priority: boolean; hold: boolean;
   /** Fins: made from their first step here, so nothing before says they are ready. They stand outside the ready sum. */
   toMake: boolean;
@@ -64,17 +67,17 @@ export function stationListOf(board: Pick<OrderBoard, "line" | "columns" | "rows
   const rows = open.flatMap((r) => {
     const id = planRowKey(r.mo, r.months[0]);
     const base = headOf(r, late.get(r.mo.toUpperCase()) ?? null);
-    const made = Object.entries(r.cells).flatMap(([key, cell]) => atStations(cell).map((s): StationRow => ({ ...base, ...s, key: `${s.station}|${id}|${r.bom}|${key}`, part: label.get(key) ?? key, toMake: false })));
+    const made = Object.entries(r.cells).flatMap(([key, cell]) => atStations(cell).map((s): StationRow => ({ ...base, ...s, key: `${s.station}|${id}|${r.bom}|${key}`, part: label.get(key) ?? key, partKey: key, toMake: false })));
     const fins = finsLeft.get(id) ?? 0;
-    return fins > 0 ? [...made, { ...base, station: "Welding" as const, ready: fins, coming: null, ahead: 0, key: `Welding|${id}|${r.bom}|fins`, part: "Fins", toMake: true }] : made;
+    return fins > 0 ? [...made, { ...base, station: "Welding" as const, ready: fins, coming: null, ahead: 0, key: `Welding|${id}|${r.bom}|fins`, part: "Fins", partKey: FINS, toMake: true }] : made;
   });
   const used = new Set(open.flatMap((r) => Object.values(r.cells).flatMap((c) => c.segments.map((s) => stationOf(s.stage)))));
   const work = rows.filter((r) => r.ready > 0 || r.ahead > 0).sort(byUrgency);
   return { line: board.line, rows: work, stations: ORDER.filter((s) => used.has(s)).map((station) => countOf(station, work.filter((r) => r.station === station))) };
 }
 
-const headOf = (r: BoardRow, late: LateWord | null): Omit<StationRow, keyof AtStation | "key" | "part" | "toMake"> => ({
-  mo: r.mo, bom: r.bom, product: r.kva, customer: r.customer, soi: r.soi, required: r.required, left: r.left, due: r.due, priority: r.priority || r.urgent, hold: r.held === "hold", late,
+const headOf = (r: BoardRow, late: LateWord | null): Omit<StationRow, keyof AtStation | "key" | "part" | "partKey" | "toMake"> => ({
+  mo: r.mo, month: r.months[0] ?? "", bom: r.bom, product: r.kva, customer: r.customer, soi: r.soi, required: r.required, left: r.left, due: r.due, priority: r.priority || r.urgent, hold: r.held === "hold", late,
 });
 
 function countOf(station: Station, rows: readonly StationRow[]): StationCount {

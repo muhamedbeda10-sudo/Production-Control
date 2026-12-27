@@ -6,6 +6,9 @@ export const FIGURE_DAYS = 7;
 /** The orders named in a card; what is left is one line. */
 export const WENT_MOST = 5;
 
+/** The parts named in a card. */
+export const PARTS_MOST = 8;
+
 /** Where units (pieces) of a figure went: an order, or a part. Together they are the figure. */
 export interface Went { to: string; n: number }
 export interface FigureDays {
@@ -17,5 +20,8 @@ export interface FigureDays {
   pcs: Record<string, true>;
   /** A day's target, where the units drawn are what it counts; empty over a period. */
   target: Record<string, number>;
+  /** The orders the whole units went on. */
   went: Record<string, Went[]>;
+  /** The parts the pieces are, those beside the whole units or the figure's own; together they are those pieces. */
+  parts: Record<string, Went[]>;
 }

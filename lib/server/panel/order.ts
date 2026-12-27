@@ -19,7 +19,7 @@ import type { DayStage } from "@/lib/tracking/panelSays";
 export interface OrderPanel {
   kind: "order"; line: ProductLine; day: string;
   page: Omit<OrderPage, "one"> & { one: Omit<NonNullable<OrderPage["one"]>, "group"> | null };
-  can: { note: boolean; map: boolean; record: boolean };
+  can: { note: boolean; ask: boolean; map: boolean; record: boolean };
 }
 
 /** What an address names: the order as the plan writes it on its own line, whatever line the address says, or the BoM. */
@@ -36,7 +36,7 @@ export async function orderPanel(q: URLSearchParams, d: PageDay, user: User): Pr
   const small = one && { rows: one.rows, needs: one.needs, finish: one.finish, outside: one.outside, countedTo: one.countedTo, handover: one.handover };
   return {
     kind: "order", line, day: d.day, page: { ...page, one: small },
-    can: { note: userCan(user, "report.delays") && d.days.includes(d.day), map: userCan(user, "partsMap.edit", line), record: userCan(user, "papers.record") && d.day === d.newest },
+    can: { note: userCan(user, "report.delays") && d.days.includes(d.day), ask: userCan(user, "orders.ask", line) && d.day === d.newest, map: userCan(user, "partsMap.edit", line), record: userCan(user, "papers.record") && d.day === d.newest },
   };
 }
 

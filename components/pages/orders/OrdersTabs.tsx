@@ -3,10 +3,10 @@
 import { useSearchParams } from "next/navigation";
 import { ViewTabs } from "@/components/pages/ViewTabs";
 
-export type OrdersPart = "push" | "now" | "finished";
-const PARTS: readonly [OrdersPart, string][] = [["push", "To push"], ["now", "Working now"], ["finished", "Finished"]];
+export type OrdersPart = "push" | "now" | "asked" | "finished";
+const PARTS: readonly [OrdersPart, string][] = [["push", "To push"], ["now", "Working now"], ["asked", "Asked for"], ["finished", "Finished"]];
 
-/** The three questions of Orders, one press apart; the day, the line and the type picked go along. */
+/** The questions of Orders, one press apart; the day, the line and the type picked go along. */
 export function OrdersTabs({ here }: { here: OrdersPart }) {
   const sp = useSearchParams(), to = (part: OrdersPart) => {
     const q = new URLSearchParams(part === "push" ? {} : { view: part });
