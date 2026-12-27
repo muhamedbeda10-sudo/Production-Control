@@ -13,7 +13,7 @@ import { getActiveLine } from "@/lib/server/line";
 import { orderPage } from "@/lib/server/orderPage";
 import { pageDay } from "@/lib/server/pageDay";
 import { timed } from "@/lib/server/timing";
-import { engineOrders } from "@/lib/server/tracking";
+import { orderNamed } from "@/lib/server/tracking";
 
 export const dynamic = "force-dynamic";
 type Search = Promise<{ bom?: string; mo?: string; line?: string; day?: string; shift?: string }>;
@@ -27,10 +27,10 @@ export async function generateMetadata({ searchParams }: { searchParams: Search 
 /** One order, or every order of a BoM: what is left and why on top, then what finishes it. */
 export default async function NewOrderPage({ searchParams }: { searchParams: Search }) {
   await guardTab("/trace");
-  const sp = await searchParams, mo = (sp.mo ?? "").trim(), bom = (sp.bom ?? "").trim(), name = mo || bom;
-  // an order's own line, whatever line the link named: an order belongs to one
-  const own = mo ? (await engineOrders()).find((o) => o.mo.toUpperCase() === mo.toUpperCase())?.line : null;
-  const line = own ?? lineParam(sp.line) ?? await getActiveLine();
+  const sp = await searchParams, asked = (sp.mo ?? "").trim(), bom = (sp.bom ?? "").trim();
+  // an order's own line, whatever line the link named: an order belongs to one; a paper names one of two made as one
+  const own = asked ? await orderNamed(asked) : null, mo = own?.mo ?? asked, name = mo || bom;
+  const line = own?.line ?? lineParam(sp.line) ?? await getActiveLine();
   if (!name) redirect(`${hrefWithLine("/orders", line)}&view=order&by=bom`);
   const [d, user] = await Promise.all([pageDay(sp), getCurrentUser()]);
   const read = await timed("new.order", () => orderPage(line, mo ? { mo } : { bom }, d.day, { closeout: canSeePath(hiddenTabsOf(user), "/handover") }));

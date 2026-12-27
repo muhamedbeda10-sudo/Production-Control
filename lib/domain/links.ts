@@ -26,6 +26,9 @@ export const plansHref = (view: PlansView = "month", line?: ProductLine): string
  *  or every delay noted. */
 export const ordersHref = (view: "orders" | "order" | "station" | "delays", line: ProductLine): string => { const h = hrefWithLine("/orders", line); return view === "orders" ? h : `${h}&view=${view}`; };
 
+/** The recorded rows of Records narrowed to what is named; an empty word is left out. */
+export const recordsHref = (at: Record<string, string>): string => `/records?${new URLSearchParams([["view", "rows"], ...Object.entries(at)].filter(([, v]) => v).reduce<[string, string][]>((all, [k, v]) => [...all.filter(([x]) => x !== k), [k, v]], []))}`;
+
 /** Orders over the lines together: what the day's papers worked on, and what is finished (#1324). */
 export const ordersNowHref = (view: "now" | "finished"): string => `/orders?view=${view}`;
 

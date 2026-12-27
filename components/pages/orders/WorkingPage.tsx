@@ -14,6 +14,7 @@ import type { WorkingOn } from "@/lib/server/ordersNow";
 import { OFF_LABEL, type WorkBy, type WorkingRow } from "@/lib/tracking/ordersNow";
 import { LateBar, LeftBar } from "./Bars";
 import { useLinePicks } from "./LinePicks";
+import { useMoved } from "./useMoved";
 import { OrdersTabs } from "./OrdersTabs";
 
 const NONE = "–";
@@ -21,10 +22,10 @@ const by = (w: WorkBy) => (w.machine ? `${w.machine}, ${w.stage.toLowerCase()}` 
 
 /** Orders › Working now (#1324): the orders the day's papers worked on, by whom, how much, what is left, where each goes next. */
 export function WorkingPage({ feed, lines, d }: { feed: WorkingOn; lines: readonly ProductLine[]; d: PageDay }) {
-  const { shown, type, rows, picks } = useLinePicks(feed.rows, lines), late = rows.filter((r) => r.daysLate !== null).length, when = `${formatDayShort(d.day)}${d.shift === "full" ? "" : `, ${d.shift} shift`}`;
+  const { shown, type, rows: listed, picks } = useLinePicks(feed.rows, lines), moved = useMoved(listed, d), rows = moved.rows, late = rows.filter((r) => r.daysLate !== null).length, when = `${formatDayShort(d.day)}${d.shift === "full" ? "" : `, ${d.shift} shift`}`;
   const off = shown.map((l) => ({ l, of: feed.off.filter((o) => o.line === l && o.pieces > 0) })).filter((x) => x.of.length > 0);
   const columns: Column<WorkingRow>[] = [
-    { id: "mo", header: "Order", value: (r) => r.mo, width: 190, pinned: true, cell: (r) => <span className="sign-two"><LineSign line={r.line} size={28} /><span className="new-two"><Link href={dayHref(traceHref({ mo: r.mo, line: r.line }), d)}><b>{r.mo}</b></Link>{r.urgent && <span><Badge>Urgent</Badge></span>}</span></span> },
+    { id: "mo", header: "Order", value: (r) => r.mo, width: 190, pinned: true, cell: (r) => <span className="sign-two"><LineSign line={r.line} size={28} /><span className="new-two"><Link href={dayHref(traceHref({ mo: r.mo, line: r.line }), d)}><b>{r.mo}</b></Link>{r.urgent && <span><Badge>Urgent</Badge></span>}{moved.cell(r.mo)}</span></span> },
     { id: "type", header: "Type", value: (r) => r.type, width: 120, cell: (r) => <span className="new-two"><span>{r.type}</span>{shown.length > 1 && r.line !== "TR" && <span className="hd-muted">{LINE_NAME[r.line]}</span>}</span> },
     { id: "work", header: "Worked on it", value: (r) => r.work.map(by).join(", "), width: 245, cell: (r) => <ul className="now-work">{r.work.map((w) => { const sign = workDrawing(w.machine, "", w.stage); return <li key={by(w)}><span>{sign && <PartSign of={sign} size={20} />} {by(w)}</span><b>{formatFigure(w.pieces)}</b></li>; })}</ul> },
     { id: "made", header: "Units finished", value: (r) => r.made, kind: "number", width: 105, cell: (r) => (r.made ? <b>{formatFigure(r.made)}</b> : NONE) },
@@ -39,6 +40,7 @@ export function WorkingPage({ feed, lines, d }: { feed: WorkingOn; lines: readon
       <QuietHead>Which orders are being worked on?</QuietHead>
       <PageBar label="Orders: lists, line and type" views={<div className="new-in-bar"><OrdersTabs here="now" />{picks}</div>} actions={<Button className="new-wide-only" icon={<Download size={16} aria-hidden />} disabled={!rows.length} onClick={excel}>Excel</Button>} />
       <div className="new-today">
+        {moved.bar}
         <Section title={rows.length ? `${formatFigure(rows.length)} ${rows.length === 1 ? "order" : "orders"} worked on${late ? `, ${formatFigure(late)} of them late` : ""}` : "No order was worked on"} note={`By the papers of ${when}. Pieces by machine or station`}>
           <DataTable label="Orders worked on" name="orders-now" zoom={false} pageSize={100} phone="cards" noun={{ one: "order", other: "orders" }} columns={columns} rows={rows} rowKey={(r) => r.key} rowTone={(r) => (r.daysLate === null ? undefined : "danger")}
             empty={<Empty title={d.days.includes(d.day) ? "No order matches" : "No paper of this day is recorded yet"} action={!d.days.includes(d.day) && d.newest !== d.day ? <Link href={`/orders?view=now&day=${d.newest}`}>See {formatDayShort(d.newest)}, the last recorded day</Link> : undefined}>{d.days.includes(d.day) ? "Another line or type has some." : "The orders show once its papers are in."}</Empty>} />

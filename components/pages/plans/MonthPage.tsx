@@ -1,13 +1,13 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useRouter } from "next/navigation";
 import { Download } from "lucide-react";
 import { Bridge, Button, Chart, DataTable, Empty, Link, LyingBars, Notice, PageBar, Section, Segmented, Status, useMedia, type Column } from "hadi-ui";
 import { Page } from "@/components/pages/Page";
 import { downloadWorkbook } from "@/components/downloadXlsx";
 import { PlansTabs } from "@/components/pages/plans/PlansTabs";
 import { QuietHead } from "@/components/pages/QuietHead";
+import { useOpen } from "@/components/pages/panel/useOpen";
 import { useAddress } from "@/components/pages/useAddress";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { hrefWithLine, LINE_NAME, lineParam, type ProductLine } from "@/lib/domain/lines";
@@ -34,7 +34,7 @@ const queueHref = (q: StationQueue, d: PageDay, whole = false) => dayHref(`${ord
  *  station has the longest queue, and how the week goes. `late` = the late orders by day, `ended` = the weeks before:
  *  both come in after the page. */
 export function MonthPage({ plan, d, late, ended }: { plan: PlansOverview; d: PageDay; late: ReactNode; ended: ReactNode }) {
-  const router = useRouter(), phone = useMedia("(max-width: 640px)"), [ofRaw, setOf] = useAddress("of");
+  const open = useOpen(), phone = useMedia("(max-width: 640px)"), [ofRaw, setOf] = useAddress("of");
   const asked = lineParam(ofRaw), of = plan.types.find((t) => t.line === asked) ?? plan.types[0], over = plan.workDays <= 0;
   const known = plan.queues.filter((q) => q.days !== null), unknown = plan.queues.filter((q) => q.days === null), toCut = plan.toCut.filter((c) => c.components > 0);
   const grew = plan.roads.flatMap((r) => (r.plan?.grew ? [{ r, plan: r.plan, g: r.plan.grew }] : [])), week = plan.week, weekHref = dayHref(plansHref("week"), d);
@@ -64,7 +64,7 @@ export function MonthPage({ plan, d, late, ended }: { plan: PlansOverview; d: Pa
           </Section>
           <Section title={plan.queuesAre === "failed" ? "The queues are not known just now" : plan.queuesAre === "early" ? `Nothing is recorded up to ${formatDayShort(d.day)}` : queueTitle(plan.queues)} note="Working days to clear what waits, by the slowest component">
             {plan.queuesAre === "failed" ? <Notice tone="warning">The queues could not be read. Refresh the page to try again.</Notice> : plan.queuesAre === "early" ? <p className="hd-muted new-foot">A queue is worked out from the papers. Pick a later day.</p> : known.length > 0 && (
-              <LyingBars label="Working days to clear each station's queue" unit="days" items={known.map((q) => ({ label: phone ? q.short : `${q.label}: ${q.component.toLowerCase()}`, value: q.days! < 10 ? Math.round(q.days! * 10) / 10 : Math.round(q.days!), onOpen: () => router.push(queueHref(q, d)) }))} />
+              <LyingBars label="Working days to clear each station's queue" unit="days" items={known.map((q) => ({ label: phone ? q.short : `${q.label}: ${q.component.toLowerCase()}`, value: q.days! < 10 ? Math.round(q.days! * 10) / 10 : Math.round(q.days!), onOpen: () => open(queueHref(q, d)) }))} />
             )}
             {unknown.length > 0 && <p className="hd-muted new-foot">Nothing was made there in the last days, so its days are not known: {unknown.map((q, i) => <span key={q.label}>{i > 0 && "; "}{q.label}, <Link href={queueHref(q, d, true)}>{formatFigure(q.waiting)} waiting</Link></span>)}.</p>}
             {toCut.length > 0 && <p className="new-foot">Components not cut yet: {toCut.map((c, i) => <span key={c.line}>{i > 0 && ", "}{LINE_NAME[c.line]} <Link href={dayHref(`${ordersHref("station", c.line)}&at=Cut`, d)}>{formatFigure(c.components)}</Link></span>)}.</p>}
@@ -73,11 +73,11 @@ export function MonthPage({ plan, d, late, ended }: { plan: PlansOverview; d: Pa
         {week && (
           <Section title={weekTitle(week)} note={`Transformers: ${formatFigure(week.finished)} of ${formatFigure(week.asked)} components`} end={<Link href={weekHref}>Open the week, day by day</Link>}>
             <div className="plan-two">
-              {week.days.length > 0 && <Chart title={weekDaysTitle(week)} unit="components" height={230} names figures={!phone} labels={week.days.map((x) => x.day)} onOpen={() => router.push(weekHref)}
+              {week.days.length > 0 && <Chart title={weekDaysTitle(week)} unit="components" height={230} names figures={!phone} labels={week.days.map((x) => x.day)} onOpen={() => open(weekHref)}
                 series={[{ name: "Asked for that day", values: week.days.map((x) => x.asked), plan: true }, { name: "Finished", values: week.days.map((x) => x.finished) }]} />}
               <div>
                 {week.asked > week.finished && <><h3 className="plan-h3">What is left: {some(week.asked - week.finished, "component")}</h3>
-                  <LyingBars label="What is left of the week's sheet" unit="components" items={[{ label: "From earlier weeks", value: week.before.asked - week.before.finished }, { label: "From this week", value: week.asked - week.finished - (week.before.asked - week.before.finished) }].map((x) => ({ ...x, onOpen: () => router.push(weekHref) }))} /></>}
+                  <LyingBars label="What is left of the week's sheet" unit="components" items={[{ label: "From earlier weeks", value: week.before.asked - week.before.finished }, { label: "From this week", value: week.asked - week.finished - (week.before.asked - week.before.finished) }].map((x) => ({ ...x, onOpen: () => open(weekHref) }))} /></>}
                 <p className="new-foot">{week.before.asked > 0 && `Earlier weeks ask for ${formatFigure(week.before.asked)} of it, ${formatFigure(week.before.finished)} finished. `}{ended}</p>
               </div>
             </div>

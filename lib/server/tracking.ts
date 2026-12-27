@@ -1133,6 +1133,13 @@ export async function engineOrders(): Promise<{ line: ProductLine; mo: string; b
   ];
 }
 
+/** The order a name leads to: itself, or the plan row that holds it with others ("A + B", one order of the plan). Its line
+ *  is its own; null when no plan names it. */
+export async function orderNamed(mo: string): Promise<{ line: ProductLine; mo: string } | null> {
+  const want = mo.trim().toUpperCase(), all = want ? await engineOrders() : [];
+  return all.find((o) => o.mo.toUpperCase() === want) ?? all.find((o) => o.mo.includes("+") && o.mo.toUpperCase().split(/\s*\+\s*/).includes(want)) ?? null;
+}
+
 /** An MO's Parts window (#390): its components, stages and parts to date on a line's plan, from the Plan Tracker's own
  *  run; with the day the papers are counted to. Null when there are no inputs. */
 export async function engineOrderParts(line: ProductLine, mo: string, day?: string | null): Promise<{ blocks: OrderParts[]; bom: string | null; countedTo: string | null } | null> {

@@ -13,13 +13,16 @@ import { keptStore } from "@/components/pages/keptStore";
 import { NAV_ICON, NavSign } from "@/components/NavBits";
 import { useCanSee } from "@/components/TabAccess";
 import { useKeepPlace } from "@/components/pages/useKeepPlace";
+import { closeLook } from "@/components/pages/panel/lookStore";
+import { useLookPress } from "@/components/pages/panel/useLookPress";
 import { useLeave } from "@/components/pages/useLinksAsk";
 import { useNewVersion } from "@/components/newVersion";
 import { useNavCounts } from "@/components/navCounts";
 import { keepTheme, useThemeChoice } from "@/components/themeChoice";
 import { appNav, navHere, type NavPage } from "@/lib/domain/appNav";
 import { carryPeriod } from "@/lib/domain/filterCarry";
-import { SEARCH_MIN, searchHits, type SearchAccess, type SearchCode, type SearchOrder } from "@/lib/domain/globalSearch";
+import { besideOf, bare, lookOf, onDayOf } from "@/lib/domain/panel";
+import type { SearchAccess, SearchCode, SearchOrder } from "@/lib/domain/globalSearch";
 import { sizesOf, type ChosenSizes } from "@/lib/domain/userPrefs";
 import type { ThemeChoice } from "@/lib/domain/theme";
 import { installApp, useInstallWay } from "@/components/installApp";
@@ -38,6 +41,7 @@ const Explains = dynamic(() => import("@/components/pages/Explains").then((m) =>
 const AssistantOpen = dynamic(() => import("@/components/pages/assistant/AssistantOpen").then((m) => m.default).catch(() => Nothing), { ssr: false });
 const AssistantPanel = dynamic(() => import("@/components/pages/assistant/AssistantPanel").then((m) => m.default).catch(() => PartMissing), { ssr: false });
 const Ring = dynamic(() => import("@/components/pages/Ring").then((m) => m.default).catch(() => Nothing), { ssr: false });
+const LookPanel = dynamic(() => import("@/components/pages/panel/LookPanel").then((m) => m.default).catch(() => PartMissing), { ssr: false, loading: () => <div className="thing-host" /> });
 const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice").then((m) => m.default).catch(() => PartMissing), { ssr: false });
 
 /** A fault in drawing a part of the frame takes that part away, and never the page with what is typed on it. */
@@ -78,10 +82,13 @@ export function Frame({ user, theme, opens, kept, children }: { user: FrameUser;
 }
 
 function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: ChosenSizes; onSizes: (s: ChosenSizes) => void; children: ReactNode }) {
-  const pathname = usePathname(), query = useSearchParams().toString(), router = useRouter();
+  const pathname = usePathname(), query = useSearchParams().toString();
   const canSee = useCanSee(), counts = useNavCounts(), carryLine = useCarryLine(), version = useNewVersion(), phone = useMedia("(max-width: 1023px)");
   const [leave, asks] = useLeave();
   useKeepPlace();
+  useLookPress();
+  // what is open beside the page, unless the page is itself where it stands
+  const look = lookOf(query), beside = look && besideOf(bare(`${pathname}?${query}`), look.href) ? look : null;
   const [slot, setSlot] = useState<HTMLElement | null>(null), [finding, setFinding] = useState(false), [sizing, setSizing] = useState(false), [asking, setAsking] = useState(false);
   const closeAsking = () => setAsking(false);
   const nav = appNav({ canSee, isAdmin: user.isAdmin, isOwner: user.isOwner }, { pathname: pathname, search: query });
@@ -94,14 +101,16 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
     return { href: go(p), label: p.label, icon: <NavSign page={p.id} />, current: p.on, count: p.id in waits ? count ?? null : undefined };
   });
   const here = navHere(nav);
-  const pages: Command[] = nav.search.map((p) => ({ id: `page|${p.href}`, label: p.label, group: "Pages", words: `${p.group ?? ""} ${p.also ?? ""}`, run: () => router.push(p.href) }));
+  const pages: Command[] = nav.search.map((p) => ({ id: `page|${p.href}`, label: p.label, group: "Pages", words: `${p.group ?? ""} ${p.also ?? ""}`, run: () => leave(p.href) }));
   const find = async (text: string): Promise<Command[]> => {
+    // its code comes with the first word looked for (docs/performance.md 3)
+    const { SEARCH_MIN, searchHits } = await import("@/lib/domain/globalSearch");
     if (text.trim().length < SEARCH_MIN) return [];
     const r = await fetch(`/api/search?q=${encodeURIComponent(text.trim())}`);
     if (!r.ok) throw new Error("The search did not answer. Try again.");
     const d = (await r.json()) as { orders?: SearchOrder[]; codes?: SearchCode[]; can?: SearchAccess };
     return searchHits([], d.orders ?? [], d.codes ?? [], text, d.can ?? {})
-      .map((h) => ({ id: h.key, label: h.sub ? `${h.title} · ${h.sub}` : h.title, group: h.kind === "bom" ? "BoMs" : "Orders", words: text, run: () => router.push(h.href) }));
+      .map((h) => ({ id: h.key, label: h.sub ? `${h.title} · ${h.sub}` : h.title, group: h.kind === "bom" ? "BoMs" : "Orders", words: text, run: () => leave(h.also.find((t) => t.to === "trace")?.href ?? h.href) }));
   };
 
   const foot = <Foot links={nav.setup.map((p) => ({ ...p, href: carryPeriod(p.href, query) }))} name={user.name} phone={phone} onSize={() => setSizing(true)} />;
@@ -119,6 +128,7 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
       banner={version && <Banner kind="update" action={<><Button onClick={version.reload}>Reload now</Button><Button variant="quiet" onClick={version.later}>Later</Button></>} />}
     >
       <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>
+      {beside && <Apart key={beside.thing.kind} instead={<PartMissing onClose={closeLook} />}><LookPanel href={onDayOf(beside.href, query)} thing={beside.thing} onClose={closeLook} /></Apart>}
       {asks}
       <Explains />
       <Ring onGo={leave} pages={nav.pages} name={here?.label ?? nav.setup.find((l) => l.on)?.label ?? "ATC"} go={go} onSearch={() => setFinding(true)} onSize={() => setSizing(true)} />
