@@ -6,6 +6,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 - **The assistant's memory** (#1410): it remembers by itself how the person likes an answer, what they come back to, put right and follow now; one line under the answer says so, with an undo; the new goes over the old, in the one list that was there.
 
+## 2026-12-27 night 123, Riyadh (the assistant listens beside the pages #1411)
+
+- Deploy note: no migration, no figure changed. Way back: release 122, master `83d27b07`.
+- **Voice on the computer** (#1411): the assistant beside the pages has the phone's microphone, whose words land in the box to be read before they are sent, and reads an answer aloud; it listens in Arabic first, on the phone too; a browser that cannot turn speech into words says so.
+
 ## 2026-12-27 night 122, Riyadh (icons on the assistant's pictures #1408)
 
 - Deploy note: no migration, no figure changed. Way back: release 121, master `16c212b8`.
