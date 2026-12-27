@@ -19,6 +19,9 @@ export async function downloadWorkbook(sheets: readonly WorkbookSheet[], filenam
   save(new Blob([made.data], { type: XLSX_TYPE }), /\.xlsx$/i.test(filename) ? filename : `${filename}.xlsx`);
 }
 
+/** The server's files made since the page was opened, by their address: a macro being made takes them along (#1367). */
+export const madeFiles = new Set<string>();
+
 /** A file the server makes (a report's Excel), handed to the browser once it is made. Answers what went wrong, or null. */
 export async function downloadMade(href: string): Promise<string | null> {
   const r = await fetch(href).catch(() => null);
@@ -26,6 +29,7 @@ export async function downloadMade(href: string): Promise<string | null> {
   if (!r.ok || !(r.headers.get("content-type") ?? "").includes("spreadsheet")) return "The file could not be made. Refresh the page and try again.";
   const said = r.headers.get("content-disposition") ?? "", name = /filename="([^"]+)"/.exec(said)?.[1] ?? "report.xlsx";
   save(await r.blob(), name);
+  madeFiles.add(href);
   return null;
 }
 
