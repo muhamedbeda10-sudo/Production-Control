@@ -4,6 +4,7 @@ import { Download } from "lucide-react";
 import { Badge, Button, DataTable, Empty, Link, PageBar, Section, type Column } from "hadi-ui";
 import { Page } from "@/components/pages/Page";
 import { downloadXlsx } from "@/components/downloadXlsx";
+import { LineSign, PartSign, workDrawing } from "@/components/pages/PartSign";
 import { QuietHead } from "@/components/pages/QuietHead";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_NAME, type ProductLine } from "@/lib/domain/lines";
@@ -11,6 +12,7 @@ import { traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { WorkingOn } from "@/lib/server/ordersNow";
 import { OFF_LABEL, type WorkBy, type WorkingRow } from "@/lib/tracking/ordersNow";
+import { LateBar, LeftBar } from "./Bars";
 import { useLinePicks } from "./LinePicks";
 import { useMoved } from "./useMoved";
 import { OrdersTabs } from "./OrdersTabs";
@@ -23,13 +25,13 @@ export function WorkingPage({ feed, lines, d }: { feed: WorkingOn; lines: readon
   const { shown, type, rows: listed, picks } = useLinePicks(feed.rows, lines), moved = useMoved(listed, d), rows = moved.rows, late = rows.filter((r) => r.daysLate !== null).length, when = `${formatDayShort(d.day)}${d.shift === "full" ? "" : `, ${d.shift} shift`}`;
   const off = shown.map((l) => ({ l, of: feed.off.filter((o) => o.line === l && o.pieces > 0) })).filter((x) => x.of.length > 0);
   const columns: Column<WorkingRow>[] = [
-    { id: "mo", header: "Order", value: (r) => r.mo, width: 170, pinned: true, cell: (r) => <span className="new-two"><Link href={dayHref(traceHref({ mo: r.mo, line: r.line }), d)}><b>{r.mo}</b></Link>{r.urgent && <span><Badge>Urgent</Badge></span>}{moved.cell(r.mo)}</span> },
+    { id: "mo", header: "Order", value: (r) => r.mo, width: 190, pinned: true, cell: (r) => <span className="sign-two"><LineSign line={r.line} size={28} /><span className="new-two"><Link href={dayHref(traceHref({ mo: r.mo, line: r.line }), d)}><b>{r.mo}</b></Link>{r.urgent && <span><Badge>Urgent</Badge></span>}{moved.cell(r.mo)}</span></span> },
     { id: "type", header: "Type", value: (r) => r.type, width: 120, cell: (r) => <span className="new-two"><span>{r.type}</span>{shown.length > 1 && r.line !== "TR" && <span className="hd-muted">{LINE_NAME[r.line]}</span>}</span> },
-    { id: "work", header: "Worked on it", value: (r) => r.work.map(by).join(", "), width: 245, cell: (r) => <ul className="now-work">{r.work.map((w) => <li key={by(w)}><span>{by(w)}</span><b>{formatFigure(w.pieces)}</b></li>)}</ul> },
+    { id: "work", header: "Worked on it", value: (r) => r.work.map(by).join(", "), width: 245, cell: (r) => <ul className="now-work">{r.work.map((w) => { const sign = workDrawing(w.machine, "", w.stage); return <li key={by(w)}><span>{sign && <PartSign of={sign} size={20} />} {by(w)}</span><b>{formatFigure(w.pieces)}</b></li>; })}</ul> },
     { id: "made", header: "Units finished", value: (r) => r.made, kind: "number", width: 105, cell: (r) => (r.made ? <b>{formatFigure(r.made)}</b> : NONE) },
-    { id: "left", header: "Left", value: (r) => r.left, kind: "number", width: 165, cell: (r) => <span className="new-two"><span><b>{formatFigure(r.left)}</b> of {formatFigure(r.required)}</span><span className="now-bar" aria-hidden><i style={{ inlineSize: `${Math.min(100, (100 * (r.required - r.left)) / (r.required || 1))}%` }} /></span></span> },
+    { id: "left", header: "Left", value: (r) => r.left, kind: "number", width: 130, cell: (r) => <LeftBar left={r.left} required={r.required} /> },
     { id: "next", header: "Next station", value: (r) => r.next, width: 290, cell: (r) => <span className="new-two"><b>{r.next}</b>{r.holds && <span className="hd-muted new-wrap">{r.holds}</span>}</span> },
-    { id: "late", header: "Days late", value: (r) => r.daysLate, kind: "number", width: 95, cell: (r) => (r.daysLate === null ? NONE : <b className="new-late-word">{formatFigure(r.daysLate)}</b>) },
+    { id: "late", header: "Days late", value: (r) => r.daysLate, kind: "number", width: 120, cell: (r) => (r.daysLate === null ? NONE : <LateBar days={r.daysLate} />) },
     { id: "due", header: "Due", value: (r) => r.due, kind: "date", width: 95, hidden: true, cell: (r) => (r.due ? formatDayShort(r.due) : NONE) },
   ];
   const excel = () => void downloadXlsx(rows.flatMap((r) => r.work.map((w) => ({ Order: r.mo, BoM: r.bom, Line: LINE_NAME[r.line], Type: r.type, Customer: r.customer, Station: w.stage, Machine: w.machine, Pieces: w.pieces, "Units finished": r.made, Required: r.required, Left: r.left, "Next station": r.next, "What holds it": r.holds, "Days late": r.daysLate ?? "", Due: r.due ?? "" }))), `Worked on ${d.day}`, "Working now");
