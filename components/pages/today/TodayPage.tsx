@@ -2,13 +2,13 @@
 
 import dynamic from "next/dynamic";
 import { Fragment, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
 import { ChartColumn, Clock, Download, FileImage, ListFilter } from "lucide-react";
 import { Beside, Button, DataTable, Empty, Link, Notice, PageBar, Section, Status, useMedia, type Column, type RingOf } from "hadi-ui";
 import { Page } from "@/components/pages/Page";
 import { downloadWorkbook } from "@/components/downloadXlsx";
 import { QuietHead } from "@/components/pages/QuietHead";
 import { useRowRing } from "@/components/pages/rowRing";
+import { useOpen } from "@/components/pages/panel/useOpen";
 import { useAddress } from "@/components/pages/useAddress";
 import { machineRowsAt } from "./machineRowsAt";
 import { useViewHref } from "@/components/pages/records/RecordsViews";
@@ -45,7 +45,7 @@ function outsideWords(m: DayMachine): string {
  *  against their usual day, and under them what the day added up to. */
 export function TodayPage({ page, d, canAnswer, records, floor }: { page: Feed; d: PageDay; canAnswer: boolean; records: boolean; floor: boolean }) {
   const r = useRecords(page.feed, d), href = useViewHref(), [open, setOpen] = useAddress("open"), [every, setEvery] = useAddress("machines");
-  const router = useRouter(), phone = useMedia("(max-width: 640px)");
+  const goTo = useOpen(), phone = useMedia("(max-width: 640px)");
   const live = r.rows.filter((e) => !e.voided), quiet = page.machines.filter((m) => m.state === "none"), machines = every === "all" ? page.machines : page.machines.filter((m) => m.state !== "none");
   const line = page.lines.find((l) => l.line === open), machine = open.startsWith("m:") ? page.machines.find((m) => m.key === open.slice(2)) : undefined, waiting = page.waiting.reduce((n, w) => n + w.pieces, 0);
   const close = () => setOpen(""), toggle = (key: string) => setOpen(open === key ? "" : key);
@@ -53,7 +53,7 @@ export function TodayPage({ page, d, canAnswer, records, floor }: { page: Feed; 
   useRowRing((row): RingOf | null => {
     const key = row.querySelector("[data-machine]")?.getAttribute("data-machine"), m = key ? page.machines.find((x) => x.key === key) : undefined;
     if (!m) return null;
-    const size = 18, go = (view: "rows" | "stops", more: Record<string, string>) => () => router.push(href(view, more)), at = machineRowsAt(m), none = m.pieces === null ? "It wrote nothing on this day" : undefined;
+    const size = 18, go = (view: "rows" | "stops", more: Record<string, string>) => () => goTo(href(view, more)), at = machineRowsAt(m), none = m.pieces === null ? "It wrote nothing on this day" : undefined;
     const paper = [...page.feed.entries, ...page.feed.extra].find((e) => !e.voided && e.recording !== null && rowMachine(e)?.toLowerCase() === m.key.toLowerCase())?.recording ?? null;
     return { kind: m.station ? "Station" : "Machine", name: m.machine, mark: row, items: [
       { id: "open", label: "Its days", icon: <ChartColumn size={size} />, says: "Day by day against its usual day", off: open === `m:${m.key}` ? "They are open" : undefined, run: () => setOpen(`m:${m.key}`) },
@@ -62,7 +62,7 @@ export function TodayPage({ page, d, canAnswer, records, floor }: { page: Feed; 
       { id: "stops", label: "Its stops", icon: <Clock size={size} />, says: "The last seven days", off: !floor ? "Your account does not see the stops" : m.station ? "A station has no stops of its own" : undefined, run: go("stops", { q: m.machine, span: "7", shift: "" }) },
     ] };
   });
-  const panel = machine ? <MachinePanel key={machine.key} m={machine} d={d} floor={floor} stopsUnread={page.stopsUnread} photos={r.photos} waits={page.feed.waits} onClose={close}
+  const panel = machine ? <MachinePanel key={machine.key} m={machine} day={d.day} floor={floor} stopsUnread={page.stopsUnread} photos={r.photos} waits={page.feed.waits} onClose={close}
       rows={[...page.feed.entries, ...page.feed.extra].filter((e) => !e.voided && rowMachine(e)?.toLowerCase() === machine.key.toLowerCase())} stops={page.stops.filter((s) => s.machine.replace(/\s*\(.*\)\s*$/, "").trim().toLowerCase() === machine.key.toLowerCase())}
       steps={{ keys: machines.map((m) => `m:${m.key}`), now: open, onGo: setOpen }} />
     : open === "shift" ? <ShiftPanel page={page} d={d} onClose={close} /> : open === "waiting" ? <WaitingPanel page={page} d={d} onClose={close} />

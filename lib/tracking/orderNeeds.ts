@@ -71,7 +71,7 @@ function partOf(p: GridPart): NeedPart {
 }
 
 /** The engine's component names of a board column ("CF" is "Core"). */
-const TR_NAME: Record<string, string> = { CF: "Core", TC: "Top Cover", TN: "Tank", CB: "Cable Box", AR: "Arrester Bracket", MB: "Mono Box" };
+export const TR_NAME: Record<string, string> = { CF: "Core", TC: "Top Cover", TN: "Tank", CB: "Cable Box", AR: "Arrester Bracket", MB: "Mono Box" };
 
 /** An order's (or a BoM's) components: the Plan Tracker's cells of its orders summed, the grid's parts under each; a
  *  component only the grid has (Fins) from the grid. The unfinished first, the most units left on top. */
@@ -101,7 +101,8 @@ export function needRows(board: Pick<OrderBoard, "line" | "columns">, cells: rea
 }
 
 const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
-const plural = (name: string, n: number) => { const w = name.toLowerCase(); return n === 1 || /s$|assy$/.test(w) ? w : /x$/.test(w) ? `${w}es` : `${w}s`; };
+/** A component's name after a count: "2 cable boxes". */
+export const plural = (name: string, n: number) => { const w = name.toLowerCase(); return n === 1 || /s$|assy$/.test(w) ? w : /x$/.test(w) ? `${w}es` : `${w}s`; };
 
 /** The sentence over the table: how many components finish the order, and the way each one still has. */
 export function finishWords(rows: readonly NeedRow[], what: "order" | "BoM" = "order"): { title: string; sub: string } {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Copy, FileSpreadsheet, Printer } from "lucide-react";
@@ -20,7 +20,9 @@ import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { HandoverCounts } from "@/lib/server/handoverPage";
 import type { OrdersToCall } from "@/lib/server/ordersToCall";
 import type { PaintedOrder } from "@/lib/tracking/paintedNotOnMtr";
+import { useLookList } from "@/components/pages/panel/lookStore";
 import { useLinePicks } from "./LinePicks";
+import { useMoved, type MovedOf } from "./useMoved";
 import { OrdersTabs } from "./OrdersTabs";
 
 const ReasonDialog = dynamic(() => import("./ReasonDialog").then((m) => m.ReasonDialog), { ssr: false });
@@ -42,16 +44,17 @@ export function CallsPage({ feed: first, later, lines, d, canNote, record, hando
   const [came, setCame] = useState<{ of: OrdersToCall; feed: OrdersToCall } | null>(null);
   useEffect(() => { let on = true; void later?.then((x) => { if (on) setCame({ of: first, feed: x }); }); return () => { on = false; }; }, [later, first]);
   const feed = came?.of === first ? came.feed : first;
-  const { line, shown, type, rows, picks } = useLinePicks(feed.rows, lines), [open, setOpen] = useAddress("open"), [asking, setAsking] = useState<CallGroup | null>(null);
+  const { line, shown, type, rows: listed, picks } = useLinePicks(feed.rows, lines), moved = useMoved(listed, d), rows = moved.rows, [open, setOpen] = useAddress("open"), [asking, setAsking] = useState<CallGroup | null>(null);
   const { printing, print } = usePrinting(), router = useRouter(), toast = useToast();
-  const calls = callsOf(rows);
+  const calls = useMemo(() => callsOf(rows), [rows]);
+  useLookList(useMemo(() => [...calls.late.flatMap((g) => g.rows), ...calls.soon, ...calls.rest].map((r) => orderHref(r, d)), [calls, d]));
   const boxes = shown.filter((l) => l !== "TR"), boxesLine = boxesSays(rows.filter((r) => r.line !== "TR"), feed.plans.filter((p) => p.line !== "TR" && shown.includes(p.line)));
   const late = calls.late.reduce((n, g) => n + g.rows.length, 0);
   // the painted list and the closing are the whole plant's: a type picked leaves them out
   const painted = !type && shown.includes("TR") ? handover?.painted ?? null : null;
   const of = line ?? lines[0], to = (view: Parameters<typeof ordersHref>[0], l: ProductLine = of) => dayHref(ordersHref(view, l), d);
   const fold = (id: string) => ({ open: open === id || printing, toggle: () => setOpen(open === id ? "" : id) });
-  const table = (label: string, list: CallRow[], more?: Partial<Parameters<typeof Orders>[0]>) => <Orders label={label} rows={list} d={d} all={printing} lines={shown.length} {...more} />;
+  const table = (label: string, list: CallRow[], more?: Partial<Parameters<typeof Orders>[0]>) => <Orders label={label} rows={list} d={d} moved={moved.cell} all={printing} lines={shown.length} {...more} />;
 
   return (
     <Page>
@@ -65,6 +68,7 @@ export function CallsPage({ feed: first, later, lines, d, canNote, record, hando
           <Button className="new-wide-only" icon={<FileSpreadsheet size={16} aria-hidden />} disabled={!rows.length} onClick={() => void downloadXlsx(excelRows(calls), `Orders to push ${d.day}`, "Orders")}>Excel</Button>
         </>} />
       <div className="new-today new-calls">
+        {moved.bar}
         {!late && <Empty title="No order is late">What will be late stands under this, the most units first.</Empty>}
         {calls.late.map((g) => (
           <Section key={g.to} title={g.title} note={`${some(g.rows.length, "late order")}, ${some(g.units, "unit")}${g.to === "start" ? ", nothing cut" : " left"}`}
@@ -107,20 +111,22 @@ function Folded({ title, note, open, toggle, end, children }: { title: string; n
   return <Section title={title} note={note} end={<span className="new-links">{end}<Button aria-expanded={open} aria-label={`${open ? "Close" : "Show"}: ${title}`} onClick={toggle}>{open ? "Close" : "Show"}</Button></span>}>{open && children}</Section>;
 }
 
-function Orders({ label, rows, d, all, lines, tone, late = false, byStep = false, foot }: { label: string; rows: CallRow[]; d: PageDay; /** Every row, for the printer. */ all: boolean; lines: number; tone?: "danger" | "warning"; late?: boolean; byStep?: boolean; foot?: ReactNode }) {
+function Orders({ label, rows, d, moved, all, lines, tone, late = false, byStep = false, foot }: { label: string; rows: CallRow[]; d: PageDay; moved: MovedOf<CallRow>["cell"]; /** Every row, for the printer. */ all: boolean; lines: number; tone?: "danger" | "warning"; late?: boolean; byStep?: boolean; foot?: ReactNode }) {
   return (
     <>
       {/* no layout of its own to keep: "Sort and show" is the same orders with columns to pick and views to save */}
-      <DataTable label={label} zoom={false} phone="cards" noun={{ one: "order", other: "orders" }} columns={columnsOf(d, late, lines)} rows={rows} rowKey={(r) => r.key} rowTone={() => tone}
+      <DataTable label={label} zoom={false} phone="cards" noun={{ one: "order", other: "orders" }} columns={columnsOf(d, late, lines, moved)} rows={rows} rowKey={(r) => r.key} rowTone={() => tone}
         pageSize={byStep || all || rows.length <= SHOWN ? undefined : SHOWN} groupBy={byStep ? { key: (r) => HELD_LABEL[r.held], closed: () => rows.length > 12 && !all } : undefined} />
       {foot && <p className="new-foot new-links">{foot}</p>}
     </>
   );
 }
 
-function columnsOf(d: PageDay, late: boolean, lines: number): Column<CallRow>[] {
+const orderHref = (r: CallRow, d: PageDay) => dayHref(traceHref({ mo: r.mo, line: r.line }), d);
+
+function columnsOf(d: PageDay, late: boolean, lines: number, moved: MovedOf<CallRow>["cell"]): Column<CallRow>[] {
   return [
-    { id: "mo", header: "Order", value: (r) => r.mo, width: 175, pinned: true, cell: (r) => <span className="new-two"><Link href={dayHref(traceHref({ mo: r.mo, line: r.line }), d)}><b>{r.mo}</b></Link>{(r.urgent || r.noMap) && <span>{r.urgent && <Badge>Urgent</Badge>}{r.noMap && <> <Link href={partsMapHref(r.line, r.bom)}>No parts map</Link></>}</span>}</span> },
+    { id: "mo", header: "Order", value: (r) => r.mo, width: 175, pinned: true, cell: (r) => <span className="new-two"><Link href={orderHref(r, d)}><b>{r.mo}</b></Link>{(r.urgent || r.noMap) && <span>{r.urgent && <Badge>Urgent</Badge>}{r.noMap && <> <Link href={partsMapHref(r.line, r.bom)}>No parts map</Link></>}</span>}{moved(r.mo)}</span> },
     { id: "type", header: "Type", value: (r) => r.type, width: 125, cell: (r) => (lines > 1 && r.line !== "TR" ? <span className="new-two"><span>{r.type}</span><span className="hd-muted">{LINE_NAME[r.line]}</span></span> : r.type) },
     { id: "left", header: "Left", value: (r) => r.left, kind: "number", width: 115, cell: (r) => <><b>{formatFigure(r.left)}</b> of {formatFigure(r.required)}</> },
     late ? { id: "late", header: "Days late", value: (r) => r.daysLate, kind: "number", width: 105, cell: (r) => <b>{formatFigure(r.daysLate ?? 0)}</b> }

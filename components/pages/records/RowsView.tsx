@@ -8,6 +8,8 @@ import { Sums, Badge, Button, Combobox, CountFilter, DataTable, DateRange, EditC
 import { DataPage } from "hadi-ui/templates";
 import { fixOf, type Change } from "@/components/logChange";
 import { downloadXlsx } from "@/components/downloadXlsx";
+import { openLook } from "@/components/pages/panel/lookStore";
+import { rowSays } from "@/lib/tracking/rowFilter";
 import { useRowRing } from "@/components/pages/rowRing";
 import { useAddress, useGo } from "@/components/pages/useAddress";
 import { usePrinting } from "@/components/pages/usePrinting";
@@ -72,17 +74,16 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
     setFixing(null); then();
   };
 
-  const chosen = paperOfKey(cell), needle = q.trim().toLowerCase(), pieces = feed.counted;
+  const chosen = paperOfKey(cell), needle = q.trim(), pieces = feed.counted;
   const lineRows = useMemo(() => r.rows.filter((e) => !line || e.line === line), [r.rows, line]);
   const toLook = lineRows.filter(r.needsLook), looks = reviewCounts(toLook), oneMap = oneMapOf(toLook.filter((e) => e.line === "TR"));
   const asked = toLook.filter((e) => !why || lookKindOf(e) === why);
   const groups = [...asked.reduce((m, e) => m.set(groupOf(e), (m.get(groupOf(e)) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
   const inGroup = groups.some(([g]) => g === group) ? group : "";
-  const words = (e: LogEntry) => [e.day, e.shift, e.stage, e.machine, e.fg, e.bom, e.part, componentName(e.part), e.partsNo, e.partsName ?? "", String(e.qty ?? ""), e.mo, e.placed, e.extra ?? "", e.source, e.note, e.by ?? "", ...(e.review ?? [])];
   const kept = (e: LogEntry) => (show === "voided" ? !!e.voided : !e.voided) && (show !== "fixed" || e.changed) && (show !== "extra" || isExtra(e)) && (show !== "unreviewed" || (e.recording !== null && !r.reviewed[e.recording]));
   const stages = stage ? stage.split(",") : [];
   const all = looking ? asked.filter((e) => !inGroup || groupOf(e) === inGroup).sort((a, b) => groups.findIndex(([g]) => g === groupOf(a)) - groups.findIndex(([g]) => g === groupOf(b)))
-    : lineRows.filter((e) => kept(e) && (!stages.length || stages.includes(e.stage)) && (!chosen || (e.dept === chosen.dept && e.shift === chosen.shift)) && (!pieces || pieces[e.id] !== undefined) && (!needle || words(e).some((x) => x.toLowerCase().includes(needle))));
+    : lineRows.filter((e) => kept(e) && (!stages.length || stages.includes(e.stage)) && (!chosen || (e.dept === chosen.dept && e.shift === chosen.shift)) && (!pieces || pieces[e.id] !== undefined) && rowSays(e, q));
   // beside its photo the list holds that photo's rows; one press gives the others back
   const narrow = !looking && photo !== null && !whole && all.some((e) => e.recording === photo), rows = narrow ? all.filter((e) => e.recording === photo) : all;
   const byId = new Map(r.rows.map((e) => [e.id, e])), current = at === null ? undefined : byId.get(at);
@@ -149,7 +150,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
       { id: "fix", label: "Fix", icon: <Pencil size={size} />, says: "Opens the row beside its photo to put it right", off: may ?? no ?? (canEdit(e) ? undefined : "Extra work is changed on its own view"), run: () => edit(e) },
       { id: "copy", label: "Copy as new", icon: <Copy size={size} />, says: "A new row typed from this one", off: canType ? undefined : "Only on a single day, by who records papers", run: () => duplicate([e]) },
       { id: "reviewed", label: "Photo reviewed", icon: <CheckCheck size={size} />, says: "All of its photo's rows are looked at", off: may ?? (rec === null ? "It has no photo" : r.reviewed[rec] ? "It is reviewed already" : undefined), run: () => { if (rec !== null) r.mark(rec, true); } },
-      { id: "order", label: "Its order", icon: <ExternalLink size={size} />, says: "The order its pieces went to", off: mo ? undefined : "It is on no order", run: () => void leave(() => router.push(dayHref(traceHref({ mo, line: e.line }), d))) },
+      { id: "order", label: "Its order", icon: <ExternalLink size={size} />, says: "The order its pieces went to", off: mo ? undefined : "It is on no order", run: () => { const to = dayHref(traceHref({ mo, line: e.line }), d); if (!openLook(to)) void leave(() => router.push(to)); } },
       { id: "history", label: "History", icon: <HistoryIcon size={size} />, says: "Who changed it and when", run: () => void leave(() => setHistoryOf(e)) },
       gone ? { id: "void", label: "Put back", icon: <Undo2 size={size} />, says: "It counts again, once you confirm", off: may, run: () => setChange({ kind: "restore", ids: [e.id], what: whatOf(e) }) }
         : { id: "void", label: "Void", icon: <Ban size={size} />, says: "It counts no more, once you confirm; it can be put back", off: may, run: () => voidRows([e]) },
@@ -264,7 +265,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
         ) : typed.length ? <div className="new-typing">{table}<TypedRows rows={typed} set={setTyped} line={line} day={feed.from} into={set ? photo : null} onSaved={() => { setTyped([]); router.refresh(); }} /></div> : table}
         panel={historyOf ? <SidePanel panelKey={`h${historyOf.id}`} title={`History of ${whatOf(historyOf)}`} sub={`${formatDayShort(historyOf.day)}, ${historyOf.shift}`} onClose={() => setHistoryOf(null)}><RowHistory query={`table=TrackRow&id=${historyOf.id}`} label={whatOf(historyOf)} onRestored={() => router.refresh()} /></SidePanel>
           : set && photo !== null ? (
-            <PhotoPanel id={photo} set={set} band={band} order={r.order} reviewed={r.reviewed} canFix={canFix} onMark={r.mark} more={feed.tabs.byPaper[photo]}
+            <PhotoPanel rows={r.rows.filter((e) => e.recording === photo && !e.voided)} id={photo} set={set} band={band} order={r.order} reviewed={r.reviewed} canFix={canFix} onMark={r.mark} more={feed.tabs.byPaper[photo]}
               onOpen={(id) => void leave(() => openPhoto(id))} onClose={() => void leave(() => openPhoto(null))}
               above={fixing ? <FixBeside key={fixing.row.id} change={fixing} typed={typing} reviewed={lockOf(fixing)} onClose={() => setFixing(null)} onDone={done} look={r.needsLook(fixing.row) ? <p>{whyOf(fixing.row)}</p> : undefined} />
                 : askedNow && looking ? <section className="new-asked"><b>{whatOf(askedNow)}</b><p>{whyOf(askedNow)}</p>{answers(askedNow)}</section> : undefined} />

@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useConfirm } from "hadi-ui";
+import { InPanel, openLook, usePanelTyped } from "@/components/pages/panel/lookStore";
 import { useUnsaved } from "@/components/useUnsaved";
 
 /** What leaving the page on screen would lose now, by its name. */
@@ -13,6 +14,8 @@ const typed: string[] = [];
 export function useLeave(): [(to: string | (() => void)) => void, ReactNode] {
   const router = useRouter(), [confirm, dialog] = useConfirm();
   const leave = useCallback((to: string | (() => void)) => {
+    // what opens beside the page takes nothing of it away: only what is typed in the panel itself is asked about there
+    if (typeof to === "string" && openLook(to)) return;
     const what = typed.at(-1), go = () => (typeof to === "string" ? router.push(to) : to());
     if (!what) go();
     else void confirm({ title: "Leave without saving?", body: `${what} will be lost: it is not saved.`, confirm: "Leave it", danger: true }).then((ok) => { if (ok) go(); });
@@ -25,6 +28,7 @@ export function useLeave(): [(to: string | (() => void)) => void, ReactNode] {
 export function useLinksAsk(what: string | false): ReactNode {
   const [leave, dialog] = useLeave();
   useUnsaved(what);
+  usePanelTyped(useContext(InPanel) && what);
   useEffect(() => {
     if (!what) return;
     typed.push(what);
