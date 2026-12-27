@@ -1,44 +1,40 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState, type ComponentProps, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Copy } from "lucide-react";
-import { Badge, Button, DataTable, Empty, Link, Section, useToast, type Column } from "hadi-ui";
-import { OrderName, SameBom, bomCounts, orderWords } from "@/components/pages/OrderName";
+import { Button, DataTable, Empty, Link, Section, useToast } from "hadi-ui";
+import { bomCounts } from "@/components/pages/OrderName";
 import { Page } from "@/components/pages/Page";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { copyPainted, paintedColumns, paintedKey } from "@/components/pages/handover/painted";
 import { DrawnFirst } from "@/components/pages/DrawnFirst";
 import { Lanes, type Lane, type LaneCard } from "@/components/pages/Lanes";
-import { LateBar, LeftBar } from "./Bars";
-import { PartSign, partDrawing } from "@/components/pages/PartSign";
 import { QuietHead } from "@/components/pages/QuietHead";
 import { useAddress } from "@/components/pages/useAddress";
 import { usePrinting } from "@/components/pages/usePrinting";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_NAME, type ProductLine } from "@/lib/domain/lines";
-import { handoverHref, ordersHref, partsMapHref, plansHref, traceHref } from "@/lib/domain/links";
+import { handoverHref, ordersHref, plansHref, traceHref } from "@/lib/domain/links";
 import { boxesSays, callsOf, type CallGroup, type CallRow } from "@/lib/domain/orderCalls";
-import { HELD_LABEL } from "@/lib/domain/orderBoard";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { HandoverCounts } from "@/lib/server/handoverPage";
 import type { OrdersToCall } from "@/lib/server/ordersToCall";
 import type { PaintedOrder } from "@/lib/tracking/paintedNotOnMtr";
 import { useLookList } from "@/components/pages/panel/lookStore";
 import { useLinePicks } from "./LinePicks";
-import { useMoved, type MovedOf } from "./useMoved";
+import { useMoved } from "./useMoved";
 import { useLater } from "@/components/pages/useLater";
 import { OrdersInside, OrdersTabs } from "./OrdersTabs";
 import { Strip } from "@/components/pages/strip/Strip";
 
 // drawn on the server too: its code alone comes after the page's
 const PartBars = dynamic(() => import("hadi-ui/production").then((m) => m.PartBars));
+/** The orders as a table: behind the drawing, so it comes when it is asked for. */
+const CallsTable = dynamic(() => import("./CallsTable").then((m) => m.CallsTable));
 const ReasonDialog = dynamic(() => import("./ReasonDialog").then((m) => m.ReasonDialog), { ssr: false });
 
-const NONE = "–", UNSAID = "No reason yet";
-/** The rows a group shows at a time. */
-const SHOWN = 10;
 const some = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "" : "s"}`;
 
 export interface CallsHandover { painted: PaintedOrder[] | null; mtrTo: string | null; counts: HandoverCounts; /** May open the MTR's own rows. */ mtr: boolean }
@@ -61,7 +57,7 @@ export function CallsPage({ feed: first, later, lines, d, canNote, handover }: P
   const painted = !type && shown.includes("TR") ? handover?.painted ?? null : null;
   const of = line ?? lines[0], to = (view: Parameters<typeof ordersHref>[0], l: ProductLine = of) => dayHref(ordersHref(view, l), d);
   const fold = (id: string) => ({ open: open === id || printing, toggle: () => setOpen(open === id ? "" : id) });
-  const table = (label: string, list: CallRow[], more?: Partial<Parameters<typeof Orders>[0]>) => <Orders label={label} rows={list} d={d} moved={moved.cell} same={same} all={printing} lines={shown.length} {...more} />;
+  const table = (label: string, list: CallRow[], more?: Partial<ComponentProps<typeof CallsTable>>) => <CallsTable label={label} rows={list} d={d} moved={moved.cell} same={same} all={printing} lines={shown.length} {...more} />;
 
   const card = (r: CallRow): LaneCard => ({ key: r.key, bom: r.bom, mo: r.mo, line: r.line, href: orderHref(r, d), tone: r.daysLate ? "bad" : "warn", n: r.left, word: `of ${formatFigure(r.required)} left`,
     drawn: r.bars.length > 0 && <PartBars name={r.mo} quantity={r.required} parts={r.bars} heldAt={r.holdsBar ?? undefined} />,
@@ -123,35 +119,7 @@ function Folded({ title, note, open, toggle, end, children }: { title: string; n
   return <Section title={title} note={note} end={<span className="new-links">{end}<Button aria-expanded={open} aria-label={`${open ? "Close" : "Show"}: ${title}`} onClick={toggle}>{open ? "Close" : "Show"}</Button></span>}>{open && children}</Section>;
 }
 
-function Orders({ label, rows, d, moved, same, all, lines, tone, late = false, byStep = false, foot }: { label: string; rows: CallRow[]; d: PageDay; moved: MovedOf<CallRow>["cell"]; same: ReadonlyMap<string, number>; /** Every row, for the printer. */ all: boolean; lines: number; tone?: "danger" | "warning"; late?: boolean; byStep?: boolean; foot?: ReactNode }) {
-  return (
-    <>
-      {/* no layout of its own to keep: "Sort and show" is the same orders with columns to pick and views to save */}
-      <DataTable label={label} zoom={false} phone="cards" noun={{ one: "order", other: "orders" }} columns={columnsOf(d, late, lines, rows.some((r) => r.bars.length > 7), moved, same)} rows={rows} rowKey={(r) => r.key} rowTone={() => tone}
-        pageSize={byStep || all || rows.length <= SHOWN ? undefined : SHOWN} groupBy={byStep ? { key: (r) => HELD_LABEL[r.held], closed: () => rows.length > 12 && !all } : undefined} />
-      {foot && <p className="new-foot new-links">{foot}</p>}
-    </>
-  );
-}
-
 const orderHref = (r: CallRow, d: PageDay) => dayHref(traceHref({ mo: r.mo, line: r.line }), d);
-
-/** How much of an order's components is finished, for the column's sort. */
-const shareOf = (r: CallRow) => { const own = r.bars.filter((b) => b.applies); return own.length ? own.filter((b) => b.done >= r.required).length / own.length : null; };
-
-function columnsOf(d: PageDay, late: boolean, lines: number, /** A meter box has eight components. */ many: boolean, moved: MovedOf<CallRow>["cell"], same: ReadonlyMap<string, number>): Column<CallRow>[] {
-  return [
-    { id: "mo", header: "BoM", value: (r) => orderWords(r.bom, r.mo), width: 205, pinned: true, cell: (r) => <OrderName bom={r.bom} mo={r.mo} href={orderHref(r, d)} line={r.line}><span className="hd-muted">{r.type}{lines > 1 && r.line !== "TR" ? `, ${LINE_NAME[r.line].toLowerCase()}` : ""}</span>{(r.urgent || r.noMap) && <span>{r.urgent && <Badge>Urgent</Badge>}{r.noMap && <> <Link href={partsMapHref(r.line, r.bom)}>No parts map</Link></>}</span>}<SameBom bom={r.bom} line={r.line} count={same.get(r.bom)} d={d} />{moved(r.mo)}</OrderName> },
-    { id: "left", header: "Left", value: (r) => r.left, kind: "number", width: 105, cell: (r) => <LeftBar left={r.left} required={r.required} /> },
-    late ? { id: "late", header: "Days late", value: (r) => r.daysLate, kind: "number", width: 120, cell: (r) => <LateBar days={r.daysLate ?? 0} /> }
-      : { id: "due", header: "Due", value: (r) => r.due, kind: "date", width: 115, cell: (r) => (!r.due ? NONE : r.due < d.day ? <span className="new-two"><span>{formatDayShort(r.due)}</span><span className="hd-muted">rest on no weekly sheet</span></span> : formatDayShort(r.due)) },
-    { id: "parts", header: "Components finished", value: (r) => shareOf(r), width: many ? 235 : 185, filterable: false, cell: (r) => (r.bars.length ? <PartBars name={r.mo} quantity={r.required} parts={r.bars} heldAt={r.holdsBar ?? undefined} /> : NONE) },
-    { id: "expected", header: "Expected", value: (r) => r.expected, width: 130, cell: (r) => (r.expected ? <span className="new-wrap">{r.expectedSays}</span> : <span className="hd-muted">{r.expectedSays || "Being worked out"}</span>) },
-    { id: "holds", header: "What holds it", value: (r) => r.holds, width: 265, cell: (r) => { const sign = r.holdsBar && partDrawing(r.holdsBar); return <span className="sign-two">{sign && <PartSign of={sign} size={28} />}<span className="new-wrap">{r.holds}</span></span>; } },
-    late ? { id: "why", header: "Why late", value: (r) => r.reason ?? UNSAID, width: 130, cell: (r) => (r.reason ? <span title={r.words || undefined}>{r.reason}</span> : <span className="hd-muted" title={r.words || undefined}>{UNSAID}</span>) }
-      : { id: "step", header: "Waits at", value: (r) => HELD_LABEL[r.held], width: 115 },
-  ];
-}
 
 /** Every open order in the page's groups, for Excel. */
 function excelRows(calls: ReturnType<typeof callsOf>): Record<string, string | number>[] {
