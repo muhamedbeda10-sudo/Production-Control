@@ -13,7 +13,7 @@ import { CLOSEOUT_OPEN_STATUS } from "@/lib/domain/closeout";
 import { CLOSED_BASES, CLOSED_BASIS_LABEL, OTHER_SERIES, type ClosedDashboardData, type ClosedProductTotal } from "@/lib/domain/closeoutStats";
 import { formatDate, formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_NAME, resolveLine, type ProductLine } from "@/lib/domain/lines";
-import { traceHref } from "@/lib/domain/links";
+import { handoverHref, traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { ClosedRowView } from "@/lib/server/closeout";
 import { CLOSED_HOW } from "@/lib/tracking/closingFeed";
@@ -65,7 +65,7 @@ export function ClosedView({ data, rows, d, can, counts, mtr }: ViewProps & { da
     { id: "soi", header: "SOI", value: (r) => r.soi, width: 115 },
     { id: "again", header: "Put back", value: () => null, width: 140, ...plain, sortable: false, cell: (r) => (can[resolveLine(r.line)] ? <Button variant="quiet" icon={<RotateCcw size={16} aria-hidden />} disabled={pending} onClick={() => reopen(r)}>Open again</Button> : NONE) },
   ];
-  const log = <Link href="/handover?step=logged">Open the closing log</Link>;
+  const log = <Link href={dayHref(handoverHref("logged"), d)}>Open the closing log</Link>;
   return (
     <DataPage
       title="Closed on the ERP"

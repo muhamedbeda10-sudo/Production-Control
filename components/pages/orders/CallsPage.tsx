@@ -30,12 +30,12 @@ const some = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "
 export interface CallsHandover { painted: PaintedOrder[] | null; mtrTo: string | null; counts: HandoverCounts; /** May open the MTR's own rows. */ mtr: boolean }
 interface Props {
   feed: OrdersToCall; /** The same rows with their expected finish, while it is still being read. */ later: Promise<OrdersToCall> | null;
-  lines: readonly ProductLine[]; d: PageDay; canNote: boolean; /** Null for who does not see the handover. */ handover: CallsHandover | null;
+  lines: readonly ProductLine[]; d: PageDay; canNote: boolean; /** May open the delay record. */ record: boolean; /** Null for who does not see the handover. */ handover: CallsHandover | null;
 }
 
 /** Orders (#1324, ADR 0141): which orders to push, and who to call. An order stands in one group only: the late by the
  *  department to ask, then what will be late, what Area 2 has to take, what is finished and not closed, and the rest. */
-export function CallsPage({ feed: first, later, lines, d, canNote, handover }: Props) {
+export function CallsPage({ feed: first, later, lines, d, canNote, record, handover }: Props) {
   const [came, setCame] = useState<{ of: OrdersToCall; feed: OrdersToCall } | null>(null);
   useEffect(() => { let on = true; void later?.then((x) => { if (on) setCame({ of: first, feed: x }); }); return () => { on = false; }; }, [later, first]);
   const feed = came?.of === first ? came.feed : first;
@@ -65,7 +65,7 @@ export function CallsPage({ feed: first, later, lines, d, canNote, handover }: P
           <span className="new-picks"><Select aria-label="Type" value={type} onChange={(e) => setType(e.target.value)} placeholder="Every type" options={types.map((t) => ({ value: t.value, label: `${t.label} (${formatFigure(t.count)})` }))} /></span>
         </>}
         actions={<>
-          <Link href={to("order")}>Sort and show</Link><Link href={to("plans")}>Plans</Link><Link href={to("delays")}>Delay record</Link>
+          <Link href={to("order")}>Sort and show</Link><Link href={to("plans")}>Plans</Link>{record && <Link href={to("delays")}>Delay record</Link>}
           <Button className="new-wide-only" icon={<Printer size={16} aria-hidden />} disabled={!rows.length} onClick={print}>Print</Button>
           <Button className="new-wide-only" icon={<FileSpreadsheet size={16} aria-hidden />} disabled={!rows.length} onClick={() => void downloadXlsx(excelRows(calls), `Orders to push ${d.day}`, "Orders")}>Excel</Button>
         </>} />
@@ -73,7 +73,7 @@ export function CallsPage({ feed: first, later, lines, d, canNote, handover }: P
         {!late && <Empty title="No order is late">What will be late stands under this, the most units first.</Empty>}
         {calls.late.map((g) => (
           <Section key={g.to} title={g.title} note={`${some(g.rows.length, "late order")}, ${some(g.units, "unit")}${g.to === "start" ? ", nothing cut" : " left"}`}
-            end={canNote && <Button onClick={() => setAsking(g)}>{g.rows.length === 1 ? "Write the reason" : `One reason for the ${formatFigure(g.rows.length)}`}</Button>}>
+            end={canNote && <Button onClick={() => setAsking(g)}>{reasonAsk(g.rows)}</Button>}>
             {table(g.title, g.rows, { tone: "danger", late: true, foot: g.to in STATION_WORK && [...new Set(g.rows.map((r) => r.line))].map((l) => <Link key={l} href={`${to("station", l)}&at=${g.to}`}>{STATION_WORK[g.to as keyof typeof STATION_WORK]}{shown.length > 1 ? `, ${LINE_NAME[l]}` : ""}</Link>) })}
           </Section>
         ))}
@@ -95,6 +95,12 @@ export function CallsPage({ feed: first, later, lines, d, canNote, handover }: P
       {asking && <ReasonDialog day={d.day} title={asking.title} rows={asking.rows} onClose={() => setAsking(null)} onSaved={() => { setAsking(null); router.refresh(); }} />}
     </Page>
   );
+}
+
+/** The group's button counts the orders that have no reason yet: those are the ones its dialog starts with. */
+function reasonAsk(rows: readonly CallRow[]): string {
+  const unsaid = rows.filter((r) => !r.reason).length;
+  return rows.length === 1 ? (unsaid ? "Write the reason" : "Change the reason") : !unsaid ? "Change the reasons" : unsaid === 1 ? "Write the missing reason" : `One reason for the ${formatFigure(unsaid)}`;
 }
 
 /** Each station's own list: all that waits for it, the orders that are not late too. */
@@ -122,7 +128,7 @@ function columnsOf(d: PageDay, late: boolean, lines: number): Column<CallRow>[] 
     { id: "type", header: "Type", value: (r) => r.type, width: 125, cell: (r) => (lines > 1 && r.line !== "TR" ? <span className="new-two"><span>{r.type}</span><span className="hd-muted">{LINE_NAME[r.line]}</span></span> : r.type) },
     { id: "left", header: "Left", value: (r) => r.left, kind: "number", width: 115, cell: (r) => <><b>{formatFigure(r.left)}</b> of {formatFigure(r.required)}</> },
     late ? { id: "late", header: "Days late", value: (r) => r.daysLate, kind: "number", width: 105, cell: (r) => <b>{formatFigure(r.daysLate ?? 0)}</b> }
-      : { id: "due", header: "Due", value: (r) => r.due, kind: "date", width: 105, cell: (r) => (!r.due ? NONE : r.due < d.day ? <span title="What the weekly sheet dated for it is made; what is left is on no weekly sheet, so it does not count as late">{formatDayShort(r.due)}</span> : formatDayShort(r.due)) },
+      : { id: "due", header: "Due", value: (r) => r.due, kind: "date", width: 150, cell: (r) => (!r.due ? NONE : r.due < d.day ? <span className="new-two"><span>{formatDayShort(r.due)}</span><span className="hd-muted">rest on no weekly sheet</span></span> : formatDayShort(r.due)) },
     { id: "expected", header: "Expected", value: (r) => r.expected, width: 145, cell: (r) => (r.expected ? r.expectedSays : <span className="hd-muted">{r.expectedSays || "Being worked out"}</span>) },
     { id: "holds", header: "What holds it", value: (r) => r.holds, width: 400, cell: (r) => <span className="new-two">{r.holds}</span> },
     late ? { id: "why", header: "Why late", value: (r) => r.reason ?? UNSAID, width: 165, cell: (r) => (r.reason ? <span title={r.words || undefined}>{r.reason}</span> : <span className="hd-muted" title={r.words || undefined}>{UNSAID}</span>) }

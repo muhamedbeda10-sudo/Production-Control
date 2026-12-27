@@ -65,7 +65,7 @@ export default async function NewOrdersPage({ searchParams }: { searchParams: Pr
       <>
         <DayShift d={d} shift={false} /><NewCounts d={d} />
         {calls ? <CallsPage feed={calls.feed} later={calls.later} lines={lines} d={d} canNote={!!user && userCan(user, "report.delays") && d.days.includes(d.day)}
-          handover={handover && { painted: handover.painted, mtrTo: handover.mtrTo, counts: handover.counts, mtr: canSeePath(hidden, "/records") }} /> : NOTHING}
+          record={canSeePath(hidden, "/orders/delays")} handover={handover && { painted: handover.painted, mtrTo: handover.mtrTo, counts: handover.counts, mtr: canSeePath(hidden, "/records") }} /> : NOTHING}
       </>
     );
   }

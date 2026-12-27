@@ -62,8 +62,8 @@ export function holdsWords(r: Pick<OrderRow, "held" | "heldPart" | "cells" | "af
     const [first, ...others] = waits.map((w) => ({ ...w, ...lackOf(w.label, w.units, parts) })), more = others.length - NAMED;
     return `${first.label}: ${first.words}${others.length ? `. Also ${[...others.slice(0, NAMED).map((o) => o.also), ...(more > 0 ? [`${formatFigure(more)} more`] : [])].join(", ")}` : ""}`;
   }
-  const { before } = waits[0];
-  return `${list(waits.map((w) => several(w.units, w.label.toLowerCase())))}${before ? `, ${before} and waiting` : ` to ${TO_DO[to]}`}`;
+  // components that come from different stations are said apart
+  return [...new Set(waits.map((w) => w.before))].map((before) => `${list(waits.filter((w) => w.before === before).map((w) => several(w.units, w.label.toLowerCase())))}${before ? `, ${before} and waiting` : ` to ${TO_DO[to]}`}`).join("; ");
 }
 
 /** When an order's last component finishes at the floor's pace. */

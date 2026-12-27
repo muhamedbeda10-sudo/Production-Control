@@ -9,6 +9,7 @@ import { periodFromAddress } from "@/lib/domain/dateSlicer";
 import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import type { HandoverStep } from "@/lib/domain/links";
 import { linePermKey } from "@/lib/domain/permissions";
+import { canSeePath } from "@/lib/domain/tabs";
 import { getCurrentUser, guardTab, hasPerm, hiddenTabsOf } from "@/lib/server/auth";
 import { getCloseoutData, getClosed } from "@/lib/server/closeout";
 import { handoverFeed } from "@/lib/server/handoverPage";
@@ -29,7 +30,7 @@ export async function HandoverPart({ sp }: { sp: Query }) {
   if (!me) redirect("/login");
   const d = await pageDay(sp), feed = await timed("new.handover", () => handoverFeed(d.day));
   const can = Object.fromEntries(PRODUCT_LINES.map((l) => [l, hasPerm(me, linePermKey(l, "closeout"))])) as Record<ProductLine, boolean>;
-  const top = <><DayShift d={d} /><NewCounts d={d} /></>, of = { counts: feed.counts, mtr: !hiddenTabsOf(me).has("/records") };
+  const top = <><DayShift d={d} /><NewCounts d={d} /></>, of = { counts: feed.counts, mtr: canSeePath(hiddenTabsOf(me), "/records") };
   if (step === "tolog") return <>{top}<ToLogView {...of} rows={feed.toLog} d={d} can={can} /></>;
   if (step === "logged") {
     const scope = parseCloseoutScope(sp.log ?? "all", d.today), c = await timed("new.handover.log", () => getCloseoutData(scope));

@@ -1,7 +1,7 @@
 // The pages' figures against the engine's own feeds that the API and the reports read (D007), on the database the environment
 // names. Reads only. By hand, when a page's feed changes, on a trial copy:
 //   DATABASE_URL=… npm run compare:pages -- [--day YYYY-MM-DD] [--break]
-// Every recorded day and the three lines: By order, By station, the late orders and Plans against the Orders board, and Today and Handover against theirs; on
+// Every recorded day and the three lines: By order, By station, who to call, the late orders and Plans against the Orders board, and Today and Handover against theirs; on
 // the newest day also the weekly plan, the delay notes and each open order's page. It prints "identical" or every figure
 // that differs, by name (exit 1). --break adds one to a figure on purpose: it must be caught.
 import { prisma } from "@/lib/db";
@@ -22,6 +22,7 @@ import { oneOrder } from "@/lib/server/oneOrder";
 import { boardOfRun } from "@/lib/server/orderBoard";
 import { orderPage } from "@/lib/server/orderPage";
 import { lateList, ordersByOrder, ordersByStation } from "@/lib/server/ordersByStation";
+import { ordersToCall } from "@/lib/server/ordersToCall";
 import { monthPlans, weekPlan } from "@/lib/server/planViews";
 import { engineTracker, engineWeekly, recordedDays } from "@/lib/server/tracking";
 
@@ -71,6 +72,11 @@ async function lineOn(line: ProductLine, day: string) {
   const more = mine.filter((m) => !was.includes(m));
   if (more.length && day === newest) agreed.push(`${at}: ${more.length} late that day and not to date: ${more.join(", ")}`);
   same(`${at} late orders`, day === newest ? mine.filter((m) => was.includes(m)) : mine, was);
+  // Orders by who to call (ADR 0141): every open order once, its figures the list's; the late are the one late list
+  const calls = (await ordersToCall(day, [line]))!.feed.rows, due = list!.list.rows.filter((r) => r.held !== "closed" && r.required > 0);
+  same(`${at} orders to call`, calls.map((r) => r.key).sort(), due.map((r) => `${line}|${keyOf(r)}`).sort());
+  same(`${at} left on the orders to call`, sum(calls, (r) => r.left), sum(due, (r) => r.left));
+  same(`${at} late orders to call`, [...new Set(calls.filter((r) => r.group === "late").map((r) => r.mo.toUpperCase()))].sort(), mine.filter((m) => due.some((r) => r.mo.toUpperCase() === m)));
   // Plans: the month plans together hold what the orders hold
   const plans = (await monthPlans(day))!.filter((p) => p.line === line), planned = before.filter((r) => r.required > 0);
   for (const k of ["planned", "left"] as const) same(`${at} plans ${k}`, sum(plans, (p) => p[k]), sum(planned, (r) => (k === "planned" ? r.required : Math.max(0, r.left))));

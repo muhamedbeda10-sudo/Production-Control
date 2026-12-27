@@ -42,6 +42,10 @@ describe("what holds an order, in one line", () => {
     const o = order("A", { held: "Welding", cells: { TN: cell(30, [["Cut", 30], ["Welding", 29]], "Welding"), CB: cell(30, [["Cut", 30], ["Welding", 20]]) } });
     expect(holdsWords(o, COLUMNS)).toBe("1 tank and 10 cable boxes, cut and waiting");
   });
+  it("components from different stations are said apart", () => {
+    const o = order("A", { held: "Welding", cells: { TN: cell(30, [["Cut", 30], ["Bending", 30], ["Welding", 22]], "Welding"), CF: cell(30, [["Cut", 30], ["Welding", 20]]) } });
+    expect(holdsWords(o, COLUMNS)).toBe("8 tanks, bent and waiting; 10 core frames, cut and waiting");
+  });
   it("says an order not begun, and one on hold in its own words", () => {
     expect(holdsWords(order("A", { cells: { TN: cell(30, [["Cut", 0]], "Cut") } }), COLUMNS)).toBe("Nothing cut yet");
     expect(holdsWords(order("A", { held: "hold", facts: [{ label: "Hold", value: "Waits for the drawing" }] as OrderRow["facts"] }), COLUMNS)).toBe("Waits for the drawing");
