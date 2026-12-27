@@ -5,7 +5,7 @@ import { askChoices, ASK_DEPT, ASK_LIVE, askedWords, askMessage, besideWords, by
 import { factoryDayISO, isoOf, parseISODate, serialOf, toISODate } from "@/lib/domain/dates";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
-import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
+import { screenLineOf, shopOf, type ProductLine } from "@/lib/domain/lines";
 import { planRowKey, type BoardRow, type OrderBoard } from "@/lib/domain/orderBoard";
 import type { Station } from "@/lib/domain/stationList";
 import type { AskUnits, AskWords, EndAsk } from "@/lib/schemas/deptAsks";
@@ -52,27 +52,38 @@ const finsOf = (run: TrackerRun) => (row: BoardRow) => run.finsLeft.get(planRowK
 const partName = (board: OrderBoard, key: string) => (key === FINS ? "Fins" : board.columns.find((c) => c.key === key)?.label ?? key);
 const where = (a: Pick<DeptAsk, "mo" | "month" | "part" | "station">) => ({ mo: a.mo, month: a.month, part: a.part, station: a.station as Station });
 
-/** The papers of a day that are not in, for a department of a line; delivery waits for the MTR read after that day. */
-async function papersOut(line: ProductLine, station: Station, part: string, due: string): Promise<string[]> {
+/** How far back of its day a request's papers are looked for: one nobody will bring does not hold it for ever. */
+const PAPERS_BACK = 7;
+/** The papers not in that could still show it, from the day it was asked to its own day; delivery waits for the MTR read
+ *  after that day. A department whose paper is listed for the shop's other line alone is asked by that one. */
+async function papersOut(line: ProductLine, station: Station, part: string, askedOn: string, due: string): Promise<string[]> {
   if (station === "Delivered") {
     const meta = await prisma.trackMeta.findUnique({ where: { id: 1 }, select: { mtrReadAt: true } });
-    return meta?.mtrReadAt && factoryDayISO(meta.mtrReadAt) > due ? [] : ["The MTR"];
+    return meta?.mtrReadAt && factoryDayISO(meta.mtrReadAt) > due ? [] : [`The MTR of ${formatDayShort(due)}`];
   }
-  const owed = await owedPapers(due), from = papersFrom(line, station, part);
-  if (!owed) return [`${ASK_DEPT[station]}`];
-  return [...new Set(notIn(owed).filter((p) => from.includes(p.dept) && screenLineOf(p.line) === line).map((p) => `${ASK_DEPT[station]} ${p.shift.toLowerCase()}`))];
+  const from = papersFrom(line, station, part), first = [askedOn, addDaysISO(due, -PAPERS_BACK)].sort()[1], days: string[] = [];
+  for (let d = first < due ? first : due; d <= due; d = addDaysISO(d, 1)) days.push(d);
+  const [owed, listed] = await Promise.all([Promise.all(days.map((d) => owedPapers(d))), prisma.plantDeptPaper.findMany({ where: { dept: { name: { in: from } } }, select: { line: true, dept: { select: { name: true } } } })]);
+  const own = new Set(listed.filter((p) => screenLineOf(p.line) === line).map((p) => p.dept.name));
+  const mine = (p: { dept: string; line: string }) => { const of = screenLineOf(p.line); return from.includes(p.dept) && (own.has(p.dept) ? of === line : !of || shopOf(of) === shopOf(line)); };
+  return days.flatMap((d, i) => {
+    const o = owed[i];
+    return o ? [...new Set(notIn(o).filter(mine).map((p) => `${ASK_DEPT[station]} ${p.shift.toLowerCase()} of ${formatDayShort(d)}`))] : [`${ASK_DEPT[station]} of ${formatDayShort(d)}`];
+  });
 }
 
 /** The days a done request's order stood at, off the stored facts as they are: a day on the list, no figure of it. */
-async function reachedDays(rows: readonly DeptAsk[], today: string): Promise<Map<number, string>> {
+async function reachedDays(rows: readonly DeptAsk[], need: ReadonlyMap<number, number>, today: string): Promise<Map<number, string>> {
   const mine = rows.filter((r) => iso(r.askedOn) >= addDaysISO(today, -DAYS_KEPT)), out = new Map<number, string>();
   if (!mine.length) return out;
   const from = mine.reduce((a, r) => (r.askedOn < a ? r.askedOn : a), mine[0].askedOn);
   const facts = await prisma.factStage.findMany({ where: { mo: { in: [...new Set(mine.map((r) => r.mo))] }, day: { gte: from } }, orderBy: [{ day: "asc" }, { id: "asc" }], select: { day: true, mo: true, month: true, component: true, stage: true, plan: true, done: true } });
+  // an order that stands in two months has its own days in each; one moved since is found by its number
+  const short = (m: string) => `${m.slice(0, 3)}${m.slice(-4)}`.toLowerCase(), ofMonth = (r: DeptAsk, f: { mo: string; month: string }) => short(f.month) === short(r.month) || !facts.some((x) => x.mo === r.mo && short(x.month) === short(r.month));
   for (const r of mine) {
     const name = (r.part === FINS ? "Fins" : paperPartOf(r.line as ProductLine, { key: r.part, name: r.part })).toLowerCase(), stage = RECORDED_AS[STATION_STAGE[r.station as Station]];
-    const days = facts.filter((f) => f.mo === r.mo && f.day >= r.askedOn && f.component.toLowerCase() === name && (f.stage === stage || f.stage === "")).map((f) => ({ day: iso(f.day), done: f.stage === "" ? f.plan : f.done }));
-    const hit = reachedOn(days, r.doneAt! + r.qty!);
+    const days = facts.filter((f) => f.mo === r.mo && ofMonth(r, f) && f.day >= r.askedOn && f.component.toLowerCase() === name && (f.stage === stage || f.stage === "")).map((f) => ({ day: iso(f.day), done: f.stage === "" ? f.plan : f.done }));
+    const hit = reachedOn(days, Math.min(r.doneAt! + r.qty!, need.get(r.id) ?? Infinity));
     if (hit) out.set(r.id, hit);
   }
   return out;
@@ -86,14 +97,14 @@ async function standing(rows: readonly DeptAsk[], n: Now, at: Date): Promise<Ask
     const facts = { qty: r.qty, doneAt: r.doneAt, due, ended: r.ended as AskEnd | null, now, today: n.today, over: shiftEnded(due, "Night", clock) };
     let papers: string[] = [], stands = standsOf({ ...facts, papers });
     if (stands.state === "missed" && station) {
-      const key = `${line}|${station}|${r.part === FINS}|${due}`, got = out.get(key) ?? papersOut(line, station, r.part, due);
+      const key = `${line}|${station}|${r.part === FINS}|${iso(r.askedOn)}|${due}`, got = out.get(key) ?? papersOut(line, station, r.part, iso(r.askedOn), due);
       out.set(key, got);
       papers = await got;
       stands = standsOf({ ...facts, papers });
     }
     return { r, line, station, due, now, papers, stands };
   }));
-  const reached = await reachedDays(read.filter((x) => x.stands.state === "done" && x.r.qty !== null && !x.r.ended).map((x) => x.r), n.today);
+  const reached = await reachedDays(read.filter((x) => x.stands.state === "done" && x.r.qty !== null && !x.r.ended).map((x) => x.r), new Map(read.flatMap((x) => (x.now ? [[x.r.id, x.now.need] as const] : []))), n.today);
   return read.map(({ r, line, station, due, now, papers, stands }): AskRow => {
     const part = r.qty === null ? "" : partName(n.board(line), r.part), to = station ? ASK_DEPT[station] : "", what = askedWords({ qty: r.qty, part, words: r.words }), on = reached.get(r.id) ?? null;
     return {
@@ -133,7 +144,7 @@ export async function askOpening(line: ProductLine, at: { mo: string; month: str
   const [n, next, asks] = await Promise.all([nowOf(now), nextWorkDay(now), deptAsks({ line, mo: at.mo }, now)]), board = n.board(line), row = rowOf(board, at);
   if (!row) throw new UserError(`${at.mo} is not in this line's plans: refresh the page.`, "stale");
   const spot = { mo: row.mo, month: at.month || (row.months[0] ?? "") };
-  return { next, today: n.today, papersTo: n.run.papersTo, ...spot, bom: row.bom, choices: askChoices(board, spot, finsOf(n.run)), waiting: asks.rows.filter((r) => ASK_LIVE.has(r.state) && r.qty !== null) };
+  return { next, today: n.today, papersTo: n.run.papersTo, ...spot, bom: row.bom, choices: askChoices(board, spot, finsOf(n.run)), waiting: asks.rows.filter((r) => ASK_LIVE.has(r.state) && r.qty !== null && rowOf(board, r) === row) };
 }
 
 export interface AskReview { row: BoardRow; month: string; part: string; standing: Standing; closesAt: number; again: AskRow | null; /** The requests of the same thing it was checked beside. */ beside: number[]; message: string }
@@ -142,29 +153,34 @@ export interface AskReview { row: BoardRow; month: string; part: string; standin
 export async function reviewAsk(a: AskUnits, at = new Date()): Promise<AskReview> {
   const n = await nowOf(at), board = n.board(a.line), order = rowOf(board, a), to = ASK_DEPT[a.station];
   if (a.due < n.today) throw new UserError("That day is over: pick today or a day after it.", "invalid", { due: "Pick today or a day after it." });
-  if (!order) throw new UserError(`${a.mo} is not in this line's plans: refresh the page.`, "stale");
+  if (!order) {
+    const months = board.rows.filter((r) => r.mo.toUpperCase() === a.mo.toUpperCase()).flatMap((r) => r.months);
+    throw new UserError(months.length ? `${a.mo} stands in ${[...new Set(months)].join(" and ")}: name its month.` : `${a.mo} is not in this line's plans: refresh the page.`, "stale");
+  }
   const spot = { mo: order.mo, month: a.month || (order.months[0] ?? ""), part: a.part, station: a.station }, now = standingOf(board, spot, finsOf(n.run)), part = partName(board, a.part);
   if (!now) throw new UserError(`${part} of ${order.mo} does not pass ${to.toLowerCase()}.`);
   const left = now.need - now.done;
   if (left <= 0) throw new UserError(`${to} has finished the ${part.toLowerCase()} of ${order.mo}.`);
   if (a.qty > left) throw new UserError(`Only ${formatFigure(left)} are left at ${to.toLowerCase()}.`, "invalid", { qty: `At most ${formatFigure(left)}.` });
   const same = await standing(await prisma.deptAsk.findMany({ where: { ...sameAs(a.line, spot), ended: null } }), n, at);
-  const again = a.again === null ? null : same.find((r) => r.id === a.again && ASK_LIVE.has(r.state)) ?? null;
+  // one kept under the month the order stood in then is of this order; another month's own row is not
+  const mine = same.filter((r) => rowOf(board, r) === order);
+  const again = a.again === null ? null : mine.find((r) => r.id === a.again && ASK_LIVE.has(r.state)) ?? null;
   if (a.again !== null && !again) throw new UserError("That request does not wait any more: refresh the page.", "stale");
-  const open = same.find((r) => ASK_LIVE.has(r.state) && r.id !== a.again);
+  const open = mine.find((r) => ASK_LIVE.has(r.state) && r.id !== a.again);
   if (open) throw new UserError(`Asked already: ${open.what} by ${formatDayShort(open.due)}. Ask for that one again, or cancel it first.`, "conflict");
   return {
     row: order, month: spot.month, part, standing: now, closesAt: Math.floor(now.done) + a.qty, again, beside: same.map((r) => r.id),
     message: askMessage({ to, line: a.line, mo: order.mo, bom: order.bom, what: askedWords({ qty: a.qty, part, words: a.words }), due: a.due, units: true, done: now.done, need: now.need }),
   };
 }
-const sameAs = (line: ProductLine, x: { mo: string; month: string; part: string; station: Station }) => ({ line, mo: x.mo, month: x.month, part: x.part, station: x.station });
+const sameAs = (line: ProductLine, x: { mo: string; part: string; station: Station }) => ({ line, mo: x.mo, part: x.part, station: x.station });
 
 /** Two presses at once are one request: the lock orders them, the second meets the first. */
 async function writeAsk(data: Prisma.DeptAskUncheckedCreateInput, by: By, beside: readonly number[], again: number | null): Promise<number> {
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('dept-ask'))`;
-    const same = await tx.deptAsk.findFirst({ where: { line: data.line, mo: data.mo, month: data.month, part: data.part, station: data.station, ended: null, id: { notIn: beside.filter((x) => x !== again) }, ...(data.qty == null ? { words: data.words, due: data.due } : {}) } });
+    const same = await tx.deptAsk.findFirst({ where: { line: data.line, mo: data.mo, part: data.part, station: data.station, ended: null, id: { notIn: beside.filter((x) => x !== again) }, ...(data.qty == null ? { words: data.words, due: data.due } : {}) } });
     if (same && same.id !== again) throw new UserError("This was asked a moment ago: refresh the page.", "conflict");
     if (again !== null) {
       const { count } = await tx.deptAsk.updateMany({ where: { id: again, ended: null }, data: { ended: "again", endedAt: new Date(), endedBy: by.name, endReason: `Asked again by ${formatDayShort(iso(data.due as Date))}` } });
@@ -181,13 +197,24 @@ export async function askUnits(a: AskUnits, by: By, at = new Date()): Promise<{ 
   return { id, message: v.message };
 }
 
+/** The order a sentence names, by its number or by a BoM one open order has. */
+function namedOrder(board: OrderBoard, name: string): BoardRow | null {
+  if (!name) return null;
+  const is = (x: string) => x.trim().toUpperCase() === name.toUpperCase(), byMo = board.rows.find((r) => is(r.mo));
+  if (byMo) return byMo;
+  const byBom = board.rows.filter((r) => is(r.bom)), mos = [...new Set(byBom.map((r) => r.mo))];
+  if (mos.length > 1) throw new UserError(`${name} has ${formatFigure(mos.length)} orders: ${mos.slice(0, 6).join(", ")}. Name one of them.`, "invalid", { mo: "Name one of its orders." });
+  if (!byBom.length) throw new UserError(`${name} is not in this line's plans.`, "invalid", { mo: "No such order on this line." });
+  return byBom[0];
+}
+
 /** Keeps a plain sentence with a day, about an order or for a department. */
-export async function askWords(a: AskWords, by: By, at = new Date()): Promise<{ id: number; message: string }> {
-  const n = await nowOf(at), order = a.mo ? rowOf(n.board(a.line), { mo: a.mo, month: "" }) ?? n.board(a.line).rows.find((r) => r.mo.toUpperCase() === a.mo.toUpperCase()) ?? null : null;
+export async function askWords(a: AskWords, by: By, at = new Date()): Promise<{ id: number; message: string; mo: string; bom: string }> {
+  const n = await nowOf(at);
   if (a.due < n.today) throw new UserError("That day is over: pick today or a day after it.", "invalid", { due: "Pick today or a day after it." });
-  if (a.mo && !order) throw new UserError(`${a.mo} is not in this line's plans.`, "invalid", { mo: "No such order on this line." });
-  const id = await writeAsk({ line: a.line, mo: order?.mo ?? "", month: "", bom: order?.bom ?? "", part: "", station: a.station ?? "", askedOn: day(n.run.papersTo ?? n.today), words: a.words, due: day(a.due) }, by, [], null);
-  return { id, message: askMessage({ to: a.station ? ASK_DEPT[a.station] : "", line: a.line, mo: order?.mo ?? "", bom: order?.bom ?? "", what: a.words, due: a.due, units: false, done: null, need: null }) };
+  const order = namedOrder(n.board(a.line), a.mo), mo = order?.mo ?? "", bom = order?.bom ?? "";
+  const id = await writeAsk({ line: a.line, mo, month: "", bom, part: "", station: a.station ?? "", askedOn: day(n.run.papersTo ?? n.today), words: a.words, due: day(a.due) }, by, [], null);
+  return { id, mo, bom, message: askMessage({ to: a.station ? ASK_DEPT[a.station] : "", line: a.line, mo, bom, what: a.words, due: a.due, units: false, done: null, need: null }) };
 }
 
 /** Ends a request by hand: a sentence is done, or anything is not needed any more. */
@@ -201,8 +228,8 @@ export async function endAsk(e: EndAsk, by: By, at = new Date()): Promise<void> 
 
 /** Takes an end back: the request is followed again. One asked again stays with the newer one. */
 export async function reopenAsk(id: number): Promise<void> {
-  const row = await prisma.deptAsk.findUnique({ where: { id } });
-  const newer = row && row.qty !== null && await prisma.deptAsk.findFirst({ where: { ...sameAs(row.line as ProductLine, where(row)), ended: null, id: { gt: id } }, select: { id: true } });
+  const row = await prisma.deptAsk.findUnique({ where: { id } }), board = row && row.qty !== null ? (await nowOf(new Date())).board(row.line as ProductLine) : null;
+  const newer = row && row.qty !== null && (await prisma.deptAsk.findMany({ where: { ...sameAs(row.line as ProductLine, where(row)), ended: null, id: { gt: id } } })).some((x) => rowOf(board!, x) === rowOf(board!, row));
   if (newer) throw new UserError("The same was asked again since: that newer request is the one followed.", "conflict");
   const { count } = await prisma.deptAsk.updateMany({ where: { id, ended: { in: ["done", "cancelled"] } }, data: { ended: null, endedAt: null, endedBy: null, endReason: "" } });
   if (!count) throw new UserError("That request is open already, or was asked again: refresh the page.", "stale");

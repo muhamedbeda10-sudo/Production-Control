@@ -57,20 +57,20 @@ export interface AskFacts {
   today: string;
   /** The last shift of the due day is over. */
   over: boolean;
-  /** The papers of the due day that are not in, in words. */
+  /** The papers since it was asked, up to its day, that are not in, in words. */
   papers: readonly string[];
 }
 export interface AskStands { state: AskState; /** Units that came since it was asked, never over what was asked. */ came: number | null; short: number | null }
 
-/** R032: closed by itself once the station's figure reaches what it was when asked and the units asked; missed only when
- *  the day is over, that day's papers of the department are in, and it is still short. */
+/** R032: closed by itself once the station's figure reaches what it was when asked and the units asked, or all the order
+ *  needs now; missed only when the day is over, the department's papers since it was asked are in, and it is still short. */
 export function standsOf(a: AskFacts): AskStands {
   const none = { came: null, short: null };
-  if (a.qty === null || a.doneAt === null) return { ...none, state: a.ended ?? (a.today > a.due ? "past" : a.today === a.due ? "today" : "open") };
+  if (a.qty === null || a.doneAt === null) return { ...none, state: a.ended ?? (a.over ? "past" : a.today >= a.due ? "today" : "open") };
   if (!a.now) return { ...none, state: a.ended ?? "gone" };
   const came = Math.min(a.qty, Math.max(0, Math.floor(a.now.done - a.doneAt))), short = a.qty - came, all = { came, short };
   if (a.ended) return { ...all, state: a.ended };
-  if (short <= 0) return { ...all, state: "done" };
+  if (short <= 0 || a.now.done >= a.now.need) return { ...all, state: "done" };
   if (!a.over) return { ...all, state: a.today >= a.due ? "today" : "open" };
   return { ...all, state: a.papers.length ? "paper" : "missed" };
 }
@@ -92,7 +92,7 @@ export const stateWords = (s: AskStands, due: string): string =>
 
 /** What stands beside the state: why it waits, or when it came. */
 export function besideWords(s: AskState, x: { due: string; papers: readonly string[]; reached: string | null; reason: string }): string {
-  if (s === "paper") return `${x.papers.join(", ")} of ${formatDayShort(x.due)} ${x.papers.length === 1 ? "is" : "are"} not in yet`;
+  if (s === "paper") return `${x.papers.slice(0, 2).join(", ")}${x.papers.length > 2 ? ` and ${formatFigure(x.papers.length - 2)} more` : ""} not in yet`;
   if (s === "done" && x.reached) return `Paper of ${formatDayShort(x.reached)}${x.reached > x.due ? ", late" : ""}`;
   return x.reason;
 }
@@ -104,6 +104,6 @@ export const byState = <T extends { state: AskState; due: string; id: number }>(
 
 /** A request in words to paste in a message. */
 export function askMessage(a: { to: string; line: ProductLine; mo: string; bom: string; what: string; due: string; units: boolean; done: number | null; need: number | null }): string {
-  const order = !a.mo ? "" : a.bom ? `BoM ${a.bom}, order ${a.mo}` : `Order ${a.mo}`; // the BoM first: it is what the floor and the owner look for
+  const order = !a.mo ? "" : a.bom ? `BoM ${a.bom}\nOrder ${a.mo}` : `Order ${a.mo}`; // the BoM first: it is what the floor and the owner look for
   return [a.to && `${a.to}, please`, order, a.units ? `Needed: ${a.what}` : a.what, `By the end of ${formatDayShort(a.due)}`, a.units && a.done !== null && a.need !== null ? `Done so far: ${formatFigure(a.done)} of ${formatFigure(a.need)}` : ""].filter(Boolean).join("\n");
 }

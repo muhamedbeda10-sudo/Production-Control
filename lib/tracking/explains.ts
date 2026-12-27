@@ -69,8 +69,8 @@ const ON: Record<Exclude<SaidOn, "outside">, Words> = {
   },
   asked: {
     "Came since": { counts: "Units the station finished of it since it was asked, of the units asked.", rule: "It closes by itself at what was done then and what was asked. A voided paper opens it again.", source: BOTH },
-    "Missed": { counts: "Its day is over, that day's papers of the department are in, and it is still short.", tone: "danger", source: PAPERS },
-    "Waits for a paper": { counts: "Its day is over and it is short, and a paper of the department for that day is not in yet. Nobody is late until it is.", tone: "warning", source: PAPERS },
+    "Missed": { counts: "Its day is over, the department's papers since it was asked are in, and it is still short.", tone: "danger", source: PAPERS },
+    "Waits for a paper": { counts: "Its day is over and it is short, and a paper of the department since it was asked is not in yet. Nobody is late until it is.", tone: "warning", source: PAPERS },
     "Past its day": { counts: "A sentence nobody closed by its day.", tone: "danger" },
     "Due today": { counts: "Needed by the end of today, the night shift included.", tone: "info" },
     "Not in the plan now": { counts: "The order or the component left the plan, so nothing can be counted. Cancel it, or ask again.", tone: "unknown", source: PLANS },

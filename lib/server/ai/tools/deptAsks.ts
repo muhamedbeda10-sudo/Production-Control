@@ -30,9 +30,9 @@ const getAsks: ReadTool<{ line?: string; mo?: string; all?: boolean }> = {
   }, "read what was asked of the departments"),
 };
 
-interface AskIn { line: ProductLine; mo?: string; component?: string; department?: string; qty?: number; words?: string; by: string; again_of?: number }
+interface AskIn { line: ProductLine; mo?: string; month?: string; component?: string; department?: string; qty?: number; words?: string; by: string; again_of?: number }
 /** The card's words as the screen's form would send them. */
-const units = (i: AskIn, part: string) => ({ line: i.line, mo: i.mo, month: "", part, station: stationOf(i.department), qty: i.qty, words: i.words, due: i.by, again: i.again_of });
+const units = (i: AskIn, part: string) => ({ line: i.line, mo: i.mo, month: i.month, part, station: stationOf(i.department), qty: i.qty, words: i.words, due: i.by, again: i.again_of });
 const sentence = (i: AskIn) => ({ line: i.line, mo: i.mo, station: stationOf(i.department), words: i.words, due: i.by });
 const unitsOf = (i: AskIn, part: string) => askUnitsSchema.safeParse(units(i, part));
 const wordsOf = (i: AskIn) => askWordsSchema.safeParse(sentence(i));
@@ -41,7 +41,7 @@ const askCard: ActionDef<AskIn> = {
   name: "propose_ask", title: "Ask a department", access: "orders.ask", screens: FIGURE_SCREENS, line: (i) => i.line,
   description: "PROPOSE asking a department for units of a component of an order by a day (qty, mo, component, department), followed by the recorded papers: it closes by itself when they cover it, and shows as missed when its day is over, that day's papers are in and it is short. With no qty it is a plain sentence (words) about an order or for a department, closed by hand. again_of = the id of a waiting request this one takes the place of. The app sends nothing: the person passes the words on. It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve.",
   schema: { type: "object", additionalProperties: false, required: ["line", "by"], properties: {
-    line: LINE, mo: { type: "string", maxLength: 80, description: "The order as the plans write it." },
+    line: LINE, mo: { type: "string", maxLength: 80, description: "The order as the plans write it; for a plain sentence a BoM with one order will do." }, month: { type: "string", maxLength: 20, description: "Its plan month, only for an order that stands in two." },
     component: { type: "string", maxLength: 40, description: "The component as Orders names it (Tank, Top cover, Main doors, Fins)." },
     department: { type: "string", enum: DEPTS, description: "Who is asked." },
     qty: { type: "integer", minimum: 1, description: "Units needed; left out = a plain sentence." },
@@ -66,9 +66,9 @@ const askCard: ActionDef<AskIn> = {
     let v: Awaited<ReturnType<typeof reviewAsk>> | null = null;
     const refused = await refusalOf(async () => { v = await reviewAsk(u.data, ctx.now); });
     if (refused || !v) return refused ?? "Check the request.";
-    const { part, standing, closesAt, again } = v as Awaited<ReturnType<typeof reviewAsk>>;
+    const { row, part, standing, closesAt, again } = v as Awaited<ReturnType<typeof reviewAsk>>;
     return {
-      title: `Ask ${i.department}: ${askedWords({ qty: u.data.qty, part, words: "" })} of ${u.data.mo}`,
+      title: `Ask ${i.department}: ${askedWords({ qty: u.data.qty, part, words: "" })} of ${[row.bom, u.data.mo].filter(Boolean).join(", ")}`,
       summary: `By ${formatDayShort(i.by)}. Done now ${formatFigure(standing.done)} of ${formatFigure(standing.need)}; it closes at ${formatFigure(closesAt)}.${again ? ` It takes the place of ${again.what} by ${formatDayShort(again.due)}.` : ""}`,
       changes: [{ label: `${u.data.mo} · ${part} · ${i.department}`, before: formatFigure(standing.done), after: formatFigure(closesAt) }], risk: "low", snapshot: { part: key },
     };

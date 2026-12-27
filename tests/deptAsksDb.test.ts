@@ -6,6 +6,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 const URL = process.env.TRACKING_TEST_DATABASE_URL;
 vi.mock("server-only", () => ({}));
 const done = { TR: 8, LV: 3, MB: 5 };
+let missOn: string | null = null;
+let months = ["Dec 2026"];
 let missing: { dept: string; line: string; shift: "Day" | "Night" }[] = [];
 vi.mock("@/lib/server/tracking", async (original) => ({
   ...(await original<typeof import("@/lib/server/tracking")>()),
@@ -13,9 +15,9 @@ vi.mock("@/lib/server/tracking", async (original) => ({
 }));
 vi.mock("@/lib/server/orderBoard", () => ({ boardOfRun: (_: unknown, line: "TR" | "LV" | "MB") => ({ closed: 0, board: {
   line, day: "", reads: "", columns: [{ key: "TC", label: "Top cover" }],
-  rows: [{ mo: `9-${line}`, bom: "M1", months: ["Dec 2026"], required: 30, cells: { TC: { need: 30, segments: [{ stage: "Painting", done: done[line] }] } } }],
+  rows: [{ mo: `9-${line}`, bom: "M1", months, required: 30, cells: { TC: { need: 30, segments: [{ stage: "Painting", done: done[line] }] } } }],
 } }) }));
-vi.mock("@/lib/server/machinePapers", () => ({ owedPapers: async () => ({}), notIn: () => missing }));
+vi.mock("@/lib/server/machinePapers", () => ({ owedPapers: async (day: string) => ({ day }), notIn: (o: { day: string }) => (missOn && o.day !== missOn ? [] : missing) }));
 
 const AT = new Date("2026-12-27T09:00:00Z"), LATER = new Date("2026-12-29T09:00:00Z");
 const by = { id: null, name: "Test" };
@@ -33,7 +35,7 @@ describe.skipIf(!URL)("requests to a department on a real database", () => {
   }, 60_000);
   beforeEach(async () => {
     await db.$executeRawUnsafe(`TRUNCATE "DeptAsk", "FactStage", "AuditLog" RESTART IDENTITY CASCADE`);
-    Object.assign(done, { TR: 8, LV: 3, MB: 5 }); missing = [];
+    Object.assign(done, { TR: 8, LV: 3, MB: 5 }); missing = []; missOn = null; months = ["Dec 2026"];
   });
   afterAll(async () => { await db?.$disconnect(); });
 
@@ -58,6 +60,23 @@ describe.skipIf(!URL)("requests to a department on a real database", () => {
     expect(waits.beside).toMatch(/^Painting night of/);
     missing = missing.slice(1);
     expect((await A.deptAsks({}, LATER)).rows[0].state).toBe("missed");
+  });
+
+  it("a paper of a day before its own is waited for too", async () => {
+    await A.askUnits(units({ due: "2026-12-28" }), by, AT);
+    missing = [{ dept: "Transformer Painting", line: "TX", shift: "Day" }]; missOn = "2026-12-27";
+    expect((await A.deptAsks({}, LATER)).rows[0]).toMatchObject({ state: "paper", beside: expect.stringMatching(/^Painting day of 27 Dec/) });
+    missOn = "2026-12-20"; // before it was asked
+    expect((await A.deptAsks({}, LATER)).rows[0].state).toBe("missed");
+  });
+
+  it("an order moved to another month keeps its one request", async () => {
+    await A.askUnits(units(), by, AT);
+    months = ["Jan 2027"];
+    await expect(A.askUnits(units(), by, AT)).rejects.toThrow(/^Asked already/);
+    expect((await A.askOpening("TR", { mo: "9-TR", month: "Jan 2027" }, AT)).waiting.map((r) => r.id)).toEqual([1]);
+    await A.askUnits(units({ again: 1, qty: 5 }), by, AT);
+    await expect(A.reopenAsk(1)).rejects.toThrow(/asked again/);
   });
 
   it("asked again: the missed one ends, the new one starts from what is done now", async () => {
@@ -102,9 +121,12 @@ describe.skipIf(!URL)("requests to a department on a real database", () => {
   it("a sentence for a department or about an order, closed by hand", async () => {
     await A.askWords({ line: "TR", mo: "", station: "Cut", words: "Send the drawing of the base", due: "2026-12-28" }, by, AT);
     const { message } = await A.askWords({ line: "MB", mo: "9-mb", station: null, words: "Photo of the door", due: "2026-12-28" }, by, AT);
-    expect(message).toContain("BoM M1, order 9-MB");
-    expect((await A.deptAsks({}, LATER)).rows.map((r) => r.state)).toEqual(["past", "past"]);
+    expect((await A.askWords({ line: "TR", mo: "m1", station: null, words: "By its BoM", due: "2026-12-28" }, by, AT)).mo).toBe("9-TR");
+    await A.endAsk({ id: 3, as: "cancelled", reason: "" }, by, AT);
+    await expect(A.askWords({ line: "TR", mo: "nope", station: null, words: "x", due: "2026-12-28" }, by, AT)).rejects.toThrow(/not in this line/);
+    expect(message).toContain("BoM M1\nOrder 9-MB");
+    expect((await A.deptAsks({}, LATER)).rows.map((r) => r.state)).toEqual(["past", "past", "cancelled"]);
     await A.endAsk({ id: 1, as: "done", reason: "" }, by, LATER);
-    expect((await A.deptAsks({}, LATER)).rows.map((r) => [r.id, r.state])).toEqual([[2, "past"], [1, "done"]]);
+    expect((await A.deptAsks({}, LATER)).rows.map((r) => [r.id, r.state])).toEqual([[2, "past"], [1, "done"], [3, "cancelled"]]);
   });
 });

@@ -34,7 +34,7 @@ export function StationList({ list, d, mtrTo, canNote, canAsk }: { list: List; d
   const columns = station ? columnsOf(station, hrefOf, canAsk && !printing ? setAsk : null) : [];
   const count = list.stations.find((s) => s.station === station);
   return <>
-    {ask && <AskForm key={ask.key} line={list.line} mo={ask.mo} month={ask.month} at={{ part: ask.partKey, station: ask.station }} onClose={() => setAsk(null)} />}
+    {ask && <AskForm key={ask.key} line={list.line} mo={ask.mo} bom={ask.bom} month={ask.month} at={{ part: ask.partKey, station: ask.station }} onClose={() => setAsk(null)} />}
     <DataPage
       title="Orders by station"
       strip={<>
@@ -73,7 +73,7 @@ function columnsOf(station: Station, hrefOf: (r: StationRow) => string, onAsk: (
     { id: "due", header: "Due", value: (r) => r.due, kind: "date", width: 75, cell: (r) => (r.due ? formatDayShort(r.due) : NONE) },
     { id: "late", header: "Days late", value: (r) => r.late?.daysLate ?? null, width: 112, cell: (r) => (r.late ? <Status tone="danger">{plural(r.late.daysLate, "day")} late</Status> : NONE) },
     { id: "why", header: "Why late", value: (r) => (r.late ? r.late.reason ?? "No reason yet" : null), width: 130, cell: (r) => (!r.late ? NONE : r.late.reason ?? <span className="hd-muted" title={r.late.words || undefined}>No reason yet</span>) },
-    ...(onAsk ? [{ id: "ask", header: "Ask", sortable: false, filterable: false, value: () => null, width: 108, cell: (r: StationRow) => <Button variant="quiet" aria-label={`Ask for the ${r.part.toLowerCase()} of ${r.mo}`} onClick={() => onAsk(r)}>Ask for it</Button> } satisfies Column<StationRow>] : []),
+    ...(onAsk ? [{ id: "ask", header: "Ask", sortable: false, filterable: false, value: () => null, width: 108, cell: (r: StationRow) => <Button variant="quiet" aria-label={`Ask for the ${r.part.toLowerCase()} of ${r.bom}, ${r.mo}`} onClick={() => onAsk(r)}>Ask for it</Button> } satisfies Column<StationRow>] : []),
   ];
 }
 

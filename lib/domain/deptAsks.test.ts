@@ -15,6 +15,8 @@ describe("ADR 0146: how a request stands (R032)", () => {
     expect(standsOf(facts({ now: { done: 30, need: 40 } }))).toEqual({ state: "done", came: 20, short: 0 });
     expect(standsOf(facts({ now: { done: 40, need: 40 }, over: true, today: "2026-12-30", papers: ["Painting night"] }))).toEqual({ state: "done", came: 20, short: 0 });
     expect(standsOf(facts({ now: { done: 29, need: 40 } })).state).toBe("open");
+    // the plan was lowered since: all of it is made
+    expect(standsOf(facts({ now: { done: 25, need: 25 }, over: true }))).toEqual({ state: "done", came: 15, short: 5 });
   });
   it("is missed only when the day is over and its papers are in", () => {
     const late = { over: true, today: "2026-12-29", now: { done: 18, need: 40 } };
@@ -33,7 +35,8 @@ describe("ADR 0146: how a request stands (R032)", () => {
     const words = { qty: null, doneAt: null, now: null };
     expect(standsOf(facts(words)).state).toBe("open");
     expect(standsOf(facts({ ...words, today: "2026-12-28" })).state).toBe("today");
-    expect(standsOf(facts({ ...words, today: "2026-12-29" })).state).toBe("past");
+    expect(standsOf(facts({ ...words, today: "2026-12-29", over: true })).state).toBe("past");
+    expect(standsOf(facts({ ...words, today: "2026-12-29" })).state).toBe("today"); // its night shift still runs
     expect(standsOf(facts({ ...words, ended: "done" })).state).toBe("done");
   });
 });
@@ -65,13 +68,14 @@ describe("its words", () => {
     expect(askedWords({ qty: null, part: "", words: "Send the drawing" })).toBe("Send the drawing");
   });
   it("say why it waits and when it came", () => {
-    const x = { due: "2026-12-28", papers: ["Painting night"], reached: "2026-12-29", reason: "" };
-    expect(besideWords("paper", x)).toMatch(/^Painting night of 28 Dec.* is not in yet$/);
+    const x = { due: "2026-12-28", papers: ["Painting night of 28 Dec"], reached: "2026-12-29", reason: "" };
+    expect(besideWords("paper", x)).toBe("Painting night of 28 Dec not in yet");
+    expect(besideWords("paper", { ...x, papers: ["A", "B", "C", "D"] })).toBe("A, B and 2 more not in yet");
     expect(besideWords("done", x)).toMatch(/^Paper of 29 Dec.*, late$/);
     expect(besideWords("cancelled", { ...x, reason: "Order moved" })).toBe("Order moved");
   });
   it("make a message to pass on", () => {
-    expect(askMessage({ to: "Painting", line: "TR", mo: "1-A", bom: "M1", what: "22 top covers", due: "2026-12-28", units: true, done: 8, need: 30 }).split("\n")).toEqual(["Painting, please", "BoM M1, order 1-A", "Needed: 22 top covers", expect.stringMatching(/^By the end of 28 Dec/), "Done so far: 8 of 30"]);
+    expect(askMessage({ to: "Painting", line: "TR", mo: "1-A", bom: "M1", what: "22 top covers", due: "2026-12-28", units: true, done: 8, need: 30 }).split("\n")).toEqual(["Painting, please", "BoM M1", "Order 1-A", "Needed: 22 top covers", expect.stringMatching(/^By the end of 28 Dec/), "Done so far: 8 of 30"]);
   });
   it("the day it was reached is the first of its recorded days", () => {
     expect(reachedOn([{ day: "2026-12-29", done: 31 }, { day: "2026-12-27", done: 12 }, { day: "2026-12-28", done: 30 }], 30)).toBe("2026-12-28");

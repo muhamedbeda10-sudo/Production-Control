@@ -2,7 +2,7 @@ import { lineParam } from "@/lib/domain/lines";
 import { userCan } from "@/lib/server/access";
 import { getCurrentUser } from "@/lib/server/auth";
 import { askOpening } from "@/lib/server/deptAsks";
-import { userMessage } from "@/lib/server/errors";
+import { UserError, userMessage } from "@/lib/server/errors";
 
 // What the form of a request opens on (#1345): what can be asked of the order, the day it proposes and what was asked
 // for it and still waits.
@@ -16,5 +16,5 @@ export async function GET(request: Request) {
   if (!line || !mo || `${mo}${month}`.includes("\0")) return answer({ error: "Name the order." }, 400);
   if (!userCan(user, "orders.ask", line)) return answer({ error: "Your account does not ask the departments." }, 403);
   try { return answer(await askOpening(line, { mo, month })); }
-  catch (e) { return answer({ error: userMessage(e, "read the order") }, 500); }
+  catch (e) { return answer({ error: userMessage(e, "read the order") }, e instanceof UserError ? 404 : 500); }
 }

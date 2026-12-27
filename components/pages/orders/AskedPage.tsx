@@ -67,7 +67,7 @@ export function AskedPage({ asks, next, lines, canAsk }: { asks: Asks; next: str
           empty={<Empty title={ended ? "No request ended yet" : "Nothing waits for a department"}>{ended ? "One stands here once its papers came, or it was cancelled." : "Press Ask for it on a row of By station, or beside an order. It shows here until its papers are in."}</Empty>} />
         {asks.papersTo && <p className="hd-muted new-foot">Papers to {formatDayShort(asks.papersTo)}. A request closes by itself once they show it.</p>}
       </div>
-      {open?.as === "again" && <AskForm line={open.row.line} mo={open.row.mo} month={open.row.month} at={open.row.station && { part: open.row.partKey, station: open.row.station }} onClose={close} />}
+      {open?.as === "again" && <AskForm line={open.row.line} mo={open.row.mo} bom={open.row.bom} month={open.row.month} at={open.row.station && { part: open.row.partKey, station: open.row.station }} onClose={close} />}
       {open?.as === "send" && <AskSend of={sendOf(open.row)} onClose={close} />}
       {open?.as === "cancel" && <CancelAsk row={open.row} onClose={close} />}
       {open?.as === "words" && <WriteAsk next={next} today={asks.today} lines={lines} line={line} onClose={close} onSent={(row) => setOpen({ as: "send", row })} />}
@@ -96,14 +96,14 @@ function WriteAsk({ next, today, lines, line, onClose, onSent }: { next: string;
     setError("");
     const r = await askWordsAction({ line: of, mo, station: station || null, words, due }).catch(() => ({ ok: false as const, error: LOST }));
     if (!r.ok) { setError(r.error); return; }
-    onSent({ id: r.data.id, line: of, mo: mo.trim(), bom: "", station: station || null, to: station ? ASK_DEPT[station] : "", part: "", partKey: "", month: "", qty: null, words, what: words.trim(), askedOn: today, due, state: "open", says: "", beside: "", came: null, short: null, now: null, reached: null, by: null, at: "", againOf: null, message: r.data.message });
+    onSent({ id: r.data.id, line: of, mo: r.data.mo, bom: r.data.bom, station: station || null, to: station ? ASK_DEPT[station] : "", part: "", partKey: "", month: "", qty: null, words, what: words.trim(), askedOn: today, due, state: "open", says: "", beside: "", came: null, short: null, now: null, reached: null, by: null, at: "", againOf: null, message: r.data.message });
   });
   return (
     <Dialog open onClose={onClose} dirty={!!words.trim() || !!mo.trim()} title="Write a request" actions={<><Button disabled={saving} onClick={onClose}>Cancel</Button><Button variant="main" busy={saving} onClick={save}>Keep it</Button></>}>
       <form className="ask-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <div data-whole=""><Field label="What is needed"><Textarea dir="auto" rows={3} maxLength={WORDS_MAX} value={words} disabled={saving} onChange={(e) => setWords(e.target.value)} /></Field></div>
-        <Field label="Department" hint="It, or an order"><Select value={station} disabled={saving} onChange={(e) => setStation(e.target.value as Station | "")} options={[{ value: "", label: "None" }, ...ASK_STATIONS.map((s) => ({ value: s, label: ASK_DEPT[s] }))]} /></Field>
-        <Field label="Order" optional><TextInput maxLength={80} value={mo} disabled={saving} onChange={(e) => setMo(e.target.value)} /></Field>
+        <Field label="Department" hint="It, or a BoM"><Select value={station} disabled={saving} onChange={(e) => setStation(e.target.value as Station | "")} options={[{ value: "", label: "None" }, ...ASK_STATIONS.map((s) => ({ value: s, label: ASK_DEPT[s] }))]} /></Field>
+        <Field label="BoM or order" optional><TextInput maxLength={80} value={mo} disabled={saving} onChange={(e) => setMo(e.target.value)} /></Field>
         {lines.length > 1 && <Field label="Line"><Select value={of} disabled={saving} onChange={(e) => setOf(e.target.value as ProductLine)} options={lines.map((l) => ({ value: l, label: LINE_NAME[l] }))} /></Field>}
         <Field label="By the end of"><DateInput label="By the end of" value={due} onChange={(v) => setDue(v ?? next)} /></Field>
         {error && <div data-whole=""><Notice tone="danger">{error}</Notice></div>}
