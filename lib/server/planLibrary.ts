@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { UserError } from "@/lib/server/errors";
 import {
-  cellsOf, keyOf, libTable, relOf, rowOfCells,
+  cellsOf, groupOf, keyOf, libTable, relOf, rowOfCells,
   type LibCellKind, type LibGroup, type LibRow, type LibTableId, type LibTableSpec,
 } from "@/lib/domain/planLibrary";
 import type { LibraryChangeInput } from "@/lib/schemas/planLibrary";
@@ -105,7 +105,7 @@ function filesOf(spec: LibTableSpec, r: LibRow): { files?: { label: string; url:
 function viewOf(spec: LibTableSpec, rows: readonly LibRow[], o: { models: string[]; model: string | null; total: number }): LibraryView {
   const keyCol = spec.columns.find((c) => c.field === spec.key) ?? null;
   return {
-    table: spec.id, title: spec.title, group: spec.group, keyHeader: keyCol?.header ?? null,
+    table: spec.id, title: spec.title, group: groupOf(spec), keyHeader: keyCol?.header ?? null,
     columns: spec.columns.map((c) => ({ header: c.header, kind: c.kind, required: !!c.required, oneOf: c.oneOf ?? null })),
     models: o.models, model: o.model,
     rows: rows.map((r) => ({ key: keyOf(spec, r), version: (r.updatedAt as Date).toISOString(), cells: cellsOf(spec, r), ...filesOf(spec, r) })),

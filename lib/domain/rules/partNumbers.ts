@@ -18,3 +18,9 @@ export function partNos(v: string | number | boolean): number[] | null {
 export function paperPieces(qty: number, parts: readonly number[]): number {
   return qty * Math.max(parts.length, 1);
 }
+
+/** The pieces a recorded row stands for by the parts it names; null when it has no quantity or its Parts # cannot be read. */
+export function recordedPieces(e: { qty: number | null; partsNo: string }): number | null {
+  const parts = partNos(e.partsNo);
+  return e.qty === null || parts === null ? null : paperPieces(e.qty, parts);
+}

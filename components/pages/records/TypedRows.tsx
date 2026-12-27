@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition, type KeyboardEvent } from "react";
 import { Plus, X } from "lucide-react";
 import { Button, Checkbox, Dialog, Field, IconButton, Loading, Notice, NumberInput, Select, TextInput } from "hadi-ui";
+import { MovedOrders } from "@/components/pages/MovedOrders";
 import { reviewTyped, saveTyped } from "@/app/records/actions";
 import { FIELD_NAME, SHIFT_PICKS } from "@/components/logChange";
 import { componentName } from "@/lib/domain/componentName";
@@ -10,7 +11,7 @@ import { formatFigure } from "@/lib/domain/format";
 import type { ProductLine } from "@/lib/domain/lines";
 import { blankTyped, typedEmpty, type TypedField, type TypedRow } from "@/lib/tracking/logTyping";
 import type { FixField, FixPicks, LogFix } from "@/lib/tracking/recordingLog";
-import { MovedOrders, PickField, useFixPicks } from "./ChangeForm";
+import { PickField, useFixPicks } from "./ChangeForm";
 
 // Production rows typed as in Excel (#941, Beda 16-12) under the recorded rows: Enter in a row's quantity adds the next
 // one with its shift, stage and machine; a copy or a paste adds its own. Then what they move is shown, and Save records

@@ -1,15 +1,16 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { Fragment, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ChartColumn, Clock, Download, FileImage, ListFilter } from "lucide-react";
 import { Beside, Button, DataTable, Empty, Notice, PageBar, Section, Status, useMedia, type Column, type RingOf } from "hadi-ui";
-import { Page } from "hadi-ui/templates";
+import { Page } from "@/components/pages/Page";
 import { downloadWorkbook } from "@/components/downloadXlsx";
 import { QuietHead } from "@/components/pages/QuietHead";
 import { useRowRing } from "@/components/pages/rowRing";
 import { useAddress } from "@/components/pages/useAddress";
-import { machineRowsAt } from "./MachinePanel";
+import { machineRowsAt } from "./machineRowsAt";
 import { useViewHref } from "@/components/pages/records/RecordsViews";
 import { useRecords } from "@/components/pages/records/useRecords";
 import { formatFigure } from "@/lib/domain/format";
@@ -19,9 +20,14 @@ import type { TodayPage as Feed } from "@/lib/server/todayPage";
 import type { DeptDayRow } from "@/lib/tracking/dayDepts";
 import { machinesTitle, rowMachine, type Amount, type DayMachine, type MachineState } from "@/lib/tracking/dayMachines";
 import { DayCards } from "./DayCards";
-import { DeptPanel, LinePanel, ShiftPanel, WaitingPanel } from "./DayPanels";
 import { DayTabs } from "./DayTabs";
-import { MachinePanel } from "./MachinePanel";
+
+// what a press opens comes with its first use (docs/performance.md 3)
+const DeptPanel = dynamic(() => import("./DayPanels").then((m) => m.DeptPanel), { ssr: false });
+const LinePanel = dynamic(() => import("./DayPanels").then((m) => m.LinePanel), { ssr: false });
+const ShiftPanel = dynamic(() => import("./DayPanels").then((m) => m.ShiftPanel), { ssr: false });
+const WaitingPanel = dynamic(() => import("./DayPanels").then((m) => m.WaitingPanel), { ssr: false });
+const MachinePanel = dynamic(() => import("./MachinePanel").then((m) => m.MachinePanel), { ssr: false });
 
 const NONE = <span className="hd-muted">–</span>;
 const STATE: Record<MachineState, { word: string; tone?: "danger" | "info" | "warning" }> = {

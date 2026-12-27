@@ -18,7 +18,7 @@ const PAPERS = "Shift papers", PLANS = "Plan files", BOTH = "Plan files, shift p
 /** Said the same on every page. */
 const EVERYWHERE: Words = {
   "Due": { counts: "The day the order is asked for: a transformer's from the week plan, else the end of its plan month.", source: "Plan files and the weekly plan" },
-  "Days late": { counts: "Days from the due day to the day on screen. The due day itself is not late.", source: "Plan files and the weekly plan" },
+  "Days late": { counts: "Days from the due day to the day on screen, or to the day it finished. The due day itself is not late.", source: "Plan files and the weekly plan" },
   "Why late": { counts: "The last reason picked for the order, from one fixed list.", rule: "Older notes stay in the Delay record.", source: "The notes typed here" },
   "Held at": { counts: "The station the order waits at: where the component that holds it stands.", source: BOTH },
   "Parts #": { counts: "The part's number on the parts map and on the paper.", source: "Parts maps" },
@@ -77,7 +77,7 @@ const ON: Record<SaidOn, Words> = {
     "Planned": { counts: "Units the open orders of the type ask for.", source: PLANS },
     "Made": { counts: "Whole units of them finished: every component through its last step here.", source: PAPERS },
     "Left": { counts: "Units of them still to finish.", source: BOTH },
-    "Late": { counts: "Its orders past their due day and not finished.", tone: "danger", source: BOTH },
+    "Late": { counts: "Its orders past their due day and not finished.", rule: "A transformer order counts only while the weekly sheet asks for more of it.", tone: "danger", source: BOTH },
   },
   station: {
     "Still before it": { counts: "Units of the component the stations before have not finished yet, so they cannot be worked here.", source: BOTH },
@@ -92,14 +92,14 @@ const ON: Record<SaidOn, Words> = {
   plans: {
     ...PLAN_WORDS,
     "Left": { counts: "Units of the plan still to finish.", source: BOTH },
-    "Late": { counts: "Its orders past their due day and not finished.", tone: "danger", source: BOTH },
+    "Late": { counts: "Its orders past their due day and not finished.", rule: "A transformer order counts only while the weekly sheet asks for more of it.", tone: "danger", source: BOTH },
     "Added since": { counts: "Orders that came into the plan here, by a file or typed. What the old sheet brought is not in it.", source: "Change history" },
     "Changed": { counts: "Orders changed after they came: their quantity, BoM, product or month.", source: "Change history" },
     "Cancelled": { counts: "Orders whose quantity was set to 0.", source: "Change history" },
     "Kept": { counts: "How many of the components the week asked for were finished, with what earlier weeks left.", rule: "A week that is over is read on its own last recorded day.", source: "The weekly sheet and shift papers" },
   },
   delays: {
-    "The plan": { counts: "How it recovers, in the words of its newest note.", source: "The notes typed here" },
+    "The plan": { counts: "How it recovers, in the words of the newest note that says it.", source: "The notes typed here" },
     "Notes": { counts: "Every note written on the order, the older ones too." },
   },
   trace: {
@@ -109,12 +109,12 @@ const ON: Record<SaidOn, Words> = {
     "What it needs": { counts: "What the component still lacks at each stage, the first stage first.", source: BOTH },
     "In a unit": { counts: "Pieces of the part one unit takes.", source: "Parts maps" },
     "For the next unit": { counts: "Pieces still short for one more whole unit.", rule: "The pieces past the last whole unit are counted first." },
-    "Units": { counts: "Units this paper counted on the order. Extra work counts none.", source: PAPERS },
+    "Units": { counts: "Units its paper counted on the order, or that the closing log holds of it. Extra work counts none.", source: "Shift papers and the closing log" },
     "Planner's balance": { counts: "What the weekly sheet itself writes as still to make.", source: "The weekly sheet" },
   },
   records: {
     "Quantity": { counts: "The quantity as its paper writes it.", source: PAPERS },
-    "Where it went": { counts: "The order the row was counted on, or why it was counted on none.", rule: "The first open order of the queue that still needs the part takes it." },
+    "Where it went": { counts: "The order the row was counted on, or why it was counted on none.", rule: "The order its paper names comes first, then the first open order of the queue that still needs the part." },
     "Where they went": { counts: "Where the app counted the row's pieces. The places add up to the paper." },
     "Why it asks": { counts: "Why the row waits for a person: hard to read, more than the plan needs, off its route, an unusual quantity or a part on no map." },
     "Its usual day": { counts: `The middle one of its last ${USUAL.days} worked days before this one, none under ${USUAL.least} days.`, source: PAPERS },

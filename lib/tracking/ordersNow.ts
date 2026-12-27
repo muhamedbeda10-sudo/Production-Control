@@ -4,7 +4,8 @@ import { HELD_LABEL, toDeliver, type BoardRow } from "@/lib/domain/orderBoard";
 import type { CallRow } from "@/lib/domain/orderCalls";
 import type { ProductLine } from "@/lib/domain/lines";
 import { inSheets, machineName } from "./machineDays";
-import { recordedPieces, type LogEntry } from "./recordingLog";
+import { recordedPieces } from "@/lib/domain/rules/partNumbers";
+import type { LogEntry } from "./recordingLog";
 
 /** One machine's (or a station's that writes no machine) pieces on an order that day. */
 export interface WorkBy { stage: string; machine: string; pieces: number }

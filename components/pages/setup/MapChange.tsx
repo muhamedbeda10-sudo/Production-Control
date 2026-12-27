@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { Button, Checkbox, Dialog, Empty, Failed, Field, Loading, Notice, NumberInput, Select, TextInput } from "hadi-ui";
 import { readPartsMap, reviewMapLine, saveMapLine } from "@/app/orders/partsMapActions";
-import { MovedOrders } from "@/components/pages/records/ChangeForm";
+import { MovedOrders } from "@/components/pages/MovedOrders";
 import { useUnsaved } from "@/components/useUnsaved";
 import { componentName } from "@/lib/domain/componentName";
 import type { ProductLine } from "@/lib/domain/lines";
@@ -11,12 +11,12 @@ import type { MapRowView, PartsMapView } from "@/lib/server/partsMap";
 import { missingPartOf } from "@/lib/tracking/logReview";
 import type { MapLineFields, PartsMapChange } from "@/lib/tracking/partsMap";
 import type { LogEntry } from "@/lib/tracking/recordingLog";
+import { mapLineWords } from "./tableWords";
 
 /** One change of a parts map's line: a new one (`initial`: what it starts from), or a line edited, voided or put back. */
 export type MapChange = { kind: "add"; initial?: Partial<MapLineFields> } | { kind: "edit" | "void" | "restore"; row: MapRowView };
 type Reviewed = Extract<Awaited<ReturnType<typeof reviewMapLine>>, { ok: true }>["data"];
 
-export const mapLineWords = (r: { component: string; partNo: number | null; name: string }) => `${componentName(r.component)} #${r.partNo ?? "?"} ${r.name}`.trim();
 const BLANK: MapLineFields = { component: "", partNo: null, name: "", pcs: 1, key: false, bent: false, libNames: [] };
 const fieldsOf = (r: MapRowView): MapLineFields => ({ component: r.component, partNo: r.partNo, name: r.name, pcs: r.pcs, key: r.key, bent: r.bent, libNames: r.libNames });
 /** How a line's drawing names are typed and shown (the map's own separator). */

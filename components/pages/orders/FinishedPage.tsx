@@ -2,7 +2,7 @@
 
 import { Download } from "lucide-react";
 import { Button, CountFilter, DataTable, Empty, Link, PageBar, Status, type Column } from "hadi-ui";
-import { Page } from "hadi-ui/templates";
+import { Page } from "@/components/pages/Page";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { QuietHead } from "@/components/pages/QuietHead";
 import { useAddress } from "@/components/pages/useAddress";

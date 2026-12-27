@@ -4,7 +4,8 @@ import { productionRecords } from "./engine/inputs/tables";
 import { pieceBucketsOf } from "./engine/pieceBuckets";
 import { countedParts } from "./engine/stages";
 import type { Bucket, LogExtra } from "./engine/types";
-import { recordedPieces, type LogEntry } from "./recordingLog";
+import { recordedPieces } from "@/lib/domain/rules/partNumbers";
+import type { LogEntry } from "./recordingLog";
 import { machineOutput } from "./machineOutput";
 import { paperFlags } from "./intake";
 

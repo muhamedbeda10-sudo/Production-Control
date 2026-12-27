@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chartInputOf } from "./charts";
+import { chartInputOf, foldRest } from "./charts";
 import { inSlotOrder, seriesSlots } from "./seriesSlots";
 
 describe("a series' colour follows what it names", () => {
@@ -24,4 +24,15 @@ describe("a series' colour follows what it names", () => {
     const input = chartInputOf(rows, { form: "bar", title: "", x: "day", y: ["n"], labels: {}, series: "part", stacked: true });
     expect(input.series).toEqual(["Core", "Tank", "Other thing"]);
   });
+});
+
+describe("a stack of more things than there are colours", () => {
+  const rows = ["A", "B", "C", "D"].flatMap((s, i) => [{ d: "1", s, n: 10 - i }, ...(i > 1 ? [{ d: "2", s, n: 1 }] : [])]);
+  const drawn = chartInputOf(rows, { form: "bar", title: "", x: "d", y: ["n"], labels: {}, series: "s", stacked: true }) as { series: string[]; data: Record<string, number>[] };
+  it("keeps the largest and sums the rest, so a bar is still its whole", () => {
+    const { series, data } = foldRest(drawn as never, 3) as typeof drawn;
+    expect(series).toEqual(["A", "B", "Other"]);
+    expect(data).toEqual([{ name: "1", A: 10, B: 9, Other: 15 }, { name: "2", Other: 2 }]);
+  });
+  it("leaves one that fits as it is", () => expect(foldRest(drawn as never, 4)).toEqual({ series: drawn.series, data: drawn.data }));
 });
