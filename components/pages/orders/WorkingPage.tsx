@@ -1,11 +1,10 @@
 "use client";
 
-import { Badge, DataTable, Empty, Link, Section, type Column } from "hadi-ui";
+import { Badge, DataTable, Empty, Link, type Column } from "hadi-ui";
 import { OrderName, orderWords } from "@/components/pages/OrderName";
-import { Page } from "@/components/pages/Page";
+import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { PartSign, workDrawing } from "@/components/pages/PartSign";
-import { QuietHead } from "@/components/pages/QuietHead";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_NAME, type ProductLine } from "@/lib/domain/lines";
 import { traceHref } from "@/lib/domain/links";
@@ -38,17 +37,11 @@ export function WorkingPage({ feed, lines, d }: { feed: WorkingOn; lines: readon
   ];
   const { onShown, shown: shownRows } = useShown(rows, (r) => r.key), excel = (list: WorkingRow[]) => downloadXlsx(list.flatMap((r) => r.work.map((w) => ({ Order: r.mo, BoM: r.bom, Line: LINE_NAME[r.line], Type: r.type, Customer: r.customer, Station: w.stage, Machine: w.machine, Pieces: w.pieces, "Units finished": r.made, Required: r.required, Left: r.left, "Next station": r.next, "What holds it": r.holds, "Days late": r.daysLate ?? "", Due: r.due ?? "" }))), `Worked on ${d.day}`, "Working now");
   return (
-    <Page>
-      <QuietHead>Which orders are being worked on?</QuietHead>
-      <Strip label="Orders" views={<OrdersTabs here="now" d={d} />} line={pickLine} shift={d.shift} filters={pickType} on={on} onClear={clear} excel={{ run: () => excel(shownRows()), off: !rows.length }} />
-      <div className="new-today">
-        {moved.bar}
-        <Section title={rows.length ? `${formatFigure(rows.length)} ${rows.length === 1 ? "order" : "orders"} worked on${late ? `, ${formatFigure(late)} of them late` : ""}` : "No order was worked on"} note={`By the papers of ${when}. Pieces by machine or station`}>
-          <DataTable fill full onShown={onShown} label="Orders worked on" name="orders-now" phone="cards" noun={{ one: "order", other: "orders" }} columns={columns} rows={rows} rowKey={(r) => r.key} rowTone={(r) => (r.daysLate === null ? undefined : "danger")}
+    <DataPage title="Orders worked on" strip={<><Strip label="Orders" views={<OrdersTabs here="now" d={d} />} line={pickLine} shift={d.shift} filters={pickType} on={on} onClear={clear} excel={{ run: () => excel(shownRows()), off: !rows.length }} />{moved.bar && <div className="new-says">{moved.bar}</div>}</>}
+      table={<div className="new-list">
+          <DataTable fill full toolbar={<span className="now-says"><b>{rows.length ? `${formatFigure(rows.length)} ${rows.length === 1 ? "order" : "orders"} worked on${late ? `, ${formatFigure(late)} of them late` : ""}` : "No order was worked on"}</b> <span className="hd-muted">{`By the papers of ${when}. Pieces by machine or station`}</span></span>} onShown={onShown} label="Orders worked on" name="orders-now" phone="cards" noun={{ one: "order", other: "orders" }} columns={columns} rows={rows} rowKey={(r) => r.key} rowTone={(r) => (r.daysLate === null ? undefined : "danger")}
             empty={<Empty title={d.days.includes(d.day) ? "No order matches" : "No paper of this day is recorded yet"} action={!d.days.includes(d.day) && d.newest !== d.day ? <Link href={`/orders?view=now&day=${d.newest}`}>See {formatDayShort(d.newest)}, the last recorded day</Link> : undefined}>{d.days.includes(d.day) ? "Another line or type has some." : "The orders show once its papers are in."}</Empty>}
             note={!type && off.length > 0 && <span className="now-off"><span>On no one order that day:</span>{off.map(({ l, of }) => <span key={l}>{LINE_NAME[l]}: {of.map((o) => `${formatFigure(o.pieces)} pieces ${OFF_LABEL[o.why]}`).join(", ")}.</span>)}</span>} />
-        </Section>
-      </div>
-    </Page>
+      </div>} />
   );
 }

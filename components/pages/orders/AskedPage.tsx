@@ -6,8 +6,7 @@ import { Ellipsis, Plus } from "lucide-react";
 import { Button, CountFilter, DataTable, DateInput, Dialog, Empty, Field, Link, Menu, Notice, Progress, Select, Status, Textarea, TextInput, useToast, type Column, type MenuEntry } from "hadi-ui";
 import { askWordsAction, endAskAction, reopenAskAction } from "@/app/orders/actions";
 import { downloadXlsx } from "@/components/downloadXlsx";
-import { Page } from "@/components/pages/Page";
-import { QuietHead } from "@/components/pages/QuietHead";
+import { DataPage } from "hadi-ui/templates";
 import { useAddress } from "@/components/pages/useAddress";
 import { ASK_DEPT, ASK_LIVE, ASK_STATE_LABEL, ASK_STATIONS, WORDS_MAX, type AskState } from "@/lib/domain/deptAsks";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
@@ -61,22 +60,20 @@ export function AskedPage({ asks, next, lines, canAsk, d }: { asks: Asks; next: 
   const { onShown, shown } = useShown(rows, (r) => String(r.id)), excel = () => void downloadXlsx(shown().map((r) => ({ BoM: r.bom, Order: r.mo, Line: LINE_NAME[r.line], Department: r.to, "Asked for": r.what, "Needed by": r.due, Asked: r.qty ?? "", "Came since": r.came ?? "", Short: r.short ?? "", "How it stands": ASK_STATE_LABEL[r.state], Note: r.beside })), `Asked for ${asks.today}`, "Asked for");
   const sendOf = (r: AskRow): ToSend => ({ ...r, day: asks.today, papersTo: asks.papersTo, done: r.now?.done ?? null, need: r.now?.need ?? null });
   return (
-    <Page>
-      <QuietHead>What was asked of the departments, and did it come?</QuietHead>
-      <Strip label="Orders" views={<OrdersTabs here="asked" d={d} />} line={<LineFilter value={line ?? ""} lines={lines} onPick={(l) => { setLine(l); bom.clear(); }} />} filters={bom.pick}
+    <>
+      <DataPage title="Asked of the departments" strip={<Strip label="Orders" views={<OrdersTabs here="asked" d={d} />} line={<LineFilter value={line ?? ""} lines={lines} onPick={(l) => { setLine(l); bom.clear(); }} />} filters={bom.pick}
         on={(line ? 1 : 0) + (bom.boms.length ? 1 : 0)} onClear={clear}
-        actions={canAsk ? <Button icon={<Plus size={16} aria-hidden />} onClick={() => setOpen({ as: "words" })}>Write a request</Button> : undefined} excel={{ run: excel, off: !rows.length }} />
-      <div className="new-today">
+        actions={canAsk ? <Button icon={<Plus size={16} aria-hidden />} onClick={() => setOpen({ as: "words" })}>Write a request</Button> : undefined} excel={{ run: excel, off: !rows.length }} />} table={<div className="new-list">
         <DataTable fill full onShown={onShown} toolbar={<CountFilter label="Which requests" value={[ended ? "ended" : "waiting"]} onChange={(v) => { const to = v.find((x) => x !== (ended ? "ended" : "waiting")); if (to) setShow(to === "ended" ? "ended" : ""); }} options={SHOWS.map(([value, label]) => ({ value: value || "waiting", label, count: value ? mine.length - live.length : live.length }))} />}
           key={ended ? "ended" : "waiting"} label={ended ? "Requests that ended" : "Requests that wait"} name="orders-asked" phone="cards" noun={{ one: "request", other: "requests" }} columns={columns} rows={rows} rowKey={(r) => String(r.id)} rowTone={(r) => (r.state === "missed" || r.state === "past" ? "danger" : undefined)}
           empty={line || bom.boms.length ? <Empty title="No request matches these filters" action={<Button onClick={clear}>Clear the filters</Button>} /> : <Empty title={ended ? "No request ended yet" : "Nothing waits for a department"}>{ended ? "One stands here once its papers came, or it was cancelled." : "Press Ask for it on a row of By station, or beside an order. It shows here until its papers are in."}</Empty>}
           note={asks.papersTo && <>Papers to {formatDayShort(asks.papersTo)}. A request closes by itself once they show it.</>} />
-      </div>
+      </div>} />
       {open?.as === "again" && <AskForm line={open.row.line} mo={open.row.mo} bom={open.row.bom} month={open.row.month} at={open.row.station && { part: open.row.partKey, station: open.row.station }} onClose={close} />}
       {open?.as === "send" && <AskSend of={sendOf(open.row)} onClose={close} />}
       {open?.as === "cancel" && <CancelAsk row={open.row} onClose={close} />}
       {open?.as === "words" && <WriteAsk next={next} today={asks.today} lines={lines} line={line} onClose={close} onSent={(row) => setOpen({ as: "send", row })} />}
-    </Page>
+    </>
   );
 }
 

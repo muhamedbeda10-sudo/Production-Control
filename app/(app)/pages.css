@@ -393,6 +393,7 @@ p.new-links { display: flex; }
 .now-work { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .now-work li { display: flex; justify-content: space-between; gap: var(--hd-space-2); }
 .now-off { display: grid; gap: 2px; margin-block-start: var(--hd-space-3); }
+.now-says { padding-inline-start: var(--hd-space-2); }
 .new-late-word { color: var(--hd-danger); }
 /* what each part is enough for (#1333): a card a component */
 .new-enough { display: grid; gap: var(--hd-space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
