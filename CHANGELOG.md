@@ -6,6 +6,15 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 Nothing yet.
 
+## 2026-12-27 night 120, Riyadh (drawings first, fewer views, one chain #1400)
+
+- Deploy note: no migration, no figure changed. Way back: release 119, master `e4dfe1ff`. Right after it the report `production` shows four pages on the screen (through the API); its definition before it is kept beside the project's files.
+- **A drawing first, the table behind it** (#1400): the lists of Orders, the handover and the attendance open on cards by station, department or reason that are read at once; Drawing / Table at the end of the question, the choice kept.
+- **What was recorded, and who made it** (#1400): All rows opens on the day by BoM; under a component each station's machine and shift, a press opens the paper beside it at the row's place.
+- **Fewer views, nothing lost** (#1400): 32 are 17. By station is inside All orders, Asked for and Delay record inside To push, To answer and By paper inside All rows, Compare is a button of Every plan; every address opens what it did. The Production report shows four pages on the screen, its Excel file is as it was (the report is changed through the API right after the release).
+- **One chain, no dead end** (#1400): from a plan to a station, an order, its tree, a part, its paper, the machine's day, and back; an order names its plan and all that waits with it. A figure's orders in the side panel stand by their BoM, of several lines too (they read "On no order" where the rows were of more than one line).
+- The day's drawing says the work outside the plans too, and its rows are a press away; a department pressed in the attendance is marked among the others, and its paper opens beside them.
+
 ## 2026-12-27 evening 119, Riyadh (the assistant #1328, on a phone #1375)
 
 - Deploy note: three migrations (the files of a question, what it keeps of the person, the views it reads and their role), none changes or drops data; the relay `atc-assistant` is redeployed from the same image, then `ASSISTANT_URL` and `ASSISTANT_SECRET` on `atc-app` make the assistant show. Way back: take the two away (the pages stay as they are); the whole release: 118, master `3dcc4115`.
@@ -23,10 +32,6 @@ Nothing yet.
 - **The map is mended on the tree** (#1398): a part the papers write and the map lacks, or a line the map's check refuses, stands out with its pieces, and is put right there: what it changes is shown first, then an undo.
 - **The day by BoM** (#1398), Records, All rows: what the papers made of each BoM, the whole units it came to, and what the next unit waits for.
 - **Where loose pieces could go** (#1398), Today, outside the orders: the nearest BoM whose open orders still need them, by the parts maps and the code; "Put it there" opens the row's own fix, with an undo. A suggestion only.
-- **A drawing first, the table behind it** (#1400): the lists of Orders, the handover and the attendance open on cards by station, department or reason that are read at once; Drawing / Table at the end of the question, the choice kept.
-- **What was recorded, and who made it** (#1400): All rows opens on the day by BoM; under a component each station's machine and shift, a press opens the paper beside it at the row's place.
-- **Fewer views, nothing lost** (#1400): 32 are 17. By station is inside All orders, Asked for and Delay record inside To push, To answer and By paper inside All rows, Compare is a button of Every plan; every address opens what it did. The Production report shows four pages on the screen, its Excel file is as it was (the report is changed through the API right after the release).
-- **One chain, no dead end** (#1400): from a plan to a station, an order, its tree, a part, its paper, the machine's day, and back; an order names its plan and all that waits with it. A figure's orders in the side panel stand by their BoM, of several lines too (they read "On no order" where the rows were of more than one line).
 - The assistant and the reports read the three (`bomTree`, `dayTree`, `looseParts`). No figure and no rule changed.
 
 ## 2026-12-27 evening 117, Riyadh (Hadi 0.25.1 #1397)
