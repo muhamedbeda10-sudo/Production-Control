@@ -120,17 +120,20 @@ function Orders({ label, rows, d, all, lines, tone, late = false, byStep = false
   );
 }
 
+/** How much of an order's components is finished, for the column's sort. */
+const shareOf = (r: CallRow) => { const own = r.bars.filter((b) => b.applies); return own.length ? own.filter((b) => b.done >= r.required).length / own.length : null; };
+
 function columnsOf(d: PageDay, late: boolean, lines: number, /** A meter box has eight components. */ many: boolean): Column<CallRow>[] {
   return [
-    { id: "mo", header: "Order", value: (r) => r.mo, width: 175, pinned: true, cell: (r) => <span className="new-two"><Link href={dayHref(traceHref({ mo: r.mo, line: r.line }), d)}><b>{r.mo}</b></Link><span className="hd-muted">{r.type}{lines > 1 && r.line !== "TR" ? `, ${LINE_NAME[r.line].toLowerCase()}` : ""}</span>{(r.urgent || r.noMap) && <span>{r.urgent && <Badge>Urgent</Badge>}{r.noMap && <> <Link href={partsMapHref(r.line, r.bom)}>No parts map</Link></>}</span>}</span> },
-    { id: "left", header: "Left", value: (r) => r.left, kind: "number", width: 115, cell: (r) => <><b>{formatFigure(r.left)}</b> of {formatFigure(r.required)}</> },
-    late ? { id: "late", header: "Days late", value: (r) => r.daysLate, kind: "number", width: 105, cell: (r) => <b>{formatFigure(r.daysLate ?? 0)}</b> }
-      : { id: "due", header: "Due", value: (r) => r.due, kind: "date", width: 150, cell: (r) => (!r.due ? NONE : r.due < d.day ? <span className="new-two"><span>{formatDayShort(r.due)}</span><span className="hd-muted">rest on no weekly sheet</span></span> : formatDayShort(r.due)) },
-    { id: "parts", header: "Components finished", value: (r) => r.bars.filter((b) => b.applies && b.done >= r.required).length, width: many ? 250 : 215, filterable: false, cell: (r) => (r.bars.length ? <PartBars name={r.mo} quantity={r.required} parts={r.bars} heldAt={r.holdsBar ?? undefined} /> : NONE) },
-    { id: "expected", header: "Expected", value: (r) => r.expected, width: 145, cell: (r) => (r.expected ? r.expectedSays : <span className="hd-muted">{r.expectedSays || "Being worked out"}</span>) },
-    { id: "holds", header: "What holds it", value: (r) => r.holds, width: 320, cell: (r) => <span className="new-two">{r.holds}</span> },
-    late ? { id: "why", header: "Why late", value: (r) => r.reason ?? UNSAID, width: 165, cell: (r) => (r.reason ? <span title={r.words || undefined}>{r.reason}</span> : <span className="hd-muted" title={r.words || undefined}>{UNSAID}</span>) }
-      : { id: "step", header: "Waits at", value: (r) => HELD_LABEL[r.held], width: 130 },
+    { id: "mo", header: "Order", value: (r) => r.mo, width: 172, pinned: true, cell: (r) => <span className="new-two"><Link href={dayHref(traceHref({ mo: r.mo, line: r.line }), d)}><b>{r.mo}</b></Link><span className="hd-muted">{r.type}{lines > 1 && r.line !== "TR" ? `, ${LINE_NAME[r.line].toLowerCase()}` : ""}</span>{(r.urgent || r.noMap) && <span>{r.urgent && <Badge>Urgent</Badge>}{r.noMap && <> <Link href={partsMapHref(r.line, r.bom)}>No parts map</Link></>}</span>}</span> },
+    { id: "left", header: "Left", value: (r) => r.left, kind: "number", width: 105, cell: (r) => <><b>{formatFigure(r.left)}</b> of {formatFigure(r.required)}</> },
+    late ? { id: "late", header: "Days late", value: (r) => r.daysLate, kind: "number", width: 95, cell: (r) => <b>{formatFigure(r.daysLate ?? 0)}</b> }
+      : { id: "due", header: "Due", value: (r) => r.due, kind: "date", width: 115, cell: (r) => (!r.due ? NONE : r.due < d.day ? <span className="new-two"><span>{formatDayShort(r.due)}</span><span className="hd-muted">rest on no weekly sheet</span></span> : formatDayShort(r.due)) },
+    { id: "parts", header: "Components finished", value: (r) => shareOf(r), width: many ? 235 : 185, filterable: false, cell: (r) => (r.bars.length ? <PartBars name={r.mo} quantity={r.required} parts={r.bars} heldAt={r.holdsBar ?? undefined} /> : NONE) },
+    { id: "expected", header: "Expected", value: (r) => r.expected, width: 130, cell: (r) => (r.expected ? r.expectedSays : <span className="hd-muted">{r.expectedSays || "Being worked out"}</span>) },
+    { id: "holds", header: "What holds it", value: (r) => r.holds, width: 265, cell: (r) => <span className="new-two">{r.holds}</span> },
+    late ? { id: "why", header: "Why late", value: (r) => r.reason ?? UNSAID, width: 130, cell: (r) => (r.reason ? <span title={r.words || undefined}>{r.reason}</span> : <span className="hd-muted" title={r.words || undefined}>{UNSAID}</span>) }
+      : { id: "step", header: "Waits at", value: (r) => HELD_LABEL[r.held], width: 115 },
   ];
 }
 

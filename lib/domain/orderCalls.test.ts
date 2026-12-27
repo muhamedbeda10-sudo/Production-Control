@@ -39,7 +39,7 @@ describe("an order's components, a bar each", () => {
   });
   it("counts a unit bought outside as ready", () => {
     expect(bars({ cells: { TN: { ...cell(10, [["Cut", 10]]), outside: 20 } } }).bars[0].done).toBe(30);
-    expect(bars({ cells: { TN: { ...cell(0, [["Cut", 0]]), outside: 30 } } }).bars[0]).toMatchObject({ done: 30, applies: true });
+    expect(bars({ cells: { TN: { ...cell(0, [["Cut", 0]]), outside: 30 } } }).bars[0]).toMatchObject({ name: "Tank, bought outside", done: 30, applies: true });
   });
   it("counts a component of several pieces a box by the boxes it is enough for", () => {
     const hinge = (done: number) => barsOf(order("A", { cells: { HNG: { ...cell(90, [["Cut", 90]]), done } } }), "MB", [{ key: "HNG", label: "Hinge cover" }]).bars[0].done;

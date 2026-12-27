@@ -84,7 +84,7 @@ export function barsOf(r: Pick<OrderRow, "cells" | "required">, line: ProductLin
   if (r.cells[WHOLE_KEY] || !Object.keys(r.cells).length) return { bars: [], holdsBar: null };
   const parts = columns.filter((c) => c.key !== WHOLE_KEY);
   return {
-    bars: parts.map((c) => { const x = r.cells[c.key]; return { name: c.label, short: line === "TR" ? c.key : letters(c.label), done: x ? unitsReady(x, r.required) : 0, applies: !!x }; }),
+    bars: parts.map((c) => { const x = r.cells[c.key]; return { name: x && x.need <= 0 && x.outside > 0 ? `${c.label}, bought outside` : c.label, short: line === "TR" ? c.key : letters(c.label), done: x ? unitsReady(x, r.required) : 0, applies: !!x }; }),
     holdsBar: parts.find((c) => r.cells[c.key]?.holds)?.label ?? null,
   };
 }
