@@ -92,7 +92,7 @@ export function MonthPage({ plan, d, late, ended }: { plan: PlansOverview; d: Pa
 function LineCard({ road: r, over, end, d }: { road: PlanCard; /** No working day of the month is left. */ over: boolean; end: string; d: PageDay }) {
   const s = STATE[r.state], name = LINE_NAME[r.line], says = Math.round(r.end ?? r.done), share = (n: number) => `${Math.min(100, (n / Math.max(1, r.planned)) * 100)}%`;
   return (
-    <article className="plan-card">
+    <article className="plan-card" data-look-line={r.line}>
       <h3><Link href={ordersOf(r, d)}>{name}</Link><Status tone={s.tone}>{over && r.state === "short" ? "Not finished" : s.word}</Status></h3>
       {r.state === "none" ? <p className="hd-muted">No order of this line is on the plan of {r.month}.</p> : (
         <>
