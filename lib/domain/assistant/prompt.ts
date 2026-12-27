@@ -1,6 +1,7 @@
 // What the model is told before every talk (ADR 0142). It never changes from one question to the next, so that the
 // provider keeps it in its memory; what does change stands in the question (lib/server/assistant/asker.ts).
 
+import { lookGuide } from "./lookUp";
 import { PLACES } from "./places";
 import { setsGuide } from "./sets";
 
@@ -80,4 +81,12 @@ ${Object.entries(PLACES).map(([id, p]) => `- ${id}: ${p.about}${Object.keys(p.ta
 # The sets of ask_rows
 A column marked "symbol" holds a hidden name. Only columns marked "adds" can be summed or averaged. line is TR, LV or MB.`;
 
-export const SYSTEM = `${RULES}\n\n${setsGuide()}`;
+const LOOK = `# The tables of look_up
+Take a set of ask_rows whenever one answers: the due day, the customer, the delays and what is sent out stand in the sets alone. For everything else ask the tables with look_up, and say in the answer that it is worked out from the records.
+- PostgreSQL. A name with a capital letter in it stands in double quotes. Name the columns, never *. Give each column a plain English name (AS pieces), ending in share for a share between 0 and 1, and in hours for hours.
+- A name is its symbol in single quotes: mo = 'O1', bom = 'B3'. A day is written '2026-12-08', or as the symbol of a day in quotes.
+- day is a date. Always write the days you read: one day for a table that stands as of a day, a first and a last for one that adds over days. A day without papers has no rows: that is unrecorded, not zero.
+- Count, add, rank and compare in the query itself, with ORDER BY and LIMIT, so that few rows come back.
+${lookGuide()}`;
+
+export const SYSTEM = `${RULES}\n\n${setsGuide()}\n\n${LOOK}`;

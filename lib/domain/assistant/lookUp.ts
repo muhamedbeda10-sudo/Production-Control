@@ -41,7 +41,8 @@ const NEVER = /\b(?:row_to_json|to_jsonb?|jsonb?_\w+|array_to_json|xml\w*|left|r
 /** What follows a table and is no short name of it. */
 const NOT_SHORT = "on|where|join|left|right|inner|cross|full|group|order|limit|using|union|natural|having|window|except|intersect|offset|fetch";
 
-export const LOOK_ROWS = 60, SHEET_ROWS = 2000;
+/** Rows the model is shown, rows a made file takes, letters of a query. */
+export const LOOK_ROWS = 60, SHEET_ROWS = 2000, LOOK_LONG = 6000;
 
 /** The query with the real names and figures in the place of the symbols. `raws`: a model's name as the tables have it. */
 export function lookSql(sql: string, ledger: Ledger, raws: (model: string) => readonly string[], others: readonly string[]): string {

@@ -1,7 +1,7 @@
 import "server-only";
 import { PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { aiRow, formatRows, prepareSql, readerUrl } from "@/lib/domain/ai";
+import { AI_ROW_CUT, aiRow, formatRows, prepareSql, readerUrl } from "@/lib/domain/ai";
 
 // The assistant's own way into the database: a second client logged in as
 // ai_reader, the read-only login the first migration (0_init) made. Whatever
@@ -72,6 +72,17 @@ export async function runAiQuery(sql: string): Promise<{ ok: boolean; text: stri
   }
 }
 
+/** The rows of the assistant's own query (#1384), one more than `limit` when there are more; or why there are none. */
+export async function aiRows(sql: string, limit: number): Promise<{ rows: Record<string, unknown>[] } | { error: string }> {
+  const prepared = prepareSql(sql, limit);
+  if ("error" in prepared) return prepared;
+  try {
+    const rows = await readRows(prepared.sql);
+    return rows.some((r) => AI_ROW_CUT in r) ? { error: "A row is too long: take fewer columns." } : { rows };
+  } catch (e) {
+    return { error: busy(e) ? READER_BUSY_TEXT : errorText(e) };
+  }
+}
 
 /** The database's own words, without Prisma's wrapping. */
 function errorText(e: unknown): string {

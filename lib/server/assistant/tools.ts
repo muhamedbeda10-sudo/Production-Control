@@ -35,6 +35,7 @@ import { listReports } from "@/lib/server/reports/store";
 import { sourceRead } from "@/lib/server/reports/view";
 import { goingOut, prepared } from "./cards";
 import { handOver } from "./handOver";
+import { lookUp } from "./lookUp";
 
 // What the assistant's tools do (ADR 0142): each reads what the pages and the reports read, and hands the model symbols.
 
@@ -227,7 +228,7 @@ async function cardPieces(): Promise<string> {
 export function doingOf(name: string, input: unknown): string {
   const set = name === "ask_rows" ? sourceOf(String((input as { set?: unknown })?.set ?? "")) : null;
   if (CHANGES.some((c) => c.name === name)) return "Preparing the change";
-  return set ? `Reading ${set.title.replace(/^(Plan Tracker|Facts): /, "")}` : ({ look_at_order: "Reading the order", work_out: "Working out", find: "Looking it up", explain: "Reading what it means", open_page: "Finding the page", hand_over: "Fetching it", paper_guide: "Reading how the paper is read" }[name] ?? "Looking");
+  return set ? `Reading ${set.title.replace(/^(Plan Tracker|Facts): /, "")}` : ({ look_up: "Working it out from the records", look_at_order: "Reading the order", work_out: "Working out", find: "Looking it up", explain: "Reading what it means", open_page: "Finding the page", hand_over: "Fetching it", paper_guide: "Reading how the paper is read" }[name] ?? "Looking");
 }
 
 /** One call of the model, carried out: what it is told, and whether it was refused. Never throws. */
@@ -238,7 +239,7 @@ export async function carriedOut(d: Desk, name: string, input: unknown): Promise
   if (!checked.ok) return { said: checked.error, refused: true };
   try {
     const i = checked.input, change = CHANGES.find((c) => c.name === name);
-    const said = change ? await prepared(d, change, i) : name === "ask_rows" ? await askRows(d, i) : name === "look_at_order" ? await lookAtOrder(d, i) : name === "work_out" ? workedOut(i as WorkIn, d.ledger) : name === "find" ? await find(d, i) : name === "explain" ? await explain(d, i) : name === "paper_guide" ? await paperGuide(d, i) : name === "hand_over" ? await handOver(d, i) : name === "card_pieces" ? await cardPieces() : openPage(d, i);
+    const said = change ? await prepared(d, change, i) : name === "ask_rows" ? await askRows(d, i) : name === "look_up" ? await lookUp(d, i) : name === "look_at_order" ? await lookAtOrder(d, i) : name === "work_out" ? workedOut(i as WorkIn, d.ledger) : name === "find" ? await find(d, i) : name === "explain" ? await explain(d, i) : name === "paper_guide" ? await paperGuide(d, i) : name === "hand_over" ? await handOver(d, i) : name === "card_pieces" ? await cardPieces() : openPage(d, i);
     return { said, refused: false };
   } catch (e) {
     if (e instanceof Refused) return { said: goingOut(d, e.message), refused: true }; // no real name, whatever the refusal quotes

@@ -2,6 +2,7 @@
 
 import type { JsonSchema, ObjectSchema } from "@/lib/domain/aiInput";
 import { ASK_HOWS, ASK_OPS, ROWS_MOST } from "./ask";
+import { LOOK_LONG } from "./lookUp";
 import { ASK_SETS } from "./sets";
 import { CHANGES } from "./changes";
 import { PLACES } from "./places";
@@ -27,6 +28,11 @@ export const TOOLS: readonly ToolDef[] = [
       sort: str("a column that comes back, or m1"), down: { type: "boolean", description: "the largest first (true when left out)" },
       limit: { type: "integer", minimum: 1, maximum: ROWS_MOST },
     }, ["set"]),
+  },
+  {
+    name: "look_up",
+    description: "Any question about production that no set answers: one PostgreSQL SELECT over the tables of production listed in your instructions, worked out by the database. It finds, compares, ranks and counts over any days.",
+    input_schema: obj({ what: str("what it works out and over which days, in a few words of the question's language without a number; it stands under the answer as the source"), sql: { type: "string", maxLength: LOOK_LONG, description: "one SELECT, or WITH and a SELECT" } }, ["what", "sql"]),
   },
   {
     name: "look_at_order",
