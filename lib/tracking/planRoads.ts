@@ -6,7 +6,7 @@ import { formatDayShort, formatFigure, formatPercent } from "@/lib/domain/format
 import { LINE_NAME, LINE_UNIT, LINE_WORD, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import type { Station } from "@/lib/domain/stationList";
 import { weeklyCoverage, type WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
-import { joined, planGap, type DecidePlan } from "./decideFirst";
+import { joined, planGap, type DecidePlan } from "./workRules";
 import type { MonthPlan } from "./planHistory";
 
 const n = formatFigure, some = (x: number, one: string, many = `${one}s`) => `${n(x)} ${x === 1 ? one : many}`;

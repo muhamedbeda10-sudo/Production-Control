@@ -212,7 +212,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
             filters={<div className="new-picks">
               <RecordsLine line={line} onLine={setLine} />
               {!looking && <>
-<SearchInput label="Search in these rows" placeholder="Filter these rows" value={q} onChange={setQ} />
+<SearchInput label="Search in these rows" placeholder="Filter rows" value={q} onChange={setQ} />
             <MultiSelect label="Stage" value={stages} onChange={(v) => setStage(v.join(","))} options={[...new Set(lineRows.map((e) => e.stage).filter(Boolean))].sort().map((s) => ({ value: s, label: s, count: lineRows.filter((e) => e.stage === s && !e.voided).length }))} />
             <Select aria-label="Which rows" value={show} onChange={(e) => { setKind(""); setShow(e.target.value === "live" ? "" : e.target.value); }} options={(Object.keys(SHOWS) as Show[]).map((s) => ({ value: s, label: SHOWS[s] }))} />
             <Field hideLabel label="Paper"><Combobox label="Paper" placeholder="Every paper" value={cell || null} onChange={(v) => setCell(v ?? "")} options={feed.grid.flatMap((g) => g.rows.flatMap((x) => (["Day", "Night"] as const).map((s) => ({ value: paperKey(x.dept, s), label: `${x.label} ${g.shop === "TR" ? "TR" : "LV/MB"}, ${s.toLowerCase()}` }))))} /></Field>

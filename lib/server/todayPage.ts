@@ -1,44 +1,46 @@
 import "server-only";
-import { componentName } from "@/lib/domain/componentName";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { serialOf } from "@/lib/domain/dates";
 import { downtimeLabel } from "@/lib/domain/downtime";
-import { LINE_NAME, screenLineOf, type ProductLine } from "@/lib/domain/lines";
+import { componentName } from "@/lib/domain/componentName";
+import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import type { PageDay } from "@/lib/domain/pageDay";
-import { stationListOf } from "@/lib/domain/stationList";
-import { cellNum, cellText } from "@/lib/tracking/cells";
-import { decideFirst, kindRows, looseOf, STOOD, type DecideOrder, type DecidePieces, type DecideReady, type DecideWait, type Decision, type KindRow } from "@/lib/tracking/decideFirst";
-import { willBeLateOf } from "@/lib/tracking/deliveryRisk";
-import { LOG_COLS } from "@/lib/tracking/engine";
-import { lineOfLog, recordedPieces } from "@/lib/tracking/recordingLog";
-import { machineSides, wentOf } from "@/lib/tracking/rowPlaces";
-import { stopHoursIn } from "./downtime";
-import { paintedOf } from "./handoverPage";
-import { linePlans, paceOf } from "./linePlans";
-import { boardOfRun } from "./orderBoard";
-import { lateList, wordsOf } from "./ordersByStation";
-import { daySteps, todayView, type DaySteps, type TodayLine, type TodayView } from "./today";
-import { engineTracker, logView, paperDay, reportFor, type TrackerRun } from "./tracking";
+import { machineWorkCentre, WORK_CENTRE_LABEL } from "@/lib/domain/shifts";
+import { prisma } from "@/lib/db";
+import { dayDepts, type DeptDayRow } from "@/lib/tracking/dayDepts";
+import { dayMachines, type DayMachine } from "@/lib/tracking/dayMachines";
+import { isOff } from "@/lib/tracking/engine";
+import { looseOf, type DecideWait } from "@/lib/tracking/workRules";
+import { inSheets, machineName } from "@/lib/tracking/machineDays";
+import type { LogEntry } from "@/lib/tracking/recordingLog";
+import { outsideOf } from "@/lib/tracking/rowPlaces";
+import type { OutsideRow } from "@/lib/tracking/outsideGroups";
+import { stopHoursByWindow } from "./downtime";
+import { logError } from "./errorLog";
+import { shiftFacts } from "./facts";
+import { owedPapers, type OwedPapers } from "./machinePapers";
+import { recordsFeed, type RecordsFeed } from "./recordsPage";
+import { todayView, type TodayLine, type TodayView } from "./today";
+import { engineTracker, logView, noAttendanceOfDay, trackingInputs, type TrackerRun } from "./tracking";
 
-// The new Today page's feed (ADR 0134): the day's steps, what to decide first over the three lines (R016 to R020) and
-// each line by its types. Every figure is the one the page it opens shows; the rules are in lib/tracking/decideFirst.ts.
+// Today's feed (#1326, ADR 0141): is the day recorded right, and what did each machine make. The papers it still owes
+// (R025), its machines against their usual day (R017, R018), what the day added up to by department (R006, R026), and
+// what stands outside the orders. Every figure is one another page or the Daily Report shows.
 
-export interface TodayLineRow { line: ProductLine; planned: number; made: number; left: number; late: number; finished: TodayLine; kinds: KindRow[] }
-export interface TodayPage { steps: DaySteps; painted: { orders: number; pieces: number } | null; rows: Decision[]; lines: TodayLineRow[]; shift: TodayView["shift"]; mtrTo: string | null;
+const isExtraRow = (e: Pick<LogEntry, "extra">) => e.extra !== undefined;
+
+/** The days a machine's own panel can look back over. */
+export const MACHINE_DAYS = 30;
+export interface MachineStop { day: string; machine: string; hours: number; why: string }
+export interface TodayPage {
+  feed: RecordsFeed;
+  /** Null = the day's papers could not be read. */ owed: OwedPapers | null;
+  noAttendance: { dept: string; shift: string }[];
+  machines: DayMachine[]; stops: MachineStop[]; /** The stops could not be read, so no machine that stood is named. */ stopsUnread: boolean;
+  depts: DeptDayRow[]; lines: TodayLine[]; shift: TodayView["shift"]; mtrTo: string | null;
   /** The pieces that wait for a missing part, a component of an order a row, the most first. */ waiting: DecideWait[];
-  /** The stops could not be read, so no machine that stood is named. */ stopsUnread: boolean;
 }
 
-/** The day's own pieces that stand on nothing (R021). */
-function nothingOf(run: TrackerRun, day: string): DecidePieces[] {
-  const rd = serialOf(day);
-  return run.log.flatMap((c, n): DecidePieces[] => {
-    const at = c[LOG_COLS.date], qty = cellNum(c[LOG_COLS.qty]), line = lineOfLog(c, run.checks[n]?.line);
-    if (typeof at !== "number" || Math.floor(at) !== rd || !qty || !line) return [];
-    const { nothing } = wentOf(run.checks[n], recordedPieces({ qty, partsNo: cellText(c[LOG_COLS.partsNo]) }) ?? qty);
-    return nothing ? [{ line, mo: cellText(c[LOG_COLS.mo]), part: componentName(cellText(c[LOG_COLS.part])), pieces: nothing }] : [];
-  });
-}
 /** What stands on the orders with no whole unit to show for it, a component a row: the Parts window's own loose pieces. */
 function waitingOf(run: TrackerRun): DecideWait[] {
   return run.parts.flatMap((o) => {
@@ -46,48 +48,50 @@ function waitingOf(run: TrackerRun): DecideWait[] {
     return !line ? [] : o.components.flatMap((c) => looseOf({ line, mo: o.mo, part: componentName(c.component), stages: c.stages.map((x) => ({ ...x, parts: x.parts.map((p) => ({ key: `${p.no}|${p.name}`, done: p.done, perUnit: p.perUnit })) })) }) ?? []);
   });
 }
-/** A line's orders and stations of the run, as "Decide first" reads them. */
-function lineFeed(run: TrackerRun, line: ProductLine, d: PageDay, words: ReturnType<typeof wordsOf>, expected: ReadonlyMap<string, string>) {
-  const { board } = boardOfRun(run, line, d.day);
-  const orders = board.rows.filter((r) => r.required > 0 && r.held !== "closed").map((r): DecideOrder => {
-    const late = words.get(r.mo.toUpperCase()) ?? null;
-    return { line, mo: r.mo, kind: r.kva || "Not written", month: r.months[0] ?? "", required: r.required, made: r.made, left: r.left, held: r.held, late, expected: late ? null : expected.get(r.mo.toUpperCase()) ?? null, due: r.due };
-  });
-  const ready = stationListOf(board, words).rows.filter((r) => r.late).map((r): DecideReady => ({ line, mo: r.mo, station: r.station, ready: r.ready }));
-  return { orders, ready };
-}
 
-const unitWord = (line: ProductLine, kind: string) => (line === "TR" && /^\d/.test(kind) ? `${kind} kVA` : kind);
+/** The hours each machine stood on each of some days, off one read. */
+async function stopsByDay(days: readonly string[], now: Date): Promise<MachineStop[]> {
+  const all = await stopHoursByWindow(days.map((d) => ({ from: d, to: d })), now);
+  return days.flatMap((day, i) => all[i].map((s) => ({ day, machine: s.machine, hours: s.hours, why: s.reason?.trim() || downtimeLabel(s.reasonCode, s.reason) })));
+}
 
 /** What the person may open: the lines whose orders they see, the records, the floor's stops. */
 export interface TodaySees { lines: readonly ProductLine[]; records: boolean; floor: boolean }
 
 /** What the person may not open is not named. Null while nothing is recorded. */
 export async function todayPage(d: PageDay, { lines, records, floor }: TodaySees, now = new Date()): Promise<TodayPage | null> {
-  const asOf = await paperDay(d.day);
-  const own = reportFor(asOf, "full"), out = own.then((r) => r?.out ?? null);
-  out.catch(() => {}); // its failure is own's, handled below
-  const [run, rep, pace, steps, view, late, log, painted, stops] = await Promise.all([
-    engineTracker(d.day), own, paceOf(d.day, out), daySteps(d.day, d.shift, now), todayView(d.day, d.shift, now), lateList(d.day), logView(d.day, d.day), paintedOf(d.day),
-    stopHoursIn(addDaysISO(d.day, 1 - STOOD.days), d.day, now).catch(() => null),
+  const days = Array.from({ length: MACHINE_DAYS }, (_, i) => addDaysISO(d.day, i - MACHINE_DAYS + 1));
+  const [run, feed, view, owed, noAttendance, facts, log, machines, stops] = await Promise.all([
+    engineTracker(d.day), recordsFeed(d.day, d.day), todayView(d.day, d.shift, now), owedPapers(d.day, d.shift, now),
+    noAttendanceOfDay(d.day, d.shift === "full" ? undefined : d.shift === "day" ? "Day" : "Night").catch(() => []),
+    shiftFacts(d.day, d.shift === "full" ? "" : d.shift === "day" ? "Day" : "Night"),
+    // every row up to the day, each on the line the engine placed it on
+    records ? logView("2000-01-01", d.day) : null,
+    prisma.machine.findMany({ select: { name: true, dept: true, center: true } }),
+    !floor ? [] : stopsByDay(days, now).catch((e: unknown) => { logError("[today] the stops failed", e); return null; }),
   ]);
-  if (!run || !rep || !view || !late) return null;
-  const soon = willBeLateOf(rep.out), offDays = String(rep.inp.settings.offDays ?? "");
-  const feeds = lines.map((line) => lineFeed(run, line, d, wordsOf(late.filter((o) => o.line === line)), new Map(soon[line].map((o) => [o.mo.toUpperCase(), o.projected]))));
-  const orders = feeds.flatMap((f) => f.orders);
-  const plans = linePlans(run, lines, d.day, pace, offDays);
-  const waiting = waitingOf(run).filter((w) => lines.includes(w.line)).sort((a, b) => b.pieces - a.pieces);
-  const machines = !records ? [] : machineSides([...(log?.entries ?? []), ...(log?.extra ?? [])]).filter((m) => m.machine !== "No machine written");
+  if (!run || !feed || !view) return null;
+  const centres = new Map(machines.map((m) => { const c = machineWorkCentre(m.dept, m.center); return [machineName(m.name).toLowerCase(), c ? WORK_CENTRE_LABEL[c] : m.dept]; }));
+  const own = [...feed.entries, ...feed.extra], shown = own.filter((e) => !e.voided && (d.shift === "full" || e.shift.toLowerCase() === d.shift));
+  const off = String((await trackingInputs())?.settings.offDays ?? ""), works = !isOff(serialOf(d.day)!, off);
   return {
-    steps, waiting, stopsUnread: floor && stops === null, painted: painted && { orders: painted.rows.length, pieces: painted.rows.reduce((n, o) => n + o.pieces, 0) }, shift: view.shift, mtrTo: run.mtrTo,
-    rows: decideFirst({
-      day: d.day, lines, names: LINE_NAME, unit: unitWord, orders, ready: feeds.flatMap((f) => f.ready), plans, nothing: records ? nothingOf(run, d.day) : [], waiting,
-      stops: (floor && stops ? stops : []).map((x) => ({ machine: x.machine, hours: x.hours, why: x.reason?.trim() || downtimeLabel(x.reasonCode, x.reason) })),
-      machines: machines.map((m) => ({ machine: m.machine, on: m.on, pieces: m.beyond + m.other.pieces, sheets: m.other.sheets })),
-    }),
-    lines: view.lines.filter((l) => lines.includes(l.line)).map((l): TodayLineRow => {
-      const mine = orders.filter((o) => o.line === l.line), whole = boardOfRun(run, l.line, d.day, true).board.rows, sum = (k: "required" | "made" | "left") => whole.reduce((n, r) => n + r[k], 0);
-      return { line: l.line, planned: sum("required"), made: sum("made"), left: sum("left"), late: mine.filter((o) => o.late).length, finished: l, kinds: kindRows(mine) };
+    feed, owed, noAttendance, stopsUnread: stops === null, stops: stops ?? [], shift: view.shift, mtrTo: run.mtrTo,
+    lines: view.lines.filter((l) => lines.includes(l.line)),
+    machines: records ? dayMachines([...(log?.entries ?? []), ...(log?.extra ?? [])], own, days, (m) => centres.get(m.toLowerCase()) ?? "", stops ?? []) : [],
+    waiting: waitingOf(run).filter((w) => lines.includes(w.line)).sort((a, b) => b.pieces - a.pieces),
+    depts: dayDepts({
+      facts: facts?.depts ?? [], lines, mtrTo: run.mtrTo, works,
+      came: { papers: shown.filter((e) => !isExtraRow(e)), none: feed.zero.filter((z) => serialOf(z.day) !== null && (d.shift === "full" || z.shift.toLowerCase() === d.shift)).map((z) => z.dept), mtr: (facts?.summary.mtrLines ?? 0) > 0 },
+      waits: shown.flatMap((e) => (e.went?.at === "waiting" && e.placedMo && feed.waits[e.id] ? [{ line: e.line, stage: e.stage, component: e.part, mo: e.placedMo, says: feed.waits[e.id] }] : [])),
     }),
   };
+}
+
+/** What stands outside the orders over some days, a row a paper row (R012, ADR 0090). */
+export async function outsideFeed(from: string, to: string): Promise<OutsideRow[]> {
+  const log = await logView(from, to);
+  return [...(log?.entries ?? []), ...(log?.extra ?? [])].flatMap((e) => {
+    const kind = outsideOf(e);
+    return kind === null ? [] : [{ id: e.id, day: e.day, shift: e.shift, line: e.line, stage: e.stage, machine: machineName(e.machine), what: componentName(e.part) || "Not named", unit: e.bom || e.fg, kind, n: isExtraRow(e) ? e.qty ?? 0 : e.went?.outside ?? 0, sheets: isExtraRow(e) && inSheets(e), mo: e.placedMo || e.mo, note: e.note, recording: e.recording }];
+  });
 }

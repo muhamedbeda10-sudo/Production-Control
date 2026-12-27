@@ -2,11 +2,11 @@ import "server-only";
 import { isoOf } from "@/lib/domain/dates";
 import { targetOn } from "@/lib/domain/rules/targets";
 import { targetRows } from "@/lib/tracking/plantSettings";
-import { papersOfDayOf } from "@/lib/tracking/papersNudge";
 import { managementReport, reportRows } from "@/lib/tracking/managementReport";
 import { reportReadiness, readinessOf, type Readiness } from "@/lib/tracking/reportReadiness";
 import { dataQualityKept } from "./dataQuality";
-import { noAttendanceOfDay, papersOfDay, reportFor } from "./tracking";
+import { owedPapers } from "./machinePapers";
+import { noAttendanceOfDay, reportFor } from "./tracking";
 
 /** The day's checks before its figures go out (lib/tracking/reportReadiness.ts), read by the report's Checks source and
  *  by Today's Report step (#1256): the run of the day, its consistency checks, the papers and attendance expected, Data
@@ -15,8 +15,8 @@ export async function dayReadiness(day: string, shift: "full" | "day" | "night",
   const whole = await reportFor(day, "full");
   const ran = whole?.rd !== null && whole?.rd !== undefined ? isoOf(whole.rd) : null;
   const ok = !!whole?.out.result && ran === day;
-  const [chips, noAtt, quality] = ok ? await Promise.all([
-    papersOfDay(day).catch(() => null),
+  const [papers, noAtt, quality] = ok ? await Promise.all([
+    owedPapers(day, shift, now).catch(() => null),
     noAttendanceOfDay(day, shift === "full" ? undefined : shift === "day" ? "Day" : "Night").catch(() => []),
     dataQualityKept(now).catch(() => null),
   ]) : [null, [], null] as const;
@@ -27,7 +27,7 @@ export async function dayReadiness(day: string, shift: "full" | "day" | "night",
   const ready = reportReadiness({
     day, ranDay: ok ? day : null, failedChecks: ok ? whole!.out.result!.checks.filter((c) => !c.ok) : [],
     // a shift's report counts that shift's papers only (the other shift's chip = expected none)
-    papers: chips ? papersOfDayOf(day, shift === "full" ? chips : chips.map((c) => ({ ...c, [shift === "day" ? "night" : "day"]: "none" as const }))) : null,
+    papers, machines: papers?.machines,
     noAttendance: noAtt, quality, rows, noTarget,
   });
   if (!ok || quality) return ready;

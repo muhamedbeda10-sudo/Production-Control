@@ -2,7 +2,7 @@ import "server-only";
 import { addDaysISO, monthTitle, shiftMonthISO } from "@/lib/domain/dateSlicer";
 import { serialOf } from "@/lib/domain/dates";
 import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
-import { PACE, type DecidePlan } from "@/lib/tracking/decideFirst";
+import { PACE, type DecidePlan } from "@/lib/tracking/workRules";
 import type { LinePlan } from "@/lib/tracking/planRoads";
 import type { TrackOutput } from "@/lib/tracking/engine";
 import { doneByLine } from "@/lib/tracking/engineJobs";

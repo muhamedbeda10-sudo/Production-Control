@@ -2,8 +2,7 @@
 // the orders, a step inside welding or blasting, counted already by another paper or a floor count, or on nothing. The engine's own verdict of the row (its placements and
 // its Placed words), read and never worked out again. Pure.
 import type { LogCheck } from "./engine/result";
-import { inSheets, machineName } from "./machineDays";
-import { recordedPieces, type LogEntry } from "./recordingLog";
+import type { LogEntry } from "./recordingLog";
 
 export const WENT_LABEL = { orders: "On orders", waiting: "Waiting for another part", outside: "Outside the orders", nothing: "On nothing", step: "A step inside welding or blasting", already: "Counted already" } as const;
 export type Went = keyof typeof WENT_LABEL;
@@ -47,27 +46,11 @@ export function sumWent(rows: readonly Pick<LogEntry, "went" | "voided">[]): Rec
 }
 
 /** What stands outside the plan, by the button it is found under (R016 to R019: never one sum, the units differ). */
-export const OUTSIDE = ["beyond", "rework", "repair", "other"] as const;
+export const OUTSIDE = ["beyond", "rework", "repair", "parts", "other"] as const;
 export type Outside = (typeof OUTSIDE)[number];
-export const OUTSIDE_LABEL: Record<Outside, string> = { beyond: "Beyond the orders", rework: "Rework", repair: "Repair", other: "Other work" };
+export const OUTSIDE_LABEL: Record<Outside, string> = { beyond: "Over the orders", rework: "Rework", repair: "Repair", parts: "Extra parts", other: "Other work" };
 export function outsideOf(e: Pick<LogEntry, "extra" | "went" | "voided">): Outside | null {
   if (e.voided) return null;
   if (e.extra === undefined) return e.went && e.went.outside > 0 ? "beyond" : null;
-  return e.extra === "Repair" ? "repair" : e.extra === "Recut" || e.extra === "Repaint" ? "rework" : "other";
-}
-
-/** What each machine made on the plan, beyond its orders and for no plan, the most outside first; only those with
- *  something outside. A piece stands on one side only (R019). */
-export interface MachineSides { machine: string; on: number; beyond: number; other: { pieces: number; sheets: number } }
-export const outsideSum = (m: MachineSides) => m.beyond + m.other.pieces + m.other.sheets;
-export function machineSides(rows: readonly Pick<LogEntry, "machine" | "qty" | "partsNo" | "part" | "note" | "extra" | "went" | "voided">[]): MachineSides[] {
-  const by = new Map<string, MachineSides>();
-  for (const e of rows) {
-    if (e.voided) continue;
-    const machine = machineName(e.machine) || "No machine written", x = by.get(machine.toLowerCase()) ?? { machine, on: 0, beyond: 0, other: { pieces: 0, sheets: 0 } };
-    if (e.extra !== undefined) x.other[inSheets(e) ? "sheets" : "pieces"] += e.qty ?? 0;
-    else if (e.went) { x.beyond += e.went.outside; x.on += (recordedPieces(e) ?? e.qty ?? 0) - e.went.outside; }
-    by.set(machine.toLowerCase(), x);
-  }
-  return [...by.values()].filter((m) => outsideSum(m) > 0).sort((a, b) => outsideSum(b) - outsideSum(a));
+  return e.extra === "Repair" ? "repair" : e.extra === "Recut" || e.extra === "Repaint" ? "rework" : e.extra === "Extra part" ? "parts" : "other";
 }

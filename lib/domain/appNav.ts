@@ -10,7 +10,7 @@ import { LIB_TABLES, groupOf, libTable } from "./planLibrary";
 
 /** An icon by name: the shell draws it (components/NavBits NAV_ICON). */
 export type NavIcon =
-  | "today" | "orders" | "plans" | "records" | "report"
+  | "today" | "orders" | "plans" | "report"
   | "log" | "attendance" | "stops"
   | "library" | "database" | "forms" | "users" | "history";
 
@@ -57,14 +57,13 @@ export function appNav(a: NavAccess, at: NavLocation): AppNav {
   // each line's Orders is a right of its own: with one of them the page opens, on the lines seen; with the handover's alone, on its lists
   const orders = a.canSee("/orders") ? "/orders" : PRODUCT_LINES.map((l) => hrefWithLine("/orders", l)).find(a.canSee) ?? null;
 
-  // Records' attendance and stops are a right of their own: with the papers off, the page opens on them
+  // Today holds the day's rows, and its attendance and stops, each a right of its own (#1326): it opens on the first held
   const floor = a.canSee("/shifts"), papers = a.canSee("/records");
 
   const pages = [
-    ...only({ id: "today", href: "/today", label: "Today", icon: "today", title: "The day's steps, where the work is waiting, the late orders and the shift", open: a.canSee("/today"), on: under("/today") }),
+    ...only({ id: "today", href: a.canSee("/today") ? "/today" : papers ? "/records" : "/records?view=attendance", label: "Today", icon: "today", title: "Is the day recorded right and what did each machine make; its rows and papers, the people and the stops", open: a.canSee("/today") || papers || floor, on: under("/today", "/records") }),
     ...only({ id: "orders", href: orders ? "/orders" : handoverHref(), label: "Orders", icon: "orders", title: "Which orders to push and who to call; what Area 2 has to take, the closing and the delay notes", open: orders !== null || a.canSee("/handover"), on: under("/orders", "/trace") }),
     ...only({ id: "plans", href: "/plans", label: "Plans", icon: "plans", title: "Will the month finish, what is left by type, the queue of each station, what changed in the plans, the week", open: orders !== null, on: under("/plans") }),
-    ...only({ id: "records", href: papers ? "/records" : "/records?view=attendance", label: "Records", icon: "records", title: "The papers of the day, their rows and what needs a look; the attendance and the machine stops", open: papers || floor, on: under("/records") }),
     ...only({ id: "report", href: "/reports", label: "Report", icon: "report", title: "What to check before the report goes out, and the report as Excel opens it", open: a.canSee("/reports"), on: under("/reports") }),
   ];
 
@@ -82,12 +81,16 @@ export function appNav(a: NavAccess, at: NavLocation): AppNav {
   // the pages' other faces, by the names people look for
   const face = (href: string, label: string, also: string, open = a.canSee(href)): SearchPage[] => (open ? [{ href, label, also, group: "Pages" }] : []);
   const search: SearchPage[] = [
-    ...pages.map((p) => ({ href: p.href, label: p.label, group: "Pages", ...(p.id === "orders" ? { also: "Plan Tracker" } : p.id === "records" ? { also: "Log" } : p.id === "report" ? { also: "Reports" } : {}) })),
+    ...pages.map((p) => ({ href: p.href, label: p.label, group: "Pages", ...(p.id === "orders" ? { also: "Plan Tracker" } : p.id === "report" ? { also: "Reports" } : {}) })),
     ...face("/plans?view=week", "Weekly plan", "Plans Plan Tracker", a.canSee(hrefWithLine("/plans", "TR"))),
     ...face("/plans?view=all", "Every plan", "Plans months added cancelled", orders !== null),
     ...face("/plans?view=compare", "Compare with a list", "Plans", orders !== null),
     ...face("/orders?view=delays", "Delay notes", "Orders late MOs Log Delays"),
     ...face("/orders?view=order&by=bom", "Active BoMs", "Orders Trace"),
+    ...face("/records?view=rows", "All rows", "Records Log Today papers", papers),
+    ...face("/records?view=look", "Rows to answer", "Records Log needs a look", papers),
+    ...face("/today", "Machines", "Today Records usual day", a.canSee("/today")),
+    ...face("/today?view=outside", "Outside the orders", "Today Records extra work rework repair", papers),
     ...face("/records?view=attendance", "Attendance", "Records Log Shifts", floor),
     ...face("/records?view=stops", "Machine stops", "Records Log Shifts downtime", floor),
     ...face(handoverHref(), "Handover", "Orders painted Area 2", a.canSee("/handover")),

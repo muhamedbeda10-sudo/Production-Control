@@ -14,7 +14,7 @@ import { hrefWithLine, LINE_NAME, lineParam, type ProductLine } from "@/lib/doma
 import { ordersHref, plansHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { PlanCard, PlansOverview } from "@/lib/server/plansPage";
-import type { KindRow } from "@/lib/tracking/decideFirst";
+import type { KindRow } from "@/lib/tracking/workRules";
 import { lateTitle, perDay, queueTitle, roadsTitle, weekTitle, type LateLine, type RoadState, type StationQueue } from "@/lib/tracking/planRoads";
 
 const NONE = "–";

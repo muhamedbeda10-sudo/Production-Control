@@ -1,0 +1,66 @@
+"use client";
+
+import { Download } from "lucide-react";
+import { Beside, Button, CountFilter, DataTable, Empty, Link, PageBar, Segmented, SidePanel, Status, type Column } from "hadi-ui";
+import { Page } from "hadi-ui/templates";
+import { downloadXlsx } from "@/components/downloadXlsx";
+import { QuietHead } from "@/components/pages/QuietHead";
+import { useAddress } from "@/components/pages/useAddress";
+import { RecordsLine } from "@/components/pages/records/RecordsViews";
+import { formatDayShort, formatFigure } from "@/lib/domain/format";
+import { LINE_NAME, lineParam } from "@/lib/domain/lines";
+import { traceHref } from "@/lib/domain/links";
+import { dayHref, type PageDay } from "@/lib/domain/pageDay";
+import { outsideGroups, type OutsideGroup, type OutsideRow } from "@/lib/tracking/outsideGroups";
+import { OUTSIDE, OUTSIDE_LABEL } from "@/lib/tracking/rowPlaces";
+import { DayTabs } from "./DayTabs";
+
+export const OUTSIDE_SPANS = { day: "Day", week: "7 days", month: "Month" } as const;
+export type OutsideSpan = keyof typeof OUTSIDE_SPANS;
+const NONE = "–";
+const amount = (g: { n: number; sheets: boolean }) => `${formatFigure(g.n)}${g.sheets ? " sheets" : ""}`;
+const list = (xs: readonly string[], n = 2) => (xs.length > n ? `${xs.slice(0, n).join(", ")} and ${formatFigure(xs.length - n)} more` : xs.join(", ")) || NONE;
+
+/** Outside the orders (#1326, R012, ADR 0090): what the floor made over its orders, again, or for no order, over the day,
+ *  seven days or the month, gathered by what was made. */
+export function OutsidePage({ d, rows: all, from, span, floor }: { d: PageDay; rows: OutsideRow[]; from: string; span: OutsideSpan; floor: boolean }) {
+  const [, setSpan] = useAddress("span"), [lineRaw, setLine] = useAddress("lineOf"), line = lineParam(lineRaw) ?? "", [kind, setKind] = useAddress("kind"), [open, setOpen] = useAddress("open");
+  const own = all.filter((r) => (!line || r.line === line) && (d.shift === "full" || r.shift.toLowerCase() === d.shift)), groups = outsideGroups(own.filter((r) => !kind || r.kind === kind)), group = groups.find((g) => g.key === open);
+  const columns: Column<OutsideGroup>[] = [
+    { id: "what", header: "What was made", value: (g) => g.what, width: 210, pinned: true, cell: (g) => <span className="new-two"><b>{g.what}</b><span className="hd-muted">{list(g.units)}</span></span> },
+    { id: "kind", header: "Kind", value: (g) => OUTSIDE_LABEL[g.kind], width: 145 },
+    { id: "n", header: "Quantity", value: (g) => g.n, kind: "number", width: 115, cell: (g) => <b>{amount(g)}</b> },
+    { id: "where", header: "Where", value: (g) => list(g.machines), width: 200, cell: (g) => <span className="new-two"><span className="new-wrap">{list(g.machines)}</span><span className="hd-muted">{list(g.stages)}</span></span> },
+    { id: "line", header: "Line", value: (g) => LINE_NAME[g.line], width: 130 },
+    { id: "orders", header: "Orders it is over", value: (g) => g.mos.length || null, kind: "number", width: 135, cell: (g) => (g.mos.length ? formatFigure(g.mos.length) : NONE) },
+    { id: "days", header: "Days", value: (g) => g.days.length, kind: "number", width: 75, hidden: span === "day" },
+    { id: "last", header: "Last on", value: (g) => g.days.at(-1)!, kind: "date", width: 100, hidden: span === "day", cell: (g) => formatDayShort(g.days.at(-1)!) },
+    { id: "rows", header: "Rows", value: (g) => g.rows.length, kind: "number", width: 80 },
+  ];
+  const panel = group && (
+    <SidePanel panelKey={group.key} title={group.what} sub={`${OUTSIDE_LABEL[group.kind]}, ${LINE_NAME[group.line]}: ${amount(group)}`} onClose={() => setOpen("")} steps={{ keys: groups.map((g) => g.key), now: open, onGo: setOpen }}>
+      <DataTable label={`Rows of ${group.what}`} zoom={false} pageSize={50} noun={{ one: "row", other: "rows" }} rows={group.rows} rowKey={(r) => String(r.id)} columns={[
+        { id: "day", header: "Day", value: (r) => r.day, kind: "date", width: 82, cell: (r) => <span className="new-two"><Link href={`/records?view=rows&day=${r.day}${r.recording === null ? "" : `&paper=${r.recording}`}&row=${r.id}`}>{formatDayShort(r.day)}</Link><span className="hd-muted">{r.shift}</span></span> },
+        { id: "n", header: "Quantity", value: (r) => r.n, kind: "number", width: 88, cell: (r) => <b>{amount(r)}</b> },
+        { id: "machine", header: "Where, and for what", value: (r) => r.machine || r.stage, width: 215, cell: (r) => <span className="new-two"><span>{r.machine ? `${r.machine}, ${r.stage}` : <>{r.stage} <Status tone="warning">No machine written</Status></>}</span>{r.mo && <span>Over <Link href={dayHref(traceHref({ mo: r.mo, line: r.line }), d)}>{r.mo}</Link></span>}{r.note && <span className="hd-muted new-wrap">{r.note}</span>}</span> },
+      ]} />
+    </SidePanel>
+  );
+  const excel = (shown: OutsideGroup[]) => void downloadXlsx(shown.flatMap((g) => g.rows).map((r) => ({ Day: r.day, Shift: r.shift, "What was made": r.what, BoM: r.unit, Quantity: r.n, Unit: r.sheets ? "Sheets" : "Pieces", Kind: OUTSIDE_LABEL[r.kind], Stage: r.stage, Machine: r.machine, Line: LINE_NAME[r.line], Order: r.mo, Note: r.note })), `Outside the orders ${from} to ${d.day}`, "Outside the orders");
+  return (
+    <Beside name="outside" panel={panel || undefined}>
+      <Page>
+        <QuietHead>What did we make for no order?</QuietHead>
+        <PageBar label="Outside the orders: period, line and kind" views={<DayTabs here="machines" records floor={floor} />} on={line ? 1 : 0}
+          filters={<div className="new-picks"><Segmented label="Over" value={span} onChange={(v) => setSpan(v === "day" ? "" : v)} options={Object.entries(OUTSIDE_SPANS).map(([value, label]) => ({ value, label }))} /><RecordsLine line={line} onLine={setLine} /></div>}
+          actions={<Button className="new-wide-only" icon={<Download size={16} aria-hidden />} onClick={() => excel(groups)}>Excel</Button>} />
+        <div className="new-today">
+          <CountFilter label="Kind" value={kind ? [kind] : []} onChange={(v) => setKind(v.find((x) => x !== kind) ?? "")} options={OUTSIDE.map((k) => ({ value: k, label: OUTSIDE_LABEL[k], count: own.filter((r) => r.kind === k).length }))} />
+          <DataTable phone="cards" name="today-outside" label="Work outside the orders" zoom={false} pageSize={100} noun={{ one: "part", other: "parts" }} columns={columns} rows={groups} rowKey={(g) => g.key} openKey={open || null} onOpen={(g) => setOpen(open === g.key ? "" : g.key)}
+            empty={<Empty title="Nothing outside the orders" action={kind || line ? <Button onClick={() => { setKind(""); setLine(""); }}>Clear the filters</Button> : undefined}>{kind || line ? "Another choice has some." : "Every piece is on an order."}</Empty>}
+            note={`${from === d.day ? formatDayShort(d.day) : `${formatDayShort(from)} to ${formatDayShort(d.day)}`}. Each kind counts in its own unit, so they are not added up. Scrap is written on no paper yet, so it is not here.`} />
+        </div>
+      </Page>
+    </Beside>
+  );
+}

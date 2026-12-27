@@ -72,7 +72,7 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
   const nav = appNav({ canSee, isAdmin: user.isAdmin, isOwner: user.isOwner }, { pathname: pathname, search: query });
   // a link takes the day or period picked along, and the line on screen where the page reads one
   const go = (p: NavPage) => carryPeriod(p.allLines ? p.href : carryLine(p.href), query);
-  const waits: Record<string, number | undefined> = { orders: counts.late, records: counts.missing };
+  const waits: Record<string, number | undefined> = { orders: counts.late, today: counts.missing };
   const items = nav.pages.map((p): NavItem => {
     // how many wait, in a badge on the page's sign; its row has no room for the word beside it
     const count = waits[p.id];

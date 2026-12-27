@@ -4,19 +4,17 @@ import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { componentName } from "@/lib/domain/componentName";
 import { formatFigure } from "@/lib/domain/format";
 import { planStageOf } from "@/lib/domain/rules/routing";
-import { machineWorkCentre, WORK_CENTRE_LABEL } from "@/lib/domain/shifts";
 import type { ShopLine } from "@/lib/domain/lines";
 import type { PageShift } from "@/lib/domain/pageDay";
 import { prisma } from "@/lib/db";
 import { canTypeAtt } from "@/lib/server/attTyping";
 import { getShiftHours } from "@/lib/server/data";
-import { getDowntimeDay, stopHoursIn, type DowntimeDay } from "@/lib/server/downtime";
-import { attOfDay, attRowsOfDay, attSourcesOf, engineShifts, engineTracker, logTabCounts, logView, recordedRows, recordingPapersOf, type RecordingPapers } from "@/lib/server/tracking";
+import { getDowntimeDay, type DowntimeDay } from "@/lib/server/downtime";
+import { attOfDay, attRowsOfDay, attSourcesOf, engineShifts, engineTracker, logTabCounts, logView, recordingPapersOf, type RecordingPapers } from "@/lib/server/tracking";
 import { noProductionOf } from "@/lib/server/zeroPapers";
 import type { OrderParts } from "@/lib/tracking/engine";
 import { factoryNow, SHIFT_NAMES, SHIFT_START, shiftStarted, type AttFigures, type ShiftName } from "@/lib/tracking/intake";
 import type { Reviewed } from "@/lib/tracking/logReview";
-import { machineName, machineRowsOf, USUAL, type MachineRow } from "@/lib/tracking/machineDays";
 import type { AttEntry, LogEntry } from "@/lib/tracking/recordingLog";
 import { outsideOf } from "@/lib/tracking/rowPlaces";
 import type { NoProductionRow } from "@/lib/tracking/zeroPapers";
@@ -50,16 +48,6 @@ function waitsFor(e: Pick<LogEntry, "placedMo" | "part" | "stage">, orders: read
   const least = [...short].sort((a, b) => a.done / a.perUnit - b.done / b.perUnit)[0];
   const more = short.length > 1 ? ` and ${short.length - 1} more` : "";
   return `Waits for ${least.name.split(" · ")[0] || (least.no === null ? componentName(e.part) : `Part ${least.no}`)}, ${formatFigure(least.done)} of ${formatFigure(least.needed)}${more}`;
-}
-
-/** Each machine's last days up to the day, against its usual day (R017). */
-export async function machineFeed(day: string, floor: boolean): Promise<MachineRow[]> {
-  const days = Array.from({ length: USUAL.shown }, (_, i) => addDaysISO(day, i - USUAL.shown + 1));
-  const [rows, machines, stops] = await Promise.all([
-    recordedRows(), prisma.machine.findMany({ select: { name: true, dept: true, center: true } }), floor ? stopHoursIn(days[0], day, new Date()) : [],
-  ]);
-  const centres = new Map(machines.map((m) => { const c = machineWorkCentre(m.dept, m.center); return [machineName(m.name).toLowerCase(), c ? WORK_CENTRE_LABEL[c] : m.dept]; }));
-  return machineRowsOf(rows, days, (m) => centres.get(m.toLowerCase()) ?? "Not on the machine list", stops);
 }
 
 export interface AttendanceFeed {

@@ -10,14 +10,15 @@ import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import type { BoardRow } from "@/lib/domain/orderBoard";
 import { filterWeeklyDays } from "@/lib/domain/weeklyPlanView";
 import { notedOrders } from "@/lib/tracking/delays";
+import { outsideGroups } from "@/lib/tracking/outsideGroups";
+import { outsideOf } from "@/lib/tracking/rowPlaces";
 import { COUNTED } from "@/lib/tracking/inputs";
 import { delaysView } from "@/lib/server/delays";
 import { handoverOf } from "@/lib/server/handover";
 import { handoverFeed } from "@/lib/server/handoverPage";
 import { pageDay } from "@/lib/server/pageDay";
-import { daySteps, todayView } from "@/lib/server/today";
-import { todayPage } from "@/lib/server/todayPage";
-import { formatFigure } from "@/lib/domain/format";
+import { todayView } from "@/lib/server/today";
+import { outsideFeed, todayPage } from "@/lib/server/todayPage";
 import { oneOrder } from "@/lib/server/oneOrder";
 import { boardOfRun } from "@/lib/server/orderBoard";
 import { orderPage } from "@/lib/server/orderPage";
@@ -113,20 +114,22 @@ async function plansOn(day: string) {
   }
 }
 
-/** Today and Handover: the steps, each line's figures and the pieces to give, against today's pages and the Orders page. */
+/** Today and Handover: each line's figures, the machines, the work on no order and the pieces to give, against the records behind them. */
 async function dayOn(day: string) {
-  const d = await pageDay({ day }), [page, steps, view, was, now] = await Promise.all([
-    todayPage(d, { lines: PRODUCT_LINES, records: true, floor: true }), daySteps(day, "full"), todayView(day, "full"), handoverOf(d), handoverFeed(day),
+  const d = await pageDay({ day }), [page, view, was, now] = await Promise.all([
+    todayPage(d, { lines: PRODUCT_LINES, records: true, floor: true }), todayView(day, "full"), handoverOf(d), handoverFeed(day),
   ]);
-  same(`${day} the steps`, page?.steps, steps);
   for (const l of page!.lines) {
-    const old = view!.lines.find((x) => x.line === l.line)!, orders = await ordersByOrder(l.line, day, { withClosed: true, delivered: true });
-    for (const k of ["made", "target", "piles", "trend"] as const) same(`${day} ${l.line} today's ${k}`, l.finished[k], old[k]);
-    for (const [k, of] of [["planned", "required"], ["made", "made"], ["left", "left"]] as const) same(`${day} ${l.line} the line, ${k}`, l[k], sum(orders!.list.rows, (r) => r[of]));
-    same(`${day} ${l.line} the types' open orders`, sum(l.kinds, (k) => k.orders), orders!.list.rows.filter((r) => r.required > 0 && r.held !== "closed").length);
-    same(`${day} ${l.line} the types' late orders`, sum(l.kinds, (k) => k.late), l.late);
+    const old = view!.lines.find((x) => x.line === l.line)!;
+    for (const k of ["made", "target", "piles", "trend"] as const) same(`${day} ${l.line} today's ${k}`, l[k], old[k]);
   }
-  same(`${day} pieces waiting add up`, page!.rows.find((r) => r.kind === "waiting")?.much ?? "0 pieces", `${formatFigure(sum(page!.waiting, (w) => w.pieces))} pieces`);
+  // each machine's day and night are its own rows of the day, and together the pieces beside its usual day
+  const rows = [...page!.feed.entries, ...page!.feed.extra].filter((e) => !e.voided), made = page!.machines.filter((m) => m.state !== "none");
+  for (const m of made) same(`${day} ${m.machine} day and night`, (m.day ?? 0) + (m.night ?? 0), m.pieces ?? 0);
+  same(`${day} every row stands on a machine or a station`, made.length > 0, rows.length > 0);
+  const outside = await outsideFeed(day, day);
+  same(`${day} outside the orders, rows`, sum(outsideGroups(outside), (g) => g.rows.length), rows.filter((e) => outsideOf(e) !== null).length);
+  same(`${day} outside the orders, pieces over`, sum(outside.filter((r) => r.kind === "beyond"), (r) => r.n), sum(page!.feed.entries.filter((e) => !e.voided), (e) => e.went?.outside ?? 0));
   same(`${day} to give, orders`, now.painted?.length, was.painted?.length);
   same(`${day} to give, pieces`, sum(now.painted ?? [], (o) => o.pieces), sum(was.painted ?? [], (o) => o.pieces));
   same(`${day} to log`, now.toLog, was.toLog);

@@ -23,7 +23,7 @@ The state's first word says how firm a rule is: `assumed` may still change; any 
 | R013 | The "pieces on no order" warning counts the report's own day | | assumed, not agreed yet |
 | R014 | A recorded row is voided, never deleted | | in use, Today |
 | R015 | Will be late, on the pages: a transformer order still open, not late, and expected after its due day, however far that is; a panel or a meter box = due within 3 working days and expected after it (`willBeLateOf`, `lib/tracking/deliveryRisk.ts`, ADR 0141). The KPIs, the reports and the morning alert keep the 3 days for every line | Due on the 24th, expected on the 27th: named from the day that is known | in use, agreed 27-12 |
-| R016 | A month plan will not finish when what is left over the working days left is more than the average the line finished over its last 7 recorded days, any order counted (`planGap`, `lib/tracking/decideFirst.ts`) | 60 left in 6 days needs 10 a day; 35 made in 7 days is 5 a day: it will not finish | in use |
+| R016 | A month plan will not finish when what is left over the working days left is more than the average the line finished over its last 7 recorded days, any order counted (`planGap`, `lib/tracking/workRules.ts`) | 60 left in 6 days needs 10 a day; 35 made in 7 days is 5 a day: it will not finish | in use |
 | R017 | A machine's usual day = the middle one of its last 10 worked days before the day shown, both shifts, none under 5 days. Under half of it is ▼, over double ▲; other work and sheets stand beside it, never in it (`lib/tracking/machineDays.ts`) | Days of 90, 100, 110, 400, 95: usual 100; 40 is ▼ | in use |
 | R018 | A machine stood long = 10 hours or more over the last 7 days | 6 and 5 hours: named; 9.5 hours: not | in use |
 | R019 | A machine is named for work outside the plan when what is written outside it that day is more than its pieces on the plan. Units are mixed, so it says "look here"; it is no sum | 30 on the plan, 20 pieces and 11 sheets off it: named; 10 sheets: not | in use |
@@ -33,7 +33,7 @@ The state's first word says how firm a rule is: `assumed` may still change; any 
 | R023 | A station's queue in working days = its slowest component's units waiting over that component's pace there (`bottlenecks`); a component with no pace has no days and is named apart (`stationQueues`, `lib/tracking/planRoads.ts`) | Core 9.5 days, tank 4: the station 9.5 | in use |
 | R024 | A list sent from outside is compared by the order number, with its series or its own part alone; one its own part names twice here is asked for whole. An order written twice in the list is one, its quantities added. It changes nothing (`lib/domain/planCompare.ts`) | 48311 reads PF01/MO/48311 | in use |
 
-The pieces waiting for a part on Today are what the Parts window says a stage was given and makes no whole unit yet. A piece cut and then bent counts once, at the stage where most of its part stand (`looseOf`, `lib/tracking/decideFirst.ts`), so an order the engine finished waits for nothing.
+The pieces waiting for a part on Today are what the Parts window says a stage was given and makes no whole unit yet. A piece cut and then bent counts once, at the stage where most of its part stand (`looseOf`, `lib/tracking/workRules.ts`), so an order the engine finished waits for nothing.
 
 ## Decisions
 

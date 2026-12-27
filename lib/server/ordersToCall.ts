@@ -4,7 +4,7 @@ import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { callOf, callRow, type CallFinish, type CallRow, type CallTo } from "@/lib/domain/orderCalls";
 import { planRowKey } from "@/lib/domain/orderBoard";
 import { orderListOf } from "@/lib/domain/orderList";
-import { planGap } from "@/lib/tracking/decideFirst";
+import { planGap } from "@/lib/tracking/workRules";
 import { willBeLateOf } from "@/lib/tracking/deliveryRisk";
 import { monthName } from "@/lib/tracking/oldTracker";
 import { componentFinishView } from "./componentFlow";

@@ -21,7 +21,7 @@ describe("the words of the pages", () => {
   });
   it("says one word by its page, else as everywhere", () => {
     expect(meaningOf("handover", "Late")?.counts).toContain("Days");
-    expect(meaningOf("today", "Late")?.counts).toContain("Orders");
+    expect(meaningOf("today", "Little")?.counts).toContain("half");
     expect(meaningOf("records", "Voided")?.counts).toBe(meaningOf("handover", "Voided")?.counts);
     expect(meaningOf("today", "constructor")).toBeNull();
     expect(meaningOf(null, "Late")).toBeNull();

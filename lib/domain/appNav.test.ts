@@ -10,7 +10,7 @@ const labels = (ps: { label: string }[]) => ps.map((p) => p.label);
 describe("ADR 0130, 0141: the pages and Setup", () => {
   it("offers the owner its pages in the day's order, and Setup's five", () => {
     const nav = appNav(owner, at("/today"));
-    expect(labels(nav.pages)).toEqual(["Today", "Orders", "Plans", "Records", "Report"]);
+    expect(labels(nav.pages)).toEqual(["Today", "Orders", "Plans", "Report"]);
     expect(labels(nav.setup)).toEqual(["Parts maps", "Factory settings", "Forms", "Users", "Change history"]);
   });
 
@@ -24,11 +24,13 @@ describe("ADR 0130, 0141: the pages and Setup", () => {
     expect(labels(appNav({ canSee: () => true, isAdmin: false, isOwner: false }, at("/today")).setup)).toEqual(["Parts maps", "Factory settings", "Forms"]);
   });
 
-  it("opens Records on the attendance for an account that sees the floor's records and not the papers", () => {
-    const floor = appNav({ ...owner, canSee: hiding("/records") }, at("/today")), papers = appNav({ ...owner, canSee: hiding("/shifts") }, at("/today"));
-    expect(floor.pages[3]).toMatchObject({ label: "Records", href: "/records?view=attendance" });
-    expect(papers.pages[3]).toMatchObject({ label: "Records", href: "/records" });
-    expect(papers.search.map((p) => p.href)).not.toContain("/records?view=attendance");
+  it("opens Today on the first of its parts the account sees: the machines, the rows, the attendance", () => {
+    const first = (...hidden: string[]) => appNav({ ...owner, canSee: hiding(...hidden) }, at("/orders")).pages[0];
+    expect(first()).toMatchObject({ label: "Today", href: "/today" });
+    expect(first("/today")).toMatchObject({ label: "Today", href: "/records" });
+    expect(first("/today", "/records")).toMatchObject({ label: "Today", href: "/records?view=attendance" });
+    expect(first("/today", "/records", "/shifts").label).toBe("Orders");
+    expect(appNav({ ...owner, canSee: hiding("/shifts") }, at("/today")).search.map((p) => p.href)).not.toContain("/records?view=attendance");
   });
 
   it("opens Orders with any one line the account sees, or the handover alone", () => {
@@ -41,7 +43,7 @@ describe("ADR 0130, 0141: the pages and Setup", () => {
     expect(here(at("/orders"))).toBe("Orders");
     expect(here(at("/plans", "view=week"))).toBe("Plans");
     expect(here(at("/trace", "mo=PF01/MO/1"))).toBe("Orders");
-    expect(here(at("/records", "view=stops"))).toBe("Records");
+    expect(here(at("/records", "view=stops"))).toBe("Today");
     expect(here(at("/orders", "view=handover&step=mtr"))).toBe("Orders");
     expect(here(at("/reports/checks"))).toBe("Report");
     expect(here(at("/admin/library"))).toBe("Parts maps");
@@ -57,6 +59,8 @@ describe("the search by a screen's name, the old ones too", () => {
     expect(first("weekly")).toBe("/plans?view=week");
     expect(first("machine stops")).toBe("/records?view=stops");
     expect(first("closed on")).toBe("/orders?view=handover&step=closed");
+    expect(first("outside")).toBe("/today?view=outside");
+    expect(first("all rows")).toBe("/records?view=rows");
     expect(first("data quality")).toBe("/reports/checks");
   });
   it("finds a page by the name it had before", () => {
