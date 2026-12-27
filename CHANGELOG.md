@@ -4,6 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+Nothing yet.
+
+## 2026-12-27 afternoon 95, Riyadh (a double press never lands on what moved #1339; the assistant knows the app #1337)
+
+- Deploy note: no migration, no figure changed. Way back: release 94, master `1add93ad`.
+- **A double press lands on nothing** (#1339, Hadi 0.19.1): after "Keep editing" the second press of a double one no longer ticks a box or presses a button that moved under the hand, nor opens another cell after a cell's own question.
 - **The assistant knows the app and the page** (#1337, ADR 0142), still behind the pages: it explains every word, rule, page, figure, report and paper form out of the app's own documents and the cards over its words; a question carries the page, its filters and the rows picked; three questions stand ready for each page. No migration, no figure changed.
 
 ## 2026-12-27 afternoon 94, Riyadh (a card says what a word means #1317)
