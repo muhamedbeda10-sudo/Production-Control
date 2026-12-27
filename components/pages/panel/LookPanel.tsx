@@ -7,7 +7,7 @@ import { Button, Failed, Loading, SidePanel, useConfirm } from "hadi-ui";
 import type { Thing } from "@/lib/domain/panel";
 import type { FigurePanel } from "@/lib/server/panel/figure";
 import { useLeave } from "@/components/pages/useLinksAsk";
-import { canGoBack, InPanel, panelLeave, readAheadOf, stepLook, usePanelAsk, useSteps } from "./lookStore";
+import { canGoBack, goBack, InPanel, panelLeave, readAheadOf, stepLook, usePanelAsk, useSteps } from "./lookStore";
 import { FigureBody } from "./FigureBody";
 import { MachineBody } from "./MachineBody";
 import { LookHost } from "./LookHost";
@@ -53,7 +53,7 @@ export default function LookPanel({ href, thing, onClose }: { href: string; thin
   const frame = (title: string, sub: ReactNode, foot: ReactNode, body: ReactNode) => (
     <LookHost><SidePanel panelKey={thing.key} title={title} onClose={close} actions={foot}
       steps={at >= 0 && steps.length > 1 ? { keys: steps.map((s) => s.key), now: thing.key, onGo: (k) => { const to = steps.find((s) => s.key === k); if (to) panelLeave(() => stepLook(to.href)); } } : undefined}
-      sub={<>{sub}<span className="thing-full">{canGoBack() && <Button icon={<ArrowLeft size={16} aria-hidden />} onClick={() => panelLeave(() => window.history.back())}>Back</Button>}<Button variant="main" icon={<Maximize2 size={16} aria-hidden />} onClick={full}>Open full page</Button></span></>}>
+      sub={<>{sub}<span className="thing-full">{canGoBack() && <Button icon={<ArrowLeft size={16} aria-hidden />} onClick={() => panelLeave(() => goBack())}>Back</Button>}<Button variant="main" icon={<Maximize2 size={16} aria-hidden />} onClick={full}>Open full page</Button></span></>}>
       <InPanel.Provider value><div className="thing">{dialog}{asks}{body}</div></InPanel.Provider>
     </SidePanel></LookHost>
   );

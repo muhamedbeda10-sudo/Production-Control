@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { lookOf, thingOf } from "@/lib/domain/panel";
-import { openLook, panelLeave, panelTyped } from "./lookStore";
+import { goBack, goingBack, openLook, panelLeave, panelTyped } from "./lookStore";
 
 const addressOf = (a: HTMLAnchorElement) => a.pathname + a.search + a.hash;
 /** The things of the same kind in the list a link stands in, in the order they are drawn. */
@@ -25,10 +25,11 @@ export function useLookPress() {
     let at = { href: window.location.href, state: window.history.state as unknown };
     const keep = window.setInterval(() => { if (panelTyped()) return; at = { href: window.location.href, state: window.history.state }; }, 250);
     const onPop = (e: PopStateEvent) => {
+      if (goingBack()) return;
       if (!panelTyped() || lookOf(window.location.search)?.href === lookOf(new URL(at.href).search)?.href) return;
       e.stopImmediatePropagation();
       window.history.pushState(at.state, "", at.href);
-      panelLeave(() => window.history.back());
+      panelLeave(() => goBack());
     };
     window.addEventListener("click", onClick, true);
     window.addEventListener("popstate", onPop, true);

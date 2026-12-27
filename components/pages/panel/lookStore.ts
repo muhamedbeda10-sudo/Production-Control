@@ -24,8 +24,12 @@ const readers = new Set<() => void>(), told = () => { for (const f of readers) f
 
 /** Does it now, or once the person said that what is typed in the panel may go. */
 export function panelLeave(go: () => void): void {
-  if (typed && ask) ask(typed, () => { typed = null; go(); }); else go();
+  if (typed && ask) ask(typed, go); else go();
 }
+/** A step back the person asked for or agreed to: it goes through, though the typed words stand until their form is gone. */
+let agreed = false;
+export function goBack(n = 1) { agreed = true; window.history.go(-n); }
+export function goingBack(): boolean { const was = agreed; agreed = false; return was; }
 export const panelTyped = () => typed;
 export function usePanelAsk(how: (what: string, go: () => void) => void) { useEffect(() => { ask = how; return () => { ask = null; }; }, [how]); }
 /** A form of the panel with something typed in it. */
@@ -56,7 +60,7 @@ export const readAheadOf = (href: string) => onDayOf(bare(href), window.location
 export function stepLook(href: string) { write(keptHref(bare(href), window.location.search), depth(), false); told(); }
 export function closeLook() {
   const n = depth();
-  if (n > 0) window.history.go(-n); else { write(null, 0, false); told(); }
+  if (n > 0) goBack(n); else { write(null, 0, false); told(); }
 }
 /** One press back inside the panel. */
 export const canGoBack = () => depth() > 1;

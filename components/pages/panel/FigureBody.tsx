@@ -22,7 +22,7 @@ export function FigureBody({ feed, frame }: { feed: FigurePanel; frame: (title: 
   const { value: v, rows, sums, line, byShift, days } = feed, copy = useCopy(), [all, setAll] = useState(false), pieces = sums.pieces;
   const papers = Object.keys(feed.photos).map(Number), [paper, setPaper] = useState(0), photo = papers.includes(paper) ? paper : papers[0];
   const n = v?.n ?? pieces, unit = v?.unit ?? "pieces", tone: Tone = !v?.target ? "ok" : v.n >= v.target ? "ok" : v.n >= v.target / 2 ? "mid" : "bad", what = feed.component || "All parts", when = feed.day === feed.to ? formatDayShort(feed.day) : `${formatDayShort(feed.day)} to ${formatDayShort(feed.to)}`;
-  const title = `${formatFigure(n)} ${unit}${feed.component ? ` of ${feed.component.toLowerCase()}` : ""}`, { orders, parts } = sums, machines = sums.machines.filter(([m]) => m);
+  const title = `${formatFigure(n)} ${n === 1 ? unit.slice(0, -1) : unit}${feed.component ? ` of ${feed.component.toLowerCase()}` : ""}`, { orders, parts } = sums, machines = sums.machines.filter(([m]) => m);
   const bars = (list: [string, number][], label: (k: string) => ReactNode): Lying[] => list.slice(0, FEW).map(([k, m]) => ({ key: k, label: label(k), n: m, tone: "ok" }));
   return frame(title, [line && LINE_NAME[line], feed.stage, when, feed.shift || "day and night"].filter(Boolean).join(", "), <>
     {feed.kind === "figure" && <Link className="hd-btn" href={recordsHref({ day: feed.to, ...(feed.stage ? { stage: feed.stage } : {}), ...(line ? { lineOf: line } : {}) })} data-full="">Open in Records</Link>}

@@ -16,7 +16,7 @@ export function useLeave(/** What the side panel holds was asked about already. 
   const leave = useCallback((to: string | (() => void)) => {
     // what opens beside the page takes nothing of it away: only what is typed in the panel itself is asked about there
     if (typeof to === "string" && openLook(to)) return;
-    const what = typed.findLast((t) => !asked || !t.beside)?.what, go = () => (typeof to === "string" ? router.push(to) : to());
+    const what = [...new Set(typed.filter((t) => !asked || !t.beside).map((t) => t.what))].map((w, i) => (i ? w.replace(/^The /, "the ") : w)).join(" and "), go = () => (typeof to === "string" ? router.push(to) : to());
     if (!what) go();
     else void confirm({ title: "Leave without saving?", body: `${what} will be lost: it is not saved.`, confirm: "Leave it", danger: true }).then((ok) => { if (ok) go(); });
   }, [confirm, router, asked]);
@@ -37,7 +37,7 @@ export function useLinksAsk(what: string | false): ReactNode {
     const onClick = (e: MouseEvent) => {
       const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null;
       if (!a || e.button || e.ctrlKey || e.metaKey || e.shiftKey || a.target === "_blank" || a.hasAttribute("download") || a.origin !== window.location.origin) return;
-      e.preventDefault(); e.stopPropagation();
+      e.preventDefault(); e.stopImmediatePropagation(); // one question, whatever else is typed on the page
       leave(a.pathname + a.search + a.hash);
     };
     document.addEventListener("click", onClick, true);
