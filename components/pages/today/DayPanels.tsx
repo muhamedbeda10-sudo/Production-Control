@@ -1,6 +1,7 @@
 "use client";
 
 import { Against, DataTable, Empty, Figure, Figures, Link, LyingBars, Section, SidePanel, Spark, Status, type SidePanelProps } from "hadi-ui";
+import { OrderName, orderWords } from "@/components/pages/OrderName";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_NAME, type ProductLine } from "@/lib/domain/lines";
 import { handoverHref, ordersHref, traceHref } from "@/lib/domain/links";
@@ -56,7 +57,7 @@ function WaitingPanel({ page, d, onClose }: { page: Feed; d: PageDay; onClose: (
   return (
     <SidePanel panelKey="waiting" title="Pieces wait for a missing part" sub={`${formatFigure(rows.reduce((n, r) => n + r.pieces, 0))} pieces on ${formatFigure(new Set(rows.map((r) => r.mo)).size)} orders`} onClose={onClose} actions={<Link href={dayHref("/reports/missing-parts", d)}>The parts each one lacks</Link>}>
       <DataTable label="Pieces wait for a missing part" zoom={false} noun={{ one: "component", other: "components" }} pageSize={50} rows={rows} rowKey={(r) => `${r.line}|${r.mo}|${r.part}|${r.stage}`} columns={[
-        { id: "mo", header: "Order", value: (r) => r.mo, width: 165, cell: (r) => <span className="new-two"><Link href={dayHref(traceHref({ mo: r.mo, line: r.line }), d)}>{r.mo}</Link><span className="hd-muted">{r.part}</span></span> },
+        { id: "mo", header: "BoM", value: (r) => orderWords(r.bom ?? "", r.mo), width: 165, cell: (r) => <OrderName bom={r.bom ?? ""} mo={r.mo} href={dayHref(traceHref({ mo: r.mo, line: r.line }), d)}><span>{r.part}</span></OrderName> },
         { id: "pieces", header: "Pieces", value: (r) => r.pieces, kind: "number", width: 90, total: "sum", cell: (r) => <b>{formatFigure(r.pieces)}</b> },
         { id: "done", header: "Whole units", value: (r) => r.done, kind: "number", width: 125, cell: (r) => <span className="new-two"><span>{formatFigure(r.done)} of {formatFigure(r.plan)}</span><span className="hd-muted">{r.stage}</span></span> },
       ]} />

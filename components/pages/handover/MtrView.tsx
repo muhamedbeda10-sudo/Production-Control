@@ -28,12 +28,12 @@ export function MtrView({ rows, runs, readAt, from, to, d, counts, mtr }: ViewPr
   const shown = found.filter((r) => (only === "gone" ? r.gone : only === "voided" ? r.voided !== null : true)), gone = found.filter((r) => r.gone).length, voided = found.filter((r) => r.voided !== null).length;
   const columns: Column<MtrEntry>[] = [
     { id: "day", header: "Day", value: (r) => r.day || r.dateText || null, width: 110, pinned: true, cell: (r) => (r.day ? formatDayShort(r.day) : <Status tone="warning">{r.dateText || "No date"}</Status>) },
+    { id: "msn", header: "MSN", value: (r) => r.msn || null, width: 140, cell: (r) => (r.msn ? <b className="order-bom">{r.msn}</b> : NONE) },
+    { id: "mo", header: "Order", value: (r) => r.mo || null, width: 165, cell: (r) => (r.mo ? <Link href={dayHref(traceHref({ mo: r.mo }), d)}>{r.mo}</Link> : NONE) },
     { id: "product", header: "Component", value: (r) => r.product || null, width: 175, cell: (r) => <span className="new-answers">{r.product || NONE}{r.gone && <Status tone="warning">Gone from the sheet</Status>}{r.voided !== null && <Status tone="unknown">Voided: {r.voided}</Status>}{!mtrLive(r) && <i data-voided hidden />}</span> },
     { id: "qty", header: "Pieces", value: (r) => r.qty, kind: "number", width: 95, total: (rs) => formatFigure(mtrCounted(rs)), cell: (r) => (r.qty === null ? NONE : <b>{formatFigure(r.qty)}</b>) },
     { id: "status", header: "State", value: (r) => (r.status ? mtrStatusWord(r.status) : null), width: 145 },
-    { id: "mo", header: "Order", value: (r) => r.mo || null, width: 175, cell: (r) => (r.mo ? <Link href={dayHref(traceHref({ mo: r.mo }), d)}>{r.mo}</Link> : NONE) },
     { id: "soi", header: "SOI", value: (r) => r.soi || null, width: 120 },
-    { id: "msn", header: "MSN", value: (r) => r.msn || null, width: 120 },
     { id: "code", header: "Code", value: (r) => r.code || null, width: 150 },
     { id: "mtrNo", header: "MTR", value: (r) => r.mtrNo || null, width: 140 },
   ];

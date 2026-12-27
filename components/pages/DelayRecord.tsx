@@ -24,6 +24,10 @@ const shortDay = (iso: string | null) => (iso ? formatDayShort(iso) : NONE);
 const days = (n: number) => `${formatFigure(Math.abs(n))} ${Math.abs(n) === 1 ? "day" : "days"}`;
 const lateWords = (n: number | null) => (n === null ? NONE : n > 0 ? `${days(n)} late` : n === 0 ? "On the day" : `${days(n)} early`);
 const whyOf = (o: NotedOrder) => o.now.reasonNow || (o.now.state === "Open" ? "No reason yet" : null);
+/** What names the order: its BoM, a panel's or a box's FG. */
+const codeOf = (r: DelayRow) => r.bom || r.fg || r.product;
+/** The Excel file keeps its own columns: the order, its line, its FG, then the rest. */
+const inFile = (cols: Column<NotedOrder>[]) => { const at = (c: Column<NotedOrder>) => { const i = ["mo", "line", "fg"].indexOf(c.id); return i < 0 ? 3 : i; }; return [...cols].sort((a, b) => at(a) - at(b)); };
 const lineOf = (r: DelayRow) => (r.line ? LINE_NAME[r.line] : r.planLine);
 
 /** The delay record (ADR 0134): a row for each order ever noted late or late now, on the three lines, with what stands
@@ -37,21 +41,21 @@ export function DelayRecord({ rows, asOf, d, canNote }: { rows: DelayRow[]; /** 
   const picked = open ? orders.find((o) => o.now.moKey === open) : undefined;
   const { onShown, steps } = useSteps(picked && open, show), { onShown: seen, shown: inView } = useShown(shown, (o) => o.now.moKey);
   const hrefOf = (r: DelayRow) => dayHref(traceHref({ mo: r.mo, ...(r.line ? { line: r.line } : {}) }), d);
-  const notes = rows.filter((r) => r.noteId !== null).length;
+  const notes = rows.filter((r) => r.noteId !== null && (!line || r.line === line)).length;
   return (
     <DataPage
       title="Delay record"
       strip={<Strip label="Orders" views={<OrdersTabs here="delays" d={d} />} line={<LineFilter value={line} onPick={setLine} />} on={(line ? 1 : 0) + (find.trim() ? 1 : 0)} onClear={() => { setLine(""); setFind(""); }}
-        find={{ label: "Search in the delay record", placeholder: "FG, order or words", value: find, onChange: setFind }}
-        excel={{ run: () => downloadXlsx(inView().map((o) => Object.fromEntries(columnsOf(state).map((c) => [c.header, c.value(o) ?? ""]))), `Delay record ${WORD[state]} ${d.day}`, "Delay record"), off: !shown.length }} />}
+        find={{ label: "Search in the delay record", placeholder: "BoM, order or words", value: find, onChange: setFind }}
+        excel={{ run: () => downloadXlsx(inView().map((o) => Object.fromEntries(inFile(columnsOf(state)).map((c) => (c.id === "fg" ? ["FG", o.now.fg || o.now.product] : [c.header, c.value(o) ?? ""])))), `Delay record ${WORD[state]} ${d.day}`, "Delay record"), off: !shown.length }} />}
       table={<div className="new-list">
         <DataTable key={state} fill full phone="cards" name="orders-delay-record" label={`Delay record, ${WORD[state]}`} noun={{ one: "order", other: "orders" }}
           columns={columnsOf(state)} rows={shown} rowKey={(o) => o.now.moKey} onOpen={(o) => show(o.now.moKey)} openKey={open} onShown={(k) => { onShown(k); seen(k); }}
           toolbar={<CountFilter label="Where the order stands" value={[state]} onChange={(v) => { const next = DELAY_STATES.find((s) => s !== state && v.includes(s)); if (next) { setAt(next); show(""); } }}
             options={DELAY_STATES.map((s) => ({ value: s, label: WORD[s], count: orders.filter((o) => o.now.state === s).length })).filter((s) => s.count || s.value === state)} />}
           bulk={canNote && state === "Open" ? (picked, clear) => <ReasonForAll day={d.day} rows={picked.map(lateRow)} done={clear} /> : undefined}
-          empty={find.trim() ? <Empty title={`No order here matches "${find.trim()}"`} action={<Button onClick={() => setFind("")}>Clear the search</Button>}>The counts above say where it is found.</Empty> : <Empty title="No order here">Nothing noted stands like this now.</Empty>}
-          note={<>The three lines, {formatFigure(notes)} notes in all; press an order for its own. The latest first.{asOf ? ` Where each order stands is as of ${formatDayShort(asOf)}.` : ""}</>} />
+          empty={find.trim() ? <Empty title={`No order here matches "${find.trim()}"`} action={<Button onClick={() => setFind("")}>Clear the search</Button>}>The counts above say where it is found.</Empty> : line ? <Empty title={`No order of ${LINE_NAME[line]} here`} action={<Button onClick={() => setLine("")}>All lines</Button>}>Another line may have some.</Empty> : <Empty title="No order here">Nothing noted stands like this now.</Empty>}
+          note={<>{line ? LINE_NAME[line] : "The three lines"}, {formatFigure(notes)} notes in all; press an order for its own. The latest first.{asOf ? ` Where each order stands is as of ${formatDayShort(asOf)}.` : ""}</>} />
       </div>}
       panel={picked && <OrderNotes order={picked} href={hrefOf(picked.now)} noteOn={canNote ? d.day : null} steps={steps} onClose={() => show("")} />}
     />
@@ -64,9 +68,9 @@ const lateRow = ({ now }: NotedOrder): { mo: string; late: LateWord | null } => 
 function columnsOf(state: DelayState): Column<NotedOrder>[] {
   const done: Column<NotedOrder>[] = state === "Closed" ? [{ id: "finished", header: "Finished", value: (o) => o.now.finished, kind: "date", width: 110, cell: (o) => shortDay(o.now.finished) }] : [];
   return [
-    { id: "mo", header: "Order", value: (o) => o.now.mo || o.now.moKey, width: 168, pinned: true, cell: (o) => <b>{o.now.mo || o.now.moKey}</b> },
+    { id: "fg", header: "BoM", value: (o) => codeOf(o.now), width: 170, pinned: true, cell: (o) => <b className="order-bom">{codeOf(o.now) || o.now.mo || o.now.moKey}</b> },
+    { id: "mo", header: "Order", value: (o) => o.now.mo || o.now.moKey, width: 160, cell: (o) => <span className="hd-muted">{o.now.mo || o.now.moKey}</span> },
     { id: "line", header: "Line", value: (o) => lineOf(o.now), width: 105 },
-    { id: "fg", header: "FG", value: (o) => o.now.fg || o.now.product, width: 115 },
     { id: "due", header: "Due", value: (o) => o.now.due, kind: "date", width: 75, cell: (o) => shortDay(o.now.due) },
     ...done,
     { id: "late", header: "Days late", value: (o) => o.now.lateDue, width: 112, cell: (o) => (o.now.state === "Open" ? <Status tone="danger">{lateWords(o.now.lateDue)}</Status> : lateWords(o.now.lateDue)) },
@@ -79,7 +83,7 @@ function columnsOf(state: DelayState): Column<NotedOrder>[] {
 /** One order's own history: each of its notes as it was written, the newest first. */
 function OrderNotes({ order: { now, notes }, href, noteOn, steps, onClose }: { order: NotedOrder; href: string; /** The day a reason is written on; null when none is taken. */ noteOn: string | null; steps: Steps; onClose: () => void }) {
   return (
-    <SidePanel panelKey={now.moKey} steps={steps} title={now.mo || now.moKey} sub={[now.fg || now.product, now.soi].filter(Boolean).join(", ")} onClose={onClose}
+    <SidePanel panelKey={now.moKey} steps={steps} title={codeOf(now) || now.mo || now.moKey} sub={[codeOf(now) ? now.mo || now.moKey : "", now.soi].filter(Boolean).join(", ")} onClose={onClose}
       actions={now.mo ? <Link href={href}>Open the order</Link> : undefined}>
       <Facts items={[
         { label: "Now", value: WORD[now.state] },

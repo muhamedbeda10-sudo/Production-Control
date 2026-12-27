@@ -28,10 +28,10 @@ export function ReasonDialog({ day, title, rows, onClose, onSaved }: { day: stri
     });
   };
   return (
-    <Dialog open onClose={onClose} dirty={!!plan.trim()} title={late.length === 1 ? `Why is ${late[0].mo} late?` : "One reason for several orders"}
+    <Dialog open onClose={onClose} dirty={!!plan.trim()} title={late.length === 1 ? `Why is ${late[0].bom || late[0].mo} late?` : "One reason for several orders"}
       actions={<><Button disabled={saving} onClick={onClose}>Cancel</Button><Button variant="main" busy={saving} onClick={save}>{picked.length === 1 ? "Save the reason" : `Save for the ${picked.length}`}</Button></>}>
       <div className="new-reasons">
-        {late.length > 1 && <fieldset><legend>{title}: tick the orders it is the reason of</legend>{late.map((r) => <Checkbox key={r.key} checked={!out.has(r.key)} disabled={saving} onChange={() => turn(r.key)} label={r.mo} hint={r.reason ? `Now: ${r.reason}` : undefined} />)}</fieldset>}
+        {late.length > 1 && <fieldset><legend>{title}: tick the orders it is the reason of</legend>{late.map((r) => <Checkbox key={r.key} checked={!out.has(r.key)} disabled={saving} onChange={() => turn(r.key)} label={r.bom || r.mo} hint={[r.bom && r.mo, r.reason && `Now: ${r.reason}`].filter(Boolean).join(". ") || undefined} />)}</fieldset>}
         <RadioGroup label="Why" value={reason} onChange={(v) => { setReason(v); setError(""); }} options={DELAY_REASONS.map((r) => ({ value: r, label: r }))} />
         <Field label="What will be done, and by when" optional hint="One line"><TextInput dir="auto" maxLength={RECOVERY_MAX} value={plan} disabled={saving} onChange={(e) => setPlan(e.target.value)} /></Field>
         {error && <p role="alert">{error}</p>}

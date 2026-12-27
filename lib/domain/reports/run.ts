@@ -7,7 +7,7 @@ import { chartInputOf, NATIVE_FORMS, type ChartForm } from "./charts";
 import { hrefOf, pickHref } from "./links";
 import { sourceOf, type Calc, type Reach } from "./sources";
 import { progressTone } from "@/lib/domain/tone";
-import type { Accent, Block, CardsBlock, CellRule, ChartBlock, ColumnSpec, Condition, Format, LinkSpec, MetersBlock, NotesBlock, Query, ShapeSpec, SparkSpec, TableBlock, TileIcon, TilesBlock, TileSpec, Tone, TreeBlock, XlStyle } from "./spec";
+import type { Accent, Block, CardsBlock, CellRule, ChartBlock, ColumnSign, ColumnSpec, Condition, Format, LinkSpec, MetersBlock, NotesBlock, Query, ShapeSpec, SparkSpec, TableBlock, TileIcon, TilesBlock, TileSpec, Tone, TreeBlock, XlStyle } from "./spec";
 import { fill, fillRaw, formatValue, holds, isEmpty, type Ctx, type Row } from "./template";
 import { totalOf } from "./total";
 import { resolvedWhere, type Src } from "./formulas";
@@ -164,6 +164,8 @@ export interface CellMark { bar?: number; scale?: number; icon?: 0 | 1 | 2; acce
 export interface ColumnView { key: string; label: string; format: Format; hint?: string; meter?: boolean; screenOnly?: boolean; numeric: boolean;
   /** What it counts, in the catalogue's words (the screen's card, #1343). */
   about?: string;
+  /** What its cells' words are drawn as (the screen, #1373). */
+  sign?: ColumnSign;
   /** Its width in the Excel file, in characters (the definition's), else measured. */
   width?: number;
   /** The heading over it and its neighbours of the same group. */
@@ -451,7 +453,7 @@ function colView(c: ColumnSpec, q: Query, formats: Record<string, Format>): Colu
   const calc = calcsOf(q)[c.field];
   // a column of dots stands beside the figure's own: a name of its own, and nothing to add up
   return { key: c.dots ? `${c.field}:dots` : c.field, label: c.label ?? labelOf(q, c.field), format, numeric: !c.dots && NUMERIC.includes(format), ...(c.hint ? { hint: c.hint } : {}), ...(c.meter ? { meter: true } : {}), ...(c.screenOnly ? { screenOnly: true } : {}), ...(c.width ? { width: c.width } : {}),
-    ...(c.group ? { group: c.group } : {}), ...(c.rules ? { rules: c.rules } : {}), ...(calc ? { calc } : {}), ...(c.xl ? { xl: c.xl } : {}) };
+    ...(c.group ? { group: c.group } : {}), ...(c.rules ? { rules: c.rules } : {}), ...(calc ? { calc } : {}), ...(c.xl ? { xl: c.xl } : {}), ...(c.sign ? { sign: c.sign } : {}) };
 }
 
 function tilesView(b: TilesBlock, rowsOf: RowsOf, ctx: Ctx, trace: Trace): BlockView {
