@@ -34,7 +34,8 @@ import { DayTabs } from "@/components/pages/today/DayTabs";
 import { isExtra, rowsOf, undoOf, useRecords, whatOf } from "./useRecords";
 import { RowKey, Ticked, usePastedRows, useRowWork, useTyped } from "./useRowWork";
 import { LineFilter, Strip } from "@/components/pages/strip/Strip";
-import { Choice, Choices, useChoices } from "@/components/pages/strip/Choice";
+import { Choice } from "@/components/pages/strip/Choice";
+import { Choices, useChoices } from "@/components/pages/strip/Choices";
 import { useShown } from "@/components/pages/strip/useShown";
 
 // Records, To look at and All rows (#1287, ADR 0130, ADR 0134): the rows the papers wrote, worked as in Excel (#931,

@@ -231,6 +231,7 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
 /* a row's second line that is only a name stays one line */
 .new-one { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .new-wrap { white-space: normal; }
+.new-findings .hd-status, .new-findings .hd-status > * { white-space: normal; }
 /* rows being typed keep fields wide enough to read, and the list above them keeps some height */
 .new-typed :is(.hd-combobox, .hd-field) { min-inline-size: 130px; }
 .new-typing > .new-list { flex: 1 0 auto; min-block-size: 240px; }

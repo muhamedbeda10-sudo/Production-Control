@@ -24,7 +24,8 @@ import { STATION_LABEL } from "@/lib/domain/stationList";
 import { totals } from "@/lib/tracking/workRules";
 import { QUICK_STATUSES, matchesQuickStatus, isQuickStatus } from "@/lib/domain/trackerFocus";
 import { Strip } from "@/components/pages/strip/Strip";
-import { Choice, Choices, useBoms, useChoices } from "@/components/pages/strip/Choice";
+import { Choice } from "@/components/pages/strip/Choice";
+import { Choices, useBoms, useChoices } from "@/components/pages/strip/Choices";
 import { useShown } from "@/components/pages/strip/useShown";
 import { OrdersTabs } from "@/components/pages/orders/OrdersTabs";
 

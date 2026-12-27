@@ -18,7 +18,7 @@ import { WEEKLY_STAGES, filterWeeklyDays, owedOf, weeklyCoverage, weeklyMetricOf
 import type { WeekPlan } from "@/lib/tracking/planHistory";
 import { realityKey, type CellReality, type WeekReality } from "@/lib/domain/weekReality";
 import { Strip } from "@/components/pages/strip/Strip";
-import { Choices } from "@/components/pages/strip/Choice";
+import { Choices } from "@/components/pages/strip/Choices";
 
 const NONE = "–";
 const many = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "" : "s"}`;

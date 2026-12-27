@@ -16,7 +16,7 @@ import { traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { alikeGroups, type AcceptedIssue, type DataQuality, type DqIssue, type Severity } from "@/lib/tracking/dataQuality";
 import { LineFilter, Strip } from "@/components/pages/strip/Strip";
-import { Choices } from "@/components/pages/strip/Choice";
+import { Choices } from "@/components/pages/strip/Choices";
 
 type Issue = DqIssue & Partial<AcceptedIssue>;
 /** Findings alike, one row on the screen (#1254). */

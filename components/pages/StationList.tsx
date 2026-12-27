@@ -17,7 +17,7 @@ import { READY_LABEL, STATION_LABEL, openingStation, searchRows, stationHow, typ
 import { Strip } from "@/components/pages/strip/Strip";
 import { useShown } from "@/components/pages/strip/useShown";
 import { OrdersTabs } from "@/components/pages/orders/OrdersTabs";
-import { useBoms } from "@/components/pages/strip/Choice";
+import { useBoms } from "@/components/pages/strip/Choices";
 
 const NONE = "–";
 const plural = (n: number, one: string, many = `${one}s`) => `${formatFigure(n)} ${n === 1 ? one : many}`;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { Choices, useBoms, useChoices } from "@/components/pages/strip/Choice";
+import { Choices, useBoms, useChoices } from "@/components/pages/strip/Choices";
 import { LineFilter } from "@/components/pages/strip/Strip";
 import { useAddress } from "@/components/pages/useAddress";
 import { lineParam, type ProductLine } from "@/lib/domain/lines";

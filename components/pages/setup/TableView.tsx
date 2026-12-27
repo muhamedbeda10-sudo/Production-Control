@@ -18,7 +18,8 @@ import { headOf, hintOf } from "./tableWords";
 import { useSteps } from "@/components/pages/useSteps";
 import { Strip } from "@/components/pages/strip/Strip";
 import { useShown } from "@/components/pages/strip/useShown";
-import { Choice, Choices, useChoices } from "@/components/pages/strip/Choice";
+import { Choice } from "@/components/pages/strip/Choice";
+import { Choices, useChoices } from "@/components/pages/strip/Choices";
 
 const RowDialog = dynamic(() => import("./RowDialog").then((m) => m.RowDialog), { ssr: false });
 const RowHistory = dynamic(() => import("@/components/pages/records/RowHistory").then((m) => m.RowHistory), { ssr: false });

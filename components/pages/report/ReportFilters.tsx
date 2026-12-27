@@ -1,14 +1,13 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { createContext, useCallback, useContext, useState, useTransition, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Button, Combobox, DateRange, Field, IconButton, Notice } from "hadi-ui";
+import { Button, Combobox, Field, Notice } from "hadi-ui";
 import { downloadMade } from "@/components/downloadXlsx";
 import { DayPick } from "@/components/pages/DayPick";
 import { InTop } from "@/components/pages/Frame";
 import { ViewTabs } from "@/components/pages/ViewTabs";
-import { stepPeriod } from "@/lib/domain/dateSlicer";
 import { type PageDay } from "@/lib/domain/pageDay";
 import type { FilterKind } from "@/lib/domain/reports/spec";
 import { BehindFigures, type Behind } from "./behind";
@@ -18,6 +17,7 @@ import { QuietHead } from "@/components/pages/QuietHead";
 import type { ProductLine } from "@/lib/domain/lines";
 import type { PageShift } from "@/lib/domain/pageDay";
 
+const PeriodPick = dynamic(() => import("./PeriodPick"));
 const Moves = createContext<(href: string) => void>(() => {});
 /** The report's body: a picked line, period or month answers at once (the figures dim while the new ones come). */
 export function ReportBody({ behind, children }: { behind: Behind | null; children: ReactNode }) {
@@ -57,16 +57,9 @@ export function ReportFilters({ title, about, sub, excel, scope, reports, slug, 
   const on = [value.month, value.line, value.shift !== defaults.shift, ...slicers.map((s) => s.value)].filter(Boolean).length;
   const reset = () => move(Object.fromEntries(["month", "line", "shift", ...slicers.map((s) => s.param)].map((k) => [k, ""])));
   const setPeriod = (p: { from: string; to: string } | null) => move(p && (p.from !== defaults.from || p.to !== defaults.to) ? { from: p.from, to: p.to } : { from: "", to: "" });
-  const before = stepPeriod(value.from, value.to, -1, oldest ?? value.from, last), after = stepPeriod(value.from, value.to, 1, oldest ?? value.from, last);
   return (
     <>
-      {has("day") ? <DayPick d={d} /> : has("period") && <InTop>
-        <div className="new-day" role="group" aria-label="Period">
-          <IconButton label="The period before" variant="quiet" icon={<ChevronLeft size={18} aria-hidden />} disabled={!before} onClick={() => setPeriod(before)} />
-          <DateRange label="From and to" min={oldest} max={last} value={{ from: value.from, to: value.to }} onChange={setPeriod} />
-          <IconButton label="The period after" variant="quiet" icon={<ChevronRight size={18} aria-hidden />} disabled={!after} onClick={() => setPeriod(after)} />
-        </div>
-      </InTop>}
+      {has("day") ? <DayPick d={d} /> : has("period") && <InTop><PeriodPick value={{ from: value.from, to: value.to }} min={oldest} max={last} onPick={setPeriod} /></InTop>}
       <QuietHead>{title}</QuietHead>
       <Strip label={title} views={pages.length > 1 ? <ViewTabs label="Pages of the report" value={page} tabs={pages} /> : undefined}
         sub={reports.length > 1 && <span title={about}><Field hideLabel label="Report"><Combobox label="Report" value={slug} options={reports} onChange={(v) => { if (v) go(`/reports/${v}`); }} /></Field></span>}
