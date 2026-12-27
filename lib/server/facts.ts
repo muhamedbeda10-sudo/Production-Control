@@ -217,6 +217,12 @@ export async function factStageFlow(from: string, to: string) {
   }) : [];
 }
 
+/** The units one recorded day took through each stage, by order, component and BoM (the day's production as a tree, #1398). */
+export async function factMadeOn(day: string) {
+  const [d] = await freshDays(day, day);
+  return d ? prisma.factStage.findMany({ where: { day: d, OR: [{ madeDay: { gt: 0 } }, { madeNight: { gt: 0 } }] }, orderBy: { id: "asc" }, select: { line: true, mo: true, fg: true, bom: true, component: true, stage: true, madeDay: true, madeNight: true } }) : [];
+}
+
 /** The stored rows (rowNo) behind a figure's records, which name them by their row of the sheet-shaped Log, two past
  *  their place in the run a paper keeps (ADR 0145). */
 export async function factRowNos(day: string, sheetRows: readonly number[]): Promise<number[]> {

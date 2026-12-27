@@ -47,3 +47,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A048 | Where each plan stands now, and each order of it | 2026-12-27 | #1396 |
 | A049 | One chain with no dead end, both ways: plan, station, order, its parts, the paper that made them, and back, with the same figures from every page | 2026-12-27 | open |
 | A050 | Fewer pages: 32 views become 17, nothing lost | 2026-12-27 | open |
+| A051 | A BoM as a tree: what it is made of, how many of each part, where each stands, and its map mended there; the day's work the same way, with what is missing; where loose pieces could go; the tree in the round menu | 2026-12-27 | #1398 |

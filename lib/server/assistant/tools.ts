@@ -225,7 +225,7 @@ function numbered(d: Desk, said: string, of: string): string {
   return d.ledger.text(sent, "a word", undefined, said);
 }
 
-interface OpenIn { page: string; label: string; order?: string; line?: string; day?: string; shift?: string; search?: string }
+interface OpenIn { page: string; label: string; order?: string; bom?: string; line?: string; day?: string; shift?: string; search?: string }
 function openPage(d: Desk, { page, label, ...with_ }: OpenIn): string {
   if (d.phone) throw new Refused("No page opens on a phone. Answer whole in the chat, with no button.");
   if (!isPlace(page)) throw new Refused(`There is no page "${page}".`);
@@ -233,7 +233,7 @@ function openPage(d: Desk, { page, label, ...with_ }: OpenIn): string {
   if (wrong.length) throw new Refused(`The label cannot be shown. ${wrong.join(" ")}`);
   const name = (v?: string) => (v === undefined ? v : d.ledger.nameOf(v)?.label ?? v);
   const dayOf = (v?: string) => { const f = v === undefined ? null : d.ledger.figureOf(v); return f?.f === "day" ? String(f.v) : v; };
-  return `${d.ledger.button({ label: cutTo(d.ledger.filled(label), 60), href: hrefOfPlace(page, { order: name(with_.order), line: with_.line, day: dayOf(with_.day), shift: with_.shift, search: name(with_.search) }) })} = the button`;
+  return `${d.ledger.button({ label: cutTo(d.ledger.filled(label), 60), href: hrefOfPlace(page, { order: name(with_.order), bom: name(with_.bom), line: with_.line, day: dayOf(with_.day), shift: with_.shift, search: name(with_.search) }) })} = the button`;
 }
 
 /** What the cards hold and can hold (#1370), as the API reads it. */

@@ -160,6 +160,7 @@ const ON: Record<Exclude<SaidOn, "outside">, Words> = {
 
 /** Where Today's list of the work outside the plan says otherwise than its other views. */
 const OUTSIDE: Words = {
+  "Could go to": { counts: "The nearest BoM whose open orders still need this at the same stage.", rule: "Nearest by the parts of both parts maps and by the code. A suggestion: check the size before you put it there." },
   "Quantity": { counts: "What of the row is beyond the orders: the whole of it for work on no plan. The paper may write more.", source: BOTH },
 };
 const wordsOn = (on: SaidOn): Words => (on === "outside" ? { ...ON.records, ...OUTSIDE } : ON[on]);

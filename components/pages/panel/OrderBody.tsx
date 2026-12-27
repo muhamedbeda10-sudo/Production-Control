@@ -29,6 +29,7 @@ const OrderHistory = dynamic(() => import("@/components/pages/OrderRecords").the
 const LateNote = dynamic(() => import("@/components/pages/LateNote").then((m) => m.LateNote), { ssr: false, loading: wait });
 const AskForm = dynamic(() => import("@/components/pages/orders/AskForm").then((m) => m.AskForm), { ssr: false });
 const MendForm = dynamic(() => import("./MendForm").then((m) => m.MendForm), { ssr: false, loading: wait });
+const BomTreeView = dynamic(() => import("@/components/pages/tree/BomTreeView").then((m) => m.BomTreeView), { ssr: false, loading: wait });
 const DaysView = dynamic(() => import("./DaysView").then((m) => m.DaysView), { ssr: false, loading: wait });
 const ShareView = dynamic(() => import("./ShareView").then((m) => m.ShareView), { ssr: false, loading: wait });
 
@@ -36,9 +37,9 @@ const ShareView = dynamic(() => import("./ShareView").then((m) => m.ShareView), 
 const didSay = (p: { qty: number | null; pieces?: number | null; item?: string; partsNo?: string }) => `${!p.partsNo && !p.qty && p.pieces ? `${formatFigure(p.pieces)} ${p.pieces === 1 ? "piece" : "pieces"} of ${p.item || "it"}` : `${formatFigure((p.partsNo ? p.pieces ?? p.qty : p.qty) ?? 0)} ${p.item || "units"}`}${p.partsNo ? `, part ${p.partsNo}` : ""}`;
 export const leftTone = (r: Pick<NeedRow, "left" | "need">): Tone => (r.left <= 0 ? "ok" : r.left >= r.need * 0.8 ? "bad" : "mid");
 
-type View = "" | "papers" | "orders" | "plan" | "closing" | "history" | "reason" | "days" | "share";
+type View = "" | "papers" | "orders" | "plan" | "closing" | "history" | "reason" | "days" | "share" | "tree";
 /** The view an address opens the order on: the words its full page takes. */
-const viewOf = (href: string): View => { const q = new URL(href, "http://app").searchParams, side = q.get("side"), show = q.get("show"); return side === "reason" || side === "history" ? side : show === "papers" || show === "plan" || show === "closing" || show === "orders" ? show : ""; };
+const viewOf = (href: string): View => { const q = new URL(href, "http://app").searchParams, side = q.get("side"), show = q.get("show"); return q.get("as") === "tree" ? "tree" : side === "reason" || side === "history" ? side : show === "papers" || show === "plan" || show === "closing" || show === "orders" ? show : ""; };
 
 /** An order, or a BoM's orders, beside the page: what to push and whom to call, how far it is, every part at every
  *  station with the one that holds it in red, when it ends and what happened last. Its records open in its place. */
@@ -56,6 +57,7 @@ export function OrderBody({ feed, href, frame }: { feed: OrderPanel; href: strin
   const sub = <>{[page.scope === "mo" && page.bom && short, LINE_NAME[line], row?.kva && line === "TR" ? `${row.kva} kVA` : row?.kva, `${formatFigure(f.ordered)} ${f.ordered === 1 ? "unit" : "units"}`].filter(Boolean).join(", ")}{page.scope === "mo" && page.bom && <>, <Link href={at({ bom: page.bom })}>every order of this BoM</Link></>}{row?.soi && `, ${row.soi}`}, {formatDayShort(day)}</>;
   const button = (v: View, label: string) => <Button key={v} aria-pressed={view === v} onClick={() => go(v)}>{label}</Button>;
   const foot = <>
+    {button("tree", "Tree")}
     {late && can.note && button("reason", page.notes.length ? "Why it is late" : "Write why it is late")}
     {one && f.left > 0 && button("share", "Picture to send")}{page.scope === "mo" && one && button("days", "Day by day")}{button("papers", "Papers")}
     {page.scope === "bom" && one && button("orders", "Its orders")}{page.planRows.length > 0 && button("plan", "Plan rows")}{page.closing.length > 0 && button("closing", "Closing rows")}
@@ -71,6 +73,7 @@ export function OrderBody({ feed, href, frame }: { feed: OrderPanel; href: strin
     papers: <OrderPapers rows={papers} name={page.name} ofMany={page.scope === "bom"} line={line} hrefOf={at} />,
     orders: one && <OrdersOfIt one={one} late={page.late} line={line} hrefOf={at} />,
     plan: <PlanRows rows={page.planRows} name={page.name} />, closing: <ClosingRows rows={page.closing} name={page.name} />, history: <OrderHistory mo={page.name} />,
+    tree: <BomTreeView line={line} {...(page.scope === "mo" ? { mo: page.name } : { bom: page.name })} day={day} canMap={can.map} onChanged={done} />,
     days: <DaysView href={href} line={line} needs={needs} ordered={f.ordered} />,
     share: <ShareView content={shareOf(feed)} />,
     reason: late && can.note ? <Card title={`Why is ${short} late?`}><LateNote day={day} of={{ mo: page.name, moKey: late.moKey, reason: page.notes[0]?.reason ?? "", action: page.notes[0]?.action ?? "", expected: page.notes[0]?.expected ?? null, expectedTyped: !!page.notes[0]?.expected }} done={() => { setView(""); done(); }} /></Card>

@@ -11,7 +11,7 @@ The app is **four pages and a Setup button** (ADR 0130, 0141; the model is `lib/
 
 **Records is inside Today** (ADR 0141): `/records` and its views keep their address and their right and light Today; `/records?view=machines` and `outside` are sent on to Today. An account that sees only one of the two opens on the one it sees.
 
-**One order** is `/trace?mo=` (or `?bom=`): it lights Orders. **Setup** (the last entry of the menu, the account under it; one button on a phone): Parts maps, Factory settings, Forms, Users, Change history, then the account (light or dark, install the app, sign out here or on every device). A new page or view needs the owner.
+**One order** is `/trace?mo=` (or `?bom=`): it lights Orders and opens on its tree (`as=table` the same figures as a table; `as=tree` in a link opens the side panel on the tree, #1398). The day by BoM is `/records?view=rows&as=bom`. **Setup** (the last entry of the menu, the account under it; one button on a phone): Parts maps, Factory settings, Forms, Users, Change history, then the account (light or dark, install the app, sign out here or on every device). A new page or view needs the owner.
 
 **The menu at the side** (ADR 0140, `components/pages/Frame.tsx` over Hadi's `AppShell`) holds what the whole app shares and nothing else: the pages with their counts of the day (late orders, missing papers: `components/pages/NewCounts.tsx`), the day (`components/pages/DayPick.tsx`) at the head of the page's first line, the search in its corner, and Setup. A phone opens on the assistant alone (below); on a narrow window of a computer the four pages are a bar at the foot, and the day stays on top.
 

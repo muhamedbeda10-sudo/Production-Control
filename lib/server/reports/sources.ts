@@ -50,6 +50,11 @@ import { ASK_STATE_LABEL } from "@/lib/domain/deptAsks";
 import { delaysView } from "@/lib/server/delays";
 import { deptAsks } from "@/lib/server/deptAsks";
 import { followedOrders } from "@/lib/server/orderFollow";
+import { bomTrees } from "@/lib/server/bomTree";
+import { dayTree } from "@/lib/server/dayTree";
+import { outsideFeed } from "@/lib/server/todayPage";
+import { fitWords } from "@/lib/tracking/looseFits";
+import { faultSays, shortName } from "@/lib/tracking/treeSays";
 import { finishedOrders, workingOn } from "@/lib/server/ordersNow";
 import { plansOverview } from "@/lib/server/plansPage";
 import { STATION_LABEL } from "@/lib/domain/stationList";
@@ -775,6 +780,27 @@ async function orderFollow(a: SourceArgs): Promise<Row[]> {
     stopped: yes(r.stopped), lastPaper: r.lastPaper, left: r.left, due: r.due, daysLate: r.daysLate, willBeLate: yes(r.lateOn !== null), lateOn: r.lateOn, next: r.next || null, holds: r.holds || null,
   }));
 }
+const SHORT_STAGE: Record<string, string> = { Cut: "Cutting", Press: "Pressing", Bend: "Bending", Weld: "Welding", Blast: "Shot Blasting", Paint: "Painting", Delivered: "Delivery" };
+async function bomTreeRows(a: SourceArgs): Promise<Row[]> {
+  return (await bomTrees(a.day)).flatMap((t) => t.components.flatMap((c) => {
+    const head = { ...withLine(t.line), bom: t.bom, ordered: t.ordered, component: c.name, holds: c.holds ? SHORT_STAGE[c.holds] : null, unitsLeft: c.counted ? c.left : null };
+    const own = { ...head, partsNo: null, part: null, perUnit: null, needed: null, made: null, stage: null, short: null, check: c.fault ? faultSays(c.fault, null) : "" };
+    return [...(c.fault || !c.parts.length ? [own] : []), ...c.parts.map((p) => {
+      const at = p.cells.find((x) => x.stage === p.at) ?? p.cells.at(-1);
+      return { ...head, partsNo: p.no, part: shortName(p.name) || null, perUnit: p.per, needed: p.need || null, made: at?.done ?? null, stage: at ? SHORT_STAGE[at.stage] : null, short: p.short || null, check: p.fault ? faultSays(p.fault, p.no) : "" };
+    })];
+  }));
+}
+async function dayTreeRows(a: SourceArgs): Promise<Row[]> {
+  const tree = await dayTree(a.day, { shift: a.shift === "full" ? undefined : a.shift });
+  return (tree?.boms ?? []).flatMap((b) => b.components.flatMap((c) => c.stages.map((s) => ({ ...withLine(b.line), bom: b.bom, component: c.name, stage: s.stage, pieces: s.pieces, units: s.step ? null : s.units, noOrder: c.went.outside || null, waitsFor: c.lacks.map((x) => `${/^\d+$/.test(x.no) ? `#${x.no} ` : ""}${shortName(x.name)}`.trim()).join(", ") || null }))));
+}
+async function looseRows(a: SourceArgs): Promise<Row[]> {
+  return (await outsideFeed(a.from, a.to)).filter((r) => r.kind === "beyond" && (a.shift === "full" || r.shift.toLowerCase() === a.shift)).map((r) => {
+    const to = r.fits?.[0];
+    return { day: r.day, shift: r.shift, ...withLine(r.line), bom: r.unit, component: r.what, stage: r.stage, pieces: r.n, whole: yes(!!r.whole), goesTo: to?.bom ?? null, goesNeed: to?.left ?? null, why: to ? fitWords(to) : null };
+  });
+}
 /** Units a working day as the page shows them: whole from 10 up, else to one decimal. */
 const perDayShown = (x: number | null | undefined) => (x == null ? null : x >= 10 ? Math.round(x) : Math.round(x * 10) / 10);
 async function plansOfMonths(a: SourceArgs): Promise<Row[]> {
@@ -814,7 +840,7 @@ const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
   departments, deptPieces, deptAttendance, machineLog, records, mtrWeek, checks, quality,
   moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, delays, asks, dayThings: dayThingRows, monthCompare: monthCompareRows, targets,
   factStages, factParts, factPapers, bottlenecks, componentFinish, kitComponents, forecastChecks, missingParts,
-  workedOrders, orderWork, finishedOrders: finished, orderFollow, monthPlans: plansOfMonths, planStations, planChanges, weekPlan: weekOfPlan,
+  workedOrders, orderWork, finishedOrders: finished, orderFollow, bomTree: bomTreeRows, dayTree: dayTreeRows, looseParts: looseRows, monthPlans: plansOfMonths, planStations, planChanges, weekPlan: weekOfPlan,
 };
 
 /** A source's rows for the report's filters; [] when the data cannot be read (the block says it is empty). */
