@@ -317,6 +317,13 @@ export const REPORT_SOURCES = [
       c("title", "In short"), c("says", "In words"), c("href", "Opens")],
   },
   {
+    id: "monthCompare", title: "Better or worse than before", grain: "day", takes: ["day"],
+    about: "The day's month beside the month before on the same number of working days (Plans › Month against month, R034): a row a transformer component handed over off the MTR (kind handed over), and a row a department (kind department; month beside month once its papers hold the whole month before, else its last 10 working days beside the 10 before). A department with papers on fewer than 8 days of either side is not compared: compared = no, never read its change as a rise or a fall. Fewer handed over may only mean fewer ordered.",
+    columns: [c("kind", "Kind", "text", "handed over or department"), ...LINE, c("name", "Component / department"), c("unit", "Unit", "text", "components or pieces"), c("before", "Before", "int"), c("now", "Now", "int"),
+      c("change", "Change", "int"), c("percent", "Change %", "pct"), c("compared", "Compared", "text", "yes or no"), c("days", "Working days a side", "int"), c("daysBefore", "Days with papers before", "int"), c("daysNow", "Days with papers now", "int"),
+      c("nowFrom", "Now from", "day"), c("nowTo", "Now to", "day"), c("beforeFrom", "Before from", "day"), c("beforeTo", "Before to", "day")],
+  },
+  {
     id: "targets", title: "Targets", grain: "period", takes: ["period"],
     about: "Every target a day (Factory settings › Targets, #1011): the line, and the stage / component / machine it is narrowed to (Any = all), the target a day, from and to (empty = no bound), its state on the period's last day (in force, ended, future) and its note: the targets' history, what each period was held to.",
     columns: [c("line", "Line"), c("stage", "Stage"), c("component", "Component"), c("machine", "Machine"), c("perDay", "Target a day", "num"),

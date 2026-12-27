@@ -14,5 +14,6 @@ export const AskedPage = dynamic(() => import("./orders/AskedPage").then((m) => 
 export const WeekView = dynamic(() => import("./plans/WeekView").then((m) => m.WeekView));
 export const PlansView = dynamic(() => import("./plans/PlansView").then((m) => m.PlansView));
 export const WeekPlans = dynamic(() => import("./plans/PlansView").then((m) => m.WeekPlans));
+export const MonthsPage = dynamic(() => import("./plans/MonthsPage").then((m) => m.MonthsPage));
 export const ComparePage = dynamic(() => import("./plans/ComparePage").then((m) => m.ComparePage));
 export const EndedAt = dynamic(() => import("./plans/WeekView").then((m) => m.EndedAt));

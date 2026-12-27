@@ -480,3 +480,20 @@ a.fmap-stop:hover { background: var(--hd-quiet); }
 .new-macro[data-gone] strong{text-decoration:line-through}
 /* The bar of a macro stands over a phone's menu, not on it: a person goes from page to page while it is open */
 :root:has(.hd-bottom) .hd-stepbar { inset-block-end: calc(var(--hd-bottom-size, 57px) + 12px); }
+
+/* Plans, Month against month: a change off one line, more to its right and less to its left. */
+.change b { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.change[data-way="up"] b { color: var(--hd-success); }
+.change[data-way="down"] b { color: var(--hd-warning); }
+.changes { display: grid; margin: 0; padding: var(--hd-space-2) var(--hd-space-4); border: var(--hd-frame) solid var(--hd-card-line); border-radius: var(--hd-radius-block); background: var(--hd-surface); list-style: none; font-size: 16px; }
+.changes li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); align-items: center; gap: var(--hd-space-4); padding-block: 14px; }
+.changes li + li { border-block-start: 1px solid var(--hd-border); }
+.changes-from { text-align: end; font-variant-numeric: tabular-nums; }
+.changes-bar { --room: calc(100% - 72px); position: relative; display: block; block-size: 26px; }
+.changes-bar::before { content: ""; position: absolute; inset-block: -6px; inset-inline-start: calc(var(--room) * var(--zero)); inline-size: 2px; background: var(--hd-muted); }
+.changes-bar i { position: absolute; inset-block: 4px; inline-size: calc(var(--room) * var(--of)); border-radius: 4px; print-color-adjust: exact; }
+.changes-bar b { position: absolute; inset-block-start: 1px; inset-inline-start: calc(var(--room) * var(--zero) + 10px); font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.changes [data-way="up"] i { inset-inline-start: calc(var(--room) * var(--zero)); background: var(--hd-success-fill); }
+.changes [data-way="up"] .changes-bar b { inset-inline-start: calc(var(--room) * (var(--zero) + var(--of)) + 10px); color: var(--hd-success); }
+.changes [data-way="down"] i { inset-inline-start: calc(var(--room) * (var(--zero) - var(--of))); background: var(--hd-warning-fill); }
+.changes [data-way="down"] .changes-bar b { color: var(--hd-warning); }
