@@ -42,7 +42,7 @@ export function OrderPapers({ rows, name, ofMany, line, hrefOf }: { rows: OrderP
 }
 
 /** The orders of a BoM, each with its components' stages. */
-export function OrdersOfIt({ one, late, line, hrefOf }: { one: OneOrder; late: Record<string, LateWord>; line: ProductLine; hrefOf: HrefOf }) {
+export function OrdersOfIt({ one, late, line, hrefOf }: { one: Pick<OneOrder, "rows" | "needs">; late: Record<string, LateWord>; line: ProductLine; hrefOf: HrefOf }) {
   const keys = [...new Map(one.rows.flatMap((r) => Object.keys(r.cells).map((k) => [k, one.needs.find((n) => n.key === k)?.name ?? k] as const)))];
   const lateOf = (r: BoardRow) => late[r.mo.toUpperCase()]?.daysLate ?? null;
   const columns: Column<BoardRow>[] = [

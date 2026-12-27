@@ -2,13 +2,12 @@
 
 import dynamic from "next/dynamic";
 import { Fragment, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
 import { ChartColumn, Clock, Download, FileImage, ListFilter } from "lucide-react";
 import { Beside, Button, DataTable, Empty, Notice, PageBar, Section, Status, useMedia, type Column, type RingOf } from "hadi-ui";
 import { Page } from "@/components/pages/Page";
-import { downloadWorkbook } from "@/components/downloadXlsx";
 import { QuietHead } from "@/components/pages/QuietHead";
 import { useRowRing } from "@/components/pages/rowRing";
+import { useOpen } from "@/components/pages/panel/useOpen";
 import { useAddress } from "@/components/pages/useAddress";
 import { machineRowsAt } from "./machineRowsAt";
 import { useViewHref } from "@/components/pages/records/RecordsViews";
@@ -18,9 +17,10 @@ import { LINE_NAME, type ProductLine } from "@/lib/domain/lines";
 import type { PageDay } from "@/lib/domain/pageDay";
 import type { TodayPage as Feed } from "@/lib/server/todayPage";
 import type { DeptDayRow } from "@/lib/tracking/dayDepts";
-import { machinesTitle, rowMachine, type Amount, type DayMachine, type MachineState } from "@/lib/tracking/dayMachines";
+import { machinesTitle, rowMachine, type DayMachine } from "@/lib/tracking/dayMachines";
 import { DayCards } from "./DayCards";
 import { DayTabs } from "./DayTabs";
+import { FINISHED, finishedWords, mostWords, outsideWords, shareWords, STATE } from "./dayWords";
 
 // what a press opens comes with its first use (docs/performance.md 3)
 const DeptPanel = dynamic(() => import("./DayPanels").then((m) => m.DeptPanel), { ssr: false });
@@ -30,23 +30,14 @@ const WaitingPanel = dynamic(() => import("./DayPanels").then((m) => m.WaitingPa
 const MachinePanel = dynamic(() => import("./MachinePanel").then((m) => m.MachinePanel), { ssr: false });
 
 const NONE = <span className="hd-muted">–</span>;
-const STATE: Record<MachineState, { word: string; tone?: "danger" | "info" | "warning" }> = {
-  little: { word: "Little", tone: "danger" }, much: { word: "Much", tone: "info" }, stood: { word: "Stopped long", tone: "warning" }, over: { word: "Over the orders", tone: "warning" },
-  usual: { word: "As usual" }, few: { word: "Too few days" }, none: { word: "Nothing written" },
-};
 const hours = (h: number) => `${formatFigure(Math.round(h * 10) / 10)} h`;
 const percent = (x: number) => { const n = Math.round(x * 100); return `${n > 0 ? "+" : n < 0 ? "−" : ""}${formatFigure(Math.abs(n))}%`; };
-const mostWords = (xs: readonly Amount[], n = 2) => xs.slice(0, n).map((x, i) => `${i ? x.what.toLowerCase() : x.what} ${formatFigure(x.n)}`).join(", ");
-function outsideWords(m: DayMachine): string {
-  const kinds = [...new Set(m.other.map((o) => `${o.kind}|${o.sheets}`))].map((k) => { const of = m.other.filter((o) => `${o.kind}|${o.sheets}` === k); return `${formatFigure(of.reduce((n, o) => n + o.n, 0))} ${of[0].sheets ? "sheets" : "pieces"}, ${of[0].kind.toLowerCase()}`; });
-  return [m.beyond.length && `${mostWords(m.beyond)} over the orders`, ...kinds].filter(Boolean).join("; ");
-}
 
 /** Today (#1326, ADR 0141): is the day recorded right, and what did each machine make. The cards ask, the machines stand
  *  against their usual day, and under them what the day added up to. */
 export function TodayPage({ page, d, canAnswer, records, floor }: { page: Feed; d: PageDay; canAnswer: boolean; records: boolean; floor: boolean }) {
   const r = useRecords(page.feed, d), href = useViewHref(), [open, setOpen] = useAddress("open"), [every, setEvery] = useAddress("machines");
-  const router = useRouter(), phone = useMedia("(max-width: 640px)");
+  const goTo = useOpen(), phone = useMedia("(max-width: 640px)");
   const live = r.rows.filter((e) => !e.voided), quiet = page.machines.filter((m) => m.state === "none"), machines = every === "all" ? page.machines : page.machines.filter((m) => m.state !== "none");
   const line = page.lines.find((l) => l.line === open), dept = pickedDept(page, open), machine = open.startsWith("m:") ? page.machines.find((m) => m.key === open.slice(2)) : undefined, waiting = page.waiting.reduce((n, w) => n + w.pieces, 0);
   const close = () => setOpen(""), toggle = (key: string) => setOpen(open === key ? "" : key);
@@ -54,7 +45,7 @@ export function TodayPage({ page, d, canAnswer, records, floor }: { page: Feed; 
   useRowRing((row): RingOf | null => {
     const key = row.querySelector("[data-machine]")?.getAttribute("data-machine"), m = key ? page.machines.find((x) => x.key === key) : undefined;
     if (!m) return null;
-    const size = 18, go = (view: "rows" | "stops", more: Record<string, string>) => () => router.push(href(view, more)), at = machineRowsAt(m), none = m.pieces === null ? "It wrote nothing on this day" : undefined;
+    const size = 18, go = (view: "rows" | "stops", more: Record<string, string>) => () => goTo(href(view, more)), at = machineRowsAt(m), none = m.pieces === null ? "It wrote nothing on this day" : undefined;
     const paper = [...page.feed.entries, ...page.feed.extra].find((e) => !e.voided && e.recording !== null && rowMachine(e)?.toLowerCase() === m.key.toLowerCase())?.recording ?? null;
     return { kind: m.station ? "Station" : "Machine", name: m.machine, mark: row, items: [
       { id: "open", label: "Its days", icon: <ChartColumn size={size} />, says: "Day by day against its usual day", off: open === `m:${m.key}` ? "They are open" : undefined, run: () => setOpen(`m:${m.key}`) },
@@ -63,16 +54,13 @@ export function TodayPage({ page, d, canAnswer, records, floor }: { page: Feed; 
       { id: "stops", label: "Its stops", icon: <Clock size={size} />, says: "The last seven days", off: !floor ? "Your account does not see the stops" : m.station ? "A station has no stops of its own" : undefined, run: go("stops", { q: m.machine, span: "7", shift: "" }) },
     ] };
   });
-  const panel = machine ? <MachinePanel key={machine.key} m={machine} d={d} floor={floor} stopsUnread={page.stopsUnread} photos={r.photos} waits={page.feed.waits} onClose={close}
+  const panel = machine ? <MachinePanel key={machine.key} m={machine} day={d.day} floor={floor} stopsUnread={page.stopsUnread} photos={r.photos} waits={page.feed.waits} onClose={close}
       rows={[...page.feed.entries, ...page.feed.extra].filter((e) => !e.voided && rowMachine(e)?.toLowerCase() === machine.key.toLowerCase())} stops={page.stops.filter((s) => s.machine.replace(/\s*\(.*\)\s*$/, "").trim().toLowerCase() === machine.key.toLowerCase())}
       steps={{ keys: machines.map((m) => `m:${m.key}`), now: open, onGo: setOpen }} />
     : open === "shift" ? <ShiftPanel page={page} d={d} onClose={close} /> : open === "waiting" ? <WaitingPanel page={page} d={d} onClose={close} />
     : dept ? <DeptPanel of={dept} d={d} rowsHref={records && dept.share.rows ? href("rows", { lineOf: dept.line, ...dept.share.rows }) : null} onClose={close} />
     : line ? <LinePanel line={line} d={d} steps={page.lines.length > 1 ? { keys: page.lines.map((l) => l.line), now: line.line, onGo: setOpen } : undefined} onClose={close} /> : undefined;
-  const excel = () => void downloadWorkbook([
-    { name: "Machines", rows: page.machines.map((m) => ({ Machine: m.machine, Group: m.station ? "Station" : m.centre, Day: m.day, Night: m.night, "Its usual day": m.usual === null ? null : Math.round(m.usual), "Difference %": m.diff === null ? null : Math.round(m.diff * 100), State: STATE[m.state].word, "Most of what it made": mostWords(m.most, 4), "Outside the orders": outsideWords(m), "Hours stopped, 7 days": Math.round(m.stood * 10) / 10 })) },
-    { name: "Departments", rows: [...page.depts.map((x) => ({ Department: x.label, ...Object.fromEntries(page.lines.map((l) => [LINE_NAME[l.line], shareWords(x, l.line)])), "What held it": x.held })), ...(page.lines.length ? [{ Department: FINISHED.label, ...Object.fromEntries(page.lines.map((l) => [LINE_NAME[l.line], finishedWords(l)])), "What held it": "" }] : [])] },
-  ], `Today ${d.day}`);
+  const excel = () => void import("./dayExcel").then((m) => m.dayExcel(page, d.day));
   return (
     <Beside name="today" panel={panel}>
       <Page>
@@ -121,11 +109,6 @@ function machineColumns(floor: boolean): Column<DayMachine>[] {
     ...(floor ? [{ id: "stood", header: "Stopped, 7 days", value: (m: DayMachine) => m.stood || null, kind: "number" as const, width: 120, cell: (m: DayMachine) => (m.stood ? hours(m.stood) : NONE) }] : []),
   ];
 }
-
-/** The last row: the whole units each line finished, against its target. */
-const FINISHED: DeptDayRow = { key: "finished", label: "Finished units", cells: { TR: [], LV: [], MB: [] }, held: "Press a figure for the seven days before" };
-const finishedWords = (l: Feed["lines"][number]) => (l.made === null ? "No paper" : `${formatFigure(l.made)}${l.target === null ? "" : ` of ${formatFigure(l.target)}`}`);
-const shareWords = (x: DeptDayRow, line: ProductLine) => x.cells[line].map((c) => `${c.state === "nopaper" ? (x.key === "deliver" ? "No MTR row" : "No paper") : c.share === null ? "–" : `${c.share}%`}${c.word && ` ${c.word}`}`).join(", ") || "–";
 
 const deptKey = (row: string, line: ProductLine, word: string) => `d:${row}:${line}:${word}`;
 function deptColumns(page: Feed, d: PageDay, open: string, toggle: (key: string) => void): Column<DeptDayRow>[] {

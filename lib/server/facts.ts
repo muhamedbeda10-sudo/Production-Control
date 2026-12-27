@@ -209,6 +209,27 @@ export async function factStageFlow(from: string, to: string) {
   }) : [];
 }
 
+/** The stored rows (rowNo) behind a figure's records, which name them by their row of the sheet-shaped Log, two past
+ *  their place in the run a paper keeps (ADR 0145). */
+export async function factRowNos(day: string, sheetRows: readonly number[]): Promise<number[]> {
+  const rows = sheetRows.length ? await prisma.factPaper.findMany({ where: { day: new Date(`${day}T00:00:00Z`), logRow: { in: [...new Set(sheetRows)].map((r) => r - 2) }, rowNo: { not: null } }, select: { rowNo: true } }) : [];
+  return [...new Set(rows.map((r) => r.rowNo!))];
+}
+
+/** One order's stages as each recorded day of a period left them (the side panel's days, ADR 0145). */
+export async function factStagesOf(mo: string, from: string, to: string) {
+  const days = await freshDays(from, to, "later");
+  return days.length ? prisma.factStage.findMany({ where: { mo: { equals: mo, mode: "insensitive" }, day: { in: days } }, orderBy: [{ day: "asc" }, { id: "asc" }], select: { day: true, component: true, stage: true, plan: true, done: true } }) : [];
+}
+
+/** Every order's stages as the newest recorded day leaves them (what moved since a person's last look, ADR 0145). */
+export async function factStagesNow(lines: readonly string[]) {
+  const src = await factsSource(), newest = src?.days.at(-1);
+  if (newest === undefined || !lines.length) return [];
+  const days = await freshDays(isoOf(newest), isoOf(newest), "later");
+  return prisma.factStage.findMany({ where: { day: { in: days }, line: { in: [...lines] } }, orderBy: { id: "asc" }, select: { mo: true, component: true, stage: true, done: true } });
+}
+
 /** Each order as every recorded day of a period left it, once a day: its status (the Plans page's late orders by day,
  *  #1325). The page shows them once they are ready: their runs give way to a page's. */
 export async function factOrderDays(from: string, to: string) {

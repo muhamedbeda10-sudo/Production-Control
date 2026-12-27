@@ -35,3 +35,11 @@ it("a BoM's order whose part skips a stage is through it with what its stage bef
   expect(r.holds).toBeNull();
   expect(r.stages.find((s) => s.stage === "Press")?.done).toBe(20);
 });
+
+it("marks the component one order is held by, as Orders names it, and none over several orders (R031)", () => {
+  const cell = (holds: "Cut" | null) => ({ need: 10, done: 0, outside: 0, holds, segments: [{ stage: "Punching", done: 0 }] });
+  const board = { line: "MB" as const, columns: [{ key: "A", label: "Main doors" }, { key: "B", label: "Hinge cover" }] };
+  const one = { A: cell(null), B: cell("Cut") };
+  expect(needRows(board, [one], []).filter((r) => r.holdsOrder).map((r) => r.name)).toEqual(["Hinge cover"]);
+  expect(needRows(board, [one, one], []).some((r) => r.holdsOrder)).toBe(false);
+});

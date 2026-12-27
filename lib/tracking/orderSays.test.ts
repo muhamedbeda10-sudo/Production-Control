@@ -33,6 +33,11 @@ describe("one order's words", () => {
     const hinge = row("Hinge cover", 30, [{ stage: "Cut", done: 21 }]), door = row("Door", 10, [{ stage: "Cut", done: 4 }]);
     expect(orderSentence({ ordered: 10, left: 6 }, [hinge, door], {}, null).rest).toBe("Door: 6 still to cut");
   });
+  it("speaks of the component Orders names, when several are as far behind (R031)", () => {
+    const hinge = row("Hinge cover", 30, [{ stage: "Cut", done: 30 }, { stage: "Bend", done: 0 }]), door = row("Door", 10, [{ stage: "Cut", done: 4 }, { stage: "Bend", done: 0 }]);
+    expect(orderSentence({ ordered: 10, left: 10 }, [hinge, door], {}, null).rest).toContain("Hinge cover:");
+    expect(orderSentence({ ordered: 10, left: 10 }, [hinge, { ...door, holdsOrder: true }], {}, null).rest).toContain("Door: 6 still to cut");
+  });
   it("says so when a stage has no pace", () => {
     const e = expectedOf([tank], ["MO/1"], [finish("Tank", null)]);
     expect(orderSentence({ ordered: 10, left: 8 }, [tank], e, null).rest).toContain("No expected finish: tank has no pace at shot blasting");
