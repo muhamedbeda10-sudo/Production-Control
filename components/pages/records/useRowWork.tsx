@@ -16,6 +16,8 @@ export const RowKey = ({ id }: { id: number }) => <i data-row-key={id} hidden />
 const OWN = "a, button, input, select, textarea, label, [contenteditable]";
 const keyOf = (el: Element | null) => Number(el?.closest("tr[data-row]")?.querySelector("[data-row-key]")?.getAttribute("data-row-key") ?? NaN);
 /** A dialog, a menu or a list of choices is open over the page. */
+/** In the assistant beside the page: its keys and what is pasted there are not the table's. */
+const beside = (el: Element | null) => !!el?.closest(".hd-assistant");
 const overlay = () => [...document.querySelectorAll(".hd-dialog, .hd-menu, [data-radix-popper-content-wrapper]")].some((el) => el.getClientRects().length > 0);
 
 /** Rows copied in Excel and pasted anywhere outside a field: `add` takes their text. */
@@ -26,7 +28,7 @@ export function usePastedRows(on: boolean, add: (text: string) => void) {
     if (!on) return;
     const onPaste = (e: ClipboardEvent) => {
       const el = e.target instanceof Element ? e.target : null, text = e.clipboardData?.getData("text/plain") ?? "";
-      if (el?.closest("input, textarea, [contenteditable]") || !text.includes("	") || overlay()) return;
+      if (el?.closest("input, textarea, [contenteditable]") || !text.includes("	") || beside(el) || overlay()) return;
       e.preventDefault();
       live.current(text);
     };
@@ -54,7 +56,7 @@ export function useRowWork<T extends { id: number }>(rows: readonly T[], work: R
       const { work, byId, rows } = live.current, inside = !!at && !!box.current?.contains(at);
       // right after a tick the row's own box holds the focus: the letters still work on the ticked rows
       const onTick = inside && !!at.closest('input[type="checkbox"]');
-      if (e.defaultPrevented || (!onTick && at?.closest("input, select, textarea, [contenteditable]")) || overlay()) return;
+      if (e.defaultPrevented || (!onTick && at?.closest("input, select, textarea, [contenteditable]")) || beside(at) || overlay()) return;
       const focused = inside ? byId.get(keyOf(at)) : undefined, cur = focused ?? (work.current === null ? undefined : byId.get(work.current));
       const chosen = ticked.current.length ? ticked.current : cur ? [cur] : [], mod = e.ctrlKey || e.metaKey, key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       const step = (dir: -1 | 1) => { const id = stepRow({ picked: [], anchor: work.current }, rows.map((r) => r.id), dir), row = id === null ? undefined : byId.get(id); if (row) work.onOpen(row); };

@@ -4,10 +4,12 @@ import { isoOf, serialOf } from "@/lib/domain/dates";
 import { isProductLine, type ProductLine } from "@/lib/domain/lines";
 import { routingOf, routingLines } from "@/lib/domain/rules/routing";
 import { targetRowOn } from "@/lib/domain/rules/targets";
-import { isOff, weekCompsOf, type TrackOutput } from "@/lib/tracking/engine";
+import { isShotBlastStage } from "@/lib/domain/terms";
+import { cellText } from "@/lib/tracking/cells";
+import { isOff, logLines, weekCompsOf, type TrackOutput } from "@/lib/tracking/engine";
 import { targetRows } from "@/lib/tracking/plantSettings";
 import {
-  PACE_DAYS, accuracySummaryOf, bottlenecksOf, componentFinishesOf, finishRowsOf, forecastChecksOf, lateComponentsOf,
+  PACE_DAYS, accuracySummaryOf, bottlenecksOf, componentFinishesOf, finishRowsOf, forecastChecksOf, lateComponentsOf, corePace, paceAt, pacesOf,
   type FlowFact, type FlowOrder, type FlowRules,
 } from "@/lib/tracking/componentFlow";
 import { factStageFlow } from "./facts";
@@ -40,7 +42,7 @@ async function flowRun(day?: string | null) {
       return null;
     },
   };
-  return { out: rep.out, rd: rep.rd, rules, orderOf: ordersOf(rep.out) };
+  return { out: rep.out, inp: rep.inp, rd: rep.rd, rules, orderOf: ordersOf(rep.out) };
 }
 
 /** The run's orders by key: open = planned, not Completed, not marked Finished on the plan. */
@@ -58,6 +60,20 @@ async function factsBetween(from: string, to: string): Promise<FlowFact[]> {
     if (day === null || !isProductLine(r.line)) return [];
     return [{ day, line: r.line as ProductLine, orderKey: r.orderKey, mo: r.mo, status: r.status, planned: r.planned, component: r.component, stage: r.stage, plan: r.plan, done: r.done, made: r.madeDay + r.madeNight }];
   });
+}
+
+/** The pace of a line's stages on a recorded day, with the days off and the inputs it was read from (the weekly sheet beside
+ *  what the plant does, ADR 0144). */
+export async function paceOn(line: ProductLine, day: string) {
+  const run = await flowRun(day);
+  if (!run) return null;
+  const facts = await factsBetween(addDaysISO(day, -HISTORY_DAYS), day), paces = pacesOf(facts, run.rd);
+  const blasted = logLines(run.inp.log).flatMap((r) => (isShotBlastStage(cellText(r.stage)) && lc(cellText(r.part)) === "core" && !cellText(r.partsNo) && typeof r.date === "number" && typeof r.qty === "number" ? [{ day: Math.floor(r.date), qty: r.qty }] : []));
+  const core = line === "TR" ? corePace(facts, run.rd, blasted) : null;
+  return { inp: run.inp, rd: run.rd, isOff: run.rules.isOff, pace: (component: string, stage: string) => {
+    const blasts = line === "TR" && component === "Core" && stage === "Painting"; // no blast paper = the target, never the MTR's pace
+    return (blasts ? core : null) ?? paceAt(blasts ? new Map() : paces, run.rules, line, component, stage, run.rd)?.perDay ?? null;
+  } };
 }
 
 /** The bottlenecks of a recorded day (the newest when none is asked). */

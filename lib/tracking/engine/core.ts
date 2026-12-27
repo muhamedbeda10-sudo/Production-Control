@@ -39,7 +39,7 @@ import { mtrReport } from "./report/mtrTab";
 
 // The rules' version: stamped on every stored day (raw.v). A stored day of another version is computed again before a
 // month adds it up (Report.gs rsMonths_). Raise it whenever a rule changes what a day's numbers mean.
-const VER = '2026-12-27 B28';
+const VER = '2026-12-27 B29';
 // ---------- main: the steps of one run, in order ----------
 function computeAll(inp: TrackInputs) {
   const RD = inp.rd as number, rdNum = isNum(RD); // RD is '' when there is no report day: every use below is guarded by rdNum
@@ -59,14 +59,14 @@ function computeAll(inp: TrackInputs) {
   const { sBefore, sOnDay, sOn, allocZ, sAll, sOnDayE, pinME, pinBE, pinZE, sOnE, sBeforeM, bpS, bpM, bpB, bpZ, lineShift, noOrderUnits } = cutSumsOf({ ...day, doneIn, eff, effBP, pBucketList, pBuckets, routeOf, tally });
   const mtr = mtrCounted(I.mtr, mtrItems, soiBomsOf(orders).soiBoms); // the MTR lines in component units, the one reading every count uses (ADR 0108)
   const { mtrPre, mtrPreM, mtrBefore, mtrTo, mtrMax, REV_FROM, soiBoms, bomName, mtrRev, mtrUnmapped, mtrAccessory, mtrPaired } = mtrSupplyOf({ ...day, I, MS, mtr, orders });
-  const { txDone, minifs, calcByKey, compAch, pendO, placedRow, logPlaced, byZ, rollGrp, combos, openOf, notPlacedWhy, mtrOver, mtrOverTo } = stageFiguresOf({ ...logView, PCS_ONLY, allocZ, bpB, bpM, bpS, bpZ, calc, eff, isOk, mtrBefore, mtrPre, mtrPreM, mtrTo, pinBE, pinME, pinZE, routeOf, routing, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU });
+  const { txDone, minifs, calcByKey, compAch, pendO, placedRow, logPlaced, byZ, rollGrp, combos, openOf, notPlacedWhy, mtrOver, mtrOverTo } = stageFiguresOf({ ...logView, ...day, PCS_ONLY, allocZ, bpB, bpM, bpS, bpZ, calc, eff, isOk, mtrBefore, mtrPre, mtrPreM, mtrTo, pinBE, pinME, pinZE, routeOf, routing, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU });
   const { dayLoose, dayUnits, nkClosed, pcsDone, pcsGot } = piecesDoneOf({ ...day, bucketState, byZ, cumThrough, cumWin, legKey, pBucketList, pBuckets, routeOf, wholeU });
   const { txStatus, planOut } = planCellsOf({ calc, inp, naCells });
   const { mof, mofOut } = orderFiguresOf({ I, calcByKey, minifs, orders, txDone, txStatus,
     blasted: blastedOf({ ...day, inp, MS, orders, calcByKey: (key) => calcByKey[lc(key)] ?? [], logIJ, planOut: planOut.TX, txStatus, routing, day: rdNum ? isoDay(RD) : '' }) });
   const { wkCur, wkCurStart, WCOMP, weekComps } = weeklyPlanOf({ ...day, I, calcByKey, compAch, minifs, mof, mofOut, orders, target, weekend });
   // ---------- Details (D160) ----------
-  const { detailsTab, orderParts } = detailsReport({ ...logView, calc, fgBom, legName, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap, partStages, routing });
+  const { detailsTab, orderParts } = detailsReport({ ...logView, ...day, calc, fgBom, legName, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap, partStages, routing });
   const detOut = detailsTab();
   const { detRow, detF, detLink } = detailLinksOf({ detOut }); // report tabs: text links only (rsLinkText_)
   const { pcsAt, piecesTab, pcsLink, piecesGot } = piecesReport({ ...day, PCS_R0, byZ, detLink, legName, pcsDone, pcsGot });
@@ -300,15 +300,15 @@ function computeAll(inp: TrackInputs) {
   // each Log row as the engine read it (#974, the paper facts): its stage (a meter box's Pressing = Bending) and its pieces
   const logRows: LogRowRead[] = log.map(function (r, i) { return { stage: str(logX[i].stage), pieces: isNum(r.qty) ? paperPieces(N(r.qty), logX[i].partNos) : 0 }; });
   const closed = closedListOf({ ...day, SHF, rollGrp, placedRow, routing, fgBom, log, logX, pmap, planOut, partStages, legName, nkClosed }, result.plans.TX);
-  const details: RunDetails = { figures: calc.map(traceFigureOf), parts: orderParts(), pieceRows, mtr: mtrDetails, logRows, weekComps, closed };
+  const details: RunDetails = { figures: calc.map((c) => traceFigureOf(c, rdNum ? c.placedDay : c.placedAll)), parts: orderParts(), pieceRows, mtr: mtrDetails, logRows, weekComps, closed };
   Object.defineProperty(out, DETAILS, { value: details });
   return out;
 }
 /** One MO x component x stage for Trace: where its plan cell is, the opening typed (or the count, and its day), the units the papers placed on it
- *  give (all of them, every day) and the units done to date. */
-function traceFigureOf(c: OrderStage) {
+ *  give (through the report day; every day when there is none) and the units done to date. */
+function traceFigureOf(c: OrderStage, papers: number) {
   const o = c.order;
-  return { tab: o.tab, rowIdx: o.rowIdx, key: o.key, mo: o.mo, soi: o.soi, planCol: c.planCol, stage: c.stage, part: c.part, qty: c.qty, opening: c.opening, countedTo: c.countedTo ?? null, papers: c.placedAll, done: c.pcsToDate };
+  return { tab: o.tab, rowIdx: o.rowIdx, key: o.key, mo: o.mo, soi: o.soi, planCol: c.planCol, stage: c.stage, part: c.part, qty: c.qty, opening: c.opening, countedTo: c.countedTo ?? null, papers, done: c.pcsToDate };
 }
 export type TraceFigure = ReturnType<typeof traceFigureOf>;
 
