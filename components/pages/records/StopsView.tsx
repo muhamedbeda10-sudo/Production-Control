@@ -106,7 +106,7 @@ export function StopsView({ d, data, span, counts, papers, shots, byPaper, canFi
               <Choice label="Days" all="This day" value={span === 1 ? "" : String(span)} onChange={(v) => go({ span: v })} options={[{ value: "7", label: "7 days" }, { value: "30", label: "30 days" }]} />
             </>}
             find={{ label: "Search in these stops", placeholder: "Filter these stops", value: q, onChange: setQ }}
-            on={[line, needle, why, span > 1].filter(Boolean).length} onClear={() => { reset(); if (span > 1) go({ span: "", lineOf: "", q: "", why: "" }); }}
+            on={[line, needle, why, span > 1].filter(Boolean).length} onClear={reset} drops={["span"]}
             actions={editable.length > 0 && <Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setForm({ row: null })}>Record a stop</Button>}
             excel={{ run: () => excel(shown()), off: !rows.length }} />
           {bars && photo === null && <div className="new-stop-bars"><Chart title={bars.title} kind="stacked" names unit="hours" height={190} labels={bars.machines} series={bars.causes}

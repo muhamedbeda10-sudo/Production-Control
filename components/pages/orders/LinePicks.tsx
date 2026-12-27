@@ -12,7 +12,6 @@ import { callTypes, type CallRow } from "@/lib/domain/orderCalls";
  *  filters themselves for the strip. */
 export function useLinePicks<T extends Pick<CallRow, "line" | "type" | "bom">>(all: readonly T[], lines: readonly ProductLine[]) {
   const [lineRaw, setLine] = useAddress("line"), named = lineParam(lineRaw), line = named && lines.includes(named) ? named : null, shown = useMemo(() => (line ? [line] : lines), [line, lines]);
-  // a type of another line, or one no order has any more, is no filter
   const options = callTypes(all, shown), [types, setTypes] = useChoices("type", options.map((t) => t.value));
   const bom = useBoms(useMemo(() => all.filter((r) => shown.includes(r.line)), [all, shown])), key = [...types, ...bom.boms].join(",");
   const rows = useMemo(() => all.filter((r) => shown.includes(r.line) && (!types.length || types.includes(`${r.line}|${r.type}`)) && bom.holds(r)), [all, shown, key]); // eslint-disable-line react-hooks/exhaustive-deps -- `key` is the two lists, which are new at each drawing

@@ -4,7 +4,7 @@ import { Beside, Button, CountFilter, DataTable, Empty, Link, SidePanel, Status,
 import { Page } from "@/components/pages/Page";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { QuietHead } from "@/components/pages/QuietHead";
-import { useAddress } from "@/components/pages/useAddress";
+import { useAddress, useGo } from "@/components/pages/useAddress";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_NAME, lineParam } from "@/lib/domain/lines";
 import { traceHref } from "@/lib/domain/links";
@@ -15,6 +15,7 @@ import { DayTabs } from "./DayTabs";
 import { LineFilter, Strip } from "@/components/pages/strip/Strip";
 import { Choice } from "@/components/pages/strip/Choice";
 import { useShown } from "@/components/pages/strip/useShown";
+import type { TabCounts } from "@/components/pages/records/RecordsViews";
 
 export const OUTSIDE_SPANS = { day: "Day", week: "7 days", month: "Month" } as const;
 export type OutsideSpan = keyof typeof OUTSIDE_SPANS;
@@ -24,8 +25,8 @@ const list = (xs: readonly string[], n = 2) => (xs.length > n ? `${xs.slice(0, n
 
 /** Outside the orders (#1326, R012, ADR 0090): what the floor made over its orders, again, or for no order, over the day,
  *  seven days or the month, gathered by what was made. */
-export function OutsidePage({ d, rows: all, from, span, floor }: { d: PageDay; rows: OutsideRow[]; from: string; span: OutsideSpan; floor: boolean }) {
-  const [, setSpan] = useAddress("span"), [lineRaw, setLine] = useAddress("lineOf"), line = lineParam(lineRaw) ?? "", [kind, setKind] = useAddress("kind"), [open, setOpen] = useAddress("open");
+export function OutsidePage({ d, rows: all, from, span, floor, counts }: { d: PageDay; rows: OutsideRow[]; from: string; span: OutsideSpan; floor: boolean; counts: TabCounts }) {
+  const go = useGo(), [lineRaw, setLine] = useAddress("lineOf"), line = lineParam(lineRaw) ?? "", [kind, setKind] = useAddress("kind"), [open, setOpen] = useAddress("open");
   const own = all.filter((r) => (!line || r.line === line) && (d.shift === "full" || r.shift.toLowerCase() === d.shift)), groups = outsideGroups(own.filter((r) => !kind || r.kind === kind)), group = groups.find((g) => g.key === open);
   const columns: Column<OutsideGroup>[] = [
     { id: "what", header: "What was made", value: (g) => g.what, width: 210, pinned: true, cell: (g) => <span className="new-two"><b>{g.what}</b><span className="hd-muted">{list(g.units)}</span></span> },
@@ -52,9 +53,9 @@ export function OutsidePage({ d, rows: all, from, span, floor }: { d: PageDay; r
     <Beside name="outside" panel={panel || undefined}>
       <Page>
         <QuietHead>What did we make for no order?</QuietHead>
-        <Strip label="Outside the orders" views={<DayTabs here="machines" records floor={floor} />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
-          filters={<Choice label="Over" all={OUTSIDE_SPANS.day} value={span === "day" ? "" : span} onChange={setSpan} options={Object.entries(OUTSIDE_SPANS).filter(([value]) => value !== "day").map(([value, label]) => ({ value, label }))} />}
-          on={[line, kind, span !== "day"].filter(Boolean).length} onClear={() => { setLine(""); setKind(""); setSpan(""); }} excel={{ run: () => excel(shown()), off: !groups.length }} />
+        <Strip label="Outside the orders" views={<DayTabs here="machines" records floor={floor} counts={counts} />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
+          filters={<Choice label="Over" all={OUTSIDE_SPANS.day} value={span === "day" ? "" : span} onChange={(v) => go({ span: v })} options={Object.entries(OUTSIDE_SPANS).filter(([value]) => value !== "day").map(([value, label]) => ({ value, label }))} />}
+          on={[line, kind, span !== "day"].filter(Boolean).length} onClear={() => { setLine(""); setKind(""); }} drops={["span"]} excel={{ run: () => excel(shown()), off: !groups.length }} />
         <div className="new-today">
           <DataTable phone="cards" toolbar={<CountFilter label="Kind" value={kind ? [kind] : []} onChange={(v) => setKind(v.find((x) => x !== kind) ?? "")} options={OUTSIDE.map((k) => ({ value: k, label: OUTSIDE_LABEL[k], count: own.filter((r) => r.kind === k).length }))} />} onShown={onShown} name="today-outside" label="Work outside the orders" zoom={false} pageSize={100} noun={{ one: "part", other: "parts" }} columns={columns} rows={groups} rowKey={(g) => g.key} openKey={open || null} onOpen={(g) => setOpen(open === g.key ? "" : g.key)}
             empty={<Empty title="Nothing outside the orders" action={kind || line ? <Button onClick={() => { setKind(""); setLine(""); }}>Clear the filters</Button> : undefined}>{kind || line ? "Another choice has some." : "Every piece is on an order."}</Empty>}

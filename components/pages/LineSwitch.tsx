@@ -10,6 +10,8 @@ export function LineSwitch({ line }: { line: ProductLine }) {
   const pick = (l: string) => {
     const q = new URLSearchParams(sp.toString());
     q.set(LINE_PARAM, l);
+    // a BoM, a size and a reason are of the line that was open
+    for (const own of ["boms", "kind", "why"]) q.delete(own);
     router.push(`${path}?${q}`);
   };
   return <LineFilter value={line} all={false} onPick={pick} />;

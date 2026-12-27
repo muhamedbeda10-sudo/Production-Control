@@ -35,10 +35,17 @@ body { margin: 0; }
 .strip .hd-tabs { flex-wrap: nowrap; overflow-x: auto; }
 .strip .hd-tabs > * { flex: none; }
 .strip .hd-pagebar-actions { flex-wrap: nowrap; inline-size: auto; white-space: nowrap; }
-.strip-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-2); min-block-size: 32px; }
+.strip-filters { display: flex; align-items: center; gap: var(--hd-space-3); min-block-size: 32px; }
+/* the filters grow narrow together before the line is too full; the room around them is for the ring of the one in hand */
+.strip-narrow { flex: 1 1 0; display: flex; align-items: center; gap: var(--hd-space-2); min-inline-size: 0; margin: -4px; padding: 4px; overflow-x: auto; scrollbar-width: none; }
+.strip-narrow > * { flex: none; }
+.strip-narrow > .hd-filter { flex: 0 1 auto; min-inline-size: 84px; }
 .strip-filters :is(.hd-select, .hd-choose), .new-pick > .hd-select { inline-size: auto; }
 .strip-filters .hd-filter > .hd-choose { inline-size: 100%; }
-.strip-filters > .hd-search { flex: 1 1 120px; max-inline-size: 220px; margin-inline-start: auto; }
+.strip-end { flex: none; display: flex; align-items: center; gap: var(--hd-space-2); }
+.strip-end > .hd-search { inline-size: 220px; }
+.strip-file { flex: none; }
+.strip-paper { display: none; }
 .strip-sub, .strip-one { display: inline-flex; }
 .strip-sub { margin-inline-end: var(--hd-space-3); }
 /* a choice of two to four stands open, in the same edge and height as a filter that opens; what narrows is coloured in both */
@@ -48,20 +55,25 @@ body { margin: 0; }
 .strip-one > .hd-segmented > :is([aria-checked="true"], [aria-pressed="true"]) { background: var(--hd-quiet); color: var(--hd-text); font-weight: 600; }
 .strip-one[data-on] > .hd-segmented { border-color: var(--hd-brand); }
 .strip-one[data-on] > .hd-segmented > :is([aria-checked="true"], [aria-pressed="true"]) { background: var(--hd-brand-tint); color: var(--hd-link); }
-@container (max-width: 1400px) { .strip-sub > .hd-segmented > * { padding-inline: 6px; } .strip-filters > .hd-filter { max-inline-size: 132px; } }
+@container (max-width: 1500px) { .strip-sub > .hd-segmented > * { padding-inline: 6px; } .strip-end > .hd-search { inline-size: 160px; } }
+/* beside a panel and on a phone: Print and Excel are their signs, the page's own buttons take a line under the views, the
+   search one over the filters, and the filters move under the finger, their end faded to say there are more */
 @container (max-width: 900px) {
-  .hd-shell .hd-main .strip > .hd-pagebar { flex-wrap: wrap; row-gap: var(--hd-space-2); }
-  .hd-shell .hd-main .strip .hd-pagebar-views { order: 1; flex: 1 0 100%; }
-  .strip-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-  .strip-filters > * { flex: none; }
-  .strip-filters > .hd-search { flex: none; inline-size: 180px; margin-inline-start: 0; }
+  .strip-file > span:not(.hd-busy) { display: none; }
+  .strip-file { padding-inline: 9px; }
+  .hd-shell .hd-main .strip[data-own] > .hd-pagebar { flex-wrap: wrap; row-gap: var(--hd-space-2); }
+  .hd-shell .hd-main .strip[data-own] .hd-pagebar-views { order: 1; flex: 1 0 100%; }
+  .hd-shell .hd-main .strip[data-own] .hd-pagebar-actions { order: 2; }
+  .strip-filters { flex-wrap: wrap; row-gap: var(--hd-space-2); }
+  .strip-narrow { padding-inline-end: 28px; mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+  .strip-narrow > .hd-filter { flex: none; max-inline-size: 180px; }
+  .strip-narrow > .strip-clear { order: -1; }
+  .strip-end:has(> .hd-search) { order: -1; flex: 1 0 100%; }
+  .strip-end > .hd-search { flex: 1 1 0; inline-size: auto; }
 }
-/* a phone's buttons take the whole line, and no line when none is left */
-@media (max-width: 640px) {
-  .hd-shell .hd-main .strip .hd-pagebar-actions { inline-size: 100%; }
-  .strip .hd-pagebar-actions:not(:has(> :not(.new-wide-only))) { display: none; }
-}
-@media (pointer: coarse) { .strip-one > .hd-segmented > * { min-block-size: var(--hd-touch); } }
+@media (max-width: 640px) { .hd-shell .hd-main .strip .hd-pagebar-actions { inline-size: 100%; } }
+@media (pointer: coarse) { :is(.strip-one, .strip-sub) > .hd-segmented > * { min-block-size: var(--hd-touch); } .strip .hd-pagebar-actions > a { display: inline-flex; align-items: center; min-block-size: var(--hd-touch); } }
+@media print { .strip-paper { display: block; } .strip-paper :is(h2, p) { margin: 0; } }
 /* a page's own list stands in a frame, as drawn and agreed (Beda, 17 and 22-12) */
 .new-list { display: flex; flex-direction: column; flex: 1; min-block-size: 0; min-inline-size: 0; padding: var(--hd-space-3) var(--hd-gutter) var(--hd-space-4); }
 :is(.new-list, .new-order-main .hd-section) > .hd-table-wrap { border: var(--hd-frame) solid var(--hd-border); border-radius: var(--hd-radius-block); overflow: hidden; }

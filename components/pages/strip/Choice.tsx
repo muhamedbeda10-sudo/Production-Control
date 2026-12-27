@@ -15,7 +15,9 @@ export function Choice({ label, all, value, options, onChange }: { label: string
 
 /** One filter of the strip that takes several choices together. */
 export function Choices({ label, value, options, onChange }: { label: string; value: string[]; options: ChoiceOption[]; onChange: (value: string[]) => void }) {
-  return <MultiSelect steady label={label} value={value} options={options} onChange={onChange} />;
+  // one picked that no row has now stays in the list, so what narrows is always named and can be taken off
+  const gone = value.filter((v) => !options.some((o) => o.value === v)).map((v) => ({ value: v, label: v, count: 0 }));
+  return <MultiSelect steady label={label} value={value} options={gone.length ? [...options, ...gone] : options} onChange={onChange} />;
 }
 
 /** Several choices kept in one word of the address; `known` = the choices there are. */
@@ -25,11 +27,8 @@ export function useChoices(key: string, known: Iterable<string>): [string[], (va
 }
 
 /** The BoMs that narrow a list of orders, the first filter after the line and the shift (Beda reads the BoM before the
- *  order). They go along between the views of Orders, so one with no row here still narrows and is still named: a list
- *  that left it out by itself would show orders nobody asked for. */
+ *  order). They go along between the views of Orders. */
 export function useBoms(rows: readonly { bom: string }[]) {
-  const [raw, set] = useAddress("boms"), found = useMemo(() => bomChoices(rows), [rows]);
-  const boms = useMemo(() => choicesOf(raw, new Set([...found.map((c) => c.value), ...raw.split(",").filter(Boolean)])), [raw, found]);
-  const options = [...found, ...boms.filter((b) => !found.some((c) => c.value === b)).map((b) => ({ value: b, label: b, count: 0 }))];
-  return { boms, holds: (r: { bom: string }) => !boms.length || boms.includes(r.bom), clear: () => set(""), pick: <Choices label="BoM" value={boms} options={options} onChange={(v) => set(choicesWord(v))} /> };
+  const options = useMemo(() => bomChoices(rows), [rows]), [boms, set] = useChoices("boms", options.map((o) => o.value));
+  return { boms, holds: (r: { bom: string }) => !boms.length || boms.includes(r.bom), clear: () => set([]), pick: <Choices label="BoM" value={boms} options={options} onChange={set} /> };
 }

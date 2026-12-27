@@ -18,7 +18,7 @@ import { WEEKLY_STAGES, filterWeeklyDays, owedOf, weeklyCoverage, weeklyMetricOf
 import type { WeekPlan } from "@/lib/tracking/planHistory";
 import { realityKey, type CellReality, type WeekReality } from "@/lib/domain/weekReality";
 import { Strip } from "@/components/pages/strip/Strip";
-import { Choice, Choices } from "@/components/pages/strip/Choice";
+import { Choices } from "@/components/pages/strip/Choice";
 
 const NONE = "–";
 const many = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "" : "s"}`;
@@ -104,7 +104,6 @@ export function WeekView({ plan, orders, mtrTo, d, seeDelivered, later, children
             <Field hideLabel label="Week"><Combobox label="Week" value={String(plan.planNo)} disabled={going} options={plan.planNos.map((w) => ({ value: String(w), label: `Week ${w}${w === plan.currentPlanNo ? ", this week" : ""}` }))}
               onChange={(v) => { if (!v) return; const w = Number(v); go(() => router.push(dayHref(`${plansHref("week")}${w === plan.currentPlanNo ? "" : `&plan=${w}`}`, d))); }} /></Field>
             <Choices label="Departments" value={picked ? picked.split(",") : []} onChange={(v) => setStage(v.join(","))} options={departments.map((s) => ({ value: s.value, label: s.label }))} />
-            <Choice label="Columns" all="What is left" value={wide ? "all" : ""} onChange={(v) => setWide(v ? "1" : "")} options={[{ value: "all", label: "All stations" }]} />
           </>}
           find={{ label: "Search in this week", placeholder: "BoM or order", value: find, onChange: setFind }} on={(needle ? 1 : 0) + (picked ? 1 : 0)} onClear={reset}
           print={{ run: print, off: !lines.length }}
@@ -113,6 +112,7 @@ export function WeekView({ plan, orders, mtrTo, d, seeDelivered, later, children
       </>}
       table={<div className="new-list new-week" data-full={wide || undefined}>
         <DataTable key={`${plan.planNo}|${picked}|${wide}`} fill={!printing} full phone={wide ? undefined : "cards"} label={`Weekly plan, week ${plan.planNo}${wide ? ", all stations" : ""}`} noun={{ one: "row", other: "rows" }} columns={columns} rows={lines} rowKey={(l) => l.key} busy={going}
+          toolbar={<Button aria-pressed={wide} onClick={() => setWide(wide ? "" : "1")}>All stations</Button>}
           groupBy={{
             key: (l) => l.day,
             closed: (iso) => !printing && !!days.find((x) => x.iso === iso)?.rows.every(doneOf),

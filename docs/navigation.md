@@ -48,4 +48,4 @@ Their state carries both figures (`LvState.punched` the punched, `punch` the pre
 The press is a `Pressing` row on the part in the ledger — never on a whole box, a panel or another part; a whole-box Punching row punches and presses.
 A **USS panel** of the panels' plan is made the same way, of two parts — `USS-SKID` and `USS-CASE` (`USS_PARTS`), each half a panel on the output and hours; an LSS panel stays one piece.
 
-**Excel and PDF.** A table's Export writes its rows as the page has filtered them, in the app's one Excel theme (`components/downloadXlsx.ts`, `lib/excel/workbook.ts`); the Weekly plan's sheet keeps its bands. PDF is the page printed: a printed page draws its whole table (`components/pages/usePrinting.ts`).
+**Excel and PDF.** Excel, last on the strip, writes the table's rows as the page has filtered them, in the app's one Excel theme (`components/downloadXlsx.ts`, `lib/excel/workbook.ts`); the Weekly plan's sheet keeps its bands. PDF is the page printed: a printed page draws its whole table (`components/pages/usePrinting.ts`).

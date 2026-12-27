@@ -31,7 +31,7 @@ const lineOf = (r: DelayRow) => (r.line ? LINE_NAME[r.line] : r.planLine);
 export function DelayRecord({ rows, asOf, d, canNote }: { rows: DelayRow[]; /** The newest recorded day: where each order stands is read on it. */ asOf: string | null; d: PageDay; canNote: boolean }) {
   const [at, setAt] = useAddress("state"), [find, setFind] = useAddress("find"), [open, show] = useAddress("order");
   const state = DELAY_STATES.find((s) => s === at) ?? "Open";
-  const [lineRaw, setLine] = useAddress("lineOf"), line = lineParam(lineRaw) ?? "";
+  const [lineRaw, setLine] = useAddress("line"), line = lineParam(lineRaw) ?? "";
   const orders = useMemo(() => notedOrders(rows, find).filter((o) => !line || o.now.line === line), [rows, find, line]);
   const shown = useMemo(() => orders.filter((o) => o.now.state === state), [orders, state]);
   const picked = open ? orders.find((o) => o.now.moKey === open) : undefined;

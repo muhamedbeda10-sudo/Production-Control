@@ -43,16 +43,16 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d,
   mtrTo: string | null; /** The week plan in work (transformers). */ weekNo: number | null; /** Components blasted that stand on no order, by component. */ shotUnplaced: Partial<Record<string, number>> | null; d: PageDay; hasClosed: boolean; canNote: boolean;
 }) {
   const [find, setFind] = useAddress("find"), [only, setOnly] = useAddress("only"), [group, setGroup] = useAddress("by");
-  const [status, setStatus] = useAddress("status"), [held, setHeld] = useChoices("held", HELD_ORDER), [monthRaw] = useAddress("month"), [weekRaw] = useAddress("week");
+  const [status, setStatus] = useAddress("status"), [held, setHeld] = useChoices("held", HELD_ORDER), [monthRaw] = useAddress("month");
   const { printing, print } = usePrinting(), loading = useClosedRows(status, hasClosed);
   const chip = CHIPS.find((c) => c === only) ?? null, by = GROUP_BY.find((g) => g === group) ?? null, near = group === NEAR;
 
   const months = useMemo(() => [...new Set(list.rows.flatMap((r) => r.months))].sort((a, b) => monthLabelSortKey(b) - monthLabelSortKey(a)), [list.rows]);
   const noMonth = list.rows.some((r) => !r.months.length), [monthsPicked, setMonth] = useChoices("month", [...months, NO_MONTH]);
-  // an address kept by hand may say the month alone, or a week another way; a month no order has is no filter
-  const month = monthsPicked.length ? monthsPicked : months.filter((m) => m.split(" ")[0].toLowerCase() === monthRaw.toLowerCase()).slice(0, 1);
+  // an address kept by hand may say the month alone, or a week another way
+  const month = monthsPicked.some((m) => m === NO_MONTH || months.includes(m)) || !monthRaw ? monthsPicked : months.filter((m) => m.split(" ")[0].toLowerCase() === monthRaw.toLowerCase()).slice(0, 1);
   const weeks = useMemo(() => (list.rows.some((r) => r.planWeek) ? planWeekOptions(list.rows.map((r) => r.planWeek)) : []), [list.rows]);
-  const [weeksPicked, setWeek] = useChoices("week", weeks.map((w) => w.value)), week = weeksPicked.length || !weekRaw ? weeksPicked : [weekRaw];
+  const [week, setWeek] = useChoices("week", weeks.map((w) => w.value));
   const kinds = useMemo(() => totals(list.rows.filter((r) => r.held !== "closed" && r.kva), (r) => r.kva, () => 1).sort((a, b) => a[0].localeCompare(b[0], "en", { numeric: true })), [list.rows]);
   const [kind, setKind] = useChoices("kind", kinds.map(([k]) => k));
   const bom = useBoms(useMemo(() => list.rows.filter((r) => status !== "" || r.held !== "closed"), [list.rows, status])), asked = JSON.stringify([month, week, held, kind, bom.boms]);

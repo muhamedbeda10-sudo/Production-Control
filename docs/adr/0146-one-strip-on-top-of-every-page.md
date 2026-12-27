@@ -11,9 +11,9 @@ Beda 27-12: what stands on top is out of order everywhere and its order changes 
 5. **One set of views a page.** Orders' seven views and Today's six stand in one row each; a list inside a view (the handover's steps, which report) stands first on the second line.
 6. **One look for a filter:** a button that says what it narrows by, coloured while it narrows, a list with a search, several choices where they make sense, a cross that takes it off; a choice of two to four stands open in the same frame. One press clears them all, the shift too.
 7. **Counts that pick rows and the grouping stand in the table's own toolbar**, over the rows they are about.
-8. A line that is too full moves under the finger on a phone or beside a panel; it never pushes the others.
+8. A line never breaks: the filters grow narrow together, then move under the finger. On a phone and beside a panel Print and Excel are their signs and the search has its own line.
 
-The addresses keep their words, so kept links and macros open as before. A filter that took one choice reads the older word and may hold several (`choicesOf`, `lib/domain/choices.ts`).
+The addresses keep their words, so kept links and macros open as before. A filter that took one choice reads the older word and may hold several; one that no row has now still narrows and is still named (`choicesOf`, `lib/domain/choices.ts`). One word changed: the data checks take one line, as every page does, and an address with two lines opens on all of them.
 
 ## Not taken
 

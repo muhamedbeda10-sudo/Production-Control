@@ -81,6 +81,7 @@ export function ReportFilters({ title, about, sub, excel, scope, reports, slug, 
         excel={{ run: exportExcel, busy: making, says: `${scope}. ${pages.length === 1 ? "Its page is a sheet" : `All ${pages.length} pages, a sheet each`}, the charts as Excel's own` }} />
       {wrong && <div className="new-says"><Notice tone="danger">{wrong}</Notice></div>}
       {sub && <p className="new-says hd-muted">{sub}</p>}
+      <div className="strip-paper"><h2>{title}</h2><p>{[sub, scope].filter(Boolean).join(". ")}</p></div>
     </>
   );
 }

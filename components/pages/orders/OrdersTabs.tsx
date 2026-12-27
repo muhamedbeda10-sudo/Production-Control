@@ -15,7 +15,7 @@ export function OrdersTabs({ here, d }: { /** None on one order's own page. */ h
   const sp = useSearchParams(), sees = useCanSee(), line = lineParam(sp.get(LINE_PARAM)), type = sp.get("type"), boms = sp.get("boms");
   const together = (href: string) => {
     const [path, query] = href.split("?"), q = new URLSearchParams(query);
-    if (line && here && ["push", "now", "finished"].includes(here)) q.set(LINE_PARAM, line);
+    if (line && here && ["push", "now", "finished", "delays"].includes(here)) q.set(LINE_PARAM, line);
     if (type) q.set("type", type);
     if (boms) q.set("boms", boms);
     return dayHref(q.size ? `${path}?${q}` : path, d);
