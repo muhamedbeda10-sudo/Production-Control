@@ -19,7 +19,7 @@ import { DAY_STEPS } from "@/lib/tracking/dashboard";
 export const metadata = { title: "Records — ATC" };
 export const dynamic = "force-dynamic";
 
-type Query = Partial<Record<"view" | "day" | "shift" | "from" | "to" | "output" | "q" | "cell" | "kind" | "paper" | "span" | "as", string>>;
+type Query = Partial<Record<"view" | "day" | "shift" | "from" | "to" | "output" | "q" | "cell" | "kind" | "paper" | "span" | "row" | "stage" | "show" | "as", string>>;
 const VIEWS: Record<string, Exclude<RecordsTab, "machines" | "outside">> = { look: "look", rows: "rows", papers: "papers", attendance: "attendance", stops: "stops", downtime: "stops" };
 
 /** Records, built anew (#1287, ADR 0134): what of the day's papers asks for an answer, every row, each paper and where its
@@ -43,8 +43,9 @@ export default async function NewRecordsPage({ searchParams }: { searchParams: P
   const iso = (v?: string) => (v && parseISODate(v) ? v : null), from = iso(sp.from), to = iso(sp.to), period = view === "rows" && from && to && from < to ? { from, to } : null;
   const d = await pageDay({ ...sp, day: period?.to ?? sp.day ?? (view === "rows" ? sp.from : undefined) });
   const top = <><DayPick d={d} /><NewCounts d={d} /></>;
-  // the same rows by BoM, a day at a time (#1398)
-  if (view === "rows" && sp.as === "bom" && !period) return <>{top}<DayTreePage d={d} floor={may.floor} counts={{}} /></>;
+  // the day opens on its drawing, by BoM (#1398, #1400); what is asked for by name, and a period, is read in the table
+  const named = narrowed || sp.paper || sp.row || sp.stage || sp.show;
+  if (view === "rows" && !period && (sp.as ? sp.as === "bom" : !named)) return <>{top}<DayTreePage d={d} floor={may.floor} counts={{}} /></>;
   const output = view === "rows" && !period ? DAY_STEPS.find(([stage]) => stage === sp.output)?.[0] : undefined;
   const feed = await timed("new.records", () => recordsFeed(period?.from ?? d.day, period?.to ?? d.day, output));
   if (!feed) return <>{top}<Page><PageHead title="Records" /><Empty title="Nothing is recorded yet">The papers show here once they are recorded.</Empty></Page></>;

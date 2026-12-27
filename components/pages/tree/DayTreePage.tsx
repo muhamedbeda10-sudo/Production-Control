@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Beside, Empty, Failed, Fold, Link, Loading, SearchInput, SidePanel } from "hadi-ui";
+import { Page } from "@/components/pages/kit";
 import { QuietHead } from "@/components/pages/QuietHead";
 import { readDayPaper, readDayTree } from "@/app/orders/treeActions";
 import { downloadXlsx } from "@/components/downloadXlsx";
@@ -58,7 +59,7 @@ export function DayTreePage({ d, floor, counts }: { d: PageDay; floor: boolean; 
       <QuietHead>What did the day&apos;s papers come to?</QuietHead>
       <Strip label="Records" views={<DayTabs here="rows" records floor={floor} counts={counts} />} sub={<RowsOrTree tree />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
         on={(line ? 1 : 0) + (needle ? 1 : 0)} onClear={() => { setLine(""); setQ(""); }} find={{ label: "Search a BoM", placeholder: "BoM or component", value: q, onChange: setQ }} excel={{ run: excel, off: !boms.length }} />
-      {body()}
+      <Page>{body()}</Page>
     </Beside>
   );
 }
