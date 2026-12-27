@@ -42,9 +42,13 @@ describe("ADR 0076: acting as the account an API token proved", () => {
     expect(me?.isAdmin).toBe(true);
     expect(me?.perms).toContain("report.record");
   });
-  it("ADR 0113: is entered only by the API, for the account of a valid token", () => {
+  it("ADR 0113: is entered only by the API, for the account of a valid token, and by the assistant to prepare a card", () => {
     const callers = sourceFiles(["app", "lib", "components"]).filter((f) => /\bactingAs\s*\(/.test(code(f)));
-    expect(callers).toEqual(["lib/server/apiTokens.ts"]);
+    expect([...callers].sort()).toEqual(["lib/server/apiTokens.ts", "lib/server/assistant/cards.ts"]);
+    // ADR 0142: once, for the person who asked, around a tool that prepares; the press runs as the signed-in person
+    const cards = readFileSync("lib/server/assistant/cards.ts", "utf8");
+    expect(cards.match(/\bactingAs\(/g)).toHaveLength(1);
+    expect(cards).toMatch(/actingAs\(d\.userId, async \(user\) => \{[^}]*return tool\.run\(/);
     // ADR 0076: the token's hash found, and only an active one (not revoked, not past its end) runs
     const api = readFileSync("lib/server/apiTokens.ts", "utf8");
     expect(api).toMatch(/where: \{ hash: hashOf\(token\) \}/);

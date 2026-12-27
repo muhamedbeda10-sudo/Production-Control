@@ -1,5 +1,8 @@
+import { createElement } from "react";
+import { HadiProvider } from "hadi-ui";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { turnsOf } from "@/components/pages/assistant/turns";
+import { sinceTurn, turnsOf as turns } from "@/components/pages/assistant/turns";
 import { withOrders } from "@/lib/domain/assistant/links";
 import { ROW_LETTERS, rowSaid, seesSaid } from "@/lib/domain/assistant/picked";
 import { askSchema } from "@/lib/schemas/assistant";
@@ -7,7 +10,8 @@ import type { AskShown } from "@/lib/server/assistant/talks";
 
 // What the assistant's panel shows and sends (#1330). The figures and the names are the server's; here is only their look.
 
-const asked = (a: Partial<AskShown>): AskShown => ({ id: 1, question: "إيه المتأخر؟", more: false, state: "done", doing: "", why: null, error: "", answer: null, at: "2026-12-27T10:00:00.000Z", ...a });
+const turnsOf = (asks: readonly AskShown[]) => turns(asks, () => {});
+const asked = (a: Partial<AskShown>): AskShown => ({ id: 1, question: "إيه المتأخر؟", more: false, state: "done", doing: "", why: null, error: "", answer: null, cards: [], at: "2026-12-27T10:00:00.000Z", ...a });
 
 describe("the orders an answer names", () => {
   it("open their page, the longer name before one it begins with", () => {
@@ -36,6 +40,15 @@ describe("the rows picked on a page", () => {
   });
 });
 
+describe("the words the empty panel opens on (#1362)", () => {
+  it("say how many orders moved, stopped and will be late, and from which day", () => {
+    const say = (from: string, asked: string | null = null) => sinceTurn({ asked, from, to: "2026-12-26", worked: 1033, finished: 4, stopped: 0, late: 33, willBeLate: 18 }).answer!;
+    expect(say("2026-12-23")).toMatchObject({ says: "الأوردرات من \u206623 Dec\u2069 لحد \u206626 Dec\u2069", figures: [{ value: "1,033" }, { value: "4" }, { value: "0" }, { value: "33" }, { value: "18" }] });
+    expect(say("2026-12-23", "2026-12-24").says).toMatch(/^من آخر مرة سألتني، الأوردرات من/);
+    expect(say("2026-12-26").says).toBe("الأوردرات يوم \u206626 Dec\u2069");
+  });
+});
+
 describe("the turns of a conversation", () => {
   it("show what is being looked up while it is written", () => {
     expect(turnsOf([asked({ state: "working", doing: "Reading the orders" })])).toMatchObject([
@@ -58,5 +71,20 @@ describe("the turns of a conversation", () => {
   });
   it("draw an answer kept without a part that came later", () => {
     expect(() => turnsOf([asked({ answer: { text: "Yes." } as AskShown["answer"] })])).not.toThrow();
+  });
+});
+
+describe("the changes under an answer", () => {
+  const card = { id: 7, title: "Stop on GR", changes: [{ field: "Duration", after: "2 h" }], state: "waiting" as const, save: "Record the stop", error: "" };
+  const drawn = (c: Partial<AskShown["cards"][number]>) => {
+    const [, a] = turnsOf([asked({ answer: { text: "Ready.", next: [], buttons: [], sources: [], orders: [] }, cards: [{ ...card, ...c }] })]);
+    return renderToStaticMarkup(createElement(HadiProvider, null as never, a.body));
+  };
+  it("show what will be saved and the button that saves it", () => {
+    expect(drawn({})).toMatch(/Stop on GR.*Duration.*2 h.*Record the stop/);
+    expect(drawn({ state: "done" })).not.toContain("Record the stop");
+  });
+  it("say why one was not saved, and offer no press that does nothing", () => {
+    expect(drawn({ state: "failed", error: "GR stood then already." })).toMatch(/new-card-over.*GR stood then already\./);
   });
 });

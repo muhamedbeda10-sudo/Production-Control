@@ -1,7 +1,9 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { askAssistant, changeAssistantTalk, stopAssistant } from "@/app/assistant/actions";
+import { askAssistant, changeAssistantTalk, decideAssistantCard, stopAssistant } from "@/app/assistant/actions";
+import type { CardShown } from "@/lib/domain/assistant/changes";
+import type { SinceShown } from "@/lib/server/assistant/since";
 import type { AskShown, AssistantState, TalkShown } from "@/lib/server/assistant/talks";
 
 // The conversation that is open, kept beside the pages (ADR 0142): it goes on while the person walks from page to page,
@@ -14,9 +16,10 @@ export interface Held {
   /** Being read from the server. */ opening: boolean;
   /** A question still being answered in another conversation: the server takes one at a time. */ away: number | null;
   /** What it may still do this month. */ month: Pick<AssistantState, "blocked" | "near" | "trouble"> | null;
+  /** What moved on the orders since this person asked last. */ since: SinceShown | null;
 }
 
-const NOTHING: Held = { talk: null, title: "", asks: [], opening: false, away: null, month: null };
+const NOTHING: Held = { talk: null, title: "", asks: [], opening: false, away: null, month: null, since: null };
 const LOST = "This may not have reached the server. Check your connection and ask again.", GONE = "The answer did not come. Reload the page and open the conversation again.";
 const NOT_STOPPED = "The connection is away, so it is not stopped yet. It stops once the connection is back.";
 const EVERY = 900, AFTER_A_FAULT = 3000;
@@ -47,6 +50,9 @@ type Talked = { id: number; title: string; asks: AskShown[] };
 export const readTalks = (words: string) => read<TalkShown[]>(`talks=${encodeURIComponent(words)}`);
 /** What it may still do this month: read when the panel opens, when an answer ended, and when the limit was changed. */
 export const readMonth = () => read<AssistantState>("").then((r) => { if (r.ok) set({ month: r.data }); });
+
+/** What moved on the orders: read when an empty conversation opens, on another page, and again by the person. Without it the panel opens as it did. */
+export const readSince = () => read<{ since: SinceShown | null }>("since=1").then((r) => { set({ since: r.ok ? r.data.since : null }); });
 
 /** The name a conversation got with its first answer, or by the person. */
 const readTitle = async (): Promise<void> => {
@@ -85,7 +91,7 @@ export async function send(q: { question: string; more?: boolean } & (Where | { 
   if (isBusy(held) || held.opening || held.away !== null) return;
   const mine = turn, id = --sent, again = "again" in q ? q.again : null;
   const where: Where = "again" in q ? asked.get(q.again) ?? { place: "", picked: [], pickedOf: 0 } : { place: q.place, picked: q.picked, pickedOf: q.pickedOf };
-  const one: AskShown = { id, question: q.question, more: !!q.more, state: "working", doing: "", why: null, error: "", answer: null, at: new Date().toISOString() };
+  const one: AskShown = { id, question: q.question, more: !!q.more, state: "working", doing: "", why: null, error: "", answer: null, cards: [], at: new Date().toISOString() };
   asked.set(id, where);
   set({ asks: [...held.asks, one] });
   const r = await askAssistant({ talk: held.talk, question: q.question, more: one.more, ...where, again: again !== null && again > 0 ? again : null }).catch(() => null);
@@ -118,6 +124,32 @@ export async function stopIt(): Promise<string | null> {
   return r ? (r.ok ? null : r.error) : NOT_STOPPED;
 }
 
+const SAVING_EVERY = 1000, SAVING_MOST = 60;
+/** A change still being saved when its answer was read: looked at until it says how it ended. */
+async function settled(askId: number, cardId: number): Promise<CardShown | null> {
+  for (let i = 0; i < SAVING_MOST; i++) {
+    const now = await read<AskShown>(`ask=${askId}`), c = now.ok ? now.data.cards.find((x) => x.id === cardId) : undefined;
+    if (c && c.state !== "busy") return c;
+    if (!now.ok && i > 2) return null;
+    await new Promise((f) => window.setTimeout(f, SAVING_EVERY));
+  }
+  return null;
+}
+const putCard = (c: CardShown) => set({ asks: held.asks.map((a) => (a.cards.some((x) => x.id === c.id) ? { ...a, cards: a.cards.map((x) => (x.id === c.id ? c : x)) } : a)) });
+/** The person's press on a change it prepared; says why when it was not saved. */
+export async function pressCard(card: CardShown, save: boolean): Promise<string | null> {
+  if (card.state !== "waiting") return null;
+  putCard({ ...card, state: "busy" });
+  const r = await decideAssistantCard({ id: card.id, save }).catch(() => null);
+  if (r?.ok) { putCard(r.data); return r.data.error || null; }
+  // it may have been saved although its reply was lost: the server says how it stands
+  const on = held.asks.find((a) => a.cards.some((x) => x.id === card.id));
+  const now = on && await settled(on.id, card.id);
+  putCard(now || card);
+  if (now && now.state !== "waiting") return now.error || null;
+  return r?.error ?? "The connection was lost. Look whether it says saved before you press again.";
+}
+
 /** Leaves the open conversation: an answer being written in it goes on, and is followed. */
 const leave = (next: Partial<Held>): number => {
   const last = held.asks.at(-1);
@@ -135,6 +167,8 @@ export async function openTalk(id: number): Promise<string | null> {
   const last = r.data.asks.at(-1), on = last?.state === "working" ? last.id : null;
   set({ title: r.data.title, asks: r.data.asks, opening: false, ...(on !== null && { away: null }) });
   if (on !== null) follow(on, 0);
+  // a change still being saved when the conversation was left is looked at until it ended
+  for (const a of r.data.asks) for (const c of a.cards) if (c.state === "busy") void settled(a.id, c.id).then((now) => { if (now) putCard(now); });
   return null;
 }
 
