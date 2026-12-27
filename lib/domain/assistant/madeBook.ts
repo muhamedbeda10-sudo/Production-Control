@@ -477,6 +477,13 @@ function planWith(spec: MadeBookIn, w: MadeWith, chosen: Choice | null, choices:
       const text = (v: Cell) => (typeof v === "number" ? (c.format === "day" ? 15 : formatNumber(v).length + (/\.0/.test(c.fmt) ? 3 : 0) + (c.spec.unit?.length ?? 0)) : String(v ?? "").length);
       plan.widths[x - 1] = c.spec.width ?? Math.max(t.cols.length > 1 ? plan.widths[x - 1] ?? 0 : 0, Math.min(60, Math.max(9, Math.min(c.head.length, 22) + 4, ...vals.slice(0, 2000).map((v) => text(v) + 3))), c.spark.length ? 16 : 0);
     });
+    // words longer than their column stand on more lines, or they run over what is beside them
+    t.rowAt.forEach((r) => {
+      const lines = Math.max(1, ...t.cols.map((c, k) => { const v = plan.cells.get(`${r},${t.left + k}`)?.v; return typeof v === "string" ? Math.ceil((v.length + 2) / plan.widths[t.left + k - 1]) : 1; }));
+      if (lines === 1) return;
+      t.cols.forEach((_, k) => { const x = plan.cells.get(`${r},${t.left + k}`)!; if (typeof x.v === "string" && x.v.length + 2 > plan.widths[t.left + k - 1]) x.s = { ...x.s, wrap: true, middle: true }; });
+      plan.heights.set(r, Math.max(plan.heights.get(r) ?? 0, Math.min(400, 6 + 14 * lines)));
+    });
     // under each group its subtotal, and under all of them the total
     const under = (row: number, from: number, to: number, label: string, last: boolean) => {
       const got = new Map<number, { v: Cell; f: string }>(), on = soft(color, last ? 0.82 : 0.9);

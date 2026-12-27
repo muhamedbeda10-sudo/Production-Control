@@ -47,6 +47,13 @@ describe("a made Excel file", () => {
     expect(cell(short, 2, 2)?.s).toMatchObject({ size: 18 });
     expect(cell(short, 2, 2)?.s.wrap).toBeUndefined();
   });
+  it("puts words longer than their column on more lines", () => {
+    const words = new Spoken(""), l = new Ledger(), t = table({ columns: [{ from: "line", head: "Line" }, { from: "made", head: "Made" }] }), rows: Rows = { ...STAGES, rows: [{ line: "Painting: Top Cover 0/1, Tank 0/1; ".repeat(4), made: 3 }, { line: "TR", made: 1 }] };
+    const p = planBook({ title: "Work", sheets: [{ name: "One", blocks: [t] }] }, { rows: new Map([[t, rows]]), value: (s) => words.value(s, l), words: (s) => words.text(s, l), formula: (s) => words.formula(s, l) });
+    expect(cell(p, 2, 1)?.s.wrap).toBe(true);
+    expect(p.sheets[0].heights.get(2)).toBeGreaterThan(40);
+    expect(p.sheets[0].heights.get(3)).toBeUndefined();
+  });
   it("tries each value of a list in the formulas, and names the one that breaks them", () => {
     const rows: Rows = { ...STAGES, rows: [...STAGES.rows, { line: "Zero", made: 3, plan: 0 }] }, words = new Spoken(""), l = new Ledger();
     const made = (share: string) => { const t = table({ columns: [{ from: "line", head: "Line" }, { from: "made", head: "Made" }, { from: "plan", head: "Plan" }] }); return planBook({ title: "Work", sheets: [{ name: "One", blocks: [{ kind: "figures", items: [{ name: "Line", choose: { column: "[Work!Line]" } }, { name: "Share", formula: share }] }, t] }] }, { rows: new Map([[t, rows]]), value: (s) => words.value(s, l), words: (s) => words.text(s, l), formula: (s) => words.formula(s, l) }); };

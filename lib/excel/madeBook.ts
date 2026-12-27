@@ -18,7 +18,7 @@ function write(cell: ExcelJS.Cell, { v, f, fmt, s, link }: PlanCell, font: strin
   if (fmt && fmt !== "General") cell.numFmt = fmt;
   cell.font = { name: font, size: s.size ?? 10, ...(s.bold && { bold: true }), ...(s.italic && { italic: true }), ...(link && { underline: true }), color: { argb: argb(s.ink ?? "1F2937") } };
   if (s.fill) cell.fill = solid(s.fill);
-  cell.alignment = { vertical: s.wrap && !s.line && !s.middle ? "top" : "middle", ...(s.align && { horizontal: s.align, ...(s.align !== "center" && { indent: 1 }) }), ...(s.wrap && { wrapText: true }) };
+  cell.alignment = { vertical: s.wrap && !s.line && !s.middle ? "top" : "middle", ...(s.align && { horizontal: s.align, ...(s.align !== "center" && { indent: 1 }) }), ...(s.wrap && { wrapText: true }), ...(/[\u0600-\u06ff]/.test(fmt ?? "") && { readingOrder: "rtl" as const }) }; // "18 أوردر" reads from the right
   if (s.line || s.part) cell.border = { ...(s.line && BORDERS[s.line](s.lineInk)), ...(s.part && { right: side("thick", "FFFFFF") }) };
 }
 
