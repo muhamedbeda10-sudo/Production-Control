@@ -154,8 +154,8 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", { timeout: 40_000
   });
 
   it("is told with each question what is new for this person, counted from the papers that were in (#1362)", async () => {
-    const { newSince } = await import("@/lib/server/assistant/since"), { factoryDayISO, serialOf } = await import("@/lib/domain/dates");
-    const now = new Date(), ago = (days: number) => new Date(now.getTime() - days * 86_400_000), day = (n: number) => factoryDayISO(ago(n));
+    const { newSince } = await import("@/lib/server/assistant/since"), { factoryDayISO, serialOf } = await import("@/lib/domain/dates"), { addDaysISO } = await import("@/lib/domain/dateSlicer");
+    const now = new Date(), ago = (days: number) => new Date(now.getTime() - days * 86_400_000), day = (n: number) => addDaysISO(factoryDayISO(now), -n);
     await db.$executeRawUnsafe(`TRUNCATE "TrackRow" RESTART IDENTITY CASCADE`); // what another test of this database left
     days.now = [2, 4].map((n) => serialOf(day(n))!);
     const past = async (userId: number, at: Date, state = "done") => db.assistantTalk.create({ data: { userId, title: "x", asks: { create: { question: "q", state, createdAt: at } } } });

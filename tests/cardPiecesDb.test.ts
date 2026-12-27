@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { factoryDayISO } from "@/lib/domain/dates";
 
 // What a card holds (#1370) against a real PostgreSQL: a list set on its card, in Change history with its reason, sent
 // again to go back, and put back as it came; a card made before another change is refused.
@@ -21,7 +22,7 @@ describe.skipIf(!URL)("what a card holds, kept", () => {
     return (await auth.actingAs(ownerId, async (user) => {
       const hidden = auth.hiddenTabsOf(user), tool = tools.toolsFor({ hidden, user }).find((t) => t.name === name)!, checked = tools.checkToolInput(tool, input);
       if (!checked.ok) return { ok: false, text: checked.error };
-      return tool.run(checked.input, { user, hidden, now: new Date(), todayISO: new Date().toISOString().slice(0, 10), toolUseId: `api_${tag}` });
+      return tool.run(checked.input, { user, hidden, now: new Date(), todayISO: factoryDayISO(new Date()), toolUseId: `api_${tag}` });
     }))!;
   }
   const propose = async (input: Record<string, unknown>) => { const r = await run("propose_card_pieces", { kind: "machine", reason: "as Beda asked", ...input }); expect(r.ok, r.text).toBe(true); return r.action!.id; };

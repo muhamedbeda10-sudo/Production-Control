@@ -20,7 +20,7 @@ import { WORK_CENTRE_LABEL } from "@/lib/domain/shifts";
 import type { TodayPage as Feed } from "@/lib/server/todayPage";
 import type { DeptDayRow } from "@/lib/tracking/dayDepts";
 import { machinesTitle, rowMachine, type DayMachine } from "@/lib/tracking/dayMachines";
-import type { DayGlance } from "@/lib/tracking/dayGlance";
+import type { GlanceSoon } from "./DayCards";
 import { STOOD } from "@/lib/tracking/workRules";
 import { DayTabs } from "./DayTabs";
 import { FINISHED, finishedWords, mostWords, outsideWords, shareWords, STATE } from "./dayWords";
@@ -38,7 +38,7 @@ const percent = (x: number) => { const n = Math.round(x * 100); return `${n > 0 
 
 /** Today (#1326, ADR 0141): is the day recorded right, and what did each machine make. The cards ask, the machines stand
  *  against their usual day, and under them what the day added up to. */
-export function TodayPage({ page, glance, d, canAnswer, records, floor }: { page: Feed; glance: Promise<DayGlance | null>; d: PageDay; canAnswer: boolean; records: boolean; floor: boolean }) {
+export function TodayPage({ page, glance, d, canAnswer, records, floor }: { page: Feed; glance: GlanceSoon; d: PageDay; canAnswer: boolean; records: boolean; floor: boolean }) {
   const r = useRecords(page.feed, d), href = useViewHref(), [open, setOpen] = useAddress("open"), [every, setEvery] = useAddress("machines");
   const goTo = useOpen(), phone = useMedia("(max-width: 640px)");
   const live = r.rows.filter((e) => !e.voided), quiet = page.machines.filter((m) => m.state === "none"), machines = every === "all" ? page.machines : page.machines.filter((m) => m.state !== "none");

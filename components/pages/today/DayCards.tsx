@@ -30,9 +30,11 @@ const hours = (h: number) => `${formatFigure(Math.round(h * 100) / 100)} h`;
 /** Before "Show more". */
 const SHOWN = 4, ASKED = 2;
 
+/** The late orders and the month: here with the page, or on their way. */
+export type GlanceSoon = { is: DayGlance | null } | Promise<DayGlance | null>;
 /** The head of Today: what asks, one drawing each. Late orders and the month follow the page; the papers, the machines and
  *  what is recorded right stand with it. */
-export function DayCards({ page, glance, d, rows, look, canAnswer, floor, onMachine }: { page: Feed; glance: Promise<DayGlance | null>; d: PageDay; rows: readonly LogEntry[]; look: readonly LogEntry[]; canAnswer: boolean; floor: boolean; onMachine: (key: string) => void }) {
+export function DayCards({ page, glance, d, rows, look, canAnswer, floor, onMachine }: { page: Feed; glance: GlanceSoon; d: PageDay; rows: readonly LogEntry[]; look: readonly LogEntry[]; canAnswer: boolean; floor: boolean; onMachine: (key: string) => void }) {
   const href = useViewHref(), kinds = reviewCounts(look).kinds, outside = OUTSIDE.map((k) => ({ k, n: rows.filter((e) => outsideOf(e) === k).length }));
   const nobody = page.noAttendance.map((a) => `${deptName(a.dept)}, ${a.shift.toLowerCase()}`), off = outside.reduce((n, x) => n + x.n, 0);
   const machine = machineToLookAt(page.machines), stood = standing(page.machines), people = page.shift;
@@ -65,8 +67,8 @@ export function DayCards({ page, glance, d, rows, look, canAnswer, floor, onMach
 const topOf = (xs: { key: string; label: string; value: number }[]) => (xs.length <= SHOWN ? xs : [...xs.slice(0, SHOWN - 1), { key: "rest", label: "Other", value: xs.slice(SHOWN - 1).reduce((n, x) => n + x.value, 0), quiet: true }]);
 
 /** The late orders and the month's plans, as Orders and Plans say them. */
-function GlanceCards({ of, d }: { of: Promise<DayGlance | null>; d: PageDay }) {
-  const g = use(of);
+function GlanceCards({ of, d }: { of: GlanceSoon; d: PageDay }) {
+  const g = "is" in of ? of.is : use(of);
   if (!g) return <Tile size="wide" title="The late orders and the plans could not be read"><p>Refresh the page to try again.</p></Tile>;
   const { late, roads } = g, plans = roads.filter((r) => r.state !== "none"), left = plans[0]?.workDays ?? 0;
   return (

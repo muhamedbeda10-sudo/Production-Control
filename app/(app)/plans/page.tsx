@@ -1,5 +1,4 @@
-import { opened } from "@/components/pages/opened";
-import { Suspense } from "react";
+import { opened, ready } from "@/components/pages/opened";
 import { DayPick } from "@/components/pages/DayPick";
 import { NewCounts } from "@/components/pages/NewCounts";
 import { Empty, Loading, Page, PageHead } from "@/components/pages/kit";
@@ -39,13 +38,13 @@ async function page({ searchParams }: { searchParams: Promise<{ day?: string; sh
     const later = feed && feed.plan.planNo === feed.plan.currentPlanNo ? weekRealityOf(d.day).catch((e: unknown) => { logError("[plans] the week's likely days failed", e); return null; }) : null;
     return (
       <>{top}
-        {feed ? <WeekView key={`${feed.plan.planNo}|${d.day}`} {...feed} d={d} seeDelivered={trackerPartsSeen(hidden, "TR").delivered} later={later}><Suspense><Ended day={d.day} week={feed.plan.planNo!} card /></Suspense></WeekView>
+        {feed ? <WeekView key={`${feed.plan.planNo}|${d.day}`} {...feed} d={d} seeDelivered={trackerPartsSeen(hidden, "TR").delivered} later={later}>{await ready(Ended({ day: d.day, week: feed.plan.planNo!, card: true }), null)}</WeekView>
           : <Page><PageHead title="Weekly plan" /><Empty title="No weekly plan yet">It shows once a weekly sheet is in.</Empty></Page>}</>
     );
   }
   if (sp.view === "all") {
     const plans = await timed("new.plans", () => monthPlans(d.day));
-    return <>{top}{plans ? <PlansView plans={plans.filter((p) => lines.includes(p.line))} d={d} week={lines.includes("TR")}>{lines.includes("TR") && <Suspense fallback={<Loading />}><Weeks day={d.day} /></Suspense>}</PlansView> : NOTHING}</>;
+    return <>{top}{plans ? <PlansView plans={plans.filter((p) => lines.includes(p.line))} d={d} week={lines.includes("TR")}>{lines.includes("TR") && await ready(Weeks({ day: d.day }), <Loading />)}</PlansView> : NOTHING}</>;
   }
   if (sp.view === "months") {
     // the departments follow: each recorded day of both sides is of today's inputs first
@@ -58,7 +57,9 @@ async function page({ searchParams }: { searchParams: Promise<{ day?: string; sh
     return <>{top}{orders ? <ComparePage orders={orders} lines={lines} d={d} /> : NOTHING}</>;
   }
   const got = await timed("new.plans.month", () => plansOpening(d.day, lines));
-  return <>{top}{got ? <MonthPage {...got} d={d} late={<Suspense fallback={<Loading />}><Late d={d} lines={lines} /></Suspense>} ended={got.plan.week && <Suspense><Ended day={d.day} week={got.plan.week.week - 1} /></Suspense>} /> : NOTHING}</>;
+  if (!got) return <>{top}{NOTHING}</>;
+  const [late, ended] = await Promise.all([ready(Late({ d, lines }), <Loading />), got.plan.week && ready(Ended({ day: d.day, week: got.plan.week.week - 1 }), null)]);
+  return <>{top}<MonthPage {...got} d={d} late={late} ended={ended} /></>;
 }
 
 /** The week plans come in after the month plans: a week that is over is read on its own last day's run. */

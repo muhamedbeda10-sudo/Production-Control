@@ -7,7 +7,6 @@ import { Copy } from "lucide-react";
 import { Button, DataTable, Empty, Link, Section, useToast } from "hadi-ui";
 import { bomCounts } from "@/components/pages/OrderName";
 import { Page } from "@/components/pages/Page";
-import { downloadXlsx } from "@/components/downloadXlsx";
 import { copyPainted, paintedColumns, paintedKey } from "@/components/pages/handover/painted";
 import { DrawnFirst } from "@/components/pages/DrawnFirst";
 import { Lanes, type Lane, type LaneCard } from "@/components/pages/Lanes";
@@ -68,7 +67,7 @@ export function CallsPage({ feed: first, later, lines, d, canNote, handover }: P
     <Page>
       <QuietHead>Orders: which to push, and who to call</QuietHead>
       <Strip label="Orders" views={<OrdersTabs here="push" d={d} />} sub={<OrdersInside here="push" d={d} />} line={pickLine} filters={pickType} on={on} onClear={clear}
-        print={{ run: print, off: !rows.length }} excel={{ run: () => downloadXlsx(excelRows(calls), `Orders to push ${d.day}`, "Orders"), off: !rows.length }} />
+        print={{ run: print, off: !rows.length }} excel={{ run: async () => (await import("./callsExcel")).callsExcel(calls, d.day), off: !rows.length }} />
       {moved.bar && <div className="new-says">{moved.bar}</div>}
       <DrawnFirst name="orders.push" plain={printing} question="Which orders are late, and who to call?" drawing={lanes.length ? <Lanes label="Late orders by who to call" lanes={lanes} few={4} /> : <div className="new-today"><Empty title="No order is late">None is expected after its due day.</Empty></div>} table={<div className="new-today new-calls">
         {!late && <Empty title="No order is late">What will be late stands under this, the most units first.</Empty>}
@@ -117,12 +116,3 @@ function Folded({ title, note, open, toggle, end, children }: { title: string; n
 }
 
 const orderHref = (r: CallRow, d: PageDay) => dayHref(traceHref({ mo: r.mo, line: r.line }), d);
-
-/** Every open order in the page's groups, for Excel. */
-function excelRows(calls: ReturnType<typeof callsOf>): Record<string, string | number>[] {
-  const line = (group: string) => (r: CallRow): Record<string, string | number> => ({
-    Group: group, Order: r.mo, BoM: r.bom, Line: LINE_NAME[r.line], Type: r.type, Customer: r.customer, SOI: r.soi, "Plan months": r.months.join(", "), Required: r.required, Left: r.left,
-    Due: r.due ?? "", "Days late": r.daysLate ?? "", Expected: r.expected ?? "", "What holds it": r.holds, "Why late": r.reason ?? "", "Recovery plan": r.recovery,
-  });
-  return [...calls.late.flatMap((g) => g.rows.map(line(g.title))), ...calls.soon.map(line("Will be late")), ...calls.rest.map(line("Not late"))];
-}
