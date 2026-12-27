@@ -9,7 +9,7 @@ import { LateBar, LeftBar } from "@/components/pages/orders/Bars";
 import { lineColor } from "@/components/pages/report/look";
 import { PlansTabs } from "@/components/pages/plans/PlansTabs";
 import { QuietHead } from "@/components/pages/QuietHead";
-import { WeekDays } from "@/components/pages/OrdersLazyViews";
+import { FactoryMap, WeekDays } from "@/components/pages/OrdersLazyViews";
 import { useOpen } from "@/components/pages/panel/useOpen";
 import { useAddress } from "@/components/pages/useAddress";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
@@ -19,7 +19,8 @@ import { ordersHref, plansHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { PlanCard, PlansOverview } from "@/lib/server/plansPage";
 import type { KindRow } from "@/lib/tracking/workRules";
-import { perDay, queueTitle, roadsTitle, weekTitle, type StationQueue } from "@/lib/tracking/planRoads";
+import { mapTitle } from "@/lib/tracking/factoryMap";
+import { perDay, roadsTitle, weekTitle } from "@/lib/tracking/planRoads";
 import { STATE } from "./roadState";
 import { Strip } from "@/components/pages/strip/Strip";
 
@@ -29,8 +30,6 @@ const some = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "
 const planHref = (r: { line: ProductLine; month: string }, d: PageDay, key: string) => dayHref(`${plansHref("all")}&month=${encodeURIComponent(r.month)}&plan=${encodeURIComponent(key)}`, d);
 /** The plan's own orders, in one list. */
 const ordersOf = (r: { line: ProductLine; month: string }, d: PageDay) => dayHref(`${ordersHref("order", r.line)}&month=${encodeURIComponent(r.month)}`, d);
-/** The station in Orders, on the component its days are of (`whole` = all of it). */
-const queueHref = (q: StationQueue, d: PageDay, whole = false) => dayHref(`${ordersHref("station", q.line)}&at=${q.station}${whole ? "" : `&find=${encodeURIComponent(q.find)}`}`, d);
 
 /** Plans (#1325, ADR 0141, R016, R022, R023): will each line's month finish, what is left of the work by type, which
  *  station has the longest queue, and how the week goes. `late` = the late orders by day, `ended` = the weeks before:
@@ -38,13 +37,18 @@ const queueHref = (q: StationQueue, d: PageDay, whole = false) => dayHref(`${ord
 export function MonthPage({ plan, d, late, ended }: { plan: PlansOverview; d: PageDay; late: ReactNode; ended: ReactNode }) {
   const open = useOpen(), phone = useMedia("(max-width: 640px)"), [ofRaw, setOf] = useAddress("of");
   const asked = lineParam(ofRaw), of = plan.types.find((t) => t.line === asked) ?? plan.types[0], over = plan.workDays <= 0;
-  const known = plan.queues.filter((q) => q.days !== null), unknown = plan.queues.filter((q) => q.days === null), toCut = plan.toCut.filter((c) => c.components > 0);
+  const mapped = plan.map.find((m) => m.line === asked)?.line ?? plan.map[0]?.line;
   const grew = plan.roads.flatMap((r) => (r.plan?.grew ? [{ r, plan: r.plan, g: r.plan.grew }] : [])), week = plan.week, weekHref = dayHref(plansHref("week"), d);
   return (
     <Page>
       <QuietHead>Will the plan finish, and what changed in it?</QuietHead>
       <Strip label="Plans" views={<PlansTabs here="month" d={d} week={plan.types.some((t) => t.line === "TR")} />} excel={{ run: async () => downloadWorkbook((await import("./monthSheets")).monthSheets(plan), `Plans ${d.day}`) }} />
       <div className="new-today new-month">
+        <Section title={plan.queuesAre === "failed" ? "The queues are not known just now" : plan.queuesAre === "early" ? `Nothing is recorded up to ${formatDayShort(d.day)}` : mapTitle(plan.map)} note={plan.queuesAre === "read" ? `Working days to clear what waits, papers up to ${formatDayShort(d.day)}` : undefined}
+          end={phone && plan.queuesAre === "read" && plan.map.length > 1 && <Segmented label="Line of the map" value={mapped} onChange={(v) => setOf(v)} options={plan.map.map((m) => ({ value: m.line, label: m.line }))} />}>
+          {plan.queuesAre === "failed" ? <Notice tone="warning">The queues could not be read. Refresh the page to try again.</Notice> : plan.queuesAre === "early" ? <p className="hd-muted new-foot">A queue is worked out from the papers. Pick a later day.</p>
+            : mapped && <FactoryMap map={plan.map} line={mapped} phone={phone} d={d} />}
+        </Section>
         <Section title={roadsTitle(plan.roads)} note={over ? "No working day of the month is left" : `${some(plan.workDays, "working day")} left after ${formatDayShort(d.day)}`}>
           <div className="plan-lines">{plan.roads.map((r) => <LineCard key={r.line} road={r} over={over} end={plan.monthEnd} d={d} />)}</div>
           <p className="hd-muted new-foot">Made counts the month&apos;s own plan to date, the units the MTR took with no paper too. The pace is what the line finished over its last 7 recorded days, any order.</p>
@@ -62,13 +66,6 @@ export function MonthPage({ plan, d, late, ended }: { plan: PlansOverview; d: Pa
             end={plan.types.length > 1 && <Segmented label="Line" value={of.line} onChange={(v) => setOf(v)} options={plan.types.map((t) => ({ value: t.line, label: phone ? t.line : LINE_NAME[t.line] }))} />}>
             <DataTable label={`What is left, ${LINE_NAME[of.line]}`} zoom={false} noun={{ one: "type", other: "types" }} columns={kindColumns(of.line, d, phone, Math.max(1, ...of.rows.map((r) => r.late)))} rows={of.rows} rowKey={(r) => r.kind}
               empty={<Empty title="Nothing is left">Every order of this line is finished.</Empty>} />
-          </Section>
-          <Section title={plan.queuesAre === "failed" ? "The queues are not known just now" : plan.queuesAre === "early" ? `Nothing is recorded up to ${formatDayShort(d.day)}` : queueTitle(plan.queues)} note="Working days to clear what waits, by the slowest component">
-            {plan.queuesAre === "failed" ? <Notice tone="warning">The queues could not be read. Refresh the page to try again.</Notice> : plan.queuesAre === "early" ? <p className="hd-muted new-foot">A queue is worked out from the papers. Pick a later day.</p> : known.length > 0 && (
-              <LyingBars label="Working days to clear each station's queue" unit="days" items={known.map((q) => ({ label: phone ? q.short : `${q.label}: ${q.component.toLowerCase()}`, value: q.days! < 10 ? Math.round(q.days! * 10) / 10 : Math.round(q.days!), onOpen: () => open(queueHref(q, d)) }))} />
-            )}
-            {unknown.length > 0 && <p className="hd-muted new-foot">Nothing was made there in the last days, so its days are not known: {unknown.map((q, i) => <span key={q.label}>{i > 0 && "; "}{q.label}, <Link href={queueHref(q, d, true)}>{formatFigure(q.waiting)} waiting</Link></span>)}.</p>}
-            {toCut.length > 0 && <p className="new-foot">Components not cut yet: {toCut.map((c, i) => <span key={c.line}>{i > 0 && ", "}{LINE_NAME[c.line]} <Link href={dayHref(`${ordersHref("station", c.line)}&at=Cut`, d)}>{formatFigure(c.components)}</Link></span>)}.</p>}
           </Section>
         </div>
         {week && (

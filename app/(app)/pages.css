@@ -36,6 +36,8 @@ body { margin: 0; }
 .strip .new-tabs { overflow: hidden; }
 .strip .hd-tabs { flex-wrap: nowrap; overflow-x: auto; }
 .strip .hd-tabs > * { flex: none; }
+/* many views stand closer, so that the last one is in sight at his window */
+.strip .hd-tabs:has(> :nth-child(12)) > * { padding-inline: var(--hd-space-2); }
 .strip .hd-pagebar-actions { flex-wrap: nowrap; inline-size: auto; white-space: nowrap; }
 .strip-filters { display: flex; align-items: center; gap: var(--hd-space-3); min-block-size: 32px; }
 /* the filters grow narrow together before the line is too full; the room around them is for the ring of the one in hand */
@@ -373,6 +375,42 @@ p.new-links { display: flex; }
 .plan-two > * { min-inline-size: 0; }
 /* a station's name with its component is read whole: the days are of that component */
 .plan-two .hd-lying span { white-space: normal; }
+/* The factory map (#1346): a pile a station; its colour is the length of its queue, said in words under it too */
+.fmap { display: grid; gap: var(--hd-space-3); container-type: inline-size; }
+.fmap-lines { display: grid; gap: var(--hd-space-4); }
+.fmap:not([data-phone]) .fmap-lines { padding: var(--hd-space-4); border: var(--hd-frame) solid var(--hd-border); border-radius: var(--hd-radius-block); background: var(--hd-surface); }
+.fmap [data-length="long"] { --pile: var(--hd-danger-fill); --pile-ink: var(--hd-danger); }
+.fmap [data-length="growing"] { --pile: var(--hd-warning-fill); --pile-ink: var(--hd-warning); }
+.fmap [data-length="short"] { --pile: var(--hd-success-fill); --pile-ink: var(--hd-success); }
+.fmap-line { display: grid; grid-template-columns: 116px minmax(0, 1fr); align-items: center; gap: var(--hd-space-3); }
+.fmap-line h3 { margin: 0; font-size: 18px; }
+.fmap ol { display: grid; grid-template-columns: repeat(var(--fmap-n), minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
+.fmap li { position: relative; min-inline-size: 0; }
+.fmap-stop { display: grid; justify-items: center; gap: var(--hd-space-1); padding: var(--hd-space-2) var(--hd-space-1); border-radius: var(--hd-radius-block); color: inherit; text-align: center; text-decoration: none; }
+a.fmap-stop:hover { background: var(--hd-quiet); }
+.fmap-pile { max-inline-size: 100%; block-size: auto; overflow: visible; }
+.fmap-floor [data-face="top"] { fill: color-mix(in srgb, var(--hd-sign-steel-top) 55%, var(--hd-quiet)); }
+.fmap-floor [data-face="left"] { fill: color-mix(in srgb, var(--hd-sign-steel-left) 55%, var(--hd-quiet)); }
+.fmap-floor [data-face="right"] { fill: color-mix(in srgb, var(--hd-sign-steel-right) 55%, var(--hd-quiet)); }
+.fmap-plate [data-face="top"] { fill: color-mix(in srgb, var(--pile) 86%, white); }
+.fmap-plate [data-face="left"] { fill: color-mix(in srgb, var(--pile) 84%, black); }
+.fmap-plate [data-face="right"] { fill: color-mix(in srgb, var(--pile) 62%, black); }
+.hd-root[data-theme="dark"] .fmap-floor { opacity: 0.55; }
+.fmap-unknown { fill: none; stroke: var(--hd-muted); stroke-width: 2; stroke-dasharray: 6 5; }
+.fmap-words { display: grid; min-inline-size: 0; font-size: 14px; line-height: 1.35; }
+.fmap-name { font-weight: 600; }
+.fmap-days { color: var(--pile-ink, inherit); font-size: 26px; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.fmap-what { font-weight: 600; }
+.fmap-sure { color: var(--hd-muted); }
+/* the way of the work, from a station to the next */
+.fmap:not([data-phone]) li + li::before { content: ""; position: absolute; inset-block-start: var(--fmap-way); inset-inline-start: 0; inline-size: 11px; block-size: 11px; border: solid var(--hd-muted); border-width: 3px 3px 0 0; rotate: 45deg; translate: -50% -50%; }
+/* beside the panel, or on a tablet: the line's name stands over its stations */
+@container (max-width: 860px) { .fmap:not([data-phone]) .fmap-line { grid-template-columns: minmax(0, 1fr); } .fmap:not([data-phone]) .fmap-days { font-size: 20px; } }
+.fmap-key { display: flex; flex-wrap: wrap; gap: var(--hd-space-1) var(--hd-space-4); margin: 0; color: var(--hd-muted); font-size: 14px; }
+.fmap-key [data-length]::before { content: ""; display: inline-block; inline-size: 10px; block-size: 10px; margin-inline-end: 6px; border-radius: 2px; background: var(--pile); }
+.fmap[data-phone] .fmap-line { grid-template-columns: minmax(0, 1fr); }
+.fmap[data-phone] ol { grid-template-columns: minmax(0, 1fr); gap: var(--hd-space-2); }
+.fmap[data-phone] .fmap-stop { grid-template-columns: 112px minmax(0, 1fr); align-items: center; justify-items: start; gap: var(--hd-space-3); padding: var(--hd-space-2) var(--hd-space-3); border: var(--hd-frame) solid var(--hd-border); text-align: start; }
 .plan-h3 { margin: 0 0 var(--hd-space-2); font-size: 16px; }
 .plan-words { display: inline-block; white-space: normal; }
 /* Today (#1326): what the day asks in cards, each machine against its usual day */
@@ -487,3 +525,20 @@ p.new-links { display: flex; }
 .new-macro[data-gone] strong{text-decoration:line-through}
 /* The bar of a macro stands over a phone's menu, not on it: a person goes from page to page while it is open */
 :root:has(.hd-bottom) .hd-stepbar { inset-block-end: calc(var(--hd-bottom-size, 57px) + 12px); }
+
+/* Plans, Month against month: a change off one line, more to its right and less to its left. */
+.change b { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.change[data-way="up"] b { color: var(--hd-success); }
+.change[data-way="down"] b { color: var(--hd-warning); }
+.changes { display: grid; margin: 0; padding: var(--hd-space-2) var(--hd-space-4); border: var(--hd-frame) solid var(--hd-card-line); border-radius: var(--hd-radius-block); background: var(--hd-surface); list-style: none; font-size: 16px; }
+.changes li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); align-items: center; gap: var(--hd-space-4); padding-block: 14px; }
+.changes li + li { border-block-start: 1px solid var(--hd-border); }
+.changes-from { text-align: end; font-variant-numeric: tabular-nums; }
+.changes-bar { --room: calc(100% - 72px); position: relative; display: block; block-size: 26px; }
+.changes-bar::before { content: ""; position: absolute; inset-block: -6px; inset-inline-start: calc(var(--room) * var(--zero)); inline-size: 2px; background: var(--hd-muted); }
+.changes-bar i { position: absolute; inset-block: 4px; inline-size: calc(var(--room) * var(--of)); border-radius: 4px; print-color-adjust: exact; }
+.changes-bar b { position: absolute; inset-block-start: 1px; inset-inline-start: calc(var(--room) * var(--zero) + 10px); font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.changes [data-way="up"] i { inset-inline-start: calc(var(--room) * var(--zero)); background: var(--hd-success-fill); }
+.changes [data-way="up"] .changes-bar b { inset-inline-start: calc(var(--room) * (var(--zero) + var(--of)) + 10px); color: var(--hd-success); }
+.changes [data-way="down"] i { inset-inline-start: calc(var(--room) * (var(--zero) - var(--of))); background: var(--hd-warning-fill); }
+.changes [data-way="down"] .changes-bar b { color: var(--hd-warning); }

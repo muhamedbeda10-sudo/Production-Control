@@ -29,7 +29,7 @@ What Beda asked for since December that a new page must still do, by page. A box
 - [x] Where each line's month ends at this pace, what it needs a working day and what it makes
 - [x] What was added, corrected and cancelled in each plan, with the day and the file; other months still open named
 - [x] What is left by type, a line at a time; each type opens its orders
-- [x] The working days of queue at each station, by its slowest component; what has no pace named apart
+- [x] The working days of queue at each station, by its slowest component, as a map of the stations; what has too few papers named apart
 - [x] Late orders at the end of each recorded day of the month
 - [x] The week: how much of its sheet, rows left from earlier weeks, days that passed open; day by day with one search box, finished rows folded; one cell a component (what is left and where it waits), its stations on a press, the whole table under All stations
 - [x] The week in work: the day each line is likely to leave beside the sheet's, and what of it fits by the week's end, with the station that is full
@@ -84,6 +84,8 @@ What Beda asked for since December that a new page must still do, by page. A box
 
 ## Before each release
 - [ ] `npm run compare:pages` says identical
+- [ ] Every report opened on the trial copy by its **live** definition (`get_reports` with its slug, never the seeded one): as it opens, on a day (`?day=`) and over a period (`?from=&to=`), the Production report first (109 broke every report over a period: the copy's own was by day)
+- [ ] Nothing in the release PR stands as "not tried": a page or a control nobody opened keeps it on `dev`
 - [ ] Number lock and screen lock on the live inputs
 - [ ] Full tests, types, lint, build; one review on the release PR
 - [ ] Live version read and each new page opened

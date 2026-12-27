@@ -4,7 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-Nothing yet.
+## 2026-12-27 evening 112, Riyadh (the map of the factory #1346, month against month #1348, the three things of the day #1347)
+
+- Deploy note: no migration, no recorded figure changed. Way back: release 111, master `b1d97c06`.
+- **The map of the factory** (#1346, R023): Plans opens on where work piles up: each line's stations in the order of the work, a pile a station as high as the working days waiting there, red over 10, and how sure that is. A press opens the station beside the page. It takes the place of the queue bars.
+- **A calculation changed, by Beda's word of 27-12** (R023): a component a station has papers of on fewer than 4 of the line's last 10 recorded days gives no days to clear any more, only its units and "too few papers". So on Plans, a station's panel, the `bottlenecks` report source (with a new column Days with papers) and `get_bottlenecks`. A station's panel colours its days by the same limits (over 10 red, was over 5).
+- **The three things of the day** (#1347, R033): one read says what to hear first, for the assistant: who holds the most late orders, a request past its day, the longest queue, the papers not in. No page shows it by itself.
+- **Month against month** (#1348, R034): a view of Plans says whether the factory does better than before, on the same number of working days: each transformer component handed over beside the month before, and each department's change off one line. Work on a day off counts on neither side, and a department with papers on fewer than 8 days in 10 is named, not compared. Excel, and the report source `monthCompare` for reports and the assistant.
 
 ## 2026-12-27 evening 111, Riyadh (the BoM first everywhere and Plans in drawings #1373, a switch for the cards #1380)
 
@@ -14,6 +20,7 @@ Nothing yet.
 - Through the API: a report column's `sign` says what its words are drawn as (component, line, machine or none).
 - Working now, Finished, Asked for and Work on no order fill the window and open to the full screen as the other lists do; The week keeps its own views.
 - **A switch for the cards** (#1380): "Explain what I point at" in the account's menu, "Cards off" in the round menu; kept on the account, on until it is turned off. With it off no card opens over what the mouse rests on, on any page or report; a press opens the side panel as before. By asking too: `propose_cards_shown`; `get_card_pieces` says how it stands. No migration, no figure changed.
+- **All the Production report's pages in sight on the strip** (#1369): its thirteen views stand closer, the last ones no longer cut off at a wide window.
 
 ## 2026-12-27 evening 110, Riyadh (a report over a period opens again)
 
