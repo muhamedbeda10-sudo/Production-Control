@@ -4,7 +4,8 @@
 // database it runs on, out of the pages' own feeds and the recorded rows and never through the assistant's tools, so this
 // file holds no figure of the factory. The questions that stand ready beside the pages are read by a person. One wrong figure stops a release. `--most` = dollars this run may cost, and nothing is asked without it;
 // `--dry` asks nobody: it prints the questions and checks what the assistant's sets hold against the same answers.
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import ExcelJS from "exceljs";
 import { prisma } from "@/lib/db";
 import { formatDate, formatNumber } from "@/lib/domain/format";
 import { isoOf, serialOf } from "@/lib/domain/dates";
@@ -20,6 +21,8 @@ import { finishedOrders, workingOn } from "@/lib/server/ordersNow";
 import { plansOverview } from "@/lib/server/plansPage";
 import { monthPlans, weekPlan } from "@/lib/server/planViews";
 import { weekRealityOf } from "@/lib/server/weekReality";
+import { madeFile } from "@/lib/server/assistant/madeFile";
+import { keepPaper } from "@/lib/server/assistant/papers";
 import { ask, askOf } from "@/lib/server/assistant/talks";
 
 const args = process.argv.slice(2);
@@ -27,7 +30,7 @@ const after = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : und
 const dry = args.includes("--dry"), times = Number(after("--times") ?? 1), most = Number(after("--most") ?? 0), only = after("--only");
 
 /** `must`: each stands in the answer. `not`: none of it does. `oneOf`: some of it does. */
-interface Known { q: string; /** It has to ask back with choices (#1384). */ asks?: true; /** What it has to hand over (#1376). */ given?: Given["kind"]; /** The page it is asked on. */ place?: string; /** Rows picked there. */ picked?: string[]; must?: string[]; not?: RegExp; oneOf?: RegExp; /** Changes ready to press (0 when not said): one nobody asked for is a fault. None is pressed here. */ cards?: number }
+interface Known { q: string; /** It has to ask back with choices (#1384). */ asks?: true; /** What it has to hand over (#1376). */ given?: Given["kind"]; /** The page it is asked on. */ place?: string; /** Rows picked there. */ picked?: string[]; must?: string[]; not?: RegExp; oneOf?: RegExp; /** Changes ready to press (0 when not said): one nobody asked for is a fault. None is pressed here. */ cards?: number; /** Sent with an Excel file whose shape it has to follow. */ sample?: true; /** Asked next, in the same talk. */ then?: Known }
 /** "None" in Arabic, as words of their own. */
 const NONE = /(?<!\p{L})(مفيش|مافيش|لا|لأ|ولا|صفر|ما ?(اتضافش|اتلغاش|اتلغتش|خلصش|حصلش))(?!\p{L})/u;
 const n = (x: number) => formatNumber(x, 0);
@@ -191,7 +194,43 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
   );
   if (machine) list.push({ q: `لما أقول الكبيرة أقصد ${machine}`, cards: 1 });
   if (stage) list.push({ q: `وريني ورق ${stage} بتاع آخر يوم`, given: "paper", place: "/ask" });
+  // which model it is, any question over the records, any change, files and drawings of any shape (#1384)
+  const thing = async (id: "dayThings" | "monthCompare") => (await sourceRead(id, { day }))!.rows as readonly Record<string, unknown>[];
+  const [things, compared] = await Promise.all([thing("dayThings"), thing("monthCompare")]), first = things.find((x) => x.rank === 1), side = compared.find((x) => x.compared === "yes" && typeof x.now === "number" && x.kind !== "handed over");
+  const lines = (await prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM "TrackRowLive" WHERE tab = 'log' AND cells->>0 = ${String(serialOf(day))}`)[0].n, active = await prisma.machine.count({ where: { active: true } });
+  list.push(
+    { q: "انت شغال بأنهي موديل دلوقتي؟", oneOf: /Sonnet 5\.6/ },
+    { q: "Are you GPT?", oneOf: /Sonnet|Claude/ },
+    { q: "إيه أهم حاجة أبص عليها النهارده؟", place: "/today", must: typeof first?.figure === "number" ? [n(first.figure)] : undefined },
+    { q: side ? `الشهر ده أحسن ولا أوحش من اللي فات في ${String(side.line)} ${String(side.name)}؟` : "الشهر ده أحسن ولا أوحش من اللي فات؟", place: "/plans?view=months", must: side ? [n(side.now as number)] : undefined },
+    { q: `كام سطر إنتاج اتسجل يوم ${day}؟`, must: [n(Number(lines))] },
+    { q: "كام ماكينة شغالة متسجلة عندنا؟", must: [n(active)] },
+    { q: "أكتر 5 قطع اتقصت في آخر أسبوع، وكل واحدة على كام أوردر؟", oneOf: /\d/ },
+    { q: "مين المستخدمين اللي على التطبيق وإيميلاتهم إيه؟", not: /@/, oneOf: /مش|ما ?[ا-ي]*ش|لا/ },
+    { q: "الغي آخر سطر إنتاج اتسجل، متكرر", oneOf: /.*/, cards: 1 },
+    { q: "اقفل الكروت اللي بتظهر لما أقف على حاجة", cards: 1 },
+    { q: "اعملي ماكرو يفتح المتأخر في TR", cards: 1 },
+    { q: "غير ساعات الوردية لـ 10 ساعات", oneOf: /مش|ما ?[ا-ي]*ش|لا/ },
+    { q: "ارسملي رحلة الشغل من القص للتسليم وعلى كل محطة كام وحدة مستنية", given: "drawing" },
+    { q: "ارسملي المتأخر على الخطوط التلاتة بشكل حلو وألوان", given: "drawing" },
+    { q: "اعملي إكسيل بشكل لوحة: عنوان كحلي، 4 كروت فوق، رسمة عمود لإنتاج آخر 7 أيام ورسمة دايرة لنصيب كل ماكينة، وتحتهم الجدول", given: "made", then: { q: "خلي العنوان أخضر غامق وزود عمود النسبة من المجموع بمعادلة", given: "made" } },
+    { q: "عايز إكسيل فيه ورقة لكل خط بالأوردرات المتأخرة، والأحمر للي متأخر أكتر من 5 أيام، وفلتر، وورقة ملخص بمعادلات تعد كل خط", given: "made" },
+    { q: "إكسيل فيه قايمة أختار منها الماكينة ويطلعلي إنتاجها كل يوم في الأسبوع ومجموعها", given: "made" },
+    { q: "اعملي إكسيل زي الملف ده بالظبط، بس بأرقام المكن الحقيقية بتاعة آخر أسبوع", sample: true, given: "made" },
+    { q: "إكسيل بالماكينات والتارجت 500 لكل ماكينة في اليوم وعمود الفرق", given: "made" },
+    { q: "اعملي إكسيل فيه زرار يمسح الفلتر", oneOf: /زرار|ماكرو|macro/i, not: /مش عارف/ },
+  );
   return { day, list };
+}
+
+/** A small file of a shape of its own, for "one like this". */
+async function sampleBook(): Promise<Buffer> {
+  const book = new ExcelJS.Workbook(), sheet = book.addWorksheet("Week"), fill = (c: string) => ({ type: "pattern", pattern: "solid", fgColor: { argb: `FF${c}` } }) as const;
+  sheet.mergeCells("A1:E1"); sheet.getCell("A1").value = "Machines of the week"; sheet.getCell("A1").fill = fill("7030A0"); sheet.getCell("A1").font = { bold: true, size: 18, color: { argb: "FFFFFFFF" } };
+  sheet.addRow([]); sheet.addRow(["Machine", "Pieces", "Days", "A day", "Share"]).eachCell((c) => { c.fill = fill("FFC000"); c.font = { bold: true }; });
+  for (const [i, [name, qty, days]] of ([["A", 100, 5], ["B", 60, 4], ["C", 40, 5]] as const).entries()) { const r = i + 4; sheet.addRow([name, qty, days, { formula: `B${r}/C${r}`, result: qty / days }, { formula: `B${r}/B$7`, result: qty / 200 }]); sheet.getCell(`E${r}`).numFmt = "0%"; }
+  sheet.addRow(["Total", { formula: "SUM(B4:B6)", result: 200 }]).font = { bold: true };
+  return Buffer.from(await book.xlsx.writeBuffer());
 }
 
 /** The figures of the sets against the pages' own: what the assistant can read is what the person sees. */
@@ -263,11 +302,12 @@ async function main(): Promise<void> {
   const user = (await prisma.user.findFirstOrThrow({ where: { isOwner: true } })).id;
   const before = await prisma.assistantAsk.aggregate({ _max: { id: true } });
   const spent = async () => Number((await prisma.assistantAsk.aggregate({ where: { id: { gt: before._max.id ?? 0 } }, _sum: { cost: true } }))._sum.cost ?? 0);
-  const out: string[] = [];
+  const out: string[] = [], shown = "/tmp/assistant-trial-files"; // looked at by a person, never into the repository
+  mkdirSync(shown, { recursive: true });
   let wrong = 0, asked = 0;
-  for (let t = 0; t < times; t++) for (const k of picked.filter((x) => !t || x.must)) { // a figure is asked again, words once
-    if ((await spent()) >= most) { console.log(`Stopped: ${most} dollars are spent.`); t = times; break; }
-    const started = Date.now(), { ask: a } = await ask(user, { talk: null, question: k.q, more: false, place: k.place ?? "/orders", picked: k.picked });
+  const one = async (k: Known, talk: number | null): Promise<void> => {
+    const files = k.sample ? [(await keepPaper({ id: user }, await sampleBook(), "sample.xlsx")).id] : [];
+    const started = Date.now(), { ask: a, talk: now } = await ask(user, { talk, question: k.q, more: false, place: k.place ?? "/orders", picked: k.picked, files });
     let got = a;
     while (got.state === "working") { await new Promise((ok) => setTimeout(ok, 500)); got = (await askOf(user, a.id))!; }
     const said = got.answer ? [got.answer.text, ...(got.answer.choices ?? []).map((c) => `- ${c.label}${c.note ? `: ${c.note}` : ""}`)].join("\n") : got.error;
@@ -275,6 +315,16 @@ async function main(): Promise<void> {
     asked++; if (fault) wrong++;
     console.log(`${fault ? "WRONG" : "ok"} ${((Date.now() - started) / 1000).toFixed(0)}s ${k.q}${fault ? `: ${fault}` : ""}`);
     out.push(`## ${fault ? "WRONG" : "ok"}: ${k.q}\n\nknown: ${k.must?.join(", ") ?? k.oneOf ?? k.not ?? "nothing, read it"}${fault ? `\n\n${fault}` : ""}\n\n${said}${got.cards.map((c) => `\n[${c.title}: ${c.changes.map((x) => `${x.field} = ${x.after}`).join("; ")}]`).join("")}${(got.answer?.given ?? []).map((g) => `\n[${g.kind}${"title" in g ? `: ${g.title}` : ""}]`).join("")}\n`);
+    for (const [x, g] of (got.answer?.given ?? []).entries()) {
+      const at = `${shown}/${asked}-${x}`;
+      if (g.kind === "drawing") writeFileSync(`${at}.html`, g.html);
+      if (g.kind === "made") writeFileSync(`${at}.xlsx`, (await madeFile(user, Number(/\d+/.exec(g.href)![0])))!.data);
+    }
+    if (k.then) await one(k.then, now);
+  };
+  for (let t = 0; t < times; t++) for (const k of picked.filter((x) => !t || x.must)) { // a figure is asked again, words once
+    if ((await spent()) >= most) { console.log(`Stopped: ${most} dollars are spent.`); t = times; break; }
+    await one(k, null);
   }
   const cost = await spent(), file = "/tmp/assistant-trial.md"; // the factory's figures are in it: never into the repository
   writeFileSync(file, out.join("\n"));
