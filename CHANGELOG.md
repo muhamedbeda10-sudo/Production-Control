@@ -8,7 +8,7 @@ Nothing yet.
 
 ## 2026-12-27 afternoon 102, Riyadh (the card over a thing brings what is not in view, drawn #1355)
 
-- Deploy note: no migration, no figure changed. Way back: release 101, master `WAYBACK`.
+- Deploy note: no migration, no figure changed. Way back: release 101, master `206e04b7`.
 - **The card over a thing brings what is not in view, drawn** (#1355): stand on an order (its number anywhere, a report too, or any cell of its row) and see how much is finished, its components' way through the stations with the one that holds it, its last ten days, when it is due and expected, its last paper and why it is late. On a recorded row: its machine's days against the usual one with this row marked, its paper's photo on the row, where it went, who recorded it. On a machine, a line's plan, a month plan, a type and a department of the day: the last days against the usual day or the target, what is left and where it stands. What a word means moved to the column's head, a state and one line at the foot; a cell with nothing new has no card. No figure or rule changes.
 
 ## 2026-12-27 afternoon 101, Riyadh (the Report's tables and the tabs with life #1343)
