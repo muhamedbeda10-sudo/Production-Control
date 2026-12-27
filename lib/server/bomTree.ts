@@ -1,6 +1,7 @@
 import "server-only";
 import type { ProductLine } from "@/lib/domain/lines";
 import { bomTreeOf, type BomTree } from "@/lib/tracking/bomTree";
+import { byBom } from "@/lib/tracking/dayTree";
 import { norm } from "@/lib/tracking/partsMap";
 import type { LogEntry } from "@/lib/tracking/recordingLog";
 import { partedBy } from "@/lib/tracking/rowPlaces";
@@ -22,16 +23,18 @@ export async function bomTree(line: ProductLine, of: { mo?: string; bom?: string
   if (madeBy.length === 1) return bomTree(line, { bom: madeBy[0] }, day);
   if (!one && !asked?.model) return null;
   const bom = one?.rows[0]?.bom || of.bom || "", bomOf = run && planBomOf(run, day), mos = new Set((one?.rows ?? []).map((r) => norm(r.mo)));
-  const onBom = (e: LogEntry) => { const at = bomOf?.(e); return (at?.line === line && norm(at.bom) === norm(bom)) || (e.line === line && norm(e.bom || e.fg) === norm(bom)); };
+  // its rows are those the plan reads as its own; a map's name the plan does not have, those that write it
+  const onBom = (e: LogEntry) => { const at = bomOf?.(e); return (at?.line === line && norm(at.bom) === norm(bom)) || (!one && e.line === line && norm(e.bom || e.fg) === norm(bom)); };
+  const ofBom = (e: LogEntry) => (bomOf ? byBom(e, bomOf) : [e]).filter(onBom);
   // where a row was placed decides, not the order its paper names
   const onMo = (e: LogEntry) => (e.placedOn?.length ? e.placedOn.some((p) => mos.has(norm(p.mo))) : mos.has(norm(e.mo)));
-  const [view, check, rows] = await Promise.all([of.mo ? partsMapView(line, bom, { mo: of.mo }) : asked, bomPartsCheck(line).catch(() => null), logRowsOf(day, (e) => onBom(e) || (!!of.mo && onMo(e)))]);
+  const [view, check, rows] = await Promise.all([of.mo ? partsMapView(line, bom, { mo: of.mo }) : asked, bomPartsCheck(line).catch(() => null), logRowsOf(day, (e) => ofBom(e).length > 0 || (!!of.mo && onMo(e)))]);
   const refused = Object.fromEntries((check?.issues ?? []).flatMap((i) => { const id = i.card?.input.line_id; return i.kind === "lineInvalid" && typeof id === "number" ? [[id, i.what]] : []; }));
   return bomTreeOf({
     line, bom, day, scope: of.mo ? "mo" : "bom", name: of.mo ? one?.rows[0]?.mo ?? of.mo : bom, map: view?.model ?? null, madeBy,
     orders: (one?.rows ?? []).map((r) => ({ mo: r.mo, ordered: r.required, finished: r.made, due: r.due })), needs: one?.needs ?? [],
     lines: (view?.rows ?? []).filter((r) => !r.voided).map((r) => ({ id: r.id, component: r.component, partNo: r.partNo, name: r.name, pcs: r.pcs, key: r.key, group: r.group })), refused,
-    ...(of.mo ? { rows: rows.filter(onMo), mapRows: rows.filter(onBom), took: (e: LogEntry) => tookOf(e, mos) } : { rows }),
+    ...(of.mo ? { rows: rows.filter(onMo), mapRows: rows.flatMap(ofBom), took: (e: LogEntry) => tookOf(e, mos) } : { rows: rows.flatMap(ofBom) }),
   });
 }
 

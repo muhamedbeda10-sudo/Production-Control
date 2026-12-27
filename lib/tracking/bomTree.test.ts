@@ -108,6 +108,8 @@ describe("a row on several orders", () => {
     const stud = row(1, { stage: "Stud Welding", planStage: "Welding", qty: 250, placedOn: [{ mo: "1", units: 250 }] }), step = row(2, { stage: "Welding", planStage: "Welding", qty: 90, went: { orders: 0, outside: 0, waiting: 0, nothing: 0, step: 90, already: 0, at: "step" } });
     const [c] = dayTreeOf({ day: "2026-12-20", rows: [stud, step], made: [{ line: "TR", bom: "B1", component: "Tank", stage: "Welding", units: 250 }], needs: new Map(), bomOf }).boms[0].components;
     expect(c.stages.map((s) => [s.stage, s.units, s.step])).toEqual([["Welding", 0, true], ["Stud Welding", 250, false]]);
+    const wait = { ...step, went: { ...step.went!, step: 0, waiting: 90, at: "waiting" as const } }, [w] = dayTreeOf({ day: "2026-12-20", rows: [stud, wait], made: [{ line: "TR", bom: "B1", component: "Tank", stage: "Welding", units: 250 }], needs: new Map(), bomOf }).boms[0].components;
+    expect(w.stages.map((s) => [s.stage, s.units, s.step])).toEqual([["Welding", 0, false], ["Stud Welding", 250, false]]);
   });
 });
 

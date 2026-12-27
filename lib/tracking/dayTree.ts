@@ -21,7 +21,7 @@ export interface DayPart { id: string; no: number | null; name: string; pieces: 
 export interface DayLack { no: string; name: string; short: number; done: number; plan: number }
 export interface DayComponent {
   key: string; name: string;
-  /** Stage by stage: the pieces the papers wrote and the whole units they came to. */ stages: { stage: string; pieces: number; units: number; /** A step counted by another stage: it makes no unit of its own. */ step: boolean }[];
+  /** Stage by stage: the pieces the papers wrote and the whole units they came to. */ stages: { stage: string; pieces: number; units: number; /** No unit stands here and none is missing: a step inside another stage, or units the day gave another stage or order. */ step: boolean }[];
   parts: DayPart[]; went: Record<Went, number>; pieces: number;
   /** To date, on every order of the BoM. */ need: number; made: number; holds: NeedStage | null; lacks: DayLack[];
 }
@@ -59,7 +59,7 @@ export function dayTreeOf(a: DayTreeIn): DayTree {
       const hostOf = new Map(slots.map((slot) => [slot, papers.map(([stage, es]) => ({ stage, mine: es.filter((e) => slotOf(e) === slot) })).filter((x) => x.mine.length > 0).map((x) => ({ stage: x.stage, on: x.mine.reduce((n, e) => n + (e.placedOn ?? []).reduce((k, p) => k + (p.units ?? 0), 0), 0) })).reduce<{ stage: string; on: number } | null>((best, x) => (!best || x.on >= best.on ? x : best), null)?.stage ?? null] as const));
       const stages = papers.map(([stage, es]) => {
         const n = units.filter((u) => hostOf.get(u.stage) === stage).reduce((k, u) => k + u.units, 0);
-        return { stage, pieces: piecesOf(es), units: n, step: !n && es.every((e) => e.went?.at === "step" || e.went?.at === "already" || !!hostOf.get(slotOf(e))) };
+        return { stage, pieces: piecesOf(es), units: n, step: !n && es.every(settled) };
       });
       const parts = new Map<string, LogEntry[]>();
       for (const e of own) for (const n of partNos(e.partsNo) ?? []) parts.set(String(n), [...(parts.get(String(n)) ?? []), e]);
@@ -73,6 +73,9 @@ export function dayTreeOf(a: DayTreeIn): DayTree {
   }).sort((x, y) => y.pieces - x.pieces);
   return { day: a.day, boms, standard: [...standard.values()].map((es) => ({ name: es[0].part || "No part name", stage: es[0].stage, pieces: piecesOf(es), papers: es.map((e) => paperOf(e)).slice(0, PAPERS_KEPT) })).sort((x, y) => y.pieces - x.pieces) };
 }
+
+/** Nothing of the row still waits or stands outside. */
+const settled = (e: LogEntry) => !!e.went && !e.went.waiting && !e.went.outside && !e.went.nothing;
 
 /** Where one part's pieces went: a row of several parts gives each its share, and the shares add up to the row's. */
 function partWent(rows: readonly LogEntry[], no: number): Record<Went, number> {
