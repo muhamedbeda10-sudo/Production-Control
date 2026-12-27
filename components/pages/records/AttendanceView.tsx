@@ -10,6 +10,8 @@ import { reviewLog, saveLog } from "@/app/records/actions";
 import type { Change } from "@/components/logChange";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { Dots } from "@/components/pages/Dots";
+import { DrawnFirst } from "@/components/pages/DrawnFirst";
+import { Lanes, type Lane } from "@/components/pages/Lanes";
 import { useAddress } from "@/components/pages/useAddress";
 import { attendanceHours } from "@/lib/domain/attendanceFigures";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
@@ -37,6 +39,8 @@ const TypeShift = dynamic(() => import("./TypedAttendance").then((m) => m.TypeSh
 const RowHistory = dynamic(() => import("./RowHistory").then((m) => m.RowHistory), { ssr: false });
 
 export const ATT_HEAD: Record<(typeof ATT_FIGURES)[number], string> = { present: "Present", absent: "Absent", vacation: "Vacation", rental: "Rental", overtime: "Overtime", leadman: "Leadman" };
+/** The people of a row, or of a department's rows, a dot each. */
+const dotsOf = (n: (k: "present" | "absent" | "vacation") => number) => [{ n: n("present"), label: "Present", color: "var(--hd-success-fill)" }, { n: n("absent"), label: "Absent", color: "var(--hd-danger-fill)" }, { n: n("vacation"), label: "Vacation", color: "var(--hd-muted)", open: true }];
 const moment = () => Date.now();
 
 export const attFixOf = (a: AttEntry): AttFix => ({ present: a.present, absent: a.absent, vacation: a.vacation, rental: a.rental, overtime: a.overtime, leadman: a.leadman, note: a.note });
@@ -108,7 +112,7 @@ export function AttendanceView({ d, feed, counts, papers, shots, byPaper, canFix
   const columns: Column<AttEntry>[] = [
     { id: "dept", header: "Department", value: (a) => a.dept, width: 200, pinned: true, cell: (a) => <span className="new-two"><b>{a.dept}</b><RowKey id={a.id} />{a.recording !== null && a.recording === photo && <i data-on-photo hidden />}{a.id === at && <i data-current hidden />}{a.voided && <i data-voided hidden />}{paperName(a) && <span className="hd-muted">{paperName(a)}</span>}</span> },
     { id: "shift", header: "Shift", value: (a) => a.shift, width: 75 },
-    { id: "who", header: "Who came", value: (a) => a.present ?? 0, width: 190, sortable: false, filterable: false, hidden: beside, cell: (a) => <Dots of={[{ n: a.present ?? 0, label: "Present", color: "var(--hd-success-fill)" }, { n: a.absent ?? 0, label: "Absent", color: "var(--hd-danger-fill)" }, { n: a.vacation ?? 0, label: "Vacation", color: "var(--hd-muted)", open: true }]} /> },
+    { id: "who", header: "Who came", value: (a) => a.present ?? 0, width: 190, sortable: false, filterable: false, hidden: beside, cell: (a) => <Dots of={dotsOf((k) => a[k] ?? 0)} /> },
     ...ATT_FIGURES.map((k): Column<AttEntry> => ({ id: k, header: ATT_HEAD[k], value: (a) => figure(a, k), kind: "number", width: 100, total: "sum", hidden: beside && k !== "present" && k !== "absent" && k !== "overtime",
       cell: (a) => <EditCell label={`${ATT_HEAD[k]} of ${whatOf(a)}`} value={figure(a, k)} kind="number" disabled={!canEdit(a)} onSave={(v) => saveCell(a, k, v as number | null)} /> })),
     { id: "hours", header: "Man-hours", value: (a) => Math.round(hours(a) * 10) / 10, kind: "number", width: 115, total: "sum" },
@@ -117,6 +121,12 @@ export function AttendanceView({ d, feed, counts, papers, shots, byPaper, canFix
   const set = photo === null ? undefined : shots.photos[photo], current = rows.find((a) => a.id === at), order = [...new Set(feed.rows.map((a) => a.recording).filter((x): x is number => x !== null))];
   const reset = () => { setLine(""); setQ(""); setShow(""); };
   const { onShown, shown } = useShown(rows, (a) => String(a.id)), excel = (shown: AttEntry[]) => downloadXlsx(shown.map((a) => ({ Shift: a.shift, Department: a.dept, ...Object.fromEntries(ATT_FIGURES.map((k) => [ATT_HEAD[k], a[k]])), "Man-hours": Math.round(hours(a) * 10) / 10, Note: a.note })), `Attendance ${d.day}`, "Attendance");
+  // who came, a department a card: its papers of a shift are one figure
+  const sum = (as: AttEntry[], k: (typeof ATT_FIGURES)[number]) => as.reduce((n, a) => n + (figure(a, k) ?? 0), 0);
+  const lanes: Lane[] = [...Map.groupBy(rows, (a) => a.shift)].sort((a, b) => a[0].localeCompare(b[0])).map(([shift, of]) => ({ key: shift, title: `${shift} shift`, n: sum(of, "present"), says: `came, ${formatFigure(sum(of, "absent"))} absent, ${formatFigure(Math.round(of.reduce((n, a) => n + hours(a), 0)))} man-hours`,
+    cards: [...Map.groupBy(of, (a) => a.dept)].map(([dept, as]) => ({ dept, as, came: sum(as, "present"), absent: sum(as, "absent"), over: sum(as, "overtime"), away: sum(as, "vacation") })).sort((a, b) => b.came - a.came).map(({ dept, as, came, absent, over, away }) => ({
+      key: dept, bom: dept, n: came, word: "came", tone: absent > 0 ? "bad" as const : "ok" as const, press: () => open(as.find((a) => a.recording !== null) ?? as[0]), drawn: <Dots of={dotsOf((k) => sum(as, k))} />,
+      says: [absent ? `${formatFigure(absent)} absent` : "None absent", away ? `${formatFigure(away)} on vacation` : "", over ? `${formatFigure(over)} on overtime` : ""].filter(Boolean).join(", ") })) }));
   const canType = feed.typable.length > 0 && !!feed.typed;
   return (
     <>
@@ -131,13 +141,13 @@ export function AttendanceView({ d, feed, counts, papers, shots, byPaper, canFix
           {feed.error && <div className="new-says"><Notice tone="danger">{feed.error}</Notice></div>}
           {markError && <div className="new-says"><Notice tone="danger">{markError}</Notice></div>}
         </>}
-        table={<div className="new-typing">
+        table={<DrawnFirst name="records.attendance" plain={typed.length > 0 || !rows.length} question={`Who came on ${formatDayShort(d.day)}?`} drawing={<Lanes label="Who came, by shift" lanes={lanes} few={12} />} table={<div className="new-typing">
           {wrap(<DataTable onShown={onShown} fill={!typed.length} full phone="cards" onOpen={opens} pageSize={typed.length ? 25 : undefined} name="records-attendance" label="Attendance rows" noun={{ one: "row", other: "rows" }} columns={columns} rows={rows} rowKey={(a) => String(a.id)} openKey={at === null ? null : String(at)}
             bulk={canFix || canRecord ? (picked, clear) => <><Ticked rows={picked} into={ticked} /><span>{formatFigure(picked.reduce((n, a) => n + (a.present ?? 0), 0))} present, {formatFigure(Math.round(picked.reduce((n, a) => n + hours(a), 0) * 10) / 10)} man-hours</span>{menu(picked).filter((m) => m !== "line").map((m) => <Button key={m.label} variant={m.danger ? "danger" : undefined} icon={m.icon} onClick={() => { m.onSelect(); clear(); }}>{m.label}</Button>)}</> : undefined}
             empty={<Empty title={gone ? "No row was voided" : feed.rows.length ? "No row matches" : "No attendance is recorded on this day"} action={line || needle || gone ? <Button onClick={reset}>Clear the filters</Button> : undefined}>{feed.rows.length ? "Another choice has some." : "It shows once the papers are recorded, or typed here."}</Empty>}
             note={<>{narrow ? <>This photo&apos;s rows. <button type="button" className="new-link" onClick={() => setWhole(true)}>Show all {formatFigure(all.length)}</button> </> : null}Man-hours: present × {feed.hours.short} h + overtime × {feed.hours.overtime} h. A department&apos;s shift is the sum of its rows. Press a figure to change it.</>} />)}
           {typed.length > 0 && <TypedAttendance rows={typed} set={setTyped} day={d.day} depts={groups.flatMap((g) => g.depts)} into={set ? photo : null} onSaved={() => { setTyped([]); router.refresh(); }} />}
-        </div>}
+        </div>} />}
         panel={historyOf ? <SidePanel panelKey={`h${historyOf.id}`} title={`History of ${whatOf(historyOf)}`} sub={formatDayShort(historyOf.day)} onClose={() => setHistoryOf(null)}><RowHistory query={`table=TrackRow&id=${historyOf.id}`} label={whatOf(historyOf)} onRestored={() => router.refresh()} /></SidePanel>
           : set && photo !== null ? <PhotoPanel id={photo} set={set} band={current?.recording === photo ? current.place ?? null : null} order={order} reviewed={reviewed} canFix={canFix} onMark={mark} more={byPaper[photo] && { att: 0, stops: byPaper[photo].stops }} onOpen={(id) => { setAt(null); setWhole(false); setPaper(String(id)); }} onClose={() => setPaper("")} /> : undefined}
       />

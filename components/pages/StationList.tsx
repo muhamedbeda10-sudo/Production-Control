@@ -11,6 +11,8 @@ import { LineSwitch } from "@/components/pages/LineSwitch";
 import { ReasonForAll } from "@/components/pages/ReasonForAll";
 import { useAddress } from "@/components/pages/useAddress";
 import { usePrinting } from "@/components/pages/usePrinting";
+import { DrawnFirst } from "@/components/pages/DrawnFirst";
+import { Lanes, type Lane } from "@/components/pages/Lanes";
 import { useLookList } from "@/components/pages/panel/lookStore";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
@@ -18,7 +20,7 @@ import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { READY_LABEL, STATION_LABEL, openingStation, searchRows, stationHow, type Station, type StationList as List, type StationRow } from "@/lib/domain/stationList";
 import { Strip } from "@/components/pages/strip/Strip";
 import { useShown } from "@/components/pages/strip/useShown";
-import { OrdersTabs } from "@/components/pages/orders/OrdersTabs";
+import { OrdersInside, OrdersTabs } from "@/components/pages/orders/OrdersTabs";
 import { useBoms } from "@/components/pages/strip/Choices";
 
 const AskForm = dynamic(() => import("@/components/pages/orders/AskForm").then((m) => m.AskForm), { ssr: false });
@@ -34,6 +36,9 @@ export function StationList({ list, d, mtrTo, canNote, canAsk }: { list: List; d
   const here = useMemo(() => list.rows.filter((r) => r.station === station), [list, station]), bom = useBoms(here), bomKey = bom.boms.join(",");
   const rows = useMemo(() => searchRows(here.filter(bom.holds), find), [here, bomKey, find]); // eslint-disable-line react-hooks/exhaustive-deps -- `bomKey` is `bom`, a new list at each drawing
   const hrefOf = useCallback((r: StationRow) => dayHref(traceHref({ mo: r.mo, line: list.line }), d), [list.line, d]);
+  const every = useMemo(() => searchRows(list.rows.filter((r) => r.ready > 0 && !r.toMake), find), [list, find]);
+  const lanes: Lane[] = list.stations.map((s) => { const at = every.filter((r) => r.station === s.station && bom.holds(r)); return { key: s.station, title: READY_LABEL[s.station], n: at.reduce((n, r) => n + r.ready, 0), says: plural(new Set(at.map((r) => r.mo)).size, "order"), cards: at.map((r) => ({
+    key: r.key, bom: r.bom, mo: r.mo, line: list.line, href: hrefOf(r), n: r.ready, word: r.part, tone: r.late ? "bad" as const : "rest" as const, says: r.late ? `${plural(r.late.daysLate, "day")} late` : r.due ? `Due ${formatDayShort(r.due)}` : undefined })) }; });
   useLookList(useMemo(() => rows.map(hrefOf), [rows, hrefOf]));
   const columns = station ? columnsOf(station, hrefOf, canAsk && !printing ? setAsk : null) : [];
   const { onShown, shown } = useShown(rows, (r) => r.key), count = list.stations.find((s) => s.station === station);
@@ -41,10 +46,10 @@ export function StationList({ list, d, mtrTo, canNote, canAsk }: { list: List; d
     {ask && <AskForm key={ask.key} line={list.line} mo={ask.mo} bom={ask.bom} month={ask.month} at={{ part: ask.partKey, station: ask.station }} onClose={() => setAsk(null)} />}
     <DataPage
       title="Orders by station"
-      strip={<Strip label="Orders" views={<OrdersTabs here="station" d={d} />} line={<LineSwitch line={list.line} />} filters={bom.pick} on={(find.trim() ? 1 : 0) + (bom.boms.length ? 1 : 0)} onClear={() => { setFind(""); bom.clear(); }}
+      strip={<Strip label="Orders" views={<OrdersTabs here="station" d={d} />} sub={<OrdersInside here="station" d={d} />} line={<LineSwitch line={list.line} />} filters={bom.pick} on={(find.trim() ? 1 : 0) + (bom.boms.length ? 1 : 0)} onClear={() => { setFind(""); bom.clear(); }}
         find={{ label: "Search in these orders", placeholder: "BoM or order", value: find, onChange: setFind }}
         print={{ run: print, off: !rows.length }} excel={{ run: () => station && downloadXlsx(excelRows(shown(), orderFirst(columns)), `Orders ${list.line} ${STATION_LABEL[station]} ${d.day}`, STATION_LABEL[station]), off: !rows.length }} />}
-      table={<div className="new-list">{!station ? <Empty title="No open order on this line">Its plan is finished, or none is in yet.</Empty> : (
+      table={<DrawnFirst name="orders.stations" plain={printing} question={`What can each station of the ${LINE_NAME[list.line].toLowerCase().replace(/^lv/, "LV")} take now?`} drawing={lanes.some((l) => l.cards.length) ? <Lanes label="Ready at each station" lanes={lanes} /> : <Empty title="Nothing is ready at a station">Clear the filters, or look at another line.</Empty>} table={<div className="new-list">{!station ? <Empty title="No open order on this line">Its plan is finished, or none is in yet.</Empty> : (
         <DataTable key={`${list.line}|${station}`} fill={!printing} full phone="cards" name={`orders-station-${station.toLowerCase()}`}
           label={`${STATION_LABEL[station]}, ${LINE_NAME[list.line]}`} noun={{ one: "line", other: "lines" }}
           toolbar={<CountFilter label="Station" value={[station]} onChange={(v) => { const next = v.find((x) => x !== station); if (next) setAt(next); }}
@@ -53,7 +58,7 @@ export function StationList({ list, d, mtrTo, canNote, canAsk }: { list: List; d
           bulk={canNote ? (picked, clear) => <><Sums items={[{ label: "Ready", amounts: picked.filter((r) => !r.toMake).map((r) => ({ value: r.ready, unit: "components" })) }]} /><ReasonForAll day={d.day} rows={picked} done={clear} /></> : undefined}
           empty={find.trim() ? <Empty title={`Nothing here matches "${find.trim()}"`} action={<Button onClick={() => setFind("")}>Clear the search</Button>}>Only this station&apos;s list is searched. The box on top finds any order.</Empty> : bom.boms.length ? <Empty title="Nothing of the BoM picked waits here" action={<Button onClick={bom.clear}>Clear the BoM</Button>}>Another station may have some.</Empty> : <Empty title="Nothing waits here">The station before has finished nothing this one has not.</Empty>}
           note={<>{stationHow(station).counts} {count?.toMake ? `Fins still to make: ${formatFigure(count.toMake)}, not in the sum. ` : ""}The latest order first, then the nearest due day. Late as of {formatDayShort(d.day)}{mtrTo ? `, counted to the last MTR, ${formatDayShort(mtrTo)}` : ""}.</>} />
-      )}</div>}
+      )}</div>} />}
     />
   </>;
 }

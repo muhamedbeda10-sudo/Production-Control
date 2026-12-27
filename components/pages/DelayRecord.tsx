@@ -12,10 +12,12 @@ import type { LateWord } from "@/lib/domain/stationList";
 import { traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { DELAY_STATES, notedOrders, type DelayRow, type DelayState, type NotedOrder } from "@/lib/tracking/delays";
+import { DrawnFirst } from "@/components/pages/DrawnFirst";
+import { Lanes, type Lane } from "@/components/pages/Lanes";
 import { useSteps, type Steps } from "@/components/pages/useSteps";
 import { LineFilter, Strip } from "@/components/pages/strip/Strip";
 import { useShown } from "@/components/pages/strip/useShown";
-import { OrdersTabs } from "@/components/pages/orders/OrdersTabs";
+import { OrdersInside, OrdersTabs } from "@/components/pages/orders/OrdersTabs";
 
 const NONE = "–";
 /** Where a delay stands now, in the page's words. */
@@ -42,21 +44,28 @@ export function DelayRecord({ rows, asOf, d, canNote }: { rows: DelayRow[]; /** 
   const { onShown, steps } = useSteps(picked && open, show), { onShown: seen, shown: inView } = useShown(shown, (o) => o.now.moKey);
   const hrefOf = (r: DelayRow) => dayHref(traceHref({ mo: r.mo, ...(r.line ? { line: r.line } : {}) }), d);
   const notes = rows.filter((r) => r.noteId !== null && (!line || r.line === line)).length;
+  const why = new Map<string, NotedOrder[]>();
+  for (const o of shown) { const w = whyOf(o) ?? "No reason written"; why.set(w, [...(why.get(w) ?? []), o]); }
+  const lanes: Lane[] = [...why].sort((a, b) => Number(a[0].startsWith("No reason")) - Number(b[0].startsWith("No reason")) || b[1].length - a[1].length).map(([w, os]) => ({ key: w, title: w, cards: os.map((o) => ({
+    key: o.now.moKey, bom: codeOf(o.now), mo: o.now.mo || o.now.moKey, line: o.now.line ?? undefined, press: () => show(o.now.moKey), n: Math.abs(o.now.lateDue ?? 0), word: o.now.lateDue === null ? "no due day" : `${Math.abs(o.now.lateDue) === 1 ? "day" : "days"} ${o.now.lateDue < 0 ? "early" : "late"}`,
+    tone: o.now.state === "Open" ? "bad" as const : o.now.state === "Not on the plans" ? "rest" as const : "ok" as const, says: [o.now.planNow && `Last note: ${o.now.planNow}`, o.notes.length ? `${formatFigure(o.notes.length)} ${o.notes.length === 1 ? "note" : "notes"}` : ""].filter(Boolean).join(", ") || undefined })) }));
+  const states = <CountFilter label="Where the order stands" value={[state]} onChange={(v) => { const next = DELAY_STATES.find((s) => s !== state && v.includes(s)); if (next) { setAt(next); show(""); } }}
+    options={DELAY_STATES.map((s) => ({ value: s, label: WORD[s], count: orders.filter((o) => o.now.state === s).length })).filter((s) => s.count || s.value === state)} />;
+  const none = find.trim() ? <Empty title={`No order here matches "${find.trim()}"`} action={<Button onClick={() => setFind("")}>Clear the search</Button>}>The counts above say where it is found.</Empty> : line ? <Empty title={`No order of ${LINE_NAME[line]} here`} action={<Button onClick={() => setLine("")}>All lines</Button>}>Another line may have some.</Empty> : <Empty title="No order here">Nothing noted stands like this now.</Empty>;
   return (
     <DataPage
       title="Delay record"
-      strip={<Strip label="Orders" views={<OrdersTabs here="delays" d={d} />} line={<LineFilter value={line} onPick={setLine} />} on={(line ? 1 : 0) + (find.trim() ? 1 : 0)} onClear={() => { setLine(""); setFind(""); }}
+      strip={<Strip label="Orders" views={<OrdersTabs here="delays" d={d} />} sub={<OrdersInside here="delays" d={d} />} line={<LineFilter value={line} onPick={setLine} />} on={(line ? 1 : 0) + (find.trim() ? 1 : 0)} onClear={() => { setLine(""); setFind(""); }}
         find={{ label: "Search in the delay record", placeholder: "BoM, order or words", value: find, onChange: setFind }}
         excel={{ run: () => downloadXlsx(inView().map((o) => Object.fromEntries(inFile(columnsOf(state)).map((c) => (c.id === "fg" ? ["FG", o.now.fg || o.now.product] : [c.header, c.value(o) ?? ""])))), `Delay record ${WORD[state]} ${d.day}`, "Delay record"), off: !shown.length }} />}
-      table={<div className="new-list">
+      table={<DrawnFirst name="orders.delays" question="Why were orders late?" drawing={<><div className="drawn-pick">{states}</div>{shown.length ? <Lanes label="Late orders by their reason" lanes={lanes} /> : none}</>} table={<div className="new-list">
         <DataTable key={state} fill full phone="cards" name="orders-delay-record" label={`Delay record, ${WORD[state]}`} noun={{ one: "order", other: "orders" }}
           columns={columnsOf(state)} rows={shown} rowKey={(o) => o.now.moKey} onOpen={(o) => show(o.now.moKey)} openKey={open} onShown={(k) => { onShown(k); seen(k); }}
-          toolbar={<CountFilter label="Where the order stands" value={[state]} onChange={(v) => { const next = DELAY_STATES.find((s) => s !== state && v.includes(s)); if (next) { setAt(next); show(""); } }}
-            options={DELAY_STATES.map((s) => ({ value: s, label: WORD[s], count: orders.filter((o) => o.now.state === s).length })).filter((s) => s.count || s.value === state)} />}
+          toolbar={states}
           bulk={canNote && state === "Open" ? (picked, clear) => <ReasonForAll day={d.day} rows={picked.map(lateRow)} done={clear} /> : undefined}
-          empty={find.trim() ? <Empty title={`No order here matches "${find.trim()}"`} action={<Button onClick={() => setFind("")}>Clear the search</Button>}>The counts above say where it is found.</Empty> : line ? <Empty title={`No order of ${LINE_NAME[line]} here`} action={<Button onClick={() => setLine("")}>All lines</Button>}>Another line may have some.</Empty> : <Empty title="No order here">Nothing noted stands like this now.</Empty>}
+          empty={none}
           note={<>{line ? LINE_NAME[line] : "The three lines"}, {formatFigure(notes)} notes in all; press an order for its own. The latest first.{asOf ? ` Where each order stands is as of ${formatDayShort(asOf)}.` : ""}</>} />
-      </div>}
+      </div>} />}
       panel={picked && <OrderNotes order={picked} href={hrefOf(picked.now)} noteOn={canNote ? d.day : null} steps={steps} onClose={() => show("")} />}
     />
   );

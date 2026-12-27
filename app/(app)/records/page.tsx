@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { DayPick } from "@/components/pages/DayPick";
 import { NewCounts } from "@/components/pages/NewCounts";
@@ -7,6 +8,7 @@ import type { RecordsTab, TabCounts } from "@/components/pages/records/RecordsVi
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { parseISODate } from "@/lib/domain/dates";
 import { PRODUCT_LINES } from "@/lib/domain/lines";
+import { ROWS_VIEW_COOKIE } from "@/lib/domain/opened";
 import { shiftPermKey } from "@/lib/domain/permissions";
 import { ROSTER_DEPTS } from "@/lib/domain/shifts";
 import { userCan } from "@/lib/server/access";
@@ -45,7 +47,7 @@ export default async function NewRecordsPage({ searchParams }: { searchParams: P
   const top = <><DayPick d={d} /><NewCounts d={d} /></>;
   // the day opens on its drawing, by BoM (#1398, #1400); what is asked for by name, and a period, is read in the table
   const named = narrowed || sp.paper || sp.row || sp.stage || sp.show;
-  if (view === "rows" && !period && (sp.as ? sp.as === "bom" : !named)) return <>{top}<DayTreePage d={d} floor={may.floor} counts={{}} /></>;
+  if (view === "rows" && !period && (sp.as ? sp.as === "bom" : !named && (await cookies()).get(ROWS_VIEW_COOKIE)?.value !== "table")) return <>{top}<DayTreePage d={d} floor={may.floor} /></>;
   const output = view === "rows" && !period ? DAY_STEPS.find(([stage]) => stage === sp.output)?.[0] : undefined;
   const feed = await timed("new.records", () => recordsFeed(period?.from ?? d.day, period?.to ?? d.day, output));
   if (!feed) return <>{top}<Page><PageHead title="Records" /><Empty title="Nothing is recorded yet">The papers show here once they are recorded.</Empty></Page></>;

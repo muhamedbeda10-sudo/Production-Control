@@ -7,9 +7,8 @@ import { QuietHead } from "@/components/pages/QuietHead";
 import { readDayPaper, readDayTree } from "@/app/orders/treeActions";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { LineFilter, Strip } from "@/components/pages/strip/Strip";
-import { DayTabs } from "@/components/pages/today/DayTabs";
+import { DayTabs, RowsInside } from "@/components/pages/today/DayTabs";
 import { useAddress } from "@/components/pages/useAddress";
-import type { TabCounts } from "@/components/pages/records/RecordsViews";
 import { formatDayShort, formatFigure as f } from "@/lib/domain/format";
 import { LINE_NAME, lineParam } from "@/lib/domain/lines";
 import { rowHref, traceHref } from "@/lib/domain/links";
@@ -27,16 +26,16 @@ const bomTone = (b: DayBom): Tone => (b.components.some((c) => toneOf(c) === "ba
 
 /** What a day's papers came to (#1398): each BoM worked on, the parts made of it, the whole units they came to and what
  *  the next unit still waits for. Beside the rows themselves, one press away. */
-export function DayTreePage({ d, floor, counts }: { d: PageDay; floor: boolean; counts: TabCounts }) {
+export function DayTreePage({ d, floor }: { d: PageDay; floor: boolean }) {
   const shift = d.shift === "full" ? undefined : d.shift, key = `${d.day}|${d.shift}`;
-  const [got, setGot] = useState<{ key: string; tree: DayTree | null; error: string } | null>(null), [turn, setTurn] = useState(0);
+  const [got, setGot] = useState<{ key: string; tree: (DayTree & { look: number }) | null; error: string } | null>(null), [turn, setTurn] = useState(0);
   useEffect(() => {
     let on = true;
     void readDayTree({ day: d.day, shift }).catch(() => ({ ok: false as const, error: "Check your connection and try again." })).then((r) => { if (on) setGot({ key, tree: r.ok ? r.data : null, error: r.ok ? "" : r.error }); });
     return () => { on = false; };
   }, [d.day, shift, key, turn]);
   const [lineRaw, setLine] = useAddress("lineOf"), line = lineParam(lineRaw) ?? "", [q, setQ] = useAddress("q"), [bom, setBom] = useAddress("bom"), needle = q.trim().toLowerCase();
-  const tree = got?.key === key ? got.tree : null, [paper, setPaper] = useState<DayWork | null>(null);
+  const tree = got?.key === key ? got.tree : null, counts = { look: tree?.look }, [paper, setPaper] = useState<DayWork | null>(null);
   const boms = useMemo(() => (tree?.boms ?? []).filter((b) => (!line || b.line === line) && (!needle || `${b.bom} ${b.components.map((c) => c.name).join(" ")}`.toLowerCase().includes(needle))), [tree, line, needle]);
   const at = boms.find((b) => b.key === bom) ?? boms[0];
   const excel = () => downloadXlsx(boms.flatMap((b) => b.components.flatMap((c) => (c.parts.length ? c.parts : [null]).map((p) => ({ Line: LINE_NAME[b.line], BoM: b.bom, Component: c.name, "Part #": p?.no ?? "", Part: p ? shortName(p.name) : "Whole component", Pieces: p?.pieces ?? c.pieces, Units: daySays(c), "Next unit": lackSays(c) })))), `By BoM ${d.day}`, "By BoM");
@@ -57,8 +56,9 @@ export function DayTreePage({ d, floor, counts }: { d: PageDay; floor: boolean; 
   return (
     <Beside name="day-tree" panel={paper?.recording ? <PaperBeside key={paper.recording} of={paper} day={d.day} onClose={() => setPaper(null)} /> : undefined}>
       <QuietHead>What did the day&apos;s papers come to?</QuietHead>
-      <Strip label="Records" views={<DayTabs here="rows" records floor={floor} counts={counts} />} sub={<RowsOrTree tree />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
+      <Strip label="Records" views={<DayTabs here="rows" records floor={floor} counts={counts} />} sub={<RowsInside here="rows" counts={counts} />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
         on={(line ? 1 : 0) + (needle ? 1 : 0)} onClear={() => { setLine(""); setQ(""); }} find={{ label: "Search a BoM", placeholder: "BoM or component", value: q, onChange: setQ }} excel={{ run: excel, off: !boms.length }} />
+      <RowsOrTree tree day={d.day} />
       <Page>{body()}</Page>
     </Beside>
   );

@@ -23,7 +23,7 @@ import { sumWent, WENT_LABEL, type Went } from "@/lib/tracking/rowPlaces";
 import type { NoProductionRow } from "@/lib/tracking/zeroPapers";
 import { PhotoPanel } from "./PhotoPanel";
 import { useViewHref } from "./RecordsViews";
-import { DayTabs } from "@/components/pages/today/DayTabs";
+import { DayTabs, RowsInside } from "@/components/pages/today/DayTabs";
 import type { RowsViewProps } from "./RowsView";
 import { isExtra, useRecords, whatOf } from "./useRecords";
 import { RowKey } from "./useRowWork";
@@ -92,7 +92,7 @@ export function PapersView({ d, feed, canFix, floor, noProduction }: Omit<RowsVi
     <DataPage
       title="Papers of the day"
       strip={<>
-        <Strip label="Papers" views={<DayTabs here="papers" records floor={floor} counts={{ look: r.rows.filter(r.needsLook).length }} />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
+        <Strip label="Papers" views={<DayTabs here="papers" records floor={floor} counts={{ look: r.rows.filter(r.needsLook).length }} />} sub={<RowsInside here="papers" counts={{ look: r.rows.filter(r.needsLook).length }} />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
           filters={papers.length > 1 && <span className="new-narrow"><Select aria-label="Paper" value={key} onChange={(e) => turnTo(e.target.value)} options={papers.map((x) => ({ value: x.key, label: x.label }))} /></span>}
           on={line ? 1 : 0} onClear={() => setLine("")} excel={{ run: () => excel(shown()), off: !rows.length }} />
         {r.error && <div className="new-says"><Notice tone="danger">{r.error}</Notice></div>}

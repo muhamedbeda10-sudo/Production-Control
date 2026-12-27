@@ -9,7 +9,7 @@
 .lanes h3 { margin: 0; font-size: 17px; }
 .lanes header > b { margin-inline-start: auto; font-size: 22px; }
 .lanes header > span:last-child:not(.part-sign) { flex-basis: 100%; font-size: 14px; }
-.lanes ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.lanes ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
 .lanes [data-tone="bad"] { --tone: var(--hd-danger-fill); }
 .lanes [data-tone="warn"] { --tone: var(--hd-warning-fill); }
 .lanes [data-tone="ok"] { --tone: var(--hd-success-fill); }
@@ -17,6 +17,7 @@
 .lane-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; padding: 10px 13px; border: 1px solid var(--hd-card-line); border-inline-start: 4px solid var(--tone); border-radius: 12px; background: var(--hd-surface); color: var(--hd-text); text-decoration: none; }
 .lane-card:hover { background: var(--hd-quiet); }
 .lane-name { display: grid; min-inline-size: 0; }
+.lane-name:first-child { grid-column: 1 / 3; }
 .lane-name b { font-size: 16px; overflow-wrap: anywhere; }
 .lane-card small { font-size: 14px; color: var(--hd-muted); }
 .lane-n { display: grid; justify-items: end; text-align: end; }
@@ -24,3 +25,6 @@
 .lane-card > i { grid-column: 1 / -1; block-size: 8px; border-radius: 9px; background: linear-gradient(to right, var(--hd-success-fill) var(--part), var(--hd-track) var(--part)); print-color-adjust: exact; }
 .lane-says { grid-column: 1 / -1; font-size: 14px; }
 [data-tone="bad"] .lane-says { color: var(--hd-danger); font-weight: 600; }
+button.lane-card { inline-size: 100%; font: inherit; text-align: start; cursor: pointer; }
+.lane-drawn { grid-column: 1 / -1; }
+.drawn-pick, .drawn-chart { padding-inline: var(--hd-gutter); }

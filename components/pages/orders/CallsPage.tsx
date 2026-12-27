@@ -26,7 +26,7 @@ import type { PaintedOrder } from "@/lib/tracking/paintedNotOnMtr";
 import { useLookList } from "@/components/pages/panel/lookStore";
 import { useLinePicks } from "./LinePicks";
 import { useMoved, type MovedOf } from "./useMoved";
-import { OrdersTabs } from "./OrdersTabs";
+import { OrdersInside, OrdersTabs } from "./OrdersTabs";
 import { Strip } from "@/components/pages/strip/Strip";
 
 // drawn on the server too: its code alone comes after the page's
@@ -65,7 +65,7 @@ export function CallsPage({ feed: first, later, lines, d, canNote, handover }: P
   return (
     <Page>
       <QuietHead>Orders: which to push, and who to call</QuietHead>
-      <Strip label="Orders" views={<OrdersTabs here="push" d={d} />} line={pickLine} filters={pickType} on={on} onClear={clear}
+      <Strip label="Orders" views={<OrdersTabs here="push" d={d} />} sub={<OrdersInside here="push" d={d} />} line={pickLine} filters={pickType} on={on} onClear={clear}
         print={{ run: print, off: !rows.length }} excel={{ run: () => downloadXlsx(excelRows(calls), `Orders to push ${d.day}`, "Orders"), off: !rows.length }} />
       <div className="new-today new-calls">
         {moved.bar}

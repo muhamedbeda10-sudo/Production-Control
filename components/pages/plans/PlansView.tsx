@@ -2,6 +2,8 @@
 
 import { LINE_NAME } from "@/lib/domain/lines";
 import { useMemo, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { GitCompareArrows } from "lucide-react";
 import { Button, DataTable, Empty, Facts, Link, Section, SidePanel, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
@@ -12,7 +14,7 @@ import { useAddress } from "@/components/pages/useAddress";
 import { monthLabelSortKey } from "@/lib/domain/dates";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import type { ProductLine } from "@/lib/domain/lines";
-import { ordersHref, traceHref } from "@/lib/domain/links";
+import { ordersHref, plansHref, traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { PLAN_HISTORY_FROM, planDayWords, type PlanMove } from "@/lib/domain/planDays";
 import type { MonthPlan, WeekPlan } from "@/lib/tracking/planHistory";
@@ -39,7 +41,7 @@ export function PlansView({ plans, d, week, children }: { plans: MonthPlan[]; d:
   const [month, setMonth] = useAddress("month"), [open, show] = useAddress("plan"), [rows, setRows] = useAddress("rows");
   const shown = useMemo(() => plans.filter((p) => (month === ALL ? true : month ? p.month === month : p.left > 0)), [plans, month]);
   const months = useMemo(() => [...new Set(plans.map((p) => p.month).filter(Boolean))].sort((a, b) => monthLabelSortKey(b) - monthLabelSortKey(a)), [plans]);
-  const picked = plans.find((p) => p.key === open);
+  const picked = plans.find((p) => p.key === open), router = useRouter();
   const { onShown, steps } = useSteps(picked && open, show);
   return (
     <DataPage
@@ -48,6 +50,7 @@ export function PlansView({ plans, d, week, children }: { plans: MonthPlan[]; d:
       strip={<Strip label="Plans" views={<PlansTabs here="all" d={d} week={week} />}
         filters={<Choice label="Plan month" all="Open plans" value={month} onChange={(m) => { setMonth(m); show(""); }} options={[...months.map((m) => ({ value: m, label: m })), { value: ALL, label: "Every plan" }]} />}
         on={month ? 1 : 0} onClear={() => { setMonth(""); show(""); }}
+        actions={<Button icon={<GitCompareArrows size={16} aria-hidden />} onClick={() => router.push(dayHref(plansHref("compare"), d))}>Compare with a list</Button>}
         print={{ run: () => window.print() }} excel={{ off: !shown.length, run: () => downloadXlsx(shown.map(sheetRow), `Plans ${d.day}`, "Plans") }} />}
       table={<div className="new-list new-plans">
         <DataTable label="Month plans" noun={{ one: "plan", other: "plans" }} zoom={false} columns={columnsOf(Math.max(1, ...shown.map((p) => p.late)))} rows={shown} rowKey={(p) => p.key} onOpen={(p) => show(p.key)} openKey={open} onShown={onShown}

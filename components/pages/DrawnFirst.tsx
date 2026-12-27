@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Segmented, useStored } from "hadi-ui";
 import "./lanes.css";
 
-type Shown = "drawing" | "table";
+export type Shown = "drawing" | "table";
 
 /** One tab: its question, the drawing that answers it, and its table one press behind (#1400). The drawing opens first
  *  until the table is chosen on that tab, and the choice is kept for it. Both take the same rows. Hadi's agreed shape
@@ -16,8 +16,13 @@ export function DrawnFirst({ name, question, drawing, table, plain = false }: {
   if (plain) return table;
   return (
     <div className="drawn">
-      <div className="drawn-ask"><h2>{question}</h2><Segmented label="Show" value={view} onChange={(v) => keep(v as Shown)} options={[{ value: "drawing", label: "Drawing" }, { value: "table", label: "Table" }]} /></div>
+      <DrawnAsk question={question} view={view} onView={keep} />
       {view === "drawing" ? drawing : table}
     </div>
   );
+}
+
+/** The question over a drawing, with the switch at its end: where a page keeps the choice itself. */
+export function DrawnAsk({ question, view, onView }: { question: ReactNode; view: Shown; onView: (v: Shown) => void }) {
+  return <div className="drawn-ask"><h2>{question}</h2><Segmented label="Show" value={view} onChange={(v) => onView(v as Shown)} options={[{ value: "drawing", label: "Drawing" }, { value: "table", label: "Table" }]} /></div>;
 }

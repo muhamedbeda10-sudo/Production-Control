@@ -30,7 +30,7 @@ import { Choices, useBoms, useChoices } from "@/components/pages/strip/Choices";
 import { useShown } from "@/components/pages/strip/useShown";
 import { DrawnFirst } from "@/components/pages/DrawnFirst";
 import { Lanes, type Lane } from "@/components/pages/Lanes";
-import { OrdersTabs } from "@/components/pages/orders/OrdersTabs";
+import { OrdersInside, OrdersTabs } from "@/components/pages/orders/OrdersTabs";
 
 const NONE = "–", NO_MONTH = "—", NEAR = "near", UNSAID = "No reason yet";
 const CHIP: Record<Chip, string> = { late: "Late", soon: "Will be late", unsaid: "No reason yet", week: "On the week plan", nomap: "No parts map" };
@@ -88,7 +88,7 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d,
     <DataPage
       title="Orders"
       strip={<>
-        <Strip label="Orders" views={<OrdersTabs here="order" d={d} />} line={<LineSwitch line={list.line} />} on={picks} onClear={reset}
+        <Strip label="Orders" views={<OrdersTabs here="order" d={d} />} sub={<OrdersInside here="order" d={d} />} line={<LineSwitch line={list.line} />} on={picks} onClear={reset}
           filters={<>
             {bom.pick}
             {(kinds.length > 1 || kind.length > 0) && <Choices label={list.line === "TR" ? "Size" : "Product"} value={kind} onChange={setKind} options={kinds.map(([k, n]) => ({ value: k, label: `${k}${list.line === "TR" ? " kVA" : ""}`, count: n }))} />}
