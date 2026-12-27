@@ -7,7 +7,7 @@ import { closePhoto, markReviewed, putBackQuality, rowRight } from "@/app/record
 import { undoFixes, type Change } from "@/components/logChange";
 import { componentName } from "@/lib/domain/componentName";
 import { formatFigure } from "@/lib/domain/format";
-import { EXTRA_KINDS } from "@/lib/tracking/extraWork";
+import { EXTRA_KINDS } from "@/lib/domain/extraKinds";
 import type { PageDay } from "@/lib/domain/pageDay";
 import type { RecordsFeed } from "@/lib/server/recordsPage";
 import { lookKindOf, openReasons, RIGHT_SAID, rightFor, rightMark, type Reviewed } from "@/lib/tracking/logReview";

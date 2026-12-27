@@ -46,7 +46,7 @@ describe("the tools' manifest", () => {
     for (const t of AI_TOOLS) expect(["read", "propose"], t.name).toContain(t.kind);
     const proposals = AI_TOOLS.filter((t) => t.kind === "propose");
     expect(proposals.map((t) => t.name).sort()).toEqual([
-      "propose_account_access", "propose_account_active", "propose_account_create", "propose_account_delete", "propose_account_password", "propose_ask", "propose_ask_end",
+      "propose_account_access", "propose_account_active", "propose_account_create", "propose_account_delete", "propose_account_password", "propose_ask", "propose_ask_end", "propose_assistant_forget", "propose_assistant_keep",
       "propose_card_pieces", "propose_cards_shown", "propose_closing_rows", "propose_delay_note", "propose_form_file",
       "propose_library_change", "propose_log_change", "propose_machine_stop", "propose_macro",
       "propose_no_production", "propose_paper_turn", "propose_parts_map_change", "propose_parts_map_changes", "propose_plan_file", "propose_plan_order", "propose_quality_accept",

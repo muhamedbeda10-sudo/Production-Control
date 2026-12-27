@@ -5,7 +5,7 @@ import { formatValue, isEmpty, type Ctx, type Row } from "@/lib/domain/reports/t
 import { formatsOf, labelOf, runQuery } from "@/lib/domain/reports/run";
 import { sourceOf } from "@/lib/domain/reports/sources";
 import type { Condition, ConditionOp, Format, Measure, Query } from "@/lib/domain/reports/spec";
-import { askSet, HIDDEN, type AskSet } from "./sets";
+import { askSet, columnOfSet, HIDDEN, type AskSet } from "./sets";
 import { bareSymbol, type Ledger } from "./ledger";
 import type { Names } from "./names";
 
@@ -29,7 +29,7 @@ const NUMBERS: ReadonlySet<Format> = new Set(["int", "num", "pct", "hours", "sig
 const same = (v: unknown) => String(v ?? "").trim().toLowerCase();
 
 function columnOf(set: AskSet, id: string) {
-  const c = set.show.includes(id) ? sourceOf(set.id)!.columns.find((x) => x.id === id) : undefined;
+  const c = columnOfSet(set, id);
   if (!c) throw new Refused(`"${set.id}" has no column "${id}". It has: ${set.show.join(", ")}.`);
   return c;
 }
@@ -90,16 +90,23 @@ function dayEnds(rows: readonly Row[], q: Query, out: Row[]): void {
   }
 }
 
+/** The report's own words for a paper that names no machine are no machine's name. */
+const noMachine = (r: Row): Row => (r.machine === "(no machine)" ? { ...r, machine: null } : r);
+
 /** The condition compared as people write it: a text whatever its letters, a day as a day. */
 function evened(rows: readonly Row[], where: readonly Condition[], none: AskSet["none"] = {}): { rows: Row[]; where: Condition[] } {
   const dayCut = where.filter((w) => (w.op === "gt" || w.op === "gte" || w.op === "lt" || w.op === "lte") && typeof w.value === "string");
   const words = where.filter((w) => w.op === "in" || w.op === "notIn");
   return {
     where: where.filter((w) => !dayCut.includes(w) && !words.includes(w)),
-    rows: rows.filter((r) => dayCut.every((w) => {
+    rows: rows.map(noMachine).filter((r) => dayCut.every((w) => {
       const v = String(r[w.field] ?? ""), x = String(w.value);
       return !!v && (w.op === "gt" ? v > x : w.op === "gte" ? v >= x : w.op === "lt" ? v < x : v <= x);
-    }) && words.every((w) => (w.value as unknown[]).some((x) => same(x) === same(isEmpty(r[w.field]) ? none[w.field] ?? "" : r[w.field])) === (w.op === "in"))),
+    }) && words.every((w) => {
+      // a model is met by its own name and by the ERP's item code of it
+      const has = [isEmpty(r[w.field]) ? none[w.field] ?? "" : r[w.field], ...(w.field === "bom" ? [r.fg, r.fgBom].filter((x) => !isEmpty(x)) : [])].map(same);
+      return (w.value as unknown[]).some((x) => has.includes(same(x))) === (w.op === "in");
+    })),
   };
 }
 
@@ -107,13 +114,23 @@ function evened(rows: readonly Row[], where: readonly Condition[], none: AskSet[
 export interface ReadOf { title: string; days: readonly string[]; also: string; href: string | null }
 const whenWords = (r: ReadOf): string => [r.days.length ? r.days.map((d) => formatValue(d, "day")).join(" to ") : "now", r.also].filter(Boolean).join(", ");
 
-/** What comes back of a question, each cell a symbol with its value, a hidden name's symbol, or a word. */
-export function answerOf(i: AskIn, rows: readonly Row[], ledger: Ledger, names: Names, read: ReadOf, most = ROWS_MOST): string {
-  const { set, ids, query } = queryOf(i, ledger);
-  const { rows: kept, where } = evened(rows, query.where ?? [], set.none);
+/** The rows of a question, counted and in their order. */
+function foundOf(i: AskIn, rows: readonly Row[], ledger: Ledger) {
+  const { set, ids, query } = queryOf(i, ledger), { rows: kept, where } = evened(rows, query.where ?? [], set.none);
   const found = runQuery(kept, { ...query, where, limit: undefined, sort: undefined }, {} as Ctx);
   dayEnds(kept, query, found);
-  const sorted = query.sort ? runQuery(found, { source: query.source, sort: query.sort }, {} as Ctx) : found;
+  return { set, ids, query, kept, found, sorted: query.sort ? runQuery(found, { source: query.source, sort: query.sort }, {} as Ctx) : found };
+}
+
+/** The same rows with their real values, for a file: they never go to the model. */
+export function rowsOf(i: AskIn, rows: readonly Row[], ledger: Ledger, most: number): { columns: { id: string; label: string; format: Format }[]; rows: Row[] } {
+  const { ids, query, kept, sorted } = foundOf(i, rows, ledger), formats = formatsOf(query);
+  return { columns: ids.map((id) => ({ id, label: labelOf(query, id), format: formats[id] ?? "text" })), rows: query.measures?.length && !kept.length ? [] : sorted.slice(0, Math.min(i.limit ?? most, most)) };
+}
+
+/** What comes back of a question, each cell a symbol with its value, a hidden name's symbol, or a word. */
+export function answerOf(i: AskIn, rows: readonly Row[], ledger: Ledger, names: Names, read: ReadOf, most = ROWS_MOST): string {
+  const { set, ids, query, kept, found, sorted } = foundOf(i, rows, ledger);
   if (!found.length || (query.measures?.length && !kept.length)) {
     return `No row fits: ${read.title}, ${whenWords(read)}.${noneOf(i, rows, ledger, names)}`;
   }
@@ -150,7 +167,7 @@ function noneOf(i: AskIn, rows: readonly Row[], ledger: Ledger, names: Names): s
     if (w.op !== "is" || HIDDEN[w.column]) continue;
     const c = columnOf(set, w.column);
     if (c.format !== "text" && c.format !== "line") continue;
-    const there = [...new Set(rows.map((r) => String((isEmpty(r[w.column]) ? set.none?.[w.column] : r[w.column]) ?? "")).filter(Boolean))].sort();
+    const there = [...new Set(rows.map(noMachine).map((r) => String((isEmpty(r[w.column]) ? set.none?.[w.column] : r[w.column]) ?? "")).filter(Boolean))].sort();
     if (there.length && there.length <= CHOICES && !(w.values ?? []).some((v) => there.some((t) => same(t) === same(v)))) out.push(` "${w.column}" is one of: ${there.map((t) => ledger.text(names.hidden(t, ledger, true), c.label, undefined, t)).join("; ")}.`);
   }
   return out.join("");

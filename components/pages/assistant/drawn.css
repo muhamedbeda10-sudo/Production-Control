@@ -1,0 +1,33 @@
+/* What the app draws in an answer of the assistant (#1328): the table and the card of the thing it is about. */
+.new-ask-look, .new-ask-table { border: 1px solid var(--hd-border); border-radius: 12px; background: var(--hd-surface); }
+.new-ask-look { padding: 14px; }
+.new-ask-look .look > header b { font-size: 21px; }
+.new-ask-look .look-days b { background: var(--hd-surface); }
+/* the card is the app's own, in English, also under Arabic words */
+.hd-said[dir] .new-ask-look :is(p, li, h3, .hd-rich) { direction: ltr; }
+
+.new-ask-table { --hd-gutter: 12px; overflow: hidden; }
+/* a few rows that stand in sight need no count of them, and no menu on a head: a press on it sorts */
+.new-ask-table .hd-table-foot, .new-ask-table .hd-th-menu { display: none; }
+.new-ask-table .hd-table tbody :is(th, td) { padding-inline: 8px; overflow-wrap: break-word; }
+.new-ask-table .hd-table tr > :first-child { padding-inline-start: 12px; }
+.new-ask-table .hd-table tbody tr:last-child > * { border-block-end: 0; }
+.new-ask-table .hd-table thead :is(th, td) { padding-inline: 8px; vertical-align: middle; }
+/* without the menu a head needs none of the room a finger's screen keeps for it */
+.new-ask-table .hd-table thead .hd-th > .hd-th-sort { margin-block-end: 0 !important; margin-inline: 0 !important; }
+.new-ask-table .hd-table thead .hd-th .hd-clip { margin-inline: 0 !important; padding-inline: 0 !important; }
+/* digits stand under digits, also where the words run from the right */
+.new-ask-figure { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.new-ask-table .hd-cellbar > :last-child { min-inline-size: var(--room); text-align: right; }
+.hd-said[dir="rtl"] .new-ask-table .hd-table [data-kind="number"] { text-align: right; }
+.hd-said[dir="rtl"] .new-ask-table .hd-table [data-kind="number"] > .hd-th > .hd-th-sort { justify-content: flex-start; }
+.new-ask-table[data-late] .hd-cellbar-line > i { background: var(--hd-danger-fill); }
+.new-ask-notes { display: grid; gap: 4px; padding: 10px 12px; border-block-start: 1px solid var(--hd-border); color: var(--hd-muted); font-size: var(--hd-fs-note); }
+.new-ask-notes p { margin: 0; }
+
+.new-ask-name { display: grid; justify-items: start; line-height: 1.25; }
+.new-ask-name b { font-size: 15px; letter-spacing: -.01em; white-space: nowrap; }
+.new-ask-name b[data-long] { font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
+.new-ask-name small { color: var(--hd-muted); }
+.hd-root .new-ask-name a { color: inherit; text-decoration: none; }
+.hd-root .new-ask-name a:hover { text-decoration: underline; }

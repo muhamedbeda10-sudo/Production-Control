@@ -181,7 +181,15 @@ async function freshDays(from: string, to: string, turn: EngineTurn = "page"): P
 }
 
 /** The stored days of a period are of the inputs in force once this ended. */
-export async function factDaysBuilt(from: string, to: string): Promise<void> { await freshDays(from, to); }
+export async function factDaysBuilt(from: string, to: string, turn?: EngineTurn): Promise<void> { await freshDays(from, to, turn); }
+
+/** The same with the Day and Night facts of each day, that an older day has only once somebody asked for them. */
+export async function factShiftsBuilt(from: string, to: string): Promise<void> {
+  const days = await freshDays(from, to), src = await factsSource();
+  if (!days.length || !src) return;
+  const { whole, shifts } = await currentDays(src.at), want = src.days.filter((d) => { const iso = isoOf(d); return iso >= from && iso <= to; });
+  await eachOf(want.filter((rd) => whole.has(rd) && !shifts.has(rd)), (rd) => buildShifts(src, rd));
+}
 
 const PERIOD = (days: Date[]) => ({ where: { day: { in: days } }, orderBy: [{ day: "asc" as const }, { id: "asc" as const }] });
 
@@ -207,6 +215,12 @@ export async function factStageFlow(from: string, to: string) {
     where: { day: { in: days } }, orderBy: [{ day: "asc" }, { id: "asc" }],
     select: { day: true, line: true, orderKey: true, mo: true, status: true, planned: true, component: true, stage: true, plan: true, done: true, madeDay: true, madeNight: true },
   }) : [];
+}
+
+/** The units one recorded day took through each stage, by order, component and BoM (the day's production as a tree, #1398). */
+export async function factMadeOn(day: string) {
+  const [d] = await freshDays(day, day);
+  return d ? prisma.factStage.findMany({ where: { day: d, OR: [{ madeDay: { gt: 0 } }, { madeNight: { gt: 0 } }] }, orderBy: { id: "asc" }, select: { line: true, mo: true, fg: true, bom: true, component: true, stage: true, madeDay: true, madeNight: true } }) : [];
 }
 
 /** The stored rows (rowNo) behind a figure's records, which name them by their row of the sheet-shaped Log, two past

@@ -145,6 +145,9 @@ interface RecordSnap {
   cells?: Cell[][]; sets?: string[];
   /** Where each row is written on the photo, when the reader said (#931): Records zooms onto it. */
   places?: RowPlaces;
+  /** What asks for a look on each row, for a card that shows the rows themselves (#1372). */
+  said?: { production: string[][]; attendance: string[][]; extra: string[][] };
+  /** Who typed or read the rows, for their note; none: the API. */ source?: string;
 }
 
 /** Where a typed row says it came from, in its note and the recording's source. */
@@ -297,7 +300,8 @@ const recordPapers: ActionDef<RecordIn> = {
     log.forEach((r, i) => { if (!flags?.log[i]) delete r.anyway; });
     att.forEach((r, i) => { if (!flags?.att[i]?.again) delete r.anyway; if (!flags?.att[i]?.replaces) delete r.replace; });
     extra.forEach((r, i) => { if (!extraFlagged[i]) delete r.anyway; });
-    const cells = log.map((r, i) => logCells(r, paperSourceOf(files, r.file, SOURCE), ahead[i].length ? r.ahead : undefined));
+    const source = ctx.toolUseId?.startsWith("asst_") ? "the assistant" : SOURCE;
+    const cells = log.map((r, i) => logCells(r, paperSourceOf(files, r.file, source), ahead[i].length ? r.ahead : undefined));
     const review = cells.length ? await reviewInputsChange(`chat|${JSON.stringify(cells)}`, (inp) => ({ log: [...inp.log, ...cells] }), cells.length) : null;
     // what only needs a look (brief 03: flag, keep the row): the intake's warnings and the engine's own check of the row
     const looks = await paperRowWarnings(log);
@@ -318,9 +322,14 @@ const recordPapers: ActionDef<RecordIn> = {
     const what = [log.length && `${log.length} production row${log.length === 1 ? "" : "s"}`, att.length && `${att.length} attendance row${att.length === 1 ? "" : "s"}`, extra.length && `${extra.length} extra work row${extra.length === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
     return {
       title: `Record ${what}`,
-      summary: `Recorded as Record papers records a paper, ${paper ? "read off the photo sent" : "typed"}, by ${ctx.user.name ?? "you"} through the API. ${review?.moved.length ? `${review.moved.length} MO${review.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."} A wrong row is fixed or voided on Records after.`,
+      summary: `Recorded as Record papers records a paper, ${paper ? "read off the photo sent" : "typed"}, by ${ctx.user.name ?? "you"} through ${source}. ${review?.moved.length ? `${review.moved.length} MO${review.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."} A wrong row is fixed or voided on Records after.`,
       changes: rows, risk: "low",
-      snapshot: { at: review?.at ?? (await inputsStamp()), log, att, extra, files, text: input.source_text?.trim() || undefined, into: input.into_recording, cells, sets: setsOf(review?.stages ?? []),
+      snapshot: { at: review?.at ?? (await inputsStamp()), log, att, extra, files, text: input.source_text?.trim() || undefined, into: input.into_recording, cells, sets: setsOf(review?.stages ?? []), source,
+        said: {
+          production: log.map((r, i) => [...engineVerdict(review?.checks[i]).filter((w) => w.startsWith("not counted")), ...ahead[i].map((w) => `ahead: ${w}`), ...looks[i], ...(r.anyway ? ["Recorded anyway"] : [])]),
+          attendance: att.map((r) => (r.replace ? ["Replaces the figure typed on Records"] : r.anyway ? ["Added to the shift's people"] : [])),
+          extra: extra.map((r) => (r.anyway ? ["Recorded anyway"] : [])),
+        },
         ...(paper ? { places: { log: (input.production ?? []).map((r) => r.place ?? null), att: (input.attendance ?? []).map((r) => r.place ?? null), extra: (input.extra ?? []).map((r) => r.place ?? null) } } : {}) } satisfies RecordSnap as unknown as Record<string, unknown>,
     };
   },
@@ -336,7 +345,7 @@ const recordPapers: ActionDef<RecordIn> = {
   },
   async execute(_input, by, snapshot) {
     const s = snapshot as unknown as RecordSnap;
-    const out = await recordPaperRows({ log: s.log, att: s.att, extra: s.extra ?? [], files: s.files ?? [] }, by, { source: SOURCE, text: s.text, places: s.places, ...(s.into ? { into: s.into } : {}) });
+    const out = await recordPaperRows({ log: s.log, att: s.att, extra: s.extra ?? [], files: s.files ?? [] }, by, { source: s.source ?? SOURCE, text: s.text, places: s.places, ...(s.into ? { into: s.into } : {}) });
     if (out instanceof Refusal) throw new UserError(out.error);
     return `Recorded by ${by.name} through the assistant: ${out.log} production, ${out.att} attendance and ${out.extra} extra work rows (recording ${out.recording}${out.replaced ? `, ${out.replaced} attendance rows replaced` : ""}).`;
   },

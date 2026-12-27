@@ -30,10 +30,11 @@ import type { LogEntry, LogFix } from "@/lib/tracking/recordingLog";
 import { WENT_LABEL } from "@/lib/tracking/rowPlaces";
 import type { Band } from "./Photo";
 import { useViewHref } from "./RecordsViews";
-import { DayTabs } from "@/components/pages/today/DayTabs";
+import { DayTabs, RowsInside } from "@/components/pages/today/DayTabs";
 import { isExtra, rowsOf, undoOf, useRecords, whatOf } from "./useRecords";
 import { RowKey, Ticked, usePastedRows, useRowWork, useTyped } from "./useRowWork";
 import { LineFilter, Strip } from "@/components/pages/strip/Strip";
+import { RowsOrTree } from "@/components/pages/tree/RowsOrTree";
 import { Choice } from "@/components/pages/strip/Choice";
 import { Choices, useChoices } from "@/components/pages/strip/Choices";
 import { useShown } from "@/components/pages/strip/useShown";
@@ -240,7 +241,7 @@ export function RowsView({ d, feed, view, canFix, canRecord, canAccept, floor, m
       <DataPage
         title={looking ? "Records to look at" : "All recorded rows"}
         strip={<>
-          <Strip label="Records" views={<DayTabs here={view} records floor={floor} counts={{ look: r.rows.filter(r.needsLook).length }} />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
+          <Strip label="Records" views={<DayTabs here={view} records floor={floor} />} sub={<RowsInside here={view} counts={{ look: r.rows.filter(r.needsLook).length }} />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
             filters={looking ? groups.length > 1 && <span className="new-narrow"><Choice label="Machine and shift" all="Every machine" value={inGroup} onChange={setGroup} options={groups.map(([g, n]) => ({ value: g, label: g.replace("~", ", "), count: n }))} /></span> : <>
               <DateRange label="Several days" value={isPeriod ? { from: feed.from, to: feed.to } : null} onChange={(p) => go(p && p.from < p.to ? { from: p.from, to: p.to, day: p.to } : { from: "", to: "" })} />
               <Choices label="Stage" value={stages} onChange={setStages} options={stageNames.map((s) => ({ value: s, label: s, count: lineRows.filter((e) => e.stage === s && !e.voided).length }))} />
@@ -255,6 +256,7 @@ export function RowsView({ d, feed, view, canFix, canRecord, canAccept, floor, m
             print={looking ? undefined : { run: print, off: !rows.length }} excel={{ run: () => writeExcel(shown()), off: !rows.length }} />
           {looking && oneMap && <p className="new-says"><Link href={partsMapHref("TR", oneMap.bom)}>Fix the parts map of {oneMap.bom}</Link> and {rowsOf(oneMap.rows)} ask no more.</p>}
           {pieces && <p className="new-says"><b>These rows make the report&apos;s figure: {formatFigure(rows.reduce((n, e) => n + (pieces[e.id] ?? 0), 0))} pieces.</b> <button type="button" className="new-link" onClick={() => go({ output: "" })}>Show every row</button></p>}
+          {!looking && !isPeriod && <RowsOrTree tree={false} day={feed.to} />}
           {r.error && <div className="new-says"><Notice tone="danger">{r.error}</Notice></div>}
         </>}
         table={looking && (groups.length > 0 || missing.length > 0) ? (

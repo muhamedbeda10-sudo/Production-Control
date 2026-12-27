@@ -10,6 +10,10 @@ const PRICES: Readonly<Record<string, Used>> = {
 };
 
 export const ASSISTANT_MODEL = "claude-sonnet-5-6";
+export type Effort = "low" | "medium" | "high";
+export const ASSISTANT_EFFORT: Effort = "medium";
+/** A model as people call it: claude-sonnet-5-6 is Claude Sonnet 5.6. */
+export const modelName = (id: string): string => { const [, family, ...of] = id.split("-"); return family ? `Claude ${family.charAt(0).toUpperCase()}${family.slice(1)} ${of.filter((x) => x.length < 3).join(".")}`.trim() : id; };
 /** The month's limit until the owner sets another, and the most he can set: the provider's own lock stands at 60. */
 export const MONTH_MOST = 50, MONTH_CEILING = 60;
 /** Dollars one question may cost: at the first it answers with what it has, at the second it ends without an answer. */

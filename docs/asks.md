@@ -45,5 +45,7 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A046 | The side panel stands still once open, and the page beside it moves by itself | 2026-12-27 | #1379 |
 | A047 | One expected finish for an order on every page, one colour limit for a queue, and what the plan needs a day with the day it finishes beside the target | 2026-12-27 | #1393, #1394, #1395 |
 | A048 | Where each plan stands now, and each order of it | 2026-12-27 | #1396 |
-| A049 | One chain with no dead end, both ways: plan, station, order, its parts, the paper that made them, and back, with the same figures from every page | 2026-12-27 | open |
-| A050 | Fewer pages: 32 views become 17, nothing lost | 2026-12-27 | open |
+| A049 | One chain with no dead end, both ways: plan, station, order, its parts, the paper that made them, and back, with the same figures from every page | 2026-12-27 | #1400 |
+| A050 | Fewer pages: 32 views become 17, nothing lost | 2026-12-27 | #1400 |
+| A051 | A BoM as a tree: what it is made of, how many of each part, where each stands, and its map mended there; the day's work the same way, with what is missing; where loose pieces could go; the tree in the round menu | 2026-12-27 | #1398 |
+| A052 | A simple drawing first on every page, the table behind it; what was recorded easy to reach, and clear what it belongs to | 2026-12-27 | #1400 |

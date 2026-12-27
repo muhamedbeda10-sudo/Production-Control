@@ -1,0 +1,37 @@
+"use client";
+
+import { useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { Eye, Sheet } from "lucide-react";
+import { Button } from "hadi-ui";
+import { fetchMade } from "@/components/downloadXlsx";
+import { XLSX_TYPE } from "@/lib/domain/aiFiles";
+import { TakeFile, type Taken } from "./TakeFile";
+
+const BookView = dynamic(() => import("./BookView"), { ssr: false });
+
+const KEPT_MS = 60_000;
+/** An Excel file under an answer, with the buttons that open it here and take it. */
+export default function ReportFile({ href, title, note }: { href: string; title: string; note: string }) {
+  const [open, setOpen] = useState(false), made = useRef<Promise<Taken | string> | null>(null);
+  // the server makes a report's file once for looking at it, downloading it and sending it
+  const get = () => {
+    const now = made.current ?? fetchMade(href);
+    made.current = now;
+    const drop = () => { if (made.current === now) made.current = null; };
+    // a report moves with the records, so its file is kept for one look and what follows it
+    void now.then((x) => { if (typeof x === "string") drop(); else setTimeout(drop, KEPT_MS); }, drop);
+    return now;
+  };
+  return (
+    <div className="new-handed-file">
+      <Sheet aria-hidden />
+      <span><b dir="auto">{title}</b><small>{note ? `${note}, Excel` : "Excel"}</small></span>
+      <span className="new-actions">
+        <Button icon={<Eye size={16} aria-hidden />} aria-label={`Open ${title}`} onClick={() => setOpen(true)}>Open</Button>
+        <TakeFile get={get} sample={["report.xlsx", XLSX_TYPE]} what={title} moves />
+      </span>
+      {open && <BookView title={title} get={get} onClose={() => setOpen(false)} />}
+    </div>
+  );
+}

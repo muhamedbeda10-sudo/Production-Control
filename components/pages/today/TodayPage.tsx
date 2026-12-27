@@ -68,7 +68,7 @@ export function TodayPage({ page, glance, d, canAnswer, records, floor }: { page
     <Beside name="today" panel={panel}>
       <Page>
         <QuietHead>Is the day recorded right, and what did each machine make?</QuietHead>
-        <Strip label="Today" views={<DayTabs here="machines" records={records} floor={floor} counts={{ look: live.filter(r.needsLook).length }} />} shift={d.shift} excel={{ run: excel }} />
+        <Strip label="Today" views={<DayTabs here="machines" records={records} floor={floor} />} shift={d.shift} excel={{ run: excel }} />
         <div className="new-today">
           {records && <DayCards page={page} glance={glance} onMachine={(key) => setOpen(`m:${key}`)} d={d} rows={live} look={live.filter(r.needsLook)} canAnswer={canAnswer} floor={floor} />}
           {r.error && <Notice tone="danger">{r.error}</Notice>}

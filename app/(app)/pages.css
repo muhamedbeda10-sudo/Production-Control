@@ -443,6 +443,8 @@ a.fmap-stop:hover { background: var(--hd-quiet); }
 .new-ask-ways { flex-wrap: wrap; }
 /* a change that could not be saved is asked for again: it runs once, so its buttons are gone */
 .new-card-over .hd-btn { display: none; }
+/* The way back to the newest answer stands over the box on a phone too, where the box is taller (told to Hadi) */
+@media (max-width: 640px) { .hd-root .hd-assistant-down { inset-block-end: 212px; } }
 
 /* What moved since the last look (ADR 0145): its order alone lights up, the old figure beside the new one. */
 .moved-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 14px; border: 1px solid color-mix(in srgb, var(--hd-brand) 45%, var(--hd-border)); border-radius: 12px; background: color-mix(in srgb, var(--hd-brand) 8%, var(--hd-surface)); }

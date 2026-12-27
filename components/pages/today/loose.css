@@ -1,0 +1,17 @@
+/* The pieces no order takes, each with an arrow to where it could go (#1398). */
+.loose { container-type: inline-size; margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.loose > li { display: grid; grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1.15fr); align-items: center; gap: 10px; padding: 11px 13px; border: 1px solid var(--hd-card-line); border-radius: 12px; background: var(--hd-surface); }
+.loose > li > svg { color: var(--hd-muted); }
+.loose > [data-to] > svg { color: var(--hd-brand); }
+.loose-from { display: flex; align-items: center; gap: 12px; min-inline-size: 0; }
+.loose-from > span, .loose-to { display: grid; justify-items: start; gap: 2px; min-inline-size: 0; overflow-wrap: break-word; }
+.loose-n { font-size: 26px; line-height: 1; min-inline-size: 1.4em; text-align: end; font-variant-numeric: tabular-nums; }
+.loose-quiet { font-size: 14px; color: var(--hd-muted); }
+.loose-to > button { margin-block-start: 5px; }
+@container (max-width: 460px) {
+  .loose > li { grid-template-columns: 20px minmax(0, 1fr); gap: 8px 12px; }
+  .loose-from { grid-column: 1 / -1; }
+  .loose-from > span { grid-template-columns: auto auto; column-gap: 10px; }
+  .loose-from .loose-quiet { grid-column: 1 / -1; }
+  .loose > li > svg { transform: rotate(90deg); align-self: start; margin-block-start: 1px; }
+}

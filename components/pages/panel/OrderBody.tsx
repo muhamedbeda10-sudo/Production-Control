@@ -6,15 +6,16 @@ import { useRouter } from "next/navigation";
 import { Button, Link, Loading, Notice } from "hadi-ui";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
-import { partsMapHref, traceHref } from "@/lib/domain/links";
+import { ordersHref, partsMapHref, planHref, traceHref } from "@/lib/domain/links";
 import { LINE_NAME } from "@/lib/domain/lines";
 import type { OrderPanel } from "@/lib/server/panel/order";
 import type { OrderFinish } from "@/lib/server/orderPage";
-import { DONE_LABEL, plural, type NeedRow, type NeedStage } from "@/lib/tracking/orderNeeds";
+import { type NeedRow, type NeedStage } from "@/lib/tracking/orderNeeds";
 import { endWords, holdOf, pushOf, stagesOf, STATION_OF, type Tone } from "@/lib/tracking/panelSays";
 import { endSays, expectedSays } from "@/lib/domain/orderEnd";
 import type { Expected } from "@/lib/tracking/orderSays";
-import { Card, LyingRows, Named, Ring, Row, StationGrid, type GridRow } from "./draw";
+import { columnsOf, gridRowsOf, shareOf } from "./shareOf";
+import { Card, LyingRows, Named, Ring, Row, StationGrid } from "./draw";
 import { PushCard } from "./PushCard";
 import { panelLeave } from "./lookStore";
 import { panelsChanged, usePanelRead } from "./usePanelRead";
@@ -28,19 +29,17 @@ const OrderHistory = dynamic(() => import("@/components/pages/OrderRecords").the
 const LateNote = dynamic(() => import("@/components/pages/LateNote").then((m) => m.LateNote), { ssr: false, loading: wait });
 const AskForm = dynamic(() => import("@/components/pages/orders/AskForm").then((m) => m.AskForm), { ssr: false });
 const MendForm = dynamic(() => import("./MendForm").then((m) => m.MendForm), { ssr: false, loading: wait });
+const BomTreeView = dynamic(() => import("@/components/pages/tree/BomTreeView").then((m) => m.BomTreeView), { ssr: false, loading: wait });
 const DaysView = dynamic(() => import("./DaysView").then((m) => m.DaysView), { ssr: false, loading: wait });
 const ShareView = dynamic(() => import("./ShareView").then((m) => m.ShareView), { ssr: false, loading: wait });
 
 /** What a paper did on the order; one that finished no whole unit says its pieces. */
 const didSay = (p: { qty: number | null; pieces?: number | null; item?: string; partsNo?: string }) => `${!p.partsNo && !p.qty && p.pieces ? `${formatFigure(p.pieces)} ${p.pieces === 1 ? "piece" : "pieces"} of ${p.item || "it"}` : `${formatFigure((p.partsNo ? p.pieces ?? p.qty : p.qty) ?? 0)} ${p.item || "units"}`}${p.partsNo ? `, part ${p.partsNo}` : ""}`;
-const COLUMN: Record<NeedStage, string> = { Cut: "Cut", Press: "Press", Bend: "Bend", Weld: "Weld", Blast: "Blast", Paint: "Paint", Delivered: "MTR" };
-export const gridRowsOf = (rows: readonly NeedRow[], stages: readonly NeedStage[]): GridRow[] => rows.filter((r) => r.stages.length).map((r) => ({ key: r.key, name: r.name, need: r.need, cells: stages.map((s) => { const x = r.stages.find((y) => y.stage === s); return x ? Math.min(x.done, r.need) : null; }), hold: r.holds && r.holds !== "Delivered" ? stages.indexOf(r.holds) : null }));
-export const columnsOf = (stages: readonly NeedStage[]) => stages.map((s) => COLUMN[s]);
 export const leftTone = (r: Pick<NeedRow, "left" | "need">): Tone => (r.left <= 0 ? "ok" : r.left >= r.need * 0.8 ? "bad" : "mid");
 
-type View = "" | "papers" | "orders" | "plan" | "closing" | "history" | "reason" | "days" | "share";
+type View = "" | "papers" | "orders" | "plan" | "closing" | "history" | "reason" | "days" | "share" | "tree";
 /** The view an address opens the order on: the words its full page takes. */
-const viewOf = (href: string): View => { const q = new URL(href, "http://app").searchParams, side = q.get("side"), show = q.get("show"); return side === "reason" || side === "history" ? side : show === "papers" || show === "plan" || show === "closing" || show === "orders" ? show : ""; };
+const viewOf = (href: string): View => { const q = new URL(href, "http://app").searchParams, side = q.get("side"), show = q.get("show"); return q.get("as") === "tree" ? "tree" : side === "reason" || side === "history" ? side : show === "papers" || show === "plan" || show === "closing" || show === "orders" ? show : ""; };
 
 /** An order, or a BoM's orders, beside the page: what to push and whom to call, how far it is, every part at every
  *  station with the one that holds it in red, when it ends and what happened last. Its records open in its place. */
@@ -51,13 +50,15 @@ export function OrderBody({ feed, href, frame }: { feed: OrderPanel; href: strin
   if (openedBy !== href) { setOpenedBy(href); setView(viewOf(href)); setMend(null); setAsking(false); }
   const ends = usePanelRead<{ finish: OrderFinish | null }>(page.finish || f.left <= 0 ? null : href, "finish"), finish = page.finish ?? ends.data?.finish ?? null;
   const row = page.scope === "mo" && one?.rows.length === 1 ? one.rows[0] : null, late = page.scope === "mo" ? page.late[page.name.toUpperCase()] : undefined;
-  const needs = one?.needs ?? [], stages = stagesOf(needs), hold = f.left > 0 ? holdOf(needs, row) : null, toDo = hold ? hold.row.need - (hold.row.stages.find((s) => s.stage === hold.stage)?.done ?? 0) : 0, push = pushOf(needs, f, row, !!late), making = needs.filter((r) => r.stages.length);
+  const needs = one?.needs ?? [], stages = stagesOf(needs), hold = f.left > 0 ? holdOf(needs, row) : null, push = pushOf(needs, f, row, !!late), making = needs.filter((r) => r.stages.length);
   const d: PageDay = { day, shift: "full", newest: "", today: "", days: [] }, at = (to: { mo?: string; bom?: string }) => { const q = new URL(href, "http://app").searchParams.get("day"), link = traceHref({ ...to, line }); return q ? dayHref(link, d) : link; };
   const go = (v: View) => panelLeave(() => { setMend(null); setView(v === view ? "" : v); }), done = () => { panelsChanged(); router.refresh(); };
   const live = papers.filter((p) => p.kind === "paper" && (p.qty > 0 || !!p.pieces)).slice(0, 5), short = page.name.replace(/^.*\/MO\//, "");
-  const sub = <>{[page.scope === "mo" && page.bom && short, LINE_NAME[line], row?.kva && line === "TR" ? `${row.kva} kVA` : row?.kva, `${formatFigure(f.ordered)} ${f.ordered === 1 ? "unit" : "units"}`].filter(Boolean).join(", ")}{page.scope === "mo" && page.bom && <>, <Link href={at({ bom: page.bom })}>every order of this BoM</Link></>}{row?.soi && `, ${row.soi}`}, {formatDayShort(day)}</>;
+  const sub = <>{[page.scope === "mo" && page.bom && short, LINE_NAME[line], row?.kva && line === "TR" ? `${row.kva} kVA` : row?.kva, `${formatFigure(f.ordered)} ${f.ordered === 1 ? "unit" : "units"}`].filter(Boolean).join(", ")}{page.scope === "mo" && page.bom && <>, <Link href={at({ bom: page.bom })}>every order of this BoM</Link></>}{row?.months.map((m) => <span key={m}>, <Link href={dayHref(planHref(line, m), d)}>the plan of {m}</Link></span>)}{row?.soi && `, ${row.soi}`}, {formatDayShort(day)}</>;
   const button = (v: View, label: string) => <Button key={v} aria-pressed={view === v} onClick={() => go(v)}>{label}</Button>;
   const foot = <>
+    {button("tree", "Tree")}
+    {hold && <Link className="hd-btn" href={dayHref(`${ordersHref("station", line)}&at=${STATION_OF[hold.stage]}`, d)}>All that waits with it</Link>}
     {late && can.note && button("reason", page.notes.length ? "Why it is late" : "Write why it is late")}
     {one && f.left > 0 && button("share", "Picture to send")}{page.scope === "mo" && one && button("days", "Day by day")}{button("papers", "Papers")}
     {page.scope === "bom" && one && button("orders", "Its orders")}{page.planRows.length > 0 && button("plan", "Plan rows")}{page.closing.length > 0 && button("closing", "Closing rows")}
@@ -73,8 +74,9 @@ export function OrderBody({ feed, href, frame }: { feed: OrderPanel; href: strin
     papers: <OrderPapers rows={papers} name={page.name} ofMany={page.scope === "bom"} line={line} hrefOf={at} />,
     orders: one && <OrdersOfIt one={one} late={page.late} line={line} hrefOf={at} />,
     plan: <PlanRows rows={page.planRows} name={page.name} />, closing: <ClosingRows rows={page.closing} name={page.name} />, history: <OrderHistory mo={page.name} />,
+    tree: <BomTreeView line={line} {...(page.scope === "mo" ? { mo: page.name } : { bom: page.name })} day={day} canMap={can.map} onChanged={done} />,
     days: <DaysView href={href} line={line} needs={needs} ordered={f.ordered} />,
-    share: <ShareView content={{ to: push.call, day, title: push.title, big: hold ? { n: toDo, words: `${plural(hold.row.name, toDo)} still to be ${DONE_LABEL[hold.stage]}` } : null, about: [`Order ${short}`, [row?.kva && line === "TR" ? `${row.kva} kVA` : row?.kva, page.bom].filter(Boolean).join(", ")], late: late ? `${formatFigure(late.daysLate)} ${late.daysLate === 1 ? "day" : "days"} late` : null, due: row?.due ?? null, columns: columnsOf(stages), rows: gridRowsOf(needs, stages) }} />,
+    share: <ShareView content={shareOf(feed)} />,
     reason: late && can.note ? <Card title={`Why is ${short} late?`}><LateNote day={day} of={{ mo: page.name, moKey: late.moKey, reason: page.notes[0]?.reason ?? "", action: page.notes[0]?.action ?? "", expected: page.notes[0]?.expected ?? null, expectedTyped: !!page.notes[0]?.expected }} done={() => { setView(""); done(); }} /></Card>
       : <Notice tone="info">{late ? "It is late, and the reason is written on a recorded day by who may write it." : "It is not late on this day, so it needs no reason."}</Notice>,
   };

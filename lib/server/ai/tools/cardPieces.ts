@@ -47,7 +47,14 @@ const cardPiecesCard: ActionDef<PiecesIn> = {
     if (JSON.stringify(own ?? null) === JSON.stringify(i.pieces ?? null) || (!own && JSON.stringify(came) === JSON.stringify(next))) return `The card of ${CARD_NAME[i.kind]} holds this already: nothing to change.`;
     return {
       title: `${i.pieces ? "Set what" : "Put back what"} the card of ${CARD_NAME[i.kind]} holds`, summary: `Shown once a page is loaded again. ${i.reason}`,
-      changes: [{ label: `The card of ${CARD_NAME[i.kind]}`, before: piecesSaid(i.kind, was), after: piecesSaid(i.kind, next) }],
+      // what comes and what goes, and then the whole of it in its order
+      changes: [
+        ...[["Added", next, was], ["Taken out", was, next]].flatMap(([label, a, b]) => {
+          const only = (a as CardPiece[]).filter((p) => !(b as CardPiece[]).some((x) => x.id === p.id));
+          return only.length ? [{ label: label as string, after: piecesSaid(i.kind, only) }] : [];
+        }),
+        { label: `The card of ${CARD_NAME[i.kind]}, in its order`, after: piecesSaid(i.kind, next) },
+      ],
       risk: "low", snapshot: { was: JSON.stringify(own ?? null) },
     };
   },

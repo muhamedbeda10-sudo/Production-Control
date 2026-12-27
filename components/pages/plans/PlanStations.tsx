@@ -33,10 +33,11 @@ export function StandsBar({ plan: p }: { plan: { line: ProductLine; made: number
 
 /** Orders shown at once under a station; the rest are on the station's own list. */
 const SHOWN = 12;
-/** A plan's stations in the order of the work; a station opens on its orders, the BoM first, an order on its own parts. */
+/** A plan's stations in the order of the work; the fullest stands open, a station opens on its orders, the BoM first, an order on its own parts. */
 export function StationsOf({ plan: p, d }: { plan: { line: ProductLine; month: string; at: PlanAt[] }; d: PageDay }) {
+  const most = Math.max(0, ...p.at.map((x) => x.units));
   return p.at.map((x) => (
-    <Fold key={x.station} title={`${STATION_LABEL[x.station]}: ${formatFigure(x.units)} ${x.units === 1 ? "unit" : "units"} of ${formatFigure(x.orders.length)} ${x.orders.length === 1 ? "order" : "orders"}`}>
+    <Fold key={x.station} open={x.units === most} title={`${STATION_LABEL[x.station]}: ${formatFigure(x.units)} ${x.units === 1 ? "unit" : "units"} of ${formatFigure(x.orders.length)} ${x.orders.length === 1 ? "order" : "orders"}`}>
       <LyingRows wide rows={x.orders.slice(0, SHOWN).map((o, i) => ({ key: `${o.mo}|${i}`, n: o.units, label: <OrderName bom={o.bom} mo={o.mo} href={dayHref(traceHref({ mo: o.mo, line: p.line }), d)} /> }))} />
       <p className="new-foot"><Link href={dayHref(`${ordersHref("station", p.line)}&at=${x.station}`, d)}>{x.orders.length > SHOWN ? `${formatFigure(x.orders.length - SHOWN)} more: all that waits for this station` : "All that waits for this station"}</Link></p>
     </Fold>

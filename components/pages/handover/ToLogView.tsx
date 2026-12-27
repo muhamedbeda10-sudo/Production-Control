@@ -7,6 +7,8 @@ import { DataPage } from "hadi-ui/templates";
 import { addFromPlanTracker, undoLogged } from "@/app/handover/actions";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { OrderName, orderWords } from "@/components/pages/OrderName";
+import { DrawnFirst } from "@/components/pages/DrawnFirst";
+import { Lanes, type Lane } from "@/components/pages/Lanes";
 import { useAddress } from "@/components/pages/useAddress";
 import { usePrinting } from "@/components/pages/usePrinting";
 import { formatDate, formatDateTime, formatFigure } from "@/lib/domain/format";
@@ -72,6 +74,8 @@ export function ToLogView({ rows, d, can, counts, mtr }: ViewProps & { rows: Clo
     { id: "log", header: "On the log", value: (w) => w.onLog, kind: "number", width: 105 },
     { id: "qty", header: "To log", value: (w) => w.waiting, kind: "number", width: 95, total: "sum", cell: (w) => <b>{formatFigure(w.waiting)}</b> },
   ];
+  const lanes: Lane[] = [...Map.groupBy(shown, (w) => w.product)].map(([product, ws]): Lane => ({ key: product, title: product, n: ws.reduce((n, w) => n + w.waiting, 0), cards: [...ws].sort((a, b) => b.waiting - a.waiting).map((w) => ({
+    key: keyOf(w), bom: w.bom, mo: w.mo, line: w.line, href: dayHref(traceHref({ mo: w.mo, line: w.line }), d), n: w.waiting, word: "to log", part: w.since ? w.onLog / w.since : undefined, tone: "warn" as const, says: `${formatFigure(w.onLog)} of ${formatFigure(w.since)} logged` })) })).sort((a, b) => b.n! - a.n!);
   return (
     <>
       {dialog}
@@ -84,10 +88,10 @@ export function ToLogView({ rows, d, can, counts, mtr }: ViewProps & { rows: Clo
             excel={{ run: () => excel(inView()), off: !shown.length }} />
           {msg && <div className="new-says"><Notice tone={msg.ok ? "success" : "danger"}>{msg.text}{msg.ok && logged.length > 0 && <> <Button disabled={pending} onClick={undo}>Undo</Button></>}</Notice></div>}
         </>}
-        table={<div className="new-list"><DataTable onShown={onShown} fill={!printing} full phone="cards" name="handover-to-log" label="Finished, not logged" noun={{ one: "row", other: "rows" }} columns={columns} rows={shown} rowKey={keyOf}
+        table={<DrawnFirst name="handover.tolog" plain={printing || !shown.length} question="What is finished and not on the closing log?" drawing={<Lanes label="Finished, by component" lanes={lanes} />} table={<div className="new-list"><DataTable onShown={onShown} fill={!printing} full phone="cards" name="handover-to-log" label="Finished, not logged" noun={{ one: "row", other: "rows" }} columns={columns} rows={shown} rowKey={keyOf}
           bulk={PRODUCT_LINES.some((l) => can[l]) ? (picked, clear) => <><Sums items={[{ label: "To log", amounts: picked.map((w) => ({ value: w.waiting, unit: "pieces" })) }]} /><Button variant="main" disabled={pending || !picked.some((w) => can[w.line])} onClick={() => void log(picked, clear)}>Log these</Button></> : undefined}
           empty={rows.length ? <Empty title="No row matches" action={<Button onClick={() => { setLine(""); setQ(""); }}>Clear the filters</Button>} /> : <Empty title="Everything finished is logged">A transformer component shows here once the MTR has it, a panel or a meter box once it is painted.</Empty>}
-          note={TO_LOG_HOW.counts} /></div>}
+          note={TO_LOG_HOW.counts} /></div>} />}
       />
     </>
   );

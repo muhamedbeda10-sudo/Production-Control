@@ -123,6 +123,9 @@ export class Ledger {
   nameOf(symbol: string): Name | null { return this.names.get(bareSymbol(symbol)) ?? null; }
   private is(s: string): boolean { return this.figures.has(s) || this.names.has(s) || this.buttons.has(s); }
 
+  /** Words without their symbols and without the app's own texts: a digit left in them is one nobody gave. */
+  bare(said: string): string { let rest = said.replace(SYMBOL, " "); for (const t of this.longest()) rest = rest.split(t).join(" "); return rest; }
+
   /** Why these words cannot be shown, for the model to write them again. Empty: they can. */
   faults(said: string): string[] {
     const out: string[] = [], bare = said.replace(SYMBOL, " ");
@@ -157,6 +160,9 @@ export class Ledger {
   /** The person's words as the model gave them back, with the real names and figures: there a symbol may stand bare, as
    *  it stood in the question, unless it is the person's own word. */
   meant(said: string): string { return this.filled(said.replace(BARE, (s) => (!this.typed.has(s) && (this.figures.has(s) || this.names.has(s)) ? `[[${s}]]` : s))); }
+
+  /** A cell of a paper: a bare symbol only when it is the whole of a name's cell, for a paper has codes of its own (B1). */
+  cell(said: string, isName: boolean): string { return isName ? this.meant(said) : this.filled(said); }
 
   /** Words of the app on their way out: a name that has a symbol in this talk goes as its symbol. */
   covered(said: string): string {

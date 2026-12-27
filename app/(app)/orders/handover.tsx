@@ -1,8 +1,7 @@
 import { redirect } from "next/navigation";
 import { DayPick } from "@/components/pages/DayPick";
 import { NewCounts } from "@/components/pages/NewCounts";
-import { ClosedView, LogView, MtrView, ToLogView } from "@/components/pages/handover/LazyViews";
-import { PaintedView } from "@/components/pages/handover/PaintedView";
+import { ClosedView, LogView, MtrView, PaintedView, ToLogView } from "@/components/pages/handover/LazyViews";
 import { closeoutScopeKey, parseCloseoutScope } from "@/lib/domain/closeout";
 import { resolveClosedBasis, resolveClosedPeriod } from "@/lib/domain/closeoutStats";
 import { periodFromAddress } from "@/lib/domain/dateSlicer";

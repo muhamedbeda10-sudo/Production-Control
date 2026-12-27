@@ -1,0 +1,12 @@
+/* the first cells of a file the assistant made (#1384), on the white of a sheet in the dark too */
+.made-file, .made-file-sheet {
+  --sheet-paper: #fff;
+  --sheet-ink: #1f2937;
+  --sheet-line: #eef2f0;
+}
+.made-file { display: grid; gap: var(--hd-space-2); min-inline-size: 0; }
+.made-file-sheet { overflow: auto; max-block-size: 320px; border: 1px solid var(--hd-border); border-radius: var(--hd-radius-block); background: var(--sheet-paper); color: var(--sheet-ink); }
+.made-file-sheet table { border-collapse: collapse; inline-size: 100%; font-size: 12px; line-height: 1.3; }
+.made-file-sheet td { block-size: 24px; padding: 3px 8px; border: 1px solid var(--sheet-line); white-space: nowrap; max-inline-size: 200px; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.made-file-sheet[data-whole] { max-block-size: calc(100dvh - 230px); }
+.made-file-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; color: var(--hd-muted); font-size: var(--hd-fs-note); }

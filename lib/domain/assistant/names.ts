@@ -22,14 +22,14 @@ const MEASURE = /^\d+(?:[.,]\d+)?(?:kva|mva|kv|v|a|amp|mm|cm|m|kg|w\d*|h|hrs?|pc
 /** Words that are never a name by themselves, though a customer or a person bears them. */
 const EVERYDAY = new Set("company factory electric electrical electricity power energy industrial industries general national saudi arabia trading contracting group first main new total project services systems engineer eng admin production planning cutting bending welding painting today day night shift order orders late plan report line may mark will grant claude hermes".split(" "));
 
-export interface NameList { k: NameLetter; names: Iterable<string> }
+export interface NameList { k: NameLetter; names: Iterable<string>; /** A name said otherwise, in capitals, to the name it is known by. */ as?: ReadonlyMap<string, string> }
 
 export class Names {
   private of = new Map<string, { k: NameLetter; label: string }>();
   private longest = new Map<string, number>();
 
   constructor(lists: readonly NameList[]) {
-    for (const { k, names } of lists) for (const n of names) this.add(k, n, n);
+    for (const { k, names, as } of lists) for (const n of names) this.add(k, n, as?.get(n.toUpperCase()) ?? n);
     // a customer or a person is also called by one word of the name, where only one has it
     const parts = new Map<string, Set<string>>(), kind = new Map<string, NameLetter>();
     for (const { k, names } of lists) if (k === "C" || k === "U") for (const n of names) for (const w of key(n).split(" ")) {

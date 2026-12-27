@@ -113,6 +113,8 @@ export interface LogEntry {
   went?: RowWent;
   /** The plan rows it was placed on with the units on each, when that is more than `placedMo` says; set by the Log's view only. */
   placedOn?: { mo: string; units: number | null }[];
+  /** The plan's stage the engine read its paper's stage as; set by the trees' rows only (`logRowsOf`). */
+  planStage?: string;
 }
 
 /** The database row the Log is built from. */

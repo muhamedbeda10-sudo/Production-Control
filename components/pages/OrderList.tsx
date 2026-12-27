@@ -18,7 +18,7 @@ import { useMoved, type MovedOf } from "@/components/pages/orders/useMoved";
 import { monthLabelSortKey } from "@/lib/domain/dates";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { endSays, expectedSays } from "@/lib/domain/orderEnd";
-import { partsMapHref, traceHref } from "@/lib/domain/links";
+import { ordersHref, partsMapHref, traceHref } from "@/lib/domain/links";
 import { GROUP_BY, HELD_LABEL, HELD_ORDER, pastNotLate, segmentWord, type GroupBy, type HeldAt } from "@/lib/domain/orderBoard";
 import { CHIPS, chipHolds, inOrder, orderHas, rowKeyOf as keyOf, waitsWords, type Chip, type OrderList as List, type OrderRow } from "@/lib/domain/orderList";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
@@ -31,7 +31,9 @@ import { Strip } from "@/components/pages/strip/Strip";
 import { Choice } from "@/components/pages/strip/Choice";
 import { Choices, useBoms, useChoices } from "@/components/pages/strip/Choices";
 import { useShown } from "@/components/pages/strip/useShown";
-import { OrdersTabs } from "@/components/pages/orders/OrdersTabs";
+import { DrawnFirst } from "@/components/pages/DrawnFirst";
+import { Lanes, type Lane } from "@/components/pages/Lanes";
+import { OrdersInside, OrdersTabs } from "@/components/pages/orders/OrdersTabs";
 
 const NONE = "–", NO_MONTH = "—", NEAR = "near", UNSAID = "No reason yet";
 const CHIP: Record<Chip, string> = { late: "Late", soon: "Will be late", unsaid: "No reason yet", week: "On the week plan", nomap: "No parts map" };
@@ -81,13 +83,18 @@ export function OrderList({ feed, later, weekNo, d, hasClosed, canNote }: {
   useLookList(useMemo(() => rows.map((x) => hrefOf(x.row)), [rows, hrefOf]));
   const same = useMemo(() => bomCounts(list.rows.filter((r) => r.held !== "closed")), [list.rows]);
   const blasted = Object.values(shotUnplaced ?? {}).reduce<number>((n, q) => n + (q ?? 0), 0);
+  const lanes: Lane[] = HELD_ORDER.map((h) => ({ key: h, title: HELD_LABEL[h], href: h in STATION_LABEL ? dayHref(`${ordersHref("station", list.line)}&at=${h}`, d) : undefined, cards: rows.filter((x) => x.row.held === h).map(({ row: r }) => ({
+    key: keyOf(r), bom: r.bom, mo: r.mo, line: list.line, href: hrefOf(r), n: r.left, word: `of ${formatFigure(r.required)} left`, part: r.required ? 1 - r.left / r.required : undefined, tone: r.late ? "bad" as const : r.expected ? "warn" as const : "rest" as const,
+    says: r.late ? days(r.late.daysLate) : r.expected ? `Expected ${formatDayShort(r.expected)}, due ${r.due ? formatDayShort(r.due) : "earlier"}` : r.due ? `Due ${formatDayShort(r.due)}` : undefined })) }));
+  const chips = <CountFilter label="Show only" value={chip ? [chip] : []} onChange={(v) => setOnly(v.find((x) => x !== chip) ?? "")}
+    options={CHIPS.map((c) => ({ value: c, label: c === "week" && weekNo ? `On week ${weekNo}'s plan` : c === "soon" && !dated ? "Will be late, being worked out" : CHIP[c], count: listed.filter(chipHolds[c]).length })).filter((c) => c.count || c.value === chip || c.value === "late" || (c.value === "soon" && !dated))} />;
   const columns = columnsOf(list, d, hrefOf, moved.cell, same, by === "bom");
 
   return (
     <DataPage
       title="Orders"
       strip={<>
-        <Strip label="Orders" views={<OrdersTabs here="order" d={d} />} line={<LineSwitch line={list.line} />} on={picks} onClear={reset}
+        <Strip label="Orders" views={<OrdersTabs here="order" d={d} />} sub={<OrdersInside here="order" d={d} />} line={<LineSwitch line={list.line} />} on={picks} onClear={reset}
           filters={<>
             {bom.pick}
             {(kinds.length > 1 || kind.length > 0) && <Choices label={list.line === "TR" ? "Size" : "Product"} value={kind} onChange={setKind} options={kinds.map(([k, n]) => ({ value: k, label: `${k}${list.line === "TR" ? " kVA" : ""}`, count: n }))} />}
@@ -101,11 +108,10 @@ export function OrderList({ feed, later, weekNo, d, hasClosed, canNote }: {
           print={{ run: print, off: !rows.length }} excel={{ run: () => downloadXlsx(excelRows(shown().map((x) => x.row), list, weekNo), `Orders ${list.line} ${d.day}`, "Orders"), off: !rows.length }} />
         {moved.bar && <div className="new-filters">{moved.bar}</div>}
       </>}
-      table={<div className="new-list">
+      table={<DrawnFirst name="orders.all" plain={printing || loading} question={`Where does each open order of the ${LINE_NAME[list.line].toLowerCase().replace(/^lv/, "LV")} stand?`} drawing={<><div className="drawn-pick">{chips}</div>{rows.length ? <Lanes label="Orders by the station that holds them" lanes={lanes} /> : <Empty title="No order matches these filters" action={picks ? <Button onClick={reset}>Clear the filters</Button> : undefined}>The box on top finds any order.</Empty>}</>} table={<div className="new-list">
         <DataTable key={list.line} fill={!printing} full phone="cards" name={`orders-by-order-${list.line.toLowerCase()}`} label={`Orders, ${LINE_NAME[list.line]}`} noun={{ one: "order", other: "orders" }}
           toolbar={<>
-            <CountFilter label="Show only" value={chip ? [chip] : []} onChange={(v) => setOnly(v.find((x) => x !== chip) ?? "")}
-              options={CHIPS.map((c) => ({ value: c, label: c === "week" && weekNo ? `On week ${weekNo}'s plan` : c === "soon" && !dated ? "Will be late, being worked out" : CHIP[c], count: listed.filter(chipHolds[c]).length })).filter((c) => c.count || c.value === chip || c.value === "late" || (c.value === "soon" && !dated))} />
+            {chips}
             <span className="new-pick"><Select aria-label="Group the orders" value={near ? NEAR : by ?? ""} onChange={(e) => setGroup(e.target.value)} placeholder="Latest first" options={[{ value: NEAR, label: "Closest to finished first" }, ...GROUP_BY.map((g) => ({ value: g, label: BY[g] }))]} /></span>
           </>}
           onShown={onShown} columns={columns} rows={rows} rowKey={(x) => keyOf(x.row)} busy={loading}
@@ -113,7 +119,7 @@ export function OrderList({ feed, later, weekNo, d, hasClosed, canNote }: {
           bulk={canNote ? (picked, clear) => <><Sums items={[{ label: "Left", amounts: picked.map((x) => ({ value: x.row.left, unit: "units" })) }]} /><ReasonForAll day={d.day} rows={picked.map((x) => x.row)} done={clear} /></> : undefined}
           empty={loading ? <Empty title="Reading the closed orders">They come in a moment.</Empty> : picks ? <Empty title="No order matches these filters" action={<Button onClick={reset}>Clear the filters</Button>}>The box on top finds any order.</Empty> : <Empty title="No open order on this line">Its plan is finished, or none is in yet.</Empty>}
           note={<>Each bar: {list.reads}. Shaded = what holds the order. Late as of {formatDayShort(d.day)}{mtrTo && list.line === "TR" ? `, counted to the last MTR, ${formatDayShort(mtrTo)}` : ""}.{blasted > 0 ? ` ${formatFigure(blasted)} blasted on no order.` : ""}</>} />
-      </div>}
+      </div>} />}
     />
   );
 }

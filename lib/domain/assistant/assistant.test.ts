@@ -1,3 +1,5 @@
+import { withOrders } from "./links";
+import { readyFor } from "./ready";
 import { describe, expect, it } from "vitest";
 import { validateInput } from "@/lib/domain/aiInput";
 import { sourceOf } from "@/lib/domain/reports/sources";
@@ -9,7 +11,7 @@ import { numberWordIn } from "./numberWords";
 import { hrefOfPlace, hrefOfRead, placeSaid, PLACES } from "./places";
 import { SYSTEM } from "./prompt";
 import { takenApart } from "./reply";
-import { ASK_SETS, HIDDEN } from "./sets";
+import { ASK_SETS, columnOfSet, HIDDEN } from "./sets";
 import { TOOLS } from "./tools";
 import { cutTo } from "./words";
 import { workedOut } from "./workOut";
@@ -116,6 +118,12 @@ describe("one question to one set", () => {
     expect(ask({ measures: [{ how: "count" }, { how: "sum", column: "remaining" }] })).toMatch(/=2 \| a\d+=42$/);
     expect(ask({ where: [{ column: "due", op: "less_than", values: ["2026-12-26"] }], measures: [{ how: "count" }] })).toMatch(/=1$/);
   });
+  it("counts a paper that names no machine as no machine, and keeps its pieces", () => {
+    const made = [{ machine: "GF", total: 700 }, { machine: "(no machine)", total: 300 }], of = (i: Partial<AskIn>) => answerOf({ set: "machineLog", ...i }, made, new Ledger(), names, read);
+    expect(of({ measures: [{ how: "different", column: "machine" }, { how: "sum", column: "total" }] })).toMatch(/=1 \| a\d+=1000$/);
+    expect(of({ show: ["machine", "total"] })).toMatch(/none written \| a\d+=300/);
+    expect(of({ where: [{ column: "machine", op: "not_empty" }], measures: [{ how: "sum", column: "total" }] })).toMatch(/=700$/);
+  });
   it("refuses a column that is not listed or never adds up, and names the words of a column that nothing fits", () => {
     expect(() => ask({ show: ["customer_phone"] })).toThrow(Refused);
     expect(() => ask({ measures: [{ how: "sum", column: "achievement" }] })).toThrow(Refused);
@@ -177,6 +185,8 @@ describe("the sets and the tools", () => {
   it("every column shown is the source's own, and every name among them is hidden", () => {
     for (const s of ASK_SETS) {
       const has = new Set(sourceOf(s.id)?.columns.map((c) => c.id));
+      // the model is put beside an order's number by the assistant's own read (models.ts), under the plans' name
+      if (s.show.includes("mo") && columnOfSet(s, "bom")) has.add("bom");
       expect([...s.show, ...s.adds].filter((c) => !has.has(c)), s.id).toEqual([]);
       expect(s.adds.filter((c) => !s.show.includes(c)), s.id).toEqual([]);
     }
@@ -212,9 +222,9 @@ describe("figures put together", () => {
 
 describe("the answer's parts, the pages and the money", () => {
   it("takes the next questions and the title off the end", () => {
-    expect(takenApart("It waits.\n\nNext: Why? | Who?\nTitle: Late order")).toEqual({ words: "It waits.", next: ["Why?", "Who?"], title: "Late order" });
+    expect(takenApart("It waits.\n\nNext: Why? | Who?\nTitle: Late order")).toEqual({ words: "It waits.", next: ["Why?", "Who?"], title: "Late order", choices: [] });
     expect(takenApart("Next week is full.\nTitle deeds").words).toBe("Next week is full.\nTitle deeds");
-    expect(takenApart("It waits.")).toEqual({ words: "It waits.", next: [], title: "" });
+    expect(takenApart("It waits.")).toEqual({ words: "It waits.", next: [], title: "", choices: [] });
   });
   it("leads only to the app's own pages", () => {
     expect(hrefOfPlace("order", { order: "40999-001" })).toBe("/trace?mo=40999-001");
@@ -231,6 +241,19 @@ describe("the answer's parts, the pages and the money", () => {
     expect(placeSaid("/orders?view=handover&step=mtr", l, names)).toMatch(/deliveries/);
     expect(placeSaid("/plans?of=MB", l, names)).toMatch(/"plans".*The line on it is MB/);
     for (const no of ["https://example.com/today", "//example.com/today", "/nothing", "::"]) expect(placeSaid(no, l, names)).toBe("");
+  });
+  it("links the models an answer names beside its orders", () => {
+    expect(withOrders(["40999-001"], ["250011E1"])("250011E1 (40999-001)")).toBe("[250011E1](/trace?bom=250011E1) ([40999-001](/trace?mo=40999-001))");
+  });
+  it("says what is open beside the page, and its questions stand ready (ADR 0145)", () => {
+    const l = new Ledger(), at = (page: string, look: string) => `${page}?${new URLSearchParams({ look })}`;
+    const said = placeSaid(at("/orders", "/trace?mo=40999-001&line=TR"), l, names);
+    expect(said).toMatch(/orders.*O1 is open in a panel beside it: "this order" means it/);
+    expect(said).not.toContain("40999");
+    expect(placeSaid(at("/orders", "/orders?view=station&line=LV&at=Welding"), l, names)).toMatch(/a station with its orders, LV, Welding/);
+    expect(placeSaid(at("/today", "/today?open=m:Punch"), l, names)).toMatch(/a machine, Punch/);
+    expect(placeSaid(at("/orders", "/trace?mo=nothing"), l, names)).toMatch(/does not have in its plans/);
+    expect(readyFor(at("/orders", "/trace?mo=40999-001"))).toEqual(readyFor("/trace?mo=40999-001"));
   });
   it("says how the page is narrowed, its period and the rows picked, with no name in them", () => {
     const l = new Ledger(), at = new URLSearchParams([["view", "rows"], ["from", "2026-12-20"], ["to", "2026-12-26"], ["shift", "night"], ["stage", "Cutting|Welding"], ["picked", "40999-001 · Box · Cutting · 12"], ["picked", "Eastern Power Company · 3"]]);
@@ -292,5 +315,12 @@ describe("the person's words that come back in a change", () => {
   });
   it("go out again behind the same symbol", () => {
     expect(ledger.covered("No machine 71001 on the list, 710012 is one.")).toBe("No machine O1 on the list, 710012 is one.");
+  });
+});
+
+describe("the cells of a paper (#1372)", () => {
+  it("keep the codes the paper has of its own, and take a symbol only as a whole name", () => {
+    const l = new Ledger(), b = l.name("B", "250011E1");
+    expect([l.cell(`plate ${b}`, false), l.cell(b, false), l.cell(b, true), l.cell(`[[${b}]]`, false)]).toEqual([`plate ${b}`, b, "250011E1", "250011E1"]);
   });
 });
