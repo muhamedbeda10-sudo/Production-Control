@@ -3,7 +3,7 @@ import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 import type { MonthPlan } from "./planHistory";
 import { lateLines, lateTitle, perDay, planChanges, planGrew, planRoad, roadsTitle, weekDaysTitle, weekSays, weekTitle, type LinePlan } from "./planRoads";
 
-const plan = (over: Partial<LinePlan> = {}): LinePlan => ({ line: "TR", month: "December 2026", planned: 270, left: 90, workDays: 5, pace: { made: 70, days: 7 }, ...over });
+const plan = (over: Partial<LinePlan> = {}): LinePlan => ({ line: "TR", month: "December 2026", planned: 270, left: 90, workDays: 5, pace: { made: 70, days: 7 }, ends: null, ...over });
 
 describe("will the month's plan finish (R016, R022)", () => {
   it("ends the month at the pace, and falls short when more a day is needed", () => {

@@ -1,18 +1,22 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { factoryDayISO, isoOf, serialOf } from "@/lib/domain/dates";
-import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
+import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { rowsOfLine } from "@/lib/domain/lv";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 import { isPlanHeading } from "@/lib/domain/orderBoard";
 import { engineWeeklyTracker, weeklyWeeks } from "@/lib/tracking/engineWeekly";
 import { cellNumber } from "@/lib/tracking/cells";
 import { WEEKLY_COLS, weeklyPlanLines, type Cell } from "@/lib/tracking/engine";
+import { planStations, stationNeeds, type Making, type PlanAt } from "@/lib/domain/planStations";
+import { monthTitle } from "@/lib/domain/dateSlicer";
 import { COUNTED } from "@/lib/tracking/inputs";
 import { PLAN_TABS, monthPlansOf, planFileOf, type MonthPlan, type PlanAudit, type PlanOrder, type PlanTab, type StoredPlanRow, type WeekPlan } from "@/lib/tracking/planHistory";
+import { workDaysLeft } from "./linePlans";
+import { boardOfRun } from "./orderBoard";
 import { lateList } from "./ordersByStation";
 import { oncePerInputs } from "./perInputs";
-import { engineTracker, recordedDays } from "./tracking";
+import { engineTracker, recordedDays, trackingInputs } from "./tracking";
 
 // The Plans tab's feeds (ADR 0134): the month plans of the three lines, and the transformers' week plans. Reads only:
 // the figures are the Orders page's own (the day's run and the one late list), what happened to a plan is its rows' and
@@ -28,8 +32,11 @@ const cellsOf = (v: unknown): Cell[] | null => {
 };
 const fileIn = (v: unknown): string | null => { const f = v && typeof v === "object" ? (v as { file?: unknown }).file : null; return typeof f === "string" ? f : null; };
 
+/** A month plan and where its units stand (R036). */
+export interface PlanShown extends MonthPlan { at: PlanAt[] }
+
 /** The month plans with what stands in each and all that happened to it up to `day`; null when nothing is recorded. */
-export const monthPlans = oncePerInputs(async (day: string): Promise<MonthPlan[] | null> => {
+export const monthPlans = oncePerInputs(async (day: string): Promise<PlanShown[] | null> => {
   const [rows, run, late] = await Promise.all([
     prisma.trackRow.findMany({ where: { ...COUNTED, tab: { in: PLAN_TABS.map((t) => `plan:${t}`) }, voidedAt: null }, select: { id: true, tab: true, cells: true, fromFile: true, recordedAt: true }, orderBy: [{ tab: "asc" }, { rowNo: "asc" }] }),
     engineTracker(day), lateList(day),
@@ -54,7 +61,19 @@ export const monthPlans = oncePerInputs(async (day: string): Promise<MonthPlan[]
     ...run.tr.map((r) => orderOf("TR", r, r.required)),
     ...(["LV", "MB"] as const).flatMap((line) => rowsOfLine(run.lv, line).filter((r) => !isPlanHeading(r)).map((r) => orderOf(line, r, r.state.required))),
   ];
-  return monthPlansOf(stored, audit, orders, day);
+  const ordered = PRODUCT_LINES.flatMap((line) => boardOfRun(run, line, day, true).board.rows.filter((r) => r.required > 0).map((r) => ({ line, r })));
+  return monthPlansOf(stored, audit, orders, day).map((p) => ({ ...p, at: planStations(ordered.filter((x) => x.line === p.line && (x.r.months[0] ?? "") === p.month).map((x) => x.r)) }));
+}, 4);
+
+const STATION_OF: Record<string, Making> = { Cutting: "Cut", Pressing: "Pressing", Bending: "Bending", Welding: "Welding", "Shot Blasting": "ShotBlast", Painting: "Painting" };
+/** Units a working day a department still has to pass for its line's plan of the day's month to finish in it (R037), by the
+ *  Daily Report's own stage name; null = no plan, no working day left, or no station of the plan. */
+export const planNeeds = oncePerInputs(async (day: string): Promise<(line: ProductLine, stage: string) => number | null> => {
+  const [plans, inputs] = await Promise.all([monthPlans(day), trackingInputs()]), month = monthTitle(day), left = workDaysLeft(day, String(inputs?.settings.offDays ?? ""));
+  return (line, stage) => {
+    const plan = plans?.find((p) => p.line === line && p.month === month), station = STATION_OF[stage], needs = plan && station ? stationNeeds(plan.at, station, left) : null;
+    return needs === null ? null : Math.ceil(needs - 1e-9);
+  };
 }, 4);
 
 /** The weekly sheets' rows in force, as stored and as the engine reads them. */

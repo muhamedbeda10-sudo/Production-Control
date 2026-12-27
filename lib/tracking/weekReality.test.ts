@@ -5,8 +5,7 @@ import { engineWeeklyTracker } from "./engineWeekly";
 import { trTrackerRows } from "./oldTracker";
 import type { WeeklyPlanCell, WeeklyPlanDay, WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 import type { Item } from "@/lib/domain/constants";
-import { realityKey, type PaceStep } from "@/lib/domain/weekReality";
-import { DELAY_UNITS, delayOf, sheetModels, weekReality, type RealityAsk } from "./weekReality";
+import { DELAY_UNITS, delayOf, sheetModels, weekReality, type CellEnd, type RealityAsk } from "./weekReality";
 
 // 46382 = Sat 26-12-2026; the plant is off on Fridays.
 const SAT = 46382, isOff = (d: number) => d % 7 === 6;
@@ -45,55 +44,46 @@ describe("ADR 0144: what left, off the MTR", () => {
 const cell = (req: number, cut = 0, weld = 0, shb = 0, finish = 0, more: Partial<WeeklyPlanCell> = {}): WeeklyPlanCell => ({ req, na: 0, osp: 0, over: 0, cut, weld, shb, finish, delivered: 0, mos: [], ...more });
 const day = (iso: string, rows: [bom: string, items: Partial<Record<Item, WeeklyPlanCell>>][]): WeeklyPlanDay => ({ iso, label: iso, isToday: false, isPast: false, req: 0, covered: 0, items: [], rows: rows.map(([bom, items]) => ({ bom, soi: null, description: null, urgent: false, mos: ["MO1"], req: 0, items })) });
 const plan = (...days: WeeklyPlanDay[]): WeeklyPlanTracker => ({ planNo: 52, planNos: [52], currentPlanNo: 52, days, req: 0, covered: 0 });
-const ask = (pace: Partial<Record<PaceStep, number>>, more: Partial<RealityAsk> = {}): RealityAsk => ({ day: SAT + 1, papersTo: SAT, isOff, delay: { days: 8, units: 100 }, pace: (_, s) => pace[s] ?? null, ...more });
+/** A component `done` now and through its last station after each working day at `perDay`. */
+const end = (done: number, perDay: number, finish = SAT + 3, holdStage = "Painting"): CellEnd => ({ done, holdStage, finish, made: Array.from({ length: 12 }, (_, i) => done + perDay * (i + 1)) });
+const ask = (more: Partial<RealityAsk> = {}): RealityAsk => ({ spent: SAT, papersTo: SAT, isOff, delay: { days: 8, units: 100 }, endOf: () => end(0, 2), orderEnd: () => undefined, ...more });
 
-describe("ADR 0144: what the stations reach by the week's end", () => {
-  it("counts the working days left to Thursday, the day with papers spent", () => {
+describe("ADR 0148: the week beside each order's one expected finish", () => {
+  it("counts the working days left to Thursday after the day that is spent", () => {
     const p = plan(day("2026-12-27", [["B1", { TN: cell(4, 4, 4, 4) }]]));
-    expect(weekReality(p, ask({ Painting: 2 }))).toMatchObject({ until: "2026-12-31", workDays: 5, papersTo: "2026-12-26", left: 4, fits: 4, over: [] });
-    // Sunday's papers are in: four days are left
-    expect(weekReality(p, ask({ Painting: 2 }, { papersTo: SAT + 1 })).workDays).toBe(4);
-    // Thursday's papers are in: the next week, from Saturday
-    expect(weekReality(p, ask({ Painting: 2 }, { day: SAT + 5, papersTo: SAT + 5 }))).toMatchObject({ until: "2027-01-07", workDays: 6 });
-    // no papers since Saturday, asked on Tuesday: Sunday and Monday are gone
-    expect(weekReality(p, ask({ Painting: 2 }, { day: SAT + 3 })).workDays).toBe(3);
+    expect(weekReality(p, ask())).toMatchObject({ until: "2026-12-31", workDays: 5, papersTo: "2026-12-26", left: 4, fits: 4, over: [] });
+    expect(weekReality(p, ask({ spent: SAT + 2 })).workDays).toBe(3); // Sunday and Monday are gone, papers or not
+    expect(weekReality(p, ask({ spent: SAT + 5 }))).toMatchObject({ until: "2027-01-07", workDays: 6 }); // Thursday is spent: the next week
   });
-  it("what stands ready goes before what is still on its way, then the sheet's order", () => {
-    const p = plan(day("2026-12-27", [["ONWAY", { TN: cell(6, 6) }]]), day("2026-12-28", [["READY", { TN: cell(6, 6, 6, 6) }]]));
-    const r = weekReality(p, ask({ Welding: 100, Painting: 2 })); // ten painted by Thursday
-    expect(r.rows[realityKey("2026-12-28", "READY")]).toMatchObject({ left: 6, fits: 6 });
-    expect(r.rows[realityKey("2026-12-27", "ONWAY")].items.TN).toMatchObject({ left: 6, fits: 4, step: "Painting" });
-    expect(r).toMatchObject({ left: 12, fits: 10, over: [{ item: "TN", step: "Painting", units: 2 }] });
+  it("what the calculation finishes by then goes to the order's oldest line first", () => {
+    // six were finished before; one a day for five days: five of the ten left
+    const p = plan(day("W52-balance", [["B1", { TN: cell(4, 4, 4, 4) }]]), day("2026-12-28", [["B1", { TN: cell(6, 6) }]]));
+    const r = weekReality(p, ask({ endOf: () => end(6, 1, SAT + 13, "Welding") }));
+    expect([r.rows["W52-balance|B1"].fits, r.rows["2026-12-28|B1"].fits]).toEqual([4, 1]);
+    expect(r).toMatchObject({ left: 10, fits: 5, unknown: 0, over: [{ item: "TN", step: "Welding", units: 5 }] });
+    expect(r.rows["2026-12-28|B1"].items.TN).toEqual({ left: 6, fits: 1, step: "Welding", finish: "2027-01-08" });
   });
-  it("cutting keeps the sheet's order, what earlier weeks left first", () => {
-    const p = plan(day("W52-balance", [["OLD", { TN: cell(5) }]]), day("2026-12-27", [["NEW", { TN: cell(5) }]]));
-    const r = weekReality(p, ask({ Cutting: 1, Welding: 50, Painting: 50 }));
-    expect([r.rows["W52-balance|OLD"].fits, r.rows["2026-12-27|NEW"].fits]).toEqual([5, 0]);
-    expect(r.rows["2026-12-27|NEW"].items.TN!.step).toBe("Cutting");
+  it("the row carries its order's own day, the same every page says, also when this week's parts fit", () => {
+    const whole = { day: "2027-01-18", component: "Mono Box", at: "Cutting", unknown: [] };
+    const r = weekReality(plan(day("2026-12-27", [["B1", { TN: cell(2, 2, 2, 2) }]])), ask({ orderEnd: () => whole }));
+    expect(r.rows["2026-12-27|B1"]).toMatchObject({ left: 2, fits: 2, end: whole });
   });
-  it("leaves on the sheet's day and the delay, or when its stations reach it when that is later", () => {
-    const p = plan(day("W52-balance", [["OLD", { TN: cell(4, 4, 4, 4) }]]), day("2026-12-27", [["B1", { TN: cell(4, 4, 4, 4) }]]), day("2026-12-28", [["LATE", { TN: cell(20, 20, 20, 20) }]]));
-    const r = weekReality(p, ask({ Painting: 2 }));
-    expect(r.rows["W52-balance|OLD"].leaves).toBe("2026-12-28"); // no oven day: two working days of painting
-    expect(r.rows["2026-12-27|B1"].leaves).toBe("2027-01-04"); // 27-12 and 8 days
-    expect(r.rows["2026-12-28|LATE"].leaves).toBe("2027-01-11"); // 28 units at 2 a day = 14 working days, Fridays off
-    expect(weekReality(p, ask({ Painting: 2 }, { delay: { days: null, units: 3 } })).rows["2026-12-27|B1"].leaves).toBe("2026-12-30");
-  });
-  it("a station with no pace leaves the line unsaid, never as fitting", () => {
-    const r = weekReality(plan(day("2026-12-27", [["B1", { TN: cell(3, 3), TC: cell(2, 2, 2, 2) }]])), ask({ Painting: 9 }));
-    expect(r.rows["2026-12-27|B1"]).toMatchObject({ left: 5, fits: null, leaves: null });
+  it("too few papers leave the row unsaid, never as fitting", () => {
+    const r = weekReality(plan(day("2026-12-27", [["B1", { TN: cell(3, 3), TC: cell(2, 2, 2, 2) }]])), ask({ endOf: (_, c) => (c === "Tank" ? { ...end(0, 1), finish: null, made: null, holdStage: "Welding" } : end(0, 9)) }));
+    expect(r.rows["2026-12-27|B1"]).toMatchObject({ left: 5, fits: null, end: null });
     expect(r).toMatchObject({ left: 5, fits: 2, unknown: 3 });
   });
-  it("the core frame ends at its shot blast; what is finished, not made or asked twice is no work", () => {
-    const r = weekReality(plan(day("2026-12-27", [["B1", { CF: cell(4, 4, 4, 1), TN: cell(4, 4, 4, 4, 4), CB: cell(4, 0, 0, 0, 0, { na: 4 }) }]])), ask({ Painting: 1 }));
+  it("what is finished, not made or asked twice is no work", () => {
+    const r = weekReality(plan(day("2026-12-27", [["B1", { CF: cell(4, 4, 4, 1), TN: cell(4, 4, 4, 4, 4), CB: cell(4, 0, 0, 0, 0, { na: 4 }) }]])), ask());
     expect(r.rows["2026-12-27|B1"]).toMatchObject({ left: 3, fits: 3 });
     expect(Object.keys(r.rows["2026-12-27|B1"].items)).toEqual(["CF"]);
   });
-  it("an order of a model has its own row, and the model's row is their sum", () => {
-    const d = day("2026-12-27", [["B1", { TN: cell(6, 6, 6, 6) }]]);
+  it("an order of a model has its own row and day; the model's row is their sum and the last of their days", () => {
+    const d = day("2026-12-27", [["B1", { TN: cell(6, 6, 6, 6) }]]), whole = (of: string) => ({ day: of, component: "Tank", at: "Painting", unknown: [] });
     d.rows[0].orders = [{ mo: "M1", urgent: false, req: 0, items: { TN: cell(4, 4, 4, 4) } }, { mo: "M2", urgent: false, req: 0, items: { TN: cell(2, 2, 2, 2) } }];
-    const r = weekReality(plan(d), ask({ Painting: 1 }));
+    const r = weekReality(plan(d), ask({ endOf: (mo) => (mo === "M1" ? end(0, 1) : end(0, 0.2)), orderEnd: (mo) => whole(mo === "M1" ? "2026-12-30" : "2027-01-09") }));
     expect([r.rows["2026-12-27|B1|M1"].fits, r.rows["2026-12-27|B1|M2"].fits, r.rows["2026-12-27|B1"].fits]).toEqual([4, 1, 5]);
+    expect([r.rows["2026-12-27|B1|M1"].end?.day, r.rows["2026-12-27|B1"].end?.day]).toEqual(["2026-12-30", "2027-01-09"]);
     expect(r.left).toBe(6);
   });
 });
@@ -106,7 +96,7 @@ describe("on the shipped data", () => {
     const delay = delayOf(weekly, mtrOutOf(mtrLines(inp.mtr), inp.settings.mtrItems, sheetModels(weekly)), rd);
     expect(delay.units).toBeGreaterThan(DELAY_UNITS);
     expect(delay.days).toBeGreaterThanOrEqual(0);
-    const r = weekReality(week, ask({ Cutting: 5, Welding: 5, Painting: 5 }, { day: rd, papersTo: rd, delay }));
+    const r = weekReality(week, ask({ spent: rd, papersTo: rd, delay }));
     expect(r.left).toBe(week.req - week.covered);
     expect(r.fits + r.over.reduce((s, o) => s + o.units, 0) + r.unknown).toBe(r.left);
     for (const x of Object.values(r.rows)) { expect(x.fits!).toBeGreaterThanOrEqual(0); expect(x.fits!).toBeLessThanOrEqual(x.left); }

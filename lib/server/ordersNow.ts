@@ -30,7 +30,7 @@ export async function workingOn(day: string, lines: readonly ProductLine[], shif
     return orderListOf(board, wordsOf(late.filter((o) => o.line === line)), { expected: new Map(), parts }).rows.filter((r) => r.required > 0)
       // an order still open stands before a month's part of it that is finished
       .sort((a, b) => Number(a.left <= 0) - Number(b.left <= 0))
-      .map((r) => ({ ...callRow(r, { line, columns: board.columns, parts: parts.get(planRowKey(r.mo.toUpperCase(), r.months[0])), planEnd: null, finish: null }), made: made.get(r.mo.toUpperCase()) ?? 0 }));
+      .map((r) => ({ ...callRow(r, { line, columns: board.columns, parts: parts.get(planRowKey(r.mo.toUpperCase(), r.months[0])), finish: null }), made: made.get(r.mo.toUpperCase()) ?? 0 }));
   });
   const own = [...log.entries, ...log.extra].filter((e) => e.day === day && lines.includes(e.line) && (shift === "full" || e.shift.toLowerCase() === shift));
   return { day, ...workingRows(own, orders) };

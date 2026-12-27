@@ -89,32 +89,46 @@ describe("the bottleneck", () => {
   });
 });
 
-describe("the component's finish", () => {
-  const day = "2026-12-14"; // a Monday
+describe("the component's finish (R035)", () => {
+  // five recorded days, Friday 11-12 off; two units welded and two painted a day, all of MO a
+  const day = "2026-12-14", days = ["2026-12-08", "2026-12-09", "2026-12-10", "2026-12-12", "2026-12-13"];
+  const paced = (component: string) => days.flatMap((d) => fact(d, "z", component, [0, 0, 0, 0], [0, 2, 2]));
   const h = [
-    ...fact("2026-12-13", "a", "Tank", [0, 0, 0, 0], [5, 2, 2]),
-    ...fact(day, "a", "Tank", [10, 8, 6, 0], [5, 2, 2]),
+    ...paced("Tank"), ...fact(day, "z", "Tank", [100, 100, 100, 0], [0, 2, 2], 100),
+    ...fact("2026-12-13", "a", "Tank", [0, 0, 0, 0], [0, 0, 0.001]), ...fact(day, "a", "Tank", [10, 10, 6, 0]),
     ...fact(day, "b", "Tank", [10, 2, 0, 0]),
   ];
-  const ranks: Record<string, { rank: number; open: boolean }> = { a: order(1), b: order(2) };
-  const f = componentFinishesOf(h, D(day), rules, (k) => ranks[k] ?? null);
-  it("takes what the MOs ahead in plan order still owe each stage, the slowest stage setting the day", () => {
-    const a = f.find((x) => x.orderKey === "a")!, b = f.find((x) => x.orderKey === "b")!;
-    expect(a).toMatchObject({ holdStage: "Painting", queue: 4, pace: 2, workdays: 2, basis: "pace" });
-    expect(b).toMatchObject({ holdStage: "Painting", queue: 14, workdays: 7 });
-    expect(b.finish).toBe(workdayAfter(D(day), 7, isOff));
+  const ranks: Record<string, { rank: number; open: boolean }> = { a: order(9), b: order(1), z: order(0) };
+  const at = (more: Partial<FlowRules> = {}, history: readonly FlowFact[] = h, from?: number) => componentFinishesOf(history, D(day), { ...rules, ...more }, (k) => ranks[k] ?? null, undefined, from);
+  const of = (k: string, list = at()) => list.find((x) => x.orderKey === k)!;
+  it("the order being worked on goes first, though the plan has it last; the next waits for its turn", () => {
+    // a: 4 to paint, 2 a day. b: its 10 are painted after a's 4, 14 at 2 a day
+    expect(of("a")).toMatchObject({ holdStage: "Painting", queue: 4, pace: 2, workdays: 2, basis: "pace", left: 4, done: 6 });
+    expect(of("b")).toMatchObject({ holdStage: "Painting", queue: 14, workdays: 7 });
+    expect(of("b").finish).toBe(workdayAfter(D(day), 7, isOff));
+    expect(of("a").made!.slice(0, 3).map(Math.round)).toEqual([8, 10, 10]);
   });
-  it("skips the days off", () => {
-    expect(workdayAfter(D("2026-12-17"), 1, isOff)).toBe(D("2026-12-19")); // Thursday + 1 = Saturday
+  it("counts from the day that is spent, and skips the days off", () => {
+    expect(of("a", at({}, h, D("2026-12-16"))).finish).toBe(D("2026-12-19")); // Thursday, then Saturday
+    expect(workdayAfter(D("2026-12-17"), 1, isOff)).toBe(D("2026-12-19"));
   });
-  it("says no pace when a stage with units left made nothing, and takes the component's target when set", () => {
-    const h2 = fact(day, "c", "Cable Box", [10, 5, 0, 0], [0, 0, 0]);
-    expect(componentFinishesOf(h2, D(day), rules, () => order(1))[0]).toMatchObject({ basis: "no pace", finish: null, holdStage: "Welding" });
-    const withTarget = { ...rules, targetOf: () => 5 };
-    expect(componentFinishesOf(h2, D(day), withTarget, () => order(1))[0]).toMatchObject({ basis: "target", workdays: 2 });
+  it("gives no day where the papers are too few: a stage made on fewer than 4 of the line's days (R023)", () => {
+    const few = [...h, ...fact("2026-12-13", "c", "Cable Box", [0, 0, 0, 0], [0, 5]), ...fact(day, "c", "Cable Box", [10, 5, 0, 0])];
+    expect(of("c", at({}, few))).toMatchObject({ basis: "few papers", finish: null, made: null, holdStage: "Welding" });
+    expect(of("c", at({ targetOf: () => 5 }, few))).toMatchObject({ basis: "target", workdays: 2 });
+  });
+  it("says no pace when a stage with units left made nothing at all", () => {
+    const none = [...h, ...fact(day, "c", "Cable Box", [10, 5, 0, 0])];
+    expect(of("c", at({}, none))).toMatchObject({ basis: "no pace", finish: null, holdStage: "Welding" });
+  });
+  it("a transformer's core frame ends at its shot blast, paced by its own papers", () => {
+    const welded: FlowRules["finishOf"] = (_l, c) => (c === "Core" ? "Welding" : "Painting");
+    const core = [...h, ...fact(day, "c", "Core", [10, 10, 4, 0])], blasted = [...days, day].map((d) => ({ day: D(d), qty: 3 }));
+    expect(of("c", at({ finishOf: welded, blasted }, core))).toMatchObject({ left: 6, workdays: 2, holdStage: "Shot blasting" });
+    expect(of("c", at({ finishOf: welded, blasted: blasted.slice(0, 2) }, core))).toMatchObject({ finish: null, basis: "few papers" });
   });
   it("marks a finish after its due day, in working days", () => {
-    const rows = finishRowsOf(f, () => D("2026-12-15"), isOff);
+    const rows = finishRowsOf(at(), () => D("2026-12-15"), isOff);
     expect(rows.find((r) => r.mo === "MO-a")).toMatchObject({ lateBy: 1, late: true });
   });
 });
@@ -122,15 +136,14 @@ describe("the component's finish", () => {
 describe("the forecast's accuracy", () => {
   it("compares the forecast made 3 working days before with the day it finished", () => {
     const h: FlowFact[] = [];
-    // painting 2 a day; 10 to paint; done on Tuesday 15-12 (Friday 11-12 is off)
-    const days = ["2026-12-09", "2026-12-10", "2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16"];
-    const painted = [0, 2, 4, 6, 8, 10, 10];
-    days.forEach((d, i) => h.push(...fact(d, "a", "Tank", [10, 10, painted[i], 0], [0, 0, i ? painted[i] - painted[i - 1] || 1 : 0])));
+    // painting 2 a day, 20 to paint: done on Tuesday 15-12 (Friday 11-12 is off)
+    const days = ["2026-12-05", "2026-12-06", "2026-12-07", "2026-12-08", "2026-12-09", "2026-12-10", "2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15"];
+    days.forEach((d, i) => h.push(...fact(d, "a", "Tank", [20, 20, 2 * (i + 1), 0], [0, 0, 2], 20)));
     const checks = forecastChecksOf(h, D("2026-12-01"), D("2026-12-31"), rules, () => order(1));
     const three = checks.find((c) => c.horizon === 3)!;
     expect(three.finished).toBe("2026-12-15");
     expect(three.madeOn).toBe("2026-12-12"); // Tue 15 less 3 working days (Mon, Sun, Sat)
-    expect(three.deviation).not.toBeNull();
+    expect(three.deviation).toBe(0); // 6 left that day, 2 a day
     const s = accuracySummaryOf(checks).find((x) => x.horizon === 3)!;
     expect(s).toMatchObject({ finished: 1, judged: 1 });
   });

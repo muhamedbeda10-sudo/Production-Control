@@ -1,12 +1,15 @@
 import "server-only";
 import { stationListOf, type StationList } from "@/lib/domain/stationList";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
+import { willBeLate, type OrderEnd } from "@/lib/domain/orderEnd";
 import { orderListOf, type OrderList } from "@/lib/domain/orderList";
 import { planRowKey } from "@/lib/domain/orderBoard";
-import { willBeLateOf } from "@/lib/tracking/deliveryRisk";
+import { dueOrdersOf } from "@/lib/tracking/deliveryRisk";
 import { lateOrders, type LateOrder } from "@/lib/tracking/lateOrders";
 import { monthName } from "@/lib/tracking/oldTracker";
+import { orderEndsView, soonEnough } from "./componentFlow";
 import { delaysView } from "./delays";
+import { logError } from "./errorLog";
 import { boardOfRun, ordersFeed, type OrdersFeed } from "./orderBoard";
 import { engineTracker, paperDay, reportFor } from "./tracking";
 
@@ -34,16 +37,19 @@ export async function ordersByStation(line: ProductLine, day: string): Promise<O
   };
 }
 
-export interface OrdersByOrder extends Pick<OrdersFeed, "focus" | "closed" | "mtrTo" | "shotUnplaced"> { list: OrderList }
+export interface OrdersByOrder extends Pick<OrdersFeed, "focus" | "closed" | "mtrTo" | "shotUnplaced"> { list: OrderList; /** The expected finishes are read, and with them what will be late. */ dated: boolean }
 
-/** A line's orders, a row each: the Orders feed, with why each is late (the one late list), the day it is expected when
- *  that is after its due day (the day's own run) and the parts its held component waits for. */
-export async function ordersByOrder(line: ProductLine, day: string, opts: { withClosed: boolean; delivered: boolean; /** The orders of the week plan in work. */ week?: Promise<{ mos: ReadonlySet<string> } | null> }): Promise<OrdersByOrder | null> {
+/** A line's orders, a row each: the Orders feed, with why each is late (the one late list), its one expected
+ *  finish (`later` brings it when it is still being read) and the parts its held component waits for. */
+export async function ordersByOrder(line: ProductLine, day: string, opts: { withClosed: boolean; delivered: boolean; /** The orders of the week plan in work. */ week?: Promise<{ mos: ReadonlySet<string> } | null> }): Promise<{ feed: OrdersByOrder; later: Promise<OrdersByOrder> | null } | null> {
+  const finishing = orderEndsView(day).catch((e: unknown) => { logError("the expected finish of the orders failed", e); return new Map<string, OrderEnd>(); });
   const [feed, late, run, rep, week] = await Promise.all([ordersFeed(line, day, opts), lateList(day), engineTracker(day), paperDay(day).then((x) => reportFor(x, "full")), opts.week]);
   if (!feed || !late || !run || !rep) return null;
-  const soon = willBeLateOf(rep.out)[line], parts = new Map(run.parts.filter((p) => screenLineOf(p.line) === line).map((p) => [planRowKey(p.mo.toUpperCase(), monthName(p.month)), p]));
-  return {
-    list: orderListOf(feed.board, wordsOf(late.filter((o) => o.line === line)), { expected: new Map(soon.map((o) => [o.mo.toUpperCase(), o.projected])), parts, week: week?.mos }),
+  const parts = new Map(run.parts.filter((p) => screenLineOf(p.line) === line).map((p) => [planRowKey(p.mo.toUpperCase(), monthName(p.month)), p])), dues = dueOrdersOf(rep.out), words = wordsOf(late.filter((o) => o.line === line));
+  const made = (ends: ReadonlyMap<string, OrderEnd> | null): OrdersByOrder => ({
+    list: orderListOf(feed.board, words, { expected: willBeLate(dues, ends ?? new Map())[line], ends: ends ?? undefined, parts, week: week?.mos }), dated: ends !== null,
     focus: feed.focus, closed: feed.closed, mtrTo: feed.mtrTo, shotUnplaced: feed.shotUnplaced,
-  };
+  });
+  const ready = await soonEnough(finishing);
+  return { feed: made(ready), later: ready ? null : finishing.then(made) };
 }

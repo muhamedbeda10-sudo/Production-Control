@@ -5,6 +5,7 @@
 import { formatDayShort, formatFigure } from "./format";
 import { LINE_NAME, type ProductLine } from "./lines";
 import { HELD_LABEL, HELD_ORDER, WHOLE_KEY, type BoardCell, type BoardColumn, type HeldAt } from "./orderBoard";
+import { endSays, type OrderEnd } from "./orderEnd";
 import { partsShort, rowKeyOf, type OrderRow } from "./orderList";
 import { atStations } from "./stationList";
 import type { OrderParts } from "@/lib/tracking/engine";
@@ -67,14 +68,6 @@ export function holdsWords(r: Pick<OrderRow, "held" | "heldPart" | "cells" | "af
   return [...new Set(waits.map((w) => w.before))].map((before) => `${list(waits.filter((w) => w.before === before).map((w) => several(w.units, w.label.toLowerCase())))}${before ? `, ${before} and waiting` : ` to ${TO_DO[to]}`}`).join("; ");
 }
 
-/** When an order's last component finishes at the floor's pace. */
-export interface CallFinish { /** Null while a stage it must pass has no pace. */ day: string | null; /** The stage that sets the day, or has no pace. */ at: string | null }
-/** The expected finish in words: a day; "not known yet"; past the last plan's own end, that and the station it waits for. */
-export function expectedWords(f: CallFinish | null | undefined, planEnd: string | null): string {
-  if (!f?.day) return "Not known yet";
-  return planEnd && f.day > planEnd ? `After the plan ends${f.at ? `, ${f.at.toLowerCase()}` : ""}` : formatDayShort(f.day);
-}
-
 /** One component's small bar in the list. */
 export interface OrderBar { name: string; short: string; done: number; /** False = the order does not have it. */ applies: boolean }
 const letters = (name: string) => { const w = name.replace(/ assy$/, "").split(" "); return (w.length > 1 ? w[0][0] + w[1][0] : name.slice(0, 2)).toUpperCase(); };
@@ -100,14 +93,13 @@ export interface CallRow {
 }
 export const typeOf = (line: ProductLine, kva: string) => (!kva ? "Not written" : line === "TR" && /^\d/.test(kva) ? `${kva} kVA` : kva);
 
-/** An order of a line as the page shows it. `finish` = its finish at the floor's pace, undefined while it is being read. */
-export function callRow(r: OrderRow, x: { line: ProductLine; columns: readonly BoardColumn[]; parts?: Pick<OrderParts, "components">; finish?: CallFinish | null; planEnd: string | null }): CallRow {
+/** An order of a line as the page shows it. `finish` = its one expected finish (R035), undefined while it is being read. */
+export function callRow(r: OrderRow, x: { line: ProductLine; columns: readonly BoardColumn[]; parts?: Pick<OrderParts, "components">; finish?: OrderEnd | null }): CallRow {
   const group = r.late ? "late" : r.expected ? "soon" : "rest";
-  // an order that will be late is named by the day of its line's queue (R015): that day stands beside it, not another
-  const f: CallFinish | null | undefined = group === "soon" ? { day: r.expected, at: null } : x.finish;
+  const f = x.finish;
   return {
     key: `${x.line}|${rowKeyOf(r)}`, mo: r.mo, moKey: r.late?.moKey ?? null, bom: r.bom, soi: r.soi, customer: r.customer, line: x.line, type: typeOf(x.line, r.kva), months: r.months,
-    left: r.left, required: r.required, due: r.due, daysLate: r.late?.daysLate ?? null, expected: f?.day ?? null, expectedSays: f === undefined ? "" : expectedWords(f, x.planEnd),
+    left: r.left, required: r.required, due: r.due, daysLate: r.late?.daysLate ?? null, expected: f?.day ?? null, expectedSays: f === undefined ? "" : endSays(f),
     held: r.held, holds: holdsWords(r, x.columns, x.parts), ...barsOf(r, x.line, x.columns), reason: r.late?.reason ?? null, words: r.late?.words ?? "", recovery: r.recovery, urgent: r.urgent || r.priority, noMap: r.noMap, group,
   };
 }

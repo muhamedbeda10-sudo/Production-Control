@@ -1,7 +1,9 @@
 // One order's words on the new page (ADR 0134): what each component is missing, what is still ahead of it, and the
 // sentence on top. The stages, the parts and the finish days come in already worked out (orderNeeds.ts,
 // componentFlow.ts); nothing is counted here. Pure.
-import { formatDayShort, formatFigure } from "@/lib/domain/format";
+import { componentName } from "@/lib/domain/componentName";
+import { formatFigure } from "@/lib/domain/format";
+import { endSays, type OrderEnd } from "@/lib/domain/orderEnd";
 import { sameComponent } from "@/lib/domain/orderList";
 import type { FinishRow } from "./componentFlow";
 import { needWords, type NeedPart, type NeedRow } from "./orderNeeds";
@@ -52,15 +54,12 @@ export const holdsMost = (rows: readonly NeedRow[]): NeedRow | undefined =>
   rows.find((r) => r.holdsOrder && r.left > 0) ?? rows.filter((r) => r.left > 0).reduce<NeedRow | undefined>((a, r) => (!a || r.left / r.need > a.left / a.need ? r : a), undefined);
 
 /** The sentence on top of an order: what is left and how late, what holds it most, when it is expected. */
-export function orderSentence(f: { ordered: number; left: number }, rows: readonly NeedRow[], expected: Record<string, Expected>, daysLate: number | null): { lead: string; rest: string } {
-  const open = rows.filter((r) => r.left > 0);
+export function orderSentence(f: { ordered: number; left: number }, rows: readonly NeedRow[], whole: OrderEnd | null, daysLate: number | null): { lead: string; rest: string } {
   const top = holdsMost(rows);
   const lead = [f.left > 0 ? `${formatFigure(f.left)} of ${formatFigure(f.ordered)} still to finish` : `All ${formatFigure(f.ordered)} finished`, ...(daysLate ? [`${formatFigure(daysLate)} day${daysLate === 1 ? "" : "s"} late`] : [])].join(", ");
   if (!top) return { lead, rest: "" };
-  const days = open.map((r) => expected[r.key]).filter((e) => !!e);
-  const blind = open.find((r) => expected[r.key] && !expected[r.key].day);
-  const last = days.reduce<string | null>((a, e) => (e.day && (!a || e.day > a) ? e.day : a), null);
-  const end = blind ? `No expected finish: ${blind.name.toLowerCase()} has no pace at ${(expected[blind.key].at ?? "its next stage").toLowerCase()}` : last ? `Expected finish ${formatDayShort(last)}` : "";
+  const blind = whole?.unknown[0], few = blind ? `${componentName(blind.component).toLowerCase()} has too few papers at ${(blind.at ?? "its next stage").toLowerCase()} to say` : "";
+  const end = !whole ? "" : !whole.day ? `No expected finish: ${few}` : blind ? `${endSays(whole)}: ${few}` : `Expected finish ${endSays(whole)}`;
   return { lead, rest: [`${top.name}: ${lower(saysOf(top))}`, end].filter(Boolean).join(". ") };
 }
 const lower = (s: string) => (s ? s[0].toLowerCase() + s.slice(1) : s);

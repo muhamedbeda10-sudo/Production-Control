@@ -5,6 +5,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 - **A second quick press saves nothing by mistake** (#1392): a macro's bar stays half a second after its last Done, and on a narrow window a table has no Full screen, so no button that saves lies under the finger.
+- **One expected finish for an order** (#1393, R035, ADR 0148; a calculation changed, by Beda's yes of 27-12): Orders, an order's page and its panel, Plans' week, the cards and the assistant read one day from one calculation. Before, Orders and The week each had their own, and one order could have two. What is worked on now goes first, then what is begun, then the rest. A station with too few papers gives no day: "Not before" the latest known, or "Not known yet". The KPIs, the morning alert and the report `atRisk` keep the engine's.
+- **One limit for a queue's colour** (#1394, R023): the source `bottlenecks` says `queue` short, growing or long, and the two reports' tables between departments take their colour from it, as the map of the factory does: amber from 5 working days, red over 10.
+- **What the plan needs, beside the target** (#1395, R022, R037): the Daily Report's department tables show on the screen what the month's plan still needs of each department a working day (the Excel file is as it was), and Plans says the day each plan finishes at its pace.
+- **Where each plan stands** (#1396, R036): Every plan shows its units by station in one bar; a plan pressed opens its stations, a station its orders, BoM first, an order its own page. New report source `planStations`, which the assistant reads too.
 
 ## 2026-12-27 evening 115, Riyadh (Hadi 0.24.0 #1388)
 

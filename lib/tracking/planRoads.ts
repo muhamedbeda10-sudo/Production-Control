@@ -13,7 +13,7 @@ const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 // ---------- the month's plan ----------
 
 /** A line's plan of a month, with the units it planned. */
-export interface LinePlan extends DecidePlan { planned: number }
+export interface LinePlan extends DecidePlan { planned: number; /** The day the last unit of it is made at the pace (ISO); null = nothing left, or no pace. */ ends: string | null }
 export type RoadState = "none" | "finished" | "short" | "finishes" | "unknown";
 /** The plan in a few words, as a report says it. */
 export const ROAD_LABEL: Record<RoadState, string> = { none: "No plan", finished: "Finished", short: "Will not finish at this pace", finishes: "Finishes at this pace", unknown: "Too few recorded days to say" };
@@ -22,11 +22,13 @@ export interface PlanRoad {
   /** Units a working day: what the line finished over its last recorded days, and what the plan needs now (null = no working day is left). */
   pace: number | null; needs: number | null;
   /** The units of the plan done by the month's end at the pace, never over the plan (R022). */ end: number | null;
+  /** The day the plan finishes at the pace, in its month or after it (R022); null = finished, or no pace. */ ends: string | null;
 }
 export function planRoad(p: LinePlan): PlanRoad {
   const done = Math.max(0, p.planned - p.left), pace = p.pace?.days ? p.pace.made / p.pace.days : null;
   return {
     line: p.line, month: p.month, planned: p.planned, done, left: p.left, workDays: p.workDays, pace, needs: p.workDays > 0 ? p.left / p.workDays : null,
+    ends: p.planned > 0 && p.left > 0 ? p.ends : null,
     end: !p.planned ? null : p.workDays <= 0 ? done : pace === null ? null : Math.min(p.planned, done + pace * p.workDays),
     state: p.planned <= 0 ? "none" : p.left <= 0 ? "finished" : p.workDays <= 0 ? "short" : pace === null ? "unknown" : planGap(p) ? "short" : "finishes",
   };

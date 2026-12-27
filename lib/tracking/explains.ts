@@ -22,7 +22,7 @@ const EVERYWHERE: Words = {
   "Why late": { counts: "The last reason picked for the order, from one fixed list.", rule: "Older notes stay in the Delay record.", source: "The notes typed here" },
   "Held at": { counts: "The station the order waits at: where the component that holds it stands.", source: BOTH },
   "Parts #": { counts: "The part's number on the parts map and on the paper.", source: "Parts maps" },
-  "Expected finish": { counts: "The day its last unit is expected, at the floor's pace of the last recorded days.", rule: "What the orders up to this one still owe each stage, over that stage's pace. The slowest stage sets the day.", source: "Plan files and shift papers" },
+  "Expected finish": { counts: "The day its last unit is expected, at the floor's pace of the last recorded days.", rule: "Each station works at its pace of the last recorded days: orders moving now first, then those begun, then the rest. Too few papers at a station: no day.", source: "Plan files and shift papers" },
   "Man-hours": { counts: "Hours worked: people present by the shift's hours, with their overtime.", source: "Attendance papers" },
   "Urgent": { counts: "The plan marks it urgent. It is made before the others.", tone: "warning", source: PLANS },
   "On hold": { counts: "The plan holds it: nothing is asked of the floor until it is released.", tone: "unknown", source: PLANS },
@@ -57,7 +57,7 @@ const ON: Record<Exclude<SaidOn, "outside">, Words> = {
   },
   calls: {
     "Left": { counts: "Whole units of the order still to finish, of what it asks.", source: BOTH },
-    "Expected": { counts: "The day the order finishes at the pace of the stations it still needs.", rule: "An order in Will be late is worked out by its line: all the line owes up to it, over its target a day.", source: PAPERS },
+    "Expected": { counts: "The day the order finishes at the pace of the stations it still needs.", rule: "Each station works at its pace of the last recorded days: orders moving now first, then those begun, then the rest. Too few papers at a station: no day.", source: PAPERS },
     "Components finished": { counts: "A bar a component, as high as its units finished here of the units ordered. The marked one is the first that What holds it names.", rule: "An empty bar is not begun; a line alone, the order has no such component. A unit bought outside counts as ready.", source: BOTH },
     "What holds it": { counts: "The component furthest behind, where it stands and the parts it waits for." },
   },
@@ -85,6 +85,7 @@ const ON: Record<Exclude<SaidOn, "outside">, Words> = {
     "Planned": { counts: "Units the open orders of the type ask for.", source: PLANS },
     "Made": { counts: "Whole units of them finished: every component through its last step here.", source: PAPERS },
     "Left": { counts: "Units of them still to finish.", source: BOTH },
+    "Where it stands": { counts: "Units of the plan by the station they wait at. A unit stands where its least finished part waits.", rule: "The full colour is made; the paler, the further from done.", source: BOTH },
     "Late": { counts: "Its orders past their due day and not finished.", rule: "A transformer order counts only while the weekly sheet asks for more of it.", tone: "danger", source: BOTH },
   },
   station: {
@@ -92,7 +93,6 @@ const ON: Record<Exclude<SaidOn, "outside">, Words> = {
   },
   order: { "Left": { counts: "Whole units of the order still to finish.", source: BOTH } },
   week: {
-    "Likely out": { counts: "The later of two days: the sheet's day with the delay things really leave with, and the day its stations reach it.", rule: "The delay is the middle one of the last four weeks. The stations go at the pace of the line's last ten recorded days.", source: "The weekly plan, shift papers and the MTR" },
     "Fits": { counts: "Every station it still needs reaches it by the last working day of the week that is running.", rule: "What stands ready goes first, then the sheet's order.", tone: "success", source: "The weekly plan and shift papers" },
     "Does not fit": { counts: "One of its stations is full before its turn comes this week. Press the component's figure to see which.", tone: "warning", source: "The weekly plan and shift papers" },
     "Left": { counts: "Whole units of the order still to finish, as By order says.", source: BOTH },

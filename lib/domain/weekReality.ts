@@ -1,6 +1,7 @@
 // The weekly sheet beside what the plant really does (ADR 0144): the shapes the page, its sheet and the assistant's tool
 // read. Worked out by lib/tracking/weekReality.ts. Pure.
 import type { Item } from "./constants";
+import type { OrderEnd } from "./orderEnd";
 
 /** The middle delay (half the units left sooner, half later) of the units that left in the last DELAY_DAYS, in calendar days
  *  after their oven day; null = too few left to say. */
@@ -14,16 +15,20 @@ export type PaceStep = (typeof PACE_STEPS)[number];
 /** A component of an order on one oven day, still to finish. */
 export interface CellReality {
   left: number;
-  /** Units of it the stations reach by the end of the week; null = a station it still needs has no pace. */ fits: number | null;
-  /** The station that sets it: the one its units reach last. */ step: PaceStep;
-  /** The day it is likely to leave (ISO): its oven day and the delay, never before its stations reach it; null = no pace. */ leaves: string | null;
+  /** Units of it finished by the end of the week; null = too few papers at a station it still needs. */ fits: number | null;
+  /** The station that sets it. */ step: PaceStep;
+  /** The day the last of it is expected finished (ISO); null = too few papers to say. */ finish: string | null;
 }
 /** A row of the week (a model's, or one of its orders'): `key` = `realityKey`. */
-export interface RowReality { left: number; fits: number | null; leaves: string | null; items: Partial<Record<Item, CellReality>> }
+export interface RowReality {
+  left: number; fits: number | null;
+  /** Its order's one expected finish (R035), of several orders the last: what this week does not ask for counts too. */ end: OrderEnd | null;
+  items: Partial<Record<Item, CellReality>>;
+}
 export interface WeekReality {
   /** The week's last working day (ISO) and the working days left to it. */ until: string; workDays: number;
   /** Papers read to this day. */ papersTo: string; delay: Delay;
-  /** Units still to finish of the whole sheet, those that fit, and those of a component with no pace. */ left: number; fits: number; unknown: number;
+  /** Units still to finish of the whole sheet, those that fit, and those of a component with too few papers. */ left: number; fits: number; unknown: number;
   /** What does not fit, by component and the station that is full, the most first. */ over: { item: Item; step: PaceStep; units: number }[];
   rows: Record<string, RowReality>;
 }
