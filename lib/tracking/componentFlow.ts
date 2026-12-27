@@ -108,11 +108,12 @@ export interface Pace { perDay: number; days: number; byTarget: boolean }
 
 /** What each MO's component made at each stage a day. A component done at every stage on a day is one fact (stage '')
  *  whose stages' own output that day is not kept: it is read off the day before (each stage's plan less what it had
- *  done), so the day it finishes still counts in the pace. */
+ *  done), so the day it finishes still counts in the pace. The rows the facts do keep of that day (#1141) are read first:
+ *  what they say is counted once. */
 export interface Made { day: number; line: ProductLine; orderKey: string; component: string; stage: string; made: number }
 function madeOf(history: readonly FlowFact[]): Made[] {
   const out: Made[] = [], had = new Map<string, Map<string, { plan: number; done: number }>>();
-  for (const f of [...history].sort((a, b) => a.day - b.day)) {
+  for (const f of [...history].sort((a, b) => a.day - b.day || Number(a.stage === "") - Number(b.stage === ""))) {
     const k = compKey(f.orderKey, f.component), stages = had.get(k) ?? had.set(k, new Map()).get(k)!;
     if (f.stage !== "") {
       if (f.made > 0) out.push({ day: f.day, line: f.line, orderKey: f.orderKey, component: f.component, stage: f.stage, made: f.made });
@@ -127,12 +128,25 @@ function madeOf(history: readonly FlowFact[]): Made[] {
   return out;
 }
 
+/** Each line's last PACE_DAYS recorded days up to `day`. */
+function paceWindows(day: number, made: readonly Made[]): Map<ProductLine, Set<number>> {
+  const days = new Map<ProductLine, Set<number>>();
+  for (const m of made) if (m.day <= day) (days.get(m.line) ?? days.set(m.line, new Set()).get(m.line)!).add(m.day);
+  return new Map([...days].map(([l, d]) => [l, new Set([...d].sort((a, b) => b - a).slice(0, PACE_DAYS))]));
+}
+
+/** The core frame's shot blast a day, off its papers over the same days: its last station, which the facts keep no made of
+ *  (its painting column only follows). null = no paper of it. `papers` = each shot blast paper of a core frame, in units. */
+export function corePace(history: readonly FlowFact[], day: number, papers: readonly { day: number; qty: number }[]): number | null {
+  const window = paceWindows(day, madeOf(history)).get("TR");
+  const n = window ? papers.reduce((t, p) => t + (window.has(p.day) ? p.qty : 0), 0) : 0;
+  return n > 0 ? n / window!.size : null;
+}
+
 /** The pace of every line x component x stage on `day`: what it made over its line's last PACE_DAYS recorded days (a
  *  day its facts made something), a day (a stage that made nothing on one of them counts that day as 0). */
 export function pacesOf(history: readonly FlowFact[], day: number, made: readonly Made[] = madeOf(history)): Map<string, Pace> {
-  const days = new Map<ProductLine, Set<number>>();
-  for (const m of made) if (m.day <= day) (days.get(m.line) ?? days.set(m.line, new Set()).get(m.line)!).add(m.day);
-  const window = new Map([...days].map(([l, d]) => [l, new Set([...d].sort((a, b) => b - a).slice(0, PACE_DAYS))]));
+  const window = paceWindows(day, made);
   const sum = new Map<string, number>();
   for (const m of made) {
     if (!window.get(m.line)?.has(m.day)) continue;
@@ -148,7 +162,7 @@ export function pacesOf(history: readonly FlowFact[], day: number, made: readonl
 }
 
 /** The pace a stage is judged on: the papers', else the component's target (marked), else none. */
-function paceAt(paces: ReadonlyMap<string, Pace>, rules: FlowRules, line: ProductLine, component: string, stage: string, day: number): Pace | null {
+export function paceAt(paces: ReadonlyMap<string, Pace>, rules: FlowRules, line: ProductLine, component: string, stage: string, day: number): Pace | null {
   const p = paces.get(paceKey(line, component, stage));
   if (p && p.perDay > 0) return p;
   const t = rules.targetOf?.(line, component, stage, day) ?? null;

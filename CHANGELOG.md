@@ -4,7 +4,18 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+Nothing yet.
+
+## 2026-12-27 afternoon 98, Riyadh (scrap and rework have a name #1327)
+
+- Deploy note: no migration, no recorded figure changed. Way back: release 97, master `04b28cef`.
 - **Scrap and rework have a name** (#1327): extra work takes two more kinds, Rework (a step done again: studs, grinding) and Scrap (pieces thrown away, never taken off the good ones). They stand beside the machine on Today and in Work on no order, each with its count. The kind of an extra work row is changed from its menu on All rows, one row or several, or by Claude; its quantity and its day stay, the old kind is kept in Change history. No figure changes.
+
+## 2026-12-27 afternoon 97, Riyadh (the day each line of the week is likely to leave #1338; an older day shows only its own work #1334; the assistant's panel, not connected yet #1330)
+
+- Deploy note: no migration, nothing recorded changes. The engine's version moves to B29, so the stored days are written again in the background for some minutes. Way back: release 96, master `dfffc5d9`.
+- **The week says when each line is likely to leave, and what fits** (#1338, ADR 0144, R028 to R030): Plans, The week has a column Likely out beside the sheet: the day the plant is likely to reach (the sheet's day and the delay of the last four weeks, learned from the MTR) and whether the stations reach it by that week's end at their pace; the head says how many components fit and which stations are full. In the Excel too, and for the assistant's tools (`get_week_reality`). Nothing on the sheet or the orders changes. Transformers alone: the other lines' plans carry no week.
+- **An older day shows only what was recorded up to it** (#1334, ADR 0143): its stage cells, parts and plan status no longer hold work made after it, so the forecast accuracy and the on-time delivery by the oven day are checked against what was really made by then (both go down). The weeks that are over ("week 50 ended at") go down to what was finished by their end. Every other figure of today's pages, every order's Done and the production of every day are the same. The pace of a station counts the day a component finishes once, not twice, so some queue days and finish days in the Production flow report move. The engine's version moves to B29, so the stored days are written again by themselves.
 - **The assistant's panel** (#1330, ADR 0142): beside every page once the assistant is connected, and not there before. Questions and answers with their figures, links and sources, the rest of an answer on a press, the kept conversations (find, pin, name, remove), three questions ready for the page, the rows ticked on it; Setup, Factory settings has what it cost this month and its limit. No migration, no figure changed.
 
 ## 2026-12-27 afternoon 96, Riyadh (the dark look is a charcoal #1342)
