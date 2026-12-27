@@ -187,7 +187,7 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
 
   it("reads a photo, shows its rows, takes one put right, and records them with the photo at the press (#1372)", async () => {
     const { decideCard, mendCard } = await import("@/lib/server/assistant/cards"), { keepPaper } = await import("@/lib/server/assistant/papers"), { actingAs } = await import("@/lib/server/auth");
-    const me = await db.user.findUniqueOrThrow({ where: { id: owner } }), png = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.from(`paper ${Date.now()}`)]);
+    const me = (await actingAs(owner, async (user) => user))!, png = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.from(`paper ${Date.now()}`)]);
     const file = await keepPaper(me, png, "night.png"), day = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
     await expect(T.ask(other, { talk: null, question: "x", more: false, place: "", files: [file.id] }, model())).rejects.toThrow(/not kept/);
     const send = async (p: Provider, question: string, files: number[], talk: number | null = null) => {
