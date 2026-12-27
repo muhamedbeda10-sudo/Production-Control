@@ -1,7 +1,11 @@
 /* The few lines of the new pages that Hadi leaves to the application (ADR 0134): where its parts stand, never how they
    look. Colours, type, corners and spaces come from its tokens. */
 body { margin: 0; }
-.new-brand { color: var(--hd-brand); font-weight: 800; text-decoration: none; }
+/* the green of the logo's own file */
+:root {
+  --atc-logo: #1a8150;
+}
+.new-brand { display: block; line-height: 0; }
 /* Setup in the menu's foot reads as one of its entries; the account is a round button with the person's letters */
 .new-setup-open { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; inline-size: 100%; min-block-size: 48px; border: 0; border-radius: var(--hd-radius-control); background: none; color: var(--hd-text); font: inherit; font-size: 11px; cursor: pointer; }
 .new-setup-open:hover { background: var(--hd-quiet); }
@@ -381,3 +385,21 @@ p.new-links { display: flex; }
 /* The assistant (ADR 0142): the app's own buttons in an answer; under it Hadi keeps the width of a sign for each. */
 .new-ask-ways { flex-wrap: wrap; }
 .hd-root .hd-answer-tools .new-ask-more { inline-size: auto; padding-inline: 12px; white-space: nowrap; }
+
+/* The menu's models: one sheet, five across, at rest above and lit below */
+.hd-root .nav-sign { --lit: 0; display: block; inline-size: 46px; block-size: 46px; background: url("../../components/pages/signs/signs.webp") calc(var(--at) * 25%) calc(var(--lit) * 100%) / 500% 200% no-repeat; transition: transform .18s ease-out; }
+.hd-root .hd-side-list a > .nav-sign { inline-size: 46px; block-size: 46px; }
+.hd-root .hd-bottom a > .nav-sign, .hd-root .new-setup > .nav-sign { inline-size: 32px; block-size: 32px; }
+.hd-root :is(a[aria-current], [data-here]) > .nav-sign { --lit: 1; filter: drop-shadow(0 2px 7px rgb(45 199 125 / .55)); }
+.hd-root .hd-side[data-narrow] .hd-side-list a:has(> .nav-sign) > .hd-count { inset-inline-start: calc(50% + 14px); }
+@media (min-height: 900px) { .hd-root .hd-side[data-narrow] .hd-side-list a:has(> .nav-sign) { gap: 3px; padding-block: 6px; } }
+@media (max-height: 899px) { .hd-root .hd-side-list a > .nav-sign, .hd-root .new-setup-open > .nav-sign { inline-size: 38px; block-size: 38px; } }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) { .hd-root :is(.hd-side-list a, .new-setup-open):hover > .nav-sign { transform: translateY(-2px) scale(1.07); } }
+@media (forced-colors: active) { .nav-sign { forced-color-adjust: none; } }
+/* The opening: the logo's letters over the first second; not shown, nor fetched, where less movement is asked for */
+.new-opens { display: none; }
+@media screen and (prefers-reduced-motion: no-preference) {
+  .new-opens { display: grid; place-items: center; position: fixed; inset: 0; z-index: var(--hd-z-menu); background: var(--hd-bg); pointer-events: none; animation: new-opens 1.25s ease-in forwards; }
+  .new-opens::before { content: ""; inline-size: min(420px, 86vw); aspect-ratio: 2; background: url("../../components/pages/signs/opens.webp") center / contain no-repeat; mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent); }
+}
+@keyframes new-opens { 80% { opacity: 1; } to { opacity: 0; visibility: hidden; } }

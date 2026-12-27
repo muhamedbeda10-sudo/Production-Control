@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **The logo in motion and new models in the menu** (#1350): the menu's signs are rendered models now (a calendar, a transformer with its fins and bushings, a plan board, a gauge, gears) in painted steel, copper and porcelain, larger, the page on screen's one lit. The company's logo stands over the menu in its own drawing and moves calmly; on the first page of a visit its letters come out of the depth to their place, for about a second, over a page that loads under them. The sign-in shows a transformer being made. No motion where the device asks for less. No migration, no figure changed.
 - **The assistant's panel** (#1330, ADR 0142): beside every page once the assistant is connected, and not there before. Questions and answers with their figures, links and sources, the rest of an answer on a press, the kept conversations (find, pin, name, remove), three questions ready for the page, the rows ticked on it; Setup, Factory settings has what it cost this month and its limit. No migration, no figure changed.
 
 ## 2026-12-27 afternoon 96, Riyadh (the dark look is a charcoal #1342)

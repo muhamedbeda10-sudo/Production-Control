@@ -17,6 +17,7 @@ The look and the parts are **Hadi's** (`hadi-ui`, `vendor/hadi-ui-<version>.tgz`
 13. **Words on the page are plain English and say what happened** ("4 more than the orders need"). No program's word, no abbreviation that was not said in full.
 14. **Charts** are the parts in `components/charts/` over one container (`zoom.tsx`); each can be read as a table.
 15. **Paper is light**, and a printed page draws the whole table (`usePrinting`). The dark look's greys are the app's own for now, a charcoal with no hue (`app/dark.css`, #1342): the library's names only, taken out once the library has a neutral dark.
+16. **The logo and the menu's models** (#1350): the logo is its own drawing in its own green (`AtcLogo`), moved and never redrawn; a page's model in the menu is a rendered picture (`NavSign`; how one is made: `scripts/signs/README.md`), lit where the page is on screen. Both stand still where less movement is asked for.
 
 ## A new version of the library
 

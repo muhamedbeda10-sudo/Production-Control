@@ -23,3 +23,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A023 | A screen for the orders being worked on now, and one for the orders that finished | 2026-12-27 | #1324 |
 | A024 | The things done most to an order, a machine or a row where the hand is, in one round menu | 2026-12-26 | #1331 |
 | A025 | The dark look with no green in it, easy on the eyes: the soft charcoal picked from two drawings | 2026-12-27 | #1342 |
+| A026 | The logo moves, a 3D way in, and the menu's signs made anew as real models with full colour, light and shadow | 2026-12-27 | #1350 |
