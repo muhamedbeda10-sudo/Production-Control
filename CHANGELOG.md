@@ -4,6 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+Nothing yet.
+
+## 2026-12-27 afternoon 93, Riyadh (the menu at the side #1316; the assistant's part behind the pages #1329)
+
+- Deploy note: one add-only migration (four empty tables), nothing dropped or rewritten; no figure changed. Way back: release 92, master `f71af2d0`.
 - **The menu stands at the side** (#1316, ADR 0140): the five pages at the side with 3D signs, each with what waits there, Setup and the account under them; no bar on top, so a page begins higher. On a phone the pages stay at its foot with the same signs.
 - **Quicker work in the tables** (#1316): an open panel goes to the next and the row before with its arrows and keeps the width it was given; ticked rows show their sums; a table opens over the whole screen; the size of the words and rows is chosen in the account's menu and kept on the account. States are a sign and a word.
 - **Hadi 0.19.0** (#1316): "Keep editing" never sends a form. The heavy views load when they are opened. No figure, rule, right or stored row changes.
