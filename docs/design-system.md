@@ -1,6 +1,6 @@
 # Design system
 
-The look and the parts are **Hadi's** (`hadi-ui`, `vendor/hadi-ui-<version>.tgz`, 0.20.0 now), used whole: its components, its stylesheet and its fonts (ADR 0137). How each part is used is in the library itself: `node_modules/hadi-ui/docs/` (`components.md`, `guide.md`, `modules.md`, `templates.md`). This file holds only what is this application's own.
+The look and the parts are **Hadi's** (`hadi-ui`, `vendor/hadi-ui-<version>.tgz`, 0.21.0 now), used whole: its components, its stylesheet and its fonts (ADR 0137). How each part is used is in the library itself: `node_modules/hadi-ui/docs/` (`components.md`, `guide.md`, `modules.md`, `templates.md`). This file holds only what is this application's own.
 
 1. **Build from the library's parts.** No hand-made filter, menu, dialog, side panel, tab, switch, badge or table. What the library lacks, and any other application would want, is asked of the Hadi project; it is never repaired here.
 2. **A server component** takes its parts from `components/pages/kit.ts`, never from `hadi-ui`, which would send the whole library to the browser.
@@ -18,6 +18,7 @@ The look and the parts are **Hadi's** (`hadi-ui`, `vendor/hadi-ui-<version>.tgz`
 14. **Charts** are the parts in `components/charts/` over one container (`zoom.tsx`); each can be read as a table. The pages' own charts are Hadi's (`Chart`, `Against`, `Bridge`, `LyingBars`). In a report a series' colour follows its name within a line, never its place (`lib/domain/reports/seriesSlots.ts`): a new component takes a free slot there, checked against those it shares a machine with.
 15. **Paper is light**, and a printed page draws the whole table (`usePrinting`). The dark look's greys are the app's own for now, a charcoal with no hue (`app/dark.css`, #1342): the library's names only, taken out once the library has a neutral dark.
 16. **The logo and the menu's models** (#1350): the logo is its own drawing in its own green (`AtcLogo`), moved and never redrawn; a page's model in the menu is a rendered picture (`NavSign`; how one is made: `scripts/signs/README.md`), lit where the page is on screen. Both stand still where less movement is asked for.
+17. **Drawn over the figures** (#1343): a component's drawing is `PartSign` (one cell of `public/brand/parts.webp`, made by `scripts/signs`; its name decides which, `partDrawing`), a line's `LineSign`; `HeadSigns` puts them over a table's columns. The filled tabs and the report tables' look are in `app/(app)/ahead.css`, which leaves piece by piece as the library brings each. A report's drawings are the screen's: the Excel file keeps plain figures (`forFile` in `lib/domain/reports/output.ts`).
 
 ## A new version of the library
 

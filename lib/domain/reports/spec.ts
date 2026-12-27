@@ -94,6 +94,9 @@ export interface ColumnSpec {
   rules?: CellRule[];
   /** Its cells' own look in the Excel file (#999): fill, font, alignment, border. */
   xl?: XlStyle;
+  /** A dot for each one of these number fields' count, in its colour (who came, who was absent), in place of the figure
+   *  (#1343, the screen only: the file writes the field's figure). */
+  dots?: { field: string; accent: Accent }[];
 }
 
 /** A colour of the Excel file's own keys (#999): one of the look's accents, or any colour as #RRGGBB. The screen keeps
@@ -113,7 +116,8 @@ export interface XlStyle {
 export const RULE_KINDS = ["bar", "scale", "icons", "when", "top"] as const;
 export const ICON_SETS = ["arrows", "lights", "flags"] as const;
 export type CellRule =
-  | { kind: "bar"; accent?: Accent }
+  /** `show: "screen"` = drawn on the screen only, the Excel file as it was (#1343). */
+  | { kind: "bar"; accent?: Accent; show?: "screen" }
   | { kind: "scale"; low?: Accent; high?: Accent }
   | { kind: "icons"; set?: (typeof ICON_SETS)[number]; reverse?: boolean }
   | { kind: "when"; op: ConditionOp; value?: string | number | (string | number)[]; accent: Accent; field?: string }
@@ -204,6 +208,8 @@ export interface CardsBlock {
 
 export interface MetersBlock {
   kind: "meters"; query: Query; label: string; value: string; text?: string; sub?: string; link?: LinkSpec; tone?: Tone; tab?: string;
+  /** A card per value of this field, its shares standing side by side as columns that fill up (#1343, the screen). */
+  each?: string;
 }
 
 /** An Excel sparkline (#999): a line, columns, or win / loss, in a colour. */

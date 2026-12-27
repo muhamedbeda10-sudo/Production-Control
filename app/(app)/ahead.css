@@ -1,0 +1,79 @@
+/* The look of the tabs and of the report's tables (#1343, Beda 27-12) that the library does not bring yet. Every line here
+   leaves with the version of Hadi that has it: the filled tab, a drawing in a head, a day's line in a cell. Tokens only. */
+
+/* tabs: the chosen one a filled button on a quiet ground, a count only where work waits */
+.hd-root .hd-tabs { inline-size: fit-content; max-inline-size: 100%; gap: 4px; padding: 4px; margin-inline: 0; border: 0; border-radius: calc(var(--hd-radius-control) + 4px); background: var(--hd-quiet); scrollbar-width: none; }
+.hd-root .hd-tabs::-webkit-scrollbar { display: none; }
+.hd-root .hd-tabs > * { min-block-size: max(34px, calc(var(--hd-control) - 2px)); padding-inline: 14px; border: 0; border-radius: var(--hd-radius-control); color: var(--hd-text); font-weight: 600; }
+.hd-root .hd-tabs > :hover { background: var(--hd-track); }
+.hd-root .hd-tabs > :is([aria-current], [aria-selected="true"]) { background: var(--hd-action); color: var(--hd-on-action); }
+.hd-root .hd-tabs > * > .hd-badge { padding: 0 8px; border-radius: 99px; font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) { .hd-root .hd-tabs > * { min-block-size: var(--hd-touch); } }
+
+/* a report reads at arm's length: its figures large, nothing under 14 px */
+.new-report-table .hd-table { --hd-fs-note: 14px; --hd-fs-table: 15px; font-variant-numeric: tabular-nums; }
+.new-report-table .hd-table thead :is(th, td) { background: var(--hd-quiet); color: var(--hd-text); font-weight: 600; }
+.new-report-table .hd-table tbody [data-kind="number"] { font-weight: 600; }
+.new-part[data-accent] .new-report-table .hd-table thead tr:last-child > th { border-block-end: 2px solid var(--accent); }
+.new-none { margin: 0; padding: 10px 14px; border-radius: var(--hd-radius-control); background: var(--hd-quiet); color: var(--hd-text); }
+/* a day's figure fills up to its target, in its line's colour */
+.hd-root .new-report-table .hd-table.hd-table tbody tr > [data-reach] { --reached: color-mix(in srgb, var(--accent, var(--hd-success-fill)) 26%, transparent); }
+.hd-root .new-report-table .hd-table.hd-table tbody tr > [data-reach="full"] { --reached: color-mix(in srgb, var(--accent, var(--hd-success-fill)) 48%, transparent); }
+.new-report-table .hd-table .hd-th .hd-clip { -webkit-line-clamp: 3; }
+.new-report-table [data-kind="number"] .new-cell-main { white-space: nowrap; }
+.fig-made { white-space: nowrap; }
+.fig-made b { font-size: 16px; }
+.fig-made small { display: inline !important; color: var(--hd-text) !important; font-weight: 500; }
+/* one cell of the parts' picture, six across and four down */
+.part-sign { display: inline-block; flex: none; inline-size: var(--size); block-size: var(--size); background: url("/brand/parts.webp") calc(var(--column) * 20%) calc(var(--row) * 33.3333%) / 600% 400% no-repeat; print-color-adjust: exact; }
+.part-head { display: grid; justify-content: end; padding-inline-end: 10px; }
+[data-kind="text"] > .part-head { justify-content: start; }
+
+/* a share: its figure, a bar up to the target, its last days */
+[data-share] { --share: var(--hd-muted); }
+[data-share="low"] { --share: var(--hd-danger-fill); }
+[data-share="part"] { --share: var(--hd-warning-fill); }
+[data-share="good"] { --share: var(--hd-success-fill); }
+.fig-share { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; inline-size: 100%; }
+.fig-share > b { font-size: 16px; min-inline-size: 46px; text-align: end; }
+.fig-share > .meter { order: -1; flex: 1; min-inline-size: 30px; max-inline-size: 120px; block-size: 9px; }
+.fig-share > .hd-spark { flex: none; inline-size: 48px; block-size: 22px; }
+.fig-long { flex: none; block-size: 9px; border-radius: 9px; print-color-adjust: exact; }
+.fig-dots { display: flex; flex-wrap: wrap; gap: 3px; max-inline-size: 300px; }
+.fig-dots i { inline-size: 9px; block-size: 9px; border-radius: 50%; background: var(--dot); print-color-adjust: exact; }
+.fig-dots i[data-open] { background: none; box-shadow: inset 0 0 0 2px var(--hd-muted); }
+
+/* a section's drawing beside its name */
+.new-part { position: relative; }
+.part-title { position: absolute; inset-block-start: 3px; inset-inline-start: 0; }
+.new-part:has(> .part-title > *) > .hd-section > header { padding-inline-start: 38px; }
+
+/* a line's card: how far each station came of its target */
+.up-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--hd-space-3); }
+.up-card { min-inline-size: 0; padding: var(--hd-space-3) var(--hd-space-4); border: var(--hd-frame) solid var(--hd-border); border-block-start: 4px solid var(--accent); border-radius: var(--hd-radius-block); background: var(--hd-surface); }
+.up-card h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 var(--hd-space-2); font-size: 16px; }
+.up-card > div { display: flex; gap: 8px; }
+.up-card b { line-height: 1.4; }
+.up-card > div > span { display: grid; flex: 1; align-content: start; justify-items: center; gap: 4px; min-inline-size: 0; }
+.up-card b { font-size: 16px; }
+.up-card small { color: var(--hd-muted); font-size: 14px; text-align: center; }
+.up-card i { display: flex; align-items: flex-end; inline-size: 100%; max-inline-size: 46px; block-size: 64px; border-radius: 7px; background: var(--hd-track); overflow: hidden; }
+.up-card u { inline-size: 100%; background: var(--share); }
+
+/* the card over a figure: its days, where it went, how it stands in its list */
+.fig-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; min-inline-size: 280px; font-size: 14px; }
+.fig-card > small { color: var(--hd-muted); font-size: 14px; }
+.fig-days { display: flex; align-items: flex-end; gap: 5px; font-variant-numeric: tabular-nums; }
+.fig-days > span { display: grid; flex: 1; justify-items: center; gap: 2px; min-inline-size: 0; }
+.fig-days :is(b, small) { font-size: 13px; font-weight: 500; }
+.fig-days [data-now] b { font-weight: 700; }
+.fig-room { position: relative; display: flex; align-items: flex-end; inline-size: 100%; block-size: 70px; }
+.fig-room i { inline-size: 100%; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--hd-success-fill) 50%, var(--hd-surface)); }
+.fig-days [data-now] .fig-room i { background: var(--hd-success-fill); }
+.fig-days[data-target] .fig-room::after { content: ""; position: absolute; inset-inline: -3px; inset-block-end: var(--target); border-block-start: 2px dashed var(--hd-text); opacity: .7; }
+.fig-bar { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(28px, auto); align-items: center; gap: 8px; }
+.fig-bar > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fig-bar > i { block-size: 8px; border-radius: 8px; background: var(--hd-track); overflow: hidden; }
+.fig-bar u { display: block; block-size: 100%; border-radius: 8px; background: color-mix(in srgb, var(--hd-success-fill) 62%, var(--hd-track)); }
+.fig-bar[data-on] u { background: var(--hd-success-fill); }
+.fig-bar[data-on] { font-weight: 700; }

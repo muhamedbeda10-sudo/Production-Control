@@ -12,11 +12,13 @@ import { userCan } from "@/lib/server/access";
 import { getCurrentUser } from "@/lib/server/auth";
 import { pageDay } from "@/lib/server/pageDay";
 import { scopeOf } from "@/lib/server/reports/export";
+import { figureDays } from "@/lib/server/reports/figureDays";
 import { listReports } from "@/lib/server/reports/store";
 import { ctxOf, reportArgs, sectionView, sliceChoices, type ReportArgs } from "@/lib/server/reports/view";
 import { BeforeYouSend } from "./BeforeYouSend";
 import { Block } from "./Blocks";
 import { MissingDay, ReportBody, ReportFilters, ReportHead } from "./ReportFilters";
+import { SectionSign } from "@/components/pages/PartSign";
 import { SectionTabs } from "./SectionTabs";
 import { accentColor } from "./look";
 
@@ -42,8 +44,11 @@ export async function ReportPage({ slug, sp }: { slug: string; sp: Search }) {
   const [slicers, d, plain] = await Promise.all([sliceChoices({ ...spec, filters: shown }, args), pageDay({ day: args.day, shift: args.shift }), reportArgs(spec, {})]);
   const when = args.from !== args.to ? formatPeriod(args.from, args.to) : formatDayShort(args.day), scope = scopeOf(args, period);
   const canNote = !!user && userCan(user, "report.delays"), now = offers.includes("day") && args.day !== args.today && spec.pages.some((p) => p.sections.some((s) => s.blocks.some((b) => "query" in b && b.query?.source === "delivery")));
+  // the last days behind the departments' figures: read while the page is drawn, never waited for
+  const held = !args.missingDay && page.sections.some((s) => s.blocks.some((b) => "query" in b && b.query?.source === "departments"));
+  const behind = held ? figureDays(args) : null;
   return (
-    <ReportBody>
+    <ReportBody behind={behind}>
       <NewCounts d={d} />
       <ReportHead title={report.title} about={report.spec.about} slug={slug} reports={reports.map((r) => ({ value: r.slug, label: r.title }))} pages={spec.pages.length}
         sub={[dated && `The file for ${when}`, args.importedAt && `updated ${formatDateTime(args.importedAt)}`].filter(Boolean).join(", ")}
@@ -65,6 +70,7 @@ export async function ReportPage({ slug, sp }: { slug: string; sp: Search }) {
                 return (
                   <div key={i} id={s.id} className="new-part" data-frame={s.frame || undefined} data-accent={s.accent ? "" : undefined}
                     style={{ "--span": s.span ?? 5, ...(s.accent ? { "--accent": accentColor(s.accent) } : {}) } as CSSProperties}>
+                    {title && s.accent && <span className="part-title"><SectionSign line={s.accent} people={s.blocks.some((b) => "query" in b && b.query?.source === "deptAttendance")} /></span>}
                     {title ? <Section title={title} note={s.note ? fill(s.note, {}, ctx) : undefined}>{body}</Section> : body}
                   </div>);
               })}
@@ -79,7 +85,7 @@ export async function ReportPage({ slug, sp }: { slug: string; sp: Search }) {
 
 async function SectionBody({ s, at, args, ctx, canNote }: { s: SectionSpec; at: string; args: ReportArgs; ctx: Ctx; canNote: boolean }) {
   const v = await sectionView(s, at, args, ctx), tabs = [...new Set(v.views.flatMap((x) => (x.tab ? [x.tab] : [])))];
-  const blocks = (tab?: string) => <div className="new-blocks" data-cols={s.cols ?? 1}>{v.views.map((view, i) => view.tab === tab && <Block key={i} v={view} day={args.day} canNote={canNote} />)}</div>;
+  const blocks = (tab?: string) => <div className="new-blocks" data-cols={s.cols ?? 1}>{v.views.map((view, i) => view.tab === tab && <Block key={i} v={view} day={args.day} canNote={canNote} when={{ from: args.from, to: args.to }} />)}</div>;
   return (
     <>
       {v.failed.length > 0 && <Status tone="danger">Could not be read: {v.failed.join(", ")}. Refresh the page in a minute.</Status>}
