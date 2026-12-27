@@ -10,7 +10,7 @@ A program outside the browser (a Claude session, a script) works the app as one 
 
 ## Calls
 
-All answers are JSON; a refusal is `{ error, code }` with its status (401 token, 403 a right or a screen the account lacks, 404 unknown, 400 input, 409 a card that cannot run now (stale, a screen gone), 413 too large, 415 not a photo, 429 over 120 calls a minute, 422 a tool that could not answer). The API is the assistant's tools; the token is the only gate (ADR 0077: no assistant switch, allowance or pause), and the account's screens and rights decide which tools are open to it.
+All answers are JSON; a refusal is `{ error, code }` with its status (401 token, 403 a right or a screen the account lacks, 404 unknown, 400 input, 409 a card that cannot run now (stale, a screen gone), 413 too large, 415 not a photo, 429 over 120 calls a minute, 422 a tool that could not answer). The API is the assistant's tools; the token is the only gate (ADR 0142: no assistant switch, allowance or pause), and the account's screens and rights decide which tools are open to it.
 
 | Call | What |
 |---|---|

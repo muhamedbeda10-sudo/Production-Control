@@ -6,7 +6,7 @@ import { lineParam, type ProductLine } from "@/lib/domain/lines";
 import { blockViews, queriesOf, type BlockView } from "@/lib/domain/reports/run";
 import { NEWEST_DAY, REPORT_LIMITS, type Accent, type PageSpec, type Query, type ReportSpec, type SectionSpec } from "@/lib/domain/reports/spec";
 import { sourceOf, type SourceId } from "@/lib/domain/reports/sources";
-import { sumDays } from "@/lib/domain/reports/days";
+import { rowValue, sumDays } from "@/lib/domain/reports/days";
 import { fill, formatValue, isEmpty, type Ctx, type Row } from "@/lib/domain/reports/template";
 import { ENG } from "@/lib/tracking/engine";
 import { dashMonths } from "@/lib/tracking/dashboard";
@@ -158,6 +158,18 @@ export async function sliceChoices(spec: ReportSpec, a: ReportArgs, now = new Da
     return { param, label: f.label ?? src.columns.find((c) => c.id === f.field)?.label ?? f.field!, value: a.picks.find((p) => p.param === param)?.value ?? "",
       options: vals.map((v) => ({ value: v, label: fmt === "line" ? formatValue(v, "line") : v })) };
   }));
+}
+
+/** One source's rows for the filters asked, the same rows a report on them reads (the assistant's reads, ADR 0142). */
+export async function sourceRead(id: SourceId, sp: Record<string, string>, now = new Date()): Promise<{ rows: Row[]; args: ReportArgs } | null> {
+  const src = sourceOf(id)!;
+  const kinds = [src.grain === "period" || (src.days && sp.from) ? "period" : "day", ...(src.takes.includes("shift") ? ["shift"] : []), ...(src.takes.includes("planMonth") ? ["planMonth"] : [])] as ReportSpec["filters"][number]["kind"][];
+  const args = await reportArgs({ v: 1, title: id, filters: kinds.map((kind) => ({ kind, ...(kind === "period" ? { default: NEWEST_DAY } : {}) })), pages: [] }, sp, now);
+  if (!args) return null;
+  const rows = args.missingDay ? [] : await rowsOf({ source: id }, args, now);
+  // a column that the file writes as a formula has no value in its rows: whoever reads the rows alone needs it
+  const made = src.columns.filter((c) => c.calc && c.calc.op !== "capped" && rows.length > 0 && rows.every((r) => !(c.id in r)));
+  return { args, rows: made.length ? rows.map((r) => made.reduce<Row>((o, c) => ({ ...o, [c.id]: rowValue(c.calc!, o) }), { ...r })) : rows };
 }
 
 export interface SectionView { title?: string; note?: string; span?: number; cols?: number; id?: string; accent?: Accent; views: BlockView[]; failed: string[];

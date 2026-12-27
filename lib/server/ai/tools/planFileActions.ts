@@ -16,7 +16,7 @@ import type { ActionDef } from "./types";
 // in on a card made and saved by the screens' own functions (ADR 0061), as the person, with their rights: a monthly
 // plan file of a line (TX, LV, MB) read, reviewed and saved (lib/server/planFiles.ts, reviewPlanFile / savePlanFile;
 // Plan orders left the Plan Tracker 13-12, #625), one order typed the same way (propose_plan_order), and the TR weekly delivery plan (the Orders
-// screen left 15-12: the API is its only way in; importWeekly: the dry run on the card, the import on Approve). No AI reads the file (ADR 0077): it goes
+// screen left 15-12: the API is its only way in; importWeekly: the dry run on the card, the import on Approve). No AI reads the file (ADR 0142): it goes
 // in by its layout only.
 
 const FILE_ID = { type: "integer", minimum: 1, description: "The file's id from POST /api/v1/files (an .xlsx sent with ?name=<its file name>)." } as const;

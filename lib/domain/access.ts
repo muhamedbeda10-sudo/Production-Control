@@ -57,6 +57,9 @@ export const ACTIONS = {
   "report.delays": { label: "Type a delayed MO's delay reason, recovery plan and expected date on a report's orders table", screen: "/reports", key: "report.delays" },
   "report.define": { label: "Add, change, order or remove a report: its definition (the API's propose_report / propose_report_remove cards)", screen: "/reports", who: "owner" },
   "views.define": { label: "Set the look of a table on this account: its sort, filters, columns and saved views (the API's propose_table_look card, ADR 0137)", screen: "/admin/users", who: "owner" },
+  // ---- the assistant beside the pages (ADR 0142) ----
+  "assistant.use": { label: "Ask the assistant beside the pages, and keep one's own talks with it", screen: "/today", who: "owner" },
+  "assistant.limit": { label: "Set the assistant's limit for a month", screen: "/today", who: "owner" },
   // ---- the app's own setup (ADR 0080: the owner's Claude works these through the API too) ----
   "accounts.manage": { label: "Manage the accounts: make one, change its admin standing, keys and screens, deactivate, delete or set its password (Admin › Users & Permissions)", screen: "/admin/users", who: "owner" },
   "settings.shiftHours": { label: "Set what the plant's shifts and their overtime are worth in hours, and the days off (Setup › Factory settings › Shift hours)", screen: "/admin/library", who: "admin" },

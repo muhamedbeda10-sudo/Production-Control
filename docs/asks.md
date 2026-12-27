@@ -14,3 +14,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A008 | The old check that waits for a written yes before a merge is taken out; the tests, the build and the review by another reader stay | 2026-12-26 | L008 |
 | A009 | The app two to three times faster, every figure the same | 2026-12-26 | #1314 |
 | A010 | Production of a transformer model whose order is not on the plan yet shows in the department figures now, and counts once when the order comes | 2026-12-27 | #1321 |
+| A011 | An assistant inside the app that answers from the records and never writes a figure of its own; four releases | 2026-12-27 | #1328 |

@@ -1,0 +1,58 @@
+// The assistant's tools as the model is given them (ADR 0142). What each does is lib/server/assistant/tools.ts.
+
+import type { JsonSchema, ObjectSchema } from "@/lib/domain/aiInput";
+import { ASK_HOWS, ASK_OPS, ROWS_MOST } from "./ask";
+import { ASK_SETS } from "./sets";
+import { PLACES } from "./places";
+import { WORK_HOWS } from "./workOut";
+
+export interface ToolDef { name: string; description: string; input_schema: ObjectSchema }
+const obj = (properties: Record<string, JsonSchema>, required: string[] = []): ObjectSchema => ({ type: "object", additionalProperties: false, properties, required });
+const str = (description: string): JsonSchema => ({ type: "string", description });
+const list = (items: JsonSchema, description: string): JsonSchema => ({ type: "array", items, description });
+
+export const TOOLS: readonly ToolDef[] = [
+  {
+    name: "ask_rows",
+    description: `Reads one set: its rows, or counts and totals of them. Without measures the first ${ROWS_MOST} rows come back at most, with how many there are; count and add with measures, never by hand. A set read for a day takes day (the last recorded one when left out), one read for a period takes from and to.`,
+    input_schema: obj({
+      set: { type: "string", enum: ASK_SETS.map((s) => s.id) },
+      day: str("year-month-day"), from: str("year-month-day"), to: str("year-month-day"),
+      shift: { type: "string", enum: ["full", "day", "night"] }, month: str("a plan month as the set writes it"),
+      where: list(obj({ column: { type: "string" }, op: { type: "string", enum: Object.keys(ASK_OPS) }, values: list({ type: "string" }, "a symbol, a word or a number; with several, any of them fits") }, ["column", "op"]), "all of them hold"),
+      by: list({ type: "string" }, "the columns the rows are put together by"),
+      measures: list(obj({ how: { type: "string", enum: [...ASK_HOWS] }, column: { type: "string" } }, ["how"]), "count counts rows; the first is m1, the second m2"),
+      show: list({ type: "string" }, "the columns to give back when there are no measures"),
+      sort: str("a column that comes back, or m1"), down: { type: "boolean", description: "the largest first (true when left out)" },
+      limit: { type: "integer", minimum: 1, maximum: ROWS_MOST },
+    }, ["set"]),
+  },
+  {
+    name: "look_at_order",
+    description: "One order whole: its state, what is left at each stage of each component, when each component will be finished at the pace of the floor, and its delay notes.",
+    input_schema: obj({ order: str("its symbol, such as O1") }, ["order"]),
+  },
+  {
+    name: "work_out",
+    description: "A sum, a difference (the first less the second; of two days, the days between them), a share (the first of the second) or a division of figures you were given.",
+    input_schema: obj({ how: { type: "string", enum: [...WORK_HOWS] }, of: list({ type: "string" }, "their symbols"), what: str("what the result is, in a few words without a number") }, ["how", "of", "what"]),
+  },
+  {
+    name: "find",
+    description: "Looks up something the person typed that is not known by that name: a part of an order number, a project, a model, a customer, a machine or a component.",
+    input_schema: obj({ words: str("the symbol X1, or the words") }, ["words"]),
+  },
+  {
+    name: "explain",
+    description: "What a word of the app or of the factory means, and what a page is for.",
+    input_schema: obj({ words: str("the word, in English when you know it") }, ["words"]),
+  },
+  {
+    name: "open_page",
+    description: "A button that opens a page of the app. It gives a symbol such as n1 for a line of its own in your answer.",
+    input_schema: obj({
+      page: { type: "string", enum: Object.keys(PLACES) }, label: str("what the button says, two to four words in the language of the answer, with symbols for names"),
+      order: str("a symbol"), line: { type: "string", enum: ["TR", "LV", "MB"] }, day: str("year-month-day, or the symbol of a day"), shift: { type: "string", enum: ["full", "day", "night"] }, search: str("a symbol or words"),
+    }, ["page", "label"]),
+  },
+];

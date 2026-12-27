@@ -1,0 +1,175 @@
+import "server-only";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+import { answerOf, Refused, type AskIn } from "@/lib/domain/assistant/ask";
+import type { Ledger, NameLetter } from "@/lib/domain/assistant/ledger";
+import { Names } from "@/lib/domain/assistant/names";
+import { hrefOfPlace, hrefOfRead, isPlace } from "@/lib/domain/assistant/places";
+import { askSet, HIDDEN } from "@/lib/domain/assistant/sets";
+import { workedOut, type WorkIn } from "@/lib/domain/assistant/workOut";
+import { TOOLS } from "@/lib/domain/assistant/tools";
+import { isProductLine } from "@/lib/domain/lines";
+import { sourceOf } from "@/lib/domain/reports/sources";
+import { cutTo } from "@/lib/domain/assistant/words";
+import type { Row } from "@/lib/domain/reports/template";
+import { prisma } from "@/lib/db";
+import { checkToolInput } from "@/lib/server/ai/input";
+import { logError } from "@/lib/server/errorLog";
+import { oncePerInputs } from "@/lib/server/perInputs";
+import { sourceRead } from "@/lib/server/reports/view";
+
+// What the assistant's tools do (ADR 0142): each reads what the pages and the reports read, and hands the model symbols.
+
+export interface Desk { ledger: Ledger; names: Names; now: Date }
+
+/** The names of the plans in force, the open orders and the accounts: what is hidden in the words a person types. */
+const planNames = oncePerInputs(async (): Promise<{ k: NameLetter; names: string[] }[]> => {
+  const by = new Map<NameLetter, Set<string>>();
+  const add = (rows: readonly Row[], columns: readonly string[]) => {
+    for (const r of rows) for (const c of columns) {
+      const v = r[c], k = HIDDEN[c];
+      if (k && (typeof v === "string" || typeof v === "number") && String(v).trim()) by.set(k, (by.get(k) ?? new Set()).add(String(v).trim()));
+    }
+  };
+  const [plans, orders, stored] = await Promise.all([
+    sourceRead("planLines", {}), sourceRead("orders", {}),
+    // the orders that are finished and gone from the plans in force
+    prisma.factStage.groupBy({ by: ["mo", "soi", "bom", "fg"] }),
+  ]);
+  add(plans?.rows ?? [], ["mo", "soi", "bom", "fg", "customer"]);
+  add(orders?.rows ?? [], ["mo", "so", "soi", "bom", "fg"]);
+  add(stored, ["mo", "soi", "bom", "fg"]);
+  return [...by].map(([k, names]) => ({ k, names: [...names] }));
+}, 2);
+
+/** What is called by its own word and hidden from nobody: the machines, the components and the stages. */
+const plainNames = oncePerInputs(async (): Promise<{ what: string; names: string[] }[]> => {
+  const [machines, parts, stages] = await Promise.all([
+    prisma.machine.findMany({ select: { name: true }, orderBy: { sortOrder: "asc" } }),
+    prisma.factStage.groupBy({ by: ["component"] }), prisma.factStage.groupBy({ by: ["stage"] }),
+  ]);
+  return [{ what: "machine", names: machines.map((x) => x.name) }, { what: "component", names: parts.map((x) => x.component) }, { what: "stage", names: stages.map((x) => x.stage).filter(Boolean) }];
+}, 2);
+
+export async function deskOf(ledger: Ledger, now: Date): Promise<Desk> {
+  const [lists, people] = await Promise.all([planNames(), prisma.user.findMany({ select: { name: true, email: true } })]);
+  const said = people.flatMap((u) => [u.name, u.email]).filter((x): x is string => !!x?.trim());
+  return { ledger, names: new Names([...lists, { k: "U", names: said }]), now };
+}
+
+async function askRows(d: Desk, i: AskIn, most?: number): Promise<string> {
+  const set = askSet(i.set);
+  if (!set) throw new Refused(`There is no set "${i.set}".`);
+  const src = sourceOf(set.id)!, sp: Record<string, string> = {};
+  const dayOf = (v: string) => { const f = d.ledger.figureOf(v); return f?.f === "day" ? String(f.v) : v; };
+  for (const k of ["day", "from", "to", "shift", "month"] as const) if (i[k]) sp[k] = k === "shift" || k === "month" ? i[k] : dayOf(i[k]);
+  for (const k of ["day", "from", "to"] as const) if (sp[k] && !/^\d{4}-\d{2}-\d{2}$/.test(sp[k])) throw new Refused(`"${k}" is a day: write it as year-month-day.`);
+  const span = src.grain === "period" || !!src.days;
+  if (sp.from || sp.to) {
+    if (src.grain === "now") throw new Refused(`"${set.id}" is read for now alone, not for a period.`);
+    if (!span) throw new Refused(`"${set.id}" is read as of a day. For a period ask another set, such as unitsByDay or factStages.`);
+    sp.from ??= sp.to; sp.to ??= sp.from;
+    if (sp.from > sp.to) throw new Refused("The period ends before it begins.");
+  } else if (sp.day && src.grain === "period") { sp.from = sp.to = sp.day; }
+  if (sp.day && src.grain === "now") throw new Refused(`"${set.id}" is read for now alone, not for a day.`);
+  if (sp.month && !src.takes.includes("planMonth")) throw new Refused(`"${set.id}" takes no month.`);
+  if (sp.shift && sp.shift !== "full" && !src.takes.includes("shift")) throw new Refused(`"${set.id}" takes no shift.`);
+  const got = await sourceRead(set.id, sp, d.now);
+  if (!got) return "No production is recorded in the app yet.";
+  const { args, rows } = got;
+  if (args.missingDay) return `No papers are recorded for ${d.ledger.figure(args.missingDay, "day", "the day asked")}. The last recorded day before now is ${d.ledger.figure(args.day, "day", "the last recorded day")}.`;
+  if (sp.month && !args.month) return `The plans hold no month "${sp.month}". They hold: ${args.months.map((m) => d.ledger.text(m, "plan month")).join("; ")}.`;
+  // a period of one day is that day, also one without papers, and never the newest day before it
+  const days = src.grain === "now" ? [] : !span || (args.from === args.to && src.grain !== "period") ? [args.day] : args.from === args.to ? [args.from] : [args.from, args.to];
+  if (src.grain === "period" && args.from === args.to && !rows.length && !args.days.includes(args.from)) return `No papers are recorded for ${d.ledger.figure(args.from, "day", "the day asked")}. The last recorded day is ${d.ledger.figure(args.days[0], "day", "the last recorded day")}.`;
+  const line = i.where?.find((w) => w.column === "line" && w.op === "is" && w.values?.length === 1)?.values?.[0];
+  const also = [args.shift === "full" ? "" : `${args.shift} shift`, args.month ? `plan month ${args.month}` : ""].filter(Boolean).join(", ");
+  const said = answerOf(i, rows, d.ledger, d.names, { title: src.title, days, also, href: hrefOfRead(set.id, { day: days[0], line: typeof line === "string" && isProductLine(line) ? line : null }) }, most);
+  const shorter = sp.from && args.from > sp.from ? `\nOnly the days from ${d.ledger.figure(args.from, "day", "the first day read")} are read: a longer period is not.` : "";
+  return `${said}${shorter}`;
+}
+
+async function lookAtOrder(d: Desk, { order }: { order: string }): Promise<string> {
+  const name = d.ledger.nameOf(order);
+  if (!name) throw new Refused(`"${order}" is no symbol of an order. Look it up with find.`);
+  if (name.k !== "O") throw new Refused(`"${order}" is no order. For a project or a model ask the orders of it with ask_rows.`);
+  const where = [{ column: "mo", op: "is" as const, values: [order] }];
+  const parts = await Promise.all([
+    askRows(d, { set: "orders", where, show: ["line", "soi", "product", "fg", "status", "planned", "done", "remaining", "achievement", "due", "daysLate", "expected", "expectedHow", "waitingOn", "reason"] }),
+    askRows(d, { set: "missingParts", where: [...where, { column: "kind", op: "is", values: ["stage"] }], show: ["component", "stage", "unitsPlan", "unitsDone", "unitsLeft", "partsShort"] }),
+    askRows(d, { set: "componentFinish", where, show: ["component", "left", "holdStage", "finish", "due", "lateBy", "basis"] }),
+    askRows(d, { set: "delays", where, show: ["noted", "reason", "expected", "latest", "state"] }),
+  ]);
+  // finished long ago: it is on no list of the open ones, and the stored days still have it, the last of them read
+  const last = parts[0].startsWith("No row fits") ? await prisma.factStage.findFirst({ where: { mo: name.label }, orderBy: { day: "desc" }, select: { day: true } }) : null;
+  if (last) parts[0] = await askRows(d, { set: "factStages", day: last.day.toISOString().slice(0, 10), where, show: ["day", "line", "status", "component", "stage", "plan", "done", "left"] });
+  return parts.join("\n\n");
+}
+
+const FOUND_MOST = 12;
+async function find(d: Desk, { words }: { words: string }): Promise<string> {
+  const real = d.ledger.nameOf(words)?.label ?? words.trim();
+  const even = (s: string) => s.toLowerCase().replace(/[\s-]+/g, ""), q = even(real);
+  if (q.length < 2) throw new Refused("Give more of it.");
+  const [lists, plain] = await Promise.all([planNames(), plainNames()]), out: string[] = [];
+  let n = 0;
+  for (const { k, names } of lists) for (const label of names) if (even(label).includes(q)) {
+    n++;
+    if (out.length < FOUND_MOST) out.push(`${d.ledger.name(k, label)} (${{ O: "order", S: "project", B: "model", C: "customer", U: "person", X: "code" }[k]})`);
+  }
+  for (const { what, names } of plain) for (const label of names) if (even(label).includes(q)) {
+    n++;
+    if (out.length < FOUND_MOST) out.push(`${d.ledger.text(d.names.hidden(label, d.ledger, true), what, undefined, label)} (${what})`);
+  }
+  if (!n) return "No order, project, model, customer, machine, component or stage has that in its name. Say that the app does not have it by that name.";
+  return `${d.ledger.figure(n, "int", "found")} found: ${out.join("; ")}${n > out.length ? "; the rest is not listed, so ask for more of the name" : ""}.`;
+}
+
+let glossary: Promise<{ term: string; also: string; text: string }[]> | null = null;
+const terms = () => (glossary ??= readFile(path.join(process.cwd(), "GLOSSARY.md"), "utf8").then((md) => md.split(/\n(?=\*\*)/).slice(1).map((x) => {
+  const [head, ...rest] = x.split("\n"), text = rest.join("\n").split(/\n## /)[0];
+  // the numbers of the decisions are for who builds the app
+  return { term: head.replace(/[*:]/g, "").trim(), also: /_Arabic_:\s*(.*)/.exec(text)?.[1] ?? "", text: text.replace(/_(Avoid|Arabic)_:.*$/gm, "").replace(/\s*\((?:[^()]*\b(?:ADR|#)\s?\d+[^()]*)\)/g, "").trim() };
+})).catch((e: unknown) => { glossary = null; throw e; }));
+
+async function explain(d: Desk, { words }: { words: string }): Promise<string> {
+  const q = words.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1);
+  if (!q.length) throw new Refused("Say which word.");
+  const scored = (await terms()).map((t) => ({ t, n: q.reduce((s, w) => s + (`${t.term} ${t.also}`.toLowerCase().includes(w) ? 5 : t.text.toLowerCase().includes(w) ? 1 : 0), 0) })).filter((x) => x.n).sort((a, b) => b.n - a.n).slice(0, 4);
+  const told = (s: string) => d.ledger.text(d.names.hidden(s, d.ledger, true), "a word", undefined, s);
+  if (!scored.length) return "Nothing is written about it. Say plainly that you do not know this.";
+  return scored.map(({ t }) => `${told(t.term)}${t.also ? ` (${told(t.also)})` : ""}: ${t.text.split(/(?<=\.)\s+/).map(told).join(" ")}`).join("\n");
+}
+
+interface OpenIn { page: string; label: string; order?: string; line?: string; day?: string; shift?: string; search?: string }
+function openPage(d: Desk, { page, label, ...with_ }: OpenIn): string {
+  if (!isPlace(page)) throw new Refused(`There is no page "${page}".`);
+  const wrong = d.ledger.faults(label);
+  if (wrong.length) throw new Refused(`The label cannot be shown. ${wrong.join(" ")}`);
+  const name = (v?: string) => (v === undefined ? v : d.ledger.nameOf(v)?.label ?? v);
+  const dayOf = (v?: string) => { const f = v === undefined ? null : d.ledger.figureOf(v); return f?.f === "day" ? String(f.v) : v; };
+  return `${d.ledger.button({ label: cutTo(d.ledger.filled(label), 60), href: hrefOfPlace(page, { order: name(with_.order), line: with_.line, day: dayOf(with_.day), shift: with_.shift, search: name(with_.search) }) })} = the button`;
+}
+
+/** What the page says while a tool works. */
+export function doingOf(name: string, input: unknown): string {
+  const set = name === "ask_rows" ? sourceOf(String((input as { set?: unknown })?.set ?? "")) : null;
+  return set ? `Reading ${set.title.replace(/^(Plan Tracker|Facts): /, "")}` : ({ look_at_order: "Reading the order", work_out: "Working out", find: "Looking it up", explain: "Reading what it means", open_page: "Finding the page" }[name] ?? "Looking");
+}
+
+/** One call of the model, carried out: what it is told, and whether it was refused. Never throws. */
+export async function carriedOut(d: Desk, name: string, input: unknown): Promise<{ said: string; refused: boolean }> {
+  const def = TOOLS.find((t) => t.name === name);
+  if (!def) return { said: `There is no tool "${name}".`, refused: true };
+  const checked = checkToolInput<never>({ schema: def.input_schema }, input);
+  if (!checked.ok) return { said: checked.error, refused: true };
+  try {
+    const i = checked.input;
+    const said = name === "ask_rows" ? await askRows(d, i) : name === "look_at_order" ? await lookAtOrder(d, i) : name === "work_out" ? workedOut(i as WorkIn, d.ledger) : name === "find" ? await find(d, i) : name === "explain" ? await explain(d, i) : openPage(d, i);
+    return { said, refused: false };
+  } catch (e) {
+    if (e instanceof Refused) return { said: d.names.hidden(e.message, d.ledger, true), refused: true }; // no real name, whatever the refusal quotes
+    logError(`the assistant's ${name}`, e);
+    return { said: "It could not be read just now. Say that this part could not be read.", refused: true };
+  }
+}
