@@ -10,6 +10,7 @@
 
 .tree-root { position: relative; justify-self: center; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; max-inline-size: min(100%, 980px); padding: 14px 20px; border: 1.5px solid var(--tone); border-radius: 18px; background: var(--hd-surface); }
 .tree-root strong { display: block; font-size: 26px; line-height: 1.15; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.tree-made { display: flex; flex-wrap: wrap; gap: 4px 14px; font-weight: 600; }
 .tree-root p { margin-block-start: 4px; }
 .tree-root::after { content: ""; position: absolute; inset-block-start: 100%; inset-inline-start: calc(50% - 1px); inline-size: 2px; block-size: var(--drop); background: var(--line); }
 .tree-ring { position: relative; inline-size: 74px; flex: none; }

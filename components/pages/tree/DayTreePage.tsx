@@ -12,7 +12,7 @@ import { useAddress } from "@/components/pages/useAddress";
 import type { TabCounts } from "@/components/pages/records/RecordsViews";
 import { formatDayShort, formatFigure as f } from "@/lib/domain/format";
 import { LINE_NAME, lineParam } from "@/lib/domain/lines";
-import { recordsHref, traceHref } from "@/lib/domain/links";
+import { rowHref, traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { DayBom, DayComponent, DayPart, DayTree } from "@/lib/tracking/dayTree";
 import type { TreePaper } from "@/lib/tracking/bomTree";
@@ -62,7 +62,7 @@ export function DayTreePage({ d, floor, counts }: { d: PageDay; floor: boolean; 
   );
 }
 
-const PaperLink = ({ of: p }: { of: TreePaper }) => <Link href={recordsHref({ day: p.day, ...(p.recording !== null ? { paper: String(p.recording) } : {}) })}>{p.shift} paper</Link>;
+const PaperLink = ({ of: p }: { of: TreePaper }) => <Link href={rowHref(p)}>{p.shift} paper</Link>;
 
 function DayBomTree({ of: b, d }: { of: DayBom; d: PageDay }) {
   const [at, setAt] = useState<string | null>((b.components.find((c) => toneOf(c) !== "ok") ?? b.components[0])?.key ?? null), [part, setPart] = useState<string | null>(null), done = b.ordered > 0 && b.finished >= b.ordered;

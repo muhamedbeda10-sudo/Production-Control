@@ -83,7 +83,7 @@ export function PartsMap({ line, model, mo = "", onModel, views, lines, onChange
     : error ? <Failed title="The parts map did not open" onRetry={load}>{error}</Failed>
     : !view ? <Loading />
     : !view.model ? <Empty title={model ? `${model} has no parts map` : "No parts map on this line yet"}>A map comes with its BoM&apos;s plan, or ask Claude to bring it in.</Empty>
-    : treed && (live > 0 || line !== "TR") ? <BomTreeView key={`${line}|${view.model}|${view.at}`} line={line} bom={view.model} canMap onChanged={() => { load(); onChanged?.(); }} />
+    : treed && (live > 0 || line !== "TR") ? <BomTreeView key={`${line}|${view.model}`} line={line} bom={view.model} stamp={view.at} canMap onChanged={() => { load(); onChanged?.(); }} />
     : <>
       <p className="new-map-says"><b>{view.model}</b> <span className="hd-muted">{formatFigure(live)} {live === 1 ? "line" : "lines"}{orders ? `, ${formatFigure(orders)} plan ${orders === 1 ? "order" : "orders"}` : ""}{other && live > 0 && `. The papers of ${model} count by it.`}</span></p>
       {line === "TR" && !live && !busy && <PasteMap key={view.model} bom={view.model} onSaved={done} />}

@@ -781,7 +781,7 @@ async function orderFollow(a: SourceArgs): Promise<Row[]> {
 const SHORT_STAGE: Record<string, string> = { Cut: "Cutting", Press: "Pressing", Bend: "Bending", Weld: "Welding", Blast: "Shot Blasting", Paint: "Painting", Delivered: "Delivery" };
 async function bomTreeRows(a: SourceArgs): Promise<Row[]> {
   return (await bomTrees(a.day)).flatMap((t) => t.components.flatMap((c) => {
-    const head = { ...withLine(t.line), bom: t.bom, ordered: t.ordered, component: c.name, holds: c.holds ? SHORT_STAGE[c.holds] : null, unitsLeft: c.left };
+    const head = { ...withLine(t.line), bom: t.bom, ordered: t.ordered, component: c.name, holds: c.holds ? SHORT_STAGE[c.holds] : null, unitsLeft: c.counted ? c.left : null };
     const own = { ...head, partsNo: null, part: null, perUnit: null, needed: null, made: null, stage: null, short: null, check: c.fault ? faultSays(c.fault, null) : "" };
     return [...(c.fault || !c.parts.length ? [own] : []), ...c.parts.map((p) => {
       const at = p.cells.find((x) => x.stage === p.at) ?? p.cells.at(-1);
