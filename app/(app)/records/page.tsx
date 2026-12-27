@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { DayPick } from "@/components/pages/DayPick";
 import { NewCounts } from "@/components/pages/NewCounts";
@@ -7,6 +8,7 @@ import type { RecordsTab, TabCounts } from "@/components/pages/records/RecordsVi
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { parseISODate } from "@/lib/domain/dates";
 import { PRODUCT_LINES } from "@/lib/domain/lines";
+import { ROWS_VIEW_COOKIE } from "@/lib/domain/opened";
 import { shiftPermKey } from "@/lib/domain/permissions";
 import { ROSTER_DEPTS } from "@/lib/domain/shifts";
 import { userCan } from "@/lib/server/access";
@@ -19,7 +21,7 @@ import { DAY_STEPS } from "@/lib/tracking/dashboard";
 export const metadata = { title: "Records — ATC" };
 export const dynamic = "force-dynamic";
 
-type Query = Partial<Record<"view" | "day" | "shift" | "from" | "to" | "output" | "q" | "cell" | "kind" | "paper" | "span" | "as", string>>;
+type Query = Partial<Record<"view" | "day" | "shift" | "from" | "to" | "output" | "q" | "cell" | "kind" | "paper" | "span" | "row" | "stage" | "show" | "as", string>>;
 const VIEWS: Record<string, Exclude<RecordsTab, "machines" | "outside">> = { look: "look", rows: "rows", papers: "papers", attendance: "attendance", stops: "stops", downtime: "stops" };
 
 /** Records, built anew (#1287, ADR 0134): what of the day's papers asks for an answer, every row, each paper and where its
@@ -43,8 +45,9 @@ export default async function NewRecordsPage({ searchParams }: { searchParams: P
   const iso = (v?: string) => (v && parseISODate(v) ? v : null), from = iso(sp.from), to = iso(sp.to), period = view === "rows" && from && to && from < to ? { from, to } : null;
   const d = await pageDay({ ...sp, day: period?.to ?? sp.day ?? (view === "rows" ? sp.from : undefined) });
   const top = <><DayPick d={d} /><NewCounts d={d} /></>;
-  // the same rows by BoM, a day at a time (#1398)
-  if (view === "rows" && sp.as === "bom" && !period) return <>{top}<DayTreePage d={d} floor={may.floor} counts={{}} /></>;
+  // the day opens on its drawing, by BoM (#1398, #1400); what is asked for by name, and a period, is read in the table
+  const named = narrowed || sp.paper || sp.row || sp.stage || sp.show;
+  if (view === "rows" && !period && (sp.as ? sp.as === "bom" : !named && (await cookies()).get(ROWS_VIEW_COOKIE)?.value !== "table")) return <>{top}<DayTreePage d={d} floor={may.floor} /></>;
   const output = view === "rows" && !period ? DAY_STEPS.find(([stage]) => stage === sp.output)?.[0] : undefined;
   const feed = await timed("new.records", () => recordsFeed(period?.from ?? d.day, period?.to ?? d.day, output));
   if (!feed) return <>{top}<Page><PageHead title="Records" /><Empty title="Nothing is recorded yet">The papers show here once they are recorded.</Empty></Page></>;
@@ -53,11 +56,11 @@ export default async function NewRecordsPage({ searchParams }: { searchParams: P
 
   if (view === "attendance") {
     const att = await timed("new.records.attendance", () => attendanceFeed(d.day, user));
-    return <>{top}<AttendanceView key={on} d={d} feed={att} counts={counts} papers={may.papers} shots={await photosFeed([...att.rows.map((a) => a.recording), Number(sp.paper) || null])} byPaper={feed.tabs.byPaper} canFix={can.canFix} canRecord={can.canRecord} /></>;
+    return <>{top}<AttendanceView key={on} d={d} feed={att} papers={may.papers} shots={await photosFeed([...att.rows.map((a) => a.recording), Number(sp.paper) || null])} byPaper={feed.tabs.byPaper} canFix={can.canFix} canRecord={can.canRecord} /></>;
   }
   if (view === "stops") {
     const span = sp.span === "7" ? 7 : sp.span === "30" ? 30 : 1, data = await timed("new.records.stops", () => stopsFeed(addDaysISO(d.day, 1 - span), d.day));
-    return <>{top}<StopsView key={on} d={d} data={data} span={span} counts={counts} papers={may.papers} shots={await photosFeed([...data.rows.map((r) => r.recording ?? null), Number(sp.paper) || null])} byPaper={feed.tabs.byPaper} canFix={can.canFix} editable={ROSTER_DEPTS.filter((x) => hasPerm(user, shiftPermKey(x)))} /></>;
+    return <>{top}<StopsView key={on} d={d} data={data} span={span} papers={may.papers} shots={await photosFeed([...data.rows.map((r) => r.recording ?? null), Number(sp.paper) || null])} byPaper={feed.tabs.byPaper} canFix={can.canFix} editable={ROSTER_DEPTS.filter((x) => hasPerm(user, shiftPermKey(x)))} /></>;
   }
   const props = { d, feed, counts, ...can, floor: may.floor };
   if (view === "papers") return <>{top}<PapersView key={on} {...props} noProduction={await noProductionFeed(d.day, user)} /></>;

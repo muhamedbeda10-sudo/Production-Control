@@ -18,7 +18,6 @@ import { DayTabs } from "./DayTabs";
 import { LineFilter, Strip } from "@/components/pages/strip/Strip";
 import { Choice } from "@/components/pages/strip/Choice";
 import { useShown } from "@/components/pages/strip/useShown";
-import type { TabCounts } from "@/components/pages/records/RecordsViews";
 import { undoOf } from "@/components/pages/records/useRecords";
 
 const LooseList = dynamic(() => import("./LooseList").then((m) => m.LooseList), { ssr: false, loading: () => <Loading rows={6} /> });
@@ -32,7 +31,7 @@ const list = (xs: readonly string[], n = 2) => (xs.length > n ? `${xs.slice(0, n
 
 /** Outside the orders (#1326, R012, ADR 0090): what the floor made over its orders, again, or for no order, over the day,
  *  seven days or the month, gathered by what was made. */
-export function OutsidePage({ d, rows: all, from, span, floor, counts, canFix }: { /** Whether this person changes recorded rows. */ canFix: boolean; d: PageDay; rows: OutsideRow[]; from: string; span: OutsideSpan; floor: boolean; counts: TabCounts }) {
+export function OutsidePage({ d, rows: all, from, span, floor, canFix }: { /** Whether this person changes recorded rows. */ canFix: boolean; d: PageDay; rows: OutsideRow[]; from: string; span: OutsideSpan; floor: boolean }) {
   const go = useGo(), [lineRaw, setLine] = useAddress("lineOf"), line = lineParam(lineRaw) ?? "", [kind, setKind] = useAddress("kind"), [open, setOpen] = useAddress("open"), router = useRouter(), [put, setPut] = useState<Change | null>(null), [back, setBack] = useState<Change | null>(null);
   const own = all.filter((r) => (!line || r.line === line) && (d.shift === "full" || r.shift.toLowerCase() === d.shift)), groups = outsideGroups(own.filter((r) => !kind || r.kind === kind)), group = groups.find((g) => g.key === open);
   const columns: Column<OutsideGroup>[] = [
@@ -60,7 +59,7 @@ export function OutsidePage({ d, rows: all, from, span, floor, counts, canFix }:
   return (
     <>
     {put && <ChangeDialog change={put} onClose={() => setPut(null)} onDone={(c) => { setBack(put === back ? null : undoOf(c)); setPut(null); router.refresh(); }} />}
-    <DataPage title="Outside the orders" strip={<Strip label="Outside the orders" views={<DayTabs here="machines" records floor={floor} counts={counts} />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
+    <DataPage title="Outside the orders" strip={<Strip label="Outside the orders" views={<DayTabs here="machines" records floor={floor} />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
           filters={<Choice label="Over" all={OUTSIDE_SPANS.day} value={span === "day" ? "" : span} onChange={(v) => go({ span: v })} options={Object.entries(OUTSIDE_SPANS).filter(([value]) => value !== "day").map(([value, label]) => ({ value, label }))} />}
           on={[line, kind, span !== "day"].filter(Boolean).length} onClear={() => { setLine(""); setKind(""); }} drops={["span"]} excel={{ run: () => excel(shown()), off: !groups.length }} />}
       table={<div className="new-list">

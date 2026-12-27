@@ -12,7 +12,6 @@ import { userCan } from "@/lib/server/access";
 import { getCurrentUser, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { pageDay } from "@/lib/server/pageDay";
 import { timed } from "@/lib/server/timing";
-import { countsOf, recordsFeed } from "@/lib/server/recordsPage";
 import { dayGlance } from "@/lib/server/dayGlance";
 import { outsideFeed, todayPage } from "@/lib/server/todayPage";
 
@@ -31,8 +30,8 @@ export default async function NewTodayPage({ searchParams }: { searchParams: Pro
   const top = <><DayPick d={d} /><NewCounts d={d} /></>;
   if (outside) {
     const span: OutsideSpan = sp.span === "week" || sp.span === "month" ? sp.span : "day", from = span === "day" ? d.day : span === "week" ? addDaysISO(d.day, -6) : `${d.day.slice(0, 7)}-01`;
-    const [rows, records] = await Promise.all([timed("new.today.outside", () => outsideFeed(from, d.day)), recordsFeed(d.day, d.day)]);
-    return <>{top}<OutsidePage key={`${d.day}|${span}`} d={d} rows={rows} counts={records ? countsOf(records, d.shift) : {}} from={from} span={span} floor={may.floor} canFix={userCan(user, "papers.fix")} /></>;
+    const rows = await timed("new.today.outside", () => outsideFeed(from, d.day));
+    return <>{top}<OutsidePage key={`${d.day}|${span}`} d={d} rows={rows} from={from} span={span} floor={may.floor} canFix={userCan(user, "papers.fix")} /></>;
   }
   const lines = PRODUCT_LINES.filter((l) => canSeePath(hidden, "/orders", l)), glance = may.records && lines.length ? dayGlance(d.day, lines) : Promise.resolve(null);
   const page = await timed("new.today", () => todayPage(d, { lines, ...may }));

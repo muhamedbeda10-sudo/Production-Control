@@ -80,11 +80,11 @@ export function ClosedView({ data, rows, d, can, counts, mtr }: ViewProps & { da
         </>} on={(period.range === "30d" ? 0 : 1) + (basis === "closed" ? 0 : 1)} onClear={() => go({ range: "", from: "", to: "", basis: "" })} />{msg && <div className="new-says"><Notice tone={msg.ok ? "success" : "danger"}>{msg.text}</Notice></div>}</>}
       table={<div className="new-list new-plans">
         {!data.products.length ? <DataTable fill label="Closed on the ERP" noun={{ one: "row", other: "rows" }} columns={one} rows={[]} rowKey={(r) => String(r.id)} empty={<Empty title="Nothing was closed in these days" action={log} />} /> : <>
+          <Chart kind="stacked" unit="pieces" title={basis === "logged" ? "Closed, by the day each was logged" : "Closed, day by day"} labels={data.days.map((x) => formatDayShort(x.dayISO))} series={series} />
           <DataTable name="handover-closed" label="Closed, by component" zoom={false} noun={{ one: "component", other: "components" }} columns={products} rows={data.products} rowKey={(p) => p.series}
             note={<>{CLOSED_HOW.counts}{prev && ` The days before: ${before}.`}</>} />
           <DataTable name="handover-closed-rows" label="Closed, row by row" noun={{ one: "row", other: "rows" }} phone="cards" columns={one} rows={rows} rowKey={(r) => String(r.id)} pageSize={printing ? 100000 : 25}
             onExport={(list) => void downloadXlsx(list.map((r) => ({ Order: r.mo ?? "", Component: r.product, Pieces: r.qty, "ERP number": r.closeoutMo, Closed: formatDate(r.dayISO), Logged: formatDate(r.loggedISO), Line: LINE_NAME[resolveLine(r.line)], SOI: r.soi ?? "" })), "Closed rows", "Closed")} />
-          <Chart kind="stacked" unit="pieces" title={basis === "logged" ? "Closed, by the day each was logged" : "Closed, day by day"} labels={data.days.map((x) => formatDayShort(x.dayISO))} series={series} />
           <DataTable name="handover-closed-days" label="Closed, by day" noun={{ one: "day", other: "days" }} columns={byDay} rows={days} rowKey={(x) => x.dayISO} pageSize={31}
             onExport={(list) => void downloadXlsx(list.map((x) => ({ Day: formatDate(x.dayISO), Closed: x.total, ...Object.fromEntries(data.series.map((s) => [s, x.byProduct[s] ?? 0])) })), "Closed on the ERP", "Closed")} />
         </>}

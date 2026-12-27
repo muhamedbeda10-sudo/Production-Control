@@ -17,21 +17,26 @@ import { partedBy, sumWent } from "./rowPlaces";
 /** Units of a component a day took through a stage, off the day's facts. */
 export interface DayMade { line: string; bom: string; component: string; stage: string; units: number }
 export interface DayPart { id: string; no: number | null; name: string; pieces: number; stages: string[]; went: Record<Went, number>; papers: TreePaper[]; paperRows: number }
+/** What one machine made on a shift, on one paper: its rows of the component at a station together. */
+export interface DayWork { /** The first of its rows. */ id: number; machine: string; shift: string; recording: number | null; pieces: number; /** Where that row stands on the paper. */ place: LogEntry["place"] | null }
 /** What the next whole unit still waits for at its first open stage. */
 export interface DayLack { no: string; name: string; short: number; done: number; plan: number }
 export interface DayComponent {
   key: string; name: string;
-  /** Stage by stage: the pieces the papers wrote and the whole units they came to. */ stages: { stage: string; pieces: number; units: number; /** No unit stands here and none is missing: a step inside another stage, or units the day gave another stage or order. */ step: boolean }[];
+  /** Stage by stage: the pieces the papers wrote and the whole units they came to. */ stages: { stage: string; pieces: number; units: number; /** No unit stands here and none is missing: a step inside another stage, or units the day gave another stage or order. */ step: boolean; /** Who made them. */ work: DayWork[] }[];
   parts: DayPart[]; went: Record<Went, number>; pieces: number;
   /** To date, on every order of the BoM. */ need: number; made: number; holds: NeedStage | null; lacks: DayLack[];
 }
 export interface DayBom { key: string; line: ProductLine; bom: string; ordered: number; finished: number; pieces: number; units: number; components: DayComponent[] }
-export interface DayTree { day: string; boms: DayBom[]; /** Rows with no BoM or FG: standard parts and the like. */ standard: { name: string; pieces: number; stage: string; papers: TreePaper[] }[] }
+export interface DayTree { day: string; boms: DayBom[]; /** Rows with no BoM or FG: standard parts and the like. */ standard: { line: ProductLine; name: string; pieces: number; stage: string; papers: TreePaper[] }[]; /** Work outside the plans, a line at a time: it is no part of a BoM. */ extra: { line: ProductLine; rows: number; pieces: number }[] }
 
 export interface DayTreeIn { day: string; rows: readonly LogEntry[]; made: readonly DayMade[]; needs: ReadonlyMap<string, { ordered: number; finished: number; needs: readonly NeedRow[] }>; /** A row's BoM and its line: written on it, else of the order it was placed on. */ bomOf: (e: LogEntry) => { line: ProductLine; bom: string } }
 
 export const dayKey = (line: string, bom: string) => `${line}|${bom.trim().toUpperCase()}`;
 const piecesOf = (es: readonly LogEntry[]) => es.reduce((n, e) => n + (recordedPieces(e) ?? e.qty ?? 0), 0);
+/** The rows of a station by machine, shift and paper, the most pieces first. */
+const workOf = (rows: readonly LogEntry[]): DayWork[] => [...Map.groupBy(rows, (e) => `${e.machine}|${e.shift}|${e.recording ?? ""}`).values()]
+  .map((es) => ({ id: es[0].id, machine: es[0].machine, shift: es[0].shift, recording: es[0].recording, pieces: piecesOf(es), place: es[0].place ?? null })).sort((x, y) => y.pieces - x.pieces);
 const WENTS: readonly Went[] = ["orders", "waiting", "outside", "nothing", "step", "already"];
 const STAGES = ["Cutting", "Pressing", "Bending", "Welding", "Grinding", "Shot Blasting", "Painting"];
 const order = (s: string) => { const i = STAGES.findIndex((x) => x.toLowerCase() === s.toLowerCase()); return i < 0 ? STAGES.length : i; };
@@ -45,7 +50,7 @@ export function lacksOf(r: NeedRow | undefined): DayLack[] {
 export function dayTreeOf(a: DayTreeIn): DayTree {
   const live = a.rows.filter((e) => !e.voided && e.extra === undefined), by = new Map<string, LogEntry[]>(), standard = new Map<string, LogEntry[]>();
   for (const e of live) {
-    const { line, bom } = a.bomOf(e), to = bom ? by : standard, key = bom ? dayKey(line, bom) : `${e.part}|${e.stage}`;
+    const { line, bom } = a.bomOf(e), to = bom ? by : standard, key = bom ? dayKey(line, bom) : `${e.line}|${e.part}|${e.stage}`;
     to.set(key, [...(to.get(key) ?? []), e]);
   }
   const boms = [...by].map(([key, rows]): DayBom => {
@@ -59,7 +64,7 @@ export function dayTreeOf(a: DayTreeIn): DayTree {
       const hostOf = new Map(slots.map((slot) => [slot, papers.map(([stage, es]) => ({ stage, mine: es.filter((e) => slotOf(e) === slot) })).filter((x) => x.mine.length > 0).map((x) => ({ stage: x.stage, on: x.mine.reduce((n, e) => n + (e.placedOn ?? []).reduce((k, p) => k + (p.units ?? 0), 0), 0) })).reduce<{ stage: string; on: number } | null>((best, x) => (!best || x.on >= best.on ? x : best), null)?.stage ?? null] as const));
       const stages = papers.map(([stage, es]) => {
         const n = units.filter((u) => hostOf.get(u.stage) === stage).reduce((k, u) => k + u.units, 0);
-        return { stage, pieces: piecesOf(es), units: n, step: !n && es.every(settled) };
+        return { stage, pieces: piecesOf(es), units: n, step: !n && es.every(settled), work: workOf(es) };
       });
       const parts = new Map<string, LogEntry[]>();
       for (const e of own) for (const n of partNos(e.partsNo) ?? []) parts.set(String(n), [...(parts.get(String(n)) ?? []), e]);
@@ -71,7 +76,8 @@ export function dayTreeOf(a: DayTreeIn): DayTree {
     }).sort((x, y) => y.pieces - x.pieces);
     return { key, line, bom, ordered: of?.ordered ?? 0, finished: of?.finished ?? 0, pieces: components.reduce((n, c) => n + c.pieces, 0), units: components.reduce((n, c) => n + Math.max(0, ...c.stages.map((s) => s.units)), 0), components };
   }).sort((x, y) => y.pieces - x.pieces);
-  return { day: a.day, boms, standard: [...standard.values()].map((es) => ({ name: es[0].part || "No part name", stage: es[0].stage, pieces: piecesOf(es), papers: es.map((e) => paperOf(e)).slice(0, PAPERS_KEPT) })).sort((x, y) => y.pieces - x.pieces) };
+  return { day: a.day, boms, standard: [...standard.values()].map((es) => ({ line: es[0].line, name: es[0].part || "No part name", stage: es[0].stage, pieces: piecesOf(es), papers: es.map((e) => paperOf(e)).slice(0, PAPERS_KEPT) })).sort((x, y) => y.pieces - x.pieces),
+    extra: [...Map.groupBy(a.rows.filter((e) => !e.voided && e.extra !== undefined), (e) => e.line)].map(([line, es]) => ({ line, rows: es.length, pieces: es.reduce((n, e) => n + (e.qty ?? 0), 0) })) };
 }
 
 /** Nothing of the row still waits or stands outside. */

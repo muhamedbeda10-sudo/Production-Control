@@ -14,7 +14,7 @@ import { useAddress } from "@/components/pages/useAddress";
 import { componentName } from "@/lib/domain/componentName";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_WORD, hrefWithLine, type ProductLine } from "@/lib/domain/lines";
-import { handoverHref, traceHref } from "@/lib/domain/links";
+import { handoverHref, planHref, traceHref } from "@/lib/domain/links";
 import { lateHow } from "@/lib/domain/orderBoard";
 import { orderHow } from "@/lib/domain/orderFigures";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
@@ -76,7 +76,7 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
   const main = (
     <div className="new-order-main">
       <PageHead named title={<>{named} <IconButton label={`Copy ${named}`} icon={<Copy size={16} aria-hidden />} onClick={() => copy(named)} />{closed && <> <Badge>Closed</Badge></>}{row && (row.urgent || row.priority) && <> <Badge>Urgent</Badge></>}{page.noPartsMap && <> <Status tone="warning">No parts map</Status></>}</>}
-        sub={<>{page.scope === "mo" ? page.bom && <>{page.name} <IconButton label={`Copy ${page.name}`} icon={<Copy size={16} aria-hidden />} onClick={() => copy(page.name)} /> <Link href={hrefOf({ bom: page.bom })}>Every order of it</Link></> : one && many(one.rows.length, "order")}{facts && `, ${facts}`}
+        sub={<>{page.scope === "mo" ? page.bom && <>{page.name} <IconButton label={`Copy ${page.name}`} icon={<Copy size={16} aria-hidden />} onClick={() => copy(page.name)} /> <Link href={hrefOf({ bom: page.bom })}>Every order of it</Link>{row?.months.map((m) => <span key={m}>, <Link href={dayHref(planHref(line, m), d)}>the plan of {m}</Link></span>)}</> : one && many(one.rows.length, "order")}{facts && `, ${facts}`}
           {page.siblings.length > 0 && <>. Its family: {page.siblings.map((s, i) => <span key={s}>{i > 0 && ", "}<Link href={hrefOf({ bom: s })}>{s}</Link></span>)}</>}</>}
         actions={<>
           <Button aria-pressed={tree} icon={<Network size={16} aria-hidden />} onClick={() => { setShow(""); setAs(one ? "" : "tree"); }}>Tree</Button>

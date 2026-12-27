@@ -19,7 +19,7 @@ import { useBoms } from "@/components/pages/strip/Choices";
 import { LineFilter, Strip } from "@/components/pages/strip/Strip";
 import { useShown } from "@/components/pages/strip/useShown";
 import type { ToSend } from "./AskSend";
-import { OrdersTabs } from "./OrdersTabs";
+import { OrdersInside, OrdersTabs } from "./OrdersTabs";
 
 const AskForm = dynamic(() => import("./AskForm").then((m) => m.AskForm), { ssr: false });
 const AskSend = dynamic(() => import("./AskSend").then((m) => m.AskSend), { ssr: false });
@@ -61,7 +61,7 @@ export function AskedPage({ asks, next, lines, canAsk, d }: { asks: Asks; next: 
   const sendOf = (r: AskRow): ToSend => ({ ...r, day: asks.today, papersTo: asks.papersTo, done: r.now?.done ?? null, need: r.now?.need ?? null });
   return (
     <>
-      <DataPage title="Asked of the departments" strip={<Strip label="Orders" views={<OrdersTabs here="asked" d={d} />} line={<LineFilter value={line ?? ""} lines={lines} onPick={(l) => { setLine(l); bom.clear(); }} />} filters={bom.pick}
+      <DataPage title="Asked of the departments" strip={<Strip label="Orders" views={<OrdersTabs here="asked" d={d} />} sub={<OrdersInside here="asked" d={d} />} line={<LineFilter value={line ?? ""} lines={lines} onPick={(l) => { setLine(l); bom.clear(); }} />} filters={bom.pick}
         on={(line ? 1 : 0) + (bom.boms.length ? 1 : 0)} onClear={clear}
         actions={canAsk ? <Button icon={<Plus size={16} aria-hidden />} onClick={() => setOpen({ as: "words" })}>Write a request</Button> : undefined} excel={{ run: excel, off: !rows.length }} />} table={<div className="new-list">
         <DataTable fill full onShown={onShown} toolbar={<CountFilter label="Which requests" value={[ended ? "ended" : "waiting"]} onChange={(v) => { const to = v.find((x) => x !== (ended ? "ended" : "waiting")); if (to) setShow(to === "ended" ? "ended" : ""); }} options={SHOWS.map(([value, label]) => ({ value: value || "waiting", label, count: value ? mine.length - live.length : live.length }))} />}

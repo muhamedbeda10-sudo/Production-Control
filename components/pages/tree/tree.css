@@ -103,3 +103,19 @@
 .tree-day-steps { display: grid; gap: 4px; }
 .tree-day-steps > span { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; }
 .tree-day-steps [data-none] { color: var(--hd-muted); font-weight: 400; }
+
+/* who made the open component on the day, a lane a station (#1400) */
+.who { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(190px, 1fr); gap: 12px; margin: 0; padding: 0 0 4px; list-style: none; overflow-x: auto; }
+.who h4 { margin: 0 0 8px; padding: 7px 12px; border-radius: 10px; background: var(--hd-quiet); font-size: 16px; }
+.who ul { display: grid; gap: 8px; }
+.who button { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; inline-size: 100%; padding: 10px 12px; border: 1px solid var(--hd-card-line); border-radius: 12px; background: var(--hd-surface); color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.who button:hover { background: var(--hd-quiet); }
+.who button:disabled { cursor: default; background: var(--hd-surface); }
+.who button[aria-pressed="true"] { outline: 2px solid var(--hd-action); outline-offset: -1px; }
+.who button > span { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 7px; min-inline-size: 0; }
+.who strong { font-size: 20px; }
+.who i { grid-column: 1 / -1; block-size: 8px; border-radius: 9px; background: linear-gradient(to right, var(--hd-success-fill) var(--part), var(--hd-track) var(--part)); }
+.who small { display: inline-flex; align-items: center; gap: 5px; color: var(--hd-text) !important; text-decoration: underline; text-underline-offset: 3px; }
+/* beside its paper the drawing keeps to what is open */
+.hd-beside-open .tree-picks { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: max-content; overflow-x: auto; padding: 2px 2px 6px; }
+.hd-beside-open .tree-day .tree-branch:not([data-open]) :is(.tree-day-steps, .tree-words, .tree-mark) { display: none; }

@@ -41,6 +41,12 @@ export function hrefOf(link: LinkSpec | undefined, row: Row, ctx: Ctx): string |
     const own = row[link.field ?? ""];
     return typeof own === "string" && /^\/(?![/\\])/.test(own) ? own : null;
   }
+  if (link.screen === "report" && !link.slug && link.page && ctx.pages) {
+    // a page the screen leaves out (it is the Excel file's): the app's own screen of that name (the MTR's rows searched for
+    // the component the figure is of), else no link
+    const page = fillRaw(link.page, row, ctx);
+    if (page && !ctx.pages.split(" ").includes(page)) return isLinkTarget(page) && page !== "report" && page !== "row" ? hrefOf({ screen: page, ...Object.fromEntries(LINK_TARGETS[page].params.flatMap((k) => { const v = link[k] ?? (page === "mtr" && k === "q" ? link.mPart : undefined); return v ? [[k, v]] : []; })) }, row, ctx) : null;
+  }
   const target: Target = LINK_TARGETS[link.screen];
   const qs = new URLSearchParams(target.fixed);
   let path = target.path, hash = "";

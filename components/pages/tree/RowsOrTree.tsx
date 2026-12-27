@@ -1,10 +1,14 @@
 "use client";
 
-import { Segmented } from "hadi-ui";
+import { DrawnAsk } from "@/components/pages/DrawnFirst";
 import { useGo } from "@/components/pages/useAddress";
+import { ROWS_VIEW_COOKIE } from "@/lib/domain/opened";
+import { formatDayShort } from "@/lib/domain/format";
 
-/** All rows, as rows or by BoM: the same papers, read two ways. */
-export function RowsOrTree({ tree }: { tree: boolean }) {
+/** All rows, drawn by BoM or as the table: the same papers, read two ways. The server draws one or the other, so the
+ *  choice is kept where it reads it: the day opens on the one chosen last. */
+export function RowsOrTree({ tree, day }: { tree: boolean; day: string }) {
   const go = useGo();
-  return <Segmented label="Read the rows" value={tree ? "bom" : "rows"} onChange={(v) => go({ view: "rows", as: v === "bom" ? "bom" : "", bom: "" })} options={[{ value: "rows", label: "Rows" }, { value: "bom", label: "By BoM" }]} />;
+  return <DrawnAsk question={`What was recorded on ${formatDayShort(day)}, and for which BoM?`} view={tree ? "drawing" : "table"}
+    onView={(v) => { document.cookie = `${ROWS_VIEW_COOKIE}=${v}; path=/; Max-Age=31536000; SameSite=Lax`; go({ view: "rows", as: v === "drawing" ? "bom" : "rows", bom: "" }); }} />;
 }

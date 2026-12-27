@@ -4,10 +4,16 @@ The app is **four pages and a Setup button** (ADR 0130, 0141; the model is `lib/
 
 | Page | Address | Answers | Its views |
 | --- | --- | --- | --- |
-| **Today** | `/today` | What did each machine do, and what is still owed to the day | Machines `/today`; work on no order over a week or a month `?view=outside` (`&span=`, `&kind=`); To answer `/records`; All rows `/records?view=rows`; By paper `?view=papers`; Attendance `?view=attendance`; Machine stops `?view=stops` |
-| **Orders** | `/orders` | Which order to push, and who to call | To push (`&type=`, `&open=`); Working now `?view=now` (the day and the shift); Asked for `?view=asked` (what the departments were asked for, `&show=ended`); Finished `?view=finished`; All orders `?view=order` (`&by=bom`, week, due day); By station `?view=station` (`&at=`); Delay record `?view=delays`; the handover `?view=handover` (`&step=tolog`, `logged`, `closed`, `mtr`) |
-| **Plans** | `/plans` | Will the month finish, and what changed in it | Will it finish (`&of=` the line of the types); Every plan `?view=all` (`&month=`, `&plan=`); The week `?view=week` (`&plan=`); Month against month `?view=months`; Compare with a list `?view=compare` |
-| **Report** | `/reports/<slug>` | What to check before the report goes out, and the report as Excel opens it | Data quality `/reports/checks` |
+| **Today** | `/today` | What did each machine do, and what is still owed to the day | Machines `/today`, with the work on no order over a week or a month `?view=outside` (`&span=`, `&kind=`); All rows `/records?view=rows`, inside it To answer `/records` and By paper `?view=papers`; Attendance `?view=attendance`; Machine stops `?view=stops` |
+| **Orders** | `/orders` | Which order to push, and who to call | To push (`&type=`, `&open=`); inside it Asked for `?view=asked` (what the departments were asked for, `&show=ended`) and Delay record `?view=delays`; Working now `?view=now` (the day and the shift); Finished `?view=finished`; All orders `?view=order` (`&by=bom`, week, due day), inside it By station `?view=station` (`&at=`); the handover `?view=handover` (`&step=tolog`, `logged`, `closed`, `mtr`) |
+| **Plans** | `/plans` | Will the month finish, and what changed in it | Will it finish (`&of=` the line of the types); Every plan `?view=all` (`&month=`, `&plan=`); The week `?view=week` (`&plan=`); Month against month `?view=months`; Compare with a list `?view=compare`, a button of the strip |
+| **Report** | `/reports/<slug>` | What to check before the report goes out, and the report as Excel opens it | On the screen the Daily Report, CT Meter Box, Machine Logs and Sources; the pages that repeat a page of the app are in the Excel file alone (`show: "excel"`), a figure of theirs opens the app's own (`hrefOf`). Data quality `/reports/checks` |
+
+**What one question splits into stands inside its view** (#1400): `SubViews` in the second line (`OrdersInside`, `RowsInside`), the row of views holding one for each question; every address is what it was.
+
+**A drawing first, the table behind it** (#1400): a list opens on its picture, Drawing / Table at the end of its question, the choice kept for each list (`DrawnFirst`; All rows by its address and a cookie, `RowsOrTree`).
+
+**One chain, both ways** (#1400): a plan opens its orders at each station; a station its orders; an order its plan, its station and its tree; a part its papers; a paper its rows, its machine's day and its BoM. A page or a panel that names one of these links it (`lib/domain/links.ts`).
 
 **Records is inside Today** (ADR 0141): `/records` and its views keep their address and their right and light Today; `/records?view=machines` and `outside` are sent on to Today. An account that sees only one of the two opens on the one it sees.
 
