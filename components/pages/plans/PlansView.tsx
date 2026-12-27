@@ -2,8 +2,7 @@
 
 import { LINE_NAME } from "@/lib/domain/lines";
 import { useMemo, type ReactNode } from "react";
-import { Download, Printer } from "lucide-react";
-import { Button, DataTable, Empty, Facts, Link, PageBar, Section, Select, SidePanel, Status, type Column } from "hadi-ui";
+import { Button, DataTable, Empty, Facts, Link, Section, SidePanel, Status, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { PlansTabs } from "@/components/pages/plans/PlansTabs";
@@ -16,6 +15,8 @@ import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { PLAN_HISTORY_FROM, planDayWords, type PlanMove } from "@/lib/domain/planDays";
 import type { MonthPlan, WeekPlan } from "@/lib/tracking/planHistory";
 import { useSteps, type Steps } from "@/components/pages/useSteps";
+import { Strip } from "@/components/pages/strip/Strip";
+import { Choice } from "@/components/pages/strip/Choice";
 
 const NONE = "–", ALL = "all";
 const KIND: Record<PlanMove["kind"], string> = { added: "Added", changed: "Corrected", cancelled: "Cancelled", moved: "Moved here" };
@@ -41,12 +42,10 @@ export function PlansView({ plans, d, week, children }: { plans: MonthPlan[]; d:
     <DataPage
       title="Every plan"
       panel={picked && <PlanPanel plan={picked} d={d} steps={steps} byRow={rows === "1"} onByRow={(on) => setRows(on ? "1" : "")} onClose={() => show("")} />}
-      strip={<PageBar label="Plans: views and plan month" views={<PlansTabs here="all" d={d} week={week} />}
-        filters={<div className="new-picks"><Select aria-label="Plan month" value={month} onChange={(e) => { setMonth(e.target.value); show(""); }} placeholder="Open plans" options={[...months.map((m) => ({ value: m, label: m })), { value: ALL, label: "Every plan" }]} /></div>} on={month ? 1 : 0}
-        actions={<>
-          <Button icon={<Printer size={16} aria-hidden />} onClick={() => window.print()}>Print</Button>
-          <Button icon={<Download size={16} aria-hidden />} disabled={!shown.length} onClick={() => void downloadXlsx(shown.map(sheetRow), `Plans ${d.day}`, "Plans")}>Excel</Button>
-        </>} />}
+      strip={<Strip label="Plans" views={<PlansTabs here="all" d={d} week={week} />}
+        filters={<Choice label="Plan month" all="Open plans" value={month} onChange={(m) => { setMonth(m); show(""); }} options={[...months.map((m) => ({ value: m, label: m })), { value: ALL, label: "Every plan" }]} />}
+        on={month ? 1 : 0} onClear={() => { setMonth(""); show(""); }}
+        print={{ run: () => window.print() }} excel={{ off: !shown.length, run: () => downloadXlsx(shown.map(sheetRow), `Plans ${d.day}`, "Plans") }} />}
       table={<div className="new-list new-plans">
         <DataTable label="Month plans" noun={{ one: "plan", other: "plans" }} zoom={false} columns={COLUMNS} rows={shown} rowKey={(p) => p.key} onOpen={(p) => show(p.key)} openKey={open} onShown={onShown}
           groupBy={{ key: (p) => p.line, head: (l) => <b>{LINE_NAME[l as ProductLine]}</b> }}

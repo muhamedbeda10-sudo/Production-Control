@@ -2,7 +2,7 @@
 
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, DataTable, Empty, Field, Link, MultiSelect, PageBar, SearchInput, Section, SidePanel, Status, TextInput, useToast, type Column } from "hadi-ui";
+import { Button, DataTable, Empty, Field, Link, Section, SidePanel, Status, TextInput, useToast, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { acceptQuality, putBackQuality } from "@/app/records/actions";
 import { downloadXlsx } from "@/components/downloadXlsx";
@@ -15,6 +15,8 @@ import { LINE_NAME, isProductLine, lineParam } from "@/lib/domain/lines";
 import { traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { alikeGroups, type AcceptedIssue, type DataQuality, type DqIssue, type Severity } from "@/lib/tracking/dataQuality";
+import { LineFilter, Strip } from "@/components/pages/strip/Strip";
+import { Choices } from "@/components/pages/strip/Choices";
 
 type Issue = DqIssue & Partial<AcceptedIssue>;
 /** Findings alike, one row on the screen (#1254). */
@@ -31,7 +33,7 @@ const mosOf = (k: Kind) => same(k, (i) => i.mo) ?? `${formatFigure(new Set(k.iss
  *  the engine's own consistency checks. Shows only: lib/tracking/dataQuality.ts judges. */
 export function ChecksView({ dq, canAccept, d }: { dq: DataQuality; canAccept: boolean; d: PageDay }) {
   const router = useRouter(), { printing } = usePrinting();
-  const [view, setView] = useAddress("view"), [q, setQ] = useAddress("q"), [source, setSource] = useAddress("source"), [severity, setSeverity] = useAddress("severity"), [line, setLine] = useAddress("line");
+  const [view, setView] = useAddress("view"), [q, setQ] = useAddress("q"), [source, setSource] = useAddress("source"), [severity, setSeverity] = useAddress("severity"), [rawLine, setLine] = useAddress("line"), line = lineParam(rawLine) ?? "";
   const [deciding, setDeciding] = useState<Issue[] | null>(null);
   const accepted = view === "accepted", holds = view === "reconcile", all: Issue[] = accepted ? dq.accepted : dq.issues, needle = q.trim().toLowerCase();
   const kinds = useMemo(() => {
@@ -70,20 +72,18 @@ export function ChecksView({ dq, canAccept, d }: { dq: DataQuality; canAccept: b
   const lists = (v: string) => (v ? v.split(",") : []);
   const list = <DataTable key={view} fill={!printing} full phone="cards" name="report-checks" label={accepted ? "Findings accepted as they are" : "What needs correcting"} noun={{ one: "kind", other: "kinds" }} columns={columns} rows={kinds} rowKey={(k) => k.key} expand={rowsOf}
     {...(canAccept ? { bulk: (ks: Kind[]) => decide(ks.flatMap((k) => k.issues)) } : {})} rowTone={(k) => (k.issues[0].severity === "critical" ? "danger" : undefined)}
-    onExport={() => void downloadXlsx(found.map((i) => ({ "How bad": SEVERITY[i.severity].word, "Where from": i.source, Line: lineWord(i.line), Order: i.mo, BoM: i.model, What: i.what, Quantity: i.qty ?? "", Unit: i.unit, Day: i.day ? formatDate(i.day) : "", "Correct it": i.fix, Accepted: i.reason ?? "" })), "Data checks", "Checks")}
     note={`${many(found.length)}, of all days.`}
     empty={on ? <Empty title="No finding matches" action={<Button onClick={clear}>Clear the filters</Button>} /> : <Empty title={accepted ? "Nothing accepted" : "Nothing to correct"} />} />;
   return (
     <DataPage title="Data checks"
-      strip={<div className="new-bar"><PageBar label="Data checks: views and filters" on={on}
-        views={<><b className="new-name">Data checks</b><ViewTabs label="Views of the data checks" value={holds ? "reconcile" : accepted ? "accepted" : "issues"} onChange={(v) => setView(v === "issues" ? "" : v)} tabs={[{ value: "issues", label: "To correct", count: dq.issues.length }, { value: "accepted", label: "Accepted", count: dq.accepted.length }, { value: "reconcile", label: "Do the totals agree", ...(failed ? { count: failed } : {}) }]} /></>}
-        filters={holds ? undefined : <div className="new-picks">
-          <SearchInput label="Search in the findings" placeholder="Filter these rows" value={q} onChange={setQ} />
-          <MultiSelect label="Where from" options={pick((i) => i.source)} value={lists(source)} onChange={(v) => setSource(v.join(","))} />
-          <MultiSelect label="How bad" options={pick((i) => i.severity, (v) => SEVERITY[v as Severity].word)} value={lists(severity)} onChange={(v) => setSeverity(v.join(","))} />
-          <MultiSelect label="Line" options={pick((i) => i.line, lineWord)} value={lists(line)} onChange={(v) => setLine(v.join(","))} />
-        </div>}
-        actions={<Link href={dayHref("/reports", d)}>Back to the report</Link>} /></div>}
+      strip={<Strip label="Data checks" views={<ViewTabs label="Views of the data checks" value={holds ? "reconcile" : accepted ? "accepted" : "issues"} onChange={(v) => setView(v === "issues" ? "" : v)} tabs={[{ value: "issues", label: "To correct", count: dq.issues.length }, { value: "accepted", label: "Accepted" }, { value: "reconcile", label: "Do the totals agree", ...(failed ? { count: failed } : {}) }]} />}
+        line={!holds && <LineFilter value={line} onPick={setLine} />}
+        filters={!holds && <>
+          <Choices label="Where from" options={pick((i) => i.source)} value={lists(source)} onChange={(v) => setSource(v.join(","))} />
+          <Choices label="How bad" options={pick((i) => i.severity, (v) => SEVERITY[v as Severity].word)} value={lists(severity)} onChange={(v) => setSeverity(v.join(","))} />
+        </>}
+        find={holds ? undefined : { label: "Search in the findings", placeholder: "BoM, order or words", value: q, onChange: setQ }} on={holds ? 0 : on} onClear={clear}
+        actions={<Link href={dayHref("/reports", d)}>Back to the report</Link>} excel={holds ? undefined : { off: !found.length, run: () => downloadXlsx(found.map((i) => ({ "How bad": SEVERITY[i.severity].word, "Where from": i.source, Line: lineWord(i.line), Order: i.mo, BoM: i.model, What: i.what, Quantity: i.qty ?? "", Unit: i.unit, Day: i.day ? formatDate(i.day) : "", "Correct it": i.fix, Accepted: i.reason ?? "" })), "Data checks", "Checks") }} />}
       table={<div className="new-list">{holds ? (
         <DataTable label="Do the totals agree" name="report-reconcile" fill={!printing} full phone="cards" noun={{ one: "check", other: "checks" }} rows={dq.reconciliation} rowKey={(c) => c.name} columns={[
           { id: "ok", header: "Result", value: (c) => (c.ok ? "Holds" : "Differs"), width: 110, pinned: true, cell: (c) => <Status tone={c.ok ? "success" : "danger"}>{c.ok ? "Holds" : "Differs"}</Status> },

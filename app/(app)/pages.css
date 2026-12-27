@@ -15,15 +15,67 @@ body { margin: 0; }
 .new-top > * { flex: none; }
 .new-top > .hd-input { inline-size: auto; }
 .new-day { display: flex; align-items: center; }
-/* a phone: the day and the shift share the bar's second line, a period takes its own; each choice a finger wide */
+/* one width for every day, so the views beside it stand still from the 8th to the 27th */
+.new-day > .hd-choose { min-inline-size: 142px; }
+/* a phone: the day has the bar's second line, each press a finger wide */
 @media (max-width: 600px) {
   .new-top { flex-wrap: wrap; justify-content: center; gap: 0; min-inline-size: 0; }
   .hd-smallbar-start:has(.new-top) { min-inline-size: 0; max-inline-size: 100%; }
   .new-day > .hd-choose { padding-inline: 10px; }
   .new-day > .hd-choose > svg { display: none; }
-  .new-top .hd-segmented button { min-block-size: 44px; padding-inline: 7px; }
 }
 @media print { .hd-topbar, .hd-smallbar { display: none; } }
+/* what stands on top of every page and view, always in one order and one place (ADR 0147): the day, the views, the buttons;
+   under them what narrows the page. A line too full moves under the finger, it never breaks and never moves the others. */
+.strip { container-type: inline-size; flex: none; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 6px var(--hd-gutter) 10px; }
+.hd-page > .strip { margin-inline: calc(-1 * var(--hd-gutter)); }
+.hd-root .hd-shell .hd-page:has(> .strip) { padding-block-start: 0; row-gap: var(--hd-space-3); }
+.hd-shell .hd-main .strip > .hd-pagebar { container-type: normal; flex-wrap: nowrap; margin: 0; padding-block: 0; padding-inline: 0 calc(var(--hd-corner-size, 0px) + 28px - var(--hd-gutter)); min-block-size: 42px; }
+.strip .hd-pagebar > * { flex: none; }
+.strip .hd-pagebar-views { flex: 1 1 0; flex-wrap: nowrap; }
+.strip .new-tabs { overflow: hidden; }
+.strip .hd-tabs { flex-wrap: nowrap; overflow-x: auto; }
+.strip .hd-tabs > * { flex: none; }
+.strip .hd-pagebar-actions { flex-wrap: nowrap; inline-size: auto; white-space: nowrap; }
+.strip-filters { display: flex; align-items: center; gap: var(--hd-space-3); min-block-size: 32px; }
+/* the filters grow narrow together before the line is too full; the room around them is for the ring of the one in hand */
+.strip-narrow { flex: 1 1 0; display: flex; align-items: center; gap: var(--hd-space-2); min-inline-size: 0; margin: -4px; padding: 4px; overflow-x: auto; scrollbar-width: none; }
+.strip-narrow > * { flex: none; }
+.strip-narrow > .hd-filter { flex: 0 1 auto; min-inline-size: 84px; }
+.strip-filters :is(.hd-select, .hd-choose), .new-pick > .hd-select { inline-size: auto; }
+.strip-filters .hd-filter > .hd-choose { inline-size: 100%; }
+.strip-end { flex: none; display: flex; align-items: center; gap: var(--hd-space-2); }
+.strip-end > .hd-search { inline-size: 220px; }
+.strip-file { flex: none; }
+.strip-paper { display: none; }
+.strip-sub, .strip-one { display: inline-flex; }
+.strip-sub { margin-inline-end: var(--hd-space-3); }
+/* a choice of two to four stands open, in the same edge and height as a filter that opens; what narrows is coloured in both */
+.strip-one > .hd-segmented { gap: 0; padding: 0; border: var(--hd-frame) solid var(--hd-edge); border-radius: var(--hd-radius-control); background: var(--hd-surface); overflow: hidden; white-space: nowrap; }
+.strip-one > .hd-segmented > * { min-block-size: calc(var(--hd-control) - 2px); border: 0; border-radius: 0; box-shadow: none; }
+.strip-one > .hd-segmented > * + * { border-inline-start: 1px solid var(--hd-border); }
+.strip-one > .hd-segmented > :is([aria-checked="true"], [aria-pressed="true"]) { background: var(--hd-quiet); color: var(--hd-text); font-weight: 600; }
+.strip-one[data-on] > .hd-segmented { border-color: var(--hd-brand); }
+.strip-one[data-on] > .hd-segmented > :is([aria-checked="true"], [aria-pressed="true"]) { background: var(--hd-brand-tint); color: var(--hd-link); }
+@container (max-width: 1500px) { .strip-sub > .hd-segmented > * { padding-inline: 6px; } .strip-end > .hd-search { inline-size: 160px; } }
+/* beside a panel and on a phone: Print and Excel are their signs, the page's own buttons take a line under the views, the
+   search one over the filters, and the filters move under the finger, their end faded to say there are more */
+@container (max-width: 900px) {
+  .strip-file > span:not(.hd-busy) { display: none; }
+  .strip-file { padding-inline: 9px; }
+  .hd-shell .hd-main .strip[data-own] > .hd-pagebar { flex-wrap: wrap; row-gap: var(--hd-space-2); }
+  .hd-shell .hd-main .strip[data-own] .hd-pagebar-views { order: 1; flex: 1 0 100%; }
+  .hd-shell .hd-main .strip[data-own] .hd-pagebar-actions { order: 2; }
+  .strip-filters { flex-wrap: wrap; row-gap: var(--hd-space-2); }
+  .strip-narrow { padding-inline-end: 28px; mask-image: linear-gradient(to right, #000 calc(100% - 32px), transparent); }
+  .strip-narrow > .hd-filter { flex: none; max-inline-size: 180px; }
+  .strip-narrow > .strip-clear { order: -1; }
+  .strip-end:has(> .hd-search) { order: -1; flex: 1 0 100%; }
+  .strip-end > .hd-search { flex: 1 1 0; inline-size: auto; }
+}
+@media (max-width: 640px) { .hd-shell .hd-main .strip .hd-pagebar-actions { inline-size: 100%; } }
+@media (pointer: coarse) { :is(.strip-one, .strip-sub) > .hd-segmented > * { min-block-size: var(--hd-touch); } .strip .hd-pagebar-actions > a { display: inline-flex; align-items: center; min-block-size: var(--hd-touch); } }
+@media print { .strip-paper { display: block; } .strip-paper :is(h2, p) { margin: 0; } }
 /* a page's own list stands in a frame, as drawn and agreed (Beda, 17 and 22-12) */
 .new-list { display: flex; flex-direction: column; flex: 1; min-block-size: 0; min-inline-size: 0; padding: var(--hd-space-3) var(--hd-gutter) var(--hd-space-4); }
 :is(.new-list, .new-order-main .hd-section) > .hd-table-wrap { border: var(--hd-frame) solid var(--hd-card-line); border-radius: var(--hd-radius-block); overflow: hidden; }
@@ -168,13 +220,6 @@ section.new-typed { margin: 0 var(--hd-gutter) var(--hd-space-4); padding: var(-
 @media print { .new-groups, .new-typed { display: none; } .new-look { display: block; } }
 .new-picks .hd-segmented { white-space: nowrap; }
 .new-picks > * { inline-size: auto; }
-/* a view with many filters: they take the line under its tabs and actions */
-.new-in-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-2); padding-block: 6px; }
-.new-in-bar .hd-select { inline-size: 170px; }
-@media (max-width: 640px) { .new-in-bar .hd-select { inline-size: 138px; } }
-.new-bar { padding: 10px var(--hd-gutter); }
-/* the day and the shift stand beside a page's views, so what narrows its rows has the second line, on every page */
-@media (min-width: 901px) { .hd-main .hd-pagebar-narrow { order: 4; flex: 1 1 100%; } }
 /* the words only a reader hears stay inside their list, so they never widen the page; a figure stands under its head */
 .new-far, .new-list .hd-editcell { position: relative; }
 .new-list .hd-editcell[data-kind="number"] > button { flex-direction: row-reverse; }
@@ -189,6 +234,7 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
 /* a row's second line that is only a name stays one line */
 .new-one { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .new-wrap { white-space: normal; }
+.new-findings .hd-status, .new-findings .hd-status > * { white-space: normal; }
 /* rows being typed keep fields wide enough to read, and the list above them keeps some height */
 .new-typed :is(.hd-combobox, .hd-field) { min-inline-size: 130px; }
 .new-typing > .new-list { flex: 1 0 auto; min-block-size: 240px; }
@@ -206,7 +252,7 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
 /* on paper: the list alone, wide, its codes whole; what is pressed stays on the screen */
 @page { size: landscape; margin: 10mm; }
 @media print {
-  .new-filters, .new-says, .new-tabs, .new-ask .new-answers, .new-foot button, .hd-panel, .hd-table .hd-box, .hd-table .hd-btn, .hd-card-head .hd-box { display: none !important; }
+  .new-filters, .strip, .new-says, .new-tabs, .new-ask .new-answers, .new-foot button, .hd-panel, .hd-table .hd-box, .hd-table .hd-btn, .hd-card-head .hd-box { display: none !important; }
   .hd-table :is(td, th) { overflow-wrap: normal; word-break: normal; }
   .hd-table .new-two > :first-child, .hd-table .hd-link { white-space: nowrap; }
   /* a head is painted again on every sheet only when nothing in it is placed by itself; the sum stands once, at the end */
@@ -224,9 +270,6 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
   .hd-table-wrap > .hd-toolbar .hd-row { gap: 0; }
   .hd-table-wrap > .hd-toolbar .hd-btn { padding-inline: 9px; }
   .new-list .hd-table-foot { flex: none; }
-  /* the picks stand on one line that moves under the finger, so the cards begin higher */
-  .new-filters .new-picks { flex-wrap: nowrap; overflow-x: auto; max-inline-size: 100%; padding-inline: 0; }
-  .new-filters .new-picks > * { flex: none; }
   .new-look > .new-list > .hd-table-wrap { min-block-size: 60dvh; }
   .new-look { flex: none; grid-template-rows: auto; }
   .new-look > .new-by-machine { max-block-size: none; } }
@@ -237,11 +280,7 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
 /* the Report (#1289): the sheet of the file, and beside it what to look at before it goes out */
 .new-report-page a.hd-btn { text-decoration: none; }
 .new-report-page { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; }
-.new-report-page > .hd-pagehead { padding: var(--hd-space-3) var(--hd-gutter) var(--hd-space-2); }
 .new-report-page[aria-busy] .new-report { opacity: .5; }
-/* more pages than stand beside the filters: a line each, the filters in line with the sheet */
-.new-report-bar { padding-inline: var(--hd-gutter); }
-.new-report-bar[data-many] .hd-pagebar > * { order: 0; flex: 1 0 100%; }
 .new-report { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: var(--hd-space-5); align-items: start; padding: var(--hd-space-3) var(--hd-gutter) var(--hd-space-6); }
 .new-report[data-alone] { grid-template-columns: minmax(0, 1fr); }
 .new-report-sheet { display: grid; gap: var(--hd-space-3); grid-template-columns: minmax(0, 1fr); }
@@ -312,12 +351,8 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
 /* A page that follows no day (Setup) keeps no empty second line in the phone's bar. */
 .hd-smallbar-start:has(> .new-top:empty) { display: none; }
 @media (max-width: 640px) { .hd-pagehead-row { flex-wrap: wrap; } .hd-pagehead-row > .hd-grow { flex-basis: 100%; } }
-/* a panel beside the whole page (Today, one order) begins under the day, the shift and the search in the corner */
+/* a panel beside the whole page (Today, one order) begins under the day and the search in the corner */
 @media (min-width: 1024px) { .hd-shell[data-corner] .hd-main > .hd-beside > .hd-panel { padding-block-start: 52px; } }
-/* one order has no bar of its own: its head begins under that corner, its list of orders beside it stays at the top */
-@media (min-width: 1024px) { .hd-shell[data-corner] .new-order > :not(.new-rail) { padding-block-start: 52px; } }
-/* a report's name line stands above its bar, beside the search: its export buttons end before it */
-@media (min-width: 1024px) { .hd-shell[data-corner] .new-report-page > .hd-pagehead { padding-inline-end: calc(var(--hd-corner-size, 0px) + 24px); } }
 /* Orders by who to call (#1324): a group's links in one line, and the reason's form */
 .new-links { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-1) var(--hd-space-4); }
 p.new-links { display: flex; }
@@ -341,9 +376,6 @@ p.new-links { display: flex; }
 .plan-h3 { margin: 0 0 var(--hd-space-2); font-size: 16px; }
 .plan-words { display: inline-block; white-space: normal; }
 /* Today (#1326): what the day asks in cards, each machine against its usual day */
-/* the filters of the day's rows share their line with the buttons */
-@media (min-width: 901px) { .hd-main .hd-pagebar:has(.day-views) .hd-pagebar-narrow { flex: 1 1 auto; } .hd-main .hd-pagebar:has(.day-views) .hd-pagebar-actions { order: 5; } }
-.day-views { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-2) var(--hd-space-4); min-inline-size: 0; }
 .day-asks { display: grid; gap: var(--hd-space-2); inline-size: 100%; padding: 0; list-style: none; }
 .day-asks li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--hd-space-1) var(--hd-space-2); }
 .day-asks li > span:first-child { display: grid; }
@@ -357,7 +389,6 @@ p.new-links { display: flex; }
 .day-list { display: grid; gap: var(--hd-space-1); margin: 0; padding: 0; list-style: none; }
 .day-list li { display: grid; grid-template-columns: 62px 60px minmax(0, 1fr); gap: var(--hd-space-2); }
 .day-quiet { justify-self: start; text-align: start; white-space: normal; }
-@media (min-width: 901px) and (max-width: 1599px) { .hd-pagebar:has(.day-views) .hd-search { inline-size: 134px; } }
 /* Orders, Working now: who worked on the order, and how much of it is made */
 .now-work { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .now-work li { display: flex; justify-content: space-between; gap: var(--hd-space-2); }

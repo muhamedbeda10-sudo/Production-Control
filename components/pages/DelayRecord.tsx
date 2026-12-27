@@ -1,20 +1,21 @@
 "use client";
 
-import { LINE_NAME } from "@/lib/domain/lines";
+import { LINE_NAME, lineParam } from "@/lib/domain/lines";
 import { useMemo } from "react";
-import { Button, CountFilter, DataTable, Empty, Facts, Link, PageBar, SearchInput, SidePanel, Status, type Column } from "hadi-ui";
+import { Button, CountFilter, DataTable, Empty, Facts, Link, SidePanel, Status, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
-import { OrdersViews } from "@/components/pages/OrdersViews";
 import { ReasonForAll } from "@/components/pages/ReasonForAll";
 import { useAddress } from "@/components/pages/useAddress";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
-import type { ProductLine } from "@/lib/domain/lines";
 import type { LateWord } from "@/lib/domain/stationList";
 import { traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { DELAY_STATES, notedOrders, type DelayRow, type DelayState, type NotedOrder } from "@/lib/tracking/delays";
 import { useSteps, type Steps } from "@/components/pages/useSteps";
+import { LineFilter, Strip } from "@/components/pages/strip/Strip";
+import { useShown } from "@/components/pages/strip/useShown";
+import { OrdersTabs } from "@/components/pages/orders/OrdersTabs";
 
 const NONE = "–";
 /** Where a delay stands now, in the page's words. */
@@ -27,29 +28,28 @@ const lineOf = (r: DelayRow) => (r.line ? LINE_NAME[r.line] : r.planLine);
 
 /** The delay record (ADR 0134): a row for each order ever noted late or late now, on the three lines, with what stands
  *  today; its notes, every one of them, open beside it. Shows only: `lib/tracking/delays.ts` makes the rows. */
-export function DelayRecord({ rows, asOf, d, line, canNote }: { rows: DelayRow[]; /** The newest recorded day: where each order stands is read on it. */ asOf: string | null; d: PageDay; line: ProductLine; canNote: boolean }) {
+export function DelayRecord({ rows, asOf, d, canNote }: { rows: DelayRow[]; /** The newest recorded day: where each order stands is read on it. */ asOf: string | null; d: PageDay; canNote: boolean }) {
   const [at, setAt] = useAddress("state"), [find, setFind] = useAddress("find"), [open, show] = useAddress("order");
   const state = DELAY_STATES.find((s) => s === at) ?? "Open";
-  const orders = useMemo(() => notedOrders(rows, find), [rows, find]);
+  const [lineRaw, setLine] = useAddress("line"), line = lineParam(lineRaw) ?? "";
+  const orders = useMemo(() => notedOrders(rows, find).filter((o) => !line || o.now.line === line), [rows, find, line]);
   const shown = useMemo(() => orders.filter((o) => o.now.state === state), [orders, state]);
   const picked = open ? orders.find((o) => o.now.moKey === open) : undefined;
-  const { onShown, steps } = useSteps(picked && open, show);
+  const { onShown, steps } = useSteps(picked && open, show), { onShown: seen, shown: inView } = useShown(shown, (o) => o.now.moKey);
   const hrefOf = (r: DelayRow) => dayHref(traceHref({ mo: r.mo, ...(r.line ? { line: r.line } : {}) }), d);
   const notes = rows.filter((r) => r.noteId !== null).length;
   return (
     <DataPage
       title="Delay record"
-      strip={<>
-        <PageBar label="Orders: views and search" views={<OrdersViews here="delays" d={d} line={line} />}
-          filters={<SearchInput label="Search in the delay record" placeholder="Order, SOI, FG or words" value={find} onChange={setFind} />} on={find.trim() ? 1 : 0} />
-        <CountFilter label="Where the order stands" value={[state]} onChange={(v) => { const next = DELAY_STATES.find((s) => s !== state && v.includes(s)); if (next) { setAt(next); show(""); } }}
-          options={DELAY_STATES.map((s) => ({ value: s, label: WORD[s], count: orders.filter((o) => o.now.state === s).length })).filter((s) => s.count || s.value === state)} />
-      </>}
+      strip={<Strip label="Orders" views={<OrdersTabs here="delays" d={d} />} line={<LineFilter value={line} onPick={setLine} />} on={(line ? 1 : 0) + (find.trim() ? 1 : 0)} onClear={() => { setLine(""); setFind(""); }}
+        find={{ label: "Search in the delay record", placeholder: "FG, order or words", value: find, onChange: setFind }}
+        excel={{ run: () => downloadXlsx(inView().map((o) => Object.fromEntries(columnsOf(state).map((c) => [c.header, c.value(o) ?? ""]))), `Delay record ${WORD[state]} ${d.day}`, "Delay record"), off: !shown.length }} />}
       table={<div className="new-list">
         <DataTable key={state} fill full phone="cards" name="orders-delay-record" label={`Delay record, ${WORD[state]}`} noun={{ one: "order", other: "orders" }}
-          columns={columnsOf(state)} rows={shown} rowKey={(o) => o.now.moKey} onOpen={(o) => show(o.now.moKey)} openKey={open} onShown={onShown}
+          columns={columnsOf(state)} rows={shown} rowKey={(o) => o.now.moKey} onOpen={(o) => show(o.now.moKey)} openKey={open} onShown={(k) => { onShown(k); seen(k); }}
+          toolbar={<CountFilter label="Where the order stands" value={[state]} onChange={(v) => { const next = DELAY_STATES.find((s) => s !== state && v.includes(s)); if (next) { setAt(next); show(""); } }}
+            options={DELAY_STATES.map((s) => ({ value: s, label: WORD[s], count: orders.filter((o) => o.now.state === s).length })).filter((s) => s.count || s.value === state)} />}
           bulk={canNote && state === "Open" ? (picked, clear) => <ReasonForAll day={d.day} rows={picked.map(lateRow)} done={clear} /> : undefined}
-          onExport={(list, cols) => void downloadXlsx(list.map((o) => Object.fromEntries(cols.map((c) => [c.header, c.value(o) ?? ""]))), `Delay record ${WORD[state]} ${d.day}`, "Delay record")}
           empty={find.trim() ? <Empty title={`No order here matches "${find.trim()}"`} action={<Button onClick={() => setFind("")}>Clear the search</Button>}>The counts above say where it is found.</Empty> : <Empty title="No order here">Nothing noted stands like this now.</Empty>}
           note={<>The three lines, {formatFigure(notes)} notes in all; press an order for its own. The latest first.{asOf ? ` Where each order stands is as of ${formatDayShort(asOf)}.` : ""}</>} />
       </div>}
