@@ -6,12 +6,13 @@ import dynamic from "next/dynamic";
 import NextLink from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ALargeSmall, Download, LogOut, MonitorX, Moon, Sun } from "lucide-react";
-import { AppShell, Banner, Button, CommandPalette, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useConfirm, useMedia, useToast, Sign, type SignName, type Command, type MenuEntry, type NavItem } from "hadi-ui";
+import { AppShell, Banner, Button, CommandPalette, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useConfirm, useMedia, useToast, RingButton, Sign, type SignName, type Command, type MenuEntry, type NavItem } from "hadi-ui";
 import { useCarryLine } from "@/components/LineContext";
 import { keptStore } from "@/components/pages/keptStore";
 import { NAV_ICON, NAV_SIGN } from "@/components/NavBits";
 import { useCanSee } from "@/components/TabAccess";
 import { useKeepPlace } from "@/components/pages/useKeepPlace";
+import { useLeave } from "@/components/pages/useLinksAsk";
 import { useNewVersion } from "@/components/newVersion";
 import { useNavCounts } from "@/components/navCounts";
 import { keepTheme, useThemeChoice } from "@/components/themeChoice";
@@ -30,6 +31,7 @@ import { signOut, signOutEverywhere } from "@/lib/signOut";
 
 const ICON = 18;
 const Explains = dynamic(() => import("@/components/pages/Explains"), { ssr: false });
+const Ring = dynamic(() => import("@/components/pages/Ring"), { ssr: false });
 const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice"), { ssr: false });
 
 const TopSlot = createContext<HTMLElement | null>(null);
@@ -67,6 +69,7 @@ export function Frame({ user, theme, kept, children }: { user: FrameUser; theme:
 function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: ChosenSizes; onSizes: (s: ChosenSizes) => void; children: ReactNode }) {
   const pathname = usePathname(), query = useSearchParams().toString(), router = useRouter();
   const canSee = useCanSee(), counts = useNavCounts(), carryLine = useCarryLine(), version = useNewVersion(), phone = useMedia("(max-width: 1023px)");
+  const [leave, asks] = useLeave();
   useKeepPlace();
   const [slot, openSlot] = useSlot(), [finding, setFinding] = useState(false), [sizing, setSizing] = useState(false);
   const nav = appNav({ canSee, isAdmin: user.isAdmin, isOwner: user.isOwner }, { pathname: pathname, search: query });
@@ -98,11 +101,13 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
       start={<div ref={openSlot} className="new-top" />}
       onSearch={() => setFinding(true)} searchWords="Find an MO or BoM"
       // a phone has no foot of the menu, so Setup stands in its bar
-      foot={!phone && foot} notifications={phone && foot}
+      foot={!phone && <><RingButton label="Actions: also the mouse's wheel, or Ctrl and ." />{foot}</>} notifications={phone && <><RingButton label="Actions" />{foot}</>}
       banner={version && <Banner kind="update" action={<><Button onClick={version.reload}>Reload now</Button><Button variant="quiet" onClick={version.later}>Later</Button></>} />}
     >
       <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>
+      {asks}
       <Explains />
+      <Ring onGo={leave} pages={nav.pages} name={here?.label ?? "ATC"} go={go} onSearch={() => setFinding(true)} onSize={() => setSizing(true)} />
       {sizing && <SizeChoice value={sizes} onChange={onSizes} onClose={() => setSizing(false)} />}
       <CommandPalette open={finding} onOpen={setFinding} commands={pages} find={find} />
     </AppShell>

@@ -23,11 +23,14 @@ function lowRun(m: DayMachine): string | null {
   return m.pieces !== null && run.length > 1 ? `${formatFigure(run.length)} worked days in a row near half or less: ${[...run].reverse().map(formatFigure).join(", ")}.` : null;
 }
 
+/** Where All rows shows what a machine, or a station, wrote. */
+export const machineRowsAt = (m: Pick<DayMachine, "station" | "machine">): Record<string, string> => (m.station ? { output: "", q: "", stage: m.station.stage, lineOf: m.station.line } : { q: m.machine });
+
 /** One machine: its days against its usual one, its rows of the day, their paper, and when it stood. */
 export function MachinePanel({ m, d, rows, waits, photos, stops, floor, stopsUnread, steps, onClose }: { m: DayMachine; d: PageDay; rows: readonly LogEntry[]; waits: Record<number, string>; photos: Record<number, PhotoSet>; stops: readonly MachineStop[]; floor: boolean; stopsUnread: boolean; steps: SidePanelProps["steps"]; onClose: () => void }) {
   const [spanRaw, setSpan] = useAddress("span"), span = SPANS.find((s) => String(s) === spanRaw) ?? 7, [paper, setPaper] = useAddress("sheet"), href = useViewHref();
   const days = m.days.slice(-span), papers = [...new Set(rows.map((r) => r.recording).filter((x): x is number => x !== null))], photo = papers.find((p) => String(p) === paper) ?? papers[0], run = lowRun(m);
-  const stood = stops.filter((s) => s.day >= days[0].day).reverse(), at: Record<string, string> = m.station ? { output: "", q: "", stage: m.station.stage, lineOf: m.station.line } : { q: m.machine };
+  const stood = stops.filter((s) => s.day >= days[0].day).reverse(), at = machineRowsAt(m);
   const went = (r: LogEntry) => (r.extra !== undefined ? `${r.extra === "Other" ? "Other work" : r.extra}, on no order` : r.went?.at === "orders" ? `On order ${r.placedMo.replace(/^.*\/MO\//, "")}` : r.went ? waits[r.id] ?? WENT_LABEL[r.went.at] : r.placed || "–");
   const made = (r: LogEntry) => (r.extra !== undefined ? r.qty : recordedPieces(r) ?? r.qty);
   return (

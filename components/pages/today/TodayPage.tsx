@@ -1,12 +1,15 @@
 "use client";
 
 import { Fragment, type ReactNode } from "react";
-import { Download } from "lucide-react";
-import { Beside, Button, DataTable, Empty, Link, Notice, PageBar, Section, Status, useMedia, type Column } from "hadi-ui";
+import { useRouter } from "next/navigation";
+import { ChartColumn, Clock, Download, FileImage, ListFilter } from "lucide-react";
+import { Beside, Button, DataTable, Empty, Link, Notice, PageBar, Section, Status, useMedia, type Column, type RingOf } from "hadi-ui";
 import { Page } from "hadi-ui/templates";
 import { downloadWorkbook } from "@/components/downloadXlsx";
 import { QuietHead } from "@/components/pages/QuietHead";
+import { useRowRing } from "@/components/pages/rowRing";
 import { useAddress } from "@/components/pages/useAddress";
+import { machineRowsAt } from "./MachinePanel";
 import { useViewHref } from "@/components/pages/records/RecordsViews";
 import { useRecords } from "@/components/pages/records/useRecords";
 import { formatFigure } from "@/lib/domain/format";
@@ -37,10 +40,23 @@ function outsideWords(m: DayMachine): string {
  *  against their usual day, and under them what the day added up to. */
 export function TodayPage({ page, d, canAnswer, records, floor }: { page: Feed; d: PageDay; canAnswer: boolean; records: boolean; floor: boolean }) {
   const r = useRecords(page.feed, d), href = useViewHref(), [open, setOpen] = useAddress("open"), [every, setEvery] = useAddress("machines");
-  const phone = useMedia("(max-width: 640px)");
+  const router = useRouter(), phone = useMedia("(max-width: 640px)");
   const live = r.rows.filter((e) => !e.voided), quiet = page.machines.filter((m) => m.state === "none"), machines = every === "all" ? page.machines : page.machines.filter((m) => m.state !== "none");
   const line = page.lines.find((l) => l.line === open), machine = open.startsWith("m:") ? page.machines.find((m) => m.key === open.slice(2)) : undefined, waiting = page.waiting.reduce((n, w) => n + w.pieces, 0);
   const close = () => setOpen(""), toggle = (key: string) => setOpen(open === key ? "" : key);
+  // the ring of a machine: what its row and its panel offer
+  useRowRing((row): RingOf | null => {
+    const key = row.querySelector("[data-machine]")?.getAttribute("data-machine"), m = key ? page.machines.find((x) => x.key === key) : undefined;
+    if (!m) return null;
+    const size = 18, go = (view: "rows" | "stops", more: Record<string, string>) => () => router.push(href(view, more)), at = machineRowsAt(m), none = m.pieces === null ? "It wrote nothing on this day" : undefined;
+    const paper = r.rows.find((e) => !e.voided && e.recording !== null && rowMachine(e)?.toLowerCase() === m.key.toLowerCase())?.recording ?? null;
+    return { kind: m.station ? "Station" : "Machine", name: m.machine, mark: row, items: [
+      { id: "open", label: "Its days", icon: <ChartColumn size={size} />, says: "Day by day against its usual day", off: open === `m:${m.key}` ? "They are open" : undefined, run: () => setOpen(`m:${m.key}`) },
+      { id: "rows", label: "Rows of the day", icon: <ListFilter size={size} />, says: "What its papers wrote, a row a part", off: none, run: go("rows", { ...at, day: d.day }) },
+      { id: "photo", label: "Its paper", icon: <FileImage size={size} />, says: "The photo beside its rows", off: none ?? (paper === null ? "It has no photo" : undefined), run: go("rows", { day: d.day, paper: String(paper) }) },
+      { id: "stops", label: "Its stops", icon: <Clock size={size} />, says: "The last seven days", off: !floor ? "Your account does not see the stops" : m.station ? "A station has no stops of its own" : undefined, run: go("stops", { q: m.machine, span: "7", shift: "" }) },
+    ] };
+  });
   const panel = machine ? <MachinePanel key={machine.key} m={machine} d={d} floor={floor} stopsUnread={page.stopsUnread} photos={r.photos} waits={page.feed.waits} onClose={close}
       rows={[...page.feed.entries, ...page.feed.extra].filter((e) => !e.voided && rowMachine(e)?.toLowerCase() === machine.key.toLowerCase())} stops={page.stops.filter((s) => s.machine.replace(/\s*\(.*\)\s*$/, "").trim().toLowerCase() === machine.key.toLowerCase())}
       steps={{ keys: machines.map((m) => `m:${m.key}`), now: open, onGo: setOpen }} />
@@ -81,7 +97,7 @@ const plain = { sortable: false, filterable: false } as const;
 function machineColumns(floor: boolean): Column<DayMachine>[] {
   const figure = (id: "day" | "night", header: string): Column<DayMachine> => ({ id, header, value: (m) => m[id], kind: "number", width: 74, cell: (m) => (m[id] === null ? NONE : formatFigure(m[id])) });
   return [
-    { id: "machine", header: "Machine", value: (m) => m.machine, width: 150, pinned: true, cell: (m) => <span className="new-two"><b>{m.machine}</b><span className="hd-muted">{m.station ? "Station" : m.centre}</span></span> },
+    { id: "machine", header: "Machine", value: (m) => m.machine, width: 150, pinned: true, cell: (m) => <span className="new-two" data-machine={m.key}><b>{m.machine}</b><span className="hd-muted">{m.station ? "Station" : m.centre}</span></span> },
     figure("day", "Day"), figure("night", "Night"),
     { id: "usual", header: "Its usual day", value: (m) => (m.usual === null ? null : Math.round(m.usual)), kind: "number", width: 105, cell: (m) => (m.usual === null ? NONE : formatFigure(Math.round(m.usual))) },
     { id: "bar", header: "Against its usual", value: (m) => m.diff, width: 110, ...plain, cell: (m) => (m.usual === null ? NONE : <span className="day-bar" data-state={m.state === "little" ? "little" : undefined} aria-hidden><i style={{ inlineSize: `${Math.min(100, ((m.pieces ?? 0) / m.usual) * 50)}%` }} /></span>) },
