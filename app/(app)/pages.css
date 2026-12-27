@@ -321,6 +321,7 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
 .new-report[data-alone] > .new-send ul { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--hd-space-3) var(--hd-space-5); }
 .new-few { margin: 0; padding-inline-start: 1.2em; }
 @media (max-width: 1240px) { .new-report { grid-template-columns: minmax(0, 1fr); } .new-send { position: static; } }
+.new-send .hd-status { white-space: normal; } /* a long title goes on under itself, so it does not push the list out of its card */
 @media print { .new-report { grid-template-columns: minmax(0, 1fr); padding: 0; } .new-part { break-inside: auto; } }
 .new-report-table[data-short] .hd-table-foot { display: none; }
 .new-report-table .hd-th-sort { text-align: inherit; }

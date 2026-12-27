@@ -10,6 +10,7 @@ Nothing yet.
 
 - Deploy note: no migration, no figure changed. Way back: release 116, master `d2847cad`.
 - **Hadi 0.25.1** (#1397): what the app did by itself is the library's now: an open panel that stands still, a double press on a macro's bar, the open view brought into sight. New by itself: in Setup's tables a filter in a column's head opens the closed groups that hold what it found, and they go back when it goes; so does the search of Plans' week with a day that is all finished; a filter keeps in its list what is chosen though no row has it any more, so it can be taken off; Full screen is back on narrow windows. No figure changed.
+- A report's "Before you send it" keeps a long title inside its card ("late orders with no recovery plan").
 
 ## 2026-12-27 evening 116, Riyadh (one expected finish #1393, one queue limit #1394, the plan's need #1395, where each plan stands #1396)
 
