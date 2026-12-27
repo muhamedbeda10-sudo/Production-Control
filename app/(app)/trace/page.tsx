@@ -1,7 +1,9 @@
 import { redirect } from "next/navigation";
-import { DayShift } from "@/components/pages/DayShift";
+import { DayPick } from "@/components/pages/DayPick";
 import { NewCounts } from "@/components/pages/NewCounts";
 import { OneOrderPage } from "@/components/pages/OneOrderPage";
+import { OrdersTabs } from "@/components/pages/orders/OrdersTabs";
+import { Strip } from "@/components/pages/strip/Strip";
 import { Empty, Link, Page, PageHead } from "@/components/pages/kit";
 import { LINE_WORD, PRODUCT_LINES, hrefWithLine, lineParam } from "@/lib/domain/lines";
 import { traceHref } from "@/lib/domain/links";
@@ -34,9 +36,9 @@ export default async function NewOrderPage({ searchParams }: { searchParams: Sea
   if (!name) redirect(`${hrefWithLine("/orders", line)}&view=order&by=bom`);
   const [d, user] = await Promise.all([pageDay(sp), getCurrentUser()]);
   const read = await timed("new.order", () => orderPage(line, mo ? { mo } : { bom }, d.day, { closeout: canSeePath(hiddenTabsOf(user), "/handover") }));
-  const top = <><DayShift d={d} /><NewCounts d={d} /></>;
+  const top = <><DayPick d={d} /><NewCounts d={d} /></>;
   if (!read) {
-    return <>{top}<Page><PageHead named title={name} />
+    return <>{top}<Page><Strip label="Orders" views={<OrdersTabs d={d} />} /><PageHead named title={name} />
       <Empty title={`Nothing found on the ${LINE_WORD[line]}`} action={<Link href={dayHref(hrefWithLine("/orders", line), d)}>Back to the orders</Link>}>
         No plan and no recorded paper carries this {mo ? "order" : "BoM"}. Look for it on {PRODUCT_LINES.filter((l) => l !== line).map((l, i) => (
           <span key={l}>{i > 0 && " or "}<Link href={dayHref(traceHref({ ...(mo ? { mo } : { bom }), line: l }), d)}>the {LINE_WORD[l]}</Link></span>

@@ -3,12 +3,10 @@
 import { LINE_NAME } from "@/lib/domain/lines";
 import { useCallback, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
-import { Printer } from "lucide-react";
-import { Sums, Badge, Button, CountFilter, DataTable, Empty, Link, PageBar, SearchInput, Status, type Column } from "hadi-ui";
+import { Sums, Badge, Button, CountFilter, DataTable, Empty, Link, Status, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { LineSwitch } from "@/components/pages/LineSwitch";
-import { OrdersViews } from "@/components/pages/OrdersViews";
 import { ReasonForAll } from "@/components/pages/ReasonForAll";
 import { useAddress } from "@/components/pages/useAddress";
 import { usePrinting } from "@/components/pages/usePrinting";
@@ -17,6 +15,10 @@ import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { READY_LABEL, STATION_LABEL, openingStation, searchRows, stationHow, type Station, type StationList as List, type StationRow } from "@/lib/domain/stationList";
+import { Strip } from "@/components/pages/strip/Strip";
+import { useShown } from "@/components/pages/strip/useShown";
+import { OrdersTabs } from "@/components/pages/orders/OrdersTabs";
+import { useBoms } from "@/components/pages/strip/Choices";
 
 const AskForm = dynamic(() => import("@/components/pages/orders/AskForm").then((m) => m.AskForm), { ssr: false });
 
@@ -28,30 +30,26 @@ const plural = (n: number, one: string, many = `${one}s`) => `${formatFigure(n)}
 export function StationList({ list, d, mtrTo, canNote, canAsk }: { list: List; d: PageDay; /** The last MTR counted (transformers). */ mtrTo: string | null; canNote: boolean; canAsk: boolean }) {
   const [at, setAt] = useAddress("at"), [find, setFind] = useAddress("find"), { printing, print } = usePrinting(), [ask, setAsk] = useState<StationRow | null>(null);
   const station = list.stations.find((s) => s.station === at)?.station ?? openingStation(list);
-  const rows = useMemo(() => searchRows(list.rows.filter((r) => r.station === station), find), [list, station, find]);
+  const here = useMemo(() => list.rows.filter((r) => r.station === station), [list, station]), bom = useBoms(here), bomKey = bom.boms.join(",");
+  const rows = useMemo(() => searchRows(here.filter(bom.holds), find), [here, bomKey, find]); // eslint-disable-line react-hooks/exhaustive-deps -- `bomKey` is `bom`, a new list at each drawing
   const hrefOf = useCallback((r: StationRow) => dayHref(traceHref({ mo: r.mo, line: list.line }), d), [list.line, d]);
   useLookList(useMemo(() => rows.map(hrefOf), [rows, hrefOf]));
   const columns = station ? columnsOf(station, hrefOf, canAsk && !printing ? setAsk : null) : [];
-  const count = list.stations.find((s) => s.station === station);
+  const { onShown, shown } = useShown(rows, (r) => r.key), count = list.stations.find((s) => s.station === station);
   return <>
     {ask && <AskForm key={ask.key} line={list.line} mo={ask.mo} bom={ask.bom} month={ask.month} at={{ part: ask.partKey, station: ask.station }} onClose={() => setAsk(null)} />}
     <DataPage
       title="Orders by station"
-      strip={<>
-        <PageBar label="Orders: views, line and search"
-          views={<OrdersViews here="station" d={d} line={list.line} />}
-          filters={<><LineSwitch line={list.line} /><SearchInput label="Search in these orders" placeholder="Filter these orders" value={find} onChange={setFind} /></>}
-          on={find.trim() ? 1 : 0}
-          actions={<Button className="new-wide-only" icon={<Printer size={16} aria-hidden />} disabled={!rows.length} onClick={print}>Print this list</Button>} />
-        <CountFilter label="Station" value={station ? [station] : []} onChange={(v) => { const next = v.find((x) => x !== station); if (next) setAt(next); }}
-          options={list.stations.map((s) => ({ value: s.station, label: s.late ? `${STATION_LABEL[s.station]} (${formatFigure(s.late)} late)` : STATION_LABEL[s.station], count: s.ready }))} />
-      </>}
+      strip={<Strip label="Orders" views={<OrdersTabs here="station" d={d} />} line={<LineSwitch line={list.line} />} filters={bom.pick} on={(find.trim() ? 1 : 0) + (bom.boms.length ? 1 : 0)} onClear={() => { setFind(""); bom.clear(); }}
+        find={{ label: "Search in these orders", placeholder: "BoM or order", value: find, onChange: setFind }}
+        print={{ run: print, off: !rows.length }} excel={{ run: () => station && downloadXlsx(excelRows(shown(), columns), `Orders ${list.line} ${STATION_LABEL[station]} ${d.day}`, STATION_LABEL[station]), off: !rows.length }} />}
       table={<div className="new-list">{!station ? <Empty title="No open order on this line">Its plan is finished, or none is in yet.</Empty> : (
         <DataTable key={`${list.line}|${station}`} fill={!printing} full phone="cards" name={`orders-station-${station.toLowerCase()}`}
           label={`${STATION_LABEL[station]}, ${LINE_NAME[list.line]}`} noun={{ one: "line", other: "lines" }}
-          columns={columns} rows={rows} rowKey={(r) => r.key}
+          toolbar={<CountFilter label="Station" value={[station]} onChange={(v) => { const next = v.find((x) => x !== station); if (next) setAt(next); }}
+            options={list.stations.map((s) => ({ value: s.station, label: s.late ? `${STATION_LABEL[s.station]} (${formatFigure(s.late)} late)` : STATION_LABEL[s.station], count: s.ready }))} />}
+          onShown={onShown} columns={columns} rows={rows} rowKey={(r) => r.key}
           bulk={canNote ? (picked, clear) => <><Sums items={[{ label: "Ready", amounts: picked.filter((r) => !r.toMake).map((r) => ({ value: r.ready, unit: "components" })) }]} /><ReasonForAll day={d.day} rows={picked} done={clear} /></> : undefined}
-          onExport={(shown, cols) => void downloadXlsx(excelRows(shown, cols), `Orders ${list.line} ${STATION_LABEL[station]} ${d.day}`, STATION_LABEL[station])}
           empty={find.trim() ? <Empty title={`Nothing here matches "${find.trim()}"`} action={<Button onClick={() => setFind("")}>Clear the search</Button>}>Only this station&apos;s list is searched. The box on top finds any order.</Empty> : <Empty title="Nothing waits here">The station before has finished nothing this one has not.</Empty>}
           note={<>{stationHow(station).counts} {count?.toMake ? `Fins still to make: ${formatFigure(count.toMake)}, not in the sum. ` : ""}The latest order first, then the nearest due day. Late as of {formatDayShort(d.day)}{mtrTo ? `, counted to the last MTR, ${formatDayShort(mtrTo)}` : ""}.</>} />
       )}</div>}

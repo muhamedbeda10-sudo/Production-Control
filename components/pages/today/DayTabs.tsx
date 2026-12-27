@@ -1,19 +1,14 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
 import { ViewTabs } from "@/components/pages/ViewTabs";
+import { useViewHref, type RecordsTab, type TabCounts } from "@/components/pages/records/RecordsViews";
 
-/** The parts of Today, from any of them: the machines, every row with its paper, the people and the stops. */
-export type DayPart = "machines" | "rows" | "people";
-/** The views a part opens on, and where each stands. */
-const PARTS: readonly [DayPart, string, string][] = [["machines", "Machines", "/today"], ["rows", "All rows", "/records?view=rows"], ["people", "People and stops", "/records?view=attendance"]];
+const PAPERS: readonly [RecordsTab, string][] = [["look", "To answer"], ["rows", "All rows"], ["papers", "By paper"]];
+const FLOOR: readonly [RecordsTab, string][] = [["attendance", "Attendance"], ["stops", "Machine stops"]];
 
-export function DayTabs({ here, records, floor }: { here: DayPart; /** Which of the two rights is held. */ records: boolean; floor: boolean }) {
-  const sp = useSearchParams();
-  const to = (href: string) => {
-    const [path, query] = href.split("?"), q = new URLSearchParams(query);
-    for (const k of ["day", "shift"]) { const v = sp.get(k); if (v) q.set(k, v); }
-    return q.size ? `${path}?${q}` : path;
-  };
-  return <ViewTabs label="Today" value={here} tabs={PARTS.filter(([p]) => (p === "people" ? floor : p === "rows" ? records : true)).map(([value, label, href]) => ({ value, label, href: to(href) }))} />;
+/** The views of Today, the same row of them on each: the machines, the rows and their papers, the people and the stops.
+ *  How many rows wait for an answer stands on theirs. */
+export function DayTabs({ here, records, floor, counts = {} }: { here: RecordsTab; /** Which of the two rights is held. */ records: boolean; floor: boolean; counts?: TabCounts }) {
+  const href = useViewHref();
+  return <ViewTabs label="Today" value={here} tabs={[["machines", "Machines"] as const, ...(records ? PAPERS : []), ...(floor ? FLOOR : [])].map(([value, label]) => ({ value, label, count: value === "look" ? counts.look : undefined, href: href(value) }))} />;
 }

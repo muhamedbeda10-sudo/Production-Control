@@ -8,9 +8,8 @@ import { useAddressWords } from "@/components/pages/useAddress";
 import { LineSign, PartSign, partDrawing } from "@/components/pages/PartSign";
 import type { BlockView, CardView, MeterView, NoteView, TileView } from "@/lib/domain/reports/run";
 import type { TileIcon } from "@/lib/domain/reports/spec";
-import { LazyChart } from "./LazyChart";
+import { LazyChart, LazyTree } from "./LazyChart";
 import { ReportTable } from "./ReportTable";
-import { ReportTree } from "./Tree";
 import { accentColor, hadiTone, lineColor, shareTone, toneStyle } from "./look";
 
 // A report section's blocks on screen (ADR 0107) with Hadi's parts (ADR 0134): display only, every word and link the
@@ -99,7 +98,7 @@ export function Block({ v, day, canNote, when }: { v: BlockView; day: string; ca
     case "notes": return <Findings items={v.items} empty={v.empty} shown={v.shown} />;
     case "text": return <p className="new-words" dir="auto">{v.t}</p>;
     case "table": return <ReportTable view={v} day={day} canNote={canNote} when={when} />;
-    case "tree": return <ReportTree view={v} />;
+    case "tree": return <LazyTree view={v} />;
     case "search": return <ReportSearch param={v.param} title={v.title} />;
     case "chart": return v.charts.length ? <>{v.charts.map((c, i) => <div key={i} id={i ? undefined : v.id}><LazyChart chart={c} colors={v.colors} /></div>)}</> : <Empty title={v.empty} />;
     case "drawing": return null; // the Excel file's own

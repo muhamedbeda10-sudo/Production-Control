@@ -31,7 +31,7 @@ import { installApp, useInstallWay } from "@/components/installApp";
 import { signOut, signOutEverywhere } from "@/lib/signOut";
 
 // The frame of every page (ADR 0140): the pages at the side, each a model with its word and what waits there, then
-// Setup and the account at its foot; the day and the shift of the page on screen (DayShift) and the search in the corner
+// Setup and the account at its foot; the day of the page on screen (DayPick) and the search in the corner
 // of the page's first line. The menu is the app's own (lib/domain/appNav.ts).
 
 const ICON = 18;
@@ -103,6 +103,8 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
     return { href: go(p), label: p.label, icon: <NavSign page={p.id} />, current: p.on, count: p.id in waits ? count ?? null : undefined };
   });
   const here = navHere(nav);
+  // the BoM is read first, then the order (Beda 27-12); an order's `sub` begins with its BoM
+  const labelOf = (h: { title: string; sub: string }, bom?: string) => [...(bom ? [bom] : []), h.title, bom ? h.sub.slice(bom.length + 3) : h.sub].filter(Boolean).join(" · ");
   const pages: Command[] = nav.search.map((p) => ({ id: `page|${p.href}`, label: p.label, group: "Pages", words: `${p.group ?? ""} ${p.also ?? ""}`, run: () => leave(p.href) }));
   const find = async (text: string): Promise<Command[]> => {
     // its code comes with the first word looked for (docs/performance.md 3)
@@ -112,7 +114,7 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
     if (!r.ok) throw new Error("The search did not answer. Try again.");
     const d = (await r.json()) as { orders?: SearchOrder[]; codes?: SearchCode[]; can?: SearchAccess };
     return searchHits([], d.orders ?? [], d.codes ?? [], text, d.can ?? {})
-      .map((h) => ({ id: h.key, label: h.sub ? `${h.title} · ${h.sub}` : h.title, group: h.kind === "bom" ? "BoMs" : "Orders", words: text, run: () => leave(h.also.find((t) => t.to === "trace")?.href ?? h.href) }));
+      .map((h) => ({ id: h.key, label: labelOf(h, d.orders?.find((o) => h.kind === "order" && o.mo === h.title)?.bom?.trim()), group: h.kind === "bom" ? "BoMs" : "Orders", words: text, run: () => leave(h.also.find((t) => t.to === "trace")?.href ?? h.href) }));
   };
 
   const foot = <Foot links={nav.setup.map((p) => ({ ...p, href: carryPeriod(p.href, query) }))} name={user.name} phone={phone} onSize={() => setSizing(true)} />;
@@ -122,7 +124,7 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
       nav="side" menu="always-narrow" top="corner" bottomBar title={here?.label ?? "ATC"} items={items}
       brand={<NextLink href="/" className="new-brand" aria-label="ATC, home"><AtcLogo size={20} /></NextLink>}
       start={<div ref={setSlot} className="new-top" />}
-      onSearch={() => setFinding(true)} searchWords="Find an MO or BoM"
+      onSearch={() => setFinding(true)} searchWords="Find a BoM or MO"
       // a phone has no foot of the menu, so Setup stands in its bar
       foot={!phone && <><RingButton label="Actions: also the mouse's wheel, or Ctrl and ." />{foot}</>} notifications={phone && <><RingButton label="Actions" />{foot}</>}
       assistant={user.asks && <Apart><AssistantOpen open={asking} onOpen={setAsking} /></Apart>}

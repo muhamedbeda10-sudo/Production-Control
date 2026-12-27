@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { PenLine } from "lucide-react";
 import { Button, DataTable, Dialog, Empty, IconButton, SearchInput, Section, type Column } from "hadi-ui";
 import type { NoteOf } from "@/components/pages/LateNote";
-import { Pick } from "@/components/pages/Pick";
+import { Choice } from "@/components/pages/strip/Choice";
 import { usePieces } from "@/components/pages/look/pieces";
 import { useLeave } from "@/components/pages/useLinksAsk";
 import { useAddressWords } from "@/components/pages/useAddress";
@@ -105,7 +105,7 @@ export function ReportTable({ view, day, canNote, when }: { view: TableView; day
       groupBy={groups ? { key: (r) => groups[r.g ?? 0].label, closed: (_, rs) => !groups[rs[0].g ?? 0].open } : undefined}
       toolbar={view.search || view.filters.length > 0 ? <div className="new-picks">
         {view.search && <SearchInput label="Search in this table" placeholder="Filter these rows" value={q} onChange={(v) => setWord({ [view.search!.param]: v })} />}
-        {picks.map(({ f, v }) => <Pick key={f.param} label={f.label} all={`All: ${f.label.toLowerCase()}`} value={v} options={f.options} onChange={(x) => setWord({ [f.param]: x })} />)}
+        {picks.map(({ f, v }) => <Choice key={f.param} label={f.label} all={`All: ${f.label.toLowerCase()}`} value={v} options={f.options} onChange={(x) => setWord({ [f.param]: x })} />)}
         {!long && narrowed && <span className="hd-muted" role="status">{rows.length} of {view.rows.length} rows</span>}
       </div> : undefined}
       empty={narrowed ? <Empty title="Nothing under these filters" action={<Button onClick={clear}>Clear them</Button>} /> : <Empty title={view.empty} />}
