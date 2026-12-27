@@ -6,6 +6,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 - **The map of the factory** (#1346, R023): Plans opens on where work piles up: each line's stations in the order of the work, a pile a station as high as the working days waiting there, red over 10, and how sure that is. A press opens the station beside the page. It takes the place of the queue bars.
 - **A calculation changed, by Beda's word of 27-12** (R023): a component a station has papers of on fewer than 4 of the line's last 10 recorded days gives no days to clear any more, only its units and "too few papers". So on Plans, a station's panel, the `bottlenecks` report source (with a new column Days with papers) and `get_bottlenecks`. A station's panel colours its days by the same limits (over 10 red, was over 5).
+- **The three things of the day** (#1347, R033): one read says what to hear first, for the assistant: who holds the most late orders, a request past its day, the longest queue, the papers not in. No page shows it by itself.
 
 ## 2026-12-27 evening 108, Riyadh (clearer words and figures #1365, and what each card shows is a saved list #1370)
 

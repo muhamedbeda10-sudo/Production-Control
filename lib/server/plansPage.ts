@@ -5,11 +5,10 @@ import type { HeldAt } from "@/lib/domain/orderBoard";
 import { typeOf } from "@/lib/domain/orderCalls";
 import type { PageDay } from "@/lib/domain/pageDay";
 import type { PlanOrderRow } from "@/lib/domain/planCompare";
-import { stationListOf, type StationCount, type StationRow } from "@/lib/domain/stationList";
 import { kindRows, type KindRow } from "@/lib/tracking/workRules";
 import { lateLines, planChanges, planGrew, planRoad, weekSays, type LateDay, type LateLine, type PlanGrew, type PlanRoad, type WeekSays } from "@/lib/tracking/planRoads";
-import { factoryMap, type MapLine, type StationLoad } from "@/lib/tracking/factoryMap";
-import { bottlenecksView } from "./componentFlow";
+import type { MapLine } from "@/lib/tracking/factoryMap";
+import { mapOfDay } from "./factoryMap";
 import { logError } from "./errorLog";
 import { factOrderDays } from "./facts";
 import { linePlans, monthOf, paceOf } from "./linePlans";
@@ -36,15 +35,13 @@ export interface PlansOverview {
 export async function plansOverview(day: string, lines: readonly ProductLine[]): Promise<PlansOverview | null> {
   const asOf = await paperDay(day), own = reportFor(asOf, "full"), out = own.then((r) => r?.out ?? null);
   out.catch(() => {}); // its failure is own's, handled below
-  const [run, rep, pace, late, plans, week, flow] = await Promise.all([
+  const [run, rep, pace, late, plans, week, map] = await Promise.all([
     engineTracker(day), own, paceOf(day, out), lateList(day), monthPlans(day), lines.includes("TR") ? weekPlan(null, day) : null,
-    bottlenecksView(asOf).catch((e: unknown) => { logError("[plans] the queues failed", e); return undefined; }),
+    mapOfDay(day, lines),
   ]);
   if (!run || !rep || !late || !plans) return null;
   const lateMos = new Set(late.map((o) => `${o.line}|${o.mo.toUpperCase()}`));
   const boards = lines.map((line) => ({ line, board: boardOfRun(run, line, day).board }));
-  // what waits at each station, as Orders by station counts it
-  const lists = boards.map(({ line, board }) => ({ line, list: stationListOf(board, new Map()) }));
   const month = linePlans(run, lines, day, pace, String(rep.inp.settings.offDays ?? ""));
   return {
     monthEnd: monthOf(day).to, workDays: month[0]?.workDays ?? 0,
@@ -54,17 +51,10 @@ export async function plansOverview(day: string, lines: readonly ProductLine[]):
       line, rows: kindRows(board.rows.filter((r) => r.required > 0 && r.held !== "closed").map((r) => ({ kind: typeOf(line, r.kva), held: r.held as HeldAt, required: r.required, made: r.made, left: r.left, late: lateMos.has(`${line}|${r.mo.toUpperCase()}`) })))
         .sort((a, b) => b.left - a.left || a.kind.localeCompare(b.kind, "en", { numeric: true })),
     })),
-    queuesAre: flow === undefined ? "failed" : flow === null ? "early" : "read",
-    map: factoryMap(lists.map(({ line, list }) => ({ line, loads: list.stations.map((s) => loadOf(s, list.rows)) })), flow?.rows ?? []),
+    queuesAre: map.are,
+    map: map.lines,
     week: weekSays(week?.plan ?? null),
   };
-}
-
-/** A station's count, and the components it is of. */
-function loadOf(s: StationCount, rows: readonly StationRow[]): StationLoad {
-  const by = new Map<string, number>();
-  for (const r of rows) if (r.station === s.station && !r.toMake && r.ready > 0) by.set(r.part, (by.get(r.part) ?? 0) + r.ready);
-  return { station: s.station, ready: s.ready, parts: [...by].map(([part, units]) => ({ part, units })).sort((a, b) => b.units - a.units) };
 }
 
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);

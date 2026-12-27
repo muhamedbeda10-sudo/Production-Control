@@ -311,6 +311,12 @@ export const REPORT_SOURCES = [
       c("due", "Needed by", "day"), c("came", "Came since", "int"), c("short", "Short", "int"), c("state", "State"), c("reached", "Reached on", "day"), c("beside", "Why"), c("by", "Asked by")],
   },
   {
+    id: "dayThings", title: "The three things of the day", grain: "day", takes: ["day"],
+    about: "What to hear first on the day (R033), at most three rows in this order: the department that holds the most late orders, the request to a department most past its day and not done (as it stands now), the longest queue whose days are known, the papers not in. Each with its figure, its words and the page it opens.",
+    columns: [c("rank", "Place", "int"), c("kind", "Kind", "text", "late, ask, queue or paper"), ...LINE, c("to", "Department"), c("bom", "BoM"), c("mo", "MO"), c("figure", "Figure", "num"), c("unit", "Unit", "text", "orders, units, days or papers"),
+      c("title", "In short"), c("says", "In words"), c("href", "Opens")],
+  },
+  {
     id: "targets", title: "Targets", grain: "period", takes: ["period"],
     about: "Every target a day (Factory settings › Targets, #1011): the line, and the stage / component / machine it is narrowed to (Any = all), the target a day, from and to (empty = no bound), its state on the period's last day (in force, ended, future) and its note: the targets' history, what each period was held to.",
     columns: [c("line", "Line"), c("stage", "Stage"), c("component", "Component"), c("machine", "Machine"), c("perDay", "Target a day", "num"),

@@ -39,6 +39,7 @@ import { kpisOf } from "@/lib/server/kpis";
 import { dataQualityKept } from "@/lib/server/dataQuality";
 import { machineOutput } from "@/lib/tracking/machineOutput";
 import { dayFacts, factPaperRows, factPartRows, factStageRows, shiftFacts } from "@/lib/server/facts";
+import { dayThings } from "@/lib/server/threeThings";
 import { bottlenecksView, componentFinishView, forecastAccuracyView } from "@/lib/server/componentFlow";
 import type { ByLine } from "@/lib/tracking/watchList";
 import { withShotWait } from "@/lib/tracking/assemblyReadiness";
@@ -706,6 +707,9 @@ async function asks(): Promise<Row[]> {
     came: r.came, short: r.short, state: ASK_STATE_LABEL[r.state], reached: r.reached, beside: r.beside, by: r.by,
   }));
 }
+async function dayThingRows(a: SourceArgs): Promise<Row[]> {
+  return (await dayThings(a.day)).things.map((t, i) => ({ ...t, ...withLine(t.line), rank: i + 1 }));
+}
 const withLine = (l: string | null) => { const line = (PRODUCT_LINES as readonly string[]).includes(l ?? "") ? (l as ProductLine) : null; return { line, lineName: line ? lineName(line) : null }; };
 
 async function factStages(a: SourceArgs): Promise<Row[]> {
@@ -791,7 +795,7 @@ async function weekOfPlan(a: SourceArgs): Promise<Row[]> {
 const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
   lines, shiftStages, shiftRun, unitsByDay, closedNoPaper, orders, delayedBoms, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
   departments, deptPieces, deptAttendance, machineLog, records, mtrWeek, checks, quality,
-  moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, delays, asks, targets,
+  moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, delays, asks, dayThings: dayThingRows, targets,
   factStages, factParts, factPapers, bottlenecks, componentFinish, kitComponents, forecastChecks, missingParts,
   workedOrders, orderWork, finishedOrders: finished, orderFollow, monthPlans: plansOfMonths, planChanges, weekPlan: weekOfPlan,
 };

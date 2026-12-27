@@ -355,9 +355,9 @@ a.fmap-stop:hover { background: var(--hd-quiet); }
 .fmap-floor [data-face="top"] { fill: color-mix(in srgb, var(--hd-sign-steel-top) 55%, var(--hd-quiet)); }
 .fmap-floor [data-face="left"] { fill: color-mix(in srgb, var(--hd-sign-steel-left) 55%, var(--hd-quiet)); }
 .fmap-floor [data-face="right"] { fill: color-mix(in srgb, var(--hd-sign-steel-right) 55%, var(--hd-quiet)); }
-.fmap-plate [data-face="top"] { fill: color-mix(in srgb, var(--pile) 86%, #fff); }
-.fmap-plate [data-face="left"] { fill: color-mix(in srgb, var(--pile) 84%, #000); }
-.fmap-plate [data-face="right"] { fill: color-mix(in srgb, var(--pile) 62%, #000); }
+.fmap-plate [data-face="top"] { fill: color-mix(in srgb, var(--pile) 86%, white); }
+.fmap-plate [data-face="left"] { fill: color-mix(in srgb, var(--pile) 84%, black); }
+.fmap-plate [data-face="right"] { fill: color-mix(in srgb, var(--pile) 62%, black); }
 .hd-root[data-theme="dark"] .fmap-floor { opacity: 0.55; }
 .fmap-unknown { fill: none; stroke: var(--hd-muted); stroke-width: 2; stroke-dasharray: 6 5; }
 .fmap-words { display: grid; min-inline-size: 0; font-size: 14px; line-height: 1.35; }
