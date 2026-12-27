@@ -6,5 +6,6 @@ import dynamic from "next/dynamic";
 // (docs/performance.md).
 
 export const MapGapsView = dynamic(() => import("./MapGapsView").then((m) => m.MapGapsView));
+export const AssistantLimit = dynamic(() => import("./AssistantLimit").then((m) => m.AssistantLimit));
 export const ShiftHours = dynamic(() => import("./ShiftHours").then((m) => m.ShiftHours));
 export const TableView = dynamic(() => import("./TableView").then((m) => m.TableView));

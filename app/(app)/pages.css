@@ -378,3 +378,6 @@ p.new-links { display: flex; }
 .now-bar i { display: block; block-size: 100%; background: var(--hd-brand); }
 .now-off { display: grid; gap: 2px; margin-block-start: var(--hd-space-3); }
 .new-late-word { color: var(--hd-danger); }
+/* The assistant (ADR 0142): the app's own buttons in an answer; under it Hadi keeps the width of a sign for each. */
+.new-ask-ways { flex-wrap: wrap; }
+.hd-root .hd-answer-tools .new-ask-more { inline-size: auto; padding-inline: 12px; white-space: nowrap; }

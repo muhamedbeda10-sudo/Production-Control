@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, useTransition, type ReactNode } from "react";
+import { Component, createContext, useContext, useEffect, useState, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import NextLink from "next/link";
@@ -30,17 +30,30 @@ import { signOut, signOutEverywhere } from "@/lib/signOut";
 
 const ICON = 18;
 // The frame holds the page, so a part of it that does not come (a release went out under an open page) must not take the
-// page and the words typed on it down: the cards and the ring stay away, the size of the words says to reload.
+// page and the words typed on it down: the cards and the ring stay away, the assistant and
+// the size of the words say to reload.
 const Nothing = () => null;
 const Explains = dynamic(() => import("@/components/pages/Explains").then((m) => m.default).catch(() => Nothing), { ssr: false });
+const AssistantOpen = dynamic(() => import("@/components/pages/assistant/AssistantOpen").then((m) => m.default).catch(() => Nothing), { ssr: false });
+const AssistantPanel = dynamic(() => import("@/components/pages/assistant/AssistantPanel").then((m) => m.default).catch(() => PartMissing), { ssr: false });
 const Ring = dynamic(() => import("@/components/pages/Ring").then((m) => m.default).catch(() => Nothing), { ssr: false });
-const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice").then((m) => m.default).catch(() => SizeMissing), { ssr: false });
+const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice").then((m) => m.default).catch(() => PartMissing), { ssr: false });
 
-function SizeMissing({ onClose }: { value: ChosenSizes; onChange: (s: ChosenSizes) => void; onClose: () => void }) {
+/** A fault in drawing a part of the frame takes that part away, and never the page with what is typed on it. */
+class Apart extends Component<{ children: ReactNode; instead?: ReactNode }, { fault: boolean }> {
+  state = { fault: false };
+  static getDerivedStateFromError() { return { fault: true }; }
+  render() { return this.state.fault ? this.props.instead ?? null : this.props.children; }
+}
+
+function PartMissing({ onClose }: { onClose: () => void }) {
   const toast = useToast();
   useEffect(() => { toast("This did not open. Save what you typed, then reload the page."); onClose(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }
+
+/** It reads and answers; nothing it is asked for is done yet (ADR 0142, the first release). */
+const WORDS = { askAbout: "Ask about anything in the app: this page, an order, a figure and why it is so." };
 
 const TopSlot = createContext<HTMLElement | null>(null);
 /** What the page on screen puts in the top bar: its day and shift. */
@@ -49,14 +62,14 @@ export function InTop({ children }: { children: ReactNode }) {
   return slot && createPortal(children, slot);
 }
 
-export interface FrameUser { id: number; name: string; isAdmin: boolean; isOwner: boolean }
+export interface FrameUser { id: number; name: string; isAdmin: boolean; isOwner: boolean; /** May ask the assistant, and it is connected. */ asks: boolean }
 
 export function Frame({ user, theme, kept, children }: { user: FrameUser; theme: ThemeChoice | null; /** What the person set on these pages before. */ kept: { key: string; value: string }[]; children: ReactNode }) {
   const [store] = useState(() => keptStore(kept)); // one for the visit: another one is read again
   const [sizes, setSizes] = useState(() => sizesOf(store.read("sizes")));
   const keepSizes = (next: ChosenSizes) => { setSizes(next); store.write("sizes", next); };
   return (
-    <HadiProvider fullPage store={store} density={sizes.density} textSize={sizes.text} locale="en-GB" theme={useThemeChoice(theme)} link={NextLink}>
+    <HadiProvider fullPage strings={WORDS} store={store} density={sizes.density} textSize={sizes.text} locale="en-GB" theme={useThemeChoice(theme)} link={NextLink}>
       <ToastProvider><Shell user={user} sizes={sizes} onSizes={keepSizes}>{children}</Shell></ToastProvider>
     </HadiProvider>
   );
@@ -67,7 +80,8 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
   const canSee = useCanSee(), counts = useNavCounts(), carryLine = useCarryLine(), version = useNewVersion(), phone = useMedia("(max-width: 1023px)");
   const [leave, asks] = useLeave();
   useKeepPlace();
-  const [slot, setSlot] = useState<HTMLElement | null>(null), [finding, setFinding] = useState(false), [sizing, setSizing] = useState(false);
+  const [slot, setSlot] = useState<HTMLElement | null>(null), [finding, setFinding] = useState(false), [sizing, setSizing] = useState(false), [asking, setAsking] = useState(false);
+  const closeAsking = () => setAsking(false);
   const nav = appNav({ canSee, isAdmin: user.isAdmin, isOwner: user.isOwner }, { pathname: pathname, search: query });
   // a link takes the day or period picked along, and the line on screen where the page reads one
   const go = (p: NavPage) => carryPeriod(p.allLines ? p.href : carryLine(p.href), query);
@@ -98,6 +112,8 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
       onSearch={() => setFinding(true)} searchWords="Find an MO or BoM"
       // a phone has no foot of the menu, so Setup stands in its bar
       foot={!phone && <><RingButton label="Actions: also the mouse's wheel, or Ctrl and ." />{foot}</>} notifications={phone && <><RingButton label="Actions" />{foot}</>}
+      assistant={user.asks && <Apart><AssistantOpen open={asking} onOpen={setAsking} /></Apart>}
+      panel={user.asks && asking && <Apart instead={<PartMissing onClose={closeAsking} />}><AssistantPanel page={here?.label ?? "This page"} onClose={closeAsking} /></Apart>}
       banner={version && <Banner kind="update" action={<><Button onClick={version.reload}>Reload now</Button><Button variant="quiet" onClick={version.later}>Later</Button></>} />}
     >
       <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>
