@@ -54,7 +54,7 @@ export function OrderBody({ feed, href, frame }: { feed: OrderPanel; href: strin
   const d: PageDay = { day, shift: "full", newest: "", today: "", days: [] }, at = (to: { mo?: string; bom?: string }) => { const q = new URL(href, "http://app").searchParams.get("day"), link = traceHref({ ...to, line }); return q ? dayHref(link, d) : link; };
   const go = (v: View) => panelLeave(() => { setMend(null); setView(v === view ? "" : v); }), done = () => { panelsChanged(); router.refresh(); };
   const live = papers.filter((p) => p.kind === "paper" && (p.qty > 0 || !!p.pieces)).slice(0, 5), short = page.name.replace(/^.*\/MO\//, "");
-  const sub = <>{[LINE_NAME[line], row?.kva && line === "TR" ? `${row.kva} kVA` : row?.kva, `${formatFigure(f.ordered)} ${f.ordered === 1 ? "unit" : "units"}`].filter(Boolean).join(", ")}{page.scope === "mo" && page.bom && <>, <Link href={at({ bom: page.bom })}>{page.bom}</Link></>}{row?.soi && `, ${row.soi}`}, {formatDayShort(day)}</>;
+  const sub = <>{[page.scope === "mo" && page.bom && short, LINE_NAME[line], row?.kva && line === "TR" ? `${row.kva} kVA` : row?.kva, `${formatFigure(f.ordered)} ${f.ordered === 1 ? "unit" : "units"}`].filter(Boolean).join(", ")}{page.scope === "mo" && page.bom && <>, <Link href={at({ bom: page.bom })}>every order of this BoM</Link></>}{row?.soi && `, ${row.soi}`}, {formatDayShort(day)}</>;
   const button = (v: View, label: string) => <Button key={v} aria-pressed={view === v} onClick={() => go(v)}>{label}</Button>;
   const foot = <>
     {late && can.note && button("reason", page.notes.length ? "Why it is late" : "Write why it is late")}
@@ -78,7 +78,7 @@ export function OrderBody({ feed, href, frame }: { feed: OrderPanel; href: strin
       : <Notice tone="info">{late ? "It is late, and the reason is written on a recorded day by who may write it." : "It is not late on this day, so it needs no reason."}</Notice>,
   };
 
-  return frame(short, sub, foot, <>
+  return frame(page.bom || short, sub, foot, <>
     {one && <PushCard push={push} more={can.ask && row && hold && <Button variant="main" onClick={() => setAsking(true)}>Ask for it</Button>} />}
     {asking && row && <AskForm line={line} mo={row.mo} bom={row.bom} month={row.months[0] ?? ""} at={hold && { part: hold.row.key, station: STATION_OF[hold.stage] }} onClose={() => setAsking(false)} />}
     {view ? <>{records[view]}<div><Button variant="quiet" onClick={() => go("")}>Back to the order</Button></div></> : <>

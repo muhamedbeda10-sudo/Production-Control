@@ -21,7 +21,7 @@ import { cellDays, type CellDay } from "./cellDays";
 export interface StationPart {
   part: string; waits: number; orders: number;
   /** Working days of work at the pace; null = nothing made there lately. Undefined = its queue is not known. */ days?: number | null;
-  /** The orders its units wait on, as the station's list has them. */ rows: Pick<StationRow, "mo" | "ready" | "left" | "late" | "product">[];
+  /** The orders its units wait on, as the station's list has them. */ rows: Pick<StationRow, "mo" | "bom" | "ready" | "left" | "late" | "product">[];
 }
 export interface StationPanel { kind: "station"; line: ProductLine; day: string; station: Station; name: string; parts: StationPart[]; late: number; orders: number; toMake: number; /** What it made of the part that waits longest. */ made: { part: string; days: CellDay[] } | null }
 
@@ -41,7 +41,7 @@ export async function stationPanel(q: URLSearchParams, d: PageDay): Promise<Stat
   for (const r of rows) if (!r.toMake) by.set(r.part, [...(by.get(r.part) ?? []), r]);
   const parts = [...by].map(([part, mine]): StationPart => ({
     part, waits: mine.reduce((n, r) => n + r.ready, 0), orders: new Set(mine.map((r) => r.mo)).size, days: queue.find((x) => same(componentName(x.component), part))?.daysToClear,
-    rows: [...mine].sort((a, b) => b.ready - a.ready).map(({ mo, ready, left, late, product }) => ({ mo, ready, left, late, product })),
+    rows: [...mine].sort((a, b) => b.ready - a.ready).map(({ mo, bom, ready, left, late, product }) => ({ mo, bom, ready, left, late, product })),
   })).sort((a, b) => (b.days ?? -1) - (a.days ?? -1) || b.waits - a.waits);
   // the component that waits longest with a pace, else the one with the most units
   const top = parts.find((p) => p.days != null) ?? parts[0], made = top ? await cellDays({ line, stage, component: top.part }, addDaysISO(d.day, -13), d.day) : [];
