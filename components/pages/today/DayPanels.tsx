@@ -1,6 +1,6 @@
 "use client";
 
-import { Against, DataTable, Empty, Figure, Figures, Link, Section, SidePanel, Spark, Status, type SidePanelProps } from "hadi-ui";
+import { Against, DataTable, Empty, Figure, Figures, Link, LyingBars, Section, SidePanel, Spark, Status, type SidePanelProps } from "hadi-ui";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_NAME, type ProductLine } from "@/lib/domain/lines";
 import { handoverHref, ordersHref, traceHref } from "@/lib/domain/links";
@@ -37,11 +37,15 @@ export function LinePanel({ line: l, d, steps, onClose }: { line: TodayLine; d: 
 
 /** A department's day by component, whole units against the target of each (#1333): behind its share in the table. */
 export function DeptPanel({ of: x, d, rowsHref, onClose }: { of: { key: string; label: string; line: ProductLine; share: DeptShare }; d: PageDay; rowsHref: string | null; onClose: () => void }) {
-  const { parts, share, word } = x.share, pieces = parts.every((p) => p.units === null);
+  const { parts, share, word } = x.share, units = parts.filter((p) => p.units !== null), pieces = parts.filter((p) => p.units === null);
   return (
     <SidePanel panelKey={x.key} title={`${x.label}${word && `: ${word}`}`} sub={`${LINE_NAME[x.line]}, ${formatDayShort(d.day)}, ${d.shift === "full" ? "both shifts" : `${d.shift} shift`}${share === null ? "" : `: ${share}% of the target`}`} onClose={onClose} actions={rowsHref && <Link href={rowsHref}>Its rows of the day</Link>}>
-      <Against title={deptTitle(parts)} words={{ actual: pieces ? "Pieces" : "Whole units", plan: "Target" }}
-        items={parts.map((p) => ({ label: p.name, actual: pieces ? p.pieces : p.units, plan: p.target, unit: pieces ? "pieces" : "units", note: !pieces && p.units === 0 && p.pieces > 0 ? `${formatFigure(p.pieces)} pieces, no whole unit` : undefined }))} />
+      {units.length > 0 && <Against title={deptTitle(units)} words={{ actual: "Whole units", plan: "Target" }}
+        items={units.map((p) => ({ label: p.name, actual: p.units, plan: p.target, unit: "units", note: p.units === 0 && p.pieces > 0 ? `${formatFigure(p.pieces)} pieces, no whole unit` : undefined }))} />}
+      {/* the target counts whole units: pieces are drawn beside each other, never against it (ADR 0129) */}
+      {pieces.length > 0 && <Section title={units.length ? "Counted in pieces" : "The pieces of each component"} note={share === null ? undefined : "The target counts whole units"}>
+        <LyingBars label="Pieces of each component" unit="pieces" items={[...pieces].sort((a, b) => b.pieces - a.pieces).map((p) => ({ label: p.name, value: p.pieces }))} />
+      </Section>}
     </SidePanel>
   );
 }

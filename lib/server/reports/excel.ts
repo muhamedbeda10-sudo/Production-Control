@@ -9,7 +9,9 @@ import type { BlockView, Cell, CellTone, ChartView, ColumnView, DrawingView, Tab
 import type { Accent, CellRule, ExcelNav, Format, PrintSpec, Query, ReportLook, SheetSpec, XlColor, XlStyle } from "@/lib/domain/reports/spec";
 import { cappedCalc, DAY_DATE, dateOfText, literal, periodField, rowCalc, srcFormula, type DataRefs, type Src } from "@/lib/domain/reports/formulas";
 import { sourceOf } from "@/lib/domain/reports/sources";
-import { inSlotOrder, seriesSlots } from "@/lib/domain/reports/seriesSlots";
+import { OTHER_NAME } from "@/lib/domain/aiChart";
+import { restOf } from "@/lib/domain/reports/charts";
+import { inSlotOrder, NO_SLOT, seriesSlots } from "@/lib/domain/reports/seriesSlots";
 import { isEmpty, type Row } from "@/lib/domain/reports/template";
 import { accentHex, excelLookOf, zeroFormat, type ExcelLook } from "@/lib/domain/reports/look";
 import type { SectionView } from "./view";
@@ -25,7 +27,7 @@ import type { SectionView } from "./view";
 // Its look (font, sizes, colours, row heights) is the definition's (`look.excel`, lib/domain/reports/look.ts, #823):
 // a change of it is an API edit; its defaults are the app's one Excel theme (#1103: hairlines under the rows, light heads,
 // – for a zero, tiles as cards). The tones (a share's heat, a level, a status) keep their fixed colours.
-const MUTED = "6B7280", INK = "111827";
+const MUTED = "6B7280", INK = "111827", REST = "A6A6A6"; // REST: what a chart sums as Other
 const TONE_FILL: Partial<Record<CellTone, string>> = { "pct-0": "FBD9D3", "pct-1": "FDE5CF", "pct-2": "FFF2CC", "pct-3": "E6F0D8", "pct-4": "DCEFE4" };
 const TONE_INK: Partial<Record<CellTone, string>> = { "pct-0": "9C2006", "pct-1": "9C2006", "pct-2": "7F6000", "pct-3": "136041", "pct-4": "136041", ok: "136041", bad: "9C2006", warn: "7F6000", muted: MUTED };
 /** A finding's level cell (Blocked, Needs review, Ready). */
@@ -1103,29 +1105,36 @@ class SheetWriter {
       const title = ch.title || v.title || "Chart";
       this.heading(title);
       // a split by series is written wide (a column per series), as Excel's chart reads it
-      let head = ch.head, data = ch.data, srcs = ch.srcs;
+      const input = JSON.parse(ch.input) as { targets?: { value: number; label: string }[]; stacked?: unknown; horizontal?: boolean; labels?: boolean };
+      let head = ch.head, data = ch.data, srcs = ch.srcs, rest = 0;
       if (ch.split) {
         const xs: string[] = [], ss: string[] = [], at = new Map<string, number | null>(), from = new Map<string, Src | null>();
         ch.data.forEach(([x, s, y], i) => { const a = String(x), b = String(s); if (!xs.includes(a)) xs.push(a); if (!ss.includes(b)) ss.push(b); at.set(`${a}\u0000${b}`, typeof y === "number" ? y : null); from.set(`${a}\u0000${b}`, ch.srcs?.[i]?.[2] ?? null); });
-        ss.splice(0, ss.length, ...inSlotOrder(ss));
+        // the things the screen sums as Other keep their columns, last, and the chart draws their sum
+        const kept = input.stacked || v.form === "area" ? restOf(inSlotOrder(ss), (s) => xs.reduce((n, x) => n + (at.get(`${x}\u0000${s}`) ?? 0), 0)) : { own: inSlotOrder(ss), rest: [] };
+        rest = kept.rest.length;
+        ss.splice(0, ss.length, ...kept.own, ...kept.rest);
         head = [ch.head[0], ...ss];
         data = xs.map((x) => [x, ...ss.map((s) => at.get(`${x}\u0000${s}`) ?? null)]);
         srcs = ch.srcs ? xs.map((x) => [null, ...ss.map((s) => from.get(`${x}\u0000${s}`) ?? null)]) : undefined;
       }
       // a target line: its column beside the figures (a dashed line in Excel's chart)
-      const input = JSON.parse(ch.input) as { targets?: { value: number; label: string }[]; stacked?: unknown; horizontal?: boolean; labels?: boolean };
       const targets = (input.targets ?? []).slice(0, 2);
       // a waterfall's steps as Excel draws them: an unseen base under each step's rise or fall (#828)
       const fall = v.form === "waterfall" ? waterfallOf(data.map((d) => (typeof d[1] === "number" ? d[1] : 0))) : null;
-      const extra = fall ? ["Base", "Rise", "Fall"] : targets.map((t) => t.label);
+      const extra = fall ? ["Base", "Rise", "Fall"] : [...(rest ? [OTHER_NAME] : []), ...targets.map((t) => t.label)];
       const labels = [...head, ...extra];
       this.head(this.row, labels);
       const nameRow = this.row, from = ++this.row;
       data.forEach((d, n) => {
-        [...d, ...(fall ? fall[n] : targets.map((t) => t.value))].forEach((x, i) => {
+        [...d, ...(fall ? fall[n] : [...(rest ? [null] : []), ...targets.map((t) => t.value)])].forEach((x, i) => {
           const src = srcs?.[n]?.[i] ?? undefined;
           this.cell(this.row, i + 1, { v: x, t: x === null ? "" : String(x), ...(src ? { src } : {}) }, typeof x === "number" || src ? ch.format : "text", n % 2 === 1);
         });
+        if (rest) {
+          const cells = `${columnLetter(head.length - rest + 1)}${this.row}:${columnLetter(head.length)}${this.row}`, of = d.slice(head.length - rest).filter((x): x is number => typeof x === "number");
+          this.ws.getCell(this.row, head.length + 1).value = { formula: `IF(COUNT(${cells})=0,"",SUM(${cells}))`, result: of.length ? of.reduce((a, b) => a + b, 0) : "" } as ExcelJS.CellFormulaValue;
+        }
         // a waterfall's base, rise and fall over its step's figure and the steps before it (#890)
         if (fall) {
           const B = `B${this.row}`, before = n ? `SUM(B${from}:B${this.row - 1})` : "0", [b0, r0, f0] = fall[n];
@@ -1138,7 +1147,7 @@ class SheetWriter {
       });
       const native = v.native && !(ch.split && (v.form === "scatter" || v.form === "waterfall" || v.form === "funnel"));
       if (!native || !data.length) { this.row++; continue; }
-      const colorAt = (i: number) => { const own = v.colors?.[i]; return own ? accentHex(this.L, own, ch.line) : this.L.series[i % this.L.series.length]; };
+      const colorAt = (i: number) => { const own = v.colors?.[i]; return own ? accentHex(this.L, own, ch.line) : i === NO_SLOT ? REST : this.L.series[i % this.L.series.length]; };
       const series: NativeSeries[] = [];
       let form: NativeChart["form"] = v.form === "pie" ? "doughnut" : v.form === "scatter" || v.form === "radar" ? v.form : v.form === "line" || v.form === "area" ? v.form : "bar";
       if (fall) {
@@ -1149,12 +1158,12 @@ class SheetWriter {
       } else if (form === "scatter") {
         series.push({ col: "C", xCol: "B", nameRow, kind: "line", color: colorAt(0) });
       } else {
-        const slots = seriesSlots(head.slice(1)); // the colours the screen gives them
-        for (let i = 1; i < head.length; i++) {
+        const drawn = rest ? [...head.slice(1, head.length - rest), OTHER_NAME] : head.slice(1), slots = seriesSlots(drawn); // the colours the screen gives them
+        for (let i = 1; i <= drawn.length; i++) {
           const kind = v.form === "line" || v.form === "radar" ? "line" : v.form === "area" ? "area" : v.form === "combo" && series.length > 0 ? "line" : "bar";
-          series.push({ col: columnLetter(i + 1), nameRow, kind, color: colorAt(slots[i - 1]) });
+          series.push({ col: columnLetter(rest && i === drawn.length ? head.length + 1 : i + 1), nameRow, kind, color: colorAt(slots[i - 1]) });
         }
-        if (form !== "doughnut") targets.forEach((_, i) => series.push({ col: columnLetter(head.length + i + 1), nameRow, kind: "line", color: INK, dashed: true }));
+        if (form !== "doughnut") targets.forEach((_, i) => series.push({ col: columnLetter(head.length + (rest ? 1 : 0) + i + 1), nameRow, kind: "line", color: INK, dashed: true }));
         if (form === "bar" && series.some((x) => x.kind === "line")) form = "combo";
       }
       const rows = v.xl?.rows ?? Math.max(14, Math.min(22, data.length + 6));

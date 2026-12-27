@@ -73,8 +73,8 @@ export function planGrew(p: Pick<MonthPlan, "line" | "planned" | "grew" | "fromS
   const kept = new Set(days.length > STEPS ? big.slice(0, STEPS - 1) : days), rest = days.filter((g) => !kept.has(g));
   const steps = days.filter((g) => kept.has(g)).map((g) => ({ label: word(g), value: g.units })), other = rest.reduce((s, g) => s + g.units, 0);
   if (rest.length && other) steps.push({ label: `${rest.length} other days`, value: other });
-  const net = p.planned - from.value, most = big[0], one = days.length === 1;
-  const title = net === 0 ? `${name}: what came and what left are the same` : one || Math.abs(most.units) < Math.abs(net) / 2 || Math.sign(most.units) !== Math.sign(net)
+  const net = p.planned - from.value, gone = days.reduce((s, g) => s + Math.min(0, g.units), 0), came = net - gone, most = big[0], one = days.length === 1;
+  const title = came && gone ? `${name}: ${some(came, "unit")} added and ${formatFigure(-gone)} taken off after the first plan` : one || Math.abs(most.units) < Math.abs(net) / 2
     ? `${name}: ${some(Math.abs(net), "unit")} ${net > 0 ? "came after" : "less than"} the first plan` : `${name}: ${formatFigure(Math.abs(most.units))} of the ${formatFigure(Math.abs(net))} units ${net > 0 ? "added came" : "taken off went"} ${most.day ? `on ${word(most)}` : "after this day"}`;
   return { title, from, steps, to: p.planned };
 }

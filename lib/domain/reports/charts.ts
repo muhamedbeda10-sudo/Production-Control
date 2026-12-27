@@ -65,13 +65,16 @@ export function seriesRows(rows: readonly Row[], o: Pick<ChartInputOpts, "x" | "
   return { series, data: rows.map((r) => ({ name: text(r[o.x]), ...Object.fromEntries(o.y.map((f, i) => [series[i], num(r[f])])) })) };
 }
 
-/** A stack of more things than the palette has colours: the largest keep theirs, the rest are summed as one, so a bar is
- *  still its whole (the drawing took the first eight and left the others out). The Excel file draws them all. */
-export function foldRest({ series, data }: { series: string[]; data: Row[] }, max: number = AI_CHART_LIMITS.series): { series: string[]; data: Row[] } {
-  if (series.length <= max) return { series, data };
-  const total = (s: string) => data.reduce((n, d) => n + Math.abs(num(d[s]) ?? 0), 0);
-  const kept = new Set(series.filter((s) => s !== OTHER_NAME).map((s) => ({ s, n: total(s) })).sort((a, b) => b.n - a.n).slice(0, max - 1).map((x) => x.s));
-  const own = series.filter((s) => kept.has(s)), rest = series.filter((s) => !kept.has(s));
+/** The things of a stack that keep a bar of their own, and the rest, summed as one: a stack of more than the palette has
+ *  colours is still its whole. One rule for the screen and the Excel file. */
+export function restOf(series: readonly string[], total: (s: string) => number, max: number = AI_CHART_LIMITS.series): { own: string[]; rest: string[] } {
+  if (series.length <= max) return { own: [...series], rest: [] };
+  const kept = new Set(series.filter((s) => s !== OTHER_NAME).map((s) => ({ s, n: Math.abs(total(s)) })).sort((a, b) => b.n - a.n).slice(0, max - 1).map((x) => x.s));
+  return { own: series.filter((s) => kept.has(s)), rest: series.filter((s) => !kept.has(s)) };
+}
+export function foldRest({ series, data }: { series: string[]; data: Row[] }, max?: number): { series: string[]; data: Row[] } {
+  const { own, rest } = restOf(series, (s) => data.reduce((n, d) => n + (num(d[s]) ?? 0), 0), max);
+  if (!rest.length) return { series, data };
   return { series: [...own, OTHER_NAME], data: data.map((d) => ({ name: d.name, ...Object.fromEntries(own.filter((s) => s in d).map((s) => [s, d[s]])), ...(rest.some((s) => s in d) ? { [OTHER_NAME]: rest.reduce((n, s) => n + (num(d[s]) ?? 0), 0) } : {}) })) };
 }
 

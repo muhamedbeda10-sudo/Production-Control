@@ -24,6 +24,7 @@ describe("what each part is enough for", () => {
     expect(enoughTitle(partsEnough([cover], "Cut"))).toBe("Every key part is cut");
     expect(enoughTitle(partsEnough([row("Main doors", [part("Main door", 1, 0, 30)])], "Cut"))).toBe("No whole set of main doors is cut yet");
   });
+  it("counts a whole unit of a part cut in fractions", () => expect(partsEnough([row("Tank", [part("#1", 0.1, 0.3, 3)])], "Cut").done).toEqual(["Tank"]));
   it("names a component every order finished, whose parts stand at no stage any more", () => {
     const over = { ...row("Core", [{ ...part("#1 Beam", 2, 60, 30), cells: {} }]), stages: [{ stage: "Cut" as const, done: 30 }] };
     expect(partsEnough([over, cover], "Cut").done).toEqual(["Core", "Top Cover"]);

@@ -50,7 +50,7 @@ export function MonthPage({ plan, d, late, ended }: { plan: PlansOverview; d: Pa
           {plan.older.length > 0 && <p className="new-foot">Other months still open: {plan.older.map((p, i) => <span key={p.key}>{i > 0 && ", "}<Link href={planHref(p, d, p.key)}>{LINE_NAME[p.line]}, {p.month || "no month"}</Link> {formatFigure(p.left)} left</span>)}.</p>}
         </Section>
         {grew.length > 0 && (
-          <Section title="How the plans came to what they ask for" note={`Units on the month's plan, as it stands on ${formatDayShort(d.day)}`}>
+          <Section title="How the plans came to what they ask for" note="Units on the month's plan, a step a day it changed">
             <div className="plan-lines">{grew.map(({ r, plan: p, g }) => (
               <article key={r.line} className="plan-card"><Bridge title={g.title} from={g.from} steps={g.steps} to={{ label: "The plan now", value: g.to }} better="less" /><p><Link href={planHref(r, d, p.key)}>What came, order by order</Link></p></article>
             ))}</div>

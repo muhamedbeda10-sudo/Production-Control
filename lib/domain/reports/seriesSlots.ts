@@ -1,9 +1,11 @@
-// The colour of a chart's series follows what it names, never its place in the rows (#1333): a component and a shift keep
-// one colour on every chart of every report, on the screen and in its Excel file. A slot = a colour of the palette
+// The colour of a chart's series follows what it names, never its place in the rows (#1333): within a line, a component
+// and a shift keep one colour on every chart of every report, on the screen and in its Excel file. Three lines have more
+// components than there are colours: a chart of several lines gives a second one of a slot the first that is free. A slot = a colour of the palette
 // (`--viz-N` in charts.css, the Excel look's `series`), from 0. Pure.
+import { OTHER_NAME } from "@/lib/domain/aiChart";
 import { componentName } from "@/lib/domain/componentName";
 
-/** A line's components, most made first; two of one line, or of two lines one machine makes, never share a slot. */
+/** A line's components, most made first; two of one line, or of two lines one cutting machine makes, never share a slot. */
 const SLOT: Readonly<Record<string, number>> = {
   // both shifts, as the definitions colour them
   Day: 0, Night: 1,
@@ -17,11 +19,16 @@ const SLOT: Readonly<Record<string, number>> = {
 const OWN = new Map(Object.entries(SLOT).map(([k, slot]) => [componentName(k).toLowerCase(), slot]));
 const ownSlot = (name: string): number | undefined => OWN.get(componentName(name).toLowerCase());
 
-/** Each series' slot, in the order given: its own when it has one, else the first none of them takes. A chart that names
+/** The slot of what is no one thing: the neutral. */
+export const NO_SLOT = -1;
+
+/** Each series' slot, in the order given: its own when it has one, else the first none of them takes; the summed rest
+ *  ("Other") has none and is drawn neutral. A chart that names
  *  no component and no shift takes the slots in order, as before. */
 export function seriesSlots(names: readonly string[]): number[] {
   const used = new Set<number>(), out: (number | undefined)[] = names.map((n) => {
-    const s = ownSlot(n);
+    const s = n === OTHER_NAME ? NO_SLOT : ownSlot(n);
+    if (s === NO_SLOT) return s;
     if (s === undefined || used.has(s)) return undefined;
     used.add(s);
     return s;

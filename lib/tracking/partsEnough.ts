@@ -16,11 +16,13 @@ export interface Enough { stage: NeedStage; /** Short components, the one with t
 /** The stages that count pieces part by part, in route order; handing over counts whole units only. */
 export const enoughStages = (rows: readonly NeedRow[]): NeedStage[] => NEED_STAGES.filter((s) => s !== "Delivered" && rows.some((r) => r.parts.some((p) => p.key && p.cells[s])));
 
+/** 0.3 over 0.1 is a hair under 3. */
+const HAIR = 1e-6;
 function partOf(p: NeedPart, stage: NeedStage): PartEnough[] {
   const c = p.cells[stage];
   if (!p.key || !c || p.perUnit <= 0 || c.plan <= 0) return [];
-  const plan = Math.ceil(c.plan / p.perUnit);
-  return [{ label: p.label, units: Math.min(plan, Math.floor(c.done / p.perUnit)), plan, pieces: c.done, needed: c.plan, perUnit: p.perUnit }];
+  const plan = Math.ceil(c.plan / p.perUnit - HAIR);
+  return [{ label: p.label, units: Math.min(plan, Math.floor(c.done / p.perUnit + HAIR)), plan, pieces: c.done, needed: c.plan, perUnit: p.perUnit }];
 }
 
 export function partsEnough(needs: readonly NeedRow[], stage: NeedStage): Enough {

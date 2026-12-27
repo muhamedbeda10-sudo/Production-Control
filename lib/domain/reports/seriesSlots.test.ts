@@ -34,5 +34,6 @@ describe("a stack of more things than there are colours", () => {
     expect(series).toEqual(["A", "B", "Other"]);
     expect(data).toEqual([{ name: "1", A: 10, B: 9, Other: 15 }, { name: "2", Other: 2 }]);
   });
+  it("draws the rest neutral", () => expect(seriesSlots(["Core", "Other", "Something"])).toEqual([0, -1, 1]));
   it("leaves one that fits as it is", () => expect(foldRest(drawn as never, 4)).toEqual({ series: drawn.series, data: drawn.data }));
 });

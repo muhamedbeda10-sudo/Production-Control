@@ -64,8 +64,8 @@ function heldOf(line: ProductLine, dept: string, facts: readonly DeptFact[], wai
 }
 
 const under = (p: DeptPart) => (p.target ? (p.units ?? 0) / p.target : Infinity);
-/** A component the department does not make (the fins at cutting) is no bar of it. */
-const partsOf = (facts: readonly DeptFact[]): DeptPart[] => facts.filter((f) => f.units !== null || f.pieces > 0 || facts.every((x) => x.units === null)).map((f) => ({ name: componentName(f.component), units: f.units, pieces: f.pieces, target: f.target })).sort((a, b) => under(a) - under(b));
+/** A component the department does not make (the fins at cutting, all but the box at the press) is no bar of it. */
+const partsOf = (facts: readonly DeptFact[]): DeptPart[] => facts.filter((f) => f.units !== null || f.pieces > 0).map((f) => ({ name: componentName(f.component), units: f.units, pieces: f.pieces, target: f.target })).sort((a, b) => under(a) - under(b));
 
 export function dayDepts(x: { facts: readonly DeptFact[]; lines: readonly ProductLine[]; came: CameIn; waits: readonly DayWait[]; mtrTo: string | null; /** A day the factory works: an off day waits for no MTR. */ works: boolean }): DeptDayRow[] {
   return ROWS.map((row): DeptDayRow => {

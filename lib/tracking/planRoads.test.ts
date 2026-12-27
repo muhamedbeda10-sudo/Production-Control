@@ -83,8 +83,13 @@ describe("how a plan came to what it asks for (made-up units)", () => {
   const plan = (planned: number, grew: [string, number][], fromSheet = 3) => ({ line: "MB" as const, planned, fromSheet, grew: grew.map(([day, units]) => ({ day, units })) });
   it("goes from the first plan to the plan now, a step a day", () => {
     const g = planGrew(plan(220, [["2026-12-17", 10], ["2026-12-24", -5], ["2026-12-27", 100]]))!;
-    expect(g).toEqual({ title: "Meter boxes: 100 of the 105 units added came on 27 Dec", from: { label: "First plan", value: 115 }, steps: [{ label: "17 Dec", value: 10 }, { label: "24 Dec", value: -5 }, { label: "27 Dec", value: 100 }], to: 220 });
+    expect(g).toEqual({ title: "Meter boxes: 110 units added and 5 taken off after the first plan", from: { label: "First plan", value: 115 }, steps: [{ label: "17 Dec", value: 10 }, { label: "24 Dec", value: -5 }, { label: "27 Dec", value: 100 }], to: 220 });
     expect(g.from.value + g.steps.reduce((s, x) => s + x.value, 0)).toBe(g.to);
+  });
+  it("says how much of what came or went one day brought, and both when plans did both", () => {
+    expect(planGrew(plan(220, [["2026-12-17", 10], ["2026-12-27", 100]]))!.title).toBe("Meter boxes: 100 of the 110 units added came on 27 Dec");
+    expect(planGrew(plan(90, [["2026-12-17", -2], ["2026-12-27", -8]]))!.title).toBe("Meter boxes: 8 of the 10 units taken off went on 27 Dec");
+    expect(planGrew(plan(200, [["2026-12-03", 300], ["2026-12-09", -200]]))!.title).toBe("Meter boxes: 300 units added and 200 taken off after the first plan");
   });
   it("begins with its first day when no sheet brought it, and says when nothing moved since", () => {
     expect(planGrew(plan(50, [["2026-12-09", 40], ["2026-12-10", 10]], 0))).toMatchObject({ title: "Meter boxes: 10 units came after the first plan", from: { label: "First plan, 9 Dec", value: 40 }, steps: [{ label: "10 Dec", value: 10 }] });

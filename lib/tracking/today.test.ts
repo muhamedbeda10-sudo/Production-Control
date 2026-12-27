@@ -78,6 +78,10 @@ describe("what the day added up to (R026)", () => {
     expect(parts.map((p) => [p.name, p.units, p.target])).toEqual([["Core", 3, 30], ["Tank", 15, 30], ["Fins", 8, null]]);
     expect(deptTitle(parts)).toBe("Core is the furthest under its target");
   });
+  it("a department counted in pieces shows the components with pieces, never as units (ADR 0129)", () => {
+    const { parts } = of([fact({ units: null, pieces: 90, target: 300 }), fact({ component: "Core", units: null, pieces: 0, target: 300 })], came()).cells.TR[0];
+    expect(parts).toEqual([{ name: "Tank", units: null, pieces: 90, target: 300 }]);
+  });
   it("says what the components came to", () => {
     const p = (name: string, units: number | null, target: number | null = 30) => ({ name, units, pieces: 9, target });
     expect(deptTitle([p("Core", 0), p("Tank", 15)])).toBe("No whole core");
