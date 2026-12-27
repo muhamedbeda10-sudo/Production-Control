@@ -137,7 +137,7 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
             {group.rows.map((r) => { const l = page.late[r.mo.toUpperCase()]; return (
               <Link key={`${r.mo}|${r.months[0] ?? ""}`} href={hrefOf({ mo: r.mo })} aria-current={r.mo === page.name ? "page" : undefined}>
                 <b>{r.bom || r.mo}</b>{l ? <Status tone="danger">{days(l.daysLate)}</Status> : <span />}
-                <span className="hd-muted">{r.mo}</span><span className="hd-muted">{formatFigure(r.left)} left</span>
+                <span className="hd-muted">{[r.mo, r.heldPart].filter(Boolean).join(", ")}</span><span className="hd-muted">{formatFigure(r.left)} left</span>
               </Link>); })}
           </nav>
         )}

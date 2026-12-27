@@ -52,7 +52,7 @@ export function PlansView({ plans, d, week, children }: { plans: MonthPlan[]; d:
           <Button icon={<Download size={16} aria-hidden />} disabled={!shown.length} onClick={() => void downloadXlsx(shown.map(sheetRow), `Plans ${d.day}`, "Plans")}>Excel</Button>
         </>} />}
       table={<div className="new-list new-plans">
-        <DataTable label="Month plans" noun={{ one: "plan", other: "plans" }} zoom={false} columns={COLUMNS} rows={shown} rowKey={(p) => p.key} onOpen={(p) => show(p.key)} openKey={open} onShown={onShown}
+        <DataTable label="Month plans" noun={{ one: "plan", other: "plans" }} zoom={false} columns={columnsOf(Math.max(1, ...shown.map((p) => p.late)))} rows={shown} rowKey={(p) => p.key} onOpen={(p) => show(p.key)} openKey={open} onShown={onShown}
           groupBy={{ key: (p) => p.line, hue: (l) => LINE_HUE[l as ProductLine], head: (l, rows) => <span className="group-says"><LineSign line={l} size={32} /><b>{LINE_NAME[l as ProductLine]}</b><span>{many(rows.reduce((n, p) => n + p.left, 0), "unit")} left of {formatFigure(rows.reduce((n, p) => n + p.planned, 0))}</span></span> }}
           empty={<Empty title="No open plan" action={<Button onClick={() => setMonth(ALL)}>Show every plan</Button>}>Every order planned is made.</Empty>}
           note={<>Press a plan for all that happened to it. Made and late as of {formatDayShort(d.day)}.</>} />
@@ -63,13 +63,13 @@ export function PlansView({ plans, d, week, children }: { plans: MonthPlan[]; d:
   );
 }
 
-const COLUMNS: Column<MonthPlan>[] = [
+const columnsOf = (/** The most late of the plans shown: where the bar is full. */ mostLate: number): Column<MonthPlan>[] => [
   { id: "month", header: "Month plan", value: nameOf, width: 250, pinned: true, filterable: false, cell: (p) => <span className="new-two"><b>{nameOf(p)}</b><span className="hd-muted">{sourceOf(p)}</span></span> },
   { id: "orders", header: "Orders", value: (p) => p.orders, kind: "number", width: 85, filterable: false },
   { id: "planned", header: "Planned", value: (p) => p.planned, kind: "number", width: 95, hidden: true, filterable: false },
   { id: "made", header: "Made", value: (p) => p.made, kind: "number", width: 85, filterable: false },
   { id: "left", header: "Left", value: (p) => p.left, kind: "number", width: 170, filterable: false, cell: (p) => <LeftBar left={p.left} required={p.planned} line={p.line} /> },
-  { id: "late", header: "Late", value: (p) => p.late, kind: "number", width: 80, filterable: false, cell: (p) => (p.late ? <LateBar days={p.late} /> : NONE) },
+  { id: "late", header: "Late", value: (p) => p.late, kind: "number", width: 80, filterable: false, cell: (p) => (p.late ? <LateBar days={p.late} full={mostLate} /> : NONE) },
   { id: "added", header: "Added since", value: (p) => p.added, kind: "number", width: 115, filterable: false, cell: (p) => some(p.added) },
   { id: "changed", header: "Changed", value: (p) => p.changed, kind: "number", width: 95, filterable: false, cell: (p) => some(p.changed) },
   { id: "cancelled", header: "Cancelled", value: (p) => p.cancelled, kind: "number", width: 115, filterable: false, cell: (p) => some(p.cancelled) },

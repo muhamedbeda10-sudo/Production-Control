@@ -80,7 +80,7 @@ describe("searchHits", () => {
     expect(hits.map((h) => h.kind)).toEqual(["bom", "order", "order"]);
     expect(hits[0]).toMatchObject({ title: "14003E11M11", href: "/trace?bom=14003E11M11&line=TR", sub: "Transformers · 200 orders · 40 open" });
     expect(hits[1]).toMatchObject({ title: "14003E11M11", href: "/trace?mo=SF01%2FMO%2F90001", sub: "SF01/MO/90001 · S01001 · SEC" });
-    expect(hits[2].sub).toBe("14003E11M11 · S01002 · SEC · closed");
+    expect(hits[2].sub).toBe("SF01/MO/90002 · S01002 · SEC · closed");
   });
 
   it("finds a page by its name", () => {

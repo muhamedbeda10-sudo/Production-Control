@@ -25,11 +25,12 @@ const HEAD = 7.2, ROOM = 30, MENU = 58, MOST = 300, SHEET = 1090;
 /** A column drawn, not only written: a dot a person, a share with its bar and days, a figure filling up. */
 const DOTS = 200, SHARE = 180, REACH = 80;
 
-/** What names an order's BoM in the report sources: a panel or a box has its FG there. */
-const NAMES_BOM = new Set(["bom", "design", "fgBom"]);
+/** What names an order's BoM in the report sources, its FG where the table has no BoM. */
+const NAMES_BOM = ["bom", "design", "fgBom", "fg"];
 /** The columns as the screen shows them: an order's BoM before its MO (Beda 27-12). The Excel file keeps the definition's own order. */
+const bomAt = (cols: readonly { key: string }[]) => cols.findIndex((c) => c.key === NAMES_BOM.find((k) => cols.some((x) => x.key === k)));
 function bomFirst(cols: readonly { key: string; group?: string }[]): number[] {
-  const order = cols.map((_, k) => k), bom = cols.findIndex((c) => NAMES_BOM.has(c.key)), mo = cols.findIndex((c) => c.key === "mo");
+  const order = cols.map((_, k) => k), bom = bomAt(cols), mo = cols.findIndex((c) => c.key === "mo");
   if (mo < 0 || bom < mo || cols[bom].group !== cols[mo].group) return order;
   order.splice(bom, 1); order.splice(mo, 0, bom);
   return order;
@@ -88,11 +89,11 @@ export function ReportTable({ view, day, canNote, when }: { view: TableView; day
       return (k && k < cols.length - 1 ? 0 : 14) + Math.round(Math.min(MOST, Math.max(groups && !k ? 170 : 0, two ? head(c.label) * HEAD + MENU - 10 : c.label.length * HEAD + MENU, ...view.rows.slice(0, 200).map((r) => Math.max(0, ...wordsOf(r.cells[k]).map(line)) + ROOM + bar))));
     });
     const plain = sized(false), widths = plain.reduce((n, w) => n + w, 0) > SHEET ? sized(true) : plain;
-    const order = bomFirst(cols), first = order[0];
+    const order = bomFirst(cols), first = order[0], boms = cols.some((x) => x.key === "mo" || x.key === "bom") ? bomAt(cols) : -1;
     return order.map((k) => ({ c: cols[k], k })).map(({ c, k }): Column<Row> => ({
       id: c.key, header: c.label, kind: c.numeric || (k !== first && !view.rows.some((r) => r.cells[k].x?.dots) && figures(view.rows.map((r) => r.cells[k]))) ? "number" : "text", pinned: k === first, ...(c.group ? { group: c.group } : {}),
       value: (r) => { const v = r.cells[k].v; return c.numeric ? (typeof v === "number" ? v : null) : r.cells[k].x?.reach !== undefined ? made(r.cells[k]) : r.cells[k].t || null; },
-      cell: (r) => (NAMES_BOM.has(c.key) ? <span className="order-bom"><Cell c={r.cells[k]} col={c} /></span> : <Cell c={r.cells[k]} col={c} />),
+      cell: (r) => (k === boms ? <span className="order-bom"><Cell c={r.cells[k]} col={c} /></span> : <Cell c={r.cells[k]} col={c} />),
       ...(view.rows.some((r) => r.cells[k].x?.dots) ? { sortable: false, filterable: false } : {}),
       // a cell fills up to its target, in its line's colour (.new-report-table in ahead.css)
       ...(view.rows.some((r) => r.cells[k].x?.reach !== undefined) ? { of: ofReach(k) } : {}),

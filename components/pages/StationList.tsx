@@ -48,7 +48,7 @@ export function StationList({ list, d, mtrTo, canNote }: { list: List; d: PageDa
           label={`${STATION_LABEL[station]}, ${LINE_NAME[list.line]}`} noun={{ one: "line", other: "lines" }}
           columns={columns} rows={rows} rowKey={(r) => r.key}
           bulk={canNote ? (picked, clear) => <><Sums items={[{ label: "Ready", amounts: picked.filter((r) => !r.toMake).map((r) => ({ value: r.ready, unit: "components" })) }]} /><ReasonForAll day={d.day} rows={picked} done={clear} /></> : undefined}
-          onExport={(shown, cols) => void downloadXlsx(excelRows(shown, cols), `Orders ${list.line} ${STATION_LABEL[station]} ${d.day}`, STATION_LABEL[station])}
+          onExport={(shown, cols) => void downloadXlsx(excelRows(shown, orderFirst(cols)), `Orders ${list.line} ${STATION_LABEL[station]} ${d.day}`, STATION_LABEL[station])}
           empty={find.trim() ? <Empty title={`Nothing here matches "${find.trim()}"`} action={<Button onClick={() => setFind("")}>Clear the search</Button>}>Only this station&apos;s list is searched. The box on top finds any order.</Empty> : <Empty title="Nothing waits here">The station before has finished nothing this one has not.</Empty>}
           note={<>{stationHow(station).counts} {count?.toMake ? `Fins still to make: ${formatFigure(count.toMake)}, not in the sum. ` : ""}The latest order first, then the nearest due day. Late as of {formatDayShort(d.day)}{mtrTo ? `, counted to the last MTR, ${formatDayShort(mtrTo)}` : ""}.</>} />
       )}</div>}
@@ -72,6 +72,9 @@ function columnsOf(station: Station, hrefOf: (r: StationRow) => string): Column<
     { id: "why", header: "Why late", value: (r) => (r.late ? r.late.reason ?? "No reason yet" : null), width: 130, cell: (r) => (!r.late ? NONE : r.late.reason ?? <span className="hd-muted" title={r.late.words || undefined}>No reason yet</span>) },
   ];
 }
+
+/** The file keeps the order number as its first column. */
+const orderFirst = (cols: Column<StationRow>[]) => [...cols].sort((a, b) => Number(b.id === "mo") - Number(a.id === "mo"));
 
 /** The rows on screen for Excel, with their Total. The fins still to make are no part of the ready sum: their figure
  *  stands beside their name. */

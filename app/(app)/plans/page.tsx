@@ -59,7 +59,7 @@ async function Weeks({ day }: { day: string }) {
 /** What the weeks before the one on the page ended at, after the page itself for the same reason. */
 async function Ended({ day, week, card = false }: { day: string; week: number; /** Over the week's table, as a card. */ card?: boolean }) {
   const weeks = (await timed("new.plans.weeks", () => weekPlans(day))).filter((w) => w.replacedBy !== null && w.week <= week);
-  return card ? <EndedCard weeks={weeks} /> : <EndedAt weeks={weeks} />;
+  return card ? <EndedCard weeks={weeks} week={week} /> : <EndedAt weeks={weeks} />;
 }
 
 /** The late orders by day, after the page: each day is that day's own run. */

@@ -41,7 +41,7 @@ export function WeekCards({ plan, real, day, weeks }: { plan: WeeklyPlanTracker;
 function Fits({ r }: { r: WeekReality }) {
   const short = r.left - r.unknown - r.fits, parts = [{ key: "fits", n: r.fits, word: "fit" }, { key: "short", n: short, word: "do not fit" }, { key: "unknown", n: r.unknown, word: "have no pace to say" }].filter((x) => x.n > 0);
   return (
-    <Tile title={short > 0 ? `${formatFigure(short)} will not fit by ${formatDayShort(r.until)}` : r.fits > 0 ? `What is left fits by ${formatDayShort(r.until)}` : "No pace yet to say what fits"} note={`Of the ${formatFigure(r.left)} ${components(r.left)} left`}
+    <Tile title={short <= 0 && r.fits > 0 && r.unknown > 0 ? `${formatFigure(r.fits)} fit by ${formatDayShort(r.until)}` : short > 0 ? `${formatFigure(short)} will not fit by ${formatDayShort(r.until)}` : r.fits > 0 ? `What is left fits by ${formatDayShort(r.until)}` : "No pace yet to say what fits"} note={`Of the ${formatFigure(r.left)} ${components(r.left)} left`}
       foot={r.delay.days !== null && r.delay.days > 0 && <>Things leave about {formatFigure(r.delay.days)} day{r.delay.days === 1 ? "" : "s"} after the sheet&apos;s day.</>}>
       <div className="week-fits" aria-hidden>{parts.map((x) => <i key={x.key} data-is={x.key} style={{ flexGrow: x.n }} />)}</div>
       <ul className="week-says">{parts.map((x) => <li key={x.key} data-is={x.key}><b>{formatFigure(x.n)}</b> {x.word}</li>)}</ul>
@@ -56,9 +56,15 @@ function ByDay({ plan }: { plan: WeeklyPlanTracker }) {
   return <Tile title="Day by day" note="Finished of what each day asked"><TileBars tone="brand" most={1} says={formatPercent} items={days.map((x) => ({ key: x.iso, label: formatDayShort(x.iso), value: x.covered / x.req }))} /></Tile>;
 }
 
-/** The weeks before the one on the page: what each ended at, the newest first. */
-export function EndedCard({ weeks }: { weeks: WeekPlan[] }) {
-  const ended = weeks.filter((w) => w.asked > 0).sort((a, b) => b.week - a.week).slice(0, NAMED);
-  if (!ended.length) return null;
-  return <Tile title="How earlier weeks ended" note="Finished of what the sheet asked"><TileBars tone="brand" most={1} says={formatPercent} items={ended.map((w) => ({ key: String(w.week), label: `Week ${w.week}`, value: w.finished / w.asked }))} /></Tile>;
+/** What the weeks before the one on the page ended at, the newest first; a week that is over says its own end first, on the
+ *  day the next sheet took its place (its first card counts to the page's day). */
+export function EndedCard({ weeks, week }: { weeks: WeekPlan[]; week: number }) {
+  const over = weeks.filter((w) => w.asked > 0), own = over.find((w) => w.week === week), ended = over.filter((w) => w.week < week).sort((a, b) => b.week - a.week).slice(0, NAMED);
+  const counts = (w: WeekPlan) => `${formatFigure(w.finished)} of ${formatFigure(w.asked)}`;
+  return (
+    <>
+      {own && <Tile title={`Week ${week} ended at ${formatPercent(own.finished / own.asked)}`} note={`${counts(own)} when week ${own.replacedBy} came`} />}
+      {ended.length > 0 && <Tile title="How earlier weeks ended" note="Finished of what the sheet asked"><TileBars tone="brand" most={1} says={formatPercent} items={ended.map((w) => ({ key: String(w.week), label: <span className="new-two"><span>Week {w.week}</span><small className="hd-muted">{counts(w)}</small></span>, value: w.finished / w.asked }))} /></Tile>}
+    </>
+  );
 }

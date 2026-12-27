@@ -181,7 +181,9 @@ function Waits({ c, it, metric, stages, real, until }: { c: WeeklyPlanCell | und
 function Track({ owed, waits, stages }: { owed: number; waits: ReturnType<typeof weeklyWaits>; stages: readonly WeeklyStage[] }) {
   const most = Math.max(0, ...waits.map((w) => w.left));
   const leftAt = (s: WeeklyStage) => waits.find((w) => w.stage === s)?.left ?? 0;
-  return <span className="week-track" aria-hidden>{stages.map((s, i) => { const left = leftAt(s), through = owed - stages.slice(0, i + 1).reduce((n, x) => n + leftAt(x), 0); return <i key={s} data-held={(left > 0 && left === most) || undefined}><u style={{ inlineSize: `${(through / owed) * 100}%` }} /></i>; })}</span>;
+  // what waits at a station not drawn (departments picked) has not come through a later one either
+  const place = (s: WeeklyStage) => WEEKLY_STAGES.findIndex((x) => x.value === s);
+  return <span className="week-track" aria-hidden>{stages.map((s) => { const left = leftAt(s), through = owed - waits.reduce((n, w) => n + (place(w.stage) <= place(s) ? w.left : 0), 0); return <i key={s} data-held={(left > 0 && left === most) || undefined}><u style={{ inlineSize: `${(through / owed) * 100}%` }} /></i>; })}</span>;
 }
 
 /** What the day asks of a component, and under it what of that is no work of ours or came from an earlier week. */

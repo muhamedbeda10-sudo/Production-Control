@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { COUNTED } from "@/lib/tracking/inputs";
+import { orderPartsOf, type TrackOutput } from "@/lib/tracking/engine";
 import { delaysOf, type DelayRow } from "@/lib/tracking/delays";
 import { factoryDayISO, isoOf, parseISODate, toISODate } from "@/lib/domain/dates";
 import { reportFor } from "@/lib/server/tracking";
@@ -23,6 +24,12 @@ export async function firstDays(of: "completed" | "made", to?: string): Promise<
   return done.flatMap((d) => (d._min.day ? [{ mo: d.mo, soi: d.soi, day: toISODate(d._min.day) }] : []));
 }
 
+/** The BoM each order is made by, by its "MO | SOI" key, off the run's own Parts window. */
+function bomsOf(out: TrackOutput): Map<string, string> {
+  const byKey = new Map(orderPartsOf(out).map((b) => [b.key, b.bom]));
+  return new Map((out.result?.orders ?? []).flatMap((o) => { const bom = byKey.get(String(o.key)); return bom ? [[o.moKey, bom] as const] : []; }));
+}
+
 /** Every delay row, newest note first. */
 export async function delaysView(now = new Date()): Promise<DelaysView> {
   const [notes, rep, done] = await Promise.all([
@@ -35,6 +42,6 @@ export async function delaysView(now = new Date()): Promise<DelaysView> {
   // (#1270; it counted to today, a day or more past the papers)
   const day = rep?.rd != null ? isoOf(rep.rd) : null;
   const rows = delaysOf(notes.map((n) => ({ id: n.id, cells: Array.isArray(n.cells) ? n.cells : [], by: n.recordedBy, at: n.recordedAt })),
-    rep?.out.result?.orders ?? [], finished, day ?? factoryDayISO(now));
+    rep?.out.result?.orders ?? [], finished, day ?? factoryDayISO(now), rep ? bomsOf(rep.out) : undefined);
   return { rows, day };
 }
