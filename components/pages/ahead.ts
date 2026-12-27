@@ -1,6 +1,7 @@
 import type { useRouter } from "next/navigation";
 import { bare, besideOf, onDayOf } from "@/lib/domain/panel";
-import { readAhead } from "./panel/usePanelRead";
+import { looksChanged } from "./look/useLook";
+import { panelsChanged, readAhead } from "./panel/usePanelRead";
 
 /** How long the hand rests on a link before what it opens is read: a hand passing over a list reads nothing. */
 const RESTS_MS = 80;
@@ -30,3 +31,6 @@ export function readsAhead(router: ReturnType<typeof useRouter>): () => void {
   document.addEventListener("pointerover", over, { passive: true });
   return () => { clearTimeout(rest); document.removeEventListener("pointerover", over); };
 }
+
+/** The page was read again, as after every write: what was kept of the panels and the cards is old, whoever wrote. */
+export function readAgain(): void { panelsChanged(); looksChanged(); }

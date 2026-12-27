@@ -29,6 +29,8 @@ export function askLook(ask: LookAsk): Kept {
   if (kept.size > 200) kept.delete(kept.keys().next().value as string);
   return now;
 }
+/** After a write: what is kept is old. */
+export const looksChanged = () => kept.clear();
 /** The look that is there already, without asking. */
 export const keptLook = (ask: LookAsk): Got => kept.get(lookKey(ask))?.got;
 

@@ -9,6 +9,7 @@ import { kindRows, type KindRow } from "@/lib/tracking/workRules";
 import { lateLines, planChanges, planGrew, planRoad, weekSays, type LateDay, type LateLine, type PlanGrew, type PlanRoad, type WeekSays } from "@/lib/tracking/planRoads";
 import type { MapLine } from "@/lib/tracking/factoryMap";
 import { mapOfDay, type MapOfDay } from "./factoryMap";
+import { logError } from "./errorLog";
 import { factOrderDays } from "./facts";
 import { linePlans, monthOf, paceOf } from "./linePlans";
 import { boardOfRun } from "./orderBoard";
@@ -59,7 +60,7 @@ export async function plansOpening(day: string, lines: readonly ProductLine[]): 
     week: weekSays(week?.plan ?? null),
   });
   const map = await soonEnough(queues);
-  return { plan: made(map), later: map ? null : queues.then(made) };
+  return { plan: made(map), later: map ? null : queues.catch((e: unknown): MapOfDay => { logError("[plans] the queues failed", e); return { are: "failed", lines: [] }; }).then(made) };
 }
 
 /** The same with everything on it read, for who shows no page. */

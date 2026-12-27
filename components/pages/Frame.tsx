@@ -95,20 +95,20 @@ export function Frame({ user, theme, opens, kept, cards, children }: { user: Fra
   const keepHover = (on: boolean) => { setHover(on); store.write(CARDS_KEY, on); };
   return (
     <HadiProvider fullPage strings={WORDS} store={store} density={sizes.density} textSize={sizes.text} locale="en-GB" theme={useThemeChoice(theme)} link={PageLink}>
-      <ToastProvider><CardListsProvider value={cards}><Shell user={user} sizes={sizes} onSizes={keepSizes} hover={hover} onHover={keepHover}>{children}</Shell></CardListsProvider></ToastProvider>
+      <ToastProvider><CardListsProvider value={cards}><Shell user={user} read={kept} sizes={sizes} onSizes={keepSizes} hover={hover} onHover={keepHover}>{children}</Shell></CardListsProvider></ToastProvider>
       {opens && <AtcOpens />}
     </HadiProvider>
   );
 }
 
-function Shell({ user, sizes, onSizes, hover, onHover, children }: { user: FrameUser; sizes: ChosenSizes; onSizes: (s: ChosenSizes) => void; /** The cards open over what the mouse rests on (#1380). */ hover: boolean; onHover: (on: boolean) => void; children: ReactNode }) {
+function Shell({ user, read, sizes, onSizes, hover, onHover, children }: { user: FrameUser; /** New each time the server gives the frame. */ read: unknown; sizes: ChosenSizes; onSizes: (s: ChosenSizes) => void; /** The cards open over what the mouse rests on (#1380). */ hover: boolean; onHover: (on: boolean) => void; children: ReactNode }) {
   const pathname = usePathname(), query = useSearchParams().toString();
   const canSee = useCanSee(), counts = useNavCounts(), carryLine = useCarryLine(), version = useNewVersion(), phone = useMedia("(max-width: 1023px)");
   const [leave, asks] = useLeave();
   useKeepPlace();
   useBarSize(phone);
   useLookPress();
-  useAhead();
+  useAhead(read);
   // what is open beside the page, unless the page is itself where it stands
   const look = lookOf(query), beside = look && besideOf(bare(`${pathname}?${query}`), look.href) ? look : null;
   const [slot, setSlot] = useState<HTMLElement | null>(null), [finding, setFinding] = useState(false), [sizing, setSizing] = useState(false), [asking, setAsking] = useState(false), [macros, setMacros] = useState<Command[]>([]);

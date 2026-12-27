@@ -9,7 +9,7 @@
 7. A page opens at once and moves without a stop (#1414):
    - **No `loading.tsx`.** React keeps a waiting mark that was shown on the screen for 300 ms, however soon the page is ready. A page's default export is `opened(page(props))` and a part of it `ready(part, wait)` (`components/pages/opened.tsx`): ready within 200 ms it is sent whole, only what takes longer goes behind a waiting mark.
    - **What reads many days of facts comes later** (`soonEnough`, `useLater`): after a write they are worked out again, and the page does not wait for them (Plans' queues of the stations, an order's expected finish).
-   - **A link is read ahead only while the mouse rests on it** (`useAhead`, `ahead.ts`), kept 30 s; `PageLink` reads nothing by coming into view. A write clears what was kept (`refreshFigures()`).
+   - **A link is read ahead only while the mouse rests on it** (`useAhead`, `ahead.ts`), kept 30 s; `PageLink` reads nothing by coming into view. A write clears what was kept: the router's pages (`refreshFigures()`), and the panels and cards whenever the frame is read again (`readAgain`).
    - **No `:has()` that looks down from a table's row or ends in `> *`.** The browser works such a rule out again for every element drawn: one of them cost 3 s on a long report. What a cell knows about its row is said on the row by `RowMark` (`data-row-…`).
 
 ## Enforced by
