@@ -29,10 +29,7 @@ import { Strip } from "@/components/pages/strip/Strip";
 // drawn on the server too: its code alone comes after the page's
 const DayCards = dynamic(() => import("./DayCards").then((m) => m.DayCards));
 // what a press opens comes with its first use (docs/performance.md 3)
-const DeptPanel = dynamic(() => import("./DayPanels").then((m) => m.DeptPanel), { ssr: false });
-const LinePanel = dynamic(() => import("./DayPanels").then((m) => m.LinePanel), { ssr: false });
-const ShiftPanel = dynamic(() => import("./DayPanels").then((m) => m.ShiftPanel), { ssr: false });
-const WaitingPanel = dynamic(() => import("./DayPanels").then((m) => m.WaitingPanel), { ssr: false });
+const DayPanel = dynamic(() => import("./DayPanels").then((m) => m.DayPanel), { ssr: false });
 const MachinePanel = dynamic(() => import("./MachinePanel").then((m) => m.MachinePanel), { ssr: false });
 
 const NONE = <span className="hd-muted">–</span>;
@@ -64,9 +61,8 @@ export function TodayPage({ page, glance, d, canAnswer, records, floor }: { page
   const panel = machine ? <MachinePanel key={machine.key} m={machine} day={d.day} floor={floor} stopsUnread={page.stopsUnread} photos={r.photos} waits={page.feed.waits} onClose={close}
       rows={[...page.feed.entries, ...page.feed.extra].filter((e) => !e.voided && rowMachine(e)?.toLowerCase() === machine.key.toLowerCase())} stops={page.stops.filter((s) => s.machine.replace(/\s*\(.*\)\s*$/, "").trim().toLowerCase() === machine.key.toLowerCase())}
       steps={{ keys: machines.map((m) => `m:${m.key}`), now: open, onGo: setOpen }} />
-    : open === "shift" ? <ShiftPanel page={page} d={d} onClose={close} /> : open === "waiting" ? <WaitingPanel page={page} d={d} onClose={close} />
-    : dept ? <DeptPanel of={dept} d={d} rowsHref={records && dept.share.rows ? href("rows", { lineOf: dept.line, ...dept.share.rows }) : null} onClose={close} />
-    : line ? <LinePanel line={line} d={d} steps={page.lines.length > 1 ? { keys: page.lines.map((l) => l.line), now: line.line, onGo: setOpen } : undefined} onClose={close} /> : undefined;
+    : dept || line || open === "shift" || open === "waiting" ? <DayPanel page={page} d={d} open={open} dept={dept} line={line} onGo={setOpen} onClose={close}
+      rowsHref={records && dept?.share.rows ? href("rows", { lineOf: dept.line, ...dept.share.rows }) : null} /> : undefined;
   const excel = () => import("./dayExcel").then((m) => m.dayExcel(page, d.day));
   return (
     <Beside name="today" panel={panel}>

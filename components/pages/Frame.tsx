@@ -58,7 +58,7 @@ function PartMissing({ onClose }: { onClose: () => void }) {
 }
 
 /** It reads and answers; nothing it is asked for is done yet (ADR 0142, the first release). */
-const WORDS = { askAbout: "Ask about anything in the app: this page, an order, a figure and why it is so." };
+const WORDS = { askAbout: "Ask about anything in the app: this page, an order, a figure and why it is so.", newMacro: "New macro" };
 
 const TopSlot = createContext<HTMLElement | null>(null);
 /** What the page on screen puts in the top bar: its day and shift. */
@@ -89,7 +89,7 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
   useLookPress();
   // what is open beside the page, unless the page is itself where it stands
   const look = lookOf(query), beside = look && besideOf(bare(`${pathname}?${query}`), look.href) ? look : null;
-  const [slot, setSlot] = useState<HTMLElement | null>(null), [finding, setFinding] = useState(false), [sizing, setSizing] = useState(false), [asking, setAsking] = useState(false);
+  const [slot, setSlot] = useState<HTMLElement | null>(null), [finding, setFinding] = useState(false), [sizing, setSizing] = useState(false), [asking, setAsking] = useState(false), [macros, setMacros] = useState<Command[]>([]);
   const closeAsking = () => setAsking(false);
   const nav = appNav({ canSee, isAdmin: user.isAdmin, isOwner: user.isOwner }, { pathname: pathname, search: query });
   // a link takes the day or period picked along, and the line on screen where the page reads one
@@ -133,9 +133,9 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
       {beside && <Apart key={beside.thing.kind} instead={<PartMissing onClose={closeLook} />}><LookPanel href={onDayOf(beside.href, query)} thing={beside.thing} onClose={closeLook} /></Apart>}
       {asks}
       <Explains />
-      <Ring onGo={leave} pages={nav.pages} name={here?.label ?? nav.setup.find((l) => l.on)?.label ?? "ATC"} go={go} onSearch={() => setFinding(true)} onSize={() => setSizing(true)} />
+      <Ring onGo={leave} pages={nav.pages} name={here?.label ?? nav.setup.find((l) => l.on)?.label ?? "ATC"} go={go} onSearch={() => setFinding(true)} onSize={() => setSizing(true)} onMacros={setMacros} />
       {sizing && <SizeChoice value={sizes} onChange={onSizes} onClose={() => setSizing(false)} />}
-      <CommandPalette open={finding} onOpen={setFinding} commands={pages} find={find} />
+      <CommandPalette open={finding} onOpen={setFinding} commands={macros.length ? [...pages, ...macros] : pages} find={find} />
     </AppShell>
   );
 }
