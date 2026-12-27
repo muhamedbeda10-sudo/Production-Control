@@ -4,6 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-27 afternoon 100, Riyadh (the logo in motion, the 3D way in and new models in the menu #1350)
+
+- Deploy note: no migration, no figure changed. Way back: release 99, master `73894c26`.
+- **The logo in motion and new models in the menu** (#1350): the menu's signs are rendered models now (a calendar, a transformer with its fins and bushings, a plan board, a gauge, gears) in painted steel, copper and porcelain, larger, the page on screen's one lit. The company's logo stands over the menu in its own drawing and moves calmly; on the first page of a visit its letters come out of the depth to their place, for about a second, over a page that loads under them. The sign-in shows a transformer being made. No motion where the device asks for less. No migration, no figure changed.
+
 ## 2026-12-27 afternoon 99, Riyadh (charts where a table made you work it out #1333; tables read easier, Hadi 0.20.0; the assistant's sets for work, finished and plans #1332)
 
 - Deploy note: no migration, no recorded figure changed. Way back: release 98, master `b875b0f7`.
