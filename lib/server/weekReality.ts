@@ -15,9 +15,8 @@ export const weekRealityOf = oncePerInputs(async (day: string): Promise<WeekReal
   const [feed, flow, orders] = await Promise.all([weekPlan(null, day), paperDay(day).then(componentFinishView), orderEndsView(day)]);
   if (!feed || !flow) return null;
   const weekly = weeklyPlanLines(flow.inp.weekly), out = mtrOutOf(mtrLines(flow.inp.mtr), flow.inp.settings.mtrItems, sheetModels(weekly));
-  const planned = new Set(flow.planned);
-  return weekReality(feed.plan, {
+    return weekReality(feed.plan, {
     spent: flow.spent, papersTo: flow.papersTo, isOff: flow.isOff, delay: delayOf(weekly, out, flow.spent + 1),
-    endOf: (mo, component) => flow.ends.get(endOfKey("TR", mo, component)), planned: (mo) => planned.has(endKey("TR", mo)), orderEnd: (mo) => orders.get(endKey("TR", mo)),
+    endOf: (mo, component) => flow.ends.get(endOfKey("TR", mo, component)), held: (mo, component) => (flow.finished.has(endOfKey("TR", mo, component)) ? "made" : flow.planned.has(endKey("TR", mo)) ? "noPart" : "noPlan"), orderEnd: (mo) => orders.get(endKey("TR", mo)),
   });
 });

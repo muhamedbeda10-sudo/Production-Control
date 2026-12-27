@@ -9,7 +9,7 @@ import { cellText } from "@/lib/tracking/cells";
 import { isOff, logLines, weekCompsOf, type TrackOutput } from "@/lib/tracking/engine";
 import { targetRows } from "@/lib/tracking/plantSettings";
 import {
-  PACE_DAYS, accuracySummaryOf, bottlenecksOf, componentFinishesOf, finishRowsOf, forecastChecksOf, lateComponentsOf, spentDay,
+  PACE_DAYS, accuracySummaryOf, bottlenecksOf, componentFinishesOf, finishRowsOf, forecastChecksOf, lateComponentsOf, finishedOf, spentDay,
   type FlowFact, type FlowOrder, type FlowRules,
 } from "@/lib/tracking/componentFlow";
 import { endKey, orderEnds, type OrderEnd } from "@/lib/domain/orderEnd";
@@ -91,7 +91,8 @@ async function componentFinish(day?: string | null) {
   const dueOf = (key: string, component: string) => week.get(`${key}\u0000${lc(component)}`) ?? run.orderOf(key)?.due ?? null;
   const finishes = componentFinishesOf(facts, run.rd, run.rules, run.orderOf, undefined, spent), rows = finishRowsOf(finishes, dueOf, run.rules.isOff);
   return { asOf: iso, spent, isOff: run.rules.isOff, paceDays: PACE_DAYS, rows, ends: new Map(finishes.map((f) => [endOfKey(f.line, f.mo, f.component), f])), papersTo: run.rd, inp: run.inp,
-    /** Every order the plans hold, open or not, by `endKey`. */ planned: run.out.result.orders.filter((o) => o.plannedQty > 0 && isProductLine(screenLineOf(o.tab) ?? "")).map((o) => endKey(screenLineOf(o.tab)!, o.mo)) };
+    /** Every order the plans hold, open or not, by `endKey`. */ planned: new Set(run.out.result.orders.flatMap((o) => { const line = screenLineOf(o.tab); return o.plannedQty > 0 && line ? [endKey(line, o.mo)] : []; })),
+    /** Every component an order holds with nothing left of it, by `endOfKey`. */ finished: new Set(finishedOf(facts, run.rd, run.rules).map((r) => endOfKey(r.line, r.mo, r.component))) };
 }
 
 /** The one expected finish of every open order (R035) as of a page's day: what every page, card and sheet says. */

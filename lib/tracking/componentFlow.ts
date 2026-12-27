@@ -276,11 +276,14 @@ export interface ComponentFinish {
 
 /** The rules the finish is worked out by: a transformer's core frame ends at its shot blast, which the facts keep in its
  *  painting column and which its own papers pace. */
+const finishRules = (rules: FlowRules): Pick<FlowRules, "finishOf"> => (rules.blasted ? { finishOf: (l, c) => (isCore(l, c) ? "Painting" : rules.finishOf(l, c)) } : rules);
+const isCore = (line: ProductLine, component: string) => line === "TR" && lc(component) === "core";
+
 /** A transformer's bending is written on the cutting paper, so the two stand equal and are one station: a unit takes no day
  *  of its own there. */
 const withCutting = (r: ComponentRoute, s: ComponentRoute["stages"][number]) => r.line === "TR" && s.stage === "Bending" && r.stages.some((c) => c.stage === "Cutting" && c.left === s.left);
-const finishRules = (rules: FlowRules): Pick<FlowRules, "finishOf"> => (rules.blasted ? { finishOf: (l, c) => (isCore(l, c) ? "Painting" : rules.finishOf(l, c)) } : rules);
-const isCore = (line: ProductLine, component: string) => line === "TR" && lc(component) === "core";
+/** The components finished on a day: nothing left through their last station, on an order open or closed. */
+export const finishedOf = (history: readonly FlowFact[], day: number, rules: FlowRules): ComponentRoute[] => routesOf(history.filter((f) => f.day === day), finishRules(rules)).filter((r) => r.done);
 
 /** Every open MO's components not finished on `day` and the day each finishes (R035, ADR 0148): the open work walked
  *  through its stages day by day (finishFlow.ts). `from` = the last day that is spent (the day itself, or yesterday when

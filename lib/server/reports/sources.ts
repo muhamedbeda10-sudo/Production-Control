@@ -804,7 +804,7 @@ async function weekOfPlan(a: SourceArgs): Promise<Row[]> {
     return d.rows.flatMap((r) => (r.orders?.length ? r.orders.map((o) => ({ mo: o.mo, items: o.items, likely: real?.rows[realityKey(d.iso, r.bom, o.mo)] })) : [{ mo: r.mos[0] ?? null, items: r.items, likely: real?.rows[realityKey(d.iso, r.bom)] }]).flatMap(({ mo, items, likely }) =>
       (Object.entries(items) as [Item, WeeklyPlanCell][]).map(([component, c]) => ({
         ...withLine("TR"), week: plan!.planNo, day: carried ? null : d.iso, carried: yes(carried), passed: yes(d.isPast && !carried), mo, bom: r.bom, soi: (mo && feed!.orders[mo]?.soi) || r.soi, component: TX_ITEM_PART[component] ?? component, asked: c.req, finished: c.finish, left: Math.max(0, c.req - c.finish),
-        likely: likely?.items[component]?.finish ?? null, fits: likely?.items[component]?.fits ?? null, why: { papers: "too few papers", made: "finished on its order already", noPlan: "its order is on no month plan", none: null }[likely?.items[component]?.why ?? "none"],
+        likely: likely?.items[component]?.finish ?? null, fits: likely?.items[component]?.fits ?? null, why: { papers: "too few papers", made: "finished on its order already", noPart: "its order does not list this component", noPlan: "its order is on no month plan", none: null }[likely?.items[component]?.why ?? "none"],
       }))));
   });
 }

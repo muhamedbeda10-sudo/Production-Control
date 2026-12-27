@@ -39,7 +39,7 @@ export function WeekCards({ plan, real, day, weeks }: { plan: WeeklyPlanTracker;
 
 /** What is left, by what the stations reach by the week's end. */
 function Fits({ r }: { r: WeekReality }) {
-  const silent = r.unknown + r.made + r.offPlan, short = r.left - silent - r.fits, parts = [{ key: "fits", n: r.fits, word: "fit" }, { key: "short", n: short, word: "do not fit" }, { key: "unknown", n: r.unknown, word: "have too few papers to say" }, { key: "made", n: r.made, word: "finished on their orders already" }, { key: "offPlan", n: r.offPlan, word: "of orders on no month plan" }].filter((x) => x.n > 0);
+  const silent = r.unknown + r.made + r.noPart + r.offPlan, short = r.left - silent - r.fits, parts = [{ key: "fits", n: r.fits, word: "fit" }, { key: "short", n: short, word: "do not fit" }, { key: "unknown", n: silent, word: "not known, each row says why" }].filter((x) => x.n > 0);
   return (
     <Tile title={short <= 0 && r.fits > 0 && silent > 0 ? `${formatFigure(r.fits)} fit by ${formatDayShort(r.until)}` : short > 0 ? `${formatFigure(short)} will not fit by ${formatDayShort(r.until)}` : r.fits > 0 ? `What is left fits by ${formatDayShort(r.until)}` : "What fits is not known"} note={`Of the ${formatFigure(r.left)} ${components(r.left)} left`}
       foot={r.delay.days !== null && r.delay.days > 0 && <>Things leave about {formatFigure(r.delay.days)} day{r.delay.days === 1 ? "" : "s"} after the sheet&apos;s day.</>}>

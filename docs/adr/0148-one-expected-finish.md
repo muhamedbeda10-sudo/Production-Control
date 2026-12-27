@@ -10,7 +10,7 @@ Beda 27-12, on the review of the pages: the same order had one expected day on O
 4. **The week's line shows its order's own day** (R030). The delay the plant has with the sheet (R028) is still said beside the week and moves no day.
 5. **The engine's projection stays** for the KPIs, the report `atRisk` and its morning alert (R015): those have their own history and are compared month with month. The morning alert of late components always read this calculation and moves with it; it now says how many components have no day.
 6. **A transformer's bending is no station of its own**: it is written on the cutting paper and the two always stand equal. Giving it a day of its own made the forecasts worse (within a day 40% against 43%, three working days ahead).
-7. **No day says why**: too few papers, finished on its order already, on no month plan. Only the first is about papers.
+7. **No day says why**: too few papers, finished on its order already, a part its order does not list, an order on no month plan. Only the first is about papers.
 
 ## Tried on what happened
 

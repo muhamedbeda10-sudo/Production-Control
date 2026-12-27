@@ -78,7 +78,7 @@ export interface RealityAsk {
   /** The last day that is spent, and the last day with papers (serials). */ spent: number; papersTo: number;
   isOff: (day: number) => boolean; delay: Delay;
   /** A component of an order; undefined = the calculation holds nothing of it open. */ endOf: (mo: string, component: string) => CellEnd | undefined;
-  /** Whether a month plan holds the order. */ planned: (mo: string) => boolean;
+  /** What the month plans hold of a component that is not open: its order has it finished, has no such component, or is on no plan. */ held: (mo: string, component: string) => Exclude<WhyNone, "papers">;
   /** An order's one expected finish. */ orderEnd: (mo: string) => OrderEnd | undefined;
 }
 
@@ -100,7 +100,7 @@ export function weekReality(plan: WeeklyPlanTracker, ask: RealityAsk): WeekReali
 
   const rows: WeekReality["rows"] = {}, over = new Map<string, WeekReality["over"][number]>(), room = new Map<string, number>();
   let left = 0, fits = 0;
-  const none: Record<WhyNone, number> = { papers: 0, made: 0, noPlan: 0 };
+  const none: Record<WhyNone, number> = { papers: 0, made: 0, noPart: 0, noPlan: 0 };
   // the plan's days come in their own order: what earlier weeks left first, then by oven day
   for (const day of plan.days) for (const r of day.rows) for (const o of r.orders ?? [{ mo: "", items: r.items }]) for (const item of SHEET_ITEMS) {
     const c: WeeklyPlanCell | undefined = o.items[item], owed = c ? weeklyWaits(item, c, "finish").reduce((n, w) => n + w.left, 0) : 0;
@@ -113,7 +113,7 @@ export function weekReality(plan: WeeklyPlanTracker, ask: RealityAsk): WeekReali
       fit = Math.min(owed, can);
       room.set(key, can - fit);
     }
-    const cell: CellReality = { left: owed, fits: fit, why: fit !== null ? null : end ? "papers" : ask.planned(mo) ? "made" : "noPlan", step: stepOf(end?.holdStage ?? null), finish: end?.finish != null ? isoOf(end.finish) : null };
+    const cell: CellReality = { left: owed, fits: fit, why: fit !== null ? null : end ? "papers" : ask.held(mo, component), step: stepOf(end?.holdStage ?? null), finish: end?.finish != null ? isoOf(end.finish) : null };
     left += owed;
     if (fit === null) none[cell.why!] += owed;
     else {
@@ -123,12 +123,12 @@ export function weekReality(plan: WeeklyPlanTracker, ask: RealityAsk): WeekReali
     const whole = ask.orderEnd(mo) ?? null;
     for (const k of [realityKey(day.iso, r.bom), ...(o.mo ? [realityKey(day.iso, r.bom, o.mo)] : [])]) rows[k] = joinRow(rows[k], item, cell, whole);
   }
-  return { until: isoOf(until), workDays, papersTo: isoOf(ask.papersTo), delay, left, fits, unknown: none.papers, made: none.made, offPlan: none.noPlan, over: [...over.values()].sort((a, b) => b.units - a.units), rows };
+  return { until: isoOf(until), workDays, papersTo: isoOf(ask.papersTo), delay, left, fits, unknown: none.papers, made: none.made, noPart: none.noPart, offPlan: none.noPlan, over: [...over.values()].sort((a, b) => b.units - a.units), rows };
 }
 
 const later = (a: string | null, b: string | null) => (a === null || b === null ? null : a > b ? a : b);
 const sum = (a: number | null, b: number | null) => (a === null || b === null ? null : a + b);
-const WHY: readonly WhyNone[] = ["papers", "noPlan", "made"];
+const WHY: readonly WhyNone[] = ["papers", "noPlan", "noPart", "made"];
 const whyOf = (a: WhyNone | null, b: WhyNone | null) => WHY.find((w) => w === a || w === b) ?? null;
 /** A row with one more component on it; a component nothing is said of leaves what fits of the row unsaid, with its reason. */
 function joinRow(r: RowReality | undefined, item: Item, c: CellReality, end: OrderEnd | null): RowReality {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { serialOf } from "@/lib/domain/dates";
-import { PACE_DAYS, accuracySummaryOf, bottlenecksOf, componentFinishesOf, corePace, finishRowsOf, forecastChecksOf, lateComponentsMarkdown, lateComponentsOf, pacesOf, planEnds, routesOf, spentDay, workdayAfter, type FlowFact, type FlowRules } from "./componentFlow";
+import { PACE_DAYS, accuracySummaryOf, bottlenecksOf, componentFinishesOf, corePace, finishRowsOf, finishedOf, forecastChecksOf, lateComponentsMarkdown, lateComponentsOf, pacesOf, planEnds, routesOf, spentDay, workdayAfter, type FlowFact, type FlowRules } from "./componentFlow";
 
 const D = (iso: string) => serialOf(iso)!;
 // Friday off (the plant's mask)
@@ -181,6 +181,10 @@ describe("R035: whose turn it is", () => {
     expect(planEnds("2026-12-09", 5, { made: 14, days: 7 }, isOff)).toBe("2026-12-13"); // 2.5 days at 2: the third, over Friday
     expect(planEnds("2026-12-09", 4, { made: 14, days: 7 }, isOff)).toBe("2026-12-12");
     expect([planEnds("2026-12-09", 0, { made: 14, days: 7 }, isOff), planEnds("2026-12-09", 5, null, isOff)]).toEqual([null, null]);
+  });
+  it("a component is finished only where its order holds it and nothing of it is left", () => {
+    const h = [...fact(last, "a", "Core", [10, 10, 0, 0]), ...fact(last, "a", "Tank", [10, 10, 9, 0])];
+    expect(finishedOf(h, D(last), rules).map((r) => r.component)).toEqual(["Core"]);
   });
   it("the morning alert says how many components have no day", () => {
     const rows = finishRowsOf(componentFinishesOf(fact(last, "a", "Tank", [2, 0, 0, 0], [1]), D(last), rules, () => order(1)), () => D(last), isOff), l = lateComponentsOf(rows, D(last));

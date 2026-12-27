@@ -164,13 +164,11 @@
 .week-fits i { flex: 1 0 4px; border-radius: 5px; background: var(--hd-muted); print-color-adjust: exact; }
 .week-fits [data-is="fits"] { background: var(--hd-success-fill); }
 .week-fits [data-is="short"] { background: var(--hd-warning-fill); }
-.week-fits [data-is="made"] { background: color-mix(in srgb, var(--hd-success-fill) 35%, var(--hd-track)); }
 .week-says { display: flex; flex-wrap: wrap; gap: 2px 18px; padding: 0; margin: 0; list-style: none; font-size: 15px; }
 .week-says b { font-size: 22px; font-variant-numeric: tabular-nums; }
 .week-says li::before { content: ""; display: inline-block; inline-size: 10px; block-size: 10px; margin-inline-end: 6px; border-radius: 3px; background: var(--hd-muted); print-color-adjust: exact; }
 .week-says [data-is="fits"]::before { background: var(--hd-success-fill); }
 .week-says [data-is="short"]::before { background: var(--hd-warning-fill); }
-.week-says [data-is="made"]::before { background: color-mix(in srgb, var(--hd-success-fill) 35%, var(--hd-track)); }
 .stands { display: grid; gap: 4px; }
 .stands i { display: flex; gap: 2px; block-size: 12px; border-radius: 6px; overflow: hidden; print-color-adjust: exact; }
 .stands u { flex: 0 1 0; min-inline-size: 3px; }

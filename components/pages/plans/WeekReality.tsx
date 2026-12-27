@@ -13,7 +13,7 @@ import type { CellReality, PaceStep, RowReality, WhyNone } from "@/lib/domain/we
 /** A station in words: the core frame's last one is its shot blast. */
 export const stepWord = (item: Item, step: PaceStep) => (step === "Painting" && isPaintExempt(item) ? "blasting" : step.toLowerCase());
 /** What fits of a row or of one component, in words. */
-const NONE_SAYS: Record<WhyNone, string> = { papers: "Too few papers to say", made: "The sheet still asks for it", noPlan: "On no month plan" };
+const NONE_SAYS: Record<WhyNone, string> = { papers: "Too few papers to say", made: "The sheet still asks for it", noPart: "Its order does not list this part", noPlan: "On no month plan" };
 const fitWords = (x: { left: number; fits: number | null; why: WhyNone | null }) => (x.fits === null ? NONE_SAYS[x.why ?? "papers"] : x.fits >= x.left ? "Fits" : x.fits === 0 ? "Does not fit" : `${formatFigure(x.fits)} of ${formatFigure(x.left)} fit`);
 /** The component that holds a row back: the one with the most that does not fit. */
 function holdOf(r: RowReality): { item: Item; c: CellReality } | null {
@@ -27,7 +27,7 @@ export function Ending({ r, until, waiting }: { r: RowReality | undefined; until
   const hold = holdOf(r), waits = waitsOn(r, until);
   return (
     <span className="new-two">
-      <b>{!r.end && r.why === "made" ? "Already made" : !r.end && r.why === "noPlan" ? "No day" : endSays(r.end)}</b>
+      <b>{!r.end && r.why === "made" ? "Already made" : !r.end && (r.why === "noPlan" || r.why === "noPart") ? "No day" : endSays(r.end)}</b>
       {r.fits === null ? <span className="hd-muted">{fitWords(r)}</span> : <Status tone={r.fits >= r.left ? "success" : "warning"}>{fitWords(r)}</Status>}
       {hold ? <span className="hd-muted">{itemLabel(hold.item)}, {stepWord(hold.item, hold.c.step)} full</span> : waits && <span className="hd-muted">Then waits for its {waits}</span>}
     </span>

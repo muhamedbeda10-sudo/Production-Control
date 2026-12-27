@@ -13,8 +13,8 @@ export const PACE_STEPS = ["Cutting", "Welding", "Painting"] as const;
 export type PaceStep = (typeof PACE_STEPS)[number];
 
 /** Why nothing is said of what fits: too few papers at a station it needs; its order has it finished already, though the
- *  sheet still asks; its order is on no month plan. */
-export type WhyNone = "papers" | "made" | "noPlan";
+ *  sheet still asks; its order holds no such component; its order is on no month plan. */
+export type WhyNone = "papers" | "made" | "noPart" | "noPlan";
 
 /** A component of an order on one oven day, still to finish. */
 export interface CellReality {
@@ -32,8 +32,9 @@ export interface RowReality {
 export interface WeekReality {
   /** The week's last working day (ISO) and the working days left to it. */ until: string; workDays: number;
   /** Papers read to this day. */ papersTo: string; delay: Delay;
-  /** Units still to finish of the whole sheet, those that fit, those with too few papers, those their order has finished already, and those of an order on no month plan. */
-  left: number; fits: number; unknown: number; made: number; offPlan: number;
+  /** Units still to finish of the whole sheet, those that fit, those with too few papers, those their order has finished already, those their
+   *  order holds no such component of, and those of an order on no month plan. */
+  left: number; fits: number; unknown: number; made: number; noPart: number; offPlan: number;
   /** What does not fit, by component and the station that is full, the most first. */ over: { item: Item; step: PaceStep; units: number }[];
   rows: Record<string, RowReality>;
 }
