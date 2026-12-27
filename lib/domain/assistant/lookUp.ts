@@ -40,7 +40,7 @@ export const LOOK_TABLES: Readonly<Record<string, string>> = {
   PaperFormCode: `the codes on them: "formId", code, name, line, component, "partNo", stage, fg`,
 };
 /** The columns of each that are open: the view of the same name holds these alone, each thing once
- *  (migrations assistant_look, assistant_look_once). */
+ *  (migration assistant_look). */
 export const LOOK_COLUMNS: Readonly<Record<string, string>> = {
   FactStage: "id day line month mo soi fg bom status planned orderDone achievement component stage plan done left nextUnit madeDay madeNight",
   FactPart: "id day line month mo fg status component stage partsNo part key perUnit needed done left next missing loose",

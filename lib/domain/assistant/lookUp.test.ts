@@ -42,7 +42,7 @@ describe("a query of the assistant", () => {
   });
   it("reads the columns its views hold, and tells of no other", () => {
     const views: Record<string, string> = {}, bare = (cols: string) => cols.replace(/nullif\("\w+", '[^']*'\) AS /g, "").replace(/[",]/g, "");
-    for (const m of ["20270201090000_assistant_look", "20270201100000_assistant_look_once"]) for (const [, t, cols] of readFileSync(`prisma/migrations/${m}/migration.sql`, "utf8").matchAll(/CREATE VIEW look\."(\w+)" AS SELECT (?:DISTINCT ON \([^)]*\) )?(.*?) FROM public\./g)) views[t] = bare(cols);
+    for (const [, t, cols] of readFileSync("prisma/migrations/20270201090000_assistant_look/migration.sql", "utf8").matchAll(/CREATE VIEW look\."(\w+)" AS SELECT (?:DISTINCT ON \([^)]*\) )?(.*?) FROM public\./g)) views[t] = bare(cols);
     expect(views).toEqual(LOOK_COLUMNS);
     expect(Object.keys(LOOK_TABLES)).toEqual(Object.keys(LOOK_COLUMNS));
     for (const [t, about] of Object.entries(LOOK_TABLES)) for (const [, c] of about.matchAll(/"(\w+)"/g)) expect(` ${LOOK_COLUMNS[t]} `, `${t}.${c}`).toContain(` ${c} `);

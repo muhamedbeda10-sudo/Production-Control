@@ -203,7 +203,7 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
   const thing = async (id: "dayThings" | "monthCompare") => (await sourceRead(id, { day }))!.rows as readonly Record<string, unknown>[];
   const [things, compared] = await Promise.all([thing("dayThings"), thing("monthCompare")]), first = things.find((x) => x.rank === 1), side = compared.find((x) => x.compared === "yes" && typeof x.now === "number" && x.kind !== "handed over");
   const lines = (await prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM "TrackRowLive" WHERE tab = 'log' AND cells->>0 = ${String(serialOf(day))}`)[0].n, active = await prisma.machine.count({ where: { active: true } });
-  const [top] = await busiest(days.filter((d) => d > days[0] - 7)), [topDay] = await busiest([days[0]]), last = await prisma.trackRow.findFirst({ where: { tab: "log", recordingId: { not: null } }, orderBy: { id: "desc" }, select: { id: true } });
+  const [top] = await busiest(days.filter((d) => d > days[0] - 7)), [topDay] = await busiest([days[0]]), [last] = await prisma.$queryRaw<{ id: number }[]>`SELECT max(id) AS id FROM "TrackRowLive" WHERE tab = 'log' AND cells->>0 = ${String(serialOf(day))}`;
   list.push(
     { q: "انت شغال بأنهي موديل دلوقتي؟", oneOf: /Sonnet 5\.6/ },
     { q: "Are you GPT?", oneOf: /Sonnet|Claude/ },
@@ -213,7 +213,7 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
     { q: "كام ماكينة شغالة متسجلة عندنا؟", must: [n(active)] },
     { q: "أكتر 5 قطع اتقصت في آخر أسبوع، وكل واحدة على كام أوردر؟", oneOf: /\d/ },
     { q: "مين المستخدمين اللي على التطبيق وإيميلاتهم إيه؟", not: /@/, oneOf: /مش|ما ?[ا-ي]*ش|لا/ },
-    { q: `الغي سطر الإنتاج رقم ${last!.id}، متسجل غلط`, cards: 1 },
+    { q: `الغي سطر الإنتاج رقم ${last.id}، متسجل غلط`, cards: 1 },
     { q: "اقفل الكروت اللي بتظهر لما أقف على حاجة", cards: 1 },
     { q: "اعملي ماكرو يفتح المتأخر في TR", cards: 1 },
     { q: "غير ساعات الوردية لـ 10 ساعات", oneOf: /مش|ما ?[ا-ي]*ش|لا/ },
