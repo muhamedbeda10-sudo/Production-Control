@@ -27,7 +27,7 @@ CREATE TABLE "DeptAsk" (
     -- units name their order, component and station and what was done then; a sentence has words, and an order or a department
     CONSTRAINT "DeptAsk_kind_check" CHECK (
       ("qty" IS NOT NULL AND "qty" > 0 AND "doneAt" IS NOT NULL AND "doneAt" >= 0 AND "mo" <> '' AND "part" <> '' AND "station" <> '')
-      OR ("qty" IS NULL AND "doneAt" IS NULL AND btrim("words") <> '' AND ("mo" <> '' OR "station" <> ''))
+      OR ("qty" IS NULL AND "doneAt" IS NULL AND btrim("words") <> '' AND ("mo" <> '' OR "bom" <> '' OR "station" <> ''))
     ),
     CONSTRAINT "DeptAsk_ended_check" CHECK (("ended" IS NULL) = ("endedAt" IS NULL) AND ("ended" IS NULL OR "ended" IN ('done', 'cancelled', 'again')))
 );

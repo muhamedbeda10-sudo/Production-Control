@@ -23,7 +23,7 @@ export const askUnitsSchema = z.object({
 export const askWordsSchema = z.object({
   line: productLine, mo, station: z.enum(ASK_STATIONS, { error: "Pick the department." }).nullish().transform((v) => v ?? null),
   words: typed(WORDS_MAX, "request").refine((v) => v !== "", { error: "Write what is needed." }), due: by,
-}).refine((a) => a.mo !== "" || a.station !== null, { error: "Name an order or a department.", path: ["station"] });
+}).refine((a) => a.mo !== "" || a.station !== null, { error: "Name a BoM, an order or a department.", path: ["station"] });
 
 /** Ended by a person: it is done, or not needed any more. */
 export const endAskSchema = z.object({

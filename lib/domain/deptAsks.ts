@@ -104,6 +104,6 @@ export const byState = <T extends { state: AskState; due: string; id: number }>(
 
 /** A request in words to paste in a message. */
 export function askMessage(a: { to: string; line: ProductLine; mo: string; bom: string; what: string; due: string; units: boolean; done: number | null; need: number | null }): string {
-  const order = !a.mo ? "" : a.bom ? `BoM ${a.bom}\nOrder ${a.mo}` : `Order ${a.mo}`; // the BoM first: it is what the floor and the owner look for
+  const order = [a.bom && `BoM ${a.bom}`, a.mo && `Order ${a.mo}`].filter(Boolean).join("\n"); // the BoM first: it is what the floor and the owner look for
   return [a.to && `${a.to}, please`, order, a.units ? `Needed: ${a.what}` : a.what, `By the end of ${formatDayShort(a.due)}`, a.units && a.done !== null && a.need !== null ? `Done so far: ${formatFigure(a.done)} of ${formatFigure(a.need)}` : ""].filter(Boolean).join("\n");
 }

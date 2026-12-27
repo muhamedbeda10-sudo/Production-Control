@@ -55,7 +55,7 @@ const where = (a: Pick<DeptAsk, "mo" | "month" | "part" | "station">) => ({ mo: 
 /** How far back of its day a request's papers are looked for: one nobody will bring does not hold it for ever. */
 const PAPERS_BACK = 7;
 /** The papers not in that could still show it, from the day it was asked to its own day; delivery waits for the MTR read
- *  after that day. A department whose paper is listed for the shop's other line alone is asked by that one. */
+ *  after that day. The box shop's departments work for LV and MB together, so either line's paper is waited for. */
 async function papersOut(line: ProductLine, station: Station, part: string, askedOn: string, due: string): Promise<string[]> {
   if (station === "Delivered") {
     const meta = await prisma.trackMeta.findUnique({ where: { id: 1 }, select: { mtrReadAt: true } });
@@ -63,9 +63,7 @@ async function papersOut(line: ProductLine, station: Station, part: string, aske
   }
   const from = papersFrom(line, station, part), first = [askedOn, addDaysISO(due, -PAPERS_BACK)].sort()[1], days: string[] = [];
   for (let d = first < due ? first : due; d <= due; d = addDaysISO(d, 1)) days.push(d);
-  const [owed, listed] = await Promise.all([Promise.all(days.map((d) => owedPapers(d))), prisma.plantDeptPaper.findMany({ where: { dept: { name: { in: from } } }, select: { line: true, dept: { select: { name: true } } } })]);
-  const own = new Set(listed.filter((p) => screenLineOf(p.line) === line).map((p) => p.dept.name));
-  const mine = (p: { dept: string; line: string }) => { const of = screenLineOf(p.line); return from.includes(p.dept) && (own.has(p.dept) ? of === line : !of || shopOf(of) === shopOf(line)); };
+  const owed = await Promise.all(days.map((d) => owedPapers(d))), mine = (p: { dept: string; line: string }) => { const of = screenLineOf(p.line); return from.includes(p.dept) && (!of || shopOf(of) === shopOf(line)); };
   return days.flatMap((d, i) => {
     const o = owed[i];
     return o ? [...new Set(notIn(o).filter(mine).map((p) => `${ASK_DEPT[station]} ${p.shift.toLowerCase()} of ${formatDayShort(d)}`))] : [`${ASK_DEPT[station]} of ${formatDayShort(d)}`];
@@ -197,22 +195,21 @@ export async function askUnits(a: AskUnits, by: By, at = new Date()): Promise<{ 
   return { id, message: v.message };
 }
 
-/** The order a sentence names, by its number or by a BoM one open order has. */
-function namedOrder(board: OrderBoard, name: string): BoardRow | null {
-  if (!name) return null;
+/** What a sentence is about: an order by its number, or a BoM; the BoM's one order comes with it. */
+function aboutOf(board: OrderBoard, name: string): { mo: string; bom: string } {
+  if (!name) return { mo: "", bom: "" };
   const is = (x: string) => x.trim().toUpperCase() === name.toUpperCase(), byMo = board.rows.find((r) => is(r.mo));
-  if (byMo) return byMo;
+  if (byMo) return { mo: byMo.mo, bom: byMo.bom };
   const byBom = board.rows.filter((r) => is(r.bom)), mos = [...new Set(byBom.map((r) => r.mo))];
-  if (mos.length > 1) throw new UserError(`${name} has ${formatFigure(mos.length)} orders: ${mos.slice(0, 6).join(", ")}. Name one of them.`, "invalid", { mo: "Name one of its orders." });
-  if (!byBom.length) throw new UserError(`${name} is not in this line's plans.`, "invalid", { mo: "No such order on this line." });
-  return byBom[0];
+  if (!byBom.length) throw new UserError(`${name} is not in this line's plans.`, "invalid", { mo: "No such BoM or order on this line." });
+  return { mo: mos.length === 1 ? mos[0] : "", bom: byBom[0].bom };
 }
 
 /** Keeps a plain sentence with a day, about an order or for a department. */
 export async function askWords(a: AskWords, by: By, at = new Date()): Promise<{ id: number; message: string; mo: string; bom: string }> {
   const n = await nowOf(at);
   if (a.due < n.today) throw new UserError("That day is over: pick today or a day after it.", "invalid", { due: "Pick today or a day after it." });
-  const order = namedOrder(n.board(a.line), a.mo), mo = order?.mo ?? "", bom = order?.bom ?? "";
+  const { mo, bom } = aboutOf(n.board(a.line), a.mo);
   const id = await writeAsk({ line: a.line, mo, month: "", bom, part: "", station: a.station ?? "", askedOn: day(n.run.papersTo ?? n.today), words: a.words, due: day(a.due) }, by, [], null);
   return { id, mo, bom, message: askMessage({ to: a.station ? ASK_DEPT[a.station] : "", line: a.line, mo, bom, what: a.words, due: a.due, units: false, done: null, need: null }) };
 }

@@ -42,7 +42,7 @@ export function AskedPage({ asks, next, lines, canAsk }: { asks: Asks; next: str
     ...(canAsk && (r.state === "cancelled" || (r.state === "done" && r.qty === null)) ? [{ label: "Follow it again", disabled: saving, onSelect: () => run(() => reopenAskAction({ id: r.id }), "Followed again") }] : []),
   ];
   const columns: Column<AskRow>[] = [
-    { id: "bom", header: "BoM", value: (r) => r.bom || r.mo || null, width: 175, pinned: true, cell: (r) => (r.mo ? <span className="new-two"><Link href={traceHref({ mo: r.mo, line: r.line })}><b>{r.bom || r.mo}</b></Link>{r.bom && <span className="hd-muted">{r.mo}</span>}</span> : <span className="hd-muted">No order</span>) },
+    { id: "bom", header: "BoM", value: (r) => r.bom || r.mo || null, width: 175, pinned: true, cell: (r) => (r.mo || r.bom ? <span className="new-two"><Link href={traceHref({ ...(r.mo ? { mo: r.mo } : { bom: r.bom }), line: r.line })}><b>{r.bom || r.mo}</b></Link>{r.bom && r.mo && <span className="hd-muted">{r.mo}</span>}</span> : <span className="hd-muted">No order</span>) },
     { id: "to", header: "Department", value: (r) => r.to || null, width: 130, cell: (r) => <span className="new-two"><span>{r.to || "–"}</span>{lines.length > 1 && !line && <span className="hd-muted">{LINE_NAME[r.line]}</span>}</span> },
     { id: "what", header: "Asked for", value: (r) => r.what, width: 230, cell: (r) => <span dir="auto" className="ask-what">{r.what}</span> },
     { id: "due", header: "Needed by", value: (r) => r.due, kind: "date", width: 105, cell: (r) => formatDayShort(r.due) },

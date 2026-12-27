@@ -41,7 +41,7 @@ const askCard: ActionDef<AskIn> = {
   name: "propose_ask", title: "Ask a department", access: "orders.ask", screens: FIGURE_SCREENS, line: (i) => i.line,
   description: "PROPOSE asking a department for units of a component of an order by a day (qty, mo, component, department), followed by the recorded papers: it closes by itself when they cover it, and shows as missed when its day is over, that day's papers are in and it is short. With no qty it is a plain sentence (words) about an order or for a department, closed by hand. again_of = the id of a waiting request this one takes the place of. The app sends nothing: the person passes the words on. It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve.",
   schema: { type: "object", additionalProperties: false, required: ["line", "by"], properties: {
-    line: LINE, mo: { type: "string", maxLength: 80, description: "The order as the plans write it; for a plain sentence a BoM with one order will do." }, month: { type: "string", maxLength: 20, description: "Its plan month, only for an order that stands in two." },
+    line: LINE, mo: { type: "string", maxLength: 80, description: "The order as the plans write it; for a plain sentence a BoM will do." }, month: { type: "string", maxLength: 20, description: "Its plan month, only for an order that stands in two." },
     component: { type: "string", maxLength: 40, description: "The component as Orders names it (Tank, Top cover, Main doors, Fins)." },
     department: { type: "string", enum: DEPTS, description: "Who is asked." },
     qty: { type: "integer", minimum: 1, description: "Units needed; left out = a plain sentence." },
