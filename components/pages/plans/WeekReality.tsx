@@ -49,6 +49,6 @@ export function Likely({ r, waiting }: { r: RowReality | undefined; /** Its figu
 }
 
 /** One component's two facts, for the press that opens its stations. */
-export const cellFacts = (item: Item, c: CellReality | undefined) => (c ? [{ label: "Likely out", value: c.leaves ? formatDayShort(c.leaves) : "–" }, { label: "By the week's end", value: `${fitWords(c)}${c.fits !== null && c.fits < c.left ? `, ${stepWord(item, c.step)} is full` : ""}` }] : []);
+export const cellFacts = (item: Item, c: CellReality | undefined, until: string | undefined) => (c ? [{ label: "Likely out", value: c.leaves ? formatDayShort(c.leaves) : "–" }, { label: `By ${until ? formatDayShort(until) : "the week's end"}`, value: `${fitWords(c)}${c.fits !== null && c.fits < c.left ? `, ${stepWord(item, c.step)} is full` : ""}` }] : []);
 /** The same two as a sheet's columns. */
-export const realitySheet = (r: RowReality | undefined) => ({ "Likely out": r?.leaves ?? "", "Fits by the week's end": r ? r.fits ?? "No pace" : "", "Does not fit": r && r.fits !== null ? r.left - r.fits : "" });
+export const realitySheet = (r: RowReality | undefined, until: string) => ({ "Likely out": r?.leaves ?? "", [`Fits by ${formatDayShort(until)}`]: r ? r.fits ?? "No pace" : "", "Does not fit": r && r.fits !== null ? r.left - r.fits : "" });

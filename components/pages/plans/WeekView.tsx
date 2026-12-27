@@ -80,10 +80,10 @@ export function WeekView({ plan, orders, mtrTo, d, seeDelivered, later, children
     { id: "month", header: "Month", value: (l) => unitsOf({ ...l, of: null }, "required"), kind: "number", width: wide ? 52 : 70, filterable: false, cell: (l) => figure(unitsOf(l, "required")) },
     { id: "left", header: "Left", value: (l) => unitsOf({ ...l, of: null }, "left"), kind: "number", width: wide ? 44 : 60, filterable: false, cell: (l) => <b>{figure(unitsOf(l, "left"))}</b> },
     { id: "done", header: picked ? "Done" : "Finished", value: (l) => weeklyCoverage(l.row, metric), kind: "number", width: wide ? 62 : 80, filterable: false, cell: (l) => { const c = weeklyCoverage(l.of ?? l.row, metric); return c === null ? NONE : formatPercent(c); } },
-    ...(!wide && real !== null ? [{ id: "likely", header: "Likely out", value: (l: Line) => realOf({ ...l, of: null })?.leaves ?? null, width: 130, filterable: false, cell: (l: Line) => <Likely r={realOf(l)} waiting={real === undefined} /> }] : []),
+    ...(!wide && real !== null ? [{ id: "likely", header: "Likely out", value: (l: Line) => realOf({ ...l, of: null })?.leaves ?? null, width: 160, filterable: false, cell: (l: Line) => <Likely r={realOf(l)} waiting={real === undefined} /> }] : []),
     ...(!wide ? items.map((it): Column<Line> => ({
       id: it, header: itemLabel(it), value: (l) => (l.row.items[it] ? weeklyWaits(it, l.row.items[it], metric).reduce((n, w) => n + w.left, 0) : null), width: 150, filterable: false,
-      cell: (l) => <Waits c={cellOf(l, it)} it={it} metric={metric} stages={weeklyStagesFor(it, stages)} real={realOf(l)?.items[it]} />,
+      cell: (l) => <Waits c={cellOf(l, it)} it={it} metric={metric} stages={weeklyStagesFor(it, stages)} real={realOf(l)?.items[it]} until={real?.until} />,
     })) : items.flatMap((it) => {
       const group = `${itemLabel(it)}, ${formatFigure(totals[it].done)} of ${formatFigure(totals[it].owed)} ${doneWord(metric, it)}`;
       return [
@@ -108,7 +108,7 @@ export function WeekView({ plan, orders, mtrTo, d, seeDelivered, later, children
           </div>} on={(needle ? 1 : 0) + (picked ? 1 : 0)}
           actions={<>
             <Button icon={<Printer size={16} aria-hidden />} disabled={!lines.length} onClick={print}>Print</Button>
-            <Button icon={<Download size={16} aria-hidden />} disabled={!days.length} onClick={() => void downloadXlsx(sheetRows(days, items, stages, metric, orders, real ?? null), `Weekly plan ${plan.planNo} ${d.day}`, `Week ${plan.planNo}`)}>Excel</Button>
+            <Button icon={<Download size={16} aria-hidden />} disabled={!days.length || real === undefined} onClick={() => void downloadXlsx(sheetRows(days, items, stages, metric, orders, real ?? null), `Weekly plan ${plan.planNo} ${d.day}`, `Week ${plan.planNo}`)}>Excel</Button>
           </>} />
         <p className="new-says"><b>Week {plan.planNo}{now ? " so far" : `, made to ${formatDayShort(d.day)}`}: {formatFigure(plan.covered)} of its {formatFigure(plan.req)} components finished{plan.req > 0 && `, ${formatPercent(plan.covered / plan.req)}`}.</b> {real && <RealitySays r={real} />} {children}</p>
       </>}
@@ -120,7 +120,7 @@ export function WeekView({ plan, orders, mtrTo, d, seeDelivered, later, children
             head: (iso) => { const day = days.find((x) => x.iso === iso); return day && <DayHead day={day} done={day.rows.filter(doneOf).length} shown={isShown(iso)} onDone={() => setShownDone(flip(shownDone, iso))} />; },
           }}
           empty={<Empty title="Nothing in this week matches" action={<Button onClick={reset}>Clear the filters</Button>}>The box on top finds any order.</Empty>}
-          note={<>Left = whole units of the order still to finish, as By order says. {wide ? "Grey = not due that day. +8 W50 = what week 50 dated and this week's sheet left out." : "Press a component's figure for all its stations. A dash = not due that day."}{!wide && real && ` Likely out = the sheet's day and the delay of the last four weeks, or the day its stations reach it when that is later. Fits = reached by ${formatDayShort(real.until)} at the pace of the last ten recorded days: what stands ready goes first, then the sheet's order.`}{mtrTo && ` Counted to the last MTR, ${formatDayShort(mtrTo)}.`} Transformers alone: the other lines&apos; plans carry no week.</>} />
+          note={<>Left = whole units of the order still to finish, as By order says. {wide ? "Grey = not due that day. +8 W50 = what week 50 dated and this week's sheet left out." : "Press a component's figure for all its stations. A dash = not due that day."}{!wide && real && ` Likely out = the sheet's day and the delay of the last four weeks, or the day its stations reach it when that is later. Fits = reached by ${formatDayShort(real.until)} at the pace of the last ten recorded days: what stands ready goes first, then the sheet's order.${picked ? " Both are for the whole component, whatever departments are picked." : ""}`}{mtrTo && ` Counted to the last MTR, ${formatDayShort(mtrTo)}.`} Transformers alone: the other lines&apos; plans carry no week.</>} />
       </div>}
     />
   );
@@ -154,13 +154,13 @@ function Names({ l, hrefOf, onFold }: { l: Line; hrefOf: (to: { mo?: string; bom
 
 /** A component in one cell: what is left of it, and where it waits, the station with the most first. Its stations stand
  *  behind a press. */
-function Waits({ c, it, metric, stages, real }: { c: WeeklyPlanCell | undefined; it: Item; metric: WeeklyStage; stages: readonly WeeklyStage[]; real?: CellReality }) {
+function Waits({ c, it, metric, stages, real, until }: { c: WeeklyPlanCell | undefined; it: Item; metric: WeeklyStage; stages: readonly WeeklyStage[]; real?: CellReality; until?: string }) {
   if (!c) return <span className="hd-muted"><span aria-hidden>{NONE}</span><span className="hd-sr">{itemLabel(it)} not due</span></span>;
   const owed = owedOf(c), waits = weeklyWaits(it, c, metric), left = waits.reduce((n, w) => n + w.left, 0), most = [...waits].sort((a, b) => b.left - a.left)[0];
   return (
     <span className="new-two">
       <Popover label={`${itemLabel(it)}: its stations`} trigger={<button type="button" className="new-link">{owed <= 0 ? "Not counted" : left ? <b>{formatFigure(left)} left</b> : "Finished"}</button>}>
-        <Facts items={[{ label: "Asked for", value: <Asked c={c} what={itemLabel(it)} /> }, ...(owed <= 0 ? [] : stages.map((s) => ({ label: WEEKLY_STAGES.find((x) => x.value === s)!.label, value: <><Through c={c} s={s} /> of {formatFigure(owed)}</> }))), ...cellFacts(it, real)]} />
+        <Facts items={[{ label: "Asked for", value: <Asked c={c} what={itemLabel(it)} /> }, ...(owed <= 0 ? [] : stages.map((s) => ({ label: WEEKLY_STAGES.find((x) => x.value === s)!.label, value: <><Through c={c} s={s} /> of {formatFigure(owed)}</> }))), ...cellFacts(it, real, until)]} />
       </Popover>
       {most && <span className="hd-muted">{waitWord[most.stage]}{waits.length > 1 && ` ${formatFigure(most.left)}, +${waits.length - 1} more`}</span>}
       {owed > 0 && !left && <span className="hd-muted">{formatFigure(owed)} {doneWord(metric, it)}</span>}
@@ -203,7 +203,7 @@ function sheetRows(days: readonly WeeklyPlanDay[], items: readonly Item[], stage
     const c = weeklyCoverage(o, metric);
     return {
       Day: dayName(day), Order: o.mo, BoM: r.bom, SOI: r.soi ?? "", "Month plan": orders[o.mo]?.required ?? "", Left: orders[o.mo]?.left ?? "", "Finished %": c === null ? "" : Math.round(c * 100),
-      ...(real ? realitySheet(real.rows[realityKey(day.iso, r.bom, r.orders ? o.mo : undefined)]) : {}),
+      ...(real ? realitySheet(real.rows[realityKey(day.iso, r.bom, r.orders ? o.mo : undefined)], real.until) : {}),
       ...Object.fromEntries(items.flatMap((it) => [[`${itemLabel(it)} required`, o.items[it]?.req ?? ""], ...weeklyStagesFor(it, stages).map((s) => [`${itemLabel(it)} ${word(s).toLowerCase()}`, o.items[it]?.[s] ?? ""])])),
     };
   })));

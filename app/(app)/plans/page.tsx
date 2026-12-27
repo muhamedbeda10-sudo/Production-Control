@@ -37,7 +37,7 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
     const later = feed && feed.plan.planNo === feed.plan.currentPlanNo ? weekRealityOf(d.day).catch((e: unknown) => { logError("[plans] the week's likely days failed", e); return null; }) : null;
     return (
       <>{top}
-        {feed ? <WeekView key={feed.plan.planNo} {...feed} d={d} seeDelivered={trackerPartsSeen(hidden, "TR").delivered} later={later}><Suspense><Ended day={d.day} week={feed.plan.planNo!} /></Suspense></WeekView>
+        {feed ? <WeekView key={`${feed.plan.planNo}|${d.day}`} {...feed} d={d} seeDelivered={trackerPartsSeen(hidden, "TR").delivered} later={later}><Suspense><Ended day={d.day} week={feed.plan.planNo!} /></Suspense></WeekView>
           : <Page><PageHead title="Weekly plan" /><Empty title="No weekly plan yet">It shows once a weekly sheet is in.</Empty></Page>}</>
     );
   }

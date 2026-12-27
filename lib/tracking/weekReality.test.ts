@@ -35,6 +35,13 @@ describe("ADR 0144: the delay the plant really has", () => {
   });
 });
 
+describe("ADR 0144: what left, off the MTR", () => {
+  it("a line for two projects is read against the models of both", () => {
+    const lines = mtrLines([[SAT, "", "S0 & S1", "B1", "tank", "", "1", 5, "Done", ""], [SAT, "", "S1", "zzzz", "tank", "", "2", 1, "Done", ""]]);
+    expect(mtrOutOf(lines, [{ item: "tank", part: "Tank" }], { s1: ["b1"], s0: ["b7", "b8"] })).toMatchObject([{ soi: "s0 & s1", bom: "b1", qty: 5 }, { soi: "s1", bom: "b1", qty: 1 }]);
+  });
+});
+
 const cell = (req: number, cut = 0, weld = 0, shb = 0, finish = 0, more: Partial<WeeklyPlanCell> = {}): WeeklyPlanCell => ({ req, na: 0, osp: 0, over: 0, cut, weld, shb, finish, delivered: 0, mos: [], ...more });
 const day = (iso: string, rows: [bom: string, items: Partial<Record<Item, WeeklyPlanCell>>][]): WeeklyPlanDay => ({ iso, label: iso, isToday: false, isPast: false, req: 0, covered: 0, items: [], rows: rows.map(([bom, items]) => ({ bom, soi: null, description: null, urgent: false, mos: ["MO1"], req: 0, items })) });
 const plan = (...days: WeeklyPlanDay[]): WeeklyPlanTracker => ({ planNo: 52, planNos: [52], currentPlanNo: 52, days, req: 0, covered: 0 });

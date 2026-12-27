@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { serialOf } from "@/lib/domain/dates";
-import { PACE_DAYS, accuracySummaryOf, bottlenecksOf, componentFinishesOf, finishRowsOf, forecastChecksOf, pacesOf, routesOf, workdayAfter, type FlowFact, type FlowRules } from "./componentFlow";
+import { PACE_DAYS, accuracySummaryOf, bottlenecksOf, componentFinishesOf, corePace, finishRowsOf, forecastChecksOf, pacesOf, routesOf, workdayAfter, type FlowFact, type FlowRules } from "./componentFlow";
 
 const D = (iso: string) => serialOf(iso)!;
 // Friday off (the plant's mask)
@@ -43,6 +43,11 @@ describe("the pace", () => {
     const done = { ...fact("2026-12-14", "a", "Tank", [10])[0], stage: "", done: 10, made: 0 }, own = { ...fact("2026-12-14", "a", "Tank", [0, 0, 10], [0, 0, 2])[2] };
     const p = pacesOf([...fact("2026-12-13", "a", "Tank", [10, 9, 8, 0], [1, 1, 1]), done, own], D("2026-12-14"));
     expect(p.get("TR\u0000tank\u0000painting")!.perDay).toBe(1.5); // 1 + 2, not 1 + 2 + 2
+  });
+  it("ADR 0144: the core frame's shot blast is paced by its own papers, over the line's recorded days", () => {
+    const h = [...fact("2026-12-13", "a", "Core", [4, 4, 0, 0], [4, 4]), ...fact("2026-12-14", "a", "Core", [6, 6, 0, 0], [2, 2])];
+    expect(corePace(h, D("2026-12-14"), [{ day: D("2026-12-13"), qty: 3 }, { day: D("2026-12-14"), qty: 5 }, { day: D("2026-12-15"), qty: 90 }])).toBe(4);
+    expect(corePace(h, D("2026-12-14"), [])).toBeNull();
   });
   it(`reads only the line's last ${PACE_DAYS} recorded days`, () => {
     const h: FlowFact[] = [];

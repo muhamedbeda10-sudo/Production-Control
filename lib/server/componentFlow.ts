@@ -4,10 +4,12 @@ import { isoOf, serialOf } from "@/lib/domain/dates";
 import { isProductLine, type ProductLine } from "@/lib/domain/lines";
 import { routingOf, routingLines } from "@/lib/domain/rules/routing";
 import { targetRowOn } from "@/lib/domain/rules/targets";
-import { isOff, weekCompsOf, type TrackOutput } from "@/lib/tracking/engine";
+import { isShotBlastStage } from "@/lib/domain/terms";
+import { cellText } from "@/lib/tracking/cells";
+import { isOff, logLines, weekCompsOf, type TrackOutput } from "@/lib/tracking/engine";
 import { targetRows } from "@/lib/tracking/plantSettings";
 import {
-  PACE_DAYS, accuracySummaryOf, bottlenecksOf, componentFinishesOf, finishRowsOf, forecastChecksOf, lateComponentsOf, paceAt, pacesOf,
+  PACE_DAYS, accuracySummaryOf, bottlenecksOf, componentFinishesOf, finishRowsOf, forecastChecksOf, lateComponentsOf, corePace, paceAt, pacesOf,
   type FlowFact, type FlowOrder, type FlowRules,
 } from "@/lib/tracking/componentFlow";
 import { factStageFlow } from "./facts";
@@ -65,8 +67,10 @@ async function factsBetween(from: string, to: string): Promise<FlowFact[]> {
 export async function paceOn(line: ProductLine, day: string) {
   const run = await flowRun(day);
   if (!run) return null;
-  const paces = pacesOf(await factsBetween(addDaysISO(day, -HISTORY_DAYS), day), run.rd);
-  return { inp: run.inp, rd: run.rd, isOff: run.rules.isOff, pace: (component: string, stage: string) => paceAt(paces, run.rules, line, component, stage, run.rd)?.perDay ?? null };
+  const facts = await factsBetween(addDaysISO(day, -HISTORY_DAYS), day), paces = pacesOf(facts, run.rd);
+  const blasted = logLines(run.inp.log).flatMap((r) => (isShotBlastStage(cellText(r.stage)) && lc(cellText(r.part)) === "core" && typeof r.date === "number" && typeof r.qty === "number" ? [{ day: Math.floor(r.date), qty: r.qty }] : []));
+  const core = line === "TR" ? corePace(facts, run.rd, blasted) : null;
+  return { inp: run.inp, rd: run.rd, isOff: run.rules.isOff, pace: (component: string, stage: string) => (core !== null && component === "Core" && stage === "Painting" ? core : null) ?? paceAt(paces, run.rules, line, component, stage, run.rd)?.perDay ?? null };
 }
 
 /** The bottlenecks of a recorded day (the newest when none is asked). */
