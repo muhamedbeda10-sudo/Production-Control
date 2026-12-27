@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-Nothing yet.
+- **All the Production report's pages in sight on the strip** (#1369): its thirteen views stand closer, the last ones no longer cut off at a wide window.
 
 ## 2026-12-27 evening 111, Riyadh (the BoM first everywhere and Plans in drawings #1373, a switch for the cards #1380)
 

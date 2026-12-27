@@ -84,6 +84,8 @@ What Beda asked for since December that a new page must still do, by page. A box
 
 ## Before each release
 - [ ] `npm run compare:pages` says identical
+- [ ] Every report opened on the trial copy by its **live** definition (`get_reports` with its slug, never the seeded one): as it opens, on a day (`?day=`) and over a period (`?from=&to=`), the Production report first (109 broke every report over a period: the copy's own was by day)
+- [ ] Nothing in the release PR stands as "not tried": a page or a control nobody opened keeps it on `dev`
 - [ ] Number lock and screen lock on the live inputs
 - [ ] Full tests, types, lint, build; one review on the release PR
 - [ ] Live version read and each new page opened
