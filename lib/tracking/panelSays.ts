@@ -54,8 +54,8 @@ export function pushOf(rows: readonly NeedRow[], f: { ordered: number; left: num
 /** The day a component is expected in words, and how it stands against its due day. */
 export function endWords(e: Expected | undefined, left: number): { words: string; tone: Tone } {
   if (left <= 0) return { words: "Finished", tone: "ok" };
-  if (!e) return { words: "Not known", tone: "mid" };
-  if (!e.day) return { words: `No pace at ${(e.at ?? "a stage").toLowerCase()}`, tone: "bad" };
+  if (!e) return { words: "Not known yet", tone: "mid" };
+  if (!e.day) return { words: `Too few papers at ${(e.at ?? "a stage").toLowerCase()}`, tone: "bad" };
   return { words: formatDayShort(e.day), tone: (e.lateBy ?? 0) > 0 ? "bad" : "ok" };
 }
 

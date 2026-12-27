@@ -17,12 +17,12 @@ import { deptsOfRow, lineOfGroup, rowLabel } from "@/lib/tracking/dayDepts";
 import { dayMachines, rowMachine, type DayMachine } from "@/lib/tracking/dayMachines";
 import { addedByDay, lastPaper, manyOf, orderWords, roadOf, roadWords, usualWords } from "@/lib/tracking/look";
 import { inSheets, machineName } from "@/lib/tracking/machineDays";
-import { expectedOf } from "@/lib/tracking/orderSays";
+import { endKey, endSays, lastEnd } from "@/lib/domain/orderEnd";
 import { workByOrder, type WorkBy } from "@/lib/tracking/ordersNow";
 import { planRoad } from "@/lib/tracking/planRoads";
 import { WENT_LABEL } from "@/lib/tracking/rowPlaces";
 import { kindRows, totals } from "@/lib/tracking/workRules";
-import { componentFinishView } from "./componentFlow";
+import { orderEndsView } from "./componentFlow";
 import { dashboardTrendOf } from "./dashboardTrend";
 import { stopHoursByWindow } from "./downtime";
 import { logError } from "./errorLog";
@@ -83,11 +83,11 @@ const worked = oncePerInputs(async (day: string): Promise<Map<string, Worked[]>>
 });
 
 async function orderLook(line: ProductLine, of: { mo?: string; bom?: string }, day: string): Promise<Glance | null> {
-  const [one, late, work, finish, days] = await Promise.all([oneOrder(line, of, day), lateList(day), worked(day), soon(componentFinishView(await paperDay(day)).then((got) => ({ got }))), lastDays(day)]);
+  const [one, late, work, finish, days] = await Promise.all([oneOrder(line, of, day), lateList(day), worked(day), soon(orderEndsView(day).then((got) => ({ got }))), lastDays(day)]);
   if (!one) return null;
   const mos = [...new Set(one.rows.map((r) => r.mo))], mine = (late ?? []).filter((o) => o.line === line && mos.some((m) => m.toUpperCase() === o.mo.toUpperCase()));
   const ordered = one.rows.reduce((n, r) => n + r.required, 0), left = one.rows.reduce((n, r) => n + r.left, 0), daysLate = mine.length ? Math.max(...mine.map((o) => o.daysLate)) : null;
-  const says = orderWords({ ordered, left }, one.needs, finish?.got ? expectedOf(one.needs, mos, finish.got.rows.filter((r) => r.line === line)) : {}, daysLate);
+  const ends = left > 0 && finish ? lastEnd(mos.flatMap((m) => finish.got.get(endKey(line, m)) ?? [])) : null, says = orderWords({ ordered, left }, one.needs, ends, daysLate);
   const by = new Map<string, number>(), all = mos.flatMap((m) => work.get(m.toUpperCase()) ?? []).sort((a, b) => a.day.localeCompare(b.day)), last = all.at(-1);
   for (const w of all) by.set(w.day, (by.get(w.day) ?? 0) + w.pieces);
   const at = totals(all.flatMap((w) => w.by), (w) => [w.stage, w.machine].filter(Boolean).join(", "), (w) => w.pieces);
@@ -102,7 +102,7 @@ async function orderLook(line: ProductLine, of: { mo?: string; bom?: string }, d
     ]),
     facts: [
       ...(due && left > 0 ? [{ id: "due", label: "Due", value: formatDayShort(due), ...(daysLate ? { tone: "danger" as const } : {}) }] : []),
-      ...(says.expected ? [{ id: "expected", label: "Expected finish", value: formatDayShort(says.expected), ...(due && says.expected > due ? { tone: "danger" as const } : {}) }] : []),
+      ...(ends?.day ? [{ id: "expected", label: "Expected finish", value: endSays(ends), ...(due && ends.day > due ? { tone: "danger" as const } : {}) }] : []),
       ...(last ? [{ id: "paper", label: "Last paper", value: lastPaper(last) }] : left > 0 ? [{ id: "paper", label: "Papers", value: "None names it yet" }] : []),
       ...(reason ? [{ id: "reason", label: "Why late", value: reason }] : []),
     ],

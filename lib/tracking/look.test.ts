@@ -27,15 +27,12 @@ describe("an order's way through its stations", () => {
 
 describe("what a look says first", () => {
   it("an order: what is left, how late, what holds it", () => {
-    const w = orderWords({ ordered: 10, left: 8 }, [row("Tank", 10, [10, 4, 2])], {}, 3);
-    expect(w).toMatchObject({ lead: "8 of 10 still to finish, 3 days late", tone: "danger", expected: null });
+    const w = orderWords({ ordered: 10, left: 8 }, [row("Tank", 10, [10, 4, 2])], null, 3);
+    expect(w).toMatchObject({ lead: "8 of 10 still to finish, 3 days late", tone: "danger" });
     expect(w.holds).toMatch(/^Tank: /);
   });
-  it("an order is expected on its last component's day, and on no day when one has no pace", () => {
-    const rows = [row("Tank", 10, [2]), row("Cover", 10, [4])], day = (d: string | null) => ({ day: d, lateBy: null, at: null, byTarget: false });
-    expect(orderWords({ ordered: 10, left: 8 }, rows, { Tank: day("2026-12-30"), Cover: day("2026-12-28") }, null).expected).toBe("2026-12-30");
-    expect(orderWords({ ordered: 10, left: 8 }, rows, { Tank: day("2026-12-30"), Cover: day(null) }, null).expected).toBeNull();
-    expect(orderWords({ ordered: 10, left: 0 }, [], {}, null)).toMatchObject({ lead: "All 10 finished", tone: "success", expected: null });
+  it("an order with nothing left is finished", () => {
+    expect(orderWords({ ordered: 10, left: 0 }, [], null, null)).toMatchObject({ lead: "All 10 finished", tone: "success" });
   });
   it("a machine against its usual day", () => {
     expect(usualWords(40, 100)).toEqual({ lead: "40 pieces that day, 40% of a usual 100", tone: "danger" });
@@ -44,7 +41,7 @@ describe("what a look says first", () => {
     expect(usualWords(5, null).lead).toMatch(/Too few/);
   });
   it("a line's plan of the month", () => {
-    const r = { line: "TR" as const, month: "December 2026", planned: 100, done: 60, left: 40, workDays: 4, state: "short" as const, pace: 5, needs: 10, end: 80 };
+    const r = { line: "TR" as const, month: "December 2026", planned: 100, done: 60, left: 40, workDays: 4, state: "short" as const, pace: 5, needs: 10, end: 80, ends: null };
     expect(roadWords(r)).toEqual({ lead: "40 left in 4 working days: needs 10 a day, makes 5", tone: "danger" });
     expect(roadWords({ ...r, left: 0, state: "finished" }).tone).toBe("success");
     expect(roadWords({ ...r, needs: null, workDays: 0 }).lead).toBe("40 left and no working day of the month");

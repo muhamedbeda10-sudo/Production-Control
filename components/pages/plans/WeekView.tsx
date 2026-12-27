@@ -10,7 +10,7 @@ import { LineSign } from "@/components/pages/PartSign";
 import { LeftBar, ShareBar } from "@/components/pages/orders/Bars";
 import { WeekCards } from "@/components/pages/plans/WeekCards";
 import { PlansTabs } from "@/components/pages/plans/PlansTabs";
-import { Likely, cellFacts, realitySheet } from "@/components/pages/plans/WeekReality";
+import { Ending, cellFacts, realitySheet } from "@/components/pages/plans/WeekReality";
 import { useAddress } from "@/components/pages/useAddress";
 import { usePrinting } from "@/components/pages/usePrinting";
 import { ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
@@ -84,7 +84,7 @@ export function WeekView({ plan, orders, mtrTo, d, seeDelivered, later, children
     ...(!wide ? [] : [{ id: "month", header: "Month", value: (l: Line) => unitsOf({ ...l, of: null }, "required"), kind: "number" as const, width: 52, filterable: false, cell: (l: Line) => figure(unitsOf(l, "required")) }]),
     { id: "left", header: "Left", value: (l) => unitsOf({ ...l, of: null }, "left"), kind: "number", width: wide ? 44 : 100, filterable: false, cell: (l) => { const left = unitsOf(l, "left"), required = unitsOf(l, "required"); return wide || left === null || required === null ? <b>{figure(left)}</b> : <LeftBar left={left} required={required} />; } },
     { id: "done", header: picked ? "Done" : "Finished", value: (l) => weeklyCoverage(l.row, metric), kind: "number", width: wide ? 62 : 88, filterable: false, cell: (l) => { const c = weeklyCoverage(l.of ?? l.row, metric); return c === null ? NONE : wide ? formatPercent(c) : <ShareBar share={c} />; } },
-    ...(!wide && real !== null ? [{ id: "likely", header: "Likely out", value: (l: Line) => realOf({ ...l, of: null })?.leaves ?? null, width: 160, filterable: false, cell: (l: Line) => <Likely r={realOf(l)} waiting={real === undefined} /> }] : []),
+    ...(!wide && real !== null ? [{ id: "likely", header: "Expected finish", value: (l: Line) => realOf({ ...l, of: null })?.end?.day ?? null, width: 165, filterable: false, cell: (l: Line) => <Ending r={realOf(l)} until={real?.until} waiting={real === undefined} /> }] : []),
     ...(!wide ? items.map((it): Column<Line> => ({
       id: it, header: itemLabel(it), value: (l) => (l.row.items[it] ? weeklyWaits(it, l.row.items[it], metric).reduce((n, w) => n + w.left, 0) : null), width: 150, filterable: false,
       cell: (l) => <Waits c={cellOf(l, it)} it={it} metric={metric} stages={weeklyStagesFor(it, stages)} real={realOf(l)?.items[it]} until={real?.until} />,
@@ -123,7 +123,7 @@ export function WeekView({ plan, orders, mtrTo, d, seeDelivered, later, children
             head: (iso) => { const day = days.find((x) => x.iso === iso); return day && <DayHead day={day} done={day.rows.filter(doneOf).length} shown={isShown(iso)} onDone={() => setShownDone(flip(shownDone, iso))} />; },
           }}
           empty={<Empty title="Nothing in this week matches" action={<Button onClick={reset}>Clear the filters</Button>}>The box on top finds any order.</Empty>}
-          note={<>{wide ? "Grey = not due that day. +8 W50 = what week 50 dated and this week's sheet left out." : "Press a figure for its stations."}{!wide && real && picked && " Likely out is for the whole component, whatever departments are picked."}{mtrTo && ` Counted to the last MTR, ${formatDayShort(mtrTo)}.`}</>} />
+          note={<>{wide ? "Grey = not due that day. +8 W50 = what week 50 dated and this week's sheet left out." : "Press a figure for its stations."}{!wide && real && picked && " Expected finish is the whole order's, whatever departments are picked."}{mtrTo && ` Counted to the last MTR, ${formatDayShort(mtrTo)}.`}</>} />
       </div>}
     />
   );

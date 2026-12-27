@@ -78,8 +78,8 @@ describe("#1332: what is worked on, what finished, how the plans stand", () => {
       { iso: "2026-12-27", isPast: false, rows: [row(["4"], { TN: cell(10, 0) })] },
     ] } });
     feeds.weekRealityOf.mockResolvedValue({ rows: {
-      "2026-12-24|B|2": { items: { TN: { left: 1, fits: 1, step: "Painting", leaves: "2026-12-28" } } }, "2026-12-24|B|3": { items: { TN: { left: 6, fits: null, step: "Welding", leaves: null } } },
-      "2026-12-27|B": { items: { TN: { left: 10, fits: 4, step: "Welding", leaves: "2027-01-02" } } },
+      "2026-12-24|B|2": { items: { TN: { left: 1, fits: 1, step: "Painting", finish: "2026-12-28" } } }, "2026-12-24|B|3": { items: { TN: { left: 6, fits: null, step: "Welding", finish: null } } },
+      "2026-12-27|B": { items: { TN: { left: 10, fits: 4, step: "Welding", finish: "2027-01-02" } } },
     } });
     const rows = await load("weekPlan"), sum = (k: string) => rows.reduce((s, r) => s + Number(r[k]), 0);
     expect([sum("asked"), sum("finished"), sum("left")]).toEqual([30, 13, 17]);

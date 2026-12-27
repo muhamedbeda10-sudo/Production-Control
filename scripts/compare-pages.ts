@@ -59,7 +59,7 @@ function readyAt(rows: readonly BoardRow[]): Record<string, number> {
 async function lineOn(line: ProductLine, day: string) {
   const run = (await engineTracker(day))!, at = `${day} ${line}`;
   const before = boardOfRun(run, line, day, true).board.rows, open = boardOfRun(run, line, day).board.rows;
-  const [list, stations, late] = await Promise.all([ordersByOrder(line, day, { withClosed: true, delivered: true }), ordersByStation(line, day), lateList(day)]);
+  const [list, stations, late] = await Promise.all([ordersByOrder(line, day, { withClosed: true, delivered: true }).then((x) => x?.feed), ordersByStation(line, day), lateList(day)]);
   // By order: each order's figures, and where it is held
   const rows = new Map(list!.list.rows.map((r) => [keyOf(r), r]));
   same(`${at} orders`, rows.size, new Set(before.map(keyOf)).size);
