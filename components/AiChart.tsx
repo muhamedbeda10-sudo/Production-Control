@@ -19,6 +19,7 @@ import {
 import {
   OTHER_NAME, parseAiChart, pointsToLabel, targetCaption, type AiHistogramSpec, type AiKpiSpec, type AiParetoSpec, type AiPieSpec, type AiRadarSpec, type AiXYSpec,
 } from "@/lib/domain/aiChart";
+import { seriesSlots } from "@/lib/domain/reports/seriesSlots";
 
 // A chart the assistant put in its answer (a ```chart block) — in the chat,
 // in the inbox's reports and on their printout. Drawn the way the dashboards
@@ -123,10 +124,10 @@ function XYFigure({ spec }: { spec: AiXYSpec }) {
   // what the chart is about keeps its colour; the rest steps back to gray
   const dim = (s: string) => !one && hl.size > 0 && !hl.has(s);
   const palette = useContext(ChartPalette);
-  // the two shifts keep their colours on every chart, whichever came first in its rows
-  const slot = (s: string, i: number) => (spec.series.every((x) => x === "Day" || x === "Night") ? (s === "Day" ? 0 : 1) : i);
-  const seriesColor = (s: string, i: number) => (dim(s) ? OTHER : palette?.fill[slot(s, i)] ?? catColor(slot(s, i)));
-  const seriesInk = (s: string, i: number) => (dim(s) ? INK_ON_OTHER : palette?.ink[slot(s, i)] ?? catInk(slot(s, i)));
+  // a component and a shift keep their colours on every chart, whichever came first in its rows
+  const slots = seriesSlots(spec.series);
+  const seriesColor = (s: string, i: number) => (dim(s) ? OTHER : palette?.fill[slots[i]] ?? catColor(slots[i]));
+  const seriesInk = (s: string, i: number) => (dim(s) ? INK_ON_OTHER : palette?.ink[slots[i]] ?? catInk(slots[i]));
   const rows = spec.data.map((d, k) => ({ name: d.name, ...d.values, [ROW]: k }));
   const totals = new Map(spec.data.map((d) => [d.name, spec.series.reduce((t, s) => t + (d.values[s] ?? 0), 0)]));
   const lastBar = spec.series.reduce((k, s, i) => (spec.kinds[s] === "bar" ? i : k), -1);

@@ -32,6 +32,10 @@ describe("month plans (made-up orders)", () => {
     expect(rest).toEqual([]);
     expect(plan).toMatchObject({ month: "December 2026", orders: 3, planned: 23, made: 11, left: 12, late: 1, added: 1, changed: 3, cancelled: 1, fromSheet: 3, later: 1, file: "12-2026 Rev_9", came: "2026-12-09", typed: "2026-12-15" });
   });
+  it("keeps the units each day put on the plan or took off it, what came after the day apart", () => {
+    // 4 came from November with its 8, 3 was cancelled and 1 cut by 2; 5 and 1's own correction are of the 23rd
+    expect(plan.grew).toEqual([{ day: "2026-12-09", units: 5 }, { day: "2026-12-14", units: -9 }, { day: "2026-12-15", units: 8 }, { day: "", units: 4 }]);
+  });
   it("says each day in words, the newest first, up to the day asked", () => {
     expect(plan.days.map((d) => [d.day, planDayWords(d)])).toEqual([
       ["2026-12-15", "1 order moved here from an earlier plan"], ["2026-12-14", "1 order corrected. 1 order cancelled"], ["2026-12-09", "1 order added, 5 units"],
@@ -45,6 +49,7 @@ describe("month plans (made-up orders)", () => {
     const at = [{ ...was(7, "2026-12-09", [], tx("X/MO/7", 4, "Nov-2026")), action: "insert" as const, before: null, file: "11-2026 Rev_9.xlsx" }, was(7, "2026-12-15", tx("X/MO/7", 4, "Nov-2026"), tx("X/MO/7", 4), { file: "typed through the API" })];
     const [dec, nov] = monthPlansOf([row(7, tx("X/MO/7", 4), "2026-12-09", "11-2026 Rev_9.xlsx")], at, [], DAY);
     expect(dec).toMatchObject({ month: "December 2026", added: 0, changed: 1, file: null, typed: "2026-12-15" });
+    expect([dec.grew, nov.grew]).toEqual([[{ day: "2026-12-15", units: 4 }], [{ day: "2026-12-09", units: 4 }, { day: "2026-12-15", units: -4 }]]);
     expect(nov).toMatchObject({ month: "November 2026", added: 1, changed: 0, file: "11-2026 Rev_9", came: "2026-12-09" });
   });
   it("names a field it has no words for", () => {

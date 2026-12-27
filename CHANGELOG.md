@@ -8,6 +8,18 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **A card over every figure and link of a report** (#1343): the figure's last recorded days against its target and the orders it went on, or where it stands in its list; a link says what a press opens.
 - A definition may ask for a dot a person (`dots`), a bar on the screen alone (`show: "screen"`) and shares standing side by side for each line (`each`); the Excel file does not change. The version before refuses a definition with these keys: the Production report's definition is changed after the release answers, and put back before going back. No figure or rule changes, no migration.
 - Hadi 0.21.0: figures bolder than dashes, whole heads on narrow columns, lines between many columns.
+
+## 2026-12-27 afternoon 99, Riyadh (charts where a table made you work it out #1333; tables read easier, Hadi 0.20.0; the assistant's sets for work, finished and plans #1332)
+
+- Deploy note: no migration, no recorded figure changed. Way back: release 98, master `b875b0f7`.
+- **Charts where a table made you work it out** (#1333). No figure, rule or calculation changes; every bar is a figure the app already had.
+  - One order, and Setup › Parts maps (**Enough for**): the whole units each key part's pieces make beside the units ordered, the shortest first, station by station.
+  - Plans: how each month's plan came to what it asks for, from the first plan to the plan now, a step a day; the week by its days, asked and finished, and how much of what is left came from earlier weeks.
+  - Today: a department's share opens its components against their target; its rows are one press further.
+  - Orders, To push: each order's components as small bars, the one that holds it marked; the names and figures under the mouse or a press. The type stands under the order's number.
+  - Records, stops: the hours by machine and cause over the table.
+  - Reports: within a line, a component and a shift keep one colour on every chart, on the screen and in the Excel file, whichever came first; a stack keeps one order; a chart draws up to eight series (a machine that made seven components showed six), and a stack of more sums the smallest as Other, so its bar is the whole (painting and welding left them out).
+- **Tables read easier down their columns** (Hadi 0.20.0): a table of ten columns or more, or with heads in two lines, has a thin line between its columns, darker heads and bolder figures; a cell with only a dash is pale.
 - **What is worked on, what finished, how the plan stands** (#1332): six more sets for the assistant and the reports, read off the Orders and Plans pages' own feeds: the orders worked on and by which machine, the finished orders and which finished, the month plans with their pace, what changed in them, the week plan by order and component. Three lines; the week plan is the transformers' alone. No migration, no figure changed. The week's rows carry the day each is likely to go out and how many fit by the week's end, as the page shows them (#1338).
 
 ## 2026-12-27 afternoon 98, Riyadh (scrap and rework have a name #1327)

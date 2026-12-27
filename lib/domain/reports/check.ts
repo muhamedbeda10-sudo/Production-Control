@@ -671,7 +671,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
     const titleAlign = oneOf(x.titleAlign, EXCEL_ALIGNS, `${at}.titleAlign`); if (titleAlign) out.titleAlign = titleAlign;
     for (const [k, [lo, hi]] of Object.entries(LOOK_RANGES) as [keyof typeof LOOK_RANGES, readonly [number, number]][]) { const n = int(x[k], `${at}.${k}`, lo, hi); if (n !== undefined) out[k] = n; }
     for (const k of LOOK_COLORS) { const c = hex(x[k], `${at}.${k}`); if (c) out[k] = c; }
-    const series = list(x.series, `${at}.series`, 6).flatMap((c, i) => hex(c, `${at}.series[${i}]`) ?? []); if (series.length) out.series = series;
+    const series = list(x.series, `${at}.series`, 8).flatMap((c, i) => hex(c, `${at}.series[${i}]`) ?? []); if (series.length) out.series = series;
     if (x.lines !== undefined) {
       if (!isObj(x.lines)) err(`${at}.lines`, "must be {TR?, LV?, MB?}");
       else {
