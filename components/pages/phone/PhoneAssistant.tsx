@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Camera } from "lucide-react";
-import { Assistant, Button, IconButton, Microphone, ReadAloud, plainAnswer, useToast } from "hadi-ui";
+import { Assistant, Button, IconButton, ReadAloud, plainAnswer, useToast } from "hadi-ui";
 import { fresh, isBusy, mendCard, openTalk, pressCard, readSince, send, stopIt, takeUp, useHeld } from "@/components/pages/assistant/conversation";
 import { putFiles, takeDropped } from "@/components/pages/assistant/files";
+import Speak from "@/components/pages/assistant/Speak";
 import { MORE, READ, SINCE, sinceTurn, turnsOf } from "@/components/pages/assistant/turns";
 import { useTalks } from "@/components/pages/assistant/useTalks";
 import type { AssistantAnswer } from "@/lib/domain/assistant/answer";
@@ -56,7 +57,7 @@ export default function PhoneAssistant({ online }: { online: boolean }) {
         <ReadAloud text={plainAnswer(t.answer ?? t.text ?? "")} />
         {done && t.id === `a${last.id}` && !last.more && !last.answer!.choices && !last.cards.length && !busy && !closed && <Button onClick={() => ask(MORE, true)}><span lang="ar">{MORE}</span></Button>}
       </>}
-      tools={(box) => <><Draft {...box} online={online} /><CameraButton /><Microphone {...box} /></>}
+      tools={(box) => <><Draft {...box} online={online} /><CameraButton /><Speak {...box} /></>}
     />
   );
 }
