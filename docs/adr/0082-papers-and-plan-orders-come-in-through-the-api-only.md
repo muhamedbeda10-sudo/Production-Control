@@ -1,10 +1,10 @@
 # Papers and plan orders come in through the API only
 
-Amends ADR 0077 (the papers typed by hand on Record papers; the plan files by their layout on Plan orders) and the "one order by hand" of #400. The rules of a recording (ADR 0041, the per-line rights, the duplicate checks) and of a plan change (#400: a cancel or a model corrected needs its reason) stay as they are.
+Amended ADR 0077, since superseded by ADR 0142 (the papers typed by hand on Record papers; the plan files by their layout on Plan orders) and the "one order by hand" of #400. The rules of a recording (ADR 0041, the per-line rights, the duplicate checks) and of a plan change (#400: a cancel or a model corrected needs its reason) stay as they are.
 
 ## Context
 
-Beda 13-12 (#625), after the AI left the app (ADR 0077, #589): the Plan Tracker still had **Record papers** (photos kept, rows typed by hand, Confirm) and **Plan orders** (a monthly file, or one order by hand). He asked why they are there with the AI gone and said: «اى حاجه كانت تعتمد ع ال AI شيلها». The papers come in on WhatsApp and Hermes records them every 5 minutes through the API (ADR 0079); the plan files and the reports are Claude's through the API (#603, #604). Nobody types on those two screens any more.
+Beda 13-12 (#625), after the AI left the app (#589): the Plan Tracker still had **Record papers** (photos kept, rows typed by hand, Confirm) and **Plan orders** (a monthly file, or one order by hand). He asked why they are there with the AI gone and said: «اى حاجه كانت تعتمد ع ال AI شيلها». The papers come in on WhatsApp and Hermes records them every 5 minutes through the API (ADR 0079); the plan files and the reports are Claude's through the API (#603, #604). Nobody types on those two screens any more.
 
 ## Decision
 

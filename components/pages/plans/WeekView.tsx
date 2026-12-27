@@ -3,7 +3,7 @@
 import { useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Download, Printer } from "lucide-react";
-import { Badge, Button, DataTable, Empty, Link, MultiSelect, PageBar, SearchInput, Select, Status, type Column } from "hadi-ui";
+import { Badge, Button, DataTable, Empty, Facts, Link, MultiSelect, PageBar, Popover, SearchInput, Segmented, Select, Status, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { PlansTabs } from "@/components/pages/plans/PlansTabs";
@@ -14,12 +14,13 @@ import { formatDayShort, formatFigure, formatPercent } from "@/lib/domain/format
 import { plansHref, traceHref } from "@/lib/domain/links";
 import { itemLabel } from "@/lib/domain/orderBoard";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
-import { WEEKLY_STAGES, filterWeeklyDays, owedOf, weeklyCoverage, weeklyMetricOf, weeklyStagesFor, weeklyStagesOf, type WeeklyPlanCell, type WeeklyPlanDay, type WeeklyPlanMoRow, type WeeklyPlanRow, type WeeklyPlanTracker, type WeeklyStage } from "@/lib/domain/weeklyPlanView";
+import { WEEKLY_STAGES, filterWeeklyDays, owedOf, weeklyCoverage, weeklyMetricOf, weeklyStagesFor, weeklyStagesOf, weeklyWaits, type WeeklyPlanCell, type WeeklyPlanDay, type WeeklyPlanMoRow, type WeeklyPlanRow, type WeeklyPlanTracker, type WeeklyStage } from "@/lib/domain/weeklyPlanView";
 import type { WeekPlan } from "@/lib/tracking/planHistory";
 
 const NONE = "–";
 const many = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "" : "s"}`;
 /** What the measured stage did to a component: the core frame's last stage is its shot blast. */
+const waitWord: Record<WeeklyStage, string> = { cut: "cutting", weld: "welding", shb: "blasting", finish: "painting", delivered: "delivery" };
 const doneWord = (s: WeeklyStage, it: Item) => (s === "cut" ? "cut" : s === "weld" ? "welded" : s === "delivered" ? "delivered" : s === "shb" || isPaintExempt(it) ? "blasted" : "painted");
 const isBalance = (d: WeeklyPlanDay) => d.iso.endsWith("-balance");
 const dayName = (d: WeeklyPlanDay) => (isBalance(d) ? "Left from earlier weeks" : d.label);
@@ -28,14 +29,14 @@ const dayName = (d: WeeklyPlanDay) => (isBalance(d) ? "Left from earlier weeks" 
 interface Line { key: string; day: string; row: WeeklyPlanRow; of: WeeklyPlanMoRow | null; open: boolean }
 type Orders = Record<string, { required: number; left: number }>;
 
-/** Plans, The week (ADR 0134, 0141): one week's promises by oven day, a row a project and its orders under it, the pieces
- *  through each stage. What a day has finished is folded, and its head says how many rows that is. Every pick is in the
+/** Plans, The week (ADR 0134, 0141): one week's promises by oven day, a row a project and its orders under it, a cell a
+ *  component: what is left of it and where it waits, its stations on a press; "All stations" is the whole table. What a day has finished is folded, and its head says how many rows that is. Every pick is in the
  *  address. The transformers' alone: the other lines' plans carry no week. */
 export function WeekView({ plan, orders, mtrTo, d, seeDelivered, children }: {
   plan: WeeklyPlanTracker; orders: Orders; mtrTo: string | null; d: PageDay; seeDelivered: boolean; /** What the weeks before it ended at. */ children: ReactNode;
 }) {
   const router = useRouter(), [going, go] = useTransition(), { printing, print } = usePrinting();
-  const [find, setFind] = useAddress("find"), [stage, setStage] = useAddress("stage"), [shownDone, setShownDone] = useAddress("done"), [unfolded, setUnfolded] = useAddress("open");
+  const [find, setFind] = useAddress("find"), [stage, setStage] = useAddress("stage"), [shownDone, setShownDone] = useAddress("done"), [unfolded, setUnfolded] = useAddress("open"), [wideRaw, setWide] = useAddress("full"), wide = wideRaw === "1";
   const departments = WEEKLY_STAGES.filter((s) => seeDelivered || s.value !== "delivered"), asked = stage.split(","), chosen = departments.filter((s) => asked.includes(s.value));
   // all of them is the whole plan again, measured by what is finished
   const picked = chosen.length === departments.length ? "" : chosen.map((s) => s.value).join(",");
@@ -69,17 +70,20 @@ export function WeekView({ plan, orders, mtrTo, d, seeDelivered, children }: {
   };
   const cellOf = (l: Line, it: Item) => (l.of ?? l.row).items[it];
   const columns: Column<Line>[] = [
-    { id: "order", header: "Order", value: (l) => l.row.bom, width: 155, pinned: items.length > 4, filterable: false, cell: (l) => <Names l={l} hrefOf={hrefOf} onFold={() => setUnfolded(flip(unfolded, `${l.day}|${l.row.bom}`))} /> },
-    { id: "month", header: "Month", value: (l) => unitsOf({ ...l, of: null }, "required"), kind: "number", width: 52, filterable: false, cell: (l) => figure(unitsOf(l, "required")) },
-    { id: "left", header: "Left", value: (l) => unitsOf({ ...l, of: null }, "left"), kind: "number", width: 44, filterable: false, cell: (l) => <b>{figure(unitsOf(l, "left"))}</b> },
-    { id: "done", header: picked ? "Done" : "Finished", value: (l) => weeklyCoverage(l.row, metric), kind: "number", width: 62, filterable: false, cell: (l) => { const c = weeklyCoverage(l.of ?? l.row, metric); return c === null ? NONE : formatPercent(c); } },
-    ...items.flatMap((it) => {
+    { id: "order", header: "Order", value: (l) => l.row.bom, width: wide ? 155 : 180, pinned: wide && items.length > 4, filterable: false, cell: (l) => <Names l={l} hrefOf={hrefOf} onFold={() => setUnfolded(flip(unfolded, `${l.day}|${l.row.bom}`))} /> },
+    { id: "month", header: "Month", value: (l) => unitsOf({ ...l, of: null }, "required"), kind: "number", width: wide ? 52 : 70, filterable: false, cell: (l) => figure(unitsOf(l, "required")) },
+    { id: "left", header: "Left", value: (l) => unitsOf({ ...l, of: null }, "left"), kind: "number", width: wide ? 44 : 60, filterable: false, cell: (l) => <b>{figure(unitsOf(l, "left"))}</b> },
+    { id: "done", header: picked ? "Done" : "Finished", value: (l) => weeklyCoverage(l.row, metric), kind: "number", width: wide ? 62 : 80, filterable: false, cell: (l) => { const c = weeklyCoverage(l.of ?? l.row, metric); return c === null ? NONE : formatPercent(c); } },
+    ...(!wide ? items.map((it): Column<Line> => ({
+      id: it, header: itemLabel(it), value: (l) => (l.row.items[it] ? weeklyWaits(it, l.row.items[it], metric).reduce((n, w) => n + w.left, 0) : null), width: 150, filterable: false,
+      cell: (l) => <Waits c={cellOf(l, it)} it={it} metric={metric} stages={weeklyStagesFor(it, stages)} />,
+    })) : items.flatMap((it) => {
       const group = `${itemLabel(it)}, ${formatFigure(totals[it].done)} of ${formatFigure(totals[it].owed)} ${doneWord(metric, it)}`;
       return [
         { id: `${it}:req`, header: "Req", group, value: (l: Line) => l.row.items[it]?.req ?? null, kind: "number" as const, width: 52, sortable: false, filterable: false, cell: (l: Line) => <Asked c={cellOf(l, it)} what={itemLabel(it)} /> },
         ...weeklyStagesFor(it, stages).map((s): Column<Line> => ({ id: `${it}:${s}`, header: WEEKLY_STAGES.find((x) => x.value === s)!.short, group, value: (l) => l.row.items[it]?.[s] ?? null, kind: "number", width: 37, sortable: false, filterable: false, cell: (l) => <Through c={cellOf(l, it)} s={s} /> })),
       ];
-    }),
+    })),
   ];
   const now = plan.planNo === plan.currentPlanNo, reset = () => { setFind(""); setStage(""); };
 
@@ -92,6 +96,7 @@ export function WeekView({ plan, orders, mtrTo, d, seeDelivered, children }: {
             <Select aria-label="Week" value={String(plan.planNo)} disabled={going} options={plan.planNos.map((w) => ({ value: String(w), label: `Week ${w}${w === plan.currentPlanNo ? ", this week" : ""}` }))}
               onChange={(e) => { const w = Number(e.target.value); go(() => router.push(dayHref(`${plansHref("week")}${w === plan.currentPlanNo ? "" : `&plan=${w}`}`, d))); }} />
             <SearchInput label="Search in this week" placeholder="Filter these orders" value={find} onChange={setFind} />
+            <Segmented label="Columns" value={wide ? "all" : "short"} onChange={(v) => setWide(v === "all" ? "1" : "")} options={[{ value: "short", label: "What is left" }, { value: "all", label: "All stations" }]} />
             <MultiSelect label="Departments" value={picked ? picked.split(",") : []} onChange={(v) => setStage(v.join(","))} options={departments.map((s) => ({ value: s.value, label: s.label }))} />
           </div>} on={(needle ? 1 : 0) + (picked ? 1 : 0)}
           actions={<>
@@ -100,15 +105,15 @@ export function WeekView({ plan, orders, mtrTo, d, seeDelivered, children }: {
           </>} />
         <p className="new-says"><b>Week {plan.planNo}{now ? " so far" : `, made to ${formatDayShort(d.day)}`}: {formatFigure(plan.covered)} of its {formatFigure(plan.req)} components finished{plan.req > 0 && `, ${formatPercent(plan.covered / plan.req)}`}.</b> {children}</p>
       </>}
-      table={<div className="new-list new-week">
-        <DataTable key={`${plan.planNo}|${picked}`} fill={!printing} full label={`Weekly plan, week ${plan.planNo}`} noun={{ one: "row", other: "rows" }} columns={columns} rows={lines} rowKey={(l) => l.key} busy={going}
+      table={<div className="new-list new-week" data-full={wide || undefined}>
+        <DataTable key={`${plan.planNo}|${picked}|${wide}`} fill={!printing} full phone={wide ? undefined : "cards"} label={`Weekly plan, week ${plan.planNo}${wide ? ", all stations" : ""}`} noun={{ one: "row", other: "rows" }} columns={columns} rows={lines} rowKey={(l) => l.key} busy={going}
           groupBy={{
             key: (l) => l.day,
             closed: (iso) => !printing && !!days.find((x) => x.iso === iso)?.rows.every(doneOf),
             head: (iso) => { const day = days.find((x) => x.iso === iso); return day && <DayHead day={day} done={day.rows.filter(doneOf).length} shown={isShown(iso)} onDone={() => setShownDone(flip(shownDone, iso))} />; },
           }}
           empty={<Empty title="Nothing in this week matches" action={<Button onClick={reset}>Clear the filters</Button>}>The box on top finds any order.</Empty>}
-          note={<>Left = whole units of the order still to finish, as By order says. Grey = not due that day. +8 W50 = what week 50 dated and this week&apos;s sheet left out.{mtrTo && ` Counted to the last MTR, ${formatDayShort(mtrTo)}.`} Transformers alone: the other lines&apos; plans carry no week.</>} />
+          note={<>Left = whole units of the order still to finish, as By order says. {wide ? "Grey = not due that day. +8 W50 = what week 50 dated and this week's sheet left out." : "Press a component's figure for all its stations. A dash = not due that day."}{mtrTo && ` Counted to the last MTR, ${formatDayShort(mtrTo)}.`} Transformers alone: the other lines&apos; plans carry no week.</>} />
       </div>}
     />
   );
@@ -136,6 +141,22 @@ function Names({ l, hrefOf, onFold }: { l: Line; hrefOf: (to: { mo?: string; bom
       {row.orders ? <span><button type="button" className="new-link" aria-expanded={l.open} onClick={onFold}><b>{many(row.orders.length, "order")}</b></button></span>
         : row.mos.map((mo) => <Link key={mo} href={hrefOf({ mo })}><b>{mo}</b></Link>)}
       <span className="hd-muted"><Link href={hrefOf({ bom: row.bom })}>{row.bom}</Link>{row.urgent && <> <Badge>Urgent</Badge></>}</span>
+    </span>
+  );
+}
+
+/** A component in one cell: what is left of it, and where it waits, the station with the most first. Its stations stand
+ *  behind a press. */
+function Waits({ c, it, metric, stages }: { c: WeeklyPlanCell | undefined; it: Item; metric: WeeklyStage; stages: readonly WeeklyStage[] }) {
+  if (!c) return <span className="hd-muted"><span aria-hidden>{NONE}</span><span className="hd-sr">{itemLabel(it)} not due</span></span>;
+  const owed = owedOf(c), waits = weeklyWaits(it, c, metric), left = waits.reduce((n, w) => n + w.left, 0), most = [...waits].sort((a, b) => b.left - a.left)[0];
+  return (
+    <span className="new-two">
+      <Popover label={`${itemLabel(it)}: its stations`} trigger={<button type="button" className="new-link">{owed <= 0 ? "Not counted" : left ? <b>{formatFigure(left)} left</b> : "Finished"}</button>}>
+        <Facts items={[{ label: "Asked for", value: <Asked c={c} what={itemLabel(it)} /> }, ...(owed <= 0 ? [] : stages.map((s) => ({ label: WEEKLY_STAGES.find((x) => x.value === s)!.label, value: <><Through c={c} s={s} /> of {formatFigure(owed)}</> })))]} />
+      </Popover>
+      {most && <span className="hd-muted">{waitWord[most.stage]}{waits.length > 1 && ` ${formatFigure(most.left)}, +${waits.length - 1} more`}</span>}
+      {owed > 0 && !left && <span className="hd-muted">{formatFigure(owed)} {doneWord(metric, it)}</span>}
     </span>
   );
 }

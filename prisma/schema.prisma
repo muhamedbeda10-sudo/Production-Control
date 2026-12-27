@@ -38,6 +38,7 @@ model User {
   aiActions    AiAction[]
   aiFiles      AiFile[]
   apiTokens    ApiToken[]
+  assistantTalks AssistantTalk[]
 }
 
 // A person's own view settings — the Plan Tracker's columns, folded and
@@ -1038,4 +1039,78 @@ model ErrorLog {
   lastAt    DateTime @default(now())
 
   @@index([lastAt])
+}
+
+// ---- the assistant beside the pages (ADR 0142, #1328) ----
+
+// Its one row of settings: the month's limit in dollars, and what the provider last refused us for ("key" | "credit",
+// "" = nothing), kept until it takes a question again.
+model AssistantSetup {
+  id        Int      @id @default(1)
+  monthMost Decimal  @default(50) @db.Decimal(6, 2)
+  trouble   String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+// One talk of an account with it. Gone 30 days after its last question unless pinned.
+model AssistantTalk {
+  id        Int            @id @default(autoincrement())
+  userId    Int
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String         @default("")
+  // the person named it: the assistant names it no more
+  named     Boolean        @default(false)
+  pinned    Boolean        @default(false)
+  // what was said to the model and by it, as it goes back letter for letter with the next question (so text: jsonb
+  // would put its keys in another order): symbols, never a real name
+  said      String         @default("[]")
+  // what each symbol stands for
+  ledger    Json           @default("{}")
+  // the instructions, tools and model it was begun with: under others it begins anew
+  madeFor   String         @default("")
+  // the records' stamp its figures were read at
+  stamp     String         @default("")
+  createdAt DateTime       @default(now())
+  lastAt    DateTime       @default(now())
+  asks      AssistantAsk[]
+
+  @@index([userId, lastAt])
+}
+
+// One question and its answer.
+model AssistantAsk {
+  id        Int           @id @default(autoincrement())
+  talkId    Int
+  talk      AssistantTalk @relation(fields: [talkId], references: [id], onDelete: Cascade)
+  question  String
+  // more of the answer before it, asked by its button
+  detailed  Boolean       @default(false)
+  // the address of the page it was asked on
+  place     String        @default("")
+  // working | done | failed | stopped
+  state     String        @default("working")
+  // what it is looking up now
+  doing     String        @default("")
+  // why there is no answer: month | away | key | credit | off | right | unsure | long | declined | steps | fault
+  why       String        @default("")
+  // AssistantAnswer (lib/domain/assistant/answer.ts), the real figures and names in it
+  answer    Json?
+  cost      Decimal       @default(0) @db.Decimal(10, 6)
+  steps     Int           @default(0)
+  model     String        @default("")
+  createdAt DateTime      @default(now())
+  // moved at every step: one that stands still was lost with its server
+  seenAt    DateTime      @default(now())
+  doneAt    DateTime?
+
+  @@index([talkId, id])
+}
+
+// What a factory day's questions cost, in dollars: the month's limit is counted here. It outlives the talks.
+model AssistantSpend {
+  day       DateTime @id @db.Date
+  cost      Decimal  @default(0) @db.Decimal(10, 6)
+  asks      Int      @default(0)
+  createdAt DateTime @default(now())
 }

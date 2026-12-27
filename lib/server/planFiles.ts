@@ -5,7 +5,7 @@ import { monthOfName, orderOf, planMonthsOf, readTxPlanSheet, typedOrderFile, ty
 import { boxOrderOf, boxPlanMonthsOf, readBoxPlanSheet, typedBoxOrderFile, type TypedBoxOrder } from "@/lib/tracking/boxPlanUpload";
 import { trackingInputs, type PlanFile } from "@/lib/server/tracking";
 
-// A line's plan orders coming in by their layout (ADR 0077: no AI reads them), for the API's cards (#603, #625): a
+// A line's plan orders coming in by their layout (ADR 0142: no AI reads them), for the API's cards (#603, #625): a
 // monthly plan file (TX, LV, MB) and one order typed (added, its quantity, cancelled = 0, its model corrected).
 
 /** A monthly plan: the transformers' (TX), the LV panels' (Sub-Station file) or the meter boxes'. */

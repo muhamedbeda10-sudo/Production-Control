@@ -31,7 +31,7 @@ What Beda asked for since December that a new page must still do, by page. A box
 - [x] What is left by type, a line at a time; each type opens its orders
 - [x] The working days of queue at each station, by its slowest component; what has no pace named apart
 - [x] Late orders at the end of each recorded day of the month
-- [x] The week: how much of its sheet, rows left from earlier weeks, days that passed open; day by day with one search box, finished rows folded
+- [x] The week: how much of its sheet, rows left from earlier weeks, days that passed open; day by day with one search box, finished rows folded; one cell a component (what is left and where it waits), its stations on a press, the whole table under All stations
 - [x] A pasted list beside a plan: only there, only here, different; the differences copied; nothing changed by it
 - [x] Print or Excel of each view
 

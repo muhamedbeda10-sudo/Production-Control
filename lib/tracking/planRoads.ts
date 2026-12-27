@@ -79,7 +79,7 @@ export function stationQueues(rows: readonly QueueStep[], lines: readonly Produc
     const slow = [...of].sort((a, b) => (b.daysToClear ?? -1) - (a.daysToClear ?? -1) || b.waiting - a.waiting)[0], { line, stage } = slow, at = STATION[stage.toLowerCase()];
     // a transformer's painting takes its shot blast too in the facts, and Orders has a station for each: the days open the one with the most work
     const [blast, own] = [at === "Painting" ? ready.get(readyKey(line, "ShotBlast")) ?? 0 : 0, ready.get(readyKey(line, at)) ?? 0], station = blast > own ? "ShotBlast" : at, name = blast ? "blasting and painting" : stage.toLowerCase();
-    return { line, stage, station, label: `${LINE_NAME[line]}, ${name}`, short: `${line}, ${name}`, days: slow.daysToClear, component: componentName(slow.component), find: slow.component.replace(/^Arrester Bracket$/i, "Arrester"), units: slow.waiting, waiting: own + blast };
+    return { line, stage, station, label: `${LINE_NAME[line]}, ${name}`, short: `${line}, ${name}`, days: slow.daysToClear, component: componentName(slow.component), find: componentName(slow.component).replace(/^Arrester Bracket$/i, "Arrester"), units: slow.waiting, waiting: own + blast };
   }).filter((q) => q.waiting > 0).sort((a, b) => (b.days ?? -1) - (a.days ?? -1) || b.waiting - a.waiting);
 }
 export function queueTitle(queues: readonly StationQueue[]): string {

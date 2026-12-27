@@ -20,6 +20,9 @@ const NOT_AUDITED: Record<string, string> = {
   LoginFailure: "the sign-in throttle's counters (ADR 0009)",
   // the assistant's own records: append-only, private (lib/domain/ai.ts AI_PRIVATE_TABLES)
   AiFile: "photos sent to the API, kept 14 days",
+  AssistantTalk: "a person's own talk with the assistant (ADR 0142), theirs alone; gone after 30 days unless pinned",
+  AssistantAsk: "a question of such a talk and its answer: nothing of the factory's records",
+  AssistantSpend: "what the assistant cost a day: counted up by the server alone",
   AuditLog: "the audit log itself",
   // records that are their own history: append-only, each row with who and when
   TrackMeta: "the stamp of the inputs in force, moved by every logged recording",

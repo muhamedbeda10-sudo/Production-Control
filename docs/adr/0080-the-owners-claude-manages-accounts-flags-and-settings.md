@@ -1,8 +1,8 @@
 # The owner's Claude manages the accounts, the flags and the shift hours through the API
 
-Amends ADR 0061 item 5 (out of the assistant's reach: accounts, rights, settings, flags) and ADR 0076 (the API is the assistant's tools). Follows ADR 0077 (the app has no AI of its own; Claude works it through the API).
+Amends ADR 0061 item 5 (out of the assistant's reach: accounts, rights, settings, flags) and ADR 0076 (the API is the assistant's tools). Followed ADR 0077 (no AI in the app), since superseded by ADR 0142.
 
-Beda 13-12 (#605): «خدوا الصلاحيات الكاملة سواء إضافة حتى أعضاء أو يوزرز، عايزكوا تعملوا كل حاجة عادي جوا». Since ADR 0077 nobody chats in the app: the project's Claude works it through `/api/v1` with the owner's token, and the owner wants it to make accounts and give rights like he does on Users & Permissions.
+Beda 13-12 (#605): «خدوا الصلاحيات الكاملة سواء إضافة حتى أعضاء أو يوزرز، عايزكوا تعملوا كل حاجة عادي جوا». Since ADR 0142 nobody chats in the app: the project's Claude works it through `/api/v1` with the owner's token, and the owner wants it to make accounts and give rights like he does on Users & Permissions.
 
 ## Decision
 

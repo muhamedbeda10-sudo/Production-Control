@@ -17,17 +17,18 @@ const NONE = "–", OPEN = "open";
 const KIND: Record<DiffKind, string> = { missing: "In their list, not in our plans", cancelled: "In their list, cancelled here", line: "In their list, on another line here", qty: "Different quantity", ours: "In our plan, not in their list", same: "The same" };
 /** The list as it was left: an order opened from it and Back does not ask for the paste again. */
 let kept: { text: string; picked: Against | null; qty: number | undefined } = { text: "", picked: null, qty: undefined };
+const remember = (list: typeof kept) => { kept = list; };
 const some = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "" : "s"}`;
 
 /** Plans, Compare with a list (#1325): a list somebody sent, pasted, beside the plan in the app: what is only there, only
  *  here, and what differs. It changes nothing; a plan is changed by its file. */
 export function ComparePage({ orders, lines, d }: { orders: PlanOrderRow[]; lines: readonly ProductLine[]; d: PageDay }) {
   const [{ text, picked, qty }, keep] = useState(kept), toast = useToast();
-  const set = (change: Partial<typeof kept>) => { kept = { text, picked, qty, ...change }; keep(kept); }, pick = (to: Against) => set({ picked: to });
+  const set = (change: Partial<typeof kept>) => { const next = { text, picked, qty, ...change }; remember(next); keep(next); }, pick = (to: Against) => set({ picked: to });
   // a long list is read after the keys are on screen
-  const said = useDeferredValue(text), index = useMemo(() => planIndex(orders), [orders]), list = useMemo(() => readList(said, index, qty), [said, index, qty]);
+  const said = useDeferredValue(text), { index, list } = useMemo(() => { const x = planIndex(orders); return { index: x, list: readList(said, x, qty) }; }, [orders, said, qty]);
   const fits = useMemo(() => againstOf(list.rows, index), [list, index]);
-  const against = picked ?? fits ?? { line: lines[0], month: "" }, months = monthsOf(orders, against.line).sort((a, b) => monthLabelSortKey(b) - monthLabelSortKey(a));
+  const against = picked ?? fits ?? { line: lines[0], month: "" }, months = [...monthsOf(orders, against.line)].sort((a, b) => monthLabelSortKey(b) - monthLabelSortKey(a));
   const rows = useMemo(() => (list.rows.length ? compareList(list.rows, index, { line: against.line, month: against.month }) : []), [list, index, against.line, against.month]);
   const differ = rows.filter((r) => r.kind !== "same"), same = rows.length - differ.length;
   const copy = () => void navigator.clipboard.writeText(diffText(rows)).then(() => toast(`${some(differ.length, "difference")} copied`), () => toast("Not copied: the browser refused the clipboard"));
@@ -64,6 +65,6 @@ function columns(d: PageDay): Column<DiffRow>[] {
     { id: "mo", header: "Order", value: (r) => r.mo, width: 190, pinned: true, cell: (r) => (r.line ? <Link href={dayHref(traceHref({ mo: r.mo, line: r.line }), d)}><b>{r.mo}</b></Link> : <b>{r.mo}</b>) },
     { id: "theirs", header: "Their list", value: (r) => r.theirs, kind: "number", width: 110, cell: (r) => (r.theirs === null ? NONE : formatFigure(r.theirs)) },
     { id: "ours", header: "In the app", value: (r) => r.ours, kind: "number", width: 110, cell: (r) => (r.ours === null ? NONE : formatFigure(r.ours)) },
-    { id: "words", header: "What differs", value: (r) => r.words, width: 380, cell: (r) => (r.kind === "same" ? r.words : <Status tone={r.kind === "ours" ? "neutral" : "warning"}>{r.words}</Status>) },
+    { id: "words", header: "What differs", value: (r) => r.words, width: 380, cell: (r) => (r.kind === "same" ? r.words : <Status tone={r.kind === "ours" ? "neutral" : "warning"}><span className="plan-words">{r.words}</span></Status>) },
   ];
 }

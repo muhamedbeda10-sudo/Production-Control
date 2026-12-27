@@ -23,7 +23,7 @@ export function madeCell(units: number | null, pieces: number | null): number | 
 
 /** A derived column of one row, as its Excel formula reads it (lib/domain/reports/formulas.ts `rowCalc`); a `capped`
  *  one reads the rows beside it (`capped` below). */
-function rowValue(c: Calc, r: Row): number | null {
+export function rowValue(c: Calc, r: Row): number | null {
   const vs = c.of.map((f) => num(r[f]));
   const round = (x: number) => (c.round === undefined ? x : Math.round(x * 10 ** c.round) / 10 ** c.round);
   if (c.op === "sum") return vs.every((v) => v === null) ? null : round(vs.reduce<number>((t, v, k) => t + (v ?? 0) * (c.w?.[k] ?? 1), 0));

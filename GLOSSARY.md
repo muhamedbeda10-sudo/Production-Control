@@ -423,6 +423,11 @@ A new cutting plan of an accepted **Fit the nesting** plan, built from the recor
 _Avoid_: plan repair, rolling plan, plan update
 _Arabic_: إعادة تخطيط
 
+**Assistant**:
+What answers questions beside the pages out of the app's own figures (ADR 0142). It reads and explains; it writes no figure itself.
+_Avoid_: chat, bot, AI
+_Arabic_: المساعد
+
 **Frozen day**:
 The day an accepted plan keeps whole when it is planned again (ADR 0072): its first day still to come when the **Re-plan** is built, today when the plan cuts today. With every day before it, the plan's kept days: their rows, nesting and issue lists do not change, and their pieces stay theirs. The re-plan starts the working day after it.
 _Avoid_: locked day, freeze day

@@ -46,18 +46,18 @@ body { margin: 0; }
 .new-plans p { margin: 0; }
 
 /* the weekly plan: narrow columns, so a week stands in view at 1280; a component not due that day is grey */
-.new-week .hd-table :is(th, td) { padding-inline: 4px; }
-.new-week .hd-table tr > :first-child { padding-inline-start: var(--hd-space-4); }
-.new-week .hd-table tr > :last-child { padding-inline-end: 6px; }
-.new-week .hd-table .hd-groups th { text-align: center; }
-.new-week .hd-table [data-kind="number"] { text-align: center; }
+.new-week[data-full] .hd-table :is(th, td) { padding-inline: 4px; }
+.new-week[data-full] .hd-table tr > :first-child { padding-inline-start: var(--hd-space-4); }
+.new-week[data-full] .hd-table tr > :last-child { padding-inline-end: 6px; }
+.new-week[data-full] .hd-table .hd-groups th { text-align: center; }
+.new-week[data-full] .hd-table [data-kind="number"] { text-align: center; }
 /* the menu of a head keeps its room when it is not seen: too much for a column of two figures */
-.new-week .hd-table .hd-th-menu { display: none; }
-.new-week .hd-table [data-kind="number"] > .hd-th { justify-content: center; }
+.new-week[data-full] .hd-table .hd-th-menu { display: none; }
+.new-week[data-full] .hd-table [data-kind="number"] > .hd-th { justify-content: center; }
 .new-week td:has(.new-not-due) { background: var(--hd-quiet); }
 .new-week small { white-space: nowrap; }
 .new-day-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-1) var(--hd-space-3); }
-.new-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.new-link { padding: 0; text-align: start; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .new-says { margin: 0; padding: var(--hd-space-2) var(--hd-gutter) 0; }
 
 /* one order: the orders beside it, and the order itself */
@@ -325,3 +325,4 @@ p.new-links { display: flex; }
 .plan-two > * { min-inline-size: 0; }
 /* a station's name with its component is read whole: the days are of that component */
 .plan-two .hd-lying span { white-space: normal; }
+.plan-words { display: inline-block; white-space: normal; }

@@ -82,6 +82,7 @@ export const AUDIT_TABLE_LABEL: Record<string, string> = {
   Machine: "Machine",
   WorkerMachine: "Machine crew",
   AiAction: "AI action",
+  AssistantSetup: "Assistant's limit",
   TrackRow: "Recorded row",
   TrackRecording: "Recording's paper",
   FeatureFlag: "Feature flag",
