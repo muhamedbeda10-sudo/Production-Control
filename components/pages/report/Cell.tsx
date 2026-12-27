@@ -3,7 +3,7 @@ import { ArrowDown, ArrowRight, ArrowUp, Circle, Flag } from "lucide-react";
 import { Badge, Link } from "hadi-ui";
 import { Meter } from "@/components/Meter";
 import { PartSign, partDrawing } from "@/components/pages/PartSign";
-import type { Cell as CellView, CellMark, ColumnView } from "@/lib/domain/reports/run";
+import type { Cell as CellView, ColumnView } from "@/lib/domain/reports/run";
 import { Dots } from "@/components/pages/Dots";
 import { ShareDays } from "./behind";
 import { accentColor, hadiTone, markStyle, shareTone, toneStyle } from "./look";

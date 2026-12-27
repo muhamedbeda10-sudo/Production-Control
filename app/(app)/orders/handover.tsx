@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { DayShift } from "@/components/pages/DayShift";
+import { DayPick } from "@/components/pages/DayPick";
 import { NewCounts } from "@/components/pages/NewCounts";
 import { ClosedView, LogView, MtrView, ToLogView } from "@/components/pages/handover/LazyViews";
 import { PaintedView } from "@/components/pages/handover/PaintedView";
@@ -30,7 +30,7 @@ export async function HandoverPart({ sp }: { sp: Query }) {
   if (!me) redirect("/login");
   const d = await pageDay(sp), feed = await timed("new.handover", () => handoverFeed(d.day));
   const can = Object.fromEntries(PRODUCT_LINES.map((l) => [l, hasPerm(me, linePermKey(l, "closeout"))])) as Record<ProductLine, boolean>;
-  const top = <><DayShift d={d} /><NewCounts d={d} /></>, of = { counts: feed.counts, mtr: canSeePath(hiddenTabsOf(me), "/records") };
+  const top = <><DayPick d={d} /><NewCounts d={d} /></>, of = { counts: feed.counts, mtr: canSeePath(hiddenTabsOf(me), "/records") };
   if (step === "tolog") return <>{top}<ToLogView {...of} rows={feed.toLog} d={d} can={can} /></>;
   if (step === "logged") {
     const scope = parseCloseoutScope(sp.log ?? "all", d.today), c = await timed("new.handover.log", () => getCloseoutData(scope));

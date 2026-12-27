@@ -1,10 +1,9 @@
 import "server-only";
-import { monthTitle } from "@/lib/domain/dateSlicer";
-import { isoOf, serialOf } from "@/lib/domain/dates";
+import { factoryDayISO, isoOf, serialOf } from "@/lib/domain/dates";
 import type { ProductLine } from "@/lib/domain/lines";
 import { isOff, mtrLines, mtrOutOf, weeklyPlanLines } from "@/lib/tracking/engine";
 import { lineOfGroup } from "@/lib/tracking/dayDepts";
-import { deptsCompared, deptSides, handedOver, monthSides, type DeptsCompare, type HandedCompare } from "@/lib/tracking/monthCompare";
+import { deptsCompared, handedOver, sideNames, sidesOf, type DeptsCompare, type HandedCompare } from "@/lib/tracking/monthCompare";
 import { sheetModels } from "@/lib/tracking/weekReality";
 import { factDeptDays } from "./facts";
 import { oncePerInputs } from "./perInputs";
@@ -21,21 +20,22 @@ async function upTo(day: string) {
   return { at, newest: isoOf(newest), first: isoOf(first), works: (d: string) => !isOff(serialOf(d)!, settings.offDays), settings, mtr, weekly };
 }
 
-/** The transformers' components handed over this month beside the month before; null while the MTR has none. */
+/** The transformers' components handed over beside those before (month beside month when it can be); null while the MTR
+ *  has none. */
 export const handedCompare = oncePerInputs(async (day: string): Promise<HandedCompare | null> => {
   const x = await upTo(day);
   if (!x) return null;
-  const out = mtrOutOf(mtrLines(x.mtr), x.settings.mtrItems, sheetModels(weeklyPlanLines(x.weekly))).filter((o) => o.day <= x.at).map((o) => ({ ...o, day: isoOf(o.day) }));
-  // the MTR runs behind the papers: the month is compared up to the last day it has, so that days not in yet are no fall
-  const to = out.reduce((m, o) => (o.day > m ? o.day : m), ""), sides = to ? monthSides(to, x.works) : null, name = (d: string) => monthTitle(d).split(" ")[0];
-  return sides && { sides, now: name(sides.now.from), before: name(sides.before.from), rows: handedOver(out, sides), to };
+  const today = factoryDayISO(new Date()), out = mtrOutOf(mtrLines(x.mtr), x.settings.mtrItems, sheetModels(weeklyPlanLines(x.weekly))).filter((o) => o.day <= x.at).map((o) => ({ ...o, day: isoOf(o.day) })).filter((o) => o.day < today);
+  // the MTR runs behind the papers, and today is not over: compared up to its last whole day, so that what is not in yet is no fall
+  const to = out.reduce((m, o) => (o.day > m ? o.day : m), ""), sides = to ? sidesOf(to, out.reduce((m, o) => (o.day < m ? o.day : m), to), x.works) : null;
+  return sides && { sides, ...sideNames(sides), rows: handedOver(out, sides, x.works), to };
 });
 
 /** What each department made beside what it made before; null while no day is recorded up to the one asked. */
 export const deptsCompare = (day: string, lines: readonly ProductLine[]): Promise<DeptsCompare | null> => depts(day, lines.join());
 const depts = oncePerInputs(async (day: string, lines: string): Promise<DeptsCompare | null> => {
-  const x = await upTo(day), sides = x && deptSides(x.newest, x.first, x.works);
+  const x = await upTo(day), sides = x && sidesOf(x.newest, x.first, x.works);
   if (!x || !sides) return x && { sides: null, rows: [], left: [], first: x.first };
   const cells = (await factDeptDays(sides.before.from, sides.now.to)).map((c) => ({ ...c, day: c.day.toISOString().slice(0, 10), line: lineOfGroup(c.group) }));
-  return { sides, first: x.first, ...deptsCompared(cells, sides, lines.split(",") as ProductLine[]) };
+  return { sides, first: x.first, ...deptsCompared(cells, sides, lines.split(",") as ProductLine[], x.works) };
 });

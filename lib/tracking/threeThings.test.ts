@@ -9,7 +9,7 @@ const none: ThingsFrom = { late: [], asks: [], map: [], papers: null };
 const all: ThingsFrom = {
   late: [{ to: "Welding", rows: [row("B7", 12), row("B8", 1)] }, { to: "start", rows: [row("B9", 30)] }], asks: [ask({ state: "open" }), ask(), ask({ bom: "B2", due: "2026-12-06" })],
   map: [{ line: "TR", stops: [stop("Welding", "Welding", 3), stop("Delivery", "Delivered", null)] }, { line: "MB", stops: [stop("Bending", "Bending", 48.2)] }],
-  papers: { day: "2026-12-08", missing: [{ dept: "Welding", line: "TR", shift: "Night" }, { dept: "Bending", line: "LV", shift: "Day" }, { dept: "Bending", line: "MB", shift: "Day" }] },
+  papers: { day: "2026-12-08", missing: [{ dept: "Welding", line: "TR", shift: "Night" }, { dept: "Bending", line: "LV", shift: "Day" }, { dept: "Bending", line: "MB", shift: "Day" }], machines: [{ machine: "Press 1", shift: "Night" }] },
 };
 
 describe("the three things of the day (R033, made-up figures)", () => {
@@ -21,10 +21,11 @@ describe("the three things of the day (R033, made-up figures)", () => {
     ]);
   });
   it("the papers come up when one of the three is not there, a department's paper of a shift once", () => {
-    expect(threeThings({ ...all, asks: [ask({ state: "paper" })] })[2]).toMatchObject({ kind: "paper", figure: 2, title: "2 papers of 8 Dec not in", says: "Welding, night shift; Bending, day shift" });
+    expect(threeThings({ ...all, asks: [ask({ state: "paper" })] })[2]).toMatchObject({ kind: "paper", figure: 3, title: "3 papers of 8 Dec not in", says: "Welding, night shift; Bending, day shift; Press 1, night shift" });
   });
   it("a sentence past its day has no units; late orders of two lines open on all of them; nothing gives nothing", () => {
-    expect(threeThings({ ...none, asks: [ask({ state: "past", to: "", bom: "", mo: "", what: "Send the drawing", qty: null, came: null, short: null })] })[0]).toMatchObject({ title: "Not done yet: Send the drawing", says: "Asked for by 8 Dec" });
+    expect(threeThings({ ...none, asks: [ask({ state: "past", to: "", bom: "", mo: "", what: "Send the drawing", qty: null, came: null, short: null })] })[0]).toMatchObject({ title: "Not done yet: Send the drawing", says: "Asked for by 8 Dec", figure: null, unit: "" });
+    expect(threeThings({ ...none, asks: [ask({ what: "Clean the booth", qty: null, came: null, short: null })] })[0].title).toBe("Painting, not done yet: Clean the booth");
     expect(threeThings({ ...none, late: [{ to: "start", rows: [row("B1", 2), row("F1", 1, "LV")] }] })[0]).toMatchObject({ line: null, to: "", href: "/orders", title: "Start or move its date: 2 late orders" });
     expect(threeThings(none)).toEqual([]);
   });

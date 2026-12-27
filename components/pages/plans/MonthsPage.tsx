@@ -1,19 +1,20 @@
 "use client";
 
 import { Suspense, use, useState, type CSSProperties } from "react";
-import { Download } from "lucide-react";
-import { Button, Loading, Notice, PageBar, Section } from "hadi-ui";
+import { Loading, Notice, Section } from "hadi-ui";
 import { Page } from "@/components/pages/Page";
 import { downloadWorkbook } from "@/components/downloadXlsx";
 import { partDrawing } from "@/components/pages/PartSign";
 import { PlansTabs } from "@/components/pages/plans/PlansTabs";
 import { QuietHead } from "@/components/pages/QuietHead";
+import { Strip } from "@/components/pages/strip/Strip";
 import { Tile, TileBars, Tiles } from "@/components/pages/Tile";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_NAME } from "@/lib/domain/lines";
 import type { PageDay } from "@/lib/domain/pageDay";
 import { COMPARE, deptTitle, handedTitle, leftWords, sidesWords, type Compared, type DeptCompared, type DeptsCompare, type HandedCompare, type Span } from "@/lib/tracking/monthCompare";
 
+const OFF = "Work on a day off counts on neither side.";
 const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${formatFigure(Math.abs(n))}`;
 const percent = (share: number) => `${signed(Math.round(share * 100))}%`;
 
@@ -26,19 +27,19 @@ export function MonthsPage({ handed, depts, d, week }: { handed: HandedCompare |
   async function excel() {
     setBusy(true);
     const got = await depts;
-    try { await downloadWorkbook(sheets(handed, got === "failed" ? null : got), `Months ${d.day}`); } finally { setBusy(false); }
+    try { await downloadWorkbook(sheets(handed, got), `Months ${d.day}`); } finally { setBusy(false); }
   }
   return (
     <Page>
       <QuietHead>Better or worse than before?</QuietHead>
-      <PageBar label="Plans: views" views={<PlansTabs here="months" d={d} week={week} />} actions={<Button busy={busy} icon={<Download size={16} aria-hidden />} onClick={() => void excel()}>Excel</Button>} />
+      <Strip label="Plans" views={<PlansTabs here="months" d={d} week={week} />} excel={{ run: excel, busy }} />
       <div className="new-today new-month">
         {handed ? (
-          <Section title={handedTitle(handed.rows, handed.now, handed.before)} note={`Transformers handed over (MTR), ${sidesWords(handed.sides)}`}>
+          <Section title={handedTitle(handed)} note={`Transformers handed over (MTR), ${sidesWords(handed.sides)}`}>
             <Tiles label="Handed over, by component">{handed.rows.map((r) => <Handed key={r.key} row={r} now={handed.now} before={handed.before} />)}</Tiles>
-            <p className="hd-muted new-foot">{handed.rows.some((r) => r.now < r.before) && "Fewer may only mean that fewer were ordered. "}The MTR is read up to {formatDayShort(handed.to)}, its last day.</p>
+            <p className="hd-muted new-foot">{handed.rows.some((r) => r.now < r.before) && "Fewer may only mean that fewer were ordered. "}The MTR is read up to {formatDayShort(handed.to)}, its last whole day. {OFF}</p>
           </Section>
-        ) : week && <Section title="Nothing handed over to compare yet" note="The MTR has no working day of the month up to this day" />}
+        ) : week && <Section title="Nothing handed over to compare yet" note="The MTR has no whole working day up to this day" />}
         <Suspense fallback={<Section title="The departments"><Loading rows={6} label="Reading the departments" /></Section>}><Departments read={depts} /></Suspense>
       </div>
     </Page>
@@ -52,7 +53,7 @@ function Departments({ read }: { read: Depts }) {
   return (
     <Section title={deptTitle(depts.rows)} note={`What each department made, ${sidesWords(depts.sides)}`}>
       {depts.rows.length > 0 && <Changes rows={depts.rows} />}
-      {depts.left.length > 0 && <p className="hd-muted new-foot">{leftWords(depts.left, depts.sides.days)}</p>}
+      <p className="hd-muted new-foot">{leftWords(depts.left, depts.sides.days)} {OFF}</p>
     </Section>
   );
 }
@@ -73,7 +74,7 @@ function Changes({ rows }: { rows: readonly DeptCompared[] }) {
     <ul className="changes" style={{ "--zero": down / all } as CSSProperties}>
       {rows.map((r) => (
         <li key={r.key} data-way={r.share! > 0 ? "up" : r.share! < 0 ? "down" : undefined}>
-          <span><b>{r.name}</b> <span className="hd-muted">{LINE_NAME[r.line]}</span></span>
+          <span><b>{r.name}</b> <span className="hd-muted">{LINE_NAME[r.line]}{r.days[0] !== r.days[1] && `, papers on ${r.days[0]} and ${r.days[1]} days`}</span></span>
           <span className="changes-from">{formatFigure(r.before)} → <b>{formatFigure(r.now)}</b> <span className="hd-muted">{r.pieces ? "pieces" : "components"}</span></span>
           <span className="changes-bar" style={{ "--of": Math.abs(r.share!) / all } as CSSProperties}><i aria-hidden /><b>{percent(r.share!)}</b></span>
         </li>
@@ -82,10 +83,11 @@ function Changes({ rows }: { rows: readonly DeptCompared[] }) {
   );
 }
 
-function sheets(handed: HandedCompare | null, depts: DeptsCompare | null): { name: string; rows: Record<string, string | number>[] }[] {
-  const days = (s: Span) => `${s.from} to ${s.to}`;
+function sheets(handed: HandedCompare | null, depts: DeptsCompare | "failed" | null): { name: string; rows: Record<string, string | number>[] }[] {
+  const days = (s: Span) => `${s.from} to ${s.to}`, read = depts === "failed" ? null : depts, sides = read?.sides;
   return [
     ...(handed ? [{ name: "Handed over", rows: handed.rows.map((r) => ({ Line: LINE_NAME[r.line], Component: r.name, Before: r.before, Now: r.now, Change: r.now - r.before, "Before, days": days(handed.sides.before), "Now, days": days(handed.sides.now) })) }] : []),
-    ...(depts?.sides ? [{ name: "Departments", rows: [...depts.rows, ...depts.left].map((r) => ({ Line: LINE_NAME[r.line], Department: r.name, Unit: r.pieces ? "pieces" : "components", Before: r.before, Now: r.now, Change: r.now - r.before, Compared: depts.rows.includes(r) ? "yes" : "no", "Days with papers before": r.days[0], "Days with papers now": r.days[1], "Before, days": days(depts.sides!.before), "Now, days": days(depts.sides!.now) })) }] : []),
+    { name: "Departments", rows: read && sides ? [...read.rows, ...read.left].map((r) => ({ Line: LINE_NAME[r.line], Department: r.name, Unit: r.pieces ? "pieces" : "components", Before: r.before, Now: r.now, Change: read.rows.includes(r) ? r.now - r.before : "", Compared: read.rows.includes(r) ? "yes" : "no", "Days with papers before": r.days[0], "Days with papers now": r.days[1], "Before, days": days(sides.before), "Now, days": days(sides.now) }))
+      : [{ Note: depts === "failed" ? "The departments could not be read: refresh the page and take the file again." : "The departments cannot be compared yet." }] },
   ];
 }

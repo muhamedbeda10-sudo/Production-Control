@@ -709,13 +709,16 @@ async function asks(): Promise<Row[]> {
     came: r.came, short: r.short, state: ASK_STATE_LABEL[r.state], reached: r.reached, beside: r.beside, by: r.by,
   }));
 }
+const THING_NAME = { late: "The late orders", ask: "The requests to the departments", queue: "The queues of the stations", paper: "The papers still owed" };
 async function dayThingRows(a: SourceArgs): Promise<Row[]> {
-  return (await dayThings(a.day)).things.map((t, i) => ({ ...t, ...withLine(t.line), rank: i + 1 }));
+  const { things, failed } = await dayThings(a.day);
+  // what could not be read is a row of its own: its silence is no good news
+  return [...things.map((t, i) => ({ ...t, ...withLine(t.line), rank: i + 1 as number | null })), ...failed.map((kind) => ({ kind, ...withLine(null), rank: null, to: "", bom: "", mo: "", figure: null, unit: "", title: `${THING_NAME[kind]} could not be read`, says: "", href: "" }))];
 }
 async function monthCompareRows(a: SourceArgs): Promise<Row[]> {
   const [handed, depts] = await Promise.all([handedCompare(a.day), deptsCompare(a.day, PRODUCT_LINES)]), sides = depts?.sides;
-  const row = (kind: string, r: Compared, s: Sides) => ({ kind, ...withLine(r.line), name: r.name, unit: "components", before: r.before, now: r.now, change: r.now - r.before, percent: r.share, compared: "yes", days: s.days, daysBefore: null as number | null, daysNow: null as number | null, nowFrom: s.now.from, nowTo: s.now.to, beforeFrom: s.before.from, beforeTo: s.before.to });
-  const dept = (fair: string) => (r: DeptCompared) => ({ ...row("department", r, sides!), unit: r.pieces ? "pieces" : "components", compared: fair, daysBefore: r.days[0], daysNow: r.days[1] });
+  const row = (kind: string, r: Compared, s: Sides) => ({ kind, ...withLine(r.line), name: r.name, unit: "components", before: r.before, now: r.now, change: (r.now - r.before) as number | null, percent: r.share, compared: "yes", days: s.days, daysBefore: null as number | null, daysNow: null as number | null, nowFrom: s.now.from, nowTo: s.now.to, beforeFrom: s.before.from, beforeTo: s.before.to });
+  const dept = (fair: string) => (r: DeptCompared) => ({ ...row("department", r, sides!), unit: r.pieces ? "pieces" : "components", compared: fair, ...(fair === "no" ? { change: null, percent: null } : {}), daysBefore: r.days[0], daysNow: r.days[1] });
   return [...(handed?.rows.map((r) => row("handed over", r, handed.sides)) ?? []), ...(sides ? [...depts.rows.map(dept("yes")), ...depts.left.map(dept("no"))] : [])];
 }
 const withLine = (l: string | null) => { const line = (PRODUCT_LINES as readonly string[]).includes(l ?? "") ? (l as ProductLine) : null; return { line, lineName: line ? lineName(line) : null }; };

@@ -8,7 +8,7 @@ import { LINE_NAME } from "@/lib/domain/lines";
 import { queueLength, type QueueLength } from "@/lib/domain/rules/queues";
 import { ordersHref, traceHref } from "@/lib/domain/links";
 import type { StationPanel, TypePanel } from "@/lib/server/panel/station";
-import { DAYS_COVER } from "@/lib/tracking/factoryMap";
+import { daysCover } from "@/lib/tracking/factoryMap";
 import { CALL, STATION_STAGE, type Push, type Tone } from "@/lib/tracking/panelSays";
 import { DONE_LABEL, plural } from "@/lib/tracking/orderNeeds";
 import { Bars, Card, LyingRows, Misses, Named, OrderOf, Ring, Row } from "./draw";
@@ -36,7 +36,7 @@ export function StationBody({ feed, frame }: { feed: StationPanel; frame: FrameO
   </>, <>
     <PushCard push={push} />
     {parts.length > 0 && known.length === 0 && <Card title="What waits here" note="units"><LyingRows wide rows={parts.map((p) => ({ key: p.part, label: <Named name={p.part} />, n: p.waits, tone: "mid" }))} /></Card>}
-    {known.length > 0 && <Card title="Days of work waiting" note={[DAYS_COVER[feed.station], "at its own pace"].filter(Boolean).join(", ")}>
+    {known.length > 0 && <Card title="Days of work waiting" note={[daysCover(line, feed.station), "at its own pace"].filter(Boolean).join(", ")}>
       <LyingRows wide rows={parts.map((p) => ({ key: p.part, label: <Named name={p.part} />, n: p.days ?? 0, open: p.days == null, tone: queueTone(p.days), says: `${p.days === undefined ? "days not known" : p.days === null ? fewWords(p.papers) : days(p.days)}, ${many(p.waits, "unit")}` }))} />
     </Card>}
     {parts.length > 0 && <Row>{parts.slice(0, 4).map((p) => (

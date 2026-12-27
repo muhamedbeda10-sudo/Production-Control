@@ -32,7 +32,7 @@ describe("the map of the factory (R023, made-up units)", () => {
     expect(queueAt(bends, "MB", "Pressing", "Bottom cover assy")?.daysToClear).toBe(12);
   });
   it("work the facts have no queue for is not said to be clear", () => {
-    expect(factoryMap([{ line: "MB", loads: [load("Welding", ["Case", 7])] }], [])[0].stops[0]).toMatchObject({ state: "few", what: "7 cases", sure: "no papers to say how long" });
+    expect(factoryMap([{ line: "MB", loads: [load("Welding", ["Case", 7])] }], [])[0].stops[0]).toMatchObject({ state: "few", what: "7 cases", sure: "its days are not worked out" });
   });
   it("names where work piles up, the station of most lines first, and never says calm where it is not known", () => {
     const tr = { line: "TR" as const, loads: [load("Welding", ["Tank", 4]), load("Painting", ["Tank", 5])] }, mb = { line: "MB" as const, loads: [load("Bending", ["Case", 9]), load("Painting", ["Case", 9])] };
@@ -41,7 +41,7 @@ describe("the map of the factory (R023, made-up units)", () => {
     expect(title([tr, mb], [q("TR", "Tank", "Painting", 12), q("MB", "Case", "Painting", 27), q("MB", "Case", "Bending", 48)])).toBe("Painting and bending are where work piles up");
     expect(title([tr, mb], [calm, q("MB", "Case", "Bending", 48)])).toBe("Bending is where work piles up, on the meter boxes");
     expect(title([tr], [calm, q("TR", "Tank", "Painting", 2)])).toBe("No station has more than 10 days of work waiting");
-    expect(title([tr], [calm, q("TR", "Tank", "Painting", null, 2)])).toBe("No station is known to have more than 10 days of work, and 1 has too few papers to say");
+    expect(title([tr], [calm, q("TR", "Tank", "Painting", null, 2)])).toBe("No station is known to have more than 10 days of work, and 1 holds parts whose days are not known");
     expect(title([tr], [])).toBe("Too few papers to say where work piles up");
     expect(title([{ line: "LV", loads: [load("Painting")] }], [])).toBe("Nothing waits between the stations");
   });

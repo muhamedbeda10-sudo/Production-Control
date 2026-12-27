@@ -2,8 +2,7 @@
 
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Download, Printer } from "lucide-react";
-import { Badge, Button, DataTable, Empty, Facts, Link, MultiSelect, PageBar, Popover, SearchInput, Segmented, Select, Status, type Column } from "hadi-ui";
+import { Badge, Button, DataTable, Empty, Facts, Link, Combobox, Field, Popover, Status, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { PlansTabs } from "@/components/pages/plans/PlansTabs";
@@ -18,6 +17,8 @@ import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { WEEKLY_STAGES, filterWeeklyDays, owedOf, weeklyCoverage, weeklyMetricOf, weeklyStagesFor, weeklyStagesOf, weeklyWaits, type WeeklyPlanCell, type WeeklyPlanDay, type WeeklyPlanMoRow, type WeeklyPlanRow, type WeeklyPlanTracker, type WeeklyStage } from "@/lib/domain/weeklyPlanView";
 import type { WeekPlan } from "@/lib/tracking/planHistory";
 import { realityKey, type CellReality, type WeekReality } from "@/lib/domain/weekReality";
+import { Strip } from "@/components/pages/strip/Strip";
+import { Choices } from "@/components/pages/strip/Choices";
 
 const NONE = "–";
 const many = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "" : "s"}`;
@@ -98,22 +99,20 @@ export function WeekView({ plan, orders, mtrTo, d, seeDelivered, later, children
     <DataPage
       title={`Weekly plan, week ${plan.planNo}`}
       strip={<>
-        <PageBar label="Plans: views, week and filters" views={<PlansTabs here="week" d={d} week />}
-          filters={<div className="new-picks">
-            <Select aria-label="Week" value={String(plan.planNo)} disabled={going} options={plan.planNos.map((w) => ({ value: String(w), label: `Week ${w}${w === plan.currentPlanNo ? ", this week" : ""}` }))}
-              onChange={(e) => { const w = Number(e.target.value); go(() => router.push(dayHref(`${plansHref("week")}${w === plan.currentPlanNo ? "" : `&plan=${w}`}`, d))); }} />
-            <SearchInput label="Search in this week" placeholder="Filter these orders" value={find} onChange={setFind} />
-            <Segmented label="Columns" value={wide ? "all" : "short"} onChange={(v) => setWide(v === "all" ? "1" : "")} options={[{ value: "short", label: "What is left" }, { value: "all", label: "All stations" }]} />
-            <MultiSelect label="Departments" value={picked ? picked.split(",") : []} onChange={(v) => setStage(v.join(","))} options={departments.map((s) => ({ value: s.value, label: s.label }))} />
-          </div>} on={(needle ? 1 : 0) + (picked ? 1 : 0)}
-          actions={<>
-            <Button icon={<Printer size={16} aria-hidden />} disabled={!lines.length} onClick={print}>Print</Button>
-            <Button icon={<Download size={16} aria-hidden />} disabled={!days.length || real === undefined} onClick={() => void downloadXlsx(sheetRows(days, items, stages, metric, orders, real ?? null), `Weekly plan ${plan.planNo} ${d.day}`, `Week ${plan.planNo}`)}>Excel</Button>
-          </>} />
+        <Strip label="Plans" views={<PlansTabs here="week" d={d} week />}
+          filters={<>
+            <Field hideLabel label="Week"><Combobox label="Week" value={String(plan.planNo)} disabled={going} options={plan.planNos.map((w) => ({ value: String(w), label: `Week ${w}${w === plan.currentPlanNo ? ", this week" : ""}` }))}
+              onChange={(v) => { if (!v) return; const w = Number(v); go(() => router.push(dayHref(`${plansHref("week")}${w === plan.currentPlanNo ? "" : `&plan=${w}`}`, d))); }} /></Field>
+            <Choices label="Departments" value={picked ? picked.split(",") : []} onChange={(v) => setStage(v.join(","))} options={departments.map((s) => ({ value: s.value, label: s.label }))} />
+          </>}
+          find={{ label: "Search in this week", placeholder: "BoM or order", value: find, onChange: setFind }} on={(needle ? 1 : 0) + (picked ? 1 : 0)} onClear={reset}
+          print={{ run: print, off: !lines.length }}
+          excel={{ off: !days.length || real === undefined, run: () => downloadXlsx(sheetRows(days, items, stages, metric, orders, real ?? null), `Weekly plan ${plan.planNo} ${d.day}`, `Week ${plan.planNo}`) }} />
         <p className="new-says"><b>Week {plan.planNo}{now ? " so far" : `, made to ${formatDayShort(d.day)}`}: {formatFigure(plan.covered)} of its {formatFigure(plan.req)} components finished{plan.req > 0 && `, ${formatPercent(plan.covered / plan.req)}`}.</b> {real && <RealitySays r={real} />} {children}</p>
       </>}
       table={<div className="new-list new-week" data-full={wide || undefined}>
         <DataTable key={`${plan.planNo}|${picked}|${wide}`} fill={!printing} full phone={wide ? undefined : "cards"} label={`Weekly plan, week ${plan.planNo}${wide ? ", all stations" : ""}`} noun={{ one: "row", other: "rows" }} columns={columns} rows={lines} rowKey={(l) => l.key} busy={going}
+          toolbar={<Button aria-pressed={wide} onClick={() => setWide(wide ? "" : "1")}>All stations</Button>}
           groupBy={{
             key: (l) => l.day,
             closed: (iso) => !printing && !!days.find((x) => x.iso === iso)?.rows.every(doneOf),

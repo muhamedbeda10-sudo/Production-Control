@@ -36,5 +36,7 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A037 | Figures and writing clearer to read | 2026-12-27 | #1365 |
 | A038 | Say by words what each card shows and have it done | 2026-12-27 | #1370 |
 | A039 | The BoM stands first and largest wherever an order is named, its number after it | 2026-12-27 | #1370 |
-| A040 | A map of the factory: a pile at each station by the days of work that wait, red where it piles up, and how sure each figure is | 2026-12-27 | #1346 |
-| A041 | Better or worse than before: this month beside the last and each department beside its days before, on the same number of working days | 2026-12-27 | #1348 |
+| A040 | One order for the top strip on every page and view, and filters that look and work alike | 2026-12-27 | #1369 |
+| A041 | The BoM read before the order, in the filters and the search | 2026-12-27 | #1369 |
+| A042 | A map of the factory: a pile at each station by the days of work that wait, red where it piles up, and how sure each figure is | 2026-12-27 | #1346 |
+| A043 | Better or worse than before: this month beside the last and each department beside its days before, on the same number of working days | 2026-12-27 | #1348 |

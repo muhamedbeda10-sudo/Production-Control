@@ -24,5 +24,5 @@ export async function dayThings(day: string, lines: readonly ProductLine[] = PRO
   const [calls, asks, map, papers] = await Promise.all([
     or("late", ordersToCall(day, lines), null), or("ask", deptAsks(), null), or("queue", mapOfDay(day, lines).then((m) => (m.are === "failed" ? null : m.lines)), []), or("paper", owedPapers(asOf), null),
   ]);
-  return { day, failed, things: threeThings({ late: calls ? callsOf(calls.feed.rows).late : [], asks: (asks?.rows ?? []).filter((a) => lines.includes(a.line)), map, papers: papers && { day: asOf, missing: papers.missing } }) };
+  return { day, failed, things: threeThings({ late: calls ? callsOf(calls.feed.rows).late : [], asks: (asks?.rows ?? []).filter((a) => lines.includes(a.line)), map, papers: papers && { day: asOf, missing: papers.missing, machines: papers.machines } }) };
 }

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Sums, Button, DataTable, Empty, Link, Notice, PageBar, SearchInput, Segmented, useConfirm, type Column } from "hadi-ui";
+import { Sums, Button, DataTable, Empty, Link, Notice, useConfirm, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { addFromPlanTracker, undoLogged } from "@/app/handover/actions";
 import { downloadXlsx } from "@/components/downloadXlsx";
@@ -14,6 +14,9 @@ import { traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { CLOSING_FROM, closingKey, TO_LOG_HOW, type ClosingWait } from "@/lib/tracking/closingFeed";
 import { HandoverViews, type ViewProps } from "./HandoverViews";
+import { LineFilter, Strip } from "@/components/pages/strip/Strip";
+import { useShown } from "@/components/pages/strip/useShown";
+import { OrdersTabs } from "@/components/pages/orders/OrdersTabs";
 
 /** The last logging of this visit, so Undo stands also after another page was opened; the server takes off only what nobody worked on. */
 const LAST = "handover-last-logged";
@@ -37,6 +40,7 @@ export function ToLogView({ rows, d, can, counts, mtr }: ViewProps & { rows: Clo
   const remember = (ids: readonly number[]) => { setLogged(ids); try { if (ids.length) sessionStorage.setItem(LAST, JSON.stringify({ ids, at: new Date().toISOString() })); else sessionStorage.removeItem(LAST); } catch { /* as above */ } };
   const shown = rows.filter((w) => (!line || w.line === line) && (!needle || [w.mo, w.bom, w.product, w.soi ?? "", w.month].some((x) => x.toLowerCase().includes(needle)))), able = shown.filter((w) => can[w.line]);
 
+  const { onShown, shown: inView } = useShown(shown, keyOf), excel = (list: ClosingWait[]) => downloadXlsx(list.map((w) => ({ Order: w.mo, BoM: w.bom, Line: LINE_NAME[w.line], Component: w.product, "Plan month": w.month, "Finished since": w.since, "On the log": w.onLog, "To log": w.waiting })), "Finished, not logged", "To log");
   const send = (work: () => Promise<void>, failed: string) => start(async () => { try { await work(); } catch { setMsg({ ok: false, text: failed }); } });
   const log = async (list: readonly ClosingWait[], done?: () => void) => {
     const mine = list.filter((w) => can[w.line]), by = PRODUCT_LINES.map((l) => ({ l, ws: mine.filter((w) => w.line === l) })).filter((x) => x.ws.length);
@@ -73,14 +77,14 @@ export function ToLogView({ rows, d, can, counts, mtr }: ViewProps & { rows: Clo
       <DataPage
         title="Finished, not logged"
         strip={<>
-          <div className="new-bar"><PageBar label="Handover: views, line and search" views={<HandoverViews here="tolog" counts={counts} mtr={mtr} />} on={(line ? 1 : 0) + (needle ? 1 : 0)}
-            filters={<div className="new-picks"><Segmented label="Line" value={line || "all"} onChange={(v) => setLine(v === "all" ? "" : v)} options={[{ value: "all", label: "All lines" }, ...PRODUCT_LINES.map((l) => ({ value: l, label: LINE_NAME[l] }))]} /><SearchInput label="Search in these rows" placeholder="Filter these rows" value={q} onChange={setQ} /></div>}
-            actions={able.length > 0 && <Button variant="main" busy={pending} onClick={() => void log(able)}>Log all {formatFigure(able.length)}</Button>} /></div>
+          <Strip label="Handover" views={<OrdersTabs here="handover" d={d} />} sub={<HandoverViews here="tolog" counts={counts} mtr={mtr} />} line={<LineFilter value={line} onPick={setLine} />}
+            find={{ label: "Search in these rows", placeholder: "BoM or order", value: q, onChange: setQ }} on={(line ? 1 : 0) + (needle ? 1 : 0)} onClear={() => { setLine(""); setQ(""); }}
+            actions={able.length > 0 && <Button variant="main" busy={pending} onClick={() => void log(able)}>Log all {formatFigure(able.length)}</Button>}
+            excel={{ run: () => excel(inView()), off: !shown.length }} />
           {msg && <div className="new-says"><Notice tone={msg.ok ? "success" : "danger"}>{msg.text}{msg.ok && logged.length > 0 && <> <Button disabled={pending} onClick={undo}>Undo</Button></>}</Notice></div>}
         </>}
-        table={<div className="new-list"><DataTable fill={!printing} full phone="cards" name="handover-to-log" label="Finished, not logged" noun={{ one: "row", other: "rows" }} columns={columns} rows={shown} rowKey={keyOf}
+        table={<div className="new-list"><DataTable onShown={onShown} fill={!printing} full phone="cards" name="handover-to-log" label="Finished, not logged" noun={{ one: "row", other: "rows" }} columns={columns} rows={shown} rowKey={keyOf}
           bulk={PRODUCT_LINES.some((l) => can[l]) ? (picked, clear) => <><Sums items={[{ label: "To log", amounts: picked.map((w) => ({ value: w.waiting, unit: "pieces" })) }]} /><Button variant="main" disabled={pending || !picked.some((w) => can[w.line])} onClick={() => void log(picked, clear)}>Log these</Button></> : undefined}
-          onExport={(list) => void downloadXlsx(list.map((w) => ({ Order: w.mo, BoM: w.bom, Line: LINE_NAME[w.line], Component: w.product, "Plan month": w.month, "Finished since": w.since, "On the log": w.onLog, "To log": w.waiting })), "Finished, not logged", "To log")}
           empty={rows.length ? <Empty title="No row matches" action={<Button onClick={() => { setLine(""); setQ(""); }}>Clear the filters</Button>} /> : <Empty title="Everything finished is logged">A transformer component shows here once the MTR has it, a panel or a meter box once it is painted.</Empty>}
           note={TO_LOG_HOW.counts} /></div>}
       />

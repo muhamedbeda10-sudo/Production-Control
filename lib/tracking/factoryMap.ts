@@ -17,10 +17,13 @@ export interface StationLoad { station: Station; ready: number; parts: { part: s
 /** The stage the stored facts keep a station's queue under: a transformer's blasting goes with its painting, and a pressed
  *  part's press with its bending. */
 const STAGE_OF: Partial<Record<Station, string>> = { Pressing: "Bending", Bending: "Bending", Welding: "Welding", ShotBlast: "Painting", Painting: "Painting", Delivered: "Delivery" };
-/** A component's queue at a station of its line, and what its days cover where that is more than the station. */
+/** A component's queue at a station of its line. */
 export const queueAt = <Q extends QueueStep>(steps: readonly Q[], line: ProductLine, station: Station, part: string): Q | undefined =>
-  steps.find((q) => q.line === line && q.stage === STAGE_OF[station] && sameComponent(q.component, part));
-export const DAYS_COVER: Partial<Record<Station, string>> = { ShotBlast: "blasting and painting together", Pressing: "pressing and bending together" };
+  // a core frame ends its papers at welding: the facts' one queue after it holds those still to blast too, no station's own
+  line === "TR" && station === "Delivered" && sameComponent("Core", part) ? undefined : steps.find((q) => q.line === line && q.stage === STAGE_OF[station] && sameComponent(q.component, part));
+/** What a station's days cover where that is more than the station. */
+export const daysCover = (line: ProductLine, station: Station): string =>
+  line === "TR" && (station === "ShotBlast" || station === "Painting") ? "blasting and painting together" : station === "Pressing" ? "pressing and bending together" : line === "MB" && station === "Bending" ? "a pressed part's with its pressing" : "";
 
 /** A station of the map. `cut` = work not begun (it waits for no station before it, so it has no days); `with` = written
  *  on another station's paper; `clear` = nothing waits; `few` = work waits and its papers are too few to say how long. */
@@ -51,7 +54,7 @@ function stopOf(line: ProductLine, name: string, loads: readonly StationLoad[], 
   if (station === "Cut") return { ...none, state: "cut", part: first.part, units: first.units, what: parts.length > 1 ? `${formatFigure(ready)} components` : units(first.units, first.part), sure: `still to cut${parts.length > 1 ? `, ${units(first.units, first.part)} the most` : ""}` };
   const days = first.q?.daysToClear ?? null, base = { ...none, station: first.at, part: first.part, units: first.units, what: units(first.units, first.part), paperDays: first.q?.paperDays ?? null, ofDays: first.q?.ofDays ?? null };
   const papers = first.q ? `${first.q.paperDays} of ${first.q.ofDays} days` : "";
-  if (days === null) return { ...base, state: "few", unknown: parts.length - 1, sure: papers ? `too few papers, ${papers}` : "no papers to say how long" };
+  if (days === null) return { ...base, state: "few", unknown: parts.length - 1, sure: papers ? `too few papers, ${papers}` : "its days are not worked out" };
   return { ...base, state: "days", days, length: queueLength(days), unknown: parts.filter((p) => p.q?.daysToClear == null).length, sure: `${howSure(first.q!.paperDays) === "sure" ? "" : "roughly, "}papers on ${papers}` };
 }
 
@@ -79,13 +82,13 @@ export function factoryMap(lines: readonly { line: ProductLine; loads: readonly 
 
 /** Where the work piles up, as the map's heading: the stations over the limit, the one on most lines first. */
 export function mapTitle(map: readonly MapLine[]): string {
-  const all = map.flatMap((m) => m.stops.map((s) => ({ line: m.line, s }))), known = all.filter((x) => x.s.days !== null), few = all.filter((x) => x.s.state === "few").length;
+  const all = map.flatMap((m) => m.stops.map((s) => ({ line: m.line, s }))), known = all.filter((x) => x.s.days !== null), few = all.filter((x) => x.s.state === "few" || (x.s.state === "days" && x.s.unknown > 0)).length;
   if (!known.length) return few ? "Too few papers to say where work piles up" : "Nothing waits between the stations";
   const by = new Map<string, typeof known>();
   for (const x of known) if (x.s.length === "long") { const k = x.s.station === "ShotBlast" ? "Painting" : x.s.station; by.set(k, [...(by.get(k) ?? []), x]); }
   const longest = (xs: typeof known) => Math.max(...xs.map((x) => x.s.days!));
   const piles = [...by].sort((a, b) => b[1].length - a[1].length || longest(b[1]) - longest(a[1]));
-  if (!piles.length) return few ? `No station is known to have more than ${QUEUE_LIMITS.long} days of work, and ${few} ${few === 1 ? "has" : "have"} too few papers to say` : `No station has more than ${QUEUE_LIMITS.long} days of work waiting`;
+  if (!piles.length) return few ? `No station is known to have more than ${QUEUE_LIMITS.long} days of work, and ${few} ${few === 1 ? "holds" : "hold"} parts whose days are not known` : `No station has more than ${QUEUE_LIMITS.long} days of work waiting`;
   const word = (k: string) => NAME[k as Station].toLowerCase(), upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1), [[first, on], second] = piles;
   if (second) return `${upper(word(first))} and ${word(second[0])} are where work piles up`;
   return `${upper(word(first))} is where work piles up${on.length === 1 && map.length > 1 ? `, on the ${LINE_NAME[on[0].line].replace(/^[TM]/, (c) => c.toLowerCase())}` : ""}`;

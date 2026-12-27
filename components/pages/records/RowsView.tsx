@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Ban, Check, CheckCheck, Copy, ExternalLink, FileImage, History as HistoryIcon, Pencil, Plus, Undo2 } from "lucide-react";
-import { Sums, Badge, Button, Combobox, CountFilter, DataTable, DateRange, EditCell, Empty, Field, Link, MultiSelect, Notice, PageBar, SearchInput, Select, SidePanel, Status, useConfirm, useToast, type Column, type MenuEntry, type RingOf } from "hadi-ui";
+import { Sums, Badge, Button, CountFilter, DataTable, DateRange, EditCell, Empty, Link, Notice, SidePanel, Status, useConfirm, useToast, type Column, type MenuEntry, type RingOf } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { fixOf, type Change } from "@/components/logChange";
 import { downloadXlsx } from "@/components/downloadXlsx";
@@ -29,9 +29,14 @@ import { recordedPieces } from "@/lib/domain/rules/partNumbers";
 import type { LogEntry, LogFix } from "@/lib/tracking/recordingLog";
 import { WENT_LABEL } from "@/lib/tracking/rowPlaces";
 import type { Band } from "./Photo";
-import { RecordsLine, RecordsViews, useViewHref, type TabCounts } from "./RecordsViews";
+import { useViewHref } from "./RecordsViews";
+import { DayTabs } from "@/components/pages/today/DayTabs";
 import { isExtra, rowsOf, undoOf, useRecords, whatOf } from "./useRecords";
 import { RowKey, Ticked, usePastedRows, useRowWork, useTyped } from "./useRowWork";
+import { LineFilter, Strip } from "@/components/pages/strip/Strip";
+import { Choice } from "@/components/pages/strip/Choice";
+import { Choices, useChoices } from "@/components/pages/strip/Choices";
+import { useShown } from "@/components/pages/strip/useShown";
 
 // Records, To look at and All rows (#1287, ADR 0130, ADR 0134): the rows the papers wrote, worked as in Excel (#931,
 // #941) beside their photo. To look at holds the rows with a reason, grouped by the machine and shift whose paper they
@@ -55,12 +60,12 @@ const placedRest = (e: LogEntry) => (e.placedMo && e.placed.startsWith(e.placedM
 /** The machine and shift whose paper a row is on. */
 const groupOf = (e: LogEntry) => `${e.machine || (e.dept ? deptLabel(e.dept) : "No machine")}~${e.shift}`;
 
-export interface RowsViewProps { d: PageDay; feed: RecordsFeed; view: "look" | "rows"; counts: TabCounts; canFix: boolean; canRecord: boolean; canAccept: boolean; floor: boolean; /** The lines whose parts maps this person may change. */ mapLines: readonly ProductLine[] }
+export interface RowsViewProps { d: PageDay; feed: RecordsFeed; view: "look" | "rows"; canFix: boolean; canRecord: boolean; canAccept: boolean; floor: boolean; /** The lines whose parts maps this person may change. */ mapLines: readonly ProductLine[] }
 
-export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, floor, mapLines }: RowsViewProps) {
+export function RowsView({ d, feed, view, canFix, canRecord, canAccept, floor, mapLines }: RowsViewProps) {
   const looking = view === "look", router = useRouter(), go = useGo(), href = useViewHref(), r = useRecords(feed, d), { printing, print } = usePrinting();
   const [lineRaw, setLine] = useAddress("lineOf"), line = lineParam(lineRaw) ?? "";
-  const [stage, setStage] = useAddress("stage"), [q, setQ] = useAddress("q"), [why, setWhy] = useAddress("why"), [cell, setCell] = useAddress("cell"), [group, setGroup] = useAddress("on");
+  const [q, setQ] = useAddress("q"), [why, setWhy] = useAddress("why"), [cell, setCell] = useAddress("cell"), [group, setGroup] = useAddress("on");
   const [showRaw, setShow] = useAddress("show"), [kind, setKind] = useAddress("kind"), show: Show = showRaw in SHOWS ? (showRaw as Show) : kind === "extra" ? "extra" : "live";
   const [paper, setPaper] = useAddress("paper"), photo = Number(paper) || null;
   const [whole, setWhole] = useState(false), [rowRaw, setRow] = useAddress("row"), at = Number(rowRaw) || null, setAt = (id: number | null) => setRow(id === null ? "" : String(id));
@@ -82,7 +87,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
   const groups = [...asked.reduce((m, e) => m.set(groupOf(e), (m.get(groupOf(e)) ?? 0) + 1), new Map<string, number>())].sort((a, b) => b[1] - a[1]);
   const inGroup = groups.some(([g]) => g === group) ? group : "";
   const kept = (e: LogEntry) => (show === "voided" ? !!e.voided : !e.voided) && (show !== "fixed" || e.changed) && (show !== "extra" || isExtra(e)) && (show !== "unreviewed" || (e.recording !== null && !r.reviewed[e.recording]));
-  const stages = stage ? stage.split(",") : [];
+  const stageNames = [...new Set(lineRows.map((e) => e.stage).filter(Boolean))].sort(), [stages, setStages] = useChoices("stage", stageNames);
   const all = looking ? asked.filter((e) => !inGroup || groupOf(e) === inGroup).sort((a, b) => groups.findIndex(([g]) => g === groupOf(a)) - groups.findIndex(([g]) => g === groupOf(b)))
     : lineRows.filter((e) => kept(e) && (!stages.length || stages.includes(e.stage)) && (!chosen || (e.dept === chosen.dept && e.shift === chosen.shift)) && (!pieces || pieces[e.id] !== undefined) && rowSays(e, q));
   // beside its photo the list holds that photo's rows; one press gives the others back
@@ -212,18 +217,18 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
   const reviewDay = async () => { if (await confirm({ title: `Mark ${left.length === 1 ? "the photo left" : `the ${formatFigure(left.length)} photos left`} reviewed?`, body: `${toLook.length ? `${rowsOf(toLook.length)} still ask for a look and will ask no more. ` : ""}A change on a reviewed photo then needs its reason.`, confirm: "Mark the day reviewed" })) for (const id of left) r.mark(id, true); };
   const dayDone = canFix && !isPeriod && dayPhotos.length > 0 && <Button variant={looking ? "main" : undefined} icon={<CheckCheck size={16} aria-hidden />} disabled={!left.length} onClick={() => void reviewDay()}>{left.length ? "Mark the day reviewed" : "The day is reviewed"}</Button>;
   const missing = missingCells(feed.grid, d.shift);
-  const reset = () => { setLine(""); setStage(""); setQ(""); setWhy(""); setCell(""); setGroup(""); setShow(""); setKind(""); };
-  const on = (line ? 1 : 0) + (looking ? (why ? 1 : 0) : (stages.length ? 1 : 0) + (needle ? 1 : 0) + (chosen ? 1 : 0) + (show !== "live" ? 1 : 0));
+  const reset = () => { setLine(""); setStages([]); setQ(""); setWhy(""); setCell(""); setGroup(""); setShow(""); setKind(""); };
+  const on = (line ? 1 : 0) + (looking ? (why ? 1 : 0) + (inGroup ? 1 : 0) : (stages.length ? 1 : 0) + (needle ? 1 : 0) + (chosen ? 1 : 0) + (show !== "live" ? 1 : 0) + (isPeriod ? 1 : 0));
   const set = photo === null ? undefined : r.photos[photo];
   const askedNow = current && r.needsLook(current) && !fixing ? current : null;
 
+  const { onShown, shown } = useShown(rows, (e) => String(e.id)), writeExcel = (shown: LogEntry[]) => downloadXlsx(excel(shown), `Records ${feed.from}${isPeriod ? ` to ${feed.to}` : ""}`, looking ? "To look at" : "Records");
   const table = wrap(
-    <DataTable key={view} fill={!printing && !typed.length} full phone="cards" onOpen={opens} pageSize={typed.length ? 25 : undefined} name={`records-${view}`} label={looking ? "Rows to look at" : "Recorded rows"} noun={{ one: "row", other: "rows" }}
+    <DataTable key={view} onShown={onShown} fill={!printing && !typed.length} full phone="cards" onOpen={opens} pageSize={typed.length ? 25 : undefined} name={`records-${view}`} label={looking ? "Rows to look at" : "Recorded rows"} noun={{ one: "row", other: "rows" }}
       toolbar={looking ? <>{looks.rows > 0 && <CountFilter label="Why they ask" value={why ? [why] : []} onChange={(v) => setWhy(v.find((x) => x !== why) ?? "")} options={looks.kinds.map((k) => ({ value: k.kind, label: k.kind, count: k.count }))} />}{dayDone}</> : undefined}
       columns={columns} rows={rows} rowKey={(e) => String(e.id)} openKey={at === null ? null : String(at)}
       rowTone={(e) => (e.voided || isExtra(e) ? undefined : ["Not counted", "Over plan"].includes(countedOf(e).word) ? "danger" : !looking && r.needsLook(e) ? "warning" : undefined)}
       bulk={canFix || canType ? (picked, clear) => <><Ticked rows={picked} into={ticked} /><Bulk rows={picked} menu={menu(picked)} clear={clear} /></> : undefined}
-      onExport={(shown) => void downloadXlsx(excel(shown), `Records ${feed.from}${isPeriod ? ` to ${feed.to}` : ""}`, looking ? "To look at" : "Records")}
       empty={looking ? <Empty title={toLook.length ? "Nothing here asks for a look" : "Every row is looked at"} action={toLook.length ? <Button onClick={reset}>Show what is left</Button> : <Button onClick={() => router.push(href("rows"))}>See all rows</Button>}>{toLook.length ? "Another machine or reason still has some." : `Nothing of ${formatDayShort(feed.to)} waits.`}</Empty>
         : <Empty title={!r.rows.length ? "Nothing is recorded on this day" : "No row matches"} action={r.rows.length ? <Button onClick={reset}>Clear the filters</Button> : undefined}>{chosen ? `No ${chosen.shift.toLowerCase()} paper from ${deptLabel(chosen.dept)} yet.` : "The rows show once the papers are recorded."}</Empty>}
       note={<>{narrow ? <>This photo&apos;s rows. <button type="button" className="new-link" onClick={() => setWhole(true)}>Show all {formatFigure(all.length)}</button></> : !looking && photo !== null && whole && <button type="button" className="new-link" onClick={() => setWhole(false)}>Only this photo&apos;s rows</button>} <span className="new-wide-only">Press a row for its photo, twice to fix it; the right button has the rest.</span></>} />,
@@ -235,23 +240,19 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
       <DataPage
         title={looking ? "Records to look at" : "All recorded rows"}
         strip={<>
-          <div className="new-bar"><PageBar label="Records: views, line and filters" views={<RecordsViews here={view} counts={{ ...counts, look: r.rows.filter(r.needsLook).length }} papers floor={floor} />}
-            filters={<div className="new-picks">
-              <RecordsLine line={line} onLine={setLine} />
-              {!looking && <>
-<SearchInput label="Search in these rows" placeholder="Filter rows" value={q} onChange={setQ} />
-            <MultiSelect label="Stage" value={stages} onChange={(v) => setStage(v.join(","))} options={[...new Set(lineRows.map((e) => e.stage).filter(Boolean))].sort().map((s) => ({ value: s, label: s, count: lineRows.filter((e) => e.stage === s && !e.voided).length }))} />
-            <Select aria-label="Which rows" value={show} onChange={(e) => { setKind(""); setShow(e.target.value === "live" ? "" : e.target.value); }} options={(Object.keys(SHOWS) as Show[]).map((s) => ({ value: s, label: SHOWS[s] }))} />
-            <Field hideLabel label="Paper"><Combobox label="Paper" placeholder="Every paper" value={cell || null} onChange={(v) => setCell(v ?? "")} options={feed.grid.flatMap((g) => g.rows.flatMap((x) => (["Day", "Night"] as const).map((s) => ({ value: paperKey(x.dept, s), label: `${x.label} ${g.shop === "TR" ? "TR" : "LV/MB"}, ${s.toLowerCase()}` }))))} /></Field>
-            <DateRange label="Several days" value={{ from: feed.from, to: feed.to }} onChange={(p) => go(p && p.from < p.to ? { from: p.from, to: p.to, day: p.to } : { from: "", to: "" })} />
-              </>}
-              {looking && groups.length > 1 && <span className="new-narrow"><Select aria-label="Machine and shift" value={inGroup} placeholder="Every machine" onChange={(e) => setGroup(e.target.value)} options={groups.map(([g, n]) => ({ value: g, label: `${g.replace("~", ", ")} (${n})` }))} /></span>}
-            </div>} on={on}
+          <Strip label="Records" views={<DayTabs here={view} records floor={floor} counts={{ look: r.rows.filter(r.needsLook).length }} />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
+            filters={looking ? groups.length > 1 && <span className="new-narrow"><Choice label="Machine and shift" all="Every machine" value={inGroup} onChange={setGroup} options={groups.map(([g, n]) => ({ value: g, label: g.replace("~", ", "), count: n }))} /></span> : <>
+              <DateRange label="Several days" value={isPeriod ? { from: feed.from, to: feed.to } : null} onChange={(p) => go(p && p.from < p.to ? { from: p.from, to: p.to, day: p.to } : { from: "", to: "" })} />
+              <Choices label="Stage" value={stages} onChange={setStages} options={stageNames.map((s) => ({ value: s, label: s, count: lineRows.filter((e) => e.stage === s && !e.voided).length }))} />
+              <Choice label="Paper" all="Every paper" value={cell} onChange={setCell} options={feed.grid.flatMap((g) => g.rows.flatMap((x) => (["Day", "Night"] as const).map((s) => ({ value: paperKey(x.dept, s), label: `${x.label} ${g.shop === "TR" ? "TR" : "LV/MB"}, ${s.toLowerCase()}` }))))} />
+              <Choice label="Which rows" all={SHOWS.live} value={show === "live" ? "" : show} onChange={(v) => { setKind(""); setShow(v); }} options={(Object.keys(SHOWS) as Show[]).filter((s) => s !== "live").map((s) => ({ value: s, label: SHOWS[s] }))} />
+            </>}
+            find={looking ? undefined : { label: "Search in these rows", placeholder: "BoM, part or order", value: q, onChange: setQ }} on={on} onClear={reset} drops={looking ? undefined : ["from", "to"]}
             actions={<>
               {canType && !looking && <Button icon={<Plus size={16} aria-hidden />} onClick={addRow}>Type a row</Button>}
-              {!looking && <Button className="new-wide-only" onClick={print} disabled={!rows.length}>Print</Button>}
               {!looking && dayDone}
-            </>} /></div>
+            </>}
+            print={looking ? undefined : { run: print, off: !rows.length }} excel={{ run: () => writeExcel(shown()), off: !rows.length }} />
           {looking && oneMap && <p className="new-says"><Link href={partsMapHref("TR", oneMap.bom)}>Fix the parts map of {oneMap.bom}</Link> and {rowsOf(oneMap.rows)} ask no more.</p>}
           {pieces && <p className="new-says"><b>These rows make the report&apos;s figure: {formatFigure(rows.reduce((n, e) => n + (pieces[e.id] ?? 0), 0))} pieces.</b> <button type="button" className="new-link" onClick={() => go({ output: "" })}>Show every row</button></p>}
           {r.error && <div className="new-says"><Notice tone="danger">{r.error}</Notice></div>}
