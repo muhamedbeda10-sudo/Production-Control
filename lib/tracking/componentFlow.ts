@@ -108,11 +108,12 @@ export interface Pace { perDay: number; days: number; byTarget: boolean }
 
 /** What each MO's component made at each stage a day. A component done at every stage on a day is one fact (stage '')
  *  whose stages' own output that day is not kept: it is read off the day before (each stage's plan less what it had
- *  done), so the day it finishes still counts in the pace. */
+ *  done), so the day it finishes still counts in the pace. The rows the facts do keep of that day (#1141) are read first:
+ *  what they say is counted once. */
 export interface Made { day: number; line: ProductLine; orderKey: string; component: string; stage: string; made: number }
 function madeOf(history: readonly FlowFact[]): Made[] {
   const out: Made[] = [], had = new Map<string, Map<string, { plan: number; done: number }>>();
-  for (const f of [...history].sort((a, b) => a.day - b.day)) {
+  for (const f of [...history].sort((a, b) => a.day - b.day || Number(a.stage === "") - Number(b.stage === ""))) {
     const k = compKey(f.orderKey, f.component), stages = had.get(k) ?? had.set(k, new Map()).get(k)!;
     if (f.stage !== "") {
       if (f.made > 0) out.push({ day: f.day, line: f.line, orderKey: f.orderKey, component: f.component, stage: f.stage, made: f.made });
