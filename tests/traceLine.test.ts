@@ -5,7 +5,7 @@ vi.mock("@/lib/server/auth", () => ({ guardTab: h.guard, getCurrentUser: h.me, h
 vi.mock("@/lib/server/line", () => ({ getActiveLine: h.line }));
 vi.mock("@/lib/server/orderPage", () => ({ orderPage: h.page }));
 // an order's line comes from the engine's plans (audit fix 1; the old registry is not read, #417)
-vi.mock("@/lib/server/tracking", () => ({ engineOrders: async () => { const r = await h.order(); return r ? [{ mo: "LV-A", line: r.line }] : []; } }));
+vi.mock("@/lib/server/tracking", () => ({ orderNamed: async () => { const r = await h.order(); return r ? { mo: "LV-A", line: r.line } : null; } }));
 vi.mock("@/lib/server/access", () => ({ userCan: h.can }));
 vi.mock("@/lib/server/pageDay", () => ({ pageDay: async () => ({ day: "2026-12-08", shift: "full", days: ["2026-12-08"], newest: "2026-12-08", today: "2026-12-09", picked: false }) }));
 vi.mock("@/components/pages/DayShift", () => ({ DayShift: () => null }));

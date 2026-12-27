@@ -50,7 +50,7 @@
 
 /* a line's card: how far each station came of its target */
 .up-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: var(--hd-space-3); }
-.up-card { min-inline-size: 0; padding: var(--hd-space-3) var(--hd-space-4); border: var(--hd-frame) solid var(--hd-border); border-block-start: 4px solid var(--accent); border-radius: var(--hd-radius-block); background: var(--hd-surface); }
+.up-card { min-inline-size: 0; padding: var(--hd-space-3) var(--hd-space-4); border: var(--hd-frame) solid var(--hd-card-line); border-block-start: 4px solid var(--accent); border-radius: var(--hd-radius-block); background: var(--hd-surface); }
 .up-card h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 var(--hd-space-2); font-size: 16px; }
 .up-card > div { display: flex; gap: 8px; }
 .up-card b { line-height: 1.4; }

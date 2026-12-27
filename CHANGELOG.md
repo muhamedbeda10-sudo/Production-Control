@@ -4,7 +4,23 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-- **Clearer words and figures, and the library's own charcoal** (#1365, Hadi 0.22.0): words, table figures and small notes are a size larger on every page, light and dark, and the quiet words darker (lighter in the dark); in the dark the edge of a card and a table is seen. The app's own dark greys are out. What is printed keeps its sizes. No figure changes.
+- **Clearer words and figures, and the library's own charcoal** (#1365, Hadi 0.23.0): words, table figures and small notes are a size larger on every page, light and dark, and the quiet words darker (lighter in the dark); in the dark the edge of a card and a table is seen. The app's own dark greys are out. What is printed keeps its sizes. No figure changes.
+
+## 2026-12-27 afternoon 104, Riyadh (the assistant prepares a change #1359 and follows the orders by itself #1362; both hidden until it is connected)
+
+- Deploy note: no migration, no recorded figure changed; the panel does not show before the relay is set. Way back: release 103, master `a2665bc0`.
+- Through the API a stop over midnight counts on each of its two days, as on the page.
+- Every new thing hands over what the assistant needs to do it and to explain it: `docs/assistant-ready.md`.
+- **The assistant prepares a change, the person saves it** (#1359, not connected yet): why an order is late, a shift with no production, a machine stop. It stands under the answer with all that will be saved, and one press saves it as the page does. No rule or calculation changes. Through the API too: a machine stop's card shows its note, the day it ends on and the quarter hours that will be saved, and refuses an end that has not come yet; a stop over midnight counts on each of its two days, as one typed on the page; a delay note leaves the older recovery plan and expected day as they are unless they are sent, and is out of date once the order's notes changed.
+- **The assistant follows the orders by itself** (#1362, not connected yet): it opens on what moved since you asked it last (worked on, finished, stopped, will be late), and "what is new in the orders" needs no order and no day. The counts are the Orders page's own and ask nothing of the model.
+
+## 2026-12-27 afternoon 103, Riyadh (what is pressed opens beside the page first #1349; what holds a meter box order #1357)
+
+- Deploy note: no migration, no recorded figure changed. Way back: release 102, master `68a9ed17`.
+- **What is pressed opens beside the page first** (#1349, ADR 0145): an order, a BoM, a station, a type, a machine, a figure of the report or its rows opens in a side panel over the list, drawn: what to push now and whom to call, how much is whole, late or expected, every part at every station as filled cells with the one that holds it in red, when each part is expected, what happened last. It becomes the page only by Open full page. The arrows go to the next one of the list, a press on the red cell opens the recording form filled in (saving stays your press), Picture to send copies a clean picture, Day by day plays the order's days. Back closes it, and what is typed is asked about first.
+- **What moved since you last looked** (#1349): in Orders only the orders that moved light up, the old figure beside the new one, with a button for those alone.
+- In Records the photo has under it which orders its pieces went to and what it made. Today's machine opens the same panel as everywhere.
+- **A component not begun is named as what holds an order** (#1357, R031): a meter box or a panel already begun is held by the part nobody has cut yet, as a transformer already was, so such an order may stand under another department on Orders. An order's page speaks of the same component Orders names, on the three lines. Only which component is named changes: no quantity, late day or stored row.
 
 ## 2026-12-27 afternoon 102, Riyadh (the card over a thing brings what is not in view, drawn #1355)
 

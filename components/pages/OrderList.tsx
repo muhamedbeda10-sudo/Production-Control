@@ -1,7 +1,7 @@
 "use client";
 
 import { LINE_NAME } from "@/lib/domain/lines";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { Printer } from "lucide-react";
 import { Sums, Badge, Button, CountFilter, DataTable, Empty, Link, PageBar, SearchInput, Select, Status, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
@@ -13,6 +13,8 @@ import { ReasonForAll } from "@/components/pages/ReasonForAll";
 import { StageBar } from "@/components/pages/StageBar";
 import { useAddress } from "@/components/pages/useAddress";
 import { usePrinting } from "@/components/pages/usePrinting";
+import { useLookList } from "@/components/pages/panel/lookStore";
+import { useMoved, type MovedOf } from "@/components/pages/orders/useMoved";
 import { monthLabelSortKey } from "@/lib/domain/dates";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { partsMapHref, traceHref } from "@/lib/domain/links";
@@ -47,12 +49,13 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d,
   // an address kept by hand may say the month alone; one no order has is no filter
   const month = monthAsked === NO_MONTH ? monthAsked : months.find((m) => m === monthAsked || m.split(" ")[0].toLowerCase() === monthAsked.toLowerCase()) ?? "";
 
-  const listed = useMemo(() => list.rows.filter((r) => {
+  const picked = useMemo(() => list.rows.filter((r) => {
     if (status === "hold" ? r.held !== "hold" : status === "closed" ? r.held !== "closed" : status !== "all" && r.held === "closed") return false;
     if (isQuickStatus(status) && !matchesQuickStatus(focus[JSON.stringify([r.mo, r.bom, r.months])], status)) return false;
     if (month && !(month === NO_MONTH ? !r.months.length : r.months.includes(month))) return false;
     return (!week || planWeekMatches(r.planWeek, week)) && (!held || r.held === held) && (!kind || r.kva === kind) && (!find.trim() || orderHas(r, find.trim()));
   }), [list.rows, focus, status, month, week, held, kind, find]);
+  const moved = useMoved(picked, d), listed = moved.rows;
   const rows = useMemo(() => inOrder(listed.filter((r) => (!chip || chipHolds[chip](r)) && (!why || (r.late && (r.late.reason ?? UNSAID) === why))), near ? "near" : by), [listed, chip, why, by, near]);
   const reasons = useMemo(() => totals(listed.filter((r) => r.late), (r) => r.late!.reason ?? UNSAID, () => 1), [listed]);
   const kinds = useMemo(() => totals(list.rows.filter((r) => r.held !== "closed" && r.kva), (r) => r.kva, () => 1).sort((a, b) => a[0].localeCompare(b[0], "en", { numeric: true })), [list.rows]);
@@ -60,9 +63,10 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d,
   const stations = HELD_ORDER.filter((h) => h === held || list.rows.some((r) => r.held === h));
   const picks = [find.trim(), chip, held, status, month, week, kind, why].filter(Boolean).length;
   const reset = () => { for (const set of [setFind, setOnly, setHeld, setStatus, setMonth, setWeek, setKind, setWhy]) set(""); };
-  const hrefOf = (r: OrderRow) => dayHref(traceHref({ mo: r.mo, line: list.line }), d);
+  const hrefOf = useCallback((r: OrderRow) => dayHref(traceHref({ mo: r.mo, line: list.line }), d), [list.line, d]);
+  useLookList(useMemo(() => rows.map((x) => hrefOf(x.row)), [rows, hrefOf]));
   const blasted = Object.values(shotUnplaced ?? {}).reduce<number>((n, q) => n + (q ?? 0), 0);
-  const columns = columnsOf(list, d, hrefOf);
+  const columns = columnsOf(list, d, hrefOf, moved.cell);
 
   return (
     <DataPage
@@ -88,6 +92,7 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d,
           {picks > 0 && <Button variant="quiet" onClick={reset}>Clear</Button>}
           </div>
         </div>
+        {moved.bar && <div className="new-filters">{moved.bar}</div>}
       </>}
       table={<div className="new-list">
         <DataTable key={list.line} fill={!printing} full phone="cards" name={`orders-by-order-${list.line.toLowerCase()}`} label={`Orders, ${LINE_NAME[list.line]}`} noun={{ one: "order", other: "orders" }}
@@ -111,10 +116,10 @@ function GroupHead({ name, rows, week }: { name: string; week: number | null; ro
 }
 const leftOf = (rows: Line[]) => <><b>{formatFigure(rows.reduce((n, { row }) => n + row.left, 0))}</b> of {formatFigure(rows.reduce((n, { row }) => n + row.required, 0))}</>;
 
-function columnsOf(list: List, d: PageDay, hrefOf: (r: OrderRow) => string): Column<Line>[] {
+function columnsOf(list: List, d: PageDay, hrefOf: (r: OrderRow) => string, moved: MovedOf<OrderRow>["cell"]): Column<Line>[] {
   return [
     { id: "mo", header: "Order", value: ({ row: r }) => r.mo, width: 170, pinned: true, cell: ({ row: r }) => (
-      <span className="new-two"><Link href={hrefOf(r)}><b>{r.mo}</b></Link><span className="hd-muted">{r.bom}{r.urgent || r.priority ? <> <Badge>Urgent</Badge></> : null}{r.noMap ? <> <Link href={partsMapHref(list.line, r.bom)}>No parts map</Link></> : null}</span></span>) },
+      <span className="new-two"><Link href={hrefOf(r)}><b>{r.mo}</b></Link><span className="hd-muted">{r.bom}{r.urgent || r.priority ? <> <Badge>Urgent</Badge></> : null}{r.noMap ? <> <Link href={partsMapHref(list.line, r.bom)}>No parts map</Link></> : null}</span>{moved(r.mo)}</span>) },
     { id: "left", header: "Left", value: ({ row: r }) => r.left, kind: "number", width: list.line === "TR" ? 100 : 130, total: leftOf, cell: ({ row: r }) => (
       <span className="new-two"><span><b>{formatFigure(r.left)}</b> of {formatFigure(r.required)}</span>{r.after && <span className="hd-muted">{formatFigure(r.after.units)} {TO_DO[r.after.at] ?? "to finish"}</span>}</span>) },
     { id: "due", header: "Due", value: ({ row: r }) => r.due, kind: "date", width: 125, cell: ({ row: r }) => (

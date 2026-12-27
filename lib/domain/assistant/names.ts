@@ -59,14 +59,15 @@ export class Names {
     const said = typed.normalize("NFC").replace(UNSEEN, "").replace(/\[\[/g, "[ ["), flat = even(said);
     const at = [...flat.matchAll(TOKEN)].map((m) => ({ from: m.index, to: m.index + m[0].length, word: m[0] }));
     let out = "", last = 0;
+    const kept = (to?: number) => { const s = said.slice(last, to); if (!own) ledger.heard(s); return s; };
     for (let i = 0; i < at.length;) {
       const hit = this.at(flat, at, i, own);
       if (!hit) { i++; continue; }
-      out += said.slice(last, hit.from) + ledger.name(hit.k, hit.label ?? said.slice(hit.from, hit.to).toUpperCase());
+      out += kept(hit.from) + ledger.name(hit.k, hit.label ?? said.slice(hit.from, hit.to).toUpperCase());
       last = hit.to;
       while (i < at.length && at[i].from < hit.to) i++;
     }
-    return out + said.slice(last);
+    return out + kept();
   }
 
   private at(flat: string, at: readonly { from: number; to: number; word: string }[], i: number, own: boolean): { from: number; to: number; k: NameLetter; label?: string } | null {

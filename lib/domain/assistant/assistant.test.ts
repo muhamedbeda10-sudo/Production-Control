@@ -275,3 +275,22 @@ describe("the answer's parts, the pages and the money", () => {
     expect(monthState(0, 0)).toBe("reached");
   });
 });
+
+describe("the person's words that come back in a change", () => {
+  const ledger = new Ledger(); ledger.name("O", "71001"); ledger.text("B4-05", "machine");
+  it("hold the real names where a symbol stands, bare or in its brackets", () => {
+    expect(ledger.meant("مستني O1")).toBe("مستني 71001");
+    expect(ledger.meant("لO1 و [[O1]]")).toBe("ل71001 و 71001");
+    expect(ledger.meant("a1")).toBe("B4-05");
+    expect(ledger.meant("O12, B4-05, KO1")).toBe("O12, B4-05, KO1"); // never given, or no symbol
+  });
+  it("leave alone what the person wrote that only looks like a symbol", () => {
+    const l = new Ledger(), names = new Names([{ k: "O", names: ["71001"] }]);
+    l.name("B", "44004E13M12");
+    expect(names.hidden("71001 واقف، ماكينة B1 عطلانة", l)).toBe("O1 واقف، ماكينة B1 عطلانة");
+    expect(new Ledger(l.kept()).meant("O1: ماكينة B1، [[B1]]")).toBe("71001: ماكينة B1، 44004E13M12");
+  });
+  it("go out again behind the same symbol", () => {
+    expect(ledger.covered("No machine 71001 on the list, 710012 is one.")).toBe("No machine O1 on the list, 710012 is one.");
+  });
+});

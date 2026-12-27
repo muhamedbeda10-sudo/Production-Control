@@ -19,7 +19,9 @@ vi.mock("@/lib/server/tracking", async (original) => {
     return { rd: RD, importedAt, out: { result: { orders: orders() } } };
   } };
 });
-const orders = () => KEYS.map((moKey, i) => ({ moKey, status: status.get(moKey) ?? "Delayed", lineLabel: LINES[i] }));
+/** What the notes of an order hold, as the engine reads them. */
+let holds: { delayReason?: string; recoveryAction?: string; expectedTyped?: string | number } = {};
+const orders = () => KEYS.map((moKey, i) => ({ ...holds, mo: moKey.split(" | ")[0], moKey, status: status.get(moKey) ?? "Delayed", lineLabel: LINES[i] }));
 
 describe.skipIf(!URL)("one delay reason for several orders on a real database", () => {
   let M: typeof import("@/lib/server/managementReport");
@@ -35,7 +37,7 @@ describe.skipIf(!URL)("one delay reason for several orders on a real database", 
   beforeEach(async () => {
     await db.$executeRawUnsafe(`TRUNCATE "TrackRow", "TrackRecording", "TrackMeta", "AuditLog" RESTART IDENTITY CASCADE`);
     await db.trackMeta.create({ data: { id: 1, rd: RD, shift: "Shift: Day + Night", source: "file", rows: 0, engineVer: "test" } });
-    status.clear(); moved = 0;
+    status.clear(); moved = 0; holds = {};
   });
   afterAll(async () => { await db?.$disconnect(); });
 
@@ -66,5 +68,24 @@ describe.skipIf(!URL)("one delay reason for several orders on a real database", 
     moved = 2;
     expect(await M.saveDelayReasons({ day: DAY, moKeys: KEYS, reason: "Drawing" }, by)).toEqual({ error: "Papers were being recorded while you saved: save again." });
     expect(await notes()).toHaveLength(3);
+  });
+
+  it("the card of one note (API, assistant): what was not said stays, a day reads as a day, and it is out of date once the notes moved", async () => {
+    const { AI_ACTIONS } = await import("@/lib/server/ai/tools"), card = AI_ACTIONS.get("propose_delay_note")!;
+    holds = { delayReason: "Material", recoveryAction: "Sheets due Sunday", expectedTyped: 46370 };
+    const input = { day: DAY, mo: "MO-1", reason: "Manpower" };
+    const made = await card.prepare(input, {} as never);
+    if (typeof made === "string") throw new Error(made);
+    expect(made.changes).toEqual([
+      { label: "Delay reason", before: "Material", after: "Manpower" }, { label: "Recovery plan", after: "Sheets due Sunday" },
+      { label: "Expected completion", after: "2026-12-14" }, { label: "Noted on", after: DAY },
+    ]);
+    // kept and read back as a card is: the database gives the fields of a json in an order of its own
+    const [{ kept }] = await db.$queryRaw<{ kept: Record<string, unknown> }[]>`SELECT ${JSON.stringify(made.snapshot)}::jsonb AS kept`;
+    expect(await card.recheck!(input, kept)).toBeNull();
+    await card.execute(input, { id: null, name: "Test" } as never, kept);
+    expect((await notes()).map((c) => [c[MOF_COLS.delayReason], c[MOF_COLS.action], c[MOF_COLS.expectedDelivery]])).toEqual([["Manpower", "", ""]]);
+    holds = { ...holds, delayReason: "Drawing" };
+    expect(await card.recheck!(input, kept)).toMatch(/notes changed/);
   });
 });
