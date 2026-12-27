@@ -11,11 +11,11 @@ import { keyMark } from "./format";
 import { numsOf, mapFor } from "../stages";
 import { nextUnitMarks } from "../../../domain/rules/nextUnit";
 import type { Routing } from "../../../domain/rules/routing";
-import type { OrderStage, Order, PartsMap, Placed, PlanOut, CalcNum, PcsGot, LogView, OrderPart, OrderParts, OrderPartsComponent, OrderPartsStage } from "../types";
+import type { OrderStage, Order, PartsMap, Placed, PlanOut, CalcNum, PcsGot, LogView, ReportDay, OrderPart, OrderParts, OrderPartsComponent, OrderPartsStage } from "../types";
 
 const DET_R0 = 4; // the first sheet row of the Details tab's blocks
 
-export interface DetailsReportDeps extends LogView {
+export interface DetailsReportDeps extends LogView, ReportDay {
   calc: OrderStage[];
   fgBom: (o: Order) => string;
   legName: Record<string, string>;
@@ -32,7 +32,8 @@ export interface DetailsReportDeps extends LogView {
 }
 
 export function detailsReport(ctx: DetailsReportDeps) {
-  const { fgBom, legName, log, logIJ, logX, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap, calc, partStages, routing } = ctx;
+  const { RD, rdNum, fgBom, legName, log, logIJ, logX, orders, pcsDone, pcsGot, pendO, placedRow, planOut, pmap, calc, partStages, routing } = ctx;
+  const END = rdNum ? RD * 2 + 1 : 1e12; // the last shift counted: the report day's night (ADR 0143)
   // the same blocks by name (#390: the Parts window), built in the same pass as the tab so the two never differ
   const parts: OrderParts[] = [];
   function detailsTab() {
@@ -42,7 +43,7 @@ export function detailsReport(ctx: DetailsReportDeps) {
     function canC(v: Cell) { const s = lc(trimS(str(v))); return s === 'core frame' ? 'core' : s; }
     function addL(o: Order, i: number, q: string | number) { const k = o.key, a = (ix[k] = ix[k] || []); if (!a.some(function (x) { return x.i === i; })) a.push({ i: i, q: q }); }
     log.forEach(function (r, i) {
-      if (!isNum(r.qty)) return;
+      if (!isNum(r.qty) || (rdNum && isNum(r.date) && r.date > RD)) return; // a later paper is not on the day's page (ADR 0143)
       if (isNum(r.date) && (last === null || r.date > last)) last = r.date;
       const g = placedRow[i], on = g && g.byOrder && g.byOrder.length;
       if (on) g!.byOrder!.forEach(function (x) { addL(x[0], i, x[1]); });
@@ -50,7 +51,7 @@ export function detailsReport(ctx: DetailsReportDeps) {
       if (!on && !pendO[i] && logX[i].order) addL(logX[i].order, i, '');
     });
     const cs: Record<string, OrderStage[]> = {}; calc.forEach(function (c) { (cs[c.order.key] = cs[c.order.key] || []).push(c); });
-    const got = pcsGot(1e12, 'pcsToDate'); let nMO = 0;
+    const got = pcsGot(END, 'pcsToDate'); let nMO = 0;
     parts.length = 0;
     function cellOf(c: OrderStage): Cell { const P = PLAN[c.order.tab], g = planOut[c.order.tab].grid[c.order.rowIdx - 3]; return g ? g[(c.planCol as number) - P.doneFrom] : ''; }
     [['TX', 'TRANSFORMERS'], ['MB', 'METER BOXES'], ['LV', 'LV PANELS / USS']].forEach(function (ln) {
@@ -87,7 +88,7 @@ export function detailsReport(ctx: DetailsReportDeps) {
         const partsOf = function (c: OrderStage, map: PartsMap, g: PcsGot | null | undefined, units: number): OrderPart[] {
           const required = new Set(numsOf({ map, stage: c.stage })), conv = !!(g && g.conv);
           return Object.keys(map).map(Number).sort(function (a, b) { return a - b; }).map(function (n) {
-            const p = map[n].pcs, need = c.qty * p, l = g ? g.loose[n] || 0 : 0, d = pcsDone(c, map, n, units, l, 1e12);
+            const p = map[n].pcs, need = c.qty * p, l = g ? g.loose[n] || 0 : 0, d = pcsDone(c, map, n, units, l, END);
             return { no: conv ? null : n, name: conv ? str(c.part) : map[n].name || legName[lc(str(c.part) + '|' + n)] || '', key: required.has(n), perUnit: p, needed: need, done: d, left: need - d, next: null, missing: false, loose: l };
           });
         };

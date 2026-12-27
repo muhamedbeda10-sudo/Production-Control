@@ -14,6 +14,8 @@ The old sheet-shaped report file, its writer and the Excel lock left the app (AD
 
 Rules and the locks (number, screen): ADR 0003.
 
+**An older day (ADR 0143, #1334):** "to date" (`pcsToDate`, the plan cells, the parts, `FactStage` / `FactPart`, Trace's figures) is through the run's report day; where a paper is placed still reads the whole Log.
+
 **In the browser (#291):** the server runs the engine; a module the browser loads (`recordingLog.ts`, `intake.ts`, `paperLine.ts`, which the Log, Read papers and the Plan Tracker's history open) imports its constants from the inner files (`layout.ts`, `inputs/tables.ts`, `report/att.ts`) and its types with `import type`, never a value from the entry (`index.ts`) or `core.ts`. `tests/guards/architecture.test.ts` (`engine-run-in-client-bundle`) and `scripts/bundle-budget.mjs` (the core's `VER` in a client chunk) hold that.
 
 **Gone (H5 S7):** the daily report workbook's reader and popup (`DailySheetImport`, `DailyLines`, `SheetPreview`, `/api/daily-sheet`, `saveDailySheet`, `lib/domain/dailySheet.ts`; the Shifts tab's attendance checks live in `lib/domain/attendanceFigures.ts`), the old model's CLI scripts (`import-monthly-cli`, `import-plan-cli`, `setup-balances`, `validate-tracker`), `tracking-report-template.mjs`, `metrics_registry.csv`.

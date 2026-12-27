@@ -124,3 +124,23 @@ describe("Log placements by name (#277)", () => {
     expect(units).toBeGreaterThan(0);
   });
 });
+
+// An older day's own run (ADR 0143): the page of an order adds up on it too, from the papers up to that day alone.
+describe("Trace on an older day", () => {
+  for (const day of ENG.logDays(inp).slice(1)) it(`day ${day}: opening + papers + carried = done, and no later paper is listed`, () => {
+    const on = engineAllocation(ENG.computeAll({ ...inp, rd: day, shift: "Shift: Day + Night" }));
+    const own = new Map<string, number>(), at = (...k: string[]) => k.join("|").toLowerCase();
+    for (const p of on.rows) {
+      expect(Number(inp.log[p.i][0])).toBeLessThanOrEqual(day);
+      if (!p.shared) own.set(at(p.key, p.part, p.stage), (own.get(at(p.key, p.part, p.stage)) ?? 0) + p.qty);
+    }
+    expect(on.figures.filter((f) => f.opening + f.papers + f.carried !== f.done)).toEqual([]);
+    // a paper stands on the order the whole Log gives it: where a later one that names its order took its place, the
+    // rows listed on the day pass its figure (a handful of the day's stages, never the figure itself)
+    const made = on.figures.filter((f) => f.papers > 0);
+    expect(made.length).toBeGreaterThan(30);
+    expect(made.filter((f) => (own.get(at(f.key, f.part, f.stage)) ?? 0) + f.partUnits !== f.papers).length).toBeLessThanOrEqual(4);
+    const mos = new Set(on.figures.map((f) => f.mo.toUpperCase()));
+    for (const side of ["TX", "LV"] as const) expect(traceEntries(on, inp.log, out.result.logChecks, mos, side).filter((l) => l.day !== null && l.day > day)).toEqual([]);
+  });
+});

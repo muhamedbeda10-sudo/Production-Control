@@ -13,6 +13,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **The report's "pieces on no order" warning counts its own day** (R013), not every day since the start.
 - **"Will be late" names a transformer order as soon as it is expected after its due day** (R015), not only in the last 3 working days. Panels and meter boxes, the reports, the KPIs and the morning alert are as they were. No production figure changes.
 - **One order can be read as a map** of its components, their stations and what each waits for (from #1318).
+- **An older day shows only what was recorded up to it** (#1334, ADR 0143): its stage cells, parts and plan status no longer hold work made after it, so the forecast accuracy and the on-time delivery by the oven day are checked against what was really made by then (both go down). Today's page figures, every order's Done and the production of every day are the same. The engine's version moves to B29, so the stored days are written again by themselves.
 - **The assistant, the part behind the pages** (#1329, ADR 0142): nothing on the screens yet. It reads the reports' sets, writes no figure and no name of its own, keeps its talks and counts its cost against a month's limit. Not connected until the relay's container is made (DEPLOY.md). One add-only migration (four new tables).
 
 ## 2026-12-27 morning 92, Riyadh (a model made before its order counts in its day #1321)
