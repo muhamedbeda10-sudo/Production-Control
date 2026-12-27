@@ -32,6 +32,8 @@ export default function AssistantPanel({ page, onClose }: { /** The page on scre
   useEffect(() => { void takeUp(); return () => window.clearTimeout(wait.current); }, []);
   const empty = !held.asks.length;
   useEffect(() => { if (empty) void readSince(); }, [empty, path]);
+  // the list goes to its foot with each new turn; the words it opens on are read from their head
+  useEffect(() => { if (empty && held.since) document.querySelector(".hd-assistant-list")?.scrollTo({ top: 0 }); }, [empty, held.since]);
   useEffect(() => { void readMonth(); }, [busy]);
   useEffect(() => { void list(); }, [busy, held.talk, held.away, held.title]);
 

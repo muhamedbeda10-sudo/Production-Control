@@ -25,8 +25,8 @@ export async function newSince(userId: number, now: Date): Promise<Since | null>
   const to = isoOf(Math.max(...days));
   const last = await prisma.assistantAsk.findFirst({ where: { talk: { userId }, state: "done", createdAt: { lt: factoryDayStart(factoryDayISO(now))! } }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
   if (!last) return { asked: null, from: to, to };
-  const [held] = await prisma.$queryRaw<{ day: number | null }[]>`SELECT max((cells->>0)::numeric)::int AS day FROM "TrackRow"
-    WHERE tab = 'log' AND "voidedAt" IS NULL AND jsonb_typeof(cells->0) = 'number' AND ("recordedAt" IS NULL OR "recordedAt" <= ${last.createdAt})`;
+  const [held] = await prisma.$queryRaw<{ day: number | null }[]>`SELECT max((cells->>0)::numeric)::int AS day FROM "TrackRowLive"
+    WHERE tab = 'log' AND jsonb_typeof(cells->0) = 'number' AND ("recordedAt" IS NULL OR "recordedAt" <= ${last.createdAt})`;
   const asked = factoryDayISO(last.createdAt), first = addDaysISO(to, -BACK_MOST);
   const from = [asked, to, ...(held?.day ? [isoOf(held.day)] : [])].sort()[0];
   return { asked, from: from < first ? first : from, to };
