@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-27 night 125, Riyadh (the pages open and move faster #1414)
+
+- Deploy note: no migration, no figure changed. Way back: release 124, master `fe8cccd1`.
 - **Faster pages** (#1414): a move between pages no longer waits 300 ms behind a skeleton; what a link opens is read while the mouse rests on it, and no page asks the server for every link in view; the side panel and the cards are read again after every write; Plans opens before the queues of its stations are worked out; style rules that were worked out again for every cell are gone. No figure, rule or look changed.
 
 ## 2026-12-27 night 124, Riyadh (the assistant's memory #1410)

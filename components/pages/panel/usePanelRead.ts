@@ -27,7 +27,7 @@ function ask(href: string, part?: string, force = false): void {
     try {
       const r = await fetch(`/api/panel?to=${encodeURIComponent(href)}${part ? `&part=${part}` : ""}`), said = (await r.json().catch(() => null)) as { error?: string } | null;
       if (asked !== changes) { kept.set(key, { at: 0, data: was?.data }); return ask(href, part, true); }
-      kept.set(key, r.ok && said ? { at: Date.now(), data: said } : { at: Date.now(), error: said?.error ?? "This did not open. Try again." });
+      kept.set(key, r.ok && said ? { at: Date.now(), data: said } : { at: Date.now(), data: r.status >= 500 ? was?.data : undefined, error: said?.error ?? "This did not open. Try again." });
     } catch { kept.set(key, { at: Date.now(), data: kept.get(key)?.data, error: "The server did not answer. Look at the connection, then try again." }); }
     told();
   })();
