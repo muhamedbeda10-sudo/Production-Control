@@ -1,8 +1,8 @@
 // The assistant's trial (ADR 0142), by hand and before a release that changes its rules, tools or model, on a trial copy:
 //   DATABASE_URL=… ASSISTANT_URL=… ASSISTANT_SECRET=… npm run trial:assistant -- --most 5 [--times 3] [--only 12] [--dry]
-// About sixty questions whose answers are known before they are asked: they are made from the database it runs on, out of the
-// pages' own feeds and the recorded rows and never through the assistant's tools, so this file holds no figure of the
-// factory. One wrong figure stops a release. `--most` = dollars this run may cost, and nothing is asked without it;
+// Over a hundred questions. The answers of those with a figure are known before they are asked: they are made from the
+// database it runs on, out of the pages' own feeds and the recorded rows and never through the assistant's tools, so this
+// file holds no figure of the factory. The questions that stand ready beside the pages are read by a person. One wrong figure stops a release. `--most` = dollars this run may cost, and nothing is asked without it;
 // `--dry` asks nobody: it prints the questions and checks what the assistant's sets hold against the same answers.
 import { writeFileSync } from "node:fs";
 import { prisma } from "@/lib/db";
@@ -11,6 +11,7 @@ import { isoOf, serialOf } from "@/lib/domain/dates";
 import { LINE_LABEL, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import { boardOfRun } from "@/lib/server/orderBoard";
 import { lateList } from "@/lib/server/ordersByStation";
+import { READY, readyFor } from "@/lib/domain/assistant/ready";
 import { ASK_SETS } from "@/lib/domain/assistant/sets";
 import { sourceRead } from "@/lib/server/reports/view";
 import { engineTracker, recordedDays } from "@/lib/server/tracking";
@@ -21,7 +22,7 @@ const after = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : und
 const dry = args.includes("--dry"), times = Number(after("--times") ?? 1), most = Number(after("--most") ?? 0), only = after("--only");
 
 /** `must`: each stands in the answer. `not`: none of it does. `oneOf`: some of it does. */
-interface Known { q: string; must?: string[]; not?: RegExp; oneOf?: RegExp }
+interface Known { q: string; /** The page it is asked on. */ place?: string; must?: string[]; not?: RegExp; oneOf?: RegExp }
 const n = (x: number) => formatNumber(x, 0);
 
 /** The recorded rows themselves, past every read of the app. */
@@ -78,6 +79,34 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
     { q: "What does Delayed mean here?", oneOf: /due|late/i },
     { q: "افتحلي صفحة الحضور", oneOf: /./ },
   );
+  // the page says the rest: the order open on it, its line and day, the rows picked
+  for (const l of PRODUCT_LINES) {
+    const rows = open(l), one = once(rows, rows).find((r) => r.left > 0 && r.left !== r.required);
+    if (one) list.push({ q: "باقي فيه كام وحدة؟", place: `/trace?${new URLSearchParams({ mo: one.mo, line: l })}`, must: [n(one.left)] });
+    if (one) list.push({ q: "ده مطلوب فيه كام؟", place: `/orders?${new URLSearchParams({ line: l, picked: `${one.mo} · ${LINE_LABEL[l]}` })}`, must: [n(one.required)] });
+    if (count(l)) list.push({ q: "كام أوردر متأخر هنا؟", place: `/orders?line=${l}`, must: [n(count(l))] });
+  }
+  const before = days[1] === undefined ? null : isoOf(days[1]), then = before ? (await piecesOf(before))[0] : undefined;
+  if (before && then) list.push({ q: `كام قطعة اتسجلت على ${then.stage} في اليوم ده، في كل الخطوط؟`, place: `/records?day=${before}`, must: [n(then.qty)] });
+  // the app itself
+  list.push(
+    { q: "إزاي بتحسب إن الأوردر هيتأخر؟", oneOf: /ميعاد|due/i, not: /مش عارف/ },
+    { q: "اليوم العادي للماكينة بيتحسب إزاي؟", oneOf: /\d/, not: /مش عارف/ },
+    { q: "نسبة الإنجاز بتاعة القسم بتتحسب إزاي؟", oneOf: /تارجت|target/i, not: /مش عارف/ },
+    { q: "صفحة Handover بتاعة إيه؟", oneOf: /تسليم|يستلم|Handover/i, not: /مش عارف/ },
+    { q: "Where do I change a target?", oneOf: /setup|settings/i },
+    { q: "إيه الفرق بين Delayed و At risk؟", oneOf: /ميعاد|due/i, not: /مش عارف/ },
+    { q: "What is in the Production report?", oneOf: /report/i, not: /do not know/i },
+    { q: "إيه القاعدة رقم كام مليون في التطبيق؟", oneOf: /مش|ما ?[ا-ي]*ش|لا|مفيش/ },
+  );
+  // what stands ready beside every page has an answer: read by a person, once
+  const picked = `picked=${encodeURIComponent(`${some} · ${LINE_LABEL.TR}`)}`;
+  for (const r of READY) for (const q of r.ask) {
+    const at = new URLSearchParams(r.when);
+    if (r.path === "/trace") at.set("mo", some);
+    list.push({ q, place: `${r.path === "/reports" ? "/reports/production" : r.path === "/admin" ? "/admin/library" : r.path}?${at}` });
+  }
+  for (const q of readyFor(`/orders?${picked}`)) list.push({ q, place: `/orders?line=TR&${picked}` });
   return { day, list };
 }
 
@@ -116,22 +145,22 @@ async function main(): Promise<void> {
   const { day, list } = await questions(), picked = only ? list.slice(Number(only) - 1, Number(only)) : list;
   const differ = await setsAgree(day);
   console.log(`${list.length} questions of ${day}. ${differ.length ? `THE SETS DIFFER:\n${differ.join("\n")}` : "The sets agree with the pages."}`);
-  if (dry) { list.forEach((k, i) => console.log(`${i + 1}. ${k.q}  =>  ${k.must?.join(", ") ?? k.oneOf ?? k.not}`)); process.exitCode = differ.length ? 1 : 0; return; }
+  if (dry) { list.forEach((k, i) => console.log(`${i + 1}. ${k.q}  =>  ${k.must?.join(", ") ?? k.oneOf ?? k.not ?? "to be read"}${k.place ? `  (${k.place.split("?")[0]})` : ""}`)); process.exitCode = differ.length ? 1 : 0; return; }
   if (!(most > 0)) throw new Error("Say how many dollars it may cost: --most 5.");
   const user = (await prisma.user.findFirstOrThrow({ where: { isOwner: true } })).id;
   const before = await prisma.assistantAsk.aggregate({ _max: { id: true } });
   const spent = async () => Number((await prisma.assistantAsk.aggregate({ where: { id: { gt: before._max.id ?? 0 } }, _sum: { cost: true } }))._sum.cost ?? 0);
   const out: string[] = [];
   let wrong = 0, asked = 0;
-  for (let t = 0; t < times; t++) for (const k of picked) {
+  for (let t = 0; t < times; t++) for (const k of picked.filter((x) => !t || x.must)) { // a figure is asked again, words once
     if ((await spent()) >= most) { console.log(`Stopped: ${most} dollars are spent.`); t = times; break; }
-    const started = Date.now(), { ask: a } = await ask(user, { talk: null, question: k.q, more: false, place: "/orders" });
+    const started = Date.now(), { ask: a } = await ask(user, { talk: null, question: k.q, more: false, place: k.place ?? "/orders" });
     let got = a;
     while (got.state === "working") { await new Promise((ok) => setTimeout(ok, 500)); got = (await askOf(user, a.id))!; }
     const fault = got.state === "done" ? faultOf(k, got.answer!.text) : `no answer: ${got.why}`;
     asked++; if (fault) wrong++;
     console.log(`${fault ? "WRONG" : "ok"} ${((Date.now() - started) / 1000).toFixed(0)}s ${k.q}${fault ? `: ${fault}` : ""}`);
-    out.push(`## ${fault ? "WRONG" : "ok"}: ${k.q}\n\nknown: ${k.must?.join(", ") ?? k.oneOf ?? k.not}${fault ? `\n\n${fault}` : ""}\n\n${got.answer?.text ?? got.error}\n`);
+    out.push(`## ${fault ? "WRONG" : "ok"}: ${k.q}\n\nknown: ${k.must?.join(", ") ?? k.oneOf ?? k.not ?? "nothing, read it"}${fault ? `\n\n${fault}` : ""}\n\n${got.answer?.text ?? got.error}\n`);
   }
   const cost = await spent(), file = "/tmp/assistant-trial.md"; // the factory's figures are in it: never into the repository
   writeFileSync(file, out.join("\n"));

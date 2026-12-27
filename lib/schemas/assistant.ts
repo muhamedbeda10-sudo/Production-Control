@@ -10,7 +10,8 @@ export const askSchema = z.object({
   talk: optionalId,
   question: text(QUESTION_MOST, `A question has ${QUESTION_MOST} letters at most.`).refine((s) => /[\p{L}\p{N}]/u.test(s), { error: "Write a question first." }),
   more: z.boolean().default(false),
-  place: text(500),
+  // the page it is asked on, with the rows picked there (placeSaid)
+  place: text(4000),
 });
 
 export const askIdSchema = z.object({ id: id("This question is not there any more.") });

@@ -21,11 +21,15 @@ tests/**
 **/*.test.ts
 **/*.test.tsx
 vitest.config.mts
-docs
+docs/*
 *.md
 **/*.md
-# the assistant explains the app's words out of it
+# the assistant explains the app out of these (KNOWN_FILES in lib/domain/assistant/known.ts)
 !GLOSSARY.md
+!docs/system.md
+!docs/navigation.md
+!docs/product.md
+!docs/kpi-dictionary.md
 .claude
 .github
 *.bat

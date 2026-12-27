@@ -358,6 +358,13 @@ _Arabic_: النواقص
 **Temporary parts map**:
 A parts map copied from another BoM until the real one comes, kept as a **Gap** row whose issue starts "Temporary parts map" (Gaps › Temporary maps).
 
+**Assistant**:
+What answers questions beside the pages out of the app's own figures (ADR 0142). It reads and explains; it writes no figure itself.
+_Avoid_: chat, bot, AI
+_Arabic_: المساعد
+
+## The cutting planner
+
 **Laser cut parameters**:
 A laser's cut speed (mm/s) and time of one pierce (s) for a material class (Carbon or Stainless) and a thickness, as read off the machine. A table of the planner's own library (`02_Machines/laser_cut_params.csv`; not in the app since ADR 0110); with the machine's **Speed setting** they give the minutes of a laser row: cut length / (cut speed x speed setting) + pierces x pierce time (ADR 0057).
 _Avoid_: sheet cut times (the old minutes per sheet by thickness), cut factor
@@ -422,11 +429,6 @@ _Arabic_: اتقص قبل كده
 A new cutting plan of an accepted **Fit the nesting** plan, built from the recorded production (ADR 0072): the accepted plan keeps its **Frozen day** and the days before it, and the re-plan plans, from the next working day, the units that plan has not cut and does not keep, with the same method, settings and weekly sheet. A plan of its own (release check, Accept, nesting) that shows what it moved before Accept; a re-plan can be planned again. Not a **What-if** (nothing is built there), and not Generate nesting (the same days and units, nested).
 _Avoid_: plan repair, rolling plan, plan update
 _Arabic_: إعادة تخطيط
-
-**Assistant**:
-What answers questions beside the pages out of the app's own figures (ADR 0142). It reads and explains; it writes no figure itself.
-_Avoid_: chat, bot, AI
-_Arabic_: المساعد
 
 **Frozen day**:
 The day an accepted plan keeps whole when it is planned again (ADR 0072): its first day still to come when the **Re-plan** is built, today when the plan cuts today. With every day before it, the plan's kept days: their rows, nesting and issue lists do not change, and their pieces stay theirs. The re-plan starts the working day after it.

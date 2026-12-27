@@ -209,11 +209,25 @@ describe("the answer's parts, the pages and the money", () => {
     for (const s of ASK_SETS) expect(hrefOfRead(s.id, { day: "2026-12-26", line: "TR" })).toMatch(/^\//);
   });
   it("says the page a question is asked on, its order behind a symbol", () => {
-    const l = new Ledger(), said = placeSaid("/trace?mo=40999-001&line=TR", l);
+    const l = new Ledger(), hide = (w: string) => names.hidden(w, l), said = placeSaid("/trace?mo=40999-001&line=TR", l, hide);
     expect(said).toMatch(/O1 is open/);
     expect(said).not.toContain("40999");
-    expect(placeSaid("/orders?view=week&line=LV", l)).toMatch(/week_plan.*LV/);
-    expect(placeSaid("https://example.com/nothing", l)).toBe("");
+    expect(placeSaid("/orders?view=week&line=LV", l, hide)).toMatch(/week_plan.*LV/);
+    for (const no of ["https://example.com/today", "//example.com/today", "/nothing", "::"]) expect(placeSaid(no, l, hide)).toBe("");
+  });
+  it("says the filters, the period and the rows picked, with no name in them", () => {
+    const l = new Ledger(), hide = (w: string) => names.hidden(w, l);
+    const at = new URLSearchParams([["view", "rows"], ["from", "2026-12-20"], ["to", "2026-12-26"], ["shift", "night"], ["stage", "Cutting|Welding"], ["q", "Northwind Cable Company"], ["picked", "40999-001 · Box · Cutting · 12"], ["picked", "Eastern Power Company · 3"]]);
+    const said = placeSaid(`/records?${at}`, l, hide);
+    expect(said).toMatch(/period on it is 2026-12-20 to 2026-12-26.*shift on it is night/);
+    expect(said).toMatch(/view = rows; stage = Cutting, Welding; q = C1/);
+    expect(said).toMatch(/picked these rows.*\(O1 · Box · Cutting · 12\) \(C2 · 3\)/);
+    expect(said).not.toMatch(/40999|Northwind|Eastern/);
+    expect(placeSaid("/reports/machine-performance?day=2026-12-26", l, hide)).toMatch(/report "machine performance".*day on it is 2026-12-26/);
+    expect(placeSaid("/admin/users", l, hide)).toMatch(/accounts/);
+    const many = placeSaid(`/records?${Array.from({ length: 50 }, (_, i) => `picked=row${"x".repeat(300)}${i}`).join("&")}`, l, hide);
+    expect(many.length).toBeLessThan(4000);
+    expect(many).toMatch(/the first of them/);
   });
   it("costs what the provider's page says, and the limit stands under the provider's own", () => {
     expect(priced(ASSISTANT_MODEL)).toBe(true);
