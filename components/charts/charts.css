@@ -1,13 +1,13 @@
 /* The app's own charts (components/charts, components/AiChart*.tsx): the forms Hadi's Chart does not draw, in Hadi's
-   colours. The six series and the heat of one hue are this file's; every other colour, size and corner is a Hadi token. */
+   colours. The eight series and the heat of one hue are this file's; every other colour, size and corner is a Hadi token. */
 :root {
-  --viz-1: #1a8150; --viz-2: #2a78d6; --viz-3: #eb6834; --viz-4: #4a3aa7; --viz-5: #eda100; --viz-6: #e87ba4; --viz-other: #8a938f; --viz-on: #ffffff;
-  --viz-1-ink: #ffffff; --viz-2-ink: #ffffff; --viz-3-ink: #14201a; --viz-4-ink: #ffffff; --viz-5-ink: #14201a; --viz-6-ink: #14201a; --viz-other-ink: #14201a;
+  --viz-1: #1a8150; --viz-2: #2a78d6; --viz-3: #eb6834; --viz-4: #4a3aa7; --viz-5: #eda100; --viz-6: #e87ba4; --viz-7: #8a4a12; --viz-8: #00a3a3; --viz-other: #8a938f; --viz-on: #ffffff;
+  --viz-1-ink: #ffffff; --viz-2-ink: #ffffff; --viz-3-ink: #14201a; --viz-4-ink: #ffffff; --viz-5-ink: #14201a; --viz-6-ink: #14201a; --viz-7-ink: #ffffff; --viz-8-ink: #14201a; --viz-other-ink: #14201a;
   --ramp-2: #6a9de3; --ramp-5: #1a5093;
 }
 [data-theme="dark"] {
-  --viz-1: #1f9660; --viz-2: #3987e5; --viz-3: #d95926; --viz-4: #9085e9; --viz-5: #c98500; --viz-6: #d55181; --viz-other: #7c8782;
-  --viz-1-ink: #0b0e0d; --viz-2-ink: #0b0e0d; --viz-3-ink: #0b0e0d; --viz-4-ink: #0b0e0d; --viz-5-ink: #0b0e0d; --viz-6-ink: #0b0e0d; --viz-other-ink: #0b0e0d;
+  --viz-1: #1f9660; --viz-2: #3987e5; --viz-3: #d95926; --viz-4: #9085e9; --viz-5: #c98500; --viz-6: #d55181; --viz-7: #9a6a1a; --viz-8: #1fb0b0; --viz-other: #7c8782;
+  --viz-1-ink: #0b0e0d; --viz-2-ink: #0b0e0d; --viz-3-ink: #0b0e0d; --viz-4-ink: #0b0e0d; --viz-5-ink: #0b0e0d; --viz-6-ink: #0b0e0d; --viz-7-ink: #0b0e0d; --viz-8-ink: #0b0e0d; --viz-other-ink: #0b0e0d;
   --ramp-2: #3572ab; --ramp-5: #8dc0f2;
 }
 .viz-card { min-inline-size: 0; font-size: var(--hd-fs-table); break-inside: avoid; }

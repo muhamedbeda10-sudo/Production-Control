@@ -71,7 +71,7 @@ export const DEFAULT_EXCEL_LOOK: ExcelLook = {
   font: T.font, size: T.size, titleSize: 16, tileSize: 20,
   brand: T.brand, brandDark: T.brandDark, headInk: "FFFFFF", band: T.band, zebra: T.zebra,
   rowHeight: 18, headHeight: 30, wrapAt: 48,
-  series: ["1A8150", "2E75B6", "EB6834", "7030A0", "EDA100", "E87BA4"],
+  series: ["1A8150", "2E75B6", "EB6834", "7030A0", "EDA100", "E87BA4", "8A4A12", "00A3A3"],
   lines: { TR: "1A8150", LV: "2E75B6", MB: "7030A0" },
   bands: true,
   grid: "rows", rule: T.rule, heads: "light", accent: T.accent, card: T.card, total: T.total, zero: "dash", titleAlign: "center",
@@ -90,7 +90,8 @@ export const LOOK_RANGES = {
 /** The definition's Excel look over the defaults. */
 export function excelLookOf(look: ReportLook | undefined): ExcelLook {
   const x = look?.excel ?? {};
-  return { ...DEFAULT_EXCEL_LOOK, ...x, series: x.series?.length ? x.series : DEFAULT_EXCEL_LOOK.series, lines: { ...DEFAULT_EXCEL_LOOK.lines, ...x.lines } };
+  return { ...DEFAULT_EXCEL_LOOK, ...x, // a look that names fewer colours than the palette has takes the rest from it
+    series: [...(x.series ?? []), ...DEFAULT_EXCEL_LOOK.series.slice(x.series?.length ?? 0)], lines: { ...DEFAULT_EXCEL_LOOK.lines, ...x.lines } };
 }
 
 /** The tones' own colours in the file (a level, a status): fixed, as the screen's are. */

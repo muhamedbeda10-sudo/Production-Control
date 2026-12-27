@@ -83,7 +83,9 @@ export type AiSeriesKind = "bar" | "line" | "area";
 
 export const AI_CHART_LIMITS = {
   /** Series a chart may carry — the palette's validated categorical slots. */
-  series: 6,
+  series: 8,
+  /** Groups whose marks stand beside any other (a tree map, a flow): the six that stay apart there. */
+  groups: 6,
   /** Series where any two marks can sit side by side (scatter, radar). */
   overlapping: 3,
   /** Categories (bars, points) a cartesian chart may carry. */
@@ -769,7 +771,7 @@ function parseGantt(raw: Raw, title: string): AiGanttSpec | Fail {
   if (tasks.length === 0) return { error: "A Gantt needs tasks with a row, a start and an end (YYYY-MM-DD)." };
   const rows = [...new Set(tasks.map((t) => t.row))].slice(0, AI_CHART_LIMITS.ganttRows);
   const shown = tasks.filter((t) => rows.includes(t.row));
-  const kept = keepGroups(shown.map((t) => t.group), AI_CHART_LIMITS.series);
+  const kept = keepGroups(shown.map((t) => t.group), AI_CHART_LIMITS.groups);
   const anyOther = shown.some((t) => t.group && !kept.includes(t.group));
   return {
     type: "gantt",
@@ -814,7 +816,7 @@ function parseTreemap(raw: Raw, title: string, unit: string): AiTreemapSpec | Fa
   const max = AI_CHART_LIMITS.treemap;
   const head = pairs.length > max ? pairs.slice(0, max - 1) : pairs;
   const rest = pairs.length > max ? pairs.slice(max - 1).reduce((t, p) => t + p.value, 0) : 0;
-  const kept = keepGroups(head.map((p) => p.group), AI_CHART_LIMITS.series);
+  const kept = keepGroups(head.map((p) => p.group), AI_CHART_LIMITS.groups);
   const data = head.map((p) => ({ name: p.name, value: p.value, group: !p.group ? "" : kept.includes(p.group) ? p.group : OTHER_NAME }));
   if (rest > 0) data.push({ name: OTHER_NAME, value: rest, group: kept.length ? OTHER_NAME : "" });
   const anyOther = data.some((d) => d.group === OTHER_NAME);

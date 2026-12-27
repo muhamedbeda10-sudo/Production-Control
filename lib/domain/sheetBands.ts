@@ -50,7 +50,7 @@ const TOKEN_HEX: Readonly<Record<string, string>> = {
   "prod-1": "#2a78d6", "prod-2": "#eb6834", "prod-3": "#1baf7a", "prod-4": "#eda100", "prod-5": "#e87ba4",
   "prod-6": "#008300", "prod-7": "#4a3aa7", "prod-8": "#e34948", "prod-9": "#008c9e", "prod-other": "#8a938f",
   "viz-1": "#1a8150", "viz-2": "#2a78d6", "viz-3": "#eb6834", "viz-4": "#4a3aa7",
-  "viz-5": "#eda100", "viz-6": "#e87ba4", "viz-7": "#e34948", "viz-8": "#1baf7a",
+  "viz-5": "#eda100", "viz-6": "#e87ba4", "viz-7": "#8a4a12", "viz-8": "#00a3a3",
   "ok-fg": MARK_COLORS.green.ink, "warn-fg": MARK_COLORS.amber.ink, "bad-fg": MARK_COLORS.red.ink, "info-fg": "#1d5aa8", muted: MUTED_INK,
 };
 

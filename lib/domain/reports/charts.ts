@@ -3,6 +3,7 @@
 // chat's charts were drawn. Pure: the screen and the Excel file read the same input.
 
 import { AI_CHART_TYPES, type AiChartType } from "@/lib/domain/aiChart";
+import { inSlotOrder } from "./seriesSlots";
 
 /** The forms a report offers: every form of the kit but the KPI row (a report has tiles for that). */
 export const CHART_FORMS = AI_CHART_TYPES.filter((t) => t !== "kpi") as Exclude<AiChartType, "kpi">[];
@@ -58,7 +59,7 @@ export function seriesRows(rows: readonly Row[], o: Pick<ChartInputOpts, "x" | "
       d[s] = (num(d[s]) ?? 0) + (num(r[o.y[0]]) ?? 0);
       at.set(name, d);
     }
-    return { series, data: [...at.values()] };
+    return { series: inSlotOrder(series), data: [...at.values()] };
   }
   const series = o.y.map((f) => o.labels[f] ?? f);
   return { series, data: rows.map((r) => ({ name: text(r[o.x]), ...Object.fromEntries(o.y.map((f, i) => [series[i], num(r[f])])) })) };

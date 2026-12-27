@@ -9,6 +9,7 @@ import type { BlockView, Cell, CellTone, ChartView, ColumnView, DrawingView, Tab
 import type { Accent, CellRule, ExcelNav, Format, PrintSpec, Query, ReportLook, SheetSpec, XlColor, XlStyle } from "@/lib/domain/reports/spec";
 import { cappedCalc, DAY_DATE, dateOfText, literal, periodField, rowCalc, srcFormula, type DataRefs, type Src } from "@/lib/domain/reports/formulas";
 import { sourceOf } from "@/lib/domain/reports/sources";
+import { inSlotOrder, seriesSlots } from "@/lib/domain/reports/seriesSlots";
 import { isEmpty, type Row } from "@/lib/domain/reports/template";
 import { accentHex, excelLookOf, zeroFormat, type ExcelLook } from "@/lib/domain/reports/look";
 import type { SectionView } from "./view";
@@ -1106,6 +1107,7 @@ class SheetWriter {
       if (ch.split) {
         const xs: string[] = [], ss: string[] = [], at = new Map<string, number | null>(), from = new Map<string, Src | null>();
         ch.data.forEach(([x, s, y], i) => { const a = String(x), b = String(s); if (!xs.includes(a)) xs.push(a); if (!ss.includes(b)) ss.push(b); at.set(`${a}\u0000${b}`, typeof y === "number" ? y : null); from.set(`${a}\u0000${b}`, ch.srcs?.[i]?.[2] ?? null); });
+        ss.splice(0, ss.length, ...inSlotOrder(ss));
         head = [ch.head[0], ...ss];
         data = xs.map((x) => [x, ...ss.map((s) => at.get(`${x}\u0000${s}`) ?? null)]);
         srcs = ch.srcs ? xs.map((x) => [null, ...ss.map((s) => from.get(`${x}\u0000${s}`) ?? null)]) : undefined;
@@ -1147,9 +1149,10 @@ class SheetWriter {
       } else if (form === "scatter") {
         series.push({ col: "C", xCol: "B", nameRow, kind: "line", color: colorAt(0) });
       } else {
+        const slots = seriesSlots(head.slice(1)); // the colours the screen gives them
         for (let i = 1; i < head.length; i++) {
           const kind = v.form === "line" || v.form === "radar" ? "line" : v.form === "area" ? "area" : v.form === "combo" && series.length > 0 ? "line" : "bar";
-          series.push({ col: columnLetter(i + 1), nameRow, kind, color: colorAt(i - 1) });
+          series.push({ col: columnLetter(i + 1), nameRow, kind, color: colorAt(slots[i - 1]) });
         }
         if (form !== "doughnut") targets.forEach((_, i) => series.push({ col: columnLetter(head.length + i + 1), nameRow, kind: "line", color: INK, dashed: true }));
         if (form === "bar" && series.some((x) => x.kind === "line")) form = "combo";
