@@ -4,19 +4,19 @@ import { formatFigure, formatShare } from "@/lib/domain/format";
 
 // The dashboards' shared parts, so every dashboard reads the same way:
 //
-//  - colours: the palette's first SIX categorical slots (validated light and
-//    dark — slots 7 and 8 are too close to 6 for a legend to separate), then
-//    "Other" in the neutral. A series keeps its slot for the whole view.
+//  - colours: the palette's EIGHT categorical slots in order (each beside the next
+//    validated light and dark, for a colour-blind reader too), then "Other" in
+//    the neutral. A series keeps its slot for the whole view.
 //  - a card that carries only its title and its chart;
 //  - stat tiles with a sparkline or a meter; a legend; a tooltip shell;
 //    a heatmap in one hue, light → dark; data bars for tables.
 
-export const CAT = ["var(--viz-1)", "var(--viz-2)", "var(--viz-3)", "var(--viz-4)", "var(--viz-5)", "var(--viz-6)"] as const;
+export const CAT = ["var(--viz-1)", "var(--viz-2)", "var(--viz-3)", "var(--viz-4)", "var(--viz-5)", "var(--viz-6)", "var(--viz-7)", "var(--viz-8)"] as const;
 export const OTHER = "var(--viz-other)";
 /** Ink that clears contrast INSIDE each categorical fill (slot order), then
  *  Other — the theme's own (--viz-N-ink), since the dark series are mid-tones
  *  that white no longer clears. */
-export const INK_ON = ["var(--viz-1-ink)", "var(--viz-2-ink)", "var(--viz-3-ink)", "var(--viz-4-ink)", "var(--viz-5-ink)", "var(--viz-6-ink)"] as const;
+export const INK_ON = ["var(--viz-1-ink)", "var(--viz-2-ink)", "var(--viz-3-ink)", "var(--viz-4-ink)", "var(--viz-5-ink)", "var(--viz-6-ink)", "var(--viz-7-ink)", "var(--viz-8-ink)"] as const;
 export const INK_ON_OTHER = "var(--viz-other-ink)";
 
 /** The lighter track of the accent a meter, progress bar or dial fills. */

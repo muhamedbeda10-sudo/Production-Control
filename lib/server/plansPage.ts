@@ -7,7 +7,7 @@ import type { PageDay } from "@/lib/domain/pageDay";
 import type { PlanOrderRow } from "@/lib/domain/planCompare";
 import { stationListOf } from "@/lib/domain/stationList";
 import { kindRows, type KindRow } from "@/lib/tracking/workRules";
-import { lateLines, planChanges, planRoad, readyKey, stationQueues, weekSays, type LateDay, type LateLine, type PlanRoad, type StationQueue, type WeekSays } from "@/lib/tracking/planRoads";
+import { lateLines, planChanges, planGrew, planRoad, readyKey, stationQueues, weekSays, type LateDay, type LateLine, type PlanGrew, type PlanRoad, type StationQueue, type WeekSays } from "@/lib/tracking/planRoads";
 import { bottlenecksView } from "./componentFlow";
 import { logError } from "./errorLog";
 import { factOrderDays } from "./facts";
@@ -22,7 +22,7 @@ import { engineTracker, paperDay, reportFor } from "./tracking";
 // type, the queue of each station and the week in work. Every figure is one another page shows or the stored facts'; how
 // they are laid side by side is in lib/tracking/planRoads.ts.
 
-export interface PlanCard extends PlanRoad { /** The plan's row under Every plan, and what changed in it; null = no such plan. */ plan: { key: string; changes: string } | null }
+export interface PlanCard extends PlanRoad { /** The plan's row under Every plan, and what changed in it; null = no such plan. */ plan: { key: string; changes: string; grew: PlanGrew | null } | null }
 export interface PlansOverview {
   roads: PlanCard[]; workDays: number; monthEnd: string;
   /** Plans of other months with units still to make. */ older: { key: string; line: ProductLine; month: string; left: number }[];
@@ -47,7 +47,7 @@ export async function plansOverview(day: string, lines: readonly ProductLine[]):
   const month = linePlans(run, lines, day, pace, String(rep.inp.settings.offDays ?? ""));
   return {
     monthEnd: monthOf(day).to, workDays: month[0]?.workDays ?? 0,
-    roads: month.map((p) => { const mine = plans.find((x) => x.line === p.line && x.month === p.month); return { ...planRoad(p), plan: mine ? { key: mine.key, changes: planChanges(mine) } : null }; }),
+    roads: month.map((p) => { const mine = plans.find((x) => x.line === p.line && x.month === p.month); return { ...planRoad(p), plan: mine ? { key: mine.key, changes: planChanges(mine), grew: planGrew(mine) } : null }; }),
     older: plans.filter((p) => lines.includes(p.line) && p.left > 0 && !month.some((m) => m.line === p.line && m.month === p.month)).map((p) => ({ key: p.key, line: p.line, month: p.month, left: p.left })),
     types: boards.map(({ line, board }) => ({
       line, rows: kindRows(board.rows.filter((r) => r.required > 0 && r.held !== "closed").map((r) => ({ kind: typeOf(line, r.kva), held: r.held as HeldAt, required: r.required, made: r.made, left: r.left, late: lateMos.has(`${line}|${r.mo.toUpperCase()}`) })))

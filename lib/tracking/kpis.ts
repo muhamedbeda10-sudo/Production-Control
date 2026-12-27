@@ -163,7 +163,7 @@ export function kpiRows(p: KpiPeriod): KpiRow[] {
     { kpi: "Kits ready (due in 3 days)", how: "Now: kits made, not yet transferred, against the balance due in the next 3 working days", format: "percent", values: by((l) => l.delivery?.kits ?? null) },
     { kpi: "Man-hours", how: "The attendance's man-hours in the period (LV and MB share the box shop)", format: "integer", values: by((l) => manHoursOf(p, l.line)) },
     { kpi: "Units per 100 man-hours", how: "TR units made ÷ the transformer shop's man-hours × 100 (the box shop's panels and boxes do not add up)", format: "decimal", values: { TR: shop("TR").unitsPer100Mh, LV: null, MB: null } },
-    { kpi: "Quality (scrap / rework)", how: "Not recorded in the app yet", format: "integer", values: { TR: "not tracked", LV: "not tracked", MB: "not tracked" } },
+    { kpi: "Quality (scrap / rework)", how: "Not a figure of the app yet: scrap and rework are rows of extra work since 27-12, Today counts them", format: "integer", values: { TR: "not tracked", LV: "not tracked", MB: "not tracked" } },
   ];
 }
 

@@ -24,6 +24,7 @@ import { orderSentence, saysOf } from "@/lib/tracking/orderSays";
 
 const OrderMap = dynamic(() => import("@/components/pages/OrderMap"), { ssr: false, loading: () => <Loading rows={6} /> });
 // what stands behind a press comes with its first use, so the page opens light (docs/performance.md)
+const PartsEnough = dynamic(() => import("@/components/pages/PartsEnough").then((m) => m.PartsEnough));
 const OrderPapers = dynamic(() => import("@/components/pages/OrderRecords").then((m) => m.OrderPapers));
 const OrdersOfIt = dynamic(() => import("@/components/pages/OrderRecords").then((m) => m.OrdersOfIt));
 const PlanRows = dynamic(() => import("@/components/pages/OrderRecords").then((m) => m.PlanRows));
@@ -89,6 +90,7 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
           how={{ counts: "The day its last component is expected.", rule: `What the orders up to this one still owe at each stage, over that stage's pace of the last ${finish?.paceDays ?? 0} recorded days; the slowest stage sets the day. A stage with no papers takes its target.`, source: "Shift papers and the plan's order" }} />}
       </Figures></div>
       {open ? <Section title={open.label} end={one && <Button variant="quiet" onClick={() => setShow("")}>Back to what finishes it</Button>}>{open.body}</Section> : one && <>
+        {f.left > 0 && !closed && <PartsEnough needs={one.needs} line={line} />}
         <Section title={one.finish.title} note={one.finish.sub} end={one.needs.length > 0 && <Button aria-pressed={as === "map"} onClick={() => setAs(as === "map" ? "" : "map")}>As a map</Button>}>
           {as === "map" && one.needs.length > 0 ? <OrderMap map={orderMapOf(page.name, f, one.needs, expected, late?.daysLate ?? null)} says={Object.fromEntries(one.needs.map((r) => [r.key, saysOf(r)]))} stations={dayHref(ordersHref("station", line), d)} /> : <NeedsList rows={one.needs} expected={finish ? expected : null} ordered={f.ordered} note={<>
             Units out of {formatFigure(f.ordered)}{one.needs.some((r) => r.need > f.ordered) && "; a part made more than once a unit counts its pieces"}.{one.outside.map((x) => ` ${componentName(x.name)} comes from outside: ${formatFigure(x.done)} supplied.`)}

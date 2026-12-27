@@ -18,7 +18,7 @@ target is invented: targets are the management targets in Factory settings › T
 
 Units made, Target, Output vs target, Plan attainment (quantity-weighted), Done / planned, Delayed MOs, At risk, Work in
 progress + oldest WIP age, Man-hours, TR units per 100 man-hours; per line, week and month to the report day. Each row's
-formula is its `how` text (shown on hover). Quality (scrap / rework) is not recorded: "not tracked".
+formula is its `how` text (shown on hover). Quality (scrap / rework) has no KPI yet, "not tracked": its rows are extra work of kind Scrap / Rework since 27-12 (#1327).
 
 ## The five worst late orders — a table a report can hold (ADR 0107)
 

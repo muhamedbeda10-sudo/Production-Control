@@ -4,8 +4,10 @@ import { action } from "@/lib/server/action";
 import { refreshFigures } from "@/lib/server/refresh";
 import { UserError } from "@/lib/server/errors";
 import type { ProductLine } from "@/lib/domain/lines";
+import { oneOrder } from "@/lib/server/oneOrder";
+import { pageDay } from "@/lib/server/pageDay";
 import { importMap, NOT_LOADED, partsMapView, reviewMapChange, saveMapChange } from "@/lib/server/partsMap";
-import { pasteMapSchema, partsMapViewSchema, reviewMapChangeSchema, saveMapChangeSchema } from "@/lib/schemas/partsMap";
+import { mapOrdersSchema, pasteMapSchema, partsMapViewSchema, reviewMapChangeSchema, saveMapChangeSchema } from "@/lib/schemas/partsMap";
 
 // Parts maps (#268, a map made line by line or pasted, #848; the BoMs with no map are on Gaps › Map gaps, #1054): any
 // map of a line shown, and its lines edited, added, voided or put back by hand, each
@@ -22,6 +24,12 @@ export const readPartsMap = action(partsMapViewSchema, ON_LINE, async ({ line, m
   if (!v) throw new UserError(NOT_LOADED, "error");
   return v;
 }, "read the parts map");
+
+/** What the orders of a map have made of its parts, on the newest recorded day (#1333); null = no order of it is on the plan. */
+export const readMapOrders = action(mapOrdersSchema, ON_LINE, async ({ line, model }) => {
+  const { newest } = await pageDay({}), one = await oneOrder(line, { bom: model }, newest);
+  return one && { needs: one.needs, orders: one.rows.length, day: newest };
+}, "read what the orders of the map have made");
 
 /** The review of a map line's change: the MOs whose figures move; `at` is what Confirm sends back. */
 export const reviewMapLine = action(reviewMapChangeSchema, ON_CHANGE, async ({ change }) => {
