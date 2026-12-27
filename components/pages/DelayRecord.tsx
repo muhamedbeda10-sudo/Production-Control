@@ -41,7 +41,7 @@ export function DelayRecord({ rows, asOf, d, canNote }: { rows: DelayRow[]; /** 
   const picked = open ? orders.find((o) => o.now.moKey === open) : undefined;
   const { onShown, steps } = useSteps(picked && open, show), { onShown: seen, shown: inView } = useShown(shown, (o) => o.now.moKey);
   const hrefOf = (r: DelayRow) => dayHref(traceHref({ mo: r.mo, ...(r.line ? { line: r.line } : {}) }), d);
-  const notes = rows.filter((r) => r.noteId !== null).length;
+  const notes = rows.filter((r) => r.noteId !== null && (!line || r.line === line)).length;
   return (
     <DataPage
       title="Delay record"
@@ -54,8 +54,8 @@ export function DelayRecord({ rows, asOf, d, canNote }: { rows: DelayRow[]; /** 
           toolbar={<CountFilter label="Where the order stands" value={[state]} onChange={(v) => { const next = DELAY_STATES.find((s) => s !== state && v.includes(s)); if (next) { setAt(next); show(""); } }}
             options={DELAY_STATES.map((s) => ({ value: s, label: WORD[s], count: orders.filter((o) => o.now.state === s).length })).filter((s) => s.count || s.value === state)} />}
           bulk={canNote && state === "Open" ? (picked, clear) => <ReasonForAll day={d.day} rows={picked.map(lateRow)} done={clear} /> : undefined}
-          empty={find.trim() ? <Empty title={`No order here matches "${find.trim()}"`} action={<Button onClick={() => setFind("")}>Clear the search</Button>}>The counts above say where it is found.</Empty> : <Empty title="No order here">Nothing noted stands like this now.</Empty>}
-          note={<>The three lines, {formatFigure(notes)} notes in all; press an order for its own. The latest first.{asOf ? ` Where each order stands is as of ${formatDayShort(asOf)}.` : ""}</>} />
+          empty={find.trim() ? <Empty title={`No order here matches "${find.trim()}"`} action={<Button onClick={() => setFind("")}>Clear the search</Button>}>The counts above say where it is found.</Empty> : line ? <Empty title={`No order of ${LINE_NAME[line]} here`} action={<Button onClick={() => setLine("")}>All lines</Button>}>Another line may have some.</Empty> : <Empty title="No order here">Nothing noted stands like this now.</Empty>}
+          note={<>{line ? LINE_NAME[line] : "The three lines"}, {formatFigure(notes)} notes in all; press an order for its own. The latest first.{asOf ? ` Where each order stands is as of ${formatDayShort(asOf)}.` : ""}</>} />
       </div>}
       panel={picked && <OrderNotes order={picked} href={hrefOf(picked.now)} noteOn={canNote ? d.day : null} steps={steps} onClose={() => show("")} />}
     />
