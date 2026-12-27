@@ -3,7 +3,8 @@ import { keyOf } from "@/lib/domain/reports/run";
 import type { Row } from "@/lib/domain/reports/template";
 import { FACT_SHIFT } from "@/lib/tracking/facts";
 import type { SourceId } from "@/lib/domain/reports/sources";
-import { FIGURE_DAYS, PARTS_MOST, WENT_MOST, type FigureDays, type Went } from "@/lib/domain/reports/figureDays";
+import { PIECE_MOST } from "@/lib/domain/cardPieces";
+import { FIGURE_DAYS, foldWent, type FigureDays, type Went } from "@/lib/domain/reports/figureDays";
 import { daysAtHand } from "@/lib/server/facts";
 import { logError } from "@/lib/server/errorLog";
 import { rowsOf, type ReportArgs } from "./view";
@@ -13,8 +14,8 @@ import { rowsOf, type ReportArgs } from "./view";
 
 const n = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
-/** The most first, the rest as one line. */
-function most(rows: readonly { k: string; to: string; n: number }[], keep = WENT_MOST): Record<string, Went[]> {
+/** The most first, as many by name as a card may ask for; the card folds the rest (cardPieces.ts). */
+function most(rows: readonly { k: string; to: string; n: number }[]): Record<string, Went[]> {
   const by = new Map<string, Map<string, number>>();
   for (const r of rows) {
     if (!r.n) continue;
@@ -22,11 +23,11 @@ function most(rows: readonly { k: string; to: string; n: number }[], keep = WENT
     by.set(r.k, m);
     m.set(r.to, (m.get(r.to) ?? 0) + r.n);
   }
-  return Object.fromEntries([...by].map(([k, m]) => {
-    const all = [...m].map(([to, q]): Went => ({ to, n: q })).sort((a, b) => b.n - a.n), rest = all.slice(keep);
-    return [k, rest.length > 1 ? [...all.slice(0, keep), { to: `${rest.length} more`, n: rest.reduce((t, w) => t + w.n, 0) }] : all];
-  }));
+  return Object.fromEntries([...by].map(([k, m]) => [k, foldWent([...m].map(([to, q]): Went => ({ to, n: q })).sort((a, b) => b.n - a.n), PIECE_MOST)]));
 }
+
+/** An order as the cards name it: its BoM, its number after it. */
+const orderOf = (bom: unknown, mo: unknown) => [bom, String(mo ?? "").replace(/^.*\/MO\//, "")].filter(Boolean).join(", ");
 
 const sum = (w: readonly Went[]) => w.reduce((t, x) => t + x.n, 0);
 
@@ -64,11 +65,11 @@ export async function figureDays(a: ReportArgs, now = new Date()): Promise<Figur
     }));
     // the units go on orders, shot blasting on what its papers name
     const went = most([
-      ...stages.flatMap((r: Row) => (units.get(keyOf(r, STAGE)) ?? []).map((k) => ({ k, to: String(r.mo ?? ""), n: n(r.today) }))),
-      ...records.flatMap((r) => { const k = r.kind === "dept" && !r.partsNo ? shot.get(String(r.fig)) : undefined; return k ? [{ k, to: String(r.mo || r.fgBom || ""), n: n(r.pieces) }] : []; }),
+      ...stages.flatMap((r: Row) => (units.get(keyOf(r, STAGE)) ?? []).map((k) => ({ k, to: orderOf(r.design, r.mo), n: n(r.today) }))),
+      ...records.flatMap((r) => { const k = r.kind === "dept" && !r.partsNo ? shot.get(String(r.fig)) : undefined; return k ? [{ k, to: r.mo ? orderOf(r.fgBom, r.mo) : String(r.fgBom ?? ""), n: n(r.pieces) }] : []; }),
     ]);
     // the pieces are parts, one line a part whatever orders it was made for
-    const parts = most(pieces.map((r) => ({ k: keyOf(r, FIGURE), to: String(r.part || r.mo || ""), n: n(r.pieces) })), PARTS_MOST);
+    const parts = most(pieces.map((r) => ({ k: keyOf(r, FIGURE), to: String(r.part || r.mo || ""), n: n(r.pieces) })));
     // said only when it adds up to the figure it stands under, and says more than the figure's own name
     const keep = (of: Record<string, Went[]>, whole: ReadonlyMap<string, number>) => { for (const [k, w] of Object.entries(of)) if (Math.abs(sum(w) - (whole.get(k) ?? 0)) > 0.01 || (w.length === 1 && k.endsWith(`|${w[0].to}`))) delete of[k]; };
     keep(went, size); keep(parts, loose);

@@ -11,7 +11,7 @@ import type { StationPanel, TypePanel } from "@/lib/server/panel/station";
 import { DAYS_COVER } from "@/lib/tracking/factoryMap";
 import { CALL, STATION_STAGE, type Push, type Tone } from "@/lib/tracking/panelSays";
 import { DONE_LABEL, plural } from "@/lib/tracking/orderNeeds";
-import { Bars, Card, LyingRows, Misses, Named, Ring, Row } from "./draw";
+import { Bars, Card, LyingRows, Misses, Named, OrderOf, Ring, Row } from "./draw";
 import { PushCard } from "./PushCard";
 
 type FrameOf = (title: string, sub: ReactNode, foot: ReactNode, body: ReactNode) => ReactNode;
@@ -29,7 +29,7 @@ export function StationBody({ feed, frame }: { feed: StationPanel; frame: FrameO
   const known = parts.filter((p) => p.days != null), push: Push = first
     ? { title: `${[first, second].filter(Boolean).map((p) => `${formatFigure(p!.waits)} ${plural(p!.part, p!.waits)}`).join(" and ")} wait here`, says: known.length ? `${known.slice(0, 2).map((p) => `${days(p.days!)} of work for the ${plural(p.part, 2)}`).join(", ")}, at its own pace of the last recorded days.` : parts.some((p) => p.days === null) ? "Its papers of the last recorded days are too few to say how long." : "", call: CALL[stage], tone: feed.late ? "bad" : "mid", key: null }
     : { title: "Nothing waits here", says: feed.toMake ? `${many(feed.toMake, "order")} still ${feed.toMake === 1 ? "has" : "have"} units to make here.` : "", call: null, tone: "ok", key: null };
-  const words = [`${feed.name}, ${LINE_NAME[line]}`, ...parts.flatMap((p) => [`${p.part}: ${formatFigure(p.waits)} waiting`, ...p.rows.map((r) => `  ${short(r.mo)}: ${formatFigure(r.ready)}${r.late ? `, ${many(r.late.daysLate, "day")} late` : ""}`)])].join("\n");
+  const words = [`${feed.name}, ${LINE_NAME[line]}`, ...parts.flatMap((p) => [`${p.part}: ${formatFigure(p.waits)} waiting`, ...p.rows.map((r) => `  ${[r.bom, short(r.mo)].filter(Boolean).join(", ")}: ${formatFigure(r.ready)}${r.late ? `, ${many(r.late.daysLate, "day")} late` : ""}`)])].join("\n");
   return frame(feed.name, `${LINE_NAME[line]}, ${many(feed.orders, "order")} waiting${feed.late ? `, ${formatFigure(feed.late)} late` : ""}, ${formatDayShort(feed.day)}`, <>
     {parts.length > 0 && <Button onClick={() => copy(words)}>Copy the list to send</Button>}
     <Link className="hd-btn" href={ordersHref("station", line)} data-full="">All stations</Link>
@@ -41,7 +41,7 @@ export function StationBody({ feed, frame }: { feed: StationPanel; frame: FrameO
     </Card>}
     {parts.length > 0 && <Row>{parts.slice(0, 4).map((p) => (
       <Card key={p.part} title={`${plural(p.part, 2).replace(/^./, (c) => c.toUpperCase())} wait on`} note={many(p.orders, "order")}>
-        <LyingRows rows={p.rows.slice(0, 5).map((r) => ({ key: r.mo, label: <Link href={orderHref(r.mo)}>{short(r.mo)}</Link>, n: r.ready, tone: r.late ? "bad" : "mid" }))} />
+        <LyingRows rows={p.rows.slice(0, 5).map((r) => ({ key: r.mo, label: <OrderOf bom={r.bom} mo={r.mo} href={orderHref(r.mo)} />, n: r.ready, tone: r.late ? "bad" : "mid" }))} />
         {p.rows.length > 5 && <p className="thing-note">and {formatFigure(p.rows.length - 5)} more, {many(p.rows.slice(5).reduce((n, r) => n + r.ready, 0), "unit")}</p>}
       </Card>
     ))}</Row>}
@@ -64,7 +64,7 @@ export function TypeBody({ feed, frame }: { feed: TypePanel; frame: FrameOf }) {
   for (const o of open) if (o.heldPart) { const was = by.get(o.heldPart) ?? { n: 0, units: 0 }; by.set(o.heldPart, { n: was.n + 1, units: was.units + o.left }); }
   const [most] = [...by].sort((a, b) => b[1].n - a[1].n || b[1].units - a[1].units), lateOnes = open.filter((o) => o.daysLate !== null);
   const push: Push = !open.length ? { title: "All of it is made", says: "", call: null, tone: "ok", key: null }
-    : most && most[1].n === 1 && open[0].heldPart ? { title: `Start with ${short(open[0].mo)}: its ${open[0].heldPart.toLowerCase()}`, says: `${formatFigure(sum.left)} ${unit} left in all.${lateOnes.length ? ` ${many(lateOnes.length, "order")} of this type ${lateOnes.length === 1 ? "is" : "are"} late.` : ""}`, call: null, tone: lateOnes.length ? "bad" : "mid", key: null }
+    : most && most[1].n === 1 && open[0].heldPart ? { title: `Start with ${[open[0].bom, short(open[0].mo)].filter(Boolean).join(", ")}: its ${open[0].heldPart.toLowerCase()}`, says: `${formatFigure(sum.left)} ${unit} left in all.${lateOnes.length ? ` ${many(lateOnes.length, "order")} of this type ${lateOnes.length === 1 ? "is" : "are"} late.` : ""}`, call: null, tone: lateOnes.length ? "bad" : "mid", key: null }
     : most ? { title: `The ${most[0].toLowerCase()} holds ${most[1].n === open.length ? "every open order" : many(most[1].n, "order")}`, says: `${many(most[1].units, "unit")} ${most[1].units === 1 ? "waits" : "wait"} behind it.${lateOnes.length ? ` ${many(lateOnes.length, "order")} of this type ${lateOnes.length === 1 ? "is" : "are"} late.` : ""}`, call: null, tone: lateOnes.length ? "bad" : "mid", key: null }
       : { title: `${formatFigure(sum.left)} ${unit} left`, says: "", call: null, tone: "mid", key: null };
   const missing = open.slice(0, 8);
@@ -72,10 +72,10 @@ export function TypeBody({ feed, frame }: { feed: TypePanel; frame: FrameOf }) {
     <PushCard push={push} />
     <Row kind="ring">
       <Card title="Whole units" center><Ring value={sum.made} of={sum.planned} words={unit} /></Card>
-      <Card title={`The ${formatFigure(sum.left)} left`} note="by order"><LyingRows rows={open.slice(0, 7).map((o) => ({ key: o.mo, label: <Link href={orderHref(o.mo)}>{short(o.mo)}</Link>, n: o.left, tone: o.daysLate !== null ? "bad" : "mid", says: `${formatFigure(o.left)}${o.daysLate !== null ? `, late ${many(o.daysLate, "day")}` : ""}` }))} />{open.length > 7 && <p className="thing-note">and {many(open.length - 7, "more order")}</p>}</Card>
+      <Card title={`The ${formatFigure(sum.left)} left`} note="by order"><LyingRows rows={open.slice(0, 7).map((o) => ({ key: o.mo, label: <OrderOf bom={o.bom} mo={o.mo} href={orderHref(o.mo)} />, n: o.left, tone: o.daysLate !== null ? "bad" : "mid", says: `${formatFigure(o.left)}${o.daysLate !== null ? `, late ${many(o.daysLate, "day")}` : ""}` }))} />{open.length > 7 && <p className="thing-note">and {many(open.length - 7, "more order")}</p>}</Card>
     </Row>
     {missing.length > 0 && <Card title="What each order still misses" note={`${unit} through each part's last station`}>
-      <Misses columns={columns.slice(0, 8)} rows={missing.map((o) => ({ key: o.mo, name: <Link href={orderHref(o.mo)}>{short(o.mo)}</Link>, cells: columns.slice(0, 8).map((c) => { const x = o.cells[c.key]; return x ? { done: x.done, need: x.need, hold: x.holds !== null && c.label.toLowerCase() === o.heldPart.toLowerCase() } : null; }) }))} />
+      <Misses columns={columns.slice(0, 8)} rows={missing.map((o) => ({ key: o.mo, name: <OrderOf bom={o.bom} mo={o.mo} href={orderHref(o.mo)} />, cells: columns.slice(0, 8).map((c) => { const x = o.cells[c.key]; return x ? { done: x.done, need: x.need, hold: x.holds !== null && c.label.toLowerCase() === o.heldPart.toLowerCase() } : null; }) }))} />
     </Card>}
   </>);
 }

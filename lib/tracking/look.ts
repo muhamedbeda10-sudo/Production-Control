@@ -1,7 +1,8 @@
 // How a glance (lib/domain/look.ts) is put together out of what the pages already read. Pure: its figures come in worked
 // out, only their choice and their words are made here.
-import type { Glance, LookDays, LookTone } from "@/lib/domain/look";
+import type { Glance, LookTone } from "@/lib/domain/look";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
+import { PIECE_MOST } from "@/lib/domain/cardPieces";
 import { NEED_STAGES, type NeedRow } from "./orderNeeds";
 import { holdsMost, orderSentence, saysOf, type Expected } from "./orderSays";
 import type { PlanRoad } from "./planRoads";
@@ -9,8 +10,8 @@ import { perDay } from "./planRoads";
 
 const n = formatFigure;
 export const manyOf = (x: number, one: string, many = `${one}s`) => `${n(x)} ${x === 1 ? one : many}`;
-/** The components drawn before the rest are only counted. */
-export const ROAD_ROWS = 5;
+/** The components given; a card draws as many of them as its list says and counts the rest. */
+export const ROAD_ROWS = PIECE_MOST;
 const SHORT: Record<string, string> = { Cut: "Cut", Press: "Press", Bend: "Bend", Weld: "Weld", Blast: "Blast", Paint: "Paint", Delivered: "Sent" };
 
 /** An order's way through its stations, the component that holds it first. */
@@ -57,6 +58,4 @@ export function addedByDay(toDate: readonly { day: string; done: number }[]): { 
   return toDate.slice(1).map((x, i) => ({ day: x.day, n: Math.max(0, x.done - toDate[i].done) }));
 }
 
-/** Bars worth drawing: at least one day has a figure over zero. */
-export const drawnDays = (d: LookDays): LookDays[] => (d.days.some((x) => (x.n ?? 0) > 0) ? [d] : []);
 export const lastPaper = (x: { day: string; stage: string; machine: string; pieces: number }): string => `${formatDayShort(x.day)}: ${n(x.pieces)} at ${[x.stage.toLowerCase(), x.machine].filter(Boolean).join(", ")}`;

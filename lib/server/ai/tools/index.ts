@@ -17,6 +17,8 @@ import { QUALITY_TOOLS } from "./quality";
 import { FLOOR_ACTION_TOOLS } from "./floorActions";
 import { DEPT_ASK_TOOLS } from "./deptAsks";
 import { REPORT_TOOLS } from "./reports";
+import { CARD_PIECE_TOOLS } from "./cardPieces";
+import { MACRO_TOOLS } from "./macros";
 import { TABLE_LOOK_TOOLS } from "./tableLooks";
 import { GUIDE_TOOLS } from "./guides";
 import { RECORD_TOOLS } from "./recordActions";
@@ -36,7 +38,7 @@ import { toolAllowed, toolOpen, type AiTool, type AnyActionDef } from "./types";
 
 export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool[] }[] = [
   // the app's own setup for the owner (accounts, flags, shift hours: ADR 0080) sits with the core: no guide of its own
-  { domain: "core", tools: [queryDatabase, ...GUIDE_TOOLS, ...ADMIN_TOOLS, ...TABLE_LOOK_TOOLS] },
+  { domain: "core", tools: [queryDatabase, ...GUIDE_TOOLS, ...ADMIN_TOOLS, ...TABLE_LOOK_TOOLS, ...CARD_PIECE_TOOLS, ...MACRO_TOOLS] },
   {
     domain: "planning",
     tools: [...TRACKER_TOOLS, ...BOM_MAP_TOOLS, ...READINESS_TOOLS, ...FLOW_TOOLS, getTrackerSummary],

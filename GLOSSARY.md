@@ -459,3 +459,8 @@ _Arabic_: سطر الطلب
 Units of a component asked of a department for an order by a day, or a plain sentence with a day; followed by the papers (`DeptAsk`, ADR 0146).
 _Avoid_: task, ticket, order (that is a manufacturing order)
 _Arabic_: طلب من قسم
+
+**Macro**:
+A name and its steps in order, run by one press in the round menu or the search: each step opens a page as it was set up and may take a report's Excel file. It saves no record
+_Avoid_: round, shortcut, script
+_Arabic_: ماكرو

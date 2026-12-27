@@ -1,11 +1,12 @@
 "use client";
 
-import { ALargeSmall, ClipboardList, Copy, FileText, History, Map as MapIcon, MessageSquareText, Search, Waypoints, ExternalLink } from "lucide-react";
-import { ActionRing, type RingItem, type RingOf } from "hadi-ui";
+import { ALargeSmall, ClipboardList, Copy, FileText, History, Map as MapIcon, MessageSquareText, Search, Waypoints, Workflow, ExternalLink } from "lucide-react";
+import { ActionRing, type Command, type RingItem, type RingOf } from "hadi-ui";
 import { NAV_ICON } from "@/components/NavBits";
 import { useCanSee } from "@/components/TabAccess";
 import { useCopy } from "@/components/pages/useCopy";
 import { ringOfRow } from "@/components/pages/rowRing";
+import { useMacros } from "@/components/pages/macros/useMacros";
 import type { NavPage } from "@/lib/domain/appNav";
 
 const SIZE = 18;
@@ -14,9 +15,10 @@ const linkOf = (row: Element | null) => row?.querySelector<HTMLAnchorElement>('a
 
 /** The round menu (#1331): on a row that names an order, what is done to an order; on a machine's or a recorded row what
  *  its page offers;
- *  elsewhere the pages and the frame's own helpers. Nothing stands in it that has no place on a page. */
-export default function Ring({ onGo, pages, name, go, onSearch, onSize }: { /** Goes to an address, asking first where typed work would be lost. */ onGo: (href: string) => void; pages: NavPage[]; /** Of the page on screen. */ name: string; go: (p: NavPage) => string; onSearch: () => void; onSize: () => void }) {
+ *  elsewhere the pages, the macros (#1367) and the frame's own helpers. Nothing stands in it that has no place on a page. */
+export default function Ring({ onGo, pages, name, go, onSearch, onSize, onMacros }: { /** Goes to an address, or does what leads away, asking first where typed work would be lost. */ onGo: (to: string | (() => void)) => void; /** The macros, for the search. */ onMacros: (all: Command[]) => void; pages: NavPage[]; /** Of the page on screen. */ name: string; go: (p: NavPage) => string; onSearch: () => void; onSize: () => void }) {
   const copy = useCopy(), closed = useCanSee()("/trace") ? undefined : "Your account does not open an order's page";
+  const macros = useMacros({ onGo, onMacros });
 
   const ofOrder = (address: URLSearchParams, mark: Element | null, open: boolean): RingOf => {
     const mo = address.get("mo"), name = mo || address.get("bom") || "", one = closed ?? (mo ? undefined : "Only one order has this, not a BoM");
@@ -34,6 +36,7 @@ export default function Ring({ onGo, pages, name, go, onSearch, onSize }: { /** 
   };
   const ofPage = (): RingOf => ({ kind: "Page", name, items: [
     ...pages.map((p): RingItem => { const Icon = NAV_ICON[p.icon]; return { id: p.id, label: p.label, icon: <Icon size={SIZE} />, says: p.title, off: p.on ? "It is open" : undefined, run: () => onGo(go(p)) }; }),
+    { id: "macros", label: "Macros", icon: <Workflow size={SIZE} />, says: "Several steps in one press: the ready ones and your own", items: macros.items },
     { id: "search", label: "Search", icon: <Search size={SIZE} />, says: "Find an order, a BoM or a page", run: onSearch },
     { id: "size", label: "Size", icon: <ALargeSmall size={SIZE} />, says: "How large the words and rows are", run: onSize },
   ] });
@@ -46,5 +49,5 @@ export default function Ring({ onGo, pages, name, go, onSearch, onSize }: { /** 
     if (location.pathname === "/trace" && at?.closest(".new-order-main")) return ofOrder(new URLSearchParams(location.search), null, true);
     return ofPage();
   };
-  return <ActionRing find={find} />;
+  return <><ActionRing find={find} />{macros.parts}</>;
 }
