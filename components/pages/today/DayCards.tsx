@@ -121,7 +121,7 @@ function Papers({ page, d, canAnswer, wide }: { page: Feed; d: PageDay; canAnswe
     run(`${x.key}ask`, () => (tick ? ticked(false) : askOfPaper(of)), `${x.name}, ${x.shift.toLowerCase()}: asked about again`, () => back(() => (tick ? ticked(true) : sayOfPaper({ ...of, say: items.some((i) => i.key === x.key) ? "coming" : "nowork" }))));
   };
   return (
-    <Tile size={wide ? "wide" : undefined} asks={items.length > 0} title={items.length ? `${some(items.length, "paper")} ${items.length === 1 ? "has" : "have"} not come in` : owed.later.length ? "No paper is owed yet" : owed.expected ? "Every paper is in" : `No paper is expected on ${formatDayShort(d.day)}`} note={owed.expected > 0 && `${formatFigure(owed.received)} of ${formatFigure(owed.expected)} in${depts.length === owed.missing.length ? "" : ", a paper a line"}${owed.machines.length ? `, and ${some(owed.machines.length, "machine")} asked about` : ""}`}>
+    <Tile size={wide ? "wide" : undefined} asks={items.length > 0} title={items.length ? `${some(items.length, "paper")} ${items.length === 1 ? "has" : "have"} not come in` : owed.later.length ? "No paper is owed yet" : owed.expected ? "Every paper is in" : `No paper is expected on ${formatDayShort(d.day)}`} note={owed.expected > 0 && `${formatFigure(owed.received)} of ${formatFigure(owed.expected)} in${depts.length === owed.missing.length ? "" : ", counted by line"}${owed.machines.length ? `, and ${some(owed.machines.length, "machine")} asked about` : ""}`}>
       {owed.expected > 0 && <Slots filled={owed.received} owed={owed.missing.length} later={later} />}
       <ul className="day-asks">
         {shown.map((x) => (
