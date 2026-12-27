@@ -4,10 +4,18 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-27 afternoon 101, Riyadh (the Report's tables and the tabs with life #1343)
+
+- Deploy note: no migration, no recorded figure changed. Way back: release 100, master `9d18b825`; the Production report's older definition is put back first (Change history), since release 100 refuses the new keys.
 - **The Report's tables and the tabs have life** (#1343, step 1 of 3): a department's figure fills its cell up to its target, in its line's colour; Achieved is a figure with a bar and its last days; each component has its drawing over its column and beside its name; a list with nothing in it is one sentence. The figures are larger and no word is under 14 px. The chosen tab of every page is a filled button, and a count stands only where something waits.
 - **A card over every figure and link of a report** (#1343): the figure's last recorded days against its target and the orders it went on, or where it stands in its list; a link says what a press opens.
-- A definition may ask for a dot a person (`dots`), a bar on the screen alone (`show: "screen"`) and shares standing side by side for each line (`each`); the Excel file does not change. The version before refuses a definition with these keys: the Production report's definition is changed after the release answers, and put back before going back. No figure or rule changes, no migration.
+- A definition may ask for a dot a person (`dots`), a bar on the screen alone (`show: "screen"`) and shares standing side by side for each line (`each`); the Excel file does not change. No figure or rule changes, no migration.
 - Hadi 0.21.0: figures bolder than dashes, whole heads on narrow columns, lines between many columns.
+
+## 2026-12-27 afternoon 100, Riyadh (the logo in motion, the 3D way in and new models in the menu #1350)
+
+- Deploy note: no migration, no figure changed. Way back: release 99, master `73894c26`.
+- **The logo in motion and new models in the menu** (#1350): the menu's signs are rendered models now (a calendar, a transformer with its fins and bushings, a plan board, a gauge, gears) in painted steel, copper and porcelain, larger, the page on screen's one lit. The company's logo stands over the menu in its own drawing and moves calmly; on the first page of a visit its letters come out of the depth to their place, for about a second, over a page that loads under them. The sign-in shows a transformer being made. No motion where the device asks for less. No migration, no figure changed.
 
 ## 2026-12-27 afternoon 99, Riyadh (charts where a table made you work it out #1333; tables read easier, Hadi 0.20.0; the assistant's sets for work, finished and plans #1332)
 

@@ -74,6 +74,6 @@
 .fig-bar { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(28px, auto); align-items: center; gap: 8px; }
 .fig-bar > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fig-bar > i { block-size: 8px; border-radius: 8px; background: var(--hd-track); overflow: hidden; }
-.fig-bar u { display: block; block-size: 100%; border-radius: 8px; background: var(--hd-unknown-fill); }
+.fig-bar u { display: block; block-size: 100%; border-radius: 8px; background: color-mix(in srgb, var(--hd-success-fill) 62%, var(--hd-track)); }
 .fig-bar[data-on] u { background: var(--hd-success-fill); }
 .fig-bar[data-on] { font-weight: 700; }

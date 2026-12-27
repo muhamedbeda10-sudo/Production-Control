@@ -11,6 +11,6 @@ Beda 26-12: the pages' bar goes to the side, with 3D signs, as in the Nexus appl
 ## Consequences
 
 - A page's filters stand on the second line of its bar on every width: the day and shift take the room beside its views.
-- The menu draws only the library's signs (`components/NavBits.tsx`); a new page needs a sign from the Hadi project.
+- The menu's signs are the app's own rendered models since 27-12 (#1350, `NavSign` in `components/NavBits.tsx`, made by `scripts/signs/`), one sheet of pictures; before it they were the library's. A new page needs its model there.
 
 _No rule test: the frame's look; the pages and Setup of the menu stay under ADR 0130's test._
