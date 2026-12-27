@@ -7,3 +7,10 @@ export function cutTo(s: string, most: number): string {
   for (const c of whole(s)) { if (out.length + c.length > most) break; out += c; }
   return out;
 }
+
+/** Cut between two words, so that no symbol and no name is left in half. */
+export function cutWord(s: string, most: number): string {
+  if (s.length <= most) return s;
+  const at = s.lastIndexOf(" ", most);
+  return at > 0 ? `${s.slice(0, at)} …` : "…";
+}

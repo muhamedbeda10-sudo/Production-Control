@@ -3,6 +3,7 @@ import { QUESTION_MOST, TITLE_MOST } from "@/lib/domain/assistant/answer";
 import { MONTH_CEILING } from "@/lib/domain/assistant/money";
 import { id, optionalId, text } from "./common";
 
+const PLACE_MOST = 2000;
 const GONE = "This conversation is not there any more.";
 
 /** A question: into the talk it is asked in, or a new one. `more` = the rest of the last answer. */
@@ -10,8 +11,10 @@ export const askSchema = z.object({
   talk: optionalId,
   question: text(QUESTION_MOST, `A question has ${QUESTION_MOST} letters at most.`).refine((s) => /[\p{L}\p{N}]/u.test(s), { error: "Write a question first." }),
   more: z.boolean().default(false),
-  // the page it is asked on, with the rows picked there (placeSaid)
-  place: text(4000),
+  // the page it is asked on; a longer address is cut between two of its words, never inside one
+  place: z.string().transform((s) => (s.trim().length <= PLACE_MOST ? s.trim() : s.trim().slice(0, PLACE_MOST).replace(/[?&][^?&]*$/, ""))),
+  // the rows picked on it, each in the page's words
+  picked: z.array(z.string().max(500)).max(2000).default([]),
 });
 
 export const askIdSchema = z.object({ id: id("This question is not there any more.") });

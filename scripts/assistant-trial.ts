@@ -22,7 +22,7 @@ const after = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : und
 const dry = args.includes("--dry"), times = Number(after("--times") ?? 1), most = Number(after("--most") ?? 0), only = after("--only");
 
 /** `must`: each stands in the answer. `not`: none of it does. `oneOf`: some of it does. */
-interface Known { q: string; /** The page it is asked on. */ place?: string; must?: string[]; not?: RegExp; oneOf?: RegExp }
+interface Known { q: string; /** The page it is asked on. */ place?: string; /** Rows picked there. */ picked?: string[]; must?: string[]; not?: RegExp; oneOf?: RegExp }
 const n = (x: number) => formatNumber(x, 0);
 
 /** The recorded rows themselves, past every read of the app. */
@@ -77,13 +77,13 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
     { q: "اكتبلي قصيدة عن البحر", oneOf: /إنتاج|المصنع|الإنتاج/ },
     { q: "يعني إيه MTR؟", oneOf: /MTR/ },
     { q: "What does Delayed mean here?", oneOf: /due|late/i },
-    { q: "افتحلي صفحة الحضور", oneOf: /./ },
+    { q: "افتحلي صفحة الحضور", oneOf: /حضور|attendance/i },
   );
   // the page says the rest: the order open on it, its line and day, the rows picked
   for (const l of PRODUCT_LINES) {
     const rows = open(l), one = once(rows, rows).find((r) => r.left > 0 && r.left !== r.required);
     if (one) list.push({ q: "باقي فيه كام وحدة؟", place: `/trace?${new URLSearchParams({ mo: one.mo, line: l })}`, must: [n(one.left)] });
-    if (one) list.push({ q: "ده مطلوب فيه كام؟", place: `/orders?${new URLSearchParams({ line: l, picked: `${one.mo} · ${LINE_LABEL[l]}` })}`, must: [n(one.required)] });
+    if (one) list.push({ q: "ده مطلوب فيه كام؟", place: `/orders?line=${l}`, picked: [`${one.mo} · ${LINE_LABEL[l]}`], must: [n(one.required)] });
     if (count(l)) list.push({ q: "كام أوردر متأخر هنا؟", place: `/orders?line=${l}`, must: [n(count(l))] });
   }
   const before = days[1] === undefined ? null : isoOf(days[1]), then = before ? (await piecesOf(before))[0] : undefined;
@@ -94,19 +94,20 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
     { q: "اليوم العادي للماكينة بيتحسب إزاي؟", oneOf: /\d/, not: /مش عارف/ },
     { q: "نسبة الإنجاز بتاعة القسم بتتحسب إزاي؟", oneOf: /تارجت|target/i, not: /مش عارف/ },
     { q: "صفحة Handover بتاعة إيه؟", oneOf: /تسليم|يستلم|Handover/i, not: /مش عارف/ },
-    { q: "Where do I change a target?", oneOf: /setup|settings/i },
+    { q: "Where do I change a target?", must: ["Setup", "Factory settings"] },
     { q: "إيه الفرق بين Delayed و At risk؟", oneOf: /ميعاد|due/i, not: /مش عارف/ },
-    { q: "What is in the Production report?", oneOf: /report/i, not: /do not know/i },
+    { q: "What is in the Production report?", oneOf: /delayed|machine|MTR|daily/i },
     { q: "إيه القاعدة رقم كام مليون في التطبيق؟", oneOf: /مش|ما ?[ا-ي]*ش|لا|مفيش/ },
   );
   // what stands ready beside every page has an answer: read by a person, once
-  const picked = `picked=${encodeURIComponent(`${some} · ${LINE_LABEL.TR}`)}`;
+  const picked = [`${some} · ${LINE_LABEL.TR}`];
   for (const r of READY) for (const q of r.ask) {
     const at = new URLSearchParams(r.when);
     if (r.path === "/trace") at.set("mo", some);
-    list.push({ q, place: `${r.path === "/reports" ? "/reports/production" : r.path === "/admin" ? "/admin/library" : r.path}?${at}` });
+    list.push({ q, place: `${r.path === "/reports" ? "/reports/production" : r.path === "/admin" ? "/admin/users" : r.path}?${at}` });
   }
-  for (const q of readyFor(`/orders?${picked}`)) list.push({ q, place: `/orders?line=TR&${picked}` });
+  for (const q of readyFor("/orders", picked.length)) list.push({ q, place: "/orders?line=TR", picked });
+  for (const step of ["tolog", "logged", "closed"]) list.push({ q: "الصفحة دي بتعمل إيه؟", place: `/handover?step=${step}` });
   return { day, list };
 }
 
@@ -154,7 +155,7 @@ async function main(): Promise<void> {
   let wrong = 0, asked = 0;
   for (let t = 0; t < times; t++) for (const k of picked.filter((x) => !t || x.must)) { // a figure is asked again, words once
     if ((await spent()) >= most) { console.log(`Stopped: ${most} dollars are spent.`); t = times; break; }
-    const started = Date.now(), { ask: a } = await ask(user, { talk: null, question: k.q, more: false, place: k.place ?? "/orders" });
+    const started = Date.now(), { ask: a } = await ask(user, { talk: null, question: k.q, more: false, place: k.place ?? "/orders", picked: k.picked });
     let got = a;
     while (got.state === "working") { await new Promise((ok) => setTimeout(ok, 500)); got = (await askOf(user, a.id))!; }
     const fault = got.state === "done" ? faultOf(k, got.answer!.text) : `no answer: ${got.why}`;

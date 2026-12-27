@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { BLOCKS, TALK_DAYS, TITLE_MOST, WHY_SAID, type AskState, type AssistantAnswer, type Why } from "@/lib/domain/assistant/answer";
 import { ASSISTANT_MODEL } from "@/lib/domain/assistant/money";
+import { PICKED_MOST } from "@/lib/domain/assistant/places";
 import { cutTo, whole } from "@/lib/domain/assistant/words";
 import { UserError } from "@/lib/server/errors";
 import { answer, stopNow } from "./asker";
@@ -30,8 +31,11 @@ const closeLost = (userId: number, now: Date) => prisma.assistantAsk.updateMany(
   where: { state: "working", seenAt: { lt: new Date(now.getTime() - LOST_MS) }, talk: { userId } }, data: { state: "failed", why: "fault", doing: "", doneAt: now },
 });
 
+/** The address as it is kept, the first of the picked rows in it whole and how many there are. */
+const placeOf = (place: string, picked: readonly string[]) => (picked.length ? `${place}${place.includes("?") ? "&" : "?"}${new URLSearchParams([...picked.slice(0, PICKED_MOST).map((r) => ["picked", whole(r)]), ["of", String(picked.length)]])}` : place);
+
 /** Takes a question and answers it behind the page's back: the page asks how far it is (`askOf`). */
-export async function ask(userId: number, q: { talk: number | null; question: string; more: boolean; place: string }, provider: Provider = relay(ASSISTANT_MODEL)): Promise<{ talk: number; ask: AskShown }> {
+export async function ask(userId: number, q: { talk: number | null; question: string; more: boolean; place: string; /** Rows picked on the page. */ picked?: string[] }, provider: Provider = relay(ASSISTANT_MODEL)): Promise<{ talk: number; ask: AskShown }> {
   const now = new Date(), question = whole(q.question);
   const { blocked } = await monthOf(now);
   if (blocked) throw new UserError(WHY_SAID[blocked]);
@@ -45,7 +49,7 @@ export async function ask(userId: number, q: { talk: number | null; question: st
     const talk = q.talk
       ? await tx.assistantTalk.update({ where: { id: q.talk }, data: { lastAt: now }, select: { id: true } })
       : await tx.assistantTalk.create({ data: { userId, title: cutTo(question.replace(/\s+/g, " "), TITLE_MOST) }, select: { id: true } });
-    return tx.assistantAsk.create({ data: { talkId: talk.id, question, detailed: q.more, place: q.place } });
+    return tx.assistantAsk.create({ data: { talkId: talk.id, question, detailed: q.more, place: placeOf(q.place, q.picked ?? []) } });
   });
   void answer(row.id, provider);
   return { talk: row.talkId, ask: shown(row) };

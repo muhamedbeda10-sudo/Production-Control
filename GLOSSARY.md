@@ -158,12 +158,12 @@ _Avoid_: produced, output (alone)
 _Arabic_: المُنتَج في اليوم
 
 **Unrecorded day**:
-A working day on which a line has no production paper and no "No production" tick: its **Made** is unknown, so the Dashboard's last 7 days leave it empty ("No paper"), never 0. A recorded day that finished nothing is a 0; the plant's day off is Off.
+A working day on which a line has no production paper and no "No production" tick: its **Made** is unknown, so a chart of days leaves it empty ("No paper"), never 0. A recorded day that finished nothing is a 0; the plant's day off is Off.
 _Avoid_: gap (a **Gap** is something else), zero day
 _Arabic_: يوم غير مسجل
 
 **BoM map**:
-Trace's drawing of one **BoM** (or one **MO**) down to each part: its MOs, each component's stages and what each waits on, each **Parts #** at every stage with its drawing names; its landing lists the **Active BoMs**: those with an open MO on the plans or on the weekly sheet in force (ADR 0065).
+The reading of one **BoM** (or one **MO**) down to each part: its MOs, each component's stages and what each waits on, each **Parts #** at every stage with its drawing names; its landing lists the **Active BoMs**: those with an open MO on the plans or on the weekly sheet in force (ADR 0065).
 _Avoid_: BOM tree (alone), routing map
 _Arabic_: خريطة البوم
 
@@ -203,8 +203,8 @@ _Avoid_: comment, remark
 _Arabic_: سبب التأخير وخطة التعافي
 
 **Report**:
-A tab on Reports: a definition kept as data (its filters, pages, sections and blocks over **Report sources**) that the screen, its Excel file and its PDF all show the same way; Claude adds or changes one through the API with no release (ADR 0107). The Dashboard is the first report.
-_Avoid_: dashboard (for any report but the first)
+A tab on Reports: a definition kept as data (its filters, pages, sections and blocks over **Report sources**) that the screen, its Excel file and its PDF all show the same way; Claude adds or changes one through the API with no release (ADR 0107).
+_Avoid_: dashboard
 _Arabic_: تقرير
 
 **Report source**:
@@ -346,14 +346,19 @@ _Arabic_: قطعة مقسومة
 ## Planning
 
 **Planning library**:
-Admin → Planning library: the parts maps and the gaps (the **BoM tables**), beside the Factory settings, kept in the app's database (ADR 0043). The models and cut parts left 15-12 (ADR 0112): the cutting planner is a separate application with its own copy (ADR 0110).
+Setup › Parts maps and Factory settings: the parts maps and the gaps (the **BoM tables**), beside the Factory settings, kept in the app's database (ADR 0043). The models and cut parts left 15-12 (ADR 0112): the cutting planner is a separate application with its own copy (ADR 0110).
 _Avoid_: cutting library, library CSVs, planner database
 _Arabic_: مكتبة التخطيط
 
 **Gap**:
-What a BoM's parts map still lacks: a finding of the parts check of the active BoMs (no map, a line the map's check refuses), or a row kept by hand (a **Temporary parts map**). All of them are on one tab, Planning library › Gaps; other screens count them and link there. Not the engine's paper gaps (missing papers).
+What a BoM's parts map still lacks: a finding of the parts check of the active BoMs (no map, a line the map's check refuses), or a row kept by hand (a **Temporary parts map**). All of them stand beside the maps, Setup › Parts maps; other screens count them and link there. Not the engine's paper gaps (missing papers).
 _Avoid_: map gaps list, missing maps (for the whole), paper gaps (a different thing)
 _Arabic_: النواقص
+
+**Parts map**:
+The list of a **BoM**'s parts the app counts by: each **Parts #** with its component, its pieces a unit and its drawing names. It is seen, added to and corrected on Setup › Parts maps, or in one order's page.
+_Avoid_: BOM tree, parts list
+_Arabic_: خريطة الأجزاء
 
 **Temporary parts map**:
 A parts map copied from another BoM until the real one comes, kept as a **Gap** row whose issue starts "Temporary parts map" (Gaps › Temporary maps).
