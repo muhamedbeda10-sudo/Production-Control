@@ -31,12 +31,22 @@ const ENGINE_STAGE: Partial<Record<HeldAt, string>> = { idle: "cutting", Cut: "c
 /** Whether two spellings name one component ("Core" of the engine, "Core frame" of the page). */
 export const sameComponent = (a: string, b: string) => { const k = (s: string) => componentName(s).toLowerCase().replace(/^core.*/, "core"); return k(a) === k(b); };
 
+type Stages = OrderParts["components"][number]["stages"][number];
+/** A component's stage in the Parts window when pieces of some of its parts are ahead of its whole units there. */
+function aheadAt(held: HeldAt, part: string, parts: Pick<OrderParts, "components"> | undefined): Stages | null {
+  const stage = parts?.components.find((c) => sameComponent(c.component, part))?.stages.find((s) => s.stage.toLowerCase() === ENGINE_STAGE[held]);
+  return stage && stage.left > 0 && stage.parts.some((p) => p.done > stage.done * p.perUnit) ? stage : null;
+}
+/** The parts a component's next unit lacks at a station while pieces of its other parts wait for them; null when no part
+ *  is behind the others. */
+export function partsShort(held: HeldAt, part: string, parts: Pick<OrderParts, "components"> | undefined): Stages["parts"] | null {
+  const lacks = aheadAt(held, part, parts)?.parts.filter((p) => p.missing) ?? [];
+  return lacks.length ? lacks : null;
+}
 /** The parts a held component's next unit lacks, when pieces of its other parts wait for them. */
 export function waitsFor(r: Pick<BoardRow, "held" | "heldPart">, parts: Pick<OrderParts, "components"> | undefined): WaitsFor | null {
-  const stage = parts?.components.find((c) => sameComponent(c.component, r.heldPart))?.stages.find((s) => s.stage.toLowerCase() === ENGINE_STAGE[r.held]);
-  if (!stage || stage.left <= 0 || !stage.parts.some((p) => p.done > stage.done * p.perUnit)) return null;
-  const lacks = stage.parts.filter((p) => p.missing);
-  if (!lacks.length) return null;
+  const stage = aheadAt(r.held, r.heldPart, parts), lacks = partsShort(r.held, r.heldPart, parts);
+  if (!stage || !lacks) return null;
   const others = stage.parts.filter((p) => p.key && !p.missing && p.perUnit > 0).map((p) => Math.floor(p.done / p.perUnit) - stage.done);
   return { units: others.length ? Math.max(0, Math.min(stage.left, ...others)) : 0, parts: lacks.map((p) => (p.no === null ? p.name : String(p.no))) };
 }

@@ -30,7 +30,7 @@ describe("month plans (made-up orders)", () => {
 
   it("counts an added, a changed, a cancelled and a moved order", () => {
     expect(rest).toEqual([]);
-    expect(plan).toMatchObject({ month: "December 2026", orders: 3, planned: 23, made: 11, left: 12, late: 1, added: 1, changed: 3, cancelled: 1, fromSheet: 3, file: "12-2026 Rev_9", came: "2026-12-09", typed: "2026-12-15" });
+    expect(plan).toMatchObject({ month: "December 2026", orders: 3, planned: 23, made: 11, left: 12, late: 1, added: 1, changed: 3, cancelled: 1, fromSheet: 3, later: 1, file: "12-2026 Rev_9", came: "2026-12-09", typed: "2026-12-15" });
   });
   it("says each day in words, the newest first, up to the day asked", () => {
     expect(plan.days.map((d) => [d.day, planDayWords(d)])).toEqual([

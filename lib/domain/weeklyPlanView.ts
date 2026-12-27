@@ -136,6 +136,18 @@ export const weeklyMetricOf = (stages: readonly WeeklyStage[], filtered: boolean
  *  and a promise asked for twice, can neither hurt nor help a day's score. */
 export const owedOf = (c: WeeklyPlanCell): number => c.req - c.na - c.over;
 
+/** What a component still has to finish, by the station it waits at, in pipeline order: together exactly what is left of it
+ *  at the measured stage. A later station's figure stands for the earlier ones too. */
+export function weeklyWaits(it: Item, c: WeeklyPlanCell, metric: WeeklyStage): { stage: WeeklyStage; left: number }[] {
+  const upTo = WEEKLY_STAGES.findIndex((s) => s.value === metric), stages = weeklyStagesFor(it, WEEKLY_STAGES.slice(0, upTo + 1).map((s) => s.value));
+  let before = Math.max(0, owedOf(c));
+  return stages.map((stage, i) => {
+    const through = Math.min(before, Math.max(...stages.slice(i).map((s) => c[s]))), left = before - through;
+    before = through;
+    return { stage, left };
+  }).filter((w) => w.left > 0);
+}
+
 /** How much of a row's owed work the stage covers — null when it owes none. */
 export function weeklyCoverage(r: Pick<WeeklyPlanRow, "items">, metric: WeeklyStage): number | null {
   const cells = Object.values(r.items) as WeeklyPlanCell[];

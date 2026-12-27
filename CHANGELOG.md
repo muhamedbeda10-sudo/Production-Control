@@ -6,6 +6,21 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 Nothing yet.
 
+## 2026-12-27 afternoon 95, Riyadh (Orders, Plans and Today as pages that end in a decision #1324 #1325 #1326; the round menu #1331; the assistant's knowledge #1337; a double press #1339)
+
+- Deploy note: no migration, no recorded figure changed. Way back: release 94, master `1add93ad`.
+- **Orders opens on which orders to push and who to call** (#1324, ADR 0141): the late orders of the three lines under the department to ask, with the part numbers that hold each and the day it is expected; one reason for a whole group. Under them what will be late, what Area 2 has to take, what is finished and not closed, and the rest. Handover is no page of its own: its lists are inside Orders, and the old addresses open them.
+- **Plans, a page of its own** (#1325, ADR 0141): where each line's month ends at this pace, what it needs a working day and what it makes; what was added and cancelled and on which day; what is left by type, a line at a time; the working days of queue at each station; the late orders day by day; how the week goes. Every plan and the week plan moved here from Orders, the old addresses open them. **Compare with a list**: paste a list you were sent and see what is only there, only here and different; it changes nothing. No figure or rule changes. **The week reads in 8 columns, not 27**: a component is one cell, "13 left, welding", and a press opens its stations; All stations keeps the whole table. The page's question is for screen readers alone and the picks stand in the top bar, on Orders and Plans.
+- **Orders: Working now and Finished** (#1324): two views beside the orders to push. The first lists the orders the papers of the day worked on, by which machine or station and how many pieces, what is left and the next station. The second lists what is finished and says which finished: made and waiting for Area 2, handed over, or made.
+- **Today opens on the machines of the day, and Records is inside it** (#1326, ADR 0141): each machine, day and night, beside its usual day, its stops and what it made on no order. Above them four questions answered in their place: the papers that have not come in, the rows that need an answer, the shifts with no attendance, the work on no order. All rows, and People and stops, are its other two views; the old addresses open them.
+- **The round menu** (#1331): the mouse's wheel, Ctrl and ".", or a finger resting on a row. On an order's row what is done to an order, on a machine's or a recorded row what its page offers, elsewhere the pages, the search and the size. Nothing stands in it alone, and typed work is asked about before it leads away.
+- **A paper is asked for by machine and shift** (R025): one that wrote in that shift on 8 of the last 10 working days. No figure changes; "Did not work" or "Coming" closes the question.
+- **The report's "pieces on no order" warning counts its own day** (R013), not every day since the start.
+- **"Will be late" names a transformer order as soon as it is expected after its due day** (R015), not only in the last 3 working days. Panels and meter boxes, the reports, the KPIs and the morning alert are as they were. No production figure changes.
+- **One order can be read as a map** of its components, their stations and what each waits for (from #1318).
+- **A double press lands on nothing** (#1339, Hadi 0.19.1): after "Keep editing" the second press of a double one no longer ticks a box or presses a button that moved under the hand, nor opens another cell after a cell's own question.
+- **The assistant knows the app and the page** (#1337, ADR 0142), still behind the pages: it explains every word, rule, page, figure, report and paper form out of the app's own documents and the cards over its words; a question carries the page, its filters and the rows picked; three questions stand ready for each page. No migration, no figure changed.
+
 ## 2026-12-27 afternoon 94, Riyadh (a card says what a word means #1317)
 
 - Deploy note: no migration, no figure changed. Way back: release 93, master `29513d8f`.

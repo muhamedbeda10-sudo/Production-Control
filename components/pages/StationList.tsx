@@ -33,7 +33,7 @@ export function StationList({ list, d, mtrTo, canNote }: { list: List; d: PageDa
       title="Orders by station"
       strip={<>
         <PageBar label="Orders: views, line and search"
-          views={<OrdersViews d={d} line={list.line} />}
+          views={<OrdersViews here="station" d={d} line={list.line} />}
           filters={<><LineSwitch line={list.line} /><SearchInput label="Search in these orders" placeholder="Filter these orders" value={find} onChange={setFind} /></>}
           on={find.trim() ? 1 : 0}
           actions={<Button className="new-wide-only" icon={<Printer size={16} aria-hidden />} disabled={!rows.length} onClick={print}>Print this list</Button>} />

@@ -3,11 +3,12 @@
 import dynamic from "next/dynamic";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, CheckCheck, Copy, FileImage, History as HistoryIcon, Pencil, Plus, Undo2 } from "lucide-react";
-import { Sums, Badge, Button, Combobox, CountFilter, DataTable, DateRange, EditCell, Empty, Field, Link, MultiSelect, Notice, PageBar, SearchInput, Select, SidePanel, Status, useConfirm, useToast, type Column, type MenuEntry } from "hadi-ui";
+import { Ban, Check, CheckCheck, Copy, ExternalLink, FileImage, History as HistoryIcon, Pencil, Plus, Undo2 } from "lucide-react";
+import { Sums, Badge, Button, Combobox, CountFilter, DataTable, DateRange, EditCell, Empty, Field, Link, MultiSelect, Notice, PageBar, SearchInput, Select, SidePanel, Status, useConfirm, useToast, type Column, type MenuEntry, type RingOf } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { fixOf, type Change } from "@/components/logChange";
 import { downloadXlsx } from "@/components/downloadXlsx";
+import { useRowRing } from "@/components/pages/rowRing";
 import { useAddress, useGo } from "@/components/pages/useAddress";
 import { usePrinting } from "@/components/pages/usePrinting";
 import { componentName, componentWords } from "@/lib/domain/componentName";
@@ -115,7 +116,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
     if (canFix && fixable.length > 1) out.push({ label: `Fix ${rowsOf(fixable.length)} together`, icon: <Pencil size={16} />, onSelect: () => setChange({ kind: "fixes", rows: fixable }) });
     if (canType) out.push({ label: one ? "Copy as a new row" : `Copy as ${rowsOf(rs.length)}`, icon: <Copy size={16} />, keys: "Ctrl+D", onSelect: () => duplicate(rs) });
     if (canFix && recs.length === 1) out.push({ label: r.reviewed[recs[0]] ? "Take its photo's review mark off" : "Mark its photo reviewed", icon: <CheckCheck size={16} />, keys: "R", onSelect: () => r.mark(recs[0], !r.reviewed[recs[0]]) });
-    if (one) out.push({ label: "History", icon: <HistoryIcon size={16} />, onSelect: () => setHistoryOf(one) });
+    if (one) out.push({ label: "History", icon: <HistoryIcon size={16} />, onSelect: () => void leave(() => setHistoryOf(one)) });
     if (canFix && (live.length || gone.length)) out.push("line");
     if (canFix && live.length) out.push({ label: one ? "Void" : `Void ${rowsOf(live.length)}`, icon: <Ban size={16} />, danger: true, keys: "Delete", onSelect: () => voidRows(live) });
     if (canFix && gone.length) out.push({ label: gone.length === 1 ? "Put back" : `Put back ${rowsOf(gone.length)}`, icon: <Undo2 size={16} />, onSelect: () => setChange({ kind: "restore", ids: gone.map((x) => x.id), what: gone.length === 1 ? whatOf(gone[0]) : rowsOf(gone.length) }) });
@@ -134,6 +135,27 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
       r: () => { if (canFix && photo !== null && r.photos[photo]) r.mark(photo, !r.reviewed[photo]); },
     },
   });
+
+  // the ring of a row: what its menu, its cells and its photo offer, each always at its own place
+  const ringOf = (row: Element): RingOf | null => {
+    // a row of the table, or its card on a phone
+    const e = byId.get(Number(row.querySelector("[data-row-key]")?.getAttribute("data-row-key") ?? NaN));
+    if (!e) return null;
+    const say = canAccept && !e.voided && r.needsLook(e) ? r.sayOf(e) : null, rec = e.recording, mo = e.placedMo || e.mo, gone = !!e.voided, may = canFix ? undefined : "Your account does not change records";
+    const size = 18, no = gone ? "It is voided" : undefined;
+    return { kind: "Row", name: whatOf(e), mark: row.closest("tr[data-row]") ?? row, items: [
+      { id: "photo", label: "Photo", icon: <FileImage size={size} />, says: "The paper it was read from", off: rec === null ? "It has no photo" : undefined, run: () => openRow(e) },
+      { id: "right", label: say || "It is right", icon: <Check size={size} />, says: "Keeps it as it is written; it asks no more", off: say ? undefined : no ?? "It asks for no answer", run: () => answer(e) },
+      { id: "fix", label: "Fix", icon: <Pencil size={size} />, says: "Opens the row beside its photo to put it right", off: may ?? no ?? (canEdit(e) ? undefined : "Extra work is changed on its own view"), run: () => edit(e) },
+      { id: "copy", label: "Copy as new", icon: <Copy size={size} />, says: "A new row typed from this one", off: canType ? undefined : "Only on a single day, by who records papers", run: () => duplicate([e]) },
+      { id: "reviewed", label: "Photo reviewed", icon: <CheckCheck size={size} />, says: "All of its photo's rows are looked at", off: may ?? (rec === null ? "It has no photo" : r.reviewed[rec] ? "It is reviewed already" : undefined), run: () => { if (rec !== null) r.mark(rec, true); } },
+      { id: "order", label: "Its order", icon: <ExternalLink size={size} />, says: "The order its pieces went to", off: mo ? undefined : "It is on no order", run: () => void leave(() => router.push(dayHref(traceHref({ mo, line: e.line }), d))) },
+      { id: "history", label: "History", icon: <HistoryIcon size={size} />, says: "Who changed it and when", run: () => void leave(() => setHistoryOf(e)) },
+      gone ? { id: "void", label: "Put back", icon: <Undo2 size={size} />, says: "It counts again, once you confirm", off: may, run: () => setChange({ kind: "restore", ids: [e.id], what: whatOf(e) }) }
+        : { id: "void", label: "Void", icon: <Ban size={size} />, says: "It counts no more, once you confirm; it can be put back", off: may, run: () => voidRows([e]) },
+    ] };
+  };
+  useRowRing(ringOf);
 
   // rows copied in Excel and pasted anywhere outside a field are added to be reviewed and saved
   const add = useCallback((more: (t: TypedRow[]) => TypedRow[]) => setTyped((t) => [...t, ...more(t)]), [setTyped]);
@@ -213,7 +235,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
             filters={<div className="new-picks">
               <RecordsLine line={line} onLine={setLine} />
               {!looking && <>
-<SearchInput label="Search in these rows" placeholder="Filter these rows" value={q} onChange={setQ} />
+<SearchInput label="Search in these rows" placeholder="Filter rows" value={q} onChange={setQ} />
             <MultiSelect label="Stage" value={stages} onChange={(v) => setStage(v.join(","))} options={[...new Set(lineRows.map((e) => e.stage).filter(Boolean))].sort().map((s) => ({ value: s, label: s, count: lineRows.filter((e) => e.stage === s && !e.voided).length }))} />
             <Select aria-label="Which rows" value={show} onChange={(e) => { setKind(""); setShow(e.target.value === "live" ? "" : e.target.value); }} options={(Object.keys(SHOWS) as Show[]).map((s) => ({ value: s, label: SHOWS[s] }))} />
             <Field hideLabel label="Paper"><Combobox label="Paper" placeholder="Every paper" value={cell || null} onChange={(v) => setCell(v ?? "")} options={feed.grid.flatMap((g) => g.rows.flatMap((x) => (["Day", "Night"] as const).map((s) => ({ value: paperKey(x.dept, s), label: `${x.label} ${g.shop === "TR" ? "TR" : "LV/MB"}, ${s.toLowerCase()}` }))))} /></Field>

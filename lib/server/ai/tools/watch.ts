@@ -3,8 +3,8 @@ import { PRODUCT_LINES, isProductLine, type ProductLine } from "@/lib/domain/lin
 import { countOn, onLines } from "@/lib/tracking/watchList";
 import { STUCK_PAPER_DAYS } from "@/lib/tracking/stuckWork";
 import { NOT_SUPPLIED_WATCH, RISK_WATCH, STUCK_WATCH, linesSeen, type Watch } from "@/lib/server/watches";
-import { engineWipAging, lastWorkingDayBefore, papersOfDay } from "@/lib/server/tracking";
-import { papersOfDayOf } from "@/lib/tracking/papersNudge";
+import { engineWipAging, lastWorkingDayBefore } from "@/lib/server/tracking";
+import { notIn, owedPapers } from "@/lib/server/machinePapers";
 import { weekSummary } from "@/lib/server/weekSummary";
 import { alertsOf } from "@/lib/server/watchAlerts";
 import { parseISODate, pastDayOr } from "@/lib/domain/dates";
@@ -89,14 +89,15 @@ export const getNotSupplied = watchTool(NOT_SUPPLIED_WATCH, {
 
 export const getMissingPapers: ReadTool<{ day?: string }> = {
   kind: "read", name: "get_missing_papers", title: "Checking the papers not recorded yet", cacheable: true, access: "log.read",
-  description: "The papers a factory day expected (Plant setup's expected papers per department and shift) that are not recorded yet, and received of expected (#628 phase 5; Hermes reads it at 10:00 and chases the missing ones). day = YYYY-MM-DD, default the last working day before today. A shift ticked No production counts as received. Use it to chase the supervisors for the photos.",
+  description: "The papers a factory day expected (Plant setup's expected papers per department and shift) that are not recorded yet, and received of expected (#628 phase 5; Hermes reads it at 10:00 and chases the missing ones). day = YYYY-MM-DD, default the last working day before today. A shift ticked No production counts as received. machines = the machines that wrote that shift on 8 or more of the last 10 working days and nothing on this one (their department's other papers are in); coming = said on Today to be still to come. Use it to chase the supervisors for the photos.",
   schema: { type: "object", additionalProperties: false, properties: { day: { type: "string", format: "date", description: "The factory day (YYYY-MM-DD); the last working day when left out." } } },
   parse: (raw) => (raw.day !== undefined && (typeof raw.day !== "string" || parseISODate(raw.day) === null) ? "day is YYYY-MM-DD" : { day: raw.day as string | undefined }),
   run: guarded(async (i, ctx) => {
     const day = i.day ?? (await lastWorkingDayBefore(ctx.now));
-    const chips = day ? await papersOfDay(day) : null;
-    if (!day || !chips) return { ok: true, text: NOTHING_YET };
-    return json(papersOfDayOf(day, chips), [{ label: "Records", href: `/records?day=${day}` }]);
+    const owed = day ? await owedPapers(day, "full", ctx.now) : null;
+    if (!day || !owed) return { ok: true, text: NOTHING_YET };
+    const { under: _under, later: _later, quiet: _quiet, ...papers } = owed;
+    return json({ ...papers, missing: notIn(owed) }, [{ label: "Today", href: `/today?day=${day}` }]);
   }, "check the papers"),
 };
 

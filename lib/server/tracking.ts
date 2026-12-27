@@ -25,7 +25,7 @@ import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf, toISODate } from "@/lib/domain/dates";
 import { downtimeLabel } from "@/lib/domain/downtime";
 import { ATT_COLS, dashboardPieceRows, ENG, LOG_COLS, isOff, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, weeklyPlanLines, RISK_WORKDAYS, workdayIntl, mtrDetailsOf, MTR_COLS } from "@/lib/tracking/engine";
-import { PACE } from "@/lib/tracking/decideFirst";
+import { PACE } from "@/lib/tracking/workRules";
 import { TREND_DAYS } from "@/lib/tracking/dashboardTrend";
 import { dashView, type DashLineView, type DashView } from "@/lib/tracking/dashboard";
 import { orderDuesOf, type OrderDue } from "@/lib/tracking/bomMap";
@@ -1360,7 +1360,11 @@ export async function logView(day: string | null, toDay: string | null = day, ou
   const missing: MissingPaper[] = dayOut ? papersOfDayOf(from, expectedPapers(dayOut)).missing : [];
   const grid = dayOut ? paperGridOf(dayOut.result.papers.expected) : [];
   for (const e of [...entries, ...extra]) e.dept = rowDept(e);
-  for (const e of entries) if (!e.voided) e.went = wentOf(checkOf.get(e.id), recordedPieces(e) ?? e.qty ?? 0);
+  for (const e of entries) if (!e.voided) {
+    const check = checkOf.get(e.id), on = check?.placements ?? [];
+    e.went = wentOf(check, recordedPieces(e) ?? e.qty ?? 0);
+    if (on.length > 1 || (on.length === 1 && on[0].mo !== e.placedMo)) e.placedOn = on.map(({ mo, units }) => ({ mo, units }));
+  }
   for (const e of extra) if (!e.voided) e.went = extraWent(e.qty ?? 0);
   const files: Record<number, RecordedFile[]> = Object.fromEntries(kept.map((r) => [r.id, r.files as unknown as RecordedFile[]]));
   // the words each paper's rows were read from (#673), shown in the Log's paper viewer

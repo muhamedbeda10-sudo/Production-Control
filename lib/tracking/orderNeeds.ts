@@ -13,7 +13,7 @@ export const NEED_STAGES: readonly NeedStage[] = ["Cut", "Press", "Bend", "Weld"
 const OF_CELL: Record<string, NeedStage> = { Cut: "Cut", Punching: "Cut", Pressing: "Press", Bending: "Bend", Welding: "Weld", ShotBlast: "Blast", Painting: "Paint", Delivered: "Delivered" };
 const OF_GRID: Record<string, NeedStage> = { Cutting: "Cut", Pressing: "Press", Bending: "Bend", Welding: "Weld", Grinding: "Weld", "Shot Blasting": "Blast", Painting: "Paint", Delivery: "Delivered" };
 /** A unit through the stage, the stage it waits for, and the way to its end, in running words. */
-const DONE_WORD: Record<NeedStage, string> = { Cut: "cut", Press: "pressed", Bend: "bent", Weld: "welded", Blast: "blasted", Paint: "painted", Delivered: "delivered" };
+export const DONE_LABEL: Record<NeedStage, string> = { Cut: "cut", Press: "pressed", Bend: "bent", Weld: "welded", Blast: "blasted", Paint: "painted", Delivered: "delivered" };
 const FOR_WORD: Record<NeedStage, string> = { Cut: "cutting", Press: "pressing", Bend: "bending", Weld: "welding", Blast: "shot blasting", Paint: "painting", Delivered: "delivery" };
 
 export interface NeedPart { label: string; perUnit: number; key: boolean; cells: Partial<Record<NeedStage, { done: number; plan: number; short: number }>> }
@@ -45,8 +45,8 @@ export function needWords(stages: NeedRow["stages"], need: number, short: readon
   stages.forEach((s, i) => {
     const prev = stages[i - 1], n = prev ? Math.min(prev.done, need) - s.done : 0;
     if (n <= 0) return;
-    if (s.stage === "Delivered") out.push(`${formatFigure(n)} ${DONE_WORD[prev.stage]}, not delivered`);
-    else out.push(`${formatFigure(n)} ${n === 1 ? "is" : "are"} ${DONE_WORD[prev.stage]}, waiting for ${FOR_WORD[s.stage]}`);
+    if (s.stage === "Delivered") out.push(`${formatFigure(n)} ${DONE_LABEL[prev.stage]}, not delivered`);
+    else out.push(`${formatFigure(n)} ${n === 1 ? "is" : "are"} ${DONE_LABEL[prev.stage]}, waiting for ${FOR_WORD[s.stage]}`);
   });
   return out.join(". ");
 }

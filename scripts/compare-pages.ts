@@ -1,7 +1,7 @@
 // The pages' figures against the engine's own feeds that the API and the reports read (D007), on the database the environment
 // names. Reads only. By hand, when a page's feed changes, on a trial copy:
 //   DATABASE_URL=… npm run compare:pages -- [--day YYYY-MM-DD] [--break]
-// Every recorded day and the three lines: By order, By station, the late orders and Plans against the Orders board, and Today and Handover against theirs; on
+// Every recorded day and the three lines: By order, By station, who to call, the late orders and Plans against the Orders board, and Today and Handover against theirs; on
 // the newest day also the weekly plan, the delay notes and each open order's page. It prints "identical" or every figure
 // that differs, by name (exit 1). --break adds one to a figure on purpose: it must be caught.
 import { prisma } from "@/lib/db";
@@ -10,19 +10,25 @@ import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import type { BoardRow } from "@/lib/domain/orderBoard";
 import { filterWeeklyDays } from "@/lib/domain/weeklyPlanView";
 import { notedOrders } from "@/lib/tracking/delays";
+import { outsideGroups } from "@/lib/tracking/outsideGroups";
+import { outsideOf } from "@/lib/tracking/rowPlaces";
 import { COUNTED } from "@/lib/tracking/inputs";
 import { delaysView } from "@/lib/server/delays";
 import { handoverOf } from "@/lib/server/handover";
 import { handoverFeed } from "@/lib/server/handoverPage";
 import { pageDay } from "@/lib/server/pageDay";
-import { daySteps, todayView } from "@/lib/server/today";
-import { todayPage } from "@/lib/server/todayPage";
-import { formatFigure } from "@/lib/domain/format";
+import { todayView } from "@/lib/server/today";
+import { finishedOrders, workingOn } from "@/lib/server/ordersNow";
+import { inSheets } from "@/lib/tracking/machineDays";
+import { recordedPieces } from "@/lib/domain/rules/partNumbers";
+import { outsideFeed, todayPage } from "@/lib/server/todayPage";
 import { oneOrder } from "@/lib/server/oneOrder";
 import { boardOfRun } from "@/lib/server/orderBoard";
 import { orderPage } from "@/lib/server/orderPage";
 import { lateList, ordersByOrder, ordersByStation } from "@/lib/server/ordersByStation";
+import { ordersToCall } from "@/lib/server/ordersToCall";
 import { monthPlans, weekPlan } from "@/lib/server/planViews";
+import { plansOverview } from "@/lib/server/plansPage";
 import { engineTracker, engineWeekly, recordedDays } from "@/lib/server/tracking";
 
 const args = process.argv.slice(2), only = args.includes("--day") ? args[args.indexOf("--day") + 1] : null;
@@ -71,6 +77,11 @@ async function lineOn(line: ProductLine, day: string) {
   const more = mine.filter((m) => !was.includes(m));
   if (more.length && day === newest) agreed.push(`${at}: ${more.length} late that day and not to date: ${more.join(", ")}`);
   same(`${at} late orders`, day === newest ? mine.filter((m) => was.includes(m)) : mine, was);
+  // Orders by who to call (ADR 0141): every open order once, its figures the list's; the late are the one late list
+  const calls = (await ordersToCall(day, [line]))!.feed.rows, due = list!.list.rows.filter((r) => r.held !== "closed" && r.required > 0);
+  same(`${at} orders to call`, calls.map((r) => r.key).sort(), due.map((r) => `${line}|${keyOf(r)}`).sort());
+  same(`${at} left on the orders to call`, sum(calls, (r) => r.left), sum(due, (r) => r.left));
+  same(`${at} late orders to call`, [...new Set(calls.filter((r) => r.group === "late").map((r) => r.mo.toUpperCase()))].sort(), mine.filter((m) => due.some((r) => r.mo.toUpperCase() === m)));
   // Plans: the month plans together hold what the orders hold
   const plans = (await monthPlans(day))!.filter((p) => p.line === line), planned = before.filter((r) => r.required > 0);
   for (const k of ["planned", "left"] as const) same(`${at} plans ${k}`, sum(plans, (p) => p[k]), sum(planned, (r) => (k === "planned" ? r.required : Math.max(0, r.left))));
@@ -95,20 +106,37 @@ async function newestOnly(day: string) {
   }
 }
 
-/** Today and Handover: the steps, each line's figures and the pieces to give, against today's pages and the Orders page. */
-async function dayOn(day: string) {
-  const d = await pageDay({ day }), [page, steps, view, was, now] = await Promise.all([
-    todayPage(d, { lines: PRODUCT_LINES, records: true, floor: true }), daySteps(day, "full"), todayView(day, "full"), handoverOf(d), handoverFeed(day),
-  ]);
-  same(`${day} the steps`, page?.steps, steps);
-  for (const l of page!.lines) {
-    const old = view!.lines.find((x) => x.line === l.line)!, orders = await ordersByOrder(l.line, day, { withClosed: true, delivered: true });
-    for (const k of ["made", "target", "piles", "trend"] as const) same(`${day} ${l.line} today's ${k}`, l.finished[k], old[k]);
-    for (const [k, of] of [["planned", "required"], ["made", "made"], ["left", "left"]] as const) same(`${day} ${l.line} the line, ${k}`, l[k], sum(orders!.list.rows, (r) => r[of]));
-    same(`${day} ${l.line} the types' open orders`, sum(l.kinds, (k) => k.orders), orders!.list.rows.filter((r) => r.required > 0 && r.held !== "closed").length);
-    same(`${day} ${l.line} the types' late orders`, sum(l.kinds, (k) => k.late), l.late);
+/** The Plans page: its cards against the month plans, its types against the orders to call. */
+async function plansOn(day: string) {
+  const [page, plans, calls] = await Promise.all([plansOverview(day, PRODUCT_LINES), monthPlans(day), ordersToCall(day, PRODUCT_LINES)]), month = page!.roads[0].month;
+  for (const r of page!.roads) for (const [k, mine] of [["planned", r.planned], ["left", r.left], ["made", r.done]] as const) same(`${day} ${r.line} the month's ${k}`, mine, plans!.find((p) => p.line === r.line && p.month === month)?.[k] ?? 0);
+  for (const t of page!.types) {
+    const open = calls!.feed.rows.filter((r) => r.line === t.line);
+    same(`${day} ${t.line} what is left by type`, sum(t.rows, (r) => r.left), sum(open, (r) => r.left));
+    same(`${day} ${t.line} the types a list of orders opens for`, t.rows.map((r) => r.kind).sort(), [...new Set(open.map((r) => r.type))].sort());
   }
-  same(`${day} pieces waiting add up`, page!.rows.find((r) => r.kind === "waiting")?.much ?? "0 pieces", `${formatFigure(sum(page!.waiting, (w) => w.pieces))} pieces`);
+}
+
+/** Today and Handover: each line's figures, the machines, the work on no order and the pieces to give, against the records behind them. */
+async function dayOn(day: string) {
+  const d = await pageDay({ day }), [page, view, was, now] = await Promise.all([
+    todayPage(d, { lines: PRODUCT_LINES, records: true, floor: true }), todayView(day, "full"), handoverOf(d), handoverFeed(day),
+  ]);
+  for (const l of page!.lines) {
+    const old = view!.lines.find((x) => x.line === l.line)!;
+    for (const k of ["made", "target", "piles", "trend"] as const) same(`${day} ${l.line} today's ${k}`, l[k], old[k]);
+  }
+  // each machine's day and night are its own rows of the day, and together the pieces beside its usual day
+  const rows = [...page!.feed.entries, ...page!.feed.extra].filter((e) => !e.voided), made = page!.machines.filter((m) => m.state !== "none");
+  for (const m of made) same(`${day} ${m.machine} day and night`, (m.day ?? 0) + (m.night ?? 0), m.pieces ?? 0);
+  same(`${day} every row stands on a machine or a station`, made.length > 0, rows.length > 0);
+  // Orders › Working now and Finished: every piece of the day's papers stands on an order or is said to be on none
+  const [worked, finished] = await Promise.all([workingOn(day, PRODUCT_LINES), finishedOrders(day, PRODUCT_LINES)]), run = (await engineTracker(day))!;
+  same(`${day} worked on, pieces`, sum(worked!.rows, (r) => r.pieces) + sum(worked!.off, (o) => o.pieces), sum(rows.filter((e) => e.extra === undefined || !inSheets(e)), (e) => (e.extra === undefined ? recordedPieces(e) : null) ?? e.qty ?? 0));
+  for (const line of PRODUCT_LINES) same(`${day} ${line} finished orders`, finished!.rows.filter((r) => r.line === line).length, boardOfRun(run, line, day, true).board.rows.filter((r) => r.required > 0 && r.left <= 0).length);
+  const outside = await outsideFeed(day, day);
+  same(`${day} outside the orders, rows`, sum(outsideGroups(outside), (g) => g.rows.length), rows.filter((e) => outsideOf(e) !== null).length);
+  same(`${day} outside the orders, pieces over`, sum(outside.filter((r) => r.kind === "beyond"), (r) => r.n), sum(page!.feed.entries.filter((e) => !e.voided), (e) => e.went?.outside ?? 0));
   same(`${day} to give, orders`, now.painted?.length, was.painted?.length);
   same(`${day} to give, pieces`, sum(now.painted ?? [], (o) => o.pieces), sum(was.painted ?? [], (o) => o.pieces));
   same(`${day} to log`, now.toLog, was.toLog);
@@ -121,6 +149,7 @@ async function main() {
     const was = wrong.length;
     for (const line of PRODUCT_LINES) await lineOn(line, day);
     await dayOn(day);
+    await plansOn(day);
     if (day === newest) await newestOnly(day);
     console.log(`${day}: ${wrong.length === was ? "identical" : `${wrong.length - was} differ`}`);
   }

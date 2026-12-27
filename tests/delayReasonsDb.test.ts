@@ -48,6 +48,12 @@ describe.skipIf(!URL)("one delay reason for several orders on a real database", 
     expect(await notes()).toHaveLength(4);
   });
 
+  it("one recovery text for the group goes on each order's note, and is a new note though the reason was said", async () => {
+    await M.saveDelayReasons({ day: DAY, moKeys: KEYS, reason: "Material" }, by);
+    expect(await M.saveDelayReasons({ day: DAY, moKeys: KEYS, reason: "Material", action: "Sheets due Sunday" }, by)).toEqual({ saved: 3 });
+    expect((await notes()).slice(3).map((c) => c[MOF_COLS.action])).toEqual(KEYS.map(() => "Sheets due Sunday"));
+  });
+
   it("one that is not late any more: nothing is saved, and it is named", async () => {
     status.set(KEYS[1], "Completed");
     expect(await M.saveDelayReasons({ day: DAY, moKeys: KEYS, reason: "Material" }, by)).toEqual({ error: "Nothing was saved: MO-2 is Completed on that day, not late. Refresh the page." });

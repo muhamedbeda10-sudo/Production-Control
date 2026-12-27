@@ -1,26 +1,36 @@
+import { redirect } from "next/navigation";
 import { DayShift } from "@/components/pages/DayShift";
 import { NewCounts } from "@/components/pages/NewCounts";
 import { Empty, Page, PageHead } from "@/components/pages/kit";
+import { OutsidePage } from "@/components/pages/today/LazyOutside";
+import type { OutsideSpan } from "@/components/pages/today/OutsidePage";
 import { TodayPage } from "@/components/pages/today/TodayPage";
+import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { PRODUCT_LINES } from "@/lib/domain/lines";
 import { canSeePath } from "@/lib/domain/tabs";
+import { userCan } from "@/lib/server/access";
 import { getCurrentUser, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { pageDay } from "@/lib/server/pageDay";
 import { timed } from "@/lib/server/timing";
-import { todayPage } from "@/lib/server/todayPage";
+import { outsideFeed, todayPage } from "@/lib/server/todayPage";
 
 export const metadata = { title: "Today — ATC" };
 export const dynamic = "force-dynamic";
 
-/** Today, built anew (#1288, ADR 0134): what to decide first over the three lines, the day's steps, the lines by type. */
-export default async function NewTodayPage({ searchParams }: { searchParams: Promise<{ day?: string; shift?: string }> }) {
-  await guardTab("/today");
-  const d = await pageDay(await searchParams), hidden = hiddenTabsOf(await getCurrentUser());
-  const page = await timed("new.today", () => todayPage(d, { lines: PRODUCT_LINES.filter((l) => canSeePath(hidden, "/orders", l)), records: !hidden.has("/records"), floor: !hidden.has("/shifts") }));
-  return (
-    <>
-      <DayShift d={d} /><NewCounts d={d} />
-      {page ? <TodayPage key={`${d.day}|${d.shift}`} page={page} d={d} /> : <Page><PageHead title="Today" /><Empty title="No tracking data yet">The figures show once the plans and papers are in.</Empty></Page>}
-    </>
-  );
+/** Today (#1326, ADR 0141): is the day recorded right, and what did each machine make; `?view=outside` = the work on no order. */
+export default async function NewTodayPage({ searchParams }: { searchParams: Promise<{ day?: string; shift?: string; view?: string; span?: string }> }) {
+  const sp = await searchParams, outside = sp.view === "outside";
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  const hidden = hiddenTabsOf(user), may = { records: canSeePath(hidden, "/records"), floor: canSeePath(hidden, "/shifts") };
+  // the machines are the records' own: who sees the records sees them
+  await guardTab(outside || may.records ? "/records" : "/today");
+  const d = await pageDay(sp);
+  const top = <><DayShift d={d} /><NewCounts d={d} /></>;
+  if (outside) {
+    const span: OutsideSpan = sp.span === "week" || sp.span === "month" ? sp.span : "day", from = span === "day" ? d.day : span === "week" ? addDaysISO(d.day, -6) : `${d.day.slice(0, 7)}-01`;
+    return <>{top}<OutsidePage key={`${d.day}|${span}`} d={d} rows={await timed("new.today.outside", () => outsideFeed(from, d.day))} from={from} span={span} floor={may.floor} /></>;
+  }
+  const page = await timed("new.today", () => todayPage(d, { lines: PRODUCT_LINES.filter((l) => canSeePath(hidden, "/orders", l)), ...may }));
+  return <>{top}{page ? <TodayPage key={`${d.day}|${d.shift}`} page={page} d={d} canAnswer={userCan(user, "quality.accept")} {...may} /> : <Page><PageHead title="Today" /><Empty title="No tracking data yet">The figures show once the plans and papers are in.</Empty></Page>}</>;
 }

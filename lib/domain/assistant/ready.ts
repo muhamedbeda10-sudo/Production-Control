@@ -1,0 +1,33 @@
+// The questions that stand ready beside each page (ADR 0142): what is asked there most, whole as they stand, in the words
+// the person asks in. The trial asks every one of them.
+
+interface Ready { path: string; /** Words of the address that have to be there: the narrower one stands first. */ when?: Readonly<Record<string, string>>; ask: readonly [string, string, string] }
+
+const PICKED: Ready["ask"] = ["اشرحلي السطور دي", "فيه حاجة غريبة في السطور دي؟", "السطور دي اتحسبت على أنهي أوردرات؟"];
+
+export const READY: readonly Ready[] = [
+  { path: "/today", ask: ["أبدأ بإيه النهارده؟", "إيه اللي متأخر، وليه؟", "أنهي قسم أقل من التارجت، وليه؟"] },
+  { path: "/plans", when: { view: "week" }, ask: ["خطة الأسبوع ماشية إزاي؟", "إيه اللي ناقص عن خطة الأسبوع؟", "أنهي أوردرات في الأسبوع ده مش هتلحق؟"] },
+  { path: "/plans", ask: ["فاضل قد إيه في خطة الشهر؟", "أنهي خط أبعد واحد عن خطته؟", "إيه اللي خلص من الخطة؟"] },
+  { path: "/orders", when: { view: "delays" }, ask: ["إيه أكتر سبب للتأخير؟", "أنهي أوردرات متأخرة ومن غير سبب؟", "أنهي مواعيد متوقعة عدّت؟"] },
+  { path: "/orders", when: { view: "handover" }, ask: ["إيه اللي خلص ولسه ما اتسلمش؟", "إيه اللي اتسلم آخر أسبوع؟", "أنهي أوردر متأخر وجاهز للتسليم؟"] },
+  { path: "/orders", ask: ["إيه المتأخر، ومين أكلمه؟", "إيه اللي هيتأخر قريب؟", "إيه الواقف بقاله كتير؟"] },
+  { path: "/trace", ask: ["إيه اللي موقّف الأوردر ده؟", "ناقصه إيه عشان يخلص؟", "هيخلص إمتى، وهيلحق ميعاده؟"] },
+  { path: "/records", when: { view: "attendance" }, ask: ["أنهي قسم فيه غياب أكتر؟", "الحضور كام في كل قسم؟", "الحضور أقل من العادي في أنهي قسم؟"] },
+  { path: "/records", when: { view: "stops" }, ask: ["أنهي ماكينة وقفت أكتر، وليه؟", "المكن وقف كام ساعة الأسبوع ده؟", "إيه أكتر سبب لوقوف المكن؟"] },
+  { path: "/records", ask: ["اليوم ده اتسجل فيه إيه؟", "فيه ورق ناقص؟", "إيه اللي محتاج مراجعة في التسجيل؟"] },
+  { path: "/reports/checks", ask: ["إيه أهم حاجة أصلّحها الأول؟", "التقرير جاهز يتبعت؟", "فيه ورق ناقص؟"] },
+  { path: "/reports", ask: ["لخّصلي اليوم ده", "ليه الإنتاج أقل من التارجت؟", "إيه الفرق عن اليوم اللي قبله؟"] },
+  { path: "/admin/library", when: { table: "targets" }, ask: ["التارجت دلوقتي كام في كل خط؟", "التارجت بيتحسب بيه إيه؟", "أنهي خط أبعد واحد عن التارجت؟"] },
+  { path: "/admin/library", ask: ["خريطة الأجزاء بتعمل إيه؟", "أغيّر التارجت منين؟", "أنهي خرايط ناقصة؟"] },
+  { path: "/admin", ask: ["الصفحة دي بتعمل إيه؟", "أغيّر التارجت منين؟", "أغيّر مواعيد الورديات منين؟"] },
+];
+
+/** The ready questions of a page by its address; the rows picked on it come before all. */
+export function readyFor(address: string, picked = 0): readonly string[] {
+  if (picked) return PICKED;
+  let at: URL;
+  try { at = new URL(address, "http://app"); } catch { return READY[0].ask; }
+  const fits = (r: Ready) => (at.pathname === r.path || at.pathname.startsWith(`${r.path}/`)) && Object.entries(r.when ?? {}).every(([k, v]) => at.searchParams.get(k) === v);
+  return (READY.find(fits) ?? READY[0]).ask;
+}

@@ -55,7 +55,7 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
   it("reads, answers with the real figures, and sends out no order number", async () => {
     const r = await ask(model(call("ask_rows", { set: "orders", show: ["mo", "remaining"] }), () => text(`[[O1]] still has [[${/(a\d+)=596/.exec(JSON.stringify(asked.at(-1)))![1]}]] units.\n\nNext: Why [[O1]]? | 12 more?\nTitle: The late order`)), `ليه ${ORDER} متأخر؟`);
     expect(r).toMatchObject({ state: "done", why: null });
-    expect(r.answer).toMatchObject({ text: `${ORDER} still has 596 units.`, next: [`Why ${ORDER}?`], orders: [ORDER], sources: [{ href: "/orders" }] });
+    expect(r.answer).toMatchObject({ text: `${ORDER} still has 596 units.`, next: [`Why ${ORDER}?`], orders: [ORDER], sources: [{ href: "/orders?view=order" }] });
     expect(JSON.stringify(asked)).not.toContain("40999");
     expect(await T.talksOf(owner)).toMatchObject([{ title: "The late order", busy: false }]);
     expect(await db.assistantSpend.findMany()).toMatchObject([{ asks: 1 }]);
@@ -158,7 +158,10 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
       const no = await carriedOut(d, "ask_rows", { set: "orders", where: [{ column: "remaining", op: "more_than", values: [ORDER] }] });
       expect(no.refused).toBe(true);
       expect(no.said).not.toContain("40999");
-      for (const words of ["order", "paper", "late", "delay", "target", "weekly"]) expect((await carriedOut(d, "explain", { words })).said).not.toMatch(/beda/i);
+      for (const words of ["order", "paper", "late", "delay", "target", "weekly", "usual day", "production report"]) expect((await carriedOut(d, "explain", { words })).said).not.toMatch(/beda/i);
+      // each number of a rule is a figure, so that it can be said in Arabic
+      expect((await carriedOut(d, "explain", { words: "usual day of a machine" })).said).toMatch(/last a\d+=10 worked days/);
+      expect((await carriedOut(d, "explain", { words: "shift hours" })).said).toMatch(/Factory settings/);
       expect((await carriedOut(d, "find", { words: "trial press" })).said).toMatch(/\(machine\)/);
       const day = await carriedOut(d, "ask_rows", { set: "papers", day: "2026-12-25", measures: [{ how: "count" }] });
       expect(day.said).toMatch(/No papers are recorded for a\d+=2026-12-25/);

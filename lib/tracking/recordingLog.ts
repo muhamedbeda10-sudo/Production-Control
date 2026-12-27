@@ -4,7 +4,7 @@
 // the engine's inner file, not its entry: the Log screen loads this file in the browser (#291)
 import type { Cell, LogCheck, OrderFigures, OrderParts, TrackInputs, TrackOutput } from "./engine";
 import { ATT_COLS as ATT_COL, LOG_COLS as LOG, MTR_COLS as MTR, PMAP_COLS, WEEKLY_COLS as WEEK, ZERO_COLS as ZERO, partsMapLines } from "./engine/inputs/tables";
-import { paperPieces, partNos, recordedPieces } from "@/lib/domain/rules/partNumbers";
+import { paperPieces, partNos } from "@/lib/domain/rules/partNumbers";
 import { isoOf } from "@/lib/domain/dates";
 import { fgLine, paperRowLine } from "./paperLine";
 import { RECORD_STAGES } from "./engine/layout";
@@ -111,6 +111,8 @@ export interface LogEntry {
   dept?: string;
   /** Where its pieces went (lib/tracking/rowPlaces.ts, #1287); set by the Log's view only. */
   went?: RowWent;
+  /** The plan rows it was placed on with the units on each, when that is more than `placedMo` says; set by the Log's view only. */
+  placedOn?: { mo: string; units: number | null }[];
 }
 
 /** The database row the Log is built from. */

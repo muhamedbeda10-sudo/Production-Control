@@ -6,6 +6,7 @@ import { PenLine } from "lucide-react";
 import { Button, DataTable, Dialog, Empty, IconButton, SearchInput, Section, type Column } from "hadi-ui";
 import { LateNote, type NoteOf } from "@/components/pages/LateNote";
 import { Pick } from "@/components/pages/Pick";
+import { useLeave } from "@/components/pages/useLinksAsk";
 import { useAddressWords } from "@/components/pages/useAddress";
 import type { Cell as CellView, TableRow, TableView } from "@/lib/domain/reports/run";
 import { totalOf } from "@/lib/domain/reports/total";
@@ -28,7 +29,7 @@ const figures = (cells: readonly CellView[]) => cells.some((c) => FIGURE.test(c.
  *  its definition names (the screen only narrows what is shown; the Excel file holds every row), its heads grouped, its
  *  rows under heads that fold (#828) and a late order's note. */
 export function ReportTable({ view, day, canNote }: { view: TableView; day: string; canNote: boolean }) {
-  const [word, setWord] = useAddressWords(), router = useRouter(), [editing, setEditing] = useState<NoteOf | null>(null);
+  const [word, setWord] = useAddressWords(), router = useRouter(), [editing, setEditing] = useState<NoteOf | null>(null), [leave, asks] = useLeave();
   const { groups, columns: cols } = view, q = view.search ? word(view.search.param) : "";
   const picks = view.filters.map((f) => ({ f, v: word(f.param) })), want = picks.map((p) => p.v);
   const rowsOf = () => {
@@ -82,7 +83,8 @@ export function ReportTable({ view, day, canNote }: { view: TableView; day: stri
   return (
     <div className="new-report-table" id={view.id} data-short={long ? undefined : ""}>
       {view.title ? <Section title={view.title} level={3}>{table}</Section> : table}
-      {editing && <Dialog open title={`Why is ${editing.mo || editing.moKey} late?`} onClose={() => setEditing(null)}><LateNote day={day} of={editing} done={() => { setEditing(null); router.refresh(); }} /></Dialog>}
+      {asks}
+      {editing && <Dialog open title={`Why is ${editing.mo || editing.moKey} late?`} onClose={() => leave(() => setEditing(null))}><LateNote day={day} of={editing} done={() => { setEditing(null); router.refresh(); }} /></Dialog>}
     </div>
   );
 }

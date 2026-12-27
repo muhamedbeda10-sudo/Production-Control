@@ -9,7 +9,7 @@ import type { ConsistencyCheck, LogCheck, PaperGaps } from "./engine";
 import type { PapersOfDay } from "./papersNudge";
 import { isCriticalPartsIssue, type PartsIssue } from "./bomPartsCheck";
 import { gapsHref } from "@/lib/domain/gaps";
-import { trackerFindHref } from "@/lib/domain/links";
+import { handoverHref, trackerFindHref } from "@/lib/domain/links";
 import type { PaperFlag } from "./recordingLog";
 import { noOrderModelOf } from "./logReview";
 import { mtrLive, type MtrEntry } from "./mtrView";
@@ -178,8 +178,8 @@ export function dataQualityOf(x: DqInputs): DataQuality {
     add({ id: `paper-flag:${f.reason}:${f.row}`, mark: ["paper-flag", f.reason, f.day, f.mo, f.bom, f.pieces, f.detail].join("|"), group: `paper-flag:${f.reason}:${f.line}`, alike: f.reason, severity: "review", source: "Production papers", line: f.line, mo: f.mo, model: f.bom, qty: f.pieces, unit: "pcs", day: f.day || null,
       what: `${f.reason}: ${f.detail}`, fix: f.reason === "Possible duplicate" ? "Void the copy in Records" : "Correct the Parts # in Records", href: logHref(f.day || null) });
   }
-  // a valid row placed on no order: pieces only, credited to nothing
-  const loose = new Map<string, { qty: number; rows: number; day: string }>();
+  // a valid row placed on no order: pieces only, credited to nothing; a finding a line and day, so a report warns of its own day alone (R013)
+  const loose = new Map<string, { line: string; qty: number; rows: number; day: string }>();
   // the models made before their order is on the plan (ADR 0139): counted in the day's production, on no order
   const noOrder = new Map<string, { rows: number; day: string; line: string }>();
   x.log.forEach((r, i) => {
@@ -191,12 +191,12 @@ export function dataQualityOf(x: DqInputs): DataQuality {
       noOrder.set(model, { ...was, rows: was.rows + 1, day: r.day > was.day ? r.day : was.day });
       return;
     }
-    const k = c.line || "?", was = loose.get(k) ?? { qty: 0, rows: 0, day: r.day };
-    loose.set(k, { qty: was.qty + r.qty, rows: was.rows + 1, day: r.day > was.day ? r.day : was.day });
+    const line = c.line || "?", k = `${line}|${r.day}`, was = loose.get(k) ?? { line, qty: 0, rows: 0, day: r.day };
+    loose.set(k, { ...was, qty: was.qty + r.qty, rows: was.rows + 1 });
   });
-  for (const [line, l] of loose) {
-    add({ id: `unallocated:${line}`, rows: l.rows, severity: "info", source: "Allocation", line, qty: l.qty, unit: "pcs", day: l.day,
-      what: `${l.rows} recorded rows with no MO, FG or BoM placed on no order (pieces only)`, fix: "Give the rows their MO in Records where the paper names one", href: "/records" });
+  for (const { line, ...l } of [...loose.values()].sort((a, b) => a.line.localeCompare(b.line) || b.day.localeCompare(a.day))) {
+    add({ id: `unallocated:${line}:${l.day}`, group: `unallocated:${line}`, alike: "Rows with no MO, FG or BoM placed on no order (pieces only)", rows: l.rows, severity: "info", source: "Allocation", line, qty: l.qty, unit: "pcs", day: l.day,
+      what: `${l.rows} recorded rows with no MO, FG or BoM placed on no order (pieces only)`, fix: "Give the rows their MO in Records where the paper names one", href: logHref(l.day) });
   }
 
   for (const [model, m] of noOrder) {
@@ -223,10 +223,10 @@ export function dataQualityOf(x: DqInputs): DataQuality {
   // MTR: the sync's freshness and the rows a person must read
   const m = x.mtr;
   if (m.lastRun && !["ok", "unchanged"].includes(m.lastRun.result)) {
-    add({ id: "mtr-run-failed", severity: "critical", source: "MTR", day: m.lastRun.at.slice(0, 10), what: `Last MTR sync ${m.lastRun.result}${m.lastRun.message ? `: ${m.lastRun.message}` : ""}`, fix: "Check the MTR sheet's sharing and n8n / Hermes", href: "/handover?step=mtr" });
+    add({ id: "mtr-run-failed", severity: "critical", source: "MTR", day: m.lastRun.at.slice(0, 10), what: `Last MTR sync ${m.lastRun.result}${m.lastRun.message ? `: ${m.lastRun.message}` : ""}`, fix: "Check the MTR sheet's sharing and n8n / Hermes", href: handoverHref("mtr") });
   }
   for (const [k, n, what] of [["text-qty", m.textQty, "quantity that is not a number (held, not counted)"], ["no-mtr-no", m.noMtrNo, "no MTR number"], ["text-date", m.textDate, "date that is not a day (left out)"], ["identical", m.identicalGroups, "groups of identical rows (a copy or two real transfers: check the MTR documents)"]] as const) {
-    if (n) add({ id: `mtr-${k}`, rows: n, severity: "review", source: "MTR", qty: n, unit: k === "identical" ? "groups" : "rows", what: `${n} MTR row${n === 1 ? "" : "s"} with ${what}`, fix: "Correct the row on the MTR sheet: the next sync takes it", href: "/handover?step=mtr" });
+    if (n) add({ id: `mtr-${k}`, rows: n, severity: "review", source: "MTR", qty: n, unit: k === "identical" ? "groups" : "rows", what: `${n} MTR row${n === 1 ? "" : "s"} with ${what}`, fix: "Correct the row on the MTR sheet: the next sync takes it", href: handoverHref("mtr") });
   }
 
   // the engine's own reconciliation: a failed check is a figure that differs from itself somewhere

@@ -197,6 +197,13 @@ export async function factStageFlow(from: string, to: string) {
   }) : [];
 }
 
+/** Each order as every recorded day of a period left it, once a day: its status (the Plans page's late orders by day,
+ *  #1325). The page shows them once they are ready: their runs give way to a page's. */
+export async function factOrderDays(from: string, to: string) {
+  const days = await freshDays(from, to, "later");
+  return days.length ? prisma.factStage.groupBy({ by: ["day", "line", "mo", "status"], where: { day: { in: days } } }) : [];
+}
+
 /** A recorded day's MO facts (stages and parts, with their order key) in the run's order, current; null when the day is
  *  not recorded. What the Plan Tracker's sources of one day read (#1104). */
 export async function dayFacts(day: string) {

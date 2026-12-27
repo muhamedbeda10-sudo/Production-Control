@@ -6,12 +6,13 @@ import dynamic from "next/dynamic";
 import NextLink from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ALargeSmall, Download, LogOut, MonitorX, Moon, Sun } from "lucide-react";
-import { CommandPalette, AppShell, Banner, Button, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useConfirm, useMedia, useToast, Sign, type Command, type MenuEntry, type NavItem } from "hadi-ui";
+import { AppShell, Banner, Button, CommandPalette, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useConfirm, useMedia, useToast, RingButton, Sign, type Command, type MenuEntry, type NavItem } from "hadi-ui";
 import { useCarryLine } from "@/components/LineContext";
 import { keptStore } from "@/components/pages/keptStore";
 import { NAV_ICON, NAV_SIGN } from "@/components/NavBits";
 import { useCanSee } from "@/components/TabAccess";
 import { useKeepPlace } from "@/components/pages/useKeepPlace";
+import { useLeave } from "@/components/pages/useLinksAsk";
 import { useNewVersion } from "@/components/newVersion";
 import { useNavCounts } from "@/components/navCounts";
 import { keepTheme, useThemeChoice } from "@/components/themeChoice";
@@ -23,14 +24,16 @@ import type { ThemeChoice } from "@/lib/domain/theme";
 import { installApp, useInstallWay } from "@/components/installApp";
 import { signOut, signOutEverywhere } from "@/lib/signOut";
 
-// The frame of every page (ADR 0140): the five pages at the side, each a model with its word and what waits there, then
+// The frame of every page (ADR 0140): the pages at the side, each a model with its word and what waits there, then
 // Setup and the account at its foot; the day and the shift of the page on screen (DayShift) and the search in the corner
 // of the page's first line. The menu is the app's own (lib/domain/appNav.ts).
 
 const ICON = 18;
 // The frame holds the page, so a part of it that does not come (a release went out under an open page) must not take the
-// page and the words typed on it down: the card stays away, the size of the words says to reload.
-const Explains = dynamic(() => import("@/components/pages/Explains").catch(() => () => null), { ssr: false });
+// page and the words typed on it down: the cards and the ring stay away, the size of the words says to reload.
+const Nothing = () => null;
+const Explains = dynamic(() => import("@/components/pages/Explains").then((m) => m.default).catch(() => Nothing), { ssr: false });
+const Ring = dynamic(() => import("@/components/pages/Ring").then((m) => m.default).catch(() => Nothing), { ssr: false });
 const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice").then((m) => m.default).catch(() => SizeMissing), { ssr: false });
 
 function SizeMissing({ onClose }: { value: ChosenSizes; onChange: (s: ChosenSizes) => void; onClose: () => void }) {
@@ -62,12 +65,13 @@ export function Frame({ user, theme, kept, children }: { user: FrameUser; theme:
 function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: ChosenSizes; onSizes: (s: ChosenSizes) => void; children: ReactNode }) {
   const pathname = usePathname(), query = useSearchParams().toString(), router = useRouter();
   const canSee = useCanSee(), counts = useNavCounts(), carryLine = useCarryLine(), version = useNewVersion(), phone = useMedia("(max-width: 1023px)");
+  const [leave, asks] = useLeave();
   useKeepPlace();
   const [slot, setSlot] = useState<HTMLElement | null>(null), [finding, setFinding] = useState(false), [sizing, setSizing] = useState(false);
   const nav = appNav({ canSee, isAdmin: user.isAdmin, isOwner: user.isOwner }, { pathname: pathname, search: query });
   // a link takes the day or period picked along, and the line on screen where the page reads one
   const go = (p: NavPage) => carryPeriod(p.allLines ? p.href : carryLine(p.href), query);
-  const waits: Record<string, number | undefined> = { orders: counts.late, records: counts.missing, handover: counts.toGive };
+  const waits: Record<string, number | undefined> = { orders: counts.late, today: counts.missing };
   const items = nav.pages.map((p): NavItem => {
     // how many wait, in a badge on the page's sign; its row has no room for the word beside it
     const count = waits[p.id];
@@ -93,11 +97,13 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
       start={<div ref={setSlot} className="new-top" />}
       onSearch={() => setFinding(true)} searchWords="Find an MO or BoM"
       // a phone has no foot of the menu, so Setup stands in its bar
-      foot={!phone && foot} notifications={phone && foot}
+      foot={!phone && <><RingButton label="Actions: also the mouse's wheel, or Ctrl and ." />{foot}</>} notifications={phone && <><RingButton label="Actions" />{foot}</>}
       banner={version && <Banner kind="update" action={<><Button onClick={version.reload}>Reload now</Button><Button variant="quiet" onClick={version.later}>Later</Button></>} />}
     >
       <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>
+      {asks}
       <Explains />
+      <Ring onGo={leave} pages={nav.pages} name={here?.label ?? nav.setup.find((l) => l.on)?.label ?? "ATC"} go={go} onSearch={() => setFinding(true)} onSize={() => setSizing(true)} />
       {sizing && <SizeChoice value={sizes} onChange={onSizes} onClose={() => setSizing(false)} />}
       <CommandPalette open={finding} onOpen={setFinding} commands={pages} find={find} />
     </AppShell>
