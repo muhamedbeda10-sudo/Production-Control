@@ -7,7 +7,7 @@ export type UserPrefKey = `${typeof NEW_PREFIX}${string}`;
 /** How many of them a page reads: a table or a menu each, far under it. */
 export const MAX_NEW_PREFS = 200;
 
-export const isUserPrefKey = (k: string): k is UserPrefKey => /^new:((table|views|view|zoom\.table|panel)\.[a-z0-9.-]{1,60}|menu\.narrow|sizes|cards)$/.test(k);
+export const isUserPrefKey = (k: string): k is UserPrefKey => /^new:((table|views|view|zoom\.table|panel)\.[a-z0-9.-]{1,60}|menu\.narrow|sizes|cards|speaks)$/.test(k);
 
 /** The size of the words and the room between the rows, as Hadi's `SizeDialog` gives them. */
 export interface ChosenSizes { text: "usual" | "large" | "larger"; density: "comfortable" | "compact" }

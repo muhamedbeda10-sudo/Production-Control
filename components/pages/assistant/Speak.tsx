@@ -14,8 +14,14 @@ const TONGUES = [{ value: "ar-EG", label: "العربية" }, { value: "EN-US", 
 export default function Speak(box: { add: (words: string) => void; text: string }) {
   const at = useRef<HTMLSpanElement>(null), [none, setNone] = useState(false), toast = useToast();
   useEffect(() => { const t = window.setTimeout(() => setNone(!at.current?.querySelector("button")), 300); return () => window.clearTimeout(t); }, []);
+  // On a computer the hand goes on from the keyboard: the box has it once the words stand there. A phone would open its keys over them.
+  const add = (words: string) => {
+    box.add(words);
+    if (window.matchMedia("(pointer: fine)").matches) window.setTimeout(() => at.current?.closest(".hd-assistant")?.querySelector("textarea")?.focus(), 0);
+  };
   return <>
-    <span ref={at} hidden={none}><Microphone {...box} tongues={TONGUES} /></span>
-    {none && <IconButton label="Speaking does not work in this browser" icon={<MicOff aria-hidden />} onClick={() => toast("This browser cannot write down what you say. Open the app in Chrome or Safari, and the microphone stands here.")} />}
+    {/* An answer being read aloud is silent before the microphone opens, or it would be written down as the question. */}
+    <span ref={at} hidden={none} onClickCapture={() => window.speechSynthesis?.cancel()}><Microphone {...box} add={add} tongues={TONGUES} /></span>
+    {none && <IconButton label="Speaking does not work in this browser" icon={<MicOff aria-hidden />} onClick={() => toast("Speaking does not work in this browser. Open the app in Chrome or Safari, and the microphone stands here.")} />}
   </>;
 }
