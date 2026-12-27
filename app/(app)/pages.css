@@ -419,3 +419,16 @@ p.new-links { display: flex; }
   .new-opens::before { content: ""; inline-size: min(420px, 86vw); aspect-ratio: 2; background: url("../../components/pages/signs/opens.webp") center / contain no-repeat; mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent); }
 }
 @keyframes new-opens { 80% { opacity: 1; } to { opacity: 0; visibility: hidden; } }
+
+/* A request to a department (#1345): its form, its words, what is done on its row. */
+.ask-form { display: grid; gap: var(--hd-space-3); grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.ask-form > [data-whole] { grid-column: 1 / -1; }
+.ask-send { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--hd-space-3); }
+.ask-words { margin: 0; padding: var(--hd-space-3); border-radius: var(--hd-radius-block); background: var(--hd-track); white-space: pre-line; overflow-wrap: anywhere; user-select: all; }
+.ask-send .thing-card { display: grid; gap: var(--hd-space-2); }
+.ask-send .thing-card > h3 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--hd-space-2); margin: 0; font-size: 15px; }
+.ask-send .thing-card small { display: none; }
+.ask-send img { display: block; inline-size: 100%; max-inline-size: 420px; margin-inline: auto; block-size: auto; border-radius: var(--hd-radius-block); }
+.ask-what { white-space: normal; overflow-wrap: anywhere; }
+.ask-act { display: inline-flex; align-items: center; gap: var(--hd-space-1); }
+.ask-order { margin: calc(-1 * var(--hd-space-2)) 0 0; }

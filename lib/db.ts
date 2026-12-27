@@ -28,7 +28,7 @@ export interface AuditActor {
 /** The trigger tables: every table a migration gives the audit_rows trigger (`audit_table(...)`) and that still exists.
  *  The one list of them: tests/auditCoverage.test.ts fails when it and the migrations differ (docs/audit-log.md). */
 export const AUDITED_TABLES = [
-  "AiAction", "AppState", "AssistantSetup", "CardList", "CloseoutEntry", "CloseoutNote",
+  "AiAction", "AppState", "AssistantSetup", "CardList", "CloseoutEntry", "CloseoutNote", "DeptAsk",
   "LibBomRoute", "LibComponent", "LibGap", "LibMtrItem", "LibRouting", "Machine", "MachineDowntime",
   "PaperForm", "PaperFormCode", "PlantDept", "PlantDeptPaper", "QualityAccepted", "ReportDef", "Request", "Settings", "Target",
   "User", "ViewSetting",
@@ -67,7 +67,8 @@ const reasons = new AsyncLocalStorage<string>();
 /** Run writes with the reason the audit log keeps beside them (AuditLog.reason): the trigger reads it off the
  *  transaction's actor, audited() off this. Wrap the whole `$transaction` call: the name is set as it begins. */
 export function withAuditReason<T>(reason: string, fn: () => Promise<T>): Promise<T> {
-  return reasons.run(reason, fn);
+  // awaited inside: a query of the client begins only when it is awaited, and one begun outside would lose its reason
+  return reasons.run(reason, async () => await fn());
 }
 
 /** The reason the writes made now run under (withAuditReason), null when none. */

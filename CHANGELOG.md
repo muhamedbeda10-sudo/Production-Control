@@ -6,13 +6,19 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 Nothing yet.
 
-## 2026-12-27 afternoon 106, Riyadh (clearer words and figures #1365, and what each card shows is a saved list #1370)
+## 2026-12-27 afternoon 107, Riyadh (clearer words and figures #1365, and what each card shows is a saved list #1370)
 
-- Deploy note: one migration, a new table (`CardList`) and nothing dropped; no recorded figure changed. Way back: release 105, master `1820e6fe` (the new table can stay).
+- Deploy note: one migration, a new table (`CardList`) and nothing dropped; no recorded figure changed. Way back: release 106, master `MASTER106` (the new table can stay).
 - **What each card shows is a saved list** (#1370): the card over an order, a BoM, a recorded row, a machine, a line, a plan, a type, a department and a report's figure or link draws the pieces of its list, in its order. The list is changed by asking (`propose_card_pieces`), with no release; Change history keeps each one, and a card goes back to an older list or to how it came. Six pieces wait to be asked for: what is finished of each component and where an order was worked, a machine's orders, a row's note, a line's types, a type's late orders. A new table `CardList`; nothing is dropped.
 - **An order's card is headed by its BoM** (#1370), its number small under it; the lists on the cards name orders the same way.
 - **Clearer words and figures, and the library's own charcoal** (#1365, Hadi 0.23.0): words, table figures and small notes are a size larger on every page, light and dark, and the quiet words darker (lighter in the dark); in the dark the edge of a card and a table is seen. The app's own dark greys are out. What is printed keeps its sizes. No figure changes.
 - **The side panel and a report figure's card name an order by its BoM first** too (#1370). The tables follow with the next release.
+
+## 2026-12-27 afternoon 106, Riyadh (ask a department for it, and see whether it came #1345)
+
+- Deploy note: one additive migration (`dept_ask`, a new table), no recorded figure changed. Way back: release 105, master `1820e6fe`; the new table stays and that release does not read it.
+- **Ask a department for it** (#1345, ADR 0146, R032): on a row of By station, or beside an order, ask for so many of a component by a day; copy the words or a picture to send. Orders has a new list, Asked for: what came since, what is missed, what waits for a paper. A request closes by itself once the papers show it, and is missed only when the department's papers since are in. A plain sentence with a day can be kept too, and is closed by hand. Through the API too (`get_asks`, `propose_ask`, `propose_ask_end`). New table `DeptAsk`, additive; no figure changes.
+- A reason typed with a change is kept in Change history where the write is a single one (it was lost for an accepted finding and for a request's end).
 
 ## 2026-12-27 afternoon 105, Riyadh (Today, Orders and Records with life, and the pieces behind a report's figure #1343)
 

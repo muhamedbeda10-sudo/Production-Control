@@ -52,6 +52,7 @@ export const ACTIONS = {
   "shifts.noProduction": { label: "Tick or untick a department shift's No production in Records (the department's attendance right; the API's propose_no_production)", screen: "/shifts" },
   "shifts.stops": { label: "Record, end, fix or delete a machine stop in Records (the department's shift key; the API's propose_machine_stop / propose_stop_end / propose_stop_fix / propose_stop_delete)", screen: "/shifts" },
   "shifts.read": { label: "Read the attendance and the machines' stops (the assistant's shift reads)", screen: "/shifts" },
+  "orders.ask": { label: "Ask a department for units of an order by a day, ask again or cancel it (the API's propose_ask / propose_ask_end)", screen: "/orders", key: "report.delays" },
   // ---- Reports (ADR 0107) ----
   "report.read": { label: "Read the reports (every report, their Excel and PDF; the API's get_reports, run_report)", screen: "/reports" },
   "report.delays": { label: "Type a delayed MO's delay reason, recovery plan and expected date on a report's orders table", screen: "/reports", key: "report.delays" },

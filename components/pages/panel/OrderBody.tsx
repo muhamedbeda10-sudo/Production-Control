@@ -11,7 +11,7 @@ import { LINE_NAME } from "@/lib/domain/lines";
 import type { OrderPanel } from "@/lib/server/panel/order";
 import type { OrderFinish } from "@/lib/server/orderPage";
 import { DONE_LABEL, plural, type NeedRow, type NeedStage } from "@/lib/tracking/orderNeeds";
-import { endWords, holdOf, pushOf, stagesOf, type Tone } from "@/lib/tracking/panelSays";
+import { endWords, holdOf, pushOf, stagesOf, STATION_OF, type Tone } from "@/lib/tracking/panelSays";
 import type { Expected } from "@/lib/tracking/orderSays";
 import { Card, LyingRows, Named, Ring, Row, StationGrid, type GridRow } from "./draw";
 import { PushCard } from "./PushCard";
@@ -25,6 +25,7 @@ const PlanRows = dynamic(() => import("@/components/pages/OrderRecords").then((m
 const ClosingRows = dynamic(() => import("@/components/pages/OrderRecords").then((m) => m.ClosingRows), { ssr: false, loading: wait });
 const OrderHistory = dynamic(() => import("@/components/pages/OrderRecords").then((m) => m.OrderHistory), { ssr: false, loading: wait });
 const LateNote = dynamic(() => import("@/components/pages/LateNote").then((m) => m.LateNote), { ssr: false, loading: wait });
+const AskForm = dynamic(() => import("@/components/pages/orders/AskForm").then((m) => m.AskForm), { ssr: false });
 const MendForm = dynamic(() => import("./MendForm").then((m) => m.MendForm), { ssr: false, loading: wait });
 const DaysView = dynamic(() => import("./DaysView").then((m) => m.DaysView), { ssr: false, loading: wait });
 const ShareView = dynamic(() => import("./ShareView").then((m) => m.ShareView), { ssr: false, loading: wait });
@@ -45,8 +46,8 @@ const viewOf = (href: string): View => { const q = new URL(href, "http://app").s
 export function OrderBody({ feed, href, frame }: { feed: OrderPanel; href: string; frame: (title: string, sub: ReactNode, foot: ReactNode, body: ReactNode) => ReactNode }) {
   const { page, line, day, can } = feed, { one, figures: f, papers } = page, router = useRouter();
   const [view, setView] = useState<View>(() => viewOf(href)), [mend, setMend] = useState<{ row: NeedRow; stage: NeedStage } | null>(null);
-  const [openedBy, setOpenedBy] = useState(href);
-  if (openedBy !== href) { setOpenedBy(href); setView(viewOf(href)); setMend(null); }
+  const [asking, setAsking] = useState(false), [openedBy, setOpenedBy] = useState(href);
+  if (openedBy !== href) { setOpenedBy(href); setView(viewOf(href)); setMend(null); setAsking(false); }
   const ends = usePanelRead<{ finish: OrderFinish | null }>(page.finish || f.left <= 0 ? null : href, "finish"), finish = page.finish ?? ends.data?.finish ?? null;
   const row = page.scope === "mo" && one?.rows.length === 1 ? one.rows[0] : null, late = page.scope === "mo" ? page.late[page.name.toUpperCase()] : undefined;
   const needs = one?.needs ?? [], stages = stagesOf(needs), hold = f.left > 0 ? holdOf(needs, row) : null, toDo = hold ? hold.row.need - (hold.row.stages.find((s) => s.stage === hold.stage)?.done ?? 0) : 0, push = pushOf(needs, f, row, !!late), making = needs.filter((r) => r.stages.length);
@@ -78,7 +79,8 @@ export function OrderBody({ feed, href, frame }: { feed: OrderPanel; href: strin
   };
 
   return frame(page.bom || short, sub, foot, <>
-    {one && <PushCard push={push} />}
+    {one && <PushCard push={push} more={can.ask && row && hold && <Button variant="main" onClick={() => setAsking(true)}>Ask for it</Button>} />}
+    {asking && row && <AskForm line={line} mo={row.mo} bom={row.bom} month={row.months[0] ?? ""} at={hold && { part: hold.row.key, station: STATION_OF[hold.stage] }} onClose={() => setAsking(false)} />}
     {view ? <>{records[view]}<div><Button variant="quiet" onClick={() => go("")}>Back to the order</Button></div></> : <>
       {mend && row && <><MendForm key={`${mend.row.key}|${mend.stage}`} mo={row.mo} bom={row.bom} line={line} day={day} row={mend.row} stage={mend.stage} onClose={() => panelLeave(() => setMend(null))} onSaved={() => { setMend(null); done(); }} />{grid}</>}
       {!mend && one && <>

@@ -15,6 +15,7 @@ import { READINESS_TOOLS } from "./readiness";
 import { FLOW_TOOLS } from "./flow";
 import { QUALITY_TOOLS } from "./quality";
 import { FLOOR_ACTION_TOOLS } from "./floorActions";
+import { DEPT_ASK_TOOLS } from "./deptAsks";
 import { REPORT_TOOLS } from "./reports";
 import { CARD_PIECE_TOOLS } from "./cardPieces";
 import { TABLE_LOOK_TOOLS } from "./tableLooks";
@@ -43,7 +44,7 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
   },
   {
     domain: "floor",
-    tools: [...PRODUCTION_REPORT_TOOLS, ...WATCH_TOOLS, ...QUALITY_TOOLS, ...FLOOR_READ_TOOLS, ...SHIFT_TOOLS, ...MACHINE_STOP_TOOLS, ...FLOOR_ACTION_TOOLS, ...REPORT_TOOLS],
+    tools: [...PRODUCTION_REPORT_TOOLS, ...WATCH_TOOLS, ...QUALITY_TOOLS, ...FLOOR_READ_TOOLS, ...SHIFT_TOOLS, ...MACHINE_STOP_TOOLS, ...FLOOR_ACTION_TOOLS, ...DEPT_ASK_TOOLS, ...REPORT_TOOLS],
   },
   { domain: "records", tools: [...RECORD_TOOLS, ...PARTS_TOOLS, ...PLAN_FILE_TOOLS] },
 ];
