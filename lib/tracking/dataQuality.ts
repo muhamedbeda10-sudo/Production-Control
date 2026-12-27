@@ -270,7 +270,7 @@ export function dataQualityOf(x: DqInputs): DataQuality {
     note: "Active BoMs checked (an open MO on the plans or the weekly sheet in force); the findings are on Setup › Parts maps, Gaps",
   });
   src("Reconciliation", { lastUpdate: null, effectiveDay: x.paperDay, total: x.checks.length, note: "The engine's consistency checks and each line's Orders, Today and order-page totals: the same figure wherever it shows" });
-  for (const s of ["Material cost", "Scrap", "Machine receipt of plans", "ERP closing dates"]) {
+  for (const s of ["Material cost", "Machine receipt of plans", "ERP closing dates"]) {
     sources.push({ source: s, health: "Not applicable", lastUpdate: null, effectiveDay: null, total: null, issues: 0, note: "Not recorded in the factory: not available" });
   }
 

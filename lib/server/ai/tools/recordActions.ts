@@ -261,7 +261,7 @@ const recordPapers: ActionDef<RecordIn> = {
             stage: TEXT("The stage it was done at, as the lists have it."), machine: TEXT("The machine, when the paper names one."),
             item: TEXT("What was made, as the paper writes it (GF logo plate, wire mesh, cable box cover)."),
             qty: { type: "number", minimum: 0, maximum: 100_000, description: "The pieces made." },
-            kind: { type: "string", enum: [...EXTRA_KINDS], description: "Recut (cut again), Repair, Repaint, Extra part (made beyond the plan), Other." },
+            kind: { type: "string", enum: [...EXTRA_KINDS], description: "Recut (cut again), Repair, Repaint, Rework (another step done again: studs, grinding), Scrap (pieces thrown away: they are never taken off the good pieces; why goes in the note), Extra part (made beyond the plan), Other." },
             mo: TEXT("The MO it was done for, when the paper names one."), note: TEXT("A note kept on the row.", 300),
             record_anyway: { type: "boolean", description: "Only when the person said to record a row flagged as already recorded." },
           },
@@ -422,14 +422,18 @@ const paperTurn: ActionDef<TurnIn> = {
 
 // ---------------------------------------------------------------- Records: fix, void, put back
 
-const KINDS = ["fix", "void", "restore"] as const;
-interface LogIn { kind: (typeof KINDS)[number]; row_ids: number[]; set?: Partial<Record<keyof LogFix, string | number | null>> & Partial<Record<keyof AttFix, string | number | null>>; reason?: string; record_anyway_ids?: number[] }
+const KINDS = ["fix", "extra_kind", "void", "restore"] as const;
+interface LogIn { kind: (typeof KINDS)[number]; row_ids: number[]; to?: string; set?: Partial<Record<keyof LogFix, string | number | null>> & Partial<Record<keyof AttFix, string | number | null>>; reason?: string; record_anyway_ids?: number[] }
 
 /** The fix the screen would send: the row as it is, with the fields the person named. */
 async function changeOf(input: LogIn): Promise<LogChange | string> {
   const anyway = input.record_anyway_ids ?? [];
   if (input.kind === "void") return { kind: "void", ids: input.row_ids, reason: input.reason ?? "" };
   if (input.kind === "restore") return { kind: "restore", ids: input.row_ids, anyway };
+  if (input.kind === "extra_kind") {
+    const parsed = logChangeSchema.safeParse({ kind: "extra", ids: input.row_ids, to: input.to, anyway });
+    return parsed.success ? parsed.data : parsed.error.issues.map((x) => x.message).join("; ");
+  }
   if (input.row_ids.length !== 1) return "A fix is one row at a time: send its id alone.";
   const id = input.row_ids[0];
   const row = await logRowCells(id);
@@ -461,9 +465,10 @@ const logChange: ActionDef<LogIn> = {
   schema: {
     type: "object", additionalProperties: false, required: ["kind", "row_ids"],
     properties: {
-      kind: { type: "string", enum: [...KINDS], description: "fix one production or attendance row, void rows, or restore (put back) voided rows." },
+      kind: { type: "string", enum: [...KINDS], description: "fix one production or attendance row, extra_kind = change what kind of work extra work rows were (to), void rows, or restore (put back) voided rows." },
       row_ids: { type: "array", minItems: 1, maxItems: MAX_LOG_ROWS, items: { type: "integer", minimum: 1 }, description: `The rows' ids (get_log_rows). At most ${MAX_LOG_ROWS} on a card.` },
       set: { type: "object", additionalProperties: false, properties: FIX_FIELDS, description: "fix only: the fields that change, as the recording lists write them." },
+      to: { type: "string", enum: [...EXTRA_KINDS], description: "extra_kind only: the kind the rows take. Their item, quantity and day stay." },
       reason: TEXT("Why (void: required; kept in Change history).", 300),
       record_anyway_ids: { type: "array", maxItems: MAX_LOG_ROWS, items: { type: "integer", minimum: 1 }, description: "Rows the person said to count although flagged." },
     },
@@ -480,10 +485,11 @@ const logChange: ActionDef<LogIn> = {
     const ask = r.flags.filter((f) => !ticked.has(f.id)), why = change.kind !== "void" && r.reviewed && !input.reason?.trim() ? "Its paper was reviewed: ask why it changes, and send it as reason." : "";
     if (ask.length) return `Flagged: ${ask.map((f) => `row ${f.id} (${f.what}): ${f.why.join(", ")}`).join("; ")}. Ask the person whether to count them anyway; send their yes in record_anyway_ids.${why && ` ${why}`}`;
     if (why) return why;
-    const verb = { fix: "Fix", fixes: "Fix", att: "Fix", void: "Void", restore: "Put back" }[change.kind];
+    const kinds = change.kind === "extra" ? `Change ${r.rows} row${r.rows === 1 ? "" : "s"} of extra work to ${change.to}` : "";
+    const verb = { fix: "Fix", fixes: "Fix", att: "Fix", extra: "Fix", void: "Void", restore: "Put back" }[change.kind];
     return {
-      title: `${verb} ${r.rows} recorded row${r.rows === 1 ? "" : "s"}`,
-      summary: `${verb === "Fix" ? "The row is fixed" : verb === "Void" ? "The rows are voided (kept struck through, left out of every figure; they can be put back)" : "The rows count again"}, as Records does it, by the person through the assistant. ${r.moved.length ? `${r.moved.length} MO${r.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."}`,
+      title: kinds || `${verb} ${r.rows} recorded row${r.rows === 1 ? "" : "s"}`,
+      summary: `${change.kind === "extra" ? `The kind of work becomes ${change.to}; the item, quantity and day stay` : verb === "Fix" ? "The row is fixed" : verb === "Void" ? "The rows are voided (kept struck through, left out of every figure; they can be put back)" : "The rows count again"}, as Records does it, by the person through the assistant. ${r.moved.length ? `${r.moved.length} MO${r.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."}`,
       changes: [...(r.lines ?? []).map((l) => ({ label: `Row ${l.id}`, before: l.before, after: `${l.after}${r.flags.some((f) => f.id === l.id) ? " (counted anyway)" : ""}` })), ...movedLines(r.moved), ...(input.reason ? [{ label: "Reason", after: input.reason }] : [])],
       risk: (change.kind === "fix" || change.kind === "att") && r.rows === 1 ? "low" : "high",
       snapshot: { at: r.at, change } as unknown as Record<string, unknown>,
@@ -497,7 +503,7 @@ const logChange: ActionDef<LogIn> = {
     const r = await saveLogChange(change, snapshot.at as number, actorOf(by), input.reason ?? "", fixLines(by));
     if ("stale" in r) throw new UserError("Something was recorded since the card was made: ask again.");
     if ("error" in r) throw new UserError(r.error);
-    return `${r.rows} row${r.rows === 1 ? "" : "s"} ${change.kind === "fix" || change.kind === "fixes" || change.kind === "att" ? "fixed" : change.kind === "void" ? "voided" : "put back"} by ${by.name} through the assistant.`;
+    return `${r.rows} row${r.rows === 1 ? "" : "s"} ${change.kind === "fix" || change.kind === "fixes" || change.kind === "att" || change.kind === "extra" ? "fixed" : change.kind === "void" ? "voided" : "put back"} by ${by.name} through the assistant.`;
   },
 };
 

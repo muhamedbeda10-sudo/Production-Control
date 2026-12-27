@@ -94,11 +94,12 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
   const canEdit = (e: LogEntry) => canFix && !isExtra(e) && !e.voided;
   const edit = (e: LogEntry) => { if (canEdit(e) && fixing?.row.id !== e.id) void leave(() => { openPhoto(e.recording, e.id); setFixing({ kind: "fix", row: e }); }); };
   const voidRows = (rs: LogEntry[]) => { const live = rs.filter((x) => !x.voided); if (canFix && live.length) setChange({ kind: "void", ids: live.map((x) => x.id), what: live.length === 1 ? whatOf(live[0]) : rowsOf(live.length) }); };
+  const askKind = (rs: LogEntry[]) => setChange({ kind: "extra", rows: rs.map((x) => ({ id: x.id, kind: x.extra ?? "" })), what: rs.length === 1 ? whatOf(rs[0]) : rowsOf(rs.length) });
   const duplicate = (rs: LogEntry[]) => setTyped((t) => { const k = Math.max(0, ...t.map((x) => x.key)) + 1; return [...t, ...rs.map((e, i) => typedFrom(e, k + i, feed.from))]; });
   const done = (c: Change) => { setLast(c); if (c.kind === "fix") setFixing((f) => (f?.row.id === c.row.id ? null : f)); void r.afterChange(c); };
   const undo = last ? undoOf(last) : null;
   /** What the change needs when its photo was reviewed. */
-  const lockOf = (c: Change) => { const ids = c.kind === "fix" ? [c.row.id] : c.kind === "fixes" ? c.rows.map((x) => x.id) : c.ids; const rec = ids.map((id) => byId.get(id)?.recording ?? null).find((x) => x !== null && r.reviewed[x]); return rec == null ? undefined : r.reviewed[rec]; };
+  const lockOf = (c: Change) => { const ids = c.kind === "fix" ? [c.row.id] : c.kind === "fixes" ? c.rows.map((x) => x.id) : c.kind === "extra" ? c.rows.map((x) => x.id) : c.ids; const rec = ids.map((id) => byId.get(id)?.recording ?? null).find((x) => x !== null && r.reviewed[x]); return rec == null ? undefined : r.reviewed[rec]; };
   /** The answer given, the next row that asks comes up. */
   const answer = (e: LogEntry) => {
     const i = rows.findIndex((x) => x.id === e.id), next = rows[i + 1] ?? rows[i - 1];
@@ -115,6 +116,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
     if (one?.recording != null) out.push({ label: "Show its photo", icon: <FileImage size={16} />, onSelect: () => openRow(one) });
     if (canFix && fixable.length === 1) out.push({ label: "Fix", icon: <Pencil size={16} />, keys: "E", onSelect: () => edit(fixable[0]) });
     if (canFix && fixable.length > 1) out.push({ label: `Fix ${rowsOf(fixable.length)} together`, icon: <Pencil size={16} />, onSelect: () => setChange({ kind: "fixes", rows: fixable }) });
+    if (canFix && live.length && live.every(isExtra)) out.push({ label: "Change its kind", icon: <Pencil size={16} />, onSelect: () => askKind(live) });
     if (canType) out.push({ label: one ? "Copy as a new row" : `Copy as ${rowsOf(rs.length)}`, icon: <Copy size={16} />, keys: "Ctrl+D", onSelect: () => duplicate(rs) });
     if (canFix && recs.length === 1) out.push({ label: r.reviewed[recs[0]] ? "Take its photo's review mark off" : "Mark its photo reviewed", icon: <CheckCheck size={16} />, keys: "R", onSelect: () => r.mark(recs[0], !r.reviewed[recs[0]]) });
     if (one) out.push({ label: "History", icon: <HistoryIcon size={16} />, onSelect: () => void leave(() => setHistoryOf(one)) });
@@ -147,7 +149,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
     return { kind: "Row", name: whatOf(e), mark: row.closest("tr[data-row]") ?? row, items: [
       { id: "photo", label: "Photo", icon: <FileImage size={size} />, says: "The paper it was read from", off: rec === null ? "It has no photo" : undefined, run: () => openRow(e) },
       { id: "right", label: say || "It is right", icon: <Check size={size} />, says: "Keeps it as it is written; it asks no more", off: say ? undefined : no ?? "It asks for no answer", run: () => answer(e) },
-      { id: "fix", label: "Fix", icon: <Pencil size={size} />, says: "Opens the row beside its photo to put it right", off: may ?? no ?? (canEdit(e) ? undefined : "Extra work is changed on its own view"), run: () => edit(e) },
+      { id: "fix", label: "Fix", icon: <Pencil size={size} />, says: "Opens the row beside its photo to put it right", off: may ?? no, run: () => (isExtra(e) ? askKind([e]) : edit(e)) },
       { id: "copy", label: "Copy as new", icon: <Copy size={size} />, says: "A new row typed from this one", off: canType ? undefined : "Only on a single day, by who records papers", run: () => duplicate([e]) },
       { id: "reviewed", label: "Photo reviewed", icon: <CheckCheck size={size} />, says: "All of its photo's rows are looked at", off: may ?? (rec === null ? "It has no photo" : r.reviewed[rec] ? "It is reviewed already" : undefined), run: () => { if (rec !== null) r.mark(rec, true); } },
       { id: "order", label: "Its order", icon: <ExternalLink size={size} />, says: "The order its pieces went to", off: mo ? undefined : "It is on no order", run: () => { const to = dayHref(traceHref({ mo, line: e.line }), d); if (!openLook(to)) void leave(() => router.push(to)); } },
