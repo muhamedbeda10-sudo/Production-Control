@@ -1,5 +1,4 @@
 import { ChartLine, ClipboardCheck, Database, FileText, History, House, Library, List, ScrollText, Share, Users, Wrench } from "lucide-react";
-import type { SignName } from "hadi-ui";
 import type { NavIcon } from "@/lib/domain/appNav";
 
 export type IconType = React.ComponentType<{ size?: number; className?: string }>;
@@ -11,5 +10,12 @@ export const NAV_ICON: Record<NavIcon, IconType> = {
   library: Library, database: Database, forms: FileText, users: Users, history: History,
 };
 
-/** The model each of the pages has in the menu, by the page's id. */
-export const NAV_SIGN: Record<string, SignName> = { today: "calendar", orders: "transformer", plans: "months", report: "gauge" };
+/** The pages' own models in the menu, in the order they stand on their sheet (components/pages/signs, how they are made: its README). */
+const SIGNS = ["today", "orders", "plans", "report", "setup"] as const;
+
+/** A page's model: at rest, and lit where it is the page on screen (app/(app)/pages.css). The word beside it says the name. */
+export function NavSign({ page }: { page: string }) {
+  const at = SIGNS.findIndex((s) => s === page);
+  // hd-sign: the library's menu makes room for a sign by that name
+  return at < 0 ? null : <span aria-hidden className="hd-sign nav-sign" style={{ "--at": at } as React.CSSProperties} />;
+}
