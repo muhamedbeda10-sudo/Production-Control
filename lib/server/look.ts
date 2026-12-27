@@ -2,6 +2,7 @@ import "server-only";
 import type { Glance, LookAsk } from "@/lib/domain/look";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { isoOf, serialOf } from "@/lib/domain/dates";
+import type { PageDay } from "@/lib/domain/pageDay";
 import { componentName } from "@/lib/domain/componentName";
 import { formatDateTime, formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_NAME, type ProductLine } from "@/lib/domain/lines";
@@ -30,6 +31,7 @@ import { boardOfRun } from "./orderBoard";
 import { lateList, wordsOf } from "./ordersByStation";
 import { oncePerInputs } from "./perInputs";
 import { monthPlans } from "./planViews";
+import { dayDeptOf } from "./todayPage";
 import { recordsFeed } from "./recordsPage";
 import { engineTracker, logView, paperDay, recordedDays, recordedRows, recordingPapersOf, reportFor } from "./tracking";
 
@@ -44,8 +46,9 @@ async function lastDays(day: string, n = DAYS): Promise<string[]> {
   const at = serialOf(day)!;
   return ((await recordedDays()) ?? []).filter((x) => x <= at).slice(0, n).map(isoOf).reverse();
 }
-/** A read that is not there at once is left out: the card opens without it. */
+/** A read that is not there at once is left out: the card opens without it, says so (`partial`) and is not kept. */
 const soon = <T,>(p: Promise<T>, ms = 250): Promise<T | null> => Promise.race([p.catch((e: unknown) => { logError("a glance's read failed", e); return null; }), new Promise<null>((r) => setTimeout(() => r(null), ms))]);
+const PARTIAL = { partial: true as const }, isWhole = (g: Glance | null) => !g?.partial;
 const shortMo = (mo: string) => mo.replace(/^.*\/MO\//, "");
 
 /** Every row up to a day, each on the line the engine placed it on, as Today reads them. */
@@ -70,22 +73,22 @@ const worked = oncePerInputs(async (day: string): Promise<Map<string, Worked[]>>
 });
 
 async function orderLook(line: ProductLine, of: { mo?: string; bom?: string }, day: string): Promise<Glance | null> {
-  const [one, late, work, finish, days] = await Promise.all([oneOrder(line, of, day), lateList(day), worked(day), soon(componentFinishView(await paperDay(day))), lastDays(day)]);
+  const [one, late, work, finish, days] = await Promise.all([oneOrder(line, of, day), lateList(day), worked(day), soon(componentFinishView(await paperDay(day)).then((got) => ({ got }))), lastDays(day)]);
   if (!one) return null;
   const mos = [...new Set(one.rows.map((r) => r.mo))], mine = (late ?? []).filter((o) => o.line === line && mos.some((m) => m.toUpperCase() === o.mo.toUpperCase()));
   const ordered = one.rows.reduce((n, r) => n + r.required, 0), left = one.rows.reduce((n, r) => n + r.left, 0), daysLate = mine.length ? Math.max(...mine.map((o) => o.daysLate)) : null;
-  const says = orderWords({ ordered, left }, one.needs, finish ? expectedOf(one.needs, mos, finish.rows.filter((r) => r.line === line)) : {}, daysLate);
+  const says = orderWords({ ordered, left }, one.needs, finish?.got ? expectedOf(one.needs, mos, finish.got.rows.filter((r) => r.line === line)) : {}, daysLate);
   const by = new Map<string, number>(), all = mos.flatMap((m) => work.get(m.toUpperCase()) ?? []).sort((a, b) => a.day.localeCompare(b.day)), last = all.at(-1);
   for (const w of all) by.set(w.day, (by.get(w.day) ?? 0) + w.pieces);
   const [first] = one.rows, due = one.rows.map((r) => r.due).filter((d) => !!d).sort()[0], reason = of.mo ? mine[0]?.reason : null;
   return {
-    title: of.mo ? shortMo(first.mo) : first.bom, of: [typeOf(line, first.kva), first.customer, of.mo ? first.bom : manyOf(mos.length, "order")].filter(Boolean).join(", "),
+    ...(finish ? {} : PARTIAL), title: of.mo ? shortMo(first.mo) : first.bom, of: [typeOf(line, first.kva), first.customer, of.mo ? first.bom : manyOf(mos.length, "order")].filter(Boolean).join(", "),
     lead: says.lead, tone: says.tone, ring: { done: Math.max(0, ordered - left), of: ordered }, road: roadOf(one.needs), ...(says.holds ? { holds: says.holds } : {}),
     days: drawnDays({ label: `Pieces on it, the last ${days.length} recorded days`, days: days.map((d) => ({ day: d, n: by.get(d) ?? 0 })), mark: null }),
     facts: [
       ...(due && left > 0 ? [{ label: "Due", value: formatDayShort(due), ...(daysLate ? { tone: "danger" as const } : {}) }] : []),
       ...(says.expected ? [{ label: "Expected finish", value: formatDayShort(says.expected), ...(due && says.expected > due ? { tone: "danger" as const } : {}) }] : []),
-      ...(last ? [{ label: "Last paper", value: lastPaper(last) }] : left > 0 ? [{ label: "Last paper", value: "None yet" }] : []),
+      ...(last ? [{ label: "Last paper", value: lastPaper(last) }] : left > 0 ? [{ label: "Papers", value: "None names it yet" }] : []),
       ...(reason ? [{ label: "Why late", value: reason }] : []),
     ],
   };
@@ -111,7 +114,7 @@ async function machineLook(name: string, day: string, floor: boolean): Promise<G
   if (!m) return null;
   const mine = (stops?.[0] ?? []).filter((s) => machineName(s.machine).toLowerCase() === m.key.toLowerCase()), hours = mine.reduce((n, s) => n + s.hours, 0);
   return {
-    title: m.machine, of: m.station ? "A station that writes no machine" : m.centre, ...usualWords(m.pieces, m.usual), days: machineDays(m),
+    ...(floor && !stops ? PARTIAL : {}), title: m.machine, of: m.station ? "A station that writes no machine" : m.centre, ...usualWords(m.pieces, m.usual), days: machineDays(m),
     ...(m.most.length ? { bars: { label: "What it made that day", items: m.most.slice(0, 4).map((x) => ({ name: x.what, n: x.n, of: null })) } } : {}),
     facts: [...(m.day !== null || m.night !== null ? [{ label: "Day, night", value: `${formatFigure(m.day ?? 0)}, ${formatFigure(m.night ?? 0)}` }] : []), ...(hours > 0 ? [{ label: "Stopped, 7 days", value: `${formatFigure(Math.round(hours * 10) / 10)} h`, tone: "warning" as const }] : [])],
   };
@@ -132,7 +135,6 @@ async function rowLook(id: number, lines: readonly ProductLine[]): Promise<Glanc
     title: componentName(e.part) || "No part name", of: [e.partsName || (e.partsNo && `Part ${e.partsNo}`), `${e.stage}, ${e.shift.toLowerCase()} shift`, formatDayShort(e.day)].filter(Boolean).join(", "),
     lead: e.voided ? "Voided: counted in no figure" : `${manyOf(pieces, unit)}${name ? ` on ${name}` : ""}${m?.pieces && !e.extra ? `, of its ${formatFigure(m.pieces)} that day` : ""}`, ...(usual?.tone === "danger" ? { tone: "danger" as const } : {}),
     ...(m ? { days: machineDays(m, e.extra !== undefined || e.voided ? undefined : pieces) } : {}),
-    ...(order && ordered ? { ring: { done: Math.max(0, ordered - left), of: ordered } } : {}),
     ...(image ? { photo: { url: image.url!, turn: image.turn ?? 0, top: e.place?.top ?? 0, bottom: e.place?.bottom ?? 0 } } : {}),
     facts: [
       ...(e.went ? [{ label: "Where it went", value: e.went.at === "orders" ? `Order ${shortMo(e.placedMo)}` : e.went.at === "waiting" ? feed.waits[e.id] ?? WENT_LABEL.waiting : WENT_LABEL[e.went.at], ...(e.went.at === "nothing" ? { tone: "danger" as const } : e.went.at === "waiting" ? { tone: "warning" as const } : {}) }] : []),
@@ -156,14 +158,16 @@ async function lineLook(line: ProductLine, day: string): Promise<Glance | null> 
   const [run, rep, pace, late, trend] = await Promise.all([engineTracker(day), own, paceOf(day, out), lateList(day), dashboardTrendOf(day, DAYS)]);
   if (!run || !rep) return null;
   const road = planRoad(linePlans(run, [line], day, pace, String(rep.inp.settings.offDays ?? ""))[0]), mine = trend?.find((t) => t.line === line), at = mine?.points.at(-1);
-  const board = boardOfRun(run, line, day).board.rows.filter((r) => r.required > 0), lateOf = (late ?? []).filter((o) => o.line === line);
+  const board = boardOfRun(run, line, day).board.rows.filter((r) => r.required > 0 && (r.months[0] ?? "") === road.month), mos = new Set(board.map((r) => r.mo.toUpperCase()));
+  const all = (late ?? []).filter((o) => o.line === line), lateOf = all.filter((o) => mos.has(o.mo.toUpperCase()));
   return {
     title: LINE_NAME[line], of: `The plan of ${road.month}`, ...roadWords(road), ring: { done: road.done, of: road.planned },
     days: mine ? drawnDays({ label: "Units finished a day", mark: at?.target ? { value: at.target, label: "target" } : null, days: mine.points.filter((p) => p.state !== "off").map((p) => ({ day: p.day, n: p.made, target: p.target })) }) : [],
     shares: heldShares(board),
     facts: [
       ...(at && at.made !== null ? [{ label: `Finished ${formatDayShort(at.day)}`, value: `${formatFigure(at.made)}${at.target === null ? "" : ` of ${formatFigure(at.target)}`}`, ...(at.diff !== null && at.diff < 0 ? { tone: "danger" as const } : {}) }] : []),
-      { label: "Late orders", value: formatFigure(lateOf.length), ...(lateOf.length ? { tone: "danger" as const } : {}) },
+      { label: "Late orders of it", value: formatFigure(lateOf.length), ...(lateOf.length ? { tone: "danger" as const } : {}) },
+      ...(all.length > lateOf.length ? [{ label: "Late from other plans", value: formatFigure(all.length - lateOf.length), tone: "danger" as const }] : []),
     ],
   };
 }
@@ -200,37 +204,38 @@ async function typeLook(line: ProductLine, kind: string, day: string): Promise<G
   const mos = new Set(of(true).map((r) => r.mo.trim().toUpperCase())), mine = (done?.rows ?? []).filter((r) => r.line === line && mos.has(r.mo));
   const days = done ? addedByDay(done.days.map((d) => ({ day: d, done: mine.filter((r) => r.day === d).reduce((n, r) => n + r.done, 0) }))) : [];
   return {
-    title: kind, of: `${LINE_NAME[line]}, ${manyOf(sum.orders, "open order")}`, lead: `${formatFigure(sum.left)} of ${formatFigure(sum.planned)} still to finish`, tone: sum.late ? "danger" : "warning", ring: { done: sum.made, of: sum.planned },
+    ...(done ? {} : PARTIAL), title: kind, of: `${LINE_NAME[line]}, ${manyOf(sum.orders, "open order")}`, lead: `${formatFigure(sum.left)} of ${formatFigure(sum.planned)} still to finish`, tone: sum.late ? "danger" : "warning", ring: { done: sum.made, of: sum.planned },
     days: drawnDays({ label: "Units finished a day", days, mark: null }), shares: heldShares(open),
     facts: [{ label: "Late orders", value: formatFigure(sum.late), ...(sum.late ? { tone: "danger" as const } : {}) }, ...(lateOf[0] ? [{ label: "The latest", value: `${shortMo(lateOf[0].mo)}, ${manyOf(lateOf[0].days, "day")}`, tone: "danger" as const }] : [])],
   };
 }
 
 const deptDays = oncePerInputs(async (day: string) => { const days = await lastDays(day); return { days, rows: days.length ? await factDeptDays(days[0], day) : [] }; });
-async function deptLook(line: ProductLine, key: string, day: string): Promise<Glance | null> {
-  const { days, rows } = await deptDays(day), depts = deptsOfRow(key, line, rows), today = rows.filter((r) => isoDay(r.day) === day && lineOfGroup(r.group) === line);
-  if (!depts.length || !today.length) return null;
+async function deptLook(line: ProductLine, key: string, d: Pick<PageDay, "day" | "shift">): Promise<Glance | null> {
+  const [{ days, rows }, now] = await Promise.all([deptDays(d.day), dayDeptOf(d, line, key)]), depts = deptsOfRow(key, line, now?.cells ?? []);
+  // `shares` stand in the order of the row's departments
+  const at = depts.map((dept, i) => ({ dept, state: now?.shares[i]?.state ?? "nowork" })), made = at.filter((x) => x.state === "made").map((x) => x.dept), owed = at.filter((x) => x.state === "nopaper").map((x) => x.dept);
+  if (!now || (!made.length && !owed.length)) return null;
   // a meter box's cutting and bending are counted in pieces, with no whole unit (ADR 0129): said by their share
-  const cells = today.filter((r) => depts.includes(r.dept)), own = cells.filter((r) => r.units !== null && r.target !== null), short = own.filter((r) => r.units! < r.target!).length;
+  const cells = now.cells.filter((r) => lineOfGroup(r.group) === line && made.includes(r.dept)), own = cells.filter((r) => r.units !== null && r.target !== null), short = own.filter((r) => r.units! < r.target!).length;
   const shares = depts.flatMap((dept) => { const x = cells.find((r) => r.dept === dept && r.achieved !== null); return x ? [{ dept, share: Math.round(x.achieved! * 100) }] : []; });
   const name = (r: (typeof cells)[number]) => (depts.length > 1 ? `${componentName(r.label)}, ${r.dept.toLowerCase()}` : componentName(r.label)), pieces = cells.filter((r) => r.pieces > 0).sort((a, b) => b.pieces - a.pieces);
   return {
-    title: rowLabel(key), of: `${LINE_NAME[line]}, ${formatDayShort(day)}`,
-    ...(own.length ? { lead: short ? `${formatFigure(short)} of ${manyOf(own.length, "component")} under the day's target` : "Every component made its target", tone: short ? "danger" as const : "success" as const }
+    title: rowLabel(key), of: [LINE_NAME[line], formatDayShort(d.day), d.shift !== "full" && `${d.shift} shift`].filter(Boolean).join(", "),
+    ...(!made.length ? { lead: key === "deliver" ? "The MTR has no row of it yet" : "Its paper has not come in", tone: "warning" as const } : own.length ? { lead: short ? `${formatFigure(short)} of ${manyOf(own.length, "component")} under the day's target` : "Every component made its target", tone: short ? "danger" as const : "success" as const }
       : { lead: shares.length ? `Of the day's target: ${shares.map((x) => `${x.dept.toLowerCase()} ${formatFigure(x.share)}%`).join(", ")}` : "Nothing counted that day", ...(shares.length ? { tone: shares.every((x) => x.share >= 100) ? "success" as const : "danger" as const } : {}) }),
     ...(own.length ? { bars: { label: "Whole units against the target", items: [...own].sort((a, b) => a.units! / (a.target || 1) - b.units! / (b.target || 1)).slice(0, 6).map((r) => ({ name: name(r), n: r.units!, of: r.target })) } }
       : pieces.length ? { bars: { label: "Pieces that day", items: pieces.slice(0, 5).map((r) => ({ name: name(r), n: Math.round(r.pieces), of: null })) } } : {}),
-    days: depts.flatMap((dept) => drawnDays({ label: `${depts.length > 1 ? `${dept}, share` : "Share"} of the target a day`, percent: true, mark: { value: 100, label: "target" }, days: days.map((d) => { const x = rows.find((r) => isoDay(r.day) === d && lineOfGroup(r.group) === line && r.dept === dept && r.achieved !== null); return { day: d, n: x ? Math.round(x.achieved! * 100) : null }; }) })),
-    facts: [],
+    days: depts.flatMap((dept) => drawnDays({ label: `${depts.length > 1 ? `${dept}, share` : "Share"} of the target a day${d.shift === "full" ? "" : ", both shifts"}`, percent: true, mark: { value: 100, label: "target" }, days: days.map((on) => { const x = rows.find((r) => isoDay(r.day) === on && lineOfGroup(r.group) === line && r.dept === dept && r.achieved !== null); return { day: on, n: x ? Math.round(x.achieved! * 100) : null }; }) })),
+    facts: made.length && owed.length ? [{ label: "No paper yet", value: owed.map((x) => x.toLowerCase()).join(", "), tone: "warning" as const }] : [],
   };
 }
 
 /** What the person asking may read. */
 export interface LookSees { orders: readonly ProductLine[]; trace: boolean; records: boolean; floor: boolean; plans: readonly ProductLine[] }
-const keptOrder = oncePerInputs((line: string, mo: string | null, bom: string | null, day: string) => orderLook(line as ProductLine, mo ? { mo } : { bom: bom! }, day), 200);
+const keptOrder = oncePerInputs((line: string, mo: string | null, bom: string | null, day: string) => orderLook(line as ProductLine, mo ? { mo } : { bom: bom! }, day), 200, isWhole);
 const keptLine = oncePerInputs((line: string, day: string) => lineLook(line as ProductLine, day), 12);
-const keptType = oncePerInputs((line: string, kind: string, day: string) => typeLook(line as ProductLine, kind, day), 60);
-const keptDept = oncePerInputs((line: string, key: string, day: string) => deptLook(line as ProductLine, key, day), 60);
+const keptType = oncePerInputs((line: string, kind: string, day: string) => typeLook(line as ProductLine, kind, day), 60, isWhole);
 
 /** A glance, or null when nothing is known of the thing or the person may not read it. */
 export async function look(ask: LookAsk & { day: string }, sees: LookSees): Promise<Glance | null> {
@@ -246,5 +251,5 @@ export async function look(ask: LookAsk & { day: string }, sees: LookSees): Prom
   if (kind === "plan") return planLook(id, day, sees.plans);
   const l = line ?? (kind === "line" ? sees.plans.find((x) => x === id) : undefined);
   if (!l || !sees.plans.includes(l)) return null;
-  return kind === "line" ? keptLine(l, day) : kind === "type" ? keptType(l, id, day) : keptDept(l, id, day);
+  return kind === "line" ? keptLine(l, day) : kind === "type" ? keptType(l, id, day) : deptLook(l, id, { day, shift: ask.shift ?? "full" });
 }

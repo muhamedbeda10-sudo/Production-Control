@@ -46,7 +46,10 @@ export function lookAt(el: Element, here: URL): LookAt | null {
   if (here.pathname === "/today") {
     if (key.startsWith("m:")) return at({ kind: "machine", id: key.slice(2), day });
     const line = lineIn(el.dataset.column);
-    if (line) return at(key === "finished" ? { kind: "line", id: line, line, day } : { kind: "dept", id: key, line, day });
+    if (line && key === "finished") return at({ kind: "line", id: line, line, day });
+    // a department with no work that day has nothing behind it
+    const shift = here.searchParams.get("shift");
+    if (line) return /[\p{L}\d]/u.test(wordsOf(el)) ? at({ kind: "dept", id: key, line, day, ...(shift === "day" || shift === "night" ? { shift } : {}) }) : null;
   }
   const named = (column: string) => wordsOf(row.querySelector(`[data-column="${column}"] b`));
   if (here.pathname === "/records" && view === "stops") { const id = named("machine"); return id ? at({ kind: "machine", id, day }) : null; }

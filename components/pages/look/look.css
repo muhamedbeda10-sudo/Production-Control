@@ -64,7 +64,7 @@
 
 .look-bars ul { display: grid; gap: 5px; margin-block-start: 4px; }
 .look-bars li { display: grid; grid-template-columns: 148px 1fr minmax(56px, auto); align-items: center; gap: 8px; }
-.look-bars li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.look-bars li span { line-height: 1.25; overflow-wrap: anywhere; }
 .look-bars li b { text-align: end; }
 .look-bars li > i { position: relative; block-size: 12px; border-radius: 3px; background: linear-gradient(to right, var(--fill, var(--hd-brand)) var(--wide), var(--hd-track) var(--wide)); }
 .look-bars li > i[data-to]::after { content: ""; position: absolute; inset-block: -3px; inset-inline-start: calc(var(--to) - 1px); inline-size: 2px; background: var(--hd-text); }
@@ -80,3 +80,18 @@
 .look dd { margin: 0; font-weight: 600; text-align: end; }
 .look dl [data-tone] dd { color: var(--ink); }
 @media (forced-colors: active) { .look i { forced-color-adjust: none; } }
+
+/* A low window: the same card, closer, so that nothing of it is cut. */
+@media (max-height: 700px) {
+  .look { gap: 7px; }
+  .look-lead p { font-size: 14px; }
+  .look-ring { inline-size: 52px; block-size: 52px; }
+  .look-ring b { font-size: 14px; }
+  .look-ring small { font-size: 10px; line-height: 1; }
+  .look-road { gap: 3px; }
+  .look-road i { inline-size: 26px; block-size: 26px; }
+  .look-road i[data-off] { block-size: 0; inline-size: 100%; }
+  .look-days { --room: 40px; }
+  .look-days[data-small] { --room: 22px; }
+  .hd-meaning:has(.look) { overflow-y: auto; }
+}

@@ -7,7 +7,7 @@ import { pageDay } from "@/lib/server/pageDay";
 import { timed, withServerTiming } from "@/lib/server/timing";
 
 // What stands behind a thing on a page (#1355): the card that opens over an order, a recorded row, a machine or a figure
-// asks here once the hand rests. A plain GET, so the browser drops it when the hand moves on; each kind is given by the
+// asks here once the hand rests. Each kind is given by the
 // rights of the page it is read from, and nothing is said of what the person may not see.
 
 export const dynamic = "force-dynamic";

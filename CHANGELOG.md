@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-Nothing yet.
+- **The card over a thing brings what is not in view, drawn** (#1355): stand on an order (its number anywhere, a report too, or any cell of its row) and see how much is finished, its components' way through the stations with the one that holds it, its last ten days, when it is due and expected, its last paper and why it is late. On a recorded row: its machine's days against the usual one with this row marked, its paper's photo on the row, where it went, who recorded it. On a machine, a line's plan, a month plan, a type and a department of the day: the last days against the usual day or the target, what is left and where it stands. What a word means moved to the column's head, a state and one line at the foot; a cell with nothing new has no card. No figure or rule changes.
 
 ## 2026-12-27 afternoon 97, Riyadh (the day each line of the week is likely to leave #1338; an older day shows only its own work #1334; the assistant's panel, not connected yet #1330)
 
