@@ -350,6 +350,15 @@ p.new-links { display: flex; }
 .day-bar i { display: block; block-size: 100%; border-radius: 5px; background: var(--hd-brand); }
 .day-bar[data-state="little"] i { background: var(--hd-danger); }
 .day-bar::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: 50%; inline-size: 2px; background: var(--hd-text); }
+.day-card[data-blank] h2 > svg { color: var(--hd-muted); }
+.day-quiets { inline-size: 100%; color: var(--hd-muted); }
+.day-quiets > summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.day-quiets > .day-asks { margin: var(--hd-space-2) 0 0; color: var(--hd-text); }
+@media (pointer: coarse) {
+  .day-kinds dd > a, .day-card > a, .day-press, .day-card > .new-link, .day-quiets > summary, .day-quiet { display: inline-flex; align-items: center; min-block-size: 44px; }
+  .day-kinds dd > a { justify-content: center; min-inline-size: 44px; }
+  .day-kinds > div { align-items: center; }
+}
 .day-nopaper { color: var(--hd-warning); font-weight: 600; }
 .day-figure { margin: 0; }
 .day-figure b { font-size: 1.8rem; }

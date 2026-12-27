@@ -47,16 +47,25 @@ describe("the day's machines", () => {
 
 describe("what the day added up to (R026)", () => {
   const fact = (more: Partial<DeptFact>): DeptFact => ({ group: "TX", dept: "Painting", stage: "Painting", component: "Tank", units: 15, pieces: 60, target: 30, achieved: 0.5, ...more });
-  const came = (more: Partial<CameIn> = {}): CameIn => ({ papers: [{ line: "TR", stage: "Painting", machine: "" }], none: [], mtr: false, ...more });
+  const came = (more: Partial<CameIn> = {}): CameIn => ({ papers: [{ line: "TR", stage: "Painting", machine: "" }], missing: [], mtr: false, ...more });
   const of = (facts: DeptFact[], c: CameIn, works = true) => dayDepts({ facts, lines: ["TR", "LV"], came: c, waits: [], mtrTo: null, works })[0];
   it("a zero is a zero only where a paper came in", () => {
-    const x = of([fact({}), fact({ group: "LV", units: 0, pieces: 0, achieved: 0 })], came());
+    const x = of([fact({}), fact({ group: "LV", units: 0, pieces: 0, achieved: 0 })], came({ missing: ["USS/MB Painting"] }));
     expect(x.cells.TR).toMatchObject([{ state: "made", share: 50 }]);
     expect(x.cells.LV).toMatchObject([{ state: "nopaper", share: null }]);
     expect(x.held).toContain("tank 15 whole units of 30");
     expect(x.held).toContain("No painting paper of the LV panels");
   });
-  it("a day off owes no paper", () => expect(of([fact({ units: 0, achieved: 0 })], came({ papers: [] }), false)).toMatchObject({ held: "", cells: { TR: [{ state: "nowork" }] } }));
+  it("nothing in and nothing asked for: it did not work", () => expect(of([fact({ units: 0, achieved: 0 })], came({ papers: [] }))).toMatchObject({ held: "", cells: { TR: [{ state: "nowork" }] } }));
+  it("names the components with nothing made before the ones furthest under", () => {
+    expect(of([fact({}), fact({ component: "Core", units: 0, pieces: 0 }), fact({ component: "Fins", units: null, pieces: 0 })], came()).held).toBe("Transformers: no whole core; tank 15 whole units of 30");
+    expect(of([fact({ units: 0, pieces: 0, achieved: 0 })], came()).held).toBe("Transformers: no whole unit of any component");
+  });
+  it("says no whole unit of pieces that are counted in no unit (ADR 0129)", () => expect(of([fact({ units: null })], came()).held).toBe(""));
+  it("a figure's rows are found by every stage behind it", () => {
+    const [cut] = dayDepts({ facts: [fact({ group: "MB", dept: "Pressing" }), fact({ group: "LV", dept: "Bending" })], lines: ["LV", "MB"], came: came(), waits: [], mtrTo: null, works: true });
+    expect([cut.cells.MB[0].rows, cut.cells.LV[0].rows]).toEqual([{ stage: "Pressing,Bending", q: "press" }, { stage: "Cutting,Bending", q: "" }]);
+  });
 });
 
 describe("outside the orders, by what was made", () => {

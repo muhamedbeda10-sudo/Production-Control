@@ -19,8 +19,8 @@ describe("the pieces of a day by the order they went on", () => {
     expect(off).toEqual([{ line: "TR", why: "outside", pieces: 9 }]);
   });
   it("says what stands on no one order, sheets apart", () => {
-    expect(workByOrder([row(4, { placedMo: "", went: went("step") }), row(6, { placedMo: "", went: went("waiting") }), row(8, { extra: "Repair" }), row(2, { extra: "Other", note: "2 sheets" })], known).off)
-      .toEqual([{ line: "TR", why: "step", pieces: 4 }, { line: "TR", why: "waiting", pieces: 6 }, { line: "TR", why: "outside", pieces: 8 }]);
+    expect(workByOrder([row(4, { placedMo: "", went: went("step") }), row(3, { placedMo: "", went: { ...went("orders"), at: "already" } }), row(6, { placedMo: "", went: went("waiting") }), row(8, { extra: "Repair" }), row(2, { extra: "Other", note: "2 sheets" })], known).off)
+      .toEqual([{ line: "TR", why: "step", pieces: 4 }, { line: "TR", why: "already", pieces: 3 }, { line: "TR", why: "waiting", pieces: 6 }, { line: "TR", why: "outside", pieces: 8 }]);
   });
   it("puts the late first, one row an order, and says Finished only of one Area 2 has", () => {
     const o = (mo: string, more: Partial<WorkedOrder>) => ({ key: mo, mo, bom: "", soi: "", customer: "", line: "TR", type: "", due: null, daysLate: null, left: 5, required: 9, urgent: false, held: "Cut", holds: "x", made: 0, ...more }) as WorkedOrder;
@@ -32,12 +32,12 @@ describe("the pieces of a day by the order they went on", () => {
 describe("the finished orders", () => {
   const cells = (done: number) => ({ Tank: { need: 4, segments: [{ stage: "Delivered", done }] } }) as never;
   const o = (mo: string, more: object = {}) => ({ key: mo, mo, bom: "", soi: "S-1", customer: "", months: [], required: 4, left: 0, due: null, held: "closed" as const, cells: cells(4), line: "TR" as const, type: "", ...more });
-  it("says which finished it is: here, handed over, or made; those Area 2 has to take first", () => {
+  it("says which finished it is: here, handed over, or made; the newest first", () => {
     const k = (mo: string) => finishKey(mo, "S-1");
     const rows = finishedRows([o("A"), o("B"), o("C", { held: "made", cells: cells(1) }), o("D", { line: "MB", cells: {} }), o("E", { left: 1 }), o("F", { required: 0 })],
       { days: { made: new Map([[k("A"), "2026-03-01"], [k("C"), "2026-03-02"], [k("D"), "2026-03-03"]]), completed: new Map([[k("A"), "2026-03-04"], [k("B"), "2026-03-02"]]) }, closed: new Map([["A", { rows: 2, done: 2 }], ["B", { rows: 2, done: 1 }]]) });
     expect(rows.map((r) => [r.mo, r.kind, r.here, r.madeOn, r.handedOn, r.closing])).toEqual([
-      ["C", "here", 3, "2026-03-02", null, "none"], ["A", "handed", 0, "2026-03-01", "2026-03-04", "closed"], ["D", "made", 0, "2026-03-03", null, "none"], ["B", "handed", 0, null, "2026-03-02", "logged"],
+      ["A", "handed", 0, "2026-03-01", "2026-03-04", "closed"], ["D", "made", 0, "2026-03-03", null, "none"], ["B", "handed", 0, null, "2026-03-02", "logged"], ["C", "here", 3, "2026-03-02", null, "none"],
     ]);
   });
 });

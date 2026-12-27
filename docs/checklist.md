@@ -62,7 +62,7 @@ What Beda asked for since December that a new page must still do, by page. A box
 
 ## Orders: what is worked on, what is finished
 - [x] Working now: every piece of the day's papers on its order, or said to be on none and why
-- [x] Finished: which kind of finished is said; what Area 2 has to take comes first, then the newest
+- [x] Finished: which kind of finished is said; the newest first
 
 ## The handover (inside Orders)
 - [x] Closest to finished first, and why orders are late with counts, on Orders, By order

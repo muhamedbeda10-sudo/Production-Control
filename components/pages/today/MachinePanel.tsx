@@ -27,15 +27,15 @@ function lowRun(m: DayMachine): string | null {
 export function MachinePanel({ m, d, rows, waits, photos, stops, floor, stopsUnread, steps, onClose }: { m: DayMachine; d: PageDay; rows: readonly LogEntry[]; waits: Record<number, string>; photos: Record<number, PhotoSet>; stops: readonly MachineStop[]; floor: boolean; stopsUnread: boolean; steps: SidePanelProps["steps"]; onClose: () => void }) {
   const [spanRaw, setSpan] = useAddress("span"), span = SPANS.find((s) => String(s) === spanRaw) ?? 7, [paper, setPaper] = useAddress("sheet"), href = useViewHref();
   const days = m.days.slice(-span), papers = [...new Set(rows.map((r) => r.recording).filter((x): x is number => x !== null))], photo = papers.find((p) => String(p) === paper) ?? papers[0], run = lowRun(m);
-  const stood = stops.filter((s) => s.day >= days[0].day).reverse(), at: Record<string, string> = m.station ? { output: "", q: m.station.stage, lineOf: m.station.line } : { q: m.machine };
+  const stood = stops.filter((s) => s.day >= days[0].day).reverse(), at: Record<string, string> = m.station ? { output: "", q: "", stage: m.station.stage, lineOf: m.station.line } : { q: m.machine };
   const went = (r: LogEntry) => (r.extra !== undefined ? `${r.extra === "Other" ? "Other work" : r.extra}, on no order` : r.went?.at === "orders" ? `On order ${r.placedMo.replace(/^.*\/MO\//, "")}` : r.went ? waits[r.id] ?? WENT_LABEL[r.went.at] : r.placed || "–");
   const made = (r: LogEntry) => (r.extra !== undefined ? r.qty : recordedPieces(r) ?? r.qty);
   return (
-    <SidePanel panelKey={`m${m.key}`} steps={steps} title={m.machine} sub={m.station ? "A station that writes no machine" : m.centre} onClose={onClose} actions={<Link href={href("rows", { ...at, from: days[0].day, to: d.day })}>Its rows, {formatFigure(span)} days</Link>}>
+    <SidePanel panelKey={`m${m.key}`} steps={steps} title={m.machine} sub={m.station ? "A station that writes no machine" : m.centre} onClose={onClose} actions={<Link href={href("rows", { ...at, from: days[0].day, to: d.day })}>{m.station ? `All ${m.station.stage.toLowerCase()} rows` : "Its rows"}, {formatFigure(span)} days</Link>}>
       <p className="day-figure"><b>{m.pieces === null ? "Nothing written" : formatFigure(m.pieces)}</b> <span className="hd-muted">{m.usual === null ? "Too few worked days for a usual one" : `of a usual ${formatFigure(Math.round(m.usual))}`}</span></p>
       {run && <p>{run}</p>}
       <Section level={3} title="Day by day" note="Pieces, both shifts" end={<Segmented label="Days shown" value={String(span)} onChange={(v) => setSpan(v === "7" ? "" : v)} options={SPANS.map((s) => ({ value: String(s), label: `${s} days` }))} />}>
-        <Chart bare title={`${m.machine}, pieces a day`} height={190} unit="pieces" labels={days.map((x) => formatDayShort(x.day))} series={[{ name: "Pieces", values: days.map((x) => x.pieces) }]} target={m.usual === null ? undefined : { value: Math.round(m.usual), label: "Its usual day" }} sees={days.length - 1}
+        <Chart bare title={`${m.machine}, pieces a day`} height={190} unit="pieces" labels={days.map((x) => formatDayShort(x.day))} series={[{ name: "Pieces", values: days.map((x) => x.pieces) }]} target={m.usual === null ? undefined : { value: Math.round(m.usual), label: "Usual" }} sees={days.length - 1}
           onOpen={(_, __, i) => { if (days[i]) window.location.assign(href("rows", { ...at, day: days[i].day, from: "", to: "", shift: "" })); }} />
       </Section>
       <Section level={3} title={`Its rows of ${formatDayShort(d.day)}`}>

@@ -48,7 +48,7 @@ export function TodayPage({ page, d, canAnswer, records, floor }: { page: Feed; 
     : line ? <LinePanel line={line} d={d} steps={page.lines.length > 1 ? { keys: page.lines.map((l) => l.line), now: line.line, onGo: setOpen } : undefined} onClose={close} /> : undefined;
   const excel = () => void downloadWorkbook([
     { name: "Machines", rows: page.machines.map((m) => ({ Machine: m.machine, Group: m.station ? "Station" : m.centre, Day: m.day, Night: m.night, "Its usual day": m.usual === null ? null : Math.round(m.usual), "Difference %": m.diff === null ? null : Math.round(m.diff * 100), State: STATE[m.state].word, "Most of what it made": mostWords(m.most, 4), "Outside the orders": outsideWords(m), "Hours stopped, 7 days": Math.round(m.stood * 10) / 10 })) },
-    { name: "Departments", rows: page.depts.map((x) => ({ Department: x.label, ...Object.fromEntries(page.lines.map((l) => [LINE_NAME[l.line], shareWords(x, l.line)])), "What held it": x.held })) },
+    { name: "Departments", rows: [...page.depts.map((x) => ({ Department: x.label, ...Object.fromEntries(page.lines.map((l) => [LINE_NAME[l.line], shareWords(x, l.line)])), "What held it": x.held })), ...(page.lines.length ? [{ Department: FINISHED.label, ...Object.fromEntries(page.lines.map((l) => [LINE_NAME[l.line], finishedWords(l)])), "What held it": "" }] : [])] },
   ], `Today ${d.day}`);
   return (
     <Beside name="today" panel={panel}>
@@ -67,7 +67,7 @@ export function TodayPage({ page, d, canAnswer, records, floor }: { page: Feed; 
             </Section>
           )}
           <Section title="What the day added up to" note={`Whole units against the target${d.shift === "full" ? "" : `, ${d.shift} shift`}. Press a figure for its rows`} end={<span className="new-answers">{waiting > 0 && <Button aria-pressed={open === "waiting"} onClick={() => toggle("waiting")}>{formatFigure(waiting)} pieces wait for another part</Button>}<Button aria-pressed={open === "shift"} onClick={() => toggle("shift")}>The shift in figures</Button></span>}>
-            <DataTable label="What the day added up to" zoom={false} phone="cards" rows={[...page.depts, FINISHED]} rowKey={(x) => x.key} columns={deptColumns(page, d, (l, stage) => href("rows", { lineOf: l, stage }), toggle, records)} />
+            <DataTable label="What the day added up to" zoom={false} phone="cards" rows={page.lines.length ? [...page.depts, FINISHED] : []} empty={<Empty title="No line is shown to this account">They show with the right to see a line and its orders.</Empty>} rowKey={(x) => x.key} columns={deptColumns(page, d, (l, rows) => href("rows", { lineOf: l, ...rows }), toggle, records)} />
           </Section>
         </div>
       </Page>
@@ -95,18 +95,17 @@ function machineColumns(floor: boolean): Column<DayMachine>[] {
 
 /** The last row: the whole units each line finished, against its target. */
 const FINISHED: DeptDayRow = { key: "finished", label: "Finished units", cells: { TR: [], LV: [], MB: [] }, held: "Press a figure for the seven days before" };
+const finishedWords = (l: Feed["lines"][number]) => (l.made === null ? "No paper" : `${formatFigure(l.made)}${l.target === null ? "" : ` of ${formatFigure(l.target)}`}`);
 const shareWords = (x: DeptDayRow, line: ProductLine) => x.cells[line].map((c) => `${c.state === "nopaper" ? (x.key === "deliver" ? "No MTR row" : "No paper") : c.share === null ? "–" : `${c.share}%`}${c.word && ` ${c.word}`}`).join(", ") || "–";
-/** The stages the rows of a figure stand under, as All rows names them. */
-const STAGES: Record<string, string> = { Cutting: "Cutting", Bending: "Bending", Welding: "Welding", "Shot Blasting": "Shot Blasting", Painting: "Painting" };
 
-function deptColumns(page: Feed, d: PageDay, rowsOf: (line: ProductLine, stage: string) => string, toggle: (key: string) => void, records: boolean): Column<DeptDayRow>[] {
+function deptColumns(page: Feed, d: PageDay, rowsOf: (line: ProductLine, rows: { stage: string; q: string }) => string, toggle: (key: string) => void, records: boolean): Column<DeptDayRow>[] {
   const share = (x: DeptDayRow, line: ProductLine): ReactNode => {
     const of = page.lines.find((l) => l.line === line)!;
-    if (x.key === "finished") return <button type="button" className="new-link" onClick={() => toggle(line)}>{of.made === null ? "No paper" : `${formatFigure(of.made)}${of.target === null ? "" : ` of ${formatFigure(of.target)}`}`}</button>;
+    if (x.key === "finished") return <button type="button" className="new-link day-press" onClick={() => toggle(line)}>{finishedWords(of)}</button>;
     const cells = x.cells[line];
     if (!cells.length || cells.every((c) => c.state === "nowork")) return NONE;
     if (cells.every((c) => c.state === "nopaper")) return <span className="day-nopaper">{x.key === "deliver" ? "No MTR row" : "No paper"}</span>;
-    return <span className="new-wrap">{cells.map((c, i) => <Fragment key={c.word}>{i > 0 && ", "}{c.state === "nopaper" ? <span className="day-nopaper">none {c.word}</span> : c.share === null ? "–" : records && STAGES[c.stage] ? <Link href={rowsOf(line, STAGES[c.stage])}>{c.share}%{c.word && ` ${c.word}`}</Link> : `${c.share}% ${c.word}`}</Fragment>)}</span>;
+    return <span className="new-wrap">{cells.map((c, i) => <Fragment key={c.word}>{i > 0 && ", "}{c.state === "nopaper" ? <span className="day-nopaper">none {c.word}</span> : c.share === null ? "–" : records && c.rows ? <Link className="day-press" href={rowsOf(line, c.rows)}>{c.share}%{c.word && ` ${c.word}`}</Link> : `${c.share}% ${c.word}`}</Fragment>)}</span>;
   };
   return [
     { id: "dept", header: "Department", value: (x) => x.label, width: 170, ...plain, cell: (x) => <b>{x.label}</b> },

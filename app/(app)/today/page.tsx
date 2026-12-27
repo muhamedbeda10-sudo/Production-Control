@@ -20,10 +20,12 @@ export const dynamic = "force-dynamic";
 /** Today (#1326, ADR 0141): is the day recorded right, and what did each machine make; `?view=outside` = the work on no order. */
 export default async function NewTodayPage({ searchParams }: { searchParams: Promise<{ day?: string; shift?: string; view?: string; span?: string }> }) {
   const sp = await searchParams, outside = sp.view === "outside";
-  await guardTab(outside ? "/records" : "/today");
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  const d = await pageDay(sp), hidden = hiddenTabsOf(user), may = { records: canSeePath(hidden, "/records"), floor: canSeePath(hidden, "/shifts") };
+  const hidden = hiddenTabsOf(user), may = { records: canSeePath(hidden, "/records"), floor: canSeePath(hidden, "/shifts") };
+  // the machines are the records' own: who sees the records sees them
+  await guardTab(outside || may.records ? "/records" : "/today");
+  const d = await pageDay(sp);
   const top = <><DayShift d={d} /><NewCounts d={d} /></>;
   if (outside) {
     const span: OutsideSpan = sp.span === "week" || sp.span === "month" ? sp.span : "day", from = span === "day" ? d.day : span === "week" ? addDaysISO(d.day, -6) : `${d.day.slice(0, 7)}-01`;

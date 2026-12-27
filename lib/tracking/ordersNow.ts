@@ -15,7 +15,7 @@ export interface WorkingRow extends Pick<CallRow, "key" | "mo" | "bom" | "soi" |
   next: string; holds: string;
 }
 /** A day's pieces that stand on no one order: what a line's paper wrote for a part of several, a welding step, extra work. */
-export interface OffOrder { line: ProductLine; why: "waiting" | "step" | "outside" | "other"; pieces: number }
+export interface OffOrder { line: ProductLine; why: "waiting" | "step" | "outside" | "already" | "nothing"; pieces: number }
 
 type Row = Pick<LogEntry, "line" | "stage" | "machine" | "qty" | "partsNo" | "part" | "note" | "placedMo" | "placedOn" | "went" | "voided" | "extra">;
 const up = (s: string) => s.trim().toUpperCase();
@@ -31,7 +31,7 @@ export function workByOrder(rows: readonly Row[], known: ReadonlySet<string>): {
     const all = recordedPieces(r) ?? r.qty ?? 0, outside = r.went?.outside ?? 0, on = all - outside;
     leave(r.line, "outside", outside);
     const to = (r.placedOn ?? (r.placedMo ? [{ mo: r.placedMo, units: null }] : [])).filter((p) => known.has(up(p.mo)));
-    if (!to.length || on <= 0) { leave(r.line, r.went?.at === "waiting" ? "waiting" : r.went?.at === "step" ? "step" : "other", on); continue; }
+    if (!to.length || on <= 0) { leave(r.line, r.went?.at === "waiting" || r.went?.at === "step" || r.went?.at === "already" ? r.went.at : "nothing", on); continue; }
     const units = to.reduce((n, p) => n + (p.units ?? 0), 0);
     let left = on;
     to.forEach((p, i) => {
@@ -81,7 +81,7 @@ export interface FinishDays { /** All units made. */ made: ReadonlyMap<string, s
 
 /** An order as the stored days know it. */
 export const finishKey = (mo: string, soi: string) => `${up(mo)}|${up(soi)}`;
-/** The orders with nothing left to make: those Area 2 has to take first, then the newest finished. */
+/** The orders with nothing left to make: the newest finished first. */
 export function finishedRows(orders: readonly (Board & { key: string; line: ProductLine; type: string })[], x: { days: FinishDays; closed: ReadonlyMap<string, { rows: number; done: number }> }): FinishedRow[] {
   const last = (r: FinishedRow) => r.handedOn ?? r.madeOn ?? "";
   return orders.filter((o) => o.required > 0 && o.left <= 0).map((o): FinishedRow => {
@@ -91,5 +91,5 @@ export function finishedRows(orders: readonly (Board & { key: string; line: Prod
       kind, here: kind === "here" ? toDeliver(o) ?? 0 : 0, madeOn: x.days.made.get(k) ?? null, handedOn: kind === "handed" ? x.days.completed.get(k) ?? null : null,
       closing: !log?.rows ? "none" : log.done >= log.rows ? "closed" : "logged",
     };
-  }).sort((a, b) => Number(b.kind === "here") - Number(a.kind === "here") || last(b).localeCompare(last(a)) || a.line.localeCompare(b.line) || a.mo.localeCompare(b.mo));
+  }).sort((a, b) => last(b).localeCompare(last(a)) || a.line.localeCompare(b.line) || a.mo.localeCompare(b.mo));
 }

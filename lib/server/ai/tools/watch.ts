@@ -4,7 +4,7 @@ import { countOn, onLines } from "@/lib/tracking/watchList";
 import { STUCK_PAPER_DAYS } from "@/lib/tracking/stuckWork";
 import { NOT_SUPPLIED_WATCH, RISK_WATCH, STUCK_WATCH, linesSeen, type Watch } from "@/lib/server/watches";
 import { engineWipAging, lastWorkingDayBefore } from "@/lib/server/tracking";
-import { owedPapers } from "@/lib/server/machinePapers";
+import { notIn, owedPapers } from "@/lib/server/machinePapers";
 import { weekSummary } from "@/lib/server/weekSummary";
 import { alertsOf } from "@/lib/server/watchAlerts";
 import { parseISODate, pastDayOr } from "@/lib/domain/dates";
@@ -96,8 +96,8 @@ export const getMissingPapers: ReadTool<{ day?: string }> = {
     const day = i.day ?? (await lastWorkingDayBefore(ctx.now));
     const owed = day ? await owedPapers(day, "full", ctx.now) : null;
     if (!day || !owed) return { ok: true, text: NOTHING_YET };
-    const { under: _, ...papers } = owed;
-    return json(papers, [{ label: "Today", href: `/today?day=${day}` }]);
+    const { under: _under, later: _later, quiet: _quiet, ...papers } = owed;
+    return json({ ...papers, missing: notIn(owed) }, [{ label: "Today", href: `/today?day=${day}` }]);
   }, "check the papers"),
 };
 

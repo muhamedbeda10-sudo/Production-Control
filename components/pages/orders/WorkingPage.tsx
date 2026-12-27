@@ -16,7 +16,7 @@ import { OrdersTabs } from "./OrdersTabs";
 
 const NONE = "–";
 const by = (w: WorkBy) => (w.machine ? `${w.machine}, ${w.stage.toLowerCase()}` : w.stage);
-const OFF: Record<OffOrder["why"], string> = { waiting: "wait for another part of their unit", step: "are a step inside welding or blasting", outside: "are over the orders or other work", other: "name no order the app knows" };
+const OFF: Record<OffOrder["why"], string> = { waiting: "wait for another part of their unit", step: "are a step inside welding or blasting", outside: "are over the orders or other work", already: "are counted by another paper", nothing: "stand on no order" };
 
 /** Orders › Working now (#1324): the orders the day's papers worked on, by whom, how much, what is left, where each goes next. */
 export function WorkingPage({ feed, lines, d }: { feed: WorkingOn; lines: readonly ProductLine[]; d: PageDay }) {

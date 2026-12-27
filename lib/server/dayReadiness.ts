@@ -5,7 +5,7 @@ import { targetRows } from "@/lib/tracking/plantSettings";
 import { managementReport, reportRows } from "@/lib/tracking/managementReport";
 import { reportReadiness, readinessOf, type Readiness } from "@/lib/tracking/reportReadiness";
 import { dataQualityKept } from "./dataQuality";
-import { owedPapers } from "./machinePapers";
+import { notIn, owedPapers } from "./machinePapers";
 import { noAttendanceOfDay, reportFor } from "./tracking";
 
 /** The day's checks before its figures go out (lib/tracking/reportReadiness.ts), read by the report's Checks source and
@@ -27,7 +27,7 @@ export async function dayReadiness(day: string, shift: "full" | "day" | "night",
   const ready = reportReadiness({
     day, ranDay: ok ? day : null, failedChecks: ok ? whole!.out.result!.checks.filter((c) => !c.ok) : [],
     // a shift's report counts that shift's papers only (the other shift's chip = expected none)
-    papers, machines: papers?.machines,
+    papers: papers && { ...papers, missing: notIn(papers) }, machines: papers?.machines,
     noAttendance: noAtt, quality, rows, noTarget,
   });
   if (!ok || quality) return ready;
