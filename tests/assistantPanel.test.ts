@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { HadiProvider } from "hadi-ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { turnsOf as turns } from "@/components/pages/assistant/turns";
+import { sinceTurn, turnsOf as turns } from "@/components/pages/assistant/turns";
 import { withOrders } from "@/lib/domain/assistant/links";
 import { ROW_LETTERS, rowSaid, seesSaid } from "@/lib/domain/assistant/picked";
 import { askSchema } from "@/lib/schemas/assistant";
@@ -40,6 +40,14 @@ describe("the rows picked on a page", () => {
   });
 });
 
+describe("the words the empty panel opens on (#1362)", () => {
+  it("say how many orders moved, stopped and will be late, and from which day", () => {
+    const say = (from: string) => sinceTurn({ from, to: "2026-12-26", worked: 1033, finished: 4, stopped: 0, willBeLate: 18 }).answer!;
+    expect(say("2026-12-23")).toMatchObject({ says: "الأوردرات من \u206623 Dec\u2069 لحد \u206626 Dec\u2069", figures: [{ value: "1,033" }, { value: "4" }, { value: "0" }, { value: "18" }] });
+    expect(say("2026-12-26").says).toBe("الأوردرات يوم \u206626 Dec\u2069");
+  });
+});
+
 describe("the turns of a conversation", () => {
   it("show what is being looked up while it is written", () => {
     expect(turnsOf([asked({ state: "working", doing: "Reading the orders" })])).toMatchObject([
@@ -69,7 +77,7 @@ describe("the changes under an answer", () => {
   const card = { id: 7, title: "Stop on GR", changes: [{ field: "Duration", after: "2 h" }], state: "waiting" as const, save: "Record the stop", error: "" };
   const drawn = (c: Partial<AskShown["cards"][number]>) => {
     const [, a] = turnsOf([asked({ answer: { text: "Ready.", next: [], buttons: [], sources: [], orders: [] }, cards: [{ ...card, ...c }] })]);
-    return renderToStaticMarkup(createElement(HadiProvider, { children: a.body }));
+    return renderToStaticMarkup(createElement(HadiProvider, null as never, a.body));
   };
   it("show what will be saved and the button that saves it", () => {
     expect(drawn({})).toMatch(/Stop on GR.*Duration.*2 h.*Record the stop/);

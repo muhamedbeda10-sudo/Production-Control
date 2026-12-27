@@ -6,9 +6,9 @@ import { Assistant, Button, useMedia, useToast, type Talk } from "hadi-ui";
 import { seesSaid } from "@/lib/domain/assistant/picked";
 import { readyFor } from "@/lib/domain/assistant/ready";
 import type { TalkShown } from "@/lib/server/assistant/talks";
-import { changeTalk, fresh, isBusy, openTalk, pressCard, readMonth, readTalks, send, stopIt, takeUp, useHeld } from "./conversation";
+import { changeTalk, fresh, isBusy, openTalk, pressCard, readMonth, readSince, readTalks, send, stopIt, takeUp, useHeld } from "./conversation";
 import { pickedRows, usePickedCount } from "./pickedRows";
-import { turnsOf } from "./turns";
+import { SINCE, sinceTurn, turnsOf } from "./turns";
 
 // The assistant beside the page (ADR 0142, #1330), drawn by Hadi: it asks and shows, and works out nothing. The page on
 // screen and the rows ticked on it go with each question, until the person takes them away.
@@ -30,6 +30,7 @@ export default function AssistantPanel({ page, onClose }: { /** The page on scre
   };
   const find = (w: string) => { words.current = w; window.clearTimeout(wait.current); wait.current = window.setTimeout(() => void list(), 250); };
   useEffect(() => { void takeUp(); return () => window.clearTimeout(wait.current); }, []);
+  useEffect(() => { void readSince(); }, []);
   useEffect(() => { void readMonth(); }, [busy]);
   useEffect(() => { void list(); }, [busy, held.talk, held.away, held.title]);
 
@@ -59,7 +60,7 @@ export default function AssistantPanel({ page, onClose }: { /** The page on scre
 
   return (
     <Assistant
-      turns={turns} busy={busy || held.opening} onSend={(text) => ask(text)} onStop={stop} onClose={onClose} onNew={fresh}
+      turns={!turns.length && held.since && !held.opening ? [sinceTurn(held.since)] : turns} busy={busy || held.opening} onSend={(text) => ask(text)} onStop={stop} onClose={onClose} onNew={fresh}
       title={held.title || undefined}
       about={sees ? { label: seesSaid(page, picked), onRemove: () => setUnseen(path) } : undefined}
       suggestions={held.asks.length || held.opening ? [] : [...readyFor(sees ? address : "/today", picked)]}
@@ -70,7 +71,7 @@ export default function AssistantPanel({ page, onClose }: { /** The page on scre
       onTalk={(id) => void openTalk(Number(id)).then(told)}
       onPinTalk={(t, pinned) => change({ id: Number(t.id), pinned })} onNameTalk={(t, title) => change({ id: Number(t.id), title })} onRemoveTalk={(t) => change({ id: Number(t.id), remove: true })}
       full={full} onFull={setFull}
-      onRetry={closed ? undefined : (t) => { const a = held.asks.find((x) => `a${x.id}` === t.id); if (a) void send({ question: a.question, more: a.more, again: a.id }); }}
+      onRetry={closed ? undefined : (t) => { if (t.id === SINCE) return void readSince(); const a = held.asks.find((x) => `a${x.id}` === t.id); if (a) void send({ question: a.question, more: a.more, again: a.id }); }}
       extra={(t) => done && t.id === `a${last.id}` && !last.more && !busy && !closed && <Button className="new-ask-more" onClick={() => ask(MORE, true)}><span lang="ar">{MORE}</span></Button>}
     />
   );

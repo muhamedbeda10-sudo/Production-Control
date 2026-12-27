@@ -14,7 +14,7 @@ import { lateList } from "@/lib/server/ordersByStation";
 import { READY, readyFor } from "@/lib/domain/assistant/ready";
 import { ASK_SETS } from "@/lib/domain/assistant/sets";
 import { sourceRead } from "@/lib/server/reports/view";
-import { engineTracker, recordedDays } from "@/lib/server/tracking";
+import { engineStuckWork, engineTracker, recordedDays } from "@/lib/server/tracking";
 import { finishedOrders, workingOn } from "@/lib/server/ordersNow";
 import { plansOverview } from "@/lib/server/plansPage";
 import { monthPlans, weekPlan } from "@/lib/server/planViews";
@@ -84,6 +84,14 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
     if (plan && !plan.added && !plan.cancelled) list.push({ q: `فيه أوردرات اتضافت أو اتلغت في خطة ${l} الشهر ده؟`, oneOf: NONE, not: /أيوه|اتضاف \d|اتلغى \d/ });
     else if (plan) list.push({ q: `كام أوردر دخل خطة ${l} الشهر ده من الأبلكيشن، وكام أوردر اتلغى فيها؟`, must: [...(plan.added ? [n(plan.added)] : []), ...(plan.cancelled ? [n(plan.cancelled)] : [])] });
   }
+  // followed by itself (#1362): from the pages themselves, a day at a time and never through the set
+  const back = [...days].sort((a, b) => b - a).slice(0, 3).map(isoOf), since = back.at(-1)!, moved = new Set<string>();
+  for (const d of back) for (const r of (await workingOn(d, PRODUCT_LINES))?.rows ?? []) moved.add(r.mo.trim().toUpperCase());
+  const stood = Object.values((await engineStuckWork())?.byLine ?? {}).reduce((x, l) => x + l.length, 0), newly = ended.rows.filter((r) => r.madeOn && r.madeOn >= since && r.madeOn <= day);
+  list.push({ q: `اشتغلنا على كام أوردر من يوم ${since} لحد آخر يوم متسجل؟`, must: [n(moved.size)] });
+  list.push({ q: `خلص كام أوردر من يوم ${since}؟`, must: newly.length ? [n(newly.length)] : undefined, oneOf: newly.length ? undefined : NONE });
+  list.push({ q: "كام أوردر واقف: بدأ ومحدش اشتغل عليه الأيام الأخيرة؟", must: stood ? [n(stood)] : undefined, oneOf: stood ? undefined : NONE });
+  list.push({ q: `إيه الجديد في الأوردرات من يوم ${since}؟`, must: [n(moved.size)] });
   const over = ended.rows.filter((r) => r.kind === "here"), week = plans.week;
   if (over.length) list.push({ q: "كام أوردر خلص ولسه ما اتسلمش كله؟", must: [n(over.length)] });
   if (week?.asked) list.push({ q: "خطة الأسبوع طلبت كام قطعة، وخلص منها كام؟", must: [n(week.asked), n(week.finished)] });
@@ -175,6 +183,14 @@ async function setsAgree(day: string): Promise<string[]> {
     if (road?.planned) { const p = of(months!).find((x) => x.month === road.month); same(`${l} units left, Every plan beside the month's`, p?.left, road.left); same(`${l} units planned, Every plan beside the month's`, p?.planned, road.planned); }
     same(`${l} changes of the plans`, of(changes).length, moves.length);
   }
+  // several days of the set against the days one by one
+  const back = [...((await recordedDays()) ?? [])].sort((a, b) => b - a).slice(0, 3).map(isoOf), since = back.at(-1)!, follow = (await sourceRead("orderFollow", { from: since, to: day }))!.rows, moved = new Map<string, number>();
+  for (const d of back) for (const r of (await workingOn(d, PRODUCT_LINES))?.rows ?? []) { const k = r.mo.trim().toUpperCase(); moved.set(k, (moved.get(k) ?? 0) + r.pieces); }
+  same("the orders worked on since a day", follow.filter((r) => r.worked === "yes").length, moved.size);
+  same("their pieces", add(follow, "pieces"), [...moved.values()].reduce((x, y) => x + y, 0));
+  same("the orders finished since it", follow.filter((r) => r.finished === "yes").length, ended!.rows.filter((r) => r.madeOn && r.madeOn >= since && r.madeOn <= day).length);
+  same("the orders that stopped", follow.filter((r) => r.stopped === "yes").length, Object.values((await engineStuckWork())?.byLine ?? {}).reduce((x, l) => x + l.length, 0));
+  same("one row an order", new Set(follow.map((r) => r.mo)).size, follow.length);
   same("the week asks for", add(asked, "asked"), week?.plan.req ?? 0);
   same("the week finished", add(asked, "finished"), week?.plan.covered ?? 0);
   same("the week fits", add(asked, "fits"), (await weekRealityOf(day))?.fits ?? 0);

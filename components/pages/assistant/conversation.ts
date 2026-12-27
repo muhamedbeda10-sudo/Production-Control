@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { askAssistant, changeAssistantTalk, decideAssistantCard, stopAssistant } from "@/app/assistant/actions";
 import type { CardShown } from "@/lib/domain/assistant/changes";
+import type { SinceShown } from "@/lib/server/assistant/since";
 import type { AskShown, AssistantState, TalkShown } from "@/lib/server/assistant/talks";
 
 // The conversation that is open, kept beside the pages (ADR 0142): it goes on while the person walks from page to page,
@@ -15,9 +16,10 @@ export interface Held {
   /** Being read from the server. */ opening: boolean;
   /** A question still being answered in another conversation: the server takes one at a time. */ away: number | null;
   /** What it may still do this month. */ month: Pick<AssistantState, "blocked" | "near" | "trouble"> | null;
+  /** What moved on the orders since this person asked last. */ since: SinceShown | null;
 }
 
-const NOTHING: Held = { talk: null, title: "", asks: [], opening: false, away: null, month: null };
+const NOTHING: Held = { talk: null, title: "", asks: [], opening: false, away: null, month: null, since: null };
 const LOST = "This may not have reached the server. Check your connection and ask again.", GONE = "The answer did not come. Reload the page and open the conversation again.";
 const NOT_STOPPED = "The connection is away, so it is not stopped yet. It stops once the connection is back.";
 const EVERY = 900, AFTER_A_FAULT = 3000;
@@ -48,6 +50,9 @@ type Talked = { id: number; title: string; asks: AskShown[] };
 export const readTalks = (words: string) => read<TalkShown[]>(`talks=${encodeURIComponent(words)}`);
 /** What it may still do this month: read when the panel opens, when an answer ended, and when the limit was changed. */
 export const readMonth = () => read<AssistantState>("").then((r) => { if (r.ok) set({ month: r.data }); });
+
+/** What moved on the orders: read when the panel opens, and again by the person. Without it the panel opens as it did. */
+export const readSince = () => read<{ since: SinceShown | null }>("since=1").then((r) => { if (r.ok) set({ since: r.data.since }); });
 
 /** The name a conversation got with its first answer, or by the person. */
 const readTitle = async (): Promise<void> => {

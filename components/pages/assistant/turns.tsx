@@ -2,6 +2,8 @@ import NextLink from "next/link";
 import { Proposal, readAnswer, type AnswerParts, type Turn } from "hadi-ui";
 import type { CardShown } from "@/lib/domain/assistant/changes";
 import { withOrders } from "@/lib/domain/assistant/links";
+import { formatDayShort, formatFigure } from "@/lib/domain/format";
+import type { SinceShown } from "@/lib/server/assistant/since";
 import type { AskShown } from "@/lib/server/assistant/talks";
 
 /** The parts of an answer, with a link on each order. The parts are read first: a head with a link in it is none. */
@@ -12,6 +14,19 @@ function partsOf(text: string, orders: readonly string[]): AnswerParts {
     ...(of.figures && { figures: of.figures.map((f) => ({ ...f, ...(f.note && { note: linked(f.note) }) })) }),
     ...(of.why && { why: of.why.map((w) => ({ ...w, text: linked(w.text) })) }),
     ...(of.step && { step: { ...of.step, text: linked(of.step.text) } }),
+  };
+}
+
+/** The words the empty panel opens on: what moved since the person asked last, each figure with the page it stands on. The
+ *  app counted it; no model wrote it. */
+export const SINCE = "since";
+export function sinceTurn(s: SinceShown): Turn {
+  // an English day among Arabic words is held together, or its parts change places
+  const day = (d: string) => `\u2066${formatDayShort(d)}\u2069`, figures: [string, number][] = [["اشتغلنا عليه", s.worked], ["خلص", s.finished], ["واقف من يومين أو أكتر", s.stopped], ["هيتأخر", s.willBeLate]];
+  return {
+    id: SINCE, from: "assistant", state: "done",
+    answer: { says: s.from === s.to ? `الأوردرات يوم ${day(s.to)}` : `الأوردرات من ${day(s.from)} لحد ${day(s.to)}`, figures: figures.map(([label, n]) => ({ label, value: formatFigure(n) })) },
+    body: <div className="hd-row new-ask-ways">{[["Working now", "/orders?view=now"], ["Finished", "/orders?view=finished"], ["Orders to push", "/orders"]].map(([label, href]) => <NextLink key={href} href={href} className="hd-btn">{label}</NextLink>)}</div>,
   };
 }
 

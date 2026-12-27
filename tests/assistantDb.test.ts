@@ -68,6 +68,25 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
     expect(await ask(model(text("596"), text("twenty"), text("عشرين")), "late?")).toMatchObject({ state: "failed", why: "unsure", answer: null });
   });
 
+  it("is told the day this person asked last, once, and never of another person (#1362)", async () => {
+    const { askedLast } = await import("@/lib/server/assistant/since"), { factoryDayISO } = await import("@/lib/domain/dates");
+    const now = new Date(), ago = (days: number) => new Date(now.getTime() - days * 86_400_000);
+    const past = async (userId: number, at: Date) => db.assistantTalk.create({ data: { userId, title: "x", asks: { create: { question: "q", state: "done", createdAt: at } } } });
+    await past(other, ago(1));
+    const one = await ask(model(text("Nothing.")), "what is new?");
+    expect(JSON.stringify(asked.at(-1))).not.toMatch(/asked you last/); // today's own questions are no "last time"
+    expect(await askedLast(owner, now)).toBeNull();
+    await past(owner, ago(3));
+    expect(await askedLast(owner, now)).toBe(factoryDayISO(ago(3)));
+    const { talk } = await ask(model(text("Nothing.")), "what is new?");
+    expect(JSON.stringify(asked.at(-1))).toMatch(/asked you last on a\d+=/);
+    await ask(model(text("Nothing.")), "and now?", talk);
+    expect(asked.at(-1)!.at(-1)!.content).not.toMatch(/asked you last/);
+    await db.assistantAsk.updateMany({ where: { createdAt: { lt: ago(1) } }, data: { createdAt: ago(90) } });
+    expect(await askedLast(owner, now)).toBe(factoryDayISO(ago(30))); // no farther back than a report reads
+    expect(one.state).toBe("done");
+  });
+
   it("goes on with the talk letter for letter, and a failed question leaves no trace in it", async () => {
     const one = await ask(model(text("Nothing is late.")), "late?");
     await ask(model({ ...text("x"), stop: "refusal" }), "something else", one.talk);
