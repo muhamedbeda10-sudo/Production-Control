@@ -13,11 +13,11 @@ body { margin: 0; }
 .new-day { display: flex; align-items: center; }
 /* a phone: the day and the shift share the bar's second line, a period takes its own; each choice a finger wide */
 @media (max-width: 600px) {
-  .new-top { flex-wrap: wrap; justify-content: center; gap: var(--hd-space-1); min-inline-size: 0; }
+  .new-top { flex-wrap: wrap; justify-content: center; gap: 0; min-inline-size: 0; }
   .hd-smallbar-start:has(.new-top) { min-inline-size: 0; max-inline-size: 100%; }
   .new-day > .hd-choose { padding-inline: 10px; }
   .new-day > .hd-choose > svg { display: none; }
-  .new-top .hd-segmented button { min-block-size: 44px; padding-inline: 9px; }
+  .new-top .hd-segmented button { min-block-size: 44px; padding-inline: 7px; }
 }
 @media print { .hd-topbar, .hd-smallbar { display: none; } }
 /* a page's own list stands in a frame, as drawn and agreed (Beda, 17 and 22-12) */
@@ -207,7 +207,12 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
   .new-list, .new-list > .hd-table-wrap { display: block; overflow: visible; }
 }
 /* the line switch goes on under a phone's edge by itself, never cut */
-@media (max-width: 640px) { .new-picks .hd-segmented { max-inline-size: 100%; overflow-x: auto; } .new-list .hd-cards { flex: 1 1 0; min-block-size: 0; overflow-y: auto; }
+@media (max-width: 640px) { .new-picks .hd-segmented { max-inline-size: 100%; overflow-x: auto; }
+  /* the list of cards is nearly the window high: the page goes on under the finger until it fills it */
+  .new-list > .hd-table-wrap:has(> .hd-cards) { min-block-size: 78dvh; }
+  .hd-table-wrap > .hd-toolbar { gap: 0; padding-block: var(--hd-space-1); }
+  .hd-table-wrap > .hd-toolbar .hd-row { gap: 0; }
+  .hd-table-wrap > .hd-toolbar .hd-btn { padding-inline: 9px; }
   .new-list .hd-table-foot { flex: none; }
   /* the picks stand on one line that moves under the finger, so the cards begin higher */
   .new-filters .new-picks { flex-wrap: nowrap; overflow-x: auto; max-inline-size: 100%; padding-inline: 0; }
