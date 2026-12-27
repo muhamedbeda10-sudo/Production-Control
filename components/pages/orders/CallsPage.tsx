@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Copy, FileSpreadsheet, Printer } from "lucide-react";
 import { Badge, Button, DataTable, Empty, Link, PageBar, Section, useToast, type Column } from "hadi-ui";
-import { Page } from "hadi-ui/templates";
+import { Page } from "@/components/pages/Page";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { copyPainted, paintedColumns, paintedKey } from "@/components/pages/handover/painted";
 import { QuietHead } from "@/components/pages/QuietHead";

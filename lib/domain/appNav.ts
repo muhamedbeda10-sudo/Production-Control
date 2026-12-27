@@ -6,7 +6,7 @@
 import { PRODUCT_LINES, hrefWithLine } from "./lines";
 import { handoverHref, ordersNowHref } from "./links";
 import type { SearchPage } from "./globalSearch";
-import { LIB_TABLES, groupOf, libTable } from "./planLibrary";
+import { FIRST_SETTING, groupOfTable } from "./libGroups";
 
 /** An icon by name: the shell draws it (components/NavBits NAV_ICON). */
 export type NavIcon =
@@ -44,8 +44,6 @@ export interface NavAccess {
 export interface NavLocation { pathname: string; search?: string | null }
 
 const LIBRARY = "/admin/library";
-/** Factory settings opens on its first table. */
-const FIRST_SETTING = LIB_TABLES.find((s) => groupOf(s) === "settings")!.id;
 
 /** The menu this account is offered, with what the address on screen lights. */
 export function appNav(a: NavAccess, at: NavLocation): AppNav {
@@ -67,8 +65,8 @@ export function appNav(a: NavAccess, at: NavLocation): AppNav {
     ...only({ id: "report", href: "/reports", label: "Report", icon: "report", title: "What to check before the report goes out, and the report as Excel opens it", open: a.canSee("/reports"), on: under("/reports") }),
   ];
 
-  const table = new URLSearchParams(at.search ?? "").get("table") ?? "", spec = libTable(table);
-  const group = table === "hours" ? "settings" : spec ? groupOf(spec) : "maps";
+  const table = new URLSearchParams(at.search ?? "").get("table") ?? "";
+  const group = table === "hours" ? "settings" : groupOfTable(table) ?? "maps";
   const inLibrary = under(LIBRARY), seesLibrary = a.canSee(LIBRARY);
   const setup = [
     ...only({ id: "maps", href: LIBRARY, label: "Parts maps", icon: "library", title: "Each BoM's parts, and the gaps in them", open: seesLibrary, on: inLibrary && group !== "settings" && group !== "forms" }),

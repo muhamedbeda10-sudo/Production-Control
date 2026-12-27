@@ -1,0 +1,17 @@
+"use client";
+
+import dynamic from "next/dynamic";
+
+// The views of Orders and Plans beside their first: each comes with its first use, so the page opens light
+// (docs/performance.md).
+
+export const OrderList = dynamic(() => import("./OrderList").then((m) => m.OrderList));
+export const StationList = dynamic(() => import("./StationList").then((m) => m.StationList));
+export const DelayRecord = dynamic(() => import("./DelayRecord").then((m) => m.DelayRecord));
+export const WorkingPage = dynamic(() => import("./orders/WorkingPage").then((m) => m.WorkingPage));
+export const FinishedPage = dynamic(() => import("./orders/FinishedPage").then((m) => m.FinishedPage));
+export const WeekView = dynamic(() => import("./plans/WeekView").then((m) => m.WeekView));
+export const PlansView = dynamic(() => import("./plans/PlansView").then((m) => m.PlansView));
+export const WeekPlans = dynamic(() => import("./plans/PlansView").then((m) => m.WeekPlans));
+export const ComparePage = dynamic(() => import("./plans/ComparePage").then((m) => m.ComparePage));
+export const EndedAt = dynamic(() => import("./plans/WeekView").then((m) => m.EndedAt));

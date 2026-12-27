@@ -1,12 +1,8 @@
 import { redirect } from "next/navigation";
 import { DayShift } from "@/components/pages/DayShift";
-import { DelayRecord } from "@/components/pages/DelayRecord";
 import { NewCounts } from "@/components/pages/NewCounts";
-import { OrderList } from "@/components/pages/OrderList";
+import { DelayRecord, FinishedPage, OrderList, StationList, WorkingPage } from "@/components/pages/OrdersLazyViews";
 import { CallsPage } from "@/components/pages/orders/CallsPage";
-import { FinishedPage } from "@/components/pages/orders/FinishedPage";
-import { WorkingPage } from "@/components/pages/orders/WorkingPage";
-import { StationList } from "@/components/pages/StationList";
 import { HandoverPart } from "./handover";
 import { Empty, PageHead, Page } from "@/components/pages/kit";
 import { PRODUCT_LINES } from "@/lib/domain/lines";

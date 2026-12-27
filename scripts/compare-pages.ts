@@ -20,7 +20,7 @@ import { pageDay } from "@/lib/server/pageDay";
 import { todayView } from "@/lib/server/today";
 import { finishedOrders, workingOn } from "@/lib/server/ordersNow";
 import { inSheets } from "@/lib/tracking/machineDays";
-import { recordedPieces } from "@/lib/tracking/recordingLog";
+import { recordedPieces } from "@/lib/domain/rules/partNumbers";
 import { outsideFeed, todayPage } from "@/lib/server/todayPage";
 import { oneOrder } from "@/lib/server/oneOrder";
 import { boardOfRun } from "@/lib/server/orderBoard";

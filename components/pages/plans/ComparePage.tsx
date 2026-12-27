@@ -3,7 +3,7 @@
 import { useDeferredValue, useMemo, useState } from "react";
 import { Copy, Download } from "lucide-react";
 import { Button, DataTable, Empty, Field, Link, PageBar, Segmented, Select, Status, Textarea, useToast, type Column } from "hadi-ui";
-import { Page } from "hadi-ui/templates";
+import { Page } from "@/components/pages/Page";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { QuietHead } from "@/components/pages/QuietHead";
 import { PlansTabs } from "@/components/pages/plans/PlansTabs";

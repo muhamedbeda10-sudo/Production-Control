@@ -1,3 +1,4 @@
+import { componentName } from "@/lib/domain/componentName";
 import type { LibColumn } from "@/lib/domain/planLibrary";
 
 // How Setup's tables name their columns on the screen: the short head, and what its brackets say as a hint. The full
@@ -12,3 +13,6 @@ export const hintOf = (c: Pick<LibColumn, "header">): string | undefined => {
   const m = c.header === "BOM (model)" ? null : /\((.*)\)$/.exec(c.header);
   return m ? m[1][0].toUpperCase() + m[1].slice(1) : undefined;
 };
+
+/** A line of a parts map by its words. */
+export const mapLineWords = (r: { component: string; partNo: number | null; name: string }) => `${componentName(r.component)} #${r.partNo ?? "?"} ${r.name}`.trim();

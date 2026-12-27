@@ -13,6 +13,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **The report's "pieces on no order" warning counts its own day** (R013), not every day since the start.
 - **"Will be late" names a transformer order as soon as it is expected after its due day** (R015), not only in the last 3 working days. Panels and meter boxes, the reports, the KPIs and the morning alert are as they were. No production figure changes.
 - **One order can be read as a map** of its components, their stations and what each waits for (from #1318).
+
+## 2026-12-27 afternoon 93, Riyadh (the menu at the side #1316; the assistant's part behind the pages #1329)
+
+- Deploy note: one add-only migration (four empty tables), nothing dropped or rewritten; no figure changed. Way back: release 92, master `f71af2d0`.
+- **The menu stands at the side** (#1316, ADR 0140): the five pages at the side with 3D signs, each with what waits there, Setup and the account under them; no bar on top, so a page begins higher. On a phone the pages stay at its foot with the same signs.
+- **Quicker work in the tables** (#1316): an open panel goes to the next and the row before with its arrows and keeps the width it was given; ticked rows show their sums; a table opens over the whole screen; the size of the words and rows is chosen in the account's menu and kept on the account. States are a sign and a word.
+- **Hadi 0.19.0** (#1316): "Keep editing" never sends a form. The heavy views load when they are opened. No figure, rule, right or stored row changes.
 - **The assistant, the part behind the pages** (#1329, ADR 0142): nothing on the screens yet. It reads the reports' sets, writes no figure and no name of its own, keeps its talks and counts its cost against a month's limit. Not connected until the relay's container is made (DEPLOY.md). One add-only migration (four new tables).
 
 ## 2026-12-27 morning 92, Riyadh (a model made before its order counts in its day #1321)
