@@ -37,8 +37,12 @@ describe("LV / MB parts as column groups (#619)", () => {
     // both with nothing painted: the one at the earlier step
     expect(lvRowBottleneck([part("BOX", st(10, 10, 4, 0)), part("HNG", none)])).toEqual({ part: "HNG", col: "Punching" });
     // pressed: the punch alone begins the order
-    expect(lvRowBottleneck([part("BOX", st(10, 0, 0, 0, { punched: 4 })), part("HNG", none)])).toEqual({ part: "BOX", col: "Punching" });
+    expect(lvRowBottleneck([part("BOX", st(10, 0, 0, 0, { punched: 4 })), part("HNG", none)])).toEqual({ part: "HNG", col: "Punching" });
     expect(lvRowBottleneck([part("BOX", st(10, 0, 0, 0)), part("HNG", none)])).toBeNull();
+    // punched in full and short on the press stands after one nobody has cut
+    expect(lvRowBottleneck([part("BOX", st(10, 6, 0, 0, { punched: 10 })), part("HNG", none)])).toEqual({ part: "HNG", col: "Punching" });
+    // both at the cutting: the one nobody has cut, not the one half cut
+    expect(lvRowBottleneck([part("BOX", st(10, 2, 0, 0)), part("HNG", none)])).toEqual({ part: "HNG", col: "Punching" });
     // a part the order does not need holds nothing
     expect(lvRowBottleneck([part("BOX", st(10, 10, 10, 10)), part("HNG", st(0, 0, 0, 0))])).toBeNull();
   });

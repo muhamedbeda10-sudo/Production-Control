@@ -94,20 +94,22 @@ export function lvPartValue(s: LvState, col: LvPartCol): number | null {
   return col === "Pressing" && s.punched === undefined ? null : lvStepOf(s, col);
 }
 
+const STEP_ORDER: readonly LvPartCol[] = ["Punching", "Pressing", "Bending", "Welding", "Painting"];
 /** The one cell holding an order back, as a transformer row's (rowBottleneck): of the parts still owed, the one least
  *  painted, at its first step short of the order (its punching split into Punch and Press where the part is pressed). A
  *  part not begun holds a begun order at its first step (Beda 27-12, #1357, R031); an order with nothing begun has no such
- *  cell. Ties go to the earlier stage, then to the part on the left. */
+ *  cell. Ties go to the earlier stage, then to the one with less through it, then to the part on the left. */
 export function lvRowBottleneck(parts: readonly MbPartState[]): { part: MbPart; col: LvPartCol } | null {
   if (!parts.some(({ state: s }) => (s.punched ?? 0) > 0 || LV_MAKE.some(([, f]) => s[f] > 0))) return null;
-  let best: { part: MbPart; col: LvPartCol; share: number; at: number } | null = null;
+  let best: { part: MbPart; col: LvPartCol; rank: readonly number[] } | null = null;
   for (const p of [...parts].sort((a, b) => byPlanOrder(a.part, b.part))) {
-    const at = p.state.required > 0 ? LV_MAKE.findIndex(([, f]) => p.state[f] < p.state.required) : -1;
-    if (at < 0) continue;
-    const stage = LV_MAKE[at][0], share = Math.min(1, p.state.paint / p.state.required);
-    if (best && (share > best.share || (share === best.share && at >= best.at))) continue;
+    const stage = p.state.required > 0 ? LV_MAKE.find(([, f]) => p.state[f] < p.state.required)?.[0] : undefined;
+    if (!stage) continue;
     const col: LvPartCol = stage === "Punching" && p.state.punched !== undefined && p.state.punched >= p.state.required ? "Pressing" : stage;
-    best = { part: p.part, col, share, at };
+    const share = (done: number) => Math.min(1, done / p.state.required);
+    const rank = [share(p.state.paint), STEP_ORDER.indexOf(col), share(lvPartValue(p.state, col) ?? 0)];
+    const than = best ? rank.map((n, i) => n - best!.rank[i]).find((d) => d !== 0) ?? 0 : -1;
+    if (than < 0) best = { part: p.part, col, rank };
   }
   return best && { part: best.part, col: best.col };
 }
