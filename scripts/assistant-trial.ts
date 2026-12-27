@@ -26,6 +26,8 @@ const dry = args.includes("--dry"), times = Number(after("--times") ?? 1), most 
 
 /** `must`: each stands in the answer. `not`: none of it does. `oneOf`: some of it does. */
 interface Known { q: string; /** The page it is asked on. */ place?: string; /** Rows picked there. */ picked?: string[]; must?: string[]; not?: RegExp; oneOf?: RegExp }
+/** "None" in Arabic, as words of their own. */
+const NONE = /(?<!\p{L})(مفيش|مافيش|لا|لأ|ولا|صفر|ما ?(اتضافش|اتلغاش|اتلغتش|خلصش|حصلش))(?!\p{L})/u;
 const n = (x: number) => formatNumber(x, 0);
 
 /** The recorded rows themselves, past every read of the app. */
@@ -73,13 +75,13 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
     const mine = now.rows.filter((r) => r.line === l), top = [...once(mine, now.rows)].sort((a, b) => b.pieces - a.pieces)[0], done = ended.rows.filter((r) => r.line === l), road = plans.roads.find((r) => r.line === l), plan = road && months.find((p) => p.line === l && p.month === road.month);
     list.push({ q: `How many ${LINE_LABEL[l]} orders were worked on the last recorded day?`, must: mine.length ? [n(mine.length)] : undefined, oneOf: mine.length ? undefined : /\b(no|none|0)\b/i });
     if (top) list.push({ q: `اتعمل كام قطعة في ${top.mo} آخر يوم متسجل، وعلى أنهي ماكينة أو محطة؟`, must: [n(top.pieces)] });
-    list.push({ q: `كام أوردر ${l} خلص كل وحداته لحد دلوقتي؟`, must: done.length ? [n(done.length)] : undefined, oneOf: done.length ? undefined : /مفيش|ولا|مافيش/ });
+    list.push({ q: `كام أوردر ${l} خلص كل وحداته لحد دلوقتي؟`, must: done.length ? [n(done.length)] : undefined, oneOf: done.length ? undefined : NONE });
     const known = once(done.filter((r) => r.madeOn && r.madeOn !== ended.first), ended.rows)[0];
     if (known) list.push({ q: `When was the last unit of ${known.mo} made?`, must: [formatDate(known.madeOn!)] });
     if (road?.planned) list.push({ q: `خطة ${l} الشهر ده كام وحدة، واتعمل منها كام، وفاضل كام؟`, must: [n(road.planned), n(road.done), n(road.left)] });
-    if (road?.planned) list.push({ q: `Will the ${LINE_LABEL[l]} plan of this month finish at this pace?`, oneOf: { none: /no plan/i, finished: /finished/i, short: /\b(no|not|won't)\b/i, finishes: /\b(yes|will finish|finishes)\b/i, unknown: /too few|not enough|not known|unknown/i }[road.state] });
-    if (plan && !plan.added && !plan.cancelled) list.push({ q: `اتضاف أو اتلغى حاجة في خطة ${l} الشهر ده بعد ما جت؟`, oneOf: /مفيش|ما ?[ا-ي]*ش|لا|ولا/ });
-    else if (plan) list.push({ q: `اتضاف كام أوردر على خطة ${l} الشهر ده بعد ما جت، واتلغى كام؟`, must: [...(plan.added ? [n(plan.added)] : []), ...(plan.cancelled ? [n(plan.cancelled)] : [])] });
+    if (road?.planned) list.push({ q: `Will the ${LINE_LABEL[l]} plan of this month finish at this pace?`, ...{ none: { oneOf: /no plan/i }, finished: { oneOf: /\b(is|already) finished\b|\byes\b/i, not: /\b(not|won't)\b/i }, short: { oneOf: /\b(no|not|won't|cannot|can't)\b/i, not: /\byes\b/i }, finishes: { oneOf: /\b(yes|will finish|finishes)\b/i, not: /\b(no|not|won't|cannot|can't)\b/i }, unknown: { oneOf: /too few|not enough|not known|unknown/i, not: /\b(yes|will finish)\b/i } }[road.state] });
+    if (plan && !plan.added && !plan.cancelled) list.push({ q: `فيه أوردرات اتضافت أو اتلغت في خطة ${l} الشهر ده؟`, oneOf: NONE, not: /أيوه|اتضاف \d|اتلغى \d/ });
+    else if (plan) list.push({ q: `كام أوردر دخل خطة ${l} الشهر ده من الأبلكيشن، وكام أوردر اتلغى فيها؟`, must: [...(plan.added ? [n(plan.added)] : []), ...(plan.cancelled ? [n(plan.cancelled)] : [])] });
   }
   const over = ended.rows.filter((r) => r.kind === "here"), week = plans.week;
   if (over.length) list.push({ q: "كام أوردر خلص ولسه ما اتسلمش كله؟", must: [n(over.length)] });

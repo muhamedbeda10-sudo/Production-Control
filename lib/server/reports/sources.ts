@@ -736,33 +736,35 @@ async function finished(a: SourceArgs): Promise<Row[]> {
   const f = await finishedOrders(a.day, PRODUCT_LINES);
   return (f?.rows ?? []).map((r) => ({
     ...withLine(r.line), mo: r.mo, bom: r.bom, soi: r.soi, customer: r.customer, type: r.type, months: r.months.join(", "), units: r.units, due: r.due,
-    kind: FINISHED_LABEL[r.kind], here: r.here, madeOn: r.madeOn, handedOn: r.handedOn, orBefore: yes(r.madeOn !== null && r.madeOn === f!.first), closing: CLOSING_LABEL[r.closing],
+    kind: FINISHED_LABEL[r.kind], here: r.here, madeOn: r.madeOn, handedOn: r.handedOn, madeOrBefore: yes(r.madeOn !== null && r.madeOn === f!.first), handedOrBefore: yes(r.handedOn !== null && r.handedOn === f!.first), closing: CLOSING_LABEL[r.closing],
   }));
 }
+/** Units a working day as the page shows them: whole from 10 up, else to one decimal. */
+const perDayShown = (x: number | null | undefined) => (x == null ? null : x >= 10 ? Math.round(x) : Math.round(x * 10) / 10);
 async function plansOfMonths(a: SourceArgs): Promise<Row[]> {
   const [plans, now] = await Promise.all([monthPlans(a.day), plansOverview(a.day, PRODUCT_LINES)]);
   return (plans ?? []).map((p) => {
     const road = now?.roads.find((r) => r.line === p.line && r.month === p.month);
     return {
       ...withLine(p.line), month: p.month, inWork: yes(!!road), orders: p.orders, planned: road?.planned ?? p.planned, made: road?.done ?? p.made, left: road?.left ?? p.left, late: p.late,
-      state: road ? ROAD_LABEL[road.state] : null, pace: road?.pace ?? null, needs: road?.needs ?? null, workDays: road?.workDays ?? null, end: road && road.end !== null ? Math.round(road.end) : null,
+      state: road ? ROAD_LABEL[road.state] : null, pace: perDayShown(road?.pace), needs: perDayShown(road?.needs), workDays: road?.workDays ?? null, end: road && road.end !== null ? Math.round(road.end) : null,
       came: p.came, added: p.added, changed: p.changed, cancelled: p.cancelled, later: p.later,
     };
   });
 }
 async function planChanges(a: SourceArgs): Promise<Row[]> {
   return ((await monthPlans(a.day)) ?? []).flatMap((p) => p.days.flatMap((d) => d.moves.map((m) => ({
-    ...withLine(p.line), month: p.month, day: d.day, mo: m.mo, change: m.kind, units: m.units, what: m.words || null, from: d.file ? "file" : "typed", reason: m.reason || null,
+    ...withLine(p.line), month: p.month, day: d.day, mo: m.mo, change: m.kind, units: m.units, fields: m.fields?.join(", ") || null, was: m.was ?? null, what: m.words || null, from: d.file ? "file" : "typed", reason: m.reason || null,
   }))));
 }
 async function weekOfPlan(a: SourceArgs): Promise<Row[]> {
-  const plan = (await weekPlan(null, a.day))?.plan;
+  const feed = await weekPlan(null, a.day), plan = feed?.plan;
   return (plan?.days ?? []).flatMap((d) => {
     const carried = d.iso.endsWith("-balance");
     // a project on several orders has each on a row of its own
     return d.rows.flatMap((r) => (r.orders?.length ? r.orders.map((o) => ({ mo: o.mo, items: o.items })) : [{ mo: r.mos[0] ?? null, items: r.items }]).flatMap(({ mo, items }) =>
       (Object.entries(items) as [Item, WeeklyPlanCell][]).map(([component, c]) => ({
-        ...withLine("TR"), week: plan!.planNo, day: carried ? null : d.iso, carried: yes(carried), passed: yes(d.isPast && !carried), mo, bom: r.bom, soi: r.soi, component: TX_ITEM_PART[component] ?? component, asked: c.req, finished: c.finish, left: Math.max(0, c.req - c.finish),
+        ...withLine("TR"), week: plan!.planNo, day: carried ? null : d.iso, carried: yes(carried), passed: yes(d.isPast && !carried), mo, bom: r.bom, soi: (mo && feed!.orders[mo]?.soi) || r.soi, component: TX_ITEM_PART[component] ?? component, asked: c.req, finished: c.finish, left: Math.max(0, c.req - c.finish),
       }))));
   });
 }

@@ -9,18 +9,18 @@ import type { Ledger } from "./ledger";
 import type { Names } from "./names";
 import { cutTo, cutWord } from "./words";
 
-interface Place { about: string; path: string; takes: Readonly<Record<string, string>>; fixed?: Readonly<Record<string, string>> }
+interface Place { about: string; path: string; takes: Readonly<Record<string, string>>; fixed?: Readonly<Record<string, string>>; /** Words a button sets and the page is the same without. */ opens?: Readonly<Record<string, string>> }
 
 /** `takes`: the word the model sets and the address's own. */
 export const PLACES = {
   today: { about: "the day's state", path: "/today", takes: { day: "day", shift: "shift" } },
   orders: { about: "the open orders of a line", path: "/orders", takes: { line: "line", search: "find" }, fixed: { view: "order" } },
   late_orders: { about: "the late orders by who to call, and what will be late", path: "/orders", takes: { line: "line" } },
-  plans: { about: "will each month plan finish, what is left by type, the queues of the stations", path: "/plans", takes: { line: "of" } },
-  week_plan: { about: "the transformers' plan of the week, day by day", path: "/plans", takes: {}, fixed: { view: "week" } },
+  plans: { about: "will each month plan finish, what is left by type, the queues of the stations", path: "/plans", takes: { day: "day", line: "of" } },
+  week_plan: { about: "the transformers' plan of the week, day by day", path: "/plans", takes: { day: "day" }, fixed: { view: "week" } },
   working_now: { about: "the orders the papers of the day worked on, by which machine and how many pieces", path: "/orders", takes: { day: "day", shift: "shift", line: "line" }, fixed: { view: "now" } },
   finished_orders: { about: "the finished orders, and which finished: made, or handed over", path: "/orders", takes: { day: "day", line: "line" }, fixed: { view: "finished" } },
-  every_plan: { about: "the month plans of the lines: when each came, what was added or cancelled, made and left", path: "/plans", takes: {}, fixed: { view: "all" } },
+  every_plan: { about: "the month plans of the lines: when each came, what was added or cancelled, made and left", path: "/plans", takes: { day: "day" }, fixed: { view: "all" }, opens: { month: "all" } },
   delay_notes: { about: "the delay reasons, where a reason is written", path: "/orders", takes: { line: "line", search: "find" }, fixed: { view: "delays" } },
   order: { about: "one order whole", path: "/trace", takes: { order: "mo", line: "line" } },
   records: { about: "the recorded rows of a day", path: "/records", takes: { day: "day", shift: "shift", search: "q" } },
@@ -38,7 +38,7 @@ export const isPlace = (x: string): x is PlaceId => Object.hasOwn(PLACES, x);
 const OK: Readonly<Record<string, RegExp>> = { day: /^\d{4}-\d{2}-\d{2}$/, line: /^(TR|LV|MB)$/, shift: /^(full|day|night)$/ };
 
 export function hrefOfPlace(id: PlaceId, with_: Readonly<Record<string, string | undefined>>): string {
-  const p: Place = PLACES[id], qs = new URLSearchParams(p.fixed);
+  const p: Place = PLACES[id], qs = new URLSearchParams({ ...p.fixed, ...p.opens });
   for (const [k, v] of Object.entries(with_)) {
     if (!v) continue;
     if (!p.takes[k]) throw new Refused(`The page "${id}" does not take "${k}". It takes: ${Object.keys(p.takes).join(", ") || "nothing"}.`);
@@ -53,12 +53,12 @@ export function hrefOfPlace(id: PlaceId, with_: Readonly<Record<string, string |
 const OPENS: Partial<Record<SourceId, PlaceId>> = {
   orders: "orders", lines: "orders", moStages: "orders", missingParts: "orders", atRisk: "orders", componentFinish: "orders", stuckWork: "orders", wipAging: "orders", delays: "delay_notes",
   workedOrders: "working_now", orderWork: "working_now", finishedOrders: "finished_orders", monthPlans: "plans", planChanges: "every_plan", weekPlan: "week_plan",
-  papers: "records", extraWork: "records", attendance: "attendance", deptAttendance: "attendance", stops: "stops", mtr: "deliveries", notSupplied: "handover", checks: "checks", quality: "checks",
+  papers: "records", extraWork: "records", attendance: "attendance", deptAttendance: "attendance", stops: "stops", mtr: "deliveries", checks: "checks", quality: "checks",
 };
 /** The page where the rows of a read stand, for the sources under an answer. */
-export function hrefOfRead(id: SourceId, at: { day?: string; line?: ProductLine | null }): string {
+export function hrefOfRead(id: SourceId, at: { day?: string; line?: ProductLine | null; shift?: string }): string {
   const place = OPENS[id] ?? "reports", takes: Readonly<Record<string, string>> = PLACES[place].takes;
-  return hrefOfPlace(place, { ...(at.day && takes.day ? { day: at.day } : {}), ...(at.line && takes.line ? { line: at.line } : {}) });
+  return hrefOfPlace(place, { ...(at.day && takes.day ? { day: at.day } : {}), ...(at.line && takes.line ? { line: at.line } : {}), ...(at.shift && at.shift !== "full" && takes.shift ? { shift: at.shift } : {}) });
 }
 
 /** Views that no button opens and a question can be asked on: the page's path, the words of its address, what it is. */

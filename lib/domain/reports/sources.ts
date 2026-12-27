@@ -386,7 +386,7 @@ export const REPORT_SOURCES = [
     about: "Orders › Working now: each order that a production paper of the day (and shift) was placed on, with its pieces that day, the whole units finished that day, what is left of it and the station it needs next.",
     columns: [...LINE, c("mo", "MO"), c("bom", "BoM"), c("soi", "SOI"), c("customer", "Customer"), c("type", "Type"), c("pieces", "Pieces on the day", "int"), c("made", "Units finished on the day", "int"),
       c("planned", "Planned", "int"), c("left", "Left", "int"), c("due", "Due", "day"), c("daysLate", "Days late", "int"), c("urgent", "Urgent", "text", "yes or empty"),
-      c("next", "Next station", "text", "Finished once nothing is left"), c("holds", "What holds it there")],
+      c("next", "Next station", "text", "with nothing left: Finished, or Made, to deliver"), c("holds", "What holds it there")],
   },
   {
     id: "orderWork", title: "Work on the orders by machine", grain: "day", takes: ["day", "shift"],
@@ -398,7 +398,7 @@ export const REPORT_SOURCES = [
     about: "Orders › Finished as of the day: each order with every unit made, the day it came to be so, which finished it is (a transformer is handed over by the MTR; a panel or a box has no delivery on it), and where its closing stands.",
     columns: [...LINE, c("mo", "MO"), c("bom", "BoM"), c("soi", "SOI"), c("customer", "Customer"), c("type", "Type"), c("months", "Plan months"), c("units", "Units", "int"), c("due", "Due", "day"),
       c("kind", "Which finished"), c("here", "Units still to hand over", "int"), c("madeOn", "All made on", "day"), c("handedOn", "Handed over on", "day"),
-      c("orBefore", "Made or before", "text", "yes = made on that day or before it: the app holds no earlier day"), c("closing", "Closing on the ERP")],
+      c("madeOrBefore", "Made then or before", "text", "yes = the app holds no earlier day than that one"), c("handedOrBefore", "Handed over then or before", "text", "yes = the app holds no earlier day than that one"), c("closing", "Closing on the ERP")],
   },
   {
     id: "monthPlans", title: "Month plans", grain: "day", takes: ["day"],
@@ -410,7 +410,7 @@ export const REPORT_SOURCES = [
   {
     id: "planChanges", title: "Changes of the month plans", grain: "day", takes: ["day"],
     about: "Plans › Every plan: each order added to a month plan, corrected, cancelled in it or moved to it up to the day, with the day and what changed. The orders the first sheet brought have no day and no row.",
-    columns: [...LINE, c("month", "Plan month"), c("day", "Day", "day"), c("mo", "MO"), c("change", "Change", "text", "added, changed, cancelled or moved"), c("units", "Units", "int"), c("what", "What changed"), c("from", "Came from", "text", "file or typed"), c("reason", "Reason")],
+    columns: [...LINE, c("month", "Plan month"), c("day", "Day", "day"), c("mo", "MO"), c("change", "Change", "text", "added, changed, cancelled or moved"), c("units", "Units", "int"), c("was", "Units before", "int"), c("fields", "Fields changed"), c("what", "What changed"), c("from", "Came from", "text", "file or typed"), c("reason", "Reason")],
   },
   {
     id: "weekPlan", title: "Week plan", grain: "day", takes: ["day"],
