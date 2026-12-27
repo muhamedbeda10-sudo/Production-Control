@@ -419,7 +419,9 @@ p.new-links { display: flex; }
 /* An open side panel stands still (#1379): it keeps the window's height while the page scrolls, and the wheel over it never
    reaches the page, at its end or where it has nothing to scroll. On a page that fills the window its row does that. */
 @media screen and (min-width: 901px) {
-  .thing-host > .hd-panel, .hd-main > .hd-beside > .hd-panel { position: sticky; inset-block-start: var(--hd-banner-size, 0px); align-self: start; block-size: calc(100dvh - var(--hd-banner-size, 0px)); }
+  /* under what the frame has on top: the new version's line, and the bar of a narrow window (its height from the frame) */
+  .hd-shell { --over: calc(var(--hd-banner-size, 0px) + var(--bar-size, 0px)); }
+  .hd-shell .thing-host > .hd-panel, .hd-main > .hd-beside > .hd-panel { position: sticky; inset-block-start: var(--over); align-self: start; block-size: calc(100dvh - var(--over)); }
   .hd-panel, .hd-panel-body { overscroll-behavior: contain; }
   .hd-panel { overflow: hidden; }
   .hd-main > .hd-beside > .hd-edge::after { position: sticky; display: block; inset-block-start: calc(50dvh - 22px); }
@@ -429,14 +431,14 @@ p.new-links { display: flex; }
    panel stands still while the page scrolls. The page's own panel waits behind it, with all that is typed in it. */
 .hd-main:has(> .thing-host) { --thing-size: clamp(420px, var(--thing-wide, 760px), 100% - 480px); position: relative; padding-inline-end: var(--thing-size); }
 .hd-main > .thing-host { position: absolute; z-index: var(--hd-z-panel); inset-block: 0; inset-inline-end: 0; inline-size: clamp(420px, var(--thing-wide, 760px), 100% - 480px); }
-.thing-host > .hd-panel { box-shadow: var(--m-high); }
+.thing-host > .hd-panel { block-size: 100dvh; box-shadow: var(--m-high); }
 .thing-edge { position: absolute; z-index: 1; inset-block: 0; inset-inline-start: -6px; inline-size: 12px; cursor: col-resize; touch-action: none; }
 .thing-edge::after { content: ""; position: sticky; display: block; inset-block-start: calc(50dvh - 18px); inline-size: 4px; block-size: 36px; margin-inline: auto; border-radius: 4px; background: var(--hd-edge); }
 .thing-edge:is(:hover, :focus-visible)::after { background: var(--hd-brand); }
 .hd-shell[data-corner] .hd-main:has(> .thing-host) > .hd-corner { inset-inline-end: calc(var(--thing-size) + 16px); }
 .hd-main:has(> .thing-host) .hd-beside-open { grid-template-columns: minmax(0, 1fr); }
 .hd-main:has(> .thing-host) .hd-beside-open > :is(.hd-panel, .hd-edge) { display: none; }
-@media (max-width: 999px) {
+@media (max-width: 900px) {
   .hd-main:has(> .thing-host) { padding-inline-end: 0; }
   .hd-main > .thing-host { position: fixed; z-index: calc(var(--hd-z-panel) + 6); inset: 0; inline-size: auto; }
   .thing-edge { display: none; }

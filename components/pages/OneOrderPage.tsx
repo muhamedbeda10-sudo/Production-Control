@@ -49,9 +49,9 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
   useEffect(() => { let on = true; void (later ?? Promise.resolve(page.finish)).then((x) => { if (on && x) setCame({ day: d.day, finish: x }); }); return () => { on = false; }; }, [later, page.finish, d.day]);
   // after a write the finish read before stays until the new one is in; another day's never does
   const finish = page.finish ?? (came?.day === d.day ? came.finish : null), expected = finish?.expected ?? {};
-  const [show, setShow] = useAddress("show"), [as, setAs] = useAddress("as"), [side, setSideNow] = useAddress("side");
+  const [show, setShowNow] = useAddress("show"), [as, setAs] = useAddress("as"), [side, setSideNow] = useAddress("side");
   // a reason typed beside the order is asked about before another panel takes its place
-  const [mapLine, setMapLine] = useState<MapRowView | null>(null), [leave, asks] = useLeave(), setSide = (next: string) => leave(() => { setMapLine(null); setSideNow(next); }), copy = useCopy();
+  const [mapLine, setMapLine] = useState<MapRowView | null>(null), setShow = (next: string) => { setMapLine(null); setShowNow(next); }, [leave, asks] = useLeave(), setSide = (next: string) => leave(() => { setMapLine(null); setSideNow(next); }), copy = useCopy();
   const row = page.scope === "mo" && one?.rows.length === 1 ? one.rows[0] : null, late = page.scope === "mo" ? page.late[page.name.toUpperCase()] : undefined;
   const hrefOf = (to: { mo?: string; bom?: string }) => dayHref(traceHref({ ...to, line }), d);
   const orders = dayHref(hrefWithLine("/orders", line), d);
