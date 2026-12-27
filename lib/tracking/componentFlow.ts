@@ -148,7 +148,7 @@ export function pacesOf(history: readonly FlowFact[], day: number, made: readonl
 }
 
 /** The pace a stage is judged on: the papers', else the component's target (marked), else none. */
-function paceAt(paces: ReadonlyMap<string, Pace>, rules: FlowRules, line: ProductLine, component: string, stage: string, day: number): Pace | null {
+export function paceAt(paces: ReadonlyMap<string, Pace>, rules: FlowRules, line: ProductLine, component: string, stage: string, day: number): Pace | null {
   const p = paces.get(paceKey(line, component, stage));
   if (p && p.perDay > 0) return p;
   const t = rules.targetOf?.(line, component, stage, day) ?? null;
