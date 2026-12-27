@@ -14,6 +14,10 @@ export interface AskFile { id: number; name: string; type: string }
 const obj = (properties: Record<string, JsonSchema>, required: string[]): ObjectSchema => ({ type: "object", additionalProperties: false, properties, required });
 const str = (description: string, maxLength = 120): JsonSchema => ({ type: "string", description, maxLength });
 const count = (description: string): JsonSchema => ({ type: "number", minimum: 0, maximum: 100_000, description });
+const ELSEWHERE = {
+  date: str("only when the row is of another day than the paper's: year-month-day, or the symbol of a day", 20),
+  shift: { type: "string", enum: ["Day", "Night"], description: "only when the row is of another shift than the paper's" } as JsonSchema,
+};
 const NAMES = {
   mo: str("the order: its symbol, or letter for letter as the paper writes it"),
   sure: { type: "boolean", description: "false when a figure or a code of the row was hard to read or was chosen by you; note says which" } as JsonSchema,
@@ -30,20 +34,20 @@ export const RECORDS_INPUT: ObjectSchema = obj({
     type: "array", maxItems: 60, description: "a row for each line of the paper: machine, part and order", items: obj({
       stage: str("as paper_guide lists it"), machine: str("as paper_guide lists it; always there for Cutting"), part: str("the component, as paper_guide lists it"),
       parts_no: str("the part numbers of the row, such as 1, 3-5", 60), qty: count("the pieces, or whole units, as the paper writes them"),
-      bom: str("the model: its symbol, or as the paper writes it"), fg: str("the FG code as the paper writes it"), ...NAMES,
+      bom: str("the model: its symbol, or as the paper writes it"), fg: str("the FG code as the paper writes it"), ...NAMES, ...ELSEWHERE,
     }, ["stage", "part", "qty"]),
   },
   attendance: {
     type: "array", maxItems: 30, description: "a row for each department", items: obj({
       dept: str("as paper_guide lists it"), present: count("people present"), absent: count("people absent"), vacation: count("people on vacation"), rental: count("rented workers"),
-      overtime: count("hours of overtime"), leadman: count("leadmen"), note: NAMES.note, sure: NAMES.sure, place: NAMES.place, record_anyway: NAMES.record_anyway,
+      overtime: count("hours of overtime"), leadman: count("leadmen"), note: NAMES.note, sure: NAMES.sure, place: NAMES.place, record_anyway: NAMES.record_anyway, ...ELSEWHERE,
       replace: { type: "boolean", description: "only after the person said to replace the department's typed figure" },
     }, ["dept", "present"]),
   },
   extra: {
     type: "array", maxItems: 30, description: "work on no plan: cut again, repaired, painted again, made beside the plan, thrown away", items: obj({
       line: { type: "string", enum: [...PRODUCT_LINES] }, stage: str("as paper_guide lists it"), machine: str("as paper_guide lists it"), item: str("what was made, as the paper writes it"),
-      qty: count("pieces"), kind: { type: "string", enum: [...EXTRA_KINDS] }, mo: NAMES.mo, note: NAMES.note, place: NAMES.place, record_anyway: NAMES.record_anyway,
+      qty: count("pieces"), kind: { type: "string", enum: [...EXTRA_KINDS] }, mo: NAMES.mo, note: NAMES.note, place: NAMES.place, record_anyway: NAMES.record_anyway, ...ELSEWHERE,
     }, ["line", "stage", "item", "qty", "kind"]),
   },
 }, ["day", "shift"]);
@@ -52,35 +56,45 @@ export const ROW_KINDS = ["production", "attendance", "extra"] as const;
 export type RowKind = (typeof ROW_KINDS)[number];
 type Row = Record<string, unknown>;
 
-/** The card's input: the day and the shift on every row, the photo by its number, the words it was asked with. */
+/** The card's input: the day and the shift on every row (a file can hold two shifts), the photo by its number, the words it was asked with. */
 export function recordsOf(i: Row, photo: number | null, words: string): Row {
-  const rows = (k: RowKind) => (Array.isArray(i[k]) ? (i[k] as Row[]) : []).map((r) => ({ ...r, date: i.day, shift: i.shift }));
+  const rows = (k: RowKind) => (Array.isArray(i[k]) ? (i[k] as Row[]) : []).map((r) => ({ ...r, date: r.date ?? i.day, shift: r.shift ?? i.shift }));
   return { ...Object.fromEntries(ROW_KINDS.flatMap((k) => (rows(k).length ? [[k, rows(k)]] : []))), ...(photo ? { photo_file_id: photo } : {}), ...(words ? { source_text: words } : {}) };
 }
 
-/** The cells of a row that a person puts right on the card, in the order they stand. */
-export const EDITS: Readonly<Record<RowKind, readonly { key: string; label: string; number?: true }[]>> = {
-  production: [{ key: "qty", label: "Qty", number: true }, { key: "part", label: "Part" }, { key: "parts_no", label: "Parts #" }, { key: "stage", label: "Stage" }, { key: "machine", label: "Machine" }, { key: "bom", label: "BoM" }, { key: "mo", label: "MO" }],
-  attendance: [{ key: "present", label: "Present", number: true }, { key: "absent", label: "Absent", number: true }, { key: "vacation", label: "Vacation", number: true }, { key: "rental", label: "Rental", number: true }, { key: "overtime", label: "Overtime hours", number: true }, { key: "dept", label: "Department" }],
-  extra: [{ key: "qty", label: "Qty", number: true }, { key: "item", label: "Item" }, { key: "stage", label: "Stage" }, { key: "machine", label: "Machine" }, { key: "mo", label: "MO" }],
+const NOTE = { key: "note", label: "Note" };
+/** Every cell of a row that will be saved, in the order a person puts them right on the card. */
+export const EDITS: Readonly<Record<RowKind, readonly { key: string; label: string; number?: true; options?: readonly string[] }[]>> = {
+  production: [{ key: "qty", label: "Qty", number: true }, { key: "part", label: "Part" }, { key: "parts_no", label: "Parts #" }, { key: "stage", label: "Stage" }, { key: "machine", label: "Machine" }, { key: "bom", label: "BoM" }, { key: "mo", label: "MO" }, { key: "fg", label: "FG" }, NOTE],
+  attendance: [{ key: "present", label: "Present", number: true }, { key: "absent", label: "Absent", number: true }, { key: "vacation", label: "Vacation", number: true }, { key: "rental", label: "Rental", number: true }, { key: "overtime", label: "Overtime hours", number: true }, { key: "leadman", label: "Leadmen", number: true }, { key: "dept", label: "Department" }, NOTE],
+  extra: [{ key: "qty", label: "Qty", number: true }, { key: "item", label: "Item" }, { key: "kind", label: "What it was", options: EXTRA_KINDS }, { key: "line", label: "Line", options: PRODUCT_LINES }, { key: "stage", label: "Stage" }, { key: "machine", label: "Machine" }, { key: "mo", label: "MO" }, NOTE],
 };
 
 /** A row on the card: its cells, and what asks for a look (none: it is read clearly and is counted). */
-export interface RowShown { kind: RowKind; /** Its place among the rows of its kind. */ at: number; cells: Record<string, string>; looks: string[] }
+export interface RowShown { kind: RowKind; /** Its place among the rows of its kind. */ at: number; cells: Record<string, string>; looks: string[]; /** Its day and shift, when they are not the paper's. */ when?: { day: string; shift: string } }
 export interface PaperShown { day: string; shift: string; rows: RowShown[]; /** Where the photo opens. */ photo?: string }
 export interface RowEdit { kind: RowKind; at: number; /** The cells as they should stand; none: the row is taken out. */ cells: Record<string, string> | null }
+/** What became of a row put right: the card anew, or why the person is asked first. */
+export type Mended<C> = { card: C } | { asks: string }
 
 const text = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 
 /** The rows as they stand on the card. `said`: what the app's review said of each. */
 export function paperShown(input: Row, said: Partial<Record<RowKind, readonly (readonly string[])[]>>): PaperShown | null {
+  const first = ROW_KINDS.flatMap((k) => (Array.isArray(input[k]) ? (input[k] as Row[]) : []))[0], day = text(first?.date), shift = text(first?.shift);
   const rows = ROW_KINDS.flatMap((kind) => (Array.isArray(input[kind]) ? (input[kind] as Row[]) : []).map((r, at): RowShown => ({
     kind, at, cells: Object.fromEntries(EDITS[kind].map(({ key }) => [key, text(r[key])])),
     looks: [...(r.sure === false ? [text(r.note) || "Hard to read"] : []), ...(said[kind]?.[at] ?? []).filter((w) => r.sure !== false || !/^hard to read/i.test(w))],
+    ...((text(r.date) !== day || text(r.shift) !== shift) && { when: { day: text(r.date), shift: text(r.shift) } }),
   })));
-  const first = ROW_KINDS.flatMap((k) => (Array.isArray(input[k]) ? (input[k] as Row[]) : []))[0];
-  return rows.length && first ? { day: text(first.date), shift: text(first.shift), rows } : null;
+  return rows.length ? { day, shift, rows } : null;
 }
+
+/** The input with the person's yes on every row the review asked about; the review drops it where nothing was asked. */
+export const anyway = (input: Row): Row => ({ ...input, ...Object.fromEntries(ROW_KINDS.flatMap((k) => (Array.isArray(input[k]) ? [[k, (input[k] as Row[]).map((r) => ({ ...r, record_anyway: true, ...(k === "attendance" && { replace: true }) }))]] : []))) });
+
+/** What the review asks, in words for the person: its own are for the one who prepares the card. */
+export const askedOf = (said: string): string | null => /^Flagged: ([\s\S]*?)\. Tell the person/.exec(said)?.[1].replace(/ \((record_anyway|replace)( and record_anyway)?\)/g, "") ?? null;
 
 /** The card's input with one row put right or taken out; a sentence when it cannot be. A row a person set is read clearly. */
 export function edited(input: Row, e: RowEdit): Row | string {
@@ -98,6 +112,9 @@ export function edited(input: Row, e: RowEdit): Row | string {
       if (n !== null && (!Number.isFinite(n) || n < 0)) return `${label} is a number.`;
       now[key] = n ?? v;
     }
+    // the product went with the order that stood there
+    const changed = (key: string) => text(now[key]) !== text(was[key]);
+    if ((changed("bom") || changed("mo")) && !changed("fg")) delete now.fg;
     // another figure is another row: a yes that was given to the one before does not hold
     if (EDITS[e.kind].some(({ key }) => text(now[key]) !== text(was[key]))) { delete now.record_anyway; delete now.replace; }
     rows[e.at] = now;

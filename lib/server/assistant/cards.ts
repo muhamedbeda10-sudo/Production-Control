@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { actionCard } from "@/lib/domain/aiActions";
 import { Refused } from "@/lib/domain/assistant/ask";
 import { CARD_STATE, CARD_TOLD, CARDS_MOST, CHANGES, type CardShown, type ChangeDef } from "@/lib/domain/assistant/changes";
-import { edited, paperShown, recordsOf, ROW_KINDS, type RowEdit } from "@/lib/domain/assistant/records";
+import { anyway, askedOf, edited, paperShown, recordsOf, ROW_KINDS, type Mended, type RowEdit } from "@/lib/domain/assistant/records";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { formatDayShort } from "@/lib/domain/format";
 import { actingAs, hiddenTabsOf } from "@/lib/server/auth";
@@ -41,20 +41,28 @@ function real(d: Desk, def: ChangeDef, input: Record<string, unknown>): Record<s
     if (s.includes("[[") || /^a\d+$/.test(s.trim())) throw new Refused(`"${k}" holds a symbol that was never given.`);
     return s;
   };
-  const words = (v: unknown): unknown => (typeof v === "string" ? said("a cell of a row", v) : Array.isArray(v) ? v.map(words) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, words(x)])) : v);
+  const dayOf = (k: string, v: string): string => {
+    const f = d.ledger.figureOf(v), day = f?.f === "day" ? String(f.v) : v;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Refused(`"${k}" is a day: write it as year-month-day.`);
+    return day;
+  };
+  const cell = (k: string, v: unknown): unknown => {
+    if (typeof v !== "string") return v;
+    if (k === "date") return dayOf(k, v);
+    const s = d.ledger.cell(v, k === "mo" || k === "bom" || k === "fg");
+    if (s.includes("[[")) throw new Refused(`"${k}" of a row holds a symbol that was never given.`);
+    return s;
+  };
   return Object.fromEntries(Object.entries(input).map(([k, v]) => {
-    if (v && typeof v === "object") return [k, words(v)]; // the rows of a paper
+    // the rows of a paper
+    if (Array.isArray(v)) return [k, v.map((r: Record<string, unknown>) => Object.fromEntries(Object.entries(r).map(([c, x]) => [c, cell(c, x)])))];
     if (typeof v !== "string") return [k, v];
     if (def.orders?.includes(k)) {
       const n = d.ledger.nameOf(v);
       if (n?.k !== "O") throw new Refused(`"${v}" is no symbol of an order. Look it up with find.`);
       return [k, n.label];
     }
-    if (def.days?.includes(k)) {
-      const f = d.ledger.figureOf(v), day = f?.f === "day" ? String(f.v) : v;
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Refused(`"${k}" is a day: write it as year-month-day.`);
-      return [k, day];
-    }
+    if (def.days?.includes(k)) return [k, dayOf(k, v)];
     return [k, said(k, v)];
   }));
 }
@@ -62,12 +70,13 @@ function real(d: Desk, def: ChangeDef, input: Record<string, unknown>): Record<s
 /** Words of the app for the model: neither a name of the plans nor one that this talk has hidden already. */
 export const goingOut = (d: Desk, said: string): string => d.ledger.covered(d.names.hidden(said, d.ledger, true));
 
+const shiftsOf = (input: unknown): string[] => [...new Set(ROW_KINDS.flatMap((k) => ((input as Record<string, { date?: string; shift?: string }[]> | null)?.[k] ?? []).map((r) => `${r.date} ${r.shift}`)))];
+
 /** Prepares one change for the person to press. What the model is told holds no real name. */
 export async function prepared(d: Desk, def: ChangeDef, raw: Record<string, unknown>): Promise<string> {
   if (d.cards.length >= CARDS_MOST) throw new Refused("No more changes fit under one answer. Say which are ready, and that the rest comes after them.");
   const tool = AI_TOOLS.find((t) => t.name === def.card)!;
   const { paper, ...rest } = raw, given = real(d, def, rest);
-  // the person's words are kept with the recording
   const input = def.name === "prepare_records" ? recordsOf(given, photoOf(d, paper), d.asked.slice(0, 4000)) : given;
   // the reason of a late order is kept on the newest day with papers
   if (def.card === "propose_delay_note") input.day = await paperDay(factoryDayISO(d.now));
@@ -85,7 +94,15 @@ export async function prepared(d: Desk, def: ChangeDef, raw: Record<string, unkn
   // unless they are the same letter for letter
   const what = def.card === "propose_machine_stop" ? JSON.stringify(got.action.changes) : def.card === "propose_delay_note" ? String(input.mo) : def.name === "prepare_records" ? String(input.photo_file_id ?? JSON.stringify(ROW_KINDS.map((k) => input[k]))) : `${input.day} ${input.shift} ${input.dept}`, key = `${def.card} ${what}`;
   const again = d.cards.findIndex((c) => c.key === key);
-  if (again >= 0) d.cards.splice(again, 1);
+  if (again >= 0) {
+    // a file with two shifts has one card: the second must not push the first one out
+    if (def.name === "prepare_records") {
+      const was = await prisma.aiAction.findUnique({ where: { id: d.cards[again].id }, select: { input: true } });
+      const lost = shiftsOf(was?.input).filter((x) => !shiftsOf(input).includes(x));
+      if (lost.length) throw new Refused("This file has a card already, with rows of another day or shift. Prepare all rows of the file together, each with its own date and shift.");
+    }
+    d.cards.splice(again, 1);
+  }
   d.cards.push({ id: got.action.id, key });
   const ready = d.cards.length > 1 ? ` ${d.cards.length} changes are ready under this answer now.` : "";
   return `${again >= 0 ? "Prepared, in the place of the one before." : "Prepared."}${ready} The app shows it whole under your answer, with the button that saves it. Nothing is saved yet: say in one sentence what is ready, and that it is saved when they press.`;
@@ -115,40 +132,56 @@ export async function cardsOf(userId: number, ids: readonly number[]): Promise<M
   })));
 }
 
-/** The person's press: saved through the page's own write as them, or left. */
+const underOf = (userId: number, id: number) => prisma.assistantAsk.findFirst({ where: { talk: { userId }, state: "done", answer: { path: ["cards"], array_contains: [id] } }, select: { id: true } });
+/** Closed with nothing written: the rows of its paper are still to be recorded. */
+const UNSAVED = ["stale", "expired", "failed"];
+
+/** The person's press: saved through the page's own write as them, or left. Rows of a paper whose figures moved since
+ *  are reviewed again and come back as a new card, with what the person put right on them. */
 export async function decideCard(user: User, id: number, save: boolean): Promise<CardShown> {
   // only one that stands under an answer the person was shown
-  const under = await prisma.assistantAsk.count({ where: { talk: { userId: user.id }, state: "done", answer: { path: ["cards"], array_contains: [id] } } });
-  if (!under || !(await cardsOf(user.id, [id])).size) throw new UserError(GONE, "stale");
+  if (!(await underOf(user.id, id)) || !(await cardsOf(user.id, [id])).size) throw new UserError(GONE, "stale");
   const r = await decideAiAction(user, id, save, AI_ACTIONS);
+  const now = await prisma.aiAction.findFirst({ where: { id, userId: user.id }, select: { tool: true, status: true } });
+  if (save && now?.tool === RECORDS && (now.status === "stale" || now.status === "expired")) {
+    const anew = await mendCard(user, id, null).catch(() => null);
+    if (anew && "card" in anew) return { ...anew.card, error: "Other records came in since, so the figures were taken again. Look at them and press once more." };
+  }
   if (!r.ok) throw new UserError(r.error);
   return (await cardsOf(user.id, [id])).get(id)!;
 }
 
-/** A row of a paper put right by the person: the card is made anew by the same review and stands in the place of the old
- *  one, which can be pressed no more. */
-export async function mendCard(user: User, id: number, edit: RowEdit): Promise<CardShown> {
-  const under = await prisma.assistantAsk.findFirst({ where: { talk: { userId: user.id }, state: "done", answer: { path: ["cards"], array_contains: [id] } } });
+/** A row of a paper put right by the person, or its card looked at again (no `edit`): the card is made anew by the same
+ *  review and stands in the place of the old one, which can be pressed no more. `yes`: they said to record what the
+ *  review asked about. */
+export async function mendCard(user: User, id: number, edit: RowEdit | null, yes = false): Promise<Mended<CardShown>> {
+  const under = await underOf(user.id, id);
   const was = under && (await prisma.aiAction.findFirst({ where: { id, userId: user.id, tool: RECORDS, toolUseId: { startsWith: MARK } } }));
   if (!was) throw new UserError(GONE, "stale");
-  if (was.status !== "proposed") throw new UserError("These rows were saved or left already.", "conflict");
-  const next = edited(was.input as Record<string, unknown>, edit);
+  if (was.status !== "proposed" && !UNSAVED.includes(was.status)) throw new UserError("These rows were saved or left already.", "conflict");
+  const next = edit ? edited(was.input as Record<string, unknown>, edit) : (was.input as Record<string, unknown>);
   if (typeof next === "string") throw new UserError(next);
-  const now = new Date(), tool = AI_TOOLS.find((t) => t.name === RECORDS)!, checked = checkToolInput(tool, next);
+  const now = new Date(), tool = AI_TOOLS.find((t) => t.name === RECORDS)!, checked = checkToolInput(tool, yes ? anyway(next) : next);
   if (!checked.ok) throw new UserError(checked.error);
   const hidden = hiddenTabsOf(user);
   if (!toolOpen(tool, hidden) || !toolAllowed(tool, user, checked.input)) throw new UserError("Your account may not record papers.");
   const got = await tool.run(checked.input, { user, hidden, now, todayISO: factoryDayISO(now), toolUseId: `${MARK}${randomUUID()}` });
-  if (!got.ok || !got.action) throw new UserError(got.text);
+  if (!got.ok || !got.action) {
+    const asks = askedOf(got.text);
+    if (asks) return { asks };
+    throw new UserError(got.text);
+  }
   const made = got.action.id;
   await prisma.$transaction(async (tx) => {
-    // two at once: the second finds the old one gone, and what it made is never shown
-    const { count } = await tx.aiAction.updateMany({ where: { id, status: "proposed" }, data: { status: "rejected", decidedAt: now } });
-    if (!count) throw new UserError("These rows were saved or left already.", "conflict");
+    // two cards of one answer put right at once: one after the other
+    await tx.$queryRaw`SELECT 1 FROM "AssistantAsk" WHERE "id" = ${under.id} FOR UPDATE`;
     const ask = await tx.assistantAsk.findUniqueOrThrow({ where: { id: under.id }, select: { answer: true } }), answer = ask.answer as { cards?: number[] };
-    await tx.assistantAsk.update({ where: { id: under.id }, data: { answer: { ...answer, cards: (answer.cards ?? []).map((c) => (c === id ? made : c)) } } });
+    // the same one twice, or pressed meanwhile: the second finds it gone, and what it made is never shown
+    const free = was.status === "proposed" ? (await tx.aiAction.updateMany({ where: { id, status: "proposed" }, data: { status: "rejected", decidedAt: now } })).count : 1;
+    if (!free || !answer.cards?.includes(id)) throw new UserError("These rows were saved or left already.", "conflict");
+    await tx.assistantAsk.update({ where: { id: under.id }, data: { answer: { ...answer, cards: answer.cards.map((c) => (c === id ? made : c)) } } });
   });
-  return (await cardsOf(user.id, [made])).get(made)!;
+  return { card: (await cardsOf(user.id, [made])).get(made)! };
 }
 
 /** What became of the cards of this talk, for the model: it does not see the presses. */

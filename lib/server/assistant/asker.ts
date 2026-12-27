@@ -90,6 +90,13 @@ export async function answer(id: number, provider: Provider): Promise<void> {
   }
 }
 
+/** What the person said for the change being asked: this question, and those before it since the last one that made a
+ *  change (the rows were typed there, and here only the shift that was missing). */
+function wordsOf(earlier: readonly { question: string; answer: unknown }[], now: string): string {
+  const at = earlier.findLastIndex((a) => ((a.answer as { cards?: unknown[] } | null)?.cards ?? []).length > 0);
+  return [...earlier.slice(at + 1).map((a) => a.question), now].join("\n");
+}
+
 async function asked(ask: Ask, provider: Provider, stop: AbortSignal): Promise<void> {
   const now = new Date(), { talk } = ask;
   const made = madeFor(provider.model), stamp = await stampOf(now);
@@ -101,9 +108,9 @@ async function asked(ask: Ask, provider: Provider, stop: AbortSignal): Promise<v
   const ledger = new Ledger(before.length ? (talk.ledger as unknown as LedgerKept) : null);
   const moved = before.length > 0 && talk.stamp !== stamp;
   if (moved) ledger.outdated();
-  const earlier = await prisma.assistantAsk.findMany({ where: { talkId: talk.id, id: { lt: ask.id } }, orderBy: { id: "asc" }, select: { files: true } });
+  const earlier = await prisma.assistantAsk.findMany({ where: { talkId: talk.id, id: { lt: ask.id } }, orderBy: { id: "asc" }, select: { files: true, question: true, answer: true } });
   const sent = [...new Map([...earlier.flatMap((a) => keptFiles(a.files)), ...files].map((f) => [f.id, f])).values()];
-  const desk = await deskOf(ledger, now, talk.userId, ask.question, sent);
+  const desk = await deskOf(ledger, now, talk.userId, wordsOf(earlier, ask.question), sent);
   const text = question(ask, desk, { moved, more: ask.detailed && before.length > 0, cards: await lastCards(ask, desk), last: await newSince(talk.userId, now), papers: await filesSaid(desk, files) });
   const messages: Message[] = [...before, { role: "user", content: files.length ? [...files.map(blockOf), { type: "text", text }] : text }];
   const reply = takenApart(await said(ask, provider, desk, messages, stop));

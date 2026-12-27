@@ -31,7 +31,7 @@ import { goingOut, prepared } from "./cards";
 
 // What the assistant's tools do (ADR 0142): each reads what the pages and the reports read, and hands the model symbols.
 
-export interface Desk { ledger: Ledger; names: Names; now: Date; /** Whose question it is. */ userId: number; /** The changes prepared for this answer. */ cards: { id: number; key: string }[]; /** The question as it was typed. */ asked: string; /** The files sent in this talk, by their symbol (P1). */ papers: ReadonlyMap<string, AskFile> }
+export interface Desk { ledger: Ledger; names: Names; now: Date; /** Whose question it is. */ userId: number; /** The changes prepared for this answer. */ cards: { id: number; key: string }[]; /** What the person typed for this change, over the questions it took. */ asked: string; /** The files sent in this talk, by their symbol (P1). */ papers: ReadonlyMap<string, AskFile> }
 
 /** The names of the plans in force, the open orders and the accounts: what is hidden in the words a person types. */
 const planNames = oncePerInputs(async (): Promise<{ k: NameLetter; names: string[] }[]> => {

@@ -47,7 +47,9 @@ export function takeDropped(): () => void {
     input.dispatchEvent(new Event("change", { bubbles: true }));
   };
   const over = (e: DragEvent) => { if (e.dataTransfer?.types.includes("Files") && box(e.target)) e.preventDefault(); };
-  const drop = (e: DragEvent) => put(e, e.dataTransfer), paste = (e: ClipboardEvent) => put(e, e.clipboardData);
+  const drop = (e: DragEvent) => put(e, e.dataTransfer);
+  // cells copied from Excel come as words and as a picture of them: the words are what is meant
+  const paste = (e: ClipboardEvent) => { if (!e.clipboardData?.types.includes("text/plain")) put(e, e.clipboardData); };
   document.addEventListener("dragover", over); document.addEventListener("drop", drop); document.addEventListener("paste", paste);
   return () => { document.removeEventListener("dragover", over); document.removeEventListener("drop", drop); document.removeEventListener("paste", paste); };
 }

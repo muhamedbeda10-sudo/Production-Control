@@ -6,7 +6,8 @@ import { withOrders } from "@/lib/domain/assistant/links";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import type { SinceShown } from "@/lib/server/assistant/since";
 import type { AskShown } from "@/lib/server/assistant/talks";
-import { PaperRows } from "./PaperRows";
+import type { Mend } from "./conversation";
+import { PaperCard } from "./PaperRows";
 
 /** The parts of an answer, with a link on each order. The parts are read first: a head with a link in it is none. */
 function partsOf(text: string, orders: readonly string[], boms?: readonly string[]): AnswerParts {
@@ -33,7 +34,7 @@ export function sinceTurn(s: SinceShown): Turn {
 }
 
 /** The questions of a conversation as Hadi's `Assistant` draws them: each one, then what became of it. */
-export function turnsOf(asks: readonly AskShown[], onCard: (card: CardShown, save: boolean) => void, onMend: (card: CardShown, edit: RowEdit) => Promise<string | null>): Turn[] {
+export function turnsOf(asks: readonly AskShown[], onCard: (card: CardShown, save: boolean) => void, onMend: (card: CardShown, edit: RowEdit | null, yes?: boolean) => Promise<Mend>): Turn[] {
   return asks.flatMap((a): Turn[] => {
     // an answer kept from an earlier release may miss a part that is new
     const said = a.answer, cards = a.cards ?? [], sources = said?.sources ?? [], buttons = said?.buttons ?? [];
@@ -48,7 +49,7 @@ export function turnsOf(asks: readonly AskShown[], onCard: (card: CardShown, sav
           ...(sources.length > 0 && { basis: "From the app's records" }),
           sources: sources.map((s) => ({ label: s.title, ...(s.said && { note: s.said }), ...(s.href && { href: s.href }) })),
           ...(buttons.length + cards.length > 0 && { body: <>
-            {cards.map((c) => <div key={c.id} className={c.state === "failed" ? "new-card-over" : undefined}><Proposal title={c.title} changes={c.changes} state={c.state} applyLabel={c.save} onApply={() => onCard(c, true)} onDiscard={() => onCard(c, false)} result={c.error || undefined}>{c.paper && <PaperRows paper={c.paper} open={c.state === "waiting"} onMend={(e) => onMend(c, e)} />}</Proposal></div>)}
+            {cards.map((c) => c.paper ? <PaperCard key={c.id} card={c} paper={c.paper} onCard={onCard} onMend={onMend} /> : <div key={c.id} className={c.state === "failed" ? "new-card-over" : undefined}><Proposal title={c.title} changes={c.changes} state={c.state} applyLabel={c.save} onApply={() => onCard(c, true)} onDiscard={() => onCard(c, false)} result={c.error || undefined} /></div>)}
             {buttons.length > 0 && <div className="hd-row new-ask-ways">{buttons.map((b) => <NextLink key={b.href + b.label} href={b.href} className="hd-btn"><span dir="auto">{b.label}</span></NextLink>)}</div>}
           </> }),
         }),

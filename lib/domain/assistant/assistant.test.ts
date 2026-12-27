@@ -309,3 +309,10 @@ describe("the person's words that come back in a change", () => {
     expect(ledger.covered("No machine 71001 on the list, 710012 is one.")).toBe("No machine O1 on the list, 710012 is one.");
   });
 });
+
+describe("the cells of a paper (#1372)", () => {
+  it("keep the codes the paper has of its own, and take a symbol only as a whole name", () => {
+    const l = new Ledger(), b = l.name("B", "250011E1");
+    expect([l.cell(`plate ${b}`, false), l.cell(b, false), l.cell(b, true), l.cell(`[[${b}]]`, false)]).toEqual([`plate ${b}`, b, "250011E1", "250011E1"]);
+  });
+});

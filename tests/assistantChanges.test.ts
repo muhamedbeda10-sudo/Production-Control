@@ -25,7 +25,7 @@ describe("the changes the assistant prepares", () => {
     // the day of a delay reason is the app's to say: the newest with papers
     for (const k of card.schema.required ?? []) if (!(c.card === "propose_delay_note" && k === "day")) expect(c.input_schema.required).toContain(k);
     for (const k of [...(c.orders ?? []), ...(c.days ?? [])]) expect(Object.keys(own)).toContain(k);
-  });
+  }, 30_000); // the first one loads every tool of the app
 
   it("the rows of a paper take what the app's card of a paper takes, and lack nothing it needs", async () => {
     const { AI_TOOLS } = await import("@/lib/server/ai/tools"), { checkToolInput } = await import("@/lib/server/ai/input");
@@ -52,6 +52,11 @@ describe("a paper's rows on their card", () => {
     const [row] = (edited(input, { kind: "production", at: 0, cells: { qty: "1,009", parts_no: "" } }) as typeof input).production;
     expect(row).toEqual({ date: "2026-12-20", shift: "Day", stage: "Cutting", part: "Tank", qty: 1009, note: "4 or 9" });
     expect((edited(input, { kind: "production", at: 0, cells: { qty: "4" } }) as typeof input).production[0].record_anyway).toBe(true);
+  });
+  it("another order takes its own product with it", () => {
+    const one = { production: [{ date: "2026-12-20", shift: "Day", stage: "Cutting", part: "Tank", qty: 4, fg: "FG-OLD", bom: "OLD" }] };
+    expect((edited(one, { kind: "production", at: 0, cells: { bom: "NEW", fg: "FG-OLD" } }) as typeof one).production[0]).toEqual({ ...one.production[0], bom: "NEW", fg: undefined });
+    expect((edited(one, { kind: "production", at: 0, cells: { bom: "NEW", fg: "FG-NEW" } }) as typeof one).production[0].fg).toBe("FG-NEW");
   });
   it("one is taken out, never the last, and nothing that is no number goes in", () => {
     const one = edited(input, { kind: "production", at: 0, cells: null }) as typeof input;

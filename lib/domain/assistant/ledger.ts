@@ -158,6 +158,9 @@ export class Ledger {
    *  it stood in the question, unless it is the person's own word. */
   meant(said: string): string { return this.filled(said.replace(BARE, (s) => (!this.typed.has(s) && (this.figures.has(s) || this.names.has(s)) ? `[[${s}]]` : s))); }
 
+  /** A cell of a paper: a bare symbol only when it is the whole of a name's cell, for a paper has codes of its own (B1). */
+  cell(said: string, isName: boolean): string { return isName ? this.meant(said) : this.filled(said); }
+
   /** Words of the app on their way out: a name that has a symbol in this talk goes as its symbol. */
   covered(said: string): string {
     let out = said;

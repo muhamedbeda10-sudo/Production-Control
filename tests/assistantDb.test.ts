@@ -184,7 +184,7 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
       const press = (card: number) => actingAs(owner, (user) => decideCard(user, card, true)), first = r.cards[0].id;
       await expect(mendCard(await db.user.findUniqueOrThrow({ where: { id: other } }), first, { kind: "extra", at: 1, cells: null })).rejects.toThrow(/not there/);
       await expect(mendCard(me, first, { kind: "extra", at: 1, cells: { qty: "many" } })).rejects.toThrow(/is a number/);
-      const mended = await mendCard(me, first, { kind: "extra", at: 1, cells: { qty: "1" } });
+      const mended = ((await mendCard(me, first, { kind: "extra", at: 1, cells: { qty: "1" } })) as { card: { id: number } }).card;
       expect(mended).toMatchObject({ state: "waiting", paper: { rows: [{}, { cells: { qty: "1", item: "Wire mesh" } }] } });
       expect((await T.askOf(owner, r.id))!.cards.map((c) => c.id)).toEqual([mended.id]);
       await expect(press(first)).rejects.toThrow(/not there/); // the old one is gone with its button
@@ -193,6 +193,22 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
       expect(await db.trackRow.count({ where: { tab: "extra" } })).toBe(before + 2);
       const kept = await db.trackRecording.findFirstOrThrow({ orderBy: { id: "desc" } });
       expect(kept).toMatchObject({ files: [{ name: "night.png" }], text: expect.stringContaining(ORDER) });
+      // the same rows from another file: the review asks, the person says yes, and then they are recorded
+      const again = await keepPaper(me, Buffer.concat([png, Buffer.from("2")]), "night.png");
+      const two = await send(model(call("prepare_records", { ...rows, extra: [extra(40, "Logo plate"), extra(2, "Wire mesh", { date: day, shift: "Night" })] }), call("prepare_records", { ...rows, extra: [extra(40, "Logo plate")] }), text("Ready.")), `تاني لـ ${ORDER}`, [again.id]);
+      expect(JSON.stringify(asked.at(-1)!.at(-1))).toMatch(/has a card already, with rows of another day or shift/);
+      expect(two.cards).toMatchObject([{ paper: { rows: [{ cells: { qty: "40" } }, { when: { shift: "Night" } }] } }]);
+      const same = { kind: "extra" as const, at: 0, cells: { qty: "4" } }, asks = await mendCard(me, two.cards[0].id, same);
+      expect(asks).toMatchObject({ asks: expect.stringMatching(/^extra work row 1/) });
+      expect(JSON.stringify(asks)).not.toMatch(/record_anyway|Tell the person/);
+      const yes = ((await mendCard(me, two.cards[0].id, same, true)) as { card: { id: number } }).card;
+      expect(yes).toMatchObject({ state: "waiting", paper: { rows: [{ cells: { qty: "4" }, looks: ["Recorded anyway"] }, { looks: [] }] } });
+      // prepared on an earlier day: the press takes the rows again and asks for another look, and nothing is saved by it
+      await db.aiAction.update({ where: { id: yes.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+      const anew = (await press(yes.id))!;
+      expect(anew).toMatchObject({ state: "waiting", error: expect.stringMatching(/press once more/), paper: { rows: [{ cells: { qty: "4" } }, {}] } });
+      expect(anew.id).not.toBe(yes.id);
+      expect(await db.trackRow.count({ where: { tab: "extra" } })).toBe(before + 2);
       // sent once more, it is said that this very file is recorded; and the talk goes on letter for letter
       await send(model(text("It is recorded already.")), "متسجلة ولا لأ؟", [file.id], r.talk);
       expect(JSON.stringify(asked.at(-1)!.at(-1))).toMatch(/P1 is the very file of a paper recorded on/);

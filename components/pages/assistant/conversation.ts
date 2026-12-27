@@ -26,6 +26,9 @@ const LOST = "This may not have reached the server. Check your connection and as
 const NOT_STOPPED = "The connection is away, so it is not stopped yet. It stops once the connection is back.";
 const EVERY = 900, AFTER_A_FAULT = 3000;
 
+/** Why a card could not be made anew, or what the review asks first; null: it was. */
+export type Mend = { error: string } | { asks: string } | null;
+
 let held = NOTHING, timer = 0, sent = 0;
 /** Moves on when another conversation is opened: what was asked for the one before is not put into it. */
 let turn = 0;
@@ -133,32 +136,38 @@ async function settled(askId: number, cardId: number): Promise<CardShown | null>
   for (let i = 0; i < SAVING_MOST; i++) {
     const now = await read<AskShown>(`ask=${askId}`), c = now.ok ? now.data.cards.find((x) => x.id === cardId) : undefined;
     if (c && c.state !== "busy") return c;
+    // another card took its place: its rows were reviewed again
+    if (now.ok && !c) { put(askId, now.data); return null; }
     if (!now.ok && i > 2) return null;
     await new Promise((f) => window.setTimeout(f, SAVING_EVERY));
   }
   return null;
 }
-const putCard = (c: CardShown) => set({ asks: held.asks.map((a) => (a.cards.some((x) => x.id === c.id) ? { ...a, cards: a.cards.map((x) => (x.id === c.id ? c : x)) } : a)) });
+/** `id`: the card it takes the place of. */
+const swapCard = (id: number, c: CardShown) => set({ asks: held.asks.map((a) => (a.cards.some((x) => x.id === id) ? { ...a, cards: a.cards.map((x) => (x.id === id ? c : x)) } : a)) });
+const putCard = (c: CardShown) => swapCard(c.id, c);
 /** The person's press on a change it prepared; says why when it was not saved. */
 export async function pressCard(card: CardShown, save: boolean): Promise<string | null> {
   if (card.state !== "waiting") return null;
   putCard({ ...card, state: "busy" });
   const r = await decideAssistantCard({ id: card.id, save }).catch(() => null);
-  if (r?.ok) { putCard(r.data); return r.data.error || null; }
+  if (r?.ok) { swapCard(card.id, r.data); return r.data.error || null; }
   // it may have been saved although its reply was lost: the server says how it stands
   const on = held.asks.find((a) => a.cards.some((x) => x.id === card.id));
   const now = on && await settled(on.id, card.id);
-  putCard(now || card);
+  if (held.asks.some((a) => a.cards.some((x) => x.id === card.id))) putCard(now || card);
   if (now && now.state !== "waiting") return now.error || null;
   return r?.error ?? "The connection was lost. Look whether it says saved before you press again.";
 }
 
-/** A row of a paper put right on its card, or taken out: the card comes anew. Says why when it could not. */
-export async function mendCard(card: CardShown, edit: RowEdit): Promise<string | null> {
-  const r = await mendAssistantCard({ id: card.id, ...edit }).catch(() => null);
-  if (!r) return "This did not reach the server. Check your connection and try again.";
-  if (!r.ok) return r.error;
-  set({ asks: held.asks.map((a) => (a.cards.some((x) => x.id === card.id) ? { ...a, cards: a.cards.map((x) => (x.id === card.id ? r.data : x)) } : a)) });
+/** A row of a paper put right on its card, or taken out; none: its figures taken again. The card comes anew, or says why
+ *  not, or what the review asks the person first (`asks`). */
+export async function mendCard(card: CardShown, edit: RowEdit | null, yes = false): Promise<Mend> {
+  const r = await mendAssistantCard({ id: card.id, edit, yes }).catch(() => null);
+  if (!r) return { error: "This did not reach the server. Check your connection and try again." };
+  if (!r.ok) return { error: r.error };
+  if ("asks" in r.data) return r.data;
+  swapCard(card.id, r.data.card);
   return null;
 }
 
