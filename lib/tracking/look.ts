@@ -3,7 +3,7 @@
 import type { Glance, LookDays, LookTone } from "@/lib/domain/look";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { NEED_STAGES, type NeedRow } from "./orderNeeds";
-import { furthestBehind, orderSentence, saysOf, type Expected } from "./orderSays";
+import { holdsMost, orderSentence, saysOf, type Expected } from "./orderSays";
 import type { PlanRoad } from "./planRoads";
 import { perDay } from "./planRoads";
 
@@ -15,7 +15,7 @@ const SHORT: Record<string, string> = { Cut: "Cut", Press: "Press", Bend: "Bend"
 
 /** An order's way through its stations, the component that holds it first. */
 export function roadOf(needs: readonly NeedRow[]): Glance["road"] {
-  const worst = furthestBehind(needs), stages = NEED_STAGES.filter((s) => needs.some((r) => r.stages.some((x) => x.stage === s)));
+  const worst = holdsMost(needs), stages = NEED_STAGES.filter((s) => needs.some((r) => r.stages.some((x) => x.stage === s)));
   const order = [...needs].filter((r) => r.need > 0).sort((a, b) => Number(b === worst) - Number(a === worst) || b.left / b.need - a.left / a.need);
   if (!order.length || !stages.length) return undefined;
   return {
@@ -26,7 +26,7 @@ export function roadOf(needs: readonly NeedRow[]): Glance["road"] {
 
 /** What an order says first, and what holds it. */
 export function orderWords(f: { ordered: number; left: number }, needs: readonly NeedRow[], expected: Record<string, Expected>, daysLate: number | null): { lead: string; tone: LookTone; holds?: string; expected: string | null } {
-  const top = furthestBehind(needs), days = needs.filter((r) => r.left > 0).map((r) => expected[r.key]?.day ?? null);
+  const top = holdsMost(needs), days = needs.filter((r) => r.left > 0).map((r) => expected[r.key]?.day ?? null);
   return {
     lead: orderSentence(f, needs, expected, daysLate).lead, tone: daysLate ? "danger" : f.left > 0 ? "warning" : "success",
     ...(top ? { holds: `${top.name}: ${saysOf(top).replace(/^./, (c) => c.toLowerCase())}` } : {}),
