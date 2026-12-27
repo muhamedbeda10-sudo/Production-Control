@@ -5,7 +5,7 @@ import type { BoardRow, HeldAt } from "@/lib/domain/orderBoard";
 import type { ProductLine } from "@/lib/domain/lines";
 import type { Station } from "@/lib/domain/stationList";
 import { DONE_LABEL, NEED_STAGES, plural, TR_NAME, type NeedRow, type NeedStage } from "./orderNeeds";
-import { furthestBehind, missingWords, type Expected } from "./orderSays";
+import { holdsMost, missingWords, type Expected } from "./orderSays";
 import { PLAN_PARTS } from "@/lib/domain/componentName";
 
 export type Tone = "bad" | "mid" | "ok";
@@ -26,7 +26,7 @@ const them = (r: NeedRow, n = 2) => plural(r.name, n);
 export function holdOf(rows: readonly NeedRow[], order: Pick<BoardRow, "held" | "heldPart"> | null): { row: NeedRow; stage: NeedStage } | null {
   const at = order ? AT[order.held] : undefined, named = at ? rows.find((r) => r.name === order!.heldPart && r.stages.some((s) => s.stage === at && s.done < r.need)) : undefined;
   if (named && at) return { row: named, stage: at };
-  const row = furthestBehind(rows);
+  const row = holdsMost(rows);
   return row?.holds ? { row, stage: row.holds } : null;
 }
 

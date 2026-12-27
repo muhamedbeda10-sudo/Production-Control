@@ -25,6 +25,8 @@ export interface NeedRow {
   holds: NeedStage | null;
   /** Units not through its last making stage yet. */
   left: number;
+  /** The component one order is held by, as Orders names it (R031); never set over several orders. */
+  holdsOrder?: true;
   words: string; parts: NeedPart[];
 }
 
@@ -89,7 +91,7 @@ export function needRows(board: Pick<OrderBoard, "line" | "columns">, cells: rea
       by.set(stage, own.reduce((n, o, i) => n + (o.get(stage) ?? NEED_STAGES.slice(0, NEED_STAGES.indexOf(stage)).reverse().map((s) => o.get(s)).find((x) => x !== undefined) ?? mine[i].need), 0));
     }
     const stages = NEED_STAGES.flatMap((stage) => (by.has(stage) ? [{ stage, done: by.get(stage)! }] : []));
-    return [rowOf(c.key, c.label, mine.reduce((n, m) => n + m.need, 0), stages, g)];
+    return [{ ...rowOf(c.key, c.label, mine.reduce((n, m) => n + m.need, 0), stages, g), ...(cells.length === 1 && mine[0].holds ? { holdsOrder: true as const } : {}) }];
   });
   for (const g of grid) {
     if (used.has(g)) continue;
