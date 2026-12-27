@@ -20,7 +20,7 @@ export interface MacroDays { newest: string; days: readonly string[] }
 
 export const MACRO_LIMITS = { macros: 12, steps: 8, /** Hadi's maker gives a name so long. */ name: 20, label: 80, to: 600, other: 1500 } as const;
 /** A day or period further back than this is that very day, not "so many days ago". */
-const MOVES = { days: 6, period: 7, span: 92 } as const;
+const MOVES = { days: 6, span: 92, /** Lengths picked as "the last so many days", on whatever day of the month they begin. */ last: [7, 14, 30] as readonly number[] } as const;
 
 export const isPageStep = (s: MacroStep): s is PageStep => s.do === "open";
 
@@ -63,7 +63,8 @@ export function pageSays(address: string): string {
   const name = report ? `${report.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase())} report` : at.path === "/trace" ? said("mo") || said("bom") || "Order" : page!.views?.[said("view")] ?? page!.label;
   const line = said("line"), only = { late: "late", soon: "will be late", unsaid: "no reason yet", week: "on the week plan", nomap: "no parts map" }[said("only")];
   const shift = said("shift").toLowerCase();
-  return [name, isProductLine(line) && LINE_WORD[line], only, said("find") || said("q"), shift === "day" || shift === "night" ? `${shift} shift` : ""].filter(Boolean).join(", ").slice(0, MACRO_LIMITS.label);
+  const month = said("month"), week = at.path === "/plans" ? said("plan") : "";
+  return [name, week && `week ${week}`, isProductLine(line) && LINE_WORD[line], month && month !== "all" && month, only, said("find") || said("q"), shift === "day" || shift === "night" ? `${shift} shift` : ""].filter(Boolean).join(", ").slice(0, MACRO_LIMITS.label);
 }
 
 /** The page on screen as a step: a day of the last few moves with the days, an older one stays that day. */
@@ -78,9 +79,9 @@ export function stepOf(address: string, d: MacroDays, file = false): PageStep | 
     if (one === d.newest || back === 0) moves = true;
     else if (back > 0 && back <= MOVES.days) { when = { back }; moves = true; }
   } else if (isISO(from) && isISO(to) && from < to) {
-    const end = daysBetweenISO(to, d.newest);
-    if (to === d.newest && from === `${d.newest.slice(0, 7)}-01`) when = { month: true };
-    else if (end >= 0 && end <= MOVES.period && daysBetweenISO(from, to) <= MOVES.span) when = { from: daysBetweenISO(from, d.newest), to: end };
+    // only a period that runs up to the newest day moves with it: a finished month or week is that one
+    const long = daysBetweenISO(from, to) + 1;
+    if (to >= d.newest && long <= MOVES.span) when = from === `${to.slice(0, 7)}-01` && !MOVES.last.includes(long) ? { month: true } : { from: long - 1, to: 0 };
     moves = !!when;
   }
   if (moves) for (const k of [...DAY_WORDS, ...OF_A_DAY]) q.delete(k);

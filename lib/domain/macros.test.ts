@@ -26,6 +26,11 @@ describe("a page as a step", () => {
   });
   it("moves a period: the month so far, the last days, one day; an older period stays", () => {
     expect(stepOf("/reports/production?from=2026-12-01&to=2026-12-26", D)!.when).toEqual({ month: true });
+    // a month that is over is asked for on another day of the next one
+    expect(stepOf("/reports/production?from=2026-11-01&to=2026-11-30", { newest: "2026-12-05", days: ["2026-12-05"] })).not.toHaveProperty("when");
+    // seven days picked on the seventh are seven days; a period up to today, past the newest papers, moves too
+    expect(stepOf("/reports/machines?from=2026-12-01&to=2026-12-07", { newest: "2026-12-07", days: ["2026-12-07"] })!.when).toEqual({ from: 6, to: 0 });
+    expect(stepOf("/reports/machines?from=2026-12-14&to=2026-12-27", D)!.when).toEqual({ from: 13, to: 0 });
     const week = stepOf("/reports/machines?from=2026-12-20&to=2026-12-26", D)!;
     expect(week.when).toEqual({ from: 6, to: 0 });
     expect(addressOf(week, NEXT)).toBe("/reports/machines?from=2026-12-21&to=2026-12-27");
@@ -42,6 +47,10 @@ describe("a page as a step", () => {
     for (const to of ["https://a.b/today", "//a.b/today", "/\\a.b", "/api/v1/me", "/login", "today", "/reports/../api"]) expect(stepOf(to, D), to).toBeNull();
   });
   it("names an order by its number", () => expect(pageSays("/trace?mo=1-001&line=MB")).toBe("1-001, meter boxes"));
+  it("says a month and a week that stay as they are", () => {
+    expect(pageSays("/plans?view=week&plan=51")).toBe("The week's plan, week 51");
+    expect(pageSays("/orders?view=order&line=TR&month=Nov+2026")).toBe("All orders, transformers, Nov 2026");
+  });
 });
 
 describe("the one check", () => {
