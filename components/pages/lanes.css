@@ -3,6 +3,7 @@
 /* a drawing is as long as it is; on a page held to the window it scrolls in its place, its question staying above it */
 .drawn[data-view="drawing"] { grid-auto-rows: max-content; overflow-y: auto; }
 .drawn[data-view="drawing"] > .drawn-ask { position: sticky; inset-block-start: 0; z-index: 2; padding-block-end: 6px; background: var(--hd-bg); }
+.hd-fillpage .drawn[data-view="drawing"] > .drawn-ask { background: var(--hd-surface); }
 .drawn-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-inline: var(--hd-gutter); }
 .drawn-ask h2 { margin: 0; font-size: 20px; font-weight: 650; }
 .drawn-ask > .hd-segmented { margin-inline-start: auto; }
