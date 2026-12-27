@@ -3,7 +3,7 @@
 import { createContext, Fragment, Suspense, use, type ReactNode } from "react";
 import { Spark } from "hadi-ui";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
-import { rowsOf, type CardPiece } from "@/lib/domain/cardPieces";
+import type { CardPiece } from "@/lib/domain/cardPieces";
 import { foldWent, type FigureDays, type Went } from "@/lib/domain/reports/figureDays";
 
 export type Behind = Promise<FigureDays | null>;
@@ -41,7 +41,7 @@ function Drawn({ of, at, kind, pieces }: { of: Behind; at: string; kind: "made" 
   if (!d || !v) return null;
   const target = kind === "made" ? d.target[at] : undefined, went = kind === "made" ? d.went[at] ?? [] : [], parts = kind === "made" ? d.parts[at] ?? [] : [], loose = parts.reduce((t, w) => t + w.n, 0), longest = (of: readonly Went[]) => Math.max(1, ...of.map((w) => w.n));
   const draw = (p: CardPiece): ReactNode => {
-    const { id } = p, n = rowsOf("figure", p);
+    const { id } = p, n = p.most ?? 0;
     if (id === "days") return v.filter((x) => x !== null).length > 1 && v.some((x) => x) && <>
       <small>{kind === "share" ? "% of the target" : d.pcs[at] ? "Pieces" : "Whole units"}, its last {Math.min(n, d.days.length)} recorded days{target ? `. The line is the target, ${figure(target)}` : ""}</small>
       <Days days={d.days.slice(-n)} values={v.slice(-n)} target={target} share={kind === "share"} />

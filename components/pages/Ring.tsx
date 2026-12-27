@@ -9,6 +9,8 @@ import { ringOfRow } from "@/components/pages/rowRing";
 import { useMacros } from "@/components/pages/macros/useMacros";
 import type { NavPage } from "@/lib/domain/appNav";
 
+export { RingButton } from "hadi-ui"; // its button in the frame comes with it, after the page
+
 const SIZE = 18;
 /** The order or BoM a row leads to, by its link to that page. */
 const linkOf = (row: Element | null) => row?.querySelector<HTMLAnchorElement>('a[href^="/trace?"]') ?? null;

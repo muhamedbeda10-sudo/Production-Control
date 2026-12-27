@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { foldWent } from "./reports/figureDays";
-import { CARD_KINDS, CARD_PIECES, keptPieces, PIECE_MOST, shippedPieces } from "./cardPieces";
+import { CARD_KINDS, CARD_PIECES, cardsHeld, keptPieces, PIECE_MOST, rowsOf, shippedPieces } from "./cardPieces";
 import { checkPieces, PIECE_WORDS, piecesSaid } from "./cardPieceWords";
 
 describe("what a card holds", () => {
@@ -33,6 +33,12 @@ describe("what a card holds", () => {
     expect(checkPieces("figure", [{ id: "days", most: 8 }])).toMatch(/1 to 7/);
     expect(foldWent([{ to: "a", n: 5 }, { to: "b", n: 3 }, { to: "9 more", n: 2, more: 9 }], 1)).toEqual([{ to: "a", n: 5 }, { to: "10 more", n: 5, more: 10 }]);
     expect(foldWent([{ to: "a", n: 5 }, { to: "b", n: 3 }], 1)).toHaveLength(2);
+  });
+  it("says for every kind of card how many rows each piece draws: a changed list's number, else its own", () => {
+    const held = cardsHeld({ machine: [{ id: "made", most: 7 }, { id: "shifts" }] });
+    expect(held.machine).toEqual([{ id: "made", most: 7 }, { id: "shifts" }]);
+    expect(held.name).toEqual([{ id: "row", most: 5 }, { id: "opens" }]);
+    expect(CARD_KINDS.every((k) => held[k].every((p) => (p.most ?? 0) === rowsOf(k, { id: p.id, most: p.most })))).toBe(true);
   });
   it("is said by its pieces' titles", () => {
     expect(piecesSaid("order", [{ id: "made", most: 3 }, { id: "due" }])).toBe("Finished of each component (3), Due");
