@@ -525,6 +525,8 @@ a.fmap-stop:hover { background: var(--hd-quiet); }
 .new-macro[data-gone] strong{text-decoration:line-through}
 /* The bar of a macro stands over a phone's menu, not on it: a person goes from page to page while it is open */
 :root:has(.hd-bottom) .hd-stepbar { inset-block-end: calc(var(--hd-bottom-size, 57px) + 12px); }
+/* On a narrow window a table is as wide as the screen already, and a second quick press on Full screen would reach the card under it: a Reading is right saves at one press */
+@media (max-width: 640px) { .hd-toolbar .hd-btn:has(> .lucide-maximize-2) { display: none; } }
 
 /* Plans, Month against month: a change off one line, more to its right and less to its left. */
 .change b { font-size: 1.5rem; font-variant-numeric: tabular-nums; }

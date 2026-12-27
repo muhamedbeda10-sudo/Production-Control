@@ -169,6 +169,9 @@
 .week-says li::before { content: ""; display: inline-block; inline-size: 10px; block-size: 10px; margin-inline-end: 6px; border-radius: 3px; background: var(--hd-muted); print-color-adjust: exact; }
 .week-says [data-is="fits"]::before { background: var(--hd-success-fill); }
 .week-says [data-is="short"]::before { background: var(--hd-warning-fill); }
+.stands { display: grid; gap: 4px; }
+.stands i { display: flex; gap: 2px; block-size: 12px; border-radius: 6px; overflow: hidden; print-color-adjust: exact; }
+.stands u { flex: 0 1 0; min-inline-size: 3px; }
 .week-track { display: flex; gap: 3px; max-inline-size: 120px; margin-block: 4px 2px; }
 .week-track i { flex: 1; block-size: 8px; border-radius: 4px; background: var(--hd-track); overflow: hidden; print-color-adjust: exact; }
 .week-track u { display: block; block-size: 100%; background: var(--hd-success-fill); }

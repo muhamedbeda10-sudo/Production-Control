@@ -60,7 +60,8 @@ export function useMacros({ onGo, onMacros }: { onGo: (to: string | (() => void)
   // typed work is asked about first; the bar comes only when the page was really left
   const goTo = (macro: Macro, steps: PageStep[], at: number, days: MacroDays, made: readonly number[] = []) => {
     const s = steps[at];
-    if (!s) { setRun(null); return; }
+    // past the last step the bar stays a moment, so a second quick press on Done does not reach what lies under it
+    if (!s) { setTimeout(() => setRun((now) => (now === run ? null : now)), 500); return; }
     onGo(() => { const to = addressOf(s, days); router.push(to); setRun(steps.length > 1 ? { macro, steps, at, days, made: [...made, at] } : null); if (!made.includes(at)) void take(s, to); });
   };
   const start = async (asked: Macro) => {

@@ -1,5 +1,7 @@
 # Orders opens on who to call, and the handover stands inside it
 
+> "Will be late" and the expected days changed by ADR 0148: one calculation, one day on every page.
+
 Beda 27-12: the application confuses more than it solves; asked for pages that each end in a decision, with the plan first. The plan was agreed the same day ("4 صفحات والقواعد"): four pages (Today, Orders, Plans, Report) and Setup, in place of five and a planned sixth. This is its first piece (#1324); Plans (#1325) and Today (#1326) follow. It changes point 1 of ADR 0130 (which pages) and what ADR 0132 opened Orders on.
 
 ## Decision

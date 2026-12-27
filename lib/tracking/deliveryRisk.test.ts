@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ENG } from "./engine";
 import { readInputsFile } from "./numberLock";
 import { orderHref } from "@/lib/domain/links";
-import { deliveryRiskMarkdown, deliveryRiskOf, willBeLateOf } from "./deliveryRisk";
+import { deliveryRiskMarkdown, deliveryRiskOf, dueOrdersOf } from "./deliveryRisk";
 import { countOn } from "./watchList";
 
 const base = readInputsFile(fileURLToPath(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url)));
@@ -33,15 +33,10 @@ describe("the orders at risk, as the tool and the morning alert list them (ADR 0
   });
 });
 
-describe("what the pages say will be late (R015, ADR 0141)", () => {
-  const w = willBeLateOf(out), risk = deliveryRiskOf(out, base.rd as number);
-  it("a transformer order open, not late, and projected after its due day, however far that is; each order once", () => {
-    const want = new Set(out.result.orders.filter((o) => o.tab === "TX" && o.status === "In Progress" && Number(o.projectedFinish) > Number(o.dueDate)).map((o) => String(o.mo)));
-    expect(new Set(w.TR.map((o) => o.mo))).toEqual(want);
-    expect(w.TR).toHaveLength(want.size);
-    for (const o of risk.byLine.TR) if (out.result.orders.find((x) => String(x.mo) === o.mo)?.status === "In Progress") expect(want.has(o.mo)).toBe(true);
-  });
-  it("the panels and the meter boxes stay the engine's at risk", () => {
-    expect([w.LV, w.MB]).toEqual([risk.byLine.LV, risk.byLine.MB]);
+describe("what the pages judge will be late by (R015)", () => {
+  it("every order with its due day, whether it is open and not late, and the engine's at risk", () => {
+    const due = dueOrdersOf(out), risk = Object.values(deliveryRiskOf(out, base.rd as number).byLine).flat();
+    expect(due.filter((o) => o.open)).toHaveLength(out.result.orders.filter((o) => o.status === "In Progress").length);
+    for (const r of risk) expect(due.find((o) => o.line === r.line && o.mo === r.mo && o.atRisk)).toMatchObject({ due: r.due });
   });
 });

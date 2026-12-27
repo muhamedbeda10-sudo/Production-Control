@@ -7,13 +7,15 @@ import type { LateWord } from "@/lib/domain/stationList";
 import { deptLabel } from "@/lib/domain/terms";
 import type { LedgerKind } from "@/lib/domain/traceLedger";
 import { delaysOfMo, type DelayRow } from "@/lib/tracking/delays";
+import { endKey, lastEnd, type OrderEnd } from "@/lib/domain/orderEnd";
 import { expectedOf, type Expected } from "@/lib/tracking/orderSays";
 import type { LvTrackerRow } from "@/lib/tracking/trackerRows";
-import { componentFinishView } from "./componentFlow";
+import { componentFinishView, orderEndsView, soonEnough } from "./componentFlow";
 import { delaysView } from "./delays";
 import { withLine } from "./line";
 import { getLvTrace } from "./lvTrace";
 import { lateList, wordsOf } from "./ordersByStation";
+import { paperDay } from "./tracking";
 import { oneOrder, type OneOrder } from "./oneOrder";
 import { logError } from "./errorLog";
 import { bomHasPartsMap } from "./partsMap";
@@ -28,7 +30,7 @@ export interface OrderPaper {
   id: string; kind: LedgerKind; day: string; shift: string; mo: string; stage: string; machine: string; item: string;
   partsNo: string; pieces: number | null; qty: number; source: string;
 }
-export interface OrderFinish { expected: Record<string, Expected>; paceDays: number | null }
+export interface OrderFinish { /** The order's one expected finish (R035), of a BoM the last of its orders'. */ whole: OrderEnd | null; expected: Record<string, Expected>; paceDays: number | null }
 export interface OrderPage {
   scope: "mo" | "bom"; name: string; bom: string;
   one: OneOrder | null; figures: OrderFiguresIn;
@@ -43,19 +45,15 @@ export interface OrderPage {
   siblings: string[]; noPartsMap: boolean;
 }
 
-/** How long the page waits for the expected finish: kept per change of the inputs, it is there at once. Its first making reads the stored facts of the last 40 days, which a write leaves to
- *  be built again: then the page opens without it and fills it in. */
-const FINISH_WAIT_MS = 200;
-
 export async function orderPage(line: ProductLine, of: { mo?: string; bom?: string }, day: string, see: { closeout: boolean }): Promise<{ page: OrderPage; later: Promise<OrderFinish> | null } | null> {
-  const flow = componentFinishView(day).catch((e) => { console.error("[order] expected finish", e); return null; });
+  const flow = paperDay(day).then((x) => Promise.all([componentFinishView(x), orderEndsView(day)])).catch((e) => { console.error("[order] expected finish", e); return null; });
   const [records, one, late, delays] = await Promise.all([
     recordsOf(line, of, day, see.closeout), oneOrder(line, of, day), lateList(day), of.mo ? delaysView() : null,
   ]);
   if (!records) return null;
   const mos = one?.rows.map((r: BoardRow) => r.mo) ?? [];
-  const finishing = flow.then((f): OrderFinish => ({ expected: one && f ? expectedOf(one.needs, mos, f.rows.filter((r) => r.line === line)) : {}, paceDays: f?.paceDays ?? null })).catch((e: unknown): OrderFinish => { logError("the expected finish of an order failed", e); return { expected: {}, paceDays: null }; });
-  const finish = await Promise.race([finishing, new Promise<null>((r) => setTimeout(() => r(null), FINISH_WAIT_MS))]);
+  const finishing = flow.then((got): OrderFinish => { const [f, ends] = got ?? []; return { whole: lastEnd(mos.flatMap((m) => ends?.get(endKey(line, m)) ?? [])), expected: one && f ? expectedOf(one.needs, mos, f.rows.filter((r) => r.line === line)) : {}, paceDays: f?.paceDays ?? null }; }).catch((e: unknown): OrderFinish => { logError("the expected finish of an order failed", e); return { whole: null, expected: {}, paceDays: null }; });
+  const finish = await soonEnough(finishing);
   const page: OrderPage = {
     ...records, one, finish, scope: of.mo ? "mo" : "bom",
     late: Object.fromEntries(wordsOf((late ?? []).filter((o) => o.line === line))),
