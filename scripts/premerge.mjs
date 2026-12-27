@@ -89,4 +89,4 @@ const buildResults = args.has("--no-build") || checksFailed ? [] : await runChec
 const failed = report([...appResults, ...plannerResults, ...buildResults]);
 
 console.log(failed.length ? `\ncheck:premerge FAILED: ${failed.join(", ")}` : `\ncheck:premerge passed${plannerResults.length ? " (planner included)" : ""}.`);
-process.exit(failed.length ? 1 : 0);
+process.exitCode = failed.length ? 1 : 0; // not process.exit: it cuts a long log short before the failure's name

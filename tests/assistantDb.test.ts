@@ -47,6 +47,8 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", { timeout: 40_000
     const make = async (name: string, isOwner: boolean) => (await db.user.create({ data: { email: `${name}-${Date.now()}@x.co`, name, passwordHash: "x:y", isOwner, isAdmin: isOwner } })).id;
     owner = (await db.user.findFirst({ where: { isOwner: true } }))?.id ?? (await make("Owner", true));
     other = await make("Other", false);
+    // an empty database holds no inputs yet, and a paper is recorded beside them
+    await db.trackMeta.upsert({ where: { id: 1 }, update: {}, create: { id: 1, rd: 46364, shift: "Shift: Day + Night", source: "file", rows: 1, engineVer: "test", importedAt: new Date() } });
   });
   beforeEach(async () => {
     asked.length = 0; days.now = [];
