@@ -57,7 +57,7 @@ export function AskedPage({ asks, next, lines, canAsk, d }: { asks: Asks; next: 
       <Menu align="end" trigger={<Button variant="quiet" icon={<Ellipsis size={18} aria-hidden />} aria-label={`More for ${r.what}`} />} items={menu(r)} />
     </span> },
   ];
-  const { onShown, shown } = useShown(rows, (r) => String(r.id)), excel = () => void downloadXlsx(shown().map((r) => ({ BoM: r.bom, Order: r.mo, Line: LINE_NAME[r.line], Department: r.to, "Asked for": r.what, "Needed by": r.due, Asked: r.qty ?? "", "Came since": r.came ?? "", Short: r.short ?? "", "How it stands": ASK_STATE_LABEL[r.state], Note: r.beside })), `Asked for ${asks.today}`, "Asked for");
+  const { onShown, shown } = useShown(rows, (r) => String(r.id)), excel = () => downloadXlsx(shown().map((r) => ({ BoM: r.bom, Order: r.mo, Line: LINE_NAME[r.line], Department: r.to, "Asked for": r.what, "Needed by": r.due, Asked: r.qty ?? "", "Came since": r.came ?? "", Short: r.short ?? "", "How it stands": ASK_STATE_LABEL[r.state], Note: r.beside })), `Asked for ${asks.today}`, "Asked for");
   const sendOf = (r: AskRow): ToSend => ({ ...r, day: asks.today, papersTo: asks.papersTo, done: r.now?.done ?? null, need: r.now?.need ?? null });
   return (
     <>
