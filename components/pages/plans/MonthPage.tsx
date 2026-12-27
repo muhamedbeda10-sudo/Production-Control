@@ -1,19 +1,24 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Download } from "lucide-react";
 import { Bridge, Button, Chart, DataTable, Empty, Link, LyingBars, Notice, PageBar, Section, Segmented, Status, useMedia, type Column } from "hadi-ui";
 import { Page } from "@/components/pages/Page";
 import { downloadWorkbook } from "@/components/downloadXlsx";
+import { LineSign } from "@/components/pages/PartSign";
+import { LateBar, LeftBar } from "@/components/pages/orders/Bars";
+import { lineColor } from "@/components/pages/report/look";
 import { PlansTabs } from "@/components/pages/plans/PlansTabs";
 import { QuietHead } from "@/components/pages/QuietHead";
 import { useOpen } from "@/components/pages/panel/useOpen";
 import { useAddress } from "@/components/pages/useAddress";
-import { formatDayShort, formatFigure } from "@/lib/domain/format";
+import { formatDayShort, formatFigure, formatPercent } from "@/lib/domain/format";
 import { hrefWithLine, LINE_NAME, lineParam, type ProductLine } from "@/lib/domain/lines";
+import { HELD_LABEL } from "@/lib/domain/orderBoard";
 import { ordersHref, plansHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { PlanCard, PlansOverview } from "@/lib/server/plansPage";
+import type { WeekPlan } from "@/lib/tracking/planHistory";
 import type { KindRow } from "@/lib/tracking/workRules";
 import { lateTitle, perDay, queueTitle, roadsTitle, weekDaysTitle, weekTitle, type LateLine, type RoadState, type StationQueue } from "@/lib/tracking/planRoads";
 
@@ -59,7 +64,7 @@ export function MonthPage({ plan, d, late, ended }: { plan: PlansOverview; d: Pa
         <div className="plan-two">
           <Section title="What is left, by type" note="Every open order, older months too"
             end={plan.types.length > 1 && <Segmented label="Line" value={of.line} onChange={(v) => setOf(v)} options={plan.types.map((t) => ({ value: t.line, label: phone ? t.line : LINE_NAME[t.line] }))} />}>
-            <DataTable label={`What is left, ${LINE_NAME[of.line]}`} zoom={false} noun={{ one: "type", other: "types" }} columns={kindColumns(of.line, d, phone)} rows={of.rows} rowKey={(r) => r.kind}
+            <DataTable label={`What is left, ${LINE_NAME[of.line]}`} zoom={false} noun={{ one: "type", other: "types" }} columns={kindColumns(of.line, d, phone, Math.max(1, ...of.rows.map((r) => r.late)))} rows={of.rows} rowKey={(r) => r.kind}
               empty={<Empty title="Nothing is left">Every order of this line is finished.</Empty>} />
           </Section>
           <Section title={plan.queuesAre === "failed" ? "The queues are not known just now" : plan.queuesAre === "early" ? `Nothing is recorded up to ${formatDayShort(d.day)}` : queueTitle(plan.queues)} note="Working days to clear what waits, by the slowest component">
@@ -93,12 +98,12 @@ function LineCard({ road: r, over, end, d }: { road: PlanCard; /** No working da
   const s = STATE[r.state], name = LINE_NAME[r.line], says = Math.round(r.end ?? r.done), share = (n: number) => `${Math.min(100, (n / Math.max(1, r.planned)) * 100)}%`;
   return (
     <article className="plan-card" data-look-line={r.line}>
-      <h3><Link href={ordersOf(r, d)}>{name}</Link><Status tone={s.tone}>{over && r.state === "short" ? "Not finished" : s.word}</Status></h3>
+      <h3><span className="sign-two"><LineSign line={r.line} size={40} /><span><Link href={ordersOf(r, d)}>{name}</Link></span></span><Status tone={s.tone}>{over && r.state === "short" ? "Not finished" : s.word}</Status></h3>
       {r.state === "none" ? <p className="hd-muted">No order of this line is on the plan of {r.month}.</p> : (
         <>
           <p className="plan-end"><b>{formatFigure(says)}</b> <span className="hd-muted">of {formatFigure(r.planned)} {r.end === null || over ? "made to date" : `by ${formatDayShort(end)}, at this pace`}</span></p>
           {/* the line under it says the same in words */}
-          <div className="plan-bar" aria-hidden><i style={{ inlineSize: share(r.done) }} /><i data-expected style={{ inlineSize: share(Math.max(0, says - r.done)) }} /></div>
+          <div className="plan-bar" aria-hidden style={{ "--plan": lineColor(r.line) } as CSSProperties}><i style={{ inlineSize: share(r.done) }} /><i data-expected style={{ inlineSize: share(Math.max(0, says - r.done)) }} /></div>
           <p>{r.left <= 0 ? "Every unit of the plan is made." : <>Made {formatFigure(r.done)}. {r.needs === null ? <>{formatFigure(r.left)} left and no working day</> : <>Needs <b>{perDay(r.needs)}</b> a working day</>}{r.pace === null || over ? "." : <>, makes <b>{perDay(r.pace)}</b>.</>}</>}</p>
           {r.plan && <p><Link href={planHref(r, d, r.plan.key)}>{r.plan.changes}</Link></p>}
         </>
@@ -107,15 +112,16 @@ function LineCard({ road: r, over, end, d }: { road: PlanCard; /** No working da
   );
 }
 
-function kindColumns(line: ProductLine, d: PageDay, /** What is left stands beside the type: a narrow screen shows no more. */ phone: boolean): Column<KindRow>[] {
+function kindColumns(line: ProductLine, d: PageDay, /** What is left stands beside the type: a narrow screen shows no more. */ phone: boolean, /** The most late orders a type has: where a bar is full. */ most: number): Column<KindRow>[] {
   const figure = (id: string, header: string, value: (r: KindRow) => number, width: number): Column<KindRow> => ({ id, header, value, kind: "number", width });
-  const plan = [figure("orders", "Orders", (r) => r.orders, 75), figure("planned", "Planned", (r) => r.planned, 85), figure("made", "Made", (r) => r.made, 75)];
+  const plan: Column<KindRow>[] = [figure("orders", "Orders", (r) => r.orders, 78), { ...figure("planned", "Planned", (r) => r.planned, 85), hidden: true }, figure("made", "Made", (r) => r.made, 72)];
   const left: Column<KindRow>[] = [
-    { ...figure("left", "Left", (r) => r.left, 75), cell: (r) => <b>{formatFigure(r.left)}</b> },
-    { ...figure("late", "Late", (r) => r.late, 75), cell: (r) => (r.late ? <Status tone="danger">{formatFigure(r.late)}</Status> : NONE) },
+    { ...figure("left", "Left", (r) => r.left, 130), cell: (r) => <LeftBar left={r.left} required={r.planned} line={line} /> },
+    { ...figure("late", "Late", (r) => r.late, 90), cell: (r) => (r.late ? <LateBar days={r.late} full={most} /> : NONE) },
+    { id: "most", header: "Most of it at", value: (r) => (r.most ? HELD_LABEL[r.most.held] : null), width: 150, cell: (r) => (r.most ? <span className="new-two"><span>{HELD_LABEL[r.most.held]}</span><span className="hd-muted">{some(r.most.units, "unit")}</span></span> : NONE) },
   ];
   return [
-    { id: "kind", header: "Type", value: (r) => r.kind, width: phone ? 120 : 125, pinned: true, cell: (r) => <Link href={dayHref(`${hrefWithLine("/orders", line)}&type=${encodeURIComponent(`${line}|${r.kind}`)}`, d)}>{r.kind}</Link> },
+    { id: "kind", header: "Type", value: (r) => r.kind, width: phone ? 135 : 150, pinned: true, cell: (r) => <span className="sign-two"><LineSign line={line} size={26} /><span><Link href={dayHref(`${hrefWithLine("/orders", line)}&type=${encodeURIComponent(`${line}|${r.kind}`)}`, d)}><b>{r.kind}</b></Link></span></span> },
     ...(phone ? [...left, ...plan] : [...plan, ...left]),
   ];
 }
@@ -137,4 +143,11 @@ function sheets(plan: PlansOverview): { name: string; rows: Record<string, strin
     { name: "By type", rows: plan.types.flatMap((t) => t.rows.map((r) => ({ Line: LINE_NAME[t.line], Type: r.kind, Orders: r.orders, Planned: r.planned, Made: r.made, Left: r.left, Late: r.late }))) },
     { name: "Queues", rows: plan.queues.map((q) => ({ Line: LINE_NAME[q.line], Station: q.stage, "Working days to clear": q.days === null ? "" : Math.round(q.days * 10) / 10, "Slowest component": q.component, "Its units waiting": q.units, "Components waiting there": q.waiting })) },
   ];
+}
+
+/** The weeks before the one on the page: what each ended at. */
+export function EndedAt({ weeks }: { weeks: WeekPlan[] }) {
+  const ended = weeks.filter((w) => w.asked > 0);
+  if (!ended.length) return null;
+  return <span className="hd-muted">{ended.map((w, i) => `${i ? "week" : "Week"} ${w.week} ended at ${formatPercent(w.finished / w.asked)} (${formatFigure(w.finished)} of ${formatFigure(w.asked)})`).join(", ")}.</span>;
 }

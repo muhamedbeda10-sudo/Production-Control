@@ -3,13 +3,15 @@
 import { LINE_NAME } from "@/lib/domain/lines";
 import { useMemo, type ReactNode } from "react";
 import { Download, Printer } from "lucide-react";
-import { Button, DataTable, Empty, Facts, Link, PageBar, Section, Select, SidePanel, Status, type Column } from "hadi-ui";
+import { Button, DataTable, Empty, Facts, Link, PageBar, Section, Select, SidePanel, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
+import { LineSign } from "@/components/pages/PartSign";
+import { LateBar, LeftBar, ShareBar } from "@/components/pages/orders/Bars";
 import { PlansTabs } from "@/components/pages/plans/PlansTabs";
 import { useAddress } from "@/components/pages/useAddress";
 import { monthLabelSortKey } from "@/lib/domain/dates";
-import { formatDayShort, formatFigure, formatPercent } from "@/lib/domain/format";
+import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import type { ProductLine } from "@/lib/domain/lines";
 import { ordersHref, traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
@@ -19,6 +21,8 @@ import { useSteps, type Steps } from "@/components/pages/useSteps";
 
 const NONE = "–", ALL = "all";
 const KIND: Record<PlanMove["kind"], string> = { added: "Added", changed: "Corrected", cancelled: "Cancelled", moved: "Moved here" };
+/** A line's own band, as its colour everywhere: green, blue, purple. */
+const LINE_HUE: Record<ProductLine, number> = { TR: 3, LV: 1, MB: 2 };
 const nameOf = (p: MonthPlan) => p.month || "No month";
 const some = (n: number) => (n ? formatFigure(n) : NONE);
 const many = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "" : "s"}`;
@@ -49,7 +53,7 @@ export function PlansView({ plans, d, week, children }: { plans: MonthPlan[]; d:
         </>} />}
       table={<div className="new-list new-plans">
         <DataTable label="Month plans" noun={{ one: "plan", other: "plans" }} zoom={false} columns={COLUMNS} rows={shown} rowKey={(p) => p.key} onOpen={(p) => show(p.key)} openKey={open} onShown={onShown}
-          groupBy={{ key: (p) => p.line, head: (l) => <b>{LINE_NAME[l as ProductLine]}</b> }}
+          groupBy={{ key: (p) => p.line, hue: (l) => LINE_HUE[l as ProductLine], head: (l, rows) => <span className="group-says"><LineSign line={l} size={32} /><b>{LINE_NAME[l as ProductLine]}</b><span>{many(rows.reduce((n, p) => n + p.left, 0), "unit")} left of {formatFigure(rows.reduce((n, p) => n + p.planned, 0))}</span></span> }}
           empty={<Empty title="No open plan" action={<Button onClick={() => setMonth(ALL)}>Show every plan</Button>}>Every order planned is made.</Empty>}
           note={<>Press a plan for all that happened to it. Made and late as of {formatDayShort(d.day)}.</>} />
         {children}
@@ -62,10 +66,10 @@ export function PlansView({ plans, d, week, children }: { plans: MonthPlan[]; d:
 const COLUMNS: Column<MonthPlan>[] = [
   { id: "month", header: "Month plan", value: nameOf, width: 250, pinned: true, filterable: false, cell: (p) => <span className="new-two"><b>{nameOf(p)}</b><span className="hd-muted">{sourceOf(p)}</span></span> },
   { id: "orders", header: "Orders", value: (p) => p.orders, kind: "number", width: 85, filterable: false },
-  { id: "planned", header: "Planned", value: (p) => p.planned, kind: "number", width: 95, filterable: false },
+  { id: "planned", header: "Planned", value: (p) => p.planned, kind: "number", width: 95, hidden: true, filterable: false },
   { id: "made", header: "Made", value: (p) => p.made, kind: "number", width: 85, filterable: false },
-  { id: "left", header: "Left", value: (p) => p.left, kind: "number", width: 85, filterable: false, cell: (p) => <b>{formatFigure(p.left)}</b> },
-  { id: "late", header: "Late", value: (p) => p.late, kind: "number", width: 80, filterable: false, cell: (p) => (p.late ? <Status tone="danger">{formatFigure(p.late)}</Status> : NONE) },
+  { id: "left", header: "Left", value: (p) => p.left, kind: "number", width: 170, filterable: false, cell: (p) => <LeftBar left={p.left} required={p.planned} line={p.line} /> },
+  { id: "late", header: "Late", value: (p) => p.late, kind: "number", width: 80, filterable: false, cell: (p) => (p.late ? <LateBar days={p.late} /> : NONE) },
   { id: "added", header: "Added since", value: (p) => p.added, kind: "number", width: 115, filterable: false, cell: (p) => some(p.added) },
   { id: "changed", header: "Changed", value: (p) => p.changed, kind: "number", width: 95, filterable: false, cell: (p) => some(p.changed) },
   { id: "cancelled", header: "Cancelled", value: (p) => p.cancelled, kind: "number", width: 115, filterable: false, cell: (p) => some(p.cancelled) },
@@ -98,7 +102,7 @@ export function WeekPlans({ weeks }: { weeks: WeekPlan[] }) {
     { id: "week", header: "Week plan, transformers", value: (w) => w.week, width: 270, pinned: true, filterable: false, cell: (w) => <span className="new-two"><b>Week {w.week}</b><span className="hd-muted">{w.file ?? "The sheet"}</span></span> },
     { id: "came", header: "Came in", value: (w) => w.came, kind: "date", width: 110, filterable: false, cell: (w) => (w.came ? formatDayShort(w.came) : NONE) },
     { id: "lines", header: "Lines in the file", value: (w) => w.lines, kind: "number", width: 140, filterable: false, cell: (w) => (w.lines === null ? NONE : formatFigure(w.lines)) },
-    { id: "kept", header: "Kept", value: (w) => (w.asked ? w.finished / w.asked : null), kind: "number", width: 120, filterable: false, cell: (w) => <b>{w.asked ? formatPercent(w.finished / w.asked) : NONE}{w.asked > 0 && w.replacedBy === null && " so far"}</b> },
+    { id: "kept", header: "Kept", value: (w) => (w.asked ? w.finished / w.asked : null), kind: "number", width: 170, filterable: false, cell: (w) => (w.asked ? <ShareBar share={w.finished / w.asked} line="TR" says={w.replacedBy === null ? "so far" : undefined} /> : NONE) },
     { id: "state", header: "State", value: (w) => w.week, width: 380, filterable: false, cell: (w) => <span className="new-two"><span>{w.replacedBy === null ? "In work" : `Replaced by week ${w.replacedBy}`}</span>{w.countedTo && <span className="hd-muted">{formatFigure(w.finished)} of {formatFigure(w.asked)} components finished by {formatDayShort(w.countedTo)}</span>}</span> },
   ];
   return <DataTable label="Week plans, transformers" noun={{ one: "week", other: "weeks" }} zoom={false} columns={columns} rows={weeks} rowKey={(w) => String(w.week)}

@@ -64,9 +64,9 @@ const lateRow = ({ now }: NotedOrder): { mo: string; late: LateWord | null } => 
 function columnsOf(state: DelayState): Column<NotedOrder>[] {
   const done: Column<NotedOrder>[] = state === "Closed" ? [{ id: "finished", header: "Finished", value: (o) => o.now.finished, kind: "date", width: 110, cell: (o) => shortDay(o.now.finished) }] : [];
   return [
-    { id: "mo", header: "Order", value: (o) => o.now.mo || o.now.moKey, width: 168, pinned: true, cell: (o) => <b>{o.now.mo || o.now.moKey}</b> },
+    { id: "fg", header: "BoM", value: (o) => o.now.fg || o.now.product, width: 170, pinned: true, cell: (o) => <b className="order-bom">{o.now.fg || o.now.product || o.now.mo || o.now.moKey}</b> },
+    { id: "mo", header: "Order", value: (o) => o.now.mo || o.now.moKey, width: 160, cell: (o) => <span className="hd-muted">{o.now.mo || o.now.moKey}</span> },
     { id: "line", header: "Line", value: (o) => lineOf(o.now), width: 105 },
-    { id: "fg", header: "FG", value: (o) => o.now.fg || o.now.product, width: 115 },
     { id: "due", header: "Due", value: (o) => o.now.due, kind: "date", width: 75, cell: (o) => shortDay(o.now.due) },
     ...done,
     { id: "late", header: "Days late", value: (o) => o.now.lateDue, width: 112, cell: (o) => (o.now.state === "Open" ? <Status tone="danger">{lateWords(o.now.lateDue)}</Status> : lateWords(o.now.lateDue)) },
@@ -79,7 +79,7 @@ function columnsOf(state: DelayState): Column<NotedOrder>[] {
 /** One order's own history: each of its notes as it was written, the newest first. */
 function OrderNotes({ order: { now, notes }, href, noteOn, steps, onClose }: { order: NotedOrder; href: string; /** The day a reason is written on; null when none is taken. */ noteOn: string | null; steps: Steps; onClose: () => void }) {
   return (
-    <SidePanel panelKey={now.moKey} steps={steps} title={now.mo || now.moKey} sub={[now.fg || now.product, now.soi].filter(Boolean).join(", ")} onClose={onClose}
+    <SidePanel panelKey={now.moKey} steps={steps} title={now.fg || now.product || now.mo || now.moKey} sub={[now.fg || now.product ? now.mo || now.moKey : "", now.soi].filter(Boolean).join(", ")} onClose={onClose}
       actions={now.mo ? <Link href={href}>Open the order</Link> : undefined}>
       <Facts items={[
         { label: "Now", value: WORD[now.state] },

@@ -2,10 +2,11 @@
 
 import { useDeferredValue, useMemo, useState } from "react";
 import { Copy, Download } from "lucide-react";
-import { Button, DataTable, Empty, Field, Link, PageBar, Segmented, Select, Status, Textarea, useToast, type Column } from "hadi-ui";
+import { Button, DataTable, Empty, Field, PageBar, Segmented, Select, Status, Textarea, useToast, type Column } from "hadi-ui";
 import { Page } from "@/components/pages/Page";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { QuietHead } from "@/components/pages/QuietHead";
+import { OrderName, orderWords } from "@/components/pages/OrderName";
 import { PlansTabs } from "@/components/pages/plans/PlansTabs";
 import { monthLabelSortKey } from "@/lib/domain/dates";
 import { formatFigure } from "@/lib/domain/format";
@@ -31,6 +32,7 @@ export function ComparePage({ orders, lines, d }: { orders: PlanOrderRow[]; line
   const fits = useMemo(() => againstOf(list.rows, index), [list, index]);
   const against = picked ?? fits ?? { line: lines[0], month: "" }, months = [...monthsOf(orders, against.line)].sort((a, b) => monthLabelSortKey(b) - monthLabelSortKey(a));
   const rows = useMemo(() => (list.rows.length ? compareList(list.rows, index, { line: against.line, month: against.month }) : []), [list, index, against.line, against.month]);
+  const boms = useMemo(() => new Map(orders.map((o) => [`${o.line}|${o.mo}`, o.bom ?? ""])), [orders]);
   const differ = rows.filter((r) => r.kind !== "same"), same = rows.length - differ.length;
   const copy = () => void navigator.clipboard.writeText(diffText(rows)).then(() => toast(`${some(differ.length, "difference")} copied`), () => toast("Not copied: the browser refused the clipboard"));
   return (
@@ -51,7 +53,7 @@ export function ComparePage({ orders, lines, d }: { orders: PlanOrderRow[]; line
             {lines.length > 1 && <Segmented label="Line" value={against.line} onChange={(v) => { const line = lines.find((l) => l === v)!; pick(fits?.line === line ? fits : { line, month: "" }); }} options={lines.map((l) => ({ value: l, label: LINE_NAME[l] }))} />}
             <Select aria-label="Plan" value={against.month || OPEN} onChange={(e) => pick({ line: against.line, month: e.target.value === OPEN ? "" : e.target.value })} options={[...months.map((m) => ({ value: m, label: `Plan of ${m}` })), { value: OPEN, label: "Every open order" }]} />
           </div>
-          <DataTable label="Their list and our plan" zoom={false} phone="cards" noun={{ one: "order", other: "orders" }} columns={columns(d)} rows={rows} rowKey={(r) => `${r.kind}|${r.key}`}
+          <DataTable label="Their list and our plan" zoom={false} phone="cards" noun={{ one: "order", other: "orders" }} columns={columns(d, boms)} rows={rows} rowKey={(r) => `${r.kind}|${r.key}`}
             groupBy={{ key: (r) => r.kind, closed: (k) => k === "same", head: (k) => <b>{KIND[k as DiffKind]}: {formatFigure(rows.filter((r) => r.kind === k).length)}</b> }}
             note={differ.length ? `${some(differ.length, "order")} differ${differ.length === 1 ? "s" : ""}, ${formatFigure(same)} the same.` : `All ${formatFigure(same)} are the same.`} />
         </>}
@@ -61,9 +63,9 @@ export function ComparePage({ orders, lines, d }: { orders: PlanOrderRow[]; line
   );
 }
 
-function columns(d: PageDay): Column<DiffRow>[] {
+function columns(d: PageDay, boms: ReadonlyMap<string, string>): Column<DiffRow>[] {
   return [
-    { id: "mo", header: "Order", value: (r) => r.mo, width: 190, pinned: true, cell: (r) => (r.line ? <Link href={dayHref(traceHref({ mo: r.mo, line: r.line }), d)}><b>{r.mo}</b></Link> : <b>{r.mo}</b>) },
+    { id: "mo", header: "BoM", value: (r) => orderWords(boms.get(`${r.line}|${r.mo}`) ?? "", r.mo), width: 215, pinned: true, cell: (r) => <OrderName bom={boms.get(`${r.line}|${r.mo}`) ?? ""} mo={r.mo} line={r.line ?? undefined} href={r.line ? dayHref(traceHref({ mo: r.mo, line: r.line }), d) : undefined} /> },
     { id: "theirs", header: "Their list", value: (r) => r.theirs, kind: "number", width: 110, cell: (r) => (r.theirs === null ? NONE : formatFigure(r.theirs)) },
     { id: "ours", header: "In the app", value: (r) => r.ours, kind: "number", width: 110, cell: (r) => (r.ours === null ? NONE : formatFigure(r.ours)) },
     { id: "words", header: "What differs", value: (r) => r.words, width: 380, cell: (r) => (r.kind === "same" ? r.words : <Status tone={r.kind === "ours" ? "neutral" : "warning"}><span className="plan-words">{r.words}</span></Status>) },

@@ -2,10 +2,11 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Sums, Button, DataTable, Empty, Link, Notice, PageBar, SearchInput, Segmented, useConfirm, type Column } from "hadi-ui";
+import { Sums, Button, DataTable, Empty, Notice, PageBar, SearchInput, Segmented, useConfirm, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { addFromPlanTracker, undoLogged } from "@/app/handover/actions";
 import { downloadXlsx } from "@/components/downloadXlsx";
+import { OrderName, orderWords } from "@/components/pages/OrderName";
 import { useAddress } from "@/components/pages/useAddress";
 import { usePrinting } from "@/components/pages/usePrinting";
 import { formatDate, formatDateTime, formatFigure } from "@/lib/domain/format";
@@ -59,7 +60,7 @@ export function ToLogView({ rows, d, can, counts, mtr }: ViewProps & { rows: Clo
   }, "The answer did not come back: refresh the page to see whether they were taken off.");
 
   const columns: Column<ClosingWait>[] = [
-    { id: "mo", header: "Order", value: (w) => w.mo, width: 190, pinned: true, cell: (w) => <span className="new-two"><Link href={dayHref(traceHref({ mo: w.mo, line: w.line }), d)}><b>{w.mo}</b></Link><span className="hd-muted">{w.bom}</span></span> },
+    { id: "mo", header: "BoM", value: (w) => orderWords(w.bom, w.mo), width: 190, pinned: true, cell: (w) => <OrderName bom={w.bom} mo={w.mo} href={dayHref(traceHref({ mo: w.mo, line: w.line }), d)} /> },
     { id: "line", header: "Line", value: (w) => LINE_NAME[w.line], width: 130, hidden: line !== "" },
     { id: "part", header: "Component", value: (w) => w.product, width: 150 },
     { id: "month", header: "Plan month", value: (w) => w.month || null, width: 140 },

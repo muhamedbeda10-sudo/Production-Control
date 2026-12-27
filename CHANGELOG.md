@@ -4,7 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-Nothing yet.
+- **An order is named by its BoM** (#1373): in every table, the search, an order's own page and the report's tables on the screen the BoM stands first and large, its order number small under it; a panel or a box shows its FG there, as its plan has no BoM. Search and sort find both, and an order says how many others have its BoM, a press opens them together. The Excel files are the same.
+- **Plans in drawings** (#1373, #1343 step 3): The week opens on four cards (how much is finished, what fits by the week's end, the stations full first, how earlier weeks ended) in place of the lines of words; each component's cell draws its stations with the one it waits at marked. Will it finish, Every plan and Compare with a list have their lines' drawings and colours, a bar under what is left and beside what is late, and where most of a type stands. No figure, rule or calculation changes.
+- Through the API: a report column's `sign` says what its words are drawn as (component, line, machine or none).
 
 ## 2026-12-27 afternoon 105, Riyadh (Today, Orders and Records with life, and the pieces behind a report's figure #1343)
 

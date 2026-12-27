@@ -2,9 +2,9 @@
 
 import { Download } from "lucide-react";
 import { Button, CountFilter, DataTable, Empty, Link, PageBar, Status, type Column } from "hadi-ui";
+import { OrderName, orderWords } from "@/components/pages/OrderName";
 import { Page } from "@/components/pages/Page";
 import { downloadXlsx } from "@/components/downloadXlsx";
-import { LineSign } from "@/components/pages/PartSign";
 import { QuietHead } from "@/components/pages/QuietHead";
 import { useAddress } from "@/components/pages/useAddress";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
@@ -22,7 +22,7 @@ export function FinishedPage({ feed, lines, d, closes }: { feed: FinishedOrders;
   const { shown, rows: all, picks } = useLinePicks(feed.rows, lines), [kind, setKind] = useAddress("kind"), rows = all.filter((r) => !kind || r.kind === kind);
   const dayWords = (day: string | null) => (day === null ? <span className="hd-muted">Not known yet</span> : day === feed.first ? `${formatDayShort(day)} or before` : formatDayShort(day));
   const columns: Column<FinishedRow>[] = [
-    { id: "mo", header: "Order", value: (r) => r.mo, width: 190, pinned: true, cell: (r) => <span className="sign-two"><LineSign line={r.line} size={28} /><Link href={dayHref(traceHref({ mo: r.mo, line: r.line }), d)}><b>{r.mo}</b></Link></span> },
+    { id: "mo", header: "BoM", value: (r) => orderWords(r.bom, r.mo), width: 205, pinned: true, cell: (r) => <OrderName bom={r.bom} mo={r.mo} href={dayHref(traceHref({ mo: r.mo, line: r.line }), d)} line={r.line} /> },
     { id: "type", header: "Type", value: (r) => r.type, width: 130, cell: (r) => <span className="new-two"><span>{r.type}</span>{shown.length > 1 && r.line !== "TR" && <span className="hd-muted">{LINE_NAME[r.line]}</span>}</span> },
     { id: "units", header: "Units", value: (r) => r.units, kind: "number", width: 85, cell: (r) => <b>{formatFigure(r.units)}</b> },
     { id: "made", header: "All made on", value: (r) => r.madeOn, kind: "date", width: 145, cell: (r) => dayWords(r.madeOn) },

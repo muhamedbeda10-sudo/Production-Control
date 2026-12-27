@@ -331,8 +331,8 @@ p.new-links { display: flex; }
 .plan-card .hd-bridge { padding: 0; }
 .plan-end b { font-size: 32px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .plan-bar { display: flex; block-size: 12px; border-radius: 6px; background: var(--hd-quiet); overflow: hidden; }
-.plan-bar i { flex: none; background: var(--hd-brand); }
-.plan-bar i[data-expected] { background: repeating-linear-gradient(90deg, transparent 0 4px, var(--hd-brand) 4px 9px); }
+.plan-bar i { flex: none; background: var(--plan, var(--hd-brand)); }
+.plan-bar i[data-expected] { background: repeating-linear-gradient(90deg, transparent 0 4px, var(--plan, var(--hd-brand)) 4px 9px); }
 .plan-two { display: grid; gap: var(--hd-space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); align-items: start; }
 .plan-two > * { min-inline-size: 0; }
 /* a station's name with its component is read whole: the days are of that component */

@@ -5,11 +5,12 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Copy, FileSpreadsheet, Printer } from "lucide-react";
 import { Badge, Button, DataTable, Empty, Link, PageBar, Section, useToast, type Column } from "hadi-ui";
+import { OrderName, SameBom, bomCounts, orderWords } from "@/components/pages/OrderName";
 import { Page } from "@/components/pages/Page";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { copyPainted, paintedColumns, paintedKey } from "@/components/pages/handover/painted";
 import { LateBar, LeftBar } from "./Bars";
-import { LineSign, PartSign, partDrawing } from "@/components/pages/PartSign";
+import { PartSign, partDrawing } from "@/components/pages/PartSign";
 import { QuietHead } from "@/components/pages/QuietHead";
 import { useAddress } from "@/components/pages/useAddress";
 import { usePrinting } from "@/components/pages/usePrinting";
@@ -50,7 +51,7 @@ export function CallsPage({ feed: first, later, lines, d, canNote, record, hando
   const feed = came?.of === first ? came.feed : first;
   const { line, shown, type, rows: listed, picks } = useLinePicks(feed.rows, lines), moved = useMoved(listed, d), rows = moved.rows, [open, setOpen] = useAddress("open"), [asking, setAsking] = useState<CallGroup | null>(null);
   const { printing, print } = usePrinting(), router = useRouter(), toast = useToast();
-  const calls = useMemo(() => callsOf(rows), [rows]);
+  const calls = useMemo(() => callsOf(rows), [rows]), same = useMemo(() => bomCounts(feed.rows), [feed.rows]);
   useLookList(useMemo(() => [...calls.late.flatMap((g) => g.rows), ...calls.soon, ...calls.rest].map((r) => orderHref(r, d)), [calls, d]));
   const boxes = shown.filter((l) => l !== "TR"), boxesLine = boxesSays(rows.filter((r) => r.line !== "TR"), feed.plans.filter((p) => p.line !== "TR" && shown.includes(p.line)));
   const late = calls.late.reduce((n, g) => n + g.rows.length, 0);
@@ -58,7 +59,7 @@ export function CallsPage({ feed: first, later, lines, d, canNote, record, hando
   const painted = !type && shown.includes("TR") ? handover?.painted ?? null : null;
   const of = line ?? lines[0], to = (view: Parameters<typeof ordersHref>[0], l: ProductLine = of) => dayHref(ordersHref(view, l), d);
   const fold = (id: string) => ({ open: open === id || printing, toggle: () => setOpen(open === id ? "" : id) });
-  const table = (label: string, list: CallRow[], more?: Partial<Parameters<typeof Orders>[0]>) => <Orders label={label} rows={list} d={d} moved={moved.cell} all={printing} lines={shown.length} {...more} />;
+  const table = (label: string, list: CallRow[], more?: Partial<Parameters<typeof Orders>[0]>) => <Orders label={label} rows={list} d={d} moved={moved.cell} same={same} all={printing} lines={shown.length} {...more} />;
 
   return (
     <Page>
@@ -115,11 +116,11 @@ function Folded({ title, note, open, toggle, end, children }: { title: string; n
   return <Section title={title} note={note} end={<span className="new-links">{end}<Button aria-expanded={open} aria-label={`${open ? "Close" : "Show"}: ${title}`} onClick={toggle}>{open ? "Close" : "Show"}</Button></span>}>{open && children}</Section>;
 }
 
-function Orders({ label, rows, d, moved, all, lines, tone, late = false, byStep = false, foot }: { label: string; rows: CallRow[]; d: PageDay; moved: MovedOf<CallRow>["cell"]; /** Every row, for the printer. */ all: boolean; lines: number; tone?: "danger" | "warning"; late?: boolean; byStep?: boolean; foot?: ReactNode }) {
+function Orders({ label, rows, d, moved, same, all, lines, tone, late = false, byStep = false, foot }: { label: string; rows: CallRow[]; d: PageDay; moved: MovedOf<CallRow>["cell"]; same: ReadonlyMap<string, number>; /** Every row, for the printer. */ all: boolean; lines: number; tone?: "danger" | "warning"; late?: boolean; byStep?: boolean; foot?: ReactNode }) {
   return (
     <>
       {/* no layout of its own to keep: "Sort and show" is the same orders with columns to pick and views to save */}
-      <DataTable label={label} zoom={false} phone="cards" noun={{ one: "order", other: "orders" }} columns={columnsOf(d, late, lines, rows.some((r) => r.bars.length > 7), moved)} rows={rows} rowKey={(r) => r.key} rowTone={() => tone}
+      <DataTable label={label} zoom={false} phone="cards" noun={{ one: "order", other: "orders" }} columns={columnsOf(d, late, lines, rows.some((r) => r.bars.length > 7), moved, same)} rows={rows} rowKey={(r) => r.key} rowTone={() => tone}
         pageSize={byStep || all || rows.length <= SHOWN ? undefined : SHOWN} groupBy={byStep ? { key: (r) => HELD_LABEL[r.held], closed: () => rows.length > 12 && !all } : undefined} />
       {foot && <p className="new-foot new-links">{foot}</p>}
     </>
@@ -131,9 +132,9 @@ const orderHref = (r: CallRow, d: PageDay) => dayHref(traceHref({ mo: r.mo, line
 /** How much of an order's components is finished, for the column's sort. */
 const shareOf = (r: CallRow) => { const own = r.bars.filter((b) => b.applies); return own.length ? own.filter((b) => b.done >= r.required).length / own.length : null; };
 
-function columnsOf(d: PageDay, late: boolean, lines: number, /** A meter box has eight components. */ many: boolean, moved: MovedOf<CallRow>["cell"]): Column<CallRow>[] {
+function columnsOf(d: PageDay, late: boolean, lines: number, /** A meter box has eight components. */ many: boolean, moved: MovedOf<CallRow>["cell"], same: ReadonlyMap<string, number>): Column<CallRow>[] {
   return [
-    { id: "mo", header: "Order", value: (r) => r.mo, width: 190, pinned: true, cell: (r) => <span className="sign-two"><LineSign line={r.line} size={28} /><span className="new-two"><Link href={orderHref(r, d)}><b>{r.mo}</b></Link><span className="hd-muted">{r.type}{lines > 1 && r.line !== "TR" ? `, ${LINE_NAME[r.line].toLowerCase()}` : ""}</span>{(r.urgent || r.noMap) && <span>{r.urgent && <Badge>Urgent</Badge>}{r.noMap && <> <Link href={partsMapHref(r.line, r.bom)}>No parts map</Link></>}</span>}{moved(r.mo)}</span></span> },
+    { id: "mo", header: "BoM", value: (r) => orderWords(r.bom, r.mo), width: 205, pinned: true, cell: (r) => <OrderName bom={r.bom} mo={r.mo} href={orderHref(r, d)} line={r.line}><span className="hd-muted">{r.type}{lines > 1 && r.line !== "TR" ? `, ${LINE_NAME[r.line].toLowerCase()}` : ""}</span>{(r.urgent || r.noMap) && <span>{r.urgent && <Badge>Urgent</Badge>}{r.noMap && <> <Link href={partsMapHref(r.line, r.bom)}>No parts map</Link></>}</span>}<SameBom bom={r.bom} line={r.line} count={same.get(r.bom)} d={d} />{moved(r.mo)}</OrderName> },
     { id: "left", header: "Left", value: (r) => r.left, kind: "number", width: 105, cell: (r) => <LeftBar left={r.left} required={r.required} /> },
     late ? { id: "late", header: "Days late", value: (r) => r.daysLate, kind: "number", width: 120, cell: (r) => <LateBar days={r.daysLate ?? 0} /> }
       : { id: "due", header: "Due", value: (r) => r.due, kind: "date", width: 115, cell: (r) => (!r.due ? NONE : r.due < d.day ? <span className="new-two"><span>{formatDayShort(r.due)}</span><span className="hd-muted">rest on no weekly sheet</span></span> : formatDayShort(r.due)) },

@@ -2,9 +2,10 @@
 
 import { Download } from "lucide-react";
 import { Badge, Button, DataTable, Empty, Link, PageBar, Section, type Column } from "hadi-ui";
+import { OrderName, orderWords } from "@/components/pages/OrderName";
 import { Page } from "@/components/pages/Page";
 import { downloadXlsx } from "@/components/downloadXlsx";
-import { LineSign, PartSign, workDrawing } from "@/components/pages/PartSign";
+import { PartSign, workDrawing } from "@/components/pages/PartSign";
 import { QuietHead } from "@/components/pages/QuietHead";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_NAME, type ProductLine } from "@/lib/domain/lines";
@@ -25,7 +26,7 @@ export function WorkingPage({ feed, lines, d }: { feed: WorkingOn; lines: readon
   const { shown, type, rows: listed, picks } = useLinePicks(feed.rows, lines), moved = useMoved(listed, d), rows = moved.rows, late = rows.filter((r) => r.daysLate !== null).length, when = `${formatDayShort(d.day)}${d.shift === "full" ? "" : `, ${d.shift} shift`}`;
   const off = shown.map((l) => ({ l, of: feed.off.filter((o) => o.line === l && o.pieces > 0) })).filter((x) => x.of.length > 0);
   const columns: Column<WorkingRow>[] = [
-    { id: "mo", header: "Order", value: (r) => r.mo, width: 190, pinned: true, cell: (r) => <span className="sign-two"><LineSign line={r.line} size={28} /><span className="new-two"><Link href={dayHref(traceHref({ mo: r.mo, line: r.line }), d)}><b>{r.mo}</b></Link>{r.urgent && <span><Badge>Urgent</Badge></span>}{moved.cell(r.mo)}</span></span> },
+    { id: "mo", header: "BoM", value: (r) => orderWords(r.bom, r.mo), width: 205, pinned: true, cell: (r) => <OrderName bom={r.bom} mo={r.mo} href={dayHref(traceHref({ mo: r.mo, line: r.line }), d)} line={r.line}>{r.urgent && <span><Badge>Urgent</Badge></span>}{moved.cell(r.mo)}</OrderName> },
     { id: "type", header: "Type", value: (r) => r.type, width: 120, cell: (r) => <span className="new-two"><span>{r.type}</span>{shown.length > 1 && r.line !== "TR" && <span className="hd-muted">{LINE_NAME[r.line]}</span>}</span> },
     { id: "work", header: "Worked on it", value: (r) => r.work.map(by).join(", "), width: 245, cell: (r) => <ul className="now-work">{r.work.map((w) => { const sign = workDrawing(w.machine, "", w.stage); return <li key={by(w)}><span>{sign && <PartSign of={sign} size={20} />} {by(w)}</span><b>{formatFigure(w.pieces)}</b></li>; })}</ul> },
     { id: "made", header: "Units finished", value: (r) => r.made, kind: "number", width: 105, cell: (r) => (r.made ? <b>{formatFigure(r.made)}</b> : NONE) },

@@ -31,3 +31,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A032 | Whatever is pressed opens in a side panel first, full of drawings, and as a page only when enlarged; with it: next and previous, recording from the red cell, a picture to send, what moved since the last look, and the order day by day | 2026-12-27 | #1349 |
 | A033 | Name the component not begun yet as what holds a meter box order | 2026-12-27 | #1357 |
 | A034 | The card over a report figure names the pieces it is made of, with the count of each | 2026-12-27 | #1343 |
+| A035 | The BoM first and largest wherever an order is named, the MO small beside it; the Plans pages drawn, not written | 2026-12-27 | #1373 |

@@ -7,6 +7,7 @@ import { Sums, Badge, Button, CountFilter, DataTable, DateRange, EditCell, Empty
 import { DataPage } from "hadi-ui/templates";
 import { deleteCloseoutEntries, setCloseoutMo, setCloseoutStatus } from "@/app/handover/actions";
 import { downloadXlsx } from "@/components/downloadXlsx";
+import { orderWords } from "@/components/pages/OrderName";
 import { RowKey, Ticked, useRowWork } from "@/components/pages/records/useRowWork";
 import { useSteps } from "@/components/pages/useSteps";
 import { useAddress, useGo } from "@/components/pages/useAddress";
@@ -104,7 +105,7 @@ export function LogView({ entries, scope, totalRows, knownSois, d, can, counts, 
 
   const beside = at !== null, orders = (l: LogLine) => [...new Set(l.rows.map((r) => r.mo).filter((m): m is string => !!m))];
   const columns: Column<LogLine>[] = [
-    { id: "mo", header: "Order", value: (l) => orders(l).join(", ") || null, width: 190, pinned: true, cell: (l) => <span className="new-two"><RowKey id={l.id} />{l.id === at?.id && <i data-current hidden />}<span>{orders(l).length ? orders(l).map((mo, i) => <span key={mo}>{i > 0 && ", "}<Link href={dayHref(traceHref({ mo, line: resolveLine(l.head.line) }), d)}><b>{mo}</b></Link></span>) : <span className="hd-muted">No order named</span>}</span><span className="hd-muted">{l.head.bom.boms.join(" / ") || NONE}</span></span> },
+    { id: "mo", header: "BoM", value: (l) => orderWords(l.head.bom.boms.join(" / "), orders(l).join(", ")) || null, width: 190, pinned: true, cell: (l) => <span className="new-two"><RowKey id={l.id} />{l.id === at?.id && <i data-current hidden />}{l.head.bom.boms.length > 0 && <b className="order-bom">{l.head.bom.boms.join(" / ")}</b>}<span className={l.head.bom.boms.length ? "hd-muted" : undefined}>{orders(l).length ? orders(l).map((mo, i) => <span key={mo}>{i > 0 && ", "}<Link href={dayHref(traceHref({ mo, line: resolveLine(l.head.line) }), d)}>{mo}</Link></span>) : <span className="hd-muted">No order named</span>}</span></span> },
     { id: "day", header: "Day", value: (l) => l.head.dateISO, kind: "date", width: 120, cell: daysOf },
     { id: "soi", header: "SOI", value: (l) => l.head.soi, width: 120, hidden: beside, cell: (l) => (l.head.soi ? <Link href={dayHref(orderHref({ soi: l.head.soi, line: resolveLine(l.head.line) }), d)}>{l.head.soi}</Link> : NONE) },
     { id: "product", header: "Component", value: (l) => l.head.product, width: 150, cell: (l) => <span className="new-two"><span>{l.head.product}</span>{l.rows.length > 1 && <span className="hd-muted">{l.rows.length} closings together</span>}{l.rows.some((r) => r.splitFromId !== null) && <span className="hd-muted">Split from another row</span>}</span> },

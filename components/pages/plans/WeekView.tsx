@@ -6,8 +6,12 @@ import { Download, Printer } from "lucide-react";
 import { Badge, Button, DataTable, Empty, Facts, Link, MultiSelect, PageBar, Popover, SearchInput, Segmented, Select, Status, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
+import { HeadSigns } from "@/components/pages/HeadSigns";
+import { LineSign } from "@/components/pages/PartSign";
+import { LeftBar, ShareBar } from "@/components/pages/orders/Bars";
+import { WeekCards } from "@/components/pages/plans/WeekCards";
 import { PlansTabs } from "@/components/pages/plans/PlansTabs";
-import { Likely, RealitySays, cellFacts, realitySheet } from "@/components/pages/plans/WeekReality";
+import { Likely, cellFacts, realitySheet } from "@/components/pages/plans/WeekReality";
 import { useAddress } from "@/components/pages/useAddress";
 import { usePrinting } from "@/components/pages/usePrinting";
 import { ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
@@ -16,7 +20,6 @@ import { plansHref, traceHref } from "@/lib/domain/links";
 import { itemLabel } from "@/lib/domain/orderBoard";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { WEEKLY_STAGES, filterWeeklyDays, owedOf, weeklyCoverage, weeklyMetricOf, weeklyStagesFor, weeklyStagesOf, weeklyWaits, type WeeklyPlanCell, type WeeklyPlanDay, type WeeklyPlanMoRow, type WeeklyPlanRow, type WeeklyPlanTracker, type WeeklyStage } from "@/lib/domain/weeklyPlanView";
-import type { WeekPlan } from "@/lib/tracking/planHistory";
 import { realityKey, type CellReality, type WeekReality } from "@/lib/domain/weekReality";
 
 const NONE = "–";
@@ -35,7 +38,7 @@ type Orders = Record<string, { required: number; left: number }>;
  *  component: what is left of it and where it waits, its stations on a press; "All stations" is the whole table. What a day has finished is folded, and its head says how many rows that is. Every pick is in the
  *  address. Beside each row stands the day it is likely to leave and whether it fits (ADR 0144). The transformers' alone: the other lines' plans carry no week. */
 export function WeekView({ plan, orders, mtrTo, d, seeDelivered, later, children }: {
-  plan: WeeklyPlanTracker; orders: Orders; mtrTo: string | null; d: PageDay; seeDelivered: boolean; /** What the plant does of the week, once it is read; null = not the week in work. */ later: Promise<WeekReality | null> | null; /** What the weeks before it ended at. */ children: ReactNode;
+  plan: WeeklyPlanTracker; orders: Orders; mtrTo: string | null; d: PageDay; seeDelivered: boolean; /** What the plant does of the week, once it is read; null = not the week in work. */ later: Promise<WeekReality | null> | null; /** What the weeks before it ended at: a card. */ children: ReactNode;
 }) {
   const router = useRouter(), [going, go] = useTransition(), { printing, print } = usePrinting();
   const [find, setFind] = useAddress("find"), [stage, setStage] = useAddress("stage"), [shownDone, setShownDone] = useAddress("done"), [unfolded, setUnfolded] = useAddress("open"), [wideRaw, setWide] = useAddress("full"), wide = wideRaw === "1";
@@ -76,10 +79,10 @@ export function WeekView({ plan, orders, mtrTo, d, seeDelivered, later, children
   };
   const cellOf = (l: Line, it: Item) => (l.of ?? l.row).items[it];
   const columns: Column<Line>[] = [
-    { id: "order", header: "Order", value: (l) => l.row.bom, width: wide ? 155 : 180, pinned: wide && items.length > 4, filterable: false, cell: (l) => <Names l={l} hrefOf={hrefOf} onFold={() => setUnfolded(flip(unfolded, `${l.day}|${l.row.bom}`))} /> },
-    { id: "month", header: "Month", value: (l) => unitsOf({ ...l, of: null }, "required"), kind: "number", width: wide ? 52 : 70, filterable: false, cell: (l) => figure(unitsOf(l, "required")) },
-    { id: "left", header: "Left", value: (l) => unitsOf({ ...l, of: null }, "left"), kind: "number", width: wide ? 44 : 60, filterable: false, cell: (l) => <b>{figure(unitsOf(l, "left"))}</b> },
-    { id: "done", header: picked ? "Done" : "Finished", value: (l) => weeklyCoverage(l.row, metric), kind: "number", width: wide ? 62 : 80, filterable: false, cell: (l) => { const c = weeklyCoverage(l.of ?? l.row, metric); return c === null ? NONE : formatPercent(c); } },
+    { id: "order", header: "BoM", value: (l) => l.row.bom, width: wide ? 155 : 205, pinned: wide && items.length > 4, filterable: false, cell: (l) => <Names l={l} plain={wide} hrefOf={hrefOf} onFold={() => setUnfolded(flip(unfolded, `${l.day}|${l.row.bom}`))} /> },
+    ...(!wide ? [] : [{ id: "month", header: "Month", value: (l: Line) => unitsOf({ ...l, of: null }, "required"), kind: "number" as const, width: 52, filterable: false, cell: (l: Line) => figure(unitsOf(l, "required")) }]),
+    { id: "left", header: "Left", value: (l) => unitsOf({ ...l, of: null }, "left"), kind: "number", width: wide ? 44 : 100, filterable: false, cell: (l) => { const left = unitsOf(l, "left"), required = unitsOf(l, "required"); return wide || left === null || required === null ? <b>{figure(left)}</b> : <LeftBar left={left} required={required} />; } },
+    { id: "done", header: picked ? "Done" : "Finished", value: (l) => weeklyCoverage(l.row, metric), kind: "number", width: wide ? 62 : 88, filterable: false, cell: (l) => { const c = weeklyCoverage(l.of ?? l.row, metric); return c === null ? NONE : wide ? formatPercent(c) : <ShareBar share={c} />; } },
     ...(!wide && real !== null ? [{ id: "likely", header: "Likely out", value: (l: Line) => realOf({ ...l, of: null })?.leaves ?? null, width: 160, filterable: false, cell: (l: Line) => <Likely r={realOf(l)} waiting={real === undefined} /> }] : []),
     ...(!wide ? items.map((it): Column<Line> => ({
       id: it, header: itemLabel(it), value: (l) => (l.row.items[it] ? weeklyWaits(it, l.row.items[it], metric).reduce((n, w) => n + w.left, 0) : null), width: 150, filterable: false,
@@ -92,7 +95,7 @@ export function WeekView({ plan, orders, mtrTo, d, seeDelivered, later, children
       ];
     })),
   ];
-  const now = plan.planNo === plan.currentPlanNo, reset = () => { setFind(""); setStage(""); };
+  const reset = () => { setFind(""); setStage(""); };
 
   return (
     <DataPage
@@ -110,9 +113,10 @@ export function WeekView({ plan, orders, mtrTo, d, seeDelivered, later, children
             <Button icon={<Printer size={16} aria-hidden />} disabled={!lines.length} onClick={print}>Print</Button>
             <Button icon={<Download size={16} aria-hidden />} disabled={!days.length || real === undefined} onClick={() => void downloadXlsx(sheetRows(days, items, stages, metric, orders, real ?? null), `Weekly plan ${plan.planNo} ${d.day}`, `Week ${plan.planNo}`)}>Excel</Button>
           </>} />
-        <p className="new-says"><b>Week {plan.planNo}{now ? " so far" : `, made to ${formatDayShort(d.day)}`}: {formatFigure(plan.covered)} of its {formatFigure(plan.req)} components finished{plan.req > 0 && `, ${formatPercent(plan.covered / plan.req)}`}.</b> {real && <RealitySays r={real} />} {children}</p>
+        <WeekCards plan={plan} real={real} day={d.day} weeks={children} />
       </>}
       table={<div className="new-list new-week" data-full={wide || undefined}>
+        {!wide && <HeadSigns columns={items.map((it) => ({ id: it, name: itemLabel(it) }))} />}
         <DataTable key={`${plan.planNo}|${picked}|${wide}`} fill={!printing} full phone={wide ? undefined : "cards"} label={`Weekly plan, week ${plan.planNo}${wide ? ", all stations" : ""}`} noun={{ one: "row", other: "rows" }} columns={columns} rows={lines} rowKey={(l) => l.key} busy={going}
           groupBy={{
             key: (l) => l.day,
@@ -120,7 +124,7 @@ export function WeekView({ plan, orders, mtrTo, d, seeDelivered, later, children
             head: (iso) => { const day = days.find((x) => x.iso === iso); return day && <DayHead day={day} done={day.rows.filter(doneOf).length} shown={isShown(iso)} onDone={() => setShownDone(flip(shownDone, iso))} />; },
           }}
           empty={<Empty title="Nothing in this week matches" action={<Button onClick={reset}>Clear the filters</Button>}>The box on top finds any order.</Empty>}
-          note={<>Left = whole units of the order still to finish, as By order says. {wide ? "Grey = not due that day. +8 W50 = what week 50 dated and this week's sheet left out." : "Press a component's figure for all its stations. A dash = not due that day."}{!wide && real && ` Likely out = the sheet's day and the delay of the last four weeks, or the day its stations reach it when that is later. Fits = reached by ${formatDayShort(real.until)} at the pace of the last ten recorded days: what stands ready goes first, then the sheet's order.${picked ? " Both are for the whole component, whatever departments are picked." : ""}`}{mtrTo && ` Counted to the last MTR, ${formatDayShort(mtrTo)}.`} Transformers alone: the other lines&apos; plans carry no week.</>} />
+          note={<>{wide ? "Grey = not due that day. +8 W50 = what week 50 dated and this week's sheet left out." : "Press a figure for its stations."}{!wide && real && picked && " Likely out is for the whole component, whatever departments are picked."}{mtrTo && ` Counted to the last MTR, ${formatDayShort(mtrTo)}.`}</>} />
       </div>}
     />
   );
@@ -135,19 +139,23 @@ function DayHead({ day, done, shown, onDone }: { day: WeeklyPlanDay; done: numbe
       <span>{dayName(day)}{day.isToday && <> <Badge>Today</Badge></>}</span>
       {open === 0 ? <Status tone="success">{day.rows.length === 1 ? "Its one row is finished" : `All ${formatFigure(day.rows.length)} rows finished`}</Status>
         : day.isPast && !isBalance(day) ? <Status tone="danger">{many(open, "row")} still open, its day has passed</Status> : <span className="hd-muted">{many(open, "row")} still open</span>}
+      <span className="day-share"><i aria-hidden><u style={{ inlineSize: `${day.req > 0 ? Math.min(100, (day.covered / day.req) * 100) : 0}%` }} /></i>{formatFigure(day.covered)} of {formatFigure(day.req)}</span>
       {open > 0 && done > 0 && <button type="button" className="new-link hd-no-print" aria-expanded={shown} onClick={onDone}>{formatFigure(done)} finished, {shown ? "hide" : "show"} {done === 1 ? "it" : "them"}</button>}
     </span>
   );
 }
 
-function Names({ l, hrefOf, onFold }: { l: Line; hrefOf: (to: { mo?: string; bom?: string }) => string; onFold: () => void }) {
+function Names({ l, plain, hrefOf, onFold }: { l: Line; /** All stations stand beside it: no room for its drawing. */ plain: boolean; hrefOf: (to: { mo?: string; bom?: string }) => string; onFold: () => void }) {
   const { row, of } = l;
   if (of) return <span className="new-two"><span><span className="hd-muted" aria-hidden>↳ </span><Link href={hrefOf({ mo: of.mo })}>{of.mo}</Link></span>{of.urgent && <span><Badge>Urgent</Badge></span>}</span>;
   return (
-    <span className="new-two">
-      {row.orders ? <span><button type="button" className="new-link" aria-expanded={l.open} onClick={onFold}><b>{many(row.orders.length, "order")}</b></button></span>
-        : row.mos.map((mo) => <Link key={mo} href={hrefOf({ mo })}><b>{mo}</b></Link>)}
-      <span className="hd-muted"><Link href={hrefOf({ bom: row.bom })}>{row.bom}</Link>{row.urgent && <> <Badge>Urgent</Badge></>}</span>
+    <span className="sign-two">
+      {!plain && <LineSign line="TR" size={28} />}
+      <span className="new-two order-name">
+        <span><Link href={hrefOf(row.mos.length === 1 ? { mo: row.mos[0] } : { bom: row.bom })}><b>{row.bom}</b></Link>{row.urgent && <> <Badge>Urgent</Badge></>}</span>
+        {row.orders ? <span><button type="button" className="new-link" aria-expanded={l.open} onClick={onFold}>{many(row.orders.length, "order")}</button></span>
+          : row.mos.length === 1 ? <span className="hd-muted">{row.mos[0]}</span> : row.mos.map((mo) => <span key={mo} className="hd-muted"><Link href={hrefOf({ mo })}>{mo}</Link></span>)}
+      </span>
     </span>
   );
 }
@@ -162,10 +170,18 @@ function Waits({ c, it, metric, stages, real, until }: { c: WeeklyPlanCell | und
       <Popover label={`${itemLabel(it)}: its stations`} trigger={<button type="button" className="new-link">{owed <= 0 ? "Not counted" : left ? <b>{formatFigure(left)} left</b> : "Finished"}</button>}>
         <Facts items={[{ label: "Asked for", value: <Asked c={c} what={itemLabel(it)} /> }, ...(owed <= 0 ? [] : stages.map((s) => ({ label: WEEKLY_STAGES.find((x) => x.value === s)!.label, value: <><Through c={c} s={s} /> of {formatFigure(owed)}</> }))), ...cellFacts(it, real, until)]} />
       </Popover>
+      {owed > 0 && <Track owed={owed} waits={waits} stages={stages.filter((s) => s !== "delivered" || metric === "delivered")} />}
       {most && <span className="hd-muted">{waitWord[most.stage]}{waits.length > 1 && ` ${formatFigure(most.left)}, +${waits.length - 1} more`}</span>}
       {owed > 0 && !left && <span className="hd-muted">{formatFigure(owed)} {doneWord(metric, it)}</span>}
     </span>
   );
+}
+
+/** Its stations in their order, each as full as it came; the one with the most waiting is marked. The words under it say it. */
+function Track({ owed, waits, stages }: { owed: number; waits: ReturnType<typeof weeklyWaits>; stages: readonly WeeklyStage[] }) {
+  const most = Math.max(0, ...waits.map((w) => w.left));
+  const leftAt = (s: WeeklyStage) => waits.find((w) => w.stage === s)?.left ?? 0;
+  return <span className="week-track" aria-hidden>{stages.map((s, i) => { const left = leftAt(s), through = owed - stages.slice(0, i + 1).reduce((n, x) => n + leftAt(x), 0); return <i key={s} data-held={(left > 0 && left === most) || undefined}><u style={{ inlineSize: `${(through / owed) * 100}%` }} /></i>; })}</span>;
 }
 
 /** What the day asks of a component, and under it what of that is no work of ours or came from an earlier week. */
@@ -187,13 +203,6 @@ function Through({ c, s }: { c: WeeklyPlanCell | undefined; s: WeeklyStage }) {
   if (owedOf(c) === 0) return null;
   const ahead = s === "delivered" ? 0 : c.ahead?.[s] ?? 0;
   return <>{c[s] ? formatFigure(c[s]) : <span className="hd-muted">{NONE}</span>}{ahead > 0 && <small title="Made past what this week asks of the order">+{formatFigure(ahead)}</small>}</>;
-}
-
-/** The weeks before the one on the page: what each ended at. */
-export function EndedAt({ weeks }: { weeks: WeekPlan[] }) {
-  const ended = weeks.filter((w) => w.asked > 0);
-  if (!ended.length) return null;
-  return <span className="hd-muted">{ended.map((w, i) => `${i ? "week" : "Week"} ${w.week} ended at ${formatPercent(w.finished / w.asked)} (${formatFigure(w.finished)} of ${formatFigure(w.asked)})`).join(", ")}.</span>;
 }
 
 /** The week as a sheet: a row an order each day, the finished ones too. */

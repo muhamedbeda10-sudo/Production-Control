@@ -1,6 +1,7 @@
 "use client";
 
-import { Badge, Link, Status, type Column } from "hadi-ui";
+import { Badge, Status, type Column } from "hadi-ui";
+import { OrderName, orderWords } from "@/components/pages/OrderName";
 import { formatFigure } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
 import { itemLabel } from "@/lib/domain/orderBoard";
@@ -25,7 +26,7 @@ export async function copyPainted(list: readonly PaintedOrder[]): Promise<{ ok: 
 }
 
 export const paintedColumns = (d: PageDay): Column<PaintedRow>[] => [
-  { id: "mo", header: "Order", value: (o) => o.mo, width: 190, pinned: true, cell: (o) => <span className="new-two"><Link href={dayHref(traceHref({ mo: o.mo, line: "TR" }), d)}><b>{o.mo}</b></Link><span className="hd-muted">{o.bom}</span></span> },
+  { id: "mo", header: "BoM", value: (o) => orderWords(o.bom, o.mo), width: 190, pinned: true, cell: (o) => <OrderName bom={o.bom} mo={o.mo} href={dayHref(traceHref({ mo: o.mo, line: "TR" }), d)} /> },
   { id: "late", header: "Late", value: (o) => o.daysLate, kind: "number", width: 110, cell: (o) => (o.daysLate === null ? "–" : <Status tone="danger">{some(o.daysLate, "day")}</Status>) },
   { id: "parts", header: "Painted, still in our area", value: partsWords, width: 420, cell: (o) => <span className="new-answers">{o.parts.map((p) => <Badge key={p.item}>{itemLabel(p.item)} {formatFigure(p.qty)}</Badge>)}</span> },
   { id: "pieces", header: "Pieces", value: (o) => o.pieces, kind: "number", width: 100, total: "sum", cell: (o) => <b>{formatFigure(o.pieces)}</b> },
