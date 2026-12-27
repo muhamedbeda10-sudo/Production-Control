@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { workDrawing } from "./PartSign";
+import { workDrawing } from "@/components/pages/PartSign";
 
 describe("the drawing of a machine or a station", () => {
   it.each([
