@@ -11,6 +11,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
   - Orders, To push: each order's components as small bars, the one that holds it marked; the names and figures under the mouse or a press. The type stands under the order's number.
   - Records, stops: the hours by machine and cause over the table.
   - Reports: within a line, a component and a shift keep one colour on every chart, on the screen and in the Excel file, whichever came first; a stack keeps one order; a chart draws up to eight series (a machine that made seven components showed six), and a stack of more sums the smallest as Other, so its bar is the whole (painting and welding left them out).
+- **Tables read easier down their columns** (Hadi 0.20.0): a table of ten columns or more, or with heads in two lines, has a thin line between its columns, darker heads and bolder figures; a cell with only a dash is pale.
 
 ## 2026-12-27 afternoon 96, Riyadh (the dark look is a charcoal #1342)
 
