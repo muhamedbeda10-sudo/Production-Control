@@ -330,7 +330,11 @@ function planWith(spec: MadeBookIn, w: MadeWith, chosen: Choice | null, choices:
         put_(r, name, { ink: "4B5563", size: 9, line: "top", lineInk: color });
         put_(r + 1, null, { ink: color, bold: true, size: 20 });
         plan.heights.set(r + 1, 34);
-        if (rowsOf === 3) put_(r + 2, item.note ? w.words(item.note) : null, { ink: "6B7280", size: 8 });
+        if (rowsOf === 3) {
+          const note = item.note ? w.words(item.note) : null, lines = Math.ceil((note?.length ?? 0) / 26);
+          put_(r + 2, note, { ink: "6B7280", size: 8, ...(lines > 1 && { wrap: true, middle: true }) });
+          if (lines > 1) plan.heights.set(r + 2, Math.max(plan.heights.get(r + 2) ?? 0, 4 + 12 * lines));
+        }
         for (const x of [c, c + 1]) plan.widths[x - 1] = Math.max(plan.widths[x - 1] ?? 0, 11);
       } else {
         plan.cells.set(`${r},${c}`, { v: name, s: { ink: "374151", ...edge } });
