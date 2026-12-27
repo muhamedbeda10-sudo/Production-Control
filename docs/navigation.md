@@ -34,14 +34,12 @@ A Double (product DMB…) or Single (SMB…) meter box of the meter boxes' plan 
 A box takes one of each, but three hinge covers and two door glass holders; a Single box takes one door glass holder (`lib/domain/rules/meterBoxPieces.ts`).
 A part is counted in its own pieces: its order is the boxes times what one box takes (`MbPartState.state.required`), so a hinge cover's row on 2000 boxes is for 6000.
 A whole-box row counts for as many pieces of each part as one box takes, and the box stands at the whole boxes its slowest part's pieces make; the engine counts it (`lib/tracking/engine/`).
-The rows recorded on the two parts while they were counted one a box were sets: each was multiplied by 3 or 2, its note keeping the figure it was recorded as (migration `20261119045400_meter_box_parts_per_box`).
 The box stands where its slowest part does and is delivered whole (`PNL`, Delivered).
-A `PNL` row on such an order is the whole box — every part at once — so what was recorded before the split counts for each part, and the tracker's box row and a merged BOM row still record that way.
+A `PNL` row on such an order is the whole box — every part at once — so what was recorded before the split counts for each part.
 The panels' output and hours count a box's worth of a part as an eighth of a box — a hinge cover a third of that, a door glass holder half.
 **The press** (`LV_PRESS` in `lib/domain/lv.ts`): the Box assy and the Bottom cover assy are pressed after their punch, so punching is two steps on them — the punch, then the press — and their chain reads bent ≤ pressed ≤ punched ≤ order.
-Their state carries both figures (`LvState.punched` the punched, `punch` the pressed — what bending can take), and on the tracker they carry a figure in Punch and one in the Press column beside it; every other row is hatched in Press.
+Their state carries both figures (`LvState.punched` the punched, `punch` the pressed — what bending can take).
 The press is a `Pressing` row on the part in the ledger — never on a whole box, a panel or another part; a whole-box Punching row punches and presses.
-The Punching rows recorded on the two parts before the press was its own step each got a Pressing twin of the same day and quantity (source `split`, migration `20261116051000_meter_box_press`), so no figure moved.
 A **USS panel** of the panels' plan is made the same way, of two parts — `USS-SKID` and `USS-CASE` (`USS_PARTS`), each half a panel on the output and hours; an LSS panel stays one piece.
 
 **Excel and PDF.** A table's Export writes its rows as the page has filtered them, in the app's one Excel theme (`components/downloadXlsx.ts`, `lib/excel/workbook.ts`); the Weekly plan's sheet keeps its bands. PDF is the page printed: a printed page draws its whole table (`components/pages/usePrinting.ts`).

@@ -10,6 +10,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
   - Today: a department's share opens its components against their target; its rows are one press further.
   - Records, stops: the hours by machine and cause over the table.
   - Reports: within a line, a component and a shift keep one colour on every chart, on the screen and in the Excel file, whichever came first; a stack keeps one order; a chart draws up to eight series (a machine that made seven components showed six), and a stack of more sums the smallest as Other, so its bar is the whole (painting and welding left them out).
+
+## 2026-12-27 afternoon 95, Riyadh (Orders, Plans and Today as pages that end in a decision #1324 #1325 #1326; the round menu #1331; the assistant's knowledge #1337; a double press #1339)
+
+- Deploy note: no migration, no recorded figure changed. Way back: release 94, master `1add93ad`.
 - **Orders opens on which orders to push and who to call** (#1324, ADR 0141): the late orders of the three lines under the department to ask, with the part numbers that hold each and the day it is expected; one reason for a whole group. Under them what will be late, what Area 2 has to take, what is finished and not closed, and the rest. Handover is no page of its own: its lists are inside Orders, and the old addresses open them.
 - **Plans, a page of its own** (#1325, ADR 0141): where each line's month ends at this pace, what it needs a working day and what it makes; what was added and cancelled and on which day; what is left by type, a line at a time; the working days of queue at each station; the late orders day by day; how the week goes. Every plan and the week plan moved here from Orders, the old addresses open them. **Compare with a list**: paste a list you were sent and see what is only there, only here and different; it changes nothing. No figure or rule changes. **The week reads in 8 columns, not 27**: a component is one cell, "13 left, welding", and a press opens its stations; All stations keeps the whole table. The page's question is for screen readers alone and the picks stand in the top bar, on Orders and Plans.
 - **Orders: Working now and Finished** (#1324): two views beside the orders to push. The first lists the orders the papers of the day worked on, by which machine or station and how many pieces, what is left and the next station. The second lists what is finished and says which finished: made and waiting for Area 2, handed over, or made.
@@ -19,6 +23,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **The report's "pieces on no order" warning counts its own day** (R013), not every day since the start.
 - **"Will be late" names a transformer order as soon as it is expected after its due day** (R015), not only in the last 3 working days. Panels and meter boxes, the reports, the KPIs and the morning alert are as they were. No production figure changes.
 - **One order can be read as a map** of its components, their stations and what each waits for (from #1318).
+- **A double press lands on nothing** (#1339, Hadi 0.19.1): after "Keep editing" the second press of a double one no longer ticks a box or presses a button that moved under the hand, nor opens another cell after a cell's own question.
+- **The assistant knows the app and the page** (#1337, ADR 0142), still behind the pages: it explains every word, rule, page, figure, report and paper form out of the app's own documents and the cards over its words; a question carries the page, its filters and the rows picked; three questions stand ready for each page. No migration, no figure changed.
+
+## 2026-12-27 afternoon 94, Riyadh (a card says what a word means #1317)
+
+- Deploy note: no migration, no figure changed. Way back: release 93, master `29513d8f`.
+- **A card says what a word means** (#1317): rest the mouse on a worked out column or a state (a finger: tap it; the keys: ?) and a small card says how it is counted, its rule and where it comes from, on Today, Orders, one order, Records, Handover and the checks. A word that says itself has none.
 
 ## 2026-12-27 afternoon 93, Riyadh (the menu at the side #1316; the assistant's part behind the pages #1329)
 

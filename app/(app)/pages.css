@@ -212,7 +212,7 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
 /* the line switch goes on under a phone's edge by itself, never cut */
 @media (max-width: 640px) { .new-picks .hd-segmented { max-inline-size: 100%; overflow-x: auto; }
   /* the list of cards is nearly the window high: the page goes on under the finger until it fills it */
-  .new-list > .hd-table-wrap:has(> .hd-cards) { min-block-size: 78dvh; }
+  .new-list > .hd-table-wrap:has(> .hd-cards), .new-week > .hd-table-wrap { min-block-size: 78dvh; }
   .hd-table-wrap > .hd-toolbar { gap: 0; padding-block: var(--hd-space-1); }
   .hd-table-wrap > .hd-toolbar .hd-row { gap: 0; }
   .hd-table-wrap > .hd-toolbar .hd-btn { padding-inline: 9px; }

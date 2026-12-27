@@ -4,6 +4,7 @@
   "below a later stage": {
     "lib/tracking/aiReport.ts": 1
   },
+  "BOM tree": {},
   "brought-forward units": {},
   "cached report": {},
   "carry-over": {},
@@ -72,6 +73,10 @@
     "lib/server/ai/tools/partsActions.ts": 1
   },
   "part-in-part": {},
+  "parts list": {
+    "lib/server/ai/tools/partsActions.ts": 2,
+    "lib/tracking/partsMap.ts": 1
+  },
   "piece credit": {},
   "plan repair": {},
   "plan update": {},
