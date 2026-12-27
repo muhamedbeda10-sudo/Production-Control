@@ -1,6 +1,8 @@
 import dynamic from "next/dynamic";
 import NextLink from "next/link";
 import { Proposal, readAnswer, type AnswerParts, type Turn } from "hadi-ui";
+import type { AssistantAnswer } from "@/lib/domain/assistant/answer";
+import { tableIn } from "@/lib/domain/assistant/drawnTable";
 import type { CardShown } from "@/lib/domain/assistant/changes";
 import type { RowEdit } from "@/lib/domain/assistant/records";
 import { withOrders } from "@/lib/domain/assistant/links";
@@ -12,15 +14,20 @@ import { PaperCard } from "./PaperRows";
 
 // comes with the first thing handed over, with the photo's and the picture's own parts
 const Handed = dynamic(() => import("./Handed"), { ssr: false });
+const AnswerTable = dynamic(() => import("./Drawn").then((m) => m.AnswerTable), { ssr: false });
+const AnswerLook = dynamic(() => import("./Drawn").then((m) => m.AnswerLook), { ssr: false });
 
 /** What the panel asks for by itself: the rest of an answer, and a photo sent without a word. */
 export const MORE = "تفاصيل أكتر", READ = "اقرا الورقة دي وجهّزها للتسجيل";
 
-/** The parts of an answer, with a link on each order. The parts are read first: a head with a link in it is none. */
-function partsOf(text: string, bare: boolean, orders: readonly string[], boms?: readonly string[]): AnswerParts {
-  const linked = bare ? (s: string) => s : withOrders(orders, boms), of = readAnswer(text);
+/** The parts of an answer, with a link on each order. The parts are read first: a head with a link in it is none. Its table
+ *  and the thing it is about are drawn by the app (#1328). */
+function partsOf(said: AssistantAnswer, bare: boolean): AnswerParts {
+  const { orders = [], boms = [], look } = said, linked = withOrders(orders, boms, !bare);
+  const { rest, table } = tableIn(said.text ?? "", orders, boms), of = readAnswer(rest);
   return {
     ...of, says: linked(of.says),
+    ...((table || look) && { shows: [...(table ? [<AnswerTable key="table" of={table} boms={boms} bare={bare} />] : []), ...(look ? [<AnswerLook key="look" ask={look} />] : [])] }),
     ...(of.figures && { figures: of.figures.map((f) => ({ ...f, ...(f.note && { note: linked(f.note) }) })) }),
     ...(of.why && { why: of.why.map((w) => ({ ...w, text: linked(w.text) })) }),
     ...(of.step && { step: { ...of.step, text: linked(of.step.text) } }),
@@ -53,7 +60,7 @@ export function turnsOf(asks: readonly AskShown[], onCard: (card: CardShown, sav
         ...(a.error && { error: a.error }),
         ...(a.state === "working" && a.doing && { steps: [{ label: a.doing, state: "running" as const }] }),
         ...(said && {
-          answer: partsOf(said.text ?? "", bare, said.orders ?? [], said.boms),
+          answer: partsOf(said, bare),
           ...(sources.length > 0 && { basis: "From the app's records" }),
           sources: sources.map((s) => ({ label: s.title, ...(s.said && { note: s.said }), ...(s.href && !bare && { href: s.href }) })),
           ...(buttons.length + cards.length + given.length > 0 && { body: <>

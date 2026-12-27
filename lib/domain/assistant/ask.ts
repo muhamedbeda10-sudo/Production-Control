@@ -5,7 +5,7 @@ import { formatValue, isEmpty, type Ctx, type Row } from "@/lib/domain/reports/t
 import { formatsOf, labelOf, runQuery } from "@/lib/domain/reports/run";
 import { sourceOf } from "@/lib/domain/reports/sources";
 import type { Condition, ConditionOp, Format, Measure, Query } from "@/lib/domain/reports/spec";
-import { askSet, HIDDEN, type AskSet } from "./sets";
+import { askSet, columnOfSet, HIDDEN, type AskSet } from "./sets";
 import { bareSymbol, type Ledger } from "./ledger";
 import type { Names } from "./names";
 
@@ -29,7 +29,7 @@ const NUMBERS: ReadonlySet<Format> = new Set(["int", "num", "pct", "hours", "sig
 const same = (v: unknown) => String(v ?? "").trim().toLowerCase();
 
 function columnOf(set: AskSet, id: string) {
-  const c = set.show.includes(id) ? sourceOf(set.id)!.columns.find((x) => x.id === id) : undefined;
+  const c = columnOfSet(set, id);
   if (!c) throw new Refused(`"${set.id}" has no column "${id}". It has: ${set.show.join(", ")}.`);
   return c;
 }
@@ -99,7 +99,11 @@ function evened(rows: readonly Row[], where: readonly Condition[], none: AskSet[
     rows: rows.filter((r) => dayCut.every((w) => {
       const v = String(r[w.field] ?? ""), x = String(w.value);
       return !!v && (w.op === "gt" ? v > x : w.op === "gte" ? v >= x : w.op === "lt" ? v < x : v <= x);
-    }) && words.every((w) => (w.value as unknown[]).some((x) => same(x) === same(isEmpty(r[w.field]) ? none[w.field] ?? "" : r[w.field])) === (w.op === "in"))),
+    }) && words.every((w) => {
+      // a model is met by its own name and by the ERP's item code of it
+      const has = [isEmpty(r[w.field]) ? none[w.field] ?? "" : r[w.field], ...(w.field === "bom" ? [r.fg, r.fgBom].filter((x) => !isEmpty(x)) : [])].map(same);
+      return (w.value as unknown[]).some((x) => has.includes(same(x))) === (w.op === "in");
+    })),
   };
 }
 

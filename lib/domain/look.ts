@@ -29,6 +29,9 @@ export interface Glance {
   /** A part of it is still being worked out: it is asked again a moment later. */ partial?: true;
 }
 
+/** An order's number without the plant before it: "SF01/MO/21020 + SF01/MO/21022" is 21020 + 21022. */
+export const shortMo = (mo: string): string => mo.split(/\s*\+\s*/).map((x) => x.replace(/^.*\/MO\//, "")).join(" + ");
+
 /** Bars worth drawing: at least one day has a figure over zero. */
 export const drawnDays = (d: LookDays): LookDays[] => (d.days.some((x) => (x.n ?? 0) > 0) ? [d] : []);
 

@@ -1,5 +1,6 @@
 // What a finished answer of the assistant holds, and the words for a question that got none (ADR 0142).
 
+import type { LookAsk } from "@/lib/domain/look";
 import type { Button, SourceRead } from "./ledger";
 
 export interface AssistantAnswer {
@@ -13,6 +14,8 @@ export interface AssistantAnswer {
   /** The models (BoM) it names, the same way. */ boms?: string[];
   /** The changes it prepared, by the ids of their cards. */
   cards?: number[];
+  /** The one thing it is about, drawn under its words by the app's own card of it (#1355), as of the day it was read. */
+  look?: LookAsk;
   /** What the app hands over under it. */
   given?: Given[];
 }

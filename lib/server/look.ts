@@ -1,6 +1,6 @@
 import "server-only";
 import { PIECE_MOST } from "@/lib/domain/cardPieces";
-import { drawnDays, type Glance, type LookAsk, type LookList } from "@/lib/domain/look";
+import { drawnDays, type Glance, type LookAsk, type LookList, shortMo } from "@/lib/domain/look";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { isoOf, serialOf } from "@/lib/domain/dates";
 import type { PageDay } from "@/lib/domain/pageDay";
@@ -51,7 +51,6 @@ async function lastDays(day: string, n = DAYS): Promise<string[]> {
 /** A read that is not there at once is left out: the card opens without it, says so (`partial`) and is not kept. */
 const soon = <T,>(p: Promise<T>, ms = 250): Promise<T | null> => Promise.race([p.catch((e: unknown) => { logError("a glance's read failed", e); return null; }), new Promise<null>((r) => setTimeout(() => r(null), ms))]);
 const PARTIAL = { partial: true as const }, isWhole = (g: Glance | null) => !g?.partial;
-const shortMo = (mo: string) => mo.replace(/^.*\/MO\//, "");
 /** An order as it is named everywhere: its BoM first, its number after it (Beda 27-12). */
 const named = (bom: string | undefined, mo: string) => [bom, shortMo(mo)].filter(Boolean).join(", ");
 const listName = (bom: string | undefined, mo: string) => (bom ? { name: bom, sub: shortMo(mo) } : { name: shortMo(mo) });
@@ -136,7 +135,7 @@ async function machineLook(name: string, day: string, floor: boolean, lines: rea
       { id: "made", label: "What it made that day", items: m.most.map((x) => ({ name: x.what, n: x.n, of: null })) },
       { id: "orders", label: "Its pieces that day, by order", items: [...[...(worked?.by ?? [])].map(([mo, by]) => ({ ...listName(bomOf.get(mo), mo), n: by.reduce((n, w) => n + w.pieces, 0), of: null })), ...(offOrders > 0 ? [{ name: "On no order yet", n: offOrders, of: null }] : [])].sort((a, b) => b.n - a.n) },
     ]),
-    facts: [...(m.day !== null || m.night !== null ? [{ id: "shifts", label: "Day, night", value: `${formatFigure(m.day ?? 0)}, ${formatFigure(m.night ?? 0)}` }] : []), ...(hours > 0 ? [{ id: "stops", label: "Stopped, 7 days", value: `${formatFigure(Math.round(hours * 10) / 10)} h`, tone: "warning" as const }] : [])],
+    facts: [...(m.day !== null || m.night !== null ? [{ id: "shifts", label: "By shift", value: `Day ${formatFigure(m.day ?? 0)}, night ${formatFigure(m.night ?? 0)}` }] : []), ...(hours > 0 ? [{ id: "stops", label: "Stopped, 7 days", value: `${formatFigure(Math.round(hours * 10) / 10)} h`, tone: "warning" as const }] : [])],
   };
 }
 

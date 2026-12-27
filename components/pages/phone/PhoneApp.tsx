@@ -4,11 +4,13 @@ import { useEffect, useState, useSyncExternalStore, useTransition } from "react"
 import dynamic from "next/dynamic";
 import { ALargeSmall, Download, LogOut, Menu as MenuIcon, Moon, Sun } from "lucide-react";
 import { Banner, Button, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useToast, type MenuEntry } from "hadi-ui";
+import { CardListsProvider } from "@/components/pages/look/pieces";
 import { installApp, useInstallWay } from "@/components/installApp";
 import { useNewVersion } from "@/components/newVersion";
 import { AtcLogo, AtcOpens } from "@/components/pages/AtcLogo";
 import { keptStore } from "@/components/pages/keptStore";
 import { keepTheme, useThemeChoice } from "@/components/themeChoice";
+import type { CardLists } from "@/lib/domain/cardPieces";
 import type { ThemeChoice } from "@/lib/domain/theme";
 import { sizesOf, type ChosenSizes } from "@/lib/domain/userPrefs";
 import { signOut } from "@/lib/signOut";
@@ -21,11 +23,11 @@ import PhoneAssistant from "./PhoneAssistant";
 const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice"), { ssr: false });
 const ICON = 18;
 
-export function PhoneApp({ name, theme, opens, kept }: { name: string; theme: ThemeChoice | null; opens: boolean; kept: { key: string; value: string }[] }) {
+export function PhoneApp({ name, theme, opens, kept, cards }: { name: string; theme: ThemeChoice | null; opens: boolean; kept: { key: string; value: string }[]; /** What the cards hold, where it was changed. */ cards: CardLists }) {
   const [store] = useState(() => keptStore(kept)), [sizes, setSizes] = useState(() => sizesOf(store.read("sizes")));
   return (
     <HadiProvider fullPage store={store} density="comfortable" textSize={sizes.text} locale="en-GB" theme={useThemeChoice(theme)}>
-      <ToastProvider><Screen name={name} sizes={sizes} onSizes={(s) => { setSizes(s); store.write("sizes", s); }} /></ToastProvider>
+      <ToastProvider><CardListsProvider value={cards}><Screen name={name} sizes={sizes} onSizes={(s) => { setSizes(s); store.write("sizes", s); }} /></CardListsProvider></ToastProvider>
       {opens && <AtcOpens />}
     </HadiProvider>
   );

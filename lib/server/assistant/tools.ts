@@ -4,13 +4,15 @@ import path from "node:path";
 import { answerOf, Refused, type AskIn } from "@/lib/domain/assistant/ask";
 import { KNOWN_FILES, knownBy, knownOf, type Known } from "@/lib/domain/assistant/known";
 import type { Ledger, NameLetter } from "@/lib/domain/assistant/ledger";
-import { Names } from "@/lib/domain/assistant/names";
+import { Names, type NameList } from "@/lib/domain/assistant/names";
 import { hrefOfPlace, hrefOfRead, isPlace } from "@/lib/domain/assistant/places";
+import { seenIn, type Seen } from "@/lib/domain/assistant/seen";
 import { askSet, HIDDEN } from "@/lib/domain/assistant/sets";
 import { workedOut, type WorkIn } from "@/lib/domain/assistant/workOut";
 import { CHANGES } from "@/lib/domain/assistant/changes";
 import type { Given } from "@/lib/domain/assistant/answer";
 import type { AskFile } from "@/lib/domain/assistant/records";
+import { modelsNow, namedRows } from "./models";
 import { paperGuide } from "./papers";
 import { TOOLS } from "@/lib/domain/assistant/tools";
 import { isProductLine } from "@/lib/domain/lines";
@@ -33,10 +35,10 @@ import { handOver } from "./handOver";
 
 // What the assistant's tools do (ADR 0142): each reads what the pages and the reports read, and hands the model symbols.
 
-export interface Desk { ledger: Ledger; names: Names; now: Date; /** Whose question it is. */ userId: number; /** The changes prepared for this answer. */ cards: { id: number; key: string }[]; /** What stands under this answer (#1376). */ given: Given[]; /** What the person typed for this change, over the questions it took. */ asked: string; /** Asked on a phone, where no page opens (#1375). */ phone: boolean; /** The files sent in this talk, by their symbol (P1). */ papers: ReadonlyMap<string, AskFile> }
+export interface Desk { ledger: Ledger; names: Names; now: Date; /** Whose question it is. */ userId: number; /** The changes prepared for this answer. */ cards: { id: number; key: string }[]; /** The things its reads were narrowed to, for the drawing under it. */ seen: Seen[]; /** What stands under this answer (#1376). */ given: Given[]; /** What the person typed for this change, over the questions it took. */ asked: string; /** Asked on a phone, where no page opens (#1375). */ phone: boolean; /** The files sent in this talk, by their symbol (P1). */ papers: ReadonlyMap<string, AskFile> }
 
 /** The names of the plans in force, the open orders and the accounts: what is hidden in the words a person types. */
-const planNames = oncePerInputs(async (): Promise<{ k: NameLetter; names: string[] }[]> => {
+const planNames = oncePerInputs(async (): Promise<(NameList & { names: string[] })[]> => {
   const by = new Map<NameLetter, Set<string>>();
   const add = (rows: readonly Row[], columns: readonly string[]) => {
     for (const r of rows) for (const c of columns) {
@@ -44,7 +46,8 @@ const planNames = oncePerInputs(async (): Promise<{ k: NameLetter; names: string
       if (k && (typeof v === "string" || typeof v === "number") && String(v).trim()) by.set(k, (by.get(k) ?? new Set()).add(String(v).trim()));
     }
   };
-  const [plans, orders, stored] = await Promise.all([
+  const [models, plans, orders, stored] = await Promise.all([
+    modelsNow(),
     sourceRead("planLines", {}), sourceRead("orders", {}),
     // the orders that are finished and gone from the plans in force
     prisma.factStage.groupBy({ by: ["mo", "soi", "bom", "fg"] }),
@@ -52,7 +55,10 @@ const planNames = oncePerInputs(async (): Promise<{ k: NameLetter; names: string
   add(plans?.rows ?? [], ["mo", "soi", "bom", "fg", "customer"]);
   add(orders?.rows ?? [], ["mo", "so", "soi", "bom", "fg"]);
   add(stored, ["mo", "soi", "bom", "fg"]);
-  return [...by].map(([k, names]) => ({ k, names: [...names] }));
+  add([...models.of.values()].map((bom) => ({ bom })), ["bom"]);
+  // an item code of one model is that model said otherwise; one of several stays a name of its own
+  const as = new Map([...models.codes].flatMap(([code, of]) => (of.length === 1 ? [[code, of[0]] as const] : [])));
+  return [...by].map(([k, names]) => ({ k, names: [...names], ...(k === "B" && { as }) }));
 }, 2);
 
 /** What is called by its own word and hidden from nobody: the machines, the components and the stages. */
@@ -67,7 +73,7 @@ const plainNames = oncePerInputs(async (): Promise<{ what: string; names: string
 export async function deskOf(ledger: Ledger, now: Date, userId: number, asked = "", files: readonly AskFile[] = [], phone = false): Promise<Desk> {
   const [lists, people] = await Promise.all([planNames(), prisma.user.findMany({ select: { name: true, email: true } })]);
   const said = people.flatMap((u) => [u.name, u.email]).filter((x): x is string => !!x?.trim());
-  return { ledger, names: new Names([...lists, { k: "U", names: said }]), now, userId, cards: [], given: [], asked, phone, papers: new Map(files.map((f, i) => [`P${i + 1}`, f])) };
+  return { ledger, names: new Names([...lists, { k: "U", names: said }]), now, userId, cards: [], seen: [], given: [], asked, phone, papers: new Map(files.map((f, i) => [`P${i + 1}`, f])) };
 }
 
 async function askRows(d: Desk, i: AskIn, most?: number): Promise<string> {
@@ -93,13 +99,15 @@ async function askRows(d: Desk, i: AskIn, most?: number): Promise<string> {
   if (!got) return "No production is recorded in the app yet.";
   // an order is known by its model: it comes beside the number wherever orders are listed
   if (i.show?.includes("mo") && !i.show.includes("bom") && set.show.includes("bom")) i = { ...i, show: i.show.flatMap((c) => (c === "mo" ? ["bom", "mo"] : [c])) };
-  const { args, rows } = got;
+  const { args } = got, rows = set.show.includes("bom") ? await namedRows(set.id, args.day, got.rows) : got.rows;
   if (args.missingDay) return `No papers are recorded for ${d.ledger.figure(args.missingDay, "day", "the day asked")}. The last recorded day before now is ${d.ledger.figure(args.day, "day", "the last recorded day")}.`;
   if (sp.month && !args.month) return `The plans hold no month "${sp.month}". They hold: ${args.months.map((m) => d.ledger.text(m, "plan month")).join("; ")}.`;
   // a period of one day is that day, also one without papers, and never the newest day before it
   const days = src.grain === "now" ? [] : !span || (args.from === args.to && src.grain !== "period") ? [args.day] : args.from === args.to ? [args.from] : [args.from, args.to];
   if (src.grain === "period" && args.from === args.to && !rows.length && !args.days.includes(args.from)) return `No papers are recorded for ${d.ledger.figure(args.from, "day", "the day asked")}. The last recorded day is ${d.ledger.figure(args.days[0], "day", "the last recorded day")}.`;
   const line = i.where?.find((w) => w.column === "line" && w.op === "is" && w.values?.length === 1)?.values?.[0];
+  const one = (column: string) => { const w = i.where?.find((x) => x.column === column && x.op === "is"); return w?.values?.length === 1 ? d.ledger.nameOf(w.values[0])?.label ?? w.values[0] : null; };
+  d.seen.push(...seenIn(set.id, one, days[days.length - 1] ?? ""));
   const also = [args.shift === "full" ? "" : `${args.shift} shift`, args.month ? `plan month ${args.month}` : ""].filter(Boolean).join(", ");
   const said = answerOf(i, rows, d.ledger, d.names, { title: src.title, days, also, href: hrefOfRead(set.id, { day: days[0], shift: args.shift, line: typeof line === "string" && isProductLine(line) ? line : null }) }, most);
   const shorter = sp.from && args.from > sp.from ? `\nOnly the days from ${d.ledger.figure(args.from, "day", "the first day read")} are read: a longer period is not.` : "";
@@ -112,7 +120,7 @@ async function lookAtOrder(d: Desk, { order }: { order: string }): Promise<strin
   if (name.k !== "O") throw new Refused(`"${order}" is no order. For a project or a model ask the orders of it with ask_rows.`);
   const where = [{ column: "mo", op: "is" as const, values: [order] }];
   const parts = await Promise.all([
-    askRows(d, { set: "orders", where, show: ["line", "bom", "soi", "product", "fg", "status", "planned", "done", "remaining", "achievement", "due", "daysLate", "expected", "expectedHow", "waitingOn", "reason"] }),
+    askRows(d, { set: "orders", where, show: ["line", "bom", "soi", "product", "status", "planned", "done", "remaining", "achievement", "due", "daysLate", "expected", "expectedHow", "waitingOn", "reason"] }),
     askRows(d, { set: "missingParts", where: [...where, { column: "kind", op: "is", values: ["stage"] }], show: ["component", "stage", "unitsPlan", "unitsDone", "unitsLeft", "partsShort"] }),
     askRows(d, { set: "componentFinish", where, show: ["component", "left", "holdStage", "finish", "due", "lateBy", "basis"] }),
     askRows(d, { set: "delays", where, show: ["noted", "reason", "expected", "latest", "state"] }),
@@ -130,7 +138,9 @@ async function find(d: Desk, { words }: { words: string }): Promise<string> {
   if (q.length < 2) throw new Refused("Give more of it.");
   const [lists, plain] = await Promise.all([planNames(), plainNames()]), out: string[] = [];
   let n = 0;
-  for (const { k, names } of lists) for (const label of names) if (even(label).includes(q)) {
+  // a model once, by the name the pages give it, and the very name asked for before those that hold it
+  const first = (a: string, b: string) => Number(even(b) === q) - Number(even(a) === q);
+  for (const { k, names, as } of lists) for (const label of [...new Set(names.filter((x) => even(x).includes(q)).map((x) => as?.get(x.toUpperCase()) ?? x))].sort(first)) {
     n++;
     if (out.length < FOUND_MOST) out.push(`${d.ledger.name(k, label)} (${{ O: "order", S: "project", B: "model", C: "customer", U: "person", X: "code" }[k]})`);
   }

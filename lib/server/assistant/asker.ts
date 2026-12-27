@@ -9,6 +9,7 @@ import { costOf, ONE_END, ONE_MOST } from "@/lib/domain/assistant/money";
 import { PHONE_PATH } from "@/lib/domain/phone";
 import { placeSaid } from "@/lib/domain/assistant/places";
 import { SYSTEM } from "@/lib/domain/assistant/prompt";
+import { lookOf } from "@/lib/domain/assistant/seen";
 import { takenApart } from "@/lib/domain/assistant/reply";
 import { TOOLS } from "@/lib/domain/assistant/tools";
 import { cutTo } from "@/lib/domain/assistant/words";
@@ -19,6 +20,7 @@ import { inputsStamp } from "@/lib/server/tracking";
 import { monthOf, spend, trouble } from "./month";
 import { Away, type Block, type Message, type Provider } from "./provider";
 import { cardsTold } from "./cards";
+import { modelsNow } from "./models";
 import { blockOf, bytesOf, filesSaid, keptFiles, withBytes } from "./papers";
 import { newSince, type Since } from "./since";
 import { carriedOut, deskOf, doingOf, type Desk } from "./tools";
@@ -118,12 +120,15 @@ async function asked(ask: Ask, provider: Provider, stop: AbortSignal): Promise<v
   const shown = (s: string) => (ledger.faults(s).length ? "" : ledger.filled(s).replace(/\s+/g, " ").trim());
   const title = talk.named ? "" : cutTo(shown(reply.title), TITLE_MOST);
   const named = ledger.namesIn(reply.words), models = named.filter((n) => n.k === "B").map((n) => n.label);
-  // a finished good stands under the same letter and has no page of its own
-  const boms = models.length ? (await prisma.factStage.findMany({ where: { bom: { in: models } }, distinct: ["bom"], select: { bom: true } })).map((r) => r.bom) : [];
+  // an item code of several models stands under the same letter and has no page of its own
+  const known = models.length ? new Set((await modelsNow()).of.values()) : null, boms = models.filter((m) => known!.has(m));
+  const orders = named.filter((n) => n.k === "O").map((n) => n.label);
+  // under a change or a thing handed over there is something to look at already
+  const look = desk.cards.length || desk.given.length ? null : lookOf(desk.seen, { orders, boms, words: reply.words });
   const got: AssistantAnswer = {
     text: ledger.filled(reply.words), next: reply.next.map(shown).filter(Boolean),
     buttons: ledger.buttonsIn(reply.words), sources: ledger.readsIn(reply.words),
-    orders: named.filter((n) => n.k === "O").map((n) => n.label), ...(boms.length ? { boms } : {}),
+    orders, ...(boms.length ? { boms } : {}), ...(look ? { look } : {}),
     ...(desk.given.length ? { given: desk.given } : {}),
     ...(desk.cards.length ? { cards: desk.cards.map((c) => c.id) } : {}),
   };
