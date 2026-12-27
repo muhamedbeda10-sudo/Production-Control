@@ -396,7 +396,7 @@ p.new-links { display: flex; }
 @media (max-height: 899px) { .hd-root .hd-side-list a > .nav-sign, .hd-root .new-setup-open > .nav-sign { inline-size: 38px; block-size: 38px; } }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) { .hd-root :is(.hd-side-list a, .new-setup-open):hover > .nav-sign { transform: translateY(-2px) scale(1.07); } }
 @media (forced-colors: active) { .nav-sign { forced-color-adjust: none; } }
-/* The opening: the logo's letters over the first second; not shown, nor fetched, where less movement is asked for */
+/* The opening: the logo's letters over the first second; not shown where less movement is asked for */
 .new-opens { display: none; }
 @media screen and (prefers-reduced-motion: no-preference) {
   .new-opens { display: grid; place-items: center; position: fixed; inset: 0; z-index: var(--hd-z-menu); background: var(--hd-bg); pointer-events: none; animation: new-opens 1.25s ease-in forwards; }

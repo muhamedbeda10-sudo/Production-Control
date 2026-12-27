@@ -29,7 +29,7 @@ export function SignIn() {
   };
   // the factory's own product being made behind the form; it is fetched after the form, and the logo stands there where it cannot be drawn
   return <Entrance scene={() => import("hadi-ui/scenes/transformers")} logo={<AtcLogo size={200} moves="still" />}>
-    <link rel="prefetch" as="image" href={opens.src} media="(prefers-reduced-motion: no-preference)" />
+    <link rel="prefetch" as="image" href={opens.src} />
     <SignInPage brand={<AtcLogo size={44} name="ATC" opens moves={busy ? "works" : "lives"} />} title="Production Control" sub="Sign in with your company account." nameLabel="Email" busy={busy} error={error || undefined} onSignIn={signIn}
       foot={<Button variant="quiet" icon={dark ? <Sun size={16} aria-hidden /> : <Moon size={16} aria-hidden />} onClick={() => keepTheme(dark ? "light" : "dark")}>{dark ? "Switch to light" : "Switch to dark"}</Button>} />
   </Entrance>;
