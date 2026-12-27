@@ -4,7 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-27 night 121, Riyadh (Hadi 0.25.3 #1402)
+
+- Deploy note: no migration, no figure changed. Way back: release 120, master `20a87151`.
 - **Hadi 0.25.3** (#1402): the last of what the app held by itself around the side panel is the library's: a hidden panel's keys, the handle of its edge, room for the way back, the second press of a double one. No figure changed.
+- The pages are lighter again (#1402): the round menu's button comes with the menu, and what a hover card holds is worked out where the page is made.
 
 ## 2026-12-27 night 120, Riyadh (drawings first, fewer views, one chain #1400)
 

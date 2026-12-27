@@ -43,7 +43,7 @@ const Explains = dynamic(() => import("@/components/pages/Explains").then((m) =>
 const AssistantOpen = dynamic(() => import("@/components/pages/assistant/AssistantOpen").then((m) => m.default).catch(() => Nothing), { ssr: false });
 const AssistantPanel = dynamic(() => import("@/components/pages/assistant/AssistantPanel").then((m) => m.default).catch(() => PartMissing), { ssr: false });
 const Ring = dynamic(() => import("@/components/pages/Ring").then((m) => m.default).catch(() => Nothing), { ssr: false });
-const RingButton = dynamic(() => import("@/components/pages/Ring").then((m) => m.RingButton).catch(() => Nothing), { ssr: false, loading: () => <i aria-hidden style={{ inlineSize: 36, blockSize: 36 }} /> });
+const RingButton = dynamic(() => import("@/components/pages/Ring").then((m) => m.RingButton).catch(() => Nothing), { ssr: false, loading: () => <i aria-hidden style={{ inlineSize: 32, blockSize: 32 }} /> });
 const LookPanel = dynamic(() => import("@/components/pages/panel/LookPanel").then((m) => m.default).catch(() => PartMissing), { ssr: false, loading: () => <div className="thing-host" /> });
 const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice").then((m) => m.default).catch(() => PartMissing), { ssr: false });
 

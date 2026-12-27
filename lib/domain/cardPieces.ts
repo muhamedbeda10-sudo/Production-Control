@@ -131,6 +131,6 @@ export function keptPieces(kind: CardKind, kept: unknown): CardPiece[] {
 /** The lists kept, by kind; a kind that is not here is as it came. */
 export type CardLists = Partial<Record<CardKind, CardPiece[]>>;
 /** What every kind of card holds now, each piece with the rows it draws: worked out where the page is made, so the
- *  browser takes no list of the pieces along. */
+ *  pages take no list of the pieces along (the cards' own code does, which comes when one opens). */
 export type CardsHeld = Readonly<Record<CardKind, CardPiece[]>>;
 export const cardsHeld = (own: CardLists): CardsHeld => Object.fromEntries(CARD_KINDS.map((kind) => [kind, (own[kind] ?? shippedPieces(kind)).map((p) => { const rows = rowsOf(kind, p); return rows ? { id: p.id, most: rows } : p; })])) as Record<CardKind, CardPiece[]>;
