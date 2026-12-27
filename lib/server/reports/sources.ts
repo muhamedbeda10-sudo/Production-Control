@@ -5,6 +5,7 @@ import { isoOf } from "@/lib/domain/dates";
 import { round1 } from "@/lib/domain/shifts";
 import { DOWNTIME_REASONS, stopsPareto } from "@/lib/domain/downtime";
 import { LINE_LABEL, PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
+import type { Item } from "@/lib/domain/constants";
 import type { SourceId } from "@/lib/domain/reports/sources";
 import type { Row } from "@/lib/domain/reports/template";
 import { ENG, closedNoPaperOf, orderPartsOf, weekCompsOf } from "@/lib/tracking/engine";
@@ -43,6 +44,16 @@ import type { ByLine } from "@/lib/tracking/watchList";
 import { withShotWait } from "@/lib/tracking/assemblyReadiness";
 import { missingPartsOf } from "@/lib/tracking/missingParts";
 import { delaysView } from "@/lib/server/delays";
+import { finishedOrders, workingOn } from "@/lib/server/ordersNow";
+import { plansOverview } from "@/lib/server/plansPage";
+import { monthPlans, weekPlan } from "@/lib/server/planViews";
+import { weekRealityOf } from "@/lib/server/weekReality";
+import { realityKey } from "@/lib/domain/weekReality";
+import { oncePerInputs } from "@/lib/server/perInputs";
+import { CLOSING_LABEL, FINISHED_LABEL, OFF_LABEL } from "@/lib/tracking/ordersNow";
+import { TX_ITEM_PART } from "@/lib/tracking/oldTracker";
+import { ROAD_LABEL } from "@/lib/tracking/planRoads";
+import type { WeeklyPlanCell } from "@/lib/domain/weeklyPlanView";
 
 // The report sources' loaders (ADR 0107, #802): each reads what the engine and the screens already compute (the
 // Dashboard's run, the Management report's rows, the KPIs, the Log, the MTR, the stops, Data quality) into flat rows
@@ -707,11 +718,66 @@ async function factPapers(a: SourceArgs): Promise<Row[]> {
   }));
 }
 
+// ── the Orders and Plans pages' own reads (#1332) ──
+/** One read of the day's work for its two sources. */
+const workOfDay = oncePerInputs((day: string, shift: string) => workingOn(day, PRODUCT_LINES, shift as SourceArgs["shift"]), 3);
+async function workedOrders(a: SourceArgs): Promise<Row[]> {
+  return ((await workOfDay(a.day, a.shift))?.rows ?? []).map((r) => ({
+    ...withLine(r.line), mo: r.mo, bom: r.bom, soi: r.soi, customer: r.customer, type: r.type, pieces: r.pieces, made: r.made, planned: r.required, left: r.left,
+    due: r.due, daysLate: r.daysLate, urgent: yes(r.urgent), next: r.next, holds: r.holds || null,
+  }));
+}
+async function orderWork(a: SourceArgs): Promise<Row[]> {
+  const w = await workOfDay(a.day, a.shift);
+  return !w ? [] : [
+    ...w.rows.flatMap((r) => r.work.map((x) => ({ ...withLine(r.line), mo: r.mo, stage: x.stage, machine: x.machine || null, pieces: x.pieces, noOrder: "" }))),
+    ...w.off.map((x) => ({ ...withLine(x.line), mo: null, stage: null, machine: null, pieces: x.pieces, noOrder: OFF_LABEL[x.why] })),
+  ];
+}
+async function finished(a: SourceArgs): Promise<Row[]> {
+  const f = await finishedOrders(a.day, PRODUCT_LINES);
+  return (f?.rows ?? []).map((r) => ({
+    ...withLine(r.line), mo: r.mo, bom: r.bom, soi: r.soi, customer: r.customer, type: r.type, months: r.months.join(", "), units: r.units, due: r.due,
+    kind: FINISHED_LABEL[r.kind], here: r.here, madeOn: r.madeOn, handedOn: r.handedOn, madeOrBefore: yes(r.madeOn !== null && r.madeOn === f!.first), handedOrBefore: yes(r.handedOn !== null && r.handedOn === f!.first), closing: CLOSING_LABEL[r.closing],
+  }));
+}
+/** Units a working day as the page shows them: whole from 10 up, else to one decimal. */
+const perDayShown = (x: number | null | undefined) => (x == null ? null : x >= 10 ? Math.round(x) : Math.round(x * 10) / 10);
+async function plansOfMonths(a: SourceArgs): Promise<Row[]> {
+  const [plans, now] = await Promise.all([monthPlans(a.day), plansOverview(a.day, PRODUCT_LINES)]);
+  return (plans ?? []).map((p) => {
+    const road = now?.roads.find((r) => r.line === p.line && r.month === p.month);
+    return {
+      ...withLine(p.line), month: p.month, inWork: yes(!!road), orders: p.orders, planned: road?.planned ?? p.planned, made: road?.done ?? p.made, left: road?.left ?? p.left, late: p.late,
+      state: road ? ROAD_LABEL[road.state] : null, pace: perDayShown(road?.pace), needs: perDayShown(road?.needs), workDays: road?.workDays ?? null, end: road && road.end !== null ? Math.round(road.end) : null,
+      came: p.came, added: p.added, changed: p.changed, cancelled: p.cancelled, later: p.later,
+    };
+  });
+}
+async function planChanges(a: SourceArgs): Promise<Row[]> {
+  return ((await monthPlans(a.day)) ?? []).flatMap((p) => p.days.flatMap((d) => d.moves.map((m) => ({
+    ...withLine(p.line), month: p.month, day: d.day, mo: m.mo, change: m.kind, units: m.units, fields: m.fields?.join(", ") || null, was: m.was ?? null, what: m.words || null, from: d.file ? "file" : "typed", reason: m.reason || null,
+  }))));
+}
+async function weekOfPlan(a: SourceArgs): Promise<Row[]> {
+  const [feed, real] = await Promise.all([weekPlan(null, a.day), weekRealityOf(a.day)]), plan = feed?.plan;
+  return (plan?.days ?? []).flatMap((d) => {
+    const carried = d.iso.endsWith("-balance");
+    // a project on several orders has each on a row of its own
+    return d.rows.flatMap((r) => (r.orders?.length ? r.orders.map((o) => ({ mo: o.mo, items: o.items, likely: real?.rows[realityKey(d.iso, r.bom, o.mo)] })) : [{ mo: r.mos[0] ?? null, items: r.items, likely: real?.rows[realityKey(d.iso, r.bom)] }]).flatMap(({ mo, items, likely }) =>
+      (Object.entries(items) as [Item, WeeklyPlanCell][]).map(([component, c]) => ({
+        ...withLine("TR"), week: plan!.planNo, day: carried ? null : d.iso, carried: yes(carried), passed: yes(d.isPast && !carried), mo, bom: r.bom, soi: (mo && feed!.orders[mo]?.soi) || r.soi, component: TX_ITEM_PART[component] ?? component, asked: c.req, finished: c.finish, left: Math.max(0, c.req - c.finish),
+        likely: likely?.items[component]?.leaves ?? null, fits: likely?.items[component]?.fits ?? null,
+      }))));
+  });
+}
+
 const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
   lines, shiftStages, shiftRun, unitsByDay, closedNoPaper, orders, delayedBoms, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
   departments, deptPieces, deptAttendance, machineLog, records, mtrWeek, checks, quality,
   moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, delays, targets,
   factStages, factParts, factPapers, bottlenecks, componentFinish, kitComponents, forecastChecks, missingParts,
+  workedOrders, orderWork, finishedOrders: finished, monthPlans: plansOfMonths, planChanges, weekPlan: weekOfPlan,
 };
 
 /** A source's rows for the report's filters; [] when the data cannot be read (the block says it is empty). */

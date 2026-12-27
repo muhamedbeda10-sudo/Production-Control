@@ -28,38 +28,49 @@ function most(rows: readonly { k: string; to: string; n: number }[]): Record<str
   }));
 }
 
+const sum = (w: readonly Went[]) => w.reduce((t, x) => t + x.n, 0);
+
 /** Read beside the page, never before it: null when it cannot be read (the cards then show without their drawings). */
 export async function figureDays(a: ReportArgs, now = new Date()): Promise<FigureDays | null> {
   try {
     const read = (source: SourceId, x: ReportArgs = a) => rowsOf({ source }, x, now);
     // the day on the page, and of the days before it those whose facts stand ready: a card never starts a run
     const at = a.days.filter((d) => d <= a.day).slice(0, FIGURE_DAYS), ready = new Set(await daysAtHand(at, FACT_SHIFT[a.shift]));
-    const days = at.filter((d) => d === a.day || ready.has(d)).reverse();
+    const days = at.filter((d) => d === a.day || ready.has(d)).reverse(), oneDay = a.from === a.to;
+    // where a figure went is said of one day; the plan's month narrows the orders, never a department's figure. The
+    // pieces' rows are split by shift, so they wait for the shifts' facts too
+    const night = oneDay && (await daysAtHand([a.day], "Day")).length > 0, whole = { ...a, month: null };
     const [per, own, stages, pieces, records] = await Promise.all([
       Promise.all(days.map((d) => read("departments", { ...a, day: d, from: d, to: d }))),
-      read("departments"), read("moStages"), read("deptPieces"), read("records"),
+      read("departments"), oneDay ? read("moStages", whole) : [], night ? read("deptPieces", whole) : [], oneDay ? read("records", whole) : [],
     ]);
-    const made: FigureDays["made"] = {}, share: FigureDays["share"] = {};
-    const put = (o: Record<string, (number | null)[]>, k: string, i: number, v: number | null) => { (o[k] ??= days.map(() => null))[i] = v; };
-    per.forEach((rows, i) => rows.forEach((r) => {
-      put(made, keyOf(r, FIGURE), i, typeof r.units === "number" ? r.units : typeof r.pieces === "number" ? r.pieces : null);
-      put(share, keyOf(r, DEPT), i, typeof r.achieved === "number" ? r.achieved : null);
-    }));
-    // a figure of units goes on orders; one of pieces only, and shot blasting, on what its papers name
-    const units = new Map<string, string[]>(), shot = new Map<string, string>(), loose = new Set<string>();
+    const made: FigureDays["made"] = {}, share: FigureDays["share"] = {}, pcs: FigureDays["pcs"] = {}, target: FigureDays["target"] = {};
+    const size = new Map<string, number>(), units = new Map<string, string[]>(), shot = new Map<string, string>(), loose = new Set<string>();
     for (const r of own) {
       const k = keyOf(r, FIGURE);
+      // a figure of pieces alone is drawn in pieces on each of its days, and held to no target of whole units
+      if (typeof r.units !== "number") { if (typeof r.pieces === "number") pcs[k] = true; }
+      else if (oneDay && typeof r.target === "number" && r.counted === r.units) target[k] = r.target;
+      size.set(k, pcs[k] ? n(r.pieces) : n(r.units));
       if (r.drill === "shot-units") shot.set(String(r.fig), k);
-      else if (r.drill === "units-mos") { const at = keyOf(r, STAGE); units.set(at, [...(units.get(at) ?? []), k]); }
+      else if (r.drill === "units-mos") { const s = keyOf(r, STAGE); units.set(s, [...(units.get(s) ?? []), k]); }
       else if (r.drill === "day-pcs") loose.add(k);
     }
-    const target = Object.fromEntries(own.flatMap((r) => (typeof r.target === "number" ? [[keyOf(r, FIGURE), r.target]] : [])));
+    const put = (o: Record<string, (number | null)[]>, k: string, i: number, v: unknown) => { (o[k] ??= days.map(() => null))[i] = typeof v === "number" ? v : null; };
+    per.forEach((rows, i) => rows.forEach((r) => {
+      const k = keyOf(r, FIGURE);
+      put(made, k, i, pcs[k] ? r.pieces : r.units);
+      put(share, keyOf(r, DEPT), i, r.achieved);
+    }));
+    // a figure of units goes on orders; one of pieces only, and shot blasting, on what its papers name
     const went = most([
       ...stages.flatMap((r: Row) => (units.get(keyOf(r, STAGE)) ?? []).map((k) => ({ k, to: String(r.mo ?? ""), n: n(r.today) }))),
       ...pieces.flatMap((r) => { const k = keyOf(r, FIGURE); return loose.has(k) ? [{ k, to: String(r.part || r.mo || ""), n: n(r.pieces) }] : []; }),
       ...records.flatMap((r) => { const k = r.kind === "dept" && !r.partsNo ? shot.get(String(r.fig)) : undefined; return k ? [{ k, to: String(r.mo || r.fgBom || ""), n: n(r.pieces) }] : []; }),
     ]);
-    return { days, made, share, target: a.from === a.to ? target : {}, went };
+    // said only when it adds up to the figure it stands under, and says more than the figure's own name
+    for (const [k, w] of Object.entries(went)) if (Math.abs(sum(w) - (size.get(k) ?? 0)) > 0.01 || (w.length === 1 && k.endsWith(`|${w[0].to}`))) delete went[k];
+    return { days, made, share, pcs, target, went };
   } catch (e) { logError("the days behind a report's figures", e); return null; }
 }
 const FIGURE = ["line", "dept", "label"], DEPT = ["line", "dept"], STAGE = ["line", "stage", "component"];

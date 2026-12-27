@@ -29,5 +29,5 @@ export function HeadSigns({ columns }: { columns: readonly { id: string; name: s
     watch.observe(table, { childList: true, subtree: true });
     return () => { watch.disconnect(); table.querySelectorAll(".part-head").forEach((n) => n.remove()); };
   }, [key]);
-  return drawn.length ? <span ref={box} hidden>{drawn.map((d) => <span key={d.id} data-for={d.id}><PartSign of={d.of} size={26} /></span>)}</span> : null;
+  return drawn.length ? <span ref={box} hidden>{drawn.map((d) => <span key={d.id} data-for={d.id}><PartSign of={d.of} size={32} /></span>)}</span> : null;
 }

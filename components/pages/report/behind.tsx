@@ -23,8 +23,7 @@ export function ShareDays({ at, what }: { at: string; what: string }) {
 
 /** Bars standing side by side, the day on the page the full one, the target a line over them. */
 function Days({ days, values, target, share }: { days: string[]; values: (number | null)[]; target?: number; share?: boolean }) {
-  const top = Math.max(target ?? 0, ...values.map((v) => v ?? 0));
-  if (!top || values.filter((v) => v !== null).length < 2) return null;
+  const top = Math.max(target ?? 0, ...values.map((v) => v ?? 0), 1e-9);
   return (
     <div className="fig-days" style={{ "--target": target ? `${(target / top) * 100}%` : undefined } as React.CSSProperties} data-target={target ? "" : undefined}>
       {values.map((v, i) => (
@@ -40,11 +39,12 @@ function Drawn({ of, at, kind }: { of: Behind; at: string; kind: "made" | "share
   const d = use(of), v = d?.[kind][at];
   if (!d || !v) return null;
   const target = kind === "made" ? d.target[at] : undefined, went = kind === "made" ? d.went[at] ?? [] : [], most = Math.max(1, ...went.map((w) => w.n));
-  const days = <Days days={d.days} values={v} target={target} share={kind === "share"} />;
   return (
     <div className="fig-card">
-      <small>Its last {d.days.length} recorded days{kind === "share" ? ", % of the target" : target ? `. The line is the target, ${figure(target)}` : ""}</small>
-      {days}
+      {v.filter((x) => x !== null).length > 1 && v.some((x) => x) && <>
+        <small>{kind === "share" ? "% of the target" : d.pcs[at] ? "Pieces" : "Whole units"}, its last {d.days.length} recorded days{target ? `. The line is the target, ${figure(target)}` : ""}</small>
+        <Days days={d.days} values={v} target={target} share={kind === "share"} />
+      </>}
       {went.length > 0 && <small>Where it went</small>}
       {went.map((w) => <Bar key={w.to} label={w.to} n={w.n} of={most} />)}
     </div>

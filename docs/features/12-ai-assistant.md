@@ -8,6 +8,10 @@ On its way since 27-12 (ADR 0142, #1328), in four releases; the first answers qu
 
 **Where it is asked**: the address goes with the question (`placeSaid`): the page, its line, day or period, shift and filters, the open order, and each row picked on it as `picked=` in the page's words. The questions that stand ready are `lib/domain/assistant/ready.ts`.
 
+**The panel** (#1330, `components/pages/assistant/`): Hadi's `Assistant` beside every page, its button in the corner; both are loaded apart from the pages and stand only once the relay is set (`connected()`) and the account may ask. `conversation.ts` keeps the open conversation outside the pages, so an answer goes on over a change of page and while the panel is closed. The ticked rows are read off the page's table (`pickedRows.ts`: a table's rows, a phone's cards), so no page hands them over. An answer's orders become links by the names the server gives (`lib/domain/assistant/links.ts`). Under an answer: its sources, the rest of it (`more`), two or three questions that follow. What it cost this month and the limit: Setup, Factory settings, Assistant.
+
+**The Orders and Plans pages' own answers** (#1332): the sets `workedOrders`, `orderWork`, `finishedOrders`, `monthPlans`, `planChanges` and `weekPlan` are the feeds of those pages laid flat (`lib/server/reports/sources.ts`), so the assistant says the figure the page shows. A report may read them too.  An empty cell of a set says what it means there (`none` in `sets.ts`), and "not known" only where nobody knows. The old and the new value of a plan's correction stay inside: an old name stands in no plan to be known by. "Finished, not on the MTR" (`notSupplied`) is no set of the assistant's: it counts otherwise than the Finished page.
+
 **What goes out**: the question with its names behind symbols, the rows of the sets with the columns listed, the page it is asked on. Quantities and days go out as they are.
 
 **When it does not answer**, the reason is in `WHY_SAID` (`lib/domain/assistant/answer.ts`). The limit of a month is `AssistantSetup.monthMost`, what was spent `AssistantSpend`.

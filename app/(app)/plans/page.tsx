@@ -12,6 +12,8 @@ import { getActiveLine } from "@/lib/server/line";
 import { pageDay } from "@/lib/server/pageDay";
 import { lateOfMonth, planOrders, plansOverview } from "@/lib/server/plansPage";
 import { monthPlans, weekPlan, weekPlans } from "@/lib/server/planViews";
+import { weekRealityOf } from "@/lib/server/weekReality";
+import { logError } from "@/lib/server/errorLog";
 import { timed } from "@/lib/server/timing";
 
 export const metadata = { title: "Plans — ATC" };
@@ -29,9 +31,11 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
   if (sp.view === "week") {
     await guardTab("/plans", "TR");
     const feed = await timed("new.week", () => weekPlan(Number(sp.plan) || null, d.day));
+    // only the week in work has an end still to reach; a failure leaves the sheet as it stands
+    const later = feed && feed.plan.planNo === feed.plan.currentPlanNo ? weekRealityOf(d.day).catch((e: unknown) => { logError("[plans] the week's likely days failed", e); return null; }) : null;
     return (
       <>{top}
-        {feed ? <WeekView key={feed.plan.planNo} {...feed} d={d} seeDelivered={trackerPartsSeen(hidden, "TR").delivered}><Suspense><Ended day={d.day} week={feed.plan.planNo!} /></Suspense></WeekView>
+        {feed ? <WeekView key={`${feed.plan.planNo}|${d.day}`} {...feed} d={d} seeDelivered={trackerPartsSeen(hidden, "TR").delivered} later={later}><Suspense><Ended day={d.day} week={feed.plan.planNo!} /></Suspense></WeekView>
           : <Page><PageHead title="Weekly plan" /><Empty title="No weekly plan yet">It shows once a weekly sheet is in.</Empty></Page>}</>
     );
   }

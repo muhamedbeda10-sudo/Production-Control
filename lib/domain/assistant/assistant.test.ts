@@ -159,6 +159,21 @@ describe("words cut to a length", () => {
 });
 
 describe("the sets and the tools", () => {
+  it("an empty cell says what it means there, and is asked for by that word", () => {
+    const l = new Ledger(), rows = [{ line: "TR", mo: "40999-001", madeOn: "2026-12-24", handedOn: null, madeOrBefore: "" }, { line: "TR", mo: "40999-002", madeOn: "2026-12-03", handedOn: "2026-12-05", madeOrBefore: "yes" }];
+    const read = (where?: AskIn["where"]) => answerOf({ set: "finishedOrders", where, show: ["mo", "madeOn", "handedOn", "madeOrBefore"] }, rows, l, names, { title: "t", days: [], also: "", href: null });
+    expect(read()).toMatch(/no day: not handed over yet.* \| no$/m);
+    expect(read()).not.toContain("not known");
+    expect(read([{ column: "madeOrBefore", op: "is", values: ["no"] }])).toMatch(/O\d+ \|/);
+    expect(read([{ column: "madeOrBefore", op: "is", values: ["no"] }]).split("\n")).toHaveLength(3);
+    expect(read([{ column: "madeOrBefore", op: "empty" }]).split("\n")).toHaveLength(3);
+    for (const s of ASK_SETS) expect(Object.keys(s.none ?? {}).filter((c) => !s.show.includes(c)), s.id).toEqual([]);
+  });
+  it("what a correction wrote before and after stays inside: an old name is in no plan to be known by", () => expect(ASK_SETS.flatMap((s) => (s.id === "planChanges" ? s.show : []))).not.toEqual(expect.arrayContaining([expect.stringMatching(/^(what|reason)$/)])));
+  it("the source under an answer opens its own day and shift", () => {
+    expect(hrefOfRead("orderWork", { day: "2026-12-05", shift: "night", line: "LV" })).toMatch(/day=2026-12-05.*shift=night|shift=night.*day=2026-12-05/);
+    for (const id of ["monthPlans", "planChanges", "weekPlan", "finishedOrders"] as const) expect(hrefOfRead(id, { day: "2026-12-05" })).toContain("day=2026-12-05");
+  });
   it("every column shown is the source's own, and every name among them is hidden", () => {
     for (const s of ASK_SETS) {
       const has = new Set(sourceOf(s.id)?.columns.map((c) => c.id));

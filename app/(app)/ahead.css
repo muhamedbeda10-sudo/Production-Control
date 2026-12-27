@@ -19,9 +19,13 @@
 /* a day's figure fills up to its target, in its line's colour */
 .hd-root .new-report-table .hd-table.hd-table tbody tr > [data-reach] { --reached: color-mix(in srgb, var(--accent, var(--hd-success-fill)) 26%, transparent); }
 .hd-root .new-report-table .hd-table.hd-table tbody tr > [data-reach="full"] { --reached: color-mix(in srgb, var(--accent, var(--hd-success-fill)) 48%, transparent); }
+.new-report-table .hd-table .hd-th .hd-clip { -webkit-line-clamp: 3; }
+.new-report-table [data-kind="number"] .new-cell-main { white-space: nowrap; }
 .fig-made { white-space: nowrap; }
 .fig-made b { font-size: 16px; }
 .fig-made small { display: inline !important; color: var(--hd-text) !important; font-weight: 500; }
+/* one cell of the parts' picture, six across and four down */
+.part-sign { display: inline-block; flex: none; inline-size: var(--size); block-size: var(--size); background: url("/brand/parts.webp") calc(var(--column) * 20%) calc(var(--row) * 33.3333%) / 600% 400% no-repeat; print-color-adjust: exact; }
 .part-head { display: grid; justify-content: end; padding-inline-end: 10px; }
 [data-kind="text"] > .part-head { justify-content: start; }
 
@@ -57,7 +61,7 @@
 .up-card u { inline-size: 100%; background: var(--share); }
 
 /* the card over a figure: its days, where it went, how it stands in its list */
-.fig-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; min-inline-size: 240px; font-size: 14px; }
+.fig-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; min-inline-size: 280px; font-size: 14px; }
 .fig-card > small { color: var(--hd-muted); font-size: 14px; }
 .fig-days { display: flex; align-items: flex-end; gap: 5px; font-variant-numeric: tabular-nums; }
 .fig-days > span { display: grid; flex: 1; justify-items: center; gap: 2px; min-inline-size: 0; }
@@ -67,7 +71,7 @@
 .fig-room i { inline-size: 100%; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--hd-success-fill) 50%, var(--hd-surface)); }
 .fig-days [data-now] .fig-room i { background: var(--hd-success-fill); }
 .fig-days[data-target] .fig-room::after { content: ""; position: absolute; inset-inline: -3px; inset-block-end: var(--target); border-block-start: 2px dashed var(--hd-text); opacity: .7; }
-.fig-bar { display: grid; grid-template-columns: fit-content(150px) minmax(60px, 1fr) auto; align-items: center; gap: 8px; }
+.fig-bar { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(28px, auto); align-items: center; gap: 8px; }
 .fig-bar > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fig-bar > i { block-size: 8px; border-radius: 8px; background: var(--hd-track); overflow: hidden; }
 .fig-bar u { display: block; block-size: 100%; border-radius: 8px; background: var(--hd-unknown-fill); }

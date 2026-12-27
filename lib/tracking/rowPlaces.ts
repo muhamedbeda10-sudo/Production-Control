@@ -46,11 +46,11 @@ export function sumWent(rows: readonly Pick<LogEntry, "went" | "voided">[]): Rec
 }
 
 /** What stands outside the plan, by the button it is found under (R016 to R019: never one sum, the units differ). */
-export const OUTSIDE = ["beyond", "rework", "repair", "parts", "other"] as const;
+export const OUTSIDE = ["beyond", "rework", "repair", "scrap", "parts", "other"] as const;
 export type Outside = (typeof OUTSIDE)[number];
-export const OUTSIDE_LABEL: Record<Outside, string> = { beyond: "Over the orders", rework: "Rework", repair: "Repair", parts: "Extra parts", other: "Other work" };
+export const OUTSIDE_LABEL: Record<Outside, string> = { beyond: "Over the orders", rework: "Rework", repair: "Repair", scrap: "Scrap", parts: "Extra parts", other: "Other work" };
 export function outsideOf(e: Pick<LogEntry, "extra" | "went" | "voided">): Outside | null {
   if (e.voided) return null;
   if (e.extra === undefined) return e.went && e.went.outside > 0 ? "beyond" : null;
-  return e.extra === "Repair" ? "repair" : e.extra === "Recut" || e.extra === "Repaint" ? "rework" : e.extra === "Extra part" ? "parts" : "other";
+  return e.extra === "Repair" ? "repair" : e.extra === "Recut" || e.extra === "Repaint" || e.extra === "Rework" ? "rework" : e.extra === "Scrap" ? "scrap" : e.extra === "Extra part" ? "parts" : "other";
 }

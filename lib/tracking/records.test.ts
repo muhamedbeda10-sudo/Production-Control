@@ -28,6 +28,7 @@ describe("where a row's pieces went (R021)", () => {
     expect(outsideOf({ went, voided: null })).toBe("beyond");
     expect(outsideOf({ extra: "Recut", voided: null })).toBe("rework");
     expect(outsideOf({ extra: "Repair", voided: null })).toBe("repair");
+    expect(["Rework", "Repaint", "Scrap", "Extra part", "Other"].map((extra) => outsideOf({ extra, voided: null }))).toEqual(["rework", "rework", "scrap", "parts", "other"]);
     expect(outsideOf({ extra: "Extra part", voided: null })).toBe("parts");
     expect(outsideOf({ extra: "Other", voided: { at: "", by: null, reason: null } })).toBeNull();
   });

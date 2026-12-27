@@ -44,13 +44,13 @@ export function Cell({ c, col }: { c: CellView; col: Pick<ColumnView, "rules" | 
   const words = c.b && !empty ? <Badge tone={BADGE[c.b as keyof typeof BADGE] ?? hadiTone(c.n)}>{c.t}</Badge> : made && !empty && c.v !== 0 ? <Made t={c.t} /> : cellWords(c);
   const link = c.h ? <Link href={c.h}>{words}</Link> : words;
   if (share !== null) return (
-    <span className="fig-share" data-share={shareTone(share)}><b>{link}</b><Meter value={share} color="var(--share)" />{c.k && <ShareDays at={c.k} what={col.label} />}</span>);
+    <span className="fig-share" data-share={shareTone(share)}><b>{c.h ? link : c.t}</b><Meter value={share} color="var(--share)" />{c.k && <ShareDays at={c.k} what={col.label} />}</span>);
   // a cell that fills up to its target says by that what the pieces' colour said
   const style: CSSProperties = made ? {} : { ...toneStyle(c.n), ...markStyle(c.x, col) }, ground = !!(style.background || style.backgroundImage);
   const drawing = NAMES.has(col.key) && !empty ? partDrawing(c.t) : null, bar = c.x?.bar !== undefined ? col.rules?.find((r) => r.kind === "bar") : undefined;
   return (
     <span className="new-cell" data-ground={ground || undefined} style={style}>
-      <span className="new-cell-main">{icons?.kind === "icons" && <RuleIcon i={c.x!.icon!} set={icons.set} />}{drawing && <PartSign of={drawing} size={22} />}
+      <span className="new-cell-main">{icons?.kind === "icons" && <RuleIcon i={c.x!.icon!} set={icons.set} />}{drawing && <PartSign of={drawing} />}
         {bar?.kind === "bar" && !!c.x!.bar && <i className="fig-long" aria-hidden style={{ inlineSize: `${Math.max(2, c.x!.bar! * 72)}px`, background: accentColor(bar.accent ?? "brand") }} />}{link}</span>
       {col.meter && typeof c.v === "number" && <Meter value={c.v} size="sm" />}
       {c.s && <span className="hd-muted" dir="auto">{c.s}</span>}
