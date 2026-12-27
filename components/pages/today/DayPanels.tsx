@@ -7,7 +7,8 @@ import { handoverHref, ordersHref, traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { TodayLine } from "@/lib/server/today";
 import type { TodayPage as Feed } from "@/lib/server/todayPage";
-import { deptTitle, type DeptShare } from "@/lib/tracking/dayDepts";
+import { deptTitle } from "@/lib/tracking/deptParts";
+import type { DeptShare } from "@/lib/tracking/dayDepts";
 
 const NONE = "–";
 const finishedWords = (l: TodayLine) => (l.made === null ? "No paper of the day" : `${formatFigure(l.made)} that day${l.target === null ? "" : `, target ${formatFigure(l.target)}`}`);

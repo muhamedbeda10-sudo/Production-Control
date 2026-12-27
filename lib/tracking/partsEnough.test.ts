@@ -21,7 +21,13 @@ describe("what each part is enough for", () => {
     expect(e.rows.map((r) => r.name)).toEqual(["Tank", "Core"]);
     expect(enoughTitle(e)).toBe("No whole tank is cut yet");
     expect(enoughTitle(partsEnough([core], "Cut"))).toBe("The parts cut make 17 of 30 at the core");
-    expect(enoughTitle(partsEnough([cover], "Cut"))).toBe("Every key part is cut for the whole order");
+    expect(enoughTitle(partsEnough([cover], "Cut"))).toBe("Every key part is cut");
+    expect(enoughTitle(partsEnough([row("Main doors", [part("Main door", 1, 0, 30)])], "Cut"))).toBe("No whole set of main doors is cut yet");
+  });
+  it("names a component every order finished, whose parts stand at no stage any more", () => {
+    const over = { ...row("Core", [{ ...part("#1 Beam", 2, 60, 30), cells: {} }]), stages: [{ stage: "Cut" as const, done: 30 }] };
+    expect(partsEnough([over, cover], "Cut").done).toEqual(["Core", "Top Cover"]);
+    expect(partsEnough([{ ...over, stages: [{ stage: "Weld" as const, done: 30 }] }], "Cut").done).toEqual([]);
   });
   it("opens on the first stage with a part short", () => {
     const door = row("Main doors", [{ ...part("Main door", 1, 30, 30), cells: { Cut: { done: 30, plan: 30, short: 0 }, Bend: { done: 12, plan: 30, short: 1 }, Delivered: { done: 0, plan: 30, short: 0 } } }]);

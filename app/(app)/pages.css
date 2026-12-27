@@ -320,6 +320,7 @@ p.new-links { display: flex; }
 .plan-card { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--hd-space-2); min-inline-size: 0; padding: var(--hd-space-4); border: var(--hd-frame) solid var(--hd-border); border-radius: var(--hd-radius-block); background: var(--hd-surface); }
 .plan-card h3 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--hd-space-2); margin: 0; font-size: 16px; }
 .plan-card p { margin: 0; }
+.plan-card .hd-bridge { padding: 0; }
 .plan-end b { font-size: 32px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .plan-bar { display: flex; block-size: 12px; border-radius: 6px; background: var(--hd-quiet); overflow: hidden; }
 .plan-bar i { flex: none; background: var(--hd-brand); }
@@ -378,4 +379,4 @@ p.new-links { display: flex; }
 .new-enough { display: grid; gap: var(--hd-space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
 .new-enough > * { min-inline-size: 0; }
 /* the stops by machine and cause over their table (#1333) */
-.new-stop-bars { min-inline-size: 0; }
+.new-stop-bars { min-inline-size: 0; padding: var(--hd-space-2) var(--hd-gutter) 0; }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { dayDepts, deptTitle, type CameIn, type DeptFact } from "./dayDepts";
+import { dayDepts, type CameIn, type DeptFact } from "./dayDepts";
+import { deptTitle } from "./deptParts";
 import { rowDept } from "./paperGrid";
 import { dayMachines, machinesTitle } from "./dayMachines";
 import { answerMark, machineAsks } from "./machinePapers";
@@ -73,7 +74,7 @@ describe("what the day added up to (R026)", () => {
     expect([cut.cells.MB[0].rows, cut.cells.LV[0].rows]).toEqual([{ stage: "Pressing,Bending", q: "press" }, { stage: "Cutting,Bending", q: "" }]);
   });
   it("a share opens its components, the furthest under its target first, one with no target last (#1333)", () => {
-    const { parts } = of([fact({ component: "Fins", units: 8, target: null }), fact({}), fact({ component: "Core", units: 3 })], came()).cells.TR[0];
+    const { parts } = of([fact({ component: "Fins", units: 8, target: null }), fact({}), fact({ component: "Core", units: 3 }), fact({ component: "Cable Box", units: null, pieces: 0 })], came()).cells.TR[0];
     expect(parts.map((p) => [p.name, p.units, p.target])).toEqual([["Core", 3, 30], ["Tank", 15, 30], ["Fins", 8, null]]);
     expect(deptTitle(parts)).toBe("Core is the furthest under its target");
   });
