@@ -8,7 +8,7 @@ Nothing yet.
 
 ## 2026-12-27 evening 119, Riyadh (the assistant #1328, on a phone #1375)
 
-- Deploy note: three migrations (the files of a question, what it keeps of the person, the views it reads and their role), none changes or drops data; the relay `atc-assistant` is redeployed from the same image, then `ASSISTANT_URL` and `ASSISTANT_SECRET` on `atc-app` make the assistant show. Way back: take the two away (the pages stay as they are); the whole release: 118, master `MASTER118`.
+- Deploy note: three migrations (the files of a question, what it keeps of the person, the views it reads and their role), none changes or drops data; the relay `atc-assistant` is redeployed from the same image, then `ASSISTANT_URL` and `ASSISTANT_SECRET` on `atc-app` make the assistant show. Way back: take the two away (the pages stay as they are); the whole release: 118, master `3dcc4115`.
 - **The assistant is there** (#1328, #1384): beside every page, for Beda's account, at most 50 dollars a month. It asks back with choices, keeps how he works, answers any question over the records, prepares any change of the app that has a card (he saves it by his press), makes an Excel file of any shape with formulas, lists, colours and charts or one like a file he sends, and draws in the chat. It knows which model it runs on.
 - **It hands things over in the chat** (#1376): a paper's photo, an order's picture, a report's Excel. Each of them, a drawing and a file it made opens over the screen, is downloaded and, where the device can, sent on; a report's Excel is looked at sheet by sheet before it is taken.
 - **On a phone the app is the assistant alone** (#1375): it opens on it and leads to no page; papers are photographed there. Its menu takes light, dark or as the phone is set.
