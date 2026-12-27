@@ -6,7 +6,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 Nothing yet.
 
-## 2026-12-27 afternoon 95, Riyadh (Orders, Plans and Today as pages that end in a decision #1324 #1325 #1326; the round menu #1331; the assistant's knowledge #1337)
+## 2026-12-27 afternoon 95, Riyadh (Orders, Plans and Today as pages that end in a decision #1324 #1325 #1326; the round menu #1331; the assistant's knowledge #1337; a double press #1339)
 
 - Deploy note: no migration, no recorded figure changed. Way back: release 94, master `1add93ad`.
 - **Orders opens on which orders to push and who to call** (#1324, ADR 0141): the late orders of the three lines under the department to ask, with the part numbers that hold each and the day it is expected; one reason for a whole group. Under them what will be late, what Area 2 has to take, what is finished and not closed, and the rest. Handover is no page of its own: its lists are inside Orders, and the old addresses open them.
@@ -18,6 +18,7 @@ Nothing yet.
 - **The report's "pieces on no order" warning counts its own day** (R013), not every day since the start.
 - **"Will be late" names a transformer order as soon as it is expected after its due day** (R015), not only in the last 3 working days. Panels and meter boxes, the reports, the KPIs and the morning alert are as they were. No production figure changes.
 - **One order can be read as a map** of its components, their stations and what each waits for (from #1318).
+- **A double press lands on nothing** (#1339, Hadi 0.19.1): after "Keep editing" the second press of a double one no longer ticks a box or presses a button that moved under the hand, nor opens another cell after a cell's own question.
 - **The assistant knows the app and the page** (#1337, ADR 0142), still behind the pages: it explains every word, rule, page, figure, report and paper form out of the app's own documents and the cards over its words; a question carries the page, its filters and the rows picked; three questions stand ready for each page. No migration, no figure changed.
 
 ## 2026-12-27 afternoon 94, Riyadh (a card says what a word means #1317)
