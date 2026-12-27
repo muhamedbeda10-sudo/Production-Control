@@ -5,6 +5,24 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 - **An older day shows only what was recorded up to it** (#1334, ADR 0143): its stage cells, parts and plan status no longer hold work made after it, so the forecast accuracy and the on-time delivery by the oven day are checked against what was really made by then (both go down). Today's page figures, every order's Done and the production of every day are the same. The pace of a station counts the day a component finishes once, not twice, so some queue days and finish days in the Production flow report move. The engine's version moves to B29, so the stored days are written again by themselves.
+
+## 2026-12-27 afternoon 95, Riyadh (a double press never lands on what moved #1339; the assistant knows the app #1337)
+
+- Deploy note: no migration, no figure changed. Way back: release 94, master `1add93ad`.
+- **A double press lands on nothing** (#1339, Hadi 0.19.1): after "Keep editing" the second press of a double one no longer ticks a box or presses a button that moved under the hand, nor opens another cell after a cell's own question.
+- **The assistant knows the app and the page** (#1337, ADR 0142), still behind the pages: it explains every word, rule, page, figure, report and paper form out of the app's own documents and the cards over its words; a question carries the page, its filters and the rows picked; three questions stand ready for each page. No migration, no figure changed.
+
+## 2026-12-27 afternoon 94, Riyadh (a card says what a word means #1317)
+
+- Deploy note: no migration, no figure changed. Way back: release 93, master `29513d8f`.
+- **A card says what a word means** (#1317): rest the mouse on a worked out column or a state (a finger: tap it; the keys: ?) and a small card says how it is counted, its rule and where it comes from, on Today, Orders, one order, Records, Handover and the checks. A word that says itself has none.
+
+## 2026-12-27 afternoon 93, Riyadh (the menu at the side #1316; the assistant's part behind the pages #1329)
+
+- Deploy note: one add-only migration (four empty tables), nothing dropped or rewritten; no figure changed. Way back: release 92, master `f71af2d0`.
+- **The menu stands at the side** (#1316, ADR 0140): the five pages at the side with 3D signs, each with what waits there, Setup and the account under them; no bar on top, so a page begins higher. On a phone the pages stay at its foot with the same signs.
+- **Quicker work in the tables** (#1316): an open panel goes to the next and the row before with its arrows and keeps the width it was given; ticked rows show their sums; a table opens over the whole screen; the size of the words and rows is chosen in the account's menu and kept on the account. States are a sign and a word.
+- **Hadi 0.19.0** (#1316): "Keep editing" never sends a form. The heavy views load when they are opened. No figure, rule, right or stored row changes.
 - **The assistant, the part behind the pages** (#1329, ADR 0142): nothing on the screens yet. It reads the reports' sets, writes no figure and no name of its own, keeps its talks and counts its cost against a month's limit. Not connected until the relay's container is made (DEPLOY.md). One add-only migration (four new tables).
 
 ## 2026-12-27 morning 92, Riyadh (a model made before its order counts in its day #1321)

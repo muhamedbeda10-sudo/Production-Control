@@ -15,3 +15,6 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A009 | The app two to three times faster, every figure the same | 2026-12-26 | #1314 |
 | A010 | Production of a transformer model whose order is not on the plan yet shows in the department figures now, and counts once when the order comes | 2026-12-27 | #1321 |
 | A011 | An assistant inside the app that answers from the records and never writes a figure of its own; four releases | 2026-12-27 | #1328 |
+| A012 | The pages' bar goes to the side with 3D signs, like the Nexus application; with it panels that go from row to row, sums of the ticked rows, a table over the whole screen and the size of the words | 2026-12-26 | #1316 |
+| A013 | A card says what a worked out column or a state means, on the pages themselves | 2026-12-26 | #1317 |
+| A025 | Plan from the data there is: first the day each line of the week is likely to leave and whether it fits; an older day shows only what was recorded up to it | 2026-12-27 | #1334, #1338 |

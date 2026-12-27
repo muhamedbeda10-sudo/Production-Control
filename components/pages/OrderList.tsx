@@ -3,7 +3,7 @@
 import { LINE_NAME } from "@/lib/domain/lines";
 import { useMemo } from "react";
 import { Printer } from "lucide-react";
-import { Badge, Button, CountFilter, DataTable, Empty, Link, PageBar, SearchInput, Select, Status, type Column } from "hadi-ui";
+import { Sums, Badge, Button, CountFilter, DataTable, Empty, Link, PageBar, SearchInput, Select, Status, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { useClosedRows } from "@/components/useSetParam";
@@ -90,10 +90,10 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d,
         </div>
       </>}
       table={<div className="new-list">
-        <DataTable key={list.line} fill={!printing} phone="cards" name={`orders-by-order-${list.line.toLowerCase()}`} label={`Orders, ${LINE_NAME[list.line]}`} noun={{ one: "order", other: "orders" }}
+        <DataTable key={list.line} fill={!printing} full phone="cards" name={`orders-by-order-${list.line.toLowerCase()}`} label={`Orders, ${LINE_NAME[list.line]}`} noun={{ one: "order", other: "orders" }}
           columns={columns} rows={rows} rowKey={(x) => keyOf(x.row)} busy={loading}
           groupBy={by ? { key: (x) => x.group, head: (name, all) => <GroupHead week={by === "bom" && chip !== "week" ? weekNo : null} name={name} rows={all.map((x) => x.row)} /> } : undefined}
-          bulk={canNote ? (picked, clear) => <ReasonForAll day={d.day} rows={picked.map((x) => x.row)} done={clear} /> : undefined}
+          bulk={canNote ? (picked, clear) => <><Sums items={[{ label: "Left", amounts: picked.map((x) => ({ value: x.row.left, unit: "units" })) }]} /><ReasonForAll day={d.day} rows={picked.map((x) => x.row)} done={clear} /></> : undefined}
           onExport={(shown) => void downloadXlsx(excelRows(shown.map((x) => x.row), list, weekNo), `Orders ${list.line} ${d.day}`, "Orders")}
           empty={loading ? <Empty title="Reading the closed orders">They come in a moment.</Empty> : picks ? <Empty title="No order matches these filters" action={<Button onClick={reset}>Clear the filters</Button>}>The box on top finds any order.</Empty> : <Empty title="No open order on this line">Its plan is finished, or none is in yet.</Empty>}
           note={<>Each bar: {list.reads}. Shaded = what holds the order. Late as of {formatDayShort(d.day)}{mtrTo && list.line === "TR" ? `, counted to the last MTR, ${formatDayShort(mtrTo)}` : ""}.{blasted > 0 ? ` ${formatFigure(blasted)} blasted on no order.` : ""}</>} />

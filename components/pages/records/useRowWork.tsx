@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactElement } from "react";
 import { useMedia, ContextMenu, type MenuEntry } from "hadi-ui";
-import { onEarlyPress } from "@/components/pages/earlyPress";
 import { useUnsaved } from "@/components/useUnsaved";
 import { stepRow } from "@/lib/domain/rowPick";
 
@@ -87,10 +86,11 @@ export function useRowWork<T extends { id: number }>(rows: readonly T[], work: R
     const first = () => (pressed.current && Date.now() - pressed.current.at < 700 ? live.current.byId.get(pressed.current.id) : undefined);
     const onSecond = (e: MouseEvent) => { if (e.detail > 1 && first()) { pressed.current!.at = Date.now(); e.preventDefault(); e.stopPropagation(); } };
     const onDouble = () => { const row = first(); if (row && live.current.work.onEdit && !overlay()) { window.getSelection()?.removeAllRanges(); live.current.work.onEdit(row); } };
-    const deaf = onEarlyPress((e) => (e.type === "dblclick" ? onDouble() : onSecond(e)));
+    document.addEventListener("click", onSecond, true);
+    document.addEventListener("dblclick", onDouble);
     document.addEventListener("keydown", onSide, true);
     document.addEventListener("keydown", onKey);
-    return () => { deaf(); document.removeEventListener("keydown", onSide, true); document.removeEventListener("keydown", onKey); };
+    return () => { document.removeEventListener("click", onSecond, true); document.removeEventListener("dblclick", onDouble); document.removeEventListener("keydown", onSide, true); document.removeEventListener("keydown", onKey); };
   }, []);
 
   const rowAt = (e: ReactMouseEvent) => (e.target instanceof Element ? byId.get(keyOf(e.target)) : undefined);

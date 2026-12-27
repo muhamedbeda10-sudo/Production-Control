@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Ban, CheckCheck, Copy, FileImage, History as HistoryIcon, Pencil, Plus, Undo2 } from "lucide-react";
-import { Badge, Button, Combobox, CountFilter, DataTable, DateRange, EditCell, Empty, Field, Link, MultiSelect, Notice, PageBar, SearchInput, Select, SidePanel, Status, useConfirm, useToast, type Column, type MenuEntry } from "hadi-ui";
+import { Sums, Badge, Button, Combobox, CountFilter, DataTable, DateRange, EditCell, Empty, Field, Link, MultiSelect, Notice, PageBar, SearchInput, Select, SidePanel, Status, useConfirm, useToast, type Column, type MenuEntry } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { fixOf, type Change } from "@/components/logChange";
 import { downloadXlsx } from "@/components/downloadXlsx";
@@ -21,7 +21,8 @@ import { stepPaper } from "@/lib/domain/rowPick";
 import type { RecordsFeed } from "@/lib/server/recordsPage";
 import { countedOf, lookKindOf, missingPartOf, nextToReview, oneMapOf, openReasons, reviewCounts, rightFor, rightMark, whyWords } from "@/lib/tracking/logReview";
 import { blankTyped, typedFrom, typedOfPaste, type TypedRow } from "@/lib/tracking/logTyping";
-import { recordedPieces, type LogEntry, type LogFix } from "@/lib/tracking/recordingLog";
+import { recordedPieces } from "@/lib/domain/rules/partNumbers";
+import type { LogEntry, LogFix } from "@/lib/tracking/recordingLog";
 import { WENT_LABEL } from "@/lib/tracking/rowPlaces";
 import type { Band } from "./Photo";
 import { RecordsLine, RecordsViews, useViewHref, type TabCounts } from "./RecordsViews";
@@ -155,7 +156,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
     const c = countedOf(e);
     return (
       <span className="new-two">
-        <span>{e.placedMo ? orderLink(e, { mo: e.placedMo }, e.placed.startsWith(e.placedMo) ? e.placedMo : e.placed) : e.went ? WENT_LABEL[e.went.at] : e.placed || NONE}{e.offWeek && <> <Badge>Off the week</Badge></>}</span>
+        <span>{e.placedMo ? orderLink(e, { mo: e.placedMo }, e.placed.startsWith(e.placedMo) ? e.placedMo : e.placed) : e.went ? WENT_LABEL[e.went.at] : e.placed || NONE}{e.offWeek && <> <Status tone="unknown">Off the week</Status></>}</span>
         <span className="hd-muted" title={c.why}>{feed.waits[e.id] ?? (e.went && e.went.at !== "orders" ? (e.placedMo ? WENT_LABEL[e.went.at] : e.went.at === "step" ? "" : e.placed) : placedRest(e))}</span>
       </span>
     );
@@ -164,8 +165,8 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
   const columns: Column<LogEntry>[] = [
     { id: "part", header: "Part", value: (e) => componentName(e.part) || "No part name", width: beside ? 170 : 220, pinned: true, cell: (e) => <span className="new-two"><b>{componentName(e.part) || "No part name"}</b><RowKey id={e.id} />{photo !== null && e.recording === photo && <i data-on-photo hidden />}{e.id === at && <i data-current hidden />}{e.voided && <i data-voided hidden />}{(e.partsName || e.partsNo) && <span className="hd-muted new-one" title={e.partsName || e.partsNo}>{e.partsName || e.partsNo}</span>}</span> },
     ...(isPeriod ? [{ id: "day", header: "Day", value: (e: LogEntry) => e.day, kind: "date" as const, width: 90, cell: (e: LogEntry) => formatDayShort(e.day) }] : []),
-    { id: "bom", header: "BoM", value: (e) => (isExtra(e) ? `Extra, ${e.extra}` : e.bom || e.fg || null), width: 160, cell: (e) => (isExtra(e) ? <span className="hd-muted">{e.extra}</span> : e.bom || e.fg ? <span className="new-two"><span>{e.line === "TR" ? orderLink(e, { bom: e.bom || e.fg }, e.bom || e.fg) : e.placedMo ? orderLink(e, { mo: e.placedMo }, e.bom || e.fg) : e.bom || e.fg}</span>{e.bom && e.fg && e.fg !== e.bom && <span className="hd-muted">{e.fg}</span>}</span> : NONE) },
-    { id: "qty", header: "Quantity", value: (e) => e.qty, kind: "number", width: 100, total: looking ? undefined : "sum", cell: (e) => {
+    { id: "bom", header: "BoM", value: (e) => (isExtra(e) ? `Extra, ${e.extra}` : e.bom || e.fg || null), width: looking ? 130 : 160, cell: (e) => (isExtra(e) ? <span className="hd-muted">{e.extra}</span> : e.bom || e.fg ? <span className="new-two"><span>{e.line === "TR" ? orderLink(e, { bom: e.bom || e.fg }, e.bom || e.fg) : e.placedMo ? orderLink(e, { mo: e.placedMo }, e.bom || e.fg) : e.bom || e.fg}</span>{e.bom && e.fg && e.fg !== e.bom && <span className="hd-muted">{e.fg}</span>}</span> : NONE) },
+    { id: "qty", header: "Quantity", value: (e) => e.qty, kind: "number", width: looking ? 88 : 100, total: looking ? undefined : "sum", cell: (e) => {
       const pcs = isExtra(e) ? null : pieces ? pieces[e.id] : e.partsNo ? recordedPieces(e) : null;
       const face = <EditCell label={`Quantity of ${whatOf(e)}`} value={e.qty} kind="number" disabled={!canEdit(e)} check={(v) => (typeof v === "number" && v > 0 && Number.isInteger(v) ? null : "A whole number above 0; to take the row out, void it")} onSave={(v) => fixCell(e, { qty: v as number })} />;
       return pcs !== null && pcs !== e.qty ? <span className="new-two">{face}<span className="hd-muted">{formatFigure(pcs)} pieces</span></span> : face;
@@ -191,7 +192,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
   const askedNow = current && r.needsLook(current) && !fixing ? current : null;
 
   const table = wrap(
-    <DataTable key={view} fill={!printing && !typed.length} phone="cards" onOpen={opens} pageSize={typed.length ? 25 : undefined} name={`records-${view}`} label={looking ? "Rows to look at" : "Recorded rows"} noun={{ one: "row", other: "rows" }}
+    <DataTable key={view} fill={!printing && !typed.length} full phone="cards" onOpen={opens} pageSize={typed.length ? 25 : undefined} name={`records-${view}`} label={looking ? "Rows to look at" : "Recorded rows"} noun={{ one: "row", other: "rows" }}
       toolbar={looking ? <>{looks.rows > 0 && <CountFilter label="Why they ask" value={why ? [why] : []} onChange={(v) => setWhy(v.find((x) => x !== why) ?? "")} options={looks.kinds.map((k) => ({ value: k.kind, label: k.kind, count: k.count }))} />}{dayDone}</> : undefined}
       columns={columns} rows={rows} rowKey={(e) => String(e.id)} openKey={at === null ? null : String(at)}
       rowTone={(e) => (e.voided || isExtra(e) ? undefined : ["Not counted", "Over plan"].includes(countedOf(e).word) ? "danger" : !looking && r.needsLook(e) ? "warning" : undefined)}
@@ -208,7 +209,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
       <DataPage
         title={looking ? "Records to look at" : "All recorded rows"}
         strip={<>
-          <div className={looking ? "new-bar" : "new-bar new-wide"}><PageBar label="Records: views, line and filters" views={<RecordsViews here={view} counts={{ ...counts, look: r.rows.filter(r.needsLook).length }} papers floor={floor} />}
+          <div className="new-bar"><PageBar label="Records: views, line and filters" views={<RecordsViews here={view} counts={{ ...counts, look: r.rows.filter(r.needsLook).length }} papers floor={floor} />}
             filters={<div className="new-picks">
               <RecordsLine line={line} onLine={setLine} />
               {!looking && <>
@@ -257,7 +258,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
 export function Bulk({ rows, menu, clear }: { rows: LogEntry[]; menu: MenuEntry[]; clear: () => void }) {
   const live = rows.filter((e) => !e.voided);
   return <>
-    <span>{formatFigure(live.reduce((n, e) => n + (e.qty ?? 0), 0))} in all</span>
+    <Sums items={[{ label: "In all", amounts: live.map((e) => ({ value: e.qty, unit: "as written" })) }]} />
     {menu.filter((m) => m !== "line").map((m) => <Button key={m.label} variant={m.danger ? "danger" : undefined} icon={m.icon} onClick={() => { m.onSelect(); clear(); }}>{m.label}</Button>)}
   </>;
 }

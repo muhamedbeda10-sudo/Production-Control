@@ -86,7 +86,7 @@ _Avoid_: paper machine name, work centre (as a record), Plant setup machine
 _Arabic_: مكنة
 
 **Paper**:
-A shift paper from the floor (production per machine, or attendance), photographed, read by the AI, reviewed and confirmed.
+A shift paper from the floor (production per machine, or attendance), photographed, kept with the rows recorded from it.
 _Avoid_: sheet, form (the printed blank is the form)
 _Arabic_: الورقة
 
@@ -158,12 +158,12 @@ _Avoid_: produced, output (alone)
 _Arabic_: المُنتَج في اليوم
 
 **Unrecorded day**:
-A working day on which a line has no production paper and no "No production" tick: its **Made** is unknown, so the Dashboard's last 7 days leave it empty ("No paper"), never 0. A recorded day that finished nothing is a 0; the plant's day off is Off.
+A working day on which a line has no production paper and no "No production" tick: its **Made** is unknown, so a chart of days leaves it empty ("No paper"), never 0. A recorded day that finished nothing is a 0; the plant's day off is Off.
 _Avoid_: gap (a **Gap** is something else), zero day
 _Arabic_: يوم غير مسجل
 
 **BoM map**:
-Trace's drawing of one **BoM** (or one **MO**) down to each part: its MOs, each component's stages and what each waits on, each **Parts #** at every stage with its drawing names; its landing lists the **Active BoMs**: those with an open MO on the plans or on the weekly sheet in force (ADR 0065).
+The reading of one **BoM** (or one **MO**) down to each part: its MOs, each component's stages and what each waits on, each **Parts #** at every stage with its drawing names; its landing lists the **Active BoMs**: those with an open MO on the plans or on the weekly sheet in force (ADR 0065).
 _Avoid_: BOM tree (alone), routing map
 _Arabic_: خريطة البوم
 
@@ -203,8 +203,8 @@ _Avoid_: comment, remark
 _Arabic_: سبب التأخير وخطة التعافي
 
 **Report**:
-A tab on Reports: a definition kept as data (its filters, pages, sections and blocks over **Report sources**) that the screen, its Excel file and its PDF all show the same way; Claude adds or changes one through the API with no release (ADR 0107). The Dashboard is the first report.
-_Avoid_: dashboard (for any report but the first)
+A tab on Reports: a definition kept as data (its filters, pages, sections and blocks over **Report sources**) that the screen, its Excel file and its PDF all show the same way; Claude adds or changes one through the API with no release (ADR 0107).
+_Avoid_: dashboard
 _Arabic_: تقرير
 
 **Report source**:
@@ -346,17 +346,29 @@ _Arabic_: قطعة مقسومة
 ## Planning
 
 **Planning library**:
-Admin → Planning library: the parts maps and the gaps (the **BoM tables**), beside the Factory settings, kept in the app's database (ADR 0043). The models and cut parts left 15-12 (ADR 0112): the cutting planner is a separate application with its own copy (ADR 0110).
+Setup › Parts maps and Factory settings: the parts maps and the gaps (the **BoM tables**), beside the Factory settings, kept in the app's database (ADR 0043). The models and cut parts left 15-12 (ADR 0112): the cutting planner is a separate application with its own copy (ADR 0110).
 _Avoid_: cutting library, library CSVs, planner database
 _Arabic_: مكتبة التخطيط
 
 **Gap**:
-What a BoM's parts map still lacks: a finding of the parts check of the active BoMs (no map, a line the map's check refuses), or a row kept by hand (a **Temporary parts map**). All of them are on one tab, Planning library › Gaps; other screens count them and link there. Not the engine's paper gaps (missing papers).
+What a BoM's parts map still lacks: a finding of the parts check of the active BoMs (no map, a line the map's check refuses), or a row kept by hand (a **Temporary parts map**). All of them stand beside the maps, Setup › Parts maps; other screens count them and link there. Not the engine's paper gaps (missing papers).
 _Avoid_: map gaps list, missing maps (for the whole), paper gaps (a different thing)
 _Arabic_: النواقص
 
+**Parts map**:
+The list of a **BoM**'s parts the app counts by: each **Parts #** with its component, its pieces a unit and its drawing names. It is seen, added to and corrected on Setup › Parts maps, or in one order's page.
+_Avoid_: BOM tree, parts list
+_Arabic_: خريطة الأجزاء
+
 **Temporary parts map**:
 A parts map copied from another BoM until the real one comes, kept as a **Gap** row whose issue starts "Temporary parts map" (Gaps › Temporary maps).
+
+**Assistant**:
+What answers questions beside the pages out of the app's own figures (ADR 0142). It reads and explains; it writes no figure itself.
+_Avoid_: chat, bot, AI
+_Arabic_: المساعد
+
+## The cutting planner
 
 **Laser cut parameters**:
 A laser's cut speed (mm/s) and time of one pierce (s) for a material class (Carbon or Stainless) and a thickness, as read off the machine. A table of the planner's own library (`02_Machines/laser_cut_params.csv`; not in the app since ADR 0110); with the machine's **Speed setting** they give the minutes of a laser row: cut length / (cut speed x speed setting) + pierces x pierce time (ADR 0057).
@@ -422,11 +434,6 @@ _Arabic_: اتقص قبل كده
 A new cutting plan of an accepted **Fit the nesting** plan, built from the recorded production (ADR 0072): the accepted plan keeps its **Frozen day** and the days before it, and the re-plan plans, from the next working day, the units that plan has not cut and does not keep, with the same method, settings and weekly sheet. A plan of its own (release check, Accept, nesting) that shows what it moved before Accept; a re-plan can be planned again. Not a **What-if** (nothing is built there), and not Generate nesting (the same days and units, nested).
 _Avoid_: plan repair, rolling plan, plan update
 _Arabic_: إعادة تخطيط
-
-**Assistant**:
-What answers questions beside the pages out of the app's own figures (ADR 0142). It reads and explains; it writes no figure itself.
-_Avoid_: chat, bot, AI
-_Arabic_: المساعد
 
 **Frozen day**:
 The day an accepted plan keeps whole when it is planned again (ADR 0072): its first day still to come when the **Re-plan** is built, today when the plan cuts today. With every day before it, the plan's kept days: their rows, nesting and issue lists do not change, and their pieces stay theirs. The re-plan starts the working day after it.

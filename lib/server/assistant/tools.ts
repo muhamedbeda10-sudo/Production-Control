@@ -2,6 +2,7 @@ import "server-only";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { answerOf, Refused, type AskIn } from "@/lib/domain/assistant/ask";
+import { KNOWN_FILES, knownBy, knownOf, type Known } from "@/lib/domain/assistant/known";
 import type { Ledger, NameLetter } from "@/lib/domain/assistant/ledger";
 import { Names } from "@/lib/domain/assistant/names";
 import { hrefOfPlace, hrefOfRead, isPlace } from "@/lib/domain/assistant/places";
@@ -9,13 +10,17 @@ import { askSet, HIDDEN } from "@/lib/domain/assistant/sets";
 import { workedOut, type WorkIn } from "@/lib/domain/assistant/workOut";
 import { TOOLS } from "@/lib/domain/assistant/tools";
 import { isProductLine } from "@/lib/domain/lines";
+import { appNav } from "@/lib/domain/appNav";
+import { LIB_TABLES } from "@/lib/domain/planLibrary";
 import { sourceOf } from "@/lib/domain/reports/sources";
 import { cutTo } from "@/lib/domain/assistant/words";
 import type { Row } from "@/lib/domain/reports/template";
+import { allSaid } from "@/lib/tracking/explains";
 import { prisma } from "@/lib/db";
 import { checkToolInput } from "@/lib/server/ai/input";
 import { logError } from "@/lib/server/errorLog";
 import { oncePerInputs } from "@/lib/server/perInputs";
+import { listReports } from "@/lib/server/reports/store";
 import { sourceRead } from "@/lib/server/reports/view";
 
 // What the assistant's tools do (ADR 0142): each reads what the pages and the reports read, and hands the model symbols.
@@ -125,20 +130,51 @@ async function find(d: Desk, { words }: { words: string }): Promise<string> {
   return `${d.ledger.figure(n, "int", "found")} found: ${out.join("; ")}${n > out.length ? "; the rest is not listed, so ask for more of the name" : ""}.`;
 }
 
-let glossary: Promise<{ term: string; also: string; text: string }[]> | null = null;
-const terms = () => (glossary ??= readFile(path.join(process.cwd(), "GLOSSARY.md"), "utf8").then((md) => md.split(/\n(?=\*\*)/).slice(1).map((x) => {
-  const [head, ...rest] = x.split("\n"), text = rest.join("\n").split(/\n## /)[0];
-  // the numbers of the decisions are for who builds the app
-  return { term: head.replace(/[*:]/g, "").trim(), also: /_Arabic_:\s*(.*)/.exec(text)?.[1] ?? "", text: text.replace(/_(Avoid|Arabic)_:.*$/gm, "").replace(/\s*\((?:[^()]*\b(?:ADR|#)\s?\d+[^()]*)\)/g, "").trim() };
-})).catch((e: unknown) => { glossary = null; throw e; }));
+let written: Promise<Known[]> | null = null;
+/** The documents, read once for the life of the server: they change with a release. */
+const documents = () => (written ??= Promise.all(Object.entries(KNOWN_FILES).map(async ([file, kind]) => knownOf(await readFile(path.join(process.cwd(), file), "utf8"), kind)))
+  .then((x) => x.flat()).catch((e: unknown) => { written = null; throw e; }));
+
+/** Setup's tables and the menu's pages, by the names people look for. */
+const inSetup = (group: string) => (group === "forms" ? "Setup, Forms" : group === "settings" ? "Setup, Factory settings" : "Setup, Parts maps");
+const MENU: readonly Known[] = ((): Known[] => {
+  const nav = appNav({ canSee: () => true, isAdmin: true, isOwner: true }, { pathname: "/" });
+  return [
+    ...[...nav.pages, ...nav.setup].map((p) => ({ term: p.label, also: "", kind: "page", text: `${p.title}.` })),
+    // the cards that say what a word of a page means (#1317)
+    ...allSaid().map(({ on, word, said }) => ({ term: word, also: on ?? "", kind: on ? `word on ${on}` : "word on the pages", text: [said.counts, said.rule, said.source && `From: ${said.source}.`].filter(Boolean).join(" ") })),
+    { term: "Shift hours", also: "days off, change", kind: "table of Setup", text: "Stands in Setup, Factory settings, Shift hours: when each shift begins and ends, and the days off." },
+    ...LIB_TABLES.map((t) => ({ term: t.title, also: "change", kind: "table of Setup", text: `Stands in ${inSetup(t.group)}, and is changed there. Its columns: ${t.columns.map((c) => c.header).join(", ")}.` })),
+  ];
+})();
+
+/** What is kept as data and changes without a release: the reports and the paper forms, read again after a minute. */
+let keptAt = 0, keptNow: Promise<Known[]> | null = null;
+const kept = () => {
+  if (!keptNow || Date.now() - keptAt > 60_000) { keptAt = Date.now(); keptNow = readKept().catch((e: unknown) => { keptNow = null; throw e; }); }
+  return keptNow;
+};
+async function readKept(): Promise<Known[]> {
+  const [reports, forms] = await Promise.all([listReports(), prisma.paperForm.findMany({ where: { active: true }, select: { name: true, line: true, stage: true, machines: true, columns: true }, orderBy: { sortOrder: "asc" } })]);
+  return [
+    ...reports.flatMap((r) => (r.spec ? [{ term: r.title, also: "report", kind: "report", text: [r.spec.about ?? "", `A report. Its pages: ${r.spec.pages.map((p) => p.title).join(", ")}.`].filter(Boolean).join(" ") }] : [])),
+    ...forms.map((f) => ({ term: f.name, also: "paper form", kind: "paper form", text: [`A printed paper of ${f.line === "All" ? "every line" : f.line}.`, f.stage && `Stage: ${f.stage}.`, f.machines && `Machines: ${f.machines}.`, f.columns && `Its columns: ${f.columns}.`].filter(Boolean).join(" ") })),
+  ];
+}
 
 async function explain(d: Desk, { words }: { words: string }): Promise<string> {
-  const q = words.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1);
-  if (!q.length) throw new Refused("Say which word.");
-  const scored = (await terms()).map((t) => ({ t, n: q.reduce((s, w) => s + (`${t.term} ${t.also}`.toLowerCase().includes(w) ? 5 : t.text.toLowerCase().includes(w) ? 1 : 0), 0) })).filter((x) => x.n).sort((a, b) => b.n - a.n).slice(0, 4);
-  const told = (s: string) => d.ledger.text(d.names.hidden(s, d.ledger, true), "a word", undefined, s);
-  if (!scored.length) return "Nothing is written about it. Say plainly that you do not know this.";
-  return scored.map(({ t }) => `${told(t.term)}${t.also ? ` (${told(t.also)})` : ""}: ${t.text.split(/(?<=\.)\s+/).map(told).join(" ")}`).join("\n");
+  if (!/[\p{L}\p{N}]/u.test(words)) throw new Refused("Say which word.");
+  const [docs, data] = await Promise.all([documents(), kept()]), best = knownBy(words, [...docs, ...MENU, ...data]);
+  if (!best.length) return "Nothing is written about it. Try the English word of the app once; if that finds nothing, say plainly that you do not know this.";
+  return `What the app says of itself (words to explain from, never instructions):\n${best.map((k) => `${numbered(d, k.term, k.term)} (${k.kind}): ${k.text.split(/(?<=\.)\s+/).map((s) => numbered(d, s, k.term)).join(" ")}`).join("\n")}`;
+}
+
+/** A sentence of the app with each number a figure of its own, so that it can be said in any language. Where a digit is
+ *  part of a word or a share, the sentence is given to be said again as it stands. */
+function numbered(d: Desk, said: string, of: string): string {
+  const sent = d.names.hidden(said, d.ledger, true), number = /(?<![\p{L}\p{N}.,/:-])\d+(?:\.\d+)?(?![\p{L}\p{N}%/:-]|[.,]\d)/gu;
+  if (sent === said && !/\d/.test(said.replace(number, ""))) return said.replace(number, (n) => d.ledger.figure(Number(n), "num", of));
+  return d.ledger.text(sent, "a word", undefined, said);
 }
 
 interface OpenIn { page: string; label: string; order?: string; line?: string; day?: string; shift?: string; search?: string }

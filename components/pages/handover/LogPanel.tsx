@@ -9,6 +9,7 @@ import { formatDateTime, formatDayShort, formatFigure } from "@/lib/domain/forma
 import { LINE_NAME, resolveLine } from "@/lib/domain/lines";
 import { orderHref, traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
+import type { Steps } from "@/components/pages/useSteps";
 import { daysOf, type LogLine, type Send } from "./LogView";
 
 const NONE = "–";
@@ -17,12 +18,12 @@ export interface Draft { at: number | "new"; text: string }
 type Action = { label: string; icon?: React.ReactNode; onSelect: () => void };
 
 /** One line of the closing log: what it is, its notes, and the rows it adds up. */
-export function LogPanel({ line: l, draft, onDraft, d, canEdit, busy, send, actions, onEditRow, onRemove, onClose }: {
-  line: LogLine; draft: Draft | null; onDraft: (x: Draft | null) => void; d: PageDay; canEdit: boolean; busy: boolean; send: Send; actions: readonly (Action | "line" | object)[]; onEditRow: (r: CloseoutEntryView) => void; onRemove: (rows: CloseoutEntryView[]) => void; onClose: () => void;
+export function LogPanel({ line: l, steps, draft, onDraft, d, canEdit, busy, send, actions, onEditRow, onRemove, onClose }: {
+  line: LogLine; steps: Steps; draft: Draft | null; onDraft: (x: Draft | null) => void; d: PageDay; canEdit: boolean; busy: boolean; send: Send; actions: readonly (Action | "line" | object)[]; onEditRow: (r: CloseoutEntryView) => void; onRemove: (rows: CloseoutEntryView[]) => void; onClose: () => void;
 }) {
   const e = l.head, line = resolveLine(e.line), orders = [...new Set(l.rows.map((r) => r.mo).filter((m): m is string => !!m))];
   return (
-    <SidePanel panelKey={String(l.id)} title={`${e.product}, ${formatFigure(l.qty)} piece${l.qty === 1 ? "" : "s"}`} sub={`${LINE_NAME[line]}, ${daysOf(l)}`} onClose={onClose}
+    <SidePanel panelKey={String(l.id)} steps={steps} title={`${e.product}, ${formatFigure(l.qty)} piece${l.qty === 1 ? "" : "s"}`} sub={`${LINE_NAME[line]}, ${daysOf(l)}`} onClose={onClose}
       actions={canEdit && <>{actions.filter((a): a is Action => typeof a === "object" && "label" in a).map((a) => <Button key={a.label} icon={a.icon} disabled={busy} onClick={a.onSelect}>{a.label}</Button>)}<Button variant="danger" icon={<Trash2 size={16} aria-hidden />} disabled={busy} onClick={() => onRemove(l.rows)}>Delete</Button></>}>
       <Facts items={[
         { label: "Order", value: orders.length ? orders.map((mo) => <div key={mo}><Link href={dayHref(traceHref({ mo, line }), d)}>{mo}</Link></div>) : "No order named" },

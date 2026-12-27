@@ -1,15 +1,15 @@
 "use client";
 
-import { createContext, useContext, useState, useTransition, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import dynamic from "next/dynamic";
 import NextLink from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Download, LogOut, MonitorX, Moon, SlidersHorizontal, Sun } from "lucide-react";
-import { AppShell, Banner, Button, CommandPalette, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useConfirm, useMedia, useToast, type Command, type MenuEntry, type NavItem } from "hadi-ui";
-import "@/components/pages/earlyPress";
+import { ALargeSmall, Download, LogOut, MonitorX, Moon, Sun } from "lucide-react";
+import { CommandPalette, AppShell, Banner, Button, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useConfirm, useMedia, useToast, Sign, type Command, type MenuEntry, type NavItem } from "hadi-ui";
 import { useCarryLine } from "@/components/LineContext";
 import { keptStore } from "@/components/pages/keptStore";
-import { NAV_ICON } from "@/components/NavBits";
+import { NAV_ICON, NAV_SIGN } from "@/components/NavBits";
 import { useCanSee } from "@/components/TabAccess";
 import { useKeepPlace } from "@/components/pages/useKeepPlace";
 import { useNewVersion } from "@/components/newVersion";
@@ -17,16 +17,27 @@ import { useNavCounts } from "@/components/navCounts";
 import { keepTheme, useThemeChoice } from "@/components/themeChoice";
 import { appNav, navHere, type NavPage } from "@/lib/domain/appNav";
 import { carryPeriod } from "@/lib/domain/filterCarry";
-import { formatFigure } from "@/lib/domain/format";
 import { SEARCH_MIN, searchHits, type SearchAccess, type SearchCode, type SearchOrder } from "@/lib/domain/globalSearch";
+import { sizesOf, type ChosenSizes } from "@/lib/domain/userPrefs";
 import type { ThemeChoice } from "@/lib/domain/theme";
 import { installApp, useInstallWay } from "@/components/installApp";
 import { signOut, signOutEverywhere } from "@/lib/signOut";
 
-// The frame of every page: the five pages on top with what waits on each, the day and the shift of the page on screen
-// (DayShift), the search and Setup. The menu is the app's own (lib/domain/appNav.ts).
+// The frame of every page (ADR 0140): the five pages at the side, each a model with its word and what waits there, then
+// Setup and the account at its foot; the day and the shift of the page on screen (DayShift) and the search in the corner
+// of the page's first line. The menu is the app's own (lib/domain/appNav.ts).
 
 const ICON = 18;
+// The frame holds the page, so a part of it that does not come (a release went out under an open page) must not take the
+// page and the words typed on it down: the card stays away, the size of the words says to reload.
+const Explains = dynamic(() => import("@/components/pages/Explains").catch(() => () => null), { ssr: false });
+const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice").then((m) => m.default).catch(() => SizeMissing), { ssr: false });
+
+function SizeMissing({ onClose }: { value: ChosenSizes; onChange: (s: ChosenSizes) => void; onClose: () => void }) {
+  const toast = useToast();
+  useEffect(() => { toast("This did not open. Save what you typed, then reload the page."); onClose(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
 
 const TopSlot = createContext<HTMLElement | null>(null);
 /** What the page on screen puts in the top bar: its day and shift. */
@@ -39,28 +50,28 @@ export interface FrameUser { id: number; name: string; isAdmin: boolean; isOwner
 
 export function Frame({ user, theme, kept, children }: { user: FrameUser; theme: ThemeChoice | null; /** What the person set on these pages before. */ kept: { key: string; value: string }[]; children: ReactNode }) {
   const [store] = useState(() => keptStore(kept)); // one for the visit: another one is read again
+  const [sizes, setSizes] = useState(() => sizesOf(store.read("sizes")));
+  const keepSizes = (next: ChosenSizes) => { setSizes(next); store.write("sizes", next); };
   return (
-    <HadiProvider fullPage store={store} density="compact" locale="en-GB" theme={useThemeChoice(theme)} link={NextLink}>
-      <ToastProvider><Shell user={user}>{children}</Shell></ToastProvider>
+    <HadiProvider fullPage store={store} density={sizes.density} textSize={sizes.text} locale="en-GB" theme={useThemeChoice(theme)} link={NextLink}>
+      <ToastProvider><Shell user={user} sizes={sizes} onSizes={keepSizes}>{children}</Shell></ToastProvider>
     </HadiProvider>
   );
 }
 
-function Shell({ user, children }: { user: FrameUser; children: ReactNode }) {
+function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: ChosenSizes; onSizes: (s: ChosenSizes) => void; children: ReactNode }) {
   const pathname = usePathname(), query = useSearchParams().toString(), router = useRouter();
   const canSee = useCanSee(), counts = useNavCounts(), carryLine = useCarryLine(), version = useNewVersion(), phone = useMedia("(max-width: 1023px)");
   useKeepPlace();
-  const [slot, setSlot] = useState<HTMLElement | null>(null), [finding, setFinding] = useState(false);
+  const [slot, setSlot] = useState<HTMLElement | null>(null), [finding, setFinding] = useState(false), [sizing, setSizing] = useState(false);
   const nav = appNav({ canSee, isAdmin: user.isAdmin, isOwner: user.isOwner }, { pathname: pathname, search: query });
   // a link takes the day or period picked along, and the line on screen where the page reads one
   const go = (p: NavPage) => carryPeriod(p.allLines ? p.href : carryLine(p.href), query);
-  const waits: Record<string, [number | undefined, string]> = { orders: [counts.late, "late"], records: [counts.missing, "missing"], handover: [counts.toGive, "to give"] };
+  const waits: Record<string, number | undefined> = { orders: counts.late, records: counts.missing, handover: counts.toGive };
   const items = nav.pages.map((p): NavItem => {
-    const Icon = NAV_ICON[p.icon], [n, word] = waits[p.id] ?? [0, ""];
-    // the count says what it counts, as drawn and agreed: the shell writes what it is given, though its type names a
-    // number; the bar at a phone's foot has room for the number alone
-    const count = n === undefined ? null : n ? (phone ? n : (`${formatFigure(n)} ${word}` as unknown as number)) : undefined;
-    return { href: go(p), label: p.label, icon: <Icon size={ICON} aria-hidden />, current: p.on, count };
+    // how many wait, in a badge on the page's sign; its row has no room for the word beside it
+    const count = waits[p.id];
+    return { href: go(p), label: p.label, icon: <Sign name={NAV_SIGN[p.id]} />, current: p.on, count: p.id in waits ? count ?? null : undefined };
   });
   const here = navHere(nav);
   const pages: Command[] = nav.search.map((p) => ({ id: `page|${p.href}`, label: p.label, group: "Pages", words: `${p.group ?? ""} ${p.also ?? ""}`, run: () => router.push(p.href) }));
@@ -73,37 +84,52 @@ function Shell({ user, children }: { user: FrameUser; children: ReactNode }) {
       .map((h) => ({ id: h.key, label: h.sub ? `${h.title} · ${h.sub}` : h.title, group: h.kind === "bom" ? "BoMs" : "Orders", words: text, run: () => router.push(h.href) }));
   };
 
+  const foot = <Foot links={nav.setup.map((p) => ({ ...p, href: carryPeriod(p.href, query) }))} name={user.name} phone={phone} onSize={() => setSizing(true)} />;
+
   return (
     <AppShell
-      nav="top" bottomBar title={here?.label ?? "ATC"} items={items}
+      nav="side" menu="always-narrow" top="corner" bottomBar title={here?.label ?? "ATC"} items={items}
       brand={<NextLink href="/" className="new-brand" aria-label="ATC, home">ATC</NextLink>}
       start={<div ref={setSlot} className="new-top" />}
       onSearch={() => setFinding(true)} searchWords="Find an MO or BoM"
-      // the slot after the search, and the one the shell keeps in sight at every width (a phone has no menu to hold a foot)
-      notifications={<Setup links={nav.setup.map((p) => ({ ...p, href: carryPeriod(p.href, query) }))} name={user.name} />}
+      // a phone has no foot of the menu, so Setup stands in its bar
+      foot={!phone && foot} notifications={phone && foot}
       banner={version && <Banner kind="update" action={<><Button onClick={version.reload}>Reload now</Button><Button variant="quiet" onClick={version.later}>Later</Button></>} />}
     >
       <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>
+      <Explains />
+      {sizing && <SizeChoice value={sizes} onChange={onSizes} onClose={() => setSizing(false)} />}
       <CommandPalette open={finding} onOpen={setFinding} commands={pages} find={find} />
     </AppShell>
   );
 }
 
-function Setup({ links, name }: { links: NavPage[]; name: string }) {
+/** The person's two letters on the account's button. */
+const letters = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
+
+/** Setup's pages and the account: two buttons at the foot of the menu, one menu in a phone's bar, which has room for one. */
+function Foot({ links, name, phone, onSize }: { links: NavPage[]; name: string; phone: boolean; onSize: () => void }) {
   const router = useRouter(), { theme } = useHadi(), [leaving, leave] = useTransition(), install = useInstallWay(), toast = useToast(), [confirm, dialog] = useConfirm();
   const everywhere = async () => { if (await confirm({ title: "Sign out on every device?", body: "This one too. Work typed and not saved on any of them is lost.", confirm: "Sign out everywhere", danger: true })) leave(() => signOutEverywhere()); };
-  const items: MenuEntry[] = [
-    ...links.map((l): MenuEntry => {
-      const Icon = NAV_ICON[l.icon];
-      return { label: l.label, icon: <Icon size={ICON} aria-hidden />, onSelect: () => router.push(l.href) };
-    }),
-    "line",
+  const setup = links.map((l): MenuEntry => {
+    const Icon = NAV_ICON[l.icon];
+    return { label: l.label, icon: <Icon size={ICON} aria-hidden />, onSelect: () => router.push(l.href) };
+  });
+  const account: MenuEntry[] = [
     theme === "dark"
       ? { label: "Switch to light", icon: <Sun size={ICON} aria-hidden />, onSelect: () => keepTheme("light") }
       : { label: "Switch to dark", icon: <Moon size={ICON} aria-hidden />, onSelect: () => keepTheme("dark") },
+    { label: "Size of words and rows", icon: <ALargeSmall size={ICON} aria-hidden />, onSelect: onSize },
     ...(install ? [{ label: "Install the app", icon: <Download size={ICON} aria-hidden />, onSelect: () => (install === "prompt" ? void installApp() : toast("In Safari press Share, then Add to Home Screen")) }] : []),
     { label: `Sign out ${name}`, icon: <LogOut size={ICON} aria-hidden />, disabled: leaving, onSelect: () => leave(() => signOut()) },
     { label: "Sign out on every device", icon: <MonitorX size={ICON} aria-hidden />, disabled: leaving, onSelect: () => void everywhere() },
   ];
-  return <>{dialog}<Menu align="end" items={items} trigger={<IconButton label="Setup and account" tip={false} icon={<SlidersHorizontal size={ICON} aria-hidden />} />} /></>;
+  if (phone) return <>{dialog}<Menu align="end" items={setup.length ? [...setup, "line", ...account] : account} trigger={<IconButton label="Setup and account" tip={false} icon={<Sign name="dial" />} className="new-setup" />} /></>;
+  return (
+    <>
+      {dialog}
+      {setup.length > 0 && <Menu items={setup} trigger={<button type="button" className="new-setup-open" data-here={links.some((l) => l.on) || undefined}><Sign name="dial" />Setup</button>} />}
+      <Menu items={account} trigger={<IconButton label={`Account: ${name}`} tip={false} icon={<b aria-hidden>{letters(name)}</b>} className="new-account" />} />
+    </>
+  );
 }
