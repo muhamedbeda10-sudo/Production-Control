@@ -15,7 +15,9 @@ export const askSchema = z.object({
   place: z.string().transform((s) => (s.trim().length <= PLACE_MOST ? s.trim() : s.trim().slice(0, PLACE_MOST).replace(/[?&][^?&]*$/, ""))),
   // the rows picked on it, each in the page's words
   picked: z.array(z.string().max(500)).max(2000).default([]),
-  // how many there are: a long list hands over only the ones in view
+  // a question asked before: it goes with the page and the rows it had then
+  again: optionalId,
+  // how many there are: a long list hands over only the ones that were in view
   pickedOf: z.number().int().min(0).max(100_000).default(0),
 });
 

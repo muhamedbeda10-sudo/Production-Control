@@ -11,17 +11,14 @@ const asked = (a: Partial<AskShown>): AskShown => ({ id: 1, question: "إيه ا
 
 describe("the orders an answer names", () => {
   it("open their page, the longer name before one it begins with", () => {
-    expect(withOrders("71001-002 قبل 71001", ["71001", "71001-002"])).toBe("[71001-002](/trace?mo=71001-002) قبل [71001](/trace?mo=71001)");
+    expect(withOrders(["71001", "71001-002"])("71001-002 قبل 71001")).toBe("[71001-002](/trace?mo=71001-002) قبل [71001](/trace?mo=71001)");
   });
   it("are found with an Arabic letter joined before them, and never inside another number", () => {
-    expect(withOrders("و71001 مش 710012 ولا A71001 ولا 71001-9", ["71001"])).toBe("و[71001](/trace?mo=71001) مش 710012 ولا A71001 ولا 71001-9");
+    expect(withOrders(["71001"])("و71001 مش 710012 ولا A71001 ولا 71001-9")).toBe("و[71001](/trace?mo=71001) مش 710012 ولا A71001 ولا 71001-9");
   });
-  it("stay plain in a line of figures, and with no orders nothing changes", () => {
-    expect(withOrders("= 71001 | 5 | left", ["71001"])).toBe("= 71001 | 5 | left");
-    expect(withOrders("71001", [])).toBe("71001");
-  });
-  it("are escaped in the address", () => {
-    expect(withOrders("PF01/MO/7 (x)", ["PF01/MO/7 (x)"])).toBe("[PF01/MO/7 (x)](/trace?mo=PF01%2FMO%2F7+%28x%29)");
+  it("are escaped in the address, and with none nothing changes", () => {
+    expect(withOrders(["PF01/MO/7 (x)"])("PF01/MO/7 (x)")).toBe("[PF01/MO/7 (x)](/trace?mo=PF01%2FMO%2F7+%28x%29)");
+    expect(withOrders([])("71001")).toBe("71001");
   });
 });
 
@@ -53,5 +50,13 @@ describe("the turns of a conversation", () => {
     expect(a.answer).toMatchObject({ says: "[71001](/trace?mo=71001) متأخر.", figures: [{ label: "ناقص", value: "5", note: "وحدة" }] });
     expect(a.sources).toEqual([{ label: "Orders", note: "status is Delayed", href: "/orders" }, { label: "Rules" }]);
     expect(a.body).toBeTruthy();
+  });
+  it("keep a head that names an order, and link the words under it", () => {
+    const [, a] = turnsOf([asked({ answer: { text: "Two are late.\n\nOrder 71001:\n- 71001 waits", next: [], buttons: [], sources: [], orders: ["71001"] } })]);
+    expect(a.answer?.why).toEqual([{ head: "Order 71001", text: "- [71001](/trace?mo=71001) waits" }]);
+    expect(a.basis).toBeUndefined(); // nothing was read, so nothing is claimed
+  });
+  it("draw an answer kept without a part that came later", () => {
+    expect(() => turnsOf([asked({ answer: { text: "Yes." } as AskShown["answer"] })])).not.toThrow();
   });
 });

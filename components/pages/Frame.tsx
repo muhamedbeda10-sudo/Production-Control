@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, useTransition, type ReactNode } from "react";
+import { Component, createContext, useContext, useEffect, useState, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import NextLink from "next/link";
@@ -34,6 +34,13 @@ const Explains = dynamic(() => import("@/components/pages/Explains").catch(() =>
 const AssistantOpen = dynamic(() => import("@/components/pages/assistant/AssistantOpen").then((m) => m.default).catch(() => () => null), { ssr: false });
 const AssistantPanel = dynamic(() => import("@/components/pages/assistant/AssistantPanel").then((m) => m.default).catch(() => PartMissing), { ssr: false });
 const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice").then((m) => m.default).catch(() => PartMissing), { ssr: false });
+
+/** A fault in drawing a part of the frame takes that part away, and never the page with what is typed on it. */
+class Apart extends Component<{ children: ReactNode; instead?: ReactNode }, { fault: boolean }> {
+  state = { fault: false };
+  static getDerivedStateFromError() { return { fault: true }; }
+  render() { return this.state.fault ? this.props.instead ?? null : this.props.children; }
+}
 
 function PartMissing({ onClose }: { onClose: () => void }) {
   const toast = useToast();
@@ -100,8 +107,8 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
       onSearch={() => setFinding(true)} searchWords="Find an MO or BoM"
       // a phone has no foot of the menu, so Setup stands in its bar
       foot={!phone && foot} notifications={phone && foot}
-      assistant={user.asks && <AssistantOpen open={asking} onOpen={setAsking} />}
-      panel={user.asks && asking && <AssistantPanel page={here?.label ?? "This page"} onClose={closeAsking} />}
+      assistant={user.asks && <Apart><AssistantOpen open={asking} onOpen={setAsking} /></Apart>}
+      panel={user.asks && asking && <Apart instead={<PartMissing onClose={closeAsking} />}><AssistantPanel page={here?.label ?? "This page"} onClose={closeAsking} /></Apart>}
       banner={version && <Banner kind="update" action={<><Button onClick={version.reload}>Reload now</Button><Button variant="quiet" onClick={version.later}>Later</Button></>} />}
     >
       <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>

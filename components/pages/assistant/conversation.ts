@@ -2,21 +2,32 @@
 
 import { useSyncExternalStore } from "react";
 import { askAssistant, changeAssistantTalk, stopAssistant } from "@/app/assistant/actions";
-import type { AskShown, TalkShown } from "@/lib/server/assistant/talks";
+import type { AskShown, AssistantState, TalkShown } from "@/lib/server/assistant/talks";
 
 // The conversation that is open, kept beside the pages (ADR 0142): it goes on while the person walks from page to page,
 // and while the panel is closed. The server answers behind the page's back; here it is asked how far it is.
 
-export interface Asked { question: string; more?: boolean; place: string; picked: string[]; pickedOf: number }
-export interface Held { talk: number | null; asks: readonly AskShown[]; /** Being read from the server. */ opening: boolean }
+/** Where a question was asked: the page, and the rows ticked on it. */
+export interface Where { place: string; picked: string[]; pickedOf: number }
+export interface Held {
+  talk: number | null; title: string; asks: readonly AskShown[];
+  /** Being read from the server. */ opening: boolean;
+  /** A question still being answered in another conversation: the server takes one at a time. */ away: number | null;
+  /** What it may still do this month. */ month: Pick<AssistantState, "blocked" | "near" | "trouble"> | null;
+}
 
-const NOTHING: Held = { talk: null, asks: [], opening: false };
-const LOST = "This did not reach the server. Check your connection and ask again.", GONE = "The answer did not come. Reload the page and open the conversation again.";
+const NOTHING: Held = { talk: null, title: "", asks: [], opening: false, away: null, month: null };
+const LOST = "This may not have reached the server. Check your connection and ask again.", GONE = "The answer did not come. Reload the page and open the conversation again.";
+const NOT_STOPPED = "The connection is away, so it is not stopped yet. It stops once the connection is back.";
 const EVERY = 900, AFTER_A_FAULT = 3000;
 
-let held = NOTHING, timer = 0, sent = 0, stopAsked = false;
+let held = NOTHING, timer = 0, sent = 0;
 /** Moves on when another conversation is opened: what was asked for the one before is not put into it. */
 let turn = 0;
+/** Questions to stop: one that is not on the server yet, or whose stop did not get there. */
+const toStop = new Set<number>();
+/** Where a question was asked that the server never took: it is asked again from there. */
+const asked = new Map<number, Where>();
 const readers = new Set<() => void>();
 const set = (next: Partial<Held>) => { held = { ...held, ...next }; for (const f of readers) f(); };
 const subscribe = (f: () => void) => { readers.add(f); return () => { readers.delete(f); }; };
@@ -32,58 +43,111 @@ const read = async <T,>(q: string): Promise<{ ok: true; data: T } | { ok: false;
   const body = await r.json().catch(() => null) as (T & { error?: string }) | null;
   return r.ok && body ? { ok: true, data: body } : { ok: false, status: r.status, error: body?.error ?? GONE };
 };
+type Talked = { id: number; title: string; asks: AskShown[] };
+export const readTalks = (words: string) => read<TalkShown[]>(`talks=${encodeURIComponent(words)}`);
+/** What it may still do this month: read when the panel opens, when an answer ended, and when the limit was changed. */
+export const readMonth = () => read<AssistantState>("").then((r) => { if (r.ok) set({ month: r.data }); });
 
+/** The name a conversation got with its first answer, or by the person. */
+const readTitle = async (): Promise<void> => {
+  const id = held.talk;
+  if (id === null) return;
+  const r = await read<Talked>(`talk=${id}`);
+  if (r.ok && held.talk === id) set({ title: r.data.title });
+};
+
+/** Asks how far a question is until it ended, in the open conversation or in the one that was left. */
 function follow(id: number, wait = EVERY): void {
-  const mine = turn;
   window.clearTimeout(timer);
   timer = window.setTimeout(async () => {
+    if (toStop.has(id) && await stopAssistant({ id }).then(() => true, () => false)) toStop.delete(id);
     const r = await read<AskShown>(`ask=${id}`);
-    if (mine !== turn) return;
-    if (r.ok) { put(id, r.data); if (r.data.state === "working") follow(id); }
+    const going = r.ok ? r.data.state === "working" : r.status === 0 || r.status >= 500;
+    if (r.ok) put(id, r.data);
+    else if (!going) set({ asks: held.asks.map((x) => (x.id === id ? failed(x, r.error) : x)) });
     // the server is away for a moment (a release): the answer goes on being written, so it is asked again
-    else if (r.status === 0 || r.status >= 500) follow(id, AFTER_A_FAULT);
-    else set({ asks: held.asks.map((x) => (x.id === id ? failed(x, r.error) : x)) });
+    if (going) { if (held.away === id || held.asks.some((x) => x.id === id)) follow(id, r.ok ? EVERY : AFTER_A_FAULT); return; }
+    toStop.delete(id);
+    if (held.away === id) set({ away: null }); else void readTitle();
   }, wait);
 }
 
-export async function send(q: Asked): Promise<void> {
-  if (isBusy(held) || held.opening) return;
-  const mine = turn, id = --sent, one: AskShown = { id, question: q.question, more: !!q.more, state: "working", doing: "", why: null, error: "", answer: null, at: new Date().toISOString() };
-  stopAsked = false;
+/** The question still being answered in some conversation of this person. */
+async function goingOn(): Promise<{ talk: number; ask: number } | null> {
+  const all = await readTalks(""), busy = all.ok && all.data.find((t) => t.busy);
+  if (!busy) return null;
+  const t = await read<Talked>(`talk=${busy.id}`), last = t.ok ? t.data.asks.at(-1) : undefined;
+  return last?.state === "working" ? { talk: busy.id, ask: last.id } : null;
+}
+
+/** `again`: a question asked before, sent with the page and the rows it was asked on. */
+export async function send(q: { question: string; more?: boolean } & (Where | { again: number })): Promise<void> {
+  if (isBusy(held) || held.opening || held.away !== null) return;
+  const mine = turn, id = --sent, again = "again" in q ? q.again : null;
+  const where: Where = "again" in q ? asked.get(q.again) ?? { place: "", picked: [], pickedOf: 0 } : { place: q.place, picked: q.picked, pickedOf: q.pickedOf };
+  const one: AskShown = { id, question: q.question, more: !!q.more, state: "working", doing: "", why: null, error: "", answer: null, at: new Date().toISOString() };
+  asked.set(id, where);
   set({ asks: [...held.asks, one] });
-  const r = await askAssistant({ talk: held.talk, more: false, ...q }).catch(() => ({ ok: false as const, error: LOST }));
-  if (mine !== turn) return;
-  if (!r.ok) return put(id, failed(one, r.error));
-  put(id, r.data.ask);
-  set({ talk: r.data.talk });
-  if (stopAsked) await stopIt(); else follow(r.data.ask.id);
+  const r = await askAssistant({ talk: held.talk, question: q.question, more: one.more, ...where, again: again !== null && again > 0 ? again : null }).catch(() => null);
+  const here = mine === turn;
+  if (!r?.ok) {
+    toStop.delete(id);
+    if (here) put(id, failed(one, r?.error ?? LOST)); else if (held.away === id) set({ away: null });
+    // it may have been taken although its reply was lost, or another window is asking: that one is shown
+    if (r && r.code !== "conflict") return;
+    const on = await goingOn();
+    if (!on || mine !== turn) return;
+    if (!r) await openTalk(on.talk); else { set({ away: on.ask }); follow(on.ask); }
+    return;
+  }
+  asked.delete(id);
+  if (toStop.delete(id)) toStop.add(r.data.ask.id);
+  if (here) { put(id, r.data.ask); set({ talk: r.data.talk }); } else if (held.away === id) set({ away: r.data.ask.id });
+  follow(r.data.ask.id, toStop.has(r.data.ask.id) ? 0 : EVERY);
 }
 
-export async function stopIt(): Promise<void> {
-  const last = held.asks.at(-1);
-  if (last?.state !== "working") return;
+/** Stops the answer that is being written, here or in the conversation that was left; says why when it cannot yet. */
+export async function stopIt(): Promise<string | null> {
+  const last = held.asks.at(-1), id = last?.state === "working" ? last.id : held.away;
+  if (id === null) return null;
   // not on the server yet: it is stopped as soon as it is
-  if (last.id < 0) { stopAsked = true; return; }
-  await stopAssistant({ id: last.id }).catch(() => null);
-  follow(last.id, 0);
+  if (id < 0) { toStop.add(id); return null; }
+  const r = await stopAssistant({ id }).catch(() => null);
+  if (!r) toStop.add(id);
+  follow(id, 0);
+  return r ? (r.ok ? null : r.error) : NOT_STOPPED;
 }
 
-export function fresh(): void { turn++; window.clearTimeout(timer); set(NOTHING); }
+/** Leaves the open conversation: an answer being written in it goes on, and is followed. */
+const leave = (next: Partial<Held>): number => {
+  const last = held.asks.at(-1);
+  set({ talk: null, title: "", asks: [], opening: false, away: last?.state === "working" ? last.id : held.away, ...next });
+  return ++turn;
+};
+export function fresh(): void { leave({}); }
 
 /** Opens a conversation kept on the server; says why when it cannot. */
 export async function openTalk(id: number): Promise<string | null> {
-  const mine = ++turn;
-  window.clearTimeout(timer);
-  set({ talk: id, asks: [], opening: true });
-  const r = await read<{ id: number; asks: AskShown[] }>(`talk=${id}`);
+  const mine = leave({ talk: id, opening: true });
+  const r = await read<Talked>(`talk=${id}`);
   if (mine !== turn) return null;
-  if (!r.ok) { set(NOTHING); return r.error; }
-  set({ asks: r.data.asks, opening: false });
-  const last = r.data.asks.at(-1);
-  if (last?.state === "working") follow(last.id, 0);
+  if (!r.ok) { set({ talk: null, opening: false }); return r.error; }
+  const last = r.data.asks.at(-1), on = last?.state === "working" ? last.id : null;
+  set({ title: r.data.title, asks: r.data.asks, opening: false, ...(on !== null && { away: null }) });
+  if (on !== null) follow(on, 0);
   return null;
 }
 
-export const readTalks = (words: string) => read<TalkShown[]>(`talks=${encodeURIComponent(words)}`);
-export const readState = () => read<{ blocked: string | null; near: boolean; trouble: string }>("");
-export const changeTalk = (c: { id: number; title?: string; pinned?: boolean; remove?: true }) => changeAssistantTalk(c).catch(() => ({ ok: false as const, error: LOST }));
+/** Opened anew after a reload: an answer that is still being written is shown. */
+export async function takeUp(): Promise<void> {
+  if (held.talk !== null || held.asks.length || held.away !== null) return;
+  const mine = turn, on = await goingOn();
+  if (on && mine === turn && !held.asks.length) await openTalk(on.talk);
+}
+
+export async function changeTalk(c: { id: number; title?: string; pinned?: boolean; remove?: true }): Promise<string | null> {
+  const r = await changeAssistantTalk(c).catch(() => null);
+  if (!r?.ok) return r?.error ?? "This did not reach the server. Check your connection and try again.";
+  if (c.id === held.talk) { if (c.remove) { turn++; set({ talk: null, title: "", asks: [], opening: false }); } else if (c.title) set({ title: c.title }); }
+  return null;
+}

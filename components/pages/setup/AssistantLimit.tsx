@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Field, Notice, NumberInput, PageBar, Progress, Section, useToast } from "hadi-ui";
 import { setAssistantLimit } from "@/app/assistant/actions";
+import { readMonth } from "@/components/pages/assistant/conversation";
 import { Page } from "@/components/pages/Page";
 import { useLinksAsk } from "@/components/pages/useLinksAsk";
 import { MONTH_CEILING } from "@/lib/domain/assistant/money";
@@ -19,7 +20,7 @@ export function AssistantLimit({ month, tabs, here }: { month: AssistantState; t
   const save = () => start(async () => {
     const r = await setAssistantLimit({ most }).catch(() => ({ ok: false as const, error: "Not saved: check your connection and try again." }));
     setRefused(r.ok ? null : r);
-    if (r.ok) { toast("Saved: the assistant stops at the new limit"); router.refresh(); }
+    if (r.ok) { toast("Saved: the assistant stops at the new limit"); void readMonth(); router.refresh(); }
   });
   return (
     <>
@@ -33,6 +34,7 @@ export function AssistantLimit({ month, tabs, here }: { month: AssistantState; t
           <Section title="Limit" note="At the limit the assistant stops answering until the first of the next month. The rest of the app is not touched.">
             <div className="new-fix"><Field label="Dollars a month" hint={`${MONTH_CEILING} at most, 0 stops it`}><NumberInput min={0} max={MONTH_CEILING} step={1} disabled={busy} value={most} onChange={setMost} /></Field></div>
           </Section>
+          {month.blocked && <Notice tone="warning">{month.blocked}</Notice>}
           {month.trouble && <Notice tone="warning">{month.trouble}</Notice>}
           {refused && <Notice tone="danger">{refused.error}</Notice>}
           <Button type="submit" variant="main" busy={busy} disabled={!dirty || most === null} title={most === null ? "Give the limit" : !dirty ? "Nothing is changed yet" : undefined}>Save</Button>

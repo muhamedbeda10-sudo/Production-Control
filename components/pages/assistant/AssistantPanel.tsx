@@ -6,7 +6,7 @@ import { Assistant, Button, useMedia, useToast, type Talk } from "hadi-ui";
 import { seesSaid } from "@/lib/domain/assistant/picked";
 import { readyFor } from "@/lib/domain/assistant/ready";
 import type { TalkShown } from "@/lib/server/assistant/talks";
-import { changeTalk, fresh, isBusy, openTalk, readState, readTalks, send, stopIt, useHeld } from "./conversation";
+import { changeTalk, fresh, isBusy, openTalk, readMonth, readTalks, send, stopIt, takeUp, useHeld } from "./conversation";
 import { pickedRows, usePickedCount } from "./pickedRows";
 import { turnsOf } from "./turns";
 
@@ -17,62 +17,61 @@ const MORE = "تفاصيل أكتر";
 const rowOf = (t: TalkShown): Talk => ({ id: String(t.id), title: t.title, when: t.at, pinned: t.pinned, writing: t.busy });
 
 export default function AssistantPanel({ page, onClose }: { /** The page on screen, by its name in the menu. */ page: string; onClose: () => void }) {
-  const query = useSearchParams().toString(), address = usePathname() + (query && `?${query}`);
-  const held = useHeld(), busy = isBusy(held), last = held.asks.at(-1), ticked = usePickedCount(), toast = useToast(), covers = useMedia("(max-width: 967px)");
-  const [talks, setTalks] = useState<Talk[]>([]), [state, setState] = useState<{ blocked: string | null; near: boolean; trouble: string } | null>(null);
-  const [full, setFull] = useState(false), [unseen, setUnseen] = useState<string | null>(null); // the address whose page he took away
-  const sees = unseen !== address, picked = sees ? ticked : 0;
+  const query = useSearchParams().toString(), path = usePathname(), address = path + (query && `?${query}`);
+  // up to this width the panel lies over the page
+  const held = useHeld(), busy = isBusy(held), last = held.asks.at(-1), ticked = usePickedCount(), toast = useToast(), covers = useMedia("(max-width: 1279px)");
+  const [talks, setTalks] = useState<Talk[]>([]), [full, setFull] = useState(false), [unseen, setUnseen] = useState<string | null>(null); // the page he took away
+  const sees = unseen !== path, picked = sees ? ticked : 0, { month } = held;
 
-  const words = useRef(""), asked = useRef(0);
+  const words = useRef(""), listed = useRef(0), wait = useRef(0);
   const list = async () => {
-    const mine = ++asked.current, r = await readTalks(words.current);
-    if (r.ok && mine === asked.current) setTalks(r.data.map(rowOf));
-    return r.ok ? r.data : [];
+    const mine = ++listed.current, r = await readTalks(words.current);
+    if (r.ok && mine === listed.current) setTalks(r.data.map(rowOf));
   };
-  const wait = useRef(0);
   const find = (w: string) => { words.current = w; window.clearTimeout(wait.current); wait.current = window.setTimeout(() => void list(), 250); };
-  useEffect(() => () => window.clearTimeout(wait.current), []);
+  useEffect(() => { void takeUp(); return () => window.clearTimeout(wait.current); }, []);
+  useEffect(() => { void readMonth(); }, [busy]);
+  useEffect(() => { void list(); }, [busy, held.talk, held.away, held.title]);
 
-  // opened, and each time an answer ended: what it may still do this month, and the names of the conversations
+  const live = useRef({ covers, onClose });
+  useEffect(() => { live.current = { covers, onClose }; });
   useEffect(() => {
-    if (busy) return;
-    void readState().then((r) => { if (r.ok) setState(r.data); });
-    void list().then((all) => { const going = held.talk === null && !held.asks.length && all.find((t) => t.busy); if (going) void openTalk(going.id); });
-  }, [busy, held.talk]); // eslint-disable-line react-hooks/exhaustive-deps
+    // a link in an answer opens its page: where the panel covers the pages it makes room
+    const onLink = (e: MouseEvent) => {
+      const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>(".hd-assistant a[href]") : null;
+      if (!a || a.target === "_blank" || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return;
+      window.setTimeout(() => { setFull(false); if (live.current.covers) live.current.onClose(); });
+    };
+    // the box to find a conversation is made anew each time the list opens: with nothing in it, all of them stand there
+    const onFind = (e: FocusEvent) => {
+      if (words.current && e.target instanceof HTMLInputElement && !e.target.value && e.target.closest(".hd-talks-find")) { words.current = ""; void list(); }
+    };
+    document.addEventListener("click", onLink);
+    document.addEventListener("focusin", onFind);
+    return () => { document.removeEventListener("click", onLink); document.removeEventListener("focusin", onFind); };
+  }, []);
 
-  // a link in an answer opens its page: where the panel covers the pages it makes room
-  const at = useRef(address);
-  useEffect(() => {
-    if (at.current === address) return;
-    at.current = address;
-    setFull(false);
-    if (covers) onClose();
-  }, [address, covers, onClose]);
-
+  const told = (why: string | null) => { if (why) toast(why); void list(); };
   const ask = (question: string, more = false) => void send({ question, more, place: sees ? address : "", picked: picked ? pickedRows() : [], pickedOf: picked });
-  const change = async (c: Parameters<typeof changeTalk>[0]) => {
-    const r = await changeTalk(c);
-    if (!r.ok) toast(r.error);
-    else if (c.remove && c.id === held.talk) fresh();
-    void list();
-  };
-  const turns = useMemo(() => turnsOf(held.asks), [held.asks]), done = last?.state === "done" && !!last.answer;
+  const change = (c: Parameters<typeof changeTalk>[0]) => void changeTalk(c).then(told);
+  const stop = () => void stopIt().then((why) => { if (why) toast(why); });
+  const turns = useMemo(() => turnsOf(held.asks), [held.asks]), done = last?.state === "done" && !!last.answer, closed = !!month?.blocked || held.away !== null;
 
   return (
     <Assistant
-      turns={turns} busy={busy || held.opening} onSend={(text) => ask(text)} onStop={() => void stopIt()} onClose={onClose} onNew={fresh}
-      title={held.talk === null ? undefined : talks.find((t) => t.id === String(held.talk))?.title}
-      about={sees ? { label: seesSaid(page, picked), onRemove: () => setUnseen(address) } : undefined}
+      turns={turns} busy={busy || held.opening} onSend={(text) => ask(text)} onStop={stop} onClose={onClose} onNew={fresh}
+      title={held.title || undefined}
+      about={sees ? { label: seesSaid(page, picked), onRemove: () => setUnseen(path) } : undefined}
       suggestions={held.asks.length || held.opening ? [] : [...readyFor(sees ? address : "/today", picked)]}
-      next={done ? last.answer!.next : []}
-      blocked={state?.blocked ?? undefined}
-      note={state?.trouble || (state?.near ? "Most of this month's limit is used. Setup shows how much." : undefined)}
+      next={done ? last.answer!.next ?? [] : []}
+      blocked={month?.blocked ?? (held.away !== null ? <>It is still answering in another conversation, which is in Chats. <Button onClick={stop}>Stop that answer</Button></> : undefined)}
+      note={month?.trouble || (month?.near ? "Most of this month's limit is used. Setup shows how much." : undefined)}
       talks={talks} talk={held.talk === null ? undefined : String(held.talk)} onFindTalks={find}
-      onTalk={(id) => void openTalk(Number(id)).then((why) => { if (why) { toast(why); void list(); } })}
-      onPinTalk={(t, pinned) => void change({ id: Number(t.id), pinned })} onNameTalk={(t, title) => void change({ id: Number(t.id), title })} onRemoveTalk={(t) => void change({ id: Number(t.id), remove: true })}
+      onTalk={(id) => void openTalk(Number(id)).then(told)}
+      onPinTalk={(t, pinned) => change({ id: Number(t.id), pinned })} onNameTalk={(t, title) => change({ id: Number(t.id), title })} onRemoveTalk={(t) => change({ id: Number(t.id), remove: true })}
       full={full} onFull={setFull}
-      onRetry={(t) => { const a = held.asks.find((x) => `a${x.id}` === t.id); if (a) ask(a.question, a.more); }}
-      extra={(t) => done && t.id === `a${last.id}` && !last.more && !busy && !state?.blocked && <Button className="new-ask-more" onClick={() => ask(MORE, true)}><span lang="ar">{MORE}</span></Button>}
+      onRetry={closed ? undefined : (t) => { const a = held.asks.find((x) => `a${x.id}` === t.id); if (a) void send({ question: a.question, more: a.more, again: a.id }); }}
+      extra={(t) => done && t.id === `a${last.id}` && !last.more && !busy && !closed && <Button className="new-ask-more" onClick={() => ask(MORE, true)}><span lang="ar">{MORE}</span></Button>}
     />
   );
 }

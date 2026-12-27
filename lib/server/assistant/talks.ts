@@ -32,15 +32,16 @@ const closeLost = (userId: number, now: Date) => prisma.assistantAsk.updateMany(
 });
 
 /** The address as it is kept, the first of the picked rows in it whole and how many there are. */
-const placeOf = (place: string, picked: readonly string[], of: number) => (picked.length ? `${place}${place.includes("?") ? "&" : "?"}${new URLSearchParams([...picked.slice(0, PICKED_MOST).map((r) => ["picked", whole(r)]), ["of", String(Math.max(of, picked.length))]])}` : place);
+const placeOf = (place: string, picked: readonly string[], of: number) => (picked.length || of ? `${place}${place.includes("?") ? "&" : "?"}${new URLSearchParams([...picked.slice(0, PICKED_MOST).map((r) => ["picked", whole(r)]), ["of", String(Math.max(of, picked.length))]])}` : place);
 
 /** Takes a question and answers it behind the page's back: the page asks how far it is (`askOf`). */
-export async function ask(userId: number, q: { talk: number | null; question: string; more: boolean; place: string; /** Rows picked on the page. */ picked?: string[]; /** How many, when not all came. */ pickedOf?: number }, provider: Provider = relay(ASSISTANT_MODEL)): Promise<{ talk: number; ask: AskShown }> {
+export async function ask(userId: number, q: { talk: number | null; question: string; more: boolean; place: string; /** Rows picked on the page. */ picked?: string[]; /** How many, when not all came. */ pickedOf?: number; /** A question asked before: from the page and the rows it had. */ again?: number | null }, provider: Provider = relay(ASSISTANT_MODEL)): Promise<{ talk: number; ask: AskShown }> {
   const now = new Date(), question = whole(q.question);
   const { blocked } = await monthOf(now);
   if (blocked) throw new UserError(WHY_SAID[blocked]);
   await closeLost(userId, now);
   await prisma.assistantTalk.deleteMany({ where: { userId, pinned: false, lastAt: { lt: new Date(now.getTime() - TALK_DAYS * 86_400_000) }, ...(q.talk ? { id: { not: q.talk } } : {}) } });
+  const before = q.again ? await prisma.assistantAsk.findFirst({ where: { id: q.again, talk: { userId } }, select: { place: true } }) : null;
   const row = await prisma.$transaction(async (tx) => {
     // one after the other: two presses at once are not two questions
     await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
@@ -49,7 +50,7 @@ export async function ask(userId: number, q: { talk: number | null; question: st
     const talk = q.talk
       ? await tx.assistantTalk.update({ where: { id: q.talk }, data: { lastAt: now }, select: { id: true } })
       : await tx.assistantTalk.create({ data: { userId, title: cutTo(question.replace(/\s+/g, " "), TITLE_MOST) }, select: { id: true } });
-    return tx.assistantAsk.create({ data: { talkId: talk.id, question, detailed: q.more, place: placeOf(q.place, q.picked ?? [], q.pickedOf ?? 0) } });
+    return tx.assistantAsk.create({ data: { talkId: talk.id, question, detailed: q.more, place: before?.place ?? placeOf(q.place, q.picked ?? [], q.pickedOf ?? 0) } });
   });
   void answer(row.id, provider);
   return { talk: row.talkId, ask: shown(row) };
