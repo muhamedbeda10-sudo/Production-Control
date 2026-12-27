@@ -4,7 +4,7 @@ On its way since 27-12 (ADR 0142, #1328), in four releases; the first answers qu
 
 **From a question to its answer** (`lib/server/assistant/`): `ask` takes it and answers behind the page's back; the page reads how far it is (`GET /api/assistant?ask=`). `asker.ts` asks the model up to ten times. The model asks for rows (`ask_rows`, over `ASK_SETS`), one order (`look_at_order`), a sum or a share (`work_out`), a name (`find`), what the app says of itself (`explain`) or a page's button (`open_page`). What it writes is shown only when `Ledger.faults` finds nothing.
 
-**What it knows of the app** (#1337): `explain` reads the documents of `KNOWN_FILES` (`lib/domain/assistant/known.ts`: the glossary, the rules, the pages, the figures' definitions), the reports, the paper forms and Setup's tables. There is no second text: what is wrong in an answer is mended in the document it came from.
+**What it knows of the app** (#1337): `explain` reads the documents of `KNOWN_FILES` (`lib/domain/assistant/known.ts`: the glossary, the rules, the pages, the figures' definitions), the cards over the pages' words (`lib/tracking/explains.ts`), the reports, the paper forms and Setup's tables. There is no second text: what is wrong in an answer is mended in the document it came from.
 
 **Where it is asked**: the address goes with the question (`placeSaid`): the page, its line, day or period, shift and filters, the open order, and each row picked on it as `picked=` in the page's words. The questions that stand ready are `lib/domain/assistant/ready.ts`.
 

@@ -78,7 +78,7 @@ export function knownBy(asked: string, all: readonly Known[], most = 5, letters 
   let left = letters;
   for (const { k, n } of best) {
     if (out.length >= most || n < best[0].n / 5) break;
-    if (k.text.length > left && out.length) continue;
+    if ((k.text.length > left && out.length) || out.some((o) => o.text === k.text)) continue; // one word means the same on several pages
     out.push(k); left -= k.text.length;
   }
   return out;

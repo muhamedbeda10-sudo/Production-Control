@@ -86,7 +86,7 @@ _Avoid_: paper machine name, work centre (as a record), Plant setup machine
 _Arabic_: مكنة
 
 **Paper**:
-A shift paper from the floor (production per machine, or attendance), photographed, read by the AI, reviewed and confirmed.
+A shift paper from the floor (production per machine, or attendance), photographed, kept with the rows recorded from it.
 _Avoid_: sheet, form (the printed blank is the form)
 _Arabic_: الورقة
 
