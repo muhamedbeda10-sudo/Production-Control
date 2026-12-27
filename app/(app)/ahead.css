@@ -36,8 +36,8 @@
 [data-share="good"] { --share: var(--hd-success-fill); }
 .fig-share { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; inline-size: 100%; }
 .fig-share > b { font-size: 16px; min-inline-size: 46px; text-align: end; }
-.fig-share > .meter { order: -1; flex: 1; min-inline-size: 34px; max-inline-size: 120px; block-size: 9px; }
-.fig-share > .hd-spark { flex: none; inline-size: 56px; block-size: 22px; }
+.fig-share > .meter { order: -1; flex: 1; min-inline-size: 30px; max-inline-size: 120px; block-size: 9px; }
+.fig-share > .hd-spark { flex: none; inline-size: 48px; block-size: 22px; }
 .fig-long { flex: none; block-size: 9px; border-radius: 9px; print-color-adjust: exact; }
 .fig-dots { display: flex; flex-wrap: wrap; gap: 3px; max-inline-size: 300px; }
 .fig-dots i { inline-size: 9px; block-size: 9px; border-radius: 50%; background: var(--dot); print-color-adjust: exact; }

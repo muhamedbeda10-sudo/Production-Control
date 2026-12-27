@@ -1,10 +1,11 @@
 "use client";
 
 import { use, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { PenLine } from "lucide-react";
 import { Button, DataTable, Dialog, Empty, IconButton, SearchInput, Section, type Column } from "hadi-ui";
-import { LateNote, type NoteOf } from "@/components/pages/LateNote";
+import type { NoteOf } from "@/components/pages/LateNote";
 import { Pick } from "@/components/pages/Pick";
 import { useLeave } from "@/components/pages/useLinksAsk";
 import { useAddressWords } from "@/components/pages/useAddress";
@@ -15,12 +16,14 @@ import { Cell, cellWords } from "./Cell";
 import { BehindFigures } from "./behind";
 import { cardOf } from "./cards";
 
+const LateNote = dynamic(() => import("@/components/pages/LateNote").then((m) => m.LateNote), { ssr: false });
+
 /** A table this long gets its own foot with the zoom; a short one is read as it stands. */
 const LONG = 25;
 /** Points a letter, a head's letter and what stands beside each take, and the sheet a table shares at a usual width. */
 const HEAD = 7.2, ROOM = 30, MENU = 58, MOST = 300, SHEET = 1090;
 /** A column drawn, not only written: a dot a person, a share with its bar and days, a figure filling up. */
-const DOTS = 200, SHARE = 166, REACH = 80;
+const DOTS = 200, SHARE = 180, REACH = 80;
 
 type Row = TableRow & { i: number };
 const wordsOf = (c: CellView) => [...(c.t || "").split("\n"), c.s ?? ""];
