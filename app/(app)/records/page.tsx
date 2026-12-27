@@ -1,3 +1,4 @@
+import { opened } from "@/components/pages/opened";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { DayPick } from "@/components/pages/DayPick";
@@ -26,7 +27,9 @@ const VIEWS: Record<string, Exclude<RecordsTab, "machines" | "outside">> = { loo
 
 /** Records, built anew (#1287, ADR 0134): what of the day's papers asks for an answer, every row, each paper and where its
  *  pieces went, the attendance and the stops. The parts "All rows" and "People and stops" of Today (#1326). */
-export default async function NewRecordsPage({ searchParams }: { searchParams: Promise<Query> }) {
+export default function NewRecordsPage(props: { searchParams: Promise<Query> }) { return opened(page(props)); }
+
+async function page({ searchParams }: { searchParams: Promise<Query> }) {
   const sp = await searchParams;
   // the machines and the work on no order stand on Today itself (#1326)
   if (sp.view === "machines" || sp.view === "outside") {

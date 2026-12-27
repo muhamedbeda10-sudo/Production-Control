@@ -1,3 +1,4 @@
+import { opened } from "@/components/pages/opened";
 import { redirect } from "next/navigation";
 import { DayPick } from "@/components/pages/DayPick";
 import { NewCounts } from "@/components/pages/NewCounts";
@@ -33,7 +34,9 @@ const VIEWS = ["order", "station"];
  *  papers worked on, `?view=finished` those with every unit made, `?view=asked` what the departments were asked for. Its other lists: `?view=order` every
  *  order of a line in one table, `?view=station` what a station can take now, `?view=handover` what Area 2 has to take and
  *  the closing, `?view=delays` every delay ever noted, the finished orders' too. The plans and the week are /plans. */
-export default async function NewOrdersPage({ searchParams }: { searchParams: Promise<{ day?: string; shift?: string; view?: string; closed?: string; plan?: string; [word: string]: string | undefined }> }) {
+export default function NewOrdersPage(props: { searchParams: Promise<{ day?: string; shift?: string; view?: string; closed?: string; plan?: string; [word: string]: string | undefined }> }) { return opened(page(props)); }
+
+async function page({ searchParams }: { searchParams: Promise<{ day?: string; shift?: string; view?: string; closed?: string; plan?: string; [word: string]: string | undefined }> }) {
   const sp = await searchParams, now = ordersAddress(sp);
   if (now) redirect(now);
   if (sp.view === "handover") return <HandoverPart sp={sp} />;

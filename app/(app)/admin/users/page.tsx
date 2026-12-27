@@ -1,3 +1,4 @@
+import { opened } from "@/components/pages/opened";
 import { redirect } from "next/navigation";
 import { NewCounts } from "@/components/pages/NewCounts";
 import { UsersView } from "@/components/pages/setup/UsersView";
@@ -9,7 +10,9 @@ export const metadata = { title: "Users — ATC" };
 export const dynamic = "force-dynamic";
 
 /** Users, built anew (#1289): the owner's page alone, admins left out too. */
-export default async function NewUsersPage() {
+export default function NewUsersPage() { return opened(page()); }
+
+async function page() {
   const me = await getCurrentUser();
   if (!me) redirect("/login");
   if (!me.isOwner) denyScreen("/admin/users");
