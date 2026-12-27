@@ -1,8 +1,8 @@
 # Hadi in Production Control
 
-Newest seen: 0.18.1 (2026-12-27). Its check before `master` is done (#1312); the library's update waits for its own release.
+Newest seen and used: 0.19.0 (2026-12-27, #1316). Its check before `master` is done (#1312).
 
-Hadi 0.17.5 for every page; the check `hadi-gate` was taken out on 2026-12-26 (0.18.0 asks for it no longer). Way: existing. Station now: 10, the remarks; every page is on Hadi (releases 83 to 87). Waiting for: nothing.
+Hadi 0.19.0 for every page; the check `hadi-gate` was taken out on 2026-12-26 (0.18.0 asks for it no longer). Way: existing. Station now: 10, the remarks; every page is on Hadi (releases 83 to 87). Waiting for: nothing.
 Faults looked at: H004 (24-12: none of the four is here: H001 one person uses the app and the reviewed writes refuse a stale one, H002 a name with a slash or a leading dot is refused, H003 no CSV, and Excel files hold text as text, H004 ADR 0051 compares the tree).
 Product: `docs/product.md`. Pages: `docs/design-system.md`. System: `docs/system.md`. What must not be lost: `docs/checklist.md`. Asks: `docs/asks.md`. Releases: `docs/release.md`. The old check's record, closed: `docs/line/`.
 
@@ -22,6 +22,7 @@ Product: `docs/product.md`. Pages: `docs/design-system.md`. System: `docs/system
 
 - 2026-12-24: a double press on the answer of a question on a phone landed its second press on the menu under it. Repaired in Hadi 0.17.4, tried here by touch: one press counts and the page stays. It also dropped the second press on a records row whose photo opened over it (fix form); the app hears that one first, `components/pages/earlyPress.ts` (told to Hadi).
 - 2026-12-24, 0.17.5, not repaired in Hadi yet: a list drawn as cards on a phone shows no total (Orders by station and by order, Records, the Handover's steps); printing a list of over 80 rows gives the rows in view and then empty pages where the page does not use `usePrinting` (seen in Setup's paper codes and Change history).
+- 2026-12-27, 0.19.0: every component is a file of its own but `hadi-ui/templates` is still one: a page that takes `Page` or `DataPage` from it brings the wizard and the sign-in along (30 to 50 kB), so the app draws `Page` itself (`components/pages/Page.tsx`). A `PageBar` drawn inside a page's section takes the frame's day and shift away from the head of the page: a section that also stands in another page draws a plain row there (`Bar` in `components/pages/setup/PartsMap.tsx`).
 - Phones are tried with touch on (`isMobile`, `hasTouch`): a small window alone shows the mouse's sizes.
 
 ## Hadi's rules here (24-12-2026, at release 87)
