@@ -4,6 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-27 afternoon 104, Riyadh (the assistant prepares a change #1359 and follows the orders by itself #1362; both hidden until it is connected)
+
+- Deploy note: no migration, no recorded figure changed; the panel does not show before the relay is set. Way back: release 103, master `a2665bc0`.
+- Through the API a stop over midnight counts on each of its two days, as on the page.
+- Every new thing hands over what the assistant needs to do it and to explain it: `docs/assistant-ready.md`.
 - **The assistant prepares a change, the person saves it** (#1359, not connected yet): why an order is late, a shift with no production, a machine stop. It stands under the answer with all that will be saved, and one press saves it as the page does. No rule or calculation changes. Through the API too: a machine stop's card shows its note, the day it ends on and the quarter hours that will be saved, and refuses an end that has not come yet; a stop over midnight counts on each of its two days, as one typed on the page; a delay note leaves the older recovery plan and expected day as they are unless they are sent, and is out of date once the order's notes changed.
 - **The assistant follows the orders by itself** (#1362, not connected yet): it opens on what moved since you asked it last (worked on, finished, stopped, will be late), and "what is new in the orders" needs no order and no day. The counts are the Orders page's own and ask nothing of the model.
 
