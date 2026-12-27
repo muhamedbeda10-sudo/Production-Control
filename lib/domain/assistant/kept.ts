@@ -41,9 +41,9 @@ export interface Noted { did: "kept" | "changed" | "removed"; id: number; now: K
 /** Things remembered with one answer. */
 export const NOTES_MOST = 3;
 
-/** The one an ask is about: of the same kind and name, else the one it takes the place of. To forget, the name is enough. */
+/** The one an ask is about: of the same kind and name, else the one it takes the place of, else of that name under another kind: one name is kept once. */
 export const noteOn = <T extends KeptIn>(all: readonly T[], n: NoteAsk): T | undefined =>
-  all.find((k) => k.kind === n.kind && sameName(k.name, n.name)) ?? all.find((k) => sameName(k.name, n.old ?? (n.words === null ? n.name : "")));
+  all.find((k) => k.kind === n.kind && sameName(k.name, n.name)) ?? all.find((k) => sameName(k.name, n.old ?? n.name));
 export const sameKept = (a: KeptIn, b: KeptIn): boolean => a.kind === b.kind && a.name === b.name && a.words === b.words;
 
 const HEAD = "Kept of this person:";

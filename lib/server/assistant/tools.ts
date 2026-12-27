@@ -13,7 +13,7 @@ import { CARD_KINDS, CARD_PIECES, shippedPieces } from "@/lib/domain/cardPieces"
 import { CARD_NAME, PIECE_WORDS } from "@/lib/domain/cardPieceWords";
 import { cardLists } from "@/lib/server/cardPieces";
 import { drawingOf } from "@/lib/domain/assistant/drawing";
-import { KEPT_MOST, KEPT_WORD, keptOf, noteOn, NOTES_MOST, NOTICED, NOTICED_WORDS, sameName, type KeptKind, type NoteAsk } from "@/lib/domain/assistant/kept";
+import { KEPT_MOST, KEPT_WORD, keptOf, noteOn, NOTES_MOST, NOTICED, NOTICED_MOST, NOTICED_WORDS, sameName, type KeptKind, type NoteAsk } from "@/lib/domain/assistant/kept";
 import { Spoken } from "@/lib/domain/assistant/spoken";
 import { CHANGES } from "@/lib/domain/assistant/changes";
 import type { Given } from "@/lib/domain/assistant/answer";
@@ -274,7 +274,7 @@ async function keptWords(d: Desk, said: string): Promise<string> {
 
 /** Something of the person for every later talk (#1410): checked here, kept once the answer is shown. */
 async function remember(d: Desk, i: { kind: KeptKind; name: string; words?: string; old?: string; forget?: boolean }): Promise<string> {
-  if (d.notes.length >= NOTES_MOST) throw new Refused("That is enough to remember with one answer.");
+  if (d.notes.length >= NOTES_MOST) throw new Refused(`${NOTES_MOST} are kept or forgotten with one answer. Say which are done and which are not yet, and that the rest go with their next word or in the list of what is kept.`);
   const all = await keptOfUser(d.userId);
   // a name the person wrote may hold a customer or an order, which was told as its symbol
   const real = (said: string) => all.find((k) => sameName(k.name, d.ledger.meant(said)) || sameName(d.names.hidden(k.name, d.ledger), said.replace(/\[\[\s*(\w+)\s*\]\]/g, "$1")))?.name;
@@ -289,7 +289,8 @@ async function remember(d: Desk, i: { kind: KeptKind; name: string; words?: stri
     if (NOTICED.has(k.kind) && k.words.length > NOTICED_WORDS) throw new Refused(`What you notice is kept in ${NOTICED_WORDS} letters at most.`);
     if (i.old !== undefined && !old) throw new Refused(`Nothing is kept under "${i.old}".`);
     if (was && old && !sameName(was.name, old)) throw new Refused("Both names are kept. Forget the old one, and put the new words under the other.");
-    if (!was && !NOTICED.has(k.kind) && all.length + d.notes.length >= KEPT_MOST) throw new Refused(`${KEPT_MOST} things are kept already. Say so, and that one has to be removed first.`);
+    const makesRoom = NOTICED.has(k.kind) && all.filter((x) => NOTICED.has(x.kind)).length >= NOTICED_MOST;
+    if (!was && !makesRoom && all.length + d.notes.length >= KEPT_MOST) throw new Refused(`${KEPT_MOST} things are kept already. Say so, and that one has to be removed first.`);
     if (was && was.kind === k.kind && sameName(was.name, k.name) && was.words === k.words) return "It is kept with these words already.";
     Object.assign(note, k);
   }

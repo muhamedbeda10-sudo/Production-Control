@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keptAnew, keptOf, keptSaid, KEPT_WORDS } from "./kept";
+import { keptAnew, keptOf, keptSaid, KEPT_WORDS, noteOn, type Kept } from "./kept";
 import { Spoken } from "./spoken";
 import { takenApart } from "./reply";
 
@@ -25,6 +25,14 @@ describe("what the assistant keeps of a person (#1384)", () => {
     expect(keptAnew("", [one, gone])).toBe("");
     expect(keptAnew("", [])).toBe("");
   });
+});
+
+it("a name is kept once: the same kind first, then the one it takes the place of, then another kind (#1410)", () => {
+  const all: Kept[] = [{ id: 1, kind: "habit", name: "المتأخر", words: "a", on: "" }, { id: 2, kind: "way", name: "الصبح", words: "b", on: "" }, { id: 3, kind: "word", name: "الصبح", words: "c", on: "" }];
+  expect(noteOn(all, { kind: "decision", name: "المتأخر", words: "x" })?.id).toBe(1);
+  expect(noteOn(all, { kind: "word", name: "الصبح", words: "x" })?.id).toBe(3);
+  expect(noteOn(all, { kind: "decision", name: "جديد", words: "x", old: "الصبح" })?.id).toBe(2);
+  expect(noteOn(all, { kind: "decision", name: "جديد", words: "x" })).toBeUndefined();
 });
 
 describe("the numbers of a thing to keep (#1410)", () => {
