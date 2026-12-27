@@ -1,0 +1,39 @@
+import "server-only";
+import type { User } from "@prisma/client";
+import type { AssistantAnswer } from "@/lib/domain/assistant/answer";
+import { formatDayShort, formatFigure } from "@/lib/domain/format";
+import { isProductLine } from "@/lib/domain/lines";
+import type { PhoneReady } from "@/lib/domain/phone";
+import { userCan } from "@/lib/server/access";
+import { lateList } from "@/lib/server/ordersByStation";
+import { listReports } from "@/lib/server/reports/store";
+import { sourceRead } from "@/lib/server/reports/view";
+
+// The few answers a phone still gives when the month's limit is over or the assistant's service is away (#1375). The app
+// writes them itself, in the parts an answer has, from the reads its pages use: no question goes out.
+
+const LATE_MOST = 8, REPORT = "production";
+const plain = (text: string, given?: AssistantAnswer["given"]): AssistantAnswer => ({ text, next: [], buttons: [], sources: [], orders: [], ...(given && { given }) });
+// an English day among Arabic words is held together, or its parts change places
+const dayWords = (d: string) => `\u2066${formatDayShort(d)}\u2069`;
+const NONE = "مفيش إنتاج متسجل لسه.", NOT_HERE = "الحساب ده ما يشوفش الأرقام دي.";
+
+export async function phoneReady(user: User, what: PhoneReady): Promise<AssistantAnswer> {
+  if (what === "report") {
+    const r = userCan(user, "report.read") ? (await listReports()).find((x) => x.slug === REPORT && x.spec) : null;
+    return r ? plain("ملف الإكسيل جاهز.", [{ kind: "report", href: `/api/reports/run/${r.slug}`, title: r.title, note: "" }]) : plain("التقرير مش متاح للحساب ده.");
+  }
+  if (what === "today") {
+    const got = await sourceRead("lines", {});
+    if (!got) return plain(NONE);
+    const lines = got.rows.filter((r) => typeof r.line === "string" && isProductLine(r.line) && r.none !== "yes" && userCan(user, "tracker.read", r.line));
+    if (!lines.length) return plain(NOT_HERE);
+    return plain(`الوحدات اللي خلصت يوم ${dayWords(got.args.day)}، الشيفتين مع بعض.\n\n${lines.map((r) => `= ${r.line} | ${formatFigure(Number(r.madeOnDay ?? 0))} | ${Number(r.target) ? `التارجت ${formatFigure(Number(r.target))}` : "من غير تارجت"}`).join("\n")}`);
+  }
+  const got = await sourceRead("orders", {}), late = got && await lateList(got.args.day);
+  if (!got || !late) return plain(NONE);
+  const mine = late.filter((o) => userCan(user, "tracker.read", o.line)), bom = new Map(got.rows.map((r) => [String(r.mo).toUpperCase(), String(r.bom ?? "")]));
+  if (!mine.length) return plain(`مفيش أوردرات متأخرة لحد يوم ${dayWords(got.args.day)}.`);
+  const rows = mine.slice(0, LATE_MOST).map((o) => `| ${bom.get(o.mo.toUpperCase()) || o.mo} | ${o.mo} | ${o.line} | ${formatFigure(o.daysLate)} |`);
+  return plain(`${mine.length === 1 ? "أوردر واحد متأخر" : `${formatFigure(mine.length)} أوردر متأخر`} لحد يوم ${dayWords(got.args.day)}${mine.length > LATE_MOST ? "، ودول أكترهم تأخير" : ""}.\n\n| BoM | Order | Line | Days late |\n|---|---|---|---|\n${rows.join("\n")}`);
+}

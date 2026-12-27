@@ -1,0 +1,17 @@
+/* the rows of a paper before they are recorded (#1372) */
+.new-paper-rows { display: grid; gap: var(--hd-space-2); min-inline-size: 0; }
+.new-paper-rows p { margin: 0; }
+.new-paper-rows ul { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; max-block-size: 420px; overflow-y: auto; }
+.new-paper-rows li { padding: var(--hd-space-1) var(--hd-space-2); border-inline-start: 3px solid transparent; }
+.new-paper-rows li[data-look] { border-inline-start-color: var(--hd-warning); }
+.new-paper-row { display: grid; grid-template-columns: minmax(3ch, auto) minmax(0, 1fr) auto; gap: var(--hd-space-2); align-items: start; }
+.new-paper-row > b { font-variant-numeric: tabular-nums; }
+.new-paper-row > span > * { display: block; overflow-wrap: anywhere; }
+.new-paper-look { color: var(--hd-danger); }
+.new-paper-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: var(--hd-space-2); padding-block: var(--hd-space-2); }
+.new-paper-asks { display: grid; gap: var(--hd-space-2); justify-items: start; color: var(--hd-danger); }
+.new-paper-asks p { margin: 0; }
+.new-paper-again { display: grid; gap: var(--hd-space-2); justify-items: start; padding-block: var(--hd-space-2); }
+.new-paper-form > p, .new-paper-form > .new-paper-asks, .new-paper-form > .hd-row { grid-column: 1 / -1; flex-wrap: wrap; margin: 0; }
+/* a row being put right is seen whole */
+.new-paper-rows ul:has(.new-paper-form) { max-block-size: none; }

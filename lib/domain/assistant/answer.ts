@@ -1,18 +1,43 @@
 // What a finished answer of the assistant holds, and the words for a question that got none (ADR 0142).
 
+import type { LookAsk } from "@/lib/domain/look";
 import type { Button, SourceRead } from "./ledger";
+import type { Choice } from "./reply";
 
 export interface AssistantAnswer {
   /** Its words with the real figures and names in them (Hadi's `readAnswer` takes them apart). */
   text: string;
   next: string[];
+  /** What it asks back, to be answered by a press (#1384). */ choices?: Choice[];
   buttons: Button[];
   sources: SourceRead[];
   /** The orders it names, for a link on each. */
   orders: string[];
+  /** The models (BoM) it names, the same way. */ boms?: string[];
   /** The changes it prepared, by the ids of their cards. */
   cards?: number[];
+  /** The one thing it is about, drawn under its words by the app's own card of it (#1355), as of the day it was read. */
+  look?: LookAsk;
+  /** What the app hands over under it. */
+  given?: Given[];
 }
+
+/** A thing of the app that stands in the chat itself (#1376). Its bytes never pass the model: it knows only that it is
+ *  there. `paper`: a kept photo, PDF or sheet; `order`: the picture of an order; `report`: a report's Excel file. */
+export type Given =
+  | { kind: "paper"; href: string; name: string; title: string; note: string; turn: number }
+  | { kind: "order"; href: string; title: string }
+  | { kind: "report"; href: string; title: string; note: string }
+  /** An Excel file it made (#1384), kept for a while; `sheets` = the first cells of it, to be looked at. */
+  | { kind: "made"; href: string; title: string; sheets: SheetSeen[] }
+  /** A drawing in a shape of its own (#1384), its figures already in it. */
+  | { kind: "drawing"; title: string; html: string; rtl: boolean }
+  /** What it keeps of the person (#1384), read by the page itself. */
+  | { kind: "kept"; href: string };
+
+/** The corner of a made sheet as the chat draws it. */
+export interface CellSeen { t: string; fill?: string; ink?: string; bold?: boolean; align?: "left" | "center" | "right"; wide?: number }
+export interface SheetSeen { name: string; rtl: boolean; rows: (CellSeen | null)[][]; more: boolean; /** Titles of its charts. */ charts: string[] }
 
 export type AskState = "working" | "done" | "failed" | "stopped";
 export type Why = "month" | "away" | "key" | "credit" | "off" | "right" | "unsure" | "long" | "declined" | "steps" | "fault";

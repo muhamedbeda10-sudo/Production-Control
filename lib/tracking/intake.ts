@@ -156,10 +156,10 @@ const ATT_NUMS = ["present", "absent", "vacation", "rental", "overtime", "leadma
 
 /** The factory's rules for reading its papers, one per line: what Claude reads a paper by through the API
  *  (get_recording_lists). `ctx`: the day and shift a paper that shows none is taken on. */
-export function paperReadingRules(ctx: { dayISO: string; shift: ShiftName | "" }): string[] {
+export function paperReadingRules(ctx: { dayISO: string; shift: ShiftName | ""; /** The person is there to be asked for a day or a shift the paper lacks. */ ask?: boolean }): string[] {
   return [
-    `- Date = the day the shift STARTED, YYYY-MM-DD. A night paper's written date IS its start day. When the paper shows no date use ${ctx.dayISO}.`,
-    `- Shift = Day or Night as on the paper${ctx.shift ? `; when the paper does not say, use ${ctx.shift}` : "; when the paper does not say, use Day (a typed machine sheet with no shift is a day sheet) and say so in note"}. Never leave it empty.`,
+    `- Date = the day the shift STARTED, YYYY-MM-DD. A night paper's written date IS its start day. ${ctx.ask ? "A paper that shows no date is asked for, never chosen" : `When the paper shows no date use ${ctx.dayISO}`}.`,
+    `- Shift = Day or Night as on the paper${ctx.ask ? "; when the paper does not say, it is asked for" : ctx.shift ? `; when the paper does not say, use ${ctx.shift}` : "; when the paper does not say, use Day (a typed machine sheet with no shift is a day sheet) and say so in note"}. Never leave it empty.`,
     "- One production row per machine + item + part. qty = the number written for that line (pieces; for TX whole components count as units). Never add lines up across machines.",
     "- Stage: choose from the stage list. Laser / punch / blanking = Cutting; press brake (B5-xx) = Bending ('Pressing' only for meter-box BODY / BOTT on the MB Press); TX welding = Welding; meter-box welding steps keep their own stage (Stud / Spot / Assembly / Full Welding, Grinding).",
     "- The MB Production Report (Excel, #743): each MB WELDING step row by its own stage (stud + 'Automatic Stud welding machine' = Stud Welding; wire mesh, assembly, hinges, lock + 'Robot welding machine BODY' = Assembly Welding; spot = Spot Welding; full welding + 'MAIN DOOR CORNER WELDING' = Full Welding); the summary sheet's MB WELDING total per part = Welding (the welding done; its grinding rows are inside it, never recorded again), the main door's (M. D.) too: its final output is its grinding, its Stud Welding rows are a step (from 21-12, ADR 0128; on a day before, its total = Grinding and its stud rows count); every row with a figure is recorded, none skipped.",

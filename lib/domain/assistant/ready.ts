@@ -1,11 +1,15 @@
 // The questions that stand ready beside each page (ADR 0142): what is asked there most, whole as they stand, in the words
 // the person asks in. The trial asks every one of them.
 
+import { lookOf } from "@/lib/domain/panel";
+import { PHONE_PATH } from "@/lib/domain/phone";
+
 interface Ready { path: string; /** Words of the address that have to be there: the narrower one stands first. */ when?: Readonly<Record<string, string>>; ask: readonly [string, string, string] }
 
 const PICKED: Ready["ask"] = ["اشرحلي السطور دي", "فيه حاجة غريبة في السطور دي؟", "السطور دي اتحسبت على أنهي أوردرات؟"];
 
 export const READY: readonly Ready[] = [
+  { path: PHONE_PATH, ask: ["إيه الجديد في الأوردرات من آخر مرة؟", "إيه المتأخر، ومين أكلمه؟", "ابعتلي إكسيل تقرير الإنتاج"] },
   { path: "/today", ask: ["إيه الجديد في الأوردرات من آخر مرة؟", "أبدأ بإيه النهارده؟", "أنهي قسم أقل من التارجت، وليه؟"] },
   { path: "/plans", when: { view: "week" }, ask: ["خطة الأسبوع ماشية إزاي؟", "إيه اللي ناقص عن خطة الأسبوع؟", "أنهي أوردرات في الأسبوع ده مش هتلحق؟"] },
   { path: "/plans", when: { view: "all" }, ask: ["إيه اللي اتضاف على الخطة، وإمتى؟", "إيه اللي اتلغى من الخطة؟", "أنهي خطة قديمة لسه مفتوحة؟"] },
@@ -26,11 +30,15 @@ export const READY: readonly Ready[] = [
   { path: "/admin", ask: ["الصفحة دي بتعمل إيه؟", "أغيّر التارجت منين؟", "أغيّر مواعيد الورديات منين؟"] },
 ];
 
+const HOME = READY.find((r) => r.path === "/today")!;
+
 /** The ready questions of a page by its address; the rows picked on it come before all. */
 export function readyFor(address: string, picked = 0): readonly string[] {
   if (picked) return PICKED;
   let at: URL;
-  try { at = new URL(address, "http://app"); } catch { return READY[0].ask; }
+  try { at = new URL(address, "http://app"); } catch { return HOME.ask; }
+  const beside = lookOf(at.search); // what is open beside the page is what is being looked at
+  if (beside) at = new URL(beside.href, "http://app");
   const fits = (r: Ready) => (at.pathname === r.path || at.pathname.startsWith(`${r.path}/`)) && Object.entries(r.when ?? {}).every(([k, v]) => at.searchParams.get(k) === v);
-  return (READY.find(fits) ?? READY[0]).ask;
+  return (READY.find(fits) ?? HOME).ask;
 }

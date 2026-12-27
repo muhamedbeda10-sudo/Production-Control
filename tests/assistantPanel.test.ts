@@ -10,8 +10,8 @@ import type { AskShown } from "@/lib/server/assistant/talks";
 
 // What the assistant's panel shows and sends (#1330). The figures and the names are the server's; here is only their look.
 
-const turnsOf = (asks: readonly AskShown[]) => turns(asks, () => {});
-const asked = (a: Partial<AskShown>): AskShown => ({ id: 1, question: "إيه المتأخر؟", more: false, state: "done", doing: "", why: null, error: "", answer: null, cards: [], at: "2026-12-27T10:00:00.000Z", ...a });
+const turnsOf = (asks: readonly AskShown[]) => turns(asks, () => {}, async () => null);
+const asked = (a: Partial<AskShown>): AskShown => ({ id: 1, question: "إيه المتأخر؟", files: [], more: false, state: "done", doing: "", why: null, error: "", answer: null, cards: [], at: "2026-12-27T10:00:00.000Z", ...a });
 
 describe("the orders an answer names", () => {
   it("open their page, the longer name before one it begins with", () => {
@@ -20,8 +20,8 @@ describe("the orders an answer names", () => {
   it("are found with an Arabic letter joined before them, and never inside another number", () => {
     expect(withOrders(["71001"])("و71001 مش 710012 ولا A71001 ولا 71001-9")).toBe("و[71001](/trace?mo=71001) مش 710012 ولا A71001 ولا 71001-9");
   });
-  it("are escaped in the address, and with none nothing changes", () => {
-    expect(withOrders(["PF01/MO/7 (x)"])("PF01/MO/7 (x)")).toBe("[PF01/MO/7 (x)](/trace?mo=PF01%2FMO%2F7+%28x%29)");
+  it("are escaped in the address, written without the plant's prefix, and with none nothing changes", () => {
+    expect(withOrders(["PF01/MO/7 (x)"])("PF01/MO/7 (x)")).toBe("[7 (x)](/trace?mo=PF01%2FMO%2F7+%28x%29)");
     expect(withOrders([])("71001")).toBe("71001");
   });
 });

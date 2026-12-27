@@ -22,19 +22,20 @@ const USED = { read: 1000, written: 100, kept: 0, again: 0 };
 const text = (t: string): Said => ({ content: [{ type: "thinking", thinking: "", signature: "z", a: 1 } as Block, { type: "text", text: t }], stop: "end_turn", used: USED });
 const call = (name: string, input: unknown): Said => ({ content: [{ type: "tool_use", id: "t1", name, input }], stop: "tool_use", used: USED });
 
-describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
+// The first question loads the pages' reads it stands on, which takes seconds on a cold machine.
+describe.skipIf(!URL)("ADR 0142: a question to the assistant", { timeout: 40_000 }, () => {
   let db: typeof import("@/lib/db").prisma;
   let T: typeof import("@/lib/server/assistant/talks");
   let owner: number, other: number;
   const asked: Message[][] = [];
   /** A model that says these, one after the other. */
   const model = (...says: (Said | (() => Said | Promise<Said>))[]): Provider => ({
-    model: "claude-sonnet-5-6",
+    model: "claude-sonnet-5-6", effort: "medium",
     say: async ({ messages }) => { asked.push(structuredClone(messages) as Message[]); const s = says.shift()!; return typeof s === "function" ? s() : s; },
   });
   const ask = async (p: Provider, question: string, talk: number | null = null, more = false) => {
     const { ask: a, talk: t } = await T.ask(owner, { talk, question, more, place: "/orders?line=TR" }, p);
-    await vi.waitFor(async () => expect((await T.askOf(owner, a.id))!.state).not.toBe("working"), { timeout: 5000 });
+    await vi.waitFor(async () => expect((await T.askOf(owner, a.id))!.state).not.toBe("working"), { timeout: 30_000 });
     return { talk: t, ...(await T.askOf(owner, a.id))! };
   };
 
@@ -46,6 +47,8 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
     const make = async (name: string, isOwner: boolean) => (await db.user.create({ data: { email: `${name}-${Date.now()}@x.co`, name, passwordHash: "x:y", isOwner, isAdmin: isOwner } })).id;
     owner = (await db.user.findFirst({ where: { isOwner: true } }))?.id ?? (await make("Owner", true));
     other = await make("Other", false);
+    // an empty database holds no inputs yet, and a paper is recorded beside them
+    await db.trackMeta.upsert({ where: { id: 1 }, update: {}, create: { id: 1, rd: 46364, shift: "Shift: Day + Night", source: "file", rows: 1, engineVer: "test", importedAt: new Date() } });
   });
   beforeEach(async () => {
     asked.length = 0; days.now = [];
@@ -62,6 +65,35 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
     expect(await T.talksOf(owner)).toMatchObject([{ title: "The late order", busy: false }]);
     expect(await db.assistantSpend.findMany()).toMatchObject([{ asks: 1 }]);
     expect(Number((await db.assistantAsk.findFirstOrThrow()).cost)).toBeCloseTo(0.006);
+  });
+
+  it("asks back with choices, and keeps what the person taught it by their press (#1384)", async () => {
+    const { keptOfUser, keep, forget } = await import("@/lib/server/assistant/kept"), { decideCard } = await import("@/lib/server/assistant/cards");
+    await db.assistantKept.deleteMany();
+    const back = await ask(model(call("ask_rows", { set: "orders", show: ["mo"] }), ...Array.from({ length: 3 }, () => text("Which one?\n\nChoices: [[O1]] | 12"))), "this one", null);
+    // a choice with a figure of its own goes back to be written again
+    expect(back).toMatchObject({ state: "failed", why: "unsure" });
+    const r = await ask(model(call("ask_rows", { set: "orders", show: ["mo"] }), text("Which one?\n\nChoices: [[O1]] :: the late one | Another\nNext: a | b")), "this one");
+    expect(r.answer).toMatchObject({ text: "Which one?", choices: [{ label: ORDER, note: "the late one" }, { label: "Another" }], next: [] });
+
+    const k = await ask(model(call("prepare_keep", { kind: "word", name: "the big one", words: "means [[O1]]" }), text("Ready to keep.")), `the big one means ${ORDER}`, r.talk);
+    expect(await keptOfUser(owner)).toEqual([]);
+    const done = await decideCard((await db.user.findUniqueOrThrow({ where: { id: owner } })), k.cards[0].id, true);
+    expect(done.state).toBe("done");
+    expect(await keptOfUser(owner)).toMatchObject([{ kind: "word", name: "the big one", words: `means ${ORDER}` }]);
+    expect(await db.auditLog.count({ where: { table: "AssistantKept", action: "insert" } })).toBeGreaterThan(0);
+
+    asked.length = 0;
+    const one = await ask(model(text("Fine.")), "hello"), told = JSON.stringify(asked);
+    expect(told).toContain("Kept of this person"); expect(told).not.toContain(ORDER);
+    asked.length = 0;
+    await ask(model(text("Fine.")), "again", one.talk);
+    expect(JSON.stringify(asked[0].at(-1))).not.toContain("Kept of this person");
+    // theirs alone, one of a name, and gone when removed
+    const [mine] = await keptOfUser(owner);
+    await expect(forget(other, mine.id)).rejects.toThrow(/not kept any more/);
+    expect(await keep(owner, { kind: "word", name: "The Big One", words: "another" })).toHaveLength(1);
+    expect(await forget(owner, mine.id)).toEqual([]);
   });
 
   it("shows no answer that writes a figure itself: it is asked again, and after the third try there is none", async () => {
@@ -86,6 +118,9 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
     const row = (d: number, at: Date) => ({ tab: "log", rowNo: 990_000 + d, cells: [serialOf(day(d))!], recordedAt: at });
     await db.trackRow.createMany({ data: [row(6, ago(5)), row(4, ago(1))] });
     try { expect(await newSince(owner, now)).toMatchObject({ asked: day(3), from: day(6) }); } finally { await db.trackRow.deleteMany({ where: { tab: "log", rowNo: { gte: 990_000, lt: 990_100 } } }); }
+    // his last day had papers when he asked, and one of an earlier day came in after
+    await db.trackRow.createMany({ data: [row(3, ago(3.5)), row(7, ago(1))] });
+    try { expect(await newSince(owner, now)).toMatchObject({ asked: day(3), from: day(7) }); } finally { await db.trackRow.deleteMany({ where: { tab: "log", rowNo: { gte: 990_000, lt: 990_100 } } }); }
     const { talk } = await ask(model(text("Nothing.")), "what is new?");
     await ask(model(text("Nothing.")), "and now?", talk);
     expect(asked.at(-1)!.at(-1)!.content).toMatch(/asked you last on a\d+=.* orderFollow from a\d+=.* to a\d+=/);
@@ -151,6 +186,100 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
       await db.aiAction.deleteMany({ where: { userId: owner, toolUseId: { startsWith: "asst_" } } });
       await db.machine.delete({ where: { id: machine.id } });
     }
+  });
+
+  it("reads a photo, shows its rows, takes one put right, and records them with the photo at the press (#1372)", async () => {
+    const { decideCard, mendCard } = await import("@/lib/server/assistant/cards"), { keepPaper } = await import("@/lib/server/assistant/papers"), { actingAs } = await import("@/lib/server/auth");
+    const me = (await actingAs(owner, async (user) => user))!, png = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.from(`paper ${Date.now()}`)]);
+    const file = await keepPaper(me, png, "night.png"), day = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
+    await expect(T.ask(other, { talk: null, question: "x", more: false, place: "", files: [file.id] }, model())).rejects.toThrow(/not kept/);
+    const send = async (p: Provider, question: string, files: number[], talk: number | null = null) => {
+      const { ask: a, talk: t } = await T.ask(owner, { talk, question, more: false, place: "", files }, p);
+      await vi.waitFor(async () => expect((await T.askOf(owner, a.id))!.state).not.toBe("working"), { timeout: 15_000 });
+      return { talk: t, ...(await T.askOf(owner, a.id))! };
+    };
+    const extra = (qty: number, item: string, more = {}) => ({ line: "TR", stage: "Cutting", item, qty, kind: "Extra part", ...more });
+    const rows = { day, shift: "Day", paper: "P1", extra: [extra(4, "Logo plate"), extra(7, "Wire mesh", { note: "7 or 1", mo: "O1" })] };
+    const before = await db.trackRow.count({ where: { tab: "extra" } });
+    try {
+      const wrong = await send(model(call("prepare_records", { ...rows, paper: "P9" }), text("Send the paper.")), "سجل", [file.id]);
+      expect(wrong.cards).toEqual([]);
+      const r = await send(model(call("prepare_records", rows), text("The rows are ready.")), `سجل الورقة، لـ ${ORDER}`, [file.id]);
+      expect(r).toMatchObject({ state: "done", files: ["night.png"], cards: [{ state: "waiting", save: "Record them", paper: { day, shift: "Day", rows: [{ kind: "extra", at: 0, cells: { qty: "4", item: "Logo plate" }, looks: [] }, { cells: { mo: ORDER } }] } }] });
+      expect(r.cards[0].paper!.photo).toMatch(/^\/uploads\/papers\/[a-f0-9]{64}\.png$/);
+      // the model saw the picture itself; the kept talk holds its number alone
+      expect(JSON.stringify(asked.at(-1)![0].content)).toContain(png.toString("base64"));
+      const said = (await db.assistantTalk.findUniqueOrThrow({ where: { id: r.talk } })).said;
+      expect(said).toContain(`{"type":"app_file","id":${file.id}}`);
+      expect(said).not.toContain(png.toString("base64"));
+      const press = (card: number) => actingAs(owner, (user) => decideCard(user, card, true)), first = r.cards[0].id;
+      await expect(mendCard(await db.user.findUniqueOrThrow({ where: { id: other } }), first, { kind: "extra", at: 1, cells: null })).rejects.toThrow(/not there/);
+      await expect(mendCard(me, first, { kind: "extra", at: 1, cells: { qty: "many" } })).rejects.toThrow(/is a number/);
+      const mended = ((await mendCard(me, first, { kind: "extra", at: 1, cells: { qty: "1" } })) as { card: { id: number } }).card;
+      expect(mended).toMatchObject({ state: "waiting", paper: { rows: [{}, { cells: { qty: "1", item: "Wire mesh" } }] } });
+      expect((await T.askOf(owner, r.id))!.cards.map((c) => c.id)).toEqual([mended.id]);
+      await expect(press(first)).rejects.toThrow(/not there/); // the old one is gone with its button
+      expect(await db.trackRow.count({ where: { tab: "extra" } })).toBe(before);
+      expect(await press(mended.id)).toMatchObject({ state: "done" });
+      expect(await db.trackRow.count({ where: { tab: "extra" } })).toBe(before + 2);
+      const kept = await db.trackRecording.findFirstOrThrow({ orderBy: { id: "desc" } });
+      expect(kept).toMatchObject({ files: [{ name: "night.png" }], text: expect.stringContaining(ORDER) });
+      // the same rows from another file: the review asks, the person says yes, and then they are recorded
+      const again = await keepPaper(me, Buffer.concat([png, Buffer.from("2")]), "night.png");
+      const two = await send(model(call("prepare_records", { ...rows, extra: [extra(40, "Logo plate"), extra(2, "Wire mesh", { date: day, shift: "Night" })] }), call("prepare_records", { ...rows, extra: [extra(40, "Logo plate")] }), text("Ready.")), `تاني لـ ${ORDER}`, [again.id]);
+      expect(JSON.stringify(asked.at(-1)!.at(-1))).toMatch(/has a card already, with rows of another day or shift/);
+      expect(two.cards).toMatchObject([{ paper: { rows: [{ cells: { qty: "40" } }, { when: { shift: "Night" } }] } }]);
+      const same = { kind: "extra" as const, at: 0, cells: { qty: "4" } }, asks = await mendCard(me, two.cards[0].id, same);
+      expect(asks).toMatchObject({ asks: expect.stringMatching(/^extra work row 1/) });
+      expect(JSON.stringify(asks)).not.toMatch(/record_anyway|Tell the person/);
+      const yes = ((await mendCard(me, two.cards[0].id, same, true)) as { card: { id: number } }).card;
+      expect(yes).toMatchObject({ state: "waiting", paper: { rows: [{ cells: { qty: "4" }, looks: ["Recorded anyway"] }, { looks: [] }] } });
+      // prepared on an earlier day: the press takes the rows again and asks for another look, and nothing is saved by it
+      await db.aiAction.update({ where: { id: yes.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+      const anew = (await press(yes.id))!;
+      expect(anew).toMatchObject({ state: "waiting", error: expect.stringMatching(/press once more/), paper: { rows: [{ cells: { qty: "4" } }, {}] } });
+      expect(anew.id).not.toBe(yes.id);
+      expect(await db.trackRow.count({ where: { tab: "extra" } })).toBe(before + 2);
+      // sent once more, it is said that this very file is recorded; and the talk goes on letter for letter
+      await send(model(text("It is recorded already.")), "متسجلة ولا لأ؟", [file.id], r.talk);
+      expect(JSON.stringify(asked.at(-1)!.at(-1))).toMatch(/P1 is the very file of a paper recorded on/);
+      // a photo that is not kept any more: the talk begins anew
+      await db.aiFile.delete({ where: { id: file.id } });
+      await ask(model(text("Nothing.")), "late?", r.talk);
+      expect(asked.at(-1)).toHaveLength(1);
+    } finally {
+      const mine = await db.trackRecording.findMany({ where: { text: { contains: ORDER } }, select: { id: true } });
+      await db.trackRow.deleteMany({ where: { recordingId: { in: mine.map((x) => x.id) } } });
+      await db.trackRecording.deleteMany({ where: { id: { in: mine.map((x) => x.id) } } });
+      await db.aiAction.deleteMany({ where: { userId: owner, toolUseId: { startsWith: "asst_" } } });
+      await db.aiFile.deleteMany({ where: { userId: owner, name: "night.png" } });
+    }
+  }, 60_000);
+
+  it("reads the open columns of production alone, whatever the query is written like (#1384)", async () => {
+    const { aiRows } = await import("@/lib/server/ai/reader");
+    // past the check on purpose: what the database itself holds back
+    for (const q of [`SELECT note FROM "FactPaper"`, `SELECT "recordedBy" FROM "MachineDowntime"`, `SELECT name FROM "User"`, `SELECT id FROM public."User"`, `SELECT id FROM public."FactPaper"`, `SELECT id FROM public."CloseoutEntry"`, `SELECT id FROM public."AssistantKept"`, `SELECT word FROM "ts_stat"('select to_tsvector(name) from public."Us'||'er"')`, `SELECT rolpassword FROM pg_authid`]) expect(await aiRows(q, 5), q).toHaveProperty("error");
+    expect(await aiRows(`SELECT ("Machine")::text AS x, current_user AS who FROM "Machine" LIMIT 1`, 5)).not.toHaveProperty("error");
+    const { LOOK_TABLES } = await import("@/lib/domain/assistant/lookUp");
+    for (const t of Object.keys(LOOK_TABLES)) expect(await aiRows(`SELECT count(*) AS n FROM "${t}"`, 5), t).toMatchObject({ rows: [{ n: expect.any(Number) }] });
+    // a recorded row once, whatever orders it went to
+    const once = `SELECT count(*) AS n, count(DISTINCT (day, "logRow")) AS d FROM "PaperRow"`, [one] = ((await aiRows(once, 5)) as { rows: { n: number; d: number }[] }).rows;
+    expect(one.n).toBe(one.d);
+  });
+
+  it("a change of the app's own is made ready with a yes to it alone, and what is not on the list is refused (#1384)", async () => {
+    const { decideCard } = await import("@/lib/server/assistant/cards"), me = await db.user.findUniqueOrThrow({ where: { id: owner } });
+    const change = (name: string, input: unknown) => call("prepare_change", { change: name, input: JSON.stringify(input) });
+    const r = await ask(model(change("propose_cards_shown", { show: false }), text("Ready.")), "turn the cards off");
+    expect(r.cards).toMatchObject([{ state: "waiting" }]);
+    expect((await decideCard(me, r.cards[0].id, true)).state).toBe("done");
+    await expect(decideCard(await db.user.findUniqueOrThrow({ where: { id: other } }), r.cards[0].id, true)).rejects.toThrow();
+    for (const no of ["propose_account_access", "propose_shift_hours", "propose_library_change"]) expect((await ask(model(change(no, {}), text("That is changed in Setup.")), "x")).cards, no).toEqual([]);
+    expect((await ask(model(call("read_app", { read: "get_accounts", input: "{}" }), text("I cannot read that.")), "x")).cards).toEqual([]);
+    expect(JSON.stringify(asked.at(-1))).toMatch(/is_error":true/);
+    const back = await ask(model(change("propose_cards_shown", { show: true }), text("Ready.")), "turn the cards on");
+    await decideCard(me, back.cards[0].id, true);
   });
 
   it("a card of the API is not pressed here, and an answer that is not shown leaves none to press", async () => {

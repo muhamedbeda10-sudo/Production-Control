@@ -29,6 +29,11 @@ describe("the relay (ADR 0142)", () => {
     expect(r.asked[0].body).toMatchObject({ model: "claude-sonnet-5-6", output_config: { effort: "medium" }, max_tokens: 12_000 });
     expect(Object.keys(r.asked[0].body)).not.toContain("metadata");
     expect((await fetch(`${r.url}/ready`)).status).toBe(200);
+    // another effort when the app asks for one, never one it does not know, and the model that really answered
+    const by = await relay(async () => ({ model: "claude-haiku-5-5", content: [], stop_reason: "end_turn", usage: { input_tokens: 1, output_tokens: 1 } }));
+    expect(await (await by.say({ ...QUESTION, effort: "high" })).json()).toMatchObject({ model: "claude-haiku-5-5" });
+    expect(by.asked[0].body).toMatchObject({ output_config: { effort: "high" } });
+    expect((await by.say({ ...QUESTION, effort: "endless" })).status).toBe(400);
   });
 
   it("asks nobody without the secret, with another model, or with a body that is no question", async () => {
@@ -37,7 +42,7 @@ describe("the relay (ADR 0142)", () => {
     expect([shut.status, await shut.json()]).toEqual([401, { why: "key" }]);
     expect((await r.say({ ...QUESTION, model: "claude-opus-5-6" })).status).toBe(400);
     expect((await r.say("no json")).status).toBe(400);
-    expect((await r.say("x".repeat(4_100_000))).status).toBe(413);
+    expect((await r.say("x".repeat(30_100_000))).status).toBe(413);
     expect(r.asked).toEqual([]);
   });
 

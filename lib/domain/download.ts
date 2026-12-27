@@ -21,5 +21,6 @@ export function savedName(as: string | null | undefined, stored: string): string
 
 /** A kept file's address that saves under `name` (read back by `savedName`). */
 export function namedFileUrl(url: string, name: string | null | undefined): string {
-  return name ? `${url}?as=${encodeURIComponent(name)}` : url;
+  // a picture made in the browser has its name on the link alone
+  return name && !url.startsWith("blob:") ? `${url}?as=${encodeURIComponent(name)}` : url;
 }

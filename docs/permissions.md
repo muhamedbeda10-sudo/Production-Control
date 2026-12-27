@@ -42,7 +42,7 @@
 | `report.define` | Add, change, order or remove a report: its definition (the API's propose_report / propose_report_remove cards) | `/reports` | the owner only | TR, LV, MB |
 | `views.define` | Set the look of a table on this account: its sort, filters, columns and saved views, and what the card over a thing holds (the API's propose_table_look and propose_card_pieces, propose_cards_shown, ADR 0137, #1370) | `/admin/users` | the owner only | TR, LV, MB |
 | `macros.keep` | Run the round menu's macros, and make, change or remove one's own (the ring, the search, and the API's propose_macro card) | `/today` | none | TR, LV, MB |
-| `assistant.use` | Ask the assistant beside the pages, and keep one's own talks with it | `/today` | the owner only | TR, LV, MB |
+| `assistant.use` | Ask the assistant beside the pages, keep one's own talks with it and what it is to remember (the API's propose_assistant_keep and propose_assistant_forget) | `/today` | the owner only | TR, LV, MB |
 | `assistant.limit` | Set the assistant's limit for a month | `/today` | the owner only | TR, LV, MB |
 | `accounts.manage` | Manage the accounts: make one, change its admin standing, keys and screens, deactivate, delete or set its password (Admin › Users & Permissions) | `/admin/users` | the owner only | TR, LV, MB |
 | `settings.shiftHours` | Set what the plant's shifts and their overtime are worth in hours, and the days off (Setup › Factory settings › Shift hours) | `/admin/library` | an admin | TR, LV, MB |

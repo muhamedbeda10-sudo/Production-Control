@@ -2,6 +2,7 @@
 // made extra, a logo plate — kept with its paper so it is not lost. Its own rows (TrackRow tab `extra`, recorded with
 // the paper's other rows), never an input of the engine: no plan progress, no KPI, no figure moves. Shown on the Log's
 // Extra work view, its Day summary and Machine output, and the daily Excel file. Pure.
+import { EXTRA_KINDS, type ExtraKind } from "@/lib/domain/extraKinds";
 import type { Cell } from "./engine";
 import { RECORD_STAGES } from "./engine/layout";
 import { isoOf, serialOf } from "@/lib/domain/dates";
@@ -13,8 +14,7 @@ import type { LogEntry, LogSourceRow } from "./recordingLog";
 /** The TrackRow tab extra work is kept under (not an engine input: `INPUT_TABS` leaves it out). */
 export const EXTRA_TAB = "extra";
 /** What kind of work it was. Rework = a step done again on the same piece (studs, grinding); Scrap = pieces thrown away. */
-export const EXTRA_KINDS = ["Recut", "Repair", "Repaint", "Rework", "Scrap", "Extra part", "Other"] as const;
-export type ExtraKind = (typeof EXTRA_KINDS)[number];
+export { EXTRA_KINDS, type ExtraKind };
 
 /** An extra-work row's columns. */
 export const EXTRA_COLS = { date: 0, shift: 1, line: 2, stage: 3, machine: 4, item: 5, qty: 6, kind: 7, mo: 8, note: 9 } as const;
