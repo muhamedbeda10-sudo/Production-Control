@@ -44,7 +44,7 @@ body { margin: 0; }
 .new-plans > * { flex: none; }
 @media print { .new-plans { overflow: visible; } }
 /* on paper the bars of an order stay on one line */
-@media print { .new-calls .hd-partbars { flex-wrap: nowrap; gap: 0; } .new-calls .hd-partbars > [data-state] { min-inline-size: 0; } .new-calls .hd-partbars b { padding-inline: 1px; font-size: 6.5pt; } }
+@media print { .new-calls .hd-partbars { flex-wrap: nowrap; gap: 0; } .new-calls .hd-partbars > [data-state] { min-inline-size: 0; } .new-calls .hd-partbars > [data-state] > i { inline-size: .9em; } .new-calls .hd-partbars b { padding-inline: 1px; font-size: 6.5pt; } }
 .new-plans p { margin: 0; }
 
 /* the weekly plan: narrow columns, so a week stands in view at 1280; a component not due that day is grey */
