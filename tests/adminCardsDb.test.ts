@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { factoryDayISO } from "@/lib/domain/dates";
 
 // The owner's cards over the app's own setup (ADR 0080, #605) against a real PostgreSQL: an account made, its access
 // changed, closed, given a password and deleted; the shift hours set — each a card first, saved on
@@ -28,7 +29,7 @@ describe.skipIf(!URL)("ADR 0080: the owner's cards over accounts and shift hours
       if (!tool) return { ok: false, text: `no tool ${name}` };
       const checked = tools.checkToolInput(tool, input);
       if (!checked.ok) return { ok: false, text: checked.error };
-      return tool.run(checked.input, { user, hidden: auth.hiddenTabsOf(user), now: new Date(), todayISO: new Date().toISOString().slice(0, 10), toolUseId: `api_${tag}` });
+      return tool.run(checked.input, { user, hidden: auth.hiddenTabsOf(user), now: new Date(), todayISO: factoryDayISO(new Date()), toolUseId: `api_${tag}` });
     }))!;
   }
   async function approve(userId: number, card: number) {

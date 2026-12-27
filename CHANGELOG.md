@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-- **Hadi 0.26.3** (#1415): its repairs for speed (table heads, cells kept while scrolling), a smaller sign for the newest answer, the microphone's first language. What the app did for these by itself is out. No figure changed.
+- **Hadi 0.26.3** (#1415): its repairs for speed (table heads, cells kept while scrolling), a smaller sign for the newest answer, the microphone's first language. What the app did for these by itself is out. The Excel writers of To push and of the reports come with their press. No figure changed.
 - **Plans and Today** (#1414): what follows the page (the weeks, the late orders by day, the month) comes with it when it is ready in time.
 
 ## 2026-12-27 night 125, Riyadh (the pages open and move faster #1414)
