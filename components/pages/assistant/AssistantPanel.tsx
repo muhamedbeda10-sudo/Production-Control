@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Assistant, Button, useMedia, useToast, type Talk } from "hadi-ui";
 import { seesSaid } from "@/lib/domain/assistant/picked";
 import { readyFor } from "@/lib/domain/assistant/ready";
 import type { TalkShown } from "@/lib/server/assistant/talks";
-import { changeTalk, fresh, isBusy, openTalk, readMonth, readTalks, send, stopIt, takeUp, useHeld } from "./conversation";
+import { changeTalk, fresh, isBusy, openTalk, pressCard, readMonth, readTalks, send, stopIt, takeUp, useHeld } from "./conversation";
 import { pickedRows, usePickedCount } from "./pickedRows";
 import { turnsOf } from "./turns";
 
@@ -17,7 +17,7 @@ const MORE = "تفاصيل أكتر";
 const rowOf = (t: TalkShown): Talk => ({ id: String(t.id), title: t.title, when: t.at, pinned: t.pinned, writing: t.busy });
 
 export default function AssistantPanel({ page, onClose }: { /** The page on screen, by its name in the menu. */ page: string; onClose: () => void }) {
-  const query = useSearchParams().toString(), path = usePathname(), address = path + (query && `?${query}`);
+  const query = useSearchParams().toString(), path = usePathname(), address = path + (query && `?${query}`), router = useRouter();
   // up to this width the panel lies over the page
   const held = useHeld(), busy = isBusy(held), last = held.asks.at(-1), ticked = usePickedCount(), toast = useToast(), covers = useMedia("(max-width: 1279px)");
   const [talks, setTalks] = useState<Talk[]>([]), [full, setFull] = useState(false), [unseen, setUnseen] = useState<string | null>(null); // the page he took away
@@ -55,7 +55,7 @@ export default function AssistantPanel({ page, onClose }: { /** The page on scre
   const ask = (question: string, more = false) => void send({ question, more, place: sees ? address : "", picked: picked ? pickedRows() : [], pickedOf: picked });
   const change = (c: Parameters<typeof changeTalk>[0]) => void changeTalk(c).then(told);
   const stop = () => void stopIt().then((why) => { if (why) toast(why); });
-  const turns = useMemo(() => turnsOf(held.asks), [held.asks]), done = last?.state === "done" && !!last.answer, closed = !!month?.blocked || held.away !== null;
+  const turns = useMemo(() => turnsOf(held.asks, (c, save) => void pressCard(c, save).then((why) => { if (why) toast(why); else if (save) router.refresh(); })), [held.asks, toast, router]), done = last?.state === "done" && !!last.answer, closed = !!month?.blocked || held.away !== null;
 
   return (
     <Assistant

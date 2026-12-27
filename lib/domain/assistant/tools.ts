@@ -3,6 +3,7 @@
 import type { JsonSchema, ObjectSchema } from "@/lib/domain/aiInput";
 import { ASK_HOWS, ASK_OPS, ROWS_MOST } from "./ask";
 import { ASK_SETS } from "./sets";
+import { CHANGES } from "./changes";
 import { PLACES } from "./places";
 import { WORK_HOWS } from "./workOut";
 
@@ -55,4 +56,5 @@ export const TOOLS: readonly ToolDef[] = [
       order: str("a symbol"), line: { type: "string", enum: ["TR", "LV", "MB"] }, day: str("year-month-day, or the symbol of a day"), shift: { type: "string", enum: ["full", "day", "night"] }, search: str("a symbol or words"),
     }, ["page", "label"]),
   },
+  ...CHANGES.map(({ name, description, input_schema }) => ({ name, description, input_schema })),
 ];

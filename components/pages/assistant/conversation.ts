@@ -1,7 +1,8 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { askAssistant, changeAssistantTalk, stopAssistant } from "@/app/assistant/actions";
+import { askAssistant, changeAssistantTalk, decideAssistantCard, stopAssistant } from "@/app/assistant/actions";
+import type { CardShown } from "@/lib/domain/assistant/changes";
 import type { AskShown, AssistantState, TalkShown } from "@/lib/server/assistant/talks";
 
 // The conversation that is open, kept beside the pages (ADR 0142): it goes on while the person walks from page to page,
@@ -85,7 +86,7 @@ export async function send(q: { question: string; more?: boolean } & (Where | { 
   if (isBusy(held) || held.opening || held.away !== null) return;
   const mine = turn, id = --sent, again = "again" in q ? q.again : null;
   const where: Where = "again" in q ? asked.get(q.again) ?? { place: "", picked: [], pickedOf: 0 } : { place: q.place, picked: q.picked, pickedOf: q.pickedOf };
-  const one: AskShown = { id, question: q.question, more: !!q.more, state: "working", doing: "", why: null, error: "", answer: null, at: new Date().toISOString() };
+  const one: AskShown = { id, question: q.question, more: !!q.more, state: "working", doing: "", why: null, error: "", answer: null, cards: [], at: new Date().toISOString() };
   asked.set(id, where);
   set({ asks: [...held.asks, one] });
   const r = await askAssistant({ talk: held.talk, question: q.question, more: one.more, ...where, again: again !== null && again > 0 ? again : null }).catch(() => null);
@@ -116,6 +117,19 @@ export async function stopIt(): Promise<string | null> {
   if (!r) toStop.add(id);
   follow(id, 0);
   return r ? (r.ok ? null : r.error) : NOT_STOPPED;
+}
+
+const putCard = (c: CardShown) => set({ asks: held.asks.map((a) => (a.cards.some((x) => x.id === c.id) ? { ...a, cards: a.cards.map((x) => (x.id === c.id ? c : x)) } : a)) });
+/** The person's press on a change it prepared; says why when it was not saved. */
+export async function pressCard(card: CardShown, save: boolean): Promise<string | null> {
+  if (card.state !== "waiting") return null;
+  putCard({ ...card, state: "busy" });
+  const r = await decideAssistantCard({ id: card.id, save }).catch(() => null);
+  if (r?.ok) { putCard(r.data); return r.data.error || null; }
+  // it may have been saved although its reply was lost: the server says how it stands
+  const on = held.asks.find((a) => a.cards.some((x) => x.id === card.id)), now = on && await read<AskShown>(`ask=${on.id}`);
+  putCard((now?.ok && now.data.cards.find((x) => x.id === card.id)) || card);
+  return r?.error ?? "The connection was lost. Look whether it says saved before you press again.";
 }
 
 /** Leaves the open conversation: an answer being written in it goes on, and is followed. */

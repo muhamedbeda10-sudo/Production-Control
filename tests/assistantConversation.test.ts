@@ -3,12 +3,12 @@ import type { AskShown } from "@/lib/server/assistant/talks";
 
 // The open conversation beside the pages (#1330): what happens when the person goes on before the server answered.
 
-const actions = vi.hoisted(() => ({ askAssistant: vi.fn(), stopAssistant: vi.fn(), changeAssistantTalk: vi.fn() }));
+const actions = vi.hoisted(() => ({ askAssistant: vi.fn(), stopAssistant: vi.fn(), decideAssistantCard: vi.fn(), changeAssistantTalk: vi.fn() }));
 vi.mock("@/app/assistant/actions", () => actions);
 let now: { talk: number | null; title: string; asks: readonly AskShown[]; away: number | null };
 vi.mock("react", async (real) => ({ ...(await real<typeof import("react")>()), useSyncExternalStore: (_: unknown, get: () => typeof now) => get() }));
 
-const row = (id: number, a: Partial<AskShown> = {}): AskShown => ({ id, question: "q", more: false, state: "working", doing: "", why: null, error: "", answer: null, at: "", ...a });
+const row = (id: number, a: Partial<AskShown> = {}): AskShown => ({ id, question: "q", more: false, state: "working", doing: "", why: null, error: "", answer: null, cards: [], at: "", ...a });
 const where = { place: "/orders", picked: ["Order: 71001"], pickedOf: 1 };
 /** What the server has: the state of each question, and the conversations. */
 let asks: Record<number, AskShown>, talks: { id: number; title: string; asks: number[] }[];
@@ -29,6 +29,29 @@ beforeEach(async () => {
   c = await import("@/components/pages/assistant/conversation");
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+const CARD = { id: 9, title: "Stop on a machine", changes: [], state: "waiting" as const, save: "Record the stop", error: "" };
+describe("a change it prepared", () => {
+  const open = async () => { asks[5] = row(5, { state: "done", cards: [CARD] }); talks = [{ id: 1, title: "x", asks: [5] }]; await c.openTalk(1); return look().asks[0].cards[0]; };
+  it("is saved by the press, once", async () => {
+    let done!: (r: unknown) => void;
+    actions.decideAssistantCard.mockImplementation(() => new Promise((ok) => { done = ok; }));
+    const pressed = c.pressCard(await open(), true), busy = look().asks[0].cards[0];
+    expect(busy.state).toBe("busy");
+    expect(await c.pressCard(busy, true)).toBeNull();
+    done({ ok: true, data: { ...CARD, state: "done" } });
+    expect(await pressed).toBeNull();
+    expect(look().asks[0].cards[0].state).toBe("done");
+    expect(actions.decideAssistantCard).toHaveBeenCalledTimes(1);
+  });
+  it("whose reply was lost shows how it stands on the server", async () => {
+    actions.decideAssistantCard.mockRejectedValue(new Error("lost"));
+    const card = await open();
+    asks[5] = row(5, { state: "done", cards: [{ ...CARD, state: "done" }] });
+    expect(await c.pressCard(card, true)).toMatch(/connection was lost/);
+    expect(look().asks[0].cards[0].state).toBe("done");
+  });
+});
 
 describe("the open conversation", () => {
   it("follows a question to its answer, and takes the name it got", async () => {

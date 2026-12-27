@@ -1,5 +1,6 @@
 import NextLink from "next/link";
-import { readAnswer, type AnswerParts, type Turn } from "hadi-ui";
+import { Proposal, readAnswer, type AnswerParts, type Turn } from "hadi-ui";
+import type { CardShown } from "@/lib/domain/assistant/changes";
 import { withOrders } from "@/lib/domain/assistant/links";
 import type { AskShown } from "@/lib/server/assistant/talks";
 
@@ -15,10 +16,10 @@ function partsOf(text: string, orders: readonly string[]): AnswerParts {
 }
 
 /** The questions of a conversation as Hadi's `Assistant` draws them: each one, then what became of it. */
-export function turnsOf(asks: readonly AskShown[]): Turn[] {
+export function turnsOf(asks: readonly AskShown[], onCard: (card: CardShown, save: boolean) => void): Turn[] {
   return asks.flatMap((a): Turn[] => {
     // an answer kept from an earlier release may miss a part that is new
-    const said = a.answer, sources = said?.sources ?? [], buttons = said?.buttons ?? [];
+    const said = a.answer, cards = a.cards ?? [], sources = said?.sources ?? [], buttons = said?.buttons ?? [];
     return [
       { id: `q${a.id}`, from: "person", text: a.question },
       {
@@ -29,7 +30,10 @@ export function turnsOf(asks: readonly AskShown[]): Turn[] {
           answer: partsOf(said.text ?? "", said.orders ?? []),
           ...(sources.length > 0 && { basis: "From the app's records" }),
           sources: sources.map((s) => ({ label: s.title, ...(s.said && { note: s.said }), ...(s.href && { href: s.href }) })),
-          ...(buttons.length > 0 && { body: <div className="hd-row new-ask-ways">{buttons.map((b) => <NextLink key={b.href + b.label} href={b.href} className="hd-btn"><span dir="auto">{b.label}</span></NextLink>)}</div> }),
+          ...(buttons.length + cards.length > 0 && { body: <>
+            {cards.map((c) => <Proposal key={c.id} title={c.title} changes={c.changes} state={c.state} applyLabel={c.save} onApply={() => onCard(c, true)} onDiscard={() => onCard(c, false)} result={c.error || undefined} />)}
+            {buttons.length > 0 && <div className="hd-row new-ask-ways">{buttons.map((b) => <NextLink key={b.href + b.label} href={b.href} className="hd-btn"><span dir="auto">{b.label}</span></NextLink>)}</div>}
+          </> }),
         }),
       },
     ];

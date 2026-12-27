@@ -8,6 +8,7 @@ import { Names } from "@/lib/domain/assistant/names";
 import { hrefOfPlace, hrefOfRead, isPlace } from "@/lib/domain/assistant/places";
 import { askSet, HIDDEN } from "@/lib/domain/assistant/sets";
 import { workedOut, type WorkIn } from "@/lib/domain/assistant/workOut";
+import { CHANGES } from "@/lib/domain/assistant/changes";
 import { TOOLS } from "@/lib/domain/assistant/tools";
 import { isProductLine } from "@/lib/domain/lines";
 import { appNav } from "@/lib/domain/appNav";
@@ -22,10 +23,11 @@ import { logError } from "@/lib/server/errorLog";
 import { oncePerInputs } from "@/lib/server/perInputs";
 import { listReports } from "@/lib/server/reports/store";
 import { sourceRead } from "@/lib/server/reports/view";
+import { prepared } from "./cards";
 
 // What the assistant's tools do (ADR 0142): each reads what the pages and the reports read, and hands the model symbols.
 
-export interface Desk { ledger: Ledger; names: Names; now: Date }
+export interface Desk { ledger: Ledger; names: Names; now: Date; /** Whose question it is. */ userId: number; /** The changes prepared for this answer. */ cards: { id: number; title: string }[] }
 
 /** The names of the plans in force, the open orders and the accounts: what is hidden in the words a person types. */
 const planNames = oncePerInputs(async (): Promise<{ k: NameLetter; names: string[] }[]> => {
@@ -56,10 +58,10 @@ const plainNames = oncePerInputs(async (): Promise<{ what: string; names: string
   return [{ what: "machine", names: machines.map((x) => x.name) }, { what: "component", names: parts.map((x) => x.component) }, { what: "stage", names: stages.map((x) => x.stage).filter(Boolean) }];
 }, 2);
 
-export async function deskOf(ledger: Ledger, now: Date): Promise<Desk> {
+export async function deskOf(ledger: Ledger, now: Date, userId: number): Promise<Desk> {
   const [lists, people] = await Promise.all([planNames(), prisma.user.findMany({ select: { name: true, email: true } })]);
   const said = people.flatMap((u) => [u.name, u.email]).filter((x): x is string => !!x?.trim());
-  return { ledger, names: new Names([...lists, { k: "U", names: said }]), now };
+  return { ledger, names: new Names([...lists, { k: "U", names: said }]), now, userId, cards: [] };
 }
 
 async function askRows(d: Desk, i: AskIn, most?: number): Promise<string> {
@@ -191,6 +193,7 @@ function openPage(d: Desk, { page, label, ...with_ }: OpenIn): string {
 /** What the page says while a tool works. */
 export function doingOf(name: string, input: unknown): string {
   const set = name === "ask_rows" ? sourceOf(String((input as { set?: unknown })?.set ?? "")) : null;
+  if (CHANGES.some((c) => c.name === name)) return "Preparing the change";
   return set ? `Reading ${set.title.replace(/^(Plan Tracker|Facts): /, "")}` : ({ look_at_order: "Reading the order", work_out: "Working out", find: "Looking it up", explain: "Reading what it means", open_page: "Finding the page" }[name] ?? "Looking");
 }
 
@@ -201,8 +204,8 @@ export async function carriedOut(d: Desk, name: string, input: unknown): Promise
   const checked = checkToolInput<never>({ schema: def.input_schema }, input);
   if (!checked.ok) return { said: checked.error, refused: true };
   try {
-    const i = checked.input;
-    const said = name === "ask_rows" ? await askRows(d, i) : name === "look_at_order" ? await lookAtOrder(d, i) : name === "work_out" ? workedOut(i as WorkIn, d.ledger) : name === "find" ? await find(d, i) : name === "explain" ? await explain(d, i) : openPage(d, i);
+    const i = checked.input, change = CHANGES.find((c) => c.name === name);
+    const said = change ? await prepared(d, change, i) : name === "ask_rows" ? await askRows(d, i) : name === "look_at_order" ? await lookAtOrder(d, i) : name === "work_out" ? workedOut(i as WorkIn, d.ledger) : name === "find" ? await find(d, i) : name === "explain" ? await explain(d, i) : openPage(d, i);
     return { said, refused: false };
   } catch (e) {
     if (e instanceof Refused) return { said: d.names.hidden(e.message, d.ledger, true), refused: true }; // no real name, whatever the refusal quotes

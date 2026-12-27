@@ -17,6 +17,7 @@ import { logError } from "@/lib/server/errorLog";
 import { inputsStamp } from "@/lib/server/tracking";
 import { monthOf, spend, trouble } from "./month";
 import { Away, type Block, type Message, type Provider } from "./provider";
+import { cardsTold } from "./cards";
 import { carriedOut, deskOf, doingOf, type Desk } from "./tools";
 
 // From a question to its answer (ADR 0142): the model asks the app for what it needs, a few times, and then writes. What
@@ -96,8 +97,8 @@ async function asked(ask: Ask, provider: Provider, stop: AbortSignal): Promise<v
   const ledger = new Ledger(same ? (talk.ledger as unknown as LedgerKept) : null);
   const moved = before.length > 0 && talk.stamp !== stamp;
   if (moved) ledger.outdated();
-  const desk = await deskOf(ledger, now);
-  const messages: Message[] = [...before, { role: "user", content: question(ask, desk, { moved, more: ask.detailed && before.length > 0 }) }];
+  const desk = await deskOf(ledger, now, talk.userId);
+  const messages: Message[] = [...before, { role: "user", content: question(ask, desk, { moved, more: ask.detailed && before.length > 0, cards: await lastCards(ask, desk) }) }];
   const reply = takenApart(await said(ask, provider, desk, messages, stop));
   const shown = (s: string) => (ledger.faults(s).length ? "" : ledger.filled(s).replace(/\s+/g, " ").trim());
   const title = talk.named ? "" : cutTo(shown(reply.title), TITLE_MOST);
@@ -105,6 +106,7 @@ async function asked(ask: Ask, provider: Provider, stop: AbortSignal): Promise<v
     text: ledger.filled(reply.words), next: reply.next.map(shown).filter(Boolean),
     buttons: ledger.buttonsIn(reply.words), sources: ledger.readsIn(reply.words),
     orders: ledger.namesIn(reply.words).filter((n) => n.k === "O").map((n) => n.label),
+    ...(desk.cards.length ? { cards: desk.cards.map((c) => c.id) } : {}),
   };
   await prisma.$transaction(async (tx) => {
     const { count } = await tx.assistantAsk.updateMany({ where: { id: ask.id, state: "working" }, data: { state: "done", answer: got as unknown as Prisma.InputJsonValue, doing: "", doneAt: new Date() } });
@@ -170,14 +172,21 @@ async function lookedUp(ask: Ask, desk: Desk, calls: readonly Block[], last: boo
   return last ? [...out, { type: "text", text: LAST }] : out;
 }
 
+/** What the person did with the changes under the answer before this question. */
+async function lastCards(ask: Ask, desk: Desk): Promise<string> {
+  const last = await prisma.assistantAsk.findFirst({ where: { talkId: ask.talkId, state: "done", id: { lt: ask.id } }, orderBy: { id: "desc" }, select: { answer: true } });
+  return cardsTold(desk, (last?.answer as unknown as AssistantAnswer | null)?.cards ?? []);
+}
+
 /** What stands around the question. A talk can go on after midnight and its past is never changed, so the day is said
  *  every time. */
-function question(ask: Ask, desk: Desk, { moved, more }: { moved: boolean; more: boolean }): string {
+function question(ask: Ask, desk: Desk, { moved, more, cards }: { moved: boolean; more: boolean; cards: string }): string {
   const c = factoryClock(desk.now);
   const around = [
     `Now it is ${c.weekday} ${c.year}-${c.month}-${c.day} ${c.hour}:${c.minute} at the factory.`,
     placeSaid(ask.place, desk.ledger, desk.names),
     moved ? "The records changed since the last answer: its symbols of figures are gone, so read again whatever you need." : "",
+    cards,
     more ? "The person asks for more detail on your last answer." : "",
     ask.talk.named || ask.talk.madeFor ? "" : "The talk has no title yet.",
   ].filter(Boolean).join(" ");

@@ -10,6 +10,8 @@ export interface AssistantAnswer {
   sources: SourceRead[];
   /** The orders it names, for a link on each. */
   orders: string[];
+  /** The changes it prepared, by the ids of their cards. */
+  cards?: number[];
 }
 
 export type AskState = "working" | "done" | "failed" | "stopped";

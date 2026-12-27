@@ -1,0 +1,58 @@
+// The changes the assistant may prepare (ADR 0142, the second release): each a tool of its own over one of the app's
+// cards (lib/server/ai/tools). It saves nothing: the card stands under the answer and waits for the person's press.
+
+import type { JsonSchema, ObjectSchema } from "@/lib/domain/aiInput";
+import type { AiActionStatus } from "@/lib/domain/aiActions";
+import { DELAY_REASONS, RECOVERY_MAX } from "@/lib/domain/delayNotes";
+import { DOWNTIME_REASONS, MAX_STOP_HOURS, STOP_STEP } from "@/lib/domain/downtime";
+import { ROSTER_DEPTS } from "@/lib/domain/shifts";
+
+export interface ChangeDef {
+  name: string; /** The app's card it fills in. */ card: string;
+  description: string; input_schema: ObjectSchema;
+  /** What the button that saves it says. */ save: string;
+  /** Fields with a symbol of an order, and those with a day (its symbol or the day itself). */ orders?: readonly string[]; days?: readonly string[];
+}
+
+const obj = (properties: Record<string, JsonSchema>, required: string[]): ObjectSchema => ({ type: "object", additionalProperties: false, properties, required });
+const DAY = "year-month-day, or the symbol of a day", SHIFT: JsonSchema = { type: "string", enum: ["Day", "Night"] };
+const CLOCK: JsonSchema = { type: "string", pattern: "^([01]\\d|2[0-3]):[0-5]\\d$", description: "hours:minutes, only when the person said it" };
+
+export const CHANGES: readonly ChangeDef[] = [
+  {
+    name: "prepare_delay_reason", card: "propose_delay_note", save: "Save the reason", orders: ["mo"], days: ["expected"],
+    description: "Prepares the reason a late order (Delayed) is late, with what is done about it and the day it is expected. A new one stands above the older ones.",
+    input_schema: obj({
+      mo: { type: "string", description: "the order's symbol" }, reason: { type: "string", enum: [...DELAY_REASONS], description: "the one the person's words mean; ask when none does" },
+      action: { type: "string", maxLength: RECOVERY_MAX, description: "what is done about it, in the person's own words" }, expected: { type: "string", description: DAY },
+    }, ["mo", "reason"]),
+  },
+  {
+    name: "prepare_no_production", card: "propose_no_production", save: "Save it", days: ["day"],
+    description: "Prepares the mark that a department made nothing in a shift, so that its paper is not asked for; on = false takes the mark off.",
+    input_schema: obj({ day: { type: "string", description: DAY }, shift: SHIFT, dept: { type: "string", maxLength: 120, description: "the department as a set writes it" }, on: { type: "boolean" } }, ["day", "shift", "dept", "on"]),
+  },
+  {
+    name: "prepare_machine_stop", card: "propose_machine_stop", save: "Record the stop", days: ["day", "end_day"],
+    description: "Prepares a machine's stop. With clock times: start, and end unless it still stands. Without them: hours and shift, and never a time of your own.",
+    input_schema: obj({
+      day: { type: "string", description: DAY }, machine: { type: "string", maxLength: 120, description: "its name as find gives it" },
+      dept: { type: "string", enum: [...ROSTER_DEPTS], description: "only for equipment that is no machine of the app" },
+      start: CLOCK, end: CLOCK, end_day: { type: "string", description: `${DAY}; only when it ended on a later day` },
+      hours: { type: "number", minimum: STOP_STEP, maximum: MAX_STOP_HOURS }, shift: SHIFT,
+      reason_code: { type: "string", enum: DOWNTIME_REASONS.map((r) => r.code), description: DOWNTIME_REASONS.map((r) => `${r.code} = ${r.label}`).join(", ") },
+      note: { type: "string", maxLength: 200, description: "one short line in the person's own words" },
+      record_anyway: { type: "boolean", description: "only after the person said that it is another stop than the one recorded" },
+    }, ["day", "machine", "reason_code"]),
+  },
+];
+
+/** Cards of one answer: more are a list nobody reads before pressing. */
+export const CARDS_MOST = 5;
+
+/** A card under an answer, as the panel draws it. */
+export interface CardShown { id: number; title: string; changes: { field: string; before?: string; after: string }[]; state: CardState; save: string; error: string }
+export type CardState = "waiting" | "busy" | "done" | "discarded" | "failed" | "old";
+export const CARD_STATE: Readonly<Record<AiActionStatus, CardState>> = { proposed: "waiting", executing: "busy", executed: "done", rejected: "discarded", failed: "failed", stale: "old", expired: "old", undone: "old" };
+/** What became of it, as the model is told with the next question. */
+export const CARD_TOLD: Readonly<Record<CardState, string>> = { waiting: "not pressed yet, so not saved", busy: "being saved", done: "saved", discarded: "left by the person, not saved", failed: "not saved, it failed", old: "not saved, it is out of date" };

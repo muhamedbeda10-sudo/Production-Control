@@ -87,6 +87,49 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
     expect(await T.assistantState()).toMatchObject({ blocked: expect.stringMatching(/limit/) });
   });
 
+  it("prepares a change and saves nothing before the press; the press saves it once, and the next question knows", async () => {
+    const { decideCard } = await import("@/lib/server/assistant/cards"), { actingAs } = await import("@/lib/server/auth");
+    // the press of the signed-in person
+    const press = (who: number, card: number, save: boolean) => actingAs(who, (user) => decideCard(user, card, save));
+    const machine = await db.machine.create({ data: { name: `Card Press ${Date.now()}`, dept: "Cut" } });
+    const stops = () => db.machineDowntime.count({ where: { machineId: machine.id } });
+    const stop = { day: "2026-12-20", machine: machine.name, hours: 2, shift: "Day", reason_code: "MATERIAL", note: `مستني [[O1]]` };
+    try {
+      // the order in the note goes out as its symbol and is kept by its name
+      const r = await ask(model(call("prepare_machine_stop", stop), text("The stop is ready. It is saved when you press.")), `سجل وقفة، مستني ${ORDER}`);
+      expect(r).toMatchObject({ state: "done", cards: [{ state: "waiting", save: "Record the stop", error: "" }] });
+      expect(JSON.stringify(r.cards)).toContain(ORDER);
+      expect(JSON.stringify(asked)).not.toContain("40999");
+      expect(await stops()).toBe(0);
+      const card = r.cards[0].id;
+      await expect(press(other, card, true)).rejects.toThrow(/not there/);
+      expect(await press(owner, card, true)).toMatchObject({ state: "done" });
+      expect(await press(owner, card, true)).toMatchObject({ state: "done" });
+      expect(await stops()).toBe(1);
+      // the same stop once more is asked about, and no card comes of it
+      const two = await ask(model(call("prepare_machine_stop", stop), text("One like it is recorded already. Is it another one?")), "تاني", r.talk);
+      expect(two.cards).toEqual([]);
+      expect(asked.at(-2)!.at(-1)!.content).toMatch(/you prepared last: Stop on .*: saved/);
+      const left = await ask(model(call("prepare_machine_stop", { ...stop, record_anyway: true }), text("Ready.")), "آه", r.talk);
+      expect(await press(owner, left.cards[0].id, false)).toMatchObject({ state: "discarded" });
+      expect(await stops()).toBe(1);
+    } finally {
+      await db.machineDowntime.deleteMany({ where: { machineId: machine.id } });
+      await db.aiAction.deleteMany({ where: { userId: owner, toolUseId: { startsWith: "asst_" } } });
+      await db.machine.delete({ where: { id: machine.id } });
+    }
+  });
+
+  it("a card of the API is not pressed here, and an answer that is not shown leaves none to press", async () => {
+    const { decideCard } = await import("@/lib/server/assistant/cards"), me = await db.user.findUniqueOrThrow({ where: { id: owner } });
+    const api = await db.aiAction.create({ data: { userId: owner, toolUseId: "api_x", tool: "propose_machine_stop", input: {}, title: "x", summary: "", changes: [], risk: "low" } });
+    await expect(decideCard(me, api.id, true)).rejects.toThrow(/not there/);
+    await db.aiAction.delete({ where: { id: api.id } });
+    const no = await ask(model(call("prepare_delay_reason", { mo: "O99", reason: "Material" }), text("5"), text("5"), text("5")), "سبب التأخير خامات");
+    expect(no).toMatchObject({ state: "failed", cards: [] });
+    expect(JSON.stringify(asked[1])).toMatch(/no symbol of an order/);
+  });
+
   it("a person stops it and nothing of it is shown; one question at a time", async () => {
     let go!: (s: Said) => void;
     const { ask: a } = await T.ask(owner, { talk: null, question: "late?", more: false, place: "" }, model(() => new Promise<Said>((ok) => { go = ok; })));
@@ -154,7 +197,7 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
     const beda = await db.user.create({ data: { email: `beda-${Date.now()}@x.co`, name: "Beda", passwordHash: "x:y" } });
     const machine = await db.machine.create({ data: { name: `Trial Press ${Date.now()}` } });
     try {
-      const d = await deskOf(new Ledger(), new Date());
+      const d = await deskOf(new Ledger(), new Date(), owner);
       const no = await carriedOut(d, "ask_rows", { set: "orders", where: [{ column: "remaining", op: "more_than", values: [ORDER] }] });
       expect(no.refused).toBe(true);
       expect(no.said).not.toContain("40999");

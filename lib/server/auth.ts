@@ -121,8 +121,9 @@ const sessionUser = cache(async (): Promise<User | null> => {
   return asOwner(session.user);
 });
 
-/** The person a call from outside the browser acts for (ADR 0076): set only by the API, for the account of a valid
- *  token (tests/guards/actingAs). */
+/** The person a call from outside the browser acts for: set by the API for the account of a valid token (ADR 0076), and
+ *  by the assistant for whoever asked it, while it prepares a card and saves nothing (ADR 0142); by nobody else
+ *  (tests/actingAs.test.ts). */
 const acting = new AsyncLocalStorage<User>();
 
 /** Run `fn` as this person: every gate (getCurrentUser, requireCan, the tools' access) and the audit log see them, and
