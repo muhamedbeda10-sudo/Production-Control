@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { componentName } from "@/lib/domain/componentName";
 import sheet from "@/public/brand/parts.json";
 
@@ -25,9 +25,27 @@ export function PartSign({ of, size = 26 }: { of: PartDrawing; size?: number }) 
   return <span aria-hidden className="part-sign" style={{ "--size": `${size}px`, "--column": column, "--row": row } as CSSProperties} />;
 }
 
+/** A row's part: its drawing before its words. A part with no drawing keeps the place, so the names stand in one line. */
+export function NamedPart({ part, children }: { part: string; children: ReactNode }) {
+  const sign = partDrawing(part);
+  return <span className="sign-two">{sign ? <PartSign of={sign} size={26} /> : <span aria-hidden className="no-sign" />}<span className="new-two">{children}</span></span>;
+}
+
 /** One line's sign: a transformer, a panel's case, a meter box. */
-const LINE_DRAWN: Record<string, PartDrawing> = { TR: "transformer", LV: "case", MB: "box" };
+export const LINE_DRAWN: Record<string, PartDrawing> = { TR: "transformer", LV: "case", MB: "box" };
 export const LineSign = ({ line, size = 32 }: { line: string; size?: number }) => (LINE_DRAWN[line] ? <PartSign of={LINE_DRAWN[line]} size={size} /> : null);
 
 /** What a section of a report is about: its people, or its line; nothing for another accent. */
 export const SectionSign = ({ people, line, size = 32 }: { people: boolean; line: string; size?: number }) => (people ? <PartSign of="people" size={size} /> : <LineSign line={line} size={size} />);
+
+/** What a machine or a station looks like, by its name, its work centre or the stage it stands for; null for what has no drawing. */
+export function workDrawing(name: string, centre = "", stage = ""): PartDrawing | null {
+  const of = `${stage || centre} ${name}`.toLowerCase();
+  if (/shot|blast/.test(of)) return "shot";
+  if (/paint/.test(of)) return "painting";
+  if (/weld|grind/.test(of)) return "welding";
+  if (/fin\b|fins\b/.test(of)) return "fins";
+  if (/press|bend|\bb\d-\d/.test(of)) return "press";
+  if (/punch \d|blanking/i.test(name)) return "punch";
+  return /laser|cut|bodor/.test(of) ? "laser" : null;
+}

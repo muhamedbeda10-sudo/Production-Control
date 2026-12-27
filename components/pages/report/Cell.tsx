@@ -4,6 +4,7 @@ import { Badge, Link } from "hadi-ui";
 import { Meter } from "@/components/Meter";
 import { PartSign, partDrawing } from "@/components/pages/PartSign";
 import type { Cell as CellView, CellMark, ColumnView } from "@/lib/domain/reports/run";
+import { Dots } from "@/components/pages/Dots";
 import { ShareDays } from "./behind";
 import { accentColor, hadiTone, markStyle, shareTone, toneStyle } from "./look";
 
@@ -25,20 +26,11 @@ const Made = ({ t }: { t: string }) => { const m = MADE.exec(t); return m ? <spa
 /** The columns that name a component: its drawing stands before the name. */
 const NAMES = new Set(["component", "item", "product"]);
 
-/** One dot a person, as many as came (#1343); past the most a cell holds, the figure says the rest. */
-const DOTS = 60;
-function Dots({ of }: { of: NonNullable<CellMark["dots"]> }) {
-  const all = of.reduce((t, d) => t + d.n, 0), scale = all > DOTS ? DOTS / all : 1;
-  return <span className="fig-dots" role="img" aria-label={of.filter((d) => d.n).map((d) => `${d.n} ${d.label.toLowerCase()}`).join(", ") || "none"}>
-    {of.flatMap((d) => Array.from({ length: Math.round(d.n * scale) || (d.n ? 1 : 0) }, (_, i) => <i key={`${d.label}${i}`} data-open={d.accent === "neutral" || undefined} style={{ "--dot": accentColor(d.accent) } as CSSProperties} />))}
-  </span>;
-}
-
 /** One figure of a report's table (ADR 0107): its words, its link, the line under it, its colour. Every word and link was
  *  made by the runner (lib/domain/reports/run.ts), the same the Excel file writes; the bars, dots and drawings are the
  *  screen's (#1343). */
 export function Cell({ c, col }: { c: CellView; col: Pick<ColumnView, "rules" | "meter" | "key" | "label" | "format"> }) {
-  if (c.x?.dots) return <Dots of={c.x.dots} />;
+  if (c.x?.dots) return <Dots of={c.x.dots.map((d) => ({ n: d.n, label: d.label, color: accentColor(d.accent) ?? "var(--hd-muted)", open: d.accent === "neutral" }))} />;
   const empty = c.v === null || c.v === undefined || c.v === "", icons = c.x?.icon !== undefined ? col.rules?.find((r) => r.kind === "icons") : undefined;
   const made = !!c.k && col.format !== "pct", share = c.n?.startsWith("pct-") && typeof c.v === "number" ? c.v : null;
   const words = c.b && !empty ? <Badge tone={BADGE[c.b as keyof typeof BADGE] ?? hadiTone(c.n)}>{c.t}</Badge> : made && !empty && c.v !== 0 ? <Made t={c.t} /> : cellWords(c);

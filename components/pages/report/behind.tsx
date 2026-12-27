@@ -38,15 +38,17 @@ function Days({ days, values, target, share }: { days: string[]; values: (number
 function Drawn({ of, at, kind }: { of: Behind; at: string; kind: "made" | "share" }) {
   const d = use(of), v = d?.[kind][at];
   if (!d || !v) return null;
-  const target = kind === "made" ? d.target[at] : undefined, went = kind === "made" ? d.went[at] ?? [] : [], most = Math.max(1, ...went.map((w) => w.n));
+  const target = kind === "made" ? d.target[at] : undefined, went = kind === "made" ? d.went[at] ?? [] : [], parts = kind === "made" ? d.parts[at] ?? [] : [], most = Math.max(1, ...went.map((w) => w.n));
   return (
     <div className="fig-card">
       {v.filter((x) => x !== null).length > 1 && v.some((x) => x) && <>
         <small>{kind === "share" ? "% of the target" : d.pcs[at] ? "Pieces" : "Whole units"}, its last {d.days.length} recorded days{target ? `. The line is the target, ${figure(target)}` : ""}</small>
         <Days days={d.days} values={v} target={target} share={kind === "share"} />
       </>}
-      {went.length > 0 && <small>Where it went</small>}
+      {went.length > 0 && <small>{parts.length ? "Orders of the whole units" : "Where it went"}</small>}
       {went.map((w) => <Bar key={w.to} label={w.to} n={w.n} of={most} />)}
+      {parts.length > 0 && <small>The {figure(parts.reduce((t, w) => t + w.n, 0))} pieces, by part</small>}
+      {parts.map((w) => <Bar key={w.to} label={w.to} n={w.n} of={parts.reduce((t, x) => Math.max(t, x.n), 1)} />)}
     </div>
   );
 }

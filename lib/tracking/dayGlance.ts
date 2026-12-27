@@ -15,7 +15,7 @@ export interface LateGlance {
 export interface DayGlance { late: LateGlance; roads: PlanRoad[] }
 
 /** The types named before the rest are summed. */
-const TYPES = 4;
+const TYPES = 6;
 const most = <K>(xs: Map<K, number>) => [...xs].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), "en", { numeric: true }));
 
 export function lateGlance(rows: readonly LateRow[], lines: readonly ProductLine[]): LateGlance {

@@ -1,6 +1,7 @@
 "use client";
 
 import type { CSSProperties, ReactNode } from "react";
+import { PartSign, type PartDrawing } from "@/components/pages/PartSign";
 import { formatFigure } from "@/lib/domain/format";
 
 // Cards of different sizes with one drawing each, and the drawings they hold (#1343): a small part of ours until the
@@ -9,11 +10,11 @@ import { formatFigure } from "@/lib/domain/format";
 export const Tiles = ({ label, children }: { label: string; children: ReactNode }) => <section className="tiles" aria-label={label}>{children}</section>;
 
 /** `size`: tall = two rows high, wide = two columns, small = a quarter of the row. `asks` = something here waits for an answer. */
-export function Tile({ title, note, size, asks = false, figure, foot, action, children }: { title: string; note?: ReactNode; size?: "tall" | "wide" | "small"; asks?: boolean; /** The one large figure, with what it counts. */ figure?: { value: string; of: string; tone?: "danger" }; foot?: ReactNode; action?: ReactNode; children?: ReactNode }) {
+export function Tile({ title, note, size, asks = false, sign, figure, foot, action, children }: { title: string; note?: ReactNode; size?: "tall" | "wide" | "small"; asks?: boolean; /** Its drawing, beside its name. */ sign?: PartDrawing | null; /** The one large figure, with what it counts. */ figure?: { value: string; of: string; tone?: "danger" }; foot?: ReactNode; action?: ReactNode; children?: ReactNode }) {
   return (
     <article className="tile" data-size={size} data-asks={asks || undefined}>
-      <header><h2>{title}</h2>{note && <p>{note}</p>}</header>
-      {figure && <p className="tile-figure" data-tone={figure.tone}><b>{figure.value}</b><span>{figure.of}</span></p>}
+      <header><div><h2>{title}</h2>{note && <p>{note}</p>}</div>{sign && size !== "tall" && <PartSign of={sign} size={44} />}</header>
+      {figure && <div className="tile-figure" data-tone={figure.tone}><p><b>{figure.value}</b><span>{figure.of}</span></p>{sign && <PartSign of={sign} size={104} />}</div>}
       {children}
       {(foot || action) && <footer><span>{foot}</span>{action}</footer>}
     </article>

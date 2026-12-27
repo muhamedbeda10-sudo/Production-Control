@@ -364,8 +364,6 @@ p.new-links { display: flex; }
 /* Orders, Working now: who worked on the order, and how much of it is made */
 .now-work { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .now-work li { display: flex; justify-content: space-between; gap: var(--hd-space-2); }
-.now-bar { display: block; justify-self: end; inline-size: 110px; max-inline-size: 100%; block-size: 6px; border-radius: 3px; background: var(--hd-track); overflow: hidden; print-color-adjust: exact; }
-.now-bar i { display: block; block-size: 100%; background: var(--hd-brand); }
 .now-off { display: grid; gap: 2px; margin-block-start: var(--hd-space-3); }
 .new-late-word { color: var(--hd-danger); }
 /* what each part is enough for (#1333): a card a component */

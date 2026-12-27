@@ -6,7 +6,7 @@ import { Button, Link, Loading, Notice, Status, useToast } from "hadi-ui";
 import { tickNoProduction } from "@/app/records/noProductionActions";
 import { askOfPaper, sayOfPaper } from "@/app/today/actions";
 import { lineColor } from "@/components/pages/report/look";
-import { LineSign } from "@/components/pages/PartSign";
+import { LINE_DRAWN, LineSign, workDrawing } from "@/components/pages/PartSign";
 import { useViewHref } from "@/components/pages/records/RecordsViews";
 import { DayBars, Gauge, Slots, Tile, TileBars, Tiles } from "@/components/pages/Tile";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
@@ -40,17 +40,17 @@ export function DayCards({ page, glance, d, rows, look, canAnswer, floor, onMach
     <Tiles label="The day at a glance">
       {page.lines.length > 0 && <Suspense fallback={<><Tile size="tall" title="Late orders"><Loading rows={5} label="Reading the late orders" /></Tile><Tile size="wide" title="The month"><Loading rows={3} label="Reading the plans" /></Tile></>}><GlanceCards of={glance} d={d} /></Suspense>}
       <Papers page={page} d={d} canAnswer={canAnswer} />
-      {machine && <Tile title={`${machine.machine}, last 7 days`} note={`Usual day ${formatFigure(Math.round(machine.usual!))} pieces`} action={<Button onClick={() => onMachine(machine.key)}>See its days</Button>}>
+      {machine && <Tile sign={workDrawing(machine.machine, machine.centre)} title={`${machine.machine}, last 7 days`} note={`Usual day ${formatFigure(Math.round(machine.usual!))} pieces`} action={<Button onClick={() => onMachine(machine.key)}>See its days</Button>}>
         <DayBars line={machine.usual!} days={machine.days.slice(-7).map((x) => ({ day: x.day, value: x.pieces, low: x.far === "under" }))} />
       </Tile>}
-      {floor && <Tile size="small" title={page.stopsUnread ? "Machine stops" : stood.machines.length ? "Machines that stood" : "No machine stood"} note={page.stopsUnread ? "They could not be read just now" : stood.machines.length ? `${hours(stood.hours)} in 7 days` : "In the last 7 days"} action={<Link href={href("stops")}>See the stops</Link>}>
+      {floor && <Tile size="small" sign={stood.machines[0] ? workDrawing(stood.machines[0].machine) : "press"} title={page.stopsUnread ? "Machine stops" : stood.machines.length ? "Machines that stood" : "No machine stood"} note={page.stopsUnread ? "They could not be read just now" : stood.machines.length ? `${hours(stood.hours)} in 7 days` : "In the last 7 days"} action={<Link href={href("stops")}>See the stops</Link>}>
         {stood.machines.length > 0 && <TileBars tone="warning" says={hours} items={stood.machines.slice(0, SHOWN).map((m) => ({ key: m.key, label: m.machine, value: m.hours }))} />}
       </Tile>}
       <Tile size="small" asks={look.length > 0} title={!rows.length ? "No row is recorded yet" : look.length ? `${formatFigure(look.length)} ${look.length === 1 ? "row needs" : "rows need"} an answer` : `${rows.length === 1 ? "The row is" : `All ${formatFigure(rows.length)} rows are`} answered`} note={look.length ? `Of ${some(rows.length, "row")}. The paper opens beside the row` : undefined}
         action={rows.length > 0 && (look.length ? <Link href={href("look")}>Answer them</Link> : <Link href={href("rows")}>See the rows</Link>)}>
         {look.length > 0 && <TileBars tone="warning" items={topOf(kinds.map((k) => ({ key: k.kind, label: k.kind, value: k.count })))} />}
       </Tile>
-      {floor && <Tile size="small" asks={nobody.length > 0} title={nobody.length ? `${some(nobody.length, "shift")} ${nobody.length === 1 ? "has" : "have"} no attendance` : rows.length ? "Every shift has its attendance" : "No attendance yet"} note={nobody.join("; ") || undefined}
+      {floor && <Tile size="small" sign="people" asks={nobody.length > 0} title={nobody.length ? `${some(nobody.length, "shift")} ${nobody.length === 1 ? "has" : "have"} no attendance` : rows.length ? "Every shift has its attendance" : "No attendance yet"} note={nobody.join("; ") || undefined}
         action={<Link href={href("attendance")}>{nobody.length ? "Type it" : "See the people"}</Link>}>
         {people && people.present + people.absent > 0 && <TileBars tone="brand" items={[{ key: "present", label: "Present", value: people.present }, { key: "absent", label: "Absent", value: people.absent, quiet: true }]} />}
       </Tile>}
@@ -71,7 +71,7 @@ function GlanceCards({ of, d }: { of: Promise<DayGlance | null>; d: PageDay }) {
   const { late, roads } = g, plans = roads.filter((r) => r.state !== "none"), left = plans[0]?.workDays ?? 0;
   return (
     <>
-      <Tile size="tall" title="Late orders" note={late.orders ? `${late.lines.map((l) => (late.lines.length > 1 ? `${LINE_NAME[l.line]} ${formatFigure(l.orders)}` : LINE_NAME[l.line])).join(", ")}, oldest ${some(late.oldest, "day")}` : "None is past its due day"}
+      <Tile size="tall" sign={LINE_DRAWN[late.lines[0]?.line ?? roads[0]?.line ?? "TR"]} title="Late orders" note={late.orders ? `${late.lines.map((l) => (late.lines.length > 1 ? `${LINE_NAME[l.line]} ${formatFigure(l.orders)}` : LINE_NAME[l.line])).join(", ")}, oldest ${some(late.oldest, "day")}` : "None is past its due day"}
         figure={{ value: formatFigure(late.orders), of: late.orders ? `${some(late.units, "unit")} left${late.noReason ? `, ${formatFigure(late.noReason)} with no reason yet` : ""}` : "late", ...(late.orders ? { tone: "danger" } : {}) }}
         foot={late.first && <><b>{late.first.title}: {formatFigure(late.first.orders)} of them</b><small>{some(late.first.units, "unit")} left on those</small></>} action={<Link href={dayHref("/orders", d)}>{late.orders ? "See who to call" : "See the orders"}</Link>}>
         {late.types.length > 0 && <TileBars tone="danger" says={(n) => some(n, "order")} items={late.types.map((t) => ({ key: t.label, label: t.label, value: t.orders, quiet: t.rest }))} />}

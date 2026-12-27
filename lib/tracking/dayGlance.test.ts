@@ -6,13 +6,13 @@ const row = (type: string, x: Partial<LateRow> = {}): LateRow => ({ line: "TR", 
 const machine = (key: string, x: Partial<DayMachine> = {}) => ({ key, machine: key, station: null, usual: 100, diff: 0, state: "usual", stood: 0, days: [{ day: "2026-01-01", pieces: 100, far: null }], ...x }) as unknown as DayMachine;
 
 describe("the late orders on Today's card", () => {
-  it("adds up to every late order, the types past the fourth as one", () => {
-    const rows = ["a", "a", "b", "c", "d", "e", "f"].map((t) => row(t)), g = lateGlance(rows, ["TR"]);
+  it("adds up to every late order, the types past the sixth as one", () => {
+    const rows = ["a", "a", "b", "c", "d", "e", "f", "g", "h"].map((t) => row(t)), g = lateGlance(rows, ["TR"]);
     expect(g.types.reduce((n, t) => n + t.orders, 0)).toBe(g.orders);
     expect(g.types.at(-1)).toEqual({ label: "Other types", orders: 2, rest: true });
-    expect(g.units).toBe(14);
+    expect(g.units).toBe(18);
   });
-  it("names a fifth type that stands alone", () => expect(lateGlance(["a", "b", "c", "d", "e"].map((t) => row(t)), ["TR"]).types.map((t) => t.label)).toEqual(["a", "b", "c", "d", "e"]));
+  it("names a seventh type that stands alone", () => expect(lateGlance(["a", "b", "c", "d", "e", "f", "g"].map((t) => row(t)), ["TR"]).types.map((t) => t.label)).toEqual(["a", "b", "c", "d", "e", "f", "g"]));
   it("names a box's line and who holds most", () => {
     const g = lateGlance([row("DMB", { line: "MB", daysLate: 9, to: "Painting", left: 5, reason: false }), row("300 kVA"), row("300 kVA")], ["TR", "LV", "MB"]);
     expect(g.types[1].label).toBe("Meter boxes, DMB");
