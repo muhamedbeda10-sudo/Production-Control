@@ -4,6 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+Nothing yet.
+
+## 2026-12-27 afternoon 106, Riyadh (ask a department for it, and see whether it came #1345)
+
+- Deploy note: one additive migration (`dept_ask`, a new table), no recorded figure changed. Way back: release 105, master `1820e6fe`; the new table stays and that release does not read it.
 - **Ask a department for it** (#1345, ADR 0146, R032): on a row of By station, or beside an order, ask for so many of a component by a day; copy the words or a picture to send. Orders has a new list, Asked for: what came since, what is missed, what waits for a paper. A request closes by itself once the papers show it, and is missed only when the department's papers since are in. A plain sentence with a day can be kept too, and is closed by hand. Through the API too (`get_asks`, `propose_ask`, `propose_ask_end`). New table `DeptAsk`, additive; no figure changes.
 - A reason typed with a change is kept in Change history where the write is a single one (it was lost for an accepted finding and for a request's end).
 
