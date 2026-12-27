@@ -7,7 +7,7 @@ import { formatFigure } from "@/lib/domain/format";
 // Cards of different sizes with one drawing each, and the drawings they hold (#1343): a small part of ours until the
 // library brings its own (Tiles in Hadi). Their look is in ahead.css; every drawing says its figures in words beside it.
 
-export const Tiles = ({ label, children }: { label: string; children: ReactNode }) => <section className="tiles" aria-label={label}>{children}</section>;
+export const Tiles = ({ label, children }: { label: string; children: ReactNode }) => <section className="tiles-room" aria-label={label}><div className="tiles">{children}</div></section>;
 
 /** `size`: tall = two rows high, wide = two columns, small = a quarter of the row. `asks` = something here waits for an answer. */
 export function Tile({ title, note, size, asks = false, sign, figure, foot, action, children }: { title: string; note?: ReactNode; size?: "tall" | "wide" | "small"; asks?: boolean; /** Its drawing, beside its name. */ sign?: PartDrawing | null; /** The one large figure, with what it counts. */ figure?: { value: string; of: string; tone?: "danger" }; foot?: ReactNode; action?: ReactNode; children?: ReactNode }) {

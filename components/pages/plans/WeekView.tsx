@@ -88,7 +88,7 @@ export function WeekView({ plan, orders, mtrTo, d, seeDelivered, later, children
       const group = `${itemLabel(it)}, ${formatFigure(totals[it].done)} of ${formatFigure(totals[it].owed)} ${doneWord(metric, it)}`;
       return [
         { id: `${it}:req`, header: "Req", group, value: (l: Line) => l.row.items[it]?.req ?? null, kind: "number" as const, width: 52, sortable: false, filterable: false, cell: (l: Line) => <Asked c={cellOf(l, it)} what={itemLabel(it)} /> },
-        ...weeklyStagesFor(it, stages).map((s): Column<Line> => ({ id: `${it}:${s}`, header: WEEKLY_STAGES.find((x) => x.value === s)!.short, group, value: (l) => l.row.items[it]?.[s] ?? null, kind: "number", width: 37, sortable: false, filterable: false, cell: (l) => <Through c={cellOf(l, it)} s={s} /> })),
+        ...weeklyStagesFor(it, stages).map((s): Column<Line> => ({ id: `${it}:${s}`, header: WEEKLY_STAGES.find((x) => x.value === s)!.short, group, value: (l) => l.row.items[it]?.[s] ?? null, kind: "number", width: s === "delivered" ? 52 : 46, sortable: false, filterable: false, cell: (l) => <Through c={cellOf(l, it)} s={s} /> })),
       ];
     })),
   ];

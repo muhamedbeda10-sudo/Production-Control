@@ -14,6 +14,8 @@ import { NAV_ICON, NavSign } from "@/components/NavBits";
 import { useCanSee } from "@/components/TabAccess";
 import { useKeepPlace } from "@/components/pages/useKeepPlace";
 import { closeLook } from "@/components/pages/panel/lookStore";
+import { CardListsProvider } from "@/components/pages/look/pieces";
+import type { CardLists } from "@/lib/domain/cardPieces";
 import { useLookPress } from "@/components/pages/panel/useLookPress";
 import { useLeave } from "@/components/pages/useLinksAsk";
 import { useNewVersion } from "@/components/newVersion";
@@ -69,13 +71,13 @@ export function InTop({ children }: { children: ReactNode }) {
 
 export interface FrameUser { id: number; name: string; isAdmin: boolean; isOwner: boolean; /** May ask the assistant, and it is connected. */ asks: boolean }
 
-export function Frame({ user, theme, opens, kept, children }: { user: FrameUser; theme: ThemeChoice | null; /** The first page of a visit. */ opens: boolean; /** What the person set on these pages before. */ kept: { key: string; value: string }[]; children: ReactNode }) {
+export function Frame({ user, theme, opens, kept, cards, children }: { user: FrameUser; theme: ThemeChoice | null; /** The first page of a visit. */ opens: boolean; /** What the person set on these pages before. */ kept: { key: string; value: string }[]; /** What the cards hold, where it was changed. */ cards: CardLists; children: ReactNode }) {
   const [store] = useState(() => keptStore(kept)); // one for the visit: another one is read again
   const [sizes, setSizes] = useState(() => sizesOf(store.read("sizes")));
   const keepSizes = (next: ChosenSizes) => { setSizes(next); store.write("sizes", next); };
   return (
     <HadiProvider fullPage strings={WORDS} store={store} density={sizes.density} textSize={sizes.text} locale="en-GB" theme={useThemeChoice(theme)} link={NextLink}>
-      <ToastProvider><Shell user={user} sizes={sizes} onSizes={keepSizes}>{children}</Shell></ToastProvider>
+      <ToastProvider><CardListsProvider value={cards}><Shell user={user} sizes={sizes} onSizes={keepSizes}>{children}</Shell></CardListsProvider></ToastProvider>
       {opens && <AtcOpens />}
     </HadiProvider>
   );
