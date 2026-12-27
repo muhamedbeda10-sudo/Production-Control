@@ -57,7 +57,6 @@ What the old pages did and the new ones do not, or do another way. Each is a cho
 | The photo's width dragged | Fixed width; the photo zooms and opens on its own |
 | The map's head sorted and filtered; its Confidence column | The search and the two filters over it |
 | All / None for each part of the app in Users | Every right given or taken at once, or ticks one by one |
-| The card that explains a figure, on Handover | The line under the table says how it is counted |
 | Views saved in the browser; page filters inside a saved view | Views kept on the account hold the table's columns, sort and column filters |
 | Colour limits and table views through the API | `propose_table_look`; the limits are fixed |
 | Export on a chart | The table under the chart, and the report's Excel |

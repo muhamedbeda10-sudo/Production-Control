@@ -29,7 +29,8 @@ import { signOut, signOutEverywhere } from "@/lib/signOut";
 
 const ICON = 18;
 // The frame holds the page, so a part of it that does not come (a release went out under an open page) must not take the
-// page and the words typed on it down: the size of the words says to reload.
+// page and the words typed on it down: the card stays away, the size of the words says to reload.
+const Explains = dynamic(() => import("@/components/pages/Explains").catch(() => () => null), { ssr: false });
 const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice").then((m) => m.default).catch(() => SizeMissing), { ssr: false });
 
 function SizeMissing({ onClose }: { value: ChosenSizes; onChange: (s: ChosenSizes) => void; onClose: () => void }) {
@@ -96,6 +97,7 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
       banner={version && <Banner kind="update" action={<><Button onClick={version.reload}>Reload now</Button><Button variant="quiet" onClick={version.later}>Later</Button></>} />}
     >
       <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>
+      <Explains />
       {sizing && <SizeChoice value={sizes} onChange={onSizes} onClose={() => setSizing(false)} />}
       <CommandPalette open={finding} onOpen={setFinding} commands={pages} find={find} />
     </AppShell>
