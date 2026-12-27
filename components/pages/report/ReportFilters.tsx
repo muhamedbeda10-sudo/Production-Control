@@ -51,7 +51,7 @@ export function ReportFilters({ title, about, sub, excel, scope, reports, slug, 
   pages: { value: string; label: string; href: string }[]; page: string;
 }) {
   const [making, setMaking] = useState(false), [wrong, setWrong] = useState("");
-  const exportExcel = async () => { setMaking(true); setWrong((await import("@/components/downloadXlsx").then((m) => m.downloadMade(excel), () => "This did not open. Reload the page and press Excel again.")) ?? ""); setMaking(false); };
+  const exportExcel = async () => { setMaking(true); setWrong((await import("@/components/downloadXlsx").then((m) => m.downloadMade(excel), () => "The Excel file did not come. Reload the page and press Excel again.")) ?? ""); setMaking(false); };
   const move = useMove(), go = useContext(Moves), has = (k: FilterKind) => offers.includes(k);
   const oldest = d.days.at(-1), last = d.today > d.newest ? d.today : d.newest;
   const on = [value.month, value.line, value.shift !== defaults.shift, ...slicers.map((s) => s.value)].filter(Boolean).length;

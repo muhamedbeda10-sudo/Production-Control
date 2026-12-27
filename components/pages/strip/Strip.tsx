@@ -3,7 +3,7 @@
 import type { MouseEvent, ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { FileSpreadsheet, Printer, X } from "lucide-react";
-import { Button, PageBar, SearchInput, Segmented, useMedia } from "hadi-ui";
+import { Button, PageBar, SearchInput, Segmented, useMedia, useToast } from "hadi-ui";
 import { useGo } from "@/components/pages/useAddress";
 import { formatFigure } from "@/lib/domain/format";
 import { LINE_NAME, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
@@ -30,7 +30,7 @@ export interface StripProps {
  *  there), the views, then the buttons with Excel last. The second: what narrows the page, the line first, the shift, the
  *  page's own filters, what takes them off, and the search at the end. */
 export function Strip({ label, views, sub, line, shift, filters, find, on = 0, onClear, drops = [], actions, print, excel }: StripProps) {
-  const router = useRouter(), go = useGo(), small = useMedia("(max-width: 900px)"), shiftOn = shift !== undefined && shift !== "full", count = on + (shiftOn ? 1 : 0);
+  const router = useRouter(), go = useGo(), toast = useToast(), small = useMedia("(max-width: 900px)"), shiftOn = shift !== undefined && shift !== "full", count = on + (shiftOn ? 1 : 0);
   const clear = (e: MouseEvent<HTMLElement>) => {
     // the button leaves with the last filter: the keyboard stays among them
     e.currentTarget.parentElement?.focus({ preventScroll: true });
@@ -41,9 +41,11 @@ export function Strip({ label, views, sub, line, shift, filters, find, on = 0, o
     for (const w of words) q.delete(w);
     router.push(`${window.location.pathname}${q.size ? `?${q}` : ""}`);
   };
+  // its writer comes with the press: after a release under an open page, or offline, it may not
+  const toFile = async (run: () => unknown) => { try { await run(); } catch { toast("The Excel file did not come. Reload the page and press Excel again."); } };
   const files = <>
     {print && <Button className="strip-file" icon={<Printer size={16} aria-hidden />} aria-label="Print" title={print.says ?? "Print"} disabled={print.off} onClick={print.run}><span>Print</span></Button>}
-    {excel && <Button className="strip-file" icon={<FileSpreadsheet size={16} aria-hidden />} aria-label="Excel" title={excel.says ?? "Excel"} busy={excel.busy} disabled={excel.off} onClick={() => void excel.run()}><span>Excel</span></Button>}
+    {excel && <Button className="strip-file" icon={<FileSpreadsheet size={16} aria-hidden />} aria-label="Excel" title={excel.says ?? "Excel"} busy={excel.busy} disabled={excel.off} onClick={() => void toFile(excel.run)}><span>Excel</span></Button>}
   </>, any = !!(print || excel);
   return (
     <div className="strip" data-own={actions ? "" : undefined}>
