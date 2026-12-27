@@ -31,6 +31,18 @@ describe("LV / MB parts as column groups (#619)", () => {
     expect(lvRowBottleneck([part("BOX", st(10, 10, 10, 10))])).toBeNull();
   });
 
+  it("names a part not begun once the order has begun (R031), at its first step; none while nothing is begun", () => {
+    const none = st(30, 0, 0, 0);
+    expect(lvRowBottleneck([part("BOX", st(10, 10, 10, 5)), part("HNG", none)])).toEqual({ part: "HNG", col: "Punching" });
+    // both with nothing painted: the one at the earlier step
+    expect(lvRowBottleneck([part("BOX", st(10, 10, 4, 0)), part("HNG", none)])).toEqual({ part: "HNG", col: "Punching" });
+    // pressed: the punch alone begins the order
+    expect(lvRowBottleneck([part("BOX", st(10, 0, 0, 0, { punched: 4 })), part("HNG", none)])).toEqual({ part: "BOX", col: "Punching" });
+    expect(lvRowBottleneck([part("BOX", st(10, 0, 0, 0)), part("HNG", none)])).toBeNull();
+    // a part the order does not need holds nothing
+    expect(lvRowBottleneck([part("BOX", st(10, 10, 10, 10)), part("HNG", st(0, 0, 0, 0))])).toBeNull();
+  });
+
   it("sums a part over a BoM's orders: an order with no press or no weld on its plan owes none", () => {
     const sum = lvPartSum([st(10, 6, 4, 0, { punched: 8, weld: 10 }), st(10, 5, 5, 5)]);
     expect(sum).toEqual({ required: 20, punch: 11, punched: 13, bend: 9, weld: 20, paint: 5, delivered: 0 });
