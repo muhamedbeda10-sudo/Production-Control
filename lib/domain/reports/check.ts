@@ -185,7 +185,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
 
   const column = (c: unknown, fields: Set<string>, at: string): ColumnSpec | null => {
     if (!isObj(c)) { err(at, "must be {field, label?, …}"); return null; }
-    unknownKeys(c, at, ["field", "label", "format", "tone", "badge", "link", "pick", "sub", "width", "empty", "hint", "meter", "screenOnly", "show", "group", "rules", "xl"]);
+    unknownKeys(c, at, ["field", "label", "format", "tone", "badge", "link", "pick", "sub", "width", "empty", "hint", "meter", "screenOnly", "show", "group", "rules", "xl", "dots"]);
     const field = fieldIn(c.field, fields, `${at}.field`);
     if (!field) return null;
     const out: ColumnSpec = { field };
@@ -211,6 +211,14 @@ export function checkReportSpec(raw: unknown): CheckResult {
     const pk = pickOf(c.pick, `${at}.pick`); if (pk) out.pick = pk;
     const rules = list(c.rules, `${at}.rules`, 4).flatMap((r, i) => rule(r, fields, `${at}.rules[${i}]`) ?? []); if (rules.length) out.rules = rules;
     const xl = xlStyle(c.xl, `${at}.xl`); if (xl && Object.keys(xl).length) out.xl = xl;
+    const dots = list(c.dots, `${at}.dots`, 4).flatMap((d, i) => {
+      const a = `${at}.dots[${i}]`;
+      if (!isObj(d)) { err(a, "must be {field, accent}"); return []; }
+      unknownKeys(d, a, ["field", "accent"]);
+      const df = fieldIn(d.field, fields, `${a}.field`), accent = oneOf(d.accent, ACCENTS, `${a}.accent`, true);
+      return df && accent ? [{ field: df, accent }] : [];
+    });
+    if (dots.length) out.dots = dots;
     return out;
   };
 
@@ -227,7 +235,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
     if (!isObj(r)) { err(at, "must be {kind, …}"); return null; }
     const kind = oneOf(r.kind, RULE_KINDS, `${at}.kind`, true);
     switch (kind) {
-      case "bar": { unknownKeys(r, at, ["kind", "accent"]); const a = oneOf(r.accent, ACCENTS, `${at}.accent`); return { kind, ...(a ? { accent: a } : {}) }; }
+      case "bar": { unknownKeys(r, at, ["kind", "accent", "show"]); const a = oneOf(r.accent, ACCENTS, `${at}.accent`), show = oneOf(r.show, ["screen"] as const, `${at}.show`); return { kind, ...(a ? { accent: a } : {}), ...(show ? { show } : {}) }; }
       case "scale": {
         unknownKeys(r, at, ["kind", "low", "high"]);
         const low = oneOf(r.low, ACCENTS, `${at}.low`), high = oneOf(r.high, ACCENTS, `${at}.high`);
@@ -486,11 +494,12 @@ export function checkReportSpec(raw: unknown): CheckResult {
         return out;
       }
       case "meters": {
-        unknownKeys(v, at, ["kind", "query", "label", "value", "text", "sub", "link", "tone"]);
+        unknownKeys(v, at, ["kind", "query", "label", "value", "text", "sub", "link", "tone", "each"]);
         const q = query(v.query, `${at}.query`); if (!q) return null;
         const label = text(v.label, `${at}.label`, L.title, true) ?? ""; slots(label, q.fields, `${at}.label`);
         const value = fieldIn(v.value, q.fields, `${at}.value`) ?? "";
         const out: Extract<Block, { kind: "meters" }> = { kind, query: q.q, label, value };
+        const each = fieldIn(v.each, q.fields, `${at}.each`, false); if (each) out.each = each;
         for (const k of ["text", "sub"] as const) { const t = text(v[k], `${at}.${k}`, 300); slots(t, q.fields, `${at}.${k}`); if (t) out[k] = t; }
         const l = link(v.link, q.fields, `${at}.link`); if (l) out.link = l;
         const tn = tone(v.tone, `${at}.tone`); if (tn) out.tone = tn;

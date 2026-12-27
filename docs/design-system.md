@@ -1,6 +1,6 @@
 # Design system
 
-The look and the parts are **Hadi's** (`hadi-ui`, `vendor/hadi-ui-<version>.tgz`, 0.19.1 now), used whole: its components, its stylesheet and its fonts (ADR 0137). How each part is used is in the library itself: `node_modules/hadi-ui/docs/` (`components.md`, `guide.md`, `modules.md`, `templates.md`). This file holds only what is this application's own.
+The look and the parts are **Hadi's** (`hadi-ui`, `vendor/hadi-ui-<version>.tgz`, 0.21.0 now), used whole: its components, its stylesheet and its fonts (ADR 0137). How each part is used is in the library itself: `node_modules/hadi-ui/docs/` (`components.md`, `guide.md`, `modules.md`, `templates.md`). This file holds only what is this application's own.
 
 1. **Build from the library's parts.** No hand-made filter, menu, dialog, side panel, tab, switch, badge or table. What the library lacks, and any other application would want, is asked of the Hadi project; it is never repaired here.
 2. **A server component** takes its parts from `components/pages/kit.ts`, never from `hadi-ui`, which would send the whole library to the browser.
@@ -17,6 +17,7 @@ The look and the parts are **Hadi's** (`hadi-ui`, `vendor/hadi-ui-<version>.tgz`
 13. **Words on the page are plain English and say what happened** ("4 more than the orders need"). No program's word, no abbreviation that was not said in full.
 14. **Charts** are the parts in `components/charts/` over one container (`zoom.tsx`); each can be read as a table.
 15. **Paper is light**, and a printed page draws the whole table (`usePrinting`). The dark look's greys are the app's own for now, a charcoal with no hue (`app/dark.css`, #1342): the library's names only, taken out once the library has a neutral dark.
+16. **Drawn over the figures** (#1343): a component's drawing is `PartSign` (its name decides which, `partDrawing`), a line's `LineSign`; `HeadSigns` puts them over a table's columns. The filled tabs and the report tables' look are in `app/(app)/ahead.css`, which leaves piece by piece as the library brings each. A report's drawings are the screen's: the Excel file keeps plain figures (`forFile` in `lib/domain/reports/output.ts`).
 
 ## A new version of the library
 

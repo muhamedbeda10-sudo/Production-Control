@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { use, useState } from "react";
 import { useRouter } from "next/navigation";
 import { PenLine } from "lucide-react";
 import { Button, DataTable, Dialog, Empty, IconButton, SearchInput, Section, type Column } from "hadi-ui";
@@ -10,12 +10,17 @@ import { useLeave } from "@/components/pages/useLinksAsk";
 import { useAddressWords } from "@/components/pages/useAddress";
 import type { Cell as CellView, TableRow, TableView } from "@/lib/domain/reports/run";
 import { totalOf } from "@/lib/domain/reports/total";
+import { HeadSigns } from "@/components/pages/HeadSigns";
 import { Cell, cellWords } from "./Cell";
+import { BehindFigures } from "./behind";
+import { cardOf } from "./cards";
 
 /** A table this long gets its own foot with the zoom; a short one is read as it stands. */
 const LONG = 25;
 /** Points a letter, a head's letter and what stands beside each take, and the sheet a table shares at a usual width. */
-const CHAR = 7.4, HEAD = 7.2, ROOM = 30, MENU = 58, MOST = 300, SHEET = 1090;
+const CHAR = 8.2, HEAD = 7.2, ROOM = 30, MENU = 58, MOST = 300, SHEET = 1090;
+/** A column drawn, not only written: a dot a person, a share with its bar and days, a figure filling up. */
+const DOTS = 200, SHARE = 176, REACH = 80;
 
 type Row = TableRow & { i: number };
 const wordsOf = (c: CellView) => [...(c.t || "").split("\n"), c.s ?? ""];
@@ -23,12 +28,17 @@ const wordsOf = (c: CellView) => [...(c.t || "").split("\n"), c.s ?? ""];
 const head = (label: string) => Math.max(Math.ceil(label.length / 3) + 1, ...label.split(/\s+/).map((w) => w.length));
 /** A column of figures, its unit beside some of them ("1,100 pcs"), stands on the right; a code or a name does not. */
 const FIGURE = /^[\d.,%-]+( [a-zA-Z]+)?( \+ .*)?$/, NOTHING = /^[—–]?$/;
+/** The whole units of a figure, its loose pieces beside them left out ("21 units + 9 pcs"). */
+const made = (c: CellView): number | null => (typeof c.v === "number" ? c.v : /^[\d,]+/.test(c.t) ? Number(/^[\d,]+/.exec(c.t)![0].replace(/,/g, "")) : null);
 const figures = (cells: readonly CellView[]) => cells.some((c) => FIGURE.test(c.t)) && cells.every((c) => NOTHING.test(c.t) || FIGURE.test(c.t));
+
+/** What a figure is held to, from how far it came (the runner's `reach`); null where nothing is asked. */
+const ofReach = (k: number) => (r: Row) => { const c = r.cells[k], v = made(c); return c.x?.reach && v ? v / c.x.reach : null; };
 
 /** A report's table (ADR 0107): its rows as the runner wrote them, its search and filters in the address under the words
  *  its definition names (the screen only narrows what is shown; the Excel file holds every row), its heads grouped, its
  *  rows under heads that fold (#828) and a late order's note. */
-export function ReportTable({ view, day, canNote }: { view: TableView; day: string; canNote: boolean }) {
+export function ReportTable({ view, day, canNote, when }: { view: TableView; day: string; canNote: boolean; when: { from: string; to: string } }) {
   const [word, setWord] = useAddressWords(), router = useRouter(), [editing, setEditing] = useState<NoteOf | null>(null), [leave, asks] = useLeave();
   const { groups, columns: cols } = view, q = view.search ? word(view.search.param) : "";
   const picks = view.filters.map((f) => ({ f, v: word(f.param) })), want = picks.map((p) => p.v);
@@ -37,6 +47,7 @@ export function ReportTable({ view, day, canNote }: { view: TableView; day: stri
     return view.rows.flatMap((r, i): Row[] => (view.filters.every((f, k) => !want[k] || r.f[f.param] === want[k]) && words.every((w) => r.s.includes(w)) ? [{ ...r, i }] : []));
   };
   const rows = rowsOf();
+  const card = { when, behind: use(BehindFigures), columns: cols, rows: view.rows, title: view.title };
   const noting = canNote && view.rowAction === "delayNote";
   const columnsOf = () => {
     // the sum of a column over the rows shown: the definition's total, or a group's own where only the groups have one
@@ -48,14 +59,22 @@ export function ReportTable({ view, day, canNote }: { view: TableView; day: stri
     };
     // more columns than the sheet holds: long words go on two lines before a column leaves the page
     const wide = (two: boolean) => cols.map((c, k) => {
+      const drawn = view.rows.map((r) => r.cells[k]);
+      if (drawn.some((x) => x.x?.dots)) return DOTS;
+      if (drawn.some((x) => x.k && c.format === "pct")) return SHARE;
+      if (drawn.some((x) => x.x?.reach !== undefined)) return Math.max(REACH, ...drawn.map((x) => x.t.replace(" units", "").length * CHAR + 24));
       const line = (words: string) => (two && words.length > 12 ? Math.max(Math.ceil(words.length / 2) + 2, ...words.split(/\s+/).map((w) => w.length)) : words.length);
-      return (k && k < cols.length - 1 ? 0 : 14) + Math.round(Math.min(MOST, Math.max(groups && !k ? 170 : 0, two ? head(c.label) * HEAD + MENU - 10 : c.label.length * HEAD + MENU, ...view.rows.slice(0, 200).map((r) => Math.max(0, ...wordsOf(r.cells[k]).map(line)) * CHAR + ROOM))));
+      return (k && k < cols.length - 1 ? 0 : 14) + Math.round(Math.min(MOST, Math.max(groups && !k ? 170 : 0, two ? head(c.label) * HEAD + MENU - 10 : c.label.length * HEAD + MENU, ...view.rows.slice(0, 200).map((r) => Math.max(0, ...wordsOf(r.cells[k]).map(line)) * (k ? CHAR : CHAR + 1) + ROOM))));
     });
     const plain = wide(false), widths = plain.reduce((n, w) => n + w, 0) > SHEET ? wide(true) : plain;
     return cols.map((c, k): Column<Row> => ({
-      id: c.key, header: c.label, kind: c.numeric || (k > 0 && figures(view.rows.map((r) => r.cells[k]))) ? "number" : "text", pinned: k === 0, ...(c.group ? { group: c.group } : {}),
-      value: (r) => { const v = r.cells[k].v; return c.numeric ? (typeof v === "number" ? v : null) : r.cells[k].t || null; },
+      id: c.key, header: c.label, kind: c.numeric || (k > 0 && !view.rows.some((r) => r.cells[k].x?.dots) && figures(view.rows.map((r) => r.cells[k]))) ? "number" : "text", pinned: k === 0, ...(c.group ? { group: c.group } : {}),
+      value: (r) => { const v = r.cells[k].v; return c.numeric ? (typeof v === "number" ? v : null) : r.cells[k].x?.reach !== undefined ? made(r.cells[k]) : r.cells[k].t || null; },
       cell: (r) => <Cell c={r.cells[k]} col={c} />,
+      ...(view.rows.some((r) => r.cells[k].x?.dots) ? { sortable: false, filterable: false } : {}),
+      // a cell fills up to its target, in its line's colour (.new-report-table in ahead.css)
+      ...(view.rows.some((r) => r.cells[k].x?.reach !== undefined) ? { of: ofReach(k) } : {}),
+      about: (r) => cardOf(card, k, r && view.rows[r.i]),
       width: widths[k],
       ...(k === 0 && sums ? { total: (rs: Row[]) => (!view.total && rs.some((r) => r.g !== rs[0].g) ? null : <b>Total</b>) } : {}),
       ...(k > 0 && sums && typeof sums[k]?.v === "number" ? { total: sumOf(k) } : {}),
@@ -80,8 +99,12 @@ export function ReportTable({ view, day, canNote }: { view: TableView; day: stri
       empty={narrowed ? <Empty title="Nothing under these filters" action={<Button onClick={clear}>Clear them</Button>} /> : <Empty title={view.empty} />}
     />
   );
+  // a list with nothing in it is one sentence, not a table with heads
+  if (!view.rows.length && !narrowed) { const none = <p className="new-none">{view.empty}</p>; return view.title ? <Section title={view.title} level={3}>{none}</Section> : none; }
+  const heads = cols.some((c) => c.key.startsWith("col:")) ? cols.filter((c) => c.key.startsWith("col:")).map((c) => ({ id: c.key, name: c.label })) : [];
   return (
     <div className="new-report-table" id={view.id} data-short={long ? undefined : ""}>
+      <HeadSigns columns={heads} />
       {view.title ? <Section title={view.title} level={3}>{table}</Section> : table}
       {asks}
       {editing && <Dialog open title={`Why is ${editing.mo || editing.moKey} late?`} onClose={() => leave(() => setEditing(null))}><LateNote day={day} of={editing} done={() => { setEditing(null); router.refresh(); }} /></Dialog>}

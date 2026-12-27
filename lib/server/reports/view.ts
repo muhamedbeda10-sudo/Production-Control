@@ -115,7 +115,7 @@ function before(a: ReportArgs, offset: number): ReportArgs {
   return { ...a, day, from: addDaysISO(a.from, offset * len), to: addDaysISO(a.to, offset * len) };
 }
 
-async function rowsOf(q: Query, a: ReportArgs, now: Date): Promise<Row[]> {
+export async function rowsOf(q: Query, a: ReportArgs, now: Date): Promise<Row[]> {
   const src = sourceOf(q.source)!;
   const s = argsFor(q, a, now);
   const k = [a.importedAt, src.id, src.grain === "now" ? "" : `${s.from}~${s.to}`, src.takes.includes("shift") ? s.shift : "", src.takes.includes("planMonth") ? s.month : ""].join("|");
