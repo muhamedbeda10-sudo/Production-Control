@@ -47,6 +47,8 @@ import { delaysView } from "@/lib/server/delays";
 import { finishedOrders, workingOn } from "@/lib/server/ordersNow";
 import { plansOverview } from "@/lib/server/plansPage";
 import { monthPlans, weekPlan } from "@/lib/server/planViews";
+import { weekRealityOf } from "@/lib/server/weekReality";
+import { realityKey } from "@/lib/domain/weekReality";
 import { oncePerInputs } from "@/lib/server/perInputs";
 import { CLOSING_LABEL, FINISHED_LABEL, OFF_LABEL } from "@/lib/tracking/ordersNow";
 import { TX_ITEM_PART } from "@/lib/tracking/oldTracker";
@@ -758,13 +760,14 @@ async function planChanges(a: SourceArgs): Promise<Row[]> {
   }))));
 }
 async function weekOfPlan(a: SourceArgs): Promise<Row[]> {
-  const feed = await weekPlan(null, a.day), plan = feed?.plan;
+  const [feed, real] = await Promise.all([weekPlan(null, a.day), weekRealityOf(a.day)]), plan = feed?.plan;
   return (plan?.days ?? []).flatMap((d) => {
     const carried = d.iso.endsWith("-balance");
     // a project on several orders has each on a row of its own
-    return d.rows.flatMap((r) => (r.orders?.length ? r.orders.map((o) => ({ mo: o.mo, items: o.items })) : [{ mo: r.mos[0] ?? null, items: r.items }]).flatMap(({ mo, items }) =>
+    return d.rows.flatMap((r) => (r.orders?.length ? r.orders.map((o) => ({ mo: o.mo, items: o.items, likely: real?.rows[realityKey(d.iso, r.bom, o.mo)] })) : [{ mo: r.mos[0] ?? null, items: r.items, likely: real?.rows[realityKey(d.iso, r.bom)] }]).flatMap(({ mo, items, likely }) =>
       (Object.entries(items) as [Item, WeeklyPlanCell][]).map(([component, c]) => ({
         ...withLine("TR"), week: plan!.planNo, day: carried ? null : d.iso, carried: yes(carried), passed: yes(d.isPast && !carried), mo, bom: r.bom, soi: (mo && feed!.orders[mo]?.soi) || r.soi, component: TX_ITEM_PART[component] ?? component, asked: c.req, finished: c.finish, left: Math.max(0, c.req - c.finish),
+        likely: likely?.items[component]?.leaves ?? null, fits: likely?.items[component]?.fits ?? null,
       }))));
   });
 }

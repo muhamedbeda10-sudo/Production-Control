@@ -6,9 +6,10 @@ import { sourceOf, type SourceId } from "@/lib/domain/reports/sources";
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, unstable_cache: (f: unknown) => f }));
 vi.mock("@/lib/server/perInputs", () => ({ oncePerInputs: (f: unknown) => f }));
-const feeds = { workingOn: vi.fn(), finishedOrders: vi.fn(), monthPlans: vi.fn(), weekPlan: vi.fn(), plansOverview: vi.fn() };
+const feeds = { workingOn: vi.fn(), finishedOrders: vi.fn(), monthPlans: vi.fn(), weekPlan: vi.fn(), plansOverview: vi.fn(), weekRealityOf: vi.fn() };
 vi.mock("@/lib/server/ordersNow", () => ({ workingOn: (...a: unknown[]) => feeds.workingOn(...a), finishedOrders: (...a: unknown[]) => feeds.finishedOrders(...a) }));
 vi.mock("@/lib/server/planViews", () => ({ monthPlans: (...a: unknown[]) => feeds.monthPlans(...a), weekPlan: (...a: unknown[]) => feeds.weekPlan(...a) }));
+vi.mock("@/lib/server/weekReality", () => ({ weekRealityOf: (...a: unknown[]) => feeds.weekRealityOf(...a) }));
 vi.mock("@/lib/server/plansPage", () => ({ plansOverview: (...a: unknown[]) => feeds.plansOverview(...a) }));
 
 const DAY = "2026-12-26";
@@ -66,8 +67,13 @@ describe("#1332: what is worked on, what finished, how the plans stand", () => {
       { iso: "2026-12-24", isPast: true, rows: [row(["2", "3"], { TN: cell(16, 9) }, [{ mo: "2", items: { TN: cell(10, 9) } }, { mo: "3", items: { TN: cell(6, 0) } }])] },
       { iso: "2026-12-27", isPast: false, rows: [row(["4"], { TN: cell(10, 0) })] },
     ] } });
+    feeds.weekRealityOf.mockResolvedValue({ rows: {
+      "2026-12-24|B|2": { items: { TN: { left: 1, fits: 1, step: "Painting", leaves: "2026-12-28" } } }, "2026-12-24|B|3": { items: { TN: { left: 6, fits: null, step: "Welding", leaves: null } } },
+      "2026-12-27|B": { items: { TN: { left: 10, fits: 4, step: "Welding", leaves: "2027-01-02" } } },
+    } });
     const rows = await load("weekPlan"), sum = (k: string) => rows.reduce((s, r) => s + Number(r[k]), 0);
     expect([sum("asked"), sum("finished"), sum("left")]).toEqual([30, 13, 17]);
     expect(rows).toMatchObject([{ mo: "1", day: null, carried: "yes", passed: "", component: "Core" }, { mo: "2", day: "2026-12-24", passed: "yes", left: 1 }, { mo: "3", soi: "S3", left: 6 }, { mo: "4", passed: "" }]);
+    expect(rows.map((r) => [r.likely, r.fits])).toEqual([[null, null], ["2026-12-28", 1], [null, null], ["2027-01-02", 4]]);
   });
 });

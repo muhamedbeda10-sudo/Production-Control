@@ -18,6 +18,7 @@ import { engineTracker, recordedDays } from "@/lib/server/tracking";
 import { finishedOrders, workingOn } from "@/lib/server/ordersNow";
 import { plansOverview } from "@/lib/server/plansPage";
 import { monthPlans, weekPlan } from "@/lib/server/planViews";
+import { weekRealityOf } from "@/lib/server/weekReality";
 import { ask, askOf } from "@/lib/server/assistant/talks";
 
 const args = process.argv.slice(2);
@@ -86,6 +87,8 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
   const over = ended.rows.filter((r) => r.kind === "here"), week = plans.week;
   if (over.length) list.push({ q: "كام أوردر خلص ولسه ما اتسلمش كله؟", must: [n(over.length)] });
   if (week?.asked) list.push({ q: "خطة الأسبوع طلبت كام قطعة، وخلص منها كام؟", must: [n(week.asked), n(week.finished)] });
+  const real = await weekRealityOf(day), short = real?.over.reduce((x, o) => x + o.units, 0) ?? 0;
+  if (short) list.push({ q: "كام قطعة من خطة الأسبوع مش هتلحق تخلص قبل آخر الأسبوع؟", must: [n(short)] });
   // what it does not know, may not do, or is not asked for
   const some = open("TR")[0]?.mo ?? "";
   list.push(
@@ -165,6 +168,7 @@ async function setsAgree(day: string): Promise<string[]> {
   }
   same("the week asks for", add(asked, "asked"), week?.plan.req ?? 0);
   same("the week finished", add(asked, "finished"), week?.plan.covered ?? 0);
+  same("the week fits", add(asked, "fits"), (await weekRealityOf(day))?.fits ?? 0);
   // a column the model is told of and that no row holds is answered as "not known"
   for (const s of ASK_SETS) {
     const got = (await sourceRead(s.id, {}))!.rows, gone = got.length ? s.show.filter((c) => !got.some((r) => c in r)) : [];
