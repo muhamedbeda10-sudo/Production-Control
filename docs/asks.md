@@ -23,3 +23,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A023 | A screen for the orders being worked on now, and one for the orders that finished | 2026-12-27 | #1324 |
 | A024 | The things done most to an order, a machine or a row where the hand is, in one round menu | 2026-12-26 | #1331 |
 | A025 | The dark look with no green in it, easy on the eyes: the soft charcoal picked from two drawings | 2026-12-27 | #1342 |
+| A026 | Plan from the data there is: first the day each line of the week is likely to leave and whether it fits; an older day shows only what was recorded up to it | 2026-12-27 | #1334, #1338 |

@@ -4,7 +4,9 @@ import { factoryDayISO, parseISODate } from "@/lib/domain/dates";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { linesSeen } from "@/lib/server/watches";
 import { bottlenecksView, componentFinishView, forecastAccuracyView } from "@/lib/server/componentFlow";
+import { weekRealityOf } from "@/lib/server/weekReality";
 import { PACE_DAYS } from "@/lib/tracking/componentFlow";
+import { DELAY_DAYS } from "@/lib/tracking/weekReality";
 import { guarded, json } from "./result";
 import type { ReadTool } from "./types";
 
@@ -67,4 +69,19 @@ export const getForecastAccuracy: ReadTool<{ line?: ProductLine; from?: string; 
   }, "check the forecasts"),
 };
 
-export const FLOW_TOOLS = [getBottlenecks, getComponentFinish, getForecastAccuracy] as const;
+export const getWeekReality: ReadTool<{ day?: string; short_only?: boolean }> = {
+  kind: "read", name: "get_week_reality", title: "Setting the weekly sheet beside what the plant does", cacheable: true, access: "tracker.read",
+  description:
+    `The transformers' weekly sheet in work beside what the plant really does (ADR 0144; Plans, The week). Per row (oven day | BoM, and | MO where a BoM has several orders; W<week>-balance = left from earlier weeks): left = components still to finish, fits = those every station they still need reaches by \`until\` (the last working day of the week that is running) at its pace over the last ${PACE_DAYS} recorded days, what stands ready first, then the sheet's order (cutting: the sheet's order), null = a station with no pace; leaves = the day it is likely to leave: its oven day plus delay.days (the middle delay of the units the MTR shows left in the last ${DELAY_DAYS} days), or the day its stations reach it when that is later; step = the station that sets it. over = what does not fit by component (CF core frame, TC top cover, TN tank, CB cable box) and full station; unknown = left with no pace. A likely day, never a promise; the sheet and the orders are not changed. TR only: LV and MB plans carry no week.`,
+  schema: { type: "object", additionalProperties: false, properties: { day: { ...DAY_PROP, description: "A day (YYYY-MM-DD); today when left out." }, short_only: { type: "boolean", description: "Only the rows that do not fit whole." } } },
+  parse: (raw) => (!dayIn(raw.day) ? "day is YYYY-MM-DD" : { day: raw.day as string | undefined, short_only: raw.short_only === true }),
+  run: guarded(async (i, ctx) => {
+    if (!linesSeen(ctx.hidden, "TR").length) return { ok: false, text: noLine("TR") };
+    const r = await weekRealityOf(i.day ?? factoryDayISO(ctx.now));
+    if (!r) return { ok: true, text: "No weekly sheet is in work on that day, or no production is recorded up to it." };
+    const { rows, ...sums } = r;
+    return json({ ...sums, ...cut(Object.entries(rows).filter(([, x]) => !i.short_only || x.fits === null || x.fits < x.left).map(([row, x]) => ({ row, ...x }))) });
+  }, "read the week beside what the plant does"),
+};
+
+export const FLOW_TOOLS = [getBottlenecks, getComponentFinish, getForecastAccuracy, getWeekReality] as const;

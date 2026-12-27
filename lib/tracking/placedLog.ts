@@ -54,7 +54,8 @@ export interface StageFigure {
   done: number;
 }
 
-export interface EngineAllocation { rows: PlacedRow[]; figures: StageFigure[] }
+/** `upTo` = the run's report day (serial): the papers after it are on no order's page (ADR 0143); null = every paper. */
+export interface EngineAllocation { rows: PlacedRow[]; figures: StageFigure[]; upTo?: number | null }
 
 const tabOf = (key: string): PlanTab | null => { const t = key.split("-")[0].toUpperCase(); return t === "TX" || t === "MB" || t === "LV" ? t : null; };
 
@@ -98,7 +99,7 @@ export function engineAllocation(out: TrackOutput): EngineAllocation {
       opening, countedTo: typeof c.countedTo === "number" ? c.countedTo : null, papers, partUnits: Math.max(0, papers - (own.get(at(k, cellText(c.part), cellText(c.stage))) ?? 0)), carried: Math.max(0, done - opening - papers), done,
     });
   }
-  return { rows, figures };
+  return { rows, figures, upTo: out.dash.raw.rd };
 }
 
 /** One line of an order's Trace: a paper on it, or where the rest of its figure comes from. Every line's qty counts
@@ -158,7 +159,7 @@ export function traceEntries(a: EngineAllocation, log: readonly Cell[][], checks
   // a paper that names one of the orders but went to another (or nowhere): shown, counted where it went
   lines.forEach((r, i) => {
     const mo = normMo(r.mo);
-    if (!mo || !mos.has(mo) || placedOn.has(`${i}|${mo}`) || typeof r.date !== "number" || typeof r.qty !== "number") return;
+    if (!mo || !mos.has(mo) || placedOn.has(`${i}|${mo}`) || typeof r.date !== "number" || typeof r.qty !== "number" || (typeof a.upTo === "number" && r.date > a.upTo)) return;
     const where = isShotBlastStage(cellText(r.stage)) ? "more than this order takes: on another order or not placed" : checks[i]?.placed || checks[i]?.check || "not placed";
     res.push(paper(i, mo, 0, "named", [where.startsWith(IN_COUNT) ? where : `names this MO, counted elsewhere: ${where}`]));
   });

@@ -13,6 +13,8 @@ import { Frame } from "@/components/pages/Frame";
 import { accessStamp } from "@/lib/domain/permissions";
 import { THEME_KEY, themeChoice } from "@/lib/domain/theme";
 import { MAX_NEW_PREFS, NEW_PREFIX } from "@/lib/domain/userPrefs";
+import { userCan } from "@/lib/server/access";
+import { connected } from "@/lib/server/assistant/provider";
 import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
 import { ownLine } from "@/lib/server/line";
 import { getUserPrefsByPrefix } from "@/lib/server/userPrefs";
@@ -37,7 +39,7 @@ export default async function AppLayout({ children }: Readonly<{ children: React
         <LineProvider line={ownLine(user)}>
           <TabAccessProvider hidden={[...hiddenTabsOf(user)]}>
             <AccessRefresh stamp={accessStamp(user)} />
-            <Frame user={{ id: user.id, name: user.name, isAdmin: user.isAdmin, isOwner: user.isOwner }} theme={themeChoice(jar.get(THEME_KEY)?.value)} kept={kept}>{children}</Frame>
+            <Frame user={{ id: user.id, name: user.name, isAdmin: user.isAdmin, isOwner: user.isOwner, asks: connected() && userCan(user, "assistant.use") }} theme={themeChoice(jar.get(THEME_KEY)?.value)} kept={kept}>{children}</Frame>
           </TabAccessProvider>
         </LineProvider>
       </body>
