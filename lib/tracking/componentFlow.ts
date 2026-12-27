@@ -242,7 +242,7 @@ export function bottlenecksOf(history: readonly FlowFact[], day: number, rules: 
     if (!w || b.daysToClear > w.daysToClear!) worst.set(k, b);
   }
   for (const b of worst.values()) b.worst = true;
-  return out.sort((a, b) => PRODUCT_LINES.indexOf(a.line) - PRODUCT_LINES.indexOf(b.line) || (b.daysToClear ?? Infinity) - (a.daysToClear ?? Infinity) || b.waiting - a.waiting);
+  return out.sort((a, b) => PRODUCT_LINES.indexOf(a.line) - PRODUCT_LINES.indexOf(b.line) || (b.daysToClear ?? -1) - (a.daysToClear ?? -1) || b.waiting - a.waiting);
 }
 
 const round1 = (n: number) => Math.round(n * 10) / 10;

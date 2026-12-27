@@ -133,6 +133,6 @@ function sheets(plan: PlansOverview): { name: string; rows: Record<string, strin
   return [
     { name: "Month plans", rows: plan.roads.map((r) => ({ Line: LINE_NAME[r.line], "Month plan": r.month, Planned: r.planned, Made: r.done, Left: r.left, "Needs a working day": r.needs === null ? "" : Math.round(r.needs * 10) / 10, "Makes a working day": r.pace === null ? "" : Math.round(r.pace * 10) / 10, "By the month's end": r.end === null ? "" : Math.round(r.end), State: STATE[r.state].word, Orders: r.plan?.changes ?? "" })) },
     { name: "By type", rows: plan.types.flatMap((t) => t.rows.map((r) => ({ Line: LINE_NAME[t.line], Type: r.kind, Orders: r.orders, Planned: r.planned, Made: r.made, Left: r.left, Late: r.late }))) },
-    { name: "Queues", rows: plan.queues.map((q) => ({ Line: LINE_NAME[q.line], Station: q.stage, "Working days to clear": q.days === null ? "" : Math.round(q.days * 10) / 10, "Days with papers": q.paperDays, "Of recorded days": q.ofDays, "Slowest component": q.component, "Its units waiting": q.units, "Components waiting there": q.waiting })) },
+    { name: "Queues", rows: plan.map.flatMap((m) => m.stops.filter((s) => s.state !== "with").map((s) => ({ Line: LINE_NAME[m.line], Station: s.name, "Working days to clear": s.days ?? "", "Days with papers": s.paperDays ?? "", "Of recorded days": s.ofDays ?? "", Component: s.part, "Its units waiting": s.units, "Components waiting there": s.ready, "Others, days not known": s.unknown }))) },
   ];
 }

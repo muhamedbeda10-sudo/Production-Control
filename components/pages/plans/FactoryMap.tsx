@@ -43,9 +43,9 @@ function Pile({ stop, room }: { stop: MapStop; room: number }) {
   );
 }
 
-/** Under ten days to a tenth, else whole. */
-const daysWord = (n: number) => { const x = n < 10 ? Math.round(n * 10) / 10 : Math.round(n); return `${formatFigure(x)} ${x === 1 ? "day" : "days"}`; };
-const hrefOf = (line: ProductLine, s: MapStop, d: PageDay) => dayHref(`${ordersHref("station", line)}&at=${s.station}${s.find ? `&find=${encodeURIComponent(s.find)}` : ""}`, d);
+/** To a tenth up to a day past the limit, so that the figure and its colour never disagree, else whole. */
+const daysWord = (n: number) => { const x = n < QUEUE_LIMITS.long + 1 ? Math.round(n * 10) / 10 : Math.round(n); return `${formatFigure(x)} ${x === 1 ? "day" : "days"}`; };
+const hrefOf = (line: ProductLine, s: MapStop, d: PageDay) => dayHref(`${ordersHref("station", line)}&at=${s.station}${s.state !== "cut" && s.part ? `&find=${encodeURIComponent(s.part)}` : ""}`, d);
 
 function Stop({ line, stop: s, room, d }: { line: ProductLine; stop: MapStop; room: number; d: PageDay }) {
   const words = (
@@ -55,11 +55,12 @@ function Stop({ line, stop: s, room, d }: { line: ProductLine; stop: MapStop; ro
       {s.state === "few" && <b className="fmap-days" aria-hidden>?</b>}
       {s.what && <span className="fmap-what">{s.what}</span>}
       <span className="fmap-sure">{s.sure}</span>
+      {s.unknown > 0 && <span className="fmap-sure">{s.unknown} more {s.unknown === 1 ? "component" : "components"}{s.state === "days" && ", days not known"}</span>}
     </span>
   );
   return (
     <li data-state={s.state} data-length={s.length ?? undefined}>
-      {s.state === "with" || s.state === "clear" ? <div className="fmap-stop"><Pile stop={s} room={room} />{words}</div> : <Link className="fmap-stop" href={hrefOf(line, s, d)}><Pile stop={s} room={room} />{words}</Link>}
+      {s.state === "with" ? <div className="fmap-stop"><Pile stop={s} room={room} />{words}</div> : <Link className="fmap-stop" href={hrefOf(line, s, d)}><Pile stop={s} room={room} />{words}</Link>}
     </li>
   );
 }

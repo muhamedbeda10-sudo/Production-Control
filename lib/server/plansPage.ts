@@ -7,7 +7,7 @@ import type { PageDay } from "@/lib/domain/pageDay";
 import type { PlanOrderRow } from "@/lib/domain/planCompare";
 import { stationListOf, type StationCount, type StationRow } from "@/lib/domain/stationList";
 import { kindRows, type KindRow } from "@/lib/tracking/workRules";
-import { lateLines, planChanges, planGrew, planRoad, readyKey, stationQueues, weekSays, type LateDay, type LateLine, type PlanGrew, type PlanRoad, type StationQueue, type WeekSays } from "@/lib/tracking/planRoads";
+import { lateLines, planChanges, planGrew, planRoad, weekSays, type LateDay, type LateLine, type PlanGrew, type PlanRoad, type WeekSays } from "@/lib/tracking/planRoads";
 import { factoryMap, type MapLine, type StationLoad } from "@/lib/tracking/factoryMap";
 import { bottlenecksView } from "./componentFlow";
 import { logError } from "./errorLog";
@@ -28,7 +28,7 @@ export interface PlansOverview {
   roads: PlanCard[]; workDays: number; monthEnd: string;
   /** Plans of other months with units still to make. */ older: { key: string; line: ProductLine; month: string; left: number }[];
   types: { line: ProductLine; rows: KindRow[] }[];
-  queues: StationQueue[]; /** Failed = the queues could not be read; early = no day is recorded up to the page's. */ queuesAre: "read" | "failed" | "early";
+  /** Failed = the queues could not be read; early = no day is recorded up to the page's. */ queuesAre: "read" | "failed" | "early";
   /** The stations of each line with what waits at them (R023, lib/tracking/factoryMap.ts). */ map: MapLine[];
   /** The transformers' week in work; null when no weekly sheet is in, or its orders are not the reader's to see. */ week: WeekSays | null;
 }
@@ -45,8 +45,6 @@ export async function plansOverview(day: string, lines: readonly ProductLine[]):
   const boards = lines.map((line) => ({ line, board: boardOfRun(run, line, day).board }));
   // what waits at each station, as Orders by station counts it
   const lists = boards.map(({ line, board }) => ({ line, list: stationListOf(board, new Map()) }));
-  const ready = new Map(lists.flatMap(({ line, list }) => list.stations.map((s) => [readyKey(line, s.station), s.ready] as const)));
-  const queues = stationQueues(flow?.rows ?? [], lines, ready);
   const month = linePlans(run, lines, day, pace, String(rep.inp.settings.offDays ?? ""));
   return {
     monthEnd: monthOf(day).to, workDays: month[0]?.workDays ?? 0,
@@ -56,18 +54,17 @@ export async function plansOverview(day: string, lines: readonly ProductLine[]):
       line, rows: kindRows(board.rows.filter((r) => r.required > 0 && r.held !== "closed").map((r) => ({ kind: typeOf(line, r.kva), held: r.held as HeldAt, required: r.required, made: r.made, left: r.left, late: lateMos.has(`${line}|${r.mo.toUpperCase()}`) })))
         .sort((a, b) => b.left - a.left || a.kind.localeCompare(b.kind, "en", { numeric: true })),
     })),
-    queues, queuesAre: flow === undefined ? "failed" : flow === null ? "early" : "read",
-    map: factoryMap(lists.map(({ line, list }) => ({ line, loads: list.stations.map((s) => loadOf(s, list.rows)) })), queues),
+    queuesAre: flow === undefined ? "failed" : flow === null ? "early" : "read",
+    map: factoryMap(lists.map(({ line, list }) => ({ line, loads: list.stations.map((s) => loadOf(s, list.rows)) })), flow?.rows ?? []),
     week: weekSays(week?.plan ?? null),
   };
 }
 
-/** A station's count, and the component most of it is of. */
+/** A station's count, and the components it is of. */
 function loadOf(s: StationCount, rows: readonly StationRow[]): StationLoad {
   const by = new Map<string, number>();
   for (const r of rows) if (r.station === s.station && !r.toMake && r.ready > 0) by.set(r.part, (by.get(r.part) ?? 0) + r.ready);
-  const [top] = [...by].sort((a, b) => b[1] - a[1]);
-  return { station: s.station, ready: s.ready, top: top ? { part: top[0], units: top[1] } : null };
+  return { station: s.station, ready: s.ready, parts: [...by].map(([part, units]) => ({ part, units })).sort((a, b) => b.units - a.units) };
 }
 
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);
