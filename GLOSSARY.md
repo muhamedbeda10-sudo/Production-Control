@@ -454,3 +454,8 @@ _Arabic_: توزيع اليوم
 One model + **SO** + **MO** of the demand, with its open **Units** of each **Assembly**.
 _Avoid_: row, order (alone)
 _Arabic_: سطر الطلب
+
+**Macro**:
+A name and its steps in order, run by one press in the round menu or the search: each step opens a page as it was set up and may take a report's Excel file. It saves no record
+_Avoid_: round, shortcut, script
+_Arabic_: ماكرو

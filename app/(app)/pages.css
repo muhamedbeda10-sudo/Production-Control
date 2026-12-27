@@ -437,3 +437,15 @@ p.new-links { display: flex; }
   .new-opens::before { content: ""; inline-size: min(420px, 86vw); aspect-ratio: 2; background: url("../../components/pages/signs/opens.webp") center / contain no-repeat; mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent); }
 }
 @keyframes new-opens { 80% { opacity: 1; } to { opacity: 0; visibility: hidden; } }
+
+/* the person's own macros (#1367): a name, and its steps under it */
+.new-macro{display:grid;gap:var(--hd-space-2);padding-block:var(--hd-space-3);border-block-start:1px solid var(--hd-border)}
+.new-macro-head{display:flex;flex-wrap:wrap;align-items:end;gap:var(--hd-space-2)}
+.new-macro-head>:first-child{flex:1 1 200px}
+.new-macro-steps{display:grid;gap:var(--hd-space-1);margin:0;padding-inline-start:0;list-style:none;counter-reset:step}
+.new-macro-steps li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--hd-space-2);min-block-size:36px;counter-increment:step}
+.new-macro-steps li::before{content:counter(step) ".";color:var(--hd-muted);font-variant-numeric:tabular-nums}
+.new-macro-steps li>.hd-grow{flex:1 1 180px;min-inline-size:0;overflow-wrap:anywhere}
+.new-macro[data-gone] strong{text-decoration:line-through}
+/* The bar of a macro stands over a phone's menu, not on it: a person goes from page to page while it is open */
+:root:has(.hd-bottom) .hd-stepbar { inset-block-end: calc(var(--hd-bottom-size, 57px) + 12px); }

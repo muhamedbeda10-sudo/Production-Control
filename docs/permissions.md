@@ -40,6 +40,7 @@
 | `report.delays` | Type a delayed MO's delay reason, recovery plan and expected date on a report's orders table | `/reports` | `report.delays` | TR, LV, MB |
 | `report.define` | Add, change, order or remove a report: its definition (the API's propose_report / propose_report_remove cards) | `/reports` | the owner only | TR, LV, MB |
 | `views.define` | Set the look of a table on this account: its sort, filters, columns and saved views (the API's propose_table_look card, ADR 0137) | `/admin/users` | the owner only | TR, LV, MB |
+| `macros.keep` | Run the round menu's macros, and make, change or remove one's own (the ring, the search, and the API's propose_macro card) | `/today` | none | TR, LV, MB |
 | `assistant.use` | Ask the assistant beside the pages, and keep one's own talks with it | `/today` | the owner only | TR, LV, MB |
 | `assistant.limit` | Set the assistant's limit for a month | `/today` | the owner only | TR, LV, MB |
 | `accounts.manage` | Manage the accounts: make one, change its admin standing, keys and screens, deactivate, delete or set its password (Admin › Users & Permissions) | `/admin/users` | the owner only | TR, LV, MB |
