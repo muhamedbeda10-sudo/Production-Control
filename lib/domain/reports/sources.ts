@@ -311,6 +311,19 @@ export const REPORT_SOURCES = [
       c("due", "Needed by", "day"), c("came", "Came since", "int"), c("short", "Short", "int"), c("state", "State"), c("reached", "Reached on", "day"), c("beside", "Why"), c("by", "Asked by")],
   },
   {
+    id: "dayThings", title: "The three things of the day", grain: "day", takes: ["day"],
+    about: "What to hear first on the day (R033), at most three rows in this order: the department that holds the most late orders, the request to a department most past its day and not done (as it stands now), the longest queue whose days are known, the papers not in. Each with its figure, its words and the page it opens.",
+    columns: [c("rank", "Place", "int"), c("kind", "Kind", "text", "late, ask, queue or paper"), ...LINE, c("to", "Department"), c("bom", "BoM"), c("mo", "MO"), c("figure", "Figure", "num"), c("unit", "Unit", "text", "orders, units, days or papers"),
+      c("title", "In short"), c("says", "In words"), c("href", "Opens")],
+  },
+  {
+    id: "monthCompare", title: "Better or worse than before", grain: "day", takes: ["day"],
+    about: "The day's month beside the month before on the same number of working days (Plans › Month against month, R034): a row a transformer component handed over off the MTR (kind handed over; the last 10 working days beside the 10 before while the month is under 8 working days old), and a row a department (kind department; month beside month once its papers hold the whole month before, else its last 10 working days beside the 10 before). Work on a day off counts on neither side. A department with papers on fewer than 8 days in 10 of either side is not compared: compared = no, with no change. What a department counts in pieces alone is a row of its own. Fewer handed over may only mean fewer ordered.",
+    columns: [c("kind", "Kind", "text", "handed over or department"), ...LINE, c("name", "Component / department"), c("unit", "Unit", "text", "components or pieces"), c("before", "Before", "int"), c("now", "Now", "int"),
+      c("change", "Change", "int"), c("percent", "Change %", "pct"), c("compared", "Compared", "text", "yes or no"), c("days", "Working days a side", "int"), c("daysBefore", "Days with papers before", "int"), c("daysNow", "Days with papers now", "int"),
+      c("nowFrom", "Now from", "day"), c("nowTo", "Now to", "day"), c("beforeFrom", "Before from", "day"), c("beforeTo", "Before to", "day")],
+  },
+  {
     id: "targets", title: "Targets", grain: "period", takes: ["period"],
     about: "Every target a day (Factory settings › Targets, #1011): the line, and the stage / component / machine it is narrowed to (Any = all), the target a day, from and to (empty = no bound), its state on the period's last day (in force, ended, future) and its note: the targets' history, what each period was held to.",
     columns: [c("line", "Line"), c("stage", "Stage"), c("component", "Component"), c("machine", "Machine"), c("perDay", "Target a day", "num"),
@@ -351,7 +364,7 @@ export const REPORT_SOURCES = [
     columns: [...LINE, c("component", "Component"), c("from", "From stage"), c("stage", "Waits before"), c("step", "Step", "text", "From stage → the stage it waits before (TR's last: Painting → MTR, finished not supplied)"),
       c("stepOrder", "Step order", "int", "The step's place on the route, to order the steps"), c("waiting", "Units waiting", "int"), c("mos", "MOs", "int"), c("mosList", "MOs (units)"),
       c("pace", "Pace a day", "num", "Units a day the stage made the component over the line's last 10 recorded days"), c("byTarget", "By target", "text", "yes when the pace is the component's target"),
-      c("daysToClear", "Days to clear", "num", "Units waiting ÷ pace, working days"), c("lastMoved", "Stage last moved", "day"), c("stalledSince", "Oldest wait since", "day", "The oldest last move of the stage on the MOs waiting; empty = none since the facts begin (03-12)"),
+      c("daysToClear", "Days to clear", "num", "Units waiting ÷ pace, working days; empty where the stage has papers of the component on fewer than 4 of those days"), c("paperDays", "Days with papers", "int", "The recorded days, of the line's last 10, the stage made the component on"), c("lastMoved", "Stage last moved", "day"), c("stalledSince", "Oldest wait since", "day", "The oldest last move of the stage on the MOs waiting; empty = none since the facts begin (03-12)"),
       c("worst", "Bottleneck", "text", "yes on the component's step that takes longest at its pace")],
   },
   {

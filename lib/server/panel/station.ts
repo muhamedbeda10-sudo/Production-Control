@@ -1,6 +1,5 @@
 import "server-only";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
-import { componentName } from "@/lib/domain/componentName";
 import { resolveLine, type ProductLine } from "@/lib/domain/lines";
 import type { PageDay } from "@/lib/domain/pageDay";
 import { typeOf } from "@/lib/domain/orderCalls";
@@ -12,6 +11,7 @@ import { boardOfRun } from "@/lib/server/orderBoard";
 import { lateList, ordersByStation, wordsOf } from "@/lib/server/ordersByStation";
 import { engineTracker, paperDay } from "@/lib/server/tracking";
 import { kindRows, type KindRow } from "@/lib/tracking/workRules";
+import { queueAt } from "@/lib/tracking/factoryMap";
 import { RECORDED_AS, STATION_STAGE } from "@/lib/tracking/panelSays";
 import { cellDays, type CellDay } from "./cellDays";
 
@@ -20,14 +20,14 @@ import { cellDays, type CellDay } from "./cellDays";
 
 export interface StationPart {
   part: string; waits: number; orders: number;
-  /** Working days of work at the pace; null = nothing made there lately. Undefined = its queue is not known. */ days?: number | null;
+  /** Working days of work at the pace; null = too few papers of it there to say (R023). Undefined = its queue is not known. */ days?: number | null; /** The recorded days it was made on here, of those the pace is over. */ papers?: { on: number; of: number };
   /** The orders its units wait on, as the station's list has them. */ rows: Pick<StationRow, "mo" | "bom" | "ready" | "left" | "late" | "product">[];
 }
 export interface StationPanel { kind: "station"; line: ProductLine; day: string; station: Station; name: string; parts: StationPart[]; late: number; orders: number; toMake: number; /** What it made of the part that waits longest. */ made: { part: string; days: CellDay[] } | null }
 
 const isStation = (s: string): s is Station => Object.hasOwn(STATION_LABEL, s);
-/** A name of a component on a list and in the facts: "Arrester" and "Arrester Bracket". */
-const same = (a: string, b: string) => { const [x, y] = [a.toLowerCase(), b.toLowerCase()]; return x === y || x.startsWith(`${y} `) || y.startsWith(`${x} `); };
+
+const daysOf = (q?: { daysToClear: number | null; paperDays: number; ofDays: number }) => (q ? { days: q.daysToClear, papers: { on: q.paperDays, of: q.ofDays } } : {});
 
 export async function stationPanel(q: URLSearchParams, d: PageDay): Promise<StationPanel | null> {
   const line = resolveLine(q.get("line")), at = q.get("at") ?? "";
@@ -36,11 +36,10 @@ export async function stationPanel(q: URLSearchParams, d: PageDay): Promise<Stat
   const [feed, flow] = await Promise.all([ordersByStation(line, d.day), bottlenecksView(asOf).catch((e: unknown) => { logError("[panel] the queues failed", e); return null; })]);
   if (!feed) return null;
   const rows = feed.list.rows.filter((r) => r.station === at && r.ready > 0), count = feed.list.stations.find((s) => s.station === at), stage = RECORDED_AS[STATION_STAGE[at]];
-  const queue = (flow?.rows ?? []).filter((r) => r.line === line && r.stage.toLowerCase() === stage.toLowerCase());
   const by = new Map<string, StationRow[]>();
   for (const r of rows) if (!r.toMake) by.set(r.part, [...(by.get(r.part) ?? []), r]);
   const parts = [...by].map(([part, mine]): StationPart => ({
-    part, waits: mine.reduce((n, r) => n + r.ready, 0), orders: new Set(mine.map((r) => r.mo)).size, days: queue.find((x) => same(componentName(x.component), part))?.daysToClear,
+    part, waits: mine.reduce((n, r) => n + r.ready, 0), orders: new Set(mine.map((r) => r.mo)).size, ...daysOf(queueAt(flow?.rows ?? [], line, at, part)),
     rows: [...mine].sort((a, b) => b.ready - a.ready).map(({ mo, bom, ready, left, late, product }) => ({ mo, bom, ready, left, late, product })),
   })).sort((a, b) => (b.days ?? -1) - (a.days ?? -1) || b.waits - a.waits);
   // the component that waits longest with a pace, else the one with the most units

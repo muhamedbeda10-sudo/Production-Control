@@ -39,6 +39,9 @@ import { kpisOf } from "@/lib/server/kpis";
 import { dataQualityKept } from "@/lib/server/dataQuality";
 import { machineOutput } from "@/lib/tracking/machineOutput";
 import { dayFacts, factPaperRows, factPartRows, factStageRows, shiftFacts } from "@/lib/server/facts";
+import { deptsCompare, handedCompare } from "@/lib/server/monthCompare";
+import type { Compared, DeptCompared, Sides } from "@/lib/tracking/monthCompare";
+import { dayThings } from "@/lib/server/threeThings";
 import { bottlenecksView, componentFinishView, forecastAccuracyView } from "@/lib/server/componentFlow";
 import type { ByLine } from "@/lib/tracking/watchList";
 import { withShotWait } from "@/lib/tracking/assemblyReadiness";
@@ -706,6 +709,19 @@ async function asks(): Promise<Row[]> {
     came: r.came, short: r.short, state: ASK_STATE_LABEL[r.state], reached: r.reached, beside: r.beside, by: r.by,
   }));
 }
+const THING_NAME = { late: "The late orders", ask: "The requests to the departments", queue: "The queues of the stations", paper: "The papers still owed" };
+async function dayThingRows(a: SourceArgs): Promise<Row[]> {
+  const { things, failed } = await dayThings(a.day);
+  // what could not be read is a row of its own: its silence is no good news
+  return [...things.map((t, i) => ({ ...t, ...withLine(t.line), rank: i + 1 as number | null })), ...failed.map((kind) => ({ kind, ...withLine(null), rank: null, to: "", bom: "", mo: "", figure: null, unit: "", title: `${THING_NAME[kind]} could not be read`, says: "", href: "" }))];
+}
+async function monthCompareRows(a: SourceArgs): Promise<Row[]> {
+  const [handed, depts] = await Promise.all([handedCompare(a.day), deptsCompare(a.day, PRODUCT_LINES)]), sides = depts?.sides;
+  const row = (kind: string, r: Compared, s: Sides) => ({ kind, ...withLine(r.line), name: r.name, unit: "components", before: r.before, now: r.now, change: (r.now - r.before) as number | null, percent: r.share, compared: "yes", days: s.days, daysBefore: null as number | null, daysNow: null as number | null, nowFrom: s.now.from, nowTo: s.now.to, beforeFrom: s.before.from, beforeTo: s.before.to });
+  const dept = (fair: string) => (r: DeptCompared) => ({ ...row("department", r, sides!), unit: r.pieces ? "pieces" : "components", compared: fair, ...(fair === "no" ? { change: null, percent: null } : {}), daysBefore: r.days[0], daysNow: r.days[1] });
+  const none = (kind: string, name: string) => ({ kind, ...withLine(null), name, unit: "", compared: "no", days: null });
+  return [...(handed?.sides ? handed.rows.map((r) => row("handed over", r, handed.sides)) : [none("handed over", "Not enough days of the MTR to compare yet")]), ...(sides ? [...depts.rows.map(dept("yes")), ...depts.left.map(dept("no"))] : [none("department", "Not enough days with papers to compare yet")])];
+}
 const withLine = (l: string | null) => { const line = (PRODUCT_LINES as readonly string[]).includes(l ?? "") ? (l as ProductLine) : null; return { line, lineName: line ? lineName(line) : null }; };
 
 async function factStages(a: SourceArgs): Promise<Row[]> {
@@ -791,7 +807,7 @@ async function weekOfPlan(a: SourceArgs): Promise<Row[]> {
 const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
   lines, shiftStages, shiftRun, unitsByDay, closedNoPaper, orders, delayedBoms, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
   departments, deptPieces, deptAttendance, machineLog, records, mtrWeek, checks, quality,
-  moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, delays, asks, targets,
+  moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, delays, asks, dayThings: dayThingRows, monthCompare: monthCompareRows, targets,
   factStages, factParts, factPapers, bottlenecks, componentFinish, kitComponents, forecastChecks, missingParts,
   workedOrders, orderWork, finishedOrders: finished, orderFollow, monthPlans: plansOfMonths, planChanges, weekPlan: weekOfPlan,
 };

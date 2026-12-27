@@ -13,6 +13,7 @@ export function PlansTabs({ here, d, week }: { here: PlansView; d: PageDay; /** 
       { value: "month", label: "Will it finish", href: to("month") },
       { value: "all", label: "Every plan", href: to("all") },
       ...(week ? [{ value: "week", label: "The week", href: to("week") }] : []),
+      { value: "months", label: "Month against month", href: to("months") },
       { value: "compare", label: "Compare with a list", href: to("compare") },
     ]} />
   );
