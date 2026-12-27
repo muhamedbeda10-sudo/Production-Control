@@ -311,3 +311,7 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
 @media (min-width: 1024px) { .hd-shell[data-corner] .new-order > :not(.new-rail) { padding-block-start: 52px; } }
 /* a report's name line stands above its bar, beside the search: its export buttons end before it */
 @media (min-width: 1024px) { .hd-shell[data-corner] .new-report-page > .hd-pagehead { padding-inline-end: calc(var(--hd-corner-size, 0px) + 24px); } }
+
+/* The assistant (ADR 0142): the app's own buttons in an answer; under it Hadi keeps the width of a sign for each. */
+.new-ask-ways { flex-wrap: wrap; }
+.hd-root .hd-answer-tools .new-ask-more { inline-size: auto; padding-inline: 12px; white-space: nowrap; }

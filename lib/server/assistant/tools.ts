@@ -143,6 +143,7 @@ const MENU: readonly Known[] = ((): Known[] => {
     ...[...nav.pages, ...nav.setup].map((p) => ({ term: p.label, also: "", kind: "page", text: `${p.title}.` })),
     // the cards that say what a word of a page means (#1317)
     ...allSaid().map(({ on, word, said }) => ({ term: word, also: on ?? "", kind: on ? `word on ${on}` : "word on the pages", text: [said.counts, said.rule, said.source && `From: ${said.source}.`].filter(Boolean).join(" ") })),
+    { term: "Assistant", also: "cost, limit, month, dollars", kind: "table of Setup", text: "Stands in Setup, Factory settings, Assistant: what the assistant's questions cost this month, and the limit it stops at." },
     { term: "Shift hours", also: "days off, change", kind: "table of Setup", text: "Stands in Setup, Factory settings, Shift hours: when each shift begins and ends, and the days off." },
     ...LIB_TABLES.map((t) => ({ term: t.title, also: "change", kind: "table of Setup", text: `Stands in ${inSetup(t.group)}, and is changed there. Its columns: ${t.columns.map((c) => c.header).join(", ")}.` })),
   ];

@@ -29,15 +29,20 @@ import { signOut, signOutEverywhere } from "@/lib/signOut";
 
 const ICON = 18;
 // The frame holds the page, so a part of it that does not come (a release went out under an open page) must not take the
-// page and the words typed on it down: the card stays away, the size of the words says to reload.
+// page and the words typed on it down: the card stays away, the assistant and the size of the words say to reload.
 const Explains = dynamic(() => import("@/components/pages/Explains").catch(() => () => null), { ssr: false });
-const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice").then((m) => m.default).catch(() => SizeMissing), { ssr: false });
+const AssistantOpen = dynamic(() => import("@/components/pages/assistant/AssistantOpen").then((m) => m.default).catch(() => () => null), { ssr: false });
+const AssistantPanel = dynamic(() => import("@/components/pages/assistant/AssistantPanel").then((m) => m.default).catch(() => PartMissing), { ssr: false });
+const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice").then((m) => m.default).catch(() => PartMissing), { ssr: false });
 
-function SizeMissing({ onClose }: { value: ChosenSizes; onChange: (s: ChosenSizes) => void; onClose: () => void }) {
+function PartMissing({ onClose }: { onClose: () => void }) {
   const toast = useToast();
   useEffect(() => { toast("This did not open. Save what you typed, then reload the page."); onClose(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }
+
+/** It reads and answers; nothing it is asked for is done yet (ADR 0142, the first release). */
+const WORDS = { askAbout: "Ask about anything in the app: this page, an order, a figure and why it is so." };
 
 const TopSlot = createContext<HTMLElement | null>(null);
 /** What the page on screen puts in the top bar: its day and shift. */
@@ -46,14 +51,14 @@ export function InTop({ children }: { children: ReactNode }) {
   return slot && createPortal(children, slot);
 }
 
-export interface FrameUser { id: number; name: string; isAdmin: boolean; isOwner: boolean }
+export interface FrameUser { id: number; name: string; isAdmin: boolean; isOwner: boolean; /** May ask the assistant, and it is connected. */ asks: boolean }
 
 export function Frame({ user, theme, kept, children }: { user: FrameUser; theme: ThemeChoice | null; /** What the person set on these pages before. */ kept: { key: string; value: string }[]; children: ReactNode }) {
   const [store] = useState(() => keptStore(kept)); // one for the visit: another one is read again
   const [sizes, setSizes] = useState(() => sizesOf(store.read("sizes")));
   const keepSizes = (next: ChosenSizes) => { setSizes(next); store.write("sizes", next); };
   return (
-    <HadiProvider fullPage store={store} density={sizes.density} textSize={sizes.text} locale="en-GB" theme={useThemeChoice(theme)} link={NextLink}>
+    <HadiProvider fullPage strings={WORDS} store={store} density={sizes.density} textSize={sizes.text} locale="en-GB" theme={useThemeChoice(theme)} link={NextLink}>
       <ToastProvider><Shell user={user} sizes={sizes} onSizes={keepSizes}>{children}</Shell></ToastProvider>
     </HadiProvider>
   );
@@ -63,7 +68,8 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
   const pathname = usePathname(), query = useSearchParams().toString(), router = useRouter();
   const canSee = useCanSee(), counts = useNavCounts(), carryLine = useCarryLine(), version = useNewVersion(), phone = useMedia("(max-width: 1023px)");
   useKeepPlace();
-  const [slot, setSlot] = useState<HTMLElement | null>(null), [finding, setFinding] = useState(false), [sizing, setSizing] = useState(false);
+  const [slot, setSlot] = useState<HTMLElement | null>(null), [finding, setFinding] = useState(false), [sizing, setSizing] = useState(false), [asking, setAsking] = useState(false);
+  const closeAsking = () => setAsking(false);
   const nav = appNav({ canSee, isAdmin: user.isAdmin, isOwner: user.isOwner }, { pathname: pathname, search: query });
   // a link takes the day or period picked along, and the line on screen where the page reads one
   const go = (p: NavPage) => carryPeriod(p.allLines ? p.href : carryLine(p.href), query);
@@ -94,6 +100,8 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
       onSearch={() => setFinding(true)} searchWords="Find an MO or BoM"
       // a phone has no foot of the menu, so Setup stands in its bar
       foot={!phone && foot} notifications={phone && foot}
+      assistant={user.asks && <AssistantOpen open={asking} onOpen={setAsking} />}
+      panel={user.asks && asking && <AssistantPanel page={here?.label ?? "This page"} onClose={closeAsking} />}
       banner={version && <Banner kind="update" action={<><Button onClick={version.reload}>Reload now</Button><Button variant="quiet" onClick={version.later}>Later</Button></>} />}
     >
       <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>

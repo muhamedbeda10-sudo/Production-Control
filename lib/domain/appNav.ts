@@ -70,7 +70,7 @@ export function appNav(a: NavAccess, at: NavLocation): AppNav {
   ];
 
   const table = new URLSearchParams(at.search ?? "").get("table") ?? "", spec = libTable(table);
-  const group = table === "hours" ? "settings" : spec ? groupOf(spec) : "maps";
+  const group = table === "hours" || table === "assistant" ? "settings" : spec ? groupOf(spec) : "maps";
   const inLibrary = under(LIBRARY), seesLibrary = a.canSee(LIBRARY);
   const setup = [
     ...only({ id: "maps", href: LIBRARY, label: "Parts maps", icon: "library", title: "Each BoM's parts, and the gaps in them", open: seesLibrary, on: inLibrary && group !== "settings" && group !== "forms" }),

@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+import { turnsOf } from "@/components/pages/assistant/turns";
+import { withOrders } from "@/lib/domain/assistant/links";
+import { ROW_LETTERS, rowSaid, seesSaid } from "@/lib/domain/assistant/picked";
+import { askSchema } from "@/lib/schemas/assistant";
+import type { AskShown } from "@/lib/server/assistant/talks";
+
+// What the assistant's panel shows and sends (#1330). The figures and the names are the server's; here is only their look.
+
+const asked = (a: Partial<AskShown>): AskShown => ({ id: 1, question: "إيه المتأخر؟", more: false, state: "done", doing: "", why: null, error: "", answer: null, at: "2026-12-27T10:00:00.000Z", ...a });
+
+describe("the orders an answer names", () => {
+  it("open their page, the longer name before one it begins with", () => {
+    expect(withOrders("71001-002 قبل 71001", ["71001", "71001-002"])).toBe("[71001-002](/trace?mo=71001-002) قبل [71001](/trace?mo=71001)");
+  });
+  it("are found with an Arabic letter joined before them, and never inside another number", () => {
+    expect(withOrders("و71001 مش 710012 ولا A71001 ولا 71001-9", ["71001"])).toBe("و[71001](/trace?mo=71001) مش 710012 ولا A71001 ولا 71001-9");
+  });
+  it("stay plain in a line of figures, and with no orders nothing changes", () => {
+    expect(withOrders("= 71001 | 5 | left", ["71001"])).toBe("= 71001 | 5 | left");
+    expect(withOrders("71001", [])).toBe("71001");
+  });
+  it("are escaped in the address", () => {
+    expect(withOrders("PF01/MO/7 (x)", ["PF01/MO/7 (x)"])).toBe("[PF01/MO/7 (x)](/trace?mo=PF01%2FMO%2F7+%28x%29)");
+  });
+});
+
+describe("the rows picked on a page", () => {
+  it("say each cell under its head, and nothing for an empty one", () => {
+    expect(rowSaid([{ head: "", said: "" }, { head: " Order ", said: "71001\n" }, { head: "Qty", said: "5" }, { head: "Note", said: " " }, { head: "", said: "Late" }])).toBe("Order: 71001 · Qty: 5 · Late");
+  });
+  it("are never longer than the server takes", () => {
+    const row = rowSaid([{ head: "Note", said: "ك".repeat(2000) }]);
+    expect(row).toHaveLength(ROW_LETTERS);
+    expect(askSchema.safeParse({ question: "ليه؟", place: "/orders", picked: [row], pickedOf: 90 }).success).toBe(true);
+  });
+  it("stand beside the page's name with their count", () => {
+    expect([seesSaid("Orders", 0), seesSaid("Orders", 1), seesSaid("Orders", 1200)]).toEqual(["Orders", "Orders, 1 row picked", "Orders, 1,200 rows picked"]);
+  });
+});
+
+describe("the turns of a conversation", () => {
+  it("show what is being looked up while it is written", () => {
+    expect(turnsOf([asked({ state: "working", doing: "Reading the orders" })])).toMatchObject([
+      { id: "q1", from: "person", text: "إيه المتأخر؟" }, { id: "a1", from: "assistant", state: "writing", steps: [{ label: "Reading the orders", state: "running" }] },
+    ]);
+  });
+  it("say why there is no answer", () => {
+    expect(turnsOf([asked({ state: "failed", error: "Ask for a part of it." })])[1]).toMatchObject({ state: "failed", error: "Ask for a part of it." });
+  });
+  it("take the answer apart, with what it was read from", () => {
+    const [, a] = turnsOf([asked({ answer: { text: "71001 متأخر.\n\n= ناقص | 5 | وحدة", next: [], buttons: [{ label: "Open Orders", href: "/orders" }], sources: [{ title: "Orders", said: "status is Delayed", href: "/orders" }, { title: "Rules", said: "", href: null }], orders: ["71001"] } })]);
+    expect(a.answer).toMatchObject({ says: "[71001](/trace?mo=71001) متأخر.", figures: [{ label: "ناقص", value: "5", note: "وحدة" }] });
+    expect(a.sources).toEqual([{ label: "Orders", note: "status is Delayed", href: "/orders" }, { label: "Rules" }]);
+    expect(a.body).toBeTruthy();
+  });
+});
