@@ -180,6 +180,9 @@ async function freshDays(from: string, to: string, turn: EngineTurn = "page"): P
   return want.map(dayDate);
 }
 
+/** The stored days of a period are of the inputs in force once this ended. */
+export async function factDaysBuilt(from: string, to: string): Promise<void> { await freshDays(from, to); }
+
 const PERIOD = (days: Date[]) => ({ where: { day: { in: days } }, orderBy: [{ day: "asc" as const }, { id: "asc" as const }] });
 
 /** A period's facts, oldest day first (the report sources factStages / factParts / factPapers). */
