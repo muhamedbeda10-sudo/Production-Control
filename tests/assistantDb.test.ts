@@ -55,7 +55,7 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
   it("reads, answers with the real figures, and sends out no order number", async () => {
     const r = await ask(model(call("ask_rows", { set: "orders", show: ["mo", "remaining"] }), () => text(`[[O1]] still has [[${/(a\d+)=596/.exec(JSON.stringify(asked.at(-1)))![1]}]] units.\n\nNext: Why [[O1]]? | 12 more?\nTitle: The late order`)), `ليه ${ORDER} متأخر؟`);
     expect(r).toMatchObject({ state: "done", why: null });
-    expect(r.answer).toMatchObject({ text: `${ORDER} still has 596 units.`, next: [`Why ${ORDER}?`], orders: [ORDER], sources: [{ href: "/orders" }] });
+    expect(r.answer).toMatchObject({ text: `${ORDER} still has 596 units.`, next: [`Why ${ORDER}?`], orders: [ORDER], sources: [{ href: "/orders?view=order" }] });
     expect(JSON.stringify(asked)).not.toContain("40999");
     expect(await T.talksOf(owner)).toMatchObject([{ title: "The late order", busy: false }]);
     expect(await db.assistantSpend.findMany()).toMatchObject([{ asks: 1 }]);
