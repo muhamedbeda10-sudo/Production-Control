@@ -13,6 +13,7 @@ import { CARD_KINDS, CARD_PIECES, shippedPieces } from "@/lib/domain/cardPieces"
 import { CARD_NAME, PIECE_WORDS } from "@/lib/domain/cardPieceWords";
 import { cardLists } from "@/lib/server/cardPieces";
 import { drawingOf } from "@/lib/domain/assistant/drawing";
+import { KEPT_MOST, KEPT_WORD, keptOf, noteOn, NOTES_MOST, NOTICED, NOTICED_MOST, NOTICED_WORDS, sameName, type KeptKind, type NoteAsk } from "@/lib/domain/assistant/kept";
 import { Spoken } from "@/lib/domain/assistant/spoken";
 import { CHANGES } from "@/lib/domain/assistant/changes";
 import type { Given } from "@/lib/domain/assistant/answer";
@@ -37,6 +38,7 @@ import { listReports } from "@/lib/server/reports/store";
 import { sourceRead } from "@/lib/server/reports/view";
 import { goingOut, prepared } from "./cards";
 import { handOver } from "./handOver";
+import { keptOfUser } from "./kept";
 import { lookUp } from "./lookUp";
 import { howTo, prepareChange, readApp } from "./appTools";
 import { makeExcel } from "./makeExcel";
@@ -44,7 +46,7 @@ import { readFile as readSent } from "./readFile";
 
 // What the assistant's tools do (ADR 0142): each reads what the pages and the reports read, and hands the model symbols.
 
-export interface Desk { ledger: Ledger; names: Names; now: Date; /** Whose question it is. */ userId: number; /** The changes prepared for this answer. */ cards: { id: number; key: string }[]; /** The things its reads were narrowed to, for the drawing under it. */ seen: Seen[]; /** What stands under this answer (#1376). */ given: Given[]; /** What the person typed for this change, over the questions it took. */ asked: string; /** All they said in this talk. */ spoken: string; /** Asked on a phone, where no page opens (#1375). */ phone: boolean; /** The files sent in this talk, by their symbol (P1). */ papers: ReadonlyMap<string, AskFile> }
+export interface Desk { ledger: Ledger; names: Names; now: Date; /** Whose question it is. */ userId: number; /** The changes prepared for this answer. */ cards: { id: number; key: string }[]; /** The things its reads were narrowed to, for the drawing under it. */ seen: Seen[]; /** What stands under this answer (#1376). */ given: Given[]; /** What it remembers or forgets once the answer is shown. */ notes: NoteAsk[]; /** What the person typed for this change, over the questions it took. */ asked: string; /** All they said in this talk. */ spoken: string; /** Asked on a phone, where no page opens (#1375). */ phone: boolean; /** The files sent in this talk, by their symbol (P1). */ papers: ReadonlyMap<string, AskFile> }
 
 /** The names of the plans in force, the open orders and the accounts: what is hidden in the words a person types. */
 const planNames = oncePerInputs(async (): Promise<(NameList & { names: string[] })[]> => {
@@ -82,7 +84,7 @@ const plainNames = oncePerInputs(async (): Promise<{ what: string; names: string
 export async function deskOf(ledger: Ledger, now: Date, userId: number, asked = "", files: readonly AskFile[] = [], phone = false, spoken = asked): Promise<Desk> {
   const [lists, people] = await Promise.all([planNames(), prisma.user.findMany({ select: { name: true, email: true } })]);
   const said = people.flatMap((u) => [u.name, u.email]).filter((x): x is string => !!x?.trim());
-  return { ledger, names: new Names([...lists, { k: "U", names: said }]), now, userId, cards: [], seen: [], given: [], asked, spoken, phone, papers: new Map(files.map((f, i) => [`P${i + 1}`, f])) };
+  return { ledger, names: new Names([...lists, { k: "U", names: said }]), now, userId, cards: [], seen: [], given: [], notes: [], asked, spoken, phone, papers: new Map(files.map((f, i) => [`P${i + 1}`, f])) };
 }
 
 /** The rows of a set as a question reads them, or why there are none. */
@@ -253,11 +255,56 @@ function draw(d: Desk, { title, html }: { title: string; html: string }): string
   return "Drawn: it stands under your answer. Say in one or two sentences what it shows, and do not repeat its figures in a table.";
 }
 
+/** Words of the person's to be kept, with the real names in them: no figure and no day of the records, and no number that
+ *  the person did not say. A machine's own name may hold one. */
+async function keptWords(d: Desk, said: string): Promise<string> {
+  const no = (why: string): never => { throw new Refused(`${why} A figure or a day of the records is not kept: it is read anew each time. Say it without.`); };
+  let bare = said.replace(/(?:\[\[\s*)?(?<![A-Za-z\p{N}])([aOSBCUX]\d+)(?![\p{L}\p{N}])(?:\s*\]\])?/gu, (as, s: string) => {
+    const f = d.ledger.figureOf(s);
+    if (f && !(f.f === "text" && /\p{L}/u.test(String(f.v)))) no(`${as} is a figure.`);
+    return f || d.ledger.nameOf(s) ? " " : as;
+  });
+  for (const n of (await plainNames()).flatMap((p) => p.names).filter((n) => /\d/.test(n)).sort((a, b) => b.length - a.length)) bare = bare.split(n).join(" ");
+  const strange = new Spoken(d.spoken).strange(bare);
+  if (strange) no(`The person did not say "${strange}".`);
+  const real = d.ledger.meant(said);
+  if (real.includes("[[")) throw new Refused("It holds a symbol that was never given.");
+  return real;
+}
+
+/** Something of the person for every later talk (#1410): checked here, kept once the answer is shown. */
+async function remember(d: Desk, i: { kind: KeptKind; name: string; words?: string; old?: string; forget?: boolean }): Promise<string> {
+  if (d.notes.length >= NOTES_MOST) throw new Refused(`${NOTES_MOST} are kept or forgotten with one answer. Say which are done and which are not yet, and that the rest go with their next word or in the list of what is kept.`);
+  const all = await keptOfUser(d.userId);
+  // a name the person wrote may hold a customer or an order, which was told as its symbol
+  const real = (said: string) => all.find((k) => sameName(k.name, d.ledger.meant(said)) || sameName(d.names.hidden(k.name, d.ledger), said.replace(/\[\[\s*(\w+)\s*\]\]/g, "$1")))?.name;
+  const name = real(i.name) ?? (await keptWords(d, i.name)).trim(), old = i.old === undefined ? undefined : real(i.old);
+  const note: NoteAsk = { kind: i.kind, name, words: null, ...(old && { old }) }, was = noteOn(all, note);
+  if (i.forget) {
+    if (!was) throw new Refused(`Nothing is kept under "${i.name}".`);
+    note.kind = was.kind; note.name = was.name;
+  } else {
+    const k = keptOf({ kind: i.kind, name, words: await keptWords(d, i.words ?? "") });
+    if (typeof k === "string") throw new Refused(k);
+    if (NOTICED.has(k.kind) && k.words.length > NOTICED_WORDS) throw new Refused(`What you notice is kept in ${NOTICED_WORDS} letters at most.`);
+    if (i.old !== undefined && !old) throw new Refused(`Nothing is kept under "${i.old}".`);
+    if (was && old && !sameName(was.name, old)) throw new Refused("Both names are kept. Forget the old one, and put the new words under the other.");
+    const makesRoom = NOTICED.has(k.kind) && all.filter((x) => NOTICED.has(x.kind)).length >= NOTICED_MOST;
+    if (!was && !makesRoom && all.length + d.notes.length >= KEPT_MOST) throw new Refused(`${KEPT_MOST} things are kept already. Say so, and that one has to be removed first.`);
+    if (was && was.kind === k.kind && sameName(was.name, k.name) && was.words === k.words) return "It is kept with these words already.";
+    Object.assign(note, k);
+  }
+  const at = d.notes.findIndex((n) => n.kind === note.kind && sameName(n.name, note.name));
+  if (at >= 0) d.notes.splice(at, 1);
+  d.notes.push(note);
+  return `${note.words === null ? "Forgotten" : `Kept (${KEPT_WORD[note.kind]})`} with this answer. The app says it under it.`;
+}
+
 /** What the page says while a tool works. */
 export function doingOf(name: string, input: unknown): string {
   const set = name === "ask_rows" ? sourceOf(String((input as { set?: unknown })?.set ?? "")) : null;
   if (name === "prepare_change" || CHANGES.some((c) => c.name === name)) return "Preparing the change";
-  return set ? `Reading ${set.title.replace(/^(Plan Tracker|Facts): /, "")}` : ({ look_up: "Working it out from the records", look_at_order: "Reading the order", work_out: "Working out", find: "Looking it up", explain: "Reading what it means", open_page: "Finding the page", hand_over: "Fetching it", make_excel: "Making the Excel file", read_file: "Reading the file", draw: "Drawing it", paper_guide: "Reading how the paper is read" }[name] ?? "Looking");
+  return set ? `Reading ${set.title.replace(/^(Plan Tracker|Facts): /, "")}` : ({ look_up: "Working it out from the records", look_at_order: "Reading the order", work_out: "Working out", find: "Looking it up", explain: "Reading what it means", open_page: "Finding the page", hand_over: "Fetching it", remember: "Remembering it", make_excel: "Making the Excel file", read_file: "Reading the file", draw: "Drawing it", paper_guide: "Reading how the paper is read" }[name] ?? "Looking");
 }
 
 /** One call of the model, carried out: what it is told, and whether it was refused. Never throws. */
@@ -268,7 +315,7 @@ export async function carriedOut(d: Desk, name: string, input: unknown): Promise
   if (!checked.ok) return { said: checked.error, refused: true };
   try {
     const i = checked.input, change = CHANGES.find((c) => c.name === name);
-    const said = change ? await prepared(d, change, i) : name === "ask_rows" ? await askRows(d, i) : name === "look_up" ? await lookUp(d, i) : name === "look_at_order" ? await lookAtOrder(d, i) : name === "work_out" ? workedOut(i as WorkIn, d.ledger) : name === "find" ? await find(d, i) : name === "explain" ? await explain(d, i) : name === "paper_guide" ? await paperGuide(d, i) : name === "hand_over" ? await handOver(d, i) : name === "make_excel" ? await makeExcel(d, i) : name === "draw" ? draw(d, i) : name === "how_to" ? howTo(i) : name === "read_app" ? await readApp(d, i) : name === "prepare_change" ? await prepareChange(d, i) : name === "read_file" ? await readSent(d, i) : name === "card_pieces" ? await cardPieces() : openPage(d, i);
+    const said = change ? await prepared(d, change, i) : name === "ask_rows" ? await askRows(d, i) : name === "look_up" ? await lookUp(d, i) : name === "look_at_order" ? await lookAtOrder(d, i) : name === "work_out" ? workedOut(i as WorkIn, d.ledger) : name === "find" ? await find(d, i) : name === "explain" ? await explain(d, i) : name === "paper_guide" ? await paperGuide(d, i) : name === "hand_over" ? await handOver(d, i) : name === "make_excel" ? await makeExcel(d, i) : name === "draw" ? draw(d, i) : name === "remember" ? await remember(d, i) : name === "how_to" ? howTo(i) : name === "read_app" ? await readApp(d, i) : name === "prepare_change" ? await prepareChange(d, i) : name === "read_file" ? await readSent(d, i) : name === "card_pieces" ? await cardPieces() : openPage(d, i);
     return { said, refused: false };
   } catch (e) {
     if (e instanceof Refused) return { said: goingOut(d, e.message), refused: true }; // no real name, whatever the refusal quotes

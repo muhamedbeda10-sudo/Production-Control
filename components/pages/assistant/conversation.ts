@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { askAssistant, changeAssistantTalk, decideAssistantCard, mendAssistantCard, stopAssistant } from "@/app/assistant/actions";
+import { askAssistant, changeAssistantTalk, decideAssistantCard, mendAssistantCard, stopAssistant, undoAssistantNoted } from "@/app/assistant/actions";
 import type { Kept } from "@/lib/domain/assistant/kept";
 import type { CardShown } from "@/lib/domain/assistant/changes";
 import type { RowEdit } from "@/lib/domain/assistant/records";
@@ -161,6 +161,14 @@ export async function pressCard(card: CardShown, save: boolean): Promise<string 
   if (held.asks.some((a) => a.cards.some((x) => x.id === card.id))) putCard(now || card);
   if (now && now.state !== "waiting") return now.error || null;
   return r?.error ?? "The connection was lost. Look whether it says saved before you press again.";
+}
+
+/** One thing it remembered under an answer, taken back; the words are why it was not. */
+export async function undoNoted(ask: number, at: number): Promise<string | null> {
+  const r = await undoAssistantNoted({ id: ask, at }).catch(() => null);
+  if (!r?.ok) return r?.error ?? "This did not reach the server. Check your connection and try again.";
+  put(ask, r.data);
+  return null;
 }
 
 /** A row of a paper put right on its card, or taken out; none: its figures taken again. The card comes anew, or says why

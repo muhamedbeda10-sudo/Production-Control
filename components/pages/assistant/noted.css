@@ -1,0 +1,8 @@
+/* what the assistant remembered with an answer (#1410) */
+.new-noted { display: grid; margin: 0; padding: 0; list-style: none; border-inline-start: 2px solid var(--hd-brand); }
+.new-noted li { display: flex; align-items: center; gap: var(--hd-space-1); margin: 0; padding-inline-start: var(--hd-space-2); color: var(--hd-muted); font-size: var(--hd-fs-note); }
+.new-noted li > svg { flex: none; color: var(--hd-brand); }
+.new-noted li > span { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
+.new-noted b { color: var(--hd-text); font-weight: 600; }
+.new-noted small { display: block; font-size: inherit; text-align: start; }
+.new-noted li[data-undone] > svg { color: inherit; }

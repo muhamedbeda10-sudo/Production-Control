@@ -24,7 +24,11 @@ On its way since 27-12 (ADR 0142, #1328), in four releases; the first answers qu
 
 **Any change the API has a card for** (#1384): `how_to`, `read_app` and `prepare_change` over the lists `APP_READS` and `APP_CHANGES` (`lib/domain/assistant/appTools.ts`). What is on no list is not reached. Words typed on papers and rows are left out of what a read sends.
 
-**It asks back and it keeps** (#1384): an answer may end in choices that are pressed; how the person likes to be answered, their named ways of working, their own words and decisions stand in `AssistantKept`, each kept by their press, shown and removed in the panel, and told to the model with every talk. None of it overrides a rule, a right or a figure.
+**It asks back and it keeps** (#1384): an answer may end in choices that are pressed; how the person likes to be answered, their named ways of working, their own words and decisions stand in `AssistantKept`, shown and removed in the panel, and told to the model with every talk. None of it overrides a rule, a right or a figure.
+
+**Speaking** (#1411): the microphone (`components/pages/assistant/Speak.tsx`, on a phone and beside the pages) is the browser's own: Chrome sends the sound to Google and Safari to Apple, who give back the words; the app and the model get the words alone. Reading aloud stays on the device.
+
+**It builds a memory of the person by itself** (#1410): the tool `remember` keeps, changes or forgets one thing with no press, once the answer is shown; beside what they told it, what it noticed (`habit`) and what they follow now (`follow`), of which the newest fifteen stay. A new talk is told the last questions of the others, so that it sees what they come back to. A line under the answer says what was kept, with an undo and the way to the list (`Noted.tsx`). A figure or a day of the records is refused, and only the person's own words are a reason to keep anything.
 
 **It hands over** (#1376, #1384): a kept paper's photo, an order's picture, a report's Excel, an Excel file it makes (`make_excel`: blocks, charts, lists, formulas; `lib/domain/assistant/madeBook.ts` lays it out, `lib/excel/madeBook.ts` writes it, 14 days kept), one like a file that was sent (`read_file`), and a free drawing (`draw`). A photo of a paper never goes through the provider on this way. A file has no macros. Each opens over the screen (`PictureView`, `PaperDialog`, `BookView` over `lib/excel/bookSeen.ts`) and leaves by the same two buttons, `TakeFile`.
 

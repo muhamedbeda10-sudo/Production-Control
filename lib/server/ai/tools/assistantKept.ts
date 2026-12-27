@@ -11,12 +11,12 @@ import type { ActionDef, ReadTool } from "./types";
 
 export const getAssistantKept: ReadTool<Record<string, never>> = {
   kind: "read", name: "get_assistant_kept", title: "Reading what is kept", access: "assistant.use",
-  description: "What the app's assistant keeps of this account and is told in every talk: how to answer (manner), named ways of working (way), the person's own words for things (word), what they decided (decision), each with its name, words and the day it was last said.",
+  description: "What the app's assistant keeps of this account and is told in every talk: how to answer (manner), named ways of working (way), the person's own words for things (word), what they decided (decision), what it noticed of them by itself (habit) and what they follow now (follow), each with its name, words and the day it was last said.",
   schema: { type: "object", additionalProperties: false, properties: {} },
   run: guarded(async (_i, { user }) => json(await keptOfUser(user.id)), "read what the assistant keeps"),
 };
 
-const KIND = { type: "string", enum: [...KEPT_KINDS], description: "manner = how to answer them; way = a way of working, followed when they say its name; word = their own word for a thing; decision = what they decided, to be reminded of" } as const;
+const KIND = { type: "string", enum: [...KEPT_KINDS], description: "manner = how to answer them; way = a way of working, followed when they say its name; word = their own word for a thing; decision = what they decided, to be reminded of; habit = what they come back to or put right; follow = what they are after now" } as const;
 const NAME = { type: "string", minLength: 1, maxLength: KEPT_NAME, description: "A few words it is known by; for a word, the word itself." } as const;
 
 const keepCard: ActionDef<KeptIn> = {

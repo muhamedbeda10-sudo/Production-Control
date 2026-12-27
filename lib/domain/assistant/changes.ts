@@ -6,7 +6,6 @@ import type { AiActionStatus } from "@/lib/domain/aiActions";
 import { DELAY_REASONS, RECOVERY_MAX } from "@/lib/domain/delayNotes";
 import { DOWNTIME_REASONS, MAX_STOP_HOURS, STOP_STEP } from "@/lib/domain/downtime";
 import { CARD_KINDS, PIECE_MOST } from "@/lib/domain/cardPieces";
-import { KEPT_KINDS, KEPT_NAME, KEPT_WORDS } from "./kept";
 import { RECORDS_INPUT, type PaperShown } from "./records";
 import { ROSTER_DEPTS, WORK_CENTRES } from "@/lib/domain/shifts";
 
@@ -53,19 +52,6 @@ export const CHANGES: readonly ChangeDef[] = [
     name: "prepare_records", card: "propose_record_papers", save: "Record them", days: ["day"],
     description: "Prepares the rows of one paper, or rows the person typed: production, attendance and work on no plan, of one day and one shift. Read paper_guide first. Each paper has its own.",
     input_schema: RECORDS_INPUT,
-  },
-  {
-    name: "prepare_keep", card: "propose_assistant_keep", save: "Keep it",
-    description: "Prepares one thing to keep of the person for every later talk, when they say how they want to be answered or treated, teach a way of working, give their own word for a thing, say what they decided, or ask you to remember. The same kind and name puts the new words in the place of the old.",
-    input_schema: obj({
-      kind: { type: "string", enum: [...KEPT_KINDS], description: "manner = how to answer them; way = a way of working, followed later by its name; word = their own word for a thing; decision = what they decided" },
-      name: { type: "string", maxLength: KEPT_NAME, description: "a few words it is known by; for a word, the word itself" }, words: { type: "string", maxLength: KEPT_WORDS, description: "what to keep, whole, in the person's own words" },
-    }, ["kind", "name", "words"]),
-  },
-  {
-    name: "prepare_forget", card: "propose_assistant_forget", save: "Remove it",
-    description: "Prepares to keep one of those things no more.",
-    input_schema: obj({ kind: { type: "string", enum: [...KEPT_KINDS] }, name: { type: "string", maxLength: KEPT_NAME, description: "its name as it is kept" } }, ["kind", "name"]),
   },
   {
     name: "prepare_card_pieces", card: "propose_card_pieces", save: "Change the card",

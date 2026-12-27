@@ -13,7 +13,7 @@ import { SYSTEM } from "@/lib/domain/assistant/prompt";
 import { lookOf } from "@/lib/domain/assistant/seen";
 import { takenApart } from "@/lib/domain/assistant/reply";
 import { TOOLS } from "@/lib/domain/assistant/tools";
-import { cutTo } from "@/lib/domain/assistant/words";
+import { cutTo, cutWord } from "@/lib/domain/assistant/words";
 import { factoryClock, factoryDayISO } from "@/lib/domain/dates";
 import { userCan } from "@/lib/server/access";
 import { logError } from "@/lib/server/errorLog";
@@ -21,7 +21,7 @@ import { inputsStamp } from "@/lib/server/tracking";
 import { monthOf, spend, trouble } from "./month";
 import { Away, type Block, type Message, type Provider } from "./provider";
 import { cardsTold } from "./cards";
-import { keptOfUser } from "./kept";
+import { askedLately, keptOfUser, remembered } from "./kept";
 import { modelsNow } from "./models";
 import { blocksOf, bytesOf, filesSaid, keptFiles, withBytes } from "./papers";
 import { newSince, type Since } from "./since";
@@ -36,6 +36,8 @@ const STEPS_MOST = 10, AGAIN_MOST = 2;
 const LAST_SAID = 2;
 /** Letters of what was said before: over it a talk begins anew by itself, and what is on the screen stays. */
 const TALK_MOST = 150_000;
+/** Letters of a question of another talk. */
+const LATELY_LETTERS = 120;
 const BEAT_MS = 30_000;
 
 const LAST = "This was the last thing you could look up. Answer now with what you have, and say what is missing.";
@@ -116,7 +118,7 @@ async function asked(ask: Ask, provider: Provider, stop: AbortSignal): Promise<v
   const earlier = await prisma.assistantAsk.findMany({ where: { talkId: talk.id, id: { lt: ask.id } }, orderBy: { id: "asc" }, select: { files: true, question: true, answer: true, model: true } });
   const sent = [...new Map([...earlier.flatMap((a) => keptFiles(a.files)), ...files].map((f) => [f.id, f])).values()];
   const desk = await deskOf(ledger, now, talk.userId, wordsOf(earlier, ask.question), sent, ask.place.split("?")[0] === PHONE_PATH, [...earlier.map((a) => a.question), ask.question].join("\n"));
-  const text = question(ask, desk, { runs: runsOn(provider, earlier[earlier.length - 1]?.model, desk), moved, more: ask.detailed && before.length > 0, cards: await lastCards(ask, desk), last: await newSince(talk.userId, now), papers: await filesSaid(desk, files), kept: keptAnew(keptSaid(await keptOfUser(talk.userId), (s) => desk.names.hidden(s, ledger)), before.flatMap(wordsIn)) });
+  const text = question(ask, desk, { runs: runsOn(provider, earlier[earlier.length - 1]?.model, desk), moved, more: ask.detailed && before.length > 0, cards: await lastCards(ask, desk), last: await newSince(talk.userId, now), papers: await filesSaid(desk, files), lately: before.length ? [] : await askedLately(talk.userId, talk.id), kept: keptAnew(keptSaid(await keptOfUser(talk.userId), (s) => desk.names.hidden(s, ledger)), before.flatMap(wordsIn), !!(earlier.findLast((a) => a.answer)?.answer as unknown as AssistantAnswer | null)?.noted) });
   const messages: Message[] = [...before, { role: "user", content: files.length ? [...blocksOf(files), { type: "text", text }] : text }];
   const reply = takenApart(await said(ask, provider, desk, messages, stop));
   const shown = (s: string) => (ledger.faults(s).length ? "" : ledger.filled(s).replace(/\s+/g, " ").trim());
@@ -138,6 +140,8 @@ async function asked(ask: Ask, provider: Provider, stop: AbortSignal): Promise<v
   await prisma.$transaction(async (tx) => {
     const { count } = await tx.assistantAsk.updateMany({ where: { id: ask.id, state: "working" }, data: { state: "done", answer: got as unknown as Prisma.InputJsonValue, doing: "", doneAt: new Date() } });
     if (!count) throw new Stopped(); // nothing of it is shown, so the talk does not speak of it either
+    const noted = await remembered(tx, talk.userId, desk.notes);
+    if (noted.length) await tx.assistantAsk.update({ where: { id: ask.id }, data: { answer: { ...got, noted } as unknown as Prisma.InputJsonValue } });
     await tx.assistantTalk.update({ where: { id: talk.id }, data: { said: JSON.stringify(messages), ledger: ledger.kept() as unknown as Prisma.InputJsonValue, madeFor: made, stamp, lastAt: new Date() } });
     if (title) await tx.assistantTalk.updateMany({ where: { id: talk.id, named: false }, data: { title } });
   });
@@ -221,7 +225,7 @@ function runsOn({ model, effort }: Provider, before: string | undefined, desk: D
 
 /** What stands around the question. A talk can go on after midnight and its past is never changed, so the day is said
  *  every time. */
-function question(ask: Ask, desk: Desk, { runs, moved, more, cards, last, papers, kept }: { runs: string; moved: boolean; more: boolean; cards: string; last: Since | null; papers: string; kept: string }): string {
+function question(ask: Ask, desk: Desk, { runs, moved, more, cards, last, papers, lately, kept }: { runs: string; moved: boolean; more: boolean; cards: string; last: Since | null; papers: string; lately: readonly string[]; kept: string }): string {
   const c = factoryClock(desk.now);
   const around = [
     `Now it is ${c.weekday} ${c.year}-${c.month}-${c.day} ${c.hour}:${c.minute} at the factory.`,
@@ -234,5 +238,6 @@ function question(ask: Ask, desk: Desk, { runs, moved, more, cards, last, papers
     more ? "The person asks for more detail on your last answer." : "",
     ask.talk.named || ask.talk.madeFor ? "" : "The talk has no title yet.",
   ].filter(Boolean).join(" ");
-  return `${around}${kept && `\n\n${kept}`}\n\n${desk.names.hidden(ask.question, desk.ledger)}`;
+  const other = lately.length ? `\n\nAsked lately in their other talks, the newest first. They are not to be answered; they show what this person comes back to:\n${lately.map((q) => `- ${cutWord(desk.names.hidden(q, desk.ledger), LATELY_LETTERS)}`).join("\n")}` : "";
+  return `${around}${kept && `\n\n${kept}`}${other}\n\n${other && "The question now:\n"}${desk.names.hidden(ask.question, desk.ledger)}`;
 }

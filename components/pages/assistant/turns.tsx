@@ -15,6 +15,7 @@ import { PaperCard } from "./PaperRows";
 // comes with the first thing handed over, with the photo's and the picture's own parts
 const Handed = dynamic(() => import("./Handed"), { ssr: false });
 const Choices = dynamic(() => import("./Choices"), { ssr: false });
+const NotedLines = dynamic(() => import("./Noted"), { ssr: false });
 const AnswerTable = dynamic(() => import("./Drawn").then((m) => m.AnswerTable), { ssr: false });
 const AnswerLook = dynamic(() => import("./Drawn").then((m) => m.AnswerLook), { ssr: false });
 
@@ -56,7 +57,7 @@ export function sinceTurn(s: SinceShown, bare = false): Turn {
 export function turnsOf(asks: readonly AskShown[], onCard: (card: CardShown, save: boolean) => void, onMend: (card: CardShown, edit: RowEdit | null, yes?: boolean) => Promise<Mend>, bare = false, /** The press on a choice it asked for (#1384); none while the box is closed. */ onChoose?: (words: string) => void): Turn[] {
   return asks.flatMap((a, at): Turn[] => {
     // an answer kept from an earlier release may miss a part that is new
-    const said = a.answer, cards = a.cards ?? [], sources = said?.sources ?? [], buttons = bare ? [] : said?.buttons ?? [], given = said?.given ?? [], choices = said?.choices ?? [], after = asks[at + 1];
+    const said = a.answer, cards = a.cards ?? [], sources = said?.sources ?? [], buttons = bare ? [] : said?.buttons ?? [], given = said?.given ?? [], noted = said?.noted ?? [], choices = said?.choices ?? [], after = asks[at + 1];
     return [
       { id: `q${a.id}`, from: "person", text: a.question, ...(a.files?.length && { files: a.files }) },
       {
@@ -67,11 +68,12 @@ export function turnsOf(asks: readonly AskShown[], onCard: (card: CardShown, sav
           answer: partsOf(said, bare),
           ...(sources.length > 0 && { basis: "From the app's records" }),
           sources: sources.map((s) => ({ label: s.title, ...(s.said && { note: s.said }), ...(s.href && !bare && { href: s.href }) })),
-          ...(buttons.length + cards.length + given.length + choices.length > 0 && { body: <>
+          ...(buttons.length + cards.length + given.length + choices.length + noted.length > 0 && { body: <>
             {cards.map((c) => c.paper ? <PaperCard key={c.id} card={c} paper={c.paper} onCard={onCard} onMend={onMend} /> : <div key={c.id} className={c.state === "failed" ? "new-card-over" : undefined}><Proposal title={c.title} changes={c.changes.map(inOwnWay)} state={c.state} applyLabel={c.save} onApply={() => onCard(c, true)} onDiscard={() => onCard(c, false)} result={c.error || undefined} /></div>)}
             {choices.length > 0 && <Choices asks={said.text} choices={choices} said={after?.question} onChoose={after ? undefined : onChoose} />}
             {given.length > 0 && <Handed given={given} />}
             {buttons.length > 0 && <div className="hd-row new-ask-ways">{buttons.map((b) => <NextLink key={b.href + b.label} href={b.href} className="hd-btn"><span dir="auto">{b.label}</span></NextLink>)}</div>}
+            {noted.length > 0 && <NotedLines ask={a.id} noted={noted} last={!after} />}
           </> }),
         }),
       },
