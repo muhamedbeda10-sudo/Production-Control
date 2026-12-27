@@ -14,6 +14,7 @@ import KeptList from "./KeptList";
 import MadeFile from "./MadeFile";
 import PaperDialog from "./PaperDialog";
 import ReportFile from "./ReportFile";
+import { TakePaper } from "./TakePaper";
 import "./handed.css";
 
 // What the app hands over under an answer (#1376): the kept photos of papers, the picture of an order, a report's Excel
@@ -39,7 +40,7 @@ function Papers({ papers }: { papers: readonly Paper[] }) {
         {/* eslint-disable-next-line @next/next/no-img-element -- a kept paper, as it was photographed */}
         <span className="new-handed-pic">{paperKindOf(p.name) === "image" ? <img src={p.href} alt="" loading="lazy" style={p.turn ? { rotate: `${p.turn}deg` } : undefined} /> : <FileText aria-hidden />}</span>
         <b dir="auto">{p.title}</b><small>{p.note}</small>
-      </button></li>
+      </button><TakePaper paper={p} /></li>
     ))}</ul>
     {at && <PaperDialog paper={at} onClose={() => setAt(null)} />}
   </>;

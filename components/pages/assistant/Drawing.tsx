@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { DRAWING_COLORS, drawingPage } from "@/lib/domain/assistant/drawing";
+import { drawingPicture } from "./pictures";
+import { fileName, TakeFile } from "./TakeFile";
 import "./drawing.css";
 
 // A drawing the assistant made (#1384), in a frame of its own: no script runs in it and it fetches nothing. It takes the
@@ -22,10 +24,11 @@ export default function Drawing({ title, html, rtl }: { title: string; html: str
   }, [html, rtl]);
   const fit = () => { const d = frame.current?.contentDocument?.documentElement; if (d) setTall(Math.min(1600, Math.max(60, Math.ceil(d.querySelector("body")!.getBoundingClientRect().height)))); };
   useEffect(() => { const seen = new ResizeObserver(fit); seen.observe(box.current!); return () => seen.disconnect(); }, []);
-  return (
+  return <>
     <div className="made-drawing" ref={box}>
       {/* same-origin only so that its height can be read: without allow-scripts nothing in it runs */}
       {page && <iframe ref={frame} title={title} srcDoc={page} sandbox="allow-same-origin" referrerPolicy="no-referrer" onLoad={fit} style={{ blockSize: tall }} />}
     </div>
-  );
+    <TakeFile get={() => drawingPicture(frame.current!, fileName(title, "png"))} sample={["drawing.png", "image/png"]} what={title} />
+  </>;
 }

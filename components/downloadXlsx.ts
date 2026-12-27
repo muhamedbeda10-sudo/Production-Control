@@ -1,6 +1,7 @@
 "use client";
 
 import type { WorkbookSheet } from "@/lib/excel/workbook";
+import { saveFile } from "./shareFile";
 
 /** What a sheet carries past its name and rows: its own style, and its dress as a table of the app (bands, tones). */
 export type SheetExtras = Omit<WorkbookSheet, "name" | "rows">;
@@ -16,7 +17,7 @@ export async function downloadWorkbook(sheets: readonly WorkbookSheet[], filenam
   const { workbookBytes, XLSX_TYPE } = await import("@/lib/excel/workbook");
   const made = await workbookBytes(sheets);
   if (!made.ok) throw new Error(made.error);
-  save(new Blob([made.data], { type: XLSX_TYPE }), /\.xlsx$/i.test(filename) ? filename : `${filename}.xlsx`);
+  saveFile(new Blob([made.data], { type: XLSX_TYPE }), /\.xlsx$/i.test(filename) ? filename : `${filename}.xlsx`);
 }
 
 /** The server's files made since the page was opened, by their address: a macro being made takes them along (#1367). */
@@ -24,21 +25,19 @@ export const madeFiles = new Set<string>();
 
 /** A file the server makes (a report's Excel), handed to the browser once it is made. Answers what went wrong, or null. */
 export async function downloadMade(href: string): Promise<string | null> {
+  const made = await fetchMade(href);
+  if (typeof made === "string") return made;
+  saveFile(made.file, made.name);
+  return null;
+}
+
+/** The same file and its name, before it goes anywhere; or what went wrong. */
+export async function fetchMade(href: string): Promise<{ file: Blob; name: string } | string> {
   const r = await fetch(href).catch(() => null);
   if (!r) return "The server was not reached. Try again.";
   if (!r.ok || !(r.headers.get("content-type") ?? "").includes("spreadsheet")) return "The file could not be made. Refresh the page and try again.";
   const said = r.headers.get("content-disposition") ?? "", own = /filename\*=UTF-8''([^;]+)/.exec(said)?.[1], name = own ? decodeURIComponent(own) : /filename="([^"]+)"/.exec(said)?.[1] ?? "report.xlsx";
-  save(await r.blob(), name);
+  const file = await r.blob();
   madeFiles.add(href);
-  return null;
-}
-
-function save(file: Blob, name: string) {
-  const url = URL.createObjectURL(file);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  // the download has its bytes once the click is handled
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return { file, name };
 }

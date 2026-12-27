@@ -23,13 +23,13 @@ export function ShareView({ content }: { content: ShareContent }) {
   const send = async () => { const why = await sendFile(made!.file, name); if (why) toast(why); };
   const copy = async () => {
     try { await navigator.clipboard.write([new ClipboardItem({ "image/png": made!.file })]); toast("Copied. Paste it in the message."); }
-    catch { toast("This browser does not copy a picture. Keep it, then attach it."); }
+    catch { toast("This browser does not copy a picture. Download it, then attach it."); }
   };
   if (fault) return <Notice tone="danger">The picture could not be drawn. Close this and try again.</Notice>;
   return (
-    <Card title="A picture to send" note="paste it in WhatsApp" end={made && <span className="new-actions">{sends && <Button variant="main" icon={<Share2 size={16} aria-hidden />} onClick={() => void send()}>Send it</Button>}<Button variant={sends ? undefined : "main"} icon={<Copy size={16} aria-hidden />} onClick={() => void copy()}>Copy it</Button><Button icon={<Download size={16} aria-hidden />} onClick={() => link.current?.click()}>Keep it</Button></span>}>
+    <Card title="A picture to send" note="paste it in WhatsApp" end={made && <span className="new-actions">{sends && <Button variant="main" icon={<Share2 size={16} aria-hidden />} onClick={() => void send()}>Send it</Button>}<Button variant={sends ? undefined : "main"} icon={<Copy size={16} aria-hidden />} onClick={() => void copy()}>Copy it</Button><Button icon={<Download size={16} aria-hidden />} onClick={() => link.current?.click()}>Download</Button></span>}>
       {/* eslint-disable-next-line @next/next/no-img-element -- drawn here, no file of the server */}
-      {made ? <div className="thing-share"><img src={made.url} alt={[content.to && `For ${content.to}`, content.title, content.about.join(", "), content.late].filter(Boolean).join(". ")} /><a ref={link} href={made.url} download={name} hidden>Keep it</a></div> : <Loading rows={5} />}
+      {made ? <div className="thing-share"><img src={made.url} alt={[content.to && `For ${content.to}`, content.title, content.about.join(", "), content.late].filter(Boolean).join(". ")} /><a ref={link} href={made.url} download={name} hidden>Download</a></div> : <Loading rows={5} />}
     </Card>
   );
 }
