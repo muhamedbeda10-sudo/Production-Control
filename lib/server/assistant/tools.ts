@@ -13,6 +13,8 @@ import { TOOLS } from "@/lib/domain/assistant/tools";
 import { isProductLine } from "@/lib/domain/lines";
 import { appNav } from "@/lib/domain/appNav";
 import { LIB_TABLES, groupOf } from "@/lib/domain/planLibrary";
+import { isoOf } from "@/lib/domain/dates";
+import { recordedDays } from "@/lib/server/tracking";
 import { sourceOf } from "@/lib/domain/reports/sources";
 import { cutTo } from "@/lib/domain/assistant/words";
 import type { Row } from "@/lib/domain/reports/template";
@@ -75,7 +77,9 @@ async function askRows(d: Desk, i: AskIn, most?: number): Promise<string> {
   if (sp.from || sp.to) {
     if (src.grain === "now") throw new Refused(`"${set.id}" is read for now alone, not for a period.`);
     if (!span) throw new Refused(`"${set.id}" is read as of a day. For what happened in a period filter its own day columns if it has them, or ask another set, such as unitsByDay or factStages.`);
-    sp.from ??= sp.to; sp.to ??= sp.from;
+    // "since Monday" is up to now: a first day alone runs to the last recorded one, and never stands for that day alone
+    if (!sp.to) { const days = await recordedDays(), last = days?.length ? isoOf(Math.max(...days)) : sp.from; sp.to = last > sp.from ? last : sp.from; }
+    sp.from ??= sp.to;
     if (sp.from > sp.to) throw new Refused("The period ends before it begins.");
   } else if (sp.day && src.grain === "period") { sp.from = sp.to = sp.day; }
   if (sp.day && src.grain === "now") throw new Refused(`"${set.id}" is read for now alone, not for a day.`);

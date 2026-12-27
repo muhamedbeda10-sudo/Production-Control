@@ -1,6 +1,6 @@
 # Every new thing, the assistant can do too
 
-Beda, 27-12: whatever is added to the app, the assistant must be able to do. So a feature hands over the four things below
+Beda, 27-12: whatever is added to the app, the assistant must be able to do. So a feature hands over the five things below
 when it is built, not later. It is short work: most of it is what `docs/architecture.md` asks for anyway. What the
 assistant is: `docs/features/12-ai-assistant.md`.
 
@@ -19,6 +19,12 @@ assistant is: `docs/features/12-ai-assistant.md`.
 4. **A way back.** A recorded row is voided, never deleted. A kept choice (a list, a look, a macro) goes back by saving
    the older one again through the same write. Say in the issue how it is undone.
 
+5. **Its few words.** The person asks the assistant about anything on a page and gets it explained. It reads that from
+   three places, so a new thing is said there and nowhere else: a column or a state in `lib/tracking/explains.ts` (what it
+   counts, by which rule, from where, what its colour says), a page or a view in `docs/product.md` (what question it
+   answers, how a thing is done on it), a new term in `GLOSSARY.md`. Plain words, no names of files or code. One changed
+   or taken out has its words changed or taken out in the same commit.
+
 What the feature keeps for a person (macros, card lists, table looks) has one store and one check, and it leaves out what
 it does not know instead of failing.
 
@@ -34,7 +40,7 @@ it does not know instead of failing.
 - **A question to try it with** goes into `scripts/assistant-trial.ts`, with its answer read from the page's own function.
 - **A line** in `CHANGELOG.md` says that the assistant can do it.
 
-The thread that builds the feature does 1 to 4 and may add the card. `sets.ts`, `changes.ts` and the trial are done by it
+The thread that builds the feature does 1 to 5 and may add the card. `sets.ts`, `changes.ts` and the trial are done by it
 too when the assistant's own thread is closed; while it is open, tell it the function's name and it adds them.
 
 ## What stays out
@@ -47,4 +53,5 @@ the app has no piece for is said plainly and kept on the list for Claude to buil
 - [ ] The page and the assistant read through the same function
 - [ ] The write takes typed values, checks them, asks for the right, and is in Change history
 - [ ] The way back was tried
+- [ ] Its words are said, and none of an older shape is left
 - [ ] The assistant's set or change is added, or its thread was told the function's name

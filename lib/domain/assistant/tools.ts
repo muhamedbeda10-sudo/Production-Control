@@ -15,10 +15,10 @@ const list = (items: JsonSchema, description: string): JsonSchema => ({ type: "a
 export const TOOLS: readonly ToolDef[] = [
   {
     name: "ask_rows",
-    description: `Reads one set: its rows, or counts and totals of them. Without measures the first ${ROWS_MOST} rows come back at most, with how many there are; count and add with measures, never by hand. A set read for a day takes day (the last recorded one when left out), one read for a period takes from and to.`,
+    description: `Reads one set: its rows, or counts and totals of them. Without measures the first ${ROWS_MOST} rows come back at most, with how many there are; count and add with measures, never by hand. A set read for a day takes day (the last recorded one when left out), one read for a period takes from and to: "since" a day is from that day with to left out, one day alone is that day in both.`,
     input_schema: obj({
       set: { type: "string", enum: ASK_SETS.map((s) => s.id) },
-      day: str("year-month-day"), from: str("year-month-day"), to: str("year-month-day"),
+      day: str("year-month-day"), from: str("year-month-day"), to: str("year-month-day; the last recorded day when left out"),
       shift: { type: "string", enum: ["full", "day", "night"] }, month: str("a plan month as the set writes it"),
       where: list(obj({ column: { type: "string" }, op: { type: "string", enum: Object.keys(ASK_OPS) }, values: list({ type: "string" }, "a symbol, a word or a number; with several, any of them fits") }, ["column", "op"]), "all of them hold"),
       by: list({ type: "string" }, "the columns the rows are put together by"),

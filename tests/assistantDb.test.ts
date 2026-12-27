@@ -9,10 +9,10 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, unstable_cache: (f: unknown) => f }));
 vi.mock("next/headers", () => ({ cookies: async () => { throw new Error("no request"); } }));
 const ORDER = "40999-777";
-const days = vi.hoisted(() => ({ now: [] as number[] }));
+const days = vi.hoisted(() => ({ now: [] as number[], read: [] as Record<string, string>[] }));
 vi.mock("@/lib/server/tracking", async (real) => ({ ...(await real<object>()), recordedDays: async () => days.now }));
 vi.mock("@/lib/server/reports/view", () => ({
-  sourceRead: async (id: string, sp: Record<string, string>) => ({
+  sourceRead: async (id: string, sp: Record<string, string>) => days.read.push({ id, ...sp }) && ({
     args: { day: "2026-12-26", from: sp.from ?? "2026-12-26", to: sp.to ?? "2026-12-26", shift: "full", month: "", months: [], missingDay: null, days: ["2026-12-26"] },
     rows: id === "orders" ? [{ mo: ORDER, line: "TR", status: "Delayed", remaining: 596, due: "2026-12-20" }] : [],
   }),
@@ -91,6 +91,14 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
     expect(asked.at(-1)!.at(-1)!.content).toMatch(/asked you last on a\d+=.* orderFollow from a\d+=.* to a\d+=/);
     await db.assistantAsk.updateMany({ where: { createdAt: { lt: ago(1) } }, data: { createdAt: ago(90) } });
     expect((await newSince(owner, now))!.from).toBe(day(32)); // no farther back than a report reads
+  });
+
+  it("reads since a day up to the last recorded one, and a day alone as that day", async () => {
+    const { serialOf } = await import("@/lib/domain/dates"), read = async (input: object) => { days.read = []; await ask(model(call("ask_rows", { set: "orderFollow", ...input }), text("Nothing.")), "new?"); return days.read[0]; };
+    days.now = ["2026-12-26", "2026-12-25"].map((d) => serialOf(d)!);
+    expect(await read({ from: "2026-12-24" })).toMatchObject({ from: "2026-12-24", to: "2026-12-26" });
+    expect(await read({ from: "2026-12-24", to: "2026-12-24" })).toMatchObject({ from: "2026-12-24", to: "2026-12-24" });
+    expect(await read({ day: "2026-12-24" })).toMatchObject({ from: "2026-12-24", to: "2026-12-24" });
   });
 
   it("goes on with the talk letter for letter, and a failed question leaves no trace in it", async () => {

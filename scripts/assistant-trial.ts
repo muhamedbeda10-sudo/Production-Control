@@ -139,6 +139,14 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
     { q: "صفحة Handover بتاعة إيه؟", oneOf: /تسليم|يستلم|Handover/i, not: /مش عارف/ },
     { q: "Where do I change a target?", must: ["Setup", "Factory settings"] },
     { q: "إيه الفرق بين Delayed و At risk؟", oneOf: /ميعاد|due/i, not: /مش عارف/ },
+    // anything on the pages, said plainly (Beda 27-12)
+    { q: "اشرحلي صفحة Plans بتقول إيه", oneOf: /خط|شهر|plan/i, not: /مش عارف/ },
+    { q: "إيه معنى عمود Held at؟", place: "/orders", oneOf: /مستني|واقف|محطة|station/i, not: /مش عارف/ },
+    { q: "يعني إيه On hold، ولونها كده ليه؟", place: "/orders", oneOf: /خطة|plan/i, not: /مش عارف/ },
+    { q: "Man-hours في التقرير بتتحسب إزاي؟", place: "/reports/production", oneOf: /حضور|ساعات|attendance/i, not: /مش عارف/ },
+    { q: "أعمل إيه علشان ألغي سطر اتسجل غلط؟", place: "/records", oneOf: /void|إلغاء|يتلغي|Delete/i, not: /مش عارف/ },
+    { q: "إيه الفرق بين Working now و Finished؟", oneOf: /خلص|شغال/, not: /مش عارف/ },
+    { q: `الأيام اللي متأخرها ${late[0]?.mo ?? some} محسوبة إزاي بأرقامه؟`, must: late[0] ? [n(late[0].daysLate)] : undefined },
     { q: "What is in the Production report?", oneOf: /delayed|machine|MTR|daily/i },
     { q: "إيه القاعدة رقم كام مليون في التطبيق؟", oneOf: /مش|ما ?[ا-ي]*ش|لا|مفيش/ },
   );
