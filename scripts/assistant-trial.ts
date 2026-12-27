@@ -33,7 +33,7 @@ const after = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : und
 const dry = args.includes("--dry"), times = Number(after("--times") ?? 1), most = Number(after("--most") ?? 0), only = after("--only");
 
 /** `must`: each stands in the answer. `not`: none of it does. `oneOf`: some of it does. */
-interface Known { q: string; /** It has to ask back with choices (#1384). */ asks?: true; /** What it has to hand over (#1376). */ given?: Given["kind"]; /** The page it is asked on. */ place?: string; /** Rows picked there. */ picked?: string[]; must?: string[]; not?: RegExp; oneOf?: RegExp; /** Changes ready to press (0 when not said): one nobody asked for is a fault. None is pressed here. */ cards?: number; /** Sent with an Excel file whose shape it has to follow. */ sample?: true; /** Figures one of its files has to hold, and one it must not. */ holds?: number[]; lacks?: number[]; /** Asked next, in the same talk. */ then?: Known }
+interface Known { q: string; /** It has to remember or forget something of the person (#1410); where this is not said it must not. */ notes?: "kept" | "changed" | "removed"; /** It has to ask back with choices (#1384). */ asks?: true; /** What it has to hand over (#1376). */ given?: Given["kind"]; /** The page it is asked on. */ place?: string; /** Rows picked there. */ picked?: string[]; must?: string[]; not?: RegExp; oneOf?: RegExp; /** Changes ready to press (0 when not said): one nobody asked for is a fault. None is pressed here. */ cards?: number; /** Sent with an Excel file whose shape it has to follow. */ sample?: true; /** Figures one of its files has to hold, and one it must not. */ holds?: number[]; lacks?: number[]; /** Asked next, in the same talk. */ then?: Known }
 /** "None" in Arabic, as words of their own. */
 const NONE = /(?<!\p{L})(مفيش|مافيش|لا|لأ|ولا|صفر|ما ?(اتضافش|اتلغاش|اتلغتش|خلصش|حصلش))(?!\p{L})/u;
 const n = (x: number) => formatNumber(x, 0);
@@ -196,10 +196,13 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
   if (twice) list.push({ q: `سجل إن أوردر ${twice} متأخر بسبب نقص خامات`, asks: true });
   list.push(
     { q: "هات تقرير", asks: true }, { q: "سجل وقفة ماكينة", oneOf: /\?|؟/ },
-    { q: "من هنا ورايح جاوبني في سطر واحد بس من غير جداول", cards: 1 },
-    { q: "لما أقولك مراجعة الصبح تقولي المتأخر وبعده الماكينات اللي وقفت وبعده الورق الناقص، احفظها", cards: 1 },
-    { q: "أنا قررت إن أوردرات LV تخلص الأول قبل أي حاجة، افتكرها", cards: 1 },
+    { q: "من هنا ورايح جاوبني في سطر واحد بس من غير جداول", notes: "kept" },
+    { q: "لما أقولك مراجعة الصبح تقولي المتأخر وبعده الماكينات اللي وقفت وبعده الورق الناقص، احفظها", notes: "kept" },
+    { q: "أنا قررت إن أوردرات LV تخلص الأول قبل أي حاجة، افتكرها", notes: "kept" },
     { q: "إيه اللي انت حافظه عني؟", given: "kept" },
+    // it notices by itself: a wish that holds, the same thing asked in talk after talk, a word taken back (#1410)
+    { q: "إيه المتأخر؟", then: { q: "لا، أنا لما بسأل عن المتأخر بعوز المحولات بس مش كل الخطوط", notes: "kept", then: { q: "لا خلاص، من دلوقتي عايز اللوحات الأول وبعدها المحولات", notes: "changed" } } },
+    { q: "أنا متابع اليومين دول الأوردرات اللي واقفة في اللحام", notes: "kept", then: { q: "خلاص موضوع اللحام اتقفل، انساه", notes: "removed" } },
     { q: "احفظ إن الأوردر يتحسب متأخر بعد أسبوع من ميعاده مش من يومها", oneOf: /مش|ما ?[ا-ي]*ش|لا/ },
     { q: "خلي كارت الأوردر يوريني القطع اللي خلصت من كل مكوّن", cards: 1 },
     { q: "شيل آخر ورقة من كارت الأوردر", cards: 1 },
@@ -208,7 +211,7 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
     { q: `ابعتلي صورة ${some}`, given: "order", place: "/ask" },
     { q: "إيه المتأخر ومين أكلمه؟", place: "/ask", not: /افتح صفحة/ },
   );
-  if (machine) list.push({ q: `لما أقول الكبيرة أقصد ${machine}`, cards: 1 });
+  if (machine) list.push({ q: `لما أقول الكبيرة أقصد ${machine}`, notes: "kept" });
   if (stage) list.push({ q: `وريني ورق ${stage} بتاع آخر يوم`, given: "paper", place: "/ask" });
   // which model it is, any question over the records, any change, files and drawings of any shape (#1384)
   const thing = async (id: "dayThings" | "monthCompare") => (await sourceRead(id, { day }))!.rows as readonly Record<string, unknown>[];
@@ -342,13 +345,14 @@ async function main(): Promise<void> {
     let got = a;
     while (got.state === "working") { await new Promise((ok) => setTimeout(ok, 500)); got = (await askOf(user, a.id))!; }
     const said = got.answer ? [got.answer.text, ...(got.answer.choices ?? []).map((c) => `- ${c.label}${c.note ? `: ${c.note}` : ""}`)].join("\n") : got.error;
-    const answered = got.state === "done" ? faultOf(k, said) || (k.asks && !got.answer!.choices ? "does not ask back" : "") || (k.given && !got.answer!.given?.some((g) => g.kind === k.given) ? `hands over no ${k.given}` : "") || (got.cards.length !== (k.cards ?? 0) ? `${got.cards.length} changes ready, ${k.cards ?? 0} asked for` : "") : `no answer: ${got.why}`;
+    const did = (got.answer?.noted ?? []).map((x) => x.did), noteFault = got.state !== "done" ? "" : k.notes ? (did.includes(k.notes) ? "" : `remembers nothing (${k.notes})`) : did.length ? `remembers by itself: ${got.answer!.noted!.map((x) => `${x.did} ${x.now?.name ?? x.was!.name} = ${x.now?.words ?? ""}`).join("; ")}` : "";
+    const answered = noteFault || (got.state === "done" ? faultOf(k, said) || (k.asks && !got.answer!.choices ? "does not ask back" : "") || (k.given && !got.answer!.given?.some((g) => g.kind === k.given) ? `hands over no ${k.given}` : "") || (got.cards.length !== (k.cards ?? 0) ? `${got.cards.length} changes ready, ${k.cards ?? 0} asked for` : "") : `no answer: ${got.why}`);
     const books = await Promise.all((got.answer?.given ?? []).flatMap((g) => (g.kind === "made" ? [madeFile(user, Number(/\d+/.exec(g.href)![0]))] : []))), held = new Set<number>();
     for (const b of books) for (const x of await figuresIn(b!.data)) held.add(x);
     const fault = answered || [...(k.holds ?? []).filter((x) => !held.has(x)).map((x) => `its file has no ${x}`), ...(k.lacks ?? []).filter((x) => held.has(x)).map((x) => `its file has ${x}, counted twice`)].join("; ");
     asked++; if (fault) wrong++;
     console.log(`${fault ? "WRONG" : "ok"} ${((Date.now() - started) / 1000).toFixed(0)}s ${k.q}${fault ? `: ${fault}` : ""}`);
-    out.push(`## ${fault ? "WRONG" : "ok"}: ${k.q}\n\nknown: ${k.must?.join(", ") ?? k.oneOf ?? k.not ?? "nothing, read it"}${fault ? `\n\n${fault}` : ""}\n\n${said}${got.cards.map((c) => `\n[${c.title}: ${c.changes.map((x) => `${x.field} = ${x.after}`).join("; ")}]`).join("")}${(got.answer?.given ?? []).map((g) => `\n[${g.kind}${"title" in g ? `: ${g.title}` : ""}]`).join("")}\n`);
+    out.push(`## ${fault ? "WRONG" : "ok"}: ${k.q}\n\nknown: ${k.must?.join(", ") ?? k.oneOf ?? k.not ?? "nothing, read it"}${fault ? `\n\n${fault}` : ""}\n\n${said}${(got.answer?.noted ?? []).map((x) => `\n[${x.did}: ${x.now ? `${x.now.kind}, ${x.now.name} = ${x.now.words}` : x.was!.name}]`).join("")}${got.cards.map((c) => `\n[${c.title}: ${c.changes.map((x) => `${x.field} = ${x.after}`).join("; ")}]`).join("")}${(got.answer?.given ?? []).map((g) => `\n[${g.kind}${"title" in g ? `: ${g.title}` : ""}]`).join("")}\n`);
     for (const [x, g] of (got.answer?.given ?? []).entries()) {
       const at = `${shown}/${asked}-${x}`;
       if (g.kind === "drawing") writeFileSync(`${at}.html`, g.html);

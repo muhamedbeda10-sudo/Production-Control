@@ -1,5 +1,6 @@
 // What a finished answer of the assistant holds, and the words for a question that got none (ADR 0142).
 
+import type { Noted } from "./kept";
 import type { LookAsk } from "@/lib/domain/look";
 import type { Button, SourceRead } from "./ledger";
 import type { Choice } from "./reply";
@@ -20,6 +21,8 @@ export interface AssistantAnswer {
   look?: LookAsk;
   /** What the app hands over under it. */
   given?: Given[];
+  /** What it remembered or forgot with it, each to be taken back under it. */
+  noted?: Noted[];
 }
 
 /** A thing of the app that stands in the chat itself (#1376). Its bytes never pass the model: it knows only that it is

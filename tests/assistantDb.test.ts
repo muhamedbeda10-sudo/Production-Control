@@ -67,8 +67,8 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", { timeout: 40_000
     expect(Number((await db.assistantAsk.findFirstOrThrow()).cost)).toBeCloseTo(0.006);
   });
 
-  it("asks back with choices, and keeps what the person taught it by their press (#1384)", async () => {
-    const { keptOfUser, keep, forget } = await import("@/lib/server/assistant/kept"), { decideCard } = await import("@/lib/server/assistant/cards");
+  it("asks back with choices, and keeps what the person taught it at once (#1384, #1410)", async () => {
+    const { keptOfUser, keep, forget } = await import("@/lib/server/assistant/kept");
     await db.assistantKept.deleteMany();
     const back = await ask(model(call("ask_rows", { set: "orders", show: ["mo"] }), ...Array.from({ length: 3 }, () => text("Which one?\n\nChoices: [[O1]] | 12"))), "this one", null);
     // a choice with a figure of its own goes back to be written again
@@ -76,10 +76,8 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", { timeout: 40_000
     const r = await ask(model(call("ask_rows", { set: "orders", show: ["mo"] }), text("Which one?\n\nChoices: [[O1]] :: the late one | Another\nNext: a | b")), "this one");
     expect(r.answer).toMatchObject({ text: "Which one?", choices: [{ label: ORDER, note: "the late one" }, { label: "Another" }], next: [] });
 
-    const k = await ask(model(call("prepare_keep", { kind: "word", name: "the big one", words: "means [[O1]]" }), text("Ready to keep.")), `the big one means ${ORDER}`, r.talk);
-    expect(await keptOfUser(owner)).toEqual([]);
-    const done = await decideCard((await db.user.findUniqueOrThrow({ where: { id: owner } })), k.cards[0].id, true);
-    expect(done.state).toBe("done");
+    const k = await ask(model(call("remember", { kind: "word", name: "the big one", words: "means [[O1]]" }), text("Fine.")), `the big one means ${ORDER}`, r.talk);
+    expect(k.answer!.noted).toMatchObject([{ did: "kept", now: { name: "the big one", words: `means ${ORDER}` }, was: null }]);
     expect(await keptOfUser(owner)).toMatchObject([{ kind: "word", name: "the big one", words: `means ${ORDER}` }]);
     expect(await db.auditLog.count({ where: { table: "AssistantKept", action: "insert" } })).toBeGreaterThan(0);
 
@@ -94,6 +92,59 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", { timeout: 40_000
     await expect(forget(other, mine.id)).rejects.toThrow(/not kept any more/);
     expect(await keep(owner, { kind: "word", name: "The Big One", words: "another" })).toHaveLength(1);
     expect(await forget(owner, mine.id)).toEqual([]);
+  });
+
+  it("builds a memory by itself: no figure in it, the new over the old, nothing of an answer not shown (#1410)", async () => {
+    const { keptOfUser, keep, forget, takeBack } = await import("@/lib/server/assistant/kept"), { NOTICED_MOST } = await import("@/lib/domain/assistant/kept");
+    await db.assistantKept.deleteMany();
+    const note = (words: string, more: object = {}) => call("remember", { kind: "habit", name: "Late first", words, ...more });
+    const left = async () => (await keptOfUser(owner)).map((k) => [k.kind, k.name, k.words]);
+    // a figure of the records is refused, bare or in brackets, and so is a number nobody said
+    const figure = () => /(a\d+)=596/.exec(JSON.stringify(asked.at(-1)))![1];
+    await ask(model(call("ask_rows", { set: "orders", show: ["mo", "remaining"] }), () => note(`has [[${figure()}]] left`), () => note(`has ${figure()} left`), note("wants the first 7"), note("wants twenty of them"), text("Fine.")), "late?");
+    expect(await left()).toEqual([]);
+    expect(JSON.stringify(asked.at(-1)).match(/read anew each time/g)).toHaveLength(4);
+    // nothing is kept of an answer that is not shown
+    await ask(model(note("wants the late ones first"), text("12"), text("12"), text("12")), "late?");
+    expect(await left()).toEqual([]);
+    const one = await ask(model(note("wants the first 5"), text("Fine.")), "the first 5 late ones");
+    expect(await left()).toEqual([["habit", "Late first", "wants the first 5"]]);
+    // what he says now goes over it, under another name and kind too, and the line can take it back
+    const two = await ask(model(call("remember", { kind: "manner", name: "Stopped first", words: "the stopped ones first", old: "late first" }), text("Fine.")), "no, the stopped ones first", one.talk);
+    expect(await left()).toEqual([["manner", "Stopped first", "the stopped ones first"]]);
+    expect(two.answer!.noted).toMatchObject([{ did: "changed", was: { kind: "habit", name: "Late first" } }]);
+    await expect(takeBack(other, two.id, 0)).rejects.toThrow(/not kept any more/);
+    await takeBack(owner, two.id, 0); await takeBack(owner, two.id, 0);
+    expect((await T.askOf(owner, two.id))!.answer!.noted).toMatchObject([{ undone: true }]);
+    expect(await left()).toEqual([["habit", "Late first", "wants the first 5"]]);
+    // the talk hears that it was taken back
+    asked.length = 0;
+    await ask(model(text("Fine.")), "and now?", two.talk);
+    expect(asked[0].at(-1)!.content).toMatch(/Kept of this person[^]*"Late first": wants the first 5/);
+    // a new talk is told what was asked in the others, with no real name
+    await ask(model(text("Fine.")), `where is ${ORDER}`);
+    asked.length = 0;
+    const last = await ask(model(call("remember", { kind: "habit", name: "Late first", forget: true }), text("Fine.")), "forget that");
+    expect(asked[0].at(-1)!.content).toMatch(/Asked lately in their other talks[^]*- where is O\d[^]*The question now:\nforget that/);
+    expect(last.answer!.noted).toMatchObject([{ did: "removed", was: { name: "Late first" } }]);
+    expect(await left()).toEqual([]);
+    // what it noticed stays short: the oldest makes room, and what the person told it stays
+    await keep(owner, { kind: "decision", name: "d", words: "d" });
+    for (let i = 0; i < NOTICED_MOST; i++) await keep(owner, { kind: "habit", name: `h${i}`, words: "x" });
+    await ask(model(call("remember", { kind: "follow", name: "new", words: "the late ones" }), text("Fine.")), "x");
+    const names = (await left()).map((k) => k[1]);
+    expect(names).toHaveLength(NOTICED_MOST + 1); expect(names).not.toContain("h0"); expect(names).toEqual(expect.arrayContaining(["d", "h1", "new"]));
+    // taken back, the one that made room stands again; one changed since is not touched
+    const full = await ask(model(call("remember", { kind: "follow", name: "newer", words: "x" }), text("Fine.")), "x");
+    expect(full.answer!.noted![0].out).toMatchObject({ name: "h1" });
+    await takeBack(owner, full.id, 0);
+    expect((await left()).map((k) => k[1])).toEqual(expect.arrayContaining(["h1", "new"]));
+    const [h2] = (await keptOfUser(owner)).filter((k) => k.name === "h2");
+    await forget(owner, h2.id);
+    const late = await ask(model(call("remember", { kind: "follow", name: "mine", words: "x" }), text("Fine.")), "x");
+    await keep(owner, { kind: "follow", name: "mine", words: "changed by hand" });
+    await expect(takeBack(owner, late.id, 0)).rejects.toThrow(/changed since/);
+    await db.assistantKept.deleteMany();
   });
 
   it("shows no answer that writes a figure itself: it is asked again, and after the third try there is none", async () => {

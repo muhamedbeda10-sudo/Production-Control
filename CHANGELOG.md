@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-Nothing yet.
+- **The assistant's memory** (#1410): it remembers by itself how the person likes an answer, what they come back to, put right and follow now; one line under the answer says so, with an undo; the new goes over the old, in the one list that was there.
 
 ## 2026-12-27 night 122, Riyadh (icons on the assistant's pictures #1408)
 

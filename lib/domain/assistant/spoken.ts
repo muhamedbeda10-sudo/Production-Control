@@ -3,7 +3,7 @@
 
 import { Refused } from "./ask";
 import { bareSymbol, type Ledger } from "./ledger";
-import { evenArabic } from "./numberWords";
+import { evenArabic, numberWordIn } from "./numberWords";
 
 const latin = (s: string): string => s.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0)).replace(/٫/g, ".").replace(/٬/g, ",");
 const NUMBER = /\d+(?:,\d{3})*(?:\.\d+)?/g;
@@ -23,6 +23,14 @@ export class Spoken {
   }
   /** A number as the person said it; 85 % is 0.85 as well. */
   has(n: number): boolean { const x = Math.abs(n); return this.said.has(x) || this.said.has(Math.round(x * 1e6) / 1e4); }
+  /** The first number in these words, in digits or in words, that the person did not say; null: none. */
+  strange(words: string): string | null {
+    for (const [n] of latin(words).matchAll(NUMBER)) if (!this.said.has(Number(n.replace(/,/g, "")))) return n;
+    const heard = evenArabic(this.words.toLowerCase());
+    let rest = words;
+    for (let w = numberWordIn(rest); w; w = numberWordIn(rest)) { if (!heard.includes(evenArabic(w.toLowerCase()))) return w; rest = rest.split(w).join(" "); }
+    return null;
+  }
   private refuse(n: string): never { throw new Refused(`${n} is neither a figure of the records nor a number the person said. Give a symbol, read it with a query, or ask the person for it.`); }
 
   /** A typed cell: a symbol as what it stands for, a number of the person's as a number, else words. */

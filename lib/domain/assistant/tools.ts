@@ -7,6 +7,7 @@ import { madeBookSchema } from "./madeBook";
 import { ASK_SETS } from "./sets";
 import { APP_TOOLS } from "./appTools";
 import { CHANGES } from "./changes";
+import { KEPT_IS, KEPT_KINDS, KEPT_NAME, KEPT_WORDS } from "./kept";
 import { DRAWING_COLORS, DRAWING_MOST } from "./drawing";
 import { PLACES } from "./places";
 import { WORK_HOWS } from "./workOut";
@@ -88,6 +89,16 @@ export const TOOLS: readonly ToolDef[] = [
       page: { type: "string", enum: Object.keys(PLACES) }, label: str("what the button says, two to four words in the language of the answer, with symbols for names"),
       order: str("a symbol"), bom: str("a symbol"), line: { type: "string", enum: ["TR", "LV", "MB"] }, day: str("year-month-day, or the symbol of a day"), shift: { type: "string", enum: ["full", "day", "night"] }, search: str("a symbol or words"),
     }, ["page", "label"]),
+  },
+  {
+    name: "remember",
+    description: "Keeps one thing of the person for every later talk, at once and without a press, or forgets one (forget = true). The app says it in a line under your answer, with an undo. The same name puts the new words in the place of the old; for one kept under another name, old is that name.",
+    input_schema: obj({
+      kind: { type: "string", enum: [...KEPT_KINDS], description: KEPT_KINDS.map((k) => `${k} = ${KEPT_IS[k]}`).join("; ") },
+      name: { type: "string", maxLength: KEPT_NAME, description: "a few words it is known by; for a word, the word itself" },
+      words: { type: "string", maxLength: KEPT_WORDS, description: "what to keep, whole and short, in the language of the person; left out to forget" },
+      old: { type: "string", maxLength: KEPT_NAME, description: "the name, as it is kept, of what this takes the place of" }, forget: { type: "boolean" },
+    }, ["kind", "name"]),
   },
   {
     name: "hand_over",
