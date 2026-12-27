@@ -39,6 +39,11 @@ describe("the pace", () => {
     expect(p.get("TR\u0000tank\u0000painting")!.perDay).toBe(1.5); // 1 + 2 over two days
     expect(p.get("TR\u0000tank\u0000delivery")!.perDay).toBe(5); // 10 supplied the day it finished
   });
+  it("counts a finishing day once when the facts keep its own rows beside the '' one (#1141, #1334)", () => {
+    const done = { ...fact("2026-12-14", "a", "Tank", [10])[0], stage: "", done: 10, made: 0 }, own = { ...fact("2026-12-14", "a", "Tank", [0, 0, 10], [0, 0, 2])[2] };
+    const p = pacesOf([...fact("2026-12-13", "a", "Tank", [10, 9, 8, 0], [1, 1, 1]), done, own], D("2026-12-14"));
+    expect(p.get("TR\u0000tank\u0000painting")!.perDay).toBe(1.5); // 1 + 2, not 1 + 2 + 2
+  });
   it(`reads only the line's last ${PACE_DAYS} recorded days`, () => {
     const h: FlowFact[] = [];
     for (let i = 0; i < PACE_DAYS + 2; i++) h.push(...fact(`2026-12-${String(i + 1).padStart(2, "0")}`, "a", "Tank", [i, 0, 0, 0], [i < 2 ? 100 : 1]));
