@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { DayPick } from "@/components/pages/DayPick";
 import { NewCounts } from "@/components/pages/NewCounts";
 import { Empty, Loading, Page, PageHead } from "@/components/pages/kit";
-import { ComparePage, EndedAt, EndedCard, LateDays, PlansView, WeekPlans, WeekView } from "@/components/pages/OrdersLazyViews";
+import { ComparePage, EndedAt, EndedCard, LateDays, MonthsPage, PlansView, WeekPlans, WeekView } from "@/components/pages/OrdersLazyViews";
 import { MonthPage } from "@/components/pages/plans/MonthPage";
 import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import type { PageDay } from "@/lib/domain/pageDay";
@@ -11,6 +11,7 @@ import { getCurrentUser, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { getActiveLine } from "@/lib/server/line";
 import { pageDay } from "@/lib/server/pageDay";
 import { lateOfMonth, planOrders, plansOverview } from "@/lib/server/plansPage";
+import { deptsCompare, handedCompare } from "@/lib/server/monthCompare";
 import { monthPlans, weekPlan, weekPlans } from "@/lib/server/planViews";
 import { weekRealityOf } from "@/lib/server/weekReality";
 import { logError } from "@/lib/server/errorLog";
@@ -22,7 +23,7 @@ export const dynamic = "force-dynamic";
 const NOTHING = <Page><PageHead title="Plans" /><Empty title="No tracking data yet">The plans show once they are in.</Empty></Page>;
 
 /** Plans (#1325, ADR 0141): will the month finish, what is left and what holds it. `?view=all` every plan and what
- *  happened to it, `?view=week` one week's promises by oven day (the transformers' alone), `?view=compare` a list somebody
+ *  happened to it, `?view=week` one week's promises by oven day (the transformers' alone), `?view=months` this month beside the one before (#1348), `?view=compare` a list somebody
  *  sent beside the plan. */
 export default async function PlansPage({ searchParams }: { searchParams: Promise<{ day?: string; shift?: string; view?: string; plan?: string }> }) {
   const sp = await searchParams, d = await pageDay(sp), hidden = hiddenTabsOf(await getCurrentUser());
@@ -42,6 +43,12 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
   if (sp.view === "all") {
     const plans = await timed("new.plans", () => monthPlans(d.day));
     return <>{top}{plans ? <PlansView plans={plans.filter((p) => lines.includes(p.line))} d={d} week={lines.includes("TR")}>{lines.includes("TR") && <Suspense fallback={<Loading />}><Weeks day={d.day} /></Suspense>}</PlansView> : NOTHING}</>;
+  }
+  if (sp.view === "months") {
+    // the departments follow: each recorded day of both sides is of today's inputs first
+    const depts = timed("new.plans.months.depts", () => deptsCompare(d.day, lines)).catch((e: unknown) => { logError("[plans] the departments' comparison failed", e); return "failed" as const; });
+    const handed = lines.includes("TR") ? await timed("new.plans.months", () => handedCompare(d.day)) : null;
+    return <>{top}<MonthsPage key={d.day} handed={handed} depts={depts} d={d} week={lines.includes("TR")} /></>;
   }
   if (sp.view === "compare") {
     const orders = await timed("new.plans.orders", () => planOrders(d.day, lines));

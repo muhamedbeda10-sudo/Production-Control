@@ -16,6 +16,13 @@ export function componentName(name: string): string {
   return part ? MB_PART_LABEL[part] : name;
 }
 
+/** Whether two names are one component, as lists and stored facts shorten it: "Arrester" and "Arrester Bracket", BODY and
+ *  "Box assy". */
+export function sameComponent(a: string, b: string): boolean {
+  const [x, y] = [componentName(a).toLowerCase(), componentName(b).toLowerCase()];
+  return x === y || x.startsWith(`${y} `) || y.startsWith(`${x} `);
+}
+
 // a key inside a line of words: standing alone, then its stage, its count, its parts or the end ("Cutting: BODY 0/1 · BOTT 2/6")
 // (a report figure's title writes it in capitals: "GLASS  ·  MB  ·  Bending")
 const BY_CAPITALS = new Map(Object.keys(PLAN_PARTS).map((k) => [k.toUpperCase(), componentName(k)]));

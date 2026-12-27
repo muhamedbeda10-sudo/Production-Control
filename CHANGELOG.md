@@ -7,6 +7,14 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **The assistant records a paper** (#1372, not connected yet): from its photo or PDF, or from rows typed to it. The rows come as a table, the doubtful ones marked, each changed or taken out in its place; one press records them with the photo. One migration (a column for the files of a question).
 - **The assistant beside what is open next to the page** (#1330, not connected yet): it knows the order, the machine or the figure open in the side panel, so "this one" means it; a press on an order in its answer makes room for it on a phone; what came in late for an earlier day is told as new; it names an order by its model first, and a question about a model alone is about all its open orders; a day with no papers is said to have none, never no work.
 
+## 2026-12-27 evening 112, Riyadh (the map of the factory #1346, month against month #1348, the three things of the day #1347)
+
+- Deploy note: no migration, no recorded figure changed. Way back: release 111, master `b1d97c06`.
+- **The map of the factory** (#1346, R023): Plans opens on where work piles up: each line's stations in the order of the work, a pile a station as high as the working days waiting there, red over 10, and how sure that is. A press opens the station beside the page. It takes the place of the queue bars.
+- **A calculation changed, by Beda's word of 27-12** (R023): a component a station has papers of on fewer than 4 of the line's last 10 recorded days gives no days to clear any more, only its units and "too few papers". So on Plans, a station's panel, the `bottlenecks` report source (with a new column Days with papers) and `get_bottlenecks`. A station's panel colours its days by the same limits (over 10 red, was over 5).
+- **The three things of the day** (#1347, R033): one read says what to hear first, for the assistant: who holds the most late orders, a request past its day, the longest queue, the papers not in. No page shows it by itself.
+- **Month against month** (#1348, R034): a view of Plans says whether the factory does better than before, on the same number of working days: each transformer component handed over beside the month before, and each department's change off one line. Work on a day off counts on neither side, and a department with papers on fewer than 8 days in 10 is named, not compared. Excel, and the report source `monthCompare` for reports and the assistant.
+
 ## 2026-12-27 evening 111, Riyadh (the BoM first everywhere and Plans in drawings #1373, a switch for the cards #1380)
 
 - Deploy note: no migration, no recorded figure changed. Way back: release 110.

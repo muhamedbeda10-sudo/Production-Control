@@ -63,7 +63,7 @@ export function lookSql(sql: string, ledger: Ledger, raws: (model: string) => re
   // a symbol stands for its name inside a text, and for its figure anywhere
   let out = sql.replace(/(?:\s*((?<![<>])=|<>|!=))?(\s*)'\s*\[{0,2}\s*([a-zA-Z]{1,2}\d+)\s*\]{0,2}\s*'/g, (as, op: string | undefined, gap: string, s: string) => {
     const name = ledger.nameOf(s), f = name ? null : ledger.figureOf(s);
-    if (f) return `${op ?? ""}${gap}${quoted(String(f.v))}`;
+    if (f) return `${op ? ` ${op}` : ""}${gap}${quoted(String(f.v))}`;
     if (!name) return as;
     const all = (name.k === "B" ? raws(name.label) : [name.label]).map(quoted).join(", ");
     return op ? ` ${op === "=" ? "IN" : "NOT IN"} (${all})` : `${gap}${all}`;

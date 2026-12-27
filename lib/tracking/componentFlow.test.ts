@@ -69,10 +69,16 @@ describe("the bottleneck", () => {
     expect(rows.find((r) => r.stage === "Painting")).toMatchObject({ from: "Welding", waiting: 9, mos: 2, mosList: "MO-b 5, MO-a 4" });
   });
   it("gives the days to clear at the pace and marks the slowest stage", () => {
+    // 2 painted a day on four of the line's five recorded days
+    const h4 = [9, 10, 11, 12].flatMap((x, i) => fact(`2026-12-${x}`, "a", "Tank", [20, 18, 2 * (i + 1), 0], [0, 0, 2], 20)), at = bottlenecksOf([...h4, ...fact(day, "a", "Tank", [20, 18, 8, 0], [1], 20)], D(day), rules, () => true);
+    expect(at.find((r) => r.stage === "Painting")).toMatchObject({ pace: 1.6, paperDays: 4, ofDays: 5, daysToClear: 6.3, worst: true });
+  });
+  it("R023: papers on fewer than four days give no days, by the target neither, and are no bottleneck", () => {
     const p = rows.find((r) => r.stage === "Painting")!;
     expect(p.pace).toBe(0.5); // 1 painted over the line's two recorded days
-    expect(p.daysToClear).toBe(18);
-    expect(p.worst).toBe(true);
+    expect(p).toMatchObject({ paperDays: 1, ofDays: 2, daysToClear: null, worst: false });
+    const byTarget = bottlenecksOf(h, D(day), { ...rules, targetOf: () => 3 }, () => true).find((r) => r.stage === "Delivery")!;
+    expect(byTarget).toMatchObject({ pace: 3, byTarget: true, paperDays: 0, daysToClear: null });
     expect(p.lastMoved).toBe("2026-12-13");
     expect(p.stalledSince).toBeNull(); // MO b's painting never moved since the facts begin
   });

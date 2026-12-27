@@ -14,8 +14,10 @@ export const AskedPage = dynamic(() => import("./orders/AskedPage").then((m) => 
 export const WeekView = dynamic(() => import("./plans/WeekView").then((m) => m.WeekView));
 export const PlansView = dynamic(() => import("./plans/PlansView").then((m) => m.PlansView));
 export const WeekPlans = dynamic(() => import("./plans/PlansView").then((m) => m.WeekPlans));
+export const MonthsPage = dynamic(() => import("./plans/MonthsPage").then((m) => m.MonthsPage));
 export const ComparePage = dynamic(() => import("./plans/ComparePage").then((m) => m.ComparePage));
 export const EndedCard = dynamic(() => import("./plans/WeekCards").then((m) => m.EndedCard));
 export const LateDays = dynamic(() => import("./plans/Later").then((m) => m.LateDays));
 export const EndedAt = dynamic(() => import("./plans/Later").then((m) => m.EndedAt));
 export const WeekDays = dynamic(() => import("./plans/Later").then((m) => m.WeekDays), { loading: () => <div style={{ blockSize: 290 }} /> });
+export const FactoryMap = dynamic(() => import("./plans/FactoryMap").then((m) => m.FactoryMap), { loading: () => <div style={{ blockSize: 740 }} /> });
