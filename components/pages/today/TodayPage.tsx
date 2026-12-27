@@ -2,8 +2,8 @@
 
 import dynamic from "next/dynamic";
 import { Fragment, type ReactNode } from "react";
-import { ChartColumn, Clock, Download, FileImage, ListFilter } from "lucide-react";
-import { Beside, Button, DataTable, Empty, Notice, PageBar, Section, Status, useMedia, type Column, type RingOf } from "hadi-ui";
+import { ChartColumn, Clock, FileImage, ListFilter } from "lucide-react";
+import { Beside, Button, DataTable, Empty, Notice, Section, Status, useMedia, type Column, type RingOf } from "hadi-ui";
 import { Page } from "@/components/pages/Page";
 import { QuietHead } from "@/components/pages/QuietHead";
 import { useRowRing } from "@/components/pages/rowRing";
@@ -21,6 +21,7 @@ import { machinesTitle, rowMachine, type DayMachine } from "@/lib/tracking/dayMa
 import { DayCards } from "./DayCards";
 import { DayTabs } from "./DayTabs";
 import { FINISHED, finishedWords, mostWords, outsideWords, shareWords, STATE } from "./dayWords";
+import { Strip } from "@/components/pages/strip/Strip";
 
 // what a press opens comes with its first use (docs/performance.md 3)
 const DeptPanel = dynamic(() => import("./DayPanels").then((m) => m.DeptPanel), { ssr: false });
@@ -60,12 +61,12 @@ export function TodayPage({ page, d, canAnswer, records, floor }: { page: Feed; 
     : open === "shift" ? <ShiftPanel page={page} d={d} onClose={close} /> : open === "waiting" ? <WaitingPanel page={page} d={d} onClose={close} />
     : dept ? <DeptPanel of={dept} d={d} rowsHref={records && dept.share.rows ? href("rows", { lineOf: dept.line, ...dept.share.rows }) : null} onClose={close} />
     : line ? <LinePanel line={line} d={d} steps={page.lines.length > 1 ? { keys: page.lines.map((l) => l.line), now: line.line, onGo: setOpen } : undefined} onClose={close} /> : undefined;
-  const excel = () => void import("./dayExcel").then((m) => m.dayExcel(page, d.day));
+  const excel = () => import("./dayExcel").then((m) => m.dayExcel(page, d.day));
   return (
     <Beside name="today" panel={panel}>
       <Page>
         <QuietHead>Is the day recorded right, and what did each machine make?</QuietHead>
-        <PageBar label="Today: parts" views={<DayTabs here="machines" records={records} floor={floor} />} actions={<Button className="new-wide-only" icon={<Download size={16} aria-hidden />} onClick={excel}>Excel</Button>} />
+        <Strip label="Today" views={<DayTabs here="machines" records={records} floor={floor} counts={{ look: live.filter(r.needsLook).length }} />} shift={d.shift} excel={{ run: excel }} />
         <div className="new-today">
           {records && <DayCards page={page} d={d} rows={live} look={live.filter(r.needsLook)} canAnswer={canAnswer} floor={floor} />}
           {r.error && <Notice tone="danger">{r.error}</Notice>}

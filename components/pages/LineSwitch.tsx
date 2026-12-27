@@ -1,8 +1,8 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Segmented } from "hadi-ui";
-import { LINE_NAME, LINE_PARAM, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
+import { LineFilter } from "@/components/pages/strip/Strip";
+import { LINE_PARAM, type ProductLine } from "@/lib/domain/lines";
 
 /** The line of a page whose line is its address (`?line=`); the day, the shift and the view go along. */
 export function LineSwitch({ line }: { line: ProductLine }) {
@@ -12,5 +12,5 @@ export function LineSwitch({ line }: { line: ProductLine }) {
     q.set(LINE_PARAM, l);
     router.push(`${path}?${q}`);
   };
-  return <Segmented label="Line" value={line} onChange={pick} options={PRODUCT_LINES.map((l) => ({ value: l, label: LINE_NAME[l] }))} />;
+  return <LineFilter value={line} all={false} onPick={pick} />;
 }

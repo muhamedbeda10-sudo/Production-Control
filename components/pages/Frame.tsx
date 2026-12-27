@@ -29,7 +29,7 @@ import { installApp, useInstallWay } from "@/components/installApp";
 import { signOut, signOutEverywhere } from "@/lib/signOut";
 
 // The frame of every page (ADR 0140): the pages at the side, each a model with its word and what waits there, then
-// Setup and the account at its foot; the day and the shift of the page on screen (DayShift) and the search in the corner
+// Setup and the account at its foot; the day of the page on screen (DayPick) and the search in the corner
 // of the page's first line. The menu is the app's own (lib/domain/appNav.ts).
 
 const ICON = 18;

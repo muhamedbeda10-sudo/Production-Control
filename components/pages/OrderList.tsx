@@ -2,13 +2,11 @@
 
 import { LINE_NAME } from "@/lib/domain/lines";
 import { useCallback, useMemo } from "react";
-import { Printer } from "lucide-react";
-import { Sums, Badge, Button, CountFilter, DataTable, Empty, Link, PageBar, SearchInput, Select, Status, type Column } from "hadi-ui";
+import { Sums, Badge, Button, CountFilter, DataTable, Empty, Link, Select, Status, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { useClosedRows } from "@/components/useSetParam";
 import { LineSwitch } from "@/components/pages/LineSwitch";
-import { OrdersViews } from "@/components/pages/OrdersViews";
 import { ReasonForAll } from "@/components/pages/ReasonForAll";
 import { StageBar } from "@/components/pages/StageBar";
 import { useAddress } from "@/components/pages/useAddress";
@@ -25,6 +23,10 @@ import { planWeekMatches, planWeekOptions } from "@/lib/domain/planWeek";
 import { STATION_LABEL } from "@/lib/domain/stationList";
 import { totals } from "@/lib/tracking/workRules";
 import { QUICK_STATUSES, matchesQuickStatus, isQuickStatus } from "@/lib/domain/trackerFocus";
+import { Strip } from "@/components/pages/strip/Strip";
+import { Choice, Choices, useChoices } from "@/components/pages/strip/Choice";
+import { useShown } from "@/components/pages/strip/useShown";
+import { OrdersTabs } from "@/components/pages/orders/OrdersTabs";
 
 const NONE = "–", NO_MONTH = "—", NEAR = "near", UNSAID = "No reason yet";
 const CHIP: Record<Chip, string> = { late: "Late", soon: "Will be late", unsaid: "No reason yet", week: "On the week plan", nomap: "No parts map" };
@@ -40,29 +42,34 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d,
   list: List; focus: Record<string, string[]>; /** How many orders of the line are closed. */ closed: number;
   mtrTo: string | null; /** The week plan in work (transformers). */ weekNo: number | null; /** Components blasted that stand on no order, by component. */ shotUnplaced: Partial<Record<string, number>> | null; d: PageDay; hasClosed: boolean; canNote: boolean;
 }) {
-  const [find, setFind] = useAddress("find"), [only, setOnly] = useAddress("only"), [group, setGroup] = useAddress("by"), [held, setHeld] = useAddress("held");
-  const [status, setStatus] = useAddress("status"), [monthAsked, setMonth] = useAddress("month"), [week, setWeek] = useAddress("week"), [kind, setKind] = useAddress("kind"), [why, setWhy] = useAddress("why");
+  const [find, setFind] = useAddress("find"), [only, setOnly] = useAddress("only"), [group, setGroup] = useAddress("by");
+  const [status, setStatus] = useAddress("status"), [held, setHeld] = useChoices("held", HELD_ORDER), [monthRaw] = useAddress("month"), [weekRaw] = useAddress("week");
   const { printing, print } = usePrinting(), loading = useClosedRows(status, hasClosed);
   const chip = CHIPS.find((c) => c === only) ?? null, by = GROUP_BY.find((g) => g === group) ?? null, near = group === NEAR;
 
   const months = useMemo(() => [...new Set(list.rows.flatMap((r) => r.months))].sort((a, b) => monthLabelSortKey(b) - monthLabelSortKey(a)), [list.rows]);
-  // an address kept by hand may say the month alone; one no order has is no filter
-  const month = monthAsked === NO_MONTH ? monthAsked : months.find((m) => m === monthAsked || m.split(" ")[0].toLowerCase() === monthAsked.toLowerCase()) ?? "";
+  const noMonth = list.rows.some((r) => !r.months.length), [monthsPicked, setMonth] = useChoices("month", [...months, NO_MONTH]);
+  // an address kept by hand may say the month alone, or a week another way; a month no order has is no filter
+  const month = monthsPicked.length ? monthsPicked : months.filter((m) => m.split(" ")[0].toLowerCase() === monthRaw.toLowerCase()).slice(0, 1);
+  const weeks = useMemo(() => (list.rows.some((r) => r.planWeek) ? planWeekOptions(list.rows.map((r) => r.planWeek)) : []), [list.rows]);
+  const [weeksPicked, setWeek] = useChoices("week", weeks.map((w) => w.value)), week = weeksPicked.length || !weekRaw ? weeksPicked : [weekRaw];
+  const kinds = useMemo(() => totals(list.rows.filter((r) => r.held !== "closed" && r.kva), (r) => r.kva, () => 1).sort((a, b) => a[0].localeCompare(b[0], "en", { numeric: true })), [list.rows]);
+  const [kind, setKind] = useChoices("kind", kinds.map(([k]) => k)), asked = JSON.stringify([month, week, held, kind]);
 
   const picked = useMemo(() => list.rows.filter((r) => {
     if (status === "hold" ? r.held !== "hold" : status === "closed" ? r.held !== "closed" : status !== "all" && r.held === "closed") return false;
     if (isQuickStatus(status) && !matchesQuickStatus(focus[JSON.stringify([r.mo, r.bom, r.months])], status)) return false;
-    if (month && !(month === NO_MONTH ? !r.months.length : r.months.includes(month))) return false;
-    return (!week || planWeekMatches(r.planWeek, week)) && (!held || r.held === held) && (!kind || r.kva === kind) && (!find.trim() || orderHas(r, find.trim()));
-  }), [list.rows, focus, status, month, week, held, kind, find]);
+    if (month.length && !month.some((m) => (m === NO_MONTH ? !r.months.length : r.months.includes(m)))) return false;
+    return (!week.length || week.some((w) => planWeekMatches(r.planWeek, w))) && (!held.length || held.includes(r.held)) && (!kind.length || kind.includes(r.kva)) && (!find.trim() || orderHas(r, find.trim()));
+  }), [list.rows, focus, status, asked, find]); // eslint-disable-line react-hooks/exhaustive-deps -- `asked` is the four lists, which are new at each drawing
   const moved = useMoved(picked, d), listed = moved.rows;
-  const rows = useMemo(() => inOrder(listed.filter((r) => (!chip || chipHolds[chip](r)) && (!why || (r.late && (r.late.reason ?? UNSAID) === why))), near ? "near" : by), [listed, chip, why, by, near]);
   const reasons = useMemo(() => totals(listed.filter((r) => r.late), (r) => r.late!.reason ?? UNSAID, () => 1), [listed]);
-  const kinds = useMemo(() => totals(list.rows.filter((r) => r.held !== "closed" && r.kva), (r) => r.kva, () => 1).sort((a, b) => a[0].localeCompare(b[0], "en", { numeric: true })), [list.rows]);
-  const weeks = useMemo(() => (list.rows.some((r) => r.planWeek) ? planWeekOptions(list.rows.map((r) => r.planWeek)) : []), [list.rows]);
-  const stations = HELD_ORDER.filter((h) => h === held || list.rows.some((r) => r.held === h));
-  const picks = [find.trim(), chip, held, status, month, week, kind, why].filter(Boolean).length;
-  const reset = () => { for (const set of [setFind, setOnly, setHeld, setStatus, setMonth, setWeek, setKind, setWhy]) set(""); };
+  const [why, setWhy] = useChoices("why", reasons.map(([r]) => r)), whyKey = why.join(",");
+  const rows = useMemo(() => inOrder(listed.filter((r) => (!chip || chipHolds[chip](r)) && (!why.length || (r.late && why.includes(r.late.reason ?? UNSAID)))), near ? "near" : by), [listed, chip, whyKey, by, near]); // eslint-disable-line react-hooks/exhaustive-deps -- `whyKey` is `why`
+  const { onShown, shown } = useShown(rows, (x) => keyOf(x.row));
+  const stations = HELD_ORDER.filter((h) => held.includes(h) || list.rows.some((r) => r.held === h));
+  const picks = [find.trim(), chip, status, held.length, month.length, week.length, kind.length, why.length].filter(Boolean).length;
+  const reset = () => { for (const set of [setFind, setOnly, setStatus]) set(""); for (const set of [setHeld, setMonth, setWeek, setKind, setWhy]) set([]); };
   const hrefOf = useCallback((r: OrderRow) => dayHref(traceHref({ mo: r.mo, line: list.line }), d), [list.line, d]);
   useLookList(useMemo(() => rows.map((x) => hrefOf(x.row)), [rows, hrefOf]));
   const blasted = Object.values(shotUnplaced ?? {}).reduce<number>((n, q) => n + (q ?? 0), 0);
@@ -72,34 +79,29 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d,
     <DataPage
       title="Orders"
       strip={<>
-        <PageBar label="Orders: views, line and filters" views={<OrdersViews here="order" d={d} line={list.line} />}
+        <Strip label="Orders" views={<OrdersTabs here="order" d={d} />} line={<LineSwitch line={list.line} />} on={picks} onClear={reset}
           filters={<>
-            <LineSwitch line={list.line} />
-            <SearchInput label="Search in these orders" placeholder="Filter these orders" value={find} onChange={setFind} />
-          </>} on={find.trim() ? 1 : 0}
-          actions={<Button className="new-wide-only" icon={<Printer size={16} aria-hidden />} disabled={!rows.length} onClick={print}>Print this list</Button>} />
-        <div className="new-filters">
-          <CountFilter label="Show only" value={chip ? [chip] : []} onChange={(v) => setOnly(v.find((x) => x !== chip) ?? "")}
-            options={CHIPS.map((c) => ({ value: c, label: c === "week" && weekNo ? `On week ${weekNo}'s plan` : CHIP[c], count: listed.filter(chipHolds[c]).length })).filter((c) => c.count || c.value === chip || c.value === "late")} />
-          <div className="new-picks">
-          <Select aria-label="Group the orders" value={near ? NEAR : by ?? ""} onChange={(e) => setGroup(e.target.value)} placeholder="Latest first" options={[{ value: NEAR, label: "Closest to finished first" }, ...GROUP_BY.map((g) => ({ value: g, label: BY[g] }))]} />
-          {kinds.length > 1 && <Select aria-label={list.line === "TR" ? "Size" : "Product"} value={kind} onChange={(e) => setKind(e.target.value)} placeholder={list.line === "TR" ? "Every size" : "Every product"} options={kinds.map(([k, n]) => ({ value: k, label: `${k}${list.line === "TR" ? " kVA" : ""} (${formatFigure(n)})` }))} />}
-          <Select aria-label="Held at" value={held} onChange={(e) => setHeld(e.target.value)} placeholder="Held at: any" options={stations.map((h) => ({ value: h, label: HELD_LABEL[h] }))} />
-          {reasons.length > 0 && <Select aria-label="Why late" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Why late: any" options={reasons.map(([r, n]) => ({ value: r, label: `${r} (${formatFigure(n)})` }))} />}
-          <Select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} placeholder="Open orders" options={STATUS.map((s) => (s.value === "closed" ? { ...s, label: `Closed (${formatFigure(closed)})` } : { ...s }))} />
-          <Select aria-label="Plan month" value={month} onChange={(e) => setMonth(e.target.value)} placeholder="Every plan month" options={[...months.map((m) => ({ value: m, label: m })), ...(list.rows.some((r) => !r.months.length) ? [{ value: NO_MONTH, label: "No month" }] : [])]} />
-          {weeks.length > 0 && <Select aria-label="Plan week" value={week} onChange={(e) => setWeek(e.target.value)} placeholder="Every week" options={weeks.map((w) => ({ value: w.value, label: w.label }))} />}
-          {picks > 0 && <Button variant="quiet" onClick={reset}>Clear</Button>}
-          </div>
-        </div>
+            {kinds.length > 1 && <Choices label={list.line === "TR" ? "Size" : "Product"} value={kind} onChange={setKind} options={kinds.map(([k, n]) => ({ value: k, label: `${k}${list.line === "TR" ? " kVA" : ""}`, count: n }))} />}
+            <Choices label="Held at" value={held} onChange={setHeld} options={stations.map((h) => ({ value: h, label: HELD_LABEL[h] }))} />
+            {reasons.length > 0 && <Choices label="Why late" value={why} onChange={setWhy} options={reasons.map(([r, n]) => ({ value: r, label: r, count: n }))} />}
+            <Choice label="Status" all="Open orders" value={status} onChange={setStatus} options={STATUS.map((s) => (s.value === "closed" ? { ...s, count: closed } : { ...s }))} />
+            <Choices label="Plan month" value={month} onChange={setMonth} options={[...months.map((m) => ({ value: m, label: m })), ...(noMonth ? [{ value: NO_MONTH, label: "No month" }] : [])]} />
+            {weeks.length > 0 && <Choices label="Week" value={week} onChange={setWeek} options={weeks.map((w) => ({ value: w.value, label: w.label }))} />}
+          </>}
+          find={{ label: "Search in these orders", placeholder: "Filter these orders", value: find, onChange: setFind }}
+          print={{ run: print, off: !rows.length }} excel={{ run: () => downloadXlsx(excelRows(shown().map((x) => x.row), list, weekNo), `Orders ${list.line} ${d.day}`, "Orders"), off: !rows.length }} />
         {moved.bar && <div className="new-filters">{moved.bar}</div>}
       </>}
       table={<div className="new-list">
         <DataTable key={list.line} fill={!printing} full phone="cards" name={`orders-by-order-${list.line.toLowerCase()}`} label={`Orders, ${LINE_NAME[list.line]}`} noun={{ one: "order", other: "orders" }}
-          columns={columns} rows={rows} rowKey={(x) => keyOf(x.row)} busy={loading}
+          toolbar={<>
+            <CountFilter label="Show only" value={chip ? [chip] : []} onChange={(v) => setOnly(v.find((x) => x !== chip) ?? "")}
+              options={CHIPS.map((c) => ({ value: c, label: c === "week" && weekNo ? `On week ${weekNo}'s plan` : CHIP[c], count: listed.filter(chipHolds[c]).length })).filter((c) => c.count || c.value === chip || c.value === "late")} />
+            <span className="new-pick"><Select aria-label="Group the orders" value={near ? NEAR : by ?? ""} onChange={(e) => setGroup(e.target.value)} placeholder="Latest first" options={[{ value: NEAR, label: "Closest to finished first" }, ...GROUP_BY.map((g) => ({ value: g, label: BY[g] }))]} /></span>
+          </>}
+          onShown={onShown} columns={columns} rows={rows} rowKey={(x) => keyOf(x.row)} busy={loading}
           groupBy={by ? { key: (x) => x.group, head: (name, all) => <GroupHead week={by === "bom" && chip !== "week" ? weekNo : null} name={name} rows={all.map((x) => x.row)} /> } : undefined}
           bulk={canNote ? (picked, clear) => <><Sums items={[{ label: "Left", amounts: picked.map((x) => ({ value: x.row.left, unit: "units" })) }]} /><ReasonForAll day={d.day} rows={picked.map((x) => x.row)} done={clear} /></> : undefined}
-          onExport={(shown) => void downloadXlsx(excelRows(shown.map((x) => x.row), list, weekNo), `Orders ${list.line} ${d.day}`, "Orders")}
           empty={loading ? <Empty title="Reading the closed orders">They come in a moment.</Empty> : picks ? <Empty title="No order matches these filters" action={<Button onClick={reset}>Clear the filters</Button>}>The box on top finds any order.</Empty> : <Empty title="No open order on this line">Its plan is finished, or none is in yet.</Empty>}
           note={<>Each bar: {list.reads}. Shaded = what holds the order. Late as of {formatDayShort(d.day)}{mtrTo && list.line === "TR" ? `, counted to the last MTR, ${formatDayShort(mtrTo)}` : ""}.{blasted > 0 ? ` ${formatFigure(blasted)} blasted on no order.` : ""}</>} />
       </div>}

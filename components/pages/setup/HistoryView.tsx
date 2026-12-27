@@ -3,20 +3,22 @@
 import { useEffect, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Undo2 } from "lucide-react";
-import { Badge, Button, DataTable, DateRange, Empty, Link, Notice, PageBar, SearchInput, Select, useConfirm, useToast, type Column } from "hadi-ui";
+import { Badge, Button, DataTable, DateRange, Empty, Link, Notice, useConfirm, useToast, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { restoreFromHistory } from "@/app/admin/history/actions";
-import { Pick } from "@/components/pages/Pick";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { auditLine, type AuditLine, type AuditRow } from "@/lib/domain/audit";
 import { formatDateTime } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
 import { LINE_NAME } from "@/lib/domain/lines";
+import { Strip } from "@/components/pages/strip/Strip";
+import { useShown } from "@/components/pages/strip/useShown";
+import { Choice } from "@/components/pages/strip/Choice";
 
 export interface HistoryFilter { table: string; action: string; q: string; from: string; to: string }
 
 const NONE = "–", SETTLE_MS = 450;
-const ACTIONS = [{ value: "", label: "Every change" }, { value: "insert", label: "Added" }, { value: "update", label: "Changed" }, { value: "delete", label: "Deleted" }];
+const ACTIONS = [{ value: "insert", label: "Added" }, { value: "update", label: "Changed" }, { value: "delete", label: "Deleted" }];
 const aboutOf = (l: AuditLine) => l.subject || (l.order?.mo ?? l.order?.bom ?? l.order?.soi) || null;
 
 /** Every change kept, the newest first (#1289): who, when, what, and each cell before and after. The server narrows it,
@@ -38,6 +40,8 @@ export function HistoryView({ rows, more, since, filter, paged, tables }: { rows
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the typing alone starts the wait
   }, [q]);
   const lines = rows.map(auditLine), last = rows.at(-1)?.id, on = [filter.table, filter.action, filter.q, filter.from || filter.to].filter(Boolean).length;
+  const clear = () => { setQ(""); go({ table: "", action: "", q: "", from: "", to: "" }); };
+  const { onShown, shown } = useShown(lines, (l) => String(l.id)), excel = (shown: AuditLine[]) => downloadXlsx(shown.map((l) => ({ When: formatDateTime(l.atISO), Who: l.who, Record: l.kind, About: aboutOf(l) ?? "", "What changed": [l.what, ...l.changes.map((c) => `${c.label}: ${c.from ? `${c.from} becomes ` : ""}${c.to}`)].join("; "), Why: l.reason })), "Change history", "Changes");
   const restore = async (l: AuditLine) => {
     if (!(await confirm({ title: "Put this row back?", body: `${l.kind}${l.subject ? `, ${l.subject}` : ""}. It comes back as it was when it was deleted, with what was deleted along with it.`, confirm: "Put it back" }))) return;
     start(async () => {
@@ -61,18 +65,18 @@ export function HistoryView({ rows, more, since, filter, paged, tables }: { rows
       {dialog}
       <DataPage title="Change history"
         strip={<>
-          <div className="new-bar"><PageBar label="Change history: filters" views={<b className="new-name">Change history</b>} on={on} filters={<div className="new-picks">
-            <SearchInput label="Search the history" placeholder="Order or person" value={q} onChange={setQ} />
-            <Pick label="Record" all="Every record" value={filter.table} options={tables} onChange={(v) => go({ table: v })} />
-            <Select aria-label="Kind of change" value={filter.action} options={ACTIONS} onChange={(e) => go({ action: e.target.value })} />
-            <DateRange label="Days" value={filter.from && filter.to ? { from: filter.from, to: filter.to } : null} onChange={(r) => go({ from: r?.from ?? "", to: r?.to ?? "" })} />
-          </div>} /></div>
+          <Strip label="Change history" views={<b className="new-name">Change history</b>}
+            filters={<>
+              <DateRange label="Days" value={filter.from && filter.to ? { from: filter.from, to: filter.to } : null} onChange={(r) => go({ from: r?.from ?? "", to: r?.to ?? "" })} />
+              <Choice label="Record" all="Every record" value={filter.table} options={tables} onChange={(v) => go({ table: v })} />
+              <Choice label="Kind of change" all="Every change" value={filter.action} options={ACTIONS} onChange={(v) => go({ action: v })} />
+            </>}
+            find={{ label: "Search the history", placeholder: "Order or person", value: q, onChange: setQ }} on={on} onClear={clear} excel={{ run: () => excel(shown()), off: !lines.length }} />
           {error && <div className="new-says"><Notice tone="danger">{error}</Notice></div>}
         </>}
-        table={<div className="new-list"><DataTable fill full phone="cards" name="setup-history" label="Change history" noun={{ one: "change", other: "changes" }} busy={busy} columns={columns} rows={lines} rowKey={(l) => String(l.id)}
-          onExport={(shown) => void downloadXlsx(shown.map((l) => ({ When: formatDateTime(l.atISO), Who: l.who, Record: l.kind, About: aboutOf(l) ?? "", "What changed": [l.what, ...l.changes.map((c) => `${c.label}: ${c.from ? `${c.from} becomes ` : ""}${c.to}`)].join("; "), Why: l.reason })), "Change history", "Changes")}
+        table={<div className="new-list"><DataTable onShown={onShown} fill full phone="cards" name="setup-history" label="Change history" noun={{ one: "change", other: "changes" }} busy={busy} columns={columns} rows={lines} rowKey={(l) => String(l.id)}
           note={<>{paged && <><Link href={hrefOf({})}>Back to the newest</Link> </>}{more && last !== undefined && <><Link href={hrefOf({ before: String(last) })}>Older changes</Link> </>}{since && <span className="hd-muted">Kept since {formatDateTime(since)}.</span>}</>}
-          empty={<Empty title={on || paged ? "No change matches" : "No change yet"} action={on ? <Button onClick={() => { setQ(""); go({ table: "", action: "", q: "", from: "", to: "" }); }}>Clear the filters</Button> : undefined}>{on || paged ? "Wider dates or another word may have some." : "Every change to an order, a record, an account or a setting shows here."}</Empty>} /></div>} />
+          empty={<Empty title={on || paged ? "No change matches" : "No change yet"} action={on ? <Button onClick={clear}>Clear the filters</Button> : undefined}>{on || paged ? "Wider dates or another word may have some." : "Every change to an order, a record, an account or a setting shows here."}</Empty>} /></div>} />
     </>
   );
 }

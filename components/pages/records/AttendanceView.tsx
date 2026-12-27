@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useCallback, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Ban, Copy, FileImage, History as HistoryIcon, Pencil, Plus, Undo2 } from "lucide-react";
-import { Button, DataTable, EditCell, Empty, Notice, PageBar, SearchInput, Segmented, Select, SidePanel, type Column, type MenuEntry } from "hadi-ui";
+import { Button, DataTable, EditCell, Empty, Notice, Segmented, SidePanel, type Column, type MenuEntry } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { reviewLog, saveLog } from "@/app/records/actions";
 import type { Change } from "@/components/logChange";
@@ -21,9 +21,13 @@ import { ATT_FIGURES, attFixIssue, type AttEntry, type AttFix } from "@/lib/trac
 import type { FixAsks } from "./AttendanceFix";
 import { photoShort } from "./Photo";
 import { PhotoPanel } from "./PhotoPanel";
-import { RecordsLine, RecordsViews, type TabCounts } from "./RecordsViews";
+import { type TabCounts } from "./RecordsViews";
+import { DayTabs } from "@/components/pages/today/DayTabs";
 import { rowsOf, useMarks } from "./useRecords";
 import { RowKey, Ticked, usePastedRows, useRowWork, useTyped } from "./useRowWork";
+import { LineFilter, Strip } from "@/components/pages/strip/Strip";
+import { Choice } from "@/components/pages/strip/Choice";
+import { useShown } from "@/components/pages/strip/useShown";
 
 const ChangeDialog = dynamic(() => import("./ChangeForm").then((m) => m.ChangeDialog), { ssr: false });
 const AttendanceFix = dynamic(() => import("./AttendanceFix").then((m) => m.AttendanceFix), { ssr: false });
@@ -110,23 +114,24 @@ export function AttendanceView({ d, feed, counts, papers, shots, byPaper, canFix
   ];
   const set = photo === null ? undefined : shots.photos[photo], current = rows.find((a) => a.id === at), order = [...new Set(feed.rows.map((a) => a.recording).filter((x): x is number => x !== null))];
   const reset = () => { setLine(""); setQ(""); setShow(""); };
+  const { onShown, shown } = useShown(rows, (a) => String(a.id)), excel = (shown: AttEntry[]) => downloadXlsx(shown.map((a) => ({ Shift: a.shift, Department: a.dept, ...Object.fromEntries(ATT_FIGURES.map((k) => [ATT_HEAD[k], a[k]])), "Man-hours": Math.round(hours(a) * 10) / 10, Note: a.note })), `Attendance ${d.day}`, "Attendance");
   const canType = feed.typable.length > 0 && !!feed.typed;
   return (
     <>
       <DataPage
         title="Attendance"
         strip={<>
-          <div className="new-bar"><PageBar label="Records: views, line and filters" views={<RecordsViews here="attendance" counts={counts} papers={papers} floor />}
-            filters={<div className="new-picks"><RecordsLine line={line} onLine={setLine} /><SearchInput label="Search in these rows" placeholder="Filter rows" value={q} onChange={setQ} /><Select aria-label="Which rows" value={gone ? "voided" : "live"} onChange={(e) => setShow(e.target.value === "voided" ? "voided" : "")} options={[{ value: "live", label: "Rows that count" }, { value: "voided", label: "Voided" }]} /></div>}
-            on={(line ? 1 : 0) + (needle ? 1 : 0) + (gone ? 1 : 0)}
-            actions={<>{canRecord && <Button icon={<Plus size={16} aria-hidden />} onClick={() => add((k) => [blankAttTyped(k, { shift: d.shift === "night" ? "Night" : d.shift === "day" ? "Day" : "" })])}>Type a row</Button>}{canType && <Button variant="main" onClick={() => setType(d.shift === "night" ? "night" : "day")}>Type a whole shift</Button>}</>} /></div>
+          <Strip label="Attendance" views={<DayTabs here="attendance" records={papers} floor counts={counts} />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
+            filters={<Choice label="Which rows" all="Rows that count" value={gone ? "voided" : ""} onChange={setShow} options={[{ value: "voided", label: "Voided" }]} />}
+            find={{ label: "Search in these rows", placeholder: "Filter rows", value: q, onChange: setQ }} on={[line, needle, gone].filter(Boolean).length} onClear={reset}
+            actions={<>{canRecord && <Button icon={<Plus size={16} aria-hidden />} onClick={() => add((k) => [blankAttTyped(k, { shift: d.shift === "night" ? "Night" : d.shift === "day" ? "Day" : "" })])}>Type a row</Button>}{canType && <Button variant="main" onClick={() => setType(d.shift === "night" ? "night" : "day")}>Type a whole shift</Button>}</>}
+            excel={{ run: () => excel(shown()), off: !rows.length }} />
           {feed.error && <div className="new-says"><Notice tone="danger">{feed.error}</Notice></div>}
           {markError && <div className="new-says"><Notice tone="danger">{markError}</Notice></div>}
         </>}
         table={<div className="new-typing">
-          {wrap(<DataTable fill={!typed.length} full phone="cards" onOpen={opens} pageSize={typed.length ? 25 : undefined} name="records-attendance" label="Attendance rows" noun={{ one: "row", other: "rows" }} columns={columns} rows={rows} rowKey={(a) => String(a.id)} openKey={at === null ? null : String(at)}
+          {wrap(<DataTable onShown={onShown} fill={!typed.length} full phone="cards" onOpen={opens} pageSize={typed.length ? 25 : undefined} name="records-attendance" label="Attendance rows" noun={{ one: "row", other: "rows" }} columns={columns} rows={rows} rowKey={(a) => String(a.id)} openKey={at === null ? null : String(at)}
             bulk={canFix || canRecord ? (picked, clear) => <><Ticked rows={picked} into={ticked} /><span>{formatFigure(picked.reduce((n, a) => n + (a.present ?? 0), 0))} present, {formatFigure(Math.round(picked.reduce((n, a) => n + hours(a), 0) * 10) / 10)} man-hours</span>{menu(picked).filter((m) => m !== "line").map((m) => <Button key={m.label} variant={m.danger ? "danger" : undefined} icon={m.icon} onClick={() => { m.onSelect(); clear(); }}>{m.label}</Button>)}</> : undefined}
-            onExport={(shown) => void downloadXlsx(shown.map((a) => ({ Shift: a.shift, Department: a.dept, ...Object.fromEntries(ATT_FIGURES.map((k) => [ATT_HEAD[k], a[k]])), "Man-hours": Math.round(hours(a) * 10) / 10, Note: a.note })), `Attendance ${d.day}`, "Attendance")}
             empty={<Empty title={gone ? "No row was voided" : feed.rows.length ? "No row matches" : "No attendance is recorded on this day"} action={line || needle || gone ? <Button onClick={reset}>Clear the filters</Button> : undefined}>{feed.rows.length ? "Another choice has some." : "It shows once the papers are recorded, or typed here."}</Empty>}
             note={<>{narrow ? <>This photo&apos;s rows. <button type="button" className="new-link" onClick={() => setWhole(true)}>Show all {formatFigure(all.length)}</button> </> : null}Man-hours: present × {feed.hours.short} h + overtime × {feed.hours.overtime} h. A department&apos;s shift is the sum of its rows. Press a figure to change it.</>} />)}
           {typed.length > 0 && <TypedAttendance rows={typed} set={setTyped} day={d.day} depts={groups.flatMap((g) => g.depts)} into={set ? photo : null} onSaved={() => { setTyped([]); router.refresh(); }} />}

@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { ApiToken } from "@prisma/client";
 import { Copy, KeyRound, Plus, ShieldCheck, Trash2, UserCheck, UserX } from "lucide-react";
-import { Badge, Button, Checkbox, DataTable, Dialog, Empty, Facts, Field, IconButton, Notice, PageBar, Permissions, SearchInput, Section, Select, SidePanel, Status, TextInput, useConfirm, useToast, type Column } from "hadi-ui";
+import { Badge, Button, Checkbox, DataTable, Dialog, Empty, Facts, Field, IconButton, Notice, Permissions, Section, Select, SidePanel, Status, TextInput, useConfirm, useToast, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { createUser, deleteUser, makeUserApiToken, resetUserPassword, revokeUserApiToken, setUserActive, updateUserPerms } from "@/app/admin/users/actions";
 import { useAddress } from "@/components/pages/useAddress";
@@ -16,6 +16,7 @@ import { formatDate, formatDateTime, formatFigure } from "@/lib/domain/format";
 import { parsePerms } from "@/lib/domain/permissions";
 import { TABS, parseHiddenTabs } from "@/lib/domain/tabs";
 import { useSteps } from "@/components/pages/useSteps";
+import { Strip } from "@/components/pages/strip/Strip";
 
 /** A token as Users lists it: never its hash. */
 export type TokenRow = Omit<ApiToken, "hash" | "userId">;
@@ -66,7 +67,8 @@ export function UsersView({ users, me, now }: { users: Account[]; me: number; no
     <>
       {dialog}
       <DataPage title="Users"
-        strip={<><div className="new-bar"><PageBar label="Users: search" views={<b className="new-name">Users</b>} on={needle ? 1 : 0} filters={<div className="new-picks"><SearchInput label="Search the accounts" placeholder="Name or email" value={q} onChange={setQ} /></div>} actions={<Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setForm("add")}>Add an account</Button>} /></div>
+        strip={<><Strip label="Users" views={<b className="new-name">Users</b>} find={{ label: "Search the accounts", placeholder: "Name or email", value: q, onChange: setQ }} on={needle ? 1 : 0} onClear={() => setQ("")}
+          actions={<Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setForm("add")}>Add an account</Button>} />
           {error && <div className="new-says"><Notice tone="danger">{error}</Notice></div>}</>}
         table={<div className="new-list"><DataTable fill full phone="cards" name="setup-users" label="Accounts" noun={{ one: "account", other: "accounts" }} columns={columns} rows={rows} rowKey={(u) => String(u.id)} onOpen={(u) => void show(String(u.id))} onShown={onShown} openKey={open ? String(open.id) : null} empty={<Empty title="No account matches" action={<Button onClick={() => setQ("")}>Clear the search</Button>}>Another word may find it.</Empty>} /></div>}
         panel={open && <SidePanel panelKey={String(open.id)} steps={steps} title={open.name} sub={open.email} onClose={() => void show("")}>

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { DayShift } from "@/components/pages/DayShift";
+import { DayPick } from "@/components/pages/DayPick";
 import { NewCounts } from "@/components/pages/NewCounts";
 import { Empty, Page, PageHead } from "@/components/pages/kit";
 import { AttendanceView, PapersView, RowsView, StopsView } from "@/components/pages/records/LazyViews";
@@ -42,7 +42,7 @@ export default async function NewRecordsPage({ searchParams }: { searchParams: P
   // one day, or a period of them for the rows alone (?from=&to=, #455)
   const iso = (v?: string) => (v && parseISODate(v) ? v : null), from = iso(sp.from), to = iso(sp.to), period = view === "rows" && from && to && from < to ? { from, to } : null;
   const d = await pageDay({ ...sp, day: period?.to ?? sp.day ?? (view === "rows" ? sp.from : undefined) });
-  const top = <><DayShift d={d} /><NewCounts d={d} /></>;
+  const top = <><DayPick d={d} /><NewCounts d={d} /></>;
   const output = view === "rows" && !period ? DAY_STEPS.find(([stage]) => stage === sp.output)?.[0] : undefined;
   const feed = await timed("new.records", () => recordsFeed(period?.from ?? d.day, period?.to ?? d.day, output));
   if (!feed) return <>{top}<Page><PageHead title="Records" /><Empty title="Nothing is recorded yet">The papers show here once they are recorded.</Empty></Page></>;

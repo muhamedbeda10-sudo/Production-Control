@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { DayShift } from "@/components/pages/DayShift";
+import { DayPick } from "@/components/pages/DayPick";
 import { NewCounts } from "@/components/pages/NewCounts";
 import { DelayRecord, FinishedPage, OrderList, StationList, WorkingPage } from "@/components/pages/OrdersLazyViews";
 import { CallsPage } from "@/components/pages/orders/CallsPage";
@@ -40,7 +40,7 @@ export default async function NewOrdersPage({ searchParams }: { searchParams: Pr
   if (sp.view === "delays") {
     await guardTab("/orders/delays");
     const [record, user] = await Promise.all([timed("new.delays", () => delaysView()), getCurrentUser()]);
-    return <><DayShift d={d} /><NewCounts d={d} /><DelayRecord rows={record.rows} asOf={record.day} d={d} line={line} canNote={!!user && userCan(user, "report.delays") && d.day === record.day} /></>;
+    return <><DayPick d={d} /><NewCounts d={d} /><DelayRecord rows={record.rows} asOf={record.day} d={d} canNote={!!user && userCan(user, "report.delays") && d.day === record.day} /></>;
   }
   if (!VIEWS.includes(sp.view ?? "")) {
     const user = await getCurrentUser(), hidden = hiddenTabsOf(user), lines = PRODUCT_LINES.filter((l) => canSeePath(hidden, "/orders", l));
@@ -48,18 +48,18 @@ export default async function NewOrdersPage({ searchParams }: { searchParams: Pr
     const closes = canSeePath(hidden, "/handover");
     if (sp.view === "now") {
       const now = await timed("new.orders.now", () => workingOn(d.day, lines, d.shift));
-      return <><DayShift d={d} /><NewCounts d={d} />{now ? <WorkingPage feed={now} lines={lines} d={d} /> : NOTHING}</>;
+      return <><DayPick d={d} /><NewCounts d={d} />{now ? <WorkingPage feed={now} lines={lines} d={d} /> : NOTHING}</>;
     }
     if (sp.view === "finished") {
       const finished = await timed("new.orders.finished", () => finishedOrders(d.day, lines));
-      return <><DayShift d={d} shift={false} /><NewCounts d={d} />{finished ? <FinishedPage feed={finished} lines={lines} d={d} closes={closes} /> : NOTHING}</>;
+      return <><DayPick d={d} /><NewCounts d={d} />{finished ? <FinishedPage feed={finished} lines={lines} d={d} closes={closes} /> : NOTHING}</>;
     }
     const [calls, handover] = await Promise.all([timed("new.calls", () => ordersToCall(d.day, lines)), closes ? timed("new.handover", () => handoverFeed(d.day)) : null]);
     return (
       <>
-        <DayShift d={d} shift={false} /><NewCounts d={d} />
+        <DayPick d={d} /><NewCounts d={d} />
         {calls ? <CallsPage feed={calls.feed} later={calls.later} lines={lines} d={d} canNote={!!user && userCan(user, "report.delays") && d.days.includes(d.day)}
-          record={canSeePath(hidden, "/orders/delays")} handover={handover && { painted: handover.painted, mtrTo: handover.mtrTo, counts: handover.counts, mtr: canSeePath(hidden, "/records") }} /> : NOTHING}
+          handover={handover && { painted: handover.painted, mtrTo: handover.mtrTo, counts: handover.counts, mtr: canSeePath(hidden, "/records") }} /> : NOTHING}
       </>
     );
   }
@@ -70,7 +70,7 @@ export default async function NewOrdersPage({ searchParams }: { searchParams: Pr
     const [feed, week] = await Promise.all([timed("new.orders.order", () => ordersByOrder(line, d.day, { withClosed, delivered, week: reading })), reading]);
     return (
       <>
-        <DayShift d={d} /><NewCounts d={d} />
+        <DayPick d={d} /><NewCounts d={d} />
         {feed ? <OrderList {...feed} weekNo={week?.week ?? null} d={d} hasClosed={withClosed} canNote={!!user && userCan(user, "report.delays") && d.days.includes(d.day)} /> : NOTHING}
       </>
     );
@@ -80,7 +80,7 @@ export default async function NewOrdersPage({ searchParams }: { searchParams: Pr
   const delivered = trackerPartsSeen(hiddenTabsOf(user), line).delivered;
   return (
     <>
-      <DayShift d={d} /><NewCounts d={d} />
+      <DayPick d={d} /><NewCounts d={d} />
       {feed ? (
         <StationList list={delivered ? feed.list : { ...feed.list, stations: feed.list.stations.filter((s) => s.station !== "Delivered"), rows: feed.list.rows.filter((r) => r.station !== "Delivered") }}
           d={d} mtrTo={line === "TR" ? feed.mtrTo : null} canNote={!!user && userCan(user, "report.delays") && d.days.includes(d.day)} />

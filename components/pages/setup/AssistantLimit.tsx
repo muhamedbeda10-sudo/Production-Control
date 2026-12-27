@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Field, Notice, NumberInput, PageBar, Progress, Section, useToast } from "hadi-ui";
+import { Button, Field, Notice, NumberInput, Progress, Section, useToast } from "hadi-ui";
 import { setAssistantLimit } from "@/app/assistant/actions";
 import { readMonth } from "@/components/pages/assistant/conversation";
 import { Page } from "@/components/pages/Page";
@@ -12,6 +12,7 @@ import { formatFigure, formatNumber } from "@/lib/domain/format";
 import type { Failed } from "@/lib/domain/result";
 import type { AssistantState } from "@/lib/server/assistant/talks";
 import { SetupViews, type SetupTab } from "./SetupViews";
+import { Strip } from "@/components/pages/strip/Strip";
 
 /** What the assistant's questions cost this month, and the limit it stops at (ADR 0142). */
 export function AssistantLimit({ month, tabs, here }: { month: AssistantState; tabs: readonly SetupTab[]; here: string }) {
@@ -25,7 +26,7 @@ export function AssistantLimit({ month, tabs, here }: { month: AssistantState; t
   return (
     <>
       {ask}
-      <div className="new-bar"><PageBar label="Factory settings: tables" views={<SetupViews label="Factory settings" tabs={tabs} here={here} />} /></div>
+      <Strip label="Factory settings" views={<SetupViews label="Factory settings" tabs={tabs} here={here} />} />
       <Page>
         <form className="new-hours" onSubmit={(e) => { e.preventDefault(); if (dirty && most !== null && !busy) save(); }}>
           <Section title="Used this month" note="Each question is counted as it is asked, one that was stopped too. The month begins on the first, Riyadh time.">

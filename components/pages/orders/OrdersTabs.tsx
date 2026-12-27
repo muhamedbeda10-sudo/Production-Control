@@ -1,17 +1,34 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
+import { useCanSee } from "@/components/TabAccess";
 import { ViewTabs } from "@/components/pages/ViewTabs";
+import { LINE_PARAM, lineParam } from "@/lib/domain/lines";
+import { handoverHref, ordersHref, ordersNowHref } from "@/lib/domain/links";
+import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 
-export type OrdersPart = "push" | "now" | "finished";
-const PARTS: readonly [OrdersPart, string][] = [["push", "To push"], ["now", "Working now"], ["finished", "Finished"]];
+export type OrdersTab = "push" | "now" | "finished" | "order" | "station" | "delays" | "handover";
 
-/** The three questions of Orders, one press apart; the day, the line and the type picked go along. */
-export function OrdersTabs({ here }: { here: OrdersPart }) {
-  const sp = useSearchParams(), to = (part: OrdersPart) => {
-    const q = new URLSearchParams(part === "push" ? {} : { view: part });
-    for (const k of ["day", "shift", "line", "type"]) { const v = sp.get(k); if (v) q.set(k, v); }
-    return q.size ? `/orders?${q}` : "/orders";
+/** The views of Orders, the same row of them on each. A line picked goes along; a type goes between the views that hold
+ *  the lines together. */
+export function OrdersTabs({ here, d }: { /** None on one order's own page. */ here?: OrdersTab; d: PageDay }) {
+  const sp = useSearchParams(), sees = useCanSee(), line = lineParam(sp.get(LINE_PARAM)), type = sp.get("type");
+  const together = (href: string) => {
+    const [path, query] = href.split("?"), q = new URLSearchParams(query);
+    if (line && here && ["push", "now", "finished"].includes(here)) q.set(LINE_PARAM, line);
+    if (type) q.set("type", type);
+    return dayHref(q.size ? `${path}?${q}` : path, d);
   };
-  return <ViewTabs label="Orders" value={here} tabs={PARTS.map(([value, label]) => ({ value, label, href: to(value) }))} />;
+  const one = (view: "order" | "station") => dayHref(line ? ordersHref(view, line) : `/orders?view=${view}`, d);
+  return (
+    <ViewTabs label="Orders" value={here ?? ""} tabs={[
+      { value: "push", label: "To push", href: together("/orders") },
+      { value: "now", label: "Working now", href: together(ordersNowHref("now")) },
+      { value: "finished", label: "Finished", href: together(ordersNowHref("finished")) },
+      { value: "order", label: "All orders", href: one("order") },
+      { value: "station", label: "By station", href: one("station") },
+      ...(sees("/orders/delays") ? [{ value: "delays", label: "Delay record", href: dayHref(line ? ordersHref("delays", line) : "/orders?view=delays", d) }] : []),
+      ...(sees("/handover") ? [{ value: "handover", label: "Handover", href: dayHref(handoverHref(), d) }] : []),
+    ]} />
+  );
 }

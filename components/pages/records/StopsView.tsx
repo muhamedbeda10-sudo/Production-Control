@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, FileImage, History as HistoryIcon, Pencil, Plus, Trash2 } from "lucide-react";
-import { Button, Chart, CountFilter, DataTable, Empty, Notice, PageBar, SearchInput, Segmented, SidePanel, Status, useConfirm, type Column, type MenuEntry } from "hadi-ui";
+import { Button, Chart, CountFilter, DataTable, Empty, Notice, SidePanel, Status, useConfirm, type Column, type MenuEntry } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { deleteDowntime } from "@/app/records/downtimeActions";
 import { downloadXlsx } from "@/components/downloadXlsx";
@@ -18,9 +18,12 @@ import type { DowntimeDay, DowntimeRowDTO } from "@/lib/server/downtime";
 import { stopBars } from "@/lib/tracking/stopBars";
 import type { FloorProps } from "./AttendanceView";
 import { PhotoPanel } from "./PhotoPanel";
-import { RecordsLine, RecordsViews } from "./RecordsViews";
+import { DayTabs } from "@/components/pages/today/DayTabs";
 import { useMarks } from "./useRecords";
 import { RowKey, Ticked, useRowWork } from "./useRowWork";
+import { LineFilter, Strip } from "@/components/pages/strip/Strip";
+import { Choice } from "@/components/pages/strip/Choice";
+import { useShown } from "@/components/pages/strip/useShown";
 
 const RowHistory = dynamic(() => import("./RowHistory").then((m) => m.RowHistory), { ssr: false });
 const StopForm = dynamic(() => import("./StopForm").then((m) => m.StopForm), { ssr: false });
@@ -90,6 +93,7 @@ export function StopsView({ d, data, span, counts, papers, shots, byPaper, canFi
   ];
   const set = photo === null ? undefined : shots.photos[photo], order = [...new Set(data.rows.map((r) => r.recording ?? null).filter((x): x is number => x !== null))];
   const reset = () => { setLine(""); setQ(""); setWhy(""); };
+  const { onShown, shown } = useShown(rows, (r) => String(r.id)), excel = (shown: Row[]) => downloadXlsx(shown.map((r) => ({ Day: dayOf(r), Shift: r.shift ?? "", Machine: r.machineName, Centre: whereOf(r), From: r.startTime ?? "", To: r.isOpen ? "Still stopped" : r.endTime ?? "", Hours: Math.round(r.hours * 100) / 100, Why: downtimeLabel(r.reasonCode, r.reason), Note: r.reason ?? "", "Recorded by": r.recordedBy ?? "" })), `Machine stops ${d.day}`, "Stops");
   const words = span === 1 ? "on this day" : `in these ${span} days`;
   return (
     <>
@@ -97,19 +101,23 @@ export function StopsView({ d, data, span, counts, papers, shots, byPaper, canFi
       <DataPage
         title="Machine stops"
         strip={<>
-          <div className="new-bar"><PageBar label="Records: views, line and filters" views={<RecordsViews here="stops" counts={counts} papers={papers} floor />}
-            filters={<div className="new-picks"><RecordsLine line={line} onLine={setLine} /><Segmented label="Days" value={String(span)} onChange={(v) => go({ span: v === "1" ? "" : v })} options={[{ value: "1", label: "This day" }, { value: "7", label: "7 days" }, { value: "30", label: "30 days" }]} /><SearchInput label="Search in these stops" placeholder="Filter these stops" value={q} onChange={setQ} /></div>}
-            on={(line ? 1 : 0) + (needle ? 1 : 0) + (span > 1 ? 1 : 0)}
-            actions={editable.length > 0 && <Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setForm({ row: null })}>Record a stop</Button>} /></div>
-          {mine.length > 1 && <CountFilter label="Why they stopped" value={why ? [why] : []} onChange={(v) => setWhy(v.find((x) => x !== why) ?? "")} options={[...(mine.some((r) => r.isOpen) ? [{ value: "open", label: "Still stopped", count: mine.filter((r) => r.isOpen).length }] : []), ...reasons.filter(([k]) => k !== "none").map(([k, n]) => ({ value: k, label: downtimeLabel(k), count: n }))]} />}
+          <Strip label="Machine stops" views={<DayTabs here="stops" records={papers} floor counts={counts} />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
+            filters={<>
+              <Choice label="Days" all="This day" value={span === 1 ? "" : String(span)} onChange={(v) => go({ span: v })} options={[{ value: "7", label: "7 days" }, { value: "30", label: "30 days" }]} />
+            </>}
+            find={{ label: "Search in these stops", placeholder: "Filter these stops", value: q, onChange: setQ }}
+            on={[line, needle, why, span > 1].filter(Boolean).length} onClear={() => { reset(); if (span > 1) go({ span: "", lineOf: "", q: "", why: "" }); }}
+            actions={editable.length > 0 && <Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setForm({ row: null })}>Record a stop</Button>}
+            excel={{ run: () => excel(shown()), off: !rows.length }} />
           {bars && photo === null && <div className="new-stop-bars"><Chart title={bars.title} kind="stacked" names unit="hours" height={190} labels={bars.machines} series={bars.causes}
             note={`Hours stopped ${span === 1 ? "on this day" : `in these ${span} days`}, ${bars.others ? "the machines that stood longest" : "a bar a machine"}. Press a bar for its stops${named ? ", again for all" : ""}`} onOpen={(m, _, i) => { if (!bars.others || i < bars.machines.length - 1) setQ(m.toLowerCase() === needle ? "" : m); }} /></div>}
           {(error || markError) && <div className="new-says"><Notice tone="danger">{error || markError}</Notice></div>}
         </>}
-        table={wrap(<DataTable fill full phone="cards" onOpen={opens} name="records-stops" label="Machine stops" noun={{ one: "stop", other: "stops" }} columns={columns} rows={rows} rowKey={(r) => String(r.id)} openKey={at === null ? null : String(at)} rowTone={(r) => (r.isOpen ? "warning" : undefined)}
+        table={wrap(<DataTable fill full phone="cards" onOpen={opens} onShown={onShown}
+          toolbar={mine.length > 1 && <CountFilter label="Why they stopped" value={why ? [why] : []} onChange={(v) => setWhy(v.find((x) => x !== why) ?? "")} options={[...(mine.some((r) => r.isOpen) ? [{ value: "open", label: "Still stopped", count: mine.filter((r) => r.isOpen).length }] : []), ...reasons.filter(([k]) => k !== "none").map(([k, n]) => ({ value: k, label: downtimeLabel(k), count: n }))]} />}
+          name="records-stops" label="Machine stops" noun={{ one: "stop", other: "stops" }} columns={columns} rows={rows} rowKey={(r) => String(r.id)} openKey={at === null ? null : String(at)} rowTone={(r) => (r.isOpen ? "warning" : undefined)}
           /* a deletion asks first: Cancel keeps the ticks, and the rows deleted take theirs along */
           bulk={editable.length ? (picked, clear) => <><Ticked rows={picked} into={ticked} /><span>{stopDurationLabel(picked.reduce((n, r) => n + r.hours, 0))} in all</span>{menu(picked).filter((m) => m !== "line").map((m) => <Button key={m.label} variant={m.danger ? "danger" : undefined} icon={m.icon} onClick={() => { m.onSelect(); if (!m.danger) clear(); }}>{m.label}</Button>)}</> : undefined}
-          onExport={(shown) => void downloadXlsx(shown.map((r) => ({ Day: dayOf(r), Shift: r.shift ?? "", Machine: r.machineName, Centre: whereOf(r), From: r.startTime ?? "", To: r.isOpen ? "Still stopped" : r.endTime ?? "", Hours: Math.round(r.hours * 100) / 100, Why: downtimeLabel(r.reasonCode, r.reason), Note: r.reason ?? "", "Recorded by": r.recordedBy ?? "" })), `Machine stops ${d.day}`, "Stops")}
           empty={<Empty title={mine.length || !data.rows.length ? `No machine stopped ${words}` : "No stop matches"} action={line || needle || why ? <Button onClick={reset}>Clear the filters</Button> : span === 1 ? <Button onClick={() => go({ span: "7" })}>See 7 days</Button> : undefined}>{data.rows.length ? "Another choice has some." : "A stop shows once its paper is recorded, or recorded here."}</Empty>}
           note={narrow ? <>This photo&apos;s stops. <button type="button" className="new-link" onClick={() => setWhole(true)}>Show all {all.length}</button></> : <span className="new-wide-only">Press a stop for its photo, twice to fix it; the right button has the rest.</span>} />)}
         panel={historyOf ? <SidePanel panelKey={`h${historyOf.id}`} title={`History of ${historyOf.machineName}`} sub={formatDayShort(historyOf.dateISO ?? d.day)} onClose={() => setHistoryOf(null)}><RowHistory query={`table=MachineDowntime&id=${historyOf.id}`} label={stopWords(historyOf)} onRestored={() => router.refresh()} /></SidePanel>

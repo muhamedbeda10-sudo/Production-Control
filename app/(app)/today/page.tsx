@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { DayShift } from "@/components/pages/DayShift";
+import { DayPick } from "@/components/pages/DayPick";
 import { NewCounts } from "@/components/pages/NewCounts";
 import { Empty, Page, PageHead } from "@/components/pages/kit";
 import { OutsidePage } from "@/components/pages/today/LazyOutside";
@@ -26,7 +26,7 @@ export default async function NewTodayPage({ searchParams }: { searchParams: Pro
   // the machines are the records' own: who sees the records sees them
   await guardTab(outside || may.records ? "/records" : "/today");
   const d = await pageDay(sp);
-  const top = <><DayShift d={d} /><NewCounts d={d} /></>;
+  const top = <><DayPick d={d} /><NewCounts d={d} /></>;
   if (outside) {
     const span: OutsideSpan = sp.span === "week" || sp.span === "month" ? sp.span : "day", from = span === "day" ? d.day : span === "week" ? addDaysISO(d.day, -6) : `${d.day.slice(0, 7)}-01`;
     return <>{top}<OutsidePage key={`${d.day}|${span}`} d={d} rows={await timed("new.today.outside", () => outsideFeed(from, d.day))} from={from} span={span} floor={may.floor} /></>;

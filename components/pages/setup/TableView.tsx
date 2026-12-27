@@ -4,10 +4,9 @@ import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { Button, DataTable, Empty, Facts, PageBar, SearchInput, Section, Segmented, SidePanel, useToast, type Column } from "hadi-ui";
+import { Button, DataTable, Empty, Facts, Section, Segmented, SidePanel, useToast, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
-import { Pick } from "@/components/pages/Pick";
 import { useAddress, useGo } from "@/components/pages/useAddress";
 import { componentName } from "@/lib/domain/componentName";
 import { formatDate } from "@/lib/domain/format";
@@ -17,6 +16,9 @@ import type { RowChange } from "./RowDialog";
 import { SetupViews, type SetupTab } from "./SetupViews";
 import { headOf, hintOf } from "./tableWords";
 import { useSteps } from "@/components/pages/useSteps";
+import { Strip } from "@/components/pages/strip/Strip";
+import { useShown } from "@/components/pages/strip/useShown";
+import { Choice, Choices, useChoices } from "@/components/pages/strip/Choice";
 
 const RowDialog = dynamic(() => import("./RowDialog").then((m) => m.RowDialog), { ssr: false });
 const RowHistory = dynamic(() => import("@/components/pages/records/RowHistory").then((m) => m.RowHistory), { ssr: false });
@@ -40,11 +42,12 @@ export function TableView({ view, content, title, tabs, here, canEdit }: {
   title: string; tabs: readonly SetupTab[]; here: string; canEdit: boolean;
 }) {
   const router = useRouter(), go = useGo(), toast = useToast(), spec = libTable(view.table)!;
-  const [q, setQ] = useAddress("q"), [pick, setPick] = useAddress("pick"), [rowKey, setRowKey] = useAddress("row"), [face, setFace] = useAddress("show"), [change, setChange] = useState<RowChange | null>(null);
+  const [q, setQ] = useAddress("q"), [rowKey, setRowKey] = useAddress("row"), [face, setFace] = useAddress("show"), [change, setChange] = useState<RowChange | null>(null);
   const pickAt = spec.pickBy ? spec.columns.findIndex((c) => c.field === spec.pickBy) : -1, keyAt = view.keyHeader ? view.columns.findIndex((c) => c.header === view.keyHeader) : -1;
+  const pickable = pickAt < 0 ? [] : [...(view.columns[pickAt].oneOf ?? new Set(view.rows.map((r) => r.cells[pickAt])))], [pick, setPick] = useChoices("pick", pickable);
   const nameOf = (r: LibraryRowView) => (keyAt >= 0 ? r.cells[keyAt] : [0, 1].map((i) => r.cells[i]).filter(Boolean).join(", ")) || "this row";
   const needle = q.trim().toLowerCase();
-  const rows = view.rows.filter((r) => (pickAt < 0 || !pick || r.cells[pickAt] === pick) && (!needle || r.cells.some((c, i) => c.toLowerCase().includes(needle) || shownCell(view.columns[i], c).toLowerCase().includes(needle))));
+  const rows = view.rows.filter((r) => (pickAt < 0 || !pick.length || pick.includes(r.cells[pickAt])) && (!needle || r.cells.some((c, i) => c.toLowerCase().includes(needle) || shownCell(view.columns[i], c).toLowerCase().includes(needle))));
   // a form's list is short (Beda 16-12); elsewhere a column no row fills is left out of the list and kept in the form
   const columns = useMemo(() => view.columns.map((c, i) => [c, i] as const)
     .filter(([c, i]) => (spec.shown ? spec.shown.includes(spec.columns[i].field) : c.required || view.rows.some((r) => r.cells[i] !== "")))
@@ -53,20 +56,21 @@ export function TableView({ view, content, title, tabs, here, canEdit }: {
     cell: (r) => (r.files?.length ? <span className="new-answers">{r.files.map((f, i) => <Button key={f.label} variant="quiet" onClick={() => { setRowKey(r.key); setFace(`file-${i}`); }}>{f.label}</Button>)}</span> : NONE) }] : [];
   const open = view.rows.find((r) => r.key === rowKey), many = view.rows.length !== 1;
   const { onShown, steps } = useSteps(open?.key, setRowKey);
-  const reset = () => { setQ(""); setPick(""); if (view.model) go({ model: "", q: "", pick: "" }); };
+  const { onShown: seen, shown } = useShown(rows, (r) => r.key), excel = (shown: LibraryRowView[]) => downloadXlsx(shown.map((r) => Object.fromEntries(view.columns.map((c, i) => [headOf(c.header), r.cells[i]]))), view.title, view.title);
+  const reset = () => { setQ(""); setPick([]); if (view.model) go({ model: "", q: "", pick: "" }); };
   return (
     <>
       <DataPage title={view.title}
-        strip={<div className="new-bar"><PageBar label={`${title}: tables, search and filters`} views={<SetupViews label={title} tabs={tabs} here={here} />}
-          filters={<div className="new-picks">
-            {pickAt >= 0 && <Pick label={headOf(view.columns[pickAt].header)} all={`Every ${headOf(view.columns[pickAt].header).toLowerCase()}`} value={pick} onChange={setPick} options={(view.columns[pickAt].oneOf ?? [...new Set(view.rows.map((r) => r.cells[pickAt]))]).map((o) => ({ value: o, label: o }))} />}
-            {spec.byModel && view.models.length > 0 && <Pick label="BoM" all="Every BoM" value={view.model ?? ""} onChange={(v) => go({ model: v })} options={view.models.map((m) => ({ value: m, label: m }))} />}
-            <SearchInput label={`Search in ${view.title}`} placeholder={`Search ${view.title.toLowerCase()}`} value={q} onChange={setQ} /></div>}
-          on={(needle ? 1 : 0) + (pickAt >= 0 && pick ? 1 : 0) + (view.model ? 1 : 0)}
-          actions={canEdit && <Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setChange({ kind: "add" })}>Add a row</Button>} /></div>}
+        strip={<Strip label={title} views={<SetupViews label={title} tabs={tabs} here={here} />}
+          filters={(pickAt >= 0 || (spec.byModel && view.models.length > 0)) && <>
+            {pickAt >= 0 && <Choices label={headOf(view.columns[pickAt].header)} value={pick} onChange={setPick} options={pickable.map((o) => ({ value: o, label: o, count: view.rows.filter((r) => r.cells[pickAt] === o).length }))} />}
+            {spec.byModel && view.models.length > 0 && <Choice label="BoM" all="Every BoM" value={view.model ?? ""} onChange={(v) => go({ model: v })} options={view.models.map((m) => ({ value: m, label: m }))} />}
+          </>}
+          find={{ label: `Search in ${view.title}`, placeholder: `Search ${view.title.toLowerCase()}`, value: q, onChange: setQ }} on={(needle ? 1 : 0) + (pick.length ? 1 : 0) + (view.model ? 1 : 0)} onClear={reset}
+          actions={canEdit && <Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setChange({ kind: "add" })}>Add a row</Button>}
+          excel={{ run: () => excel(shown()), off: !rows.length }} />}
         table={<div className="new-list"><DataTable fill full phone="cards" key={view.table} name={`setup-${view.table.toLowerCase()}`} label={view.title} noun={{ one: "row", other: "rows" }} columns={[...columns.slice(0, 1), ...files, ...columns.slice(1)]} rows={rows} rowKey={(r) => r.key}
-          onOpen={(r) => { setRowKey(r.key); setFace(""); }} openKey={open?.key ?? null} onShown={onShown}
-          onExport={(shown) => void downloadXlsx(shown.map((r) => Object.fromEntries(view.columns.map((c, i) => [headOf(c.header), r.cells[i]]))), view.title, view.title)}
+          onOpen={(r) => { setRowKey(r.key); setFace(""); }} openKey={open?.key ?? null} onShown={(k) => { onShown(k); seen(k); }}
           empty={<Empty title={view.rows.length ? "No row matches" : "No rows yet"} action={view.rows.length ? <Button onClick={reset}>Clear the filters</Button> : undefined}>{view.rows.length ? "Another word or choice has some." : canEdit ? "Add the first one here." : "Its rows show here."}</Empty>} /></div>}
         panel={open && <SidePanel panelKey={open.key} steps={steps} title={nameOf(open)} sub={many ? view.title : undefined} onClose={() => setRowKey("")}
           actions={canEdit && <><Button icon={<Pencil size={16} aria-hidden />} onClick={() => setChange({ kind: "edit", row: open })}>Edit</Button><Button variant="quiet" icon={<Trash2 size={16} aria-hidden />} onClick={() => setChange({ kind: "delete", row: open })}>Delete</Button></>}>

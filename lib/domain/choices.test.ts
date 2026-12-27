@@ -1,0 +1,14 @@
+import { describe, expect, it } from "vitest";
+import { choicesOf, choicesWord } from "./choices";
+
+const known = new Set(["500 kVA", "1000 kVA", "Doors, main", "Doors", "Case"]);
+
+describe("several choices in one word of the address", () => {
+  it("reads one choice, as the older links name it", () => expect(choicesOf("500 kVA", known)).toEqual(["500 kVA"]));
+  it("reads several, each once", () => expect(choicesOf("500 kVA,Case,Case", known)).toEqual(["500 kVA", "Case"]));
+  it("keeps a choice that holds a comma whole", () => expect(choicesOf(choicesWord(["Doors, main", "Doors"]), known)).toEqual(["Doors, main", "Doors"]));
+  it("leaves out what is no choice any more", () => {
+    expect(choicesOf("800 kVA,Case", known)).toEqual(["Case"]);
+    expect(choicesOf("", known)).toEqual([]);
+  });
+});

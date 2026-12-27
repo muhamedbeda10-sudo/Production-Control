@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Button, DataTable, Empty, Figure, Figures, Link, Notice, PageBar, Select, SidePanel, Status, useConfirm, type Column } from "hadi-ui";
+import { Button, DataTable, Empty, Figure, Figures, Link, Notice, Select, SidePanel, Status, useConfirm, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { tickNoProduction } from "@/app/records/noProductionActions";
 import type { Change } from "@/components/logChange";
@@ -21,10 +21,13 @@ import { inSheets } from "@/lib/tracking/machineDays";
 import { sumWent, WENT_LABEL, type Went } from "@/lib/tracking/rowPlaces";
 import type { NoProductionRow } from "@/lib/tracking/zeroPapers";
 import { PhotoPanel } from "./PhotoPanel";
-import { RecordsLine, RecordsViews, useViewHref } from "./RecordsViews";
+import { useViewHref } from "./RecordsViews";
+import { DayTabs } from "@/components/pages/today/DayTabs";
 import type { RowsViewProps } from "./RowsView";
 import { isExtra, useRecords, whatOf } from "./useRecords";
 import { RowKey } from "./useRowWork";
+import { LineFilter, Strip } from "@/components/pages/strip/Strip";
+import { useShown } from "@/components/pages/strip/useShown";
 
 const FixBeside = dynamic(() => import("./ChangeForm").then((m) => m.FixBeside), { ssr: false });
 
@@ -40,7 +43,7 @@ export type NoProduction = Partial<Record<"Day" | "Night", (NoProductionRow & { 
 
 /** Records, Papers (#1287, R021): the papers of the day, a department and shift each, and where the pieces of the one
  *  picked went: no piece is lost between the paper and the orders. */
-export function PapersView({ d, feed, counts, canFix, floor, noProduction }: Omit<RowsViewProps, "view" | "mapLines"> & { noProduction: NoProduction }) {
+export function PapersView({ d, feed, canFix, floor, noProduction }: Omit<RowsViewProps, "view" | "mapLines"> & { noProduction: NoProduction }) {
   const r = useRecords(feed, d), href = useViewHref(), router = useRouter();
   const [lineRaw, setLine] = useAddress("lineOf"), line = lineParam(lineRaw) ?? "", [cell, setCell] = useAddress("cell"), [paper, setPaper] = useAddress("paper"), photo = Number(paper) || null;
   const [at, setAt] = useState<number | null>(null), [fixing, setFixing] = useState<Extract<Change, { kind: "fix" }> | null>(null), typing = useRef(false), [confirm, dialog] = useConfirm();
@@ -81,12 +84,15 @@ export function PapersView({ d, feed, counts, canFix, floor, noProduction }: Omi
     { id: "went", header: "Where they went", value: (e) => (e.went ? WENT_LABEL[e.went.at] : null), width: 180, cell: (e) => e.went && <Status tone={TONE[e.went.at]}>{WENT_LABEL[e.went.at]}</Status> },
     { id: "words", header: "In words", value: (e) => feed.waits[e.id] ?? e.placed ?? null, width: 300, cell: (e) => <span className="new-wrap">{words(e)}</span> },
   ];
+  const { onShown, shown } = useShown(rows, (e) => String(e.id)), excel = (shown: LogEntry[]) => downloadXlsx(shown.map((e) => ({ Part: componentName(e.part), "Parts #": e.partsNo, BoM: e.bom || e.fg, Machine: e.machine, Pieces: isExtra(e) ? e.qty : recordedPieces(e) ?? e.qty, "Where they went": e.went ? WENT_LABEL[e.went.at] : "", Order: e.placedMo, "In words": feed.waits[e.id] ?? e.placed })), `Paper ${now?.label} ${feed.to}`, "Paper");
   const set = photo === null ? undefined : r.photos[photo], quiet = noProduction[picked?.shift as "Day" | "Night"]?.find((x) => x.dept.trim().toLowerCase() === picked?.dept.trim().toLowerCase());
   return (<>{dialog}
     <DataPage
       title="Papers of the day"
       strip={<>
-        <PageBar label="Records: views and line" views={<RecordsViews here="papers" counts={{ ...counts, look: r.rows.filter(r.needsLook).length }} papers floor={floor} />} filters={<div className="new-picks"><RecordsLine line={line} onLine={setLine} />{papers.length > 1 && <span className="new-narrow"><Select aria-label="Paper" value={key} onChange={(e) => turnTo(e.target.value)} options={papers.map((x) => ({ value: x.key, label: x.label }))} /></span>}</div>} on={line ? 1 : 0} />
+        <Strip label="Papers" views={<DayTabs here="papers" records floor={floor} counts={{ look: r.rows.filter(r.needsLook).length }} />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
+          filters={papers.length > 1 && <span className="new-narrow"><Select aria-label="Paper" value={key} onChange={(e) => turnTo(e.target.value)} options={papers.map((x) => ({ value: x.key, label: x.label }))} /></span>}
+          on={line ? 1 : 0} onClear={() => setLine("")} excel={{ run: () => excel(shown()), off: !rows.length }} />
         {r.error && <div className="new-says"><Notice tone="danger">{r.error}</Notice></div>}
       </>}
       table={<div className="new-look">
@@ -104,9 +110,8 @@ export function PapersView({ d, feed, counts, canFix, floor, noProduction }: Omi
               {(["orders", "waiting", "outside", "nothing", ...(["step", "already"] as const).filter((k) => went[k] > 0)] as const).map((k) => <Figure key={k} value={formatFigure(went[k])} label={WENT_LABEL[k].toLowerCase()} tone={k === "nothing" && went[k] > 0 ? "danger" : undefined} note={k === "nothing" ? "should be 0" : undefined} how={{ counts: HOW[k], rule: "Pieces as the papers write them, each row where the app counted it. The parts add up to the paper.", source: "Recorded papers" }} />)}
             </Figures>}
             {quiet && (rows.length === 0 || quiet.ticked) && <NoProductionTick row={quiet} day={feed.to} shift={picked!.shift as "Day" | "Night"} onSaved={() => router.refresh()} />}
-            {rows.length > 0 ? <DataTable key={key} fill full phone="cards" name="records-papers" label={`Rows of ${now?.label}`} noun={{ one: "row", other: "rows" }} columns={columns} rows={rows} rowKey={(e) => String(e.id)} openKey={at === null ? null : String(at)} onOpen={open}
-              rowTone={(e) => (e.went?.at === "nothing" ? "danger" : undefined)}
-              onExport={(shown) => void downloadXlsx(shown.map((e) => ({ Part: componentName(e.part), "Parts #": e.partsNo, BoM: e.bom || e.fg, Machine: e.machine, Pieces: isExtra(e) ? e.qty : recordedPieces(e) ?? e.qty, "Where they went": e.went ? WENT_LABEL[e.went.at] : "", Order: e.placedMo, "In words": feed.waits[e.id] ?? e.placed })), `Paper ${now?.label} ${feed.to}`, "Paper")} />
+            {rows.length > 0 ? <DataTable key={key} onShown={onShown} fill full phone="cards" name="records-papers" label={`Rows of ${now?.label}`} noun={{ one: "row", other: "rows" }} columns={columns} rows={rows} rowKey={(e) => String(e.id)} openKey={at === null ? null : String(at)} onOpen={open}
+              rowTone={(e) => (e.went?.at === "nothing" ? "danger" : undefined)} />
               : <Empty title={now?.word || "No paper of it yet"} action={floor ? <Link href={href("attendance", { type: picked?.shift.toLowerCase() ?? "" })}>Type its attendance</Link> : undefined}>{now?.word ? "Nothing is expected from it." : "Send its photo to be recorded, type its rows in All rows, or say it made nothing."}</Empty>}
           </>}
         </div>
