@@ -1,9 +1,12 @@
 /* A tab's question over its drawing, and the lanes an order list is drawn in (#1400). Tokens only. */
 .drawn { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 14px; min-block-size: 0; }
+/* a drawing is as long as it is; on a page held to the window it scrolls in its place, its question staying above it */
+.drawn[data-view="drawing"] { grid-auto-rows: max-content; overflow-y: auto; }
+.drawn[data-view="drawing"] > .drawn-ask { position: sticky; inset-block-start: 0; z-index: 2; padding-block-end: 6px; background: var(--hd-bg); }
 .drawn-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding-inline: var(--hd-gutter); }
 .drawn-ask h2 { margin: 0; font-size: 20px; font-weight: 650; }
 .drawn-ask > .hd-segmented { margin-inline-start: auto; }
-.lanes { min-block-size: max-content; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(268px, 1fr); gap: 14px; margin: 0; padding: 0 var(--hd-gutter) 16px; list-style: none; overflow-x: auto; font-variant-numeric: tabular-nums; }
+.lanes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(268px, 1fr); gap: 14px; margin: 0; padding: 0 var(--hd-gutter) 16px; list-style: none; overflow-x: auto; font-variant-numeric: tabular-nums; }
 .lanes > li { display: grid; align-content: start; gap: 10px; min-inline-size: 0; }
 .lanes header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-block-size: 54px; padding: 9px 14px; border-radius: 14px; background: var(--hd-quiet); }
 .lanes h3 { margin: 0; font-size: 17px; }

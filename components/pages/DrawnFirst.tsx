@@ -21,7 +21,7 @@ export function DrawnFirst({ name, question, drawing, table, plain = false, kept
   const own = useDrawn(name), [view, keep] = kept ?? own;
   if (plain) return table;
   return (
-    <div className="drawn">
+    <div className="drawn" data-view={view}>
       <DrawnAsk question={question} view={view} onView={keep} />
       {view === "drawing" ? drawing : table}
     </div>
