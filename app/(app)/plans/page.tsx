@@ -2,8 +2,8 @@ import { Suspense } from "react";
 import { DayPick } from "@/components/pages/DayPick";
 import { NewCounts } from "@/components/pages/NewCounts";
 import { Empty, Loading, Page, PageHead } from "@/components/pages/kit";
-import { ComparePage, EndedAt, MonthsPage, PlansView, WeekPlans, WeekView } from "@/components/pages/OrdersLazyViews";
-import { LateDays, MonthPage } from "@/components/pages/plans/MonthPage";
+import { ComparePage, EndedAt, EndedCard, LateDays, MonthsPage, PlansView, WeekPlans, WeekView } from "@/components/pages/OrdersLazyViews";
+import { MonthPage } from "@/components/pages/plans/MonthPage";
 import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import type { PageDay } from "@/lib/domain/pageDay";
 import { canSeePath, trackerPartsSeen } from "@/lib/domain/tabs";
@@ -36,7 +36,7 @@ export default async function PlansPage({ searchParams }: { searchParams: Promis
     const later = feed && feed.plan.planNo === feed.plan.currentPlanNo ? weekRealityOf(d.day).catch((e: unknown) => { logError("[plans] the week's likely days failed", e); return null; }) : null;
     return (
       <>{top}
-        {feed ? <WeekView key={`${feed.plan.planNo}|${d.day}`} {...feed} d={d} seeDelivered={trackerPartsSeen(hidden, "TR").delivered} later={later}><Suspense><Ended day={d.day} week={feed.plan.planNo!} /></Suspense></WeekView>
+        {feed ? <WeekView key={`${feed.plan.planNo}|${d.day}`} {...feed} d={d} seeDelivered={trackerPartsSeen(hidden, "TR").delivered} later={later}><Suspense><Ended day={d.day} week={feed.plan.planNo!} card /></Suspense></WeekView>
           : <Page><PageHead title="Weekly plan" /><Empty title="No weekly plan yet">It shows once a weekly sheet is in.</Empty></Page>}</>
     );
   }
@@ -64,8 +64,9 @@ async function Weeks({ day }: { day: string }) {
 }
 
 /** What the weeks before the one on the page ended at, after the page itself for the same reason. */
-async function Ended({ day, week }: { day: string; week: number }) {
-  return <EndedAt weeks={(await timed("new.plans.weeks", () => weekPlans(day))).filter((w) => w.replacedBy !== null && w.week <= week)} />;
+async function Ended({ day, week, card = false }: { day: string; week: number; /** Over the week's table, as a card. */ card?: boolean }) {
+  const weeks = (await timed("new.plans.weeks", () => weekPlans(day))).filter((w) => w.replacedBy !== null && w.week <= week);
+  return card ? <EndedCard weeks={weeks} week={week} /> : <EndedAt weeks={weeks} />;
 }
 
 /** The late orders by day, after the page: each day is that day's own run. */

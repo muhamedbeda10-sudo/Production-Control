@@ -75,5 +75,5 @@ export async function lateOfMonth(d: PageDay, lines: readonly ProductLine[]): Pr
 /** Every order of the plans of the lines asked, the closed and the cancelled too: what a list is compared with. */
 export async function planOrders(day: string, lines: readonly ProductLine[]): Promise<PlanOrderRow[] | null> {
   const run = await engineTracker(day);
-  return run && lines.flatMap((line) => boardOfRun(run, line, day, true).board.rows.flatMap((r) => (r.months.length ? r.months : [""]).slice(0, 1).map((month) => ({ mo: r.mo, line, month, qty: r.required, left: r.left }))));
+  return run && lines.flatMap((line) => boardOfRun(run, line, day, true).board.rows.flatMap((r) => (r.months.length ? r.months : [""]).slice(0, 1).map((month) => ({ mo: r.mo, bom: r.bom, line, month, qty: r.required, left: r.left }))));
 }

@@ -6,6 +6,7 @@ import { Button, DataTable, Empty, Field, Link, Section, SidePanel, Status, Text
 import { DataPage } from "hadi-ui/templates";
 import { acceptQuality, putBackQuality } from "@/app/records/actions";
 import { downloadXlsx } from "@/components/downloadXlsx";
+import { orderWords } from "@/components/pages/OrderName";
 import { ViewTabs } from "@/components/pages/ViewTabs";
 import { useAddress } from "@/components/pages/useAddress";
 import { useLinksAsk } from "@/components/pages/useLinksAsk";
@@ -54,7 +55,7 @@ export function ChecksView({ dq, canAccept, d }: { dq: DataQuality; canAccept: b
     { id: "count", header: "Findings", value: (k) => k.issues.length, kind: "number", width: 95, total: "sum" },
     { id: "source", header: "Where from", value: (k) => k.issues[0].source, width: 105 },
     { id: "line", header: "Line", value: (k) => lineWord(same(k, (i) => i.line) ?? "") || null, width: 105 },
-    { id: "mo", header: "Order", value: mosOf, width: 155, cell: (k) => (same(k, (i) => i.mo) === null ? mosOf(k) : order(k.issues[0])) },
+    { id: "mo", header: "BoM", value: (k) => orderWords(same(k, (i) => i.model) ?? "", mosOf(k)), width: 165, cell: (k) => <span className="new-two">{same(k, (i) => i.model) && <b className="order-bom">{same(k, (i) => i.model)}</b>}{same(k, (i) => i.mo) === null ? mosOf(k) : order(k.issues[0])}</span> },
     { id: "day", header: "Newest", value: newest, kind: "date", width: 95, cell: (k) => { const day = newest(k); return day ? formatDayShort(day) : NONE; } },
     { id: "fix", header: "Correct it", value: (k) => k.issues[0].fix, width: 175, cell: (k) => (same(k, (i) => i.href) === null ? <span className="hd-muted">{k.issues[0].fix}</span> : go(k.issues[0])) },
   ];
@@ -62,8 +63,8 @@ export function ChecksView({ dq, canAccept, d }: { dq: DataQuality; canAccept: b
     <DataTable label={k.issues[0].alike} zoom={false} {...(k.issues.length > 50 ? { pageSize: 50 } : {})} rows={k.issues} rowKey={(i) => i.id} noun={{ one: "finding", other: "findings" }}
       {...(canAccept ? { bulk: (rs: Issue[]) => decide(rs) } : {})} columns={[
         { id: "what", header: "What", value: (i) => i.what, width: 420, cell: (i) => <span className="new-two">{i.what}{why(i)}</span> },
+        { id: "model", header: "BoM", value: (i) => i.model || null, width: 160, cell: (i) => (i.model ? <b className="order-bom">{i.model}</b> : NONE) },
         { id: "mo", header: "Order", value: (i) => i.mo || null, width: 165, cell: order },
-        { id: "model", header: "BoM", value: (i) => i.model || null, width: 150 },
         { id: "qty", header: "Quantity", value: (i) => i.qty, kind: "number", width: 110, cell: (i) => (i.qty === null ? NONE : `${formatFigure(i.qty)} ${i.unit}`) },
         { id: "day", header: "Day", value: (i) => i.day, kind: "date", width: 105, cell: (i) => (i.day ? formatDayShort(i.day) : NONE) },
         { id: "fix", header: "Correct it", value: (i) => i.fix, width: 220, cell: go },

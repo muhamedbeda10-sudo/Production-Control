@@ -1,30 +1,31 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { Bridge, Chart, DataTable, Empty, Link, LyingBars, Notice, Section, Segmented, Status, useMedia, type Column } from "hadi-ui";
+import type { ReactNode, CSSProperties } from "react";
+import { Bridge, DataTable, Empty, Link, LyingBars, Notice, Section, Segmented, Status, useMedia, type Column } from "hadi-ui";
 import { Page } from "@/components/pages/Page";
 import { downloadWorkbook } from "@/components/downloadXlsx";
-import { FactoryMap } from "@/components/pages/plans/FactoryMap";
+import { LineSign } from "@/components/pages/PartSign";
+import { LateBar, LeftBar } from "@/components/pages/orders/Bars";
+import { lineColor } from "@/components/pages/report/look";
 import { PlansTabs } from "@/components/pages/plans/PlansTabs";
 import { QuietHead } from "@/components/pages/QuietHead";
+import { FactoryMap, WeekDays } from "@/components/pages/OrdersLazyViews";
 import { useOpen } from "@/components/pages/panel/useOpen";
 import { useAddress } from "@/components/pages/useAddress";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { hrefWithLine, LINE_NAME, lineParam, type ProductLine } from "@/lib/domain/lines";
+import { HELD_LABEL } from "@/lib/domain/orderBoard";
 import { ordersHref, plansHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { PlanCard, PlansOverview } from "@/lib/server/plansPage";
 import type { KindRow } from "@/lib/tracking/workRules";
 import { mapTitle } from "@/lib/tracking/factoryMap";
-import { lateTitle, perDay, roadsTitle, weekDaysTitle, weekTitle, type LateLine, type RoadState } from "@/lib/tracking/planRoads";
+import { perDay, roadsTitle, weekTitle } from "@/lib/tracking/planRoads";
+import { STATE } from "./roadState";
 import { Strip } from "@/components/pages/strip/Strip";
 
 const NONE = "–";
 const some = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "" : "s"}`;
-const STATE: Record<RoadState, { tone: "danger" | "success" | "neutral"; word: string }> = {
-  none: { tone: "neutral", word: "No plan" }, unknown: { tone: "neutral", word: "Too few days" }, finished: { tone: "success", word: "Finished" },
-  short: { tone: "danger", word: "Will not finish" }, finishes: { tone: "success", word: "Will finish" },
-};
 /** A plan's row under Every plan, with all that happened to it open beside it. */
 const planHref = (r: { line: ProductLine; month: string }, d: PageDay, key: string) => dayHref(`${plansHref("all")}&month=${encodeURIComponent(r.month)}&plan=${encodeURIComponent(key)}`, d);
 /** The plan's own orders, in one list. */
@@ -41,7 +42,7 @@ export function MonthPage({ plan, d, late, ended }: { plan: PlansOverview; d: Pa
   return (
     <Page>
       <QuietHead>Will the plan finish, and what changed in it?</QuietHead>
-      <Strip label="Plans" views={<PlansTabs here="month" d={d} week={plan.types.some((t) => t.line === "TR")} />} excel={{ run: () => downloadWorkbook(sheets(plan), `Plans ${d.day}`) }} />
+      <Strip label="Plans" views={<PlansTabs here="month" d={d} week={plan.types.some((t) => t.line === "TR")} />} excel={{ run: async () => downloadWorkbook((await import("./monthSheets")).monthSheets(plan), `Plans ${d.day}`) }} />
       <div className="new-today new-month">
         <Section title={plan.queuesAre === "failed" ? "The queues are not known just now" : plan.queuesAre === "early" ? `Nothing is recorded up to ${formatDayShort(d.day)}` : mapTitle(plan.map)} note={plan.queuesAre === "read" ? `Working days to clear what waits, papers up to ${formatDayShort(d.day)}` : undefined}
           end={phone && plan.queuesAre === "read" && plan.map.length > 1 && <Segmented label="Line of the map" value={mapped} onChange={(v) => setOf(v)} options={plan.map.map((m) => ({ value: m.line, label: m.line }))} />}>
@@ -63,15 +64,14 @@ export function MonthPage({ plan, d, late, ended }: { plan: PlansOverview; d: Pa
         <div className="plan-two">
           <Section title="What is left, by type" note="Every open order, older months too"
             end={plan.types.length > 1 && <Segmented label="Line" value={of.line} onChange={(v) => setOf(v)} options={plan.types.map((t) => ({ value: t.line, label: phone ? t.line : LINE_NAME[t.line] }))} />}>
-            <DataTable label={`What is left, ${LINE_NAME[of.line]}`} zoom={false} noun={{ one: "type", other: "types" }} columns={kindColumns(of.line, d, phone)} rows={of.rows} rowKey={(r) => r.kind}
+            <DataTable label={`What is left, ${LINE_NAME[of.line]}`} zoom={false} noun={{ one: "type", other: "types" }} columns={kindColumns(of.line, d, phone, Math.max(1, ...of.rows.map((r) => r.late)))} rows={of.rows} rowKey={(r) => r.kind}
               empty={<Empty title="Nothing is left">Every order of this line is finished.</Empty>} />
           </Section>
         </div>
         {week && (
           <Section title={weekTitle(week)} note={`Transformers: ${formatFigure(week.finished)} of ${formatFigure(week.asked)} components`} end={<Link href={weekHref}>Open the week, day by day</Link>}>
             <div className="plan-two">
-              {week.days.length > 0 && <Chart title={weekDaysTitle(week)} unit="components" height={230} names figures={!phone} labels={week.days.map((x) => x.day)} onOpen={() => open(weekHref)}
-                series={[{ name: "Asked for that day", values: week.days.map((x) => x.asked), plan: true }, { name: "Finished", values: week.days.map((x) => x.finished) }]} />}
+              {week.days.length > 0 && <WeekDays week={week} phone={phone} onOpen={() => open(weekHref)} />}
               <div>
                 {week.asked > week.finished && <><h3 className="plan-h3">What is left: {some(week.asked - week.finished, "component")}</h3>
                   <LyingBars label="What is left of the week's sheet" unit="components" items={[{ label: "From earlier weeks", value: week.before.asked - week.before.finished }, { label: "From this week", value: week.asked - week.finished - (week.before.asked - week.before.finished) }].map((x) => ({ ...x, onOpen: () => open(weekHref) }))} /></>}
@@ -90,12 +90,12 @@ function LineCard({ road: r, over, end, d }: { road: PlanCard; /** No working da
   const s = STATE[r.state], name = LINE_NAME[r.line], says = Math.round(r.end ?? r.done), share = (n: number) => `${Math.min(100, (n / Math.max(1, r.planned)) * 100)}%`;
   return (
     <article className="plan-card" data-look-line={r.line}>
-      <h3><Link href={ordersOf(r, d)}>{name}</Link><Status tone={s.tone}>{over && r.state === "short" ? "Not finished" : s.word}</Status></h3>
+      <h3><span className="sign-two"><LineSign line={r.line} size={40} /><span><Link href={ordersOf(r, d)}>{name}</Link></span></span><Status tone={s.tone}>{over && r.state === "short" ? "Not finished" : s.word}</Status></h3>
       {r.state === "none" ? <p className="hd-muted">No order of this line is on the plan of {r.month}.</p> : (
         <>
           <p className="plan-end"><b>{formatFigure(says)}</b> <span className="hd-muted">of {formatFigure(r.planned)} {r.end === null || over ? "made to date" : `by ${formatDayShort(end)}, at this pace`}</span></p>
           {/* the line under it says the same in words */}
-          <div className="plan-bar" aria-hidden><i style={{ inlineSize: share(r.done) }} /><i data-expected style={{ inlineSize: share(Math.max(0, says - r.done)) }} /></div>
+          <div className="plan-bar" aria-hidden style={{ "--plan": lineColor(r.line) } as CSSProperties}><i style={{ inlineSize: share(r.done) }} /><i data-expected style={{ inlineSize: share(Math.max(0, says - r.done)) }} /></div>
           <p>{r.left <= 0 ? "Every unit of the plan is made." : <>Made {formatFigure(r.done)}. {r.needs === null ? <>{formatFigure(r.left)} left and no working day</> : <>Needs <b>{perDay(r.needs)}</b> a working day</>}{r.pace === null || over ? "." : <>, makes <b>{perDay(r.pace)}</b>.</>}</>}</p>
           {r.plan && <p><Link href={planHref(r, d, r.plan.key)}>{r.plan.changes}</Link></p>}
         </>
@@ -104,34 +104,16 @@ function LineCard({ road: r, over, end, d }: { road: PlanCard; /** No working da
   );
 }
 
-function kindColumns(line: ProductLine, d: PageDay, /** What is left stands beside the type: a narrow screen shows no more. */ phone: boolean): Column<KindRow>[] {
+function kindColumns(line: ProductLine, d: PageDay, /** What is left stands beside the type: a narrow screen shows no more. */ phone: boolean, /** The most late orders a type has: where a bar is full. */ most: number): Column<KindRow>[] {
   const figure = (id: string, header: string, value: (r: KindRow) => number, width: number): Column<KindRow> => ({ id, header, value, kind: "number", width });
-  const plan = [figure("orders", "Orders", (r) => r.orders, 75), figure("planned", "Planned", (r) => r.planned, 85), figure("made", "Made", (r) => r.made, 75)];
+  const plan: Column<KindRow>[] = [figure("orders", "Orders", (r) => r.orders, 78), { ...figure("planned", "Planned", (r) => r.planned, 85), hidden: true }, figure("made", "Made", (r) => r.made, 72)];
   const left: Column<KindRow>[] = [
-    { ...figure("left", "Left", (r) => r.left, 75), cell: (r) => <b>{formatFigure(r.left)}</b> },
-    { ...figure("late", "Late", (r) => r.late, 75), cell: (r) => (r.late ? <Status tone="danger">{formatFigure(r.late)}</Status> : NONE) },
+    { ...figure("left", "Left", (r) => r.left, 130), cell: (r) => <LeftBar left={r.left} required={r.planned} line={line} /> },
+    { ...figure("late", "Late", (r) => r.late, 90), cell: (r) => (r.late ? <LateBar days={r.late} full={most} /> : NONE) },
+    { id: "most", header: "Most of it at", value: (r) => (r.most ? HELD_LABEL[r.most.held] : null), width: 150, cell: (r) => (r.most ? <span className="new-two"><span>{HELD_LABEL[r.most.held]}</span><span className="hd-muted">{some(r.most.units, "unit")}</span></span> : NONE) },
   ];
   return [
-    { id: "kind", header: "Type", value: (r) => r.kind, width: phone ? 120 : 125, pinned: true, cell: (r) => <Link href={dayHref(`${hrefWithLine("/orders", line)}&type=${encodeURIComponent(`${line}|${r.kind}`)}`, d)}>{r.kind}</Link> },
+    { id: "kind", header: "Type", value: (r) => r.kind, width: phone ? 135 : 150, pinned: true, cell: (r) => <span className="sign-two"><LineSign line={line} size={26} /><span><Link href={dayHref(`${hrefWithLine("/orders", line)}&type=${encodeURIComponent(`${line}|${r.kind}`)}`, d)}><b>{r.kind}</b></Link></span></span> },
     ...(phone ? [...left, ...plan] : [...plan, ...left]),
-  ];
-}
-
-/** The late orders at the end of each day of the month: is it getting better. */
-export function LateDays({ days, recorded, lines }: { days: string[]; recorded: boolean; lines: LateLine[] }) {
-  if (!lines.length) return <Section title={lateTitle(lines, days, recorded)} />;
-  return (
-    <Section title={lateTitle(lines, days, recorded)} note="Orders past their due day and not finished, at the end of each recorded day">
-      <Chart bare kind="line" height={200} title="Late orders by day" labels={days.map((x) => formatDayShort(x))} series={lines.map((l) => ({ name: LINE_NAME[l.line], values: l.values }))} />
-    </Section>
-  );
-}
-
-/** The page as a file: the lines, the types and the queues, a sheet each. */
-function sheets(plan: PlansOverview): { name: string; rows: Record<string, string | number>[] }[] {
-  return [
-    { name: "Month plans", rows: plan.roads.map((r) => ({ Line: LINE_NAME[r.line], "Month plan": r.month, Planned: r.planned, Made: r.done, Left: r.left, "Needs a working day": r.needs === null ? "" : Math.round(r.needs * 10) / 10, "Makes a working day": r.pace === null ? "" : Math.round(r.pace * 10) / 10, "By the month's end": r.end === null ? "" : Math.round(r.end), State: STATE[r.state].word, Orders: r.plan?.changes ?? "" })) },
-    { name: "By type", rows: plan.types.flatMap((t) => t.rows.map((r) => ({ Line: LINE_NAME[t.line], Type: r.kind, Orders: r.orders, Planned: r.planned, Made: r.made, Left: r.left, Late: r.late }))) },
-    { name: "Queues", rows: plan.map.flatMap((m) => m.stops.filter((s) => s.state !== "with").map((s) => ({ Line: LINE_NAME[m.line], Station: s.name, "Working days to clear": s.days ?? "", "Days with papers": s.paperDays ?? "", "Of recorded days": s.ofDays ?? "", Component: s.part, "Its units waiting": s.units, "Components waiting there": s.ready, "Others, days not known": s.unknown }))) },
   ];
 }

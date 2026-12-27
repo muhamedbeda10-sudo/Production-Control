@@ -38,5 +38,7 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A039 | The BoM stands first and largest wherever an order is named, its number after it | 2026-12-27 | #1370 |
 | A040 | One order for the top strip on every page and view, and filters that look and work alike | 2026-12-27 | #1369 |
 | A041 | The BoM read before the order, in the filters and the search | 2026-12-27 | #1369 |
-| A042 | A map of the factory: a pile at each station by the days of work that wait, red where it piles up, and how sure each figure is | 2026-12-27 | #1346 |
-| A043 | Better or worse than before: this month beside the last and each department beside its days before, on the same number of working days | 2026-12-27 | #1348 |
+| A042 | A switch that turns the cards on hover on or off, as in the other application | 2026-12-27 | #1380 |
+| A043 | The BoM first in every table too, and the Plans pages drawn, not written | 2026-12-27 | #1373 |
+| A044 | A map of the factory: a pile at each station by the days of work that wait, red where it piles up, and how sure each figure is | 2026-12-27 | #1346 |
+| A045 | Better or worse than before: this month beside the last and each department beside its days before, on the same number of working days | 2026-12-27 | #1348 |

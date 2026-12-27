@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import { Sums, Badge, Button, CountFilter, DataTable, Empty, Link, Status, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
+import { NamedPart } from "@/components/pages/PartSign";
 import { LineSwitch } from "@/components/pages/LineSwitch";
 import { ReasonForAll } from "@/components/pages/ReasonForAll";
 import { useAddress } from "@/components/pages/useAddress";
@@ -42,7 +43,7 @@ export function StationList({ list, d, mtrTo, canNote, canAsk }: { list: List; d
       title="Orders by station"
       strip={<Strip label="Orders" views={<OrdersTabs here="station" d={d} />} line={<LineSwitch line={list.line} />} filters={bom.pick} on={(find.trim() ? 1 : 0) + (bom.boms.length ? 1 : 0)} onClear={() => { setFind(""); bom.clear(); }}
         find={{ label: "Search in these orders", placeholder: "BoM or order", value: find, onChange: setFind }}
-        print={{ run: print, off: !rows.length }} excel={{ run: () => station && downloadXlsx(excelRows(shown(), columns), `Orders ${list.line} ${STATION_LABEL[station]} ${d.day}`, STATION_LABEL[station]), off: !rows.length }} />}
+        print={{ run: print, off: !rows.length }} excel={{ run: () => station && downloadXlsx(excelRows(shown(), orderFirst(columns)), `Orders ${list.line} ${STATION_LABEL[station]} ${d.day}`, STATION_LABEL[station]), off: !rows.length }} />}
       table={<div className="new-list">{!station ? <Empty title="No open order on this line">Its plan is finished, or none is in yet.</Empty> : (
         <DataTable key={`${list.line}|${station}`} fill={!printing} full phone="cards" name={`orders-station-${station.toLowerCase()}`}
           label={`${STATION_LABEL[station]}, ${LINE_NAME[list.line]}`} noun={{ one: "line", other: "lines" }}
@@ -63,9 +64,9 @@ function columnsOf(station: Station, hrefOf: (r: StationRow) => string, onAsk: (
   const coming: Column<StationRow>[] = station === "Cut" ? [] : [
     { id: "coming", header: "Still before it", value: (r) => r.coming, kind: "number", width: 100, total: "sum", cell: (r) => (r.coming ? formatFigure(r.coming) : NONE) }];
   return [
-    { id: "mo", header: "Order", value: (r) => r.mo, width: 168, pinned: true, cell: (r) => <Link href={hrefOf(r)}><b>{r.mo}</b></Link> },
-    { id: "bom", header: "BoM", value: (r) => r.bom, width: 125 },
-    { id: "part", header: "Component", value: (r) => r.part, width: 137, cell: (r) => <>{r.part}{r.hold ? <> <Status tone="unknown">On hold</Status></> : r.priority ? <> <Badge>Urgent</Badge></> : null}{r.ahead > 0 && <> <Status tone="warning">{formatFigure(r.ahead)} ahead of its papers</Status></>}</> },
+    { id: "bom", header: "BoM", value: (r) => r.bom, width: 150, pinned: true, cell: (r) => <Link href={hrefOf(r)}><b className="order-bom">{r.bom || r.mo}</b></Link> },
+    { id: "mo", header: "Order", value: (r) => r.mo, width: 160, cell: (r) => <span className="hd-muted">{r.mo}</span> },
+    { id: "part", header: "Component", value: (r) => r.part, width: 175, cell: (r) => <NamedPart part={r.part}><span>{r.part}{r.hold ? <> <Status tone="unknown">On hold</Status></> : r.priority ? <> <Badge>Urgent</Badge></> : null}{r.ahead > 0 && <> <Status tone="warning">{formatFigure(r.ahead)} ahead of its papers</Status></>}</span></NamedPart> },
     { id: "ready", header: READY_LABEL[station], value: (r) => r.ready, kind: "number", width: 100, total: sumReady, cell: (r) => (r.toMake ? <>{formatFigure(r.ready)} to make</> : <b>{formatFigure(r.ready)}</b>) },
     ...coming,
     { id: "due", header: "Due", value: (r) => r.due, kind: "date", width: 75, cell: (r) => (r.due ? formatDayShort(r.due) : NONE) },
@@ -74,6 +75,9 @@ function columnsOf(station: Station, hrefOf: (r: StationRow) => string, onAsk: (
     ...(onAsk ? [{ id: "ask", header: "Ask", sortable: false, filterable: false, value: () => null, width: 108, cell: (r: StationRow) => <Button variant="quiet" aria-label={`Ask for the ${r.part.toLowerCase()} of ${r.bom}, ${r.mo}`} onClick={() => onAsk(r)}>Ask for it</Button> } satisfies Column<StationRow>] : []),
   ];
 }
+
+/** The file keeps the order number as its first column. */
+const orderFirst = (cols: Column<StationRow>[]) => [...cols].sort((a, b) => Number(b.id === "mo") - Number(a.id === "mo"));
 
 /** The rows on screen for Excel, with their Total. The fins still to make are no part of the ready sum: their figure
  *  stands beside their name. */

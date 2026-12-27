@@ -46,7 +46,7 @@ export interface TodayPage {
 function waitingOf(run: TrackerRun): DecideWait[] {
   return run.parts.flatMap((o) => {
     const line = screenLineOf(o.line);
-    return !line ? [] : o.components.flatMap((c) => looseOf({ line, mo: o.mo, part: componentName(c.component), stages: c.stages.map((x) => ({ ...x, parts: x.parts.map((p) => ({ key: `${p.no}|${p.name}`, done: p.done, perUnit: p.perUnit })) })) }) ?? []);
+    return !line ? [] : o.components.flatMap((c) => looseOf({ line, mo: o.mo, bom: o.bom || o.fgBom, part: componentName(c.component), stages: c.stages.map((x) => ({ ...x, parts: x.parts.map((p) => ({ key: `${p.no}|${p.name}`, done: p.done, perUnit: p.perUnit })) })) }) ?? []);
   });
 }
 

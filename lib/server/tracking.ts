@@ -1742,7 +1742,8 @@ export async function reviewInputsChange(key: string, change: (inp: TrackInputs)
   const run = toDateRun(held), before = await run.out;
   const after = await whatIfRun(held, key, () => ({ ...run.inp, ...change(run.inp) }));
   // `added`: the change's last rows are new Log rows; their checks are the engine's own verdict on each (placed or why not)
-  return { at: held.at, moved: movedMos(before, after), stages: movedStages(orderPartsOf(before), orderPartsOf(after)), checks: added ? after.result.logChecks.slice(-added) : [] };
+  const parts = orderPartsOf(after), codes = new Map(parts.map((b) => [b.mo, b.bom || b.fgBom]));
+  return { at: held.at, moved: movedMos(before, after).map((m) => { const bom = codes.get(m.mo); return bom ? { ...m, bom } : m; }), stages: movedStages(orderPartsOf(before), parts), checks: added ? after.result.logChecks.slice(-added) : [] };
 }
 
 /** What a change would do, before it is saved: the MOs whose figures move, from -> to (the engine run with and

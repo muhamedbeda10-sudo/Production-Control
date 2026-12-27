@@ -4,10 +4,22 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-27 evening 112, Riyadh (the map of the factory #1346, month against month #1348, the three things of the day #1347)
+
+- Deploy note: no migration, no recorded figure changed. Way back: release 111.
 - **The map of the factory** (#1346, R023): Plans opens on where work piles up: each line's stations in the order of the work, a pile a station as high as the working days waiting there, red over 10, and how sure that is. A press opens the station beside the page. It takes the place of the queue bars.
 - **A calculation changed, by Beda's word of 27-12** (R023): a component a station has papers of on fewer than 4 of the line's last 10 recorded days gives no days to clear any more, only its units and "too few papers". So on Plans, a station's panel, the `bottlenecks` report source (with a new column Days with papers) and `get_bottlenecks`. A station's panel colours its days by the same limits (over 10 red, was over 5).
 - **The three things of the day** (#1347, R033): one read says what to hear first, for the assistant: who holds the most late orders, a request past its day, the longest queue, the papers not in. No page shows it by itself.
-- **Month against month** (#1348, R034): a view of Plans says whether the factory does better than before, on the same number of working days: each transformer component handed over beside the month before, and each department's change off one line. A department with too few papers on either side is named, not compared. Excel, and the report source `monthCompare` for reports and the assistant.
+- **Month against month** (#1348, R034): a view of Plans says whether the factory does better than before, on the same number of working days: each transformer component handed over beside the month before, and each department's change off one line. Work on a day off counts on neither side, and a department with papers on fewer than 8 days in 10 is named, not compared. Excel, and the report source `monthCompare` for reports and the assistant.
+
+## 2026-12-27 evening 111, Riyadh (the BoM first everywhere and Plans in drawings #1373, a switch for the cards #1380)
+
+- Deploy note: no migration, no recorded figure changed. Way back: release 110.
+- **An order is named by its BoM** (#1373): in every table, the search, an order's own page and the report's tables on the screen the BoM stands first and large, its order number small under it; a panel or a box shows its FG there, as its plan has no BoM. Search and sort find both, and an order says how many others have its BoM, a press opens them together. The Excel files are the same.
+- **Plans in drawings** (#1373, #1343 step 3): The week opens on four cards (how much is finished, what fits by the week's end, the stations full first, how earlier weeks ended) in place of the lines of words; each component's cell draws its stations with the one it waits at marked. Will it finish, Every plan and Compare with a list have their lines' drawings and colours, a bar under what is left and beside what is late, and where most of a type stands. No figure, rule or calculation changes.
+- Through the API: a report column's `sign` says what its words are drawn as (component, line, machine or none).
+- Working now, Finished, Asked for and Work on no order fill the window and open to the full screen as the other lists do; The week keeps its own views.
+- **A switch for the cards** (#1380): "Explain what I point at" in the account's menu, "Cards off" in the round menu; kept on the account, on until it is turned off. With it off no card opens over what the mouse rests on, on any page or report; a press opens the side panel as before. By asking too: `propose_cards_shown`; `get_card_pieces` says how it stands. No migration, no figure changed.
 
 ## 2026-12-27 evening 110, Riyadh (a report over a period opens again)
 
@@ -32,6 +44,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - Deploy note: no migration, no figure changed. Way back: release 106, master `2532d1c9`.
 - **Macros in the round menu** (#1367): one press that does several steps. Three ready ones on each page (the late orders line by line, the day's Excel, closing the day), and one's own: go from page to page, add each as it is set up, give it a name. A step's day moves with the days, a report's Excel file comes with its step, and several pages go one after the other under a bar. Renamed, changed and removed under My macros; all of them are in the search too. A macro saves no record.
 - The assistant can do it too: one list for both, `get_macros` and `propose_macro`.
+- **One strip on top of every page and view** (#1369, ADR 0147): the day, the views, the buttons and Excel last always stand in one place, and under them only what narrows the page, in one order: the line, the shift, the BoM, the page's filters, Clear, the search. All views of Orders and of Today stand in one row. Every filter has one look, takes several choices where they make sense and says when it narrows; one press clears them all. New: a BoM filter on the lists of Orders, a line filter on the delay record, Excel in the same corner everywhere. The BoM comes before the order in the search and its results. No figure changed, older links open as before.
 
 ## 2026-12-27 afternoon 106, Riyadh (ask a department for it, and see whether it came #1345)
 

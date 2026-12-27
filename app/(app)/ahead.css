@@ -27,7 +27,7 @@
 /* one cell of the parts' picture, six across and four down */
 .part-sign { display: inline-block; flex: none; inline-size: var(--size); block-size: var(--size); background: url("/brand/parts.webp") calc(var(--column) * 20%) calc(var(--row) * 33.3333%) / 600% 400% no-repeat; print-color-adjust: exact; }
 .part-head { display: grid; justify-content: end; padding-inline-end: 10px; }
-[data-kind="text"] > .part-head { justify-content: start; }
+:is([data-kind="text"], .new-week th) > .part-head { justify-content: start; }
 
 /* a share: its figure, a bar up to the target, its last days */
 [data-share] { --share: var(--hd-muted); }
@@ -147,3 +147,34 @@
 .long-bar[data-tone="neutral"] i { background: var(--hd-muted); }
 .no-sign { flex: none; inline-size: 26px; }
 .now-work .part-sign { vertical-align: middle; }
+
+/* an order by its BoM: large, its number small under it */
+.order-name > :first-child b, .order-bom, .order-bom b { font-size: 1.12em; font-weight: 700; letter-spacing: .01em; }
+.order-name > .hd-muted, .same-bom { font-size: 14px; }
+
+/* the week in drawings over its table, and a component's stations in its cell */
+.week-cards { margin-inline: var(--hd-space-5); }
+.week-cards .tiles { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.week-cards .tile { grid-column: auto; gap: var(--hd-space-2); padding: 14px 18px; }
+.week-cards .tile-bars { gap: 8px 12px; }
+.week-cards .tile-gauge svg { inline-size: 150px; }
+.week-cards .tile-gauge > b { margin-block: -42px 10px; font-size: 28px; }
+.week-cards footer { font-size: 15px; color: var(--hd-muted); }
+.week-fits { display: flex; gap: 3px; block-size: 16px; }
+.week-fits i { flex: 1 0 4px; border-radius: 5px; background: var(--hd-muted); print-color-adjust: exact; }
+.week-fits [data-is="fits"] { background: var(--hd-success-fill); }
+.week-fits [data-is="short"] { background: var(--hd-warning-fill); }
+.week-says { display: flex; flex-wrap: wrap; gap: 2px 18px; padding: 0; margin: 0; list-style: none; font-size: 15px; }
+.week-says b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.week-says li::before { content: ""; display: inline-block; inline-size: 10px; block-size: 10px; margin-inline-end: 6px; border-radius: 3px; background: var(--hd-muted); print-color-adjust: exact; }
+.week-says [data-is="fits"]::before { background: var(--hd-success-fill); }
+.week-says [data-is="short"]::before { background: var(--hd-warning-fill); }
+.week-track { display: flex; gap: 3px; max-inline-size: 120px; margin-block: 4px 2px; }
+.week-track i { flex: 1; block-size: 8px; border-radius: 4px; background: var(--hd-track); overflow: hidden; print-color-adjust: exact; }
+.week-track u { display: block; block-size: 100%; background: var(--hd-success-fill); }
+.week-track [data-held] { box-shadow: 0 0 0 2px var(--hd-warning-fill); }
+.day-share { display: inline-flex; align-items: center; gap: 8px; color: var(--hd-muted); font-variant-numeric: tabular-nums; }
+.day-share i { inline-size: 110px; block-size: 10px; border-radius: 10px; background: var(--hd-track); overflow: hidden; print-color-adjust: exact; }
+.day-share u { display: block; block-size: 100%; background: var(--hd-success-fill); }
+@media (max-width: 1100px) { .week-cards { overflow-x: auto; } .week-cards .tiles { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: min(270px, 78vw); } }
+.hd-table .order-name > :first-child, .hd-table .order-bom { white-space: nowrap; }

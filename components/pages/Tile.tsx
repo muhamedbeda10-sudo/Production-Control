@@ -24,18 +24,18 @@ export function Tile({ title, note, size, asks = false, sign, figure, foot, acti
 const share = (n: number, most: number) => `${most > 0 ? Math.max(n > 0 ? 3 : 0, Math.min(100, (n / most) * 100)) : 0}%`;
 
 /** Names with a lying bar each. */
-export function TileBars({ items, tone, says = formatFigure }: { items: readonly { label: ReactNode; key: string; value: number; quiet?: boolean }[]; tone: "danger" | "warning" | "brand"; says?: (n: number) => string }) {
-  const most = Math.max(0, ...items.map((x) => x.value));
+export function TileBars({ items, tone, says = formatFigure, most: full }: { items: readonly { label: ReactNode; key: string; value: number; quiet?: boolean }[]; tone: "danger" | "warning" | "brand"; says?: (n: number) => string; /** Where a bar is full: 1 for shares; else the largest. */ most?: number }) {
+  const most = full ?? Math.max(0, ...items.map((x) => x.value));
   return <ul className="tile-bars" data-tone={tone}>{items.map((x) => <li key={x.key} data-quiet={x.quiet || undefined}><span>{x.label}</span><i aria-hidden><u style={{ inlineSize: share(x.value, most) }} /></i><b>{says(x.value)}</b></li>)}</ul>;
 }
 
 /** Half a ring filled as far as a share came. */
-export function Gauge({ share: s, color, children }: { share: number | null; color: string; children?: ReactNode }) {
+export function Gauge({ share: s, color, says, children }: { share: number | null; color: string; /** The share in words, where a page says it in its own. */ says?: string; children?: ReactNode }) {
   const arc = "M 14 76 A 62 62 0 0 1 138 76", at = s === null ? 0 : Math.max(0, Math.min(1, s));
   return (
     <div className="tile-gauge" style={{ "--gauge": color } as CSSProperties}>
       <svg viewBox="0 0 152 88" aria-hidden><path d={arc} pathLength={100} />{at > 0 && <path data-on d={arc} pathLength={100} strokeDasharray={`${at * 100} 200`} />}</svg>
-      <b>{s === null ? "–" : `${Math.floor(s * 100)}%`}</b>
+      <b>{says ?? (s === null ? "–" : `${Math.floor(s * 100)}%`)}</b>
       {children}
     </div>
   );

@@ -332,7 +332,7 @@ export async function getClosedDashboard(period: ClosedPeriod, basis: ClosedBasi
 }
 
 /** A closed row by itself, to be read or opened again. */
-export interface ClosedRowView { id: number; line: string; mo: string | null; soi: string | null; product: string; closeoutMo: string; qty: number; dayISO: string; loggedISO: string }
+export interface ClosedRowView { id: number; line: string; mo: string | null; /** Its BoM, off the row's SOI or its FG code; "" when neither says. */ bom: string; soi: string | null; product: string; closeoutMo: string; qty: number; dayISO: string; loggedISO: string }
 
 /** The Closed dashboard with the period's own rows, the newest first. */
 export async function getClosed(period: ClosedPeriod, basis: ClosedBasis = "closed"): Promise<{ data: ClosedDashboardData; rows: ClosedRowView[] }> {
@@ -348,10 +348,11 @@ export async function getClosed(period: ClosedPeriod, basis: ClosedBasis = "clos
       OR: STATUS_TONE_WORDS.ok.map((w) => ({ status: { equals: w, mode: "insensitive" as const } })),
       AND: [basis === "logged" ? { date: span } : { OR: [{ doneAt: span }, { doneAt: null, date: span }] }],
     },
-    select: { id: true, line: true, product: true, qty: true, status: true, date: true, doneAt: true, orderMo: true, soi: true, closeoutMo: true },
+    select: { id: true, line: true, product: true, qty: true, status: true, date: true, doneAt: true, orderMo: true, soi: true, fgCode: true, closeoutMo: true },
   });
-  const closed = rows.filter((r) => isDoneStatus(r.status)).map((r): ClosedRowView => ({
-    id: r.id, line: r.line, product: r.product, qty: r.qty, mo: normMo(r.orderMo) || null, soi: r.soi, closeoutMo: r.closeoutMo, loggedISO: toISODate(r.date),
+  const done = rows.filter((r) => isDoneStatus(r.status)), boms = await resolveRowBoms(done);
+  const closed = done.map((r, n): ClosedRowView => ({
+    id: r.id, line: r.line, product: r.product, qty: r.qty, mo: normMo(r.orderMo) || null, bom: closeoutRowBomLabel(boms[n]), soi: r.soi, closeoutMo: r.closeoutMo, loggedISO: toISODate(r.date),
     dayISO: closedDayOf(r.doneAt ? factoryDayISO(r.doneAt) : null, toISODate(r.date), basis),
   }));
   return {
