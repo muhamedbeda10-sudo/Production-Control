@@ -75,9 +75,9 @@ export function Frame({ user, theme, opens, kept, cards, children }: { user: Fra
   const [store] = useState(() => keptStore(kept)); // one for the visit: another one is read again
   const [sizes, setSizes] = useState(() => sizesOf(store.read("sizes")));
   const keepSizes = (next: ChosenSizes) => { setSizes(next); store.write("sizes", next); };
-  // turned by the person here, or for them by the assistant: then the page's next read brings it
-  const sent = kept.find((p) => p.key === `${NEW_PREFIX}${CARDS_KEY}`)?.value, [read, setRead] = useState(sent), [hover, setHover] = useState(() => cardsShown(store.read(CARDS_KEY)));
-  if (sent !== read) { setRead(sent); setHover(sent !== "false"); }
+  // turned by the person here, or for them by the assistant: then the page's next read brings it, unless a turn made here is still on its way
+  const [read, setRead] = useState(kept), [hover, setHover] = useState(() => cardsShown(store.read(CARDS_KEY)));
+  if (kept !== read) { setRead(kept); if (!store.waits(CARDS_KEY)) setHover(kept.find((p) => p.key === `${NEW_PREFIX}${CARDS_KEY}`)?.value !== "false"); }
   const keepHover = (on: boolean) => { setHover(on); store.write(CARDS_KEY, on); };
   return (
     <HadiProvider fullPage strings={WORDS} store={store} density={sizes.density} textSize={sizes.text} locale="en-GB" theme={useThemeChoice(theme)} link={NextLink}>
