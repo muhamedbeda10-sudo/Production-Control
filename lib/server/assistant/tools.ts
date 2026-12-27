@@ -87,6 +87,8 @@ async function askRows(d: Desk, i: AskIn, most?: number): Promise<string> {
   if (sp.shift && sp.shift !== "full" && !src.takes.includes("shift")) throw new Refused(`"${set.id}" takes no shift.`);
   const got = await sourceRead(set.id, sp, d.now);
   if (!got) return "No production is recorded in the app yet.";
+  // an order is known by its model: it comes beside the number wherever orders are listed
+  if (i.show?.includes("mo") && !i.show.includes("bom") && set.show.includes("bom")) i = { ...i, show: i.show.flatMap((c) => (c === "mo" ? ["bom", "mo"] : [c])) };
   const { args, rows } = got;
   if (args.missingDay) return `No papers are recorded for ${d.ledger.figure(args.missingDay, "day", "the day asked")}. The last recorded day before now is ${d.ledger.figure(args.day, "day", "the last recorded day")}.`;
   if (sp.month && !args.month) return `The plans hold no month "${sp.month}". They hold: ${args.months.map((m) => d.ledger.text(m, "plan month")).join("; ")}.`;
@@ -106,7 +108,7 @@ async function lookAtOrder(d: Desk, { order }: { order: string }): Promise<strin
   if (name.k !== "O") throw new Refused(`"${order}" is no order. For a project or a model ask the orders of it with ask_rows.`);
   const where = [{ column: "mo", op: "is" as const, values: [order] }];
   const parts = await Promise.all([
-    askRows(d, { set: "orders", where, show: ["line", "soi", "product", "fg", "status", "planned", "done", "remaining", "achievement", "due", "daysLate", "expected", "expectedHow", "waitingOn", "reason"] }),
+    askRows(d, { set: "orders", where, show: ["line", "bom", "soi", "product", "fg", "status", "planned", "done", "remaining", "achievement", "due", "daysLate", "expected", "expectedHow", "waitingOn", "reason"] }),
     askRows(d, { set: "missingParts", where: [...where, { column: "kind", op: "is", values: ["stage"] }], show: ["component", "stage", "unitsPlan", "unitsDone", "unitsLeft", "partsShort"] }),
     askRows(d, { set: "componentFinish", where, show: ["component", "left", "holdStage", "finish", "due", "lateBy", "basis"] }),
     askRows(d, { set: "delays", where, show: ["noted", "reason", "expected", "latest", "state"] }),

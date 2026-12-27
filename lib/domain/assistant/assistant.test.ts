@@ -1,3 +1,4 @@
+import { withOrders } from "./links";
 import { readyFor } from "./ready";
 import { describe, expect, it } from "vitest";
 import { validateInput } from "@/lib/domain/aiInput";
@@ -232,6 +233,9 @@ describe("the answer's parts, the pages and the money", () => {
     expect(placeSaid("/orders?view=handover&step=mtr", l, names)).toMatch(/deliveries/);
     expect(placeSaid("/plans?of=MB", l, names)).toMatch(/"plans".*The line on it is MB/);
     for (const no of ["https://example.com/today", "//example.com/today", "/nothing", "::"]) expect(placeSaid(no, l, names)).toBe("");
+  });
+  it("links the models an answer names beside its orders", () => {
+    expect(withOrders(["40999-001"], ["250011E1"])("250011E1 (40999-001)")).toBe("[250011E1](/trace?bom=250011E1) ([40999-001](/trace?mo=40999-001))");
   });
   it("says what is open beside the page, and its questions stand ready (ADR 0145)", () => {
     const l = new Ledger(), at = (page: string, look: string) => `${page}?${new URLSearchParams({ look })}`;

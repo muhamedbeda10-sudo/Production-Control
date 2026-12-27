@@ -7,8 +7,8 @@ import type { SinceShown } from "@/lib/server/assistant/since";
 import type { AskShown } from "@/lib/server/assistant/talks";
 
 /** The parts of an answer, with a link on each order. The parts are read first: a head with a link in it is none. */
-function partsOf(text: string, orders: readonly string[]): AnswerParts {
-  const linked = withOrders(orders), of = readAnswer(text);
+function partsOf(text: string, orders: readonly string[], boms?: readonly string[]): AnswerParts {
+  const linked = withOrders(orders, boms), of = readAnswer(text);
   return {
     ...of, says: linked(of.says),
     ...(of.figures && { figures: of.figures.map((f) => ({ ...f, ...(f.note && { note: linked(f.note) }) })) }),
@@ -42,7 +42,7 @@ export function turnsOf(asks: readonly AskShown[], onCard: (card: CardShown, sav
         ...(a.error && { error: a.error }),
         ...(a.state === "working" && a.doing && { steps: [{ label: a.doing, state: "running" as const }] }),
         ...(said && {
-          answer: partsOf(said.text ?? "", said.orders ?? []),
+          answer: partsOf(said.text ?? "", said.orders ?? [], said.boms),
           ...(sources.length > 0 && { basis: "From the app's records" }),
           sources: sources.map((s) => ({ label: s.title, ...(s.said && { note: s.said }), ...(s.href && { href: s.href }) })),
           ...(buttons.length + cards.length > 0 && { body: <>

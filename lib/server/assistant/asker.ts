@@ -103,10 +103,13 @@ async function asked(ask: Ask, provider: Provider, stop: AbortSignal): Promise<v
   const reply = takenApart(await said(ask, provider, desk, messages, stop));
   const shown = (s: string) => (ledger.faults(s).length ? "" : ledger.filled(s).replace(/\s+/g, " ").trim());
   const title = talk.named ? "" : cutTo(shown(reply.title), TITLE_MOST);
+  const named = ledger.namesIn(reply.words), models = named.filter((n) => n.k === "B").map((n) => n.label);
+  // a finished good stands under the same letter and has no page of its own
+  const boms = models.length ? (await prisma.factStage.findMany({ where: { bom: { in: models } }, distinct: ["bom"], select: { bom: true } })).map((r) => r.bom) : [];
   const got: AssistantAnswer = {
     text: ledger.filled(reply.words), next: reply.next.map(shown).filter(Boolean),
     buttons: ledger.buttonsIn(reply.words), sources: ledger.readsIn(reply.words),
-    orders: ledger.namesIn(reply.words).filter((n) => n.k === "O").map((n) => n.label),
+    orders: named.filter((n) => n.k === "O").map((n) => n.label), ...(boms.length ? { boms } : {}),
     ...(desk.cards.length ? { cards: desk.cards.map((c) => c.id) } : {}),
   };
   await prisma.$transaction(async (tx) => {

@@ -64,6 +64,16 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
       list.push({ q: `إيه أكتر أوردر متأخر في ${l}، ومتأخر كام يوم؟`, must: [n(worst)] });
     }
   }
+  // asked by the model alone (Beda 27-12): all its open orders together, and which they are
+  for (const l of PRODUCT_LINES) {
+    const by = new Map<string, { left: number; mos: Set<string> }>();
+    for (const r of open(l)) if (r.bom && r.left > 0) { const x = by.get(r.bom) ?? { left: 0, mos: new Set<string>() }; x.left += r.left; x.mos.add(r.mo); by.set(r.bom, x); }
+    const many = [...by].filter(([, x]) => x.mos.size > 1 && x.mos.size <= 4), alone = [...by].filter(([, x]) => x.mos.size === 1);
+    for (const [bom, x] of spread(many, 2)) list.push({ q: `فاضل كام وحدة في ${bom}؟`, must: [n(x.left)] }, { q: `${bom} عليه كام أوردر مفتوح، وأنهي؟`, must: [n(x.mos.size), ...[...x.mos].map((m) => m.split(/\s*\+\s*/)[0])] });
+    for (const [bom, x] of spread(alone, 1)) list.push({ q: `فاضل كام في ${bom}؟`, must: [n(x.left)] });
+    const boms = [...new Set(open(l).filter((r) => r.bom && late.some((x) => x.mo === r.mo)).map((r) => r.bom))];
+    if (boms.length) list.push({ q: `إيه أكتر أوردر متأخر في ${l}؟`, oneOf: new RegExp(boms.map((b) => b.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")) });
+  }
   list.push({ q: "كام أوردر متأخر في المصنع كله؟", must: [n(late.length)] });
 
   for (const p of (await piecesOf(day)).slice(0, 3)) list.push({ q: `كام قطعة اتسجلت على ${p.stage} آخر يوم متسجل، في كل الخطوط؟`, must: [n(p.qty)] });
