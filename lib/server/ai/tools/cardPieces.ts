@@ -2,20 +2,26 @@ import "server-only";
 import { CARD_NAME, checkPieces, PIECE_WORDS, piecesSaid } from "@/lib/domain/cardPieceWords";
 import { CARD_KINDS, CARD_PIECES, isCardKind, mostOf, PIECE_MOST, shippedPieces, type CardKind, type CardPiece } from "@/lib/domain/cardPieces";
 import { cardLists, saveCardList } from "@/lib/server/cardPieces";
+import { CARDS_KEY, cardsShown, NEW_PREFIX } from "@/lib/domain/userPrefs";
 import { UserError } from "@/lib/server/errors";
+import { getUserPrefsByPrefix, saveUserPrefOf } from "@/lib/server/userPrefs";
 import { proposeTool } from "../actions";
 import { guarded, json } from "./result";
 import type { ActionDef, ReadTool } from "./types";
 
 // What the card over a thing holds, through the API (#1370): read with every piece it can hold, changed on a card.
 
+const KEY = `${NEW_PREFIX}${CARDS_KEY}` as const;
+/** Whether the cards are shown to this account (#1380). */
+const shownTo = async (userId: number) => cardsShown((await getUserPrefsByPrefix(userId, KEY, 1))[0]?.value !== "false");
+
 export const getCardPieces: ReadTool<Record<string, never>> = {
   kind: "read", name: "get_card_pieces", title: "Reading what the cards hold", access: "views.define",
-  description: "What the card that opens over each kind of thing holds (an order, a BoM, a recorded row, a machine, a line, a month's plan, a type, a department's day, a report's figure, a report's name or link): `now` = its pieces in the order it draws them, `own` = whether that was changed from how it came, `can` = every piece it can hold with its title and what it shows; `rows` = how many rows or days a piece draws when `most` is not set, `up_to` = the most it can (pieces without it take no `most`). Change one with propose_card_pieces.",
+  description: "`shown` = whether this account sees the cards that open over what the mouse rests on (turned with propose_cards_shown). `cards` = what the card over each kind of thing holds (an order, a BoM, a recorded row, a machine, a line, a month's plan, a type, a department's day, a report's figure, a report's name or link): `now` = its pieces in the order it draws them, `own` = whether that was changed from how it came, `can` = every piece it can hold with its title and what it shows; `rows` = how many rows or days a piece draws when `most` is not set, `up_to` = the most it can (pieces without it take no `most`). Change one with propose_card_pieces.",
   schema: { type: "object", additionalProperties: false, properties: {} },
-  run: guarded(async () => {
+  run: guarded(async (_i, ctx) => {
     const own = await cardLists();
-    return json(CARD_KINDS.map((kind) => ({ kind, over: CARD_NAME[kind], own: !!own[kind], now: own[kind] ?? shippedPieces(kind), can: Object.entries(CARD_PIECES[kind]).map(([id, p]) => ({ id, ...PIECE_WORDS[kind][id], ...(p.rows ? { rows: p.rows, up_to: mostOf(p) } : {}) })) })));
+    return json({ shown: await shownTo(ctx.user.id), cards: CARD_KINDS.map((kind) => ({ kind, over: CARD_NAME[kind], own: !!own[kind], now: own[kind] ?? shippedPieces(kind), can: Object.entries(CARD_PIECES[kind]).map(([id, p]) => ({ id, ...PIECE_WORDS[kind][id], ...(p.rows ? { rows: p.rows, up_to: mostOf(p) } : {}) })) })) });
   }, "read what the cards hold"),
 };
 
@@ -52,4 +58,22 @@ const cardPiecesCard: ActionDef<PiecesIn> = {
   },
 };
 
-export const CARD_PIECE_TOOLS = [getCardPieces, proposeTool(cardPiecesCard)] as const;
+interface ShownIn { show: boolean }
+const cardsShownCard: ActionDef<ShownIn> = {
+  name: "propose_cards_shown", title: "Turn the cards on or off", access: "views.define", screens: [],
+  description: "PROPOSE turning the cards that open over what the mouse rests on: show: false = none opens on any page or report, show: true = they open again. This account's own; the same switch as \"Explain what I point at\" in the account's menu. A press opens the side panel either way. What a card holds is propose_card_pieces. It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve.",
+  schema: { type: "object", additionalProperties: false, required: ["show"], properties: { show: { type: "boolean" } } },
+  parse: (raw) => (typeof raw.show === "boolean" ? { show: raw.show } : "show is true or false"),
+  async prepare(i, ctx) {
+    const now = await shownTo(ctx.user.id);
+    if (now === i.show) return `The cards are ${now ? "on" : "off"} already: nothing to change.`;
+    return { title: `Turn the cards ${i.show ? "on" : "off"}`, summary: "The cards that open over what the mouse rests on, on this account.", changes: [{ label: "Cards", before: now ? "on" : "off", after: i.show ? "on" : "off" }], risk: "low", snapshot: { was: now } };
+  },
+  async execute(i, by, snapshot) {
+    if ((await shownTo(by.id)) !== snapshot.was) throw new UserError("The cards were turned since this was made: propose it again.", "stale");
+    await saveUserPrefOf(by.id, KEY, JSON.stringify(i.show));
+    return `The cards are ${i.show ? "on" : "off"} once a page is loaded again.`;
+  },
+};
+
+export const CARD_PIECE_TOOLS = [getCardPieces, proposeTool(cardPiecesCard), proposeTool(cardsShownCard)] as const;

@@ -9,18 +9,23 @@ const WAIT_MS = 800;
 /** What a person sets on the new pages (a table's columns and views, its size, the menu), kept on their account
  *  (`UserPref`, `new:…`): read as the page came with it, written a little after the last change. One text too long for
  *  its setting stays on the page alone: half a view would be none. */
-export function keptStore(sent: readonly { key: string; value: string }[]): HadiStore {
+export function keptStore(sent: readonly { key: string; value: string }[]): HadiStore & { /** Set here and not yet kept on the account. */ waits: (key: string) => boolean } {
   const kept = new Map<string, unknown>(sent.flatMap(({ key, value }) => {
     try { return [[key.slice(NEW_PREFIX.length), JSON.parse(value)] as const]; } catch { return []; }
   }));
   const waiting = new Map<UserPrefKey, string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const going = new Map<string, number>(); // sent, and not answered yet
   const send = () => {
-    for (const [key, value] of waiting) void saveUserPref({ key, value }).catch(() => undefined); // the next change sends it again
+    for (const [key, value] of waiting) {
+      going.set(key, (going.get(key) ?? 0) + 1);
+      void saveUserPref({ key, value }).catch(() => undefined).finally(() => going.set(key, going.get(key)! - 1)); // the next change sends it again
+    }
     waiting.clear();
   };
   if (typeof window !== "undefined") window.addEventListener("pagehide", send);
   return {
+    waits: (key) => waiting.has(`${NEW_PREFIX}${key}`) || !!going.get(`${NEW_PREFIX}${key}`),
     read: (key) => kept.get(key),
     write: (key, value) => {
       kept.set(key, value);

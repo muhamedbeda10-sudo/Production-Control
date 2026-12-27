@@ -6,6 +6,7 @@ import { Sums, Badge, Button, CountFilter, DataTable, Empty, Link, Select, Statu
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { useClosedRows } from "@/components/useSetParam";
+import { OrderName, SameBom, bomCounts, orderWords } from "@/components/pages/OrderName";
 import { LineSwitch } from "@/components/pages/LineSwitch";
 import { ReasonForAll } from "@/components/pages/ReasonForAll";
 import { StageBar } from "@/components/pages/StageBar";
@@ -74,8 +75,9 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d,
   const reset = () => { for (const set of [setFind, setOnly, setStatus]) set(""); for (const set of [setHeld, setMonth, setWeek, setKind, setWhy]) set([]); bom.clear(); };
   const hrefOf = useCallback((r: OrderRow) => dayHref(traceHref({ mo: r.mo, line: list.line }), d), [list.line, d]);
   useLookList(useMemo(() => rows.map((x) => hrefOf(x.row)), [rows, hrefOf]));
+  const same = useMemo(() => bomCounts(list.rows.filter((r) => r.held !== "closed")), [list.rows]);
   const blasted = Object.values(shotUnplaced ?? {}).reduce<number>((n, q) => n + (q ?? 0), 0);
-  const columns = columnsOf(list, d, hrefOf, moved.cell);
+  const columns = columnsOf(list, d, hrefOf, moved.cell, same, by === "bom");
 
   return (
     <DataPage
@@ -121,10 +123,10 @@ function GroupHead({ name, rows, week }: { name: string; week: number | null; ro
 }
 const leftOf = (rows: Line[]) => <><b>{formatFigure(rows.reduce((n, { row }) => n + row.left, 0))}</b> of {formatFigure(rows.reduce((n, { row }) => n + row.required, 0))}</>;
 
-function columnsOf(list: List, d: PageDay, hrefOf: (r: OrderRow) => string, moved: MovedOf<OrderRow>["cell"]): Column<Line>[] {
+function columnsOf(list: List, d: PageDay, hrefOf: (r: OrderRow) => string, moved: MovedOf<OrderRow>["cell"], same: ReadonlyMap<string, number>, /** Its orders stand under their BoM already. */ byBom: boolean): Column<Line>[] {
   return [
-    { id: "mo", header: "Order", value: ({ row: r }) => r.mo, width: 170, pinned: true, cell: ({ row: r }) => (
-      <span className="new-two"><Link href={hrefOf(r)}><b>{r.mo}</b></Link><span className="hd-muted">{r.bom}{r.urgent || r.priority ? <> <Badge>Urgent</Badge></> : null}{r.noMap ? <> <Link href={partsMapHref(list.line, r.bom)}>No parts map</Link></> : null}</span>{moved(r.mo)}</span>) },
+    { id: "mo", header: "BoM", value: ({ row: r }) => orderWords(r.bom, r.mo), width: list.line === "TR" ? 170 : 235, pinned: true, cell: ({ row: r }) => (
+      <OrderName bom={r.bom} mo={r.mo} href={hrefOf(r)}>{(r.urgent || r.priority || r.noMap) && <span>{r.urgent || r.priority ? <Badge>Urgent</Badge> : null}{r.noMap ? <> <Link href={partsMapHref(list.line, r.bom)}>No parts map</Link></> : null}</span>}{!byBom && <SameBom bom={r.bom} line={list.line} count={same.get(r.bom)} d={d} />}{moved(r.mo)}</OrderName>) },
     { id: "left", header: "Left", value: ({ row: r }) => r.left, kind: "number", width: list.line === "TR" ? 100 : 150, total: leftOf, cell: ({ row: r }) => (
       <span className="new-two"><span><b>{formatFigure(r.left)}</b> of {formatFigure(r.required)}</span>{r.after && <span className="hd-muted">{formatFigure(r.after.units)} {TO_DO[r.after.at] ?? "to finish"}</span>}</span>) },
     { id: "due", header: "Due", value: ({ row: r }) => r.due, kind: "date", width: 125, cell: ({ row: r }) => (

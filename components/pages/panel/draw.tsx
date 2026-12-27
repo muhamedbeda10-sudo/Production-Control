@@ -1,7 +1,8 @@
 "use client";
 
 import { Fragment, type CSSProperties, type ReactNode } from "react";
-import { Link, Sign, SignBox, type SignPoint, type SignStuff } from "hadi-ui";
+import { OrderName } from "@/components/pages/OrderName";
+import { Sign, SignBox, type SignPoint, type SignStuff } from "hadi-ui";
 import { formatFigure as f } from "@/lib/domain/format";
 import type { Tone } from "@/lib/tracking/panelSays";
 
@@ -78,7 +79,7 @@ export function LyingRows({ rows, wide, least = 1 }: { rows: readonly Lying[]; /
 /** An order by its BoM, its number small under it. */
 export function OrderOf({ bom, mo, href }: { bom: string; mo: string; href: string }) {
   const n = mo.replace(/^.*\/MO\//, "");
-  return <span className="new-two"><Link href={href}><b>{bom || n}</b></Link>{bom && <span className="hd-muted">{n}</span>}</span>;
+  return <OrderName bom={bom} mo={n} href={href} />;
 }
 export interface GridRow { key: string; name: string; need: number; cells: (number | null)[]; /** The column it is held at. */ hold: number | null }
 /** Every part at every station: a cell fills up with the units done there; the one that holds the order stands in red

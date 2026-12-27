@@ -9,7 +9,7 @@ export const STOOD = { hours: 10, days: 7 } as const;
 export const PACE = 7;
 
 export interface DecidePlan { line: ProductLine; month: string; left: number; /** Working days of the month after the day. */ workDays: number; /** Units the line finished over the recorded days of the pace, any order, and how many days those are. */ pace: { made: number; days: number } | null }
-export interface DecidePieces { line: ProductLine; mo: string; part: string; pieces: number }
+export interface DecidePieces { line: ProductLine; mo: string; /** Its BoM, a panel's or a box's FG. */ bom?: string; part: string; pieces: number }
 /** Pieces of a component given to an order that make no whole unit yet, each once, with the stage that has most of them and
  *  the units it has done of its plan. */
 export interface DecideWait extends DecidePieces { stage: string; done: number; plan: number }
@@ -35,13 +35,13 @@ export function planGap(p: DecidePlan): { needs: number | null; made: number; ga
 
 /** A component of an order and the pieces of it that make no whole unit yet. A piece cut, then bent, is loose at both
  *  stages and is one piece: each part counts once, at the stage that has most of it. Null = none waits. */
-export function looseOf(c: Pick<DecideWait, "line" | "mo" | "part"> & { stages: readonly { stage: string; done: number; plan: number; parts: readonly { key: string; done: number; perUnit: number }[] }[] }): DecideWait | null {
+export function looseOf(c: Pick<DecideWait, "line" | "mo" | "bom" | "part"> & { stages: readonly { stage: string; done: number; plan: number; parts: readonly { key: string; done: number; perUnit: number }[] }[] }): DecideWait | null {
   const most = new Map<string, number>(), at = c.stages.map((x) => ({ x, pieces: sum(x.parts, (p) => {
     const loose = Math.max(0, p.done - x.done * p.perUnit);
     most.set(p.key, Math.max(most.get(p.key) ?? 0, loose));
     return loose;
   }) })).sort((a, b) => b.pieces - a.pieces)[0];
-  return !at?.pieces ? null : { line: c.line, mo: c.mo, part: c.part, stage: at.x.stage, done: at.x.done, plan: at.x.plan, pieces: Math.round(sum([...most.values()], (n) => n)) };
+  return !at?.pieces ? null : { line: c.line, mo: c.mo, ...(c.bom ? { bom: c.bom } : {}), part: c.part, stage: at.x.stage, done: at.x.done, plan: at.x.plan, pieces: Math.round(sum([...most.values()], (n) => n)) };
 }
 
 /** The open orders of one kind on a line: what is planned, made, left and late, and where most of its units stand. */

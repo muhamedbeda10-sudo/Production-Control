@@ -68,7 +68,7 @@ export function PapersView({ d, feed, canFix, floor, noProduction }: Omit<RowsVi
   const show = (e: LogEntry) => { setAt(e.id); setPaper(e.recording === null ? "" : String(e.recording)); };
   const open = (e: LogEntry) => void leave(() => show(e)), turnTo = (k: string) => void leave(() => { setCell(k); setAt(null); setPaper(""); });
   const words = (e: LogEntry): ReactNode => {
-    const to = e.placedMo || e.mo, order = to && <Link href={dayHref(traceHref({ mo: to, line: e.line }), d)}>{to}</Link>;
+    const to = e.placedMo || e.mo, order = to && <Link href={dayHref(traceHref({ mo: to, line: e.line }), d)}>{e.bom || e.fg || to}{(e.bom || e.fg) && <span className="hd-muted"> {to}</span>}</Link>;
     if (isExtra(e)) return `${e.extra === "Other" ? "Other work" : e.extra}, on no order`;
     if (e.went?.at === "orders") return <>Order {order}</>;
     if (e.went?.at === "waiting") return order ? <>Order {order}: {(feed.waits[e.id] ?? "Waits for another part").replace(/^W/, "w")}</> : "Waits for another part of its unit; no open order needs it yet";

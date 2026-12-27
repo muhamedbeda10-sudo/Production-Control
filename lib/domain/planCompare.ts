@@ -4,7 +4,7 @@ import { formatFigure } from "./format";
 import { LINE_NAME, type ProductLine } from "./lines";
 
 /** An order of the plans as the app has it, the closed and the cancelled ones too. */
-export interface PlanOrderRow { mo: string; line: ProductLine; month: string; qty: number; left: number }
+export interface PlanOrderRow { mo: string; /** Its BoM, a panel's or a box's FG. */ bom?: string; line: ProductLine; month: string; qty: number; left: number }
 export interface ListRow { mo: string; qty: number | null }
 /** A column of figures in the list: its head, else its place. */
 export interface ListColumn { at: number; name: string }

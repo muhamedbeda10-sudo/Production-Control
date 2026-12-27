@@ -53,6 +53,14 @@ describe("#1343: a report's figures drawn on the screen", () => {
     if (a.ok && b.ok) expect(specFor(a.spec, "excel")).toEqual(specFor(b.spec, "excel"));
   });
 
+  it("a column says what its words are drawn as, and only a drawing there is (#1373)", () => {
+    const drawn = (sign: string) => ({ ...people, columns: [{ field: "area", sign }, { field: "present" }] });
+    const c = checkReportSpec(spec([{ blocks: [drawn("line")] }]));
+    expect(c.ok).toBe(true);
+    expect((blockViews(drawn("line") as unknown as Block, () => PEOPLE, ctx, "0")[0] as TableView).columns.map((x) => x.sign)).toEqual(["line", undefined]);
+    expect(checkReportSpec(spec([{ blocks: [drawn("star")] }])).ok).toBe(false);
+  });
+
   it("a key it does not know is refused", () => {
     const c = checkReportSpec(spec([{ blocks: [{ ...people, columns: [{ field: "dept" }, { field: "present", dots: [{ field: "salary", accent: "ok" }] }] }] }]));
     expect(c.ok).toBe(false);

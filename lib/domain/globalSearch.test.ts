@@ -79,8 +79,8 @@ describe("searchHits", () => {
     const hits = searchHits([{ href: "/orders", label: "Plan Tracker" }], ORDERS, CODES, "14003");
     expect(hits.map((h) => h.kind)).toEqual(["bom", "order", "order"]);
     expect(hits[0]).toMatchObject({ title: "14003E11M11", href: "/trace?bom=14003E11M11&line=TR", sub: "Transformers · 200 orders · 40 open" });
-    expect(hits[1]).toMatchObject({ title: "SF01/MO/90001", href: "/trace?mo=SF01%2FMO%2F90001", sub: "14003E11M11 · S01001 · SEC" });
-    expect(hits[2].sub).toBe("14003E11M11 · S01002 · SEC · closed");
+    expect(hits[1]).toMatchObject({ title: "14003E11M11", href: "/trace?mo=SF01%2FMO%2F90001", sub: "SF01/MO/90001 · S01001 · SEC" });
+    expect(hits[2].sub).toBe("SF01/MO/90002 · S01002 · SEC · closed");
   });
 
   it("finds a page by its name", () => {
@@ -92,7 +92,7 @@ describe("searchHits — where a line opens", () => {
   const can = { tracker: ["TR"] as const };
 
   it("opens an order on its Plan Tracker, searched for it, with the trace beside", () => {
-    const [open, closed] = searchHits([], ORDERS, [], "s0100", can).filter((h) => h.title !== "SF01/MO/90004");
+    const [open, closed] = searchHits([], ORDERS, [], "s0100", can).filter((h) => h.key !== "order|SF01/MO/90004");
     expect(open).toMatchObject({ to: "tracker", href: "/orders?line=TR&view=order&find=SF01%2FMO%2F90001" });
     expect(open.also.map((t) => t.to)).toEqual(["trace"]);
     expect(closed.href).toContain("status=all&closed=1");
