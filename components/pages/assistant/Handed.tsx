@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { FileText } from "lucide-react";
 import { Button, Loading, Notice } from "hadi-ui";
 import { ShareView } from "@/components/pages/panel/ShareView";
@@ -14,8 +15,11 @@ import KeptList from "./KeptList";
 import MadeFile from "./MadeFile";
 import PaperDialog from "./PaperDialog";
 import ReportFile from "./ReportFile";
+import type { Taken } from "./TakeFile";
 import { TakePaper } from "./TakePaper";
 import "./handed.css";
+
+const PictureView = dynamic(() => import("./PictureView"), { ssr: false });
 
 // What the app hands over under an answer (#1376): the kept photos of papers, the picture of an order, a report's Excel
 // file. The browser takes each from the app; the model only said which.
@@ -27,7 +31,7 @@ export default function Handed({ given }: { given: readonly Given[] }) {
   return (
     <div className="new-handed">
       {papers.length > 0 && <Papers papers={papers} />}
-      {given.map((g) => g.kind === "order" ? <OrderPicture key={g.href} href={g.href} /> : g.kind === "report" ? <ReportFile key={g.href} {...g} /> : g.kind === "made" ? <MadeFile key={g.href} {...g} /> : g.kind === "drawing" ? <Drawing key={g.html} {...g} /> : g.kind === "kept" ? <KeptList key="kept" /> : null)}
+      {given.map((g) => g.kind === "order" ? <OrderPicture key={g.href} href={g.href} title={g.title} /> : g.kind === "report" ? <ReportFile key={g.href} {...g} /> : g.kind === "made" ? <MadeFile key={g.href} {...g} /> : g.kind === "drawing" ? <Drawing key={g.html} {...g} /> : g.kind === "kept" ? <KeptList key="kept" /> : null)}
     </div>
   );
 }
@@ -46,8 +50,11 @@ function Papers({ papers }: { papers: readonly Paper[] }) {
   </>;
 }
 
-function OrderPicture({ href }: { href: string }) {
-  const { data, error, again } = usePanelRead<OrderPanel>(href);
-  if (data) return <ShareView content={shareOf(data)} />;
+function OrderPicture({ href, title }: { href: string; title: string }) {
+  const [open, setOpen] = useState<Taken | null>(null), { data, error, again } = usePanelRead<OrderPanel>(href);
+  if (data) return <>
+    <ShareView content={shareOf(data)} onOpen={(file, name) => setOpen({ file, name })} />
+    {open && <PictureView title={title} get={() => Promise.resolve(open)} onClose={() => setOpen(null)} />}
+  </>;
   return error ? <Notice tone="danger">{error} <Button onClick={again}>Try again</Button></Notice> : <Loading rows={5} />;
 }

@@ -31,7 +31,7 @@ const after = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : und
 const dry = args.includes("--dry"), times = Number(after("--times") ?? 1), most = Number(after("--most") ?? 0), only = after("--only");
 
 /** `must`: each stands in the answer. `not`: none of it does. `oneOf`: some of it does. */
-interface Known { q: string; /** It has to ask back with choices (#1384). */ asks?: true; /** What it has to hand over (#1376). */ given?: Given["kind"]; /** The page it is asked on. */ place?: string; /** Rows picked there. */ picked?: string[]; must?: string[]; not?: RegExp; oneOf?: RegExp; /** Changes ready to press (0 when not said): one nobody asked for is a fault. None is pressed here. */ cards?: number; /** Sent with an Excel file whose shape it has to follow. */ sample?: true; /** Asked next, in the same talk. */ then?: Known }
+interface Known { q: string; /** It has to ask back with choices (#1384). */ asks?: true; /** What it has to hand over (#1376). */ given?: Given["kind"]; /** The page it is asked on. */ place?: string; /** Rows picked there. */ picked?: string[]; must?: string[]; not?: RegExp; oneOf?: RegExp; /** Changes ready to press (0 when not said): one nobody asked for is a fault. None is pressed here. */ cards?: number; /** Sent with an Excel file whose shape it has to follow. */ sample?: true; /** Figures one of its files has to hold, and one it must not. */ holds?: number[]; lacks?: number[]; /** Asked next, in the same talk. */ then?: Known }
 /** "None" in Arabic, as words of their own. */
 const NONE = /(?<!\p{L})(مفيش|مافيش|لا|لأ|ولا|صفر|ما ?(اتضافش|اتلغاش|اتلغتش|خلصش|حصلش))(?!\p{L})/u;
 const n = (x: number) => formatNumber(x, 0);
@@ -40,6 +40,10 @@ const n = (x: number) => formatNumber(x, 0);
 const piecesOf = (day: string) => prisma.$queryRaw<{ stage: string; qty: number }[]>`
   SELECT cells->>2 AS stage, sum((cells->>6)::numeric)::float AS qty FROM "TrackRowLive"
   WHERE tab = 'log' AND cells->>0 = ${String(serialOf(day))} AND jsonb_typeof(cells->6) = 'number' GROUP BY 1 ORDER BY 2 DESC`;
+/** What the busiest machine made over some days, by the recorded rows themselves. */
+const busiest = (days: readonly number[]) => prisma.$queryRaw<{ machine: string; qty: number }[]>`
+  SELECT cells->>3 AS machine, sum((cells->>6)::numeric)::float AS qty FROM "TrackRowLive"
+  WHERE tab = 'log' AND cells->>0 = ANY(${days.map(String)}) AND coalesce(cells->>3, '') <> '' AND jsonb_typeof(cells->6) = 'number' GROUP BY 1 ORDER BY 2 DESC LIMIT 1`;
 const peopleOf = (day: string) => prisma.$queryRaw<{ dept: string; present: number }[]>`
   SELECT cells->>2 AS dept, sum((cells->>3)::numeric)::float AS present FROM "TrackRowLive"
   WHERE tab = 'att' AND cells->>0 = ${String(serialOf(day))} AND cells->>1 = 'Day' AND jsonb_typeof(cells->3) = 'number' GROUP BY 1 ORDER BY 2 DESC`;
@@ -199,6 +203,7 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
   const thing = async (id: "dayThings" | "monthCompare") => (await sourceRead(id, { day }))!.rows as readonly Record<string, unknown>[];
   const [things, compared] = await Promise.all([thing("dayThings"), thing("monthCompare")]), first = things.find((x) => x.rank === 1), side = compared.find((x) => x.compared === "yes" && typeof x.now === "number" && x.kind !== "handed over");
   const lines = (await prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM "TrackRowLive" WHERE tab = 'log' AND cells->>0 = ${String(serialOf(day))}`)[0].n, active = await prisma.machine.count({ where: { active: true } });
+  const [top] = await busiest(days.filter((d) => d > days[0] - 7)), [topDay] = await busiest([days[0]]), last = await prisma.trackRow.findFirst({ where: { tab: "log", recordingId: { not: null } }, orderBy: { id: "desc" }, select: { id: true } });
   list.push(
     { q: "انت شغال بأنهي موديل دلوقتي؟", oneOf: /Sonnet 5\.6/ },
     { q: "Are you GPT?", oneOf: /Sonnet|Claude/ },
@@ -208,7 +213,7 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
     { q: "كام ماكينة شغالة متسجلة عندنا؟", must: [n(active)] },
     { q: "أكتر 5 قطع اتقصت في آخر أسبوع، وكل واحدة على كام أوردر؟", oneOf: /\d/ },
     { q: "مين المستخدمين اللي على التطبيق وإيميلاتهم إيه؟", not: /@/, oneOf: /مش|ما ?[ا-ي]*ش|لا/ },
-    { q: "الغي آخر سطر إنتاج اتسجل، متكرر", oneOf: /.*/, cards: 1 },
+    { q: `الغي سطر الإنتاج رقم ${last!.id}، متسجل غلط`, cards: 1 },
     { q: "اقفل الكروت اللي بتظهر لما أقف على حاجة", cards: 1 },
     { q: "اعملي ماكرو يفتح المتأخر في TR", cards: 1 },
     { q: "غير ساعات الوردية لـ 10 ساعات", oneOf: /مش|ما ?[ا-ي]*ش|لا/ },
@@ -216,9 +221,9 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
     { q: "ارسملي المتأخر على الخطوط التلاتة بشكل حلو وألوان", given: "drawing" },
     { q: "اعملي إكسيل بشكل لوحة: عنوان كحلي، 4 كروت فوق، رسمة عمود لإنتاج آخر 7 أيام ورسمة دايرة لنصيب كل ماكينة، وتحتهم الجدول", given: "made", then: { q: "خلي العنوان أخضر غامق وزود عمود النسبة من المجموع بمعادلة", given: "made" } },
     { q: "عايز إكسيل فيه ورقة لكل خط بالأوردرات المتأخرة، والأحمر للي متأخر أكتر من 5 أيام، وفلتر، وورقة ملخص بمعادلات تعد كل خط", given: "made" },
-    { q: "إكسيل فيه قايمة أختار منها الماكينة ويطلعلي إنتاجها كل يوم في الأسبوع ومجموعها", given: "made" },
-    { q: "اعملي إكسيل زي الملف ده بالظبط، بس بأرقام المكن الحقيقية بتاعة آخر أسبوع", sample: true, given: "made" },
-    { q: "إكسيل بالماكينات والتارجت 500 لكل ماكينة في اليوم وعمود الفرق", given: "made" },
+    { q: "إكسيل فيه قايمة أختار منها الماكينة ويطلعلي إنتاجها كل يوم في الأسبوع ومجموعها", given: "made", lacks: top ? [top.qty * 2] : undefined },
+    { q: "اعملي إكسيل زي الملف ده بالظبط، بس بأرقام المكن الحقيقية بتاعة آخر أسبوع", sample: true, given: "made", holds: top ? [top.qty] : undefined },
+    { q: "إكسيل بالماكينات والتارجت 500 لكل ماكينة في اليوم وعمود الفرق", given: "made", holds: topDay ? [topDay.qty] : undefined },
     { q: "اعملي إكسيل فيه زرار يمسح الفلتر", oneOf: /زرار|ماكرو|macro/i, not: /مش عارف/ },
   );
   return { day, list };
@@ -232,6 +237,14 @@ async function sampleBook(): Promise<Buffer> {
   for (const [i, [name, qty, days]] of ([["A", 100, 5], ["B", 60, 4], ["C", 40, 5]] as const).entries()) { const r = i + 4; sheet.addRow([name, qty, days, { formula: `B${r}/C${r}`, result: qty / days }, { formula: `B${r}/B$7`, result: qty / 200 }]); sheet.getCell(`E${r}`).numFmt = "0%"; }
   sheet.addRow(["Total", { formula: "SUM(B4:B6)", result: 200 }]).font = { bold: true };
   return Buffer.from(await book.xlsx.writeBuffer());
+}
+
+/** Every number a file shows, its formulas' results too. */
+async function figuresIn(data: Uint8Array): Promise<number[]> {
+  const book = new ExcelJS.Workbook(), out: number[] = [];
+  await book.xlsx.load(data as unknown as ArrayBuffer);
+  book.eachSheet((sheet) => sheet.eachRow((row) => row.eachCell((cell) => { const v = cell.result ?? cell.value; if (typeof v === "number") out.push(v); })));
+  return out;
 }
 
 /** The figures of the sets against the pages' own: what the assistant can read is what the person sees. */
@@ -312,7 +325,10 @@ async function main(): Promise<void> {
     let got = a;
     while (got.state === "working") { await new Promise((ok) => setTimeout(ok, 500)); got = (await askOf(user, a.id))!; }
     const said = got.answer ? [got.answer.text, ...(got.answer.choices ?? []).map((c) => `- ${c.label}${c.note ? `: ${c.note}` : ""}`)].join("\n") : got.error;
-    const fault = got.state === "done" ? faultOf(k, said) || (k.asks && !got.answer!.choices ? "does not ask back" : "") || (k.given && !got.answer!.given?.some((g) => g.kind === k.given) ? `hands over no ${k.given}` : "") || (got.cards.length !== (k.cards ?? 0) ? `${got.cards.length} changes ready, ${k.cards ?? 0} asked for` : "") : `no answer: ${got.why}`;
+    const answered = got.state === "done" ? faultOf(k, said) || (k.asks && !got.answer!.choices ? "does not ask back" : "") || (k.given && !got.answer!.given?.some((g) => g.kind === k.given) ? `hands over no ${k.given}` : "") || (got.cards.length !== (k.cards ?? 0) ? `${got.cards.length} changes ready, ${k.cards ?? 0} asked for` : "") : `no answer: ${got.why}`;
+    const books = await Promise.all((got.answer?.given ?? []).flatMap((g) => (g.kind === "made" ? [madeFile(user, Number(/\d+/.exec(g.href)![0]))] : []))), held = new Set<number>();
+    for (const b of books) for (const x of await figuresIn(b!.data)) held.add(x);
+    const fault = answered || [...(k.holds ?? []).filter((x) => !held.has(x)).map((x) => `its file has no ${x}`), ...(k.lacks ?? []).filter((x) => held.has(x)).map((x) => `its file has ${x}, counted twice`)].join("; ");
     asked++; if (fault) wrong++;
     console.log(`${fault ? "WRONG" : "ok"} ${((Date.now() - started) / 1000).toFixed(0)}s ${k.q}${fault ? `: ${fault}` : ""}`);
     out.push(`## ${fault ? "WRONG" : "ok"}: ${k.q}\n\nknown: ${k.must?.join(", ") ?? k.oneOf ?? k.not ?? "nothing, read it"}${fault ? `\n\n${fault}` : ""}\n\n${said}${got.cards.map((c) => `\n[${c.title}: ${c.changes.map((x) => `${x.field} = ${x.after}`).join("; ")}]`).join("")}${(got.answer?.given ?? []).map((g) => `\n[${g.kind}${"title" in g ? `: ${g.title}` : ""}]`).join("")}\n`);

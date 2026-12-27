@@ -5,10 +5,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 - **The assistant is there** (#1328, #1384): beside every page, for Beda's account, at most 50 dollars a month. It asks back with choices, keeps how he works, answers any question over the records, prepares any change of the app that has a card (he saves it by his press), makes an Excel file of any shape with formulas, lists, colours and charts or one like a file he sends, and draws in the chat. It knows which model it runs on.
-- **It hands things over in the chat** (#1376): a paper's photo, an order's picture, a report's Excel.
-- **On a phone the app is the assistant alone** (#1375): it opens on it and leads to no page; papers are photographed there.
+- **It hands things over in the chat** (#1376): a paper's photo, an order's picture, a report's Excel. Each of them, a drawing and a file it made opens over the screen, is downloaded and, where the device can, sent on; a report's Excel is looked at sheet by sheet before it is taken.
+- **On a phone the app is the assistant alone** (#1375): it opens on it and leads to no page; papers are photographed there. Its menu takes light, dark or as the phone is set.
 - Charts in Excel files: a doughnut no longer carries a label position that Excel refuses.
-- Deploy note: three migrations (the assistant's files, what it keeps, the views it reads), none changes or drops data; the relay is redeployed with this release (larger files, the effort).
+- Deploy note: four migrations (the assistant's files, what it keeps, the views it reads and their second shape), none changes or drops data; the relay is redeployed with this release (larger files, the effort).
 - **The assistant records a paper** (#1372): from its photo or PDF, or from rows typed to it. The rows come as a table, the doubtful ones marked, each changed or taken out in its place; one press records them with the photo. One migration (a column for the files of a question).
 - **The assistant beside what is open next to the page** (#1330): it knows the order, the machine or the figure open in the side panel, so "this one" means it; a press on an order in its answer makes room for it on a phone; what came in late for an earlier day is told as new; it names an order by its model first, and a question about a model alone is about all its open orders; a day with no papers is said to have none, never no work.
 - **A second quick press saves nothing by mistake** (#1392): a macro's bar stays half a second after its last Done, and on a narrow window a table has no Full screen, so no button that saves lies under the finger.

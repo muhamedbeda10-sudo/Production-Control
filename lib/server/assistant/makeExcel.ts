@@ -7,10 +7,9 @@ import { planBook, type MadeBlock, type MadeBookIn, type PlanSheet, type Rows } 
 import { Spoken } from "@/lib/domain/assistant/spoken";
 import { XLSX_TYPE } from "@/lib/domain/aiFiles";
 import { isoOf } from "@/lib/domain/dates";
-import { formatNumber } from "@/lib/domain/format";
-import { formatValue } from "@/lib/domain/reports/template";
 import { prisma } from "@/lib/db";
 import { madeBookBytes } from "@/lib/excel/madeBook";
+import { shownAs } from "@/lib/excel/shownAs";
 import { clearOldFiles } from "@/lib/server/ai/apiFiles";
 import { sha256Hex } from "@/lib/server/importFiles";
 import { MADE_KIND } from "./madeFile";
@@ -69,7 +68,7 @@ function seen(s: PlanSheet): SheetSeen {
     const k = `${r},${c}`, x = s.cells.get(k);
     if (under.has(k)) return null;
     if (!x) return { t: "" };
-    const f = x.fmt ?? "", t = typeof x.v !== "number" ? String(x.v ?? "") : /[dmy]{3}/.test(f) ? formatValue(isoOf(x.v), "day") : f.includes("%") ? formatValue(x.v, "pct") : `${formatNumber(x.v, /\.00/.test(f) ? 2 : /\.0/.test(f) ? 1 : 0)}${/"([^"]*)"/.exec(f)?.[1] ?? ""}`;
+    const t = shownAs(x.v, x.fmt ?? "");
     return { t: t.slice(0, 80), ...(x.s.fill && { fill: x.s.fill }), ...(x.s.ink && { ink: x.s.ink }), ...(x.s.bold && { bold: true }), ...(x.s.align && { align: x.s.align }), ...(wide.has(k) && { wide: Math.min(wide.get(k)!, SEEN_COLS - c + 1) }) };
   };
   // the room a chart takes is empty cells here: one blank row stands for it, so that the table under it is seen
