@@ -4,7 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-- **One strip on top of every page and view** (#1369, ADR 0146): the day, the views, the buttons and Excel last always stand in one place, and under them only what narrows the page, in one order: the line, the shift, the BoM, the page's filters, Clear, the search. All views of Orders and of Today stand in one row. Every filter has one look, takes several choices where they make sense and says when it narrows; one press clears them all. New: a BoM filter on the lists of Orders, a line filter on the delay record, Excel in the same corner everywhere. The BoM comes before the order in the search and its results. No figure changed, older links open as before.
+- **One strip on top of every page and view** (#1369, ADR 0147): the day, the views, the buttons and Excel last always stand in one place, and under them only what narrows the page, in one order: the line, the shift, the BoM, the page's filters, Clear, the search. All views of Orders and of Today stand in one row. Every filter has one look, takes several choices where they make sense and says when it narrows; one press clears them all. New: a BoM filter on the lists of Orders, a line filter on the delay record, Excel in the same corner everywhere. The BoM comes before the order in the search and its results. No figure changed, older links open as before.
+
+## 2026-12-27 afternoon 106, Riyadh (ask a department for it, and see whether it came #1345)
+
+- Deploy note: one additive migration (`dept_ask`, a new table), no recorded figure changed. Way back: release 105, master `1820e6fe`; the new table stays and that release does not read it.
+- **Ask a department for it** (#1345, ADR 0146, R032): on a row of By station, or beside an order, ask for so many of a component by a day; copy the words or a picture to send. Orders has a new list, Asked for: what came since, what is missed, what waits for a paper. A request closes by itself once the papers show it, and is missed only when the department's papers since are in. A plain sentence with a day can be kept too, and is closed by hand. Through the API too (`get_asks`, `propose_ask`, `propose_ask_end`). New table `DeptAsk`, additive; no figure changes.
+- A reason typed with a change is kept in Change history where the write is a single one (it was lost for an accepted finding and for a request's end).
 
 ## 2026-12-27 afternoon 105, Riyadh (Today, Orders and Records with life, and the pieces behind a report's figure #1343)
 

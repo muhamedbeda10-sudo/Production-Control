@@ -5,7 +5,7 @@ The app is **four pages and a Setup button** (ADR 0130, 0141; the model is `lib/
 | Page | Address | Answers | Its views |
 | --- | --- | --- | --- |
 | **Today** | `/today` | What did each machine do, and what is still owed to the day | Machines `/today`; work on no order over a week or a month `?view=outside` (`&span=`, `&kind=`); To answer `/records`; All rows `/records?view=rows`; By paper `?view=papers`; Attendance `?view=attendance`; Machine stops `?view=stops` |
-| **Orders** | `/orders` | Which order to push, and who to call | To push (`&type=`, `&open=`); Working now `?view=now` (the day and the shift); Finished `?view=finished`; All orders `?view=order` (`&by=bom`, week, due day); By station `?view=station` (`&at=`); Delay record `?view=delays`; the handover `?view=handover` (`&step=tolog`, `logged`, `closed`, `mtr`) |
+| **Orders** | `/orders` | Which order to push, and who to call | To push (`&type=`, `&open=`); Working now `?view=now` (the day and the shift); Asked for `?view=asked` (what the departments were asked for, `&show=ended`); Finished `?view=finished`; All orders `?view=order` (`&by=bom`, week, due day); By station `?view=station` (`&at=`); Delay record `?view=delays`; the handover `?view=handover` (`&step=tolog`, `logged`, `closed`, `mtr`) |
 | **Plans** | `/plans` | Will the month finish, and what changed in it | Will it finish (`&of=` the line of the types); Every plan `?view=all` (`&month=`, `&plan=`); The week `?view=week` (`&plan=`); Compare with a list `?view=compare` |
 | **Report** | `/reports/<slug>` | What to check before the report goes out, and the report as Excel opens it | Data quality `/reports/checks` |
 
@@ -15,7 +15,7 @@ The app is **four pages and a Setup button** (ADR 0130, 0141; the model is `lib/
 
 **The menu at the side** (ADR 0140, `components/pages/Frame.tsx` over Hadi's `AppShell`) holds what the whole app shares and nothing else: the pages with their counts of the day (late orders, missing papers: `components/pages/NewCounts.tsx`), the day (`components/pages/DayPick.tsx`) at the head of the page's first line, the search in its corner, and Setup. On a phone the four pages are a bar at the foot, and the day stays on top.
 
-**The top of every page and view is one strip** (ADR 0146, `components/pages/strip/Strip.tsx`): first line the day, the views, the page's buttons, Print, Excel; second line only what narrows the page: the line, the shift where the page counts by it, the BoM, the page's filters, Clear, the search at the end.
+**The top of every page and view is one strip** (ADR 0147, `components/pages/strip/Strip.tsx`): first line the day, the views, the page's buttons, Print, Excel; second line only what narrows the page: the line, the shift where the page counts by it, the BoM, the page's filters, Clear, the search at the end.
 
 **The round menu** (#1331, `components/pages/Ring.tsx` over Hadi's `ActionRing`): the mouse's wheel, Ctrl and ".", a finger resting on a row, or its button beside Setup. A page gives its own rows' actions with `useRowRing` (`components/pages/rowRing.ts`): the machines of Today, the recorded rows; a row with an order's link gets the order's. Every action has its place on a page too.
 

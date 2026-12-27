@@ -26,7 +26,7 @@ export interface StripProps {
   excel?: { run: () => unknown; off?: boolean; busy?: boolean; says?: string };
 }
 
-/** What stands on top of every page and view, one order for all (ADR 0146). The first line: the day (the frame puts it
+/** What stands on top of every page and view, one order for all (ADR 0147). The first line: the day (the frame puts it
  *  there), the views, then the buttons with Excel last. The second: what narrows the page, the line first, the shift, the
  *  page's own filters, what takes them off, and the search at the end. */
 export function Strip({ label, views, sub, line, shift, filters, find, on = 0, onClear, drops = [], actions, print, excel }: StripProps) {

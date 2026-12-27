@@ -1,7 +1,8 @@
 "use client";
 
 import { LINE_NAME } from "@/lib/domain/lines";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { Sums, Badge, Button, CountFilter, DataTable, Empty, Link, Status, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
@@ -19,21 +20,24 @@ import { useShown } from "@/components/pages/strip/useShown";
 import { OrdersTabs } from "@/components/pages/orders/OrdersTabs";
 import { useBoms } from "@/components/pages/strip/Choices";
 
+const AskForm = dynamic(() => import("@/components/pages/orders/AskForm").then((m) => m.AskForm), { ssr: false });
+
 const NONE = "–";
 const plural = (n: number, one: string, many = `${one}s`) => `${formatFigure(n)} ${n === 1 ? one : many}`;
 
 /** Orders, By station (ADR 0134): a station is pressed, and the table under it holds what is ready there, the latest order
  *  first. The station and the words searched for are in the address, so Back opens the list as it was left. */
-export function StationList({ list, d, mtrTo, canNote }: { list: List; d: PageDay; /** The last MTR counted (transformers). */ mtrTo: string | null; canNote: boolean }) {
-  const [at, setAt] = useAddress("at"), [find, setFind] = useAddress("find"), { printing, print } = usePrinting();
+export function StationList({ list, d, mtrTo, canNote, canAsk }: { list: List; d: PageDay; /** The last MTR counted (transformers). */ mtrTo: string | null; canNote: boolean; canAsk: boolean }) {
+  const [at, setAt] = useAddress("at"), [find, setFind] = useAddress("find"), { printing, print } = usePrinting(), [ask, setAsk] = useState<StationRow | null>(null);
   const station = list.stations.find((s) => s.station === at)?.station ?? openingStation(list);
   const here = useMemo(() => list.rows.filter((r) => r.station === station), [list, station]), bom = useBoms(here), bomKey = bom.boms.join(",");
   const rows = useMemo(() => searchRows(here.filter(bom.holds), find), [here, bomKey, find]); // eslint-disable-line react-hooks/exhaustive-deps -- `bomKey` is `bom`, a new list at each drawing
   const hrefOf = useCallback((r: StationRow) => dayHref(traceHref({ mo: r.mo, line: list.line }), d), [list.line, d]);
   useLookList(useMemo(() => rows.map(hrefOf), [rows, hrefOf]));
-  const columns = station ? columnsOf(station, hrefOf) : [];
+  const columns = station ? columnsOf(station, hrefOf, canAsk && !printing ? setAsk : null) : [];
   const { onShown, shown } = useShown(rows, (r) => r.key), count = list.stations.find((s) => s.station === station);
-  return (
+  return <>
+    {ask && <AskForm key={ask.key} line={list.line} mo={ask.mo} bom={ask.bom} month={ask.month} at={{ part: ask.partKey, station: ask.station }} onClose={() => setAsk(null)} />}
     <DataPage
       title="Orders by station"
       strip={<Strip label="Orders" views={<OrdersTabs here="station" d={d} />} line={<LineSwitch line={list.line} />} filters={bom.pick} on={(find.trim() ? 1 : 0) + (bom.boms.length ? 1 : 0)} onClear={() => { setFind(""); bom.clear(); }}
@@ -50,12 +54,12 @@ export function StationList({ list, d, mtrTo, canNote }: { list: List; d: PageDa
           note={<>{stationHow(station).counts} {count?.toMake ? `Fins still to make: ${formatFigure(count.toMake)}, not in the sum. ` : ""}The latest order first, then the nearest due day. Late as of {formatDayShort(d.day)}{mtrTo ? `, counted to the last MTR, ${formatDayShort(mtrTo)}` : ""}.</>} />
       )}</div>}
     />
-  );
+  </>;
 }
 
 const sumReady = (rows: StationRow[]) => formatFigure(rows.reduce((n, r) => n + (r.toMake ? 0 : r.ready), 0));
 
-function columnsOf(station: Station, hrefOf: (r: StationRow) => string): Column<StationRow>[] {
+function columnsOf(station: Station, hrefOf: (r: StationRow) => string, onAsk: ((r: StationRow) => void) | null): Column<StationRow>[] {
   const coming: Column<StationRow>[] = station === "Cut" ? [] : [
     { id: "coming", header: "Still before it", value: (r) => r.coming, kind: "number", width: 100, total: "sum", cell: (r) => (r.coming ? formatFigure(r.coming) : NONE) }];
   return [
@@ -67,12 +71,14 @@ function columnsOf(station: Station, hrefOf: (r: StationRow) => string): Column<
     { id: "due", header: "Due", value: (r) => r.due, kind: "date", width: 75, cell: (r) => (r.due ? formatDayShort(r.due) : NONE) },
     { id: "late", header: "Days late", value: (r) => r.late?.daysLate ?? null, width: 112, cell: (r) => (r.late ? <Status tone="danger">{plural(r.late.daysLate, "day")} late</Status> : NONE) },
     { id: "why", header: "Why late", value: (r) => (r.late ? r.late.reason ?? "No reason yet" : null), width: 130, cell: (r) => (!r.late ? NONE : r.late.reason ?? <span className="hd-muted" title={r.late.words || undefined}>No reason yet</span>) },
+    ...(onAsk ? [{ id: "ask", header: "Ask", sortable: false, filterable: false, value: () => null, width: 108, cell: (r: StationRow) => <Button variant="quiet" aria-label={`Ask for the ${r.part.toLowerCase()} of ${r.bom}, ${r.mo}`} onClick={() => onAsk(r)}>Ask for it</Button> } satisfies Column<StationRow>] : []),
   ];
 }
 
 /** The rows on screen for Excel, with their Total. The fins still to make are no part of the ready sum: their figure
  *  stands beside their name. */
-function excelRows(rows: StationRow[], columns: Column<StationRow>[]): Record<string, string | number>[] {
+function excelRows(rows: StationRow[], all: Column<StationRow>[]): Record<string, string | number>[] {
+  const columns = all.filter((c) => c.id !== "ask");
   const of = (r: StationRow, c: Column<StationRow>) => (r.toMake && c.id === "ready" ? "" : r.toMake && c.id === "part" ? `${r.part}, ${r.ready} still to make` : c.value(r) ?? "");
   const sum = (c: Column<StationRow>) => rows.reduce((n, r) => n + (Number(of(r, c)) || 0), 0);
   return [
