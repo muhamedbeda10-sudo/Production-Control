@@ -29,8 +29,8 @@ export const ordersHref = (view: "orders" | "order" | "station" | "delays", line
 /** The recorded rows of Records narrowed to what is named; an empty word is left out. */
 export const recordsHref = (at: Record<string, string>): string => `/records?${new URLSearchParams([["view", "rows"], ...Object.entries(at)].filter(([, v]) => v).reduce<[string, string][]>((all, [k, v]) => [...all.filter(([x]) => x !== k), [k, v]], []))}`;
 
-/** Orders over the lines together: what the day's papers worked on, and what is finished (#1324). */
-export const ordersNowHref = (view: "now" | "finished"): string => `/orders?view=${view}`;
+/** Orders over the lines together: what the day's papers worked on, what is finished (#1324), and what was asked of the departments (#1345). */
+export const ordersNowHref = (view: "now" | "finished" | "asked"): string => `/orders?view=${view}`;
 
 export type HandoverStep = "give" | "tolog" | "logged" | "closed" | "mtr";
 /** The handover's lists inside Orders (ADR 0141): what Area 2 has to take, what is finished and not logged, the closing
