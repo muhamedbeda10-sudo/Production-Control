@@ -15,6 +15,9 @@ import type { Quiet } from "@/lib/tracking/machinePapers";
 import { inSheets, machineName } from "@/lib/tracking/machineDays";
 import type { LogEntry } from "@/lib/tracking/recordingLog";
 import { outsideOf } from "@/lib/tracking/rowPlaces";
+import { looseFits } from "./looseFits";
+import { partNos } from "@/lib/domain/rules/partNumbers";
+import { planStageOf } from "@/lib/domain/rules/routing";
 import type { OutsideRow } from "@/lib/tracking/outsideGroups";
 import { stopHoursByWindow } from "./downtime";
 import { logError } from "./errorLog";
@@ -107,11 +110,14 @@ export async function todayPage(d: PageDay, { lines, records, floor }: TodaySees
   };
 }
 
-/** What stands outside the orders over some days, a row a paper row (R012, ADR 0090). */
+/** What stands outside the orders over some days, a row a paper row (R012, ADR 0090); the pieces over the orders each
+ *  with the BoMs that could still take them (#1398). */
 export async function outsideFeed(from: string, to: string): Promise<OutsideRow[]> {
   const log = await logView(from, to);
-  return [...(log?.entries ?? []), ...(log?.extra ?? [])].flatMap((e) => {
-    const kind = outsideOf(e);
-    return kind === null ? [] : [{ id: e.id, day: e.day, shift: e.shift, line: e.line, stage: e.stage, machine: machineName(e.machine), what: componentName(e.part) || "Not named", unit: e.bom || e.fg, kind, n: isExtraRow(e) ? e.qty ?? 0 : e.went?.outside ?? 0, sheets: isExtraRow(e) && inSheets(e), mo: e.placedMo || e.mo, note: e.note, recording: e.recording }];
-  });
+  const rows = [...(log?.entries ?? []), ...(log?.extra ?? [])].flatMap((e) => { const kind = outsideOf(e); return kind === null ? [] : [{ e, kind }]; });
+  const over = rows.filter((x) => x.kind === "beyond"), fits = await looseFits(to, over.map(({ e }) => ({ line: e.line, bom: e.bom || e.fg, component: e.part, stage: String(planStageOf(e.stage)), parts: partNos(e.partsNo) ?? [] })));
+  return rows.map(({ e, kind }): OutsideRow => ({
+    id: e.id, day: e.day, shift: e.shift, line: e.line, stage: e.stage, machine: machineName(e.machine), what: componentName(e.part) || "Not named", unit: e.bom || e.fg, kind, n: isExtraRow(e) ? e.qty ?? 0 : e.went?.outside ?? 0, sheets: isExtraRow(e) && inSheets(e), mo: e.placedMo || e.mo, note: e.note, recording: e.recording,
+    ...(kind === "beyond" ? { fits: fits[over.findIndex((x) => x.e.id === e.id)], whole: (e.went?.orders ?? 0) === 0, entry: e } : {}),
+  }));
 }

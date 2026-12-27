@@ -53,7 +53,7 @@ export const TOOLS: readonly ToolDef[] = [
     description: "A button that opens a page of the app. It gives a symbol such as n1 for a line of its own in your answer.",
     input_schema: obj({
       page: { type: "string", enum: Object.keys(PLACES) }, label: str("what the button says, two to four words in the language of the answer, with symbols for names"),
-      order: str("a symbol"), line: { type: "string", enum: ["TR", "LV", "MB"] }, day: str("year-month-day, or the symbol of a day"), shift: { type: "string", enum: ["full", "day", "night"] }, search: str("a symbol or words"),
+      order: str("a symbol"), bom: str("a symbol"), line: { type: "string", enum: ["TR", "LV", "MB"] }, day: str("year-month-day, or the symbol of a day"), shift: { type: "string", enum: ["full", "day", "night"] }, search: str("a symbol or words"),
     }, ["page", "label"]),
   },
   ...CHANGES.map(({ name, description, input_schema }) => ({ name, description, input_schema })),

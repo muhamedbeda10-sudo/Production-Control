@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Badge, Beside, Button, Facts, Figure, Figures, IconButton, Link, Loading, Notice, PageHead, Section, SidePanel, Status } from "hadi-ui";
 import { OrdersTabs } from "@/components/pages/orders/OrdersTabs";
 import { Strip } from "@/components/pages/strip/Strip";
-import { Copy } from "lucide-react";
+import { Copy, Network } from "lucide-react";
 import { NeedsList } from "@/components/pages/NeedsList";
 import { useCopy } from "@/components/pages/useCopy";
 import { useLeave } from "@/components/pages/useLinksAsk";
@@ -14,7 +14,7 @@ import { useAddress } from "@/components/pages/useAddress";
 import { componentName } from "@/lib/domain/componentName";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_WORD, hrefWithLine, type ProductLine } from "@/lib/domain/lines";
-import { handoverHref, ordersHref, traceHref } from "@/lib/domain/links";
+import { handoverHref, traceHref } from "@/lib/domain/links";
 import { lateHow } from "@/lib/domain/orderBoard";
 import { orderHow } from "@/lib/domain/orderFigures";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
@@ -22,10 +22,9 @@ import type { OrderFinish, OrderPage } from "@/lib/server/orderPage";
 import type { MapRowView } from "@/lib/server/partsMap";
 import { CLOSING_FROM } from "@/lib/tracking/closingFeed";
 import { noteSaysDone } from "@/lib/tracking/delays";
-import { orderMapOf } from "@/lib/tracking/orderMap";
-import { orderSentence, saysOf } from "@/lib/tracking/orderSays";
+import { orderSentence } from "@/lib/tracking/orderSays";
 
-const OrderMap = dynamic(() => import("@/components/pages/OrderMap"), { ssr: false, loading: () => <Loading rows={6} /> });
+const BomTreeView = dynamic(() => import("@/components/pages/tree/BomTreeView").then((m) => m.BomTreeView), { ssr: false, loading: () => <Loading rows={8} /> });
 // what stands behind a press comes with its first use, so the page opens light (docs/performance.md)
 const PartsEnough = dynamic(() => import("@/components/pages/PartsEnough").then((m) => m.PartsEnough));
 const OrderPapers = dynamic(() => import("@/components/pages/OrderRecords").then((m) => m.OrderPapers));
@@ -41,7 +40,7 @@ const days = (n: number) => `${formatFigure(n)} ${n === 1 ? "day" : "days"} late
 const many = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "" : "s"}`;
 
 /** One order (or a BoM's orders) on the new pages (ADR 0134): the orders waiting where it waits beside it, one sentence
- *  on top, its figures, what finishes it, its handover and why it is late. Its records open in place of what finishes it,
+ *  on top, its figures, its tree, its handover and why it is late. Its records open in place of its tree,
  *  from the buttons, and are in the address (`?show=`). */
 export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: OrderPage; /** The expected finish, when it was still being read as the page opened. */ later: Promise<OrderFinish> | null; line: ProductLine; d: PageDay; canNote: boolean; canMap: boolean }) {
   const { one, figures: f, notes } = page, router = useRouter();
@@ -67,7 +66,9 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
     ...(canMap && page.bom ? [{ key: "map", label: "Parts map", body: <PartsMap line={line} model={page.bom} mo={page.scope === "mo" ? page.name : ""} onChanged={() => router.refresh()} onHistory={(r) => leave(() => { setSideNow(""); setMapLine(r); })} /> }] : []),
   ];
   // an order known from its papers alone has no plan to show: it opens on them
-  const open = records.find((r) => r.key === (show || (one ? "" : "papers")));
+  const open = as === "tree" ? undefined : records.find((r) => r.key === (show || (one ? "" : "papers")));
+  // the order opens on its tree; its figures as rows are one press away
+  const table = !open && !!one && as === "table", tree = !open && !table;
   const facts = [row?.kva && line === "TR" ? `${row.kva} kVA` : row?.kva, row?.soi, ...(row?.facts ?? []).map((x) => (x.label === "Rating" ? x.value : `${x.label} ${x.value}`))].filter(Boolean).join(", ");
 
   // an order is named by its BoM, its own number under it (Beda 27-12)
@@ -78,7 +79,9 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
         sub={<>{page.scope === "mo" ? page.bom && <>{page.name} <IconButton label={`Copy ${page.name}`} icon={<Copy size={16} aria-hidden />} onClick={() => copy(page.name)} /> <Link href={hrefOf({ bom: page.bom })}>Every order of it</Link></> : one && many(one.rows.length, "order")}{facts && `, ${facts}`}
           {page.siblings.length > 0 && <>. Its family: {page.siblings.map((s, i) => <span key={s}>{i > 0 && ", "}<Link href={hrefOf({ bom: s })}>{s}</Link></span>)}</>}</>}
         actions={<>
-          {records.map((r) => <Button key={r.key} aria-pressed={r === open} onClick={() => setShow(r === open ? "" : r.key)}>{r.label}</Button>)}
+          <Button aria-pressed={tree} icon={<Network size={16} aria-hidden />} onClick={() => { setShow(""); setAs(one ? "" : "tree"); }}>Tree</Button>
+          {one && one.needs.length > 0 && <Button aria-pressed={table} onClick={() => { setShow(""); setAs("table"); }}>As a table</Button>}
+          {records.map((r) => <Button key={r.key} aria-pressed={r === open} onClick={() => { setAs(""); setShow(r === open ? "" : r.key); }}>{r.label}</Button>)}
           {page.scope === "mo" && <Button aria-pressed={side === "history"} onClick={() => setSide(side === "history" ? "" : "history")}>History</Button>}
           {late && canNote && <Button variant="main" onClick={() => setSide("reason")}>Write the reason</Button>}
         </>} />
@@ -95,15 +98,18 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
         {ends.length > 0 && <Figure value={last ? formatDayShort(last) : "–"} label={last ? "expected finish" : "no pace to expect by"} note={last ? "at the floor's pace" : undefined}
           how={{ counts: "The day its last component is expected.", rule: `What the orders up to this one still owe at each stage, over that stage's pace of the last ${finish?.paceDays ?? 0} recorded days; the slowest stage sets the day. A stage with no papers takes its target.`, source: "Shift papers and the plan's order" }} />}
       </Figures></div>
-      {open ? <Section title={open.label} end={one && <Button variant="quiet" onClick={() => setShow("")}>Back to what finishes it</Button>}>{open.body}</Section> : one && <>
-        {f.left > 0 && !closed && <PartsEnough needs={one.needs} line={line} />}
-        <Section title={one.finish.title} note={one.finish.sub} end={one.needs.length > 0 && <Button aria-pressed={as === "map"} onClick={() => setAs(as === "map" ? "" : "map")}>As a map</Button>}>
-          {as === "map" && one.needs.length > 0 ? <OrderMap map={orderMapOf(page.name, f, one.needs, expected, late?.daysLate ?? null)} says={Object.fromEntries(one.needs.map((r) => [r.key, saysOf(r)]))} stations={dayHref(ordersHref("station", line), d)} /> : <NeedsList rows={one.needs} expected={finish ? expected : null} ordered={f.ordered} note={<>
-            Units out of {formatFigure(f.ordered)}{one.needs.some((r) => r.need > f.ordered) && "; a part made more than once a unit counts its pieces"}.{one.outside.map((x) => ` ${componentName(x.name)} comes from outside: ${formatFigure(x.done)} supplied.`)}
-            {` Papers to ${formatDayShort(one.countedTo && one.countedTo < d.day ? one.countedTo : d.day)}`}{line === "TR" && one.countedTo && one.countedTo > d.day ? `, MTR to ${formatDayShort(one.countedTo)}` : ""}.
-          </>} />}
-        </Section>
-        <div className="new-pair">
+      {open ? <Section title={open.label} end={one && <Button variant="quiet" onClick={() => setShow("")}>Back to its tree</Button>}>{open.body}</Section> : <>
+        {tree && <BomTreeView line={line} {...(page.scope === "mo" ? { mo: page.name } : { bom: page.name })} day={d.day} canMap={canMap} onChanged={() => router.refresh()} />}
+        {table && <>
+          {f.left > 0 && !closed && <PartsEnough needs={one.needs} line={line} />}
+          <Section title={one.finish.title} note={one.finish.sub}>
+            <NeedsList rows={one.needs} expected={finish ? expected : null} ordered={f.ordered} note={<>
+              Units out of {formatFigure(f.ordered)}{one.needs.some((r) => r.need > f.ordered) && "; a part made more than once a unit counts its pieces"}.{one.outside.map((x) => ` ${componentName(x.name)} comes from outside: ${formatFigure(x.done)} supplied.`)}
+              {` Papers to ${formatDayShort(one.countedTo && one.countedTo < d.day ? one.countedTo : d.day)}`}{line === "TR" && one.countedTo && one.countedTo > d.day ? `, MTR to ${formatDayShort(one.countedTo)}` : ""}.
+            </>} />
+          </Section>
+        </>}
+        {one && <div className="new-pair">
           <Handover one={one} line={line} d={d} />
           {page.scope === "mo" && (late || notes.length > 0) && <Section title={late ? "Why it is late" : "Why it was late"} note={notes.length ? many(notes.length, "note") : undefined}>
             {!notes.length && <p className="hd-muted">No reason yet. Every reason written on this order stays here, also after it is finished.</p>}
@@ -114,7 +120,7 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
             ))}
             {notes[0] && f.left > 0 && noteSaysDone(notes[0]) && <Notice tone="warning">The last note says done, but {many(f.left, "unit")} still to finish. Correct the note or record the missing papers.</Notice>}
           </Section>}
-        </div>
+        </div>}
       </>}
     </div>
   );

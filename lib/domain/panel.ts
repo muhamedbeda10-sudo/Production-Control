@@ -20,7 +20,7 @@ export function thingOf(href: string): Thing | null {
   const u = read(href);
   if (!u) return null;
   const q = u.searchParams, of = (k: string) => (q.get(k) ?? "").trim(), key = (...xs: string[]) => xs.join("|").toUpperCase();
-  if ((u.pathname === "/trace" && !of("as") && of("show") !== "map") || u.pathname === "/orders/find") {
+  if ((u.pathname === "/trace" && (!of("as") || of("as") === "tree") && of("show") !== "map") || u.pathname === "/orders/find") {
     const name = of("mo") || of("bom");
     return name ? { kind: "order", key: key("order", of("mo") ? "mo" : "bom", name) } : null;
   }

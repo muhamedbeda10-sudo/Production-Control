@@ -1,10 +1,14 @@
 // The work outside the orders, gathered by what was made (R012, ADR 0090): a kind, a line and a unit never add up with
 // another. Pure.
 import type { ProductLine } from "@/lib/domain/lines";
+import type { Fit } from "./looseFits";
+import type { LogEntry } from "./recordingLog";
 import { OUTSIDE, type Outside } from "./rowPlaces";
 
 /** One paper row's part outside the orders. */
-export interface OutsideRow { id: number; day: string; shift: string; line: ProductLine; stage: string; machine: string; what: string; unit: string; kind: Outside; n: number; sheets: boolean; mo: string; note: string; recording: number | null }
+export interface OutsideRow { id: number; day: string; shift: string; line: ProductLine; stage: string; machine: string; what: string; unit: string; kind: Outside; n: number; sheets: boolean; mo: string; note: string; recording: number | null;
+  /** Pieces over the orders: the BoMs that could take them (looseFits.ts), whether the whole row is over, and the row to fix. */
+  fits?: Fit[]; whole?: boolean; entry?: LogEntry }
 export interface OutsideGroup { key: string; what: string; kind: Outside; line: ProductLine; sheets: boolean; n: number; units: string[]; machines: string[]; stages: string[]; mos: string[]; /** Oldest first. */ days: string[]; /** Newest first. */ rows: OutsideRow[] }
 
 /** Kind by kind, the most first in each. */

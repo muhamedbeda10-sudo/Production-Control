@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import { bomTreeOf, type BomTreeIn } from "./bomTree";
+import { dayTreeOf } from "./dayTree";
+import { fitsOf, fitWords, type FitBom } from "./looseFits";
+import type { NeedRow } from "./orderNeeds";
+import type { LogEntry } from "./recordingLog";
+import { componentSays, dayBomSays, daySays, lackSays, partSays, rootSays, shortName } from "./treeSays";
+
+// The trees of #1398, on made-up figures.
+const row = (id: number, x: Partial<LogEntry>): LogEntry => ({ id, day: "2026-12-26", shift: "Day", stage: "Cutting", machine: "Laser", fg: "", part: "Tank", partsNo: "", qty: 0, mo: "", bom: "B1", note: "", line: "TR", placed: "", placedOk: true, placedMo: "", origin: "app", by: null, at: null, source: "", recording: 5, changed: false, voided: null, ...x });
+const cell = (done: number, plan: number, short = 0) => ({ done, plan, short });
+const tank: NeedRow = {
+  key: "tank", name: "Tank", need: 10, stages: [{ stage: "Cut", done: 6 }, { stage: "Weld", done: 4 }, { stage: "Paint", done: 4 }], holds: "Cut", left: 6, words: "",
+  parts: [{ label: "#1 Wall", perUnit: 4, key: true, cells: { Cut: cell(26, 40, 2) } }, { label: "#2 Base", perUnit: 1, key: true, cells: { Cut: cell(10, 10) } }],
+};
+const line = (id: number, partNo: number, name: string, pcs = 1) => ({ id, component: "Tank", partNo, name, pcs, key: true, group: [] });
+const treeOf = (x: Partial<BomTreeIn> = {}) => bomTreeOf({ line: "TR", name: "B1", bom: "B1", scope: "bom", map: "B1", day: "2026-12-26", orders: [{ mo: "1", ordered: 10, finished: 4, due: null }], needs: [tank], lines: [line(11, 1, "Wall", 4), line(12, 2, "Base")], rows: [], refused: {}, ...x });
+
+describe("a BoM's tree", () => {
+  it("each part has its pieces a unit, how far it is and what the next unit waits for", () => {
+    const t = treeOf({ rows: [row(1, { partsNo: "1", qty: 8 }), row(2, { partsNo: "1", qty: 3, stage: "Bending" }), row(3, { qty: 2, stage: "Welding" })] }), [c] = t.components;
+    expect(c.parts.map((p) => [p.no, p.per, p.need, p.at, p.short, p.lineId])).toEqual([[1, 4, 40, "Cut", 2, 11], [2, 1, 10, null, 0, 12]]);
+    expect(c.parts[0].papers.map((p) => p.pieces).sort()).toEqual([3, 8]);
+    expect([c.papers.length, t.faults]).toEqual([1, 0]);
+    expect(partSays(c.parts[0], true)).toBe("26 of 40 cut, 2 short for the next unit");
+    expect(partSays(c.parts[1], true)).toBe("All 10 made");
+    expect(componentSays(c)).toBe("4 still to be cut");
+    expect(rootSays(t)).toMatchObject({ words: "4 of 10 finished. Tank holds it at cutting.", tone: "bad" });
+  });
+
+  it("a number the papers write and the map does not have comes first, with the name other maps give it", () => {
+    const t = treeOf({ rows: [row(1, { partsNo: "2, 7", partsName: "2 Base · 7 Rib", qty: 5, review: ["Part # 7 not in the parts map of B1"] })] }), off = t.components[0].parts[0];
+    expect([off.no, off.name, off.per, off.lineId, off.fault?.kind, off.fault?.pieces]).toEqual([7, "Rib", null, null, "offMap", 5]);
+    expect(t.faults).toBe(1);
+  });
+
+  it("a line the map's own check refuses is said on its part; a voided row counts nowhere", () => {
+    const t = treeOf({ refused: { 12: "Base has no pieces a unit" }, rows: [row(1, { partsNo: "1", qty: 9, voided: { at: "", by: null, reason: null } })] });
+    expect(t.components[0].parts[0]).toMatchObject({ no: 2, fault: { kind: "badLine", says: "Base has no pieces a unit" } });
+    expect(t.components[0].parts[1].paperRows).toBe(0);
+  });
+
+  it("a BoM with no order still shows what a unit is made of", () => {
+    const t = treeOf({ orders: [], needs: [] });
+    expect(t.components.map((c) => [c.component, c.need, c.parts.length])).toEqual([["Tank", 0, 2]]);
+    expect(rootSays(t).words).toBe("No order of it is on the plan.");
+  });
+
+  it("a name loses its drawing number and its group's words", () => expect([shortName("Side wall (temporary)"), shortName("Base · one of 3")]).toEqual(["Side wall", "Base"]));
+});
+
+describe("a day as a tree", () => {
+  const went = (outside: number) => ({ orders: 3, outside, waiting: 0, nothing: 0, at: null }) as unknown as LogEntry["went"];
+  it("pieces by stage beside the whole units the facts hold, and what the next unit waits for", () => {
+    const rows = [row(1, { partsNo: "1", partsName: "1 Wall", qty: 8, went: went(0) }), row(2, { partsNo: "", stage: "Welding", qty: 2, went: went(1) }), row(3, { bom: "", part: "Hinge", qty: 40, went: went(0) }), row(4, { qty: 99, extra: "Recut" })];
+    const d = dayTreeOf({ day: "2026-12-26", rows, made: [{ line: "TR", bom: "b1", component: "Tank", stage: "Welding", units: 2 }], needs: new Map([["TR|B1", { ordered: 10, finished: 4, needs: [tank] }]]), bomOf: (e) => e.bom });
+    const [b] = d.boms, [c] = b.components;
+    expect([d.boms.length, b.ordered, b.finished, b.pieces]).toEqual([1, 10, 4, 10]);
+    expect(c.stages.map((s) => [s.stage, s.pieces, s.units])).toEqual([["Cutting", 8, 0], ["Welding", 2, 2]]);
+    expect(c.parts.map((p) => [p.no, p.name, p.pieces])).toEqual([[1, "Wall", 8]]);
+    expect([daySays(c), lackSays(c), dayBomSays(b)]).toEqual(["2 units welded", "Next unit waits for part 1", "10 pieces worked on, 1 on no order"]);
+    expect(d.standard).toMatchObject([{ name: "Hinge", pieces: 40 }]);
+  });
+});
+
+describe("where a loose piece could go", () => {
+  const parts = (n: number, from = "") => Array.from({ length: n }, (_, i) => ({ no: i + 1, name: `Part ${i + 1}${from}`, pcs: 1 }));
+  const bom = (b: string, left: number, p = parts(5), line: FitBom["line"] = "TR"): FitBom => ({ line, bom: b, components: [{ component: "Tank", parts: p, open: [{ stage: "Welding", left, mo: "9" }] }] });
+  const ask = { line: "TR" as const, bom: "12006E11M15", component: "Tank", stage: "Welding", parts: [] };
+  it("only its own family, only what is still needed at that stage, the same tank number first", () => {
+    const got = fitsOf(ask, [bom("12006E11M15", 0), bom("12006E12M15", 4), bom("12007E11M11", 9), bom("14006E11M15", 50), bom("12008E11M11", 0)]);
+    expect(got.map((f) => [f.bom, f.left, f.code])).toEqual([["12006E12M15", 4, "M"], ["12007E11M11", 9, ""]]);
+    expect(got.map(fitWords)).toEqual(["The same tank and cover number", "5 of 5 parts alike, check the size"]);
+    expect(fitsOf({ ...ask, stage: "Painting" }, [bom("12006E12M15", 4)])).toEqual([]);
+  });
+  it("a component that is not alike is no place; a different drawing is another part", () => {
+    const lv = (b: string, no: string) => bom(b, 5, [{ no: 1, name: `Door (123-45-AB-${no})`, pcs: 1 }], "LV"), of = { ...ask, line: "LV" as const, bom: "P1" };
+    expect(fitsOf(ask, [bom("12006E11M15", 0), bom("12007E11M11", 9, parts(5, " other"))])).toEqual([]);
+    expect(fitsOf(of, [lv("P1", "00001"), lv("P2", "00002"), lv("P3", "00001")]).map((f) => [f.bom, f.drawings])).toEqual([["P3", true]]);
+  });
+});

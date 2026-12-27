@@ -19,8 +19,10 @@ import { NamedPart } from "@/components/pages/PartSign";
 import { YesNo } from "./drawn";
 import { mapLineWords } from "./tableWords";
 import { Strip } from "@/components/pages/strip/Strip";
+import { useAddress } from "@/components/pages/useAddress";
 import { Choice } from "@/components/pages/strip/Choice";
 
+const BomTreeView = dynamic(() => import("@/components/pages/tree/BomTreeView").then((m) => m.BomTreeView), { ssr: false, loading: () => <Loading rows={8} /> });
 const PartsEnough = dynamic(() => import("@/components/pages/PartsEnough").then((m) => m.PartsEnough), { ssr: false });
 const MapChangeDialog = dynamic(() => import("./MapChange").then((m) => m.MapChangeDialog), { ssr: false });
 const MapLineHistory = dynamic(() => import("./MapLineHistory").then((m) => m.MapLineHistory), { ssr: false });
@@ -50,7 +52,7 @@ export function PartsMap({ line, model, mo = "", onModel, views, lines, onChange
   const picks = !!onModel; // Setup picks any map; an order shows its own
   const [view, setView] = useState<PartsMapView | null>(null), [error, setError] = useState(""), [busy, start] = useTransition(), toast = useToast();
   const [q, setQ] = useState(""), [component, setComponent] = useState(""), [keep, setKeep] = useState<Keep>("all");
-  const [made, setMade] = useState(false); // what its orders have made of its parts, in place of its lines
+  const [face, setFace] = useAddress("face"), made = face === "made", lined = face === "lines" || !picks; // Setup opens on the tree; its lines as a table, or what its orders have made, in its place
   const [change, setChange] = useState<MapChange | null>(null), [historyOf, setHistoryOf] = useState<MapRowView | null>(null), asked = useRef(0);
   const load = useCallback(() => start(async () => {
     const n = ++asked.current, r = await readPartsMap({ line, model, ...(picks ? {} : { counts: { mo } }) }).catch(() => ({ ok: false as const, error: "Check your connection and try again." }));
@@ -76,11 +78,12 @@ export function PartsMap({ line, model, mo = "", onModel, views, lines, onChange
   const cell = (f: (r: MapRowView) => ReactNode) => function LineCell(n: Node) { return n.row ? f(n.row) : <></>; }; // a component's row says its name alone
   const reset = () => { setQ(""); setComponent(""); setKeep("all"); };
 
-  const hasOrders = picks && !!orders;
+  const hasOrders = picks && !!orders, treed = !lined && !(made && hasOrders);
   const body = made && hasOrders && view?.model ? <MapOrders key={`${line}|${view.model}|${view.at}`} line={line} model={view.model} />
     : error ? <Failed title="The parts map did not open" onRetry={load}>{error}</Failed>
     : !view ? <Loading />
     : !view.model ? <Empty title={model ? `${model} has no parts map` : "No parts map on this line yet"}>A map comes with its BoM&apos;s plan, or ask Claude to bring it in.</Empty>
+    : treed && (live > 0 || line !== "TR") ? <BomTreeView key={`${line}|${view.model}|${view.at}`} line={line} bom={view.model} canMap onChanged={() => { load(); onChanged?.(); }} />
     : <>
       <p className="new-map-says"><b>{view.model}</b> <span className="hd-muted">{formatFigure(live)} {live === 1 ? "line" : "lines"}{orders ? `, ${formatFigure(orders)} plan ${orders === 1 ? "order" : "orders"}` : ""}{other && live > 0 && `. The papers of ${model} count by it.`}</span></p>
       {line === "TR" && !live && !busy && <PasteMap key={view.model} bom={view.model} onSaved={done} />}
@@ -98,12 +101,12 @@ export function PartsMap({ line, model, mo = "", onModel, views, lines, onChange
         : narrowed ? <Empty title="No line matches" action={<Button onClick={reset}>Clear the filters</Button>}>Another word or choice has some.</Empty>
         : <Empty title="This map has no lines yet">{line === "TR" ? "Add its lines here, or paste the approved map above." : "Add its lines here."}</Empty>}
     </>;
-  const narrows = !(made && hasOrders), on = [needle, component, keep !== "all"].filter(Boolean).length;
+  const narrows = !(made && hasOrders) && !treed, on = [needle, component, keep !== "all"].filter(Boolean).length;
   const search = { label: "Search in this map", placeholder: "Part, number or drawing", value: q, onChange: setQ };
   const add = view?.model && <Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setChange({ kind: "add" })}>Add a line</Button>;
   const maps = onModel && <>
     <Field hideLabel label={line === "TR" ? "BoM" : "Map"}><Combobox label={line === "TR" ? "BoM" : "Map"} value={view?.model ?? (model || null)} placeholder="Pick a map" options={(view?.models ?? []).map((m) => ({ value: m.model, label: m.model }))} onChange={(v) => { if (v) { reset(); onModel(v); } }} /></Field>
-    {hasOrders && <span className="strip-one"><Segmented label="Show" value={made ? "made" : "lines"} onChange={(v) => setMade(v === "made")} options={[{ value: "lines", label: "Its lines" }, { value: "made", label: "Enough for" }]} /></span>}
+    <span className="strip-one"><Segmented label="Show" value={treed ? "tree" : made ? "made" : "lines"} onChange={(v) => setFace(v === "tree" ? "" : v)} options={[{ value: "tree", label: "Tree" }, { value: "lines", label: "Its lines" }, ...(hasOrders ? [{ value: "made", label: "Enough for" }] : [])]} /></span>
   </>;
   const narrow = narrows && <>
     <Choice label="Component" all="Every component" value={component} onChange={setComponent} options={[...new Set(rows.map((r) => r.component))].map((c) => ({ value: c, label: componentName(c) }))} />

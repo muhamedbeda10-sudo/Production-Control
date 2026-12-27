@@ -25,6 +25,9 @@ export const PLACES = {
   delay_notes: { about: "the delay reasons, where a reason is written", path: "/orders", takes: { line: "line", search: "find" }, fixed: { view: "delays" } },
   order: { about: "one order whole", path: "/trace", takes: { order: "mo", line: "line" } },
   records: { about: "the recorded rows of a day", path: "/records", takes: { day: "day", shift: "shift", search: "q" } },
+  day_by_bom: { about: "what the day's papers came to, BoM by BoM as a tree, and what is still missing", path: "/records", takes: { day: "day", shift: "shift", line: "lineOf", search: "q" }, fixed: { view: "rows", as: "bom" } },
+  loose_parts: { about: "the pieces no order takes this month, with where each could go", path: "/today", takes: { day: "day", shift: "shift", line: "lineOf" }, fixed: { view: "outside", span: "month", kind: "beyond" } },
+  bom_tree: { about: "one BoM as a tree: its components, its parts and where each stands; its map is mended there", path: "/trace", takes: { bom: "bom", line: "line" }, fixed: { as: "tree" } },
   attendance: { about: "the attendance of a day", path: "/records", takes: { day: "day" }, fixed: { view: "attendance" } },
   stops: { about: "the machine stops of a day", path: "/records", takes: { day: "day" }, fixed: { view: "stops" } },
   handover: { about: "what is painted and not sent out yet", path: "/orders", takes: {}, fixed: { view: "handover" } },
@@ -46,6 +49,7 @@ export function hrefOfPlace(id: PlaceId, with_: Readonly<Record<string, string |
     if (OK[k] && !OK[k].test(v)) throw new Refused(`"${k}" is not written as it has to be${k === "day" ? ": year-month-day, or the symbol of a day" : ""}.`);
     qs.set(p.takes[k], cutTo(v, 120));
   }
+  if (id === "bom_tree" && !with_.bom) throw new Refused("Say which BoM.");
   if (id === "order" && !with_.order) throw new Refused("Say which order.");
   const q = qs.toString();
   return `${p.path}${q ? `?${q}` : ""}`;
@@ -54,7 +58,7 @@ export function hrefOfPlace(id: PlaceId, with_: Readonly<Record<string, string |
 const OPENS: Partial<Record<SourceId, PlaceId>> = {
   orders: "orders", lines: "orders", moStages: "orders", missingParts: "orders", atRisk: "orders", componentFinish: "orders", stuckWork: "orders", wipAging: "orders", delays: "delay_notes",
   workedOrders: "working_now", orderWork: "working_now", finishedOrders: "finished_orders", orderFollow: "orders", monthPlans: "plans", planChanges: "every_plan", weekPlan: "week_plan", monthCompare: "month_against_month",
-  papers: "records", extraWork: "records", attendance: "attendance", deptAttendance: "attendance", stops: "stops", mtr: "deliveries", checks: "checks", quality: "checks",
+  papers: "records", extraWork: "records", attendance: "attendance", deptAttendance: "attendance", stops: "stops", mtr: "deliveries", checks: "checks", quality: "checks", dayTree: "day_by_bom", looseParts: "loose_parts",
 };
 /** The page where the rows of a read stand, for the sources under an answer. */
 export function hrefOfRead(id: SourceId, at: { day?: string; line?: ProductLine | null; shift?: string }): string {

@@ -32,7 +32,7 @@ export default async function NewTodayPage({ searchParams }: { searchParams: Pro
   if (outside) {
     const span: OutsideSpan = sp.span === "week" || sp.span === "month" ? sp.span : "day", from = span === "day" ? d.day : span === "week" ? addDaysISO(d.day, -6) : `${d.day.slice(0, 7)}-01`;
     const [rows, records] = await Promise.all([timed("new.today.outside", () => outsideFeed(from, d.day)), recordsFeed(d.day, d.day)]);
-    return <>{top}<OutsidePage key={`${d.day}|${span}`} d={d} rows={rows} counts={records ? countsOf(records, d.shift) : {}} from={from} span={span} floor={may.floor} /></>;
+    return <>{top}<OutsidePage key={`${d.day}|${span}`} d={d} rows={rows} counts={records ? countsOf(records, d.shift) : {}} from={from} span={span} floor={may.floor} canFix={userCan(user, "papers.fix")} /></>;
   }
   const lines = PRODUCT_LINES.filter((l) => canSeePath(hidden, "/orders", l)), glance = may.records && lines.length ? dayGlance(d.day, lines) : Promise.resolve(null);
   const page = await timed("new.today", () => todayPage(d, { lines, ...may }));

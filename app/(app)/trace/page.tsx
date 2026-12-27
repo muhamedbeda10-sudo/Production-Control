@@ -26,7 +26,7 @@ export async function generateMetadata({ searchParams }: { searchParams: Search 
   return { title: `${mo?.trim() || bom?.trim() || "Orders"} — ATC` };
 }
 
-/** One order, or every order of a BoM: what is left and why on top, then what finishes it. */
+/** One order, or every order of a BoM: what is left and why on top, then its tree. */
 export default async function NewOrderPage({ searchParams }: { searchParams: Search }) {
   await guardTab("/trace");
   const sp = await searchParams, asked = (sp.mo ?? "").trim(), bom = (sp.bom ?? "").trim();

@@ -1379,6 +1379,21 @@ export async function logView(day: string | null, toDay: string | null = day, ou
   return { at: held.at, from, to, days, entries, att, zero, extra, stops, files, texts, counted, reviewed, missing, grid };
 }
 
+/** The live rows of some orders or their BoM up to a day, each with where its pieces went and what it still asks (the
+ *  Log's own words, as `logView` reads them): for the tree of a BoM and the rows on no order (#1398). `of` picks them. */
+export async function logRowsOf(to: string, of: (e: LogEntry) => boolean, from = ""): Promise<LogEntry[]> {
+  const held = await inputsInForce();
+  if (!held) return [];
+  const [marks, { all, checkOf }] = await Promise.all([
+    prisma.qualityAccepted.findMany({ where: { OR: RIGHT_MARKS.map((m) => ({ mark: { startsWith: m } })) }, select: { mark: true } }), storedRead(held, "log"),
+  ]);
+  const said = new Set(marks.map((m) => m.mark));
+  return all.filter((e) => !e.voided && e.day <= to && e.day >= from).map((e) => ({ ...e, placedOn: (checkOf.get(e.id)?.placements ?? []).map(({ mo, units }) => ({ mo, units })) })).filter(of).map((e) => {
+    const check = checkOf.get(e.id);
+    return { ...e, review: openReasons(e, said), went: wentOf(check, recordedPieces(e) ?? e.qty ?? 0) };
+  });
+}
+
 /** Every recorded row, production and extra work, as the papers wrote it: no engine run (Records › Machines, #1287). */
 export async function recordedRows(): Promise<readonly LogEntry[]> {
   const held = await inputsInForce();

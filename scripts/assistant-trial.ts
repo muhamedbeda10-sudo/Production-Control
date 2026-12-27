@@ -19,6 +19,7 @@ import { finishedOrders, workingOn } from "@/lib/server/ordersNow";
 import { plansOverview } from "@/lib/server/plansPage";
 import { monthPlans, weekPlan } from "@/lib/server/planViews";
 import { weekRealityOf } from "@/lib/server/weekReality";
+import { bomTree } from "@/lib/server/bomTree";
 import { ask, askOf } from "@/lib/server/assistant/talks";
 
 const args = process.argv.slice(2);
@@ -152,6 +153,10 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
   );
   // what stands ready beside every page has an answer: read by a person, once
   const picked = [`${some} · ${LINE_LABEL.TR}`];
+  for (const l of PRODUCT_LINES) {
+    const rows = open(l), tree = rows.length ? await bomTree(l, { bom: rows[0].bom }, day) : null, c = tree?.components.find((x) => x.parts.some((p) => p.no !== null && (p.per ?? 0) > 1)), p = c?.parts.find((x) => x.no !== null && (x.per ?? 0) > 1);
+    if (tree && c && p) list.push({ q: `البوم ${tree.bom} بارت رقم ${p.no} في ال ${c.name} محتاج منه كام قطعة للوحدة؟`, must: [n(p.per!)] });
+  }
   for (const r of READY) for (const q of r.ask) {
     const at = new URLSearchParams(r.when);
     if (r.path === "/trace") at.set("mo", some);
@@ -190,6 +195,12 @@ async function setsAgree(day: string): Promise<string[]> {
     // the plan's page says both: one of them read alone must not say another thing
     if (road?.planned) { const p = of(months!).find((x) => x.month === road.month); same(`${l} units left, Every plan beside the month's`, p?.left, road.left); same(`${l} units planned, Every plan beside the month's`, p?.planned, road.planned); }
     same(`${l} changes of the plans`, of(changes).length, moves.length);
+  }
+  // the trees (#1398): a BoM a line, the set's parts against the page's
+  const trees = await at("bomTree");
+  for (const l of PRODUCT_LINES) {
+    const bom = trees.find((r) => r.line === l)?.bom as string | undefined, page = bom ? await bomTree(l, { bom }, day) : null;
+    if (page) same(`${bom} parts on its tree`, trees.filter((r) => r.line === l && r.bom === bom && r.partsNo !== null).length, page.components.reduce((s, c) => s + c.parts.filter((x) => x.no !== null).length, 0));
   }
   // several days of the set against the days one by one
   const back = [...((await recordedDays()) ?? [])].sort((a, b) => b - a).slice(0, 3).map(isoOf), since = back.at(-1)!, follow = (await sourceRead("orderFollow", { from: since, to: day }))!.rows, moved = new Map<string, number>();

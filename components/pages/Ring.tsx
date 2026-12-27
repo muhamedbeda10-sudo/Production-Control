@@ -1,6 +1,6 @@
 "use client";
 
-import { ALargeSmall, ClipboardList, Copy, FileText, History, Map as MapIcon, MessageSquareQuote, MessageSquareText, Search, Waypoints, Workflow, ExternalLink } from "lucide-react";
+import { ALargeSmall, ClipboardList, Copy, FileText, History, Map as MapIcon, MessageSquareQuote, MessageSquareText, Network, Search, Workflow, ExternalLink } from "lucide-react";
 import { ActionRing, type Command, type RingItem, type RingOf } from "hadi-ui";
 import { NAV_ICON } from "@/components/NavBits";
 import { useCanSee } from "@/components/TabAccess";
@@ -27,7 +27,7 @@ export default function Ring({ onGo, pages, name, go, onSearch, onSize, cards, o
     const to = (change: Record<string, string>) => () => { const q = new URLSearchParams(address); for (const k of ["show", "as", "side"]) q.delete(k); for (const [k, v] of Object.entries(change)) q.set(k, v); onGo(`/trace?${q}`); };
     return { kind: mo ? "Order" : "BoM", name, mark, items: [
       { id: "open", label: "Open", icon: <ExternalLink size={SIZE} />, says: "What is left of it and what holds it", off: open ? "It is open" : closed, run: to({}) },
-      { id: "map", label: "As a map", icon: <Waypoints size={SIZE} />, says: "What finishes it, drawn from the station to the order", off: closed, run: to({ as: "map" }) },
+      { id: "tree", label: "Tree", icon: <Network size={SIZE} />, says: "What it is made of, how many of each part, and where each one stands", off: closed, run: to({ as: "tree" }) },
       { id: "papers", label: "Papers", icon: <FileText size={SIZE} />, says: "Every paper counted on it", off: closed, run: to({ show: "papers" }) },
       { id: "plan", label: "Plan rows", icon: <ClipboardList size={SIZE} />, says: "The rows the plans wrote for it", off: closed, run: to({ show: "plan" }) },
       { id: "parts", label: "Parts map", icon: <MapIcon size={SIZE} />, says: "The parts of its unit", off: closed, run: to({ show: "map" }) },

@@ -6,9 +6,12 @@ import { sourceOf, type SourceId } from "@/lib/domain/reports/sources";
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, unstable_cache: (f: unknown) => f }));
 vi.mock("@/lib/server/perInputs", () => ({ oncePerInputs: (f: unknown) => f }));
-const feeds = { workingOn: vi.fn(), finishedOrders: vi.fn(), monthPlans: vi.fn(), weekPlan: vi.fn(), plansOverview: vi.fn(), weekRealityOf: vi.fn(), followedOrders: vi.fn() };
+const feeds = { workingOn: vi.fn(), finishedOrders: vi.fn(), monthPlans: vi.fn(), weekPlan: vi.fn(), plansOverview: vi.fn(), weekRealityOf: vi.fn(), followedOrders: vi.fn(), bomTrees: vi.fn(), dayTree: vi.fn(), outsideFeed: vi.fn() };
 vi.mock("@/lib/server/ordersNow", () => ({ workingOn: (...a: unknown[]) => feeds.workingOn(...a), finishedOrders: (...a: unknown[]) => feeds.finishedOrders(...a) }));
 vi.mock("@/lib/server/orderFollow", () => ({ followedOrders: (...a: unknown[]) => feeds.followedOrders(...a) }));
+vi.mock("@/lib/server/bomTree", () => ({ bomTrees: (...a: unknown[]) => feeds.bomTrees(...a) }));
+vi.mock("@/lib/server/dayTree", () => ({ dayTree: (...a: unknown[]) => feeds.dayTree(...a) }));
+vi.mock("@/lib/server/todayPage", () => ({ outsideFeed: (...a: unknown[]) => feeds.outsideFeed(...a) }));
 vi.mock("@/lib/server/planViews", () => ({ monthPlans: (...a: unknown[]) => feeds.monthPlans(...a), weekPlan: (...a: unknown[]) => feeds.weekPlan(...a) }));
 vi.mock("@/lib/server/weekReality", () => ({ weekRealityOf: (...a: unknown[]) => feeds.weekRealityOf(...a) }));
 vi.mock("@/lib/server/plansPage", () => ({ plansOverview: (...a: unknown[]) => feeds.plansOverview(...a) }));
@@ -21,11 +24,11 @@ const load = async (id: SourceId, shift: "full" | "night" = "full") => {
   for (const r of rows) expect(Object.keys(r).sort(), id).toEqual(sourceOf(id)!.columns.map((c) => c.id).sort());
   return rows;
 };
-beforeEach(() => { for (const f of Object.values(feeds)) f.mockReset().mockResolvedValue(null); });
+beforeEach(() => { for (const f of Object.values(feeds)) f.mockReset().mockResolvedValue(null); feeds.bomTrees.mockResolvedValue([]); feeds.outsideFeed.mockResolvedValue([]); });
 
 describe("#1332: what is worked on, what finished, how the plans stand", () => {
   it("nothing recorded is no row", async () => {
-    for (const id of ["workedOrders", "orderWork", "finishedOrders", "orderFollow", "monthPlans", "planChanges", "weekPlan"] as const) expect(await load(id)).toEqual([]);
+    for (const id of ["workedOrders", "orderWork", "finishedOrders", "orderFollow", "monthPlans", "planChanges", "weekPlan", "bomTree", "dayTree", "looseParts"] as const) expect(await load(id)).toEqual([]);
   });
 
   it("a row an order, and a row for each machine on it; the pieces on no order keep a row and why", async () => {
@@ -44,6 +47,25 @@ describe("#1332: what is worked on, what finished, how the plans stand", () => {
       { mo: "5", worked: "yes", stages: "Cutting, Bending", willBeLate: "yes", lateOn: "2026-12-31", stopped: "", finished: "" },
       { mo: "6", worked: "", stages: null, stopped: "yes", willBeLate: "", lastPaper: "2026-12-20" },
     ]);
+  });
+
+  it("a BoM's tree, a row a part, and a component whose map has no parts keeps a row that says so", async () => {
+    const part = { no: 1, name: "Wall (temporary)", per: 4, need: 40, cells: [{ stage: "Cut", done: 26, plan: 40 }], at: "Cut", short: 2, fault: null };
+    feeds.bomTrees.mockResolvedValue([{ line: "TR", bom: "B1", ordered: 10, components: [{ name: "Tank", holds: "Cut", left: 6, fault: null, parts: [part, { ...part, no: 7, name: "", per: null, need: 0, cells: [], at: null, short: 0, fault: { kind: "offMap", says: "", pieces: 5, rows: 1 } }] }, { name: "Core", holds: null, left: 0, parts: [], fault: { kind: "noLines", says: "", pieces: 3, rows: 2 } }] }]);
+    expect(await load("bomTree")).toMatchObject([
+      { bom: "B1", component: "Tank", holds: "Cutting", unitsLeft: 6, partsNo: 1, part: "Wall", perUnit: 4, needed: 40, made: 26, stage: "Cutting", short: 2, check: "" },
+      { partsNo: 7, part: null, made: null, stage: null, short: null, check: "Part 7 is not on the map: 5 pieces on 1 paper row" },
+      { component: "Core", partsNo: null, check: "The map has no parts of it: 3 pieces on 2 paper rows are in no unit" },
+    ]);
+  });
+
+  it("the day by BoM, and the loose pieces with the nearest place", async () => {
+    feeds.dayTree.mockResolvedValue({ boms: [{ line: "MB", bom: "P", components: [{ name: "Case", went: { outside: 2 }, lacks: [{ no: "3", name: "Top plate" }], stages: [{ stage: "Cutting", pieces: 8, units: 0, step: true }, { stage: "Welding", pieces: 2, units: 2, step: false }] }] }] });
+    expect(await load("dayTree", "night")).toMatchObject([{ bom: "P", stage: "Cutting", pieces: 8, units: null, noOrder: 2, waitsFor: "#3 Top plate" }, { stage: "Welding", units: 2 }]);
+    expect(feeds.dayTree.mock.calls[0]).toEqual([DAY, { shift: "night" }]);
+    const loose = { day: DAY, shift: "Night", line: "TR", kind: "beyond", unit: "A", what: "Tank", stage: "Welding", n: 3, whole: true, fits: [{ bom: "B", left: 9, alike: 5, of: 5, drawings: false, code: "" }] };
+    feeds.outsideFeed.mockResolvedValue([loose, { ...loose, shift: "Day" }, { ...loose, kind: "rework" }, { ...loose, whole: false, fits: [] }]);
+    expect(await load("looseParts", "night")).toMatchObject([{ bom: "A", pieces: 3, whole: "yes", goesTo: "B", goesNeed: 9, why: "5 of 5 parts alike, check the size" }, { whole: "", goesTo: null, why: null }]);
   });
 
   it("which finished, and a day that is only known to be that one or before", async () => {
