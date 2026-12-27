@@ -3,10 +3,11 @@
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Download } from "lucide-react";
-import { Button, Chart, DataTable, Empty, Link, LyingBars, Notice, PageBar, PageHead, Section, Segmented, Status, useMedia, type Column } from "hadi-ui";
+import { Button, Chart, DataTable, Empty, Link, LyingBars, Notice, PageBar, Section, Segmented, Status, useMedia, type Column } from "hadi-ui";
 import { Page } from "hadi-ui/templates";
 import { downloadWorkbook } from "@/components/downloadXlsx";
 import { PlansTabs } from "@/components/pages/plans/PlansTabs";
+import { QuietHead } from "@/components/pages/QuietHead";
 import { useAddress } from "@/components/pages/useAddress";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { hrefWithLine, LINE_NAME, lineParam, type ProductLine } from "@/lib/domain/lines";
@@ -38,7 +39,7 @@ export function MonthPage({ plan, d, late, ended }: { plan: PlansOverview; d: Pa
   const known = plan.queues.filter((q) => q.days !== null), unknown = plan.queues.filter((q) => q.days === null), toCut = plan.toCut.filter((c) => c.components > 0);
   return (
     <Page>
-      <PageHead title="Will the plan finish, and what changed in it?" sub={`Counted to ${formatDayShort(d.day)}`} />
+      <QuietHead>Will the plan finish, and what changed in it?</QuietHead>
       <PageBar label="Plans: views" views={<PlansTabs here="month" d={d} week={plan.types.some((t) => t.line === "TR")} />}
         actions={<Button className="new-wide-only" icon={<Download size={16} aria-hidden />} onClick={() => void downloadWorkbook(sheets(plan), `Plans ${d.day}`)}>Excel</Button>} />
       <div className="new-today new-month">

@@ -162,6 +162,9 @@ section.new-typed { margin: 0 var(--hd-gutter) var(--hd-space-4); padding: var(-
 .new-picks .hd-segmented { white-space: nowrap; }
 .new-picks > * { inline-size: auto; }
 /* a view with many filters: they take the line under its tabs and actions */
+.new-in-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-2); padding-block: 6px; }
+.new-in-bar .hd-select { inline-size: 170px; }
+@media (max-width: 640px) { .new-in-bar .hd-select { inline-size: 138px; } }
 .new-bar { padding: 10px var(--hd-gutter); }
 /* the day and the shift stand beside a page's views, so what narrows its rows has the second line, on every page */
 @media (min-width: 901px) { .hd-main .hd-pagebar-narrow { order: 4; flex: 1 1 100%; } }

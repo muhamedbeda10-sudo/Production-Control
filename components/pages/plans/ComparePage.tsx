@@ -2,9 +2,10 @@
 
 import { useDeferredValue, useMemo, useState } from "react";
 import { Copy, Download } from "lucide-react";
-import { Button, DataTable, Empty, Field, Link, PageBar, PageHead, Segmented, Select, Status, Textarea, useToast, type Column } from "hadi-ui";
+import { Button, DataTable, Empty, Field, Link, PageBar, Segmented, Select, Status, Textarea, useToast, type Column } from "hadi-ui";
 import { Page } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
+import { QuietHead } from "@/components/pages/QuietHead";
 import { PlansTabs } from "@/components/pages/plans/PlansTabs";
 import { monthLabelSortKey } from "@/lib/domain/dates";
 import { formatFigure } from "@/lib/domain/format";
@@ -34,14 +35,14 @@ export function ComparePage({ orders, lines, d }: { orders: PlanOrderRow[]; line
   const copy = () => void navigator.clipboard.writeText(diffText(rows)).then(() => toast(`${some(differ.length, "difference")} copied`), () => toast("Not copied: the browser refused the clipboard"));
   return (
     <Page>
-      <PageHead title="Compare with a list" sub="Paste a list you were sent. It is only read: nothing in the plans changes." />
+      <QuietHead>Compare a list you were sent with our plans</QuietHead>
       <PageBar label="Plans: views" views={<PlansTabs here="compare" d={d} week={lines.includes("TR")} />}
         actions={<>
           <Button icon={<Copy size={16} aria-hidden />} disabled={!differ.length} onClick={copy}>Copy the differences</Button>
           <Button className="new-wide-only" icon={<Download size={16} aria-hidden />} disabled={!rows.length} onClick={() => void downloadXlsx(rows.map((r) => ({ Order: r.mo, State: KIND[r.kind], "Their list": r.theirs ?? "", "In the app": r.ours ?? "", Difference: r.words })), `Plan against a list ${d.day}`, "Compared")}>Excel</Button>
         </>} />
       <div className="new-today">
-        <Field label="Their list" hint="Copy the cells from Excel or the message, the heads too. It needs the order numbers; with a quantity column the quantities are compared as well."><Textarea dir="auto" rows={7} value={text} onChange={(e) => set({ text: e.target.value, qty: undefined, ...(e.target.value.trim() ? {} : { picked: null }) })} /></Field>
+        <Field label="Their list" hint="It is only read: nothing in the plans changes. Copy the cells from Excel or the message, the heads too. It needs the order numbers; with a quantity column the quantities are compared as well."><Textarea dir="auto" rows={7} value={text} onChange={(e) => set({ text: e.target.value, qty: undefined, ...(e.target.value.trim() ? {} : { picked: null }) })} /></Field>
         {list.rows.length > 0 && <>
           <div className="new-picks">
             <span>Read {some(list.rows.length, "order")}{list.unread > 0 && `; ${some(list.unread, "line")} with no order number left out`}{list.columns.length ? "; the quantity from" : "; no quantity in it"}</span>

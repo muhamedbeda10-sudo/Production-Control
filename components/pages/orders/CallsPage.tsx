@@ -4,10 +4,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Copy, FileSpreadsheet, Printer } from "lucide-react";
-import { Badge, Button, DataTable, Empty, Link, PageBar, PageHead, Section, Segmented, Select, useToast, type Column } from "hadi-ui";
+import { Badge, Button, DataTable, Empty, Link, PageBar, Section, Segmented, Select, useMedia, useToast, type Column } from "hadi-ui";
 import { Page } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { copyPainted, paintedColumns, paintedKey } from "@/components/pages/handover/painted";
+import { QuietHead } from "@/components/pages/QuietHead";
 import { useAddress } from "@/components/pages/useAddress";
 import { usePrinting } from "@/components/pages/usePrinting";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
@@ -41,7 +42,7 @@ export function CallsPage({ feed: first, later, lines, d, canNote, record, hando
   const feed = came?.of === first ? came.feed : first;
   const [lineRaw, setLine] = useAddress("line"), named = lineParam(lineRaw), line = named && lines.includes(named) ? named : null;
   const [typeRaw, setType] = useAddress("type"), [open, setOpen] = useAddress("open"), [asking, setAsking] = useState<CallGroup | null>(null);
-  const { printing, print } = usePrinting(), router = useRouter(), toast = useToast();
+  const narrow = useMedia("(max-width: 1339px)"), { printing, print } = usePrinting(), router = useRouter(), toast = useToast();
 
   const shown = line ? [line] : lines, types = callTypes(feed.rows, shown);
   // a type of another line, or one no order has any more, is no filter
@@ -49,7 +50,7 @@ export function CallsPage({ feed: first, later, lines, d, canNote, record, hando
   const rows = feed.rows.filter((r) => shown.includes(r.line) && (!type || `${r.line}|${r.type}` === type));
   const calls = callsOf(rows);
   const boxes = shown.filter((l) => l !== "TR"), boxesLine = boxesSays(rows.filter((r) => r.line !== "TR"), feed.plans.filter((p) => p.line !== "TR" && shown.includes(p.line)));
-  const late = calls.late.reduce((n, g) => n + g.rows.length, 0), unsaid = calls.late.reduce((n, g) => n + g.rows.filter((r) => !r.reason).length, 0);
+  const late = calls.late.reduce((n, g) => n + g.rows.length, 0);
   // the painted list and the closing are the whole plant's: a type picked leaves them out
   const painted = !type && shown.includes("TR") ? handover?.painted ?? null : null;
   const of = line ?? lines[0], to = (view: Parameters<typeof ordersHref>[0], l: ProductLine = of) => dayHref(ordersHref(view, l), d);
@@ -58,14 +59,15 @@ export function CallsPage({ feed: first, later, lines, d, canNote, record, hando
 
   return (
     <Page>
-      <PageHead title="Orders: which to push, and who to call" sub={`${late ? `${some(late, "order")} late${unsaid ? `, ${formatFigure(unsaid)} with no reason yet` : ""}` : "No order is late"} on ${formatDayShort(d.day)}${feed.mtrTo && shown.includes("TR") ? `, counted to the MTR of ${formatDayShort(feed.mtrTo)}` : ""}`} />
-      <PageBar label="Orders: line, type and lists" on={type ? 1 : 0}
-        filters={<>
-          {lines.length > 1 && <Segmented label="Line" value={line ?? "all"} onChange={(v) => { setLine(v === "all" ? "" : v); setType(""); }} options={[{ value: "all", label: "All lines" }, ...lines.map((l) => ({ value: l, label: LINE_NAME[l] }))]} />}
-          <span className="new-picks"><Select aria-label="Type" value={type} onChange={(e) => setType(e.target.value)} placeholder="Every type" options={types.map((t) => ({ value: t.value, label: `${t.label} (${formatFigure(t.count)})` }))} /></span>
-        </>}
+      <QuietHead>Orders: which to push, and who to call</QuietHead>
+      {/* the picks stand in the bar's own line, beside the day (Beda 27-12: no half empty bar over a second one) */}
+      <PageBar label="Orders: line, type and lists"
+        views={<div className="new-in-bar">
+          {lines.length > 1 && <Segmented label="Line" value={line ?? "all"} onChange={(v) => { setLine(v === "all" ? "" : v); setType(""); }} options={[{ value: "all", label: "All lines" }, ...lines.map((l) => ({ value: l, label: narrow ? l : LINE_NAME[l] }))]} />}
+          <Select aria-label="Type" value={type} onChange={(e) => setType(e.target.value)} placeholder="Every type" options={types.map((t) => ({ value: t.value, label: `${t.label} (${formatFigure(t.count)})` }))} />
+        </div>}
         actions={<>
-          <Link href={to("order")}>Sort and show</Link><Link href={dayHref(plansHref(), d)}>Plans</Link>{record && <Link href={to("delays")}>Delay record</Link>}
+          <Link href={to("order")}>Sort and show</Link>{record && <Link href={to("delays")}>Delay record</Link>}
           <Button className="new-wide-only" icon={<Printer size={16} aria-hidden />} disabled={!rows.length} onClick={print}>Print</Button>
           <Button className="new-wide-only" icon={<FileSpreadsheet size={16} aria-hidden />} disabled={!rows.length} onClick={() => void downloadXlsx(excelRows(calls), `Orders to push ${d.day}`, "Orders")}>Excel</Button>
         </>} />
@@ -91,6 +93,7 @@ export function CallsPage({ feed: first, later, lines, d, canNote, record, hando
         {calls.rest.length > 0 && <Folded title="Not late, by the step they wait at" note={shown.map((l) => [LINE_NAME[l], calls.rest.filter((r) => r.line === l).length] as const).filter(([, n]) => n).map(([l, n]) => `${l} ${formatFigure(n)}`).join(", ")} {...fold("rest")}>
           {table("Not late, by the step they wait at", calls.rest, { byStep: true })}
         </Folded>}
+        <p className="hd-muted new-foot">Late as of {formatDayShort(d.day)}{feed.mtrTo && shown.includes("TR") && `, counted to the MTR of ${formatDayShort(feed.mtrTo)}`}.</p>
       </div>
       {asking && <ReasonDialog day={d.day} title={asking.title} rows={asking.rows} onClose={() => setAsking(null)} onSaved={() => { setAsking(null); router.refresh(); }} />}
     </Page>
@@ -130,7 +133,7 @@ function columnsOf(d: PageDay, late: boolean, lines: number): Column<CallRow>[] 
     late ? { id: "late", header: "Days late", value: (r) => r.daysLate, kind: "number", width: 105, cell: (r) => <b>{formatFigure(r.daysLate ?? 0)}</b> }
       : { id: "due", header: "Due", value: (r) => r.due, kind: "date", width: 150, cell: (r) => (!r.due ? NONE : r.due < d.day ? <span className="new-two"><span>{formatDayShort(r.due)}</span><span className="hd-muted">rest on no weekly sheet</span></span> : formatDayShort(r.due)) },
     { id: "expected", header: "Expected", value: (r) => r.expected, width: 145, cell: (r) => (r.expected ? r.expectedSays : <span className="hd-muted">{r.expectedSays || "Being worked out"}</span>) },
-    { id: "holds", header: "What holds it", value: (r) => r.holds, width: 400, cell: (r) => <span className="new-two">{r.holds}</span> },
+    { id: "holds", header: "What holds it", value: (r) => r.holds, width: 320, cell: (r) => <span className="new-two">{r.holds}</span> },
     late ? { id: "why", header: "Why late", value: (r) => r.reason ?? UNSAID, width: 165, cell: (r) => (r.reason ? <span title={r.words || undefined}>{r.reason}</span> : <span className="hd-muted" title={r.words || undefined}>{UNSAID}</span>) }
       : { id: "step", header: "Waits at", value: (r) => HELD_LABEL[r.held], width: 165 },
   ];
