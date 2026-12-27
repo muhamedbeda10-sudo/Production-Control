@@ -152,7 +152,7 @@ export const REPORT_SOURCES = [
     about: "The Daily Report's department tables (the engine's): per line group (Transformers; LV panels USS + PSS; Meter boxes), department and component, the whole units the department finished on the day (shift), the pieces that made no whole unit, the cell as the report shows it (\"21 units + 54 pcs\"; empty where the component has no such stage), the line's target a day and the department's achievement. TR Bending is its Cutting (one Cutting / Bending row), USS Bending reads its Cutting here (ADR 0104); Delivery = the MTR of the day.",
     columns: [...LINE, c("dept", "Department"), c("stage", "Stage", "text", "the plan stage the row reads"), c("component", "Component key", "text", "as the papers write it (Core)"), c("label", "Component"),
       c("units", "Units", "int", "whole units finished"), c("pieces", "Pieces", "int", "pieces that made no whole unit (a box part's pieces)"), { ...c("shown", "Made", "text", "the cell as the report shows it"), reach: { by: "counted", of: "target", key: ["line", "dept", "label"] } },
-      c("shownFormat", "Made format", "text", "int when the cell is a number, else text"), c("target", "Target / day", "int"),
+      c("shownFormat", "Made format", "text", "int when the cell is a number, else text"), c("target", "Target / day", "int"), c("needs", "Plan needs / day", "int", "Whole units a working day the department still has to pass for the line's plan of the day's month to finish in it: what stands at its station or before it, over the working days left; empty for Delivery, with no plan or no working day left"),
       c("counted", "Counted units", "int", "the units Achieved counts for the component (empty where it has no such stage)"),
       c("achieved", "Achieved", "pct", "the department row's: units up to the target ÷ the target, per component", { op: "capped", of: ["counted", "target"], by: ["line", "dept"] }),
       c("fig", "Records key", "text", "the key of its records on the records source (kind dept); empty when none"), c("figTitle", "Records title", "text", "its records' Figure on the records source"),
@@ -364,16 +364,17 @@ export const REPORT_SOURCES = [
     columns: [...LINE, c("component", "Component"), c("from", "From stage"), c("stage", "Waits before"), c("step", "Step", "text", "From stage → the stage it waits before (TR's last: Painting → MTR, finished not supplied)"),
       c("stepOrder", "Step order", "int", "The step's place on the route, to order the steps"), c("waiting", "Units waiting", "int"), c("mos", "MOs", "int"), c("mosList", "MOs (units)"),
       c("pace", "Pace a day", "num", "Units a day the stage made the component over the line's last 10 recorded days"), c("byTarget", "By target", "text", "yes when the pace is the component's target"),
+      c("queue", "Queue", "text", "short, growing or long, by its days to clear: the one limit every page colours a queue by (from 5 working days growing, over 10 long); empty when the days are not known"),
       c("daysToClear", "Days to clear", "num", "Units waiting ÷ pace, working days; empty where the stage has papers of the component on fewer than 4 of those days"), c("paperDays", "Days with papers", "int", "The recorded days, of the line's last 10, the stage made the component on"), c("lastMoved", "Stage last moved", "day"), c("stalledSince", "Oldest wait since", "day", "The oldest last move of the stage on the MOs waiting; empty = none since the facts begin (03-12)"),
       c("worst", "Bottleneck", "text", "yes on the component's step that takes longest at its pace")],
   },
   {
     id: "componentFinish", title: "Component finish at the pace", grain: "day", takes: ["day"],
-    about: "Each open MO's component not finished on the day: the day it finishes at the floor's own pace (for each stage with units left, what the MOs up to it in plan order still owe it, over the stage's pace; the slowest stage sets the day, on working days), its due day (TR: the component's last oven day on the weekly sheet in force, else the order's; LV / MB: the plan month's end) and the working days it runs past it. basis: pace, target (a stage's pace is the component's target) or no pace.",
+    about: "Each open MO's component not finished on the day with the day it is expected to finish, the one calculation of every page (R035): the line's work goes through its stations day by day at each station's pace, the orders with a paper in the last 3 recorded days first, then the begun, then the rest, in each the least left first. Its due day (TR: the component's last oven day on the weekly sheet in force, else the order's; LV / MB: the plan month's end) and the working days it runs past it. basis: pace, target (the component's target where its papers are few), few papers or no pace (no day then).",
     columns: [...LINE, c("mo", "MO"), c("component", "Component"), c("planned", "Planned", "int"), c("left", "Left to finish", "int"), c("holdStage", "Held at stage"), c("queue", "Queued up to it", "int"),
       c("pace", "Pace a day", "num"), c("workdays", "Working days", "int"), c("finish", "Finishes", "day"), c("due", "Due", "day"),
       c("lateBy", "Days after due", "int", "Working days the finish runs past the due day (negative: before)"), c("late", "Late projected", "text", "yes when it finishes after its due day"),
-      c("basis", "Basis", "text", "pace, target or no pace"), c("href", "Plan Tracker link")],
+      c("basis", "Basis", "text", "pace, target, few papers or no pace"), c("href", "Plan Tracker link")],
   },
   {
     id: "kitComponents", title: "Kit readiness by component", grain: "now", takes: [],
@@ -450,8 +451,13 @@ export const REPORT_SOURCES = [
     id: "monthPlans", title: "Month plans", grain: "day", takes: ["day"],
     about: "Plans: each line's plan of each month as of the day: orders, planned, made, left, late, what was added, corrected and cancelled in it; the plan of the month in work also has its pace and the units it reaches by the month's end.",
     columns: [...LINE, c("month", "Plan month"), c("inWork", "The month in work", "text", "yes or empty"), c("orders", "Orders", "int"), c("planned", "Planned", "int"), c("made", "Made", "int"), c("left", "Left", "int"), c("late", "Late orders", "int"),
-      c("state", "Will it finish"), c("pace", "Pace a working day", "num"), c("needs", "Needed a working day", "num"), c("workDays", "Working days left", "int"), c("end", "Units by the month's end at the pace", "int"),
+      c("state", "Will it finish"), c("pace", "Pace a working day", "num"), c("needs", "Needed a working day", "num"), c("workDays", "Working days left", "int"), c("end", "Units by the month's end at the pace", "int"), c("ends", "Finishes at the pace", "day", "The plan of the month in work: the day its last unit is made at its pace; empty when finished or no pace is known"),
       c("came", "Came on", "day"), c("added", "Orders added", "int"), c("changed", "Orders corrected", "int"), c("cancelled", "Orders cancelled", "int"), c("later", "Orders that came after the day", "int")],
+  },
+  {
+    id: "planStations", title: "Where the plans stand", grain: "day", takes: ["day"],
+    about: "Plans › Every plan: the units of each month plan not made yet, by the station they wait at, a row for each order at a station. A unit waits where its least finished component is. Units of a plan's rows + its made = its planned.",
+    columns: [...LINE, c("month", "Plan month"), c("station", "Station"), c("mo", "MO"), c("bom", "BoM"), c("type", "Type"), c("units", "Units", "int")],
   },
   {
     id: "planChanges", title: "Changes of the month plans", grain: "day", takes: ["day"],
@@ -463,7 +469,7 @@ export const REPORT_SOURCES = [
     about: "Plans › The week: what the transformers' plan of the week in work on the day asks for, a row for each delivery day, order and component, with what of it is finished.",
     columns: [c("line", "Line", "line"), c("lineName", "Line name"), c("week", "Week", "int"), c("day", "Delivery day", "day", "empty on what earlier weeks left"), c("carried", "Left from earlier weeks", "text", "yes or empty"), c("passed", "Its day passed", "text", "yes or empty"),
       c("mo", "MO"), c("bom", "BoM"), c("soi", "SOI"), c("component", "Component"), c("asked", "Asked", "int"), c("finished", "Finished", "int"), c("left", "Left", "int"),
-      c("likely", "Likely out", "day", "empty when finished, or no pace is known"), c("fits", "Fits by the week's end", "int", "of the left; empty when finished, or no pace is known")],
+      c("likely", "Expected finish", "day", "The component's own; empty when finished, or too few papers to say"), c("fits", "Fits by the week's end", "int", "of the left; empty when finished, or not known (why)"), c("why", "Why not known")],
   },
 ] as const satisfies readonly SourceDef[];
 

@@ -43,7 +43,7 @@ const GROUPS: Record<string, { by: RegExp[]; noun: string }> = {
 };
 
 /** The rows of a table under what they belong to: a route under its component, a name under what it counts as. */
-export function groupsOf(view: LibraryView, /** Something is looked for: what holds it opens. */ found: boolean, /** The row open beside the list: its group stands open. */ openKey: string): { by: Grouping<LibraryRowView>; /** Said by the group. */ said: Set<number> } | null {
+export function groupsOf(view: LibraryView, /** What is looked for in the strip: the groups that hold it open. */ narrowed: string): { by: Grouping<LibraryRowView>; /** Said by the group. */ said: Set<number> } | null {
   const g = GROUPS[view.table];
   if (!g) return null;
   const by = g.by.map((h) => at(view, h)), line = at(view, /^(Plan line|Line)$/), part = at(view, /^Component/), partNo = at(view, /^Parts #/), step = at(view, /^Step$/), stage = at(view, /^Stage/), finish = at(view, /^Finished here/);
@@ -52,7 +52,7 @@ export function groupsOf(view: LibraryView, /** Something is looked for: what ho
   return {
     said: new Set(by),
     by: {
-      key, closed: (_, rows) => !found && !rows.some((r) => r.key === openKey) && (routes || view.table === "formCodes" || view.table === "mtrItems"),
+      key, narrowed, closed: () => routes || view.table === "formCodes" || view.table === "mtrItems",
       hue: (_, rows) => { const l = lineIn(rows[0]); return l ? LINE_HUE[l] : undefined; },
       head: (name, rows) => {
         const r = rows[0], l = lineIn(r), sign = by.includes(part) ? partDrawing(r.cells[part]) : l && LINE_DRAWN[l];

@@ -4,6 +4,7 @@
 import { componentName } from "./componentName";
 import { boardGroups, planRowKey, toDeliver, type BoardRow, type GroupBy, type HeldAt, type OrderBoard } from "./orderBoard";
 import { atStations, type LateWord, type Station } from "./stationList";
+import { endKey, type OrderEnd } from "./orderEnd";
 import type { OrderParts } from "@/lib/tracking/engine";
 
 /** What a held component waits for: the parts its next unit lacks while pieces of its others are cut already. */
@@ -14,8 +15,10 @@ export interface WaitsFor {
 }
 export interface OrderRow extends Omit<BoardRow, "late" | "daysLate"> {
   late: LateWord | null;
-  /** The day it is expected, when that is after a due day near enough to worry (the engine's "at risk"); null = no worry. */
+  /** The day it is expected, when that is after its due day (R015); null = no worry, or late already. */
   expected: string | null;
+  /** Its one expected finish (R035); null = finished, or not read yet. */
+  end: OrderEnd | null;
   waits: WaitsFor | null;
   /** The held component's larger pile further on: more of it waits there than is short where the order is held. */
   most: { station: Station; units: number } | null;
@@ -61,12 +64,12 @@ export const rowKeyOf = (r: Pick<BoardRow, "mo" | "months" | "bom">) => `${planR
 
 const heldCell = (r: BoardRow) => Object.values(r.cells).find((c) => c.holds);
 
-export function orderListOf(board: OrderBoard, late: ReadonlyMap<string, LateWord>, more: { expected: ReadonlyMap<string, string>; parts: ReadonlyMap<string, Pick<OrderParts, "components">>; week?: ReadonlySet<string> }): OrderList {
+export function orderListOf(board: OrderBoard, late: ReadonlyMap<string, LateWord>, more: { /** What will be late, with its day (R015). */ expected: ReadonlyMap<string, string>; ends?: ReadonlyMap<string, OrderEnd>; parts: ReadonlyMap<string, Pick<OrderParts, "components">>; week?: ReadonlySet<string> }): OrderList {
   return { ...board, rows: board.rows.map((r) => {
     const mo = r.mo.toUpperCase(), cell = heldCell(r);
     const piles = cell ? atStations(cell) : [], at = piles.find((p) => p.station === r.held), top = piles.filter((p) => p !== at).sort((a, b) => b.ready - a.ready)[0];
     const undelivered = toDeliver(r), short = cell ? at?.ready ?? 0 : 0, isLate = late.get(mo) ?? null;
-    return { ...r, late: isLate, expected: isLate ? null : more.expected.get(mo) ?? null, waits: waitsFor(r, more.parts.get(planRowKey(mo, r.months[0]))),
+    return { ...r, late: isLate, expected: isLate ? null : more.expected.get(mo) ?? null, end: more.ends?.get(endKey(board.line, mo)) ?? null, waits: waitsFor(r, more.parts.get(planRowKey(mo, r.months[0]))),
       most: at && top && top.ready > at.ready ? { station: top.station, units: top.ready } : null,
       after: r.left > 0 ? null : short > 0 ? { units: short, at: r.held } : undelivered !== null ? { units: undelivered, at: "made" as const } : null,
       inWeek: !!more.week?.has(mo) };

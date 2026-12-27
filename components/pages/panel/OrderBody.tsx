@@ -12,6 +12,7 @@ import type { OrderPanel } from "@/lib/server/panel/order";
 import type { OrderFinish } from "@/lib/server/orderPage";
 import { DONE_LABEL, plural, type NeedRow, type NeedStage } from "@/lib/tracking/orderNeeds";
 import { endWords, holdOf, pushOf, stagesOf, STATION_OF, type Tone } from "@/lib/tracking/panelSays";
+import { endSays, expectedSays } from "@/lib/domain/orderEnd";
 import type { Expected } from "@/lib/tracking/orderSays";
 import { Card, LyingRows, Named, Ring, Row, StationGrid, type GridRow } from "./draw";
 import { PushCard } from "./PushCard";
@@ -104,13 +105,13 @@ export function OrderBody({ feed, href, frame }: { feed: OrderPanel; href: strin
 
 /** How late it is, or when it is due, and the day it is expected. */
 function When({ late, due, finish, left, reading, reason }: { late: number | null; due: string | null; finish: OrderFinish | null; left: number; reading: boolean; reason: string | null }) {
-  const ends = Object.values(finish?.expected ?? {}), last = ends.some((e) => !e.day) ? null : ends.reduce<string | null>((a, e) => (!a || e.day! > a ? e.day : a), null);
+  const ends = Object.values(finish?.expected ?? {}), whole = finish?.whole ?? null, last = whole?.day ? endSays(whole) : null;
   const tone: Tone = late !== null ? "bad" : left <= 0 ? "ok" : ends.some((e) => (e.lateBy ?? 0) > 0) ? "mid" : "ok";
   return (
     <Card title={late !== null ? "Late" : left <= 0 ? "Finished" : due ? "Due" : "Expected"}>
-      <strong className="thing-big" data-tone={tone}>{late !== null ? `${formatFigure(late)} ${late === 1 ? "day" : "days"}` : left <= 0 ? "Done" : due ? formatDayShort(due) : last ? formatDayShort(last) : reading ? "…" : "Not known"}</strong>
+      <strong className="thing-big" data-tone={tone}>{late !== null ? `${formatFigure(late)} ${late === 1 ? "day" : "days"}` : left <= 0 ? "Done" : due ? formatDayShort(due) : last ? last : reading ? "…" : "Not known"}</strong>
       {late !== null && due && <p>Due {formatDayShort(due)}</p>}
-      {left > 0 && (due || !last) && <p>{last ? `Expected ${formatDayShort(last)}` : reading ? "Expected day being worked out" : ends.length ? "No pace to expect by" : ""}</p>}
+      {left > 0 && (due || !last) && <p>{last ? expectedSays(whole!) : reading ? "Expected day being worked out" : whole ? "Too few papers to expect a day by" : ""}</p>}
       {late !== null && <p className="thing-note">{reason ? `Reason: ${reason}` : "No reason written yet"}</p>}
     </Card>
   );
