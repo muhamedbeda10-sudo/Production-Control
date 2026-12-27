@@ -6,6 +6,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 - **Hadi 0.24.0** (#1388): in the side panel the way back names what it goes to, and the list's arrows are there again after it; Alt with the up or down arrow goes to the row before or after in every side panel; a panel stands at once with quiet lines while it is read. Each page's first load is about 4 kB lighter (the round menu's button comes after it). No figure changed.
 
+## 2026-12-27 evening 114, Riyadh (Setup's tables in drawings #1343)
+
+- Deploy note: no migration, no figure changed. Way back: release 113, master `8f199ced`.
+- **Setup's tables in drawings (#1343):** a component, a machine, a station and a line have their drawing before their name; routes stand one line a component with their stations in order, its steps under it; MTR names under what they count as, form codes under their form, components and forms under their line; yes with a tick; the Change history says at a look what was added, changed or deleted, and a long text in it opens on a press.
+- The two Bodor lasers are drawn as lasers everywhere (their asset code read like a press's), and the punching department has its drawing.
+
 ## 2026-12-27 evening 113, Riyadh (an open side panel stands still #1379)
 
 - Deploy note: no migration, no figure changed. Way back: release 112, master `d0211d78`.
