@@ -2,7 +2,7 @@
 
 import { useDeferredValue, useMemo, useState } from "react";
 import { Copy, Download } from "lucide-react";
-import { Button, DataTable, Empty, Field, PageBar, Segmented, Select, Status, Textarea, useToast, type Column } from "hadi-ui";
+import { Button, DataTable, Empty, Field, Link, Segmented, Select, Status, Textarea, useToast, type Column, PageBar } from "hadi-ui";
 import { Page } from "@/components/pages/Page";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { QuietHead } from "@/components/pages/QuietHead";
@@ -14,6 +14,7 @@ import { LINE_NAME, type ProductLine } from "@/lib/domain/lines";
 import { traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { againstOf, compareList, diffText, monthsOf, planIndex, readList, type Against, type DiffKind, type DiffRow, type PlanOrderRow } from "@/lib/domain/planCompare";
+import { Strip } from "@/components/pages/strip/Strip";
 
 const NONE = "–", OPEN = "open";
 const KIND: Record<DiffKind, string> = { missing: "In their list, not in our plans", cancelled: "In their list, cancelled here", line: "In their list, on another line here", qty: "Different quantity", ours: "In our plan, not in their list", same: "The same" };
@@ -38,11 +39,9 @@ export function ComparePage({ orders, lines, d }: { orders: PlanOrderRow[]; line
   return (
     <Page>
       <QuietHead>Compare a list you were sent with our plans</QuietHead>
-      <PageBar label="Plans: views" views={<PlansTabs here="compare" d={d} week={lines.includes("TR")} />}
-        actions={<>
-          <Button icon={<Copy size={16} aria-hidden />} disabled={!differ.length} onClick={copy}>Copy the differences</Button>
-          <Button className="new-wide-only" icon={<Download size={16} aria-hidden />} disabled={!rows.length} onClick={() => void downloadXlsx(rows.map((r) => ({ Order: r.mo, State: KIND[r.kind], "Their list": r.theirs ?? "", "In the app": r.ours ?? "", Difference: r.words })), `Plan against a list ${d.day}`, "Compared")}>Excel</Button>
-        </>} />
+      <Strip label="Plans" views={<PlansTabs here="compare" d={d} week={lines.includes("TR")} />}
+        actions={<Button icon={<Copy size={16} aria-hidden />} disabled={!differ.length} onClick={copy}>Copy the differences</Button>}
+        excel={{ off: !rows.length, run: () => downloadXlsx(rows.map((r) => ({ Order: r.mo, State: KIND[r.kind], "Their list": r.theirs ?? "", "In the app": r.ours ?? "", Difference: r.words })), `Plan against a list ${d.day}`, "Compared") }} />
       <div className="new-today">
         <Field label="Their list" hint="It is only read: nothing in the plans changes. Copy the cells from Excel or the message, the heads too. It needs the order numbers; with a quantity column the quantities are compared as well."><Textarea dir="auto" rows={7} value={text} onChange={(e) => set({ text: e.target.value, qty: undefined, ...(e.target.value.trim() ? {} : { picked: null }) })} /></Field>
         {list.rows.length > 0 && <>

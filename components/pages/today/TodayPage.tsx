@@ -2,8 +2,8 @@
 
 import dynamic from "next/dynamic";
 import { Fragment, type ReactNode } from "react";
-import { ChartColumn, Clock, Download, FileImage, ListFilter } from "lucide-react";
-import { Beside, Button, DataTable, Empty, Notice, PageBar, Section, Status, useMedia, type Column, type Grouping, type RingOf } from "hadi-ui";
+import { ChartColumn, Clock, FileImage, ListFilter } from "lucide-react";
+import { Beside, Button, DataTable, Empty, Notice, Section, Status, useMedia, type Column, type Grouping, type RingOf } from "hadi-ui";
 import { Page } from "@/components/pages/Page";
 import { PartSign, partDrawing, workDrawing } from "@/components/pages/PartSign";
 import { QuietHead } from "@/components/pages/QuietHead";
@@ -24,6 +24,7 @@ import type { DayGlance } from "@/lib/tracking/dayGlance";
 import { STOOD } from "@/lib/tracking/workRules";
 import { DayTabs } from "./DayTabs";
 import { FINISHED, finishedWords, mostWords, outsideWords, shareWords, STATE } from "./dayWords";
+import { Strip } from "@/components/pages/strip/Strip";
 
 // drawn on the server too: its code alone comes after the page's
 const DayCards = dynamic(() => import("./DayCards").then((m) => m.DayCards));
@@ -62,12 +63,12 @@ export function TodayPage({ page, glance, d, canAnswer, records, floor }: { page
       steps={{ keys: machines.map((m) => `m:${m.key}`), now: open, onGo: setOpen }} />
     : dept || line || open === "shift" || open === "waiting" ? <DayPanel page={page} d={d} open={open} dept={dept} line={line} onGo={setOpen} onClose={close}
       rowsHref={records && dept?.share.rows ? href("rows", { lineOf: dept.line, ...dept.share.rows }) : null} /> : undefined;
-  const excel = () => void import("./dayExcel").then((m) => m.dayExcel(page, d.day));
+  const excel = () => import("./dayExcel").then((m) => m.dayExcel(page, d.day));
   return (
     <Beside name="today" panel={panel}>
       <Page>
         <QuietHead>Is the day recorded right, and what did each machine make?</QuietHead>
-        <PageBar label="Today: parts" views={<DayTabs here="machines" records={records} floor={floor} />} actions={<Button className="new-wide-only" icon={<Download size={16} aria-hidden />} onClick={excel}>Excel</Button>} />
+        <Strip label="Today" views={<DayTabs here="machines" records={records} floor={floor} counts={{ look: live.filter(r.needsLook).length }} />} shift={d.shift} excel={{ run: excel }} />
         <div className="new-today">
           {records && <DayCards page={page} glance={glance} onMachine={(key) => setOpen(`m:${key}`)} d={d} rows={live} look={live.filter(r.needsLook)} canAnswer={canAnswer} floor={floor} />}
           {r.error && <Notice tone="danger">{r.error}</Notice>}

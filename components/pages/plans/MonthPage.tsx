@@ -1,8 +1,8 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
+import type { ReactNode, CSSProperties } from "react";
+import { Bridge, Chart, DataTable, Empty, Link, LyingBars, Notice, Section, Segmented, Status, useMedia, type Column, Button, PageBar } from "hadi-ui";
 import { Download } from "lucide-react";
-import { Bridge, Button, Chart, DataTable, Empty, Link, LyingBars, Notice, PageBar, Section, Segmented, Status, useMedia, type Column } from "hadi-ui";
 import { Page } from "@/components/pages/Page";
 import { downloadWorkbook } from "@/components/downloadXlsx";
 import { LineSign } from "@/components/pages/PartSign";
@@ -21,6 +21,7 @@ import type { PlanCard, PlansOverview } from "@/lib/server/plansPage";
 import type { WeekPlan } from "@/lib/tracking/planHistory";
 import type { KindRow } from "@/lib/tracking/workRules";
 import { lateTitle, perDay, queueTitle, roadsTitle, weekDaysTitle, weekTitle, type LateLine, type RoadState, type StationQueue } from "@/lib/tracking/planRoads";
+import { Strip } from "@/components/pages/strip/Strip";
 
 const NONE = "–";
 const some = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "" : "s"}`;
@@ -46,8 +47,7 @@ export function MonthPage({ plan, d, late, ended }: { plan: PlansOverview; d: Pa
   return (
     <Page>
       <QuietHead>Will the plan finish, and what changed in it?</QuietHead>
-      <PageBar label="Plans: views" views={<PlansTabs here="month" d={d} week={plan.types.some((t) => t.line === "TR")} />}
-        actions={<Button className="new-wide-only" icon={<Download size={16} aria-hidden />} onClick={() => void downloadWorkbook(sheets(plan), `Plans ${d.day}`)}>Excel</Button>} />
+      <Strip label="Plans" views={<PlansTabs here="month" d={d} week={plan.types.some((t) => t.line === "TR")} />} excel={{ run: () => downloadWorkbook(sheets(plan), `Plans ${d.day}`) }} />
       <div className="new-today new-month">
         <Section title={roadsTitle(plan.roads)} note={over ? "No working day of the month is left" : `${some(plan.workDays, "working day")} left after ${formatDayShort(d.day)}`}>
           <div className="plan-lines">{plan.roads.map((r) => <LineCard key={r.line} road={r} over={over} end={plan.monthEnd} d={d} />)}</div>

@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { RotateCcw } from "lucide-react";
-import { Button, Chart, DataTable, DateRange, Empty, Link, Notice, PageBar, Segmented, Status, type Column, type Series } from "hadi-ui";
+import { Button, Chart, DataTable, DateRange, Empty, Link, Notice, Status, type Column, type Series } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { setCloseoutStatus } from "@/app/handover/actions";
 import { downloadXlsx } from "@/components/downloadXlsx";
@@ -19,6 +19,9 @@ import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { ClosedRowView } from "@/lib/server/closeout";
 import { CLOSED_HOW } from "@/lib/tracking/closingFeed";
 import { HandoverViews, type ViewProps } from "./HandoverViews";
+import { Strip } from "@/components/pages/strip/Strip";
+import { OrdersTabs } from "@/components/pages/orders/OrdersTabs";
+import { Choice } from "@/components/pages/strip/Choice";
 
 const NONE = "–", HUES = 6, plain = { filterable: false } as const;
 type Day = ClosedDashboardData["days"][number];
@@ -70,11 +73,11 @@ export function ClosedView({ data, rows, d, can, counts, mtr }: ViewProps & { da
   return (
     <DataPage
       title="Closed on the ERP"
-      strip={<div className="new-bar"><PageBar label="Handover: views and days" views={<HandoverViews here="closed" counts={counts} mtr={mtr} />} on={(period.range === "30d" ? 0 : 1) + (basis === "closed" ? 0 : 1)}
-        filters={<div className="new-picks">
+      strip={<><Strip label="Handover" views={<OrdersTabs here="handover" d={d} />} sub={<HandoverViews here="closed" counts={counts} mtr={mtr} />}
+        filters={<>
           <DateRange label="From and to" value={all ? null : { from: period.fromISO!, to: period.toISO }} onChange={(p) => go(p ? { range: "custom", from: p.from, to: p.to } : { range: "all", from: "", to: "" })} />
-          <Segmented label="Each row counts on" value={basis} onChange={(b) => go({ basis: b === "closed" ? "" : b })} options={CLOSED_BASES.map((b) => ({ value: b, label: CLOSED_BASIS_LABEL[b] }))} />
-        </div>} />{msg && <div className="new-says"><Notice tone={msg.ok ? "success" : "danger"}>{msg.text}</Notice></div>}</div>}
+          <Choice label="Each row counts on" all={`By ${CLOSED_BASIS_LABEL.closed.toLowerCase()}`} value={basis === "closed" ? "" : basis} onChange={(b) => go({ basis: b })} options={CLOSED_BASES.filter((b) => b !== "closed").map((b) => ({ value: b, label: `By ${CLOSED_BASIS_LABEL[b].toLowerCase()}` }))} />
+        </>} on={(period.range === "30d" ? 0 : 1) + (basis === "closed" ? 0 : 1)} onClear={() => go({ range: "", from: "", to: "", basis: "" })} />{msg && <div className="new-says"><Notice tone={msg.ok ? "success" : "danger"}>{msg.text}</Notice></div>}</>}
       table={<div className="new-list new-plans">
         {!data.products.length ? <Empty title="Nothing was closed in these days" action={log} /> : <>
           <DataTable name="handover-closed" label="Closed, by component" zoom={false} noun={{ one: "component", other: "components" }} columns={products} rows={data.products} rowKey={(p) => p.series}

@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { ArrowDown, ArrowRight, ArrowUp, Circle, Flag } from "lucide-react";
 import { Badge, Link } from "hadi-ui";
 import { Meter } from "@/components/Meter";
-import { LINE_DRAWN, PartSign, partDrawing, workDrawing, type PartDrawing } from "@/components/pages/PartSign";
+import { PartSign, partDrawing, LINE_DRAWN, workDrawing, type PartDrawing } from "@/components/pages/PartSign";
 import { LINE_NAME, PRODUCT_LINES } from "@/lib/domain/lines";
 import type { Cell as CellView, ColumnView } from "@/lib/domain/reports/run";
 import { Dots } from "@/components/pages/Dots";

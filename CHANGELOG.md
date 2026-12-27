@@ -21,6 +21,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - Deploy note: no migration, no figure changed. Way back: release 106, master `2532d1c9`.
 - **Macros in the round menu** (#1367): one press that does several steps. Three ready ones on each page (the late orders line by line, the day's Excel, closing the day), and one's own: go from page to page, add each as it is set up, give it a name. A step's day moves with the days, a report's Excel file comes with its step, and several pages go one after the other under a bar. Renamed, changed and removed under My macros; all of them are in the search too. A macro saves no record.
 - The assistant can do it too: one list for both, `get_macros` and `propose_macro`.
+- **One strip on top of every page and view** (#1369, ADR 0147): the day, the views, the buttons and Excel last always stand in one place, and under them only what narrows the page, in one order: the line, the shift, the BoM, the page's filters, Clear, the search. All views of Orders and of Today stand in one row. Every filter has one look, takes several choices where they make sense and says when it narrows; one press clears them all. New: a BoM filter on the lists of Orders, a line filter on the delay record, Excel in the same corner everywhere. The BoM comes before the order in the search and its results. No figure changed, older links open as before.
 
 ## 2026-12-27 afternoon 106, Riyadh (ask a department for it, and see whether it came #1345)
 

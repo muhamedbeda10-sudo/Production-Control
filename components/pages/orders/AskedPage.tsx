@@ -2,8 +2,8 @@
 
 import dynamic from "next/dynamic";
 import { useState, useTransition } from "react";
-import { Download, Ellipsis, Plus } from "lucide-react";
-import { Button, CountFilter, DataTable, DateInput, Dialog, Empty, Field, Link, Menu, Notice, PageBar, Progress, Segmented, Select, Status, Textarea, TextInput, useToast, type Column, type MenuEntry } from "hadi-ui";
+import { Ellipsis, Plus } from "lucide-react";
+import { Button, CountFilter, DataTable, DateInput, Dialog, Empty, Field, Link, Menu, Notice, Progress, Select, Status, Textarea, TextInput, useToast, type Column, type MenuEntry } from "hadi-ui";
 import { askWordsAction, endAskAction, reopenAskAction } from "@/app/orders/actions";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { Page } from "@/components/pages/Page";
@@ -13,8 +13,12 @@ import { ASK_DEPT, ASK_LIVE, ASK_STATE_LABEL, ASK_STATIONS, WORDS_MAX, type AskS
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_NAME, lineParam, type ProductLine } from "@/lib/domain/lines";
 import { traceHref } from "@/lib/domain/links";
+import type { PageDay } from "@/lib/domain/pageDay";
 import type { Station } from "@/lib/domain/stationList";
 import type { AskRow, Asks } from "@/lib/server/deptAsks";
+import { useBoms } from "@/components/pages/strip/Choices";
+import { LineFilter, Strip } from "@/components/pages/strip/Strip";
+import { useShown } from "@/components/pages/strip/useShown";
 import type { ToSend } from "./AskSend";
 import { OrdersTabs } from "./OrdersTabs";
 
@@ -28,9 +32,9 @@ type Open = { as: "again" | "send" | "cancel"; row: AskRow } | { as: "words" } |
 
 /** Orders › Asked for (#1345): what the departments were asked for and by which day, what came of it since, and what is
  *  to be asked again. The papers close it (R032); a plain sentence is closed by hand. */
-export function AskedPage({ asks, next, lines, canAsk }: { asks: Asks; next: string; lines: readonly ProductLine[]; canAsk: boolean }) {
+export function AskedPage({ asks, next, lines, canAsk, d }: { asks: Asks; next: string; d: PageDay; lines: readonly ProductLine[]; canAsk: boolean }) {
   const [lineRaw, setLine] = useAddress("line"), [show, setShow] = useAddress("show"), [open, setOpen] = useState<Open>(null), [saving, start] = useTransition(), toast = useToast();
-  const named = lineParam(lineRaw), line = named && lines.includes(named) ? named : null, mine = asks.rows.filter((r) => !line || r.line === line), ended = show === "ended";
+  const named = lineParam(lineRaw), line = named && lines.includes(named) ? named : null, ofLine = asks.rows.filter((r) => !line || r.line === line), bom = useBoms(ofLine), mine = ofLine.filter(bom.holds), ended = show === "ended";
   const live = mine.filter((r) => ASK_LIVE.has(r.state)), rows = ended ? mine.filter((r) => !ASK_LIVE.has(r.state)) : live, close = () => setOpen(null);
   const run = (what: () => Promise<{ ok: boolean; error?: string }>, says: string) => start(async () => { const r = await what().catch(() => ({ ok: false, error: LOST })); toast(r.ok ? says : r.error ?? LOST); });
   const menu = (r: AskRow): MenuEntry[] => [
@@ -54,16 +58,17 @@ export function AskedPage({ asks, next, lines, canAsk }: { asks: Asks; next: str
       <Menu align="end" trigger={<Button variant="quiet" icon={<Ellipsis size={18} aria-hidden />} aria-label={`More for ${r.what}`} />} items={menu(r)} />
     </span> },
   ];
-  const excel = () => void downloadXlsx(rows.map((r) => ({ BoM: r.bom, Order: r.mo, Line: LINE_NAME[r.line], Department: r.to, "Asked for": r.what, "Needed by": r.due, Asked: r.qty ?? "", "Came since": r.came ?? "", Short: r.short ?? "", "How it stands": ASK_STATE_LABEL[r.state], Note: r.beside })), `Asked for ${asks.today}`, "Asked for");
+  const { onShown, shown } = useShown(rows, (r) => String(r.id)), excel = () => void downloadXlsx(shown().map((r) => ({ BoM: r.bom, Order: r.mo, Line: LINE_NAME[r.line], Department: r.to, "Asked for": r.what, "Needed by": r.due, Asked: r.qty ?? "", "Came since": r.came ?? "", Short: r.short ?? "", "How it stands": ASK_STATE_LABEL[r.state], Note: r.beside })), `Asked for ${asks.today}`, "Asked for");
   const sendOf = (r: AskRow): ToSend => ({ ...r, day: asks.today, papersTo: asks.papersTo, done: r.now?.done ?? null, need: r.now?.need ?? null });
   return (
     <Page>
       <QuietHead>What was asked of the departments, and did it come?</QuietHead>
-      <PageBar label="Orders: lists and line" views={<div className="new-in-bar"><OrdersTabs here="asked" />{lines.length > 1 && <Segmented label="Line" value={line ?? "all"} onChange={(v) => setLine(v === "all" ? "" : v)} options={[{ value: "all", label: "All lines" }, ...lines.map((l) => ({ value: l, label: l }))]} />}</div>}
-        actions={<>{canAsk && <Button icon={<Plus size={16} aria-hidden />} onClick={() => setOpen({ as: "words" })}>Write a request</Button>}<Button className="new-wide-only" icon={<Download size={16} aria-hidden />} disabled={!rows.length} onClick={excel}>Excel</Button></>} />
+      <Strip label="Orders" views={<OrdersTabs here="asked" d={d} />} line={<LineFilter value={line ?? ""} lines={lines} onPick={(l) => { setLine(l); bom.clear(); }} />} filters={bom.pick}
+        on={(line ? 1 : 0) + (bom.boms.length ? 1 : 0)} onClear={() => { setLine(""); bom.clear(); }}
+        actions={canAsk ? <Button icon={<Plus size={16} aria-hidden />} onClick={() => setOpen({ as: "words" })}>Write a request</Button> : undefined} excel={{ run: excel, off: !rows.length }} />
       <div className="new-today">
-        <CountFilter label="Which requests" value={[ended ? "ended" : "waiting"]} onChange={(v) => { const to = v.find((x) => x !== (ended ? "ended" : "waiting")); if (to) setShow(to === "ended" ? "ended" : ""); }} options={SHOWS.map(([value, label]) => ({ value: value || "waiting", label, count: value ? mine.length - live.length : live.length }))} />
-        <DataTable key={ended ? "ended" : "waiting"} label={ended ? "Requests that ended" : "Requests that wait"} name="orders-asked" zoom={false} pageSize={50} phone="cards" noun={{ one: "request", other: "requests" }} columns={columns} rows={rows} rowKey={(r) => String(r.id)} rowTone={(r) => (r.state === "missed" || r.state === "past" ? "danger" : undefined)}
+        <DataTable onShown={onShown} toolbar={<CountFilter label="Which requests" value={[ended ? "ended" : "waiting"]} onChange={(v) => { const to = v.find((x) => x !== (ended ? "ended" : "waiting")); if (to) setShow(to === "ended" ? "ended" : ""); }} options={SHOWS.map(([value, label]) => ({ value: value || "waiting", label, count: value ? mine.length - live.length : live.length }))} />}
+          key={ended ? "ended" : "waiting"} label={ended ? "Requests that ended" : "Requests that wait"} name="orders-asked" zoom={false} pageSize={50} phone="cards" noun={{ one: "request", other: "requests" }} columns={columns} rows={rows} rowKey={(r) => String(r.id)} rowTone={(r) => (r.state === "missed" || r.state === "past" ? "danger" : undefined)}
           empty={<Empty title={ended ? "No request ended yet" : "Nothing waits for a department"}>{ended ? "One stands here once its papers came, or it was cancelled." : "Press Ask for it on a row of By station, or beside an order. It shows here until its papers are in."}</Empty>} />
         {asks.papersTo && <p className="hd-muted new-foot">Papers to {formatDayShort(asks.papersTo)}. A request closes by itself once they show it.</p>}
       </div>

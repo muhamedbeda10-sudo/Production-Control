@@ -4,6 +4,8 @@ import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, Beside, Button, Facts, Figure, Figures, IconButton, Link, Loading, Notice, PageHead, Section, SidePanel, Status } from "hadi-ui";
+import { OrdersTabs } from "@/components/pages/orders/OrdersTabs";
+import { Strip } from "@/components/pages/strip/Strip";
 import { Copy } from "lucide-react";
 import { NeedsList } from "@/components/pages/NeedsList";
 import { useCopy } from "@/components/pages/useCopy";
@@ -130,6 +132,7 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
   return (
     <Beside name="order" panel={panel}>
       {asks}
+      <Strip label="Orders" views={<OrdersTabs d={d} />} />
       <div className="new-order" data-alone={group ? undefined : ""}>
         {group && (
           <nav className="new-rail hd-no-print" aria-label={`Orders held at ${group.label.toLowerCase()}`}>

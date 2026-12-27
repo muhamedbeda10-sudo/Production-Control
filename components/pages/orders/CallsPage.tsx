@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Copy, FileSpreadsheet, Printer } from "lucide-react";
-import { Badge, Button, DataTable, Empty, Link, PageBar, Section, useToast, type Column } from "hadi-ui";
+import { Badge, Button, DataTable, Empty, Link, Section, useToast, type Column, PageBar } from "hadi-ui";
 import { OrderName, SameBom, bomCounts, orderWords } from "@/components/pages/OrderName";
 import { Page } from "@/components/pages/Page";
 import { downloadXlsx } from "@/components/downloadXlsx";
@@ -27,6 +27,7 @@ import { useLookList } from "@/components/pages/panel/lookStore";
 import { useLinePicks } from "./LinePicks";
 import { useMoved, type MovedOf } from "./useMoved";
 import { OrdersTabs } from "./OrdersTabs";
+import { Strip } from "@/components/pages/strip/Strip";
 
 // drawn on the server too: its code alone comes after the page's
 const PartBars = dynamic(() => import("hadi-ui/production").then((m) => m.PartBars));
@@ -40,16 +41,16 @@ const some = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "
 export interface CallsHandover { painted: PaintedOrder[] | null; mtrTo: string | null; counts: HandoverCounts; /** May open the MTR's own rows. */ mtr: boolean }
 interface Props {
   feed: OrdersToCall; /** The same rows with their expected finish, while it is still being read. */ later: Promise<OrdersToCall> | null;
-  lines: readonly ProductLine[]; d: PageDay; canNote: boolean; /** May open the delay record. */ record: boolean; /** Null for who does not see the handover. */ handover: CallsHandover | null;
+  lines: readonly ProductLine[]; d: PageDay; canNote: boolean; /** Null for who does not see the handover. */ handover: CallsHandover | null;
 }
 
 /** Orders (#1324, ADR 0141): which orders to push, and who to call. An order stands in one group only: the late by the
  *  department to ask, then what will be late, what Area 2 has to take, what is finished and not closed, and the rest. */
-export function CallsPage({ feed: first, later, lines, d, canNote, record, handover }: Props) {
+export function CallsPage({ feed: first, later, lines, d, canNote, handover }: Props) {
   const [came, setCame] = useState<{ of: OrdersToCall; feed: OrdersToCall } | null>(null);
   useEffect(() => { let on = true; void later?.then((x) => { if (on) setCame({ of: first, feed: x }); }); return () => { on = false; }; }, [later, first]);
   const feed = came?.of === first ? came.feed : first;
-  const { line, shown, type, rows: listed, picks } = useLinePicks(feed.rows, lines), moved = useMoved(listed, d), rows = moved.rows, [open, setOpen] = useAddress("open"), [asking, setAsking] = useState<CallGroup | null>(null);
+  const { line, shown, type, rows: listed, on, clear, pickLine, pickType } = useLinePicks(feed.rows, lines), moved = useMoved(listed, d), rows = moved.rows, [open, setOpen] = useAddress("open"), [asking, setAsking] = useState<CallGroup | null>(null);
   const { printing, print } = usePrinting(), router = useRouter(), toast = useToast();
   const calls = useMemo(() => callsOf(rows), [rows]), same = useMemo(() => bomCounts(feed.rows), [feed.rows]);
   useLookList(useMemo(() => [...calls.late.flatMap((g) => g.rows), ...calls.soon, ...calls.rest].map((r) => orderHref(r, d)), [calls, d]));
@@ -64,14 +65,8 @@ export function CallsPage({ feed: first, later, lines, d, canNote, record, hando
   return (
     <Page>
       <QuietHead>Orders: which to push, and who to call</QuietHead>
-      {/* the picks stand in the bar's own line, beside the day (Beda 27-12: no half empty bar over a second one) */}
-      <PageBar label="Orders: line, type and lists"
-        views={<div className="new-in-bar"><OrdersTabs here="push" />{picks}</div>}
-        actions={<>
-          <Link href={to("order")}>Sort and show</Link>{record && <Link href={to("delays")}>Delay record</Link>}
-          <Button className="new-wide-only" icon={<Printer size={16} aria-hidden />} disabled={!rows.length} onClick={print}>Print</Button>
-          <Button className="new-wide-only" icon={<FileSpreadsheet size={16} aria-hidden />} disabled={!rows.length} onClick={() => void downloadXlsx(excelRows(calls), `Orders to push ${d.day}`, "Orders")}>Excel</Button>
-        </>} />
+      <Strip label="Orders" views={<OrdersTabs here="push" d={d} />} line={pickLine} filters={pickType} on={on} onClear={clear}
+        print={{ run: print, off: !rows.length }} excel={{ run: () => downloadXlsx(excelRows(calls), `Orders to push ${d.day}`, "Orders"), off: !rows.length }} />
       <div className="new-today new-calls">
         {moved.bar}
         {!late && <Empty title="No order is late">What will be late stands under this, the most units first.</Empty>}

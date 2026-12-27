@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { DayShift } from "@/components/pages/DayShift";
+import { DayPick } from "@/components/pages/DayPick";
 import { NewCounts } from "@/components/pages/NewCounts";
 import { Empty, Loading, Page, PageHead } from "@/components/pages/kit";
 import { ComparePage, EndedCard, PlansView, WeekPlans, WeekView } from "@/components/pages/OrdersLazyViews";
@@ -26,7 +26,7 @@ const NOTHING = <Page><PageHead title="Plans" /><Empty title="No tracking data y
  *  sent beside the plan. */
 export default async function PlansPage({ searchParams }: { searchParams: Promise<{ day?: string; shift?: string; view?: string; plan?: string }> }) {
   const sp = await searchParams, d = await pageDay(sp), hidden = hiddenTabsOf(await getCurrentUser());
-  const lines = PRODUCT_LINES.filter((l) => canSeePath(hidden, "/plans", l)), top = <><DayShift d={d} shift={false} /><NewCounts d={d} /></>;
+  const lines = PRODUCT_LINES.filter((l) => canSeePath(hidden, "/plans", l)), top = <><DayPick d={d} /><NewCounts d={d} /></>;
   if (!lines.length) await guardTab("/plans", await getActiveLine());
   if (sp.view === "week") {
     await guardTab("/plans", "TR");
