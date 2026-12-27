@@ -12,8 +12,8 @@ export const shortName = (name: string): string => name.split(" · ")[0].replace
 
 /** Where a component stands, in one line. */
 export function componentSays(c: TreeComponent): string {
-  if (!c.need) return "No order on the plan";
-  if (!c.stages.length && c.left > 0) return "Not counted on the plan";
+  if (!c.need) return "";
+  if (!c.counted) return "Not counted on the plan";
   if (!c.holds) return "All finished";
   const at = c.stages.find((s) => s.stage === c.holds)!, before = c.stages[c.stages.indexOf(at) - 1], ready = before ? Math.max(0, Math.min(before.done, c.need) - at.done) : 0, left = c.need - at.done;
   if (c.holds === "Delivered") return `Made. ${f(left)} not on the MTR yet`;
@@ -24,6 +24,7 @@ export function rootSays(t: BomTree): { sub: string; words: string; tone: "ok" |
   const top = t.components.find((c) => c.holdsMost), n = t.orders.length, parts = t.components.reduce((k, c) => k + c.parts.filter((p) => p.lineId !== null).length, 0);
   const made = `${f(t.components.length)} component${t.components.length === 1 ? "" : "s"}, ${f(parts)} part${parts === 1 ? "" : "s"}`;
   const sub = [t.scope === "mo" ? t.name.replace(/^.*\/MO\//, "") : n > 0 && `${f(n)} order${n === 1 ? "" : "s"}`, made, !t.map && "no parts map", t.map && t.map.toUpperCase() !== t.bom.toUpperCase() && `map ${t.map}`].filter(Boolean).join(", ");
+  if (t.madeBy.length) return { sub, words: `${f(t.madeBy.length)} BoMs are made by this map.`, tone: "rest" };
   if (!t.ordered) return { sub, words: "No order of it is on the plan.", tone: "rest" };
   if (t.finished >= t.ordered) return { sub, words: `All ${f(t.ordered)} finished.`, tone: "ok" };
   const at = top?.holds ? ` ${componentName(top.name)} holds it at ${WAITS[top.holds]}.` : "";
@@ -34,6 +35,7 @@ export function rootSays(t: BomTree): { sub: string; words: string; tone: "ok" |
 export function partSays(p: TreePart, counted: boolean): string {
   if (p.fault) return faultSays(p.fault, p.no);
   if (!counted) return p.key ? "The unit waits for it" : "";
+  if (!p.cells.length && p.done) return "All made";
   if (!p.cells.length) return p.need > 0 ? `${f(p.need)} for its orders` : "";
   const at = p.cells.find((c) => c.stage === p.at);
   if (!at) return `All ${f(p.need)} made`;

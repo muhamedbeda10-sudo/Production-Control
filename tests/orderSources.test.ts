@@ -51,11 +51,11 @@ describe("#1332: what is worked on, what finished, how the plans stand", () => {
 
   it("a BoM's tree, a row a part, and a component whose map has no parts keeps a row that says so", async () => {
     const part = { no: 1, name: "Wall (temporary)", per: 4, need: 40, cells: [{ stage: "Cut", done: 26, plan: 40 }], at: "Cut", short: 2, fault: null };
-    feeds.bomTrees.mockResolvedValue([{ line: "TR", bom: "B1", ordered: 10, components: [{ name: "Tank", holds: "Cut", left: 6, fault: null, parts: [part, { ...part, no: 7, name: "", per: null, need: 0, cells: [], at: null, short: 0, fault: { kind: "offMap", says: "", pieces: 5, rows: 1 } }] }, { name: "Core", holds: null, left: 0, parts: [], fault: { kind: "noLines", says: "", pieces: 3, rows: 2 } }] }]);
+    feeds.bomTrees.mockResolvedValue([{ line: "TR", bom: "B1", ordered: 10, components: [{ name: "Tank", counted: true, holds: "Cut", left: 6, fault: null, parts: [part, { ...part, no: 7, name: "", per: null, need: 0, cells: [], at: null, short: 0, fault: { kind: "offMap", says: "", pieces: 5, rows: 1 } }] }, { name: "Core", counted: false, holds: null, left: 0, parts: [], fault: { kind: "noLines", says: "", pieces: 3, rows: 2 } }] }]);
     expect(await load("bomTree")).toMatchObject([
       { bom: "B1", component: "Tank", holds: "Cutting", unitsLeft: 6, partsNo: 1, part: "Wall", perUnit: 4, needed: 40, made: 26, stage: "Cutting", short: 2, check: "" },
       { partsNo: 7, part: null, made: null, stage: null, short: null, check: "Part 7 is not on the map: 5 pieces on 1 paper row" },
-      { component: "Core", partsNo: null, check: "The map has no parts of it: 3 pieces on 2 paper rows are in no unit" },
+      { component: "Core", unitsLeft: null, partsNo: null, check: "The map has no parts of it: 3 pieces on 2 paper rows are in no unit" },
     ]);
   });
 

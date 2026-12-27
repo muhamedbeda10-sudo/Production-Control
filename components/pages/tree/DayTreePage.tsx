@@ -12,7 +12,7 @@ import { useAddress } from "@/components/pages/useAddress";
 import type { TabCounts } from "@/components/pages/records/RecordsViews";
 import { formatDayShort, formatFigure as f } from "@/lib/domain/format";
 import { LINE_NAME, lineParam } from "@/lib/domain/lines";
-import { recordsHref, traceHref } from "@/lib/domain/links";
+import { rowHref, traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { DayBom, DayComponent, DayPart, DayTree, DayWork } from "@/lib/tracking/dayTree";
 import type { TreePaper } from "@/lib/tracking/bomTree";
@@ -64,7 +64,7 @@ export function DayTreePage({ d, floor, counts }: { d: PageDay; floor: boolean; 
   );
 }
 
-const PaperLink = ({ of: p }: { of: TreePaper }) => <Link href={recordsHref({ day: p.day, ...(p.recording !== null ? { paper: String(p.recording) } : {}) })}>{p.shift} paper</Link>;
+const PaperLink = ({ of: p }: { of: TreePaper }) => <Link href={rowHref(p)}>{p.shift} paper</Link>;
 
 /** The paper of what was pressed, beside the drawing, its row marked. */
 function PaperBeside({ of: w, day, onClose }: { of: DayWork; day: string; onClose: () => void }) {

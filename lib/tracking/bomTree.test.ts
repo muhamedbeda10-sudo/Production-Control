@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { bomTreeOf, type BomTreeIn } from "./bomTree";
 import { dayTreeOf } from "./dayTree";
 import { fitsOf, fitWords, type FitBom } from "./looseFits";
+import { planStageOf } from "@/lib/domain/rules/routing";
 import type { NeedRow } from "./orderNeeds";
 import type { LogEntry } from "./recordingLog";
 import { componentSays, dayBomSays, daySays, lackSays, partSays, rootSays, shortName } from "./treeSays";
@@ -46,6 +47,22 @@ describe("a BoM's tree", () => {
     expect(rootSays(t).words).toBe("No order of it is on the plan.");
   });
 
+  it("an order's own tree takes its share of a row, and still names what the BoM's rows miss on the map", () => {
+    const own = row(1, { partsNo: "1", qty: 8 }), other = row(2, { partsNo: "7", qty: 5, review: ["Part # 7 not in the parts map of B1"] });
+    const t = treeOf({ scope: "mo", rows: [own], mapRows: [own, other], share: () => 0.25 }), wall = t.components[0].parts.find((p) => p.no === 1);
+    expect([wall?.papers[0].pieces, t.faults]).toEqual([2, 1]);
+  });
+
+  it("a component the plan does not count has nothing left; a finished one shows its parts made", () => {
+    const t = treeOf({ needs: [{ ...tank, holds: null, left: 0, stages: [{ stage: "Cut", done: 10 }], parts: [] }], lines: [line(11, 1, "Wall", 4), { ...line(12, 1, "Lug"), component: "Mono Box" }] }), [made, box] = t.components;
+    expect(partSays(made.parts[0], true)).toBe("All made");
+    expect([box.counted, box.left, box.made, componentSays(box)]).toEqual([false, 0, 0, "Not counted on the plan"]);
+  });
+
+  it("a map several BoMs are made by says so, not that nobody ordered it", () => {
+    expect(rootSays(treeOf({ orders: [], needs: [], madeBy: ["P1", "P2"] })).words).toBe("2 BoMs are made by this map.");
+  });
+
   it("a name loses its drawing number and its group's words", () => expect([shortName("Side wall (temporary)"), shortName("Base · one of 3")]).toEqual(["Side wall", "Base"]));
 });
 
@@ -53,13 +70,26 @@ describe("a day as a tree", () => {
   const went = (outside: number) => ({ orders: 3, outside, waiting: 0, nothing: 0, at: null }) as unknown as LogEntry["went"];
   it("pieces by stage beside the whole units the facts hold, and what the next unit waits for", () => {
     const rows = [row(1, { partsNo: "1", partsName: "1 Wall", qty: 8, went: went(0) }), row(2, { partsNo: "", stage: "Welding", qty: 2, went: went(1) }), row(3, { bom: "", part: "Hinge", qty: 40, went: went(0) }), row(4, { qty: 99, extra: "Recut" })];
-    const d = dayTreeOf({ day: "2026-12-26", rows, made: [{ line: "TR", bom: "b1", component: "Tank", stage: "Welding", units: 2 }], needs: new Map([["TR|B1", { ordered: 10, finished: 4, needs: [tank] }]]), bomOf: (e) => e.bom });
+    const d = dayTreeOf({ day: "2026-12-26", rows, made: [{ line: "TR", bom: "b1", component: "Tank", stage: "Welding", units: 2 }], needs: new Map([["TR|B1", { ordered: 10, finished: 4, needs: [tank] }]]), bomOf: (e) => ({ line: e.line, bom: e.bom }) });
     const [b] = d.boms, [c] = b.components;
     expect([d.boms.length, b.ordered, b.finished, b.pieces]).toEqual([1, 10, 4, 10]);
     expect(c.stages.map((s) => [s.stage, s.pieces, s.units])).toEqual([["Cutting", 8, 0], ["Welding", 2, 2]]);
     expect(c.parts.map((p) => [p.no, p.name, p.pieces])).toEqual([[1, "Wall", 8]]);
     expect([daySays(c), lackSays(c), dayBomSays(b)]).toEqual(["2 units welded", "Next unit waits for part 1", "10 pieces worked on, 1 on no order"]);
     expect(d.standard).toMatchObject([{ name: "Hinge", pieces: 40 }]);
+  });
+});
+
+describe("a day's units and shares", () => {
+  const day = (rows: LogEntry[], made: { stage: string; units: number }[]) => dayTreeOf({ day: "2026-12-26", rows, made: made.map((m) => ({ line: "TR", bom: "B1", component: "Tank", ...m })), needs: new Map(), bomOf: (e) => ({ line: e.line, bom: e.bom }) }).boms[0].components[0];
+  it("the plan's one stage of two papers gives its units once, on the last", () => {
+    const c = day([row(1, { stage: "Bending", qty: 6 }), row(2, { stage: "Pressing", qty: 6 }), row(3, { stage: "Welding", qty: 4 }), row(4, { stage: "Grinding", qty: 4 })], [{ stage: planStageOf("Pressing"), units: 6 }, { stage: planStageOf("Welding"), units: 4 }]);
+    expect(c.stages.reduce((n, s) => n + s.units, 0)).toBe(10);
+    expect(c.stages.filter((s) => s.units > 0).map((s) => s.stage)).toEqual(["Bending", "Grinding"]);
+  });
+  it("a row of two parts gives each half of what went on no order", () => {
+    const c = day([row(1, { partsNo: "1, 2", qty: 5, went: { orders: 0, outside: 10, waiting: 0, nothing: 0, step: 0, already: 0, at: null } as unknown as LogEntry["went"] })], []);
+    expect([c.parts.map((p) => p.went.outside), c.went.outside]).toEqual([[5, 5], 10]);
   });
 });
 

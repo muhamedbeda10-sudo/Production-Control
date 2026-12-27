@@ -29,6 +29,9 @@ export const ordersHref = (view: "orders" | "order" | "station" | "delays", line
 /** The recorded rows of Records narrowed to what is named; an empty word is left out. */
 export const recordsHref = (at: Record<string, string>): string => `/records?${new URLSearchParams([["view", "rows"], ...Object.entries(at)].filter(([, v]) => v).reduce<[string, string][]>((all, [k, v]) => [...all.filter(([x]) => x !== k), [k, v]], []))}`;
 
+/** One recorded row among its day's rows, its photo beside it when it has one. */
+export const rowHref = (r: { id: number; day: string; recording: number | null }): string => recordsHref({ day: r.day, paper: r.recording === null ? "" : String(r.recording), row: String(r.id) });
+
 /** Orders over the lines together: what the day's papers worked on, what is finished (#1324), and what was asked of the departments (#1345). */
 export const ordersNowHref = (view: "now" | "finished" | "asked"): string => `/orders?view=${view}`;
 
