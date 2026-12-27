@@ -4,6 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+Nothing yet.
+
+## 2026-12-27 night 122, Riyadh (icons on the assistant's pictures #1408)
+
+- Deploy note: no migration, no figure changed. Way back: release 121, master `16c212b8`.
+- **Pictures and files in the assistant** (#1408): Download and Send are icons, once each, in the row over an opened picture; a paper's card holds them beside its day, its photo fills the frame from its top, also one kept turned; an opened picture takes a phone's width. "Latest" is a round sign on a phone.
+
 ## 2026-12-27 night 121, Riyadh (Hadi 0.25.3 #1402)
 
 - Deploy note: no migration, no figure changed. Way back: release 120, master `20a87151`.

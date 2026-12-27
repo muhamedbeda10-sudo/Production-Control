@@ -19,8 +19,9 @@ export default function BookView({ title, get, onClose }: { title: string; get: 
   }, [tries]);
   const s = Array.isArray(sheets) ? sheets[Number(at)] : null;
   return (
-    <Dialog open wide onClose={onClose} title={title} actions={<TakeFile get={get} sample={["report.xlsx", XLSX_TYPE]} what={title} />}>
+    <Dialog open wide onClose={onClose} title={title}>
       <div className="made-file">
+        <TakeFile get={get} sample={["report.xlsx", XLSX_TYPE]} what={title} />
         {sheets === null ? <Loading rows={8} /> : typeof sheets === "string" ? <Failed title="The file did not open" onRetry={() => { setSheets(null); setTries((n) => n + 1); }}>{sheets}</Failed> : <>
           {sheets.length > 1 && <Segmented label="Sheet" value={at} onChange={setAt} options={sheets.map((x, i) => ({ value: String(i), label: x.name }))} />}
           {s && <SheetCells s={s} whole />}

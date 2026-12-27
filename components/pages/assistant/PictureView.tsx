@@ -15,9 +15,9 @@ export default function PictureView({ title, get, onClose }: { title: string; ge
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read once when it opens, and again on Try again
   }, [tries]);
   return (
-    <Dialog open wide onClose={onClose} title={title} actions={<TakeFile get={get} sample={["picture.png", "image/png"]} what={title} />}>
+    <Dialog open wide onClose={onClose} title={title}>
       {shown === null ? <Loading rows={8} /> : typeof shown === "string" ? <Failed title="The picture did not open" onRetry={() => { setShown(null); setTries((n) => n + 1); }}>{shown}</Failed>
-        : <Photo recording={0} keepTurn={false} set={{ files: [{ name: shown.name, url: shown.url, size: 0 }] }} />}
+        : <Photo recording={0} keepTurn={false} take={<TakeFile get={get} sample={["picture.png", "image/png"]} what={title} />} set={{ files: [{ name: shown.name, url: shown.url, size: 0 }] }} />}
     </Dialog>
   );
 }

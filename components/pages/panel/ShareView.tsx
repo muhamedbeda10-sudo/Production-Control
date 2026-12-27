@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Copy, Download, Share2 } from "lucide-react";
-import { Button, Loading, Notice, useToast } from "hadi-ui";
+import { IconButton, Loading, Notice, useToast } from "hadi-ui";
 import { canSend, sendFile } from "@/components/shareFile";
 import { Card } from "./draw";
 import "./panel.css";
@@ -29,7 +29,7 @@ export function ShareView({ content, onOpen }: { content: ShareContent; /** open
   const picture = (src: string) => <img src={src} alt={[content.to && `For ${content.to}`, content.title, content.about.join(", "), content.late].filter(Boolean).join(". ")} />;
   if (fault) return <Notice tone="danger">The picture could not be drawn. Close this and try again.</Notice>;
   return (
-    <Card title="A picture to send" note="paste it in WhatsApp" end={made && <span className="new-actions">{sends && <Button variant="main" icon={<Share2 size={16} aria-hidden />} onClick={() => void send()}>Send it</Button>}<Button variant={sends ? undefined : "main"} icon={<Copy size={16} aria-hidden />} onClick={() => void copy()}>Copy it</Button><Button icon={<Download size={16} aria-hidden />} onClick={() => link.current?.click()}>Download</Button></span>}>
+    <Card title="A picture to send" note="paste it in WhatsApp" end={made && <span className="new-actions"><IconButton label="Download" icon={<Download size={16} aria-hidden />} onClick={() => link.current?.click()} />{sends && <IconButton label="Send it" icon={<Share2 size={16} aria-hidden />} onClick={() => void send()} />}<IconButton label="Copy it" icon={<Copy size={16} aria-hidden />} onClick={() => void copy()} /></span>}>
       {made ? <div className="thing-share">{onOpen ? <button type="button" className="thing-share-open" aria-label="Open the picture over the screen" onClick={() => onOpen(made.file, name)}>{picture(made.url)}</button> : picture(made.url)}<a ref={link} href={made.url} download={name} hidden>Download</a></div> : <Loading rows={5} />}
     </Card>
   );

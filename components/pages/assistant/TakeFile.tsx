@@ -2,14 +2,14 @@
 
 import { useRef, useState, useSyncExternalStore } from "react";
 import { Download, Share2 } from "lucide-react";
-import { Button, useToast } from "hadi-ui";
+import { IconButton, useToast } from "hadi-ui";
 import { canSend, saveFile, sendFile } from "@/components/shareFile";
 
 export interface Taken { file: Blob; name: string }
 const never = () => () => undefined;
 
-/** The two ways out of the chat for a picture or a file, the same under each: Download, and Send where the device has a
- *  way of its own. `get` answers the file, or why it did not come; `sample` = a file of its kind, to ask the device by. */
+/** The two ways out of the chat for a picture or a file, the same under each, as icons (#1408): Download, and Send where
+ *  the device has a way of its own. `get` answers the file, or why it did not come; `sample` = a file of its kind, to ask the device by. */
 export function TakeFile({ get, sample, what, moves }: { get: () => Promise<Taken | string>; sample: readonly [name: string, type: string]; what: string; /** `get` keeps it itself, as long as it holds. */ moves?: boolean }) {
   const [busy, setBusy] = useState<"save" | "send" | null>(null), toast = useToast(), got = useRef<Taken | null>(null), [name, type] = sample;
   const sends = useSyncExternalStore(never, () => canSend(name, type), () => false);
@@ -24,8 +24,8 @@ export function TakeFile({ get, sample, what, moves }: { get: () => Promise<Take
     if (why) toast(why);
   };
   return <span className="new-actions">
-    <Button variant="main" icon={<Download size={16} aria-hidden />} busy={busy === "save"} disabled={busy === "send"} aria-label={`Download ${what}`} onClick={() => void take("save")}>Download</Button>
-    {sends && <Button icon={<Share2 size={16} aria-hidden />} busy={busy === "send"} disabled={busy === "save"} aria-label={`Send it: ${what}`} onClick={() => void take("send")}>Send it</Button>}
+    <IconButton label="Download" aria-label={`Download ${what}`} icon={<Download size={16} aria-hidden />} busy={busy === "save"} disabled={busy === "send"} onClick={() => void take("save")} />
+    {sends && <IconButton label="Send it" aria-label={`Send it: ${what}`} icon={<Share2 size={16} aria-hidden />} busy={busy === "send"} disabled={busy === "save"} onClick={() => void take("send")} />}
   </span>;
 }
 

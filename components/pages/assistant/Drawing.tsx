@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { Maximize2 } from "lucide-react";
-import { Button } from "hadi-ui";
+import { IconButton } from "hadi-ui";
 import { DRAWING_COLORS, drawingPage } from "@/lib/domain/assistant/drawing";
 import { drawingPicture } from "./pictures";
 import { fileName, TakeFile } from "./TakeFile";
@@ -36,7 +36,7 @@ export default function Drawing({ title, html, rtl }: { title: string; html: str
       {page && <iframe ref={frame} title={title} srcDoc={page} sandbox="allow-same-origin" referrerPolicy="no-referrer" onLoad={fit} style={{ blockSize: tall }} />}
       {page && <button type="button" className="made-drawing-open" aria-label={`Open ${title} over the screen`} onClick={() => setOpen(true)} />}
     </div>
-    <span className="new-actions"><Button icon={<Maximize2 size={16} aria-hidden />} aria-label={`Open ${title}`} onClick={() => setOpen(true)}>Open</Button><TakeFile get={get} sample={["drawing.png", "image/png"]} what={title} /></span>
+    <span className="new-actions"><IconButton label="Open" aria-label={`Open ${title}`} icon={<Maximize2 size={16} aria-hidden />} onClick={() => setOpen(true)} /><TakeFile get={get} sample={["drawing.png", "image/png"]} what={title} /></span>
     {open && <PictureView title={title} get={get} onClose={() => setOpen(false)} />}
   </>;
 }
