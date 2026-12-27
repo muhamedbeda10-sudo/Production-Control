@@ -42,3 +42,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A043 | The BoM first in every table too, and the Plans pages drawn, not written | 2026-12-27 | #1373 |
 | A044 | A map of the factory: a pile at each station by the days of work that wait, red where it piles up, and how sure each figure is | 2026-12-27 | #1346 |
 | A045 | Better or worse than before: this month beside the last and each department beside its days before, on the same number of working days | 2026-12-27 | #1348 |
+| A046 | The side panel stands still once open, and the page beside it moves by itself | 2026-12-27 | #1379 |

@@ -4,6 +4,15 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+Nothing yet.
+
+## 2026-12-27 evening 113, Riyadh (an open side panel stands still #1379)
+
+- Deploy note: no migration, no figure changed. Way back: release 112, master `d0211d78`.
+- **An open side panel stands still** (#1379): on a computer it keeps its place at the window's full height while the page beside it scrolls by itself, and the wheel over the panel never moves the page. A machine on Today, one order's own panels, work on no order and a parts map line's history went up with the page before. The panel stands beside the page from 901 px (was 1000), under a narrow window's bar. A phone is as it was.
+- Opening a panel no longer sends the page to its top (since 109: the views' row moved the page to show its chosen tab).
+- A line's history on one order's parts map opens in the order's own panel.
+
 ## 2026-12-27 evening 112, Riyadh (the map of the factory #1346, month against month #1348, the three things of the day #1347)
 
 - Deploy note: no migration, no recorded figure changed. Way back: release 111, master `b1d97c06`.
