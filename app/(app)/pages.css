@@ -454,11 +454,14 @@ a.fmap-stop:hover { background: var(--hd-quiet); }
 @media print { .moved-bar, .moved-words { display: none; } }
 
 /* What is open beside the page stands still (#1379) under what the frame has on top: the new version's line, and the bar of
-   a narrow window (its height from the frame). Hadi does the same for a page's own panel. */
+   a narrow window (its height from the frame). Hadi does the same for a page's own panel; the wheel over any panel's head
+   leaves the page too, and the handle of its edge stays in sight on a long page. */
 @media screen and (min-width: 901px) {
   .hd-shell { --over: calc(var(--hd-banner-size, 0px) + var(--bar-size, 0px)); }
-  .hd-shell .thing-host > .hd-panel { position: sticky; inset-block-start: var(--over); block-size: calc(100dvh - var(--over)); overflow: hidden; }
-  .thing-host > .hd-panel > .hd-panel-body { overscroll-behavior: contain; }
+  .hd-shell .thing-host > .hd-panel { position: sticky; inset-block-start: var(--over); block-size: calc(100dvh - var(--over)); }
+  .hd-panel { overflow: hidden; }
+  .hd-panel, .hd-panel-body { overscroll-behavior: contain; }
+  .hd-main > .hd-beside > .hd-edge::after { position: sticky; display: block; inset-block-start: calc(50dvh - 22px); }
 }
 
 /* What is open beside the page (ADR 0145): the page keeps its place in the frame and gives the panel room at its end, the
