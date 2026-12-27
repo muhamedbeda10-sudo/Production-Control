@@ -142,7 +142,16 @@ export function answerOf(i: AskIn, rows: readonly Row[], ledger: Ledger, names: 
   // a total is no row to be counted
   const all = query.measures?.length && !query.groupBy?.length ? "In all" : `${ledger.figure(found.length, "int", "rows", from)} rows${cut.length < found.length ? `, the first ${cut.length} of them here; count or add with measures, never by hand` : ""}`;
   const when = [read.days.length ? read.days.map((d) => ledger.figure(d, "day", "the day read", from)).join(" to ") : "now", read.also].filter(Boolean).join(", ");
-  return `${read.title}, ${when}${said ? `, ${ledger.text(names.hidden(sent, ledger, true), "filter", undefined, said)}` : ""}. ${all}.\n${ids.map((id) => (id === labelOf(query, id) ? id : `${id} ${labelOf(query, id)}`)).join(" | ")}\n${lines.join("\n")}`;
+  return `${read.title}, ${when}${said ? `, ${ledger.text(names.hidden(sent, ledger, true), "filter", undefined, said)}` : ""}. ${all}.\n${ids.map((id) => (id === labelOf(query, id) ? id : `${id} ${labelOf(query, id)}`)).join(" | ")}\n${lines.join("\n")}${wholeOf(set, query, kept, found.length, ledger, from)}`;
+}
+
+/** What the groups come to together, a figure of its own: what is to be said first when "how many" is asked with its parts.
+ *  Not where the set says that its groups do not add up (`needs`: a component's units and the next one's). */
+function wholeOf(set: AskSet, query: ReturnType<typeof queryOf>["query"], kept: readonly Row[], groups: number, ledger: Ledger, from: string): string {
+  const adds = query.groupBy?.length && groups > 1 && !set.needs.some((c) => query.groupBy!.includes(c)) ? (query.measures ?? []).filter((m) => m.agg === "sum") : [];
+  if (!adds.length) return "";
+  const whole = runQuery([...kept], { source: query.source, measures: adds }, {} as Ctx)[0], formats = formatsOf(query);
+  return `\nAll of them together: ${adds.map((m) => `${labelOf(query, m.id)} ${ledger.figure(whole?.[m.id], formats[m.id] ?? "int", `${labelOf(query, m.id)}, all together`, from)}`).join(", ")}. Asked how many, say this first, then its parts.`;
 }
 
 export function cellOf(v: unknown, id: string, f: Format, label: string, ledger: Ledger, names: Names, from?: string, none = "not known"): string {

@@ -155,6 +155,16 @@ describe("what a question may not do (the reading of 27-12)", () => {
     for (const s of ASK_SETS) expect(s.needs.filter((c) => !s.show.includes(c)), s.id).toEqual([]);
   });
 
+  it("groups come with what they are together, but not where they do not add up (#1410)", () => {
+    const l = new Ledger(), rows = [{ line: "LV", mo: "SF01/MO/1", stage: "Painting", machine: null, pieces: 40 }, { line: "LV", mo: "SF01/MO/1", stage: "Bending", machine: "B5-1", pieces: 7 }, { line: "LV", mo: "SF01/MO/1", stage: "Bending", machine: "B5-2", pieces: 5 }];
+    const by = (i: Partial<AskIn>) => answerOf({ set: "orderWork", measures: [{ how: "sum", column: "pieces" }], ...i }, rows, l, names, { title: "t", days: [], also: "", href: null });
+    expect(by({ by: ["stage", "machine"] })).toMatch(/All of them together: .*=52/);
+    // the rows cut away are in it
+    expect(by({ by: ["stage", "machine"], limit: 1 })).toMatch(/All of them together: .*=52/);
+    expect(by({ by: ["mo"] })).not.toContain("together");
+    expect(by({})).not.toContain("together");
+    expect(ask({ set: "moStages", measures: [{ how: "sum", column: "left" }], where: [{ column: "stage", op: "is", values: ["Welding"] }], by: ["component"] })).not.toContain("together");
+  });
   it("a total has no count of rows beside it to be taken for one", () => expect(ask({ set: "orders", measures: [{ how: "count" }] })).not.toMatch(/ rows/));
 });
 
