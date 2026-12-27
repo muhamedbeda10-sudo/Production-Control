@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-- **An older day shows only what was recorded up to it** (#1334, ADR 0143): its stage cells, parts and plan status no longer hold work made after it, so the forecast accuracy and the on-time delivery by the oven day are checked against what was really made by then (both go down). Today's page figures, every order's Done and the production of every day are the same. The pace of a station counts the day a component finishes once, not twice, so some queue days and finish days in the Production flow report move. The engine's version moves to B29, so the stored days are written again by themselves.
+- **An older day shows only what was recorded up to it** (#1334, ADR 0143): its stage cells, parts and plan status no longer hold work made after it, so the forecast accuracy and the on-time delivery by the oven day are checked against what was really made by then (both go down). The weeks that are over ("week 50 ended at") go down to what was finished by their end. Every other figure of today's pages, every order's Done and the production of every day are the same. The pace of a station counts the day a component finishes once, not twice, so some queue days and finish days in the Production flow report move. The engine's version moves to B29, so the stored days are written again by themselves.
 
 ## 2026-12-27 afternoon 95, Riyadh (a double press never lands on what moved #1339; the assistant knows the app #1337)
 
