@@ -1,0 +1,56 @@
+"use client";
+
+import type { CSSProperties, ReactNode } from "react";
+import { formatFigure } from "@/lib/domain/format";
+
+// Cards of different sizes with one drawing each, and the drawings they hold (#1343): a small part of ours until the
+// library brings its own (Tiles in Hadi). Their look is in ahead.css; every drawing says its figures in words beside it.
+
+export const Tiles = ({ label, children }: { label: string; children: ReactNode }) => <section className="tiles" aria-label={label}>{children}</section>;
+
+/** `size`: tall = two rows high, wide = two columns, small = a quarter of the row. `asks` = something here waits for an answer. */
+export function Tile({ title, note, size, asks = false, figure, foot, action, children }: { title: string; note?: ReactNode; size?: "tall" | "wide" | "small"; asks?: boolean; /** The one large figure, with what it counts. */ figure?: { value: string; of: string; tone?: "danger" }; foot?: ReactNode; action?: ReactNode; children?: ReactNode }) {
+  return (
+    <article className="tile" data-size={size} data-asks={asks || undefined}>
+      <header><h2>{title}</h2>{note && <p>{note}</p>}</header>
+      {figure && <p className="tile-figure" data-tone={figure.tone}><b>{figure.value}</b><span>{figure.of}</span></p>}
+      {children}
+      {(foot || action) && <footer><span>{foot}</span>{action}</footer>}
+    </article>
+  );
+}
+
+const share = (n: number, most: number) => `${most > 0 ? Math.max(n > 0 ? 3 : 0, Math.min(100, (n / most) * 100)) : 0}%`;
+
+/** Names with a lying bar each. */
+export function TileBars({ items, tone, says = formatFigure }: { items: readonly { label: ReactNode; key: string; value: number; quiet?: boolean }[]; tone: "danger" | "warning" | "brand"; says?: (n: number) => string }) {
+  const most = Math.max(0, ...items.map((x) => x.value));
+  return <ul className="tile-bars" data-tone={tone}>{items.map((x) => <li key={x.key} data-quiet={x.quiet || undefined}><span>{x.label}</span><i aria-hidden><u style={{ inlineSize: share(x.value, most) }} /></i><b>{says(x.value)}</b></li>)}</ul>;
+}
+
+/** Half a ring filled as far as a share came. */
+export function Gauge({ share: s, color, children }: { share: number | null; color: string; children?: ReactNode }) {
+  const arc = "M 14 76 A 62 62 0 0 1 138 76", at = s === null ? 0 : Math.max(0, Math.min(1, s));
+  return (
+    <div className="tile-gauge" style={{ "--gauge": color } as CSSProperties}>
+      <svg viewBox="0 0 152 88" aria-hidden><path d={arc} pathLength={100} />{at > 0 && <path data-on d={arc} pathLength={100} strokeDasharray={`${at * 100} 200`} />}</svg>
+      <b>{s === null ? "–" : `${Math.floor(s * 100)}%`}</b>
+      {children}
+    </div>
+  );
+}
+
+/** One slot each: what came filled, what is owed an open one, what is not due yet a quiet one. */
+export function Slots({ filled, owed, later = 0 }: { filled: number; owed: number; later?: number }) {
+  return <div className="tile-slots" aria-hidden>{[...Array(filled).fill("in"), ...Array(owed).fill("owed"), ...Array(later).fill("later")].map((s: string, i) => <i key={i} data-is={s} />)}</div>;
+}
+
+/** Days side by side, each figure over its bar; a line across at the usual. */
+export function DayBars({ days, line }: { days: readonly { day: string; value: number | null; low?: boolean }[]; line?: number }) {
+  const top = Math.max(line ?? 0, 1, ...days.map((x) => x.value ?? 0));
+  return (
+    <ol className="tile-days" data-line={line ? "" : undefined} style={{ "--line": line ? line / top : 0 } as CSSProperties}>
+      {days.map((x, i) => <li key={x.day} data-now={i === days.length - 1 || undefined} data-low={x.low || undefined}><b>{x.value === null ? "–" : formatFigure(x.value)}</b><i aria-hidden><u style={{ blockSize: share(x.value ?? 0, top) }} /></i><span>{Number(x.day.slice(8))}</span></li>)}
+    </ol>
+  );
+}

@@ -12,6 +12,7 @@ import { userCan } from "@/lib/server/access";
 import { getCurrentUser, guardTab, hiddenTabsOf } from "@/lib/server/auth";
 import { pageDay } from "@/lib/server/pageDay";
 import { timed } from "@/lib/server/timing";
+import { dayGlance } from "@/lib/server/dayGlance";
 import { outsideFeed, todayPage } from "@/lib/server/todayPage";
 
 export const metadata = { title: "Today — ATC" };
@@ -31,6 +32,7 @@ export default async function NewTodayPage({ searchParams }: { searchParams: Pro
     const span: OutsideSpan = sp.span === "week" || sp.span === "month" ? sp.span : "day", from = span === "day" ? d.day : span === "week" ? addDaysISO(d.day, -6) : `${d.day.slice(0, 7)}-01`;
     return <>{top}<OutsidePage key={`${d.day}|${span}`} d={d} rows={await timed("new.today.outside", () => outsideFeed(from, d.day))} from={from} span={span} floor={may.floor} /></>;
   }
-  const page = await timed("new.today", () => todayPage(d, { lines: PRODUCT_LINES.filter((l) => canSeePath(hidden, "/orders", l)), ...may }));
-  return <>{top}{page ? <TodayPage key={`${d.day}|${d.shift}`} page={page} d={d} canAnswer={userCan(user, "quality.accept")} {...may} /> : <Page><PageHead title="Today" /><Empty title="No tracking data yet">The figures show once the plans and papers are in.</Empty></Page>}</>;
+  const lines = PRODUCT_LINES.filter((l) => canSeePath(hidden, "/orders", l)), glance = dayGlance(d.day, lines);
+  const page = await timed("new.today", () => todayPage(d, { lines, ...may }));
+  return <>{top}{page ? <TodayPage key={`${d.day}|${d.shift}`} page={page} glance={glance} d={d} canAnswer={userCan(user, "quality.accept")} {...may} /> : <Page><PageHead title="Today" /><Empty title="No tracking data yet">The figures show once the plans and papers are in.</Empty></Page>}</>;
 }

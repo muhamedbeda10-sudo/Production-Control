@@ -19,6 +19,7 @@ import type { PageDay } from "@/lib/domain/pageDay";
 import type { TodayPage as Feed } from "@/lib/server/todayPage";
 import type { DeptDayRow } from "@/lib/tracking/dayDepts";
 import { machinesTitle, rowMachine, type Amount, type DayMachine, type MachineState } from "@/lib/tracking/dayMachines";
+import type { DayGlance } from "@/lib/tracking/dayGlance";
 import { DayCards } from "./DayCards";
 import { DayTabs } from "./DayTabs";
 
@@ -44,7 +45,7 @@ function outsideWords(m: DayMachine): string {
 
 /** Today (#1326, ADR 0141): is the day recorded right, and what did each machine make. The cards ask, the machines stand
  *  against their usual day, and under them what the day added up to. */
-export function TodayPage({ page, d, canAnswer, records, floor }: { page: Feed; d: PageDay; canAnswer: boolean; records: boolean; floor: boolean }) {
+export function TodayPage({ page, glance, d, canAnswer, records, floor }: { page: Feed; glance: Promise<DayGlance | null>; d: PageDay; canAnswer: boolean; records: boolean; floor: boolean }) {
   const r = useRecords(page.feed, d), href = useViewHref(), [open, setOpen] = useAddress("open"), [every, setEvery] = useAddress("machines");
   const router = useRouter(), phone = useMedia("(max-width: 640px)");
   const live = r.rows.filter((e) => !e.voided), quiet = page.machines.filter((m) => m.state === "none"), machines = every === "all" ? page.machines : page.machines.filter((m) => m.state !== "none");
@@ -79,7 +80,7 @@ export function TodayPage({ page, d, canAnswer, records, floor }: { page: Feed; 
         <QuietHead>Is the day recorded right, and what did each machine make?</QuietHead>
         <PageBar label="Today: parts" views={<DayTabs here="machines" records={records} floor={floor} />} actions={<Button className="new-wide-only" icon={<Download size={16} aria-hidden />} onClick={excel}>Excel</Button>} />
         <div className="new-today">
-          {records && <DayCards page={page} d={d} rows={live} look={live.filter(r.needsLook)} canAnswer={canAnswer} floor={floor} />}
+          {records && <DayCards page={page} glance={glance} onMachine={(key) => setOpen(`m:${key}`)} d={d} rows={live} look={live.filter(r.needsLook)} canAnswer={canAnswer} floor={floor} />}
           {r.error && <Notice tone="danger">{r.error}</Notice>}
           {records && (
             <Section title={machinesTitle(page.machines)} note="Pieces as the papers write them, the whole day. The mark in the bar is its usual day">
