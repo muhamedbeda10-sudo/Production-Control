@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useRef, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Maximize2 } from "lucide-react";
-import { Button, Failed, Loading, SidePanel, useConfirm } from "hadi-ui";
+import { Maximize2 } from "lucide-react";
+import { Button, Failed, SidePanel, useConfirm } from "hadi-ui";
 import type { Thing } from "@/lib/domain/panel";
 import type { FigurePanel } from "@/lib/server/panel/figure";
 import { useLeave } from "@/components/pages/useLinksAsk";
-import { canGoBack, goBack, InPanel, panelLeave, readAheadOf, stepLook, usePanelAsk, useSteps } from "./lookStore";
+import { cameFrom, goBack, InPanel, panelLeave, readAheadOf, stepLook, useLookTitle, usePanelAsk, useSteps } from "./lookStore";
 import { FigureBody } from "./FigureBody";
 import { MachineBody } from "./MachineBody";
 import { LookHost } from "./LookHost";
@@ -17,6 +17,9 @@ import { readAhead, usePanelRead, type PanelFeed } from "./usePanelRead";
 import "./panel.css";
 
 const WHAT: Record<Thing["kind"], string> = { order: "Order", station: "Station", type: "Type", rows: "Recorded rows", figure: "Figure", machine: "Machine" };
+
+/** Tells the way back what this one is called. */
+function Titled({ of }: { of: string }) { useLookTitle(of); return null; }
 
 /** What is open beside the page (ADR 0145): the thing its address leads to, read once and kept; up and down go over the
  *  list it was pressed in; its full page is one press away, at its own address. */
@@ -50,14 +53,15 @@ export default function LookPanel({ href, thing, onClose }: { href: string; thin
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 
-  const frame = (title: string, sub: ReactNode, foot: ReactNode, body: ReactNode) => (
-    <LookHost><SidePanel panelKey={thing.key} title={title} onClose={close} actions={foot}
+  // a BoM and its order have one title: the way back says which of them it goes to
+  const from = cameFrom(), mo = /^ORDER\|MO\|(?:.*\/)?([^/]+)$/.exec(thing.key)?.[1], frame = (title: string, sub: ReactNode, foot: ReactNode, body: ReactNode) => (
+    <LookHost><SidePanel panelKey={thing.key} title={title} onClose={close} actions={foot} waiting={!data && !error} back={from ? { to: from, onBack: () => panelLeave(() => goBack()) } : undefined}
       steps={at >= 0 && steps.length > 1 ? { keys: steps.map((s) => s.key), now: thing.key, onGo: (k) => { const to = steps.find((s) => s.key === k); if (to) panelLeave(() => stepLook(to.href)); } } : undefined}
-      sub={<>{sub}<span className="thing-full">{canGoBack() && <Button icon={<ArrowLeft size={16} aria-hidden />} onClick={() => panelLeave(() => goBack())}>Back</Button>}<Button variant="main" icon={<Maximize2 size={16} aria-hidden />} onClick={full}>Open full page</Button></span></>}>
-      <InPanel.Provider value><div className="thing">{dialog}{asks}{body}</div></InPanel.Provider>
+      sub={<>{sub}<span className="thing-full"><Button variant="main" icon={<Maximize2 size={16} aria-hidden />} onClick={full}>Open full page</Button></span></>}>
+      <InPanel.Provider value><div className="thing">{dialog}{asks}<Titled of={[title, mo && !title.includes(mo) ? mo : ""].filter(Boolean).join(", ")} />{body}</div></InPanel.Provider>
     </SidePanel></LookHost>
   );
-  if (!data) return frame(WHAT[thing.kind], "", null, error ? <Failed title={error} onRetry={again} /> : <Loading rows={8} />);
+  if (!data) return frame(WHAT[thing.kind], "", null, error ? <Failed title={error} onRetry={again} /> : null);
   return bodyOf(data, href, frame);
 }
 type FrameOf = (title: string, sub: ReactNode, foot: ReactNode, body: ReactNode) => ReactNode;

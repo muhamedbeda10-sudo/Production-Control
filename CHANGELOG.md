@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-Nothing yet.
+- **Hadi 0.24.0** (#1388): in the side panel the way back names what it goes to, and the list's arrows are there again after it; Alt with the up or down arrow goes to the row before or after in every side panel; a panel stands at once with quiet lines while it is read. Each page's first load is about 4 kB lighter (the round menu's button comes after it). No figure changed.
 
 ## 2026-12-27 evening 113, Riyadh (an open side panel stands still #1379)
 
