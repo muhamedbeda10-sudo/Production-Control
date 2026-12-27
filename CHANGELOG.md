@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **The assistant, the part behind the pages** (#1329, ADR 0142): nothing on the screens yet. It reads the reports' sets, writes no figure and no name of its own, keeps its talks and counts its cost against a month's limit. Not connected until the relay's container is made (DEPLOY.md). One add-only migration (four new tables).
+
 ## 2026-12-27 morning 92, Riyadh (a model made before its order counts in its day #1321)
 
 - Deploy note: one add-only migration (`FactDept.noOrder`), nothing dropped or rewritten; the engine's version moves to B28, so the stored days are written again by themselves in the first minutes. Way back: release 91, master `9fe19d52`.

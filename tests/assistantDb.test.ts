@@ -1,0 +1,134 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Block, Message, Provider, Said } from "@/lib/server/assistant/provider";
+
+// The assistant from a question to its answer (ADR 0142) on a real PostgreSQL, with a stand-in for the model: what goes
+// out holds no real name, an answer with a figure of its own is not shown, the month's limit and the stop hold, and a
+// talk goes on letter for letter. Runs only with TRACKING_TEST_DATABASE_URL (docs/testing.md).
+const URL = process.env.TRACKING_TEST_DATABASE_URL;
+vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, unstable_cache: (f: unknown) => f }));
+vi.mock("next/headers", () => ({ cookies: async () => { throw new Error("no request"); } }));
+const ORDER = "40999-777";
+vi.mock("@/lib/server/reports/view", () => ({
+  sourceRead: async (id: string) => ({
+    args: { day: "2026-12-26", from: "2026-12-26", to: "2026-12-26", shift: "full", month: "", months: [], missingDay: null },
+    rows: id === "orders" ? [{ mo: ORDER, line: "TR", status: "Delayed", remaining: 596, due: "2026-12-20" }] : [],
+  }),
+}));
+
+const USED = { read: 1000, written: 100, kept: 0, again: 0 };
+const text = (t: string): Said => ({ content: [{ type: "thinking", thinking: "", signature: "z", a: 1 } as Block, { type: "text", text: t }], stop: "end_turn", used: USED });
+const call = (name: string, input: unknown): Said => ({ content: [{ type: "tool_use", id: "t1", name, input }], stop: "tool_use", used: USED });
+
+describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
+  let db: typeof import("@/lib/db").prisma;
+  let T: typeof import("@/lib/server/assistant/talks");
+  let owner: number, other: number;
+  const asked: Message[][] = [];
+  /** A model that says these, one after the other. */
+  const model = (...says: (Said | (() => Said | Promise<Said>))[]): Provider => ({
+    model: "claude-sonnet-5-6",
+    say: async ({ messages }) => { asked.push(structuredClone(messages) as Message[]); const s = says.shift()!; return typeof s === "function" ? s() : s; },
+  });
+  const ask = async (p: Provider, question: string, talk: number | null = null, more = false) => {
+    const { ask: a, talk: t } = await T.ask(owner, { talk, question, more, place: "/orders?line=TR" }, p);
+    await vi.waitFor(async () => expect((await T.askOf(owner, a.id))!.state).not.toBe("working"), { timeout: 5000 });
+    return { talk: t, ...(await T.askOf(owner, a.id))! };
+  };
+
+  beforeAll(async () => {
+    process.env.DATABASE_URL = URL;
+    process.env.ASSISTANT_URL = "http://relay"; process.env.ASSISTANT_SECRET = "x";
+    db = (await import("@/lib/db")).prisma;
+    T = await import("@/lib/server/assistant/talks");
+    const make = async (name: string, isOwner: boolean) => (await db.user.create({ data: { email: `${name}-${Date.now()}@x.co`, name, passwordHash: "x:y", isOwner, isAdmin: isOwner } })).id;
+    owner = (await db.user.findFirst({ where: { isOwner: true } }))?.id ?? (await make("Owner", true));
+    other = await make("Other", false);
+  });
+  beforeEach(async () => {
+    asked.length = 0;
+    await db.assistantTalk.deleteMany(); await db.assistantSpend.deleteMany();
+    await db.assistantSetup.update({ where: { id: 1 }, data: { monthMost: 50, trouble: "" } });
+  });
+  afterAll(async () => { await db?.$disconnect(); });
+
+  it("reads, answers with the real figures, and sends out no order number", async () => {
+    const r = await ask(model(call("ask_rows", { set: "orders", show: ["mo", "remaining"] }), () => text(`[[O1]] still has [[${/(a\d+)=596/.exec(JSON.stringify(asked.at(-1)))![1]}]] units.\n\nNext: Why [[O1]]? | 12 more?\nTitle: The late order`)), `ليه ${ORDER} متأخر؟`);
+    expect(r).toMatchObject({ state: "done", why: null });
+    expect(r.answer).toMatchObject({ text: `${ORDER} still has 596 units.`, next: [`Why ${ORDER}?`], orders: [ORDER], sources: [{ href: "/orders" }] });
+    expect(JSON.stringify(asked)).not.toContain("40999");
+    expect(await T.talksOf(owner)).toMatchObject([{ title: "The late order", busy: false }]);
+    expect(await db.assistantSpend.findMany()).toMatchObject([{ asks: 1 }]);
+    expect(Number((await db.assistantAsk.findFirstOrThrow()).cost)).toBeCloseTo(0.006);
+  });
+
+  it("shows no answer that writes a figure itself: it is asked again, and after the third try there is none", async () => {
+    expect((await ask(model(text("596 units."), text("Nothing is late.")), "late?")).answer!.text).toBe("Nothing is late.");
+    expect(JSON.stringify(asked[1].at(-1))).toMatch(/written by hand/);
+    expect(await ask(model(text("596"), text("twenty"), text("عشرين")), "late?")).toMatchObject({ state: "failed", why: "unsure", answer: null });
+  });
+
+  it("goes on with the talk letter for letter, and a failed question leaves no trace in it", async () => {
+    const one = await ask(model(text("Nothing is late.")), "late?");
+    await ask(model({ ...text("x"), stop: "refusal" }), "something else", one.talk);
+    await ask(model(text("Still nothing.")), "More detail", one.talk, true);
+    const last = asked.at(-1)!;
+    expect(last).toHaveLength(3);
+    expect(JSON.stringify(last.slice(0, 1))).toBe(JSON.stringify(asked[0]));
+    expect(JSON.stringify(last[1].content)).toBe(JSON.stringify(text("Nothing is late.").content));
+    expect(last[2].content).toMatch(/more detail on your last answer/);
+    expect((await T.talkOf(owner, one.talk))!.asks.map((a) => a.state)).toEqual(["done", "failed", "done"]);
+  });
+
+  it("stops at the month's limit, also between two steps", async () => {
+    await db.assistantSetup.update({ where: { id: 1 }, data: { monthMost: 0.01 } });
+    expect(await ask(model({ ...call("explain", { words: "late" }), used: { ...USED, read: 9000 } }, text("x")), "late?")).toMatchObject({ state: "failed", why: "month" });
+    await expect(T.ask(owner, { talk: null, question: "late?", more: false, place: "" }, model())).rejects.toThrow(/limit is reached/);
+    expect(await T.assistantState()).toMatchObject({ blocked: expect.stringMatching(/limit/) });
+  });
+
+  it("a person stops it and nothing of it is shown; one question at a time", async () => {
+    let go!: (s: Said) => void;
+    const { ask: a } = await T.ask(owner, { talk: null, question: "late?", more: false, place: "" }, model(() => new Promise<Said>((ok) => { go = ok; })));
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    await expect(T.ask(owner, { talk: null, question: "again", more: false, place: "" }, model())).rejects.toThrow(/still answering/);
+    await T.stop(owner, a.id);
+    go(text("Nothing is late."));
+    await vi.waitFor(async () => expect(Number((await db.assistantAsk.findFirstOrThrow()).cost)).toBeGreaterThan(0));
+    await new Promise((ok) => setTimeout(ok, 100));
+    expect(await T.askOf(owner, a.id)).toMatchObject({ state: "stopped", answer: null });
+    expect((await db.assistantTalk.findFirstOrThrow()).said).toBe("[]");
+  });
+
+  it("ends a question that looks up without end, and one lost with its server", async () => {
+    const r = await ask(model(...Array.from({ length: 12 }, () => call("explain", { words: "late" }))), "late?");
+    expect(r).toMatchObject({ state: "failed", why: "steps" });
+    expect(asked.length).toBeLessThanOrEqual(10);
+    const lost = await db.assistantAsk.create({ data: { talkId: r.talk, question: "x", seenAt: new Date(Date.now() - 600_000) } });
+    expect(await T.askOf(owner, lost.id)).toMatchObject({ state: "failed" });
+  });
+
+  it("a key that is refused is kept for Setup and gone with the next answer", async () => {
+    const { Away } = await import("@/lib/server/assistant/provider");
+    expect(await ask(model(() => { throw new Away("key"); }), "late?")).toMatchObject({ why: "key" });
+    expect((await T.assistantState()).trouble).toMatch(/key/);
+    await ask(model(text("Nothing.")), "late?");
+    expect((await T.assistantState()).trouble).toBe("");
+  });
+
+  it("a talk is its person's alone, and old ones go unless pinned", async () => {
+    const { talk, id } = await ask(model(text("Nothing.")), "late?");
+    expect(await T.talkOf(other, talk)).toBeNull();
+    expect(await T.askOf(other, id)).toBeNull();
+    await expect(T.changeTalk(other, { id: talk, remove: true })).rejects.toThrow(/not there/);
+    await T.changeTalk(owner, { id: talk, pinned: true });
+    await db.assistantTalk.updateMany({ data: { lastAt: new Date(Date.now() - 40 * 86_400_000) } });
+    await ask(model(text("Nothing.")), "late?");
+    expect(await T.talksOf(owner)).toHaveLength(2);
+    await T.changeTalk(owner, { id: talk, title: "Mine" });
+    await db.$executeRaw`UPDATE "AssistantTalk" SET "pinned" = false WHERE "id" = ${talk}`;
+    expect((await T.talksOf(owner, "mine"))[0]).toMatchObject({ title: "Mine" });
+    await ask(model(text("Nothing.")), "late?");
+    expect(await T.talkOf(owner, talk)).toBeNull();
+  });
+});

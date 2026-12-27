@@ -1,6 +1,9 @@
 {
   "not-audited": {
     "AiFile": 1,
+    "AssistantAsk": 1,
+    "AssistantSpend": 1,
+    "AssistantTalk": 1,
     "AuditLog": 1,
     "ClosingCutover": 1,
     "ClosingCutoverRun": 1,

@@ -34,7 +34,7 @@ Product: `docs/product.md`. Pages: `docs/design-system.md`. System: `docs/system
 | Tables and entry | Applied | Hadi's `DataTable` everywhere, corrected in place, looks kept on the account. Hadi's check still counts 5 tables drawn by hand (print and typing) |
 | Reports and exports | Partly | The frame is Hadi's; what is inside the Production report, its widths and its Excel are the owner's own layout and stay |
 | The style | Partly | Hadi's, light and dark. 7 colours in `charts.css` are the app's own: the component colours the owner knows |
-| The assistant | Not applied | The owner took AI out of the app on 13-12; Claude works through the API |
+| The assistant | Partly | On its way since 27-12 (ADR 0142): the part behind the pages stands, no figure and no name of its own; the panel follows (#1330) |
 | The phone and the floor | Partly | Orders and Records are cards, no page moves sideways. The weekly plan, the parts maps and a report's sheet still move inside their frame; buttons are 44 px on touch, links in a line, the tick boxes and the heads of those three tables are smaller; a real phone was not tried |
 | After the release | Applied | The tests stand before `master`; errors are kept in `ErrorLog` |
 | The papers | Partly | Asks, product, system and checklist are kept. The old check's line is closed since 26-12; its first pieces were written after the work, not during it |

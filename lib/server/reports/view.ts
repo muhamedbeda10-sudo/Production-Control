@@ -160,6 +160,14 @@ export async function sliceChoices(spec: ReportSpec, a: ReportArgs, now = new Da
   }));
 }
 
+/** One source's rows for the filters asked, the same rows a report on them reads (the assistant's reads, ADR 0142). */
+export async function sourceRead(id: SourceId, sp: Record<string, string>, now = new Date()): Promise<{ rows: Row[]; args: ReportArgs } | null> {
+  const src = sourceOf(id)!;
+  const kinds = [src.grain === "period" || (src.days && sp.from) ? "period" : "day", ...(src.takes.includes("shift") ? ["shift"] : []), ...(src.takes.includes("planMonth") ? ["planMonth"] : [])] as ReportSpec["filters"][number]["kind"][];
+  const args = await reportArgs({ v: 1, title: id, filters: kinds.map((kind) => ({ kind, ...(kind === "period" ? { default: NEWEST_DAY } : {}) })), pages: [] }, sp, now);
+  return args && { rows: args.missingDay ? [] : await rowsOf({ source: id }, args, now), args };
+}
+
 export interface SectionView { title?: string; note?: string; span?: number; cols?: number; id?: string; accent?: Accent; views: BlockView[]; failed: string[];
   /** Each query's rows as the blocks read them: the Excel file's Data sheet (#890); only when run for the file. */
   data?: Map<Query, Row[]> }

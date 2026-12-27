@@ -1,0 +1,36 @@
+// What a finished answer of the assistant holds, and the words for a question that got none (ADR 0142).
+
+import type { Button, SourceRead } from "./ledger";
+
+export interface AssistantAnswer {
+  /** Its words with the real figures and names in them (Hadi's `readAnswer` takes them apart). */
+  text: string;
+  next: string[];
+  buttons: Button[];
+  sources: SourceRead[];
+  /** The orders it names, for a link on each. */
+  orders: string[];
+}
+
+export type AskState = "working" | "done" | "failed" | "stopped";
+export type Why = "month" | "away" | "key" | "credit" | "off" | "right" | "unsure" | "long" | "declined" | "steps" | "fault";
+
+export const WHY_SAID: Readonly<Record<Why, string>> = {
+  month: "The month's limit is reached. It answers again on the first of the month, or when the limit in Setup is raised.",
+  away: "The assistant's service does not answer just now. Try again in a minute.",
+  key: "The assistant's key is not accepted. It has to be put right on the server.",
+  credit: "The credit of the assistant's account is used up. It answers again once it is topped up.",
+  off: "The assistant is not connected yet.",
+  right: "This account may not use the assistant.",
+  unsure: "It could not write an answer whose every figure comes from the records, so none is shown. Ask it another way.",
+  long: "The answer grew too long. Ask for a part of it.",
+  declined: "The assistant does not answer this question.",
+  steps: "It would have to look up too much for this. Ask for a part of it.",
+  fault: "Something went wrong on our side. Ask again.",
+};
+/** These end no question alone: the box is closed until somebody puts them right. */
+export const BLOCKS: ReadonlySet<Why> = new Set(["month", "key", "credit", "off", "right"]);
+
+export const QUESTION_MOST = 2000, TITLE_MOST = 80;
+/** A talk is gone this many days after its last question, unless it is pinned. */
+export const TALK_DAYS = 30;

@@ -1,6 +1,6 @@
 # Production-control assistant
 
-Since 13-12 the app has no chat (ADR 0077): these read tools and cards are what the project's Claude and Hermes reach through the API (`docs/features/api.md`); "the chat" below is the API's caller.
+Since 13-12 the app has no chat (ADR 0142): these read tools and cards are what the project's Claude and Hermes reach through the API (`docs/features/api.md`); "the chat" below is the API's caller.
 
 The assistant supports decisions by reading the app's live data through its read-only tools — and the cutting planner's comparisons and what-ifs, which save nothing — and answering in the chat (feature 12, `docs/features/12-ai-assistant.md`).
 It can review the plan, read output, holds, shifts, machine stops and material, and explain what it finds.
