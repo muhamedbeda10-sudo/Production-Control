@@ -4,7 +4,7 @@
 @media screen {
   .hd-root:is([data-theme="dark"], .dark) {
     --hd-bg: #141414; --hd-surface: #1e1e1f; --hd-quiet: #2a2a2b;
-    --hd-text: #e6e6e6; --hd-soft: #cfcfd0; --hd-muted: #b4b4b5;
+    --hd-text: #e6e6e6; --hd-soft: #d6d6d7; --hd-muted: #c8c8c9;
     --hd-border: #383839; --hd-track: #383839; --hd-rule: #474748; --hd-edge: #8a8a8b;
     --hd-brand-tint: #22342a; --hd-link: #93d6b4;
     --hd-success: #74cfa3; --hd-success-tint: #203229; --hd-success-fill: #35906f;
