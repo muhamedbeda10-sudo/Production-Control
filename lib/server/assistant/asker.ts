@@ -172,10 +172,12 @@ async function lookedUp(ask: Ask, desk: Desk, calls: readonly Block[], last: boo
   return last ? [...out, { type: "text", text: LAST }] : out;
 }
 
-/** What the person did with the changes under the answer before this question. */
+/** Changes of a talk whose state is said again with each question: the newest. */
+const TOLD_MOST = 10;
+/** What the person did with the changes prepared in this talk: one may be pressed questions later. */
 async function lastCards(ask: Ask, desk: Desk): Promise<string> {
-  const last = await prisma.assistantAsk.findFirst({ where: { talkId: ask.talkId, state: "done", id: { lt: ask.id } }, orderBy: { id: "desc" }, select: { answer: true } });
-  return cardsTold(desk, (last?.answer as unknown as AssistantAnswer | null)?.cards ?? []);
+  const before = await prisma.assistantAsk.findMany({ where: { talkId: ask.talkId, state: "done", id: { lt: ask.id } }, orderBy: { id: "desc" }, select: { answer: true } });
+  return cardsTold(desk, before.flatMap((a) => (a.answer as unknown as AssistantAnswer | null)?.cards ?? []).slice(0, TOLD_MOST));
 }
 
 /** What stands around the question. A talk can go on after midnight and its past is never changed, so the day is said

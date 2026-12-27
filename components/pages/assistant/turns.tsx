@@ -31,7 +31,7 @@ export function turnsOf(asks: readonly AskShown[], onCard: (card: CardShown, sav
           ...(sources.length > 0 && { basis: "From the app's records" }),
           sources: sources.map((s) => ({ label: s.title, ...(s.said && { note: s.said }), ...(s.href && { href: s.href }) })),
           ...(buttons.length + cards.length > 0 && { body: <>
-            {cards.map((c) => <Proposal key={c.id} title={c.title} changes={c.changes} state={c.state} applyLabel={c.save} onApply={() => onCard(c, true)} onDiscard={() => onCard(c, false)} result={c.error || undefined} />)}
+            {cards.map((c) => <div key={c.id} className={c.state === "failed" ? "new-card-over" : undefined}><Proposal title={c.title} changes={c.changes} state={c.state} applyLabel={c.save} onApply={() => onCard(c, true)} onDiscard={() => onCard(c, false)} result={c.error || undefined} /></div>)}
             {buttons.length > 0 && <div className="hd-row new-ask-ways">{buttons.map((b) => <NextLink key={b.href + b.label} href={b.href} className="hd-btn"><span dir="auto">{b.label}</span></NextLink>)}</div>}
           </> }),
         }),

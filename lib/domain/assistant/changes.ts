@@ -5,7 +5,7 @@ import type { JsonSchema, ObjectSchema } from "@/lib/domain/aiInput";
 import type { AiActionStatus } from "@/lib/domain/aiActions";
 import { DELAY_REASONS, RECOVERY_MAX } from "@/lib/domain/delayNotes";
 import { DOWNTIME_REASONS, MAX_STOP_HOURS, STOP_STEP } from "@/lib/domain/downtime";
-import { ROSTER_DEPTS } from "@/lib/domain/shifts";
+import { ROSTER_DEPTS, WORK_CENTRES } from "@/lib/domain/shifts";
 
 export interface ChangeDef {
   name: string; /** The app's card it fills in. */ card: string;
@@ -21,7 +21,7 @@ const CLOCK: JsonSchema = { type: "string", pattern: "^([01]\\d|2[0-3]):[0-5]\\d
 export const CHANGES: readonly ChangeDef[] = [
   {
     name: "prepare_delay_reason", card: "propose_delay_note", save: "Save the reason", orders: ["mo"], days: ["expected"],
-    description: "Prepares the reason a late order (Delayed) is late, with what is done about it and the day it is expected. A new one stands above the older ones.",
+    description: "Prepares the reason a late order (Delayed) is late, with what is done about it and the day it is expected. A new one stands above the older ones. What is done about it and the day stay as they were unless the person said them.",
     input_schema: obj({
       mo: { type: "string", description: "the order's symbol" }, reason: { type: "string", enum: [...DELAY_REASONS], description: "the one the person's words mean; ask when none does" },
       action: { type: "string", maxLength: RECOVERY_MAX, description: "what is done about it, in the person's own words" }, expected: { type: "string", description: DAY },
@@ -38,6 +38,7 @@ export const CHANGES: readonly ChangeDef[] = [
     input_schema: obj({
       day: { type: "string", description: DAY }, machine: { type: "string", maxLength: 120, description: "its name as find gives it" },
       dept: { type: "string", enum: [...ROSTER_DEPTS], description: "only for equipment that is no machine of the app" },
+      centre: { type: "string", enum: [...WORK_CENTRES], description: "only for such equipment in Cut" },
       start: CLOCK, end: CLOCK, end_day: { type: "string", description: `${DAY}; only when it ended on a later day` },
       hours: { type: "number", minimum: STOP_STEP, maximum: MAX_STOP_HOURS }, shift: SHIFT,
       reason_code: { type: "string", enum: DOWNTIME_REASONS.map((r) => r.code), description: DOWNTIME_REASONS.map((r) => `${r.code} = ${r.label}`).join(", ") },

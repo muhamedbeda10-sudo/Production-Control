@@ -23,11 +23,11 @@ import { logError } from "@/lib/server/errorLog";
 import { oncePerInputs } from "@/lib/server/perInputs";
 import { listReports } from "@/lib/server/reports/store";
 import { sourceRead } from "@/lib/server/reports/view";
-import { prepared } from "./cards";
+import { goingOut, prepared } from "./cards";
 
 // What the assistant's tools do (ADR 0142): each reads what the pages and the reports read, and hands the model symbols.
 
-export interface Desk { ledger: Ledger; names: Names; now: Date; /** Whose question it is. */ userId: number; /** The changes prepared for this answer. */ cards: { id: number; title: string }[] }
+export interface Desk { ledger: Ledger; names: Names; now: Date; /** Whose question it is. */ userId: number; /** The changes prepared for this answer. */ cards: { id: number; key: string }[] }
 
 /** The names of the plans in force, the open orders and the accounts: what is hidden in the words a person types. */
 const planNames = oncePerInputs(async (): Promise<{ k: NameLetter; names: string[] }[]> => {
@@ -208,7 +208,7 @@ export async function carriedOut(d: Desk, name: string, input: unknown): Promise
     const said = change ? await prepared(d, change, i) : name === "ask_rows" ? await askRows(d, i) : name === "look_at_order" ? await lookAtOrder(d, i) : name === "work_out" ? workedOut(i as WorkIn, d.ledger) : name === "find" ? await find(d, i) : name === "explain" ? await explain(d, i) : openPage(d, i);
     return { said, refused: false };
   } catch (e) {
-    if (e instanceof Refused) return { said: d.names.hidden(e.message, d.ledger, true), refused: true }; // no real name, whatever the refusal quotes
+    if (e instanceof Refused) return { said: goingOut(d, e.message), refused: true }; // no real name, whatever the refusal quotes
     logError(`the assistant's ${name}`, e);
     return { said: "It could not be read just now. Say that this part could not be read.", refused: true };
   }

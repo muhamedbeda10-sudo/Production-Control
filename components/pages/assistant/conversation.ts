@@ -119,6 +119,17 @@ export async function stopIt(): Promise<string | null> {
   return r ? (r.ok ? null : r.error) : NOT_STOPPED;
 }
 
+const SAVING_EVERY = 1000, SAVING_MOST = 60;
+/** A change still being saved when its answer was read: looked at until it says how it ended. */
+async function settled(askId: number, cardId: number): Promise<CardShown | null> {
+  for (let i = 0; i < SAVING_MOST; i++) {
+    const now = await read<AskShown>(`ask=${askId}`), c = now.ok ? now.data.cards.find((x) => x.id === cardId) : undefined;
+    if (c && c.state !== "busy") return c;
+    if (!now.ok && i > 2) return null;
+    await new Promise((f) => window.setTimeout(f, SAVING_EVERY));
+  }
+  return null;
+}
 const putCard = (c: CardShown) => set({ asks: held.asks.map((a) => (a.cards.some((x) => x.id === c.id) ? { ...a, cards: a.cards.map((x) => (x.id === c.id ? c : x)) } : a)) });
 /** The person's press on a change it prepared; says why when it was not saved. */
 export async function pressCard(card: CardShown, save: boolean): Promise<string | null> {
@@ -127,8 +138,8 @@ export async function pressCard(card: CardShown, save: boolean): Promise<string 
   const r = await decideAssistantCard({ id: card.id, save }).catch(() => null);
   if (r?.ok) { putCard(r.data); return r.data.error || null; }
   // it may have been saved although its reply was lost: the server says how it stands
-  const on = held.asks.find((a) => a.cards.some((x) => x.id === card.id)), now = on && await read<AskShown>(`ask=${on.id}`);
-  putCard((now?.ok && now.data.cards.find((x) => x.id === card.id)) || card);
+  const on = held.asks.find((a) => a.cards.some((x) => x.id === card.id));
+  putCard((on && await settled(on.id, card.id)) || card);
   return r?.error ?? "The connection was lost. Look whether it says saved before you press again.";
 }
 

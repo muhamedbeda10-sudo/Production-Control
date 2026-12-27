@@ -35,12 +35,15 @@ function real(d: Desk, def: ChangeDef, input: Record<string, unknown>): Record<s
       if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Refused(`"${k}" is a day: write it as year-month-day.`);
       return [k, day];
     }
-    // a word of the person's own: a symbol in it is the name it stands for, and no other symbol belongs in it
-    const said = d.ledger.nameOf(v)?.label ?? d.ledger.filled(v);
-    if (said.includes("[[")) throw new Refused(`"${k}" holds a symbol that was never given.`);
+    // a word of the person's own, or a machine: a symbol in it is what it stands for, and no other symbol belongs in it
+    const said = d.ledger.meant(v);
+    if (said.includes("[[") || /^a\d+$/.test(said.trim())) throw new Refused(`"${k}" holds a symbol that was never given.`);
     return [k, said];
   }));
 }
+
+/** Words of the app for the model: neither a name of the plans nor one that this talk has hidden already. */
+export const goingOut = (d: Desk, said: string): string => d.ledger.covered(d.names.hidden(said, d.ledger, true));
 
 /** Prepares one change for the person to press. What the model is told holds no real name. */
 export async function prepared(d: Desk, def: ChangeDef, raw: Record<string, unknown>): Promise<string> {
@@ -59,11 +62,14 @@ export async function prepared(d: Desk, def: ChangeDef, raw: Record<string, unkn
     return tool.run(checked.input, { user, hidden, now: d.now, todayISO: factoryDayISO(d.now), toolUseId: `${MARK}${randomUUID()}` });
   });
   if (!got?.ok || !got.action) throw new Refused(got?.text ?? "This account may not make this change. Say so.");
-  // the same change prepared again, put right, stands in the place of the one before
-  const again = d.cards.findIndex((c) => c.title === got.action!.title);
+  // an order has one reason and a shift one mark: put right, it stands in the place of the one before. Two stops are two,
+  // unless they are the same letter for letter
+  const what = def.card === "propose_machine_stop" ? JSON.stringify(got.action.changes) : def.card === "propose_delay_note" ? String(input.mo) : `${input.day} ${input.shift} ${input.dept}`, key = `${def.card} ${what}`;
+  const again = d.cards.findIndex((c) => c.key === key);
   if (again >= 0) d.cards.splice(again, 1);
-  d.cards.push({ id: got.action.id, title: got.action.title });
-  return "Prepared. The app shows it whole under your answer, with the button that saves it. Nothing is saved yet: say in one sentence what is ready, and that it is saved when they press.";
+  d.cards.push({ id: got.action.id, key });
+  const ready = d.cards.length > 1 ? ` ${d.cards.length} changes are ready under this answer now.` : "";
+  return `${again >= 0 ? "Prepared, in the place of the one before." : "Prepared."}${ready} The app shows it whole under your answer, with the button that saves it. Nothing is saved yet: say in one sentence what is ready, and that it is saved when they press.`;
 }
 
 /** Its days as the pages write them. */
@@ -86,14 +92,16 @@ export async function cardsOf(userId: number, ids: readonly number[]): Promise<M
 
 /** The person's press: saved through the page's own write as them, or left. */
 export async function decideCard(user: User, id: number, save: boolean): Promise<CardShown> {
-  if (!(await cardsOf(user.id, [id])).size) throw new UserError(GONE, "stale");
+  // only one that stands under an answer the person was shown
+  const under = await prisma.assistantAsk.count({ where: { talk: { userId: user.id }, state: "done", answer: { path: ["cards"], array_contains: [id] } } });
+  if (!under || !(await cardsOf(user.id, [id])).size) throw new UserError(GONE, "stale");
   const r = await decideAiAction(user, id, save, AI_ACTIONS);
   if (!r.ok) throw new UserError(r.error);
   return (await cardsOf(user.id, [id])).get(id)!;
 }
 
-/** What became of the cards of the answer before, for the model: it does not see the presses. */
+/** What became of the cards of this talk, for the model: it does not see the presses. */
 export async function cardsTold(d: Desk, ids: readonly number[]): Promise<string> {
   const cards = [...(await cardsOf(d.userId, ids)).values()];
-  return cards.length ? `Of the changes you prepared last: ${cards.map((c) => `${d.names.hidden(c.title, d.ledger, true)}: ${CARD_TOLD[c.state]}`).join("; ")}.` : "";
+  return cards.length ? `Of the changes you prepared in this talk: ${cards.map((c) => `${goingOut(d, c.title)}: ${CARD_TOLD[c.state]}`).join("; ")}.` : "";
 }

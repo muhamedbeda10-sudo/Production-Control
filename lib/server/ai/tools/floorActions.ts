@@ -1,9 +1,9 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { normMo } from "@/lib/domain/mo";
-import { toISODate } from "@/lib/domain/dates";
+import { isoOf, serialOf, toISODate } from "@/lib/domain/dates";
 import { CANCEL_NEEDS_NOTE, CLOSEOUT_STATUSES } from "@/lib/domain/closeout";
-import { DOWNTIME_REASONS, downtimeLabel } from "@/lib/domain/downtime";
+import { DOWNTIME_REASONS, downtimeLabel, stopHours } from "@/lib/domain/downtime";
 import { ROSTER_DEPTS, WORK_CENTRES } from "@/lib/domain/shifts";
 import { addStop, deleteStop, reviewAddStop, reviewUpdateStop, updateStop, type AddStopForm, type StopReview, type UpdateStopForm } from "@/lib/server/downtimeWrites";
 import { FIGURE_SCREENS } from "@/lib/server/refresh";
@@ -73,12 +73,13 @@ const noProductionCard: ActionDef<NoProdIn> = {
 
 interface DelayIn { day: string; mo: string; reason: string; action?: string; expected?: string }
 
-/** What a note holds now; the sheets wrote a dash for nothing. */
-const typed = (v: unknown) => { const t = String(v ?? "").trim(); return t && t !== "-" ? t : "none"; };
+/** What an order's notes hold now, as a card shows it: a day may stand as its number, and a dash for nothing. */
+const typed = (v: unknown) => { const t = typeof v === "number" ? isoOf(Math.floor(v)) : String(v ?? "").trim(); return t && t !== "-" ? t : "none"; };
+const heldOf = (o: { delayReason: unknown; recoveryAction: unknown; expectedTyped: unknown }) => ({ reason: typed(o.delayReason), action: typed(o.recoveryAction), expected: typed(o.expectedTyped) });
 
 const delayNoteCard: ActionDef<DelayIn> = {
   name: "propose_delay_note", title: "Note why an MO is delayed", access: "report.delays", screens: FIGURE_SCREENS,
-  description: `PROPOSE keeping a delayed MO's note on Orders (was the Management report), as its row does: the delay reason (one of ${DELAY_REASONS.join(", ")}), the recovery plan in words and the expected completion day, for a report day on which the MO is Delayed (every line). A note is never changed: a new one is kept after it (the newest shows). It changes nothing by itself: it shows the person an approval card; kept only when they tap Approve, as them.`,
+  description: `PROPOSE keeping a delayed MO's note on Orders (was the Management report), as its row does: the delay reason (one of ${DELAY_REASONS.join(", ")}), the recovery plan in words and the expected completion day, for a report day on which the MO is Delayed (every line). A recovery plan or an expected day left out stays as the older note has it. A note is never changed: a new one is kept after it (the newest shows). It changes nothing by itself: it shows the person an approval card; kept only when they tap Approve, as them.`,
   schema: {
     type: "object", additionalProperties: false, required: ["day", "mo", "reason"],
     properties: {
@@ -96,20 +97,30 @@ const delayNoteCard: ActionDef<DelayIn> = {
     if (!hits.length) return `${i.mo} is not in the plans.`;
     const o = hits.find((x) => x.status === "Delayed") ?? hits[0];
     if (hits.filter((x) => x.status === "Delayed").length > 1) return `${i.mo} is Delayed on more than one plan row: note it on the Orders page.`;
-    const n = delayNoteSchema.safeParse({ day: i.day, moKey: o.moKey, reason: i.reason, action: i.action ?? "", expected: i.expected ?? null });
+    const n = delayNoteSchema.safeParse({ day: i.day, moKey: o.moKey, reason: i.reason, action: i.action ?? "", expected: i.expected ?? null }), held = heldOf(o);
     if (!n.success) return n.error.issues[0]?.message ?? "Check the note.";
     if (o.status !== "Delayed") return `Only a delayed MO takes a delay note: ${o.mo} is ${o.status || "not planned"} on ${i.day}.`;
+    // what was not said is left out of the note, so the older one's stands (as saveDelayReasons keeps it)
+    const { action, expected, ...said } = n.data, note = { ...said, ...(i.action !== undefined && { action }), ...(i.expected !== undefined && { expected }) };
     return {
       title: `Delay note for ${o.mo}`,
       summary: `Kept as Orders keeps a note (a new MO Follow-up row), by the person; it shows on the Orders page and in the reports from ${i.day}.`,
       changes: [
-        { label: "Delay reason", before: typed(o.delayReason), after: n.data.reason },
-        { label: "Recovery plan", before: typed(o.recoveryAction), after: n.data.action || "none" },
-        { label: "Expected completion", before: typed(o.expectedTyped), after: n.data.expected ?? "none" },
+        { label: "Delay reason", before: held.reason, after: n.data.reason },
+        { label: "Recovery plan", ...(i.action !== undefined && { before: held.action }), after: i.action !== undefined ? action || "none" : held.action },
+        { label: "Expected completion", ...(i.expected !== undefined && { before: held.expected }), after: i.expected !== undefined ? expected ?? "none" : held.expected },
+        { label: "Noted on", after: i.day },
       ],
       risk: "low",
-      snapshot: { note: n.data },
+      snapshot: { note, held },
     };
+  },
+  async recheck(i, snapshot) {
+    const orders = (await reportFor(i.day, "full"))?.out.result?.orders.filter((o) => o.moKey === (snapshot.note as { moKey: string }).moKey) ?? [];
+    const o = orders.find((x) => x.status === "Delayed") ?? orders[0];
+    // a card made before the notes were kept in it
+    const held = snapshot.held as ReturnType<typeof heldOf> | undefined, now = o && heldOf(o);
+    return held && now && (now.reason !== held.reason || now.action !== held.action || now.expected !== held.expected) ? "Its notes changed after this card was made: ask for it again." : null;
   },
   async execute(_i, by, snapshot) {
     const res = await saveDelayNote(snapshot.note as Parameters<typeof saveDelayNote>[0], actorOf(by));
@@ -151,6 +162,16 @@ const machineStopCard: ActionDef<StopIn> = {
       paper: { type: "integer", minimum: 1, description: "The recording of the paper the stop was read from (propose_record_papers' result, get_day_papers' recording): Records shows the stop with that paper. Leave it out when no paper wrote it." },
       record_anyway: STOP_ANYWAY,
     },
+  },
+  /** The day it ended and the quarters of an hour that will be saved, so that the card shows them. */
+  parse(raw) {
+    const i = raw as unknown as StopIn, day = serialOf(i.day);
+    if (day === null) return "That day is not on the calendar.";
+    return {
+      ...i,
+      ...(i.start && i.end && !i.end_day && { end_day: i.end < i.start ? isoOf(day + 1) : i.day }),
+      ...(i.hours !== undefined && { hours: stopHours(i.hours) }),
+    };
   },
   async prepare(i) {
     if (!i.start && (i.end || i.end_day)) return "An end needs its start: with no clock time on the paper, send hours and shift only.";

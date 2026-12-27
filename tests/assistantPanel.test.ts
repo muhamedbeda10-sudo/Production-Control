@@ -1,3 +1,6 @@
+import { createElement } from "react";
+import { HadiProvider } from "hadi-ui";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { turnsOf as turns } from "@/components/pages/assistant/turns";
 import { withOrders } from "@/lib/domain/assistant/links";
@@ -59,5 +62,20 @@ describe("the turns of a conversation", () => {
   });
   it("draw an answer kept without a part that came later", () => {
     expect(() => turnsOf([asked({ answer: { text: "Yes." } as AskShown["answer"] })])).not.toThrow();
+  });
+});
+
+describe("the changes under an answer", () => {
+  const card = { id: 7, title: "Stop on GR", changes: [{ field: "Duration", after: "2 h" }], state: "waiting" as const, save: "Record the stop", error: "" };
+  const drawn = (c: Partial<AskShown["cards"][number]>) => {
+    const [, a] = turnsOf([asked({ answer: { text: "Ready.", next: [], buttons: [], sources: [], orders: [] }, cards: [{ ...card, ...c }] })]);
+    return renderToStaticMarkup(createElement(HadiProvider, { children: a.body }));
+  };
+  it("show what will be saved and the button that saves it", () => {
+    expect(drawn({})).toMatch(/Stop on GR.*Duration.*2 h.*Record the stop/);
+    expect(drawn({ state: "done" })).not.toContain("Record the stop");
+  });
+  it("say why one was not saved, and offer no press that does nothing", () => {
+    expect(drawn({ state: "failed", error: "GR stood then already." })).toMatch(/new-card-over.*GR stood then already\./);
   });
 });

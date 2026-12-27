@@ -275,3 +275,16 @@ describe("the answer's parts, the pages and the money", () => {
     expect(monthState(0, 0)).toBe("reached");
   });
 });
+
+describe("the person's words that come back in a change", () => {
+  const ledger = new Ledger(); ledger.name("O", "71001"); ledger.text("B4-05", "machine");
+  it("hold the real names where a symbol stands, bare or in its brackets", () => {
+    expect(ledger.meant("مستني O1")).toBe("مستني 71001");
+    expect(ledger.meant("لO1 و [[O1]]")).toBe("ل71001 و 71001");
+    expect(ledger.meant("a1")).toBe("B4-05");
+    expect(ledger.meant("O12, B4-05, KO1")).toBe("O12, B4-05, KO1"); // never given, or no symbol
+  });
+  it("go out again behind the same symbol", () => {
+    expect(ledger.covered("No machine 71001 on the list, 710012 is one.")).toBe("No machine O1 on the list, 710012 is one.");
+  });
+});

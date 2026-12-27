@@ -51,6 +51,18 @@ describe("a change it prepared", () => {
     expect(await c.pressCard(card, true)).toMatch(/connection was lost/);
     expect(look().asks[0].cards[0].state).toBe("done");
   });
+  it("still being saved when its reply was lost is looked at until it ended", async () => {
+    actions.decideAssistantCard.mockRejectedValue(new Error("lost"));
+    const card = await open();
+    asks[5] = row(5, { state: "done", cards: [{ ...CARD, state: "busy" }] });
+    const pressed = c.pressCard(card, true);
+    await pass(1500);
+    expect(look().asks[0].cards[0].state).toBe("busy");
+    asks[5] = row(5, { state: "done", cards: [{ ...CARD, state: "done" }] });
+    await pass(1500);
+    await pressed;
+    expect(look().asks[0].cards[0].state).toBe("done");
+  });
 });
 
 describe("the open conversation", () => {

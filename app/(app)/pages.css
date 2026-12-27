@@ -393,6 +393,8 @@ p.new-links { display: flex; }
 .new-stop-bars { min-inline-size: 0; padding: var(--hd-space-2) var(--hd-gutter) 0; }
 /* The assistant (ADR 0142): the app's own buttons in an answer; under it Hadi keeps the width of a sign for each. */
 .new-ask-ways { flex-wrap: wrap; }
+/* a change that could not be saved is asked for again: it runs once, so its buttons are gone */
+.new-card-over .hd-btn { display: none; }
 .hd-root .hd-answer-tools .new-ask-more { inline-size: auto; padding-inline: 12px; white-space: nowrap; }
 
 /* The menu's models: one sheet, five across, at rest above and lit below */
