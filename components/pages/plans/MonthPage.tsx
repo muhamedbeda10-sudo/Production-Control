@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode, CSSProperties } from "react";
-import { Bridge, DataTable, Empty, Link, LyingBars, Notice, Section, Segmented, Status, useMedia, type Column } from "hadi-ui";
+import { Bridge, DataTable, Empty, Link, Loading, LyingBars, Notice, Section, Segmented, Status, useMedia, type Column } from "hadi-ui";
 import { Page } from "@/components/pages/Page";
 import { downloadWorkbook } from "@/components/downloadXlsx";
 import { LineSign } from "@/components/pages/PartSign";
@@ -11,6 +11,7 @@ import { PlansTabs } from "@/components/pages/plans/PlansTabs";
 import { QuietHead } from "@/components/pages/QuietHead";
 import { FactoryMap, WeekDays } from "@/components/pages/OrdersLazyViews";
 import { useOpen } from "@/components/pages/panel/useOpen";
+import { useLater } from "@/components/pages/useLater";
 import { useAddress } from "@/components/pages/useAddress";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { hrefWithLine, LINE_NAME, lineParam, type ProductLine } from "@/lib/domain/lines";
@@ -34,19 +35,19 @@ const ordersOf = (r: { line: ProductLine; month: string }, d: PageDay) => dayHre
 /** Plans (#1325, ADR 0141, R016, R022, R023): will each line's month finish, what is left of the work by type, which
  *  station has the longest queue, and how the week goes. `late` = the late orders by day, `ended` = the weeks before:
  *  both come in after the page. */
-export function MonthPage({ plan, d, late, ended }: { plan: PlansOverview; d: PageDay; late: ReactNode; ended: ReactNode }) {
-  const open = useOpen(), phone = useMedia("(max-width: 640px)"), [ofRaw, setOf] = useAddress("of");
+export function MonthPage({ plan: first, later, d, late, ended }: { plan: PlansOverview; /** The same page once its queues are read; null = they are there. */ later: Promise<PlansOverview> | null; d: PageDay; late: ReactNode; ended: ReactNode }) {
+  const plan = useLater(first, later), open = useOpen(), phone = useMedia("(max-width: 640px)"), [ofRaw, setOf] = useAddress("of");
   const asked = lineParam(ofRaw), of = plan.types.find((t) => t.line === asked) ?? plan.types[0], over = plan.workDays <= 0;
   const mapped = plan.map.find((m) => m.line === asked)?.line ?? plan.map[0]?.line;
   const grew = plan.roads.flatMap((r) => (r.plan?.grew ? [{ r, plan: r.plan, g: r.plan.grew }] : [])), week = plan.week, weekHref = dayHref(plansHref("week"), d);
   return (
     <Page>
       <QuietHead>Will the plan finish, and what changed in it?</QuietHead>
-      <Strip label="Plans" views={<PlansTabs here="month" d={d} week={plan.types.some((t) => t.line === "TR")} />} excel={{ run: async () => downloadWorkbook((await import("./monthSheets")).monthSheets(plan), `Plans ${d.day}`) }} />
+      <Strip label="Plans" views={<PlansTabs here="month" d={d} week={plan.types.some((t) => t.line === "TR")} />} excel={{ run: async () => downloadWorkbook((await import("./monthSheets")).monthSheets(plan.queuesAre === "reading" && later ? await later : plan), `Plans ${d.day}`) }} />
       <div className="new-today new-month">
-        <Section title={plan.queuesAre === "failed" ? "The queues are not known just now" : plan.queuesAre === "early" ? `Nothing is recorded up to ${formatDayShort(d.day)}` : mapTitle(plan.map)} note={plan.queuesAre === "read" ? `Working days to clear what waits, papers up to ${formatDayShort(d.day)}` : undefined}
+        <Section title={plan.queuesAre === "reading" ? "Reading the queues of the stations" : plan.queuesAre === "failed" ? "The queues are not known just now" : plan.queuesAre === "early" ? `Nothing is recorded up to ${formatDayShort(d.day)}` : mapTitle(plan.map)} note={plan.queuesAre === "read" ? `Working days to clear what waits, papers up to ${formatDayShort(d.day)}` : undefined}
           end={phone && plan.queuesAre === "read" && plan.map.length > 1 && <Segmented label="Line of the map" value={mapped} onChange={(v) => setOf(v)} options={plan.map.map((m) => ({ value: m.line, label: m.line }))} />}>
-          {plan.queuesAre === "failed" ? <Notice tone="warning">The queues could not be read. Refresh the page to try again.</Notice> : plan.queuesAre === "early" ? <p className="hd-muted new-foot">A queue is worked out from the papers. Pick a later day.</p>
+          {plan.queuesAre === "reading" ? <div style={{ minBlockSize: 740 }}><Loading rows={8} label="Working out what waits at each station" /></div> : plan.queuesAre === "failed" ? <Notice tone="warning">The queues could not be read. Refresh the page to try again.</Notice> : plan.queuesAre === "early" ? <p className="hd-muted new-foot">A queue is worked out from the papers. Pick a later day.</p>
             : mapped && <FactoryMap map={plan.map} line={mapped} phone={phone} d={d} />}
         </Section>
         <Section title={roadsTitle(plan.roads)} note={over ? "No working day of the month is left" : `${some(plan.workDays, "working day")} left after ${formatDayShort(d.day)}`}>

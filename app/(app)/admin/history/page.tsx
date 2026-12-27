@@ -1,3 +1,4 @@
+import { opened } from "@/components/pages/opened";
 import { redirect } from "next/navigation";
 import { NewCounts } from "@/components/pages/NewCounts";
 import { HistoryView } from "@/components/pages/setup/HistoryView";
@@ -15,7 +16,9 @@ type Search = { table?: string; action?: string; q?: string; from?: string; to?:
 const dayOf = (v?: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v ?? "") ? v! : "");
 
 /** Change history, built anew (#1289): the admins' whole audit log, narrowed by what, who and when. */
-export default async function NewHistoryPage({ searchParams }: { searchParams: Promise<Search> }) {
+export default function NewHistoryPage(props: { searchParams: Promise<Search> }) { return opened(page(props)); }
+
+async function page({ searchParams }: { searchParams: Promise<Search> }) {
   await guardTab("/admin/history");
   const me = await getCurrentUser();
   if (!me) redirect("/login");

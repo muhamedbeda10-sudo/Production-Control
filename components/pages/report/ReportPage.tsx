@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
-import { Suspense, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { NewCounts } from "@/components/pages/NewCounts";
 import { Empty, Failed, Loading, Page, PageHead, Section, Status } from "@/components/pages/kit";
+import { ready } from "@/components/pages/opened";
 import { formatPeriod } from "@/lib/domain/dateSlicer";
 import { formatDate, formatDateTime, formatDayShort } from "@/lib/domain/format";
 import { pageFilters, specFor } from "@/lib/domain/reports/output";
@@ -23,8 +24,7 @@ import { SectionTabs } from "./SectionTabs";
 import { accentColor } from "./look";
 
 // Reports (ADR 0107) on Hadi (ADR 0134): one report each, a definition kept as data (lib/server/reports/store.ts) run by
-// the one runner. The page draws its shell at once and each section under its own Suspense, so the fast figures show
-// first; Excel is the server's file of every page, PDF the page printed.
+// the one runner. A section that is ready within a moment opens with the page, a slow one follows under its own mark; Excel is the server's file of every page, PDF the page printed.
 
 type Search = Record<string, string | string[] | undefined>;
 
@@ -47,6 +47,11 @@ export async function ReportPage({ slug, sp }: { slug: string; sp: Search }) {
   // the last days behind the departments' figures: read while the page is drawn, never waited for
   const held = !args.missingDay && page.sections.some((s) => s.blocks.some((b) => "query" in b && b.query?.source === "departments"));
   const behind = held ? figureDays(args) : null;
+  const titles = page.sections.map((s) => (s.title ? fill(s.title, {}, ctx) : ""));
+  const [checks, ...bodies] = args.missingDay ? [] : await Promise.all([
+    dated ? ready(BeforeYouSend({ day: args.day, shift: args.shift }), <Loading rows={4} label="Checking the day" />) : null,
+    ...page.sections.map((s, i) => ready(SectionBody({ s, at: `${page.id}-${i + 1}`, args, ctx, canNote }), <Loading rows={4} label={`Working out ${titles[i] ? titles[i].toLowerCase() : "the figures"}`} />)),
+  ]);
   return (
     <ReportBody behind={behind}>
       <NewCounts d={d} />
@@ -63,10 +68,7 @@ export async function ReportPage({ slug, sp }: { slug: string; sp: Search }) {
             {now && <p className="hd-muted" role="note">Every figure is of {formatDate(args.day)}, except the readings marked Now, which are of today ({formatDate(args.today)}).</p>}
             <div className="new-sections">
               {page.sections.map((s, i) => {
-                const title = s.title ? fill(s.title, {}, ctx) : "", body = (
-                  <Suspense fallback={<Loading rows={4} label={`Working out ${title ? title.toLowerCase() : "the figures"}`} />}>
-                    <SectionBody s={s} at={`${page.id}-${i + 1}`} args={args} ctx={ctx} canNote={canNote} />
-                  </Suspense>);
+                const title = titles[i], body = bodies[i];
                 return (
                   <div key={i} id={s.id} className="new-part" data-frame={s.frame || undefined} data-accent={s.accent ? "" : undefined}
                     style={{ "--span": s.span ?? 5, ...(s.accent ? { "--accent": accentColor(s.accent) } : {}) } as CSSProperties}>
@@ -77,7 +79,7 @@ export async function ReportPage({ slug, sp }: { slug: string; sp: Search }) {
             </div>
           </>}
         </div>
-        {dated && !args.missingDay && <aside className="new-send hd-no-print"><Suspense fallback={<Loading rows={4} label="Checking the day" />}><BeforeYouSend day={args.day} shift={args.shift} /></Suspense></aside>}
+        {dated && !args.missingDay && <aside className="new-send hd-no-print">{checks}</aside>}
       </div>
     </ReportBody>
   );

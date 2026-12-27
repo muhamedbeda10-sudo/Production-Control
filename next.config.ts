@@ -47,7 +47,8 @@ const nextConfig: NextConfig = {
     // refetch — the next visit after that refreshes as usual
     staleTimes: {
       dynamic: 60,
-      static: 300,
+      // a page read ahead, under the hand (components/pages/useAhead.ts), is of this moment or read again
+      static: 30,
     },
   },
   // Every address of the screens that left (ADR 0130, #1258) opens its place in the five pages; the rest of the query (the

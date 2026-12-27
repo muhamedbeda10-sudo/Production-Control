@@ -99,12 +99,6 @@ async function componentFinish(day?: string | null) {
 export const orderEndsView = oncePerInputs(async (day: string): Promise<Map<string, OrderEnd>> =>
   orderEnds((await componentFinishView(await paperDay(day)))?.rows ?? []));
 
-/** How long a page waits for the expected finishes: kept per change of the inputs, they are there at once. After a write
- *  the stored facts they read may be built again: the page then opens without them and fills them in. */
-const FINISH_WAIT_MS = 200;
-/** What is ready in that time, else null. */
-export const soonEnough = <T,>(read: Promise<T>): Promise<T | null> => Promise.race([read, new Promise<null>((r) => setTimeout(() => r(null), FINISH_WAIT_MS))]);
-
 /** The components projected after their due day, per line, for the morning alert (the newest recorded day). */
 export async function lateComponentsView() {
   const v = await componentFinishView(null);

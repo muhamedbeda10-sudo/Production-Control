@@ -1,3 +1,4 @@
+import { opened } from "@/components/pages/opened";
 import { redirect } from "next/navigation";
 import { DayPick } from "@/components/pages/DayPick";
 import { NewCounts } from "@/components/pages/NewCounts";
@@ -27,7 +28,9 @@ export async function generateMetadata({ searchParams }: { searchParams: Search 
 }
 
 /** One order, or every order of a BoM: what is left and why on top, then its tree. */
-export default async function NewOrderPage({ searchParams }: { searchParams: Search }) {
+export default function NewOrderPage(props: { searchParams: Search }) { return opened(page(props)); }
+
+async function page({ searchParams }: { searchParams: Search }) {
   await guardTab("/trace");
   const sp = await searchParams, asked = (sp.mo ?? "").trim(), bom = (sp.bom ?? "").trim();
   // an order's own line, whatever line the link named: an order belongs to one; a paper names one of two made as one

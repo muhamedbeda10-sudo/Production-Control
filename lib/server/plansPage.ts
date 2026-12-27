@@ -8,14 +8,14 @@ import type { PlanOrderRow } from "@/lib/domain/planCompare";
 import { kindRows, type KindRow } from "@/lib/tracking/workRules";
 import { lateLines, planChanges, planGrew, planRoad, weekSays, type LateDay, type LateLine, type PlanGrew, type PlanRoad, type WeekSays } from "@/lib/tracking/planRoads";
 import type { MapLine } from "@/lib/tracking/factoryMap";
-import { mapOfDay } from "./factoryMap";
-import { logError } from "./errorLog";
+import { mapOfDay, type MapOfDay } from "./factoryMap";
 import { factOrderDays } from "./facts";
 import { linePlans, monthOf, paceOf } from "./linePlans";
 import { boardOfRun } from "./orderBoard";
 import { lateList } from "./ordersByStation";
 import { oncePerInputs } from "./perInputs";
 import { monthPlans, weekPlan } from "./planViews";
+import { soonEnough } from "./soonEnough";
 import { engineTracker, paperDay, reportFor } from "./tracking";
 
 // The Plans page's feeds (#1325, ADR 0141): each line's plan of the month at its pace, what changed in it, what is left by
@@ -27,23 +27,26 @@ export interface PlansOverview {
   roads: PlanCard[]; workDays: number; monthEnd: string;
   /** Plans of other months with units still to make. */ older: { key: string; line: ProductLine; month: string; left: number }[];
   types: { line: ProductLine; rows: KindRow[] }[];
-  /** Failed = the queues could not be read; early = no day is recorded up to the page's. */ queuesAre: "read" | "failed" | "early";
+  /** Failed = the queues could not be read; early = no day is recorded up to the page's; reading = `later` brings them. */ queuesAre: "read" | "failed" | "early" | "reading";
   /** The stations of each line with what waits at them (R023, lib/tracking/factoryMap.ts). */ map: MapLine[];
   /** The transformers' week in work; null when no weekly sheet is in, or its orders are not the reader's to see. */ week: WeekSays | null;
 }
 
-export async function plansOverview(day: string, lines: readonly ProductLine[]): Promise<PlansOverview | null> {
+/** The page, and with `later` the same one once its queues are read: they stand on the stored facts of the last 40 days,
+ *  which a write has built again, and nothing else on the page waits for those (#1414). */
+export async function plansOpening(day: string, lines: readonly ProductLine[]): Promise<{ plan: PlansOverview; later: Promise<PlansOverview> | null } | null> {
+  const queues = mapOfDay(day, lines);
+  queues.catch(() => {}); // its failure reaches who waits for it
   const asOf = await paperDay(day), own = reportFor(asOf, "full"), out = own.then((r) => r?.out ?? null);
   out.catch(() => {}); // its failure is own's, handled below
-  const [run, rep, pace, late, plans, week, map] = await Promise.all([
+  const [run, rep, pace, late, plans, week] = await Promise.all([
     engineTracker(day), own, paceOf(day, out), lateList(day), monthPlans(day), lines.includes("TR") ? weekPlan(null, day) : null,
-    mapOfDay(day, lines),
   ]);
   if (!run || !rep || !late || !plans) return null;
   const lateMos = new Set(late.map((o) => `${o.line}|${o.mo.toUpperCase()}`));
   const boards = lines.map((line) => ({ line, board: boardOfRun(run, line, day).board }));
   const month = linePlans(run, lines, day, pace, String(rep.inp.settings.offDays ?? ""));
-  return {
+  const made = (map: MapOfDay | null): PlansOverview => ({
     monthEnd: monthOf(day).to, workDays: month[0]?.workDays ?? 0,
     roads: month.map((p) => { const mine = plans.find((x) => x.line === p.line && x.month === p.month); return { ...planRoad(p), plan: mine ? { key: mine.key, changes: planChanges(mine), grew: planGrew(mine) } : null }; }),
     older: plans.filter((p) => lines.includes(p.line) && p.left > 0 && !month.some((m) => m.line === p.line && m.month === p.month)).map((p) => ({ key: p.key, line: p.line, month: p.month, left: p.left })),
@@ -51,10 +54,18 @@ export async function plansOverview(day: string, lines: readonly ProductLine[]):
       line, rows: kindRows(board.rows.filter((r) => r.required > 0 && r.held !== "closed").map((r) => ({ kind: typeOf(line, r.kva), held: r.held as HeldAt, required: r.required, made: r.made, left: r.left, late: lateMos.has(`${line}|${r.mo.toUpperCase()}`) })))
         .sort((a, b) => b.left - a.left || a.kind.localeCompare(b.kind, "en", { numeric: true })),
     })),
-    queuesAre: map.are,
-    map: map.lines,
+    queuesAre: map?.are ?? "reading",
+    map: map?.lines ?? [],
     week: weekSays(week?.plan ?? null),
-  };
+  });
+  const map = await soonEnough(queues);
+  return { plan: made(map), later: map ? null : queues.then(made) };
+}
+
+/** The same with everything on it read, for who shows no page. */
+export async function plansOverview(day: string, lines: readonly ProductLine[]): Promise<PlansOverview | null> {
+  const got = await plansOpening(day, lines);
+  return got && (got.later ?? got.plan);
 }
 
 const isoDay = (d: Date) => d.toISOString().slice(0, 10);

@@ -1,3 +1,4 @@
+import { opened } from "@/components/pages/opened";
 import { ReportPage } from "@/components/pages/report/ReportPage";
 import { guardTab } from "@/lib/server/auth";
 
@@ -11,7 +12,9 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   return { title: `${slug.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase())} — Report — ATC` };
 }
 
-export default async function Report({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Search> }) {
+export default function Report(props: { params: Promise<{ slug: string }>; searchParams: Promise<Search> }) { return opened(page(props)); }
+
+async function page({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<Search> }) {
   await guardTab("/reports");
   const [{ slug }, sp] = await Promise.all([params, searchParams]);
   return <ReportPage slug={slug} sp={sp} />;

@@ -30,6 +30,7 @@ import { RowKey, Ticked, usePastedRows, useRowWork, useTyped } from "./useRowWor
 import { LineFilter, Strip } from "@/components/pages/strip/Strip";
 import { Choice } from "@/components/pages/strip/Choice";
 import { useShown } from "@/components/pages/strip/useShown";
+import { RowMark } from "../RowMark";
 
 const ChangeDialog = dynamic(() => import("./ChangeForm").then((m) => m.ChangeDialog), { ssr: false });
 const AttendanceFix = dynamic(() => import("./AttendanceFix").then((m) => m.AttendanceFix), { ssr: false });
@@ -109,7 +110,7 @@ export function AttendanceView({ d, feed, papers, shots, byPaper, canFix, canRec
 
   const beside = photo !== null;
   const columns: Column<AttEntry>[] = [
-    { id: "dept", header: "Department", value: (a) => a.dept, width: 200, pinned: true, cell: (a) => <span className="new-two"><b>{a.dept}</b><RowKey id={a.id} />{a.recording !== null && a.recording === photo && <i data-on-photo hidden />}{a.id === at && <i data-current hidden />}{a.voided && <i data-voided hidden />}{paperName(a) && <span className="hd-muted">{paperName(a)}</span>}</span> },
+    { id: "dept", header: "Department", value: (a) => a.dept, width: 200, pinned: true, cell: (a) => <span className="new-two"><b>{a.dept}</b><RowKey id={a.id} />{a.recording !== null && a.recording === photo && <RowMark is="photo" />}{a.id === at && <RowMark is="current" />}{a.voided && <RowMark is="voided" />}{paperName(a) && <span className="hd-muted">{paperName(a)}</span>}</span> },
     { id: "shift", header: "Shift", value: (a) => a.shift, width: 75 },
     { id: "who", header: "Who came", value: (a) => a.present ?? 0, width: 190, sortable: false, filterable: false, hidden: beside, cell: (a) => <Dots of={dotsOf((k) => a[k] ?? 0)} /> },
     ...ATT_FIGURES.map((k): Column<AttEntry> => ({ id: k, header: ATT_HEAD[k], value: (a) => figure(a, k), kind: "number", width: 100, total: "sum", hidden: beside && k !== "present" && k !== "absent" && k !== "overtime",

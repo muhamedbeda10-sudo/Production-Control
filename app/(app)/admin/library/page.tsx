@@ -1,3 +1,4 @@
+import { opened } from "@/components/pages/opened";
 import { redirect } from "next/navigation";
 import { NewCounts } from "@/components/pages/NewCounts";
 import { AssistantLimit, MapGapsView, ShiftHours, TableView } from "@/components/pages/setup/LazyViews";
@@ -25,7 +26,9 @@ const at = (table: string) => `/admin/library?table=${table}`;
 
 /** Setup, built anew (#1289, ADR 0134): the parts maps and their gaps, the factory settings the figures read, and the
  *  printed forms. The parts maps have a right of their own, by line: who holds only that sees the maps alone. */
-export default async function NewSetupPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+export default function NewSetupPage(props: { searchParams: Promise<Record<string, string | undefined>> }) { return opened(page(props)); }
+
+async function page({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
   const me = await getCurrentUser();
   if (!me) redirect("/login");
   const canRead = userCan(me, "planLibrary.read"), mapLines = PRODUCT_LINES.filter((l) => userCan(me, "partsMap.edit", l));
