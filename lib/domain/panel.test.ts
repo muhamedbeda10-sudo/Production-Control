@@ -3,7 +3,7 @@ import { bare, besideOf, lookOf, onDayOf, stepsOf, thingOf, withLook } from "./p
 
 const order = "/trace?mo=PF01%2FMO%2F1&line=TR";
 
-describe("what opens beside a page", () => {
+describe("ADR 0145: what opens beside a page", () => {
   it("knows each kind of thing by its address", () => {
     const kinds = [order, "/trace?bom=B1&line=TR", "/orders?line=TR&view=station&at=Painting", "/orders?type=TR|300 kVA", "/today?open=m:Saw", "/reports/production?fig=TANK", "/records?day=2026-01-02&output=Cutting&lineOf=MB"].map((h) => thingOf(h)?.kind);
     expect(kinds).toEqual(["order", "order", "station", "type", "machine", "figure", "rows"]);

@@ -4,7 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-Nothing yet.
+- **What is pressed opens beside the page first** (#1349, ADR 0145): an order, a BoM, a station, a type, a machine, a figure of the report or its rows opens in a side panel over the list, drawn: what to push now and whom to call, how much is whole, late or expected, every part at every station as filled cells with the one that holds it in red, when each part is expected, what happened last. It becomes the page only by Open full page. The arrows go to the next one of the list, a press on the red cell opens the recording form filled in (saving stays your press), Picture to send copies a clean picture, Day by day plays the order's days. Back closes it, and what is typed is asked about first.
+- **What moved since you last looked** (#1349): in Orders only the orders that moved light up, the old figure beside the new one, with a button for those alone.
+- In Records the photo has under it which orders its pieces went to and what it made. Today's machine opens the same panel as everywhere.
 
 ## 2026-12-27 afternoon 98, Riyadh (scrap and rework have a name #1327)
 

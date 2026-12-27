@@ -21,6 +21,8 @@ The app is **four pages and a Setup button** (ADR 0130, 0141; the model is `lib/
 
 **What travels in the address:** the day (`?day=`), the shift (`?shift=`), a period where a page reads one (`lib/domain/filterCarry.ts`, `dayHref`), the line (`?line=`), and every filter (`lib/domain/filterAddress.ts`). Nothing opens over a page that should have an address: details of a row are a side panel beside the list, a question or an edit form is a dialog (`docs/design-system.md`).
 
+**What is pressed opens beside the page** (ADR 0145, `lib/domain/panel.ts`, `components/pages/panel/`): `?look=<its address>` beside the page's own words. Back closes it; the arrows go over the list it was pressed in; Open full page goes to its own address. Whole screen under 1000 px.
+
 **The screens that left** (Dashboard, Plan Tracker, Log, Shifts, Closing, Closed dashboard, Handover) and the `/new` addresses of releases 81 to 83 open their new place with the same day, line and search: `redirects()` in `next.config.ts`, `tests/redirects.test.ts`. `/shifts` stays only as the name of a right (Attendance and Stops), so an account's ticked screens keep their meaning.
 
 **Search from anywhere** (`lib/domain/globalSearch.ts`, tested; the box is Hadi's). Ctrl+K opens one box on any page: a few letters of an MO, a code (BoM), an SOI or a customer list the orders that hold them (`GET /api/search`), and the pages by their new and old names. Enter opens it in Orders, on its own line.

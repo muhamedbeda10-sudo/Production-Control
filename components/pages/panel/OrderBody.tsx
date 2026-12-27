@@ -29,6 +29,8 @@ const MendForm = dynamic(() => import("./MendForm").then((m) => m.MendForm), { s
 const DaysView = dynamic(() => import("./DaysView").then((m) => m.DaysView), { ssr: false, loading: wait });
 const ShareView = dynamic(() => import("./ShareView").then((m) => m.ShareView), { ssr: false, loading: wait });
 
+/** What a paper did on the order; one that finished no whole unit says its pieces. */
+const didSay = (p: { qty: number | null; pieces?: number | null; item?: string; partsNo?: string }) => `${!p.partsNo && !p.qty && p.pieces ? `${formatFigure(p.pieces)} ${p.pieces === 1 ? "piece" : "pieces"} of ${p.item || "it"}` : `${formatFigure((p.partsNo ? p.pieces ?? p.qty : p.qty) ?? 0)} ${p.item || "units"}`}${p.partsNo ? `, part ${p.partsNo}` : ""}`;
 const COLUMN: Record<NeedStage, string> = { Cut: "Cut", Press: "Press", Bend: "Bend", Weld: "Weld", Blast: "Blast", Paint: "Paint", Delivered: "MTR" };
 export const gridRowsOf = (rows: readonly NeedRow[], stages: readonly NeedStage[]): GridRow[] => rows.filter((r) => r.stages.length).map((r) => ({ key: r.key, name: r.name, need: r.need, cells: stages.map((s) => { const x = r.stages.find((y) => y.stage === s); return x ? Math.min(x.done, r.need) : null; }), hold: r.holds && r.holds !== "Delivered" ? stages.indexOf(r.holds) : null }));
 export const columnsOf = (stages: readonly NeedStage[]) => stages.map((s) => COLUMN[s]);
@@ -89,7 +91,7 @@ export function OrderBody({ feed, href, frame }: { feed: OrderPanel; href: strin
         {f.left > 0 && finish && <Ends rows={making} expected={finish.expected} day={day} due={row?.due ?? null} paceDays={finish.paceDays} />}
       </>}
       {!mend && <Card title="What happened last" end={papers.length > 0 && <Button variant="quiet" onClick={() => go("papers")}>All papers</Button>}>
-        {live.length === 0 ? <p className="look-note">No paper is recorded on it yet.</p> : <div className="look-log">{live.map((p) => <div key={p.id}><small>{p.day ? formatDayShort(p.day) : ""}</small><b>{p.stage}</b><span>{formatFigure(p.partsNo ? p.pieces ?? p.qty : p.qty)} {p.item || "units"}{p.partsNo && `, part ${p.partsNo}`}</span><span className="look-note">{[p.machine, p.shift].filter(Boolean).join(", ")}</span></div>)}</div>}
+        {live.length === 0 ? <p className="look-note">No paper is recorded on it yet.</p> : <div className="look-log">{live.map((p) => <div key={p.id}><small>{p.day ? formatDayShort(p.day) : ""}</small><b>{p.stage}</b><span>{didSay(p)}</span><span className="look-note">{[p.machine, p.shift].filter(Boolean).join(", ")}</span></div>)}</div>}
       </Card>}
     </>}
   </>);

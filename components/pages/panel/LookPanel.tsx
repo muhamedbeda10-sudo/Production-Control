@@ -9,6 +9,7 @@ import type { FigurePanel } from "@/lib/server/panel/figure";
 import { canGoBack, InPanel, panelLeave, readAheadOf, stepLook, usePanelAsk, useSteps } from "./lookStore";
 import { FigureBody } from "./FigureBody";
 import { MachineBody } from "./MachineBody";
+import { LookHost } from "./LookHost";
 import { OrderBody } from "./OrderBody";
 import { StationBody, TypeBody } from "./StationBody";
 import { readAhead, usePanelRead, type PanelFeed } from "./usePanelRead";
@@ -36,11 +37,11 @@ export default function LookPanel({ href, thing, onClose }: { href: string; thin
   }, [before, after]);
 
   const frame = (title: string, sub: ReactNode, foot: ReactNode, body: ReactNode) => (
-    <SidePanel panelKey={thing.key} title={title} onClose={close} actions={foot}
+    <LookHost><SidePanel panelKey={thing.key} title={title} onClose={close} actions={foot}
       steps={at >= 0 && steps.length > 1 ? { keys: steps.map((s) => s.key), now: thing.key, onGo: (k) => { const to = steps.find((s) => s.key === k); if (to) panelLeave(() => stepLook(to.href)); } } : undefined}
       sub={<>{sub}<span className="look-full">{canGoBack() && <Button icon={<ArrowLeft size={16} aria-hidden />} onClick={() => panelLeave(() => window.history.back())}>Back</Button>}<Button variant="main" icon={<Maximize2 size={16} aria-hidden />} onClick={full}>Open full page</Button></span></>}>
       <InPanel.Provider value><div className="look">{dialog}{body}</div></InPanel.Provider>
-    </SidePanel>
+    </SidePanel></LookHost>
   );
   if (!data) return frame(WHAT[thing.kind], "", null, error ? <Failed title={error} onRetry={again} /> : <Loading rows={8} />);
   return bodyOf(data, href, frame);

@@ -12,7 +12,6 @@ import { keptStore } from "@/components/pages/keptStore";
 import { NAV_ICON, NAV_SIGN } from "@/components/NavBits";
 import { useCanSee } from "@/components/TabAccess";
 import { useKeepPlace } from "@/components/pages/useKeepPlace";
-import { LookHost } from "@/components/pages/panel/LookHost";
 import { closeLook } from "@/components/pages/panel/lookStore";
 import { useLookPress } from "@/components/pages/panel/useLookPress";
 import { useLeave } from "@/components/pages/useLinksAsk";
@@ -41,7 +40,7 @@ const Explains = dynamic(() => import("@/components/pages/Explains").then((m) =>
 const AssistantOpen = dynamic(() => import("@/components/pages/assistant/AssistantOpen").then((m) => m.default).catch(() => Nothing), { ssr: false });
 const AssistantPanel = dynamic(() => import("@/components/pages/assistant/AssistantPanel").then((m) => m.default).catch(() => PartMissing), { ssr: false });
 const Ring = dynamic(() => import("@/components/pages/Ring").then((m) => m.default).catch(() => Nothing), { ssr: false });
-const LookPanel = dynamic(() => import("@/components/pages/panel/LookPanel").then((m) => m.default).catch(() => PartMissing), { ssr: false });
+const LookPanel = dynamic(() => import("@/components/pages/panel/LookPanel").then((m) => m.default).catch(() => PartMissing), { ssr: false, loading: () => <div className="look-host" /> });
 const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice").then((m) => m.default).catch(() => PartMissing), { ssr: false });
 
 /** A fault in drawing a part of the frame takes that part away, and never the page with what is typed on it. */
@@ -125,7 +124,7 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
       banner={version && <Banner kind="update" action={<><Button onClick={version.reload}>Reload now</Button><Button variant="quiet" onClick={version.later}>Later</Button></>} />}
     >
       <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>
-      {beside && <LookHost><Apart key={beside.thing.kind} instead={<PartMissing onClose={closeLook} />}><LookPanel href={beside.href} thing={beside.thing} onClose={closeLook} /></Apart></LookHost>}
+      {beside && <Apart key={beside.thing.kind} instead={<PartMissing onClose={closeLook} />}><LookPanel href={beside.href} thing={beside.thing} onClose={closeLook} /></Apart>}
       {asks}
       <Explains />
       <Ring onGo={leave} pages={nav.pages} name={here?.label ?? nav.setup.find((l) => l.on)?.label ?? "ATC"} go={go} onSearch={() => setFinding(true)} onSize={() => setSizing(true)} />
