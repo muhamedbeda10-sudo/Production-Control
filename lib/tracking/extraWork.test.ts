@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extraCells, extraDraftOf, extraEntries, extraFlags, extraIssues } from "./extraWork";
+import { extraCells, extraDraftOf, extraEntries, extraFlags, extraIssues, withKind } from "./extraWork";
 import { machineOutput } from "./machineOutput";
 import { fromRows } from "./inputs";
 import type { LogSourceRow } from "./recordingLog";
@@ -28,6 +28,10 @@ describe("ADR 0090: extra work", () => {
   it("flags the same line already recorded or twice in the review (its note aside)", () => {
     const a = extraCells(draft(), "p.jpg"), b = extraCells(draft(), "other.jpg"), c = extraCells(draft({ qty: 5 }), "");
     expect(extraFlags([a], [b, c, c])).toEqual([["already recorded"], null, ["twice in this review"]]);
+    // its kind changed since it was recorded (#1327): the same paper read again is still the same line
+    expect(extraFlags([withKind(a, "Scrap")], [b])).toEqual([["already recorded"]]);
+    // one paper's scrap and rework of one item are two lines
+    expect(extraFlags([], [withKind(a, "Scrap"), withKind(a, "Rework")])).toEqual([null, null]);
   });
   it("is never an engine input, and is its own part line in Machine output", () => {
     const cells = extraCells(draft(), "");

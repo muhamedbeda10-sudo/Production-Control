@@ -296,6 +296,9 @@ describe.skipIf(!URL)("recordPapers on a real database", () => {
     const seen = await T.reviewLogChange(change, ALL);
     expect(seen).toMatchObject({ rows: 1, moved: [], flags: [] });
     expect(await T.reviewLogChange(change, new Set(["TR"]))).toMatchObject({ error: expect.any(String) });
+    expect((seen as { lines?: { before: string; after: string }[] }).lines?.[0]).toMatchObject({ before: expect.stringMatching(/Other$/), after: expect.stringMatching(/Rework$/) });
+    // the page held another kind (#1291): someone changed it since
+    expect(await T.reviewLogChange({ ...change, was: [{ id: row.id, kind: "Scrap" }] }, ALL)).toMatchObject({ moved: true });
     expect(await T.saveLogChange(change, (seen as { at: number }).at, by, "a rework on its paper", ALL)).toEqual({ rows: 1 });
     expect((await db.trackRow.findUniqueOrThrow({ where: { id: row.id } })).cells).toEqual(cells.map((c, i) => (i === 7 ? "Rework" : c)));
     const kept = await db.auditLog.findFirstOrThrow({ where: { table: "TrackRow", rowId: String(row.id) }, orderBy: { id: "desc" } });

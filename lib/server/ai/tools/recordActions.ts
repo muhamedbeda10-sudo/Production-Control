@@ -485,10 +485,11 @@ const logChange: ActionDef<LogIn> = {
     const ask = r.flags.filter((f) => !ticked.has(f.id)), why = change.kind !== "void" && r.reviewed && !input.reason?.trim() ? "Its paper was reviewed: ask why it changes, and send it as reason." : "";
     if (ask.length) return `Flagged: ${ask.map((f) => `row ${f.id} (${f.what}): ${f.why.join(", ")}`).join("; ")}. Ask the person whether to count them anyway; send their yes in record_anyway_ids.${why && ` ${why}`}`;
     if (why) return why;
+    const kinds = change.kind === "extra" ? `Change ${r.rows} row${r.rows === 1 ? "" : "s"} of extra work to ${change.to}` : "";
     const verb = { fix: "Fix", fixes: "Fix", att: "Fix", extra: "Fix", void: "Void", restore: "Put back" }[change.kind];
     return {
-      title: `${verb} ${r.rows} recorded row${r.rows === 1 ? "" : "s"}`,
-      summary: `${verb === "Fix" ? "The row is fixed" : verb === "Void" ? "The rows are voided (kept struck through, left out of every figure; they can be put back)" : "The rows count again"}, as Records does it, by the person through the assistant. ${r.moved.length ? `${r.moved.length} MO${r.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."}`,
+      title: kinds || `${verb} ${r.rows} recorded row${r.rows === 1 ? "" : "s"}`,
+      summary: `${change.kind === "extra" ? `The kind of work becomes ${change.to}; the item, quantity and day stay` : verb === "Fix" ? "The row is fixed" : verb === "Void" ? "The rows are voided (kept struck through, left out of every figure; they can be put back)" : "The rows count again"}, as Records does it, by the person through the assistant. ${r.moved.length ? `${r.moved.length} MO${r.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."}`,
       changes: [...(r.lines ?? []).map((l) => ({ label: `Row ${l.id}`, before: l.before, after: `${l.after}${r.flags.some((f) => f.id === l.id) ? " (counted anyway)" : ""}` })), ...movedLines(r.moved), ...(input.reason ? [{ label: "Reason", after: input.reason }] : [])],
       risk: (change.kind === "fix" || change.kind === "att") && r.rows === 1 ? "low" : "high",
       snapshot: { at: r.at, change } as unknown as Record<string, unknown>,

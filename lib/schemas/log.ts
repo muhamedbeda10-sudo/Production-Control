@@ -31,7 +31,7 @@ export const logChangeSchema: z.ZodType<LogChange, unknown> = z.discriminatedUni
   z.object({ kind: z.literal("restore"), ids: rows.min(1, { error: PICK }), anyway }),
   z.object({ kind: z.literal("att"), id: z.number({ error: PICK }).int().positive(), fix: attFix, was: wasAtt, anyway }),
   z.object({ kind: z.literal("fixes"), fixes: z.array(z.object({ id: z.number().int().positive(), fix, was: wasFix }), { error: PICK }).min(1, { error: PICK }).max(500, { error: "At most 500 rows at once." }), anyway }),
-  z.object({ kind: z.literal("extra"), ids: rows.min(1, { error: PICK }), to: z.enum(EXTRA_KINDS, { error: "Pick what kind of work it was." }), anyway }),
+  z.object({ kind: z.literal("extra"), ids: rows.min(1, { error: PICK }), to: z.enum(EXTRA_KINDS, { error: "Pick what kind of work it was." }), was: z.array(z.object({ id: z.number().int().positive(), kind: whole })).max(500).optional(), anyway }),
 ], { error: PICK });
 
 export const reviewLogSchema = z.object({ change: logChangeSchema });

@@ -45,7 +45,7 @@ import { COUNTED, fromRows, inputsOfFile, isBlankRow, LISTS_TAB, toRows, voidedC
 import { plantSettings, seedPlantSettings } from "@/lib/server/plantSettings";
 import { addedView, applyTxPlanDiff, changeKinds, doneOf, monthTotals, reasonAskedOf, movedOrders, txPlanDiff, type MovedOrder, type PlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlanFile } from "@/lib/tracking/boxPlanUpload";
-import { EXTRA_TAB, extraCells, extraEntries, extraFlags, withKind, type ExtraDraft, type ExtraKind } from "@/lib/tracking/extraWork";
+import { EXTRA_TAB, extraCells, extraEntries, extraFlags, extraKindOf, extraWords, withKind, type ExtraDraft, type ExtraKind } from "@/lib/tracking/extraWork";
 import { recordedPieces } from "@/lib/domain/rules/partNumbers";
 import { paperFlags as logPaperFlags, attEntries, attFixIssue, attFixOf, attFixedCells, attFixedFields, auditLineOf, rowLines, fixedFields, fixDraft, fixedLogCells, logEntries, logFixOf, movedSince, logRowWords, movedMos, movedStages, rowSubject, zeroEntries, type AttEntry, type AttFix, type LogEntry, type LogFix, type LogSourceRow, type MovedMo, type MovedStage, type PaperStop, type ZeroEntry } from "@/lib/tracking/recordingLog";
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrColsOf, mtrDates, mtrFromSheet, mtrKeyOf, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
@@ -1581,8 +1581,9 @@ export type LogChange = { kind: "fix"; id: number; fix: LogFix; was?: LogFix; an
   | { kind: "fixes"; fixes: { id: number; fix: LogFix; was?: LogFix }[]; anyway?: number[] }
   /** A paper's own attendance row's figures and note (ADR 0120, #977). */
   | { kind: "att"; id: number; fix: AttFix; was?: AttFix; anyway?: number[] }
-  /** What kind of work extra work rows were (#1327): its item, quantity and day stay. */
-  | { kind: "extra"; ids: number[]; to: ExtraKind; anyway?: number[] };
+  /** What kind of work extra work rows were (#1327): its item, quantity and day stay; `was` = each row's
+   *  kind as its page held it (#1291). */
+  | { kind: "extra"; ids: number[]; to: ExtraKind; was?: { id: number; kind: string }[]; anyway?: number[] };
 /** A change's fixes by row id: one fix, several, or none (a void, a put-back). */
 const fixesOf = (c: LogChange): Map<number, LogFix> => new Map(c.kind === "fix" ? [[c.id, c.fix]] : c.kind === "fixes" ? c.fixes.map((f) => [f.id, f.fix]) : []);
 /** The rows of a change as its page held them. */
@@ -1642,6 +1643,8 @@ async function logChangePlan(change: LogChange, may: ReadonlySet<ProductLine>): 
       if (f) flags.push({ id, what: logRowWords(after), why: f.why });
     } else if (change.kind === "extra") {
       if (voided) return { error: "Put the row back before changing its kind." };
+      const was = change.was?.find((r) => r.id === id)?.kind, now = extraKindOf(cells);
+      if (was !== undefined && was !== now) return { error: `This row changed after the page was read: its kind is ${now} now. Close this and change the row as it stands now.`, moved: true };
       const after = withKind(cells, change.to);
       if (JSON.stringify(after) !== JSON.stringify(cells)) rows.push({ id, tab, at, before: cells, after });
     } else if (change.kind === "void") {
@@ -1764,7 +1767,7 @@ async function asksAgain(tx: Tx, rows: readonly number[], by: { id: number | nul
 }
 
 /** A recorded row in words, as a review lists it (a voided row's blank cells: "voided"). */
-const rowWords = (tab: RecordedTab, cells: readonly Cell[]): string => (isBlankRow(cells) ? "voided" : tab === "log" ? logRowWords(cells) : rowSubject(tab, cells));
+const rowWords = (tab: RecordedTab, cells: readonly Cell[]): string => (isBlankRow(cells) ? "voided" : tab === "log" ? logRowWords(cells) : tab === EXTRA_TAB ? extraWords(cells) : rowSubject(tab, cells));
 
 /** A counted production row's cells, by its id (voided or not: a fix is refused on a voided one by its review). */
 export async function logRowCells(id: number): Promise<Cell[] | null> {

@@ -57,7 +57,7 @@ function useChange({ change, reviewed: mark, onClose, onDone, brief }: ChangePro
   const line = change.kind === "fix" ? change.row.line : change.kind === "fixes" ? change.rows[0].line : null;
   const input: LogChange | null = change.kind === "fix" ? fix && { kind: "fix", id: change.row.id, fix, was: fixOf(change.row), anyway: [...anyway] }
     : change.kind === "fixes" ? { kind: "fixes", fixes: change.fixes ?? change.rows.map((r) => ({ id: r.id, fix: { ...fixOf(r), ...bulk }, was: fixOf(r) })), anyway: [...anyway] }
-      : change.kind === "extra" ? to && { kind: "extra", ids: change.ids, to, anyway: [] }
+      : change.kind === "extra" ? to && { kind: "extra", ids: change.rows.map((r) => r.id), to, was: change.rows, anyway: [] }
       : change.kind === "void" ? { kind: "void", ids: change.ids, reason } : { kind: "restore", ids: change.ids, anyway: [...anyway] };
   // a row that meets one recorded already needs its own yes (REC-3)
   const undecided = review?.flags.filter((f) => !anyway.has(f.id)).length ?? 0;
@@ -107,7 +107,7 @@ function useChange({ change, reviewed: mark, onClose, onDone, brief }: ChangePro
   const body = (
     <>{links}<form className="new-change" ref={form} tabIndex={-1} data-autofocus={known || undefined} onSubmit={(e) => { e.preventDefault(); go(); }}>
       {fields}
-      {change.kind === "extra" && <Field label="Kind" hint="Its quantity and its day stay as the paper wrote them"><Select data-autofocus={!known || undefined} placeholder={`Now ${change.was}`} options={EXTRA_KINDS.map((k) => ({ value: k, label: k }))} value={to ?? ""} onChange={(e) => { setReview(null); setError(""); setTo(EXTRA_KINDS.find((k) => k === e.target.value) ?? null); }} /></Field>}
+      {change.kind === "extra" && <Field label="Kind" hint="Its quantity and its day stay as the paper wrote them"><Select data-autofocus={!known || undefined} placeholder={`Now ${[...new Set(change.rows.map((r) => r.kind))].join(", ")}`} options={EXTRA_KINDS.map((k) => ({ value: k, label: k }))} value={to ?? ""} onChange={(e) => { setReview(null); setError(""); setTo(EXTRA_KINDS.find((k) => k === e.target.value) ?? null); }} /></Field>}
       {(change.kind !== "restore" || reviewed) && (
         <Field label={change.kind === "void" ? "Why is it voided?" : "Why?"} optional={!reviewed && change.kind !== "void"} hint={reviewed ? `Its photo was reviewed${reviewed.by ? ` by ${reviewed.by}` : ""}, so the reason is kept in the change history` : undefined}>
           <TextInput data-autofocus={(change.kind === "void" && !known) || undefined} value={reason} maxLength={300} placeholder={change.kind === "void" ? "A paper read twice, a wrong day" : "What was wrong"} onChange={(e) => { setReason(e.target.value); if (change.kind === "void") setReview(null); }} />

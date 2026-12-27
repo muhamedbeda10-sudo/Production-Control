@@ -93,7 +93,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
   const canEdit = (e: LogEntry) => canFix && !isExtra(e) && !e.voided;
   const edit = (e: LogEntry) => { if (canEdit(e) && fixing?.row.id !== e.id) void leave(() => { openPhoto(e.recording, e.id); setFixing({ kind: "fix", row: e }); }); };
   const voidRows = (rs: LogEntry[]) => { const live = rs.filter((x) => !x.voided); if (canFix && live.length) setChange({ kind: "void", ids: live.map((x) => x.id), what: live.length === 1 ? whatOf(live[0]) : rowsOf(live.length) }); };
-  const askKind = (rs: LogEntry[]) => setChange({ kind: "extra", ids: rs.map((x) => x.id), what: rs.length === 1 ? whatOf(rs[0]) : rowsOf(rs.length), was: [...new Set(rs.map((x) => x.extra))].join(", ") });
+  const askKind = (rs: LogEntry[]) => setChange({ kind: "extra", rows: rs.map((x) => ({ id: x.id, kind: x.extra ?? "" })), what: rs.length === 1 ? whatOf(rs[0]) : rowsOf(rs.length) });
   const duplicate = (rs: LogEntry[]) => setTyped((t) => { const k = Math.max(0, ...t.map((x) => x.key)) + 1; return [...t, ...rs.map((e, i) => typedFrom(e, k + i, feed.from))]; });
   const done = (c: Change) => { setLast(c); if (c.kind === "fix") setFixing((f) => (f?.row.id === c.row.id ? null : f)); void r.afterChange(c); };
   const undo = last ? undoOf(last) : null;

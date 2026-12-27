@@ -29,7 +29,7 @@ export function undoOf(c: Change): Change | null {
   if (c.kind === "fix") return { kind: "fixes", rows: [c.row], fixes: undoFixes([c.row], c.saved), undo: true };
   if (c.kind === "fixes") return { kind: "fixes", rows: c.rows, fixes: undoFixes(c.rows, c.saved), undo: true };
   // rows that were of several kinds go back one by one, from the menu
-  if (c.kind === "extra") { const to = EXTRA_KINDS.find((k) => k === c.was); return to ? { kind: "extra", ids: c.ids, what: c.what, was: "", to, undo: true } : null; }
+  if (c.kind === "extra") { const { saved } = c, to = EXTRA_KINDS.find((k) => c.rows.every((r) => r.kind === k)); return to && saved ? { kind: "extra", rows: c.rows.map((r) => ({ id: r.id, kind: saved })), what: c.what, to, undo: true } : null; }
   if (c.kind === "void") return { kind: "restore", ids: c.ids, what: c.what, undo: true };
   return { kind: "void", ids: c.ids, what: c.what, reason: "Undo of a put back", undo: true };
 }
