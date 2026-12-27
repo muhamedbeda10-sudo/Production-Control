@@ -1,3 +1,4 @@
+import { readyFor } from "./ready";
 import { describe, expect, it } from "vitest";
 import { validateInput } from "@/lib/domain/aiInput";
 import { sourceOf } from "@/lib/domain/reports/sources";
@@ -231,6 +232,16 @@ describe("the answer's parts, the pages and the money", () => {
     expect(placeSaid("/orders?view=handover&step=mtr", l, names)).toMatch(/deliveries/);
     expect(placeSaid("/plans?of=MB", l, names)).toMatch(/"plans".*The line on it is MB/);
     for (const no of ["https://example.com/today", "//example.com/today", "/nothing", "::"]) expect(placeSaid(no, l, names)).toBe("");
+  });
+  it("says what is open beside the page, and its questions stand ready (ADR 0145)", () => {
+    const l = new Ledger(), at = (page: string, look: string) => `${page}?${new URLSearchParams({ look })}`;
+    const said = placeSaid(at("/orders", "/trace?mo=40999-001&line=TR"), l, names);
+    expect(said).toMatch(/orders.*O1 is open in a panel beside it: "this order" means it/);
+    expect(said).not.toContain("40999");
+    expect(placeSaid(at("/orders", "/orders?view=station&line=LV&at=Welding"), l, names)).toMatch(/a station with its orders, LV, Welding/);
+    expect(placeSaid(at("/today", "/today?open=m:Punch"), l, names)).toMatch(/a machine, Punch/);
+    expect(placeSaid(at("/orders", "/trace?mo=nothing"), l, names)).toMatch(/does not have in its plans/);
+    expect(readyFor(at("/orders", "/trace?mo=40999-001"))).toEqual(readyFor("/trace?mo=40999-001"));
   });
   it("says how the page is narrowed, its period and the rows picked, with no name in them", () => {
     const l = new Ledger(), at = new URLSearchParams([["view", "rows"], ["from", "2026-12-20"], ["to", "2026-12-26"], ["shift", "night"], ["stage", "Cutting|Welding"], ["picked", "40999-001 · Box · Cutting · 12"], ["picked", "Eastern Power Company · 3"]]);

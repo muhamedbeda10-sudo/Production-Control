@@ -181,7 +181,7 @@ async function freshDays(from: string, to: string, turn: EngineTurn = "page"): P
 }
 
 /** The stored days of a period are of the inputs in force once this ended. */
-export async function factDaysBuilt(from: string, to: string): Promise<void> { await freshDays(from, to); }
+export async function factDaysBuilt(from: string, to: string, turn?: EngineTurn): Promise<void> { await freshDays(from, to, turn); }
 
 const PERIOD = (days: Date[]) => ({ where: { day: { in: days } }, orderBy: [{ day: "asc" as const }, { id: "asc" as const }] });
 

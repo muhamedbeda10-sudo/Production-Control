@@ -33,6 +33,7 @@ describe.skipIf(!URL)("what moved on the orders, beside the pages", () => {
       worked: pieces.size, finished: new Set(ended.rows.filter((r) => r.madeOn && r.madeOn !== ended.first && r.madeOn >= from && r.madeOn <= to).map((r) => r.mo)).size,
       stopped: Object.values((await engineStuckWork())!.byLine).flat().length, late: new Set(late.map((r) => r.mo)).size, willBeLate: new Set(call.feed.rows.filter((r) => r.group === "soon").map((r) => r.mo)).size,
     });
+    expect(await followedOrders("2099-01-01", "2099-01-01", PRODUCT_LINES)).toBeNull(); // no papers is not no work
     for (const r of rows) if (r.pieces > 0) expect(r.lastPaper, r.mo).not.toBeNull();
   }, 240_000);
 });

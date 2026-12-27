@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Assistant, Button, useMedia, useToast, type Talk } from "hadi-ui";
 import { seesSaid } from "@/lib/domain/assistant/picked";
 import { readyFor } from "@/lib/domain/assistant/ready";
+import { lookOf } from "@/lib/domain/panel";
 import type { TalkShown } from "@/lib/server/assistant/talks";
 import { changeTalk, fresh, isBusy, openTalk, pressCard, readMonth, readSince, readTalks, send, stopIt, takeUp, useHeld } from "./conversation";
 import { pickedRows, usePickedCount } from "./pickedRows";
@@ -40,19 +41,22 @@ export default function AssistantPanel({ page, onClose }: { /** The page on scre
   const live = useRef({ covers, onClose });
   useEffect(() => { live.current = { covers, onClose }; });
   useEffect(() => {
-    // a link in an answer opens its page: where the panel covers the pages it makes room
+    // a link in an answer opens its page, or its thing beside the page: where the panel covers them it makes room
+    const room = (a: EventTarget | null) => { if (a instanceof Element && a.closest(".hd-assistant")) window.setTimeout(() => { setFull(false); if (live.current.covers) live.current.onClose(); }); };
     const onLink = (e: MouseEvent) => {
-      const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>(".hd-assistant a[href]") : null;
+      const a = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null;
       if (!a || a.target === "_blank" || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return;
-      window.setTimeout(() => { setFull(false); if (live.current.covers) live.current.onClose(); });
+      room(a);
     };
+    const onLooked = (e: Event) => room(e.target); // a thing beside the page is opened by the frame (useLookPress)
+    document.addEventListener("looked", onLooked);
     // the box to find a conversation is made anew each time the list opens: with nothing in it, all of them stand there
     const onFind = (e: FocusEvent) => {
       if (words.current && e.target instanceof HTMLInputElement && !e.target.value && e.target.closest(".hd-talks-find")) { words.current = ""; void list(); }
     };
     document.addEventListener("click", onLink);
     document.addEventListener("focusin", onFind);
-    return () => { document.removeEventListener("click", onLink); document.removeEventListener("focusin", onFind); };
+    return () => { document.removeEventListener("looked", onLooked); document.removeEventListener("click", onLink); document.removeEventListener("focusin", onFind); };
   }, []);
 
   const told = (why: string | null) => { if (why) toast(why); void list(); };
@@ -65,7 +69,7 @@ export default function AssistantPanel({ page, onClose }: { /** The page on scre
     <Assistant
       turns={empty && held.since && !held.opening ? [sinceTurn(held.since)] : turns} busy={busy || held.opening} onSend={(text) => ask(text)} onStop={stop} onClose={onClose} onNew={fresh}
       title={held.title || undefined}
-      about={sees ? { label: seesSaid(page, picked), onRemove: () => setUnseen(path) } : undefined}
+      about={sees ? { label: seesSaid(page, picked, lookOf(`?${query}`)?.thing.kind), onRemove: () => setUnseen(path) } : undefined}
       suggestions={held.asks.length || held.opening ? [] : [...readyFor(sees ? address : "/today", picked)]}
       next={done ? last.answer!.next ?? [] : []}
       blocked={month?.blocked ?? (held.away !== null ? <>It is still answering in another conversation, which is in Chats. <Button onClick={stop}>Stop that answer</Button></> : undefined)}

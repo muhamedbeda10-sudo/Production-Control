@@ -1,6 +1,8 @@
 // The questions that stand ready beside each page (ADR 0142): what is asked there most, whole as they stand, in the words
 // the person asks in. The trial asks every one of them.
 
+import { lookOf } from "@/lib/domain/panel";
+
 interface Ready { path: string; /** Words of the address that have to be there: the narrower one stands first. */ when?: Readonly<Record<string, string>>; ask: readonly [string, string, string] }
 
 const PICKED: Ready["ask"] = ["اشرحلي السطور دي", "فيه حاجة غريبة في السطور دي؟", "السطور دي اتحسبت على أنهي أوردرات؟"];
@@ -31,6 +33,8 @@ export function readyFor(address: string, picked = 0): readonly string[] {
   if (picked) return PICKED;
   let at: URL;
   try { at = new URL(address, "http://app"); } catch { return READY[0].ask; }
+  const beside = lookOf(at.search); // what is open beside the page is what is being looked at
+  if (beside) at = new URL(beside.href, "http://app");
   const fits = (r: Ready) => (at.pathname === r.path || at.pathname.startsWith(`${r.path}/`)) && Object.entries(r.when ?? {}).every(([k, v]) => at.searchParams.get(k) === v);
   return (READY.find(fits) ?? READY[0]).ask;
 }

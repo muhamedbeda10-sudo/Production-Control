@@ -86,6 +86,9 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
     const row = (d: number, at: Date) => ({ tab: "log", rowNo: 990_000 + d, cells: [serialOf(day(d))!], recordedAt: at });
     await db.trackRow.createMany({ data: [row(6, ago(5)), row(4, ago(1))] });
     try { expect(await newSince(owner, now)).toMatchObject({ asked: day(3), from: day(6) }); } finally { await db.trackRow.deleteMany({ where: { tab: "log", rowNo: { gte: 990_000, lt: 990_100 } } }); }
+    // his last day had papers when he asked, and one of an earlier day came in after
+    await db.trackRow.createMany({ data: [row(3, ago(3.5)), row(7, ago(1))] });
+    try { expect(await newSince(owner, now)).toMatchObject({ asked: day(3), from: day(7) }); } finally { await db.trackRow.deleteMany({ where: { tab: "log", rowNo: { gte: 990_000, lt: 990_100 } } }); }
     const { talk } = await ask(model(text("Nothing.")), "what is new?");
     await ask(model(text("Nothing.")), "and now?", talk);
     expect(asked.at(-1)!.at(-1)!.content).toMatch(/asked you last on a\d+=.* orderFollow from a\d+=.* to a\d+=/);

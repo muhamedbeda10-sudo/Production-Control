@@ -15,7 +15,7 @@ const list = (items: JsonSchema, description: string): JsonSchema => ({ type: "a
 export const TOOLS: readonly ToolDef[] = [
   {
     name: "ask_rows",
-    description: `Reads one set: its rows, or counts and totals of them. Without measures the first ${ROWS_MOST} rows come back at most, with how many there are; count and add with measures, never by hand. A set read for a day takes day (the last recorded one when left out), one read for a period takes from and to: "since" a day is from that day with to left out, one day alone is that day in both.`,
+    description: `Reads one set: its rows, or counts and totals of them. Without measures the first ${ROWS_MOST} rows come back at most, with how many there are; count and add with measures, never by hand. A set read for a day takes day (the last recorded one when left out), one read for a period takes from and to: "since" a day is from that day with to left out (on a page of an older day, to is the page's day), one day alone is that day in both.`,
     input_schema: obj({
       set: { type: "string", enum: ASK_SETS.map((s) => s.id) },
       day: str("year-month-day"), from: str("year-month-day"), to: str("year-month-day; the last recorded day when left out"),
