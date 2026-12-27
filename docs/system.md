@@ -43,7 +43,7 @@ The pieces waiting for a part on Today are what the Parts window says a stage wa
 | D001 | The engine, the database, the API, the Excel and the reports stay; the screens are built again page by page | The rules are proven by two locks; the complaint is about the pages |
 | D002 | The new pages stood at `/new/...` beside the old ones, then took their addresses; the old pages' code went (ADR 0134, 0137) | Real rows, nothing to keep in step |
 | D003 | One library, `hadi-ui`, used whole: its components, stylesheet and fonts | One look and one behaviour on every page |
-| D004 | Six pages at the side and Setup; the day's figures on Today, their course over days on the Dashboard | Beda (ADR 0130, 0139, 0141) |
+| D004 | Six pages at the side and Setup; the day's figures on Today, their course over days on the Dashboard | Beda (ADR 0130, 0140, 0141) |
 | D006 | No table changes in pieces 1 to 4 | No page needs one; the way back is the release before |
 | D007 | The pages' figures are held against the engine's own feeds when a page's feed changes: `npm run compare:pages`, every recorded day and three lines. A difference is on the agreed list (R009) or stops the release | |
 
