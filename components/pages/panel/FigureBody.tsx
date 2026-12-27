@@ -37,7 +37,7 @@ export function FigureBody({ feed, frame }: { feed: FigurePanel; frame: (title: 
       </Card>
     </Row>
     {days.length > 1 && <Card title={`The last ${formatFigure(days.length)} recorded days`} note={madeNote(what.toLowerCase(), days)}><Made days={days} /></Card>}
-    {orders.some(([m]) => m) && <Card title="Which orders the pieces went to"><LyingRows wide rows={bars(orders, (m) => (m && line ? <Link href={traceHref({ mo: m, line })}>{short(m)}</Link> : "On no order"))} />{orders.length > FEW && <p className="thing-note">and {formatFigure(orders.length - FEW)} more</p>}</Card>}
+    {orders.some(([m]) => m) && <Card title="Which orders the pieces went to"><LyingRows wide rows={bars(orders, (m) => (m ? <Link href={traceHref({ mo: m, line: sums.named[m].line })}>{sums.named[m].bom || short(m)}{sums.named[m].bom && <span className="hd-muted"> {short(m)}</span>}</Link> : "On no order"))} />{orders.length > FEW && <p className="thing-note">and {formatFigure(orders.length - FEW)} more</p>}</Card>}
     {!feed.component && parts.length > 1 && <Card title="What was made"><LyingRows wide rows={bars(parts, (p) => <Named name={p || "No part name"} />)} /></Card>}
     {machines.length > 1 && <Card title="By machine"><LyingRows wide rows={bars(machines, (m) => m)} /></Card>}
     <Card title="Where it comes from" note={`${formatFigure(sums.rows)} ${sums.rows === 1 ? "row" : "rows"}`} end={papers.length > 1 && <Segmented label="Which paper" value={String(photo)} onChange={(x) => setPaper(Number(x))} options={papers.slice(0, 6).map((p, i) => ({ value: String(p), label: String(i + 1) }))} />}>

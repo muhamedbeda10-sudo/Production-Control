@@ -36,7 +36,7 @@ export async function ReportPage({ slug, sp }: { slug: string; sp: Search }) {
   if (!report.spec) return <Page><PageHead title={report.title} named /><Failed title={`${report.title} cannot be shown`}>Its definition no longer passes the check: {report.errors.slice(0, 3).join(" · ")}</Failed></Page>;
   const spec = specFor(report.spec, "screen"), args = await reportArgs(spec, sp);
   if (!args) return <Page><PageHead title={report.title} named /><Empty title="No production data yet">The recorded production and the plans could not be loaded.</Empty></Page>;
-  const page = spec.pages.find((p) => p.id === sp.page) ?? spec.pages[0], ctx = ctxOf(args, slug, page.id);
+  const page = spec.pages.find((p) => p.id === sp.page) ?? spec.pages[0], ctx = { ...ctxOf(args, slug, page.id), pages: spec.pages.map((p) => p.id).join(" ") };
   const offers = spec.filters.map((f) => f.kind), period = offers.includes("period"), dated = period || offers.includes("day");
   const query = new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : [])));
   // the bar offers only the filters that do something on this page (Beda 16-12)

@@ -18,7 +18,7 @@ import { useMoved, type MovedOf } from "@/components/pages/orders/useMoved";
 import { monthLabelSortKey } from "@/lib/domain/dates";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { endSays, expectedSays } from "@/lib/domain/orderEnd";
-import { partsMapHref, traceHref } from "@/lib/domain/links";
+import { ordersHref, partsMapHref, traceHref } from "@/lib/domain/links";
 import { GROUP_BY, HELD_LABEL, HELD_ORDER, pastNotLate, segmentWord, type GroupBy, type HeldAt } from "@/lib/domain/orderBoard";
 import { CHIPS, chipHolds, inOrder, orderHas, rowKeyOf as keyOf, waitsWords, type Chip, type OrderList as List, type OrderRow } from "@/lib/domain/orderList";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
@@ -83,7 +83,7 @@ export function OrderList({ feed, later, weekNo, d, hasClosed, canNote }: {
   useLookList(useMemo(() => rows.map((x) => hrefOf(x.row)), [rows, hrefOf]));
   const same = useMemo(() => bomCounts(list.rows.filter((r) => r.held !== "closed")), [list.rows]);
   const blasted = Object.values(shotUnplaced ?? {}).reduce<number>((n, q) => n + (q ?? 0), 0);
-  const lanes: Lane[] = HELD_ORDER.map((h) => ({ key: h, title: HELD_LABEL[h], cards: rows.filter((x) => x.row.held === h).map(({ row: r }) => ({
+  const lanes: Lane[] = HELD_ORDER.map((h) => ({ key: h, title: HELD_LABEL[h], href: h in STATION_LABEL ? dayHref(`${ordersHref("station", list.line)}&at=${h}`, d) : undefined, cards: rows.filter((x) => x.row.held === h).map(({ row: r }) => ({
     key: keyOf(r), bom: r.bom, mo: r.mo, line: list.line, href: hrefOf(r), n: r.left, word: `of ${formatFigure(r.required)} left`, part: r.required ? 1 - r.left / r.required : undefined, tone: r.late ? "bad" as const : r.expected ? "warn" as const : "rest" as const,
     says: r.late ? days(r.late.daysLate) : r.expected ? `Expected ${formatDayShort(r.expected)}, due ${r.due ? formatDayShort(r.due) : "earlier"}` : r.due ? `Due ${formatDayShort(r.due)}` : undefined })) }));
   const columns = columnsOf(list, d, hrefOf, moved.cell, same, by === "bom");

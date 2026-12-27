@@ -11,7 +11,7 @@ import { DayTabs, RowsInside } from "@/components/pages/today/DayTabs";
 import { useAddress } from "@/components/pages/useAddress";
 import { formatDayShort, formatFigure as f } from "@/lib/domain/format";
 import { LINE_NAME, lineParam } from "@/lib/domain/lines";
-import { rowHref, traceHref } from "@/lib/domain/links";
+import { machineHref, rowHref, traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { DayBom, DayComponent, DayPart, DayTree, DayWork } from "@/lib/tracking/dayTree";
 import type { TreePaper } from "@/lib/tracking/bomTree";
@@ -71,7 +71,7 @@ function PaperBeside({ of: w, day, onClose }: { of: DayWork; day: string; onClos
   const id = w.recording!, [got, setGot] = useState<Awaited<ReturnType<typeof readDayPaper>> | null>(null), set = got?.ok ? got.data.photos[id] : undefined;
   useEffect(() => { let on = true; void readDayPaper({ recording: id }).catch(() => ({ ok: false as const, error: "Check your connection and try again." })).then((r) => { if (on) setGot(r); }); return () => { on = false; }; }, [id]);
   return (
-    <SidePanel panelKey={String(id)} title={photoShort(set?.files[0]?.name) || "The paper"} sub={set ? photoBy(set) : undefined} onClose={onClose} actions={<Link href={rowHref({ day, id: w.id, recording: id })}>Its rows</Link>}>
+    <SidePanel panelKey={String(id)} title={photoShort(set?.files[0]?.name) || "The paper"} sub={set ? photoBy(set) : undefined} onClose={onClose} actions={<><Link href={rowHref({ day, id: w.id, recording: id })}>Its rows</Link>{w.machine && <Link href={machineHref(w.machine, day)}>{w.machine}, its day</Link>}</>}>
       {!got ? <Loading rows={6} /> : set ? <Photo recording={id} set={set} band={w.place ?? null} keepTurn={false} /> : <Empty title="The paper did not open">{got.ok ? "Nothing is kept of it." : got.error}</Empty>}
     </SidePanel>
   );

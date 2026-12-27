@@ -105,6 +105,11 @@ describe("ADR 0107: templates and links", () => {
   it("a link stays in the app: a report drill, a row's own address only when it is the app's", () => {
     expect(hrefOf({ screen: "report", slug: "production", page: "mtr", day: "{$day}", hash: "gaps" }, {}, ctx)).toBe("/reports/production?page=mtr&day=2026-12-14#gaps");
     expect(hrefOf({ screen: "report", page: "x" }, {}, ctx)).toBe("/reports/dashboard?page=x");
+    // a page only the Excel file holds: the app's own screen of that name, else no link (#1400)
+    const screen = { ...ctx, pages: "daily records" };
+    expect(hrefOf({ screen: "report", page: "{p}", from: "{$day}", mPart: "Tank" }, { p: "mtr" }, screen)).toBe("/orders?view=handover&step=mtr&from=2026-12-14");
+    expect(hrefOf({ screen: "report", page: "delayed" }, {}, screen)).toBeNull();
+    expect(hrefOf({ screen: "report", page: "records" }, {}, screen)).toBe("/reports/dashboard?page=records");
     expect(hrefOf({ screen: "row", field: "href" }, { href: "/reports/checks?x=1" }, ctx)).toBe("/reports/checks?x=1");
     for (const href of ["//evil.com", "/\\evil.com", "https://evil.com"]) expect(hrefOf({ screen: "row", field: "href" }, { href }, ctx)).toBeNull();
     expect(hrefOf({ screen: "report", slug: "../admin" }, {}, ctx)).toBeNull();

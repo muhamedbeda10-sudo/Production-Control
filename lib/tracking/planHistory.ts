@@ -1,6 +1,7 @@
 // The Plans tab (ADR 0134): each month plan with what stands in it and everything that happened to it. No rule of its own:
 // made, planned and late are the engine's; what came, when and from which file is the plan rows' and the Change
 // history's. Pure.
+import { planKeyOf } from "@/lib/domain/links";
 import { monthLabelSortKey } from "@/lib/domain/dates";
 import { formatFigure } from "@/lib/domain/format";
 import type { PlanDay, PlanMove } from "@/lib/domain/planDays";
@@ -74,7 +75,7 @@ export function monthPlansOf(rows: readonly StoredPlanRow[], audit: readonly Pla
   const plans = new Map<string, MonthPlan>(), changedRows = new Map<string, Set<number>>(), auditOf = new Map<number, PlanAudit[]>();
   for (const a of audit) if (a.day <= day) auditOf.set(a.rowId, [...(auditOf.get(a.rowId) ?? []), a]);
   const planOf = (line: ProductLine, month: string) => {
-    const key = `${line}|${month}`;
+    const key = planKeyOf(line, month);
     return plans.get(key) ?? plans.set(key, { key, line, month, file: null, came: null, typed: null, orders: 0, planned: 0, made: 0, left: 0, late: 0, added: 0, changed: 0, cancelled: 0, fromSheet: 0, later: 0, days: [], grew: [] }).get(key)!;
   };
   const put = (p: MonthPlan, on: string, file: string | null, move: PlanMove) => {
@@ -87,7 +88,7 @@ export function monthPlansOf(rows: readonly StoredPlanRow[], audit: readonly Pla
   for (const a of audit) all.set(a.rowId, [...(all.get(a.rowId) ?? []), a]);
   const grow = (line: ProductLine, month: string, on: string, units: number) => {
     if (!units) return;
-    const key = `${line}|${month}`, of = grew.get(key) ?? grew.set(key, new Map()).get(key)!, at = on > day ? "" : on;
+    const key = planKeyOf(line, month), of = grew.get(key) ?? grew.set(key, new Map()).get(key)!, at = on > day ? "" : on;
     of.set(at, (of.get(at) ?? 0) + units);
   };
   for (const r of rows) {

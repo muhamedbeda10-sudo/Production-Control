@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useState, type CSSProperties, type ReactNode } from "react";
 import { Link } from "hadi-ui";
 import { LineSign, PartSign, type PartDrawing } from "@/components/pages/PartSign";
 import { formatFigure as f } from "@/lib/domain/format";
@@ -14,7 +14,7 @@ export interface LaneCard {
   /** Drawn in the bar's place. */ drawn?: ReactNode;
   tone: LaneTone; /** One line under it: "16 days late". */ says?: ReactNode;
 }
-export interface Lane { key: string; title: string; sign?: PartDrawing | null; says?: ReactNode; /** Its figure, when it is not the number of its cards. */ n?: number; cards: LaneCard[] }
+export interface Lane { key: string; title: string; /** What its heading opens: the station itself. */ href?: string; sign?: PartDrawing | null; says?: ReactNode; /** Its figure, when it is not the number of its cards. */ n?: number; cards: LaneCard[] }
 
 /** Lanes of cards (#1400): what stands where, an order a card, named by its BoM. Every order list draws itself with it. */
 export function Lanes({ label, lanes, few = 5 }: { label: string; lanes: readonly Lane[]; few?: number }) {
@@ -23,7 +23,7 @@ export function Lanes({ label, lanes, few = 5 }: { label: string; lanes: readonl
     <ol className="lanes" aria-label={label}>
       {filled.map((l) => { const open = all.has(l.key), cards = open ? l.cards : l.cards.slice(0, few); return (
         <li key={l.key}>
-          <header>{l.sign && <PartSign of={l.sign} size={34} />}<h3>{l.title}</h3><b>{f(l.n ?? l.cards.length)}</b>{l.says && <span>{l.says}</span>}</header>
+          <header>{l.sign && <PartSign of={l.sign} size={34} />}<h3>{l.href ? <Link href={l.href}>{l.title}</Link> : l.title}</h3><b>{f(l.n ?? l.cards.length)}</b>{l.says && <span>{l.says}</span>}</header>
           <ul>{cards.map((c) => (
             <li key={c.key} data-tone={c.tone}>
               {c.href ? <Link className="lane-card" href={c.href}><Card of={c} /></Link> : c.press ? <button type="button" className="lane-card" onClick={c.press}><Card of={c} /></button> : <div className="lane-card"><Card of={c} /></div>}
@@ -35,10 +35,13 @@ export function Lanes({ label, lanes, few = 5 }: { label: string; lanes: readonl
   );
 }
 
+/** A long name goes to its next line after a dash, never in the middle of a word. */
+const breaks = (name: string) => (name.length < 16 ? name : name.split(/(?<=[-_])/).map((x, i) => <Fragment key={i}>{i > 0 && <wbr />}{x}</Fragment>));
+
 function Card({ of: c }: { of: LaneCard }) {
   return <>
     {c.line && <LineSign line={c.line} size={30} />}
-    <span className="lane-name"><b>{c.bom || c.mo}</b>{c.bom && c.mo && <small>{c.mo}</small>}</span>
+    <span className="lane-name"><b>{breaks(c.bom || c.mo || "")}</b>{c.bom && c.mo && <small>{c.mo}</small>}</span>
     <span className="lane-n"><strong>{f(c.n)}</strong><small>{c.word}</small></span>
     {c.drawn ? <span className="lane-drawn">{c.drawn}</span> : c.part !== undefined && <i aria-hidden style={{ "--part": `${Math.min(1, Math.max(0, c.part)) * 100}%` } as CSSProperties} />}
     {c.says && <span className="lane-says">{c.says}</span>}

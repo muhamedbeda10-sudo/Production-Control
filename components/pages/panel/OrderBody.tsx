@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Button, Link, Loading, Notice } from "hadi-ui";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
-import { partsMapHref, traceHref } from "@/lib/domain/links";
+import { ordersHref, partsMapHref, planHref, traceHref } from "@/lib/domain/links";
 import { LINE_NAME } from "@/lib/domain/lines";
 import type { OrderPanel } from "@/lib/server/panel/order";
 import type { OrderFinish } from "@/lib/server/orderPage";
@@ -56,10 +56,11 @@ export function OrderBody({ feed, href, frame }: { feed: OrderPanel; href: strin
   const d: PageDay = { day, shift: "full", newest: "", today: "", days: [] }, at = (to: { mo?: string; bom?: string }) => { const q = new URL(href, "http://app").searchParams.get("day"), link = traceHref({ ...to, line }); return q ? dayHref(link, d) : link; };
   const go = (v: View) => panelLeave(() => { setMend(null); setView(v === view ? "" : v); }), done = () => { panelsChanged(); router.refresh(); };
   const live = papers.filter((p) => p.kind === "paper" && (p.qty > 0 || !!p.pieces)).slice(0, 5), short = page.name.replace(/^.*\/MO\//, "");
-  const sub = <>{[page.scope === "mo" && page.bom && short, LINE_NAME[line], row?.kva && line === "TR" ? `${row.kva} kVA` : row?.kva, `${formatFigure(f.ordered)} ${f.ordered === 1 ? "unit" : "units"}`].filter(Boolean).join(", ")}{page.scope === "mo" && page.bom && <>, <Link href={at({ bom: page.bom })}>every order of this BoM</Link></>}{row?.soi && `, ${row.soi}`}, {formatDayShort(day)}</>;
+  const sub = <>{[page.scope === "mo" && page.bom && short, LINE_NAME[line], row?.kva && line === "TR" ? `${row.kva} kVA` : row?.kva, `${formatFigure(f.ordered)} ${f.ordered === 1 ? "unit" : "units"}`].filter(Boolean).join(", ")}{page.scope === "mo" && page.bom && <>, <Link href={at({ bom: page.bom })}>every order of this BoM</Link></>}{row?.months.map((m) => <span key={m}>, <Link href={dayHref(planHref(line, m), d)}>the plan of {m}</Link></span>)}{row?.soi && `, ${row.soi}`}, {formatDayShort(day)}</>;
   const button = (v: View, label: string) => <Button key={v} aria-pressed={view === v} onClick={() => go(v)}>{label}</Button>;
   const foot = <>
     {button("tree", "Tree")}
+    {hold && <Link className="hd-btn" href={dayHref(`${ordersHref("station", line)}&at=${STATION_OF[hold.stage]}`, d)}>All that waits with it</Link>}
     {late && can.note && button("reason", page.notes.length ? "Why it is late" : "Write why it is late")}
     {one && f.left > 0 && button("share", "Picture to send")}{page.scope === "mo" && one && button("days", "Day by day")}{button("papers", "Papers")}
     {page.scope === "bom" && one && button("orders", "Its orders")}{page.planRows.length > 0 && button("plan", "Plan rows")}{page.closing.length > 0 && button("closing", "Closing rows")}

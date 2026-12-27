@@ -23,7 +23,7 @@ export interface FigurePanel {
   /** The report's own figure: its units, the pieces short of a unit, its target. Null = the rows alone. */
   value: { n: number; unit: "units" | "pieces"; loose: number; target: number | null } | null;
   shift: "" | "Day" | "Night"; byShift: { Day: number; Night: number }; /** The same two in the figure's own unit. */ days: CellDay[];
-  /** What all its rows add up to, each list the most first. */ sums: { rows: number; pieces: number; orders: Sum[]; parts: Sum[]; machines: Sum[] };
+  /** What all its rows add up to, each list the most first. */ sums: { rows: number; pieces: number; orders: Sum[]; /** What each of those orders makes, and its line: they may be of several. */ named: Record<string, { bom: string; line: ProductLine }>; parts: Sum[]; machines: Sum[] };
   /** The rows, the first ones of a long list. */ rows: FigureRow[]; photos: Record<number, RecordingPapers>;
 }
 
@@ -32,7 +32,7 @@ const piecesOf = (rows: readonly FigureRow[], shift: string) => rows.reduce((n, 
 const sumBy = (rows: readonly FigureRow[], of: (r: FigureRow) => string): Sum[] => { const by = new Map<string, number>(); for (const r of rows) by.set(of(r), (by.get(of(r)) ?? 0) + r.pieces); return [...by].sort((a, b) => b[1] - a[1]); };
 /** The most rows a panel is sent; what they add up to is of all of them. */
 const MOST = 400;
-const listed = (rows: readonly FigureRow[]): Pick<FigurePanel, "rows" | "sums"> => ({ rows: rows.slice(0, MOST), sums: { rows: rows.length, pieces: rows.reduce((n, r) => n + r.pieces, 0), orders: sumBy(rows, (r) => r.mo), parts: sumBy(rows, (r) => r.part), machines: sumBy(rows, (r) => r.machine) } });
+const listed = (rows: readonly FigureRow[]): Pick<FigurePanel, "rows" | "sums"> => ({ rows: rows.slice(0, MOST), sums: { rows: rows.length, pieces: rows.reduce((n, r) => n + r.pieces, 0), orders: sumBy(rows, (r) => r.mo), named: Object.fromEntries(rows.filter((r) => r.mo).map((r) => [r.mo, { bom: r.bom, line: r.line }])), parts: sumBy(rows, (r) => r.part), machines: sumBy(rows, (r) => r.machine) } });
 const only = <T>(xs: readonly T[]): T | null => { const s = new Set(xs); return s.size === 1 ? xs[0] : null; };
 const photosOf = async (rows: readonly FigureRow[]) => (await photosFeed(rows.map((r) => r.recording).filter((x, i, a) => a.indexOf(x) === i).slice(0, 6))).photos;
 

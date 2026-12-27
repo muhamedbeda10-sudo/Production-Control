@@ -65,9 +65,9 @@ export function CallsPage({ feed: first, later, lines, d, canNote, handover }: P
 
   const card = (r: CallRow): LaneCard => ({ key: r.key, bom: r.bom, mo: r.mo, line: r.line, href: orderHref(r, d), tone: r.daysLate ? "bad" : "warn", n: r.left, word: `of ${formatFigure(r.required)} left`,
     drawn: r.bars.length > 0 && <PartBars name={r.mo} quantity={r.required} parts={r.bars} heldAt={r.holdsBar ?? undefined} />,
-    says: <><b>{r.daysLate ? `${some(r.daysLate, "day")} late` : r.due ? `Due ${formatDayShort(r.due)}` : "No due day"}{r.expected ? `, expected ${r.expectedSays}` : ""}</b><span>{r.holds}</span></> });
+    says: <><b>{r.daysLate ? `${some(r.daysLate, "day")} late` : r.due ? `Due ${formatDayShort(r.due)}` : "No due day"}{r.expected ? `, ${/^Not before/.test(r.expectedSays) ? r.expectedSays.replace("Not", "not") : `expected ${r.expectedSays}`}` : ""}</b><span>{r.holds}</span></> });
   const lanes: Lane[] = [
-    ...calls.late.map((g): Lane => ({ key: g.to, title: g.title, says: <span className="new-links"><span>{some(g.units, "unit")}{g.to === "start" ? ", nothing cut" : " left"}</span>{canNote && <button type="button" className="new-link" onClick={() => setAsking(g)}>{reasonAsk(g.rows)}</button>}</span>, cards: g.rows.map(card) })),
+    ...calls.late.map((g): Lane => ({ key: g.to, title: g.title, href: g.to in STATION_WORK && new Set(g.rows.map((r) => r.line)).size === 1 ? `${to("station", g.rows[0].line)}&at=${g.to}` : undefined, says: <span className="new-links"><span>{some(g.units, "unit")}{g.to === "start" ? ", nothing cut" : " left"}</span>{canNote && <button type="button" className="new-link" onClick={() => setAsking(g)}>{reasonAsk(g.rows)}</button>}</span>, cards: g.rows.map(card) })),
     ...(calls.soon.length ? [{ key: "soon", title: "Will be late", says: "Expected after the due day", cards: calls.soon.map(card) }] : []),
   ];
 

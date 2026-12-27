@@ -8,7 +8,7 @@ import { PartSign, workDrawing } from "@/components/pages/PartSign";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_NAME, type ProductLine } from "@/lib/domain/lines";
 import { planStageOf } from "@/lib/domain/rules/routing";
-import { traceHref } from "@/lib/domain/links";
+import { recordsHref, traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { WorkingOn } from "@/lib/server/ordersNow";
 import { OFF_LABEL, type WorkBy, type WorkingRow } from "@/lib/tracking/ordersNow";
@@ -44,7 +44,7 @@ export function WorkingPage({ feed, lines, d }: { feed: WorkingOn; lines: readon
   // drawn by the station that worked on it: an order worked on at two stations stands in both
   const lanes: Lane[] = STATIONS.map((s) => {
     const at = rows.flatMap((r) => { const work = r.work.filter((w) => laneOf(w.stage) === s); return work.length ? [{ r, work, pieces: work.reduce((n, w) => n + w.pieces, 0) }] : []; }).sort((a, b) => b.pieces - a.pieces);
-    return { key: s, title: s, sign: s === "Cutting" ? "laser" : s === "Other" ? null : workDrawing("", "", s), cards: at.map(({ r, work, pieces }) => ({ key: r.key, bom: r.bom, mo: r.mo, line: r.line, href: dayHref(traceHref({ mo: r.mo, line: r.line }), d), n: pieces, word: "pieces", part: r.required ? 1 - r.left / r.required : undefined, tone: r.daysLate !== null ? "bad" as const : "ok" as const,
+    return { key: s, title: s, href: s === "Other" ? undefined : recordsHref({ day: d.day, shift: d.shift === "full" ? "" : d.shift, stage: s, ...(shown.length === 1 ? { lineOf: shown[0] } : {}) }), sign: s === "Cutting" ? "laser" : s === "Other" ? null : workDrawing("", "", s), cards: at.map(({ r, work, pieces }) => ({ key: r.key, bom: r.bom, mo: r.mo, line: r.line, href: dayHref(traceHref({ mo: r.mo, line: r.line }), d), n: pieces, word: "pieces", part: r.required ? 1 - r.left / r.required : undefined, tone: r.daysLate !== null ? "bad" as const : "ok" as const,
       says: [r.daysLate !== null && `${formatFigure(r.daysLate)} ${r.daysLate === 1 ? "day" : "days"} late`, [...new Set(work.map((w) => w.machine).filter(Boolean))].join(", ")].filter(Boolean).join(", ") || undefined })) };
   });
   return (

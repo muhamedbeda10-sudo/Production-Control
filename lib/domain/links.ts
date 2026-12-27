@@ -32,6 +32,14 @@ export const recordsHref = (at: Record<string, string>): string => `/records?${n
 /** One recorded row among its day's rows, its photo beside it when it has one. */
 export const rowHref = (r: { id: number; day: string; recording: number | null }): string => recordsHref({ day: r.day, paper: r.recording === null ? "" : String(r.recording), row: String(r.id) });
 
+/** A machine's day on Today, open beside it. */
+export const machineHref = (machine: string, day?: string): string => `/today?${new URLSearchParams({ ...(day ? { day } : {}), open: `m:${machine}` })}`;
+
+/** One month plan of a line, open among every plan: where it stands and all that happened to it. */
+export const planHref = (line: ProductLine, month: string): string => `/plans?${new URLSearchParams({ view: "all", month, plan: planKeyOf(line, month) })}`;
+/** A month plan's key, as the plans' history names it. */
+export const planKeyOf = (line: ProductLine, month: string): string => `${line}|${month}`;
+
 /** Orders over the lines together: what the day's papers worked on, what is finished (#1324), and what was asked of the departments (#1345). */
 export const ordersNowHref = (view: "now" | "finished" | "asked"): string => `/orders?view=${view}`;
 

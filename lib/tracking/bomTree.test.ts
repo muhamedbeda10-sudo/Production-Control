@@ -74,6 +74,7 @@ describe("a day as a tree", () => {
     const d = dayTreeOf({ day: "2026-12-26", rows, made: [{ line: "TR", bom: "b1", component: "Tank", stage: "Welding", units: 2 }], needs: new Map([["TR|B1", { ordered: 10, finished: 4, needs: [tank] }]]), bomOf: (e) => ({ line: e.line, bom: e.bom }) });
     const [b] = d.boms, [c] = b.components;
     expect([d.boms.length, b.ordered, b.finished, b.pieces]).toEqual([1, 10, 4, 10]);
+    expect(c.stages.map((s) => s.work.map((w) => [w.id, w.machine, w.shift, w.pieces]))).toEqual([[[1, "Laser", "Day", 8]], [[2, "Laser", "Day", 2]]]);
     expect(c.stages.map((s) => [s.stage, s.pieces, s.units])).toEqual([["Cutting", 8, 0], ["Welding", 2, 2]]);
     expect(c.parts.map((p) => [p.no, p.name, p.pieces])).toEqual([[1, "Wall", 8]]);
     expect([daySays(c), lackSays(c), dayBomSays(b)]).toEqual(["2 units welded", "Next unit waits for part 1", "10 pieces worked on, 1 on no order"]);
@@ -87,6 +88,11 @@ describe("a day's units and shares", () => {
     const c = day([row(1, { stage: "Bending", qty: 6 }), row(2, { stage: "Pressing", qty: 6 }), row(3, { stage: "Welding", qty: 4 }), row(4, { stage: "Grinding", qty: 4 })], [{ stage: planStageOf("Pressing"), units: 6 }, { stage: planStageOf("Welding"), units: 4 }]);
     expect(c.stages.reduce((n, s) => n + s.units, 0)).toBe(10);
     expect(c.stages.filter((s) => s.units > 0).map((s) => s.stage)).toEqual(["Bending", "Grinding"]);
+  });
+  it("who made it: one line a machine, shift and paper, the most first, and they add up to the stage", () => {
+    const [s] = day([row(1, { qty: 6, recording: 7 }), row(2, { qty: 5, recording: 7 }), row(3, { qty: 20, recording: 8, shift: "Night" }), row(4, { qty: 3, recording: 7, machine: "Punch" })], []).stages;
+    expect(s.work.map((w) => [w.id, w.machine, w.shift, w.recording, w.pieces])).toEqual([[3, "Laser", "Night", 8, 20], [1, "Laser", "Day", 7, 11], [4, "Punch", "Day", 7, 3]]);
+    expect(s.work.reduce((n, w) => n + w.pieces, 0)).toBe(s.pieces);
   });
   it("a row of two parts gives each half of what went on no order", () => {
     const c = day([row(1, { partsNo: "1, 2", qty: 5, went: { orders: 0, outside: 10, waiting: 0, nothing: 0, step: 0, already: 0, at: null } as unknown as LogEntry["went"] })], []);
