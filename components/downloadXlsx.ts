@@ -37,7 +37,8 @@ export async function fetchMade(href: string): Promise<{ file: Blob; name: strin
   if (!r) return "The server was not reached. Try again.";
   if (!r.ok || !(r.headers.get("content-type") ?? "").includes("spreadsheet")) return "The file could not be made. Refresh the page and try again.";
   const said = r.headers.get("content-disposition") ?? "", own = /filename\*=UTF-8''([^;]+)/.exec(said)?.[1], name = own ? decodeURIComponent(own) : /filename="([^"]+)"/.exec(said)?.[1] ?? "report.xlsx";
-  const file = await r.blob();
+  const file = await r.blob().catch(() => null);
+  if (!file) return "The file did not come whole. Check your connection and try again.";
   madeFiles.add(href);
   return { file, name };
 }

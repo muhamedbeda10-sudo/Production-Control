@@ -60,7 +60,7 @@ export const ASK_SETS: readonly AskSet[] = [
   s("departments", "line dept stage component label units pieces target counted achieved", "units pieces", "What each department made on the day, as the Daily Report has it.", "dept stage component"),
   s("deptAttendance", "area dept total present absent vacation rental overtime leadman", "total present absent vacation rental overtime leadman", "Heads on the day. area LV holds the panels and the meter boxes together."),
   s("machineLog", "stage machine line bom mo component item day night total", "day night total", "Pieces of each machine on the day."),
-  s("machineOutput", "shop machine stage part pieces rows days perDay target vsTarget", "pieces rows", "Which parts each machine made over a period, work on no plan too. A row of a paper that names several part numbers counts once for each, so for how many pieces a machine made ask papers or machineLog instead."),
+  s("machineOutput", "shop machine stage part extra pieces rows days perDay target vsTarget", "pieces rows", "Which parts each machine made over a period, work on no plan too: filter extra = no for the production of the plan, as machineLog has it, and say it when both are in.", "", { extra: "no" }),
   s("papers", "day shift line stage machine bom mo part qty", "qty", "The rows as recorded, in pieces of a part and never in units."),
   s("factPapers", "day shift line stage machine bom mo part qty counted units", "units", "Where each recorded row went: mo is the order it was placed on, empty when on none; a row on several orders stands once for each, so its qty is never added.", ""),
   s("extraWork", "day shift line kind stage machine bom part qty mo", "qty", "Work outside the plan, in no figure of production."),

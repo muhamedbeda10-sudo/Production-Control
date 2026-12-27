@@ -30,7 +30,7 @@ export async function drawingPicture(frame: HTMLIFrameElement, name: string): Pr
 
 /** A kept paper: its photo turned as it is shown, or the PDF or sheet as it is. */
 export async function paperFile(href: string, turn: number, name: string): Promise<Taken | string> {
-  const file = await fetch(href).then((r) => (r.ok ? r.blob() : null), () => null);
+  const file = await fetch(href).then((r) => (r.ok && !r.redirected ? r.blob() : null)).catch(() => null);
   if (!file) return "The paper did not come. Check your connection and try again.";
   if (!turn || !file.type.startsWith("image/")) return { file, name };
   const img = await createImageBitmap(file, { imageOrientation: "from-image" }), side = turn % 180 !== 0, canvas = document.createElement("canvas"), pen = canvas.getContext("2d")!;

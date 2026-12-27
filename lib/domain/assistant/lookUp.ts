@@ -15,15 +15,15 @@ import { HIDDEN } from "./sets";
 export const LOOK_TABLES: Readonly<Record<string, string>> = {
   FactStage: `an order x component x stage AS OF each recorded day: day, line (TR LV MB), month, mo, soi, fg, bom, status (In Progress, Delayed, Completed, Cancelled), planned, "orderDone", achievement, component, stage, plan, done, left, "nextUnit" (all of these stand anew on every day: read them for one day, never add them over days), "madeDay", "madeNight" (made on that day alone: these add over days)`,
   FactPart: `the same by part of a component: day, line, month, mo, fg, status, component, stage, "partsNo", part, key, "perUnit", needed, done, left, next, missing, loose (pieces, as of the day)`,
-  PaperRow: `the recorded papers, each row once: day, "logRow" (its number of the day), "rowNo", shift (Day Night), stage, "paperStage", machine (empty = none written), line, "moWritten", fg, bom, "partsNo", part, qty (pieces: these add), "check"`,
-  FactPaper: `the orders each row was placed on, a line for each of them: day, "logRow" (join PaperRow on day and "logRow"), counted, mo ('' when nowhere), units (placed on that order: these add). Its pieces stand in PaperRow alone: added over this join they count twice`,
+  PaperRow: `the recorded papers, each row once: day, "logRow" (its number of the day), "rowNo", shift (Day Night), stage, "paperStage", machine (empty = none written), line, "moWritten", fg, bom, "partsNo", part, qty (as the paper wrote it), pieces (qty for each part number the row names: these add), "check"`,
+  FactPaper: `the orders each row was placed on, a line for each of them: day, "logRow" (join PaperRow on day and "logRow"), counted, mo ('' when nowhere), units (placed on that order; empty where the unit was made with other rows, so for the units an order gained read what FactStage made on the day). Its pieces stand in PaperRow alone: added over this join they count twice`,
   FactDept: `the Daily Report's figures of the whole day: day, "group" (${["TX", "LV", "MB"].join(" ")}), dept, stage, component, label, units, pieces, counted, target, achieved, "overDay", "overNight"`,
   FactDeptShift: `the same of one shift (Day Night), counted by itself: the two never add up to the whole day. day, shift, "group", dept, stage, component, label, units, pieces, counted, target, achieved`,
   FactMachine: `the pieces of a machine on a day, as the machine logs of the Production report have them: day, stage, machine (empty = work written with no machine: no machine, so leave it out of a count, a list or a ranking of machines with machine IS NOT NULL, and say how much it was), line, "fgBom", mo, part, "dayPcs", "nightPcs" (the pieces of the day are the two added). Painting is not in it: its pieces are in PaperRow`,
   FactAttendance: `heads of the whole day: day, area (TR LV), dept, total, present, absent, vacation, rental, overtime, leadman`,
   FactAttendanceShift: `heads of one shift: day, shift (Day Night), area, dept, total, present, absent, vacation, rental, overtime, leadman`,
-  FactDayTotal: `a whole day's totals: day, machines, entries, issues, supplied, present, "presentTR", "presentLV", absent`,
-  FactShift: `the same of one shift: day, shift (Day Night), machines, entries, issues, supplied, present, "presentTR", "presentLV", absent`,
+  FactDayTotal: `a whole day's totals (how many machines worked: count them in FactMachine): day, entries, issues, supplied, present, "presentTR", "presentLV", absent`,
+  FactShift: `the same of one shift: day, shift (Day Night), entries, issues, present, "presentTR", "presentLV", absent`,
   FactShiftStage: `pieces of a stage on a day: day, stage, pieces, "dayPieces", "nightPieces"`,
   FactDay: `the recorded days: day`,
   MachineDowntime: `machine stops: id, date (a timestamp: date::date is the day), "machineId", "customName", "customDept", "startTime", "endTime", "isOpen", "endDate", hours, "reasonCode", shift`,
@@ -44,15 +44,15 @@ export const LOOK_TABLES: Readonly<Record<string, string>> = {
 export const LOOK_COLUMNS: Readonly<Record<string, string>> = {
   FactStage: "id day line month mo soi fg bom status planned orderDone achievement component stage plan done left nextUnit madeDay madeNight",
   FactPart: "id day line month mo fg status component stage partsNo part key perUnit needed done left next missing loose",
-  PaperRow: "day logRow rowNo shift stage paperStage machine line moWritten fg bom partsNo part qty check",
+  PaperRow: "day logRow rowNo shift stage paperStage machine line moWritten fg bom partsNo part qty pieces check",
   FactPaper: "day logRow counted mo units",
   FactDept: "day group dept stage component label units pieces counted target achieved overDay overNight",
   FactDeptShift: "day shift group dept stage component label units pieces counted target achieved",
   FactMachine: "day stage machine line fgBom mo part dayPcs nightPcs",
   FactAttendance: "day area dept total present absent vacation rental overtime leadman",
   FactAttendanceShift: "day shift area dept total present absent vacation rental overtime leadman",
-  FactDayTotal: "day machines entries issues supplied present presentTR presentLV absent",
-  FactShift: "day shift machines entries issues supplied present presentTR presentLV absent",
+  FactDayTotal: "day entries issues supplied present presentTR presentLV absent",
+  FactShift: "day shift entries issues present presentTR presentLV absent",
   FactShiftStage: "day stage pieces dayPieces nightPieces",
   FactDay: "day",
   MachineDowntime: "id date machineId customName customDept startTime endTime isOpen endDate hours reasonCode shift",
@@ -68,6 +68,10 @@ export const LOOK_COLUMNS: Readonly<Record<string, string>> = {
   PaperForm: "id name line stage machines rev columns active",
   PaperFormCode: "id formId code name line component partNo stage fg",
 };
+/** The stored table behind a view that has a name of its own: closed for a person, the view is too. */
+export const LOOK_OF: Readonly<Record<string, string>> = { PaperRow: "FactPaper", FactDeptShift: "FactDept", FactAttendanceShift: "FactAttendance", FactDayTotal: "FactShift" };
+/** Views of one shift, worked out for so many days at once at the most. */
+export const LOOK_SHIFTS = ["FactDeptShift", "FactAttendanceShift", "FactShift"], SHIFT_DAYS_MOST = 14;
 /** Words typed by people and who typed them, and files: in no table of these, and no name of a column made here. */
 const CLOSED = ["note", "reason", "recordedBy", "createdBy", "endedBy", "endReason", "words", "decided", "file", "excel", "noOrder"];
 

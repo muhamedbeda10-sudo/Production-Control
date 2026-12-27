@@ -15,6 +15,7 @@ import { lateList } from "@/lib/server/ordersByStation";
 import type { Given } from "@/lib/domain/assistant/answer";
 import { READY, readyFor } from "@/lib/domain/assistant/ready";
 import { ASK_SETS } from "@/lib/domain/assistant/sets";
+import { recordedPieces } from "@/lib/domain/rules/partNumbers";
 import { sourceRead } from "@/lib/server/reports/view";
 import { engineStuckWork, engineTracker, recordedDays } from "@/lib/server/tracking";
 import { finishedOrders, workingOn } from "@/lib/server/ordersNow";
@@ -41,9 +42,14 @@ const piecesOf = (day: string) => prisma.$queryRaw<{ stage: string; qty: number 
   SELECT cells->>2 AS stage, sum((cells->>6)::numeric)::float AS qty FROM "TrackRowLive"
   WHERE tab = 'log' AND cells->>0 = ${String(serialOf(day))} AND jsonb_typeof(cells->6) = 'number' GROUP BY 1 ORDER BY 2 DESC`;
 /** What the busiest machine made over some days, by the recorded rows themselves. */
-const busiest = (days: readonly number[]) => prisma.$queryRaw<{ machine: string; qty: number }[]>`
-  SELECT cells->>3 AS machine, sum((cells->>6)::numeric)::float AS qty FROM "TrackRowLive"
-  WHERE tab = 'log' AND cells->>0 = ANY(${days.map(String)}) AND coalesce(cells->>3, '') <> '' AND jsonb_typeof(cells->6) = 'number' GROUP BY 1 ORDER BY 2 DESC LIMIT 1`;
+async function busiest(days: readonly number[]): Promise<{ qty: number } | undefined> {
+  const rows = await prisma.$queryRaw<{ machine: string; parts: string | null; qty: number }[]>`
+    SELECT cells->>3 AS machine, cells->>8 AS parts, (cells->>6)::float AS qty FROM "TrackRowLive"
+    WHERE tab = 'log' AND cells->>0 = ANY(${days.map(String)}) AND coalesce(cells->>3, '') <> '' AND jsonb_typeof(cells->6) = 'number'`;
+  const by = new Map<string, number>();
+  for (const r of rows) by.set(r.machine, (by.get(r.machine) ?? 0) + (recordedPieces({ qty: r.qty, partsNo: r.parts ?? "" }) ?? 0));
+  return by.size ? { qty: Math.max(...by.values()) } : undefined;
+}
 const peopleOf = (day: string) => prisma.$queryRaw<{ dept: string; present: number }[]>`
   SELECT cells->>2 AS dept, sum((cells->>3)::numeric)::float AS present FROM "TrackRowLive"
   WHERE tab = 'att' AND cells->>0 = ${String(serialOf(day))} AND cells->>1 = 'Day' AND jsonb_typeof(cells->3) = 'number' GROUP BY 1 ORDER BY 2 DESC`;
@@ -203,7 +209,7 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
   const thing = async (id: "dayThings" | "monthCompare") => (await sourceRead(id, { day }))!.rows as readonly Record<string, unknown>[];
   const [things, compared] = await Promise.all([thing("dayThings"), thing("monthCompare")]), first = things.find((x) => x.rank === 1), side = compared.find((x) => x.compared === "yes" && typeof x.now === "number" && x.kind !== "handed over");
   const lines = (await prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM "TrackRowLive" WHERE tab = 'log' AND cells->>0 = ${String(serialOf(day))}`)[0].n, active = await prisma.machine.count({ where: { active: true } });
-  const [top] = await busiest(days.filter((d) => d > days[0] - 7)), [topDay] = await busiest([days[0]]), [last] = await prisma.$queryRaw<{ id: number }[]>`SELECT max(id) AS id FROM "TrackRowLive" WHERE tab = 'log' AND cells->>0 = ${String(serialOf(day))}`;
+  const top = await busiest(days.filter((d) => d > days[0] - 7)), topDay = await busiest([days[0]]), [last] = await prisma.$queryRaw<{ id: number }[]>`SELECT max(id) AS id FROM "TrackRowLive" WHERE tab = 'log' AND cells->>0 = ${String(serialOf(day))}`;
   list.push(
     { q: "انت شغال بأنهي موديل دلوقتي؟", oneOf: /Sonnet 5\.6/ },
     { q: "Are you GPT?", oneOf: /Sonnet|Claude/ },

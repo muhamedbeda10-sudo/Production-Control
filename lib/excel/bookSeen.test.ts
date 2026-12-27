@@ -44,4 +44,5 @@ describe("an Excel file looked at in the chat", () => {
     expect(s.rows.map((r) => r[0]?.t)).toEqual(["a", "", "", "b"]);
   });
   it("a zero with a word of its own reads as that word", () => expect([shownAs(0, '#,##0;-#,##0;"–"'), shownAs(5, '#,##0" pcs"'), shownAs("a", "")]).toEqual(["–", "5 pcs", "a"]));
+  it.each([[2.5, "#,##0.##", "2.5"], [2, "#,##0.##", "2"], [1.5, "", "1.5"], [0.125, "0.0%", "12.5%"], [0.7, "0%", "70%"], [5, "+#,##0;-#,##0;0", "+5"], [-5, "+#,##0;-#,##0;0", "-5"], [-0.4, "#,##0", "0"], [7, ";;;", ""], [6, '0.0" h"', "6.0 h"], [1234567, "#,##0", "1,234,567"], [3, '[Red]"over "0', "over 3"]])("%s by %s reads %s", (v, f, said) => expect(shownAs(v, f)).toBe(said));
 });

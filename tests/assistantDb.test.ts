@@ -260,6 +260,9 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
     expect(await aiRows(`SELECT ("Machine")::text AS x, current_user AS who FROM "Machine" LIMIT 1`, 5)).not.toHaveProperty("error");
     const { LOOK_TABLES } = await import("@/lib/domain/assistant/lookUp");
     for (const t of Object.keys(LOOK_TABLES)) expect(await aiRows(`SELECT count(*) AS n FROM "${t}"`, 5), t).toMatchObject({ rows: [{ n: expect.any(Number) }] });
+    // a recorded row once, whatever orders it went to
+    const once = `SELECT count(*) AS n, count(DISTINCT (day, "logRow")) AS d FROM "PaperRow"`, [one] = ((await aiRows(once, 5)) as { rows: { n: number; d: number }[] }).rows;
+    expect(one.n).toBe(one.d);
   });
 
   it("a change of the app's own is made ready with a yes to it alone, and what is not on the list is refused (#1384)", async () => {

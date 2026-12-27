@@ -8,15 +8,15 @@ CREATE SCHEMA IF NOT EXISTS look;
 
 CREATE VIEW look."FactStage" AS SELECT "id", "day", "line", "month", "mo", "soi", "fg", "bom", "status", "planned", "orderDone", "achievement", "component", "stage", "plan", "done", "left", "nextUnit", "madeDay", "madeNight" FROM public."FactStage";
 CREATE VIEW look."FactPart" AS SELECT "id", "day", "line", "month", "mo", "fg", "status", "component", "stage", "partsNo", "part", "key", "perUnit", "needed", "done", "left", "next", "missing", "loose" FROM public."FactPart";
-CREATE VIEW look."PaperRow" AS SELECT DISTINCT ON ("day", "logRow") "day", "logRow", "rowNo", "shift", "stage", "paperStage", nullif("machine", '') AS "machine", "line", "moWritten", "fg", "bom", "partsNo", "part", "qty", "check" FROM public."FactPaper" ORDER BY "day", "logRow", "id";
+CREATE VIEW look."PaperRow" AS SELECT DISTINCT ON ("day", "logRow") "day", "logRow", "rowNo", "shift", "stage", "paperStage", nullif("machine", '') AS "machine", "line", "moWritten", "fg", "bom", "partsNo", "part", "qty", "pieces", "check" FROM public."FactPaper" ORDER BY "day", "logRow", "id";
 CREATE VIEW look."FactPaper" AS SELECT "day", "logRow", "counted", "mo", "units" FROM public."FactPaper";
 CREATE VIEW look."FactDept" AS SELECT "day", "group", "dept", "stage", "component", "label", "units", "pieces", "counted", "target", "achieved", "overDay", "overNight" FROM public."FactDept" WHERE "shift" = '';
 CREATE VIEW look."FactDeptShift" AS SELECT "day", "shift", "group", "dept", "stage", "component", "label", "units", "pieces", "counted", "target", "achieved" FROM public."FactDept" WHERE "shift" <> '';
 CREATE VIEW look."FactMachine" AS SELECT "day", "stage", nullif("machine", '(no machine)') AS "machine", "line", "fgBom", "mo", "part", "dayPcs", "nightPcs" FROM public."FactMachine" WHERE "shift" = '';
 CREATE VIEW look."FactAttendance" AS SELECT "day", "area", "dept", "total", "present", "absent", "vacation", "rental", "overtime", "leadman" FROM public."FactAttendance" WHERE "shift" = '';
 CREATE VIEW look."FactAttendanceShift" AS SELECT "day", "shift", "area", "dept", "total", "present", "absent", "vacation", "rental", "overtime", "leadman" FROM public."FactAttendance" WHERE "shift" <> '';
-CREATE VIEW look."FactDayTotal" AS SELECT "day", "machines", "entries", "issues", "supplied", "present", "presentTR", "presentLV", "absent" FROM public."FactShift" WHERE "shift" = '';
-CREATE VIEW look."FactShift" AS SELECT "day", "shift", "machines", "entries", "issues", "supplied", "present", "presentTR", "presentLV", "absent" FROM public."FactShift" WHERE "shift" <> '';
+CREATE VIEW look."FactDayTotal" AS SELECT "day", "entries", "issues", "supplied", "present", "presentTR", "presentLV", "absent" FROM public."FactShift" WHERE "shift" = '';
+CREATE VIEW look."FactShift" AS SELECT "day", "shift", "entries", "issues", "present", "presentTR", "presentLV", "absent" FROM public."FactShift" WHERE "shift" <> '';
 CREATE VIEW look."FactShiftStage" AS SELECT "day", "stage", "pieces", "dayPieces", "nightPieces" FROM public."FactShiftStage" WHERE "shift" = '';
 CREATE VIEW look."FactDay" AS SELECT "day" FROM public."FactDay";
 CREATE VIEW look."MachineDowntime" AS SELECT "id", "date", "machineId", "customName", "customDept", "startTime", "endTime", "isOpen", "endDate", "hours", "reasonCode", "shift" FROM public."MachineDowntime";
