@@ -1,7 +1,11 @@
 /* The few lines of the new pages that Hadi leaves to the application (ADR 0134): where its parts stand, never how they
    look. Colours, type, corners and spaces come from its tokens. */
 body { margin: 0; }
-.new-brand { color: var(--hd-brand); font-weight: 800; text-decoration: none; }
+/* the green of the logo's own file */
+:root {
+  --atc-logo: #1a8150;
+}
+.new-brand { display: block; line-height: 0; }
 /* Setup in the menu's foot reads as one of its entries; the account is a round button with the person's letters */
 .new-setup-open { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; inline-size: 100%; min-block-size: 48px; border: 0; border-radius: var(--hd-radius-control); background: none; color: var(--hd-text); font: inherit; font-size: 11px; cursor: pointer; }
 .new-setup-open:hover { background: var(--hd-quiet); }
@@ -43,6 +47,8 @@ body { margin: 0; }
 .new-plans { gap: var(--hd-space-4); overflow-y: auto; }
 .new-plans > * { flex: none; }
 @media print { .new-plans { overflow: visible; } }
+/* on paper the bars of an order stay on one line */
+@media print { .new-calls .hd-partbars { flex-wrap: nowrap; gap: 0; } .new-calls .hd-partbars > [data-state] { min-inline-size: 0; } .new-calls .hd-partbars > [data-state] > i { inline-size: .9em; } .new-calls .hd-partbars b { padding-inline: 1px; font-size: 6.5pt; } }
 .new-plans p { margin: 0; }
 
 /* the weekly plan: narrow columns, so a week stands in view at 1280; a component not due that day is grey */
@@ -325,6 +331,7 @@ p.new-links { display: flex; }
 .plan-card { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--hd-space-2); min-inline-size: 0; padding: var(--hd-space-4); border: var(--hd-frame) solid var(--hd-border); border-radius: var(--hd-radius-block); background: var(--hd-surface); }
 .plan-card h3 { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--hd-space-2); margin: 0; font-size: 16px; }
 .plan-card p { margin: 0; }
+.plan-card .hd-bridge { padding: 0; }
 .plan-end b { font-size: 32px; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .plan-bar { display: flex; block-size: 12px; border-radius: 6px; background: var(--hd-quiet); overflow: hidden; }
 .plan-bar i { flex: none; background: var(--hd-brand); }
@@ -333,6 +340,7 @@ p.new-links { display: flex; }
 .plan-two > * { min-inline-size: 0; }
 /* a station's name with its component is read whole: the days are of that component */
 .plan-two .hd-lying span { white-space: normal; }
+.plan-h3 { margin: 0 0 var(--hd-space-2); font-size: 16px; }
 .plan-words { display: inline-block; white-space: normal; }
 /* Today (#1326): what the day asks in cards, each machine against its usual day */
 /* the filters of the day's rows share their line with the buttons */
@@ -378,6 +386,11 @@ p.new-links { display: flex; }
 .now-bar i { display: block; block-size: 100%; background: var(--hd-brand); }
 .now-off { display: grid; gap: 2px; margin-block-start: var(--hd-space-3); }
 .new-late-word { color: var(--hd-danger); }
+/* what each part is enough for (#1333): a card a component */
+.new-enough { display: grid; gap: var(--hd-space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
+.new-enough > * { min-inline-size: 0; }
+/* the stops by machine and cause over their table (#1333) */
+.new-stop-bars { min-inline-size: 0; padding: var(--hd-space-2) var(--hd-gutter) 0; }
 /* The assistant (ADR 0142): the app's own buttons in an answer; under it Hadi keeps the width of a sign for each. */
 .new-ask-ways { flex-wrap: wrap; }
 .hd-root .hd-answer-tools .new-ask-more { inline-size: auto; padding-inline: 12px; white-space: nowrap; }
@@ -409,3 +422,21 @@ p.new-links { display: flex; }
   .look-edge { display: none; }
 }
 @media print { .look-host { display: none !important; } .hd-main:has(> .look-host) { padding-inline-end: 0 !important; } }
+
+/* The menu's models: one sheet, five across, at rest above and lit below */
+.hd-root .nav-sign { --lit: 0; display: block; inline-size: 46px; block-size: 46px; background: url("../../components/pages/signs/signs.webp") calc(var(--at) * 25%) calc(var(--lit) * 100%) / 500% 200% no-repeat; transition: transform .18s ease-out; }
+.hd-root .hd-side-list a > .nav-sign { inline-size: 46px; block-size: 46px; }
+.hd-root .hd-bottom a > .nav-sign, .hd-root .new-setup > .nav-sign { inline-size: 32px; block-size: 32px; }
+.hd-root :is(a[aria-current], [data-here]) > .nav-sign { --lit: 1; filter: drop-shadow(0 2px 7px rgb(45 199 125 / .55)); }
+.hd-root .hd-side[data-narrow] .hd-side-list a:has(> .nav-sign) > .hd-count { inset-inline-start: calc(50% + 14px); }
+@media (min-height: 900px) { .hd-root .hd-side[data-narrow] .hd-side-list a:has(> .nav-sign) { gap: 3px; padding-block: 6px; } }
+@media (max-height: 899px) { .hd-root .hd-side-list a > .nav-sign, .hd-root .new-setup-open > .nav-sign { inline-size: 38px; block-size: 38px; } }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) { .hd-root :is(.hd-side-list a, .new-setup-open):hover > .nav-sign { transform: translateY(-2px) scale(1.07); } }
+@media (forced-colors: active) { .nav-sign { forced-color-adjust: none; } }
+/* The opening: the logo's letters over the first second; not shown where less movement is asked for */
+.new-opens { display: none; }
+@media screen and (prefers-reduced-motion: no-preference) {
+  .new-opens { display: grid; place-items: center; position: fixed; inset: 0; z-index: var(--hd-z-menu); background: var(--hd-bg); pointer-events: none; animation: new-opens 1.25s ease-in forwards; }
+  .new-opens::before { content: ""; inline-size: min(420px, 86vw); aspect-ratio: 2; background: url("../../components/pages/signs/opens.webp") center / contain no-repeat; mask-image: linear-gradient(transparent, #000 14%, #000 86%, transparent); }
+}
+@keyframes new-opens { 80% { opacity: 1; } to { opacity: 0; visibility: hidden; } }

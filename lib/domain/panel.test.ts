@@ -37,6 +37,10 @@ describe("ADR 0145: what opens beside a page", () => {
     expect(keptHref("/trace?mo=1&day=2026-01-05", "?day=2026-01-02")).toBe("/trace?mo=1&day=2026-01-05");
     expect(keptHref("/records?day=2026-01-02&q=Saw", "?day=2026-01-02")).toBe("/records?day=2026-01-02&q=Saw");
   });
+  it("knows a machine's line of the report", () => {
+    expect(thingOf("/reports/production?mc=Cutting&day=2026-01-02&page=records")?.kind).toBe("figure");
+    expect(thingOf("/reports/production?mc=&fig=&page=mtr")).toBeNull();
+  });
   it("opens the order itself for a link that searches Orders for it", () => {
     expect(homeOf("/orders/find?mo=1&line=LV")).toBe("/trace?mo=1&line=LV");
     expect(homeOf("/orders/find?soi=S1")).toBe("/orders/find?soi=S1");

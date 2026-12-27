@@ -10,14 +10,13 @@ import { LINE_NAME, type ProductLine } from "@/lib/domain/lines";
 import { traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { WorkingOn } from "@/lib/server/ordersNow";
-import type { OffOrder, WorkBy, WorkingRow } from "@/lib/tracking/ordersNow";
+import { OFF_LABEL, type WorkBy, type WorkingRow } from "@/lib/tracking/ordersNow";
 import { useLinePicks } from "./LinePicks";
 import { useMoved } from "./useMoved";
 import { OrdersTabs } from "./OrdersTabs";
 
 const NONE = "–";
 const by = (w: WorkBy) => (w.machine ? `${w.machine}, ${w.stage.toLowerCase()}` : w.stage);
-const OFF: Record<OffOrder["why"], string> = { waiting: "wait for another part of their unit", step: "are a step inside welding or blasting", outside: "are over the orders or other work", already: "are counted by another paper", nothing: "stand on no order" };
 
 /** Orders › Working now (#1324): the orders the day's papers worked on, by whom, how much, what is left, where each goes next. */
 export function WorkingPage({ feed, lines, d }: { feed: WorkingOn; lines: readonly ProductLine[]; d: PageDay }) {
@@ -43,7 +42,7 @@ export function WorkingPage({ feed, lines, d }: { feed: WorkingOn; lines: readon
         <Section title={rows.length ? `${formatFigure(rows.length)} ${rows.length === 1 ? "order" : "orders"} worked on${late ? `, ${formatFigure(late)} of them late` : ""}` : "No order was worked on"} note={`By the papers of ${when}. Pieces by machine or station`}>
           <DataTable label="Orders worked on" name="orders-now" zoom={false} pageSize={100} phone="cards" noun={{ one: "order", other: "orders" }} columns={columns} rows={rows} rowKey={(r) => r.key} rowTone={(r) => (r.daysLate === null ? undefined : "danger")}
             empty={<Empty title={d.days.includes(d.day) ? "No order matches" : "No paper of this day is recorded yet"} action={!d.days.includes(d.day) && d.newest !== d.day ? <Link href={`/orders?view=now&day=${d.newest}`}>See {formatDayShort(d.newest)}, the last recorded day</Link> : undefined}>{d.days.includes(d.day) ? "Another line or type has some." : "The orders show once its papers are in."}</Empty>} />
-          {!type && off.length > 0 && <div className="now-off hd-muted"><span>On no one order that day:</span>{off.map(({ l, of }) => <span key={l}>{LINE_NAME[l]}: {of.map((o) => `${formatFigure(o.pieces)} pieces ${OFF[o.why]}`).join(", ")}.</span>)}</div>}
+          {!type && off.length > 0 && <div className="now-off hd-muted"><span>On no one order that day:</span>{off.map(({ l, of }) => <span key={l}>{LINE_NAME[l]}: {of.map((o) => `${formatFigure(o.pieces)} pieces ${OFF_LABEL[o.why]}`).join(", ")}.</span>)}</div>}
         </Section>
       </div>
     </Page>

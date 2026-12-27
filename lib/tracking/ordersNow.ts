@@ -18,6 +18,9 @@ export interface WorkingRow extends Pick<CallRow, "key" | "mo" | "bom" | "soi" |
 /** A day's pieces that stand on no one order: what a line's paper wrote for a part of several, a welding step, extra work. */
 export interface OffOrder { line: ProductLine; why: "waiting" | "step" | "outside" | "already" | "nothing"; pieces: number }
 
+/** Why they stand on none, after "12 pieces". */
+export const OFF_LABEL: Record<OffOrder["why"], string> = { waiting: "wait for another part of their unit", step: "are a step inside welding or blasting", outside: "are over the orders or other work", already: "are counted by another paper", nothing: "stand on no order" };
+
 type Row = Pick<LogEntry, "line" | "stage" | "machine" | "qty" | "partsNo" | "part" | "note" | "placedMo" | "placedOn" | "went" | "voided" | "extra">;
 const up = (s: string) => s.trim().toUpperCase();
 

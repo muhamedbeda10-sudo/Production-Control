@@ -5,7 +5,7 @@ import { componentName } from "@/lib/domain/componentName";
 import { formatDayShort, formatFigure, formatPercent } from "@/lib/domain/format";
 import { LINE_NAME, LINE_UNIT, LINE_WORD, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import type { Station } from "@/lib/domain/stationList";
-import { weeklyCoverage, type WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
+import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 import { joined, planGap, type DecidePlan } from "./workRules";
 import type { MonthPlan } from "./planHistory";
 
@@ -17,6 +17,8 @@ const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** A line's plan of a month, with the units it planned. */
 export interface LinePlan extends DecidePlan { planned: number }
 export type RoadState = "none" | "finished" | "short" | "finishes" | "unknown";
+/** The plan in a few words, as a report says it. */
+export const ROAD_LABEL: Record<RoadState, string> = { none: "No plan", finished: "Finished", short: "Will not finish at this pace", finishes: "Finishes at this pace", unknown: "Too few recorded days to say" };
 export interface PlanRoad {
   line: ProductLine; month: string; planned: number; done: number; left: number; workDays: number; state: RoadState;
   /** Units a working day: what the line finished over its last recorded days, and what the plan needs now (null = no working day is left). */
@@ -60,6 +62,25 @@ export function planChanges(p: Pick<MonthPlan, "orders" | "days" | "changed" | "
   return `${some(p.orders, "order")}${said.length ? `: ${said.join(", ")}` : ", nothing changed since it came"}`;
 }
 
+/** How a plan came to what it asks for (#1333): what it began with, the units each day put on it or took off it, and what
+ *  it stands at. A plan no sheet brought begins with its first day. Null when nothing moved its units since. */
+export interface PlanGrew { title: string; from: { label: string; value: number }; steps: { label: string; value: number }[]; to: number }
+const STEPS = 5;
+export function planGrew(p: Pick<MonthPlan, "line" | "planned" | "grew" | "fromSheet">): PlanGrew | null {
+  const days = [...p.grew], total = days.reduce((s, g) => s + g.units, 0), name = LINE_NAME[p.line];
+  let from = { label: "First plan", value: p.planned - total };
+  if (!p.fromSheet && days[0]?.day) { const first = days.shift()!; from = { label: `First plan, ${formatDayShort(first.day)}`, value: from.value + first.units }; }
+  if (!days.length || from.value < 0) return null;
+  const word = (g: { day: string }) => (g.day ? formatDayShort(g.day) : "After this day"), big = [...days].sort((a, b) => Math.abs(b.units) - Math.abs(a.units));
+  const kept = new Set(days.length > STEPS ? big.slice(0, STEPS - 1) : days), rest = days.filter((g) => !kept.has(g));
+  const steps = days.filter((g) => kept.has(g)).map((g) => ({ label: word(g), value: g.units })), other = rest.reduce((s, g) => s + g.units, 0);
+  if (rest.length && other) steps.push({ label: `${rest.length} other days`, value: other });
+  const net = p.planned - from.value, gone = days.reduce((s, g) => s + Math.min(0, g.units), 0), came = net - gone, most = big[0], one = days.length === 1;
+  const title = came && gone ? `${name}: ${some(came, "unit")} added and ${formatFigure(-gone)} taken off after the first plan` : one || Math.abs(most.units) < Math.abs(net) / 2
+    ? `${name}: ${some(Math.abs(net), "unit")} ${net > 0 ? "came after" : "less than"} the first plan` : `${name}: ${formatFigure(Math.abs(most.units))} of the ${formatFigure(Math.abs(net))} units ${net > 0 ? "added came" : "taken off went"} ${most.day ? `on ${word(most)}` : "after this day"}`;
+  return { title, from, steps, to: p.planned };
+}
+
 // ---------- the queue of each station ----------
 
 export interface QueueStep { line: ProductLine; component: string; stage: string; waiting: number; daysToClear: number | null }
@@ -92,16 +113,23 @@ export function queueTitle(queues: readonly StationQueue[]): string {
 
 // ---------- the week ----------
 
-/** The week in work: how much of its sheet is finished, the rows left from earlier weeks still open, and the days that
- *  passed with rows still open. Read off the Weekly plan's own rows. */
-export interface WeekSays { week: number; asked: number; finished: number; carried: number; passed: { day: string; open: number }[] }
+/** The week in work: how much of its sheet is finished, by day, and what earlier weeks left. Read off the Weekly plan's own rows. */
+export interface WeekSays { week: number; asked: number; finished: number; /** Its own days by what they asked for and what of it is finished, and what earlier weeks left (#1333), in components. */ days: { day: string; asked: number; finished: number }[]; before: { asked: number; finished: number } }
+/** A day of the week by its name and its number: "Thu 24". */
+const dayWord = (d: { label: string; iso: string }) => `${d.label.slice(0, 3)} ${Number(d.iso.slice(8, 10))}`;
 export function weekSays(p: WeeklyPlanTracker | null): WeekSays | null {
   if (!p || p.planNo === null) return null;
-  const open = (d: WeeklyPlanTracker["days"][number]) => d.rows.filter((r) => (weeklyCoverage(r, "finish") ?? 1) < 1).length, left = (d: WeeklyPlanTracker["days"][number]) => d.iso.endsWith("-balance");
+  const left = (d: WeeklyPlanTracker["days"][number]) => d.iso.endsWith("-balance");
   return {
-    week: p.planNo, asked: p.req, finished: p.covered, carried: p.days.filter(left).reduce((s, d) => s + open(d), 0),
-    passed: p.days.filter((d) => d.isPast && !left(d)).map((d) => ({ day: d.label.split(" ")[0], open: open(d) })).filter((d) => d.open > 0),
+    week: p.planNo, asked: p.req, finished: p.covered,
+    days: p.days.filter((d) => !left(d)).map((d) => ({ day: dayWord(d), asked: d.req, finished: d.covered })),
+    before: p.days.filter(left).reduce((s, d) => ({ asked: s.asked + d.req, finished: s.finished + d.covered }), { asked: 0, finished: 0 }),
   };
+}
+/** The day of the week with the most left; what earlier weeks left stands apart. */
+export function weekDaysTitle(w: Pick<WeekSays, "days">): string {
+  const most = [...w.days].filter((d) => d.asked > d.finished).sort((a, b) => b.asked - b.finished - (a.asked - a.finished))[0];
+  return most ? `${most.day} has the most left: ${formatFigure(most.asked - most.finished)} of ${formatFigure(most.asked)}` : "Every day of the week is finished";
 }
 export const weekTitle = (w: WeekSays) => (w.asked > 0 ? `Week ${w.week} finished ${formatPercent(w.finished / w.asked)} of its sheet` : `Week ${w.week} asks for nothing`);
 

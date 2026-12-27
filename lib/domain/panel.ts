@@ -33,7 +33,7 @@ export function thingOf(href: string): Thing | null {
     const at = NARROWS.filter((k) => of(k));
     return (!of("view") || of("view") === "rows") && at.length ? { kind: "rows", key: key("rows", ...["day", "from", "to", "shift", "lineOf", ...at].map((k) => `${k}=${of(k)}`)) } : null;
   }
-  if (/^\/reports\/[a-z0-9-]+$/.test(u.pathname) && of("fig")) return { kind: "figure", key: key("figure", of("fig"), of("mPart"), of("mStage"), of("shift"), of("from"), of("to"), of("day")) };
+  if (/^\/reports\/[a-z0-9-]+$/.test(u.pathname) && (of("fig") || of("mc"))) return { kind: "figure", key: key("figure", of("fig") || of("mc"), of("mPart"), of("mStage"), of("shift"), of("from"), of("to"), of("day")) };
   if (u.pathname === "/today" && of("open").startsWith("m:")) return { kind: "machine", key: key("machine", of("open").slice(2)) };
   return null;
 }

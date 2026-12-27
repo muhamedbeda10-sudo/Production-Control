@@ -38,7 +38,8 @@ const photosOf = async (rows: readonly FigureRow[]) => (await photosFeed(rows.ma
 
 /** A figure of the Daily report or of a machine's line, by the title the report gives it. */
 export async function figurePanel(q: URLSearchParams, d: PageDay, photos: boolean): Promise<FigurePanel | null> {
-  const title = q.get("fig") ?? "", at = figureTitle(title), day = at.day ?? d.day, f = await shiftFacts(day, at.shift);
+  // a machine's title names no day and no shift: they are the page's
+  const mc = q.get("fig") ? "" : q.get("mc") ?? "", title = q.get("fig") || mc, named = figureTitle(title), at = mc && d.shift !== "full" ? { ...named, shift: d.shift === "day" ? "Day" as const : "Night" as const } : named, day = at.day ?? d.day, f = await shiftFacts(day, at.shift);
   if (!f) return null;
   // the report writes a title with its components by their one name; the facts keep the engine's own
   const is = (t: string | null) => t !== null && sameFigure(t, title);
