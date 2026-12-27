@@ -9,6 +9,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **The three things of the day** (#1347, R033): one read says what to hear first, for the assistant: who holds the most late orders, a request past its day, the longest queue, the papers not in. No page shows it by itself.
 - **Month against month** (#1348, R034): a view of Plans says whether the factory does better than before, on the same number of working days: each transformer component handed over beside the month before, and each department's change off one line. A department with too few papers on either side is named, not compared. Excel, and the report source `monthCompare` for reports and the assistant.
 
+## 2026-12-27 evening 110, Riyadh (a report over a period opens again)
+
+- Deploy note: no migration, no figure changed. Way back: release 108, master `614f792a` (109 has the fault).
+- **A report over a period opens again**: since 109 the Production report and every report read over a period showed "This page did not load"; its period's part, fetched on its own, waited without a place of its own and took the frame down with it.
+
 ## 2026-12-27 evening 109, Riyadh (one strip on top of every page #1369)
 
 - Deploy note: no migration, no recorded figure changed. Way back: release 108, master `614f792a`.
