@@ -36,6 +36,8 @@ body { margin: 0; }
 .strip .new-tabs { overflow: hidden; }
 .strip .hd-tabs { flex-wrap: nowrap; overflow-x: auto; }
 .strip .hd-tabs > * { flex: none; }
+/* many views stand closer, so that the last one is in sight at his window */
+.strip .hd-tabs:has(> :nth-child(12)) > * { padding-inline: var(--hd-space-2); }
 .strip .hd-pagebar-actions { flex-wrap: nowrap; inline-size: auto; white-space: nowrap; }
 .strip-filters { display: flex; align-items: center; gap: var(--hd-space-3); min-block-size: 32px; }
 /* the filters grow narrow together before the line is too full; the room around them is for the ring of the one in hand */
