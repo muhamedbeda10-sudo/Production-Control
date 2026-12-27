@@ -178,3 +178,13 @@
 .day-share u { display: block; block-size: 100%; background: var(--hd-success-fill); }
 @media (max-width: 1100px) { .week-cards { overflow-x: auto; } .week-cards .tiles { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: min(270px, 78vw); } }
 .hd-table .order-name > :first-child, .hd-table .order-bom { white-space: nowrap; }
+
+/* Setup: a route over its steps, a tick for yes, what a change did (#1343) */
+.route { display: contents; }
+.route > span { display: inline-flex; align-items: center; gap: 6px; color: var(--hd-muted); }
+.group-says > .route + span { color: var(--hd-muted); }
+.route b { color: var(--hd-text); }
+.yes-tick svg { color: var(--hd-success); margin-inline-end: 6px; vertical-align: -3px; }
+.did { display: inline-grid; place-items: center; inline-size: 26px; block-size: 26px; border-radius: 8px; background: color-mix(in srgb, var(--hd-text) 8%, transparent); }
+.did[data-did="add"] { color: var(--hd-success); }
+.did[data-did="remove"] { color: var(--hd-danger); }

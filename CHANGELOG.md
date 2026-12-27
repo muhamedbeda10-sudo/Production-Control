@@ -7,6 +7,19 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **The assistant records a paper** (#1372, not connected yet): from its photo or PDF, or from rows typed to it. The rows come as a table, the doubtful ones marked, each changed or taken out in its place; one press records them with the photo. One migration (a column for the files of a question).
 - **The assistant beside what is open next to the page** (#1330, not connected yet): it knows the order, the machine or the figure open in the side panel, so "this one" means it; a press on an order in its answer makes room for it on a phone; what came in late for an earlier day is told as new; it names an order by its model first, and a question about a model alone is about all its open orders; a day with no papers is said to have none, never no work.
 
+## 2026-12-27 evening 114, Riyadh (Setup's tables in drawings #1343)
+
+- Deploy note: no migration, no figure changed. Way back: release 113, master `8f199ced`.
+- **Setup's tables in drawings (#1343):** a component, a machine, a station and a line have their drawing before their name; routes stand one line a component with their stations in order, its steps under it; MTR names under what they count as, form codes under their form, components and forms under their line; yes with a tick; the Change history says at a look what was added, changed or deleted, and a long text in it opens on a press.
+- The two Bodor lasers are drawn as lasers everywhere (their asset code read like a press's), and the punching department has its drawing.
+
+## 2026-12-27 evening 113, Riyadh (an open side panel stands still #1379)
+
+- Deploy note: no migration, no figure changed. Way back: release 112, master `d0211d78`.
+- **An open side panel stands still** (#1379): on a computer it keeps its place at the window's full height while the page beside it scrolls by itself, and the wheel over the panel never moves the page. A machine on Today, one order's own panels, work on no order and a parts map line's history went up with the page before. The panel stands beside the page from 901 px (was 1000), under a narrow window's bar. A phone is as it was.
+- Opening a panel no longer sends the page to its top (since 109: the views' row moved the page to show its chosen tab).
+- A line's history on one order's parts map opens in the order's own panel.
+
 ## 2026-12-27 evening 112, Riyadh (the map of the factory #1346, month against month #1348, the three things of the day #1347)
 
 - Deploy note: no migration, no recorded figure changed. Way back: release 111, master `b1d97c06`.

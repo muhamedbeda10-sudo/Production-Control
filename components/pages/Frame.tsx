@@ -63,6 +63,17 @@ function PartMissing({ onClose }: { onClose: () => void }) {
 const WORDS = { askAbout: "Ask about anything in the app: this page, an order, a figure and why it is so.", newMacro: "New macro" };
 
 const TopSlot = createContext<HTMLElement | null>(null);
+/** How high the bar of a narrow window is, which wraps by the page: an open side panel stands under it (pages.css, #1379). */
+function useBarSize(narrow: boolean) {
+  useEffect(() => {
+    const bar = narrow && document.querySelector<HTMLElement>(".hd-smallbar"), root = document.documentElement;
+    if (!bar) return;
+    const seen = new ResizeObserver(() => root.style.setProperty("--bar-size", `${bar.offsetHeight}px`));
+    seen.observe(bar);
+    return () => { seen.disconnect(); root.style.removeProperty("--bar-size"); };
+  }, [narrow]);
+}
+
 /** What the page on screen puts in the top bar: its day and shift. */
 export function InTop({ children }: { children: ReactNode }) {
   const slot = useContext(TopSlot);
@@ -93,6 +104,7 @@ function Shell({ user, sizes, onSizes, hover, onHover, children }: { user: Frame
   const canSee = useCanSee(), counts = useNavCounts(), carryLine = useCarryLine(), version = useNewVersion(), phone = useMedia("(max-width: 1023px)");
   const [leave, asks] = useLeave();
   useKeepPlace();
+  useBarSize(phone);
   useLookPress();
   // what is open beside the page, unless the page is itself where it stands
   const look = lookOf(query), beside = look && besideOf(bare(`${pathname}?${query}`), look.href) ? look : null;

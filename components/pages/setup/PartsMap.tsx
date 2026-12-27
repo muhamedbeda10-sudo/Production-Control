@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { Ban, History as HistoryIcon, MoreHorizontal, Pencil, Plus, Undo2 } from "lucide-react";
-import { Badge, Beside, Button, Combobox, Empty, Failed, Field, Fold, IconButton, Loading, Menu, Notice, SearchInput, Segmented, SidePanel, Textarea, TreeTable, useToast, type MenuEntry } from "hadi-ui";
+import { Badge, Beside, Button, Combobox, Empty, Failed, Field, Fold, IconButton, Loading, Menu, Notice, SearchInput, Segmented, Textarea, TreeTable, useToast, type MenuEntry } from "hadi-ui";
 import { pasteBomMap, readMapOrders, readPartsMap } from "@/app/orders/partsMapActions";
 import { MovedOrders } from "@/components/pages/MovedOrders";
 import { useUnsaved } from "@/components/useUnsaved";
@@ -15,13 +15,15 @@ import { mapTreeOf, TYPED_SOURCE } from "@/lib/tracking/partsMap";
 import { enoughStages } from "@/lib/tracking/partsEnough";
 import type { MovedMo } from "@/lib/tracking/recordingLog";
 import type { MapChange } from "./MapChange";
+import { NamedPart } from "@/components/pages/PartSign";
+import { YesNo } from "./drawn";
 import { mapLineWords } from "./tableWords";
 import { Strip } from "@/components/pages/strip/Strip";
 import { Choice } from "@/components/pages/strip/Choice";
 
 const PartsEnough = dynamic(() => import("@/components/pages/PartsEnough").then((m) => m.PartsEnough), { ssr: false });
 const MapChangeDialog = dynamic(() => import("./MapChange").then((m) => m.MapChangeDialog), { ssr: false });
-const RowHistory = dynamic(() => import("@/components/pages/records/RowHistory").then((m) => m.RowHistory), { ssr: false });
+const MapLineHistory = dynamic(() => import("./MapLineHistory").then((m) => m.MapLineHistory), { ssr: false });
 
 // A parts map (#386, #1194, #1289): a component, its lines, and a Part group's single parts under it. Each line edited,
 // voided (kept, struck through) or put back, a line added, each shown with the orders it moves before it is saved. The
@@ -38,11 +40,12 @@ const keeps: Record<Keep, (r: MapRowView) => boolean> = { all: () => true, key: 
 /** A row of the tree: a component, or a line under it (a Part group holds its single parts). */
 type Node = { id: string; component: string; count: number; row?: undefined; inside: Node[] } | { id: string; row: MapRowView; inside: Node[] };
 
-export function PartsMap({ line, model, mo = "", onModel, views, lines, onChanged }: {
+export function PartsMap({ line, model, mo = "", onModel, views, lines, onChanged, onHistory }: {
   line: ProductLine;
   /** The BoM (or the line's own map) asked for; "" the one with the most lines. */ model: string;
   /** Another map picked; without it the map is the one the order's (or the BoM's) papers count by, named and not picked. */ mo?: string; onModel?: (model: string) => void;
   views?: ReactNode; lines?: ReactNode; onChanged?: () => void;
+  /** Opens a line's history in the page's own panel, where the map is a part of a page that has one. */ onHistory?: (row: MapRowView) => void;
 }) {
   const picks = !!onModel; // Setup picks any map; an order shows its own
   const [view, setView] = useState<PartsMapView | null>(null), [error, setError] = useState(""), [busy, start] = useTransition(), toast = useToast();
@@ -66,7 +69,7 @@ export function PartsMap({ line, model, mo = "", onModel, views, lines, onChange
   const done = (what: string) => { setChange(null); toast(what); load(); onChanged?.(); };
   const menu = (r: MapRowView): MenuEntry[] => [
     ...(r.voided ? [{ label: "Put back", icon: <Undo2 size={16} />, onSelect: () => setChange({ kind: "restore", row: r }) }] : [{ label: "Edit", icon: <Pencil size={16} />, onSelect: () => setChange({ kind: "edit", row: r }) }]),
-    { label: "History", icon: <HistoryIcon size={16} />, onSelect: () => setHistoryOf(r) },
+    { label: "History", icon: <HistoryIcon size={16} />, onSelect: () => (onHistory ?? setHistoryOf)(r) },
     ...(r.voided ? [] : ["line" as const, { label: "Void", icon: <Ban size={16} />, danger: true, onSelect: () => setChange({ kind: "void", row: r }) }]),
   ];
   const get = (f: (r: MapRowView) => string | number | null) => (n: Node) => (n.row ? f(n.row) : null);
@@ -83,13 +86,13 @@ export function PartsMap({ line, model, mo = "", onModel, views, lines, onChange
       {line === "TR" && !live && !busy && <PasteMap key={view.model} bom={view.model} onSaved={done} />}
       {tree.length ? <div className="new-map" aria-busy={busy || undefined}><TreeTable key={found ? "found" : "all"} name="parts-map" label={`Parts map of ${view.model}`} rows={tree} rowKey={(n) => n.id} under={(n) => (n.inside.length ? n.inside : undefined)} startOpen={found ? 2 : 1}
         columns={[
-          { id: "name", header: "Part", width: 370, value: (n) => (n.row ? n.row.name : componentName(n.component)), cell: (n) => (!n.row ? <b>{componentName(n.component)} <span className="hd-muted">{n.count} {n.count === 1 ? "line" : "lines"}</span></b>
+          { id: "name", header: "Part", width: 370, value: (n) => (n.row ? n.row.name : componentName(n.component)), cell: (n) => (!n.row ? <NamedPart part={n.component ?? ""}><b>{componentName(n.component)} <span className="hd-muted">{n.count} {n.count === 1 ? "line" : "lines"}</span></b></NamedPart>
             : <span className="new-named"><span className="new-two"><span data-voided={n.row.voided ? "" : undefined}>{n.row.partNo !== null && <b>{n.row.partNo}</b>} {n.row.name || NONE}{n.row.group.length > 0 && <> <Badge>{n.row.group.length} {n.row.group.length === 1 ? "part" : "parts"} in it</Badge></>}</span>
               {n.row.voided && <span className="hd-muted">Voided{n.row.voided.by ? ` by ${n.row.voided.by}` : ""}, {formatDayShort(n.row.voided.at.slice(0, 10))}{n.row.voided.reason ? `: ${n.row.voided.reason}` : ""}</span>}</span><Menu align="end" items={menu(n.row)} trigger={<IconButton label={`Change ${mapLineWords(n.row)}`} tip={false} icon={<MoreHorizontal size={16} aria-hidden />} />} /></span>) },
           ...(line === "TR" ? [{ id: "drawings", header: "Drawings", width: 260, value: get((r) => r.libNames.join(" / ") || null), cell: cell((r) => <span className="new-wrap">{r.libNames.join(" / ") || NONE}</span>) }] : []),
           { id: "pcs", header: "Pieces a unit", kind: "number" as const, width: 110, value: get((r) => r.pcs), cell: cell((r) => (r.pcs === null ? NONE : formatFigure(r.pcs))) },
-          { id: "key", header: "Key part", width: 90, value: get((r) => yesNo(r.key)), cell: cell((r) => yesNo(r.key)) },
-          { id: "bent", header: "Bent", width: 75, value: get((r) => yesNo(r.bent)), cell: cell((r) => yesNo(r.bent)) },
+          { id: "key", header: "Key part", width: 90, value: get((r) => yesNo(r.key)), cell: cell((r) => <YesNo yes={!!r.key} />) },
+          { id: "bent", header: "Bent", width: 75, value: get((r) => yesNo(r.bent)), cell: cell((r) => <YesNo yes={!!r.bent} />) },
           { id: "from", header: "Comes from", width: 170, value: get(fromOf), cell: cell((r) => <span className="new-two" title={[r.source, r.confidence && `Confidence: ${r.confidence}`].filter(Boolean).join(". ") || undefined}><span>{fromOf(r)}</span>{(r.changed || r.confidence === "Low") && <span className="hd-muted">{[r.changed && "changed here", r.confidence === "Low" && "not sure of it"].filter(Boolean).join(", ")}</span>}</span>) },
         ]} /></div>
         : narrowed ? <Empty title="No line matches" action={<Button onClick={reset}>Clear the filters</Button>}>Another word or choice has some.</Empty>
@@ -106,16 +109,16 @@ export function PartsMap({ line, model, mo = "", onModel, views, lines, onChange
     <Choice label="Component" all="Every component" value={component} onChange={setComponent} options={[...new Set(rows.map((r) => r.component))].map((c) => ({ value: c, label: componentName(c) }))} />
     <Choice label="Which lines" all={KEEPS.all} value={keep === "all" ? "" : keep} onChange={(k) => setKeep((k || "all") as Keep)} options={(Object.keys(KEEPS) as Keep[]).filter((k) => k !== "all").map((k) => ({ value: k, label: KEEPS[k] }))} />
   </>;
-  return (
+  const map = (
     <div className="new-map-page">
       {views ? <Strip label="Parts map" views={views} line={lines} filters={<>{maps}{narrow}</>} find={narrows ? search : undefined} on={on} onClear={reset} actions={add} />
         : <div className="strip"><div className="strip-filters" role="group" aria-label="Parts map: filters">{narrow}{add}<SearchInput {...search} /></div></div>}
-      <Beside name="parts-map" panel={historyOf && <SidePanel panelKey={String(historyOf.id)} title={mapLineWords(historyOf)} sub={view?.model} onClose={() => setHistoryOf(null)}><RowHistory query={`table=TrackRow&id=${historyOf.id}`} label={mapLineWords(historyOf)} /></SidePanel>}>
-        <div className="new-map-body">{body}</div>
-      </Beside>
+      <div className="new-map-body">{body}</div>
       {change && view?.model && <MapChangeDialog line={line} model={view.model} parts={view.parts} change={change} onClose={() => setChange(null)} onSaved={done} />}
     </div>
   );
+  // Setup opens a line's history beside the whole page; one order has one panel, its own
+  return onHistory ? map : <Beside name="parts-map" panel={historyOf && <MapLineHistory row={historyOf} model={view?.model} onClose={() => setHistoryOf(null)} />}>{map}</Beside>;
 }
 
 /** What the orders of a map on the plan have made of its parts (#1333): read when it is asked for. */

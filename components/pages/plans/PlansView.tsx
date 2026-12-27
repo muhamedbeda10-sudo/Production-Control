@@ -5,7 +5,7 @@ import { useMemo, type ReactNode } from "react";
 import { Button, DataTable, Empty, Facts, Link, Section, SidePanel, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
-import { LineSign } from "@/components/pages/PartSign";
+import { LINE_HUE, LineSign } from "@/components/pages/PartSign";
 import { LateBar, LeftBar, ShareBar } from "@/components/pages/orders/Bars";
 import { PlansTabs } from "@/components/pages/plans/PlansTabs";
 import { useAddress } from "@/components/pages/useAddress";
@@ -23,7 +23,6 @@ import { Choice } from "@/components/pages/strip/Choice";
 const NONE = "–", ALL = "all";
 const KIND: Record<PlanMove["kind"], string> = { added: "Added", changed: "Corrected", cancelled: "Cancelled", moved: "Moved here" };
 /** A line's own band, as its colour everywhere: green, blue, purple. */
-const LINE_HUE: Record<ProductLine, number> = { TR: 3, LV: 1, MB: 2 };
 const nameOf = (p: MonthPlan) => p.month || "No month";
 const some = (n: number) => (n ? formatFigure(n) : NONE);
 const many = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "" : "s"}`;
@@ -52,7 +51,7 @@ export function PlansView({ plans, d, week, children }: { plans: MonthPlan[]; d:
         print={{ run: () => window.print() }} excel={{ off: !shown.length, run: () => downloadXlsx(shown.map(sheetRow), `Plans ${d.day}`, "Plans") }} />}
       table={<div className="new-list new-plans">
         <DataTable label="Month plans" noun={{ one: "plan", other: "plans" }} zoom={false} columns={columnsOf(Math.max(1, ...shown.map((p) => p.late)))} rows={shown} rowKey={(p) => p.key} onOpen={(p) => show(p.key)} openKey={open} onShown={onShown}
-          groupBy={{ key: (p) => p.line, hue: (l) => LINE_HUE[l as ProductLine], head: (l, rows) => <span className="group-says"><LineSign line={l} size={32} /><b>{LINE_NAME[l as ProductLine]}</b><span>{many(rows.reduce((n, p) => n + p.left, 0), "unit")} left of {formatFigure(rows.reduce((n, p) => n + p.planned, 0))}</span></span> }}
+          groupBy={{ key: (p) => p.line, hue: (l) => LINE_HUE[l], head: (l, rows) => <span className="group-says"><LineSign line={l} size={32} /><b>{LINE_NAME[l as ProductLine]}</b><span>{many(rows.reduce((n, p) => n + p.left, 0), "unit")} left of {formatFigure(rows.reduce((n, p) => n + p.planned, 0))}</span></span> }}
           empty={<Empty title="No open plan" action={<Button onClick={() => setMonth(ALL)}>Show every plan</Button>}>Every order planned is made.</Empty>}
           note={<>Press a plan for all that happened to it. Made and late as of {formatDayShort(d.day)}.</>} />
         {children}
