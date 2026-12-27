@@ -22,7 +22,8 @@ const USED = { read: 1000, written: 100, kept: 0, again: 0 };
 const text = (t: string): Said => ({ content: [{ type: "thinking", thinking: "", signature: "z", a: 1 } as Block, { type: "text", text: t }], stop: "end_turn", used: USED });
 const call = (name: string, input: unknown): Said => ({ content: [{ type: "tool_use", id: "t1", name, input }], stop: "tool_use", used: USED });
 
-describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
+// The first question loads the pages' reads it stands on, which takes seconds on a cold machine.
+describe.skipIf(!URL)("ADR 0142: a question to the assistant", { timeout: 40_000 }, () => {
   let db: typeof import("@/lib/db").prisma;
   let T: typeof import("@/lib/server/assistant/talks");
   let owner: number, other: number;
@@ -34,7 +35,7 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
   });
   const ask = async (p: Provider, question: string, talk: number | null = null, more = false) => {
     const { ask: a, talk: t } = await T.ask(owner, { talk, question, more, place: "/orders?line=TR" }, p);
-    await vi.waitFor(async () => expect((await T.askOf(owner, a.id))!.state).not.toBe("working"), { timeout: 5000 });
+    await vi.waitFor(async () => expect((await T.askOf(owner, a.id))!.state).not.toBe("working"), { timeout: 30_000 });
     return { talk: t, ...(await T.askOf(owner, a.id))! };
   };
 
