@@ -1,9 +1,9 @@
 // The Plans page (#1325, ADR 0141; R022, R023, docs/system.md): will the month's plan finish, what is left of it by type,
-// and which station holds it. Its figures are the engine's and the stored facts'; what stands here once is how they are
+// and which station holds it (the map of the stations: factoryMap.ts). Its figures are the engine's and the stored facts'; what stands here once is how they are
 // laid beside each other, and the finding each part is headed with. Pure.
 import { componentName } from "@/lib/domain/componentName";
 import { formatDayShort, formatFigure, formatPercent } from "@/lib/domain/format";
-import { LINE_NAME, LINE_UNIT, LINE_WORD, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
+import { LINE_NAME, LINE_UNIT, LINE_WORD, type ProductLine } from "@/lib/domain/lines";
 import type { Station } from "@/lib/domain/stationList";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 import { joined, planGap, type DecidePlan } from "./workRules";
@@ -83,16 +83,16 @@ export function planGrew(p: Pick<MonthPlan, "line" | "planned" | "grew" | "fromS
 
 // ---------- the queue of each station ----------
 
-export interface QueueStep { line: ProductLine; component: string; stage: string; waiting: number; daysToClear: number | null }
-export interface StationQueue { line: ProductLine; stage: string; station: Station; /** "Transformers, welding", and as a phone has room for it. */ label: string; short: string; /** Working days to clear its longest component's queue at the pace (R023). */ days: number | null; /** That component, its units waiting, and the components of the whole station. */ component: string; /** As Orders names it, to find it there. */ find: string; units: number; waiting: number }
+export interface QueueStep { line: ProductLine; component: string; stage: string; waiting: number; daysToClear: number | null; /** The recorded days it made the component on, of the `ofDays` of the pace. */ paperDays: number; ofDays: number }
+export interface StationQueue { line: ProductLine; stage: string; station: Station; /** "Transformers, welding", and as a phone has room for it. */ label: string; short: string; /** Working days to clear its longest component's queue at the pace (R023). */ days: number | null; /** That component, its units waiting, and the components of the whole station. */ component: string; /** As Orders names it, to find it there. */ find: string; units: number; waiting: number; /** The days it has papers of that component on, of the pace's days. */ paperDays: number; ofDays: number }
 const STATION: Record<string, Station> = { pressing: "Pressing", bending: "Bending", welding: "Welding", "shot blasting": "ShotBlast", painting: "Painting", delivery: "Delivered" };
 
 /** `ready` = the components a station has to work on as Orders counts them (R008), the one count of what waits; a station
  *  Orders has none for is left out. */
 export type ReadyAt = ReadonlyMap<string, number>;
 export const readyKey = (line: ProductLine, station: Station) => `${line}|${station}`;
-/** A line's stations with work waiting, the longest first: a station is as slow as its slowest component. One with no
- *  pace for any of them comes last, its days not known. */
+/** A line's stations with work waiting, the longest first: a station is as slow as its slowest component. One with too
+ *  few papers for any of them comes last, its days not known. */
 export function stationQueues(rows: readonly QueueStep[], lines: readonly ProductLine[], ready: ReadyAt): StationQueue[] {
   const by = new Map<string, QueueStep[]>();
   for (const r of rows) if (r.waiting > 0 && lines.includes(r.line) && STATION[r.stage.toLowerCase()]) by.set(`${r.line}|${r.stage}`, [...(by.get(`${r.line}|${r.stage}`) ?? []), r]);
@@ -100,17 +100,9 @@ export function stationQueues(rows: readonly QueueStep[], lines: readonly Produc
     const slow = [...of].sort((a, b) => (b.daysToClear ?? -1) - (a.daysToClear ?? -1) || b.waiting - a.waiting)[0], { line, stage } = slow, at = STATION[stage.toLowerCase()];
     // a transformer's painting takes its shot blast too in the facts, and Orders has a station for each: the days open the one with the most work
     const [blast, own] = [at === "Painting" ? ready.get(readyKey(line, "ShotBlast")) ?? 0 : 0, ready.get(readyKey(line, at)) ?? 0], station = blast > own ? "ShotBlast" : at, name = blast ? "blasting and painting" : stage.toLowerCase();
-    return { line, stage, station, label: `${LINE_NAME[line]}, ${name}`, short: `${line}, ${name}`, days: slow.daysToClear, component: componentName(slow.component), find: componentName(slow.component).replace(/^Arrester Bracket$/i, "Arrester"), units: slow.waiting, waiting: own + blast };
+    return { line, stage, station, label: `${LINE_NAME[line]}, ${name}`, short: `${line}, ${name}`, days: slow.daysToClear, component: componentName(slow.component), find: componentName(slow.component).replace(/^Arrester Bracket$/i, "Arrester"), units: slow.waiting, waiting: own + blast, paperDays: slow.paperDays, ofDays: slow.ofDays };
   }).filter((q) => q.waiting > 0).sort((a, b) => (b.days ?? -1) - (a.days ?? -1) || b.waiting - a.waiting);
 }
-export function queueTitle(queues: readonly StationQueue[]): string {
-  const known = queues.filter((q) => q.days !== null), first = known[0];
-  if (!first) return queues.length ? "No station has a pace to clear its queue at" : "Nothing waits between the stations";
-  const longest = PRODUCT_LINES.flatMap((l) => known.find((q) => q.line === l) ?? []), same = longest.filter((q) => q.stage === first.stage);
-  if (same.length > 1) return `${first.stage} is the longest queue on ${same.length === PRODUCT_LINES.length ? "the three" : "two"} lines`;
-  return `The longest queue is ${first.stage.toLowerCase()} of the ${LINE_WORD[first.line]}: ${some(Math.round(first.days!), "working day")} of ${first.component.toLowerCase()}`;
-}
-
 // ---------- the week ----------
 
 /** The week in work: how much of its sheet is finished, by day, and what earlier weeks left. Read off the Weekly plan's own rows. */

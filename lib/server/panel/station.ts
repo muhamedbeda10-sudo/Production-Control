@@ -20,7 +20,7 @@ import { cellDays, type CellDay } from "./cellDays";
 
 export interface StationPart {
   part: string; waits: number; orders: number;
-  /** Working days of work at the pace; null = nothing made there lately. Undefined = its queue is not known. */ days?: number | null;
+  /** Working days of work at the pace; null = too few papers of it there to say (R023). Undefined = its queue is not known. */ days?: number | null; /** The recorded days it was made on here, of those the pace is over. */ papers?: { on: number; of: number };
   /** The orders its units wait on, as the station's list has them. */ rows: Pick<StationRow, "mo" | "ready" | "left" | "late" | "product">[];
 }
 export interface StationPanel { kind: "station"; line: ProductLine; day: string; station: Station; name: string; parts: StationPart[]; late: number; orders: number; toMake: number; /** What it made of the part that waits longest. */ made: { part: string; days: CellDay[] } | null }
@@ -28,6 +28,8 @@ export interface StationPanel { kind: "station"; line: ProductLine; day: string;
 const isStation = (s: string): s is Station => Object.hasOwn(STATION_LABEL, s);
 /** A name of a component on a list and in the facts: "Arrester" and "Arrester Bracket". */
 const same = (a: string, b: string) => { const [x, y] = [a.toLowerCase(), b.toLowerCase()]; return x === y || x.startsWith(`${y} `) || y.startsWith(`${x} `); };
+
+const daysOf = (q?: { daysToClear: number | null; paperDays: number; ofDays: number }) => (q ? { days: q.daysToClear, papers: { on: q.paperDays, of: q.ofDays } } : {});
 
 export async function stationPanel(q: URLSearchParams, d: PageDay): Promise<StationPanel | null> {
   const line = resolveLine(q.get("line")), at = q.get("at") ?? "";
@@ -40,7 +42,7 @@ export async function stationPanel(q: URLSearchParams, d: PageDay): Promise<Stat
   const by = new Map<string, StationRow[]>();
   for (const r of rows) if (!r.toMake) by.set(r.part, [...(by.get(r.part) ?? []), r]);
   const parts = [...by].map(([part, mine]): StationPart => ({
-    part, waits: mine.reduce((n, r) => n + r.ready, 0), orders: new Set(mine.map((r) => r.mo)).size, days: queue.find((x) => same(componentName(x.component), part))?.daysToClear,
+    part, waits: mine.reduce((n, r) => n + r.ready, 0), orders: new Set(mine.map((r) => r.mo)).size, ...daysOf(queue.find((x) => same(componentName(x.component), part))),
     rows: [...mine].sort((a, b) => b.ready - a.ready).map(({ mo, ready, left, late, product }) => ({ mo, ready, left, late, product })),
   })).sort((a, b) => (b.days ?? -1) - (a.days ?? -1) || b.waits - a.waits);
   // the component that waits longest with a pace, else the one with the most units

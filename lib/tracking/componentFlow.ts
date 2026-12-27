@@ -5,6 +5,7 @@
 // its finish step are the Routing's (`finishOf`). No engine figure is changed here. Pure.
 import { isoOf } from "@/lib/domain/dates";
 import { orderHref } from "@/lib/domain/links";
+import { howSure } from "@/lib/domain/rules/queues";
 import { RECORD_STAGES } from "@/lib/domain/rules/routing";
 import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import { emptyByLine, lineTables, type ByLine } from "./watchList";
@@ -180,7 +181,12 @@ export interface Bottleneck {
   /** The step's place on the route (to order the steps left to right). */
   stepOrder: number;
   /** Units waiting, the MOs they are on ("MO 12, MO 3"), the stage's pace and the working days the queue takes at it. */
-  waiting: number; mos: number; mosList: string; pace: number | null; byTarget: boolean; daysToClear: number | null;
+  waiting: number; mos: number; mosList: string; pace: number | null; byTarget: boolean;
+  /** Working days the queue takes at the pace; null where the stage has papers of the component on too few of the line's
+   *  last recorded days (R023, `howSure`), whatever the pace. */
+  daysToClear: number | null;
+  /** The recorded days it made the component on, of the `ofDays` the pace is the mean of. */
+  paperDays: number; ofDays: number;
   /** The last recorded day the stage made the component (any MO), and the oldest last move among the MOs waiting
    *  (null: none since the facts begin). */
   lastMoved: string | null; stalledSince: string | null;
@@ -200,6 +206,8 @@ export function bottlenecksOf(history: readonly FlowFact[], day: number, rules: 
     if (f.day > (moved.get(k) ?? -Infinity)) moved.set(k, f.day);
     if (f.day > (movedAny.get(a) ?? -Infinity)) movedAny.set(a, f.day);
   }
+  const window = paceWindows(day, made), papers = new Map<string, Set<number>>();
+  for (const m of made) if (window.get(m.line)?.has(m.day)) { const k = paceKey(m.line, m.component, m.stage); (papers.get(k) ?? papers.set(k, new Set()).get(k)!).add(m.day); }
   const groups = new Map<string, { line: ProductLine; component: string; stage: string; from: string; waiting: number; on: { mo: string; n: number; last: number | null }[] }>();
   for (const r of routesOf(today, rules)) {
     if (!open(r.orderKey)) continue;
@@ -216,19 +224,20 @@ export function bottlenecksOf(history: readonly FlowFact[], day: number, rules: 
     });
   }
   const out: Bottleneck[] = [...groups.entries()].map(([k, g]) => {
-    const p = paceAt(paces, rules, g.line, g.component, g.stage, day), any = movedAny.get(k);
+    const p = paceAt(paces, rules, g.line, g.component, g.stage, day), any = movedAny.get(k), paperDays = papers.get(k)?.size ?? 0;
     const lasts = g.on.map((o) => o.last);
     const stalled = lasts.some((x) => x === null) ? null : Math.min(...(lasts as number[]));
     return {
       line: g.line, component: g.component, stage: g.stage, from: g.from, step: `${g.from} → ${g.stage === "Delivery" ? "MTR" : g.stage}`, stepOrder: stageRank(g.stage), waiting: g.waiting, mos: g.on.length,
       mosList: g.on.sort((a, b) => b.n - a.n).map((o) => `${o.mo} ${o.n}`).join(", "),
-      pace: p ? round1(p.perDay) : null, byTarget: !!p?.byTarget, daysToClear: p ? round1(g.waiting / p.perDay) : null,
+      pace: p ? round1(p.perDay) : null, byTarget: !!p?.byTarget, daysToClear: p && howSure(paperDays) !== "few" ? round1(g.waiting / p.perDay) : null,
+      paperDays, ofDays: window.get(g.line)?.size ?? 0,
       lastMoved: any === undefined ? null : isoOf(any), stalledSince: stalled === null ? null : isoOf(stalled), worst: false,
     };
   });
   const worst = new Map<string, Bottleneck>();
   for (const b of out) {
-    if (b.daysToClear === null) continue; // a stage with no pace is named by its last move, not ranked
+    if (b.daysToClear === null) continue; // a stage with no days is named by its last move, not ranked
     const k = `${b.line}\u0000${lc(b.component)}`, w = worst.get(k);
     if (!w || b.daysToClear > w.daysToClear!) worst.set(k, b);
   }

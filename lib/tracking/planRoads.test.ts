@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 import type { MonthPlan } from "./planHistory";
-import { lateLines, lateTitle, perDay, planChanges, planGrew, planRoad, queueTitle, readyKey, roadsTitle, stationQueues, weekDaysTitle, weekSays, weekTitle, type LinePlan, type QueueStep } from "./planRoads";
+import { lateLines, lateTitle, perDay, planChanges, planGrew, planRoad, readyKey, roadsTitle, stationQueues, weekDaysTitle, weekSays, weekTitle, type LinePlan, type QueueStep } from "./planRoads";
 
 const plan = (over: Partial<LinePlan> = {}): LinePlan => ({ line: "TR", month: "December 2026", planned: 270, left: 90, workDays: 5, pace: { made: 70, days: 7 }, ...over });
 
@@ -42,15 +42,12 @@ describe("what changed in a plan", () => {
 });
 
 describe("the queues (R023)", () => {
-  const q = (line: QueueStep["line"], component: string, stage: string, waiting: number, daysToClear: number | null): QueueStep => ({ line, component, stage, waiting, daysToClear });
-  it("a station is as slow as its slowest component, and one with no pace comes last", () => {
+  const q = (line: QueueStep["line"], component: string, stage: string, waiting: number, daysToClear: number | null, paperDays = daysToClear === null ? 2 : 8): QueueStep => ({ line, component, stage, waiting, daysToClear, paperDays, ofDays: 10 });
+  it("a station is as slow as its slowest component, and one with too few papers comes last", () => {
     const rows = stationQueues([q("TR", "Tank", "Painting", 40, 4), q("TR", "Core", "Painting", 10, 9.5), q("LV", "ENCLOSURE", "Painting", 6, 20), q("MB", "BODY", "Welding", 900, null), q("TR", "Tank", "Delivery", 0, 0), q("LV", "CASE", "Welding", 3, 1)], ["TR", "LV", "MB"],
       new Map([[readyKey("TR", "Painting"), 47], [readyKey("LV", "Painting"), 6], [readyKey("MB", "Welding"), 900]]));
     expect(rows.map((r) => [r.line, r.station, r.days, r.units, r.waiting])).toEqual([["LV", "Painting", 20, 6, 6], ["TR", "Painting", 9.5, 10, 47], ["MB", "Welding", null, 900, 900]]);
     expect(rows[0].find).toBe("Case");
-    expect(queueTitle(rows)).toBe("Painting is the longest queue on two lines");
-    expect(queueTitle(rows.slice(0, 1))).toBe("The longest queue is painting of the LV panels: 20 working days of case");
-    expect(queueTitle([])).toBe("Nothing waits between the stations");
   });
   it("a transformer's painting takes its shot blast too, and opens the station of Orders with the most work", () => {
     const steps = [q("TR", "Mono Box", "Painting", 18, 16.4), q("TR", "Arrester Bracket", "Delivery", 60, 15.8)], of = (blast: number, paint: number) => stationQueues(steps, ["TR"], new Map([[readyKey("TR", "ShotBlast"), blast], [readyKey("TR", "Painting"), paint], [readyKey("TR", "Delivered"), 60]]));

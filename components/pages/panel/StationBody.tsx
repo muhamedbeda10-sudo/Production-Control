@@ -5,6 +5,7 @@ import { Button, Link } from "hadi-ui";
 import { useCopy } from "@/components/pages/useCopy";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_NAME } from "@/lib/domain/lines";
+import { queueLength, type QueueLength } from "@/lib/domain/rules/queues";
 import { ordersHref, traceHref } from "@/lib/domain/links";
 import type { StationPanel, TypePanel } from "@/lib/server/panel/station";
 import { CALL, STATION_STAGE, type Push, type Tone } from "@/lib/tracking/panelSays";
@@ -16,14 +17,16 @@ type FrameOf = (title: string, sub: ReactNode, foot: ReactNode, body: ReactNode)
 const short = (mo: string) => mo.replace(/^.*\/MO\//, "");
 const days = (n: number) => `${formatFigure(Math.round(n * 10) / 10)} ${n === 1 ? "day" : "days"}`;
 const many = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "" : "s"}`;
-const queueTone = (n: number | null | undefined): Tone => (n === undefined || n === null ? "mid" : n > 5 ? "bad" : n > 2 ? "mid" : "ok");
+const TONE: Record<QueueLength, Tone> = { long: "bad", growing: "mid", short: "ok" };
+const queueTone = (n: number | null | undefined): Tone => (n === undefined || n === null ? "mid" : TONE[queueLength(n)]);
+const fewWords = (p: { on: number; of: number } | undefined) => (p ? `too few papers (${p.on} of ${p.of} days)` : "too few papers");
 
 /** A station beside the page: what waits for it and how many days of work that is, the orders behind it, and what it made
  *  lately. */
 export function StationBody({ feed, frame }: { feed: StationPanel; frame: FrameOf }) {
   const { line, parts } = feed, stage = STATION_STAGE[feed.station], copy = useCopy(), [first, second] = parts, orderHref = (mo: string) => traceHref({ mo, line });
   const known = parts.filter((p) => p.days != null), push: Push = first
-    ? { title: `${[first, second].filter(Boolean).map((p) => `${formatFigure(p!.waits)} ${plural(p!.part, p!.waits)}`).join(" and ")} wait here`, says: known.length ? `${known.slice(0, 2).map((p) => `${days(p.days!)} of work for the ${plural(p.part, 2)}`).join(", ")}, at its own pace of the last recorded days.` : parts.some((p) => p.days === null) ? "Nothing was made here lately, so there is no pace to say how long." : "", call: CALL[stage], tone: feed.late ? "bad" : "mid", key: null }
+    ? { title: `${[first, second].filter(Boolean).map((p) => `${formatFigure(p!.waits)} ${plural(p!.part, p!.waits)}`).join(" and ")} wait here`, says: known.length ? `${known.slice(0, 2).map((p) => `${days(p.days!)} of work for the ${plural(p.part, 2)}`).join(", ")}, at its own pace of the last recorded days.` : parts.some((p) => p.days === null) ? "Its papers of the last recorded days are too few to say how long." : "", call: CALL[stage], tone: feed.late ? "bad" : "mid", key: null }
     : { title: "Nothing waits here", says: feed.toMake ? `${many(feed.toMake, "order")} still ${feed.toMake === 1 ? "has" : "have"} units to make here.` : "", call: null, tone: "ok", key: null };
   const words = [`${feed.name}, ${LINE_NAME[line]}`, ...parts.flatMap((p) => [`${p.part}: ${formatFigure(p.waits)} waiting`, ...p.rows.map((r) => `  ${short(r.mo)}: ${formatFigure(r.ready)}${r.late ? `, ${many(r.late.daysLate, "day")} late` : ""}`)])].join("\n");
   return frame(feed.name, `${LINE_NAME[line]}, ${many(feed.orders, "order")} waiting${feed.late ? `, ${formatFigure(feed.late)} late` : ""}, ${formatDayShort(feed.day)}`, <>
@@ -33,7 +36,7 @@ export function StationBody({ feed, frame }: { feed: StationPanel; frame: FrameO
     <PushCard push={push} />
     {parts.length > 0 && known.length === 0 && <Card title="What waits here" note="units"><LyingRows wide rows={parts.map((p) => ({ key: p.part, label: <Named name={p.part} />, n: p.waits, tone: "mid" }))} /></Card>}
     {known.length > 0 && <Card title="Days of work waiting" note="at its own pace">
-      <LyingRows wide rows={parts.map((p) => ({ key: p.part, label: <Named name={p.part} />, n: p.days ?? 0, open: p.days == null, tone: queueTone(p.days), says: `${p.days === undefined ? "days not known" : p.days === null ? "no pace" : days(p.days)}, ${many(p.waits, "unit")}` }))} />
+      <LyingRows wide rows={parts.map((p) => ({ key: p.part, label: <Named name={p.part} />, n: p.days ?? 0, open: p.days == null, tone: queueTone(p.days), says: `${p.days === undefined ? "days not known" : p.days === null ? fewWords(p.papers) : days(p.days)}, ${many(p.waits, "unit")}` }))} />
     </Card>}
     {parts.length > 0 && <Row>{parts.slice(0, 4).map((p) => (
       <Card key={p.part} title={`${plural(p.part, 2).replace(/^./, (c) => c.toUpperCase())} wait on`} note={many(p.orders, "order")}>

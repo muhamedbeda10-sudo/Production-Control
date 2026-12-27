@@ -351,7 +351,7 @@ export const REPORT_SOURCES = [
     columns: [...LINE, c("component", "Component"), c("from", "From stage"), c("stage", "Waits before"), c("step", "Step", "text", "From stage → the stage it waits before (TR's last: Painting → MTR, finished not supplied)"),
       c("stepOrder", "Step order", "int", "The step's place on the route, to order the steps"), c("waiting", "Units waiting", "int"), c("mos", "MOs", "int"), c("mosList", "MOs (units)"),
       c("pace", "Pace a day", "num", "Units a day the stage made the component over the line's last 10 recorded days"), c("byTarget", "By target", "text", "yes when the pace is the component's target"),
-      c("daysToClear", "Days to clear", "num", "Units waiting ÷ pace, working days"), c("lastMoved", "Stage last moved", "day"), c("stalledSince", "Oldest wait since", "day", "The oldest last move of the stage on the MOs waiting; empty = none since the facts begin (03-12)"),
+      c("daysToClear", "Days to clear", "num", "Units waiting ÷ pace, working days; empty where the stage has papers of the component on fewer than 4 of those days"), c("paperDays", "Days with papers", "int", "The recorded days, of the line's last 10, the stage made the component on"), c("lastMoved", "Stage last moved", "day"), c("stalledSince", "Oldest wait since", "day", "The oldest last move of the stage on the MOs waiting; empty = none since the facts begin (03-12)"),
       c("worst", "Bottleneck", "text", "yes on the component's step that takes longest at its pace")],
   },
   {

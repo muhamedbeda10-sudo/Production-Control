@@ -32,3 +32,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A033 | Name the component not begun yet as what holds a meter box order | 2026-12-27 | #1357 |
 | A034 | The card over a report figure names the pieces it is made of, with the count of each | 2026-12-27 | #1343 |
 | A035 | Ask a department for units of an order by a day, follow it by the papers, and see what was missed | 2026-12-27 | #1345 |
+| A036 | A map of the factory: a pile at each station by the days of work that wait, red where it piles up, and how sure each figure is | 2026-12-27 | #1346 |
