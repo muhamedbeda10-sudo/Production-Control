@@ -1,11 +1,8 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { DayShift } from "@/components/pages/DayShift";
-import { DelayRecord } from "@/components/pages/DelayRecord";
 import { NewCounts } from "@/components/pages/NewCounts";
-import { OrderList } from "@/components/pages/OrderList";
-import { EndedAt, WeekView } from "@/components/pages/WeekView";
-import { PlansView, WeekPlans } from "@/components/pages/PlansView";
+import { DelayRecord, EndedAt, OrderList, PlansView, WeekPlans, WeekView } from "@/components/pages/OrdersLazyViews";
 import { StationList } from "@/components/pages/StationList";
 import { Empty, Loading, PageHead, Page } from "@/components/pages/kit";
 import type { ProductLine } from "@/lib/domain/lines";

@@ -1,6 +1,7 @@
 // Each machine's last days against its own usual day (R017, docs/system.md): pieces of the plans' parts as the papers
 // write them, other work beside them, and the hours it stood. No engine figure. Pure.
-import { recordedPieces, type LogEntry } from "./recordingLog";
+import { recordedPieces } from "@/lib/domain/rules/partNumbers";
+import type { LogEntry } from "./recordingLog";
 
 /** Its usual day = the median of its last worked days before the day; far = under half of it or over double. */
 export const USUAL = { days: 10, least: 5, under: 0.5, over: 2, shown: 7 } as const;

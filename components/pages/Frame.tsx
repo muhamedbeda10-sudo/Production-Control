@@ -1,12 +1,12 @@
 "use client";
 
-import { createContext, useCallback, useContext, useState, useTransition, type ReactNode } from "react";
+import { createContext, useContext, useState, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import NextLink from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ALargeSmall, Download, LogOut, MonitorX, Moon, Sun } from "lucide-react";
-import { AppShell, Banner, Button, CommandPalette, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useConfirm, useMedia, useToast, Sign, type SignName, type Command, type MenuEntry, type NavItem } from "hadi-ui";
+import { CommandPalette, AppShell, Banner, Button, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useConfirm, useMedia, useToast, Sign, type SignName, type Command, type MenuEntry, type NavItem } from "hadi-ui";
 import { useCarryLine } from "@/components/LineContext";
 import { keptStore } from "@/components/pages/keptStore";
 import { NAV_ICON, NAV_SIGN } from "@/components/NavBits";
@@ -39,18 +39,6 @@ export function InTop({ children }: { children: ReactNode }) {
   return slot && createPortal(children, slot);
 }
 
-/** Where the day and shift stand. The shell draws that place at the head of the page's own bar, else in the corner, and for
- *  a moment in both: the one that stays is taken. */
-function useSlot() {
-  const [there, setThere] = useState<readonly HTMLElement[]>([]);
-  const open = useCallback((el: HTMLElement | null) => {
-    if (!el) return;
-    setThere((was) => [...was, el]);
-    return () => setThere((was) => was.filter((x) => x !== el));
-  }, []);
-  return [there.at(-1) ?? null, open] as const;
-}
-
 export interface FrameUser { id: number; name: string; isAdmin: boolean; isOwner: boolean }
 
 export function Frame({ user, theme, kept, children }: { user: FrameUser; theme: ThemeChoice | null; /** What the person set on these pages before. */ kept: { key: string; value: string }[]; children: ReactNode }) {
@@ -68,7 +56,7 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
   const pathname = usePathname(), query = useSearchParams().toString(), router = useRouter();
   const canSee = useCanSee(), counts = useNavCounts(), carryLine = useCarryLine(), version = useNewVersion(), phone = useMedia("(max-width: 1023px)");
   useKeepPlace();
-  const [slot, openSlot] = useSlot(), [finding, setFinding] = useState(false), [sizing, setSizing] = useState(false);
+  const [slot, setSlot] = useState<HTMLElement | null>(null), [finding, setFinding] = useState(false), [sizing, setSizing] = useState(false);
   const nav = appNav({ canSee, isAdmin: user.isAdmin, isOwner: user.isOwner }, { pathname: pathname, search: query });
   // a link takes the day or period picked along, and the line on screen where the page reads one
   const go = (p: NavPage) => carryPeriod(p.allLines ? p.href : carryLine(p.href), query);
@@ -95,7 +83,7 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
     <AppShell
       nav="side" menu="always-narrow" top="corner" bottomBar title={here?.label ?? "ATC"} items={items}
       brand={<NextLink href="/" className="new-brand" aria-label="ATC, home">ATC</NextLink>}
-      start={<div ref={openSlot} className="new-top" />}
+      start={<div ref={setSlot} className="new-top" />}
       onSearch={() => setFinding(true)} searchWords="Find an MO or BoM"
       // a phone has no foot of the menu, so Setup stands in its bar
       foot={!phone && foot} notifications={phone && foot}

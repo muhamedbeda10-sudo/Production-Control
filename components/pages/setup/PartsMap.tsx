@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type 
 import { Ban, History as HistoryIcon, MoreHorizontal, Pencil, Plus, Undo2 } from "lucide-react";
 import { Badge, Beside, Button, Combobox, Empty, Failed, Field, Fold, IconButton, Loading, Menu, Notice, PageBar, SearchInput, Select, SidePanel, Textarea, TreeTable, useToast, type MenuEntry } from "hadi-ui";
 import { pasteBomMap, readPartsMap } from "@/app/orders/partsMapActions";
-import { MovedOrders } from "@/components/pages/records/ChangeForm";
+import { MovedOrders } from "@/components/pages/MovedOrders";
 import { useUnsaved } from "@/components/useUnsaved";
 import { componentName } from "@/lib/domain/componentName";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
@@ -13,8 +13,10 @@ import type { ProductLine } from "@/lib/domain/lines";
 import type { MapRowView, PartsMapView } from "@/lib/server/partsMap";
 import { mapTreeOf, TYPED_SOURCE } from "@/lib/tracking/partsMap";
 import type { MovedMo } from "@/lib/tracking/recordingLog";
-import { MapChangeDialog, mapLineWords, type MapChange } from "./MapChange";
+import type { MapChange } from "./MapChange";
+import { mapLineWords } from "./tableWords";
 
+const MapChangeDialog = dynamic(() => import("./MapChange").then((m) => m.MapChangeDialog), { ssr: false });
 const RowHistory = dynamic(() => import("@/components/pages/records/RowHistory").then((m) => m.RowHistory), { ssr: false });
 
 // A parts map (#386, #1194, #1289): a component, its lines, and a Part group's single parts under it. Each line edited,

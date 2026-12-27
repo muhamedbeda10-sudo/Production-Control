@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useTransition, type ReactNode, type RefObject } from "react";
 import { Button, Checkbox, Combobox, DateInput, Dialog, Field, Notice, NumberInput, Select, TextInput } from "hadi-ui";
 import { fixVocab, reviewLog, saveLog } from "@/app/records/actions";
+import { MovedOrders } from "@/components/pages/MovedOrders";
 import { useLinksAsk } from "@/components/pages/useLinksAsk";
 import { FIELD_NAME, fixOf, moFill, savedAs, NO_PICKS, rowsWord, SHIFT_PICKS, type Change } from "@/components/logChange";
 import { componentName } from "@/lib/domain/componentName";
@@ -35,19 +36,6 @@ export function useFixPicks(on: boolean): FixPicks | null {
 export function PickField({ field, fix, line, picks, value, onChange, own }: { field: FixField; fix: LogFix; line: Parameters<typeof fixOptions>[2]; picks: FixPicks | null; value: string; onChange: (v: string) => void; /** each row keeps its own */ own?: boolean }) {
   return <Combobox label={FIELD_NAME[field]} options={choices(fixOptions(picks ?? NO_PICKS, fix, line)[field])} value={value || null} onChange={(v) => onChange(v ?? "")}
     placeholder={own ? "Each row's own" : field === "mo" ? "The app picks" : picks ? "None" : "Loading"} />;
-}
-
-/** The orders whose figures move, before and after. */
-export function MovedOrders({ moved }: { moved: readonly MovedMo[] }) {
-  if (!moved.length) return <p>No order&apos;s figures move.</p>;
-  return (
-    <ul className="new-moved">
-      {moved.map((m) => (
-        <li key={m.mo + m.line}><b>{m.mo}</b><span>{m.was.done === m.now.done && m.was.status === m.now.status ? `Its stages move, ${formatFigure(m.now.done)} complete`
-          : `${formatFigure(m.was.done)} complete becomes ${formatFigure(m.now.done)}${m.was.status === m.now.status ? "" : `, ${m.was.status || "no state"} becomes ${m.now.status}`}`}</span></li>
-      ))}
-    </ul>
-  );
 }
 
 const titleOf = (c: Change) => (c.kind === "fix" ? "Fix the row" : c.kind === "fixes" ? (c.fixes ? `Undo the fix of ${rowsWord(c.rows.length)}` : `Fix ${rowsWord(c.rows.length)} together`) : c.kind === "void" ? `Void ${c.what}` : `Put back ${c.what}`);

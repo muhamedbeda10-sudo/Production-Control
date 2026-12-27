@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { CircleAlert, TriangleAlert } from "lucide-react";
 import { Beside, Button, DataTable, Empty, Explained, Figure, Figures, Link, Notice, PageHead, Section, SidePanel, Spark, Status, Steps, TreeTable, type Column, type SidePanelProps, type Step } from "hadi-ui";
-import { Page } from "hadi-ui/templates";
+import { Page } from "@/components/pages/Page";
 import { useAddress } from "@/components/pages/useAddress";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { hrefWithLine, LINE_NAME, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";

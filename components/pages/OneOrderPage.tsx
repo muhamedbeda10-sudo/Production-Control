@@ -5,8 +5,6 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Badge, Beside, Button, Facts, Figure, Figures, Link, Notice, PageHead, Section, SidePanel, Status } from "hadi-ui";
 import { NeedsList } from "@/components/pages/NeedsList";
-import { ClosingRows, OrderHistory, OrderPapers, OrdersOfIt, PlanRows } from "@/components/pages/OrderRecords";
-import { LateNote } from "@/components/pages/LateNote";
 import { useAddress } from "@/components/pages/useAddress";
 import { componentName } from "@/lib/domain/componentName";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
@@ -20,6 +18,13 @@ import { CLOSING_FROM } from "@/lib/tracking/closingFeed";
 import { noteSaysDone } from "@/lib/tracking/delays";
 import { orderSentence } from "@/lib/tracking/orderSays";
 
+// what stands behind a press comes with its first use, so the page opens light (docs/performance.md)
+const OrderPapers = dynamic(() => import("@/components/pages/OrderRecords").then((m) => m.OrderPapers));
+const OrdersOfIt = dynamic(() => import("@/components/pages/OrderRecords").then((m) => m.OrdersOfIt));
+const PlanRows = dynamic(() => import("@/components/pages/OrderRecords").then((m) => m.PlanRows));
+const ClosingRows = dynamic(() => import("@/components/pages/OrderRecords").then((m) => m.ClosingRows));
+const OrderHistory = dynamic(() => import("@/components/pages/OrderRecords").then((m) => m.OrderHistory), { ssr: false });
+const LateNote = dynamic(() => import("@/components/pages/LateNote").then((m) => m.LateNote), { ssr: false });
 const PartsMap = dynamic(() => import("@/components/pages/setup/PartsMap").then((m) => m.PartsMap), { ssr: false });
 
 const days = (n: number) => `${formatFigure(n)} ${n === 1 ? "day" : "days"} late`;
