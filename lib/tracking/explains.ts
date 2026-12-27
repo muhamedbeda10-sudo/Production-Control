@@ -85,6 +85,9 @@ const ON: Record<Exclude<SaidOn, "outside">, Words> = {
   },
   order: { "Left": { counts: "Whole units of the order still to finish.", source: BOTH } },
   week: {
+    "Likely out": { counts: "The later of two days: the sheet's day with the delay things really leave with, and the day its stations reach it.", rule: "The delay is the middle one of the last four weeks. The stations go at the pace of the line's last ten recorded days.", source: "The weekly plan, shift papers and the MTR" },
+    "Fits": { counts: "Every station it still needs reaches it by the last working day of the week that is running.", rule: "What stands ready goes first, then the sheet's order.", tone: "success", source: "The weekly plan and shift papers" },
+    "Does not fit": { counts: "One of its stations is full before its turn comes this week. Press the component's figure to see which.", tone: "warning", source: "The weekly plan and shift papers" },
     "Left": { counts: "Whole units of the order still to finish, as By order says.", source: BOTH },
     "Month": { counts: "Whole units the month's plan asks of the order.", source: PLANS },
     "Finished": { counts: "How much of what the week asked is finished.", source: "The weekly sheet, shift papers and the MTR" },

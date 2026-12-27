@@ -32,6 +32,7 @@ What Beda asked for since December that a new page must still do, by page. A box
 - [x] The working days of queue at each station, by its slowest component; what has no pace named apart
 - [x] Late orders at the end of each recorded day of the month
 - [x] The week: how much of its sheet, rows left from earlier weeks, days that passed open; day by day with one search box, finished rows folded; one cell a component (what is left and where it waits), its stations on a press, the whole table under All stations
+- [x] The week in work: the day each line is likely to leave beside the sheet's, and what of it fits by the week's end, with the station that is full
 - [x] A pasted list beside a plan: only there, only here, different; the differences copied; nothing changed by it
 - [x] Print or Excel of each view
 

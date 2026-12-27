@@ -17,6 +17,8 @@ The app is **four pages and a Setup button** (ADR 0130, 0141; the model is `lib/
 
 **The round menu** (#1331, `components/pages/Ring.tsx` over Hadi's `ActionRing`): the mouse's wheel, Ctrl and ".", a finger resting on a row, or its button beside Setup. A page gives its own rows' actions with `useRowRing` (`components/pages/rowRing.ts`): the machines of Today, the recorded rows; a row with an order's link gets the order's. Every action has its place on a page too.
 
+**The assistant** (ADR 0142, `components/pages/assistant/`) opens from the corner, after the search, beside whatever page is on screen; on a phone and up to 1279 px it lies over the page. It is there once its relay is set. Its cost of the month and its limit are a table of Setup's Factory settings, `/admin/library?table=assistant`.
+
 **What travels in the address:** the day (`?day=`), the shift (`?shift=`), a period where a page reads one (`lib/domain/filterCarry.ts`, `dayHref`), the line (`?line=`), and every filter (`lib/domain/filterAddress.ts`). Nothing opens over a page that should have an address: details of a row are a side panel beside the list, a question or an edit form is a dialog (`docs/design-system.md`).
 
 **The screens that left** (Dashboard, Plan Tracker, Log, Shifts, Closing, Closed dashboard, Handover) and the `/new` addresses of releases 81 to 83 open their new place with the same day, line and search: `redirects()` in `next.config.ts`, `tests/redirects.test.ts`. `/shifts` stays only as the name of a right (Attendance and Stops), so an account's ticked screens keep their meaning.

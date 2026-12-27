@@ -387,3 +387,6 @@ p.new-links { display: flex; }
 .new-enough > * { min-inline-size: 0; }
 /* the stops by machine and cause over their table (#1333) */
 .new-stop-bars { min-inline-size: 0; padding: var(--hd-space-2) var(--hd-gutter) 0; }
+/* The assistant (ADR 0142): the app's own buttons in an answer; under it Hadi keeps the width of a sign for each. */
+.new-ask-ways { flex-wrap: wrap; }
+.hd-root .hd-answer-tools .new-ask-more { inline-size: auto; padding-inline: 12px; white-space: nowrap; }
