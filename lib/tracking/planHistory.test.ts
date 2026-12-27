@@ -41,7 +41,7 @@ describe("month plans (made-up orders)", () => {
       ["2026-12-15", "1 order moved here from an earlier plan"], ["2026-12-14", "1 order corrected. 1 order cancelled"], ["2026-12-09", "1 order added, 5 units"],
     ]);
     expect(plan.days[1].moves).toEqual([
-      { kind: "changed", mo: "X/MO/1", units: 10, words: "Quantity from 12 to 10", reason: "customer" }, { kind: "cancelled", mo: "X/MO/3", units: 7, words: "Was 7", reason: "" },
+      { kind: "changed", mo: "X/MO/1", units: 10, words: "Quantity from 12 to 10", reason: "customer", fields: ["Quantity"], was: 12 }, { kind: "cancelled", mo: "X/MO/3", units: 7, words: "Was 7", reason: "", fields: ["Quantity"], was: 7 },
     ]);
     expect(plan.days[0].moves[0].words).toBe("Came from November 2026");
   });

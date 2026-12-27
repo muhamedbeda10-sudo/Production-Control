@@ -148,7 +148,9 @@ volume دائم في Coolify (اسمه بينتهي بـ `atc-uploads`)، فال
 ## ساعة التطبيق (مرة واحدة، من صاحب الأبلكيشن)
 **المساعد (ADR 0142، #1328):** التطبيق نفسه مالوش مفتاح ومابيكلمش المزوّد. برنامج صغير لوحده (`atc-assistant` في Coolify) هو اللي عنده المفتاح:
 - الصورة: نفس صورة التطبيق `ghcr.io/muhamedbeda10-sudo/production-control:latest`
-- أمر التشغيل: `node scripts/dist/assistant-relay.cjs`
+- أمر التشغيل بيتكتب في Custom Docker Options، لأن Coolify بيتجاهل خانة Start command مع الصور الجاهزة (ومن غيره الحاوية هتشغّل أمر التطبيق نفسه بالـ migrations بتاعته):
+  `--entrypoint "node scripts/dist/assistant-relay.cjs"`
+- اسمه على شبكة `coolify` هو `atc-assistant`، فعنوانه للتطبيق: `http://atc-assistant:3100`. ومن غير المفتاح البرنامج بيقفل على طول، فما يتشغّلش قبله.
 - متغيراته: `ANTHROPIC_API_KEY` (بيتلزق في Coolify بس)، و`ASSISTANT_SECRET` (32 حرف أو أكتر)، و`PORT=3100`. الـ health check: `/ready`. من غير دومين ومن غير بورت مفتوح برا السيرفر.
 - على `atc-app`: `ASSISTANT_URL` (عنوانه جوه شبكة Coolify) ونفس `ASSISTANT_SECRET`. من غيرهم المساعد بيقول إنه مش متوصل، وباقي التطبيق زي ما هو.
 - لما `lib/relay` يتغيّر: Redeploy ليه بالإيد بعد نشر التطبيق.

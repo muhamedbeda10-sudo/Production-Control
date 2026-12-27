@@ -91,7 +91,7 @@ function dayEnds(rows: readonly Row[], q: Query, out: Row[]): void {
 }
 
 /** The condition compared as people write it: a text whatever its letters, a day as a day. */
-function evened(rows: readonly Row[], where: readonly Condition[]): { rows: Row[]; where: Condition[] } {
+function evened(rows: readonly Row[], where: readonly Condition[], none: AskSet["none"] = {}): { rows: Row[]; where: Condition[] } {
   const dayCut = where.filter((w) => (w.op === "gt" || w.op === "gte" || w.op === "lt" || w.op === "lte") && typeof w.value === "string");
   const words = where.filter((w) => w.op === "in" || w.op === "notIn");
   return {
@@ -99,7 +99,7 @@ function evened(rows: readonly Row[], where: readonly Condition[]): { rows: Row[
     rows: rows.filter((r) => dayCut.every((w) => {
       const v = String(r[w.field] ?? ""), x = String(w.value);
       return !!v && (w.op === "gt" ? v > x : w.op === "gte" ? v >= x : w.op === "lt" ? v < x : v <= x);
-    }) && words.every((w) => (w.value as unknown[]).some((x) => same(x) === same(r[w.field])) === (w.op === "in"))),
+    }) && words.every((w) => (w.value as unknown[]).some((x) => same(x) === same(isEmpty(r[w.field]) ? none[w.field] ?? "" : r[w.field])) === (w.op === "in"))),
   };
 }
 
@@ -109,8 +109,8 @@ const whenWords = (r: ReadOf): string => [r.days.length ? r.days.map((d) => form
 
 /** What comes back of a question, each cell a symbol with its value, a hidden name's symbol, or a word. */
 export function answerOf(i: AskIn, rows: readonly Row[], ledger: Ledger, names: Names, read: ReadOf, most = ROWS_MOST): string {
-  const { ids, query } = queryOf(i, ledger);
-  const { rows: kept, where } = evened(rows, query.where ?? []);
+  const { set, ids, query } = queryOf(i, ledger);
+  const { rows: kept, where } = evened(rows, query.where ?? [], set.none);
   const found = runQuery(kept, { ...query, where, limit: undefined, sort: undefined }, {} as Ctx);
   dayEnds(kept, query, found);
   const sorted = query.sort ? runQuery(found, { source: query.source, sort: query.sort }, {} as Ctx) : found;
@@ -121,15 +121,15 @@ export function answerOf(i: AskIn, rows: readonly Row[], ledger: Ledger, names: 
   const formats = formatsOf(query), said = whereWords(i, ledger, true), sent = whereWords(i, ledger, false);
   const from = ledger.read({ title: read.title, said: [whenWords(read), said].filter(Boolean).join(", "), href: read.href });
   const cut = sorted.slice(0, Math.min(Math.max(1, i.limit ?? most), most));
-  const lines = cut.map((r) => ids.map((id) => cellOf(r[id], id, formats[id] ?? "text", labelOf(query, id), ledger, names, from)).join(" | "));
+  const lines = cut.map((r) => ids.map((id) => cellOf(r[id], id, formats[id] ?? "text", labelOf(query, id), ledger, names, from, set.none?.[id])).join(" | "));
   // a total is no row to be counted
   const all = query.measures?.length && !query.groupBy?.length ? "In all" : `${ledger.figure(found.length, "int", "rows", from)} rows${cut.length < found.length ? `, the first ${cut.length} of them here; count or add with measures, never by hand` : ""}`;
   const when = [read.days.length ? read.days.map((d) => ledger.figure(d, "day", "the day read", from)).join(" to ") : "now", read.also].filter(Boolean).join(", ");
   return `${read.title}, ${when}${said ? `, ${ledger.text(names.hidden(sent, ledger, true), "filter", undefined, said)}` : ""}. ${all}.\n${ids.map((id) => (id === labelOf(query, id) ? id : `${id} ${labelOf(query, id)}`)).join(" | ")}\n${lines.join("\n")}`;
 }
 
-export function cellOf(v: unknown, id: string, f: Format, label: string, ledger: Ledger, names: Names, from?: string): string {
-  if (isEmpty(v)) return "not known";
+export function cellOf(v: unknown, id: string, f: Format, label: string, ledger: Ledger, names: Names, from?: string, none = "not known"): string {
+  if (isEmpty(v)) return none;
   if (f === "day" || typeof v === "number") return ledger.figure(v, f === "text" ? "num" : f, label, from);
   const said = f === "line" ? formatValue(v, "line") : String(v);
   const k = HIDDEN[id];
@@ -150,7 +150,7 @@ function noneOf(i: AskIn, rows: readonly Row[], ledger: Ledger, names: Names): s
     if (w.op !== "is" || HIDDEN[w.column]) continue;
     const c = columnOf(set, w.column);
     if (c.format !== "text" && c.format !== "line") continue;
-    const there = [...new Set(rows.map((r) => String(r[w.column] ?? "")).filter(Boolean))].sort();
+    const there = [...new Set(rows.map((r) => String((isEmpty(r[w.column]) ? set.none?.[w.column] : r[w.column]) ?? "")).filter(Boolean))].sort();
     if (there.length && there.length <= CHOICES && !(w.values ?? []).some((v) => there.some((t) => same(t) === same(v)))) out.push(` "${w.column}" is one of: ${there.map((t) => ledger.text(names.hidden(t, ledger, true), c.label, undefined, t)).join("; ")}.`);
   }
   return out.join("");

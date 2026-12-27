@@ -66,7 +66,7 @@ function moveOf(a: PlanAudit, tab: PlanTab): PlanMove {
   const rest = a.fields.filter((f) => f !== MONTH_FIELD && !diff.some((c) => C.words[c].toLowerCase() === f.toLowerCase() || (c === C.qty && /qty|quantity/i.test(f))));
   const words = [...(m0 !== m1 ? [`Came from ${m0 || "no month"}`] : []), ...said, ...(diff.length ? [] : rest)].join(". ");
   const kind = q0 > 0 && q1 === 0 ? "cancelled" : m0 !== m1 ? "moved" : "changed";
-  return { kind, mo, units: kind === "cancelled" ? q0 : q1, words: kind === "cancelled" ? `Was ${formatFigure(q0)}` : words || "Corrected", reason: a.reason ?? "" };
+  return { kind, mo, units: kind === "cancelled" ? q0 : q1, words: kind === "cancelled" ? `Was ${formatFigure(q0)}` : words || "Corrected", reason: a.reason ?? "", fields: [...(m0 !== m1 ? ["Month"] : []), ...diff.map((c) => C.words[c])], ...(q0 !== q1 ? { was: q0 } : {}) };
 }
 
 /** Every month plan of the three lines, a line's newest month first. */

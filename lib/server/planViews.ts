@@ -11,6 +11,7 @@ import { WEEKLY_COLS, weeklyPlanLines, type Cell } from "@/lib/tracking/engine";
 import { COUNTED } from "@/lib/tracking/inputs";
 import { PLAN_TABS, monthPlansOf, planFileOf, type MonthPlan, type PlanAudit, type PlanOrder, type PlanTab, type StoredPlanRow, type WeekPlan } from "@/lib/tracking/planHistory";
 import { lateList } from "./ordersByStation";
+import { oncePerInputs } from "./perInputs";
 import { engineTracker, recordedDays } from "./tracking";
 
 // The Plans tab's feeds (ADR 0134): the month plans of the three lines, and the transformers' week plans. Reads only:
@@ -28,7 +29,7 @@ const cellsOf = (v: unknown): Cell[] | null => {
 const fileIn = (v: unknown): string | null => { const f = v && typeof v === "object" ? (v as { file?: unknown }).file : null; return typeof f === "string" ? f : null; };
 
 /** The month plans with what stands in each and all that happened to it up to `day`; null when nothing is recorded. */
-export async function monthPlans(day: string): Promise<MonthPlan[] | null> {
+export const monthPlans = oncePerInputs(async (day: string): Promise<MonthPlan[] | null> => {
   const [rows, run, late] = await Promise.all([
     prisma.trackRow.findMany({ where: { ...COUNTED, tab: { in: PLAN_TABS.map((t) => `plan:${t}`) }, voidedAt: null }, select: { id: true, tab: true, cells: true, fromFile: true, recordedAt: true }, orderBy: [{ tab: "asc" }, { rowNo: "asc" }] }),
     engineTracker(day), lateList(day),
@@ -54,7 +55,7 @@ export async function monthPlans(day: string): Promise<MonthPlan[] | null> {
     ...(["LV", "MB"] as const).flatMap((line) => rowsOfLine(run.lv, line).filter((r) => !isPlanHeading(r)).map((r) => orderOf(line, r, r.state.required))),
   ];
   return monthPlansOf(stored, audit, orders, day);
-}
+}, 4);
 
 /** The weekly sheets' rows in force, as stored and as the engine reads them. */
 async function weeklyRows() {
@@ -63,7 +64,7 @@ async function weeklyRows() {
   return { held, lines: weeklyPlanLines(held.map((r) => r.cells)) };
 }
 
-export interface WeekFeed { plan: WeeklyPlanTracker; /** Each order's whole units planned and still to finish, as By order says them. */ orders: Record<string, { required: number; left: number }>; mtrTo: string | null }
+export interface WeekFeed { plan: WeeklyPlanTracker; /** Each order's whole units planned and still to finish, as By order says them. */ orders: Record<string, { required: number; left: number; soi: string }>; mtrTo: string | null }
 
 /** One week's promises by oven day, made as of `day` (the week in work that day unless `week` names another); null when
  *  nothing is recorded or no week is in. */
@@ -74,7 +75,7 @@ export async function weekPlan(week: number | null, day: string): Promise<WeekFe
   if (plan.planNo === null) return null;
   // an order moved in part stands in two months: its units are both rows'
   const orders: WeekFeed["orders"] = {};
-  for (const r of run.tr) orders[r.mo] = { required: (orders[r.mo]?.required ?? 0) + r.required, left: (orders[r.mo]?.left ?? 0) + r.remaining };
+  for (const r of run.tr) orders[r.mo] = { required: (orders[r.mo]?.required ?? 0) + r.required, left: (orders[r.mo]?.left ?? 0) + r.remaining, soi: orders[r.mo]?.soi || (r.soi ?? "") };
   return { plan, orders, mtrTo: run.mtrTo };
 }
 

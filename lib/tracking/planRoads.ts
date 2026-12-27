@@ -17,6 +17,8 @@ const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** A line's plan of a month, with the units it planned. */
 export interface LinePlan extends DecidePlan { planned: number }
 export type RoadState = "none" | "finished" | "short" | "finishes" | "unknown";
+/** The plan in a few words, as a report says it. */
+export const ROAD_LABEL: Record<RoadState, string> = { none: "No plan", finished: "Finished", short: "Will not finish at this pace", finishes: "Finishes at this pace", unknown: "Too few recorded days to say" };
 export interface PlanRoad {
   line: ProductLine; month: string; planned: number; done: number; left: number; workDays: number; state: RoadState;
   /** Units a working day: what the line finished over its last recorded days, and what the plan needs now (null = no working day is left). */
