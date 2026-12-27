@@ -7,9 +7,8 @@ import { MovedOrders } from "@/components/pages/MovedOrders";
 import { useLinksAsk } from "@/components/pages/useLinksAsk";
 import { FIELD_NAME, fixOf, moFill, savedAs, NO_PICKS, rowsWord, SHIFT_PICKS, type Change } from "@/components/logChange";
 import { componentName } from "@/lib/domain/componentName";
-import { formatFigure } from "@/lib/domain/format";
 import type { LogChange } from "@/lib/server/tracking";
-import { fixOptions, type FixField, type FixOption, type FixPicks, type LogFix, type MovedMo } from "@/lib/tracking/recordingLog";
+import { fixOptions, type FixField, type FixOption, type FixPicks, type LogFix } from "@/lib/tracking/recordingLog";
 
 // A change on recorded rows (H4, #931, #1270) on the new pages: the row's fields (or the reason of a void), then what it
 // moves on the orders, then Save. Nothing is written before Save; a review taken before someone else recorded is asked

@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Badge, Button, DataTable, Empty, Figure, Figures, Link, Notice, PageBar, Select, SidePanel, Status, useConfirm, type Column } from "hadi-ui";
+import { Button, DataTable, Empty, Figure, Figures, Link, Notice, PageBar, Select, SidePanel, Status, useConfirm, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { tickNoProduction } from "@/app/records/noProductionActions";
 import type { Change } from "@/components/logChange";

@@ -11,6 +11,7 @@ describe("the words of the pages", () => {
     expect(on("/orders")).toBe("station");
     expect(on("/orders?line=MB&view=plans")).toBe("plans");
     expect(on("/records?view=stops")).toBe("records");
+    expect(on("/records?view=outside")).toBe("outside");
     expect(on("/reports/checks")).toBe("checks");
     expect(on("/reports/production")).toBeNull();
     expect(on("/admin/library")).toBeNull();
@@ -19,6 +20,8 @@ describe("the words of the pages", () => {
     expect(meaningOf("handover", "Late")?.counts).toContain("Days");
     expect(meaningOf("today", "Late")?.counts).toContain("Orders");
     expect(meaningOf("records", "Voided")?.counts).toBe(meaningOf("handover", "Voided")?.counts);
+    expect(meaningOf("outside", "Quantity")?.counts).toContain("beyond the orders");
+    expect(meaningOf("outside", "Voided")).toEqual(meaningOf("records", "Voided"));
     expect(meaningOf("today", "constructor")).toBeNull();
     expect(meaningOf(null, "Late")).toBeNull();
   });

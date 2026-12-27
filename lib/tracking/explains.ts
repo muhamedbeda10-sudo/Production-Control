@@ -11,14 +11,14 @@ export interface Said extends Pick<How, "counts" | "rule" | "source"> { tone?: "
 type Words = Record<string, Said>;
 
 /** A page as the words know it: its view, where one word means another thing there. */
-export type SaidOn = "today" | "station" | "order" | "week" | "plans" | "delays" | "trace" | "records" | "handover" | "checks";
+export type SaidOn = "today" | "station" | "order" | "week" | "plans" | "delays" | "trace" | "records" | "outside" | "handover" | "checks";
 
 const PAPERS = "Shift papers", PLANS = "Plan files", BOTH = "Plan files, shift papers and the MTR", LOG = "Closing log";
 
 /** Said the same on every page. */
 const EVERYWHERE: Words = {
   "Due": { counts: "The day the order is asked for: a transformer's from the week plan, else the end of its plan month.", source: "Plan files and the weekly plan" },
-  "Days late": { counts: "Days from the due day to the day on screen. The due day itself is not late.", source: "Plan files and the weekly plan" },
+  "Days late": { counts: "Days from the due day to the day on screen, or to the day it finished. The due day itself is not late.", source: "Plan files and the weekly plan" },
   "Why late": { counts: "The last reason picked for the order, from one fixed list.", rule: "Older notes stay in the Delay record.", source: "The notes typed here" },
   "Held at": { counts: "The station the order waits at: where the component that holds it stands.", source: BOTH },
   "Parts #": { counts: "The part's number on the parts map and on the paper.", source: "Parts maps" },
@@ -38,7 +38,7 @@ const PLAN_WORDS: Words = {
   "Made": { counts: "Whole units finished: every component through its last step here.", source: PAPERS },
 };
 
-const ON: Record<SaidOn, Words> = {
+const ON: Record<Exclude<SaidOn, "outside">, Words> = {
   today: {
     ...PLAN_WORDS,
     "What is wrong": { counts: "What asks for a decision, over the three lines, the most harmful first.", rule: "Late, then will be late, plans that will not finish, pieces on nothing, pieces waiting for a part, machines that stood, work outside the plan." },
@@ -74,7 +74,7 @@ const ON: Record<SaidOn, Words> = {
     "Kept": { counts: "How many of the components the week asked for were finished, with what earlier weeks left.", rule: "A week that is over is read on its own last recorded day.", source: "The weekly sheet and shift papers" },
   },
   delays: {
-    "The plan": { counts: "How it recovers, in the words of its newest note.", source: "The notes typed here" },
+    "The plan": { counts: "How it recovers, in the words of the newest note that says it.", source: "The notes typed here" },
     "Notes": { counts: "Every note written on the order, the older ones too." },
   },
   trace: {
@@ -84,12 +84,12 @@ const ON: Record<SaidOn, Words> = {
     "What it needs": { counts: "What the component still lacks at each stage, the first stage first.", source: BOTH },
     "In a unit": { counts: "Pieces of the part one unit takes.", source: "Parts maps" },
     "For the next unit": { counts: "Pieces still short for one more whole unit.", rule: "The pieces past the last whole unit are counted first." },
-    "Units": { counts: "Units this paper counted on the order. Extra work counts none.", source: PAPERS },
+    "Units": { counts: "Units its paper counted on the order, or that the closing log holds of it. Extra work counts none.", source: "Shift papers and the closing log" },
     "Planner's balance": { counts: "What the weekly sheet itself writes as still to make.", source: "The weekly sheet" },
   },
   records: {
     "Quantity": { counts: "The quantity as its paper writes it.", source: PAPERS },
-    "Where it went": { counts: "The order the row was counted on, or why it was counted on none.", rule: "The first open order of the queue that still needs the part takes it." },
+    "Where it went": { counts: "The order the row was counted on, or why it was counted on none.", rule: "The order its paper names comes first, then the first open order of the queue that still needs the part." },
     "Where they went": { counts: "Where the app counted the row's pieces. The places add up to the paper." },
     "Why it asks": { counts: "Why the row waits for a person: hard to read, more than the plan needs, off its route, an unusual quantity or a part on no map." },
     "Its usual day": { counts: `The middle one of its last ${USUAL.days} worked days before this one, none under ${USUAL.least} days.`, source: PAPERS },
@@ -123,23 +123,30 @@ const ON: Record<SaidOn, Words> = {
   },
 };
 
+/** Where Records' list of the work outside the plan says otherwise than its other views. */
+const OUTSIDE: Words = {
+  "Quantity": { counts: "What of the row is beyond the orders: the whole of it for work on no plan. The paper may write more.", source: BOTH },
+};
+const wordsOn = (on: SaidOn): Words => (on === "outside" ? { ...ON.records, ...OUTSIDE } : ON[on]);
+
 /** The page an address shows, for its words; null = a page with none (the reports' own tables, Setup). */
 export function saidOn(path: string, query: URLSearchParams): SaidOn | null {
   const [, page, sub] = path.split("/");
   if (page === "orders") return ({ order: "order", week: "week", plans: "plans", delays: "delays" } as const)[query.get("view") ?? ""] ?? "station";
   if (page === "reports") return sub === "checks" ? "checks" : null;
+  if (page === "records" && query.get("view") === "outside") return "outside";
   return page === "today" || page === "trace" || page === "records" || page === "handover" ? page : null;
 }
 
 /** What a word means on a page; null = it says itself. */
 export function meaningOf(on: SaidOn | null, word: string): Said | null {
   if (!on) return null;
-  const own = ON[on];
+  const own = wordsOn(on);
   return Object.hasOwn(own, word) ? own[word] : Object.hasOwn(EVERYWHERE, word) ? EVERYWHERE[word] : null;
 }
 
 /** Every word with the page it is said on, for the test that finds one no page draws. */
 export const allSaid = (): { on: SaidOn | null; word: string; said: Said }[] => [
   ...Object.entries(EVERYWHERE).map(([word, said]) => ({ on: null, word, said })),
-  ...(Object.keys(ON) as SaidOn[]).flatMap((on) => Object.entries(ON[on]).map(([word, said]) => ({ on, word, said }))),
+  ...([...Object.keys(ON), "outside"] as SaidOn[]).flatMap((on) => Object.entries(wordsOn(on)).map(([word, said]) => ({ on, word, said }))),
 ];

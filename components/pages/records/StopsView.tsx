@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, FileImage, History as HistoryIcon, Pencil, Plus, Trash2 } from "lucide-react";
-import { Badge, Button, CountFilter, DataTable, Empty, Notice, PageBar, SearchInput, Segmented, SidePanel, Status, useConfirm, type Column, type MenuEntry } from "hadi-ui";
+import { Button, CountFilter, DataTable, Empty, Notice, PageBar, SearchInput, Segmented, SidePanel, Status, useConfirm, type Column, type MenuEntry } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { deleteDowntime } from "@/app/records/downtimeActions";
 import { downloadXlsx } from "@/components/downloadXlsx";

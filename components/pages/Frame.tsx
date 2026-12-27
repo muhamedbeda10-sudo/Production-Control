@@ -1,12 +1,12 @@
 "use client";
 
-import { createContext, useContext, useState, useTransition, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import NextLink from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ALargeSmall, Download, LogOut, MonitorX, Moon, Sun } from "lucide-react";
-import { CommandPalette, AppShell, Banner, Button, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useConfirm, useMedia, useToast, Sign, type SignName, type Command, type MenuEntry, type NavItem } from "hadi-ui";
+import { CommandPalette, AppShell, Banner, Button, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useConfirm, useMedia, useToast, Sign, type Command, type MenuEntry, type NavItem } from "hadi-ui";
 import { useCarryLine } from "@/components/LineContext";
 import { keptStore } from "@/components/pages/keptStore";
 import { NAV_ICON, NAV_SIGN } from "@/components/NavBits";
@@ -17,7 +17,6 @@ import { useNavCounts } from "@/components/navCounts";
 import { keepTheme, useThemeChoice } from "@/components/themeChoice";
 import { appNav, navHere, type NavPage } from "@/lib/domain/appNav";
 import { carryPeriod } from "@/lib/domain/filterCarry";
-import { formatFigure } from "@/lib/domain/format";
 import { SEARCH_MIN, searchHits, type SearchAccess, type SearchCode, type SearchOrder } from "@/lib/domain/globalSearch";
 import { sizesOf, type ChosenSizes } from "@/lib/domain/userPrefs";
 import type { ThemeChoice } from "@/lib/domain/theme";
@@ -29,8 +28,16 @@ import { signOut, signOutEverywhere } from "@/lib/signOut";
 // of the page's first line. The menu is the app's own (lib/domain/appNav.ts).
 
 const ICON = 18;
-const Explains = dynamic(() => import("@/components/pages/Explains"), { ssr: false });
-const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice"), { ssr: false });
+// The frame holds the page, so a part of it that does not come (a release went out under an open page) must not take the
+// page and the words typed on it down: the card stays away, the size of the words says to reload.
+const Explains = dynamic(() => import("@/components/pages/Explains").catch(() => () => null), { ssr: false });
+const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice").then((m) => m.default).catch(() => SizeMissing), { ssr: false });
+
+function SizeMissing({ onClose }: { value: ChosenSizes; onChange: (s: ChosenSizes) => void; onClose: () => void }) {
+  const toast = useToast();
+  useEffect(() => { toast("This did not open. Save what you typed, then reload the page."); onClose(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
 
 const TopSlot = createContext<HTMLElement | null>(null);
 /** What the page on screen puts in the top bar: its day and shift. */
