@@ -11,7 +11,7 @@ import { numberWordIn } from "./numberWords";
 import { hrefOfPlace, hrefOfRead, placeSaid, PLACES } from "./places";
 import { SYSTEM } from "./prompt";
 import { takenApart } from "./reply";
-import { ASK_SETS, HIDDEN } from "./sets";
+import { ASK_SETS, columnOfSet, HIDDEN } from "./sets";
 import { TOOLS } from "./tools";
 import { cutTo } from "./words";
 import { workedOut } from "./workOut";
@@ -179,6 +179,8 @@ describe("the sets and the tools", () => {
   it("every column shown is the source's own, and every name among them is hidden", () => {
     for (const s of ASK_SETS) {
       const has = new Set(sourceOf(s.id)?.columns.map((c) => c.id));
+      // the model is put beside an order's number by the assistant's own read (models.ts), under the plans' name
+      if (s.show.includes("mo") && columnOfSet(s, "bom")) has.add("bom");
       expect([...s.show, ...s.adds].filter((c) => !has.has(c)), s.id).toEqual([]);
       expect(s.adds.filter((c) => !s.show.includes(c)), s.id).toEqual([]);
     }
@@ -214,9 +216,9 @@ describe("figures put together", () => {
 
 describe("the answer's parts, the pages and the money", () => {
   it("takes the next questions and the title off the end", () => {
-    expect(takenApart("It waits.\n\nNext: Why? | Who?\nTitle: Late order")).toEqual({ words: "It waits.", next: ["Why?", "Who?"], title: "Late order" });
+    expect(takenApart("It waits.\n\nNext: Why? | Who?\nTitle: Late order")).toEqual({ words: "It waits.", next: ["Why?", "Who?"], title: "Late order", choices: [] });
     expect(takenApart("Next week is full.\nTitle deeds").words).toBe("Next week is full.\nTitle deeds");
-    expect(takenApart("It waits.")).toEqual({ words: "It waits.", next: [], title: "" });
+    expect(takenApart("It waits.")).toEqual({ words: "It waits.", next: [], title: "", choices: [] });
   });
   it("leads only to the app's own pages", () => {
     expect(hrefOfPlace("order", { order: "40999-001" })).toBe("/trace?mo=40999-001");

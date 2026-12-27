@@ -39,6 +39,7 @@ model User {
   aiFiles      AiFile[]
   apiTokens    ApiToken[]
   assistantTalks AssistantTalk[]
+  assistantKept  AssistantKept[]
 }
 
 // A person's own view settings — the Plan Tracker's columns, folded and
@@ -1125,6 +1126,21 @@ model AssistantSpend {
   cost      Decimal  @default(0) @db.Decimal(10, 6)
   asks      Int      @default(0)
   createdAt DateTime @default(now())
+}
+
+// What it keeps of a person (#1384): how they like to be answered (manner), a way of working by its name (way), their own
+// word for a thing (word), what they decided (decision). Theirs alone; it never overrides a rule, a right or a figure.
+model AssistantKept {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  kind      String
+  name      String
+  words     String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, kind, name])
 }
 
 /// What was asked of a department (#1345, ADR 0146): "qty" units of the component "part" (its column's key) at "station"

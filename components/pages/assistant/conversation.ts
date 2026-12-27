@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import { askAssistant, changeAssistantTalk, decideAssistantCard, mendAssistantCard, stopAssistant } from "@/app/assistant/actions";
+import type { Kept } from "@/lib/domain/assistant/kept";
 import type { CardShown } from "@/lib/domain/assistant/changes";
 import type { RowEdit } from "@/lib/domain/assistant/records";
 import type { SinceShown } from "@/lib/server/assistant/since";
@@ -54,6 +55,8 @@ const read = async <T,>(q: string): Promise<{ ok: true; data: T } | { ok: false;
 type Talked = { id: number; title: string; asks: AskShown[] };
 export const readTalks = (words: string) => read<TalkShown[]>(`talks=${encodeURIComponent(words)}`);
 /** What it may still do this month: read when the panel opens, when an answer ended, and when the limit was changed. */
+/** What it keeps of this person (#1384). */
+export const readKept = () => read<Kept[]>("kept=1");
 export const readMonth = () => read<AssistantState>("").then((r) => { if (r.ok) set({ month: r.data }); });
 
 /** What moved on the orders: read when an empty conversation opens, on another page, and again by the person. Without it the panel opens as it did. */

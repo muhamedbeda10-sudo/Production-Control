@@ -60,7 +60,7 @@ export const ACTIONS = {
   "views.define": { label: "Set the look of a table on this account: its sort, filters, columns and saved views, and what the card over a thing holds (the API's propose_table_look and propose_card_pieces, ADR 0137, #1370)", screen: "/admin/users", who: "owner" },
   "macros.keep": { label: "Run the round menu's macros, and make, change or remove one's own (the ring, the search, and the API's propose_macro card)", screen: "/today" },
   // ---- the assistant beside the pages (ADR 0142) ----
-  "assistant.use": { label: "Ask the assistant beside the pages, and keep one's own talks with it", screen: "/today", who: "owner" },
+  "assistant.use": { label: "Ask the assistant beside the pages, keep one's own talks with it and what it is to remember (the API's propose_assistant_keep and propose_assistant_forget)", screen: "/today", who: "owner" },
   "assistant.limit": { label: "Set the assistant's limit for a month", screen: "/today", who: "owner" },
   // ---- the app's own setup (ADR 0080: the owner's Claude works these through the API too) ----
   "accounts.manage": { label: "Manage the accounts: make one, change its admin standing, keys and screens, deactivate, delete or set its password (Admin › Users & Permissions)", screen: "/admin/users", who: "owner" },

@@ -23,11 +23,12 @@ export const PAPERS_MOST = 8;
 /** An order is looked for on its last days with papers. */
 const ORDER_DAYS = 3;
 
-interface HandIn { what: "papers" | "order_picture" | "report"; day?: string; shift?: "full" | "day" | "night"; line?: ProductLine; machine?: string; stage?: string; order?: string; report?: string; from?: string; to?: string }
+interface HandIn { what: "papers" | "order_picture" | "report" | "kept"; day?: string; shift?: "full" | "day" | "night"; line?: ProductLine; machine?: string; stage?: string; order?: string; report?: string; from?: string; to?: string }
 
 export async function handOver(d: Desk, i: HandIn): Promise<string> {
   const user = await prisma.user.findUnique({ where: { id: d.userId } });
   if (!user || !userCan(user, "assistant.use")) throw new Refused("This account may not see it.");
+  if (i.what === "kept") { give(d, { kind: "kept", href: "kept" }); return "The list of what you keep stands under your answer. The person reads, changes and removes there: say so in one sentence, and do not repeat what is on it."; }
   if (i.what === "papers") { if (!mayOpenPapers(user)) throw new Refused("This account may not open the papers. Say so."); return papers(d, i); }
   if (i.what === "order_picture") { if (!userCan(user, "trace.read")) throw new Refused("This account may not open orders. Say so."); return orderPicture(d, i); }
   if (!userCan(user, "report.read")) throw new Refused("This account may not open the reports. Say so.");

@@ -92,7 +92,7 @@ export async function prepared(d: Desk, def: ChangeDef, raw: Record<string, unkn
   if (!got?.ok || !got.action) throw new Refused(got?.text ?? "This account may not make this change. Say so.");
   // an order has one reason and a shift one mark: put right, it stands in the place of the one before. Two stops are two,
   // unless they are the same letter for letter
-  const what = def.card === "propose_machine_stop" ? JSON.stringify(got.action.changes) : def.card === "propose_delay_note" ? String(input.mo) : def.name === "prepare_records" ? String(input.photo_file_id ?? JSON.stringify(ROW_KINDS.map((k) => input[k]))) : `${input.day} ${input.shift} ${input.dept}`, key = `${def.card} ${what}`;
+  const what = def.card === "propose_machine_stop" ? JSON.stringify(got.action.changes) : def.card === "propose_delay_note" ? String(input.mo) : def.name === "prepare_records" ? String(input.photo_file_id ?? JSON.stringify(ROW_KINDS.map((k) => input[k]))) : def.card === "propose_no_production" ? `${input.day} ${input.shift} ${input.dept}` : `${input.kind} ${input.name ?? ""}`, key = `${def.card} ${what}`;
   const again = d.cards.findIndex((c) => c.key === key);
   if (again >= 0) {
     // a file with two shifts has one card: the second must not push the first one out

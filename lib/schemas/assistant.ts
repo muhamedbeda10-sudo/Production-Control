@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { QUESTION_MOST, TITLE_MOST } from "@/lib/domain/assistant/answer";
+import { KEPT_KINDS, keptOf } from "@/lib/domain/assistant/kept";
 import { FILES_MOST, ROW_KINDS } from "@/lib/domain/assistant/records";
 import { MONTH_CEILING } from "@/lib/domain/assistant/money";
 import { id, optionalId, text } from "./common";
@@ -45,3 +46,10 @@ export const talkSchema = z.object({
 
 const MONEY = `The limit is between 0 and ${MONTH_CEILING} dollars a month.`;
 export const limitSchema = z.object({ most: z.coerce.number({ error: MONEY }).min(0, { error: MONEY }).max(MONTH_CEILING, { error: MONEY }).transform((n) => Math.round(n * 100) / 100) });
+
+/** One thing to keep of the person (#1384); with an `id` it takes the place of that one. */
+export const keepSchema = z.object({ id: optionalId, kind: z.enum(KEPT_KINDS, { error: "Say what it is." }), name: z.string().max(200), words: z.string().max(2000) }).transform((x, ctx) => {
+  const k = keptOf(x);
+  if (typeof k === "string") { ctx.addIssue({ code: "custom", message: k }); return z.NEVER; }
+  return { id: x.id, kept: k };
+});

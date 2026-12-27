@@ -6,6 +6,7 @@ import type { AssistantAnswer, Why } from "@/lib/domain/assistant/answer";
 import { TITLE_MOST } from "@/lib/domain/assistant/answer";
 import { Ledger, type LedgerKept } from "@/lib/domain/assistant/ledger";
 import { costOf, ONE_END, ONE_MOST } from "@/lib/domain/assistant/money";
+import { keptAnew, keptSaid } from "@/lib/domain/assistant/kept";
 import { PHONE_PATH } from "@/lib/domain/phone";
 import { placeSaid } from "@/lib/domain/assistant/places";
 import { SYSTEM } from "@/lib/domain/assistant/prompt";
@@ -20,6 +21,7 @@ import { inputsStamp } from "@/lib/server/tracking";
 import { monthOf, spend, trouble } from "./month";
 import { Away, type Block, type Message, type Provider } from "./provider";
 import { cardsTold } from "./cards";
+import { keptOfUser } from "./kept";
 import { modelsNow } from "./models";
 import { blockOf, bytesOf, filesSaid, keptFiles, withBytes } from "./papers";
 import { newSince, type Since } from "./since";
@@ -114,7 +116,7 @@ async function asked(ask: Ask, provider: Provider, stop: AbortSignal): Promise<v
   const earlier = await prisma.assistantAsk.findMany({ where: { talkId: talk.id, id: { lt: ask.id } }, orderBy: { id: "asc" }, select: { files: true, question: true, answer: true } });
   const sent = [...new Map([...earlier.flatMap((a) => keptFiles(a.files)), ...files].map((f) => [f.id, f])).values()];
   const desk = await deskOf(ledger, now, talk.userId, wordsOf(earlier, ask.question), sent, ask.place.split("?")[0] === PHONE_PATH);
-  const text = question(ask, desk, { moved, more: ask.detailed && before.length > 0, cards: await lastCards(ask, desk), last: await newSince(talk.userId, now), papers: await filesSaid(desk, files) });
+  const text = question(ask, desk, { moved, more: ask.detailed && before.length > 0, cards: await lastCards(ask, desk), last: await newSince(talk.userId, now), papers: await filesSaid(desk, files), kept: keptAnew(keptSaid(await keptOfUser(talk.userId), (s) => desk.names.hidden(s, ledger)), before.flatMap(wordsIn)) });
   const messages: Message[] = [...before, { role: "user", content: files.length ? [...files.map(blockOf), { type: "text", text }] : text }];
   const reply = takenApart(await said(ask, provider, desk, messages, stop));
   const shown = (s: string) => (ledger.faults(s).length ? "" : ledger.filled(s).replace(/\s+/g, " ").trim());
@@ -126,7 +128,8 @@ async function asked(ask: Ask, provider: Provider, stop: AbortSignal): Promise<v
   // under a change or a thing handed over there is something to look at already
   const look = desk.cards.length || desk.given.length ? null : lookOf(desk.seen, { orders, boms, words: reply.words });
   const got: AssistantAnswer = {
-    text: ledger.filled(reply.words), next: reply.next.map(shown).filter(Boolean),
+    text: ledger.filled(reply.words), next: reply.choices.length ? [] : reply.next.map(shown).filter(Boolean),
+    ...(reply.choices.length ? { choices: reply.choices.map((c) => ({ label: shown(c.label), ...(c.note && { note: shown(c.note) }) })) } : {}),
     buttons: ledger.buttonsIn(reply.words), sources: ledger.readsIn(reply.words),
     orders, ...(boms.length ? { boms } : {}), ...(look ? { look } : {}),
     ...(desk.given.length ? { given: desk.given } : {}),
@@ -171,7 +174,7 @@ async function said(ask: Ask, provider: Provider, desk: Desk, messages: Message[
       continue;
     }
     const text = got.content.flatMap((b) => (b.type === "text" && b.text ? [b.text] : [])).join("\n\n").trim();
-    const words = takenApart(text).words, wrong = words ? desk.ledger.faults(words) : ["There were no words in it."];
+    const { words, choices } = takenApart(text), wrong = words ? choices.length === 1 ? ["One choice is no choice: give two to four, or none."] : desk.ledger.faults([words, ...choices.flatMap((c) => [c.label, c.note ?? ""])].join("\n")) : ["There were no words in it."];
     if (!wrong.length) return text;
     if (++rewritten > AGAIN_MOST) throw new Ended("unsure");
     messages.push({ role: "user", content: again(wrong) });
@@ -206,9 +209,12 @@ async function lastCards(ask: Ask, desk: Desk): Promise<string> {
   return cardsTold(desk, before.flatMap((a) => (a.answer as unknown as AssistantAnswer | null)?.cards ?? []).slice(0, TOLD_MOST));
 }
 
+/** The words of the app and the person in a message, for what this talk was told already. */
+const wordsIn = (m: Message): string[] => (m.role !== "user" ? [] : typeof m.content === "string" ? [m.content] : m.content.flatMap((b) => { const { type, text } = b as Block; return type === "text" && text ? [text] : []; }));
+
 /** What stands around the question. A talk can go on after midnight and its past is never changed, so the day is said
  *  every time. */
-function question(ask: Ask, desk: Desk, { moved, more, cards, last, papers }: { moved: boolean; more: boolean; cards: string; last: Since | null; papers: string }): string {
+function question(ask: Ask, desk: Desk, { moved, more, cards, last, papers, kept }: { moved: boolean; more: boolean; cards: string; last: Since | null; papers: string; kept: string }): string {
   const c = factoryClock(desk.now);
   const around = [
     `Now it is ${c.weekday} ${c.year}-${c.month}-${c.day} ${c.hour}:${c.minute} at the factory.`,
@@ -220,5 +226,5 @@ function question(ask: Ask, desk: Desk, { moved, more, cards, last, papers }: { 
     more ? "The person asks for more detail on your last answer." : "",
     ask.talk.named || ask.talk.madeFor ? "" : "The talk has no title yet.",
   ].filter(Boolean).join(" ");
-  return `${around}\n\n${desk.names.hidden(ask.question, desk.ledger)}`;
+  return `${around}${kept && `\n\n${kept}`}\n\n${desk.names.hidden(ask.question, desk.ledger)}`;
 }

@@ -114,6 +114,7 @@ export const AUDIT_TABLE_LABEL: Record<string, string> = {
   ReportCopy: "Report export (reviewed copy)", // the report copies (#784) left with #802: their exports stay in the history
   ReportExport: "Report export",
   ReportDef: "Report definition",
+  AssistantKept: "Kept by the assistant",
   CardList: "What a card holds",
   DeptAsk: "Asked of a department",
   QualityAccepted: "Data quality finding accepted",

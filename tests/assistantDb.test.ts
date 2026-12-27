@@ -64,6 +64,35 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
     expect(Number((await db.assistantAsk.findFirstOrThrow()).cost)).toBeCloseTo(0.006);
   });
 
+  it("asks back with choices, and keeps what the person taught it by their press (#1384)", async () => {
+    const { keptOfUser, keep, forget } = await import("@/lib/server/assistant/kept"), { decideCard } = await import("@/lib/server/assistant/cards");
+    await db.assistantKept.deleteMany();
+    const back = await ask(model(call("ask_rows", { set: "orders", show: ["mo"] }), ...Array.from({ length: 3 }, () => text("Which one?\n\nChoices: [[O1]] | 12"))), "this one", null);
+    // a choice with a figure of its own goes back to be written again
+    expect(back).toMatchObject({ state: "failed", why: "unsure" });
+    const r = await ask(model(call("ask_rows", { set: "orders", show: ["mo"] }), text("Which one?\n\nChoices: [[O1]] :: the late one | Another\nNext: a | b")), "this one");
+    expect(r.answer).toMatchObject({ text: "Which one?", choices: [{ label: ORDER, note: "the late one" }, { label: "Another" }], next: [] });
+
+    const k = await ask(model(call("prepare_keep", { kind: "word", name: "the big one", words: "means [[O1]]" }), text("Ready to keep.")), `the big one means ${ORDER}`, r.talk);
+    expect(await keptOfUser(owner)).toEqual([]);
+    const done = await decideCard((await db.user.findUniqueOrThrow({ where: { id: owner } })), k.cards[0].id, true);
+    expect(done.state).toBe("done");
+    expect(await keptOfUser(owner)).toMatchObject([{ kind: "word", name: "the big one", words: `means ${ORDER}` }]);
+    expect(await db.auditLog.count({ where: { table: "AssistantKept", action: "insert" } })).toBeGreaterThan(0);
+
+    asked.length = 0;
+    const one = await ask(model(text("Fine.")), "hello"), told = JSON.stringify(asked);
+    expect(told).toContain("Kept of this person"); expect(told).not.toContain(ORDER);
+    asked.length = 0;
+    await ask(model(text("Fine.")), "again", one.talk);
+    expect(JSON.stringify(asked[0].at(-1))).not.toContain("Kept of this person");
+    // theirs alone, one of a name, and gone when removed
+    const [mine] = await keptOfUser(owner);
+    await expect(forget(other, mine.id)).rejects.toThrow(/not kept any more/);
+    expect(await keep(owner, { kind: "word", name: "The Big One", words: "another" })).toHaveLength(1);
+    expect(await forget(owner, mine.id)).toEqual([]);
+  });
+
   it("shows no answer that writes a figure itself: it is asked again, and after the third try there is none", async () => {
     expect((await ask(model(text("596 units."), text("Nothing is late.")), "late?")).answer!.text).toBe("Nothing is late.");
     expect(JSON.stringify(asked[1].at(-1))).toMatch(/written by hand/);

@@ -1,0 +1,11 @@
+/* the choices under a question the assistant asks back (#1384) */
+.new-choices { display: grid; gap: var(--hd-space-2); min-inline-size: 0; }
+.new-choices button { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--hd-space-3); min-block-size: 48px; padding: 10px 14px; border: 1px solid var(--hd-border); border-radius: 12px; background: var(--hd-surface); color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.new-choices button:hover:not(:disabled) { border-color: var(--hd-brand); background: var(--hd-hover, var(--hd-quiet)); }
+.new-choices button:disabled { cursor: default; }
+.new-choices button:disabled:not([data-taken]) { color: var(--hd-muted); }
+.new-choices button[data-taken] { border-color: var(--hd-brand); }
+.new-choices button[data-taken] svg { color: var(--hd-brand); }
+.new-choices button > span > * { display: block; overflow-wrap: anywhere; }
+.new-choices b { font-weight: 600; }
+.new-choices small, .new-choices p { margin: 0; color: var(--hd-muted); font-size: var(--hd-fs-note); }

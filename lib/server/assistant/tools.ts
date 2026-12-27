@@ -9,6 +9,9 @@ import { hrefOfPlace, hrefOfRead, isPlace } from "@/lib/domain/assistant/places"
 import { seenIn, type Seen } from "@/lib/domain/assistant/seen";
 import { askSet, HIDDEN } from "@/lib/domain/assistant/sets";
 import { workedOut, type WorkIn } from "@/lib/domain/assistant/workOut";
+import { CARD_KINDS, CARD_PIECES, shippedPieces } from "@/lib/domain/cardPieces";
+import { CARD_NAME, PIECE_WORDS } from "@/lib/domain/cardPieceWords";
+import { cardLists } from "@/lib/server/cardPieces";
 import { CHANGES } from "@/lib/domain/assistant/changes";
 import type { Given } from "@/lib/domain/assistant/answer";
 import type { AskFile } from "@/lib/domain/assistant/records";
@@ -211,6 +214,15 @@ function openPage(d: Desk, { page, label, ...with_ }: OpenIn): string {
   return `${d.ledger.button({ label: cutTo(d.ledger.filled(label), 60), href: hrefOfPlace(page, { order: name(with_.order), line: with_.line, day: dayOf(with_.day), shift: with_.shift, search: name(with_.search) }) })} = the button`;
 }
 
+/** What the cards hold and can hold (#1370), as the API reads it. */
+async function cardPieces(): Promise<string> {
+  const own = await cardLists();
+  return CARD_KINDS.map((kind) => {
+    const now = own[kind] ?? shippedPieces(kind), drawn = now.map((p) => p.id + (p.most ? ` (most ${p.most})` : "")).join(", ") || "nothing";
+    return `${kind} = the card over ${CARD_NAME[kind]}${own[kind] ? "" : ", as it came"}. Now: ${drawn}. It can hold: ${Object.entries(CARD_PIECES[kind]).map(([id, p]) => `${id} = ${PIECE_WORDS[kind][id].title}: ${PIECE_WORDS[kind][id].shows}${p.rows ? " (takes most)" : ""}`).join("; ")}.`;
+  }).join("\n");
+}
+
 /** What the page says while a tool works. */
 export function doingOf(name: string, input: unknown): string {
   const set = name === "ask_rows" ? sourceOf(String((input as { set?: unknown })?.set ?? "")) : null;
@@ -226,7 +238,7 @@ export async function carriedOut(d: Desk, name: string, input: unknown): Promise
   if (!checked.ok) return { said: checked.error, refused: true };
   try {
     const i = checked.input, change = CHANGES.find((c) => c.name === name);
-    const said = change ? await prepared(d, change, i) : name === "ask_rows" ? await askRows(d, i) : name === "look_at_order" ? await lookAtOrder(d, i) : name === "work_out" ? workedOut(i as WorkIn, d.ledger) : name === "find" ? await find(d, i) : name === "explain" ? await explain(d, i) : name === "paper_guide" ? await paperGuide(d, i) : name === "hand_over" ? await handOver(d, i) : openPage(d, i);
+    const said = change ? await prepared(d, change, i) : name === "ask_rows" ? await askRows(d, i) : name === "look_at_order" ? await lookAtOrder(d, i) : name === "work_out" ? workedOut(i as WorkIn, d.ledger) : name === "find" ? await find(d, i) : name === "explain" ? await explain(d, i) : name === "paper_guide" ? await paperGuide(d, i) : name === "hand_over" ? await handOver(d, i) : name === "card_pieces" ? await cardPieces() : openPage(d, i);
     return { said, refused: false };
   } catch (e) {
     if (e instanceof Refused) return { said: goingOut(d, e.message), refused: true }; // no real name, whatever the refusal quotes

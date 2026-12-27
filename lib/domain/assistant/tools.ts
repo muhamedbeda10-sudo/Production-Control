@@ -65,11 +65,16 @@ export const TOOLS: readonly ToolDef[] = [
     name: "hand_over",
     description: "Puts a thing of the app itself under your answer, in the chat: papers = the kept photos of the daily papers (of a day, a shift, a machine, a stage or a line, or those an order was written on); order_picture = a clean picture of one order or model to send on; report = the Excel file of a report. You do not see what is in it. It answers what was found and what was not kept.",
     input_schema: obj({
-      what: { type: "string", enum: ["papers", "order_picture", "report"] },
+      what: { type: "string", enum: ["papers", "order_picture", "report", "kept"] },
       day: str("year-month-day, or the symbol of a day; the last recorded day when left out"), shift: { type: "string", enum: ["full", "day", "night"] }, line: { type: "string", enum: ["TR", "LV", "MB"] },
       machine: str("papers: the machine as the app writes it"), stage: str("papers: the stage"), order: str("papers or order_picture: the symbol of an order or a model"),
       report: str("report: its name; leave it out to be told the names"), from: str("report over a period: year-month-day"), to: str("year-month-day"),
     }, ["what"]),
+  },
+  {
+    name: "card_pieces",
+    description: "What the card that opens over each kind of thing holds now, and every piece it can hold: read it before prepare_card_pieces.",
+    input_schema: obj({}),
   },
   ...CHANGES.map(({ name, description, input_schema }) => ({ name, description, input_schema })),
 ];

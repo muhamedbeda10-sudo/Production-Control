@@ -1,0 +1,10 @@
+/* what the assistant keeps of the person (#1384) */
+.new-kept { display: grid; gap: var(--hd-space-3); justify-items: start; min-inline-size: 0; text-align: start; }
+.new-kept > section, .new-kept-form, .new-kept > .hd-notice { inline-size: 100%; }
+.new-kept h3 { margin: 0 0 var(--hd-space-1); color: var(--hd-muted); font-size: var(--hd-fs-note); font-weight: 600; }
+.new-kept ul { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--hd-border); border-radius: 12px; background: var(--hd-surface); }
+.new-kept li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--hd-space-1); margin: 0; padding: 10px 8px 10px 14px; }
+.new-kept li + li { border-block-start: 1px solid var(--hd-border); }
+.new-kept li > .new-kept-form { grid-column: 1 / -1; }
+.new-kept li > span:first-child > * { display: block; overflow-wrap: anywhere; }
+.new-kept-form { display: grid; gap: var(--hd-space-2); }

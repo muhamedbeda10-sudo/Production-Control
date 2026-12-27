@@ -2,11 +2,13 @@
 
 import type { LookAsk } from "@/lib/domain/look";
 import type { Button, SourceRead } from "./ledger";
+import type { Choice } from "./reply";
 
 export interface AssistantAnswer {
   /** Its words with the real figures and names in them (Hadi's `readAnswer` takes them apart). */
   text: string;
   next: string[];
+  /** What it asks back, to be answered by a press (#1384). */ choices?: Choice[];
   buttons: Button[];
   sources: SourceRead[];
   /** The orders it names, for a link on each. */
@@ -25,7 +27,9 @@ export interface AssistantAnswer {
 export type Given =
   | { kind: "paper"; href: string; name: string; title: string; note: string; turn: number }
   | { kind: "order"; href: string; title: string }
-  | { kind: "report"; href: string; title: string; note: string };
+  | { kind: "report"; href: string; title: string; note: string }
+  /** What it keeps of the person (#1384), read by the page itself. */
+  | { kind: "kept"; href: string };
 
 export type AskState = "working" | "done" | "failed" | "stopped";
 export type Why = "month" | "away" | "key" | "credit" | "off" | "right" | "unsure" | "long" | "declined" | "steps" | "fault";

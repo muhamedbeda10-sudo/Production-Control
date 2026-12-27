@@ -29,13 +29,14 @@ export default function PhoneAssistant({ online }: { online: boolean }) {
   useEffect(() => { if (empty) void readSince(); }, [empty]);
   useEffect(() => { if (empty && held.since) document.querySelector(".hd-assistant-list")?.scrollTo({ top: 0 }); }, [empty, held.since]);
 
+  const closed = !!month?.blocked || held.away !== null;
   const ask = (question: string, more = false, files: readonly File[] = []) => {
     const words = question || READ;
     void send({ question: words, more, files, place: PHONE_PATH, picked: [], pickedOf: 0 });
   };
   const stop = () => void stopIt().then((why) => { if (why) toast(why); });
-  const turns = useMemo(() => turnsOf([...held.asks, ...own.asks], (c, save) => void pressCard(c, save).then((why) => { if (why) toast(why); }), mendCard, true), [held.asks, own.asks, toast]);
-  const done = last?.state === "done" && !!last.answer, closed = !!month?.blocked || held.away !== null;
+  const turns = useMemo(() => turnsOf([...held.asks, ...own.asks], (c, save) => void pressCard(c, save).then((why) => { if (why) toast(why); }), mendCard, true, closed ? undefined : (words) => void send({ question: words, place: PHONE_PATH, picked: [], pickedOf: 0 })), [held.asks, own.asks, toast, closed]);
+  const done = last?.state === "done" && !!last.answer;
   // the service away for a moment ends a question, not the month: the app's own answers stand ready then too
   const shut = month?.blocked ?? (held.away !== null ? <>It is still answering in another conversation, which is in Chats. <Button onClick={stop}>Stop that answer</Button></> : undefined);
   const ready = (month?.blocked || last?.why === "away") && !busy ? <OwnReady onAsk={own.ask} busy={own.busy} /> : null;
@@ -53,7 +54,7 @@ export default function PhoneAssistant({ online }: { online: boolean }) {
       onRetry={closed ? undefined : (t) => { if (t.id === SINCE) return void readSince(); const a = held.asks.find((x) => `a${x.id}` === t.id); if (a) void send({ question: a.question, more: a.more, again: a.id }); }}
       extra={(t) => <>
         <ReadAloud text={plainAnswer(t.answer ?? t.text ?? "")} />
-        {done && t.id === `a${last.id}` && !last.more && !busy && !closed && <Button className="new-ask-more" onClick={() => ask(MORE, true)}><span lang="ar">{MORE}</span></Button>}
+        {done && t.id === `a${last.id}` && !last.more && !last.answer!.choices && !last.cards.length && !busy && !closed && <Button className="new-ask-more" onClick={() => ask(MORE, true)}><span lang="ar">{MORE}</span></Button>}
       </>}
       tools={(box) => <><Draft {...box} online={online} /><CameraButton /><Microphone {...box} /></>}
     />

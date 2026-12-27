@@ -10,6 +10,7 @@ import { usePanelRead } from "@/components/pages/panel/usePanelRead";
 import { paperKindOf } from "@/components/PaperIcon";
 import type { Given } from "@/lib/domain/assistant/answer";
 import type { OrderPanel } from "@/lib/server/panel/order";
+import KeptList from "./KeptList";
 import PaperDialog from "./PaperDialog";
 import "./handed.css";
 
@@ -23,7 +24,7 @@ export default function Handed({ given }: { given: readonly Given[] }) {
   return (
     <div className="new-handed">
       {papers.length > 0 && <Papers papers={papers} />}
-      {given.map((g) => g.kind === "order" ? <OrderPicture key={g.href} href={g.href} /> : g.kind === "report" ? <ReportFile key={g.href} {...g} /> : null)}
+      {given.map((g) => g.kind === "order" ? <OrderPicture key={g.href} href={g.href} /> : g.kind === "report" ? <ReportFile key={g.href} {...g} /> : g.kind === "kept" ? <KeptList key="kept" /> : null)}
     </div>
   );
 }
