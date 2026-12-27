@@ -6,10 +6,11 @@ import dynamic from "next/dynamic";
 import NextLink from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ALargeSmall, Download, LogOut, MonitorX, Moon, Sun } from "lucide-react";
-import { AppShell, Banner, Button, CommandPalette, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useConfirm, useMedia, useToast, RingButton, Sign, type Command, type MenuEntry, type NavItem } from "hadi-ui";
+import { AppShell, Banner, Button, CommandPalette, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useConfirm, useMedia, useToast, RingButton, type Command, type MenuEntry, type NavItem } from "hadi-ui";
 import { useCarryLine } from "@/components/LineContext";
+import { AtcLogo, AtcOpens } from "@/components/pages/AtcLogo";
 import { keptStore } from "@/components/pages/keptStore";
-import { NAV_ICON, NAV_SIGN } from "@/components/NavBits";
+import { NAV_ICON, NavSign } from "@/components/NavBits";
 import { useCanSee } from "@/components/TabAccess";
 import { useKeepPlace } from "@/components/pages/useKeepPlace";
 import { useLeave } from "@/components/pages/useLinksAsk";
@@ -64,13 +65,14 @@ export function InTop({ children }: { children: ReactNode }) {
 
 export interface FrameUser { id: number; name: string; isAdmin: boolean; isOwner: boolean; /** May ask the assistant, and it is connected. */ asks: boolean }
 
-export function Frame({ user, theme, kept, children }: { user: FrameUser; theme: ThemeChoice | null; /** What the person set on these pages before. */ kept: { key: string; value: string }[]; children: ReactNode }) {
+export function Frame({ user, theme, opens, kept, children }: { user: FrameUser; theme: ThemeChoice | null; /** The first page of a visit. */ opens: boolean; /** What the person set on these pages before. */ kept: { key: string; value: string }[]; children: ReactNode }) {
   const [store] = useState(() => keptStore(kept)); // one for the visit: another one is read again
   const [sizes, setSizes] = useState(() => sizesOf(store.read("sizes")));
   const keepSizes = (next: ChosenSizes) => { setSizes(next); store.write("sizes", next); };
   return (
     <HadiProvider fullPage strings={WORDS} store={store} density={sizes.density} textSize={sizes.text} locale="en-GB" theme={useThemeChoice(theme)} link={NextLink}>
       <ToastProvider><Shell user={user} sizes={sizes} onSizes={keepSizes}>{children}</Shell></ToastProvider>
+      {opens && <AtcOpens />}
     </HadiProvider>
   );
 }
@@ -89,7 +91,7 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
   const items = nav.pages.map((p): NavItem => {
     // how many wait, in a badge on the page's sign; its row has no room for the word beside it
     const count = waits[p.id];
-    return { href: go(p), label: p.label, icon: <Sign name={NAV_SIGN[p.id]} />, current: p.on, count: p.id in waits ? count ?? null : undefined };
+    return { href: go(p), label: p.label, icon: <NavSign page={p.id} />, current: p.on, count: p.id in waits ? count ?? null : undefined };
   });
   const here = navHere(nav);
   const pages: Command[] = nav.search.map((p) => ({ id: `page|${p.href}`, label: p.label, group: "Pages", words: `${p.group ?? ""} ${p.also ?? ""}`, run: () => router.push(p.href) }));
@@ -107,7 +109,7 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
   return (
     <AppShell
       nav="side" menu="always-narrow" top="corner" bottomBar title={here?.label ?? "ATC"} items={items}
-      brand={<NextLink href="/" className="new-brand" aria-label="ATC, home">ATC</NextLink>}
+      brand={<NextLink href="/" className="new-brand" aria-label="ATC, home"><AtcLogo size={20} /></NextLink>}
       start={<div ref={setSlot} className="new-top" />}
       onSearch={() => setFinding(true)} searchWords="Find an MO or BoM"
       // a phone has no foot of the menu, so Setup stands in its bar
@@ -146,11 +148,11 @@ function Foot({ links, name, phone, onSize }: { links: NavPage[]; name: string; 
     { label: `Sign out ${name}`, icon: <LogOut size={ICON} aria-hidden />, disabled: leaving, onSelect: () => leave(() => signOut()) },
     { label: "Sign out on every device", icon: <MonitorX size={ICON} aria-hidden />, disabled: leaving, onSelect: () => void everywhere() },
   ];
-  if (phone) return <>{dialog}<Menu align="end" items={setup.length ? [...setup, "line", ...account] : account} trigger={<IconButton label="Setup and account" tip={false} icon={<Sign name="dial" />} className="new-setup" />} /></>;
+  if (phone) return <>{dialog}<Menu align="end" items={setup.length ? [...setup, "line", ...account] : account} trigger={<IconButton label="Setup and account" tip={false} icon={<NavSign page="setup" />} className="new-setup" data-here={links.some((l) => l.on) || undefined} />} /></>;
   return (
     <>
       {dialog}
-      {setup.length > 0 && <Menu items={setup} trigger={<button type="button" className="new-setup-open" data-here={links.some((l) => l.on) || undefined}><Sign name="dial" />Setup</button>} />}
+      {setup.length > 0 && <Menu items={setup} trigger={<button type="button" className="new-setup-open" data-here={links.some((l) => l.on) || undefined}><NavSign page="setup" />Setup</button>} />}
       <Menu items={account} trigger={<IconButton label={`Account: ${name}`} tip={false} icon={<b aria-hidden>{letters(name)}</b>} className="new-account" />} />
     </>
   );

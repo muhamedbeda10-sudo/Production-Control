@@ -4,7 +4,17 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+Nothing yet.
+
+## 2026-12-27 afternoon 101, Riyadh (the card over a thing brings what is not in view, drawn #1355)
+
+- Deploy note: no migration, no figure changed. Way back: release 100, master `WAYBACK`.
 - **The card over a thing brings what is not in view, drawn** (#1355): stand on an order (its number anywhere, a report too, or any cell of its row) and see how much is finished, its components' way through the stations with the one that holds it, its last ten days, when it is due and expected, its last paper and why it is late. On a recorded row: its machine's days against the usual one with this row marked, its paper's photo on the row, where it went, who recorded it. On a machine, a line's plan, a month plan, a type and a department of the day: the last days against the usual day or the target, what is left and where it stands. What a word means moved to the column's head, a state and one line at the foot; a cell with nothing new has no card. No figure or rule changes.
+
+## 2026-12-27 afternoon 100, Riyadh (the logo in motion, the 3D way in and new models in the menu #1350)
+
+- Deploy note: no migration, no figure changed. Way back: release 99, master `73894c26`.
+- **The logo in motion and new models in the menu** (#1350): the menu's signs are rendered models now (a calendar, a transformer with its fins and bushings, a plan board, a gauge, gears) in painted steel, copper and porcelain, larger, the page on screen's one lit. The company's logo stands over the menu in its own drawing and moves calmly; on the first page of a visit its letters come out of the depth to their place, for about a second, over a page that loads under them. The sign-in shows a transformer being made. No motion where the device asks for less. No migration, no figure changed.
 
 ## 2026-12-27 afternoon 99, Riyadh (charts where a table made you work it out #1333; tables read easier, Hadi 0.20.0; the assistant's sets for work, finished and plans #1332)
 
