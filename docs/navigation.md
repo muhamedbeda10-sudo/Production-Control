@@ -4,7 +4,7 @@ The app is **four pages and a Setup button** (ADR 0130, 0141; the model is `lib/
 
 | Page | Address | Answers | Its views |
 | --- | --- | --- | --- |
-| **Today** | `/today` | What did each machine do, and what is still owed to the day | Machines `/today`; work on no order over a week or a month `?view=outside` (`&span=`, `&kind=`); All rows `/records?view=rows` (To answer, All, By paper); People and stops `/records?view=attendance`, `stops` |
+| **Today** | `/today` | What did each machine do, and what is still owed to the day | Machines `/today`; work on no order over a week or a month `?view=outside` (`&span=`, `&kind=`); To answer `/records`; All rows `/records?view=rows`; By paper `?view=papers`; Attendance `?view=attendance`; Machine stops `?view=stops` |
 | **Orders** | `/orders` | Which order to push, and who to call | To push (`&type=`, `&open=`); Working now `?view=now` (the day and the shift); Asked for `?view=asked` (what the departments were asked for, `&show=ended`); Finished `?view=finished`; All orders `?view=order` (`&by=bom`, week, due day); By station `?view=station` (`&at=`); Delay record `?view=delays`; the handover `?view=handover` (`&step=tolog`, `logged`, `closed`, `mtr`) |
 | **Plans** | `/plans` | Will the month finish, and what changed in it | Will it finish (`&of=` the line of the types); Every plan `?view=all` (`&month=`, `&plan=`); The week `?view=week` (`&plan=`); Compare with a list `?view=compare` |
 | **Report** | `/reports/<slug>` | What to check before the report goes out, and the report as Excel opens it | Data quality `/reports/checks` |
@@ -13,7 +13,9 @@ The app is **four pages and a Setup button** (ADR 0130, 0141; the model is `lib/
 
 **One order** is `/trace?mo=` (or `?bom=`): it lights Orders. **Setup** (the last entry of the menu, the account under it; one button on a phone): Parts maps, Factory settings, Forms, Users, Change history, then the account (light or dark, install the app, sign out here or on every device). A new page or view needs the owner.
 
-**The menu at the side** (ADR 0140, `components/pages/Frame.tsx` over Hadi's `AppShell`) holds what the whole app shares and nothing else: the pages with their counts of the day (late orders, missing papers: `components/pages/NewCounts.tsx`), the day and the shift (`components/pages/DayShift.tsx`) at the head of the page's first line, the search in its corner, and Setup. A page's title, views, filters and actions stand in the page (`PageBar`). On a phone the four pages are a bar at the foot, and the day and shift stay on top.
+**The menu at the side** (ADR 0140, `components/pages/Frame.tsx` over Hadi's `AppShell`) holds what the whole app shares and nothing else: the pages with their counts of the day (late orders, missing papers: `components/pages/NewCounts.tsx`), the day (`components/pages/DayPick.tsx`) at the head of the page's first line, the search in its corner, and Setup. On a phone the four pages are a bar at the foot, and the day stays on top.
+
+**The top of every page and view is one strip** (ADR 0147, `components/pages/strip/Strip.tsx`): first line the day, the views, the page's buttons, Print, Excel; second line only what narrows the page: the line, the shift where the page counts by it, the BoM, the page's filters, Clear, the search at the end.
 
 **The round menu** (#1331, `components/pages/Ring.tsx` over Hadi's `ActionRing`): the mouse's wheel, Ctrl and ".", a finger resting on a row, or its button beside Setup. A page gives its own rows' actions with `useRowRing` (`components/pages/rowRing.ts`): the machines of Today, the recorded rows; a row with an order's link gets the order's. Every action has its place on a page too.
 
@@ -48,4 +50,4 @@ Their state carries both figures (`LvState.punched` the punched, `punch` the pre
 The press is a `Pressing` row on the part in the ledger — never on a whole box, a panel or another part; a whole-box Punching row punches and presses.
 A **USS panel** of the panels' plan is made the same way, of two parts — `USS-SKID` and `USS-CASE` (`USS_PARTS`), each half a panel on the output and hours; an LSS panel stays one piece.
 
-**Excel and PDF.** A table's Export writes its rows as the page has filtered them, in the app's one Excel theme (`components/downloadXlsx.ts`, `lib/excel/workbook.ts`); the Weekly plan's sheet keeps its bands. PDF is the page printed: a printed page draws its whole table (`components/pages/usePrinting.ts`).
+**Excel and PDF.** Excel, last on the strip, writes the table's rows as the page has filtered them, in the app's one Excel theme (`components/downloadXlsx.ts`, `lib/excel/workbook.ts`); the Weekly plan's sheet keeps its bands. PDF is the page printed: a printed page draws its whole table (`components/pages/usePrinting.ts`).

@@ -17,7 +17,7 @@ import { listReports } from "@/lib/server/reports/store";
 import { ctxOf, reportArgs, sectionView, sliceChoices, type ReportArgs } from "@/lib/server/reports/view";
 import { BeforeYouSend } from "./BeforeYouSend";
 import { Block } from "./Blocks";
-import { MissingDay, ReportBody, ReportFilters, ReportHead } from "./ReportFilters";
+import { MissingDay, ReportBody, ReportFilters } from "./ReportFilters";
 import { SectionSign } from "@/components/pages/PartSign";
 import { SectionTabs } from "./SectionTabs";
 import { accentColor } from "./look";
@@ -50,10 +50,10 @@ export async function ReportPage({ slug, sp }: { slug: string; sp: Search }) {
   return (
     <ReportBody behind={behind}>
       <NewCounts d={d} />
-      <ReportHead title={report.title} about={report.spec.about} slug={slug} reports={reports.map((r) => ({ value: r.slug, label: r.title }))} pages={spec.pages.length}
+      <ReportFilters title={report.title} about={report.spec.about} slug={slug} reports={reports.map((r) => ({ value: r.slug, label: r.title }))}
         sub={[dated && `The file for ${when}`, args.importedAt && `updated ${formatDateTime(args.importedAt)}`].filter(Boolean).join(", ")}
-        excel={`/api/reports/run/${slug}${query.size ? `?${query}` : ""}`} scope={[scope.scope, ...scope.filters].join(" · ")} />
-      <ReportFilters offers={shown.map((f) => f.kind)} d={d} months={args.months} slicers={slicers} presets={presetLinks(spec, slug, args.today)}
+        excel={`/api/reports/run/${slug}${query.size ? `?${query}` : ""}`} scope={[scope.scope, ...scope.filters].join(" · ")}
+        offers={shown.map((f) => f.kind)} d={d} months={args.months} slicers={slicers} presets={presetLinks(spec, slug, args.today)}
         value={{ from: args.from, to: args.to, shift: args.shift, month: args.month ?? "", line: args.line ?? "" }} defaults={{ from: plain?.from ?? "", to: plain?.to ?? "", shift: plain?.shift ?? "full" }}
         page={page.id} pages={spec.pages.map((p) => { const q = new URLSearchParams(query); q.set("page", p.id); return { value: p.id, label: p.title, href: `/reports/${slug}?${q}` }; })} />
       {/* what is left before it is sent stands beside the first page; the other pages' tables take the whole width, and it follows them */}
