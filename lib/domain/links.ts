@@ -1,6 +1,6 @@
 // Cross-page links that have to remember WHERE the reader came from.
 //
-// /orders is the open orders by who to call; its view ?view=week is one weekly plan (?plan=). A link
+// /orders is the open orders by who to call; /plans?view=week is one weekly plan (?plan=). A link
 // back from an order's page names the one the reader left, and the product line (?line=): it opens on that line, whoever
 // follows it.
 
@@ -13,12 +13,18 @@ export function trackerHref(planNo = 0, view?: string, line?: ProductLine): stri
   if (weekly && planNo > 0) qs.set("plan", String(planNo));
   if (line) qs.set(LINE_PARAM, line);
   const s = qs.toString();
-  return s ? `/orders?${s}` : "/orders";
+  const path = weekly ? "/plans" : "/orders";
+  return s ? `${path}?${s}` : path;
 }
 
+/** The Plans page (ADR 0141): will the month finish, every plan and what happened to it, one week's promises, or a list
+ *  beside the plan. A line is named only where a view opens on one. */
+export type PlansView = "month" | "all" | "week" | "compare";
+export const plansHref = (view: PlansView = "month", line?: ProductLine): string => (view === "month" ? "/plans" : `/plans?view=${view}${line ? `&${LINE_PARAM}=${line}` : ""}`);
+
 /** The Orders page of a line: its open orders by who to call, all of them in one list, what each station can take now,
- *  one week's promises, the plans, or every delay noted. */
-export const ordersHref = (view: "orders" | "order" | "station" | "week" | "plans" | "delays", line: ProductLine): string => { const h = hrefWithLine("/orders", line); return view === "orders" ? h : `${h}&view=${view}`; };
+ *  or every delay noted. */
+export const ordersHref = (view: "orders" | "order" | "station" | "delays", line: ProductLine): string => { const h = hrefWithLine("/orders", line); return view === "orders" ? h : `${h}&view=${view}`; };
 
 export type HandoverStep = "give" | "tolog" | "logged" | "closed" | "mtr";
 /** The handover's lists inside Orders (ADR 0141): what Area 2 has to take, what is finished and not logged, the closing
@@ -40,6 +46,12 @@ export function ordersAddress(sp: Record<string, string | string[] | undefined>)
   const one = (k: string) => { const v = sp[k]; return (Array.isArray(v) ? v[0] : v) ?? ""; };
   // the handover's lists read their own search
   if (one("view") === "handover") return null;
+  // the plans and the week have a page of their own (#1325), with the words they had here
+  if (one("view") === "week" || one("view") === "plans") {
+    const qs = new URLSearchParams({ view: one("view") === "week" ? "week" : "all" });
+    for (const k of Object.keys(sp)) if (k !== "view" && one(k)) qs.set(k, one(k));
+    return `/plans?${qs}`;
+  }
   // a station named with no view is that station's list, which the page once opened on
   if (one("at") && !one("view")) return `/orders?${new URLSearchParams([...Object.keys(sp).filter((k) => one(k)).map((k) => [k, one(k)]), ["view", "station"]])}`;
   // the words only the list of orders reads: an address that has one and names no view is that list's

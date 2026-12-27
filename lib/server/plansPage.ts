@@ -1,0 +1,80 @@
+import "server-only";
+import { addDaysISO, daysBetweenISO } from "@/lib/domain/dateSlicer";
+import { isProductLine, type ProductLine } from "@/lib/domain/lines";
+import type { HeldAt } from "@/lib/domain/orderBoard";
+import { typeOf } from "@/lib/domain/orderCalls";
+import type { PageDay } from "@/lib/domain/pageDay";
+import type { PlanOrderRow } from "@/lib/domain/planCompare";
+import { stationListOf } from "@/lib/domain/stationList";
+import { kindRows, type KindRow } from "@/lib/tracking/decideFirst";
+import { lateLines, planChanges, planRoad, readyKey, stationQueues, weekSays, type LateDay, type LateLine, type PlanRoad, type StationQueue, type WeekSays } from "@/lib/tracking/planRoads";
+import { bottlenecksView } from "./componentFlow";
+import { logError } from "./errorLog";
+import { factOrderDays } from "./facts";
+import { linePlans, monthOf, paceOf } from "./linePlans";
+import { boardOfRun } from "./orderBoard";
+import { lateList } from "./ordersByStation";
+import { oncePerInputs } from "./perInputs";
+import { monthPlans, weekPlan } from "./planViews";
+import { engineTracker, paperDay, reportFor } from "./tracking";
+
+// The Plans page's feeds (#1325, ADR 0141): each line's plan of the month at its pace, what changed in it, what is left by
+// type, the queue of each station and the week in work. Every figure is one another page shows or the stored facts'; how
+// they are laid side by side is in lib/tracking/planRoads.ts.
+
+export interface PlanCard extends PlanRoad { /** The plan's row under Every plan, and what changed in it; null = no such plan. */ plan: { key: string; changes: string } | null }
+export interface PlansOverview {
+  roads: PlanCard[]; workDays: number; monthEnd: string;
+  /** Plans of other months with units still to make. */ older: { line: ProductLine; month: string; left: number }[];
+  types: { line: ProductLine; rows: KindRow[] }[];
+  queues: StationQueue[]; /** Failed = the queues could not be read; early = no day is recorded up to the page's. */ queuesAre: "read" | "failed" | "early";
+  /** Components no paper has cut yet, a line each, as Orders counts them. */ toCut: { line: ProductLine; components: number }[];
+  /** The transformers' week in work; null when no weekly sheet is in, or its orders are not the reader's to see. */ week: WeekSays | null;
+}
+
+export async function plansOverview(day: string, lines: readonly ProductLine[]): Promise<PlansOverview | null> {
+  const asOf = await paperDay(day), own = reportFor(asOf, "full"), out = own.then((r) => r?.out ?? null);
+  out.catch(() => {}); // its failure is own's, handled below
+  const [run, rep, pace, late, plans, week, flow] = await Promise.all([
+    engineTracker(day), own, paceOf(day, out), lateList(day), monthPlans(day), lines.includes("TR") ? weekPlan(null, day) : null,
+    bottlenecksView(asOf).catch((e: unknown) => { logError("[plans] the queues failed", e); return undefined; }),
+  ]);
+  if (!run || !rep || !late || !plans) return null;
+  const lateMos = new Set(late.map((o) => `${o.line}|${o.mo.toUpperCase()}`));
+  const boards = lines.map((line) => ({ line, board: boardOfRun(run, line, day).board }));
+  // what waits at each station, as Orders by station counts it
+  const ready = new Map(boards.flatMap(({ line, board }) => stationListOf(board, new Map()).stations.map((s) => [readyKey(line, s.station), s.ready] as const)));
+  const month = linePlans(run, lines, day, pace, String(rep.inp.settings.offDays ?? ""));
+  return {
+    monthEnd: monthOf(day).to, workDays: month[0]?.workDays ?? 0,
+    roads: month.map((p) => { const mine = plans.find((x) => x.line === p.line && x.month === p.month); return { ...planRoad(p), plan: mine ? { key: mine.key, changes: planChanges(mine) } : null }; }),
+    older: plans.filter((p) => lines.includes(p.line) && p.left > 0 && !month.some((m) => m.line === p.line && m.month === p.month)).map((p) => ({ line: p.line, month: p.month, left: p.left })),
+    types: boards.map(({ line, board }) => ({
+      line, rows: kindRows(board.rows.filter((r) => r.required > 0 && r.held !== "closed").map((r) => ({ kind: typeOf(line, r.kva), held: r.held as HeldAt, required: r.required, made: r.made, left: r.left, late: lateMos.has(`${line}|${r.mo.toUpperCase()}`) })))
+        .sort((a, b) => b.left - a.left || a.kind.localeCompare(b.kind, "en", { numeric: true })),
+    })),
+    queues: stationQueues(flow?.rows ?? [], lines, ready), queuesAre: flow === undefined ? "failed" : flow === null ? "early" : "read",
+    toCut: lines.map((line) => ({ line, components: ready.get(readyKey(line, "Cut")) ?? 0 })),
+    week: weekSays(week?.plan ?? null),
+  };
+}
+
+const isoDay = (d: Date) => d.toISOString().slice(0, 10);
+/** The late orders of each recorded day, off that day's own run: Delayed there = short and past its due day (R005), the one
+ *  late list of that day. An MO planned twice is one late order. */
+const lateDays = oncePerInputs(async (from: string, to: string): Promise<LateDay[]> => {
+  const late = new Map<string, Set<string>>();
+  for (const r of await factOrderDays(from, to)) if (isProductLine(r.line) && r.status === "Delayed") { const k = `${isoDay(r.day)}|${r.line}`; late.set(k, (late.get(k) ?? new Set()).add(r.mo.trim().toUpperCase())); }
+  return [...late].map(([k, mos]) => { const [day, line] = k.split("|"); return { day, line: line as ProductLine, late: mos.size }; });
+});
+/** The late orders of the month up to the day, day by day. */
+export async function lateOfMonth(d: PageDay, lines: readonly ProductLine[]): Promise<{ days: string[]; lines: LateLine[] }> {
+  const { from } = monthOf(d.day), days = Array.from({ length: daysBetweenISO(from, d.day) + 1 }, (_, i) => addDaysISO(from, i));
+  return { days, lines: lateLines(await lateDays(from, d.day), days, new Set(d.days), lines) };
+}
+
+/** Every order of the plans of the lines asked, the closed and the cancelled too: what a list is compared with. */
+export async function planOrders(day: string, lines: readonly ProductLine[]): Promise<PlanOrderRow[] | null> {
+  const run = await engineTracker(day);
+  return run && lines.flatMap((line) => boardOfRun(run, line, day, true).board.rows.flatMap((r) => (r.months.length ? r.months : [""]).slice(0, 1).map((month) => ({ mo: r.mo, line, month, qty: r.required, left: r.left }))));
+}

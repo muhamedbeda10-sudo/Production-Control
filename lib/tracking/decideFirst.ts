@@ -179,8 +179,9 @@ export function decideFirst(x: DecideInput): Decision[] {
 
 /** The open orders of one kind on a line: what is planned, made, left and late, and where most of its units stand. */
 export interface KindRow { kind: string; orders: number; planned: number; made: number; left: number; late: number; most: { held: HeldAt; units: number } | null }
-export function kindRows(orders: readonly DecideOrder[]): KindRow[] {
-  const by = new Map<string, DecideOrder[]>();
+export type KindOrder = Pick<DecideOrder, "kind" | "held" | "required" | "made" | "left"> & { late: unknown };
+export function kindRows(orders: readonly KindOrder[]): KindRow[] {
+  const by = new Map<string, KindOrder[]>();
   for (const o of orders) by.set(o.kind, [...(by.get(o.kind) ?? []), o]);
   return [...by].map(([kind, rows]): KindRow => {
     const at = totals(rows, (o) => o.held, (o) => o.left)[0];

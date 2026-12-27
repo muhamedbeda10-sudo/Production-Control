@@ -12,7 +12,7 @@ Who: Beda, planner and the only person in the app. Claude records the day's pape
 | N2 | Pieces gather: each paper says where its pieces went, and the parts add up to the paper | Records: on orders, waiting for a part, outside the orders, on nothing | 2 |
 | N3 | Each order: where it reached, what holds it, what the next unit misses | One order: the sentence on top. Orders: the missing part under "Held at" | 1 |
 | N4 | What is late and why; what will be late | Orders, By order: Late, Will be late, the reason | 1 |
-| N5 | Follow the plans although they grow | Orders, Plans: when each came, its file, what was added, changed, cancelled, made, left | 1 |
+| N5 | Follow the plans although they grow | Plans: will each month finish, what was added and cancelled and when; Every plan: its file, changed, made, left; a list that was sent beside the plan | #1325 |
 | N6 | Follow the machines: little, much, the difference | Records, Machines: the last 7 days beside the usual day | 2 |
 | N7 | Rework, extra work, repair, scrap seen fast | Records, Outside the plan, each kind alone. Scrap says "not recorded yet" until Beda says where it is written | 2 |
 | N8 | Decide fast over all lines, by type | Today: "Decide first" (7 rows at most), then the types under each line | 3 |
@@ -22,7 +22,8 @@ Who: Beda, planner and the only person in the app. Claude records the day's pape
 
 | Page | Opened to decide | Done when | Piece | State |
 |---|---|---|---|---|
-| Orders | Which order do I push, and who do I call | Opens on the late orders of the three lines by the department to ask, an order once, with what holds it by part number and when it is expected; one reason for a whole group; then what will be late, what Area 2 has to take, what is finished and not closed, and the rest by station (ADR 0141). All orders, By station, Weekly plan, Plans and Delay record one press away | #1324 | Built, not live |
+| Orders | Which order do I push, and who do I call | Opens on the late orders of the three lines by the department to ask, an order once, with what holds it by part number and when it is expected; one reason for a whole group; then what will be late, what Area 2 has to take, what is finished and not closed, and the rest by station (ADR 0141). All orders, By station and Delay record one press away | #1324 | Built, not live |
+| Plans | Will the month finish, and what do I move for it | A card a line: where its month ends at this pace, what it needs a day and makes, what was added and cancelled. What is left by type, a line at a time; the days of queue at each station; the late orders day by day; the week, what it carried and the days that passed open. Every plan, the week day by day, and a pasted list beside the plan one press away (ADR 0141) | #1325 | Built, not live |
 | One order | What is left, piece by piece | Its sentence, its missing parts by name, each component's expected finish beside its due day; papers, plan rows, parts map, closing rows and reasons from its buttons | 1 | Live |
 | Records | Is what was recorded right | The rows to look at by machine and shift, the photo beside the row; what can be right as written has a "right" answer, the rest its mending; the last answer or fix closes the photo, and the button always can. At least 13 rows at 1890 x 930 and 7 at 1280 x 720, with no sideways scroll | 2 | Live |
 | Records, Attendance and Stops | Is every department in | Today's content with the library's parts | 2 | Live |

@@ -21,11 +21,19 @@ What Beda asked for since December that a new page must still do, by page. A box
 - [x] By order: groups by station, BoM, week, due day; late, will be late, no reason; status, plan month, week, closed orders
 - [x] The part an order waits for, named
 - [x] One reason for several orders, from the fixed list
-- [x] Weekly plan: one search box, finished rows folded, fits 1280 with no sideways scroll
 - [x] Delay record: every note of an order kept
-- [x] Plans: file, day it came, added, changed, cancelled, made, left
 - [x] Print and Excel of each view
 - [ ] How long a row has waited at its station
+
+## Plans
+- [x] Where each line's month ends at this pace, what it needs a working day and what it makes
+- [x] What was added, corrected and cancelled in each plan, with the day and the file; other months still open named
+- [x] What is left by type, a line at a time; each type opens its orders
+- [x] The working days of queue at each station, by its slowest component; what has no pace named apart
+- [x] Late orders at the end of each recorded day of the month
+- [x] The week: how much of its sheet, rows left from earlier weeks, days that passed open; day by day with one search box, finished rows folded
+- [x] A pasted list beside a plan: only there, only here, different; the differences copied; nothing changed by it
+- [x] Print or Excel of each view
 
 ## One order
 - [x] Opens for an order and for a BoM, with no search box on it

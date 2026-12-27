@@ -3,17 +3,16 @@ import { addDaysISO, monthTitle, shiftMonthISO } from "@/lib/domain/dateSlicer";
 import { serialOf } from "@/lib/domain/dates";
 import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import { PACE, type DecidePlan } from "@/lib/tracking/decideFirst";
+import type { LinePlan } from "@/lib/tracking/planRoads";
 import type { TrackOutput } from "@/lib/tracking/engine";
 import { doneByLine } from "@/lib/tracking/engineJobs";
 import { workingDays } from "@/lib/tracking/kpis";
 import { boardOfRun } from "./orderBoard";
 import { doneOnRecordedDay, recordedDays, type TrackerRun } from "./tracking";
 
-// The month's plan of each line and its pace (R016): what Today and Orders name a plan that will not finish by.
+// The month's plan of each line and its pace (R016): what Today, Orders and Plans name a plan that will not finish by.
 // One read for both.
 
-/** A line's plan of a month, with the units it planned. */
-export interface LinePlan extends DecidePlan { planned: number }
 export type LinePaces = Partial<Record<ProductLine, DecidePlan["pace"]>>;
 
 /** What each line finished over its last recorded days up to the day: its units done then, less those done before them. */

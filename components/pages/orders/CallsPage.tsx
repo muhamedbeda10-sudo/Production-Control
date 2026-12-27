@@ -12,7 +12,7 @@ import { useAddress } from "@/components/pages/useAddress";
 import { usePrinting } from "@/components/pages/usePrinting";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_NAME, lineParam, type ProductLine } from "@/lib/domain/lines";
-import { handoverHref, ordersHref, partsMapHref, traceHref } from "@/lib/domain/links";
+import { handoverHref, ordersHref, partsMapHref, plansHref, traceHref } from "@/lib/domain/links";
 import { boxesSays, callsOf, callTypes, type CallGroup, type CallRow } from "@/lib/domain/orderCalls";
 import { HELD_LABEL } from "@/lib/domain/orderBoard";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
@@ -65,7 +65,7 @@ export function CallsPage({ feed: first, later, lines, d, canNote, record, hando
           <span className="new-picks"><Select aria-label="Type" value={type} onChange={(e) => setType(e.target.value)} placeholder="Every type" options={types.map((t) => ({ value: t.value, label: `${t.label} (${formatFigure(t.count)})` }))} /></span>
         </>}
         actions={<>
-          <Link href={to("order")}>Sort and show</Link><Link href={to("plans")}>Plans</Link>{record && <Link href={to("delays")}>Delay record</Link>}
+          <Link href={to("order")}>Sort and show</Link><Link href={dayHref(plansHref(), d)}>Plans</Link>{record && <Link href={to("delays")}>Delay record</Link>}
           <Button className="new-wide-only" icon={<Printer size={16} aria-hidden />} disabled={!rows.length} onClick={print}>Print</Button>
           <Button className="new-wide-only" icon={<FileSpreadsheet size={16} aria-hidden />} disabled={!rows.length} onClick={() => void downloadXlsx(excelRows(calls), `Orders to push ${d.day}`, "Orders")}>Excel</Button>
         </>} />
@@ -80,7 +80,7 @@ export function CallsPage({ feed: first, later, lines, d, canNote, record, hando
         {calls.soon.length > 0 && <Folded title="Will be late" note={`${some(calls.soon.length, "order")}, expected after the due day`} {...fold("soon")}>
           {table("Will be late", calls.soon, { tone: "warning", foot: <span className="hd-muted">Expected here = all the line still owes up to the order, over its target a day.</span> })}
         </Folded>}
-        {boxesLine && <Section title={boxes.length > 1 ? "LV panels and meter boxes" : LINE_NAME[boxes[0]]} note={boxesLine} end={<Link href={to("plans", boxes[0])}>Open Plans</Link>} />}
+        {boxesLine && <Section title={boxes.length > 1 ? "LV panels and meter boxes" : LINE_NAME[boxes[0]]} note={boxesLine} end={<Link href={dayHref(`${plansHref()}?of=${boxes[0]}`, d)}>Open Plans</Link>} />}
         {painted && painted.length > 0 && <Folded title="Painted, ask Area 2 to take them" note={`${some(painted.length, "order")}, ${some(painted.reduce((n, o) => n + o.pieces, 0), "component")}`} {...fold("painted")}
           end={<Button icon={<Copy size={16} aria-hidden />} onClick={() => void copyPainted(painted).then((x) => toast(x.text))}>Copy the list</Button>}>
           <DataTable label="Painted, ask Area 2 to take them" zoom={false} phone="cards" noun={{ one: "order", other: "orders" }} columns={paintedColumns(d)} rows={paintedKey(painted)} rowKey={(o) => o.key} rowTone={(o) => (o.daysLate === null ? undefined : "danger")} />

@@ -5,6 +5,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 - **Orders opens on which orders to push and who to call** (#1324, ADR 0141): the late orders of the three lines under the department to ask, with the part numbers that hold each and the day it is expected; one reason for a whole group. Under them what will be late, what Area 2 has to take, what is finished and not closed, and the rest. Handover is no page of its own: its lists are inside Orders, and the old addresses open them.
+- **Plans, a page of its own** (#1325, ADR 0141): where each line's month ends at this pace, what it needs a working day and what it makes; what was added and cancelled and on which day; what is left by type, a line at a time; the working days of queue at each station; the late orders day by day; how the week goes. Every plan and the week plan moved here from Orders, the old addresses open them. **Compare with a list**: paste a list you were sent and see what is only there, only here and different; it changes nothing. No figure or rule changes.
 - **"Will be late" names a transformer order as soon as it is expected after its due day** (R015), not only in the last 3 working days. Panels and meter boxes, the reports, the KPIs and the morning alert are as they were. No production figure changes.
 - **One order can be read as a map** of its components, their stations and what each waits for (from #1318).
 

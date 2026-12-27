@@ -11,7 +11,7 @@ export interface Said extends Pick<How, "counts" | "rule" | "source"> { tone?: "
 type Words = Record<string, Said>;
 
 /** A page as the words know it: its view, where one word means another thing there. */
-export type SaidOn = "today" | "station" | "order" | "week" | "plans" | "delays" | "trace" | "records" | "handover" | "checks";
+export type SaidOn = "today" | "calls" | "station" | "order" | "month" | "week" | "plans" | "delays" | "trace" | "records" | "handover" | "checks";
 
 const PAPERS = "Shift papers", PLANS = "Plan files", BOTH = "Plan files, shift papers and the MTR", LOG = "Closing log";
 
@@ -53,6 +53,17 @@ const ON: Record<SaidOn, Words> = {
     "Target": { counts: "What management asked of the line for that day.", source: "Setup, Targets" },
     "Gap": { counts: "Finished less the target of that day." },
     "Whole units": { counts: "Units of the component complete at that stage, of what the order asks." },
+  },
+  calls: {
+    "Left": { counts: "Whole units of the order still to finish, of what it asks.", source: BOTH },
+    "Expected": { counts: "The day the order finishes at the pace of the stations it still needs.", rule: "An order in Will be late is worked out by its line: all the line owes up to it, over its target a day.", source: PAPERS },
+    "What holds it": { counts: "The component furthest behind, where it stands and the parts it waits for." },
+  },
+  month: {
+    "Planned": { counts: "Units the open orders of the type ask for.", source: PLANS },
+    "Made": { counts: "Whole units of them finished: every component through its last step here.", source: PAPERS },
+    "Left": { counts: "Units of them still to finish.", source: BOTH },
+    "Late": { counts: "Its orders past their due day and not finished.", tone: "danger", source: BOTH },
   },
   station: {
     "Still before it": { counts: "Units of the component the stations before have not finished yet, so they cannot be worked here.", source: BOTH },
@@ -126,7 +137,8 @@ const ON: Record<SaidOn, Words> = {
 /** The page an address shows, for its words; null = a page with none (the reports' own tables, Setup). */
 export function saidOn(path: string, query: URLSearchParams): SaidOn | null {
   const [, page, sub] = path.split("/");
-  if (page === "orders") return ({ order: "order", week: "week", plans: "plans", delays: "delays" } as const)[query.get("view") ?? ""] ?? "station";
+  if (page === "orders") return ({ order: "order", station: "station", delays: "delays", handover: "handover" } as const)[query.get("view") ?? ""] ?? "calls";
+  if (page === "plans") { const view = query.get("view"); return view === "all" ? "plans" : view === "week" ? "week" : view === "compare" ? null : "month"; }
   if (page === "reports") return sub === "checks" ? "checks" : null;
   return page === "today" || page === "trace" || page === "records" || page === "handover" ? page : null;
 }

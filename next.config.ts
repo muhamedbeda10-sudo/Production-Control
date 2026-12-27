@@ -65,7 +65,7 @@ const nextConfig: NextConfig = {
       to("/reports/catalog", "/reports"),
       // Orders was the Plan Tracker and the Log's Delays
       to("/tracker", "/trace", q("mo")),
-      to("/tracker", "/orders?view=week", q("view", "weekly")),
+      to("/tracker", "/plans?view=week", q("view", "weekly")),
       to("/tracker", "/orders?line=MB", q("family", "MB")),
       to("/tracker", "/orders?line=LV", q("family")),
       to("/tracker", "/orders?view=order&only=late&status=", q("status", "delayed")),
@@ -74,7 +74,7 @@ const nextConfig: NextConfig = {
       to("/tracker/find", "/orders/find"),
       to("/log/delays", "/orders?view=delays"),
       // the weekly plan, the delay notes and the BoMs are views of the one Orders page (#1271, ADR 0132)
-      to("/orders/weekly", "/orders?view=week"),
+      to("/orders/weekly", "/plans?view=week"),
       to("/orders/delays", "/orders?view=delays"),
       // Records was the Log and Shifts
       to("/log", "/records"),

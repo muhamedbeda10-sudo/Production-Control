@@ -5,7 +5,8 @@ The app is **four pages and a Setup button** (ADR 0130, 0141; the model is `lib/
 | Page | Address | Answers | Its views |
 | --- | --- | --- | --- |
 | **Today** | `/today` | What of the three lines to decide first | |
-| **Orders** | `/orders` | Which order to push, and who to call | Who to call (`&type=`, `&open=`); All orders `?view=order` (`&by=bom`, week, due day); By station `?view=station` (`&at=`); Weekly plan `?view=week`; Plans `?view=plans`; Delay record `?view=delays`; the handover `?view=handover` (`&step=tolog`, `logged`, `closed`, `mtr`) |
+| **Orders** | `/orders` | Which order to push, and who to call | Who to call (`&type=`, `&open=`); All orders `?view=order` (`&by=bom`, week, due day); By station `?view=station` (`&at=`); Delay record `?view=delays`; the handover `?view=handover` (`&step=tolog`, `logged`, `closed`, `mtr`) |
+| **Plans** | `/plans` | Will the month finish, and what changed in it | Will it finish (`&of=` the line of the types); Every plan `?view=all` (`&month=`, `&plan=`); The week `?view=week` (`&plan=`); Compare with a list `?view=compare` |
 | **Records** | `/records` | Is what was recorded right | To look at; All rows, Papers, Machines, Outside the plan, Attendance, Stops (`?view=`) |
 | **Report** | `/reports/<slug>` | What to check before the report goes out, and the report as Excel opens it | Data quality `/reports/checks` |
 

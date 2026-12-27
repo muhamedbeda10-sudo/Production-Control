@@ -8,8 +8,12 @@ const on = (address: string) => { const u = new URL(address, "http://x"); return
 
 describe("the words of the pages", () => {
   it("knows the page an address shows", () => {
-    expect(on("/orders")).toBe("station");
-    expect(on("/orders?line=MB&view=plans")).toBe("plans");
+    expect(on("/orders")).toBe("calls");
+    expect(on("/orders?line=MB&view=station")).toBe("station");
+    expect(on("/orders?view=handover&step=mtr")).toBe("handover");
+    expect(on("/plans")).toBe("month");
+    expect(on("/plans?view=all&line=MB")).toBe("plans");
+    expect(on("/plans?view=compare")).toBeNull();
     expect(on("/records?view=stops")).toBe("records");
     expect(on("/reports/checks")).toBe("checks");
     expect(on("/reports/production")).toBeNull();

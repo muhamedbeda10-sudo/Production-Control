@@ -15,3 +15,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A009 | The app two to three times faster, every figure the same | 2026-12-26 | #1314 |
 | A010 | Production of a transformer model whose order is not on the plan yet shows in the department figures now, and counts once when the order comes | 2026-12-27 | #1321 |
 | A020 | Each page ends in a decision: Orders opens on the late orders by the department to call, with one reason for a group; the handover stands inside it | 2026-12-27 | #1324 |
+| A021 | A page for the plans: will each month finish, what was added and cancelled and when, what is left by type, the queues, the week, and a list that was sent beside the plan | 2026-12-27 | #1325 |

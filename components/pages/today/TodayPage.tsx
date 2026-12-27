@@ -7,7 +7,7 @@ import { Page } from "hadi-ui/templates";
 import { useAddress } from "@/components/pages/useAddress";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { hrefWithLine, LINE_NAME, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
-import { handoverHref, ordersHref, traceHref } from "@/lib/domain/links";
+import { handoverHref, ordersHref, plansHref, traceHref } from "@/lib/domain/links";
 import { HELD_LABEL } from "@/lib/domain/orderBoard";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { daySteps } from "@/lib/tracking/daySteps";
@@ -25,7 +25,7 @@ function opens(r: Decision, d: PageDay): { word: string; href?: string } {
   switch (r.kind) {
     case "late": return { word: "Late orders", href: orders("") };
     case "soon": return { word: "Will be late", href: orders("open=soon") };
-    case "plan": return { word: "The plan", href: orders(`view=plans${r.at ? `&month=${encodeURIComponent(r.at)}` : ""}`) };
+    case "plan": return { word: "The plan", href: dayHref(`${plansHref()}${r.line ? `?of=${r.line}` : ""}`, d) };
     case "nothing": return { word: "Its rows", href: records("look") };
     case "waiting": return { word: "Its orders" };
     case "stood": return { word: "Their stops", href: records(`stops&span=7${r.at ? `&q=${encodeURIComponent(r.at)}` : ""}`) };

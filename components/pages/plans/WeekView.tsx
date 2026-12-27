@@ -6,13 +6,12 @@ import { Download, Printer } from "lucide-react";
 import { Badge, Button, DataTable, Empty, Link, MultiSelect, PageBar, SearchInput, Select, Status, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
-import { OrdersViews } from "@/components/pages/OrdersViews";
+import { PlansTabs } from "@/components/pages/plans/PlansTabs";
 import { useAddress } from "@/components/pages/useAddress";
 import { usePrinting } from "@/components/pages/usePrinting";
 import { ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
 import { formatDayShort, formatFigure, formatPercent } from "@/lib/domain/format";
-import type { ProductLine } from "@/lib/domain/lines";
-import { ordersHref, traceHref } from "@/lib/domain/links";
+import { plansHref, traceHref } from "@/lib/domain/links";
 import { itemLabel } from "@/lib/domain/orderBoard";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { WEEKLY_STAGES, filterWeeklyDays, owedOf, weeklyCoverage, weeklyMetricOf, weeklyStagesFor, weeklyStagesOf, type WeeklyPlanCell, type WeeklyPlanDay, type WeeklyPlanMoRow, type WeeklyPlanRow, type WeeklyPlanTracker, type WeeklyStage } from "@/lib/domain/weeklyPlanView";
@@ -29,11 +28,11 @@ const dayName = (d: WeeklyPlanDay) => (isBalance(d) ? "Left from earlier weeks" 
 interface Line { key: string; day: string; row: WeeklyPlanRow; of: WeeklyPlanMoRow | null; open: boolean }
 type Orders = Record<string, { required: number; left: number }>;
 
-/** Orders, Weekly plan (ADR 0134): one week's promises by oven day, a row a project and its orders under it, the pieces
+/** Plans, The week (ADR 0134, 0141): one week's promises by oven day, a row a project and its orders under it, the pieces
  *  through each stage. What a day has finished is folded, and its head says how many rows that is. Every pick is in the
  *  address. The transformers' alone: the other lines' plans carry no week. */
-export function WeekView({ plan, orders, mtrTo, d, line, seeDelivered, children }: {
-  plan: WeeklyPlanTracker; orders: Orders; mtrTo: string | null; d: PageDay; line: ProductLine; seeDelivered: boolean; /** What the weeks before it ended at. */ children: ReactNode;
+export function WeekView({ plan, orders, mtrTo, d, seeDelivered, children }: {
+  plan: WeeklyPlanTracker; orders: Orders; mtrTo: string | null; d: PageDay; seeDelivered: boolean; /** What the weeks before it ended at. */ children: ReactNode;
 }) {
   const router = useRouter(), [going, go] = useTransition(), { printing, print } = usePrinting();
   const [find, setFind] = useAddress("find"), [stage, setStage] = useAddress("stage"), [shownDone, setShownDone] = useAddress("done"), [unfolded, setUnfolded] = useAddress("open");
@@ -88,10 +87,10 @@ export function WeekView({ plan, orders, mtrTo, d, line, seeDelivered, children 
     <DataPage
       title={`Weekly plan, week ${plan.planNo}`}
       strip={<>
-        <PageBar label="Orders: views, week and filters" views={<OrdersViews here="week" d={d} line={line} />}
+        <PageBar label="Plans: views, week and filters" views={<PlansTabs here="week" d={d} week />}
           filters={<div className="new-picks">
             <Select aria-label="Week" value={String(plan.planNo)} disabled={going} options={plan.planNos.map((w) => ({ value: String(w), label: `Week ${w}${w === plan.currentPlanNo ? ", this week" : ""}` }))}
-              onChange={(e) => { const w = Number(e.target.value); go(() => router.push(dayHref(`${ordersHref("week", line)}${w === plan.currentPlanNo ? "" : `&plan=${w}`}`, d))); }} />
+              onChange={(e) => { const w = Number(e.target.value); go(() => router.push(dayHref(`${plansHref("week")}${w === plan.currentPlanNo ? "" : `&plan=${w}`}`, d))); }} />
             <SearchInput label="Search in this week" placeholder="Filter these orders" value={find} onChange={setFind} />
             <MultiSelect label="Departments" value={picked ? picked.split(",") : []} onChange={(v) => setStage(v.join(","))} options={departments.map((s) => ({ value: s.value, label: s.label }))} />
           </div>} on={(needle ? 1 : 0) + (picked ? 1 : 0)}
@@ -109,7 +108,7 @@ export function WeekView({ plan, orders, mtrTo, d, line, seeDelivered, children 
             head: (iso) => { const day = days.find((x) => x.iso === iso); return day && <DayHead day={day} done={day.rows.filter(doneOf).length} shown={isShown(iso)} onDone={() => setShownDone(flip(shownDone, iso))} />; },
           }}
           empty={<Empty title="Nothing in this week matches" action={<Button onClick={reset}>Clear the filters</Button>}>The box on top finds any order.</Empty>}
-          note={<>Left = whole units of the order still to finish, as By order says. Grey = not due that day. +8 W50 = what week 50 dated and this week&apos;s sheet left out.{mtrTo && ` Counted to the last MTR, ${formatDayShort(mtrTo)}.`}{line !== "TR" && " Transformers alone: the other lines' plans carry no week."}</>} />
+          note={<>Left = whole units of the order still to finish, as By order says. Grey = not due that day. +8 W50 = what week 50 dated and this week&apos;s sheet left out.{mtrTo && ` Counted to the last MTR, ${formatDayShort(mtrTo)}.`} Transformers alone: the other lines&apos; plans carry no week.</>} />
       </div>}
     />
   );

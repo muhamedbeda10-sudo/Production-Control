@@ -10,7 +10,7 @@ import { LIB_TABLES, groupOf, libTable } from "./planLibrary";
 
 /** An icon by name: the shell draws it (components/NavBits NAV_ICON). */
 export type NavIcon =
-  | "today" | "orders" | "records" | "report"
+  | "today" | "orders" | "plans" | "records" | "report"
   | "log" | "attendance" | "stops"
   | "library" | "database" | "forms" | "users" | "history";
 
@@ -62,7 +62,8 @@ export function appNav(a: NavAccess, at: NavLocation): AppNav {
 
   const pages = [
     ...only({ id: "today", href: "/today", label: "Today", icon: "today", title: "The day's steps, where the work is waiting, the late orders and the shift", open: a.canSee("/today"), on: under("/today") }),
-    ...only({ id: "orders", href: orders ? "/orders" : handoverHref(), label: "Orders", icon: "orders", title: "Which orders to push and who to call; what Area 2 has to take, the closing, the plans and the delay notes", open: orders !== null || a.canSee("/handover"), on: under("/orders", "/trace") }),
+    ...only({ id: "orders", href: orders ? "/orders" : handoverHref(), label: "Orders", icon: "orders", title: "Which orders to push and who to call; what Area 2 has to take, the closing and the delay notes", open: orders !== null || a.canSee("/handover"), on: under("/orders", "/trace") }),
+    ...only({ id: "plans", href: "/plans", label: "Plans", icon: "plans", title: "Will the month finish, what is left by type, the queue of each station, what changed in the plans, the week", open: orders !== null, on: under("/plans") }),
     ...only({ id: "records", href: papers ? "/records" : "/records?view=attendance", label: "Records", icon: "records", title: "The papers of the day, their rows and what needs a look; the attendance and the machine stops", open: papers || floor, on: under("/records") }),
     ...only({ id: "report", href: "/reports", label: "Report", icon: "report", title: "What to check before the report goes out, and the report as Excel opens it", open: a.canSee("/reports"), on: under("/reports") }),
   ];
@@ -82,7 +83,9 @@ export function appNav(a: NavAccess, at: NavLocation): AppNav {
   const face = (href: string, label: string, also: string, open = a.canSee(href)): SearchPage[] => (open ? [{ href, label, also, group: "Pages" }] : []);
   const search: SearchPage[] = [
     ...pages.map((p) => ({ href: p.href, label: p.label, group: "Pages", ...(p.id === "orders" ? { also: "Plan Tracker" } : p.id === "records" ? { also: "Log" } : p.id === "report" ? { also: "Reports" } : {}) })),
-    ...face("/orders?line=TR&view=week", "Weekly plan", "Orders Plan Tracker"),
+    ...face("/plans?view=week", "Weekly plan", "Plans Plan Tracker", a.canSee(hrefWithLine("/plans", "TR"))),
+    ...face("/plans?view=all", "Every plan", "Plans months added cancelled", orders !== null),
+    ...face("/plans?view=compare", "Compare with a list", "Plans", orders !== null),
     ...face("/orders?view=delays", "Delay notes", "Orders late MOs Log Delays"),
     ...face("/orders?view=order&by=bom", "Active BoMs", "Orders Trace"),
     ...face("/records?view=attendance", "Attendance", "Records Log Shifts", floor),

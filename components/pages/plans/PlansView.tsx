@@ -6,7 +6,7 @@ import { Download, Printer } from "lucide-react";
 import { Button, DataTable, Empty, Facts, Link, PageBar, Section, Select, SidePanel, Status, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
-import { OrdersViews } from "@/components/pages/OrdersViews";
+import { PlansTabs } from "@/components/pages/plans/PlansTabs";
 import { useAddress } from "@/components/pages/useAddress";
 import { monthLabelSortKey } from "@/lib/domain/dates";
 import { formatDayShort, formatFigure, formatPercent } from "@/lib/domain/format";
@@ -28,9 +28,9 @@ function sourceOf(p: MonthPlan): string {
   return `${p.fromSheet ? "The sheet" : "Typed"}${p.typed ? `${p.fromSheet ? ", then typed" : ""}, ${formatDayShort(p.typed)}` : ""}`;
 }
 
-/** Orders, Plans (ADR 0134): a row a month plan with what stands in it and what was added, changed and cancelled since it
+/** Plans, Every plan (ADR 0134, 0141): a row a month plan with what stands in it and what was added, changed and cancelled since it
  *  came; all that happened to one, day by day, opens beside it. Under them the transformers' week plans (`children`). */
-export function PlansView({ plans, d, line, children }: { plans: MonthPlan[]; d: PageDay; line: ProductLine; children: ReactNode }) {
+export function PlansView({ plans, d, week, children }: { plans: MonthPlan[]; d: PageDay; week: boolean; children: ReactNode }) {
   const [month, setMonth] = useAddress("month"), [open, show] = useAddress("plan"), [rows, setRows] = useAddress("rows");
   const shown = useMemo(() => plans.filter((p) => (month === ALL ? true : month ? p.month === month : p.left > 0)), [plans, month]);
   const months = useMemo(() => [...new Set(plans.map((p) => p.month).filter(Boolean))].sort((a, b) => monthLabelSortKey(b) - monthLabelSortKey(a)), [plans]);
@@ -38,9 +38,9 @@ export function PlansView({ plans, d, line, children }: { plans: MonthPlan[]; d:
   const { onShown, steps } = useSteps(picked && open, show);
   return (
     <DataPage
-      title="Plans"
+      title="Every plan"
       panel={picked && <PlanPanel plan={picked} d={d} steps={steps} byRow={rows === "1"} onByRow={(on) => setRows(on ? "1" : "")} onClose={() => show("")} />}
-      strip={<PageBar label="Orders: views and plan month" views={<OrdersViews here="plans" d={d} line={line} />}
+      strip={<PageBar label="Plans: views and plan month" views={<PlansTabs here="all" d={d} week={week} />}
         filters={<div className="new-picks"><Select aria-label="Plan month" value={month} onChange={(e) => { setMonth(e.target.value); show(""); }} placeholder="Open plans" options={[...months.map((m) => ({ value: m, label: m })), { value: ALL, label: "Every plan" }]} /></div>} on={month ? 1 : 0}
         actions={<>
           <Button icon={<Printer size={16} aria-hidden />} onClick={() => window.print()}>Print</Button>
@@ -73,7 +73,7 @@ const sheetRow = (p: MonthPlan) => ({ Line: LINE_NAME[p.line], "Month plan": nam
 
 /** All that happened to one plan, the newest day first; with `byRow` each order under its day. */
 function PlanPanel({ plan: p, d, steps, byRow, onByRow, onClose }: { plan: MonthPlan; d: PageDay; steps: Steps; byRow: boolean; onByRow: (on: boolean) => void; onClose: () => void }) {
-  const orders = dayHref(`${ordersHref("orders", p.line)}&view=order&status=${ALL}&closed=1&month=${encodeURIComponent(p.month || "—")}`, d);
+  const orders = dayHref(`${ordersHref("order", p.line)}&status=${ALL}&closed=1&month=${encodeURIComponent(p.month || "—")}`, d);
   return (
     <SidePanel panelKey={p.key} steps={steps} title={`${LINE_NAME[p.line]}, ${nameOf(p)}`} sub="Everything that happened to it, newest first" onClose={onClose}
       actions={<><Link href={orders}>Open its orders</Link>{p.days.length > 0 && <Button aria-pressed={byRow} onClick={() => onByRow(!byRow)}>What changed, row by row</Button>}</>}>
