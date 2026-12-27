@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, FileImage, History as HistoryIcon, Pencil, Plus, Trash2 } from "lucide-react";
-import { Badge, Button, CountFilter, DataTable, Empty, Notice, PageBar, SearchInput, Segmented, SidePanel, Status, useConfirm, type Column, type MenuEntry } from "hadi-ui";
+import { Button, CountFilter, DataTable, Empty, Notice, PageBar, SearchInput, Segmented, SidePanel, Status, useConfirm, type Column, type MenuEntry } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { deleteDowntime } from "@/app/records/downtimeActions";
 import { downloadXlsx } from "@/components/downloadXlsx";
@@ -74,7 +74,7 @@ export function StopsView({ d, data, span, counts, papers, shots, byPaper, canFi
   const { wrap, ticked, opens } = useRowWork(rows, { current: at, onOpen: open, onEdit: (r) => edit(r), onVoid: (rs) => void remove(rs), menu });
   const beside = photo !== null, dayOf = (r: DowntimeRowDTO) => r.dateISO ?? d.day;
   const columns: Column<Row>[] = [
-    { id: "machine", header: "Machine", value: (r) => r.machineName, width: 190, pinned: true, cell: (r) => <span className="new-two"><b>{r.machineName}</b><RowKey id={r.id} />{r.recording != null && r.recording === photo && <i data-on-photo hidden />}{r.id === at && <i data-current hidden />}<span className="hd-muted">{whereOf(r)}{r.machineId === null && <> <Badge>Not on the list</Badge></>}</span></span> },
+    { id: "machine", header: "Machine", value: (r) => r.machineName, width: 190, pinned: true, cell: (r) => <span className="new-two"><b>{r.machineName}</b><RowKey id={r.id} />{r.recording != null && r.recording === photo && <i data-on-photo hidden />}{r.id === at && <i data-current hidden />}<span className="hd-muted">{whereOf(r)}{r.machineId === null && <> <Status tone="warning">Not on the list</Status></>}</span></span> },
     { id: "day", header: "Day", value: dayOf, kind: "date", width: 85, hidden: span === 1 && data.rows.every((r) => dayOf(r) === d.day), cell: (r) => formatDayShort(dayOf(r)) },
     { id: "shift", header: "Shift", value: (r) => r.shift ?? null, width: 75 },
     { id: "start", header: "From", value: (r) => r.startTime ?? null, width: 110, cell: (r) => r.startTime ?? <span className="hd-muted">No clock time</span> },
@@ -93,14 +93,14 @@ export function StopsView({ d, data, span, counts, papers, shots, byPaper, canFi
       <DataPage
         title="Machine stops"
         strip={<>
-          <div className="new-bar new-wide"><PageBar label="Records: views, line and filters" views={<RecordsViews here="stops" counts={counts} papers={papers} floor />}
+          <div className="new-bar"><PageBar label="Records: views, line and filters" views={<RecordsViews here="stops" counts={counts} papers={papers} floor />}
             filters={<div className="new-picks"><RecordsLine line={line} onLine={setLine} /><Segmented label="Days" value={String(span)} onChange={(v) => go({ span: v === "1" ? "" : v })} options={[{ value: "1", label: "This day" }, { value: "7", label: "7 days" }, { value: "30", label: "30 days" }]} /><SearchInput label="Search in these stops" placeholder="Filter these stops" value={q} onChange={setQ} /></div>}
             on={(line ? 1 : 0) + (needle ? 1 : 0) + (span > 1 ? 1 : 0)}
             actions={editable.length > 0 && <Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setForm({ row: null })}>Record a stop</Button>} /></div>
           {mine.length > 1 && <CountFilter label="Why they stopped" value={why ? [why] : []} onChange={(v) => setWhy(v.find((x) => x !== why) ?? "")} options={[...(mine.some((r) => r.isOpen) ? [{ value: "open", label: "Still stopped", count: mine.filter((r) => r.isOpen).length }] : []), ...reasons.filter(([k]) => k !== "none").map(([k, n]) => ({ value: k, label: downtimeLabel(k), count: n }))]} />}
           {(error || markError) && <div className="new-says"><Notice tone="danger">{error || markError}</Notice></div>}
         </>}
-        table={wrap(<DataTable fill phone="cards" onOpen={opens} name="records-stops" label="Machine stops" noun={{ one: "stop", other: "stops" }} columns={columns} rows={rows} rowKey={(r) => String(r.id)} openKey={at === null ? null : String(at)} rowTone={(r) => (r.isOpen ? "warning" : undefined)}
+        table={wrap(<DataTable fill full phone="cards" onOpen={opens} name="records-stops" label="Machine stops" noun={{ one: "stop", other: "stops" }} columns={columns} rows={rows} rowKey={(r) => String(r.id)} openKey={at === null ? null : String(at)} rowTone={(r) => (r.isOpen ? "warning" : undefined)}
           /* a deletion asks first: Cancel keeps the ticks, and the rows deleted take theirs along */
           bulk={editable.length ? (picked, clear) => <><Ticked rows={picked} into={ticked} /><span>{stopDurationLabel(picked.reduce((n, r) => n + r.hours, 0))} in all</span>{menu(picked).filter((m) => m !== "line").map((m) => <Button key={m.label} variant={m.danger ? "danger" : undefined} icon={m.icon} onClick={() => { m.onSelect(); if (!m.danger) clear(); }}>{m.label}</Button>)}</> : undefined}
           onExport={(shown) => void downloadXlsx(shown.map((r) => ({ Day: dayOf(r), Shift: r.shift ?? "", Machine: r.machineName, Centre: whereOf(r), From: r.startTime ?? "", To: r.isOpen ? "Still stopped" : r.endTime ?? "", Hours: Math.round(r.hours * 100) / 100, Why: downtimeLabel(r.reasonCode, r.reason), Note: r.reason ?? "", "Recorded by": r.recordedBy ?? "" })), `Machine stops ${d.day}`, "Stops")}

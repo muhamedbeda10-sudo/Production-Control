@@ -14,6 +14,7 @@ import type { LateWord } from "@/lib/domain/stationList";
 import { traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { DELAY_STATES, notedOrders, type DelayRow, type DelayState, type NotedOrder } from "@/lib/tracking/delays";
+import { useSteps, type Steps } from "@/components/pages/useSteps";
 
 const NONE = "–";
 /** Where a delay stands now, in the page's words. */
@@ -32,6 +33,7 @@ export function DelayRecord({ rows, asOf, d, line, canNote }: { rows: DelayRow[]
   const orders = useMemo(() => notedOrders(rows, find), [rows, find]);
   const shown = useMemo(() => orders.filter((o) => o.now.state === state), [orders, state]);
   const picked = open ? orders.find((o) => o.now.moKey === open) : undefined;
+  const { onShown, steps } = useSteps(picked && open, show);
   const hrefOf = (r: DelayRow) => dayHref(traceHref({ mo: r.mo, ...(r.line ? { line: r.line } : {}) }), d);
   const notes = rows.filter((r) => r.noteId !== null).length;
   return (
@@ -44,14 +46,14 @@ export function DelayRecord({ rows, asOf, d, line, canNote }: { rows: DelayRow[]
           options={DELAY_STATES.map((s) => ({ value: s, label: WORD[s], count: orders.filter((o) => o.now.state === s).length })).filter((s) => s.count || s.value === state)} />
       </>}
       table={<div className="new-list">
-        <DataTable key={state} fill phone="cards" name="orders-delay-record" label={`Delay record, ${WORD[state]}`} noun={{ one: "order", other: "orders" }}
-          columns={columnsOf(state)} rows={shown} rowKey={(o) => o.now.moKey} onOpen={(o) => show(o.now.moKey)} openKey={open}
+        <DataTable key={state} fill full phone="cards" name="orders-delay-record" label={`Delay record, ${WORD[state]}`} noun={{ one: "order", other: "orders" }}
+          columns={columnsOf(state)} rows={shown} rowKey={(o) => o.now.moKey} onOpen={(o) => show(o.now.moKey)} openKey={open} onShown={onShown}
           bulk={canNote && state === "Open" ? (picked, clear) => <ReasonForAll day={d.day} rows={picked.map(lateRow)} done={clear} /> : undefined}
           onExport={(list, cols) => void downloadXlsx(list.map((o) => Object.fromEntries(cols.map((c) => [c.header, c.value(o) ?? ""]))), `Delay record ${WORD[state]} ${d.day}`, "Delay record")}
           empty={find.trim() ? <Empty title={`No order here matches "${find.trim()}"`} action={<Button onClick={() => setFind("")}>Clear the search</Button>}>The counts above say where it is found.</Empty> : <Empty title="No order here">Nothing noted stands like this now.</Empty>}
           note={<>The three lines, {formatFigure(notes)} notes in all; press an order for its own. The latest first.{asOf ? ` Where each order stands is as of ${formatDayShort(asOf)}.` : ""}</>} />
       </div>}
-      panel={picked && <OrderNotes order={picked} href={hrefOf(picked.now)} noteOn={canNote ? d.day : null} onClose={() => show("")} />}
+      panel={picked && <OrderNotes order={picked} href={hrefOf(picked.now)} noteOn={canNote ? d.day : null} steps={steps} onClose={() => show("")} />}
     />
   );
 }
@@ -62,22 +64,22 @@ const lateRow = ({ now }: NotedOrder): { mo: string; late: LateWord | null } => 
 function columnsOf(state: DelayState): Column<NotedOrder>[] {
   const done: Column<NotedOrder>[] = state === "Closed" ? [{ id: "finished", header: "Finished", value: (o) => o.now.finished, kind: "date", width: 110, cell: (o) => shortDay(o.now.finished) }] : [];
   return [
-    { id: "mo", header: "Order", value: (o) => o.now.mo || o.now.moKey, width: 190, pinned: true, cell: (o) => <b>{o.now.mo || o.now.moKey}</b> },
-    { id: "line", header: "Line", value: (o) => lineOf(o.now), width: 130 },
-    { id: "fg", header: "FG", value: (o) => o.now.fg || o.now.product, width: 170 },
-    { id: "due", header: "Due", value: (o) => o.now.due, kind: "date", width: 90, cell: (o) => shortDay(o.now.due) },
+    { id: "mo", header: "Order", value: (o) => o.now.mo || o.now.moKey, width: 168, pinned: true, cell: (o) => <b>{o.now.mo || o.now.moKey}</b> },
+    { id: "line", header: "Line", value: (o) => lineOf(o.now), width: 105 },
+    { id: "fg", header: "FG", value: (o) => o.now.fg || o.now.product, width: 115 },
+    { id: "due", header: "Due", value: (o) => o.now.due, kind: "date", width: 75, cell: (o) => shortDay(o.now.due) },
     ...done,
-    { id: "late", header: "Days late", value: (o) => o.now.lateDue, width: 140, cell: (o) => (o.now.state === "Open" ? <Status tone="danger">{lateWords(o.now.lateDue)}</Status> : lateWords(o.now.lateDue)) },
-    { id: "why", header: "Why late", value: whyOf, width: 170, cell: (o) => o.now.reasonNow || <span className="hd-muted">{whyOf(o) ?? NONE}</span> },
-    { id: "plan", header: "The plan", value: (o) => o.now.planNow, width: 215, cell: (o) => o.now.planNow || NONE },
-    { id: "notes", header: "Notes", value: (o) => o.notes.length, kind: "number", width: 80, cell: (o) => (o.notes.length ? formatFigure(o.notes.length) : NONE) },
+    { id: "late", header: "Days late", value: (o) => o.now.lateDue, width: 112, cell: (o) => (o.now.state === "Open" ? <Status tone="danger">{lateWords(o.now.lateDue)}</Status> : lateWords(o.now.lateDue)) },
+    { id: "why", header: "Why late", value: whyOf, width: 135, cell: (o) => o.now.reasonNow || <span className="hd-muted">{whyOf(o) ?? NONE}</span> },
+    { id: "plan", header: "The plan", value: (o) => o.now.planNow, width: 160, cell: (o) => o.now.planNow || NONE },
+    { id: "notes", header: "Notes", value: (o) => o.notes.length, kind: "number", width: 75, cell: (o) => (o.notes.length ? formatFigure(o.notes.length) : NONE) },
   ];
 }
 
 /** One order's own history: each of its notes as it was written, the newest first. */
-function OrderNotes({ order: { now, notes }, href, noteOn, onClose }: { order: NotedOrder; href: string; /** The day a reason is written on; null when none is taken. */ noteOn: string | null; onClose: () => void }) {
+function OrderNotes({ order: { now, notes }, href, noteOn, steps, onClose }: { order: NotedOrder; href: string; /** The day a reason is written on; null when none is taken. */ noteOn: string | null; steps: Steps; onClose: () => void }) {
   return (
-    <SidePanel panelKey={now.moKey} title={now.mo || now.moKey} sub={[now.fg || now.product, now.soi].filter(Boolean).join(", ")} onClose={onClose}
+    <SidePanel panelKey={now.moKey} steps={steps} title={now.mo || now.moKey} sub={[now.fg || now.product, now.soi].filter(Boolean).join(", ")} onClose={onClose}
       actions={now.mo ? <Link href={href}>Open the order</Link> : undefined}>
       <Facts items={[
         { label: "Now", value: WORD[now.state] },

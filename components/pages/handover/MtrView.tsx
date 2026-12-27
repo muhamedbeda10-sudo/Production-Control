@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Badge, Button, CountFilter, DataTable, DateRange, Empty, Link, PageBar, SearchInput, SidePanel, Status, type Column } from "hadi-ui";
+import { Button, CountFilter, DataTable, DateRange, Empty, Link, PageBar, SearchInput, SidePanel, Status, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { useAddress, useGo } from "@/components/pages/useAddress";
@@ -24,7 +24,7 @@ export function MtrView({ rows, runs, readAt, from, to, d, counts, mtr }: ViewPr
   const shown = found.filter((r) => (only === "gone" ? r.gone : only === "voided" ? r.voided !== null : true)), gone = found.filter((r) => r.gone).length, voided = found.filter((r) => r.voided !== null).length;
   const columns: Column<MtrEntry>[] = [
     { id: "day", header: "Day", value: (r) => r.day || r.dateText || null, width: 110, pinned: true, cell: (r) => (r.day ? formatDayShort(r.day) : <Status tone="warning">{r.dateText || "No date"}</Status>) },
-    { id: "product", header: "Component", value: (r) => r.product || null, width: 175, cell: (r) => <span className="new-answers">{r.product || NONE}{r.gone && <Badge tone="warning">Gone from the sheet</Badge>}{r.voided !== null && <Badge>Voided: {r.voided}</Badge>}{!mtrLive(r) && <i data-voided hidden />}</span> },
+    { id: "product", header: "Component", value: (r) => r.product || null, width: 175, cell: (r) => <span className="new-answers">{r.product || NONE}{r.gone && <Status tone="warning">Gone from the sheet</Status>}{r.voided !== null && <Status tone="unknown">Voided: {r.voided}</Status>}{!mtrLive(r) && <i data-voided hidden />}</span> },
     { id: "qty", header: "Pieces", value: (r) => r.qty, kind: "number", width: 95, total: (rs) => formatFigure(mtrCounted(rs)), cell: (r) => (r.qty === null ? NONE : <b>{formatFigure(r.qty)}</b>) },
     { id: "status", header: "State", value: (r) => (r.status ? mtrStatusWord(r.status) : null), width: 145 },
     { id: "mo", header: "Order", value: (r) => r.mo || null, width: 175, cell: (r) => (r.mo ? <Link href={dayHref(traceHref({ mo: r.mo }), d)}>{r.mo}</Link> : NONE) },
@@ -38,12 +38,12 @@ export function MtrView({ rows, runs, readAt, from, to, d, counts, mtr }: ViewPr
     <DataPage
       title="The MTR's own rows"
       strip={<>
-        <div className="new-bar new-wide"><PageBar label="Handover: views, days and search" views={<HandoverViews here="mtr" counts={counts} mtr={mtr} />} on={(needle ? 1 : 0) + (only ? 1 : 0)}
+        <div className="new-bar"><PageBar label="Handover: views, days and search" views={<HandoverViews here="mtr" counts={counts} mtr={mtr} />} on={(needle ? 1 : 0) + (only ? 1 : 0)}
           filters={<div className="new-picks"><DateRange label="From and to" value={{ from, to }} onChange={(p) => go(p ? { from: p.from, to: p.to } : { from: "", to: "" })} /><SearchInput label="Search in these rows" placeholder="Filter these rows" value={q} onChange={setQ} /></div>}
           actions={<Button aria-pressed={reads} onClick={() => setReads(!reads)}>{last && words!.tone === "danger" ? <Status tone="danger">Last reading failed, {formatDateTime(last.at)}</Status> : readAt ? `Rows as of ${formatDateTime(readAt)}` : last ? `Read ${formatDateTime(last.at)}` : rows.length ? "Its readings" : "Not read yet"}</Button>} /></div>
         {gone + voided > 0 && <CountFilter label="Rows kept and not counted" value={only ? [only] : []} onChange={(v) => setOnly(v.find((x) => x !== only) ?? "")} options={[...(gone ? [{ value: "gone", label: "Gone from the sheet", count: gone }] : []), ...(voided ? [{ value: "voided", label: "Voided", count: voided }] : [])]} />}
       </>}
-      table={<div className="new-list"><DataTable fill={!printing} phone="cards" name="handover-mtr" label="The MTR's own rows" noun={{ one: "row", other: "rows" }} columns={columns} rows={shown} rowKey={(r) => String(r.id)}
+      table={<div className="new-list"><DataTable fill={!printing} full phone="cards" name="handover-mtr" label="The MTR's own rows" noun={{ one: "row", other: "rows" }} columns={columns} rows={shown} rowKey={(r) => String(r.id)}
         onExport={(list) => void downloadXlsx(list.map((r) => ({ Day: r.day ? formatDate(r.day) : r.dateText, SOI: r.soi, MSN: r.msn, Component: r.product, Code: r.code, "MTR #": r.mtrNo, Pieces: r.qty ?? "", State: r.status, Order: r.mo, Counted: mtrLive(r) ? "Yes" : r.gone ? "No: gone from the sheet" : "No: voided" })), `MTR rows ${from} to ${to}`, "MTR")}
         empty={rows.length ? <Empty title="No row matches" action={<Button onClick={() => { setQ(""); setOnly(""); }}>Clear the filters</Button>} /> : <Empty title={`No MTR row from ${formatDayShort(from)} to ${formatDayShort(to)}`} action={<Button onClick={() => go({ from: "", to: "" })}>See the last 30 days</Button>} />}
         note="The sum leaves out the rows gone from the sheet and the voided ones. The transformers only: a panel or a meter box has no MTR." /></div>}

@@ -4,7 +4,7 @@
 // the engine's inner file, not its entry: the Log screen loads this file in the browser (#291)
 import type { Cell, LogCheck, OrderFigures, OrderParts, TrackInputs, TrackOutput } from "./engine";
 import { ATT_COLS as ATT_COL, LOG_COLS as LOG, MTR_COLS as MTR, PMAP_COLS, WEEKLY_COLS as WEEK, ZERO_COLS as ZERO, partsMapLines } from "./engine/inputs/tables";
-import { paperPieces, partNos } from "@/lib/domain/rules/partNumbers";
+import { paperPieces, partNos, recordedPieces } from "@/lib/domain/rules/partNumbers";
 import { isoOf } from "@/lib/domain/dates";
 import { fgLine, paperRowLine } from "./paperLine";
 import { RECORD_STAGES } from "./engine/layout";
@@ -485,11 +485,6 @@ export function zeroEntries(rows: readonly LogSourceRow[]): ZeroEntry[] {
 
 /** The attendance line a department works for: the transformers', or the panels' and boxes' shared one (LV). */
 export const lineOfDept = (d: string): ShopLine => (/(LV|MB|USS)/.test(d) || d === "Robot Press Machine" ? "LV" : "TR");
-
-export function recordedPieces(e: Pick<LogEntry, "qty" | "partsNo">): number | null {
-  const parts = partNos(e.partsNo);
-  return e.qty === null || parts === null ? null : paperPieces(e.qty, parts);
-}
 
 /** A paper row Data quality names beside the engine's own checks (#716): the same row recorded twice (all its fields,
  *  quantity and Parts # alike), or a Parts # that cannot be read on a row the engine still counted (a row it could not

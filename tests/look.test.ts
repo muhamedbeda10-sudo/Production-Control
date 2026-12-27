@@ -7,7 +7,7 @@ import { lineColor } from "@/components/pages/report/look";
 
 const own = ["app/(app)/pages.css", "components/charts/charts.css"].map((f) => readFileSync(f, "utf8")).join("\n");
 const dist = "node_modules/hadi-ui/dist";
-const hadi = readdirSync(dist).filter((f) => f.endsWith(".css") || f.endsWith(".js")).map((f) => readFileSync(`${dist}/${f}`, "utf8")).join("\n");
+const hadi = readdirSync(dist, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".css") || f.endsWith(".js")).map((f) => readFileSync(`${dist}/${f}`, "utf8")).join("\n");
 
 describe("ADR 0137 + 0134 + 0131: one library, one look", () => {
   it("every document takes the library's stylesheet and frame", () => {

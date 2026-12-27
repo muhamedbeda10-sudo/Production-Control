@@ -102,7 +102,7 @@ export function WeekView({ plan, orders, mtrTo, d, line, seeDelivered, children 
         <p className="new-says"><b>Week {plan.planNo}{now ? " so far" : `, made to ${formatDayShort(d.day)}`}: {formatFigure(plan.covered)} of its {formatFigure(plan.req)} components finished{plan.req > 0 && `, ${formatPercent(plan.covered / plan.req)}`}.</b> {children}</p>
       </>}
       table={<div className="new-list new-week">
-        <DataTable key={`${plan.planNo}|${picked}`} fill={!printing} label={`Weekly plan, week ${plan.planNo}`} noun={{ one: "row", other: "rows" }} columns={columns} rows={lines} rowKey={(l) => l.key} busy={going}
+        <DataTable key={`${plan.planNo}|${picked}`} fill={!printing} full label={`Weekly plan, week ${plan.planNo}`} noun={{ one: "row", other: "rows" }} columns={columns} rows={lines} rowKey={(l) => l.key} busy={going}
           groupBy={{
             key: (l) => l.day,
             closed: (iso) => !printing && !!days.find((x) => x.iso === iso)?.rows.every(doneOf),

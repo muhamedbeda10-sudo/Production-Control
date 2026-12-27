@@ -125,3 +125,6 @@ export const ATTENDANCE_TIME: Record<Exclude<Attendance, "absent">, string> = { 
  *  label, anything else (a machine's own) as it is. */
 export const rosterDeptName = (d: string): string => (isRosterDept(d) ? WORKER_DEPT_LABEL[d] : d);
 
+/** A paper's shift by its name. */
+export const SHIFT_NAMES = ["Day", "Night"] as const;
+export type ShiftName = (typeof SHIFT_NAMES)[number];

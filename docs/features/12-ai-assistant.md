@@ -1,11 +1,13 @@
-# AI assistant (removed)
+# The assistant beside the pages
 
-The app has no assistant of its own since 13-12 (ADR 0077, #589): the chat (`/ai`, its window on every page, Ask AI on a right-click or a chart's ⓘ) and its settings page (`/admin/ai`) are gone (#590), and so are Record papers' photo reader and the plan files' AI readers (#591). `/` opens the first screen the person sees and the menu is Tracking, Planning, Setup (ADR 0078).
+On its way since 27-12 (ADR 0142, #1328), in four releases; the first answers questions. The one before it (`/ai`, its window, Ask AI) left the app on 13-12 (#589): `git log -- docs/features/12-ai-assistant.md`.
 
-The project's Claude does that work through the app's API (ADR 0076, [API](api.md)): the same tools, the same `propose_*` cards decided through the screens' own writes (ADR 0061), as the account its token works as. The token is the only gate: the account's screens and rights decide which tools are open to it.
+**From a question to its answer** (`lib/server/assistant/`): `ask` takes it and answers behind the page's back; the page reads how far it is (`GET /api/assistant?ask=`). `asker.ts` asks the model up to ten times. The model asks for rows (`ask_rows`, over `ASK_SETS`), one order (`look_at_order`), a sum or a share (`work_out`), a name (`find`), a word (`explain`, out of `GLOSSARY.md`) or a page's button (`open_page`). What it writes is shown only when `Ledger.faults` finds nothing.
 
-What stays in the app:
-- **The tools and the cards** (`lib/server/ai/tools`, `lib/server/ai/actions.ts`, `AiAction`), `runViaAi` and the AI mark in Change history: they are the API.
-- **The inbox** (`/inbox`, the bell): the morning alert and the week's summary, and what Claude sends.
+**What goes out**: the question with its names behind symbols, the rows of the sets with the columns listed, the page it is asked on. Quantities and days go out as they are.
 
-The chat's tables (`AiConversation`, `AiMessage`, `AiUsage`, `AiFeedback`, `AiAccess`) were dropped and `AiSettings` became `AppState` (the clock's minute, the morning alert's day, `ai_reader`'s password), with the Anthropic SDK and the model evaluations (#593, migration `20261223090000_drop_chat_tables`); their past changes stay in Change history. How the assistant worked before: `git log -- docs/features/12-ai-assistant.md`.
+**When it does not answer**, the reason is in `WHY_SAID` (`lib/domain/assistant/answer.ts`). The limit of a month is `AssistantSetup.monthMost`, what was spent `AssistantSpend`.
+
+**The API is not this**: the project's Claude works the app through [the API](api.md) with its own tools and `propose_*` cards (ADR 0076, ADR 0061), and none of it counts on the limit.
+
+**The trial**, before a release that changes its rules, tools or model, on a trial copy: `npm run trial:assistant -- --most 5` asks about sixty questions whose answers are known; `--dry` costs nothing and compares the sets with the pages.

@@ -116,7 +116,7 @@ export function AttendanceView({ d, feed, counts, papers, shots, byPaper, canFix
       <DataPage
         title="Attendance"
         strip={<>
-          <div className="new-bar new-wide"><PageBar label="Records: views, line and filters" views={<RecordsViews here="attendance" counts={counts} papers={papers} floor />}
+          <div className="new-bar"><PageBar label="Records: views, line and filters" views={<RecordsViews here="attendance" counts={counts} papers={papers} floor />}
             filters={<div className="new-picks"><RecordsLine line={line} onLine={setLine} /><SearchInput label="Search in these rows" placeholder="Filter these rows" value={q} onChange={setQ} /><Select aria-label="Which rows" value={gone ? "voided" : "live"} onChange={(e) => setShow(e.target.value === "voided" ? "voided" : "")} options={[{ value: "live", label: "Rows that count" }, { value: "voided", label: "Voided" }]} /></div>}
             on={(line ? 1 : 0) + (needle ? 1 : 0) + (gone ? 1 : 0)}
             actions={<>{canRecord && <Button icon={<Plus size={16} aria-hidden />} onClick={() => add((k) => [blankAttTyped(k, { shift: d.shift === "night" ? "Night" : d.shift === "day" ? "Day" : "" })])}>Type a row</Button>}{canType && <Button variant="main" onClick={() => setType(d.shift === "night" ? "night" : "day")}>Type a whole shift</Button>}</>} /></div>
@@ -124,7 +124,7 @@ export function AttendanceView({ d, feed, counts, papers, shots, byPaper, canFix
           {markError && <div className="new-says"><Notice tone="danger">{markError}</Notice></div>}
         </>}
         table={<div className="new-typing">
-          {wrap(<DataTable fill={!typed.length} phone="cards" onOpen={opens} pageSize={typed.length ? 25 : undefined} name="records-attendance" label="Attendance rows" noun={{ one: "row", other: "rows" }} columns={columns} rows={rows} rowKey={(a) => String(a.id)} openKey={at === null ? null : String(at)}
+          {wrap(<DataTable fill={!typed.length} full phone="cards" onOpen={opens} pageSize={typed.length ? 25 : undefined} name="records-attendance" label="Attendance rows" noun={{ one: "row", other: "rows" }} columns={columns} rows={rows} rowKey={(a) => String(a.id)} openKey={at === null ? null : String(at)}
             bulk={canFix || canRecord ? (picked, clear) => <><Ticked rows={picked} into={ticked} /><span>{formatFigure(picked.reduce((n, a) => n + (a.present ?? 0), 0))} present, {formatFigure(Math.round(picked.reduce((n, a) => n + hours(a), 0) * 10) / 10)} man-hours</span>{menu(picked).filter((m) => m !== "line").map((m) => <Button key={m.label} variant={m.danger ? "danger" : undefined} icon={m.icon} onClick={() => { m.onSelect(); clear(); }}>{m.label}</Button>)}</> : undefined}
             onExport={(shown) => void downloadXlsx(shown.map((a) => ({ Shift: a.shift, Department: a.dept, ...Object.fromEntries(ATT_FIGURES.map((k) => [ATT_HEAD[k], a[k]])), "Man-hours": Math.round(hours(a) * 10) / 10, Note: a.note })), `Attendance ${d.day}`, "Attendance")}
             empty={<Empty title={gone ? "No row was voided" : feed.rows.length ? "No row matches" : "No attendance is recorded on this day"} action={line || needle || gone ? <Button onClick={reset}>Clear the filters</Button> : undefined}>{feed.rows.length ? "Another choice has some." : "It shows once the papers are recorded, or typed here."}</Empty>}

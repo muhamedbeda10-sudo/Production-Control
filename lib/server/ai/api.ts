@@ -14,7 +14,7 @@ import type { ProductLine } from "@/lib/domain/lines";
 // The app's API (ADR 0076): the assistant's own tools, for a program that carries an account's token
 // (lib/server/apiTokens.ts). Nothing of its own: a read answers what the screens show (the tool's loader), a change is
 // a card prepared by the screen's own review and saved, once approved, by the screen's own write as that account
-// (ADR 0061). The token is the gate (ADR 0077: no assistant settings any more): the account's screens and rights decide
+// (ADR 0061). The token is the gate (ADR 0142: no assistant settings any more): the account's screens and rights decide
 // which tools are open to it, each checked on its input's line.
 
 /** A card made through the API is marked so on its model-call id: only those are the API's to decide. */

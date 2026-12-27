@@ -46,7 +46,7 @@ describe("ADR 0076: the API runs the assistant's tools", () => {
     expect(r).toEqual({ status: 200, body: { ok: true, text: '{"units":3}', data: { units: 3 }, links: [{ label: "Log", href: "/log" }], card: null } });
     expect(h.run.mock.calls[0][1]).toMatchObject({ user, line: "LV" });
   });
-  it("ADR 0077: is open to any account its token works as, with no assistant switch", async () => {
+  it("ADR 0142: is open to any account its token works as, with no assistant switch", async () => {
     expect((await apiToolList(user)).status).toBe(200);
   });
   it("marks a call's card as the API's, and answers a fixed sentence for a thrown error", async () => {

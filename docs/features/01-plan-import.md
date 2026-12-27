@@ -6,7 +6,7 @@ Every plan comes in through the API (the Orders Registry left the app 15-12, #83
 
 ## The weekly import
 
-- **The card names the sheet, the plan number and the first oven day** (no AI reads the file since 13-12, ADR 0077, #591). The app holds them to its own checks (`checkPlanParams`, `lib/domain/planImport.ts`: a sheet of the workbook, a whole plan number, a first day within 60 days back or 90 ahead) and says what does not hold. A monthly plan file is told to go to the Plan Tracker's Plan orders.
+- **The card names the sheet, the plan number and the first oven day** (no AI reads the file since 13-12, ADR 0142, #591). The app holds them to its own checks (`checkPlanParams`, `lib/domain/planImport.ts`: a sheet of the workbook, a whole plan number, a first day within 60 days back or 90 ahead) and says what does not hold. A monthly plan file is told to go to the Plan Tracker's Plan orders.
 - **Nothing is saved before Import.** **Check** runs the import as a dry run through the importer itself (`lib/server/planImport.ts` → `importWeeklyPlan`) and its rows and warnings are shown. Approve runs it for real (`importWeekly`, `lib/server/planImport.ts`), holding the parameters to the same checks.
 - **The same file twice is said first.** A workbook already imported — the same bytes, by their SHA-256 (`ImportFile`, kind `plan`) — is said first: the fold says who imported it, when and as which plan, and the planner picks another file or chooses **Import it again anyway**. The real import refuses the same file without that choice and keeps a row of every import; a plan imported again replaces what was there, so it changes nothing by itself.
 - **Who:** an admin with `plans.import` (`PLAN_IMPORT_PERM`).

@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Badge, Button, DataTable, Empty, Figure, Figures, Link, Notice, PageBar, Select, SidePanel, Status, useConfirm, type Column } from "hadi-ui";
+import { Button, DataTable, Empty, Figure, Figures, Link, Notice, PageBar, Select, SidePanel, Status, useConfirm, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { tickNoProduction } from "@/app/records/noProductionActions";
 import type { Change } from "@/components/logChange";
@@ -15,7 +15,8 @@ import { lineParam } from "@/lib/domain/lines";
 import { partsMapHref, traceHref } from "@/lib/domain/links";
 import { dayHref } from "@/lib/domain/pageDay";
 import { deptLabel, missingCells, paperKey, paperOfKey } from "@/lib/domain/paperCells";
-import { recordedPieces, type LogEntry } from "@/lib/tracking/recordingLog";
+import { recordedPieces } from "@/lib/domain/rules/partNumbers";
+import type { LogEntry } from "@/lib/tracking/recordingLog";
 import { inSheets } from "@/lib/tracking/machineDays";
 import { sumWent, WENT_LABEL, type Went } from "@/lib/tracking/rowPlaces";
 import type { NoProductionRow } from "@/lib/tracking/zeroPapers";
@@ -103,7 +104,7 @@ export function PapersView({ d, feed, counts, canFix, floor, noProduction }: Omi
               {(["orders", "waiting", "outside", "nothing", ...(["step", "already"] as const).filter((k) => went[k] > 0)] as const).map((k) => <Figure key={k} value={formatFigure(went[k])} label={WENT_LABEL[k].toLowerCase()} tone={k === "nothing" && went[k] > 0 ? "danger" : undefined} note={k === "nothing" ? "should be 0" : undefined} how={{ counts: HOW[k], rule: "Pieces as the papers write them, each row where the app counted it. The parts add up to the paper.", source: "Recorded papers" }} />)}
             </Figures>}
             {quiet && (rows.length === 0 || quiet.ticked) && <NoProductionTick row={quiet} day={feed.to} shift={picked!.shift as "Day" | "Night"} onSaved={() => router.refresh()} />}
-            {rows.length > 0 ? <DataTable key={key} fill phone="cards" name="records-papers" label={`Rows of ${now?.label}`} noun={{ one: "row", other: "rows" }} columns={columns} rows={rows} rowKey={(e) => String(e.id)} openKey={at === null ? null : String(at)} onOpen={open}
+            {rows.length > 0 ? <DataTable key={key} fill full phone="cards" name="records-papers" label={`Rows of ${now?.label}`} noun={{ one: "row", other: "rows" }} columns={columns} rows={rows} rowKey={(e) => String(e.id)} openKey={at === null ? null : String(at)} onOpen={open}
               rowTone={(e) => (e.went?.at === "nothing" ? "danger" : undefined)}
               onExport={(shown) => void downloadXlsx(shown.map((e) => ({ Part: componentName(e.part), "Parts #": e.partsNo, BoM: e.bom || e.fg, Machine: e.machine, Pieces: isExtra(e) ? e.qty : recordedPieces(e) ?? e.qty, "Where they went": e.went ? WENT_LABEL[e.went.at] : "", Order: e.placedMo, "In words": feed.waits[e.id] ?? e.placed })), `Paper ${now?.label} ${feed.to}`, "Paper")} />
               : <Empty title={now?.word || "No paper of it yet"} action={floor ? <Link href={href("attendance", { type: picked?.shift.toLowerCase() ?? "" })}>Type its attendance</Link> : undefined}>{now?.word ? "Nothing is expected from it." : "Send its photo to be recorded, type its rows in All rows, or say it made nothing."}</Empty>}
@@ -112,7 +113,7 @@ export function PapersView({ d, feed, counts, canFix, floor, noProduction }: Omi
       </div>}
       panel={set && photo !== null ? <PhotoPanel id={photo} set={set} band={current?.recording === photo ? current.place ?? null : null} order={photosHere} reviewed={r.reviewed} canFix={canFix} onMark={r.mark} more={feed.tabs.byPaper[photo]} onOpen={(id) => void leave(() => { setAt(null); setPaper(String(id)); })} onClose={() => void leave(() => setPaper(""))}
         above={fixing ? <FixBeside key={fixing.row.id} change={fixing} typed={typing} reviewed={fixing.row.recording !== null ? r.reviewed[fixing.row.recording] : undefined} onClose={() => setFixing(null)} onDone={(c) => { setFixing(null); void r.afterChange(c); }} />
-          : current ? <section className="new-asked"><b>{whatOf(current)}</b>{current.voided && <Badge>Voided</Badge>}<p>{words(current)}</p></section> : undefined} />
+          : current ? <section className="new-asked"><b>{whatOf(current)}</b>{current.voided && <Status tone="unknown">Voided</Status>}<p>{words(current)}</p></section> : undefined} />
         : fixing ? <SidePanel panelKey={`f${fixing.row.id}`} title="Fix the row" sub="Typed, no photo" onClose={() => void leave(() => undefined)}><FixBeside key={fixing.row.id} change={fixing} typed={typing} onClose={() => setFixing(null)} onDone={(c) => { setFixing(null); void r.afterChange(c); }} /></SidePanel> : undefined}
     />
   </>);

@@ -3,7 +3,8 @@
 // its Placed words), read and never worked out again. Pure.
 import type { LogCheck } from "./engine/result";
 import { inSheets, machineName } from "./machineDays";
-import { recordedPieces, type LogEntry } from "./recordingLog";
+import { recordedPieces } from "@/lib/domain/rules/partNumbers";
+import type { LogEntry } from "./recordingLog";
 
 export const WENT_LABEL = { orders: "On orders", waiting: "Waiting for another part", outside: "Outside the orders", nothing: "On nothing", step: "A step inside welding or blasting", already: "Counted already" } as const;
 export type Went = keyof typeof WENT_LABEL;

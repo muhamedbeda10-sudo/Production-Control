@@ -10,19 +10,19 @@ import { PLAN, RECORD_STAGES } from "./engine/layout";
 import { attendanceDepts } from "./engine/report/att";
 import { ATT_COLS as ATT, LOG_COLS as LOG, partsMapLines } from "./engine/inputs/tables";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf } from "@/lib/domain/dates";
-import { ATTENDANCE_TIME } from "@/lib/domain/shifts";
+import { ATTENDANCE_TIME, SHIFT_NAMES, type ShiftName } from "@/lib/domain/shifts";
 import { RECORD_PERM } from "@/lib/domain/permissions";
 import { normMo } from "@/lib/domain/mo";
 import type { ProductLine } from "@/lib/domain/lines";
 import { formatFigure } from "@/lib/domain/format";
+
+export { SHIFT_NAMES, type ShiftName };
 
 /** Who may read papers into the report and record them (`report.record`, tickable since #271). */
 export const INTAKE_PERM = RECORD_PERM;
 
 /** App-recorded rows are numbered from here, after every row the sheet can have (TrackRow.rowNo). */
 export const APP_ROW0 = 1_000_000;
-export const SHIFT_NAMES = ["Day", "Night"] as const;
-export type ShiftName = (typeof SHIFT_NAMES)[number];
 
 /** When each shift starts on the factory's clock (the plant's shift times: day 07:00, night 19:00). */
 export const SHIFT_START: Record<ShiftName, string> = { Day: ATTENDANCE_TIME.day.slice(0, 5), Night: ATTENDANCE_TIME.night.slice(0, 5) };

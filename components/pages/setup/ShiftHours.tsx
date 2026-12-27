@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Checkbox, Field, Notice, NumberInput, PageBar, Section, useToast } from "hadi-ui";
-import { Page } from "hadi-ui/templates";
+import { Page } from "@/components/pages/Page";
 import { saveShiftHours } from "@/app/admin/settings/actions";
 import { useLinksAsk } from "@/components/pages/useLinksAsk";
 import { fieldError, type Failed } from "@/lib/domain/result";
@@ -33,7 +33,7 @@ export function ShiftHours({ hours, tabs, here }: { hours: Hours; tabs: readonly
   return (
     <>
       {ask}
-      <div className="new-bar new-wide"><PageBar label="Factory settings: tables" views={<SetupViews label="Factory settings" tabs={tabs} here={here} />} /></div>
+      <div className="new-bar"><PageBar label="Factory settings: tables" views={<SetupViews label="Factory settings" tabs={tabs} here={here} />} /></div>
       <Page>
         <form className="new-hours" onSubmit={(e) => { e.preventDefault(); if (dirty && !empty && !busy) save(); }}>
           <Section title="Hours worked in a shift" note="Every man-hour counted reads them. A day recorded before keeps its shift and is counted with the new hours.">

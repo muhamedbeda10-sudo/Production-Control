@@ -68,14 +68,14 @@ export function ChecksView({ dq, canAccept, d }: { dq: DataQuality; canAccept: b
       ]} />);
   const clear = () => { setQ(""); setSource(""); setSeverity(""); setLine(""); }, on = [needle, source, severity, line].filter(Boolean).length;
   const lists = (v: string) => (v ? v.split(",") : []);
-  const list = <DataTable key={view} fill={!printing} phone="cards" name="report-checks" label={accepted ? "Findings accepted as they are" : "What needs correcting"} noun={{ one: "kind", other: "kinds" }} columns={columns} rows={kinds} rowKey={(k) => k.key} expand={rowsOf}
+  const list = <DataTable key={view} fill={!printing} full phone="cards" name="report-checks" label={accepted ? "Findings accepted as they are" : "What needs correcting"} noun={{ one: "kind", other: "kinds" }} columns={columns} rows={kinds} rowKey={(k) => k.key} expand={rowsOf}
     {...(canAccept ? { bulk: (ks: Kind[]) => decide(ks.flatMap((k) => k.issues)) } : {})} rowTone={(k) => (k.issues[0].severity === "critical" ? "danger" : undefined)}
     onExport={() => void downloadXlsx(found.map((i) => ({ "How bad": SEVERITY[i.severity].word, "Where from": i.source, Line: lineWord(i.line), Order: i.mo, BoM: i.model, What: i.what, Quantity: i.qty ?? "", Unit: i.unit, Day: i.day ? formatDate(i.day) : "", "Correct it": i.fix, Accepted: i.reason ?? "" })), "Data checks", "Checks")}
     note={`${many(found.length)}, of all days.`}
     empty={on ? <Empty title="No finding matches" action={<Button onClick={clear}>Clear the filters</Button>} /> : <Empty title={accepted ? "Nothing accepted" : "Nothing to correct"} />} />;
   return (
     <DataPage title="Data checks"
-      strip={<div className="new-bar new-wide"><PageBar label="Data checks: views and filters" on={on}
+      strip={<div className="new-bar"><PageBar label="Data checks: views and filters" on={on}
         views={<><b className="new-name">Data checks</b><ViewTabs label="Views of the data checks" value={holds ? "reconcile" : accepted ? "accepted" : "issues"} onChange={(v) => setView(v === "issues" ? "" : v)} tabs={[{ value: "issues", label: "To correct", count: dq.issues.length }, { value: "accepted", label: "Accepted", count: dq.accepted.length }, { value: "reconcile", label: "Do the totals agree", ...(failed ? { count: failed } : {}) }]} /></>}
         filters={holds ? undefined : <div className="new-picks">
           <SearchInput label="Search in the findings" placeholder="Filter these rows" value={q} onChange={setQ} />
@@ -85,7 +85,7 @@ export function ChecksView({ dq, canAccept, d }: { dq: DataQuality; canAccept: b
         </div>}
         actions={<Link href={dayHref("/reports", d)}>Back to the report</Link>} /></div>}
       table={<div className="new-list">{holds ? (
-        <DataTable label="Do the totals agree" name="report-reconcile" fill={!printing} phone="cards" noun={{ one: "check", other: "checks" }} rows={dq.reconciliation} rowKey={(c) => c.name} columns={[
+        <DataTable label="Do the totals agree" name="report-reconcile" fill={!printing} full phone="cards" noun={{ one: "check", other: "checks" }} rows={dq.reconciliation} rowKey={(c) => c.name} columns={[
           { id: "ok", header: "Result", value: (c) => (c.ok ? "Holds" : "Differs"), width: 110, pinned: true, cell: (c) => <Status tone={c.ok ? "success" : "danger"}>{c.ok ? "Holds" : "Differs"}</Status> },
           { id: "name", header: "Check", value: (c) => c.name, width: 340 },
           { id: "what", header: "What was compared", value: (c) => c.what, width: 560, cell: (c) => <span className="new-two">{c.what}</span> },

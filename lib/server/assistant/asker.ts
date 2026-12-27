@@ -1,0 +1,185 @@
+import "server-only";
+import { createHash } from "node:crypto";
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/db";
+import type { AssistantAnswer, Why } from "@/lib/domain/assistant/answer";
+import { TITLE_MOST } from "@/lib/domain/assistant/answer";
+import { Ledger, type LedgerKept } from "@/lib/domain/assistant/ledger";
+import { costOf, ONE_END, ONE_MOST } from "@/lib/domain/assistant/money";
+import { placeSaid } from "@/lib/domain/assistant/places";
+import { SYSTEM } from "@/lib/domain/assistant/prompt";
+import { takenApart } from "@/lib/domain/assistant/reply";
+import { TOOLS } from "@/lib/domain/assistant/tools";
+import { cutTo } from "@/lib/domain/assistant/words";
+import { factoryClock, factoryDayISO } from "@/lib/domain/dates";
+import { userCan } from "@/lib/server/access";
+import { logError } from "@/lib/server/errorLog";
+import { inputsStamp } from "@/lib/server/tracking";
+import { monthOf, spend, trouble } from "./month";
+import { Away, type Block, type Message, type Provider } from "./provider";
+import { carriedOut, deskOf, doingOf, type Desk } from "./tools";
+
+// From a question to its answer (ADR 0142): the model asks the app for what it needs, a few times, and then writes. What
+// it wrote is shown only when every figure and every name in it is one the app gave (Ledger.faults).
+
+/** Times the model is asked for one answer, and of these, times it may write one again that could not be shown. */
+const STEPS_MOST = 10, AGAIN_MOST = 2;
+/** Times it is told that it looked up enough; the second time nothing is looked up any more. */
+const LAST_SAID = 2;
+/** Letters of what was said before: over it a talk begins anew by itself, and what is on the screen stays. */
+const TALK_MOST = 150_000;
+const BEAT_MS = 30_000;
+
+const LAST = "This was the last thing you could look up. Answer now with what you have, and say what is missing.";
+const again = (wrong: readonly string[]) => `The app could not show this answer. ${wrong.join(" ")} Write the whole answer again, with the symbols, and nothing about this.`;
+
+/** No answer comes of it: `why` in the words of the page (WHY_SAID). */
+class Ended extends Error { constructor(readonly why: Why) { super(why); } }
+/** The person stopped it, or removed its talk. */
+class Stopped extends Error {}
+
+type Ask = Prisma.AssistantAskGetPayload<{ include: { talk: { include: { user: true } } } }>;
+
+const madeFor = (model: string) => createHash("sha256").update(JSON.stringify([model, SYSTEM, TOOLS])).digest("hex").slice(0, 16);
+const isOpen = async (id: number) => (await prisma.assistantAsk.count({ where: { id, state: "working" } })) > 0;
+const close = (id: number, data: Prisma.AssistantAskUpdateManyMutationInput) =>
+  prisma.assistantAsk.updateMany({ where: { id, state: "working" }, data: { ...data, doing: "", doneAt: new Date() } });
+
+/** The records as they stand: the engine's inputs, the day, and the two that it does not read (their every change is in the
+ *  audit log). */
+async function stampOf(now: Date): Promise<string> {
+  const [at, log] = await Promise.all([inputsStamp(), prisma.auditLog.aggregate({ where: { table: { in: ["MachineDowntime", "QualityAccepted"] } }, _max: { id: true } })]);
+  return `${at ?? ""} ${log._max.id ?? ""} ${factoryDayISO(now)}`;
+}
+
+/** The questions being answered by this server, for the stop button. */
+const going = ((globalThis as { __assistantGoing?: Map<number, AbortController> }).__assistantGoing ??= new Map<number, AbortController>());
+export const stopNow = (id: number): void => going.get(id)?.abort();
+
+/** Answers one question. Whatever happens, it is closed afterwards and what it cost is written down. Never throws. */
+export async function answer(id: number, provider: Provider): Promise<void> {
+  const stop = new AbortController();
+  going.set(id, stop);
+  const beat = setInterval(() => void prisma.assistantAsk.updateMany({ where: { id, state: "working" }, data: { seenAt: new Date() } }).catch(() => {}), BEAT_MS);
+  try {
+    const ask = await prisma.assistantAsk.findUnique({ where: { id }, include: { talk: { include: { user: true } } } });
+    if (!ask) return;
+    await asked(ask, provider, stop.signal);
+    await trouble("");
+  } catch (e) {
+    if (e instanceof Stopped || stop.signal.aborted) return;
+    let why: Why = "fault";
+    if (e instanceof Ended) why = e.why;
+    else if (e instanceof Away) why = e.why;
+    try {
+      if (why === "key" || why === "credit") await trouble(why);
+      if (why === "fault" && (await isOpen(id))) {
+        // its name alone: the message of an error can hold the question
+        logError("the assistant's answer", new Error(e instanceof Away ? "the provider did not take what was sent" : e instanceof Error ? `${e.name} in an answer` : "an answer failed"));
+        // what was said before can be the very thing that the provider does not take: the next question begins anew
+        if (e instanceof Away) await prisma.assistantTalk.updateMany({ where: { asks: { some: { id } } }, data: { said: "[]", ledger: {}, madeFor: "" } });
+      }
+      await close(id, { state: "failed", why });
+    } catch (e2) { logError("closing a question to the assistant", e2); }
+  } finally {
+    clearInterval(beat);
+    going.delete(id);
+  }
+}
+
+async function asked(ask: Ask, provider: Provider, stop: AbortSignal): Promise<void> {
+  const now = new Date(), { talk } = ask;
+  const made = madeFor(provider.model), stamp = await stampOf(now);
+  // what was said under other instructions, as after a release, is refused by the provider
+  const same = talk.madeFor === made && talk.said.length < TALK_MOST;
+  const before = same ? (JSON.parse(talk.said) as Message[]) : [];
+  const ledger = new Ledger(same ? (talk.ledger as unknown as LedgerKept) : null);
+  const moved = before.length > 0 && talk.stamp !== stamp;
+  if (moved) ledger.outdated();
+  const desk = await deskOf(ledger, now);
+  const messages: Message[] = [...before, { role: "user", content: question(ask, desk, { moved, more: ask.detailed && before.length > 0 }) }];
+  const reply = takenApart(await said(ask, provider, desk, messages, stop));
+  const shown = (s: string) => (ledger.faults(s).length ? "" : ledger.filled(s).replace(/\s+/g, " ").trim());
+  const title = talk.named ? "" : cutTo(shown(reply.title), TITLE_MOST);
+  const got: AssistantAnswer = {
+    text: ledger.filled(reply.words), next: reply.next.map(shown).filter(Boolean),
+    buttons: ledger.buttonsIn(reply.words), sources: ledger.readsIn(reply.words),
+    orders: ledger.namesIn(reply.words).filter((n) => n.k === "O").map((n) => n.label),
+  };
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.assistantAsk.updateMany({ where: { id: ask.id, state: "working" }, data: { state: "done", answer: got as unknown as Prisma.InputJsonValue, doing: "", doneAt: new Date() } });
+    if (!count) throw new Stopped(); // nothing of it is shown, so the talk does not speak of it either
+    await tx.assistantTalk.update({ where: { id: talk.id }, data: { said: JSON.stringify(messages), ledger: ledger.kept() as unknown as Prisma.InputJsonValue, madeFor: made, stamp, lastAt: new Date() } });
+    if (title) await tx.assistantTalk.updateMany({ where: { id: talk.id, named: false }, data: { title } });
+  });
+}
+
+/** `messages` only ever grows: the provider refuses a talk whose past was changed. */
+async function said(ask: Ask, provider: Provider, desk: Desk, messages: Message[], stop: AbortSignal): Promise<string> {
+  let rewritten = 0, spent = 0, broken = false, told = 0;
+  for (let step = 1; step <= STEPS_MOST; step++) {
+    await stillOpen(ask);
+    if (spent >= ONE_END) throw new Ended("steps");
+    const got = await provider.say({ system: SYSTEM, tools: TOOLS, messages }, stop).catch(async (e: unknown) => {
+      // no answer, and paid for all the same
+      if (e instanceof Away && e.used) await spend(costOf(provider.model, e.used), step === 1 ? 1 : 0);
+      throw e;
+    });
+    const cost = costOf(provider.model, got.used);
+    spent += cost;
+    await spend(cost, step === 1 ? 1 : 0);
+    await prisma.assistantAsk.updateMany({ where: { id: ask.id }, data: { cost: { increment: cost }, steps: step, model: provider.model, seenAt: new Date() } });
+    // words without words or a look-up that names none: an empty message would not be taken back
+    const empty = got.stop === "tool_use" ? !got.content.some((b) => b.type === "tool_use") : got.stop === "end_turn" && !got.content.some((b) => b.type === "text" && b.text?.trim());
+    if ((got.stop === "schema_enforcement_failed" || empty) && !broken) { broken = true; continue; } // nothing of it is kept, and a second try often goes well
+    if (empty) throw new Ended("fault");
+    if (got.stop !== "tool_use" && got.stop !== "end_turn") throw new Ended(got.stop === "refusal" ? "declined" : got.stop === "max_tokens" ? "long" : "fault");
+    messages.push({ role: "assistant", content: got.content });
+    if (got.stop === "tool_use") {
+      if (told >= LAST_SAID) throw new Ended("steps");
+      const last = told > 0 || step >= STEPS_MOST - 1 - AGAIN_MOST || spent >= ONE_MOST;
+      if (last) told++;
+      messages.push({ role: "user", content: await lookedUp(ask, desk, got.content.filter((b) => b.type === "tool_use"), last, told < LAST_SAID) });
+      continue;
+    }
+    const text = got.content.flatMap((b) => (b.type === "text" && b.text ? [b.text] : [])).join("\n\n").trim();
+    const words = takenApart(text).words, wrong = words ? desk.ledger.faults(words) : ["There were no words in it."];
+    if (!wrong.length) return text;
+    if (++rewritten > AGAIN_MOST) throw new Ended("unsure");
+    messages.push({ role: "user", content: again(wrong) });
+  }
+  throw new Ended("steps");
+}
+
+/** Asked again before every step: the person can stop it, lose the right, or reach the month's limit meanwhile. */
+async function stillOpen(ask: Ask): Promise<void> {
+  if (!(await isOpen(ask.id))) throw new Stopped();
+  const user = await prisma.user.findUnique({ where: { id: ask.talk.userId } });
+  if (!user?.active || !userCan(user, "assistant.use")) throw new Ended("right");
+  const { blocked } = await monthOf();
+  if (blocked) throw new Ended(blocked);
+}
+
+async function lookedUp(ask: Ask, desk: Desk, calls: readonly Block[], last: boolean, open: boolean): Promise<unknown[]> {
+  const out: unknown[] = [];
+  for (const c of calls) {
+    await prisma.assistantAsk.updateMany({ where: { id: ask.id, state: "working" }, data: { doing: doingOf(c.name ?? "", c.input), seenAt: new Date() } });
+    const r = open ? await carriedOut(desk, c.name ?? "", c.input) : { said: LAST, refused: true };
+    out.push({ type: "tool_result", tool_use_id: c.id, content: r.said, is_error: r.refused });
+  }
+  return last ? [...out, { type: "text", text: LAST }] : out;
+}
+
+/** What stands around the question. A talk can go on after midnight and its past is never changed, so the day is said
+ *  every time. */
+function question(ask: Ask, desk: Desk, { moved, more }: { moved: boolean; more: boolean }): string {
+  const c = factoryClock(desk.now);
+  const around = [
+    `Now it is ${c.weekday} ${c.year}-${c.month}-${c.day} ${c.hour}:${c.minute} at the factory.`,
+    placeSaid(ask.place, desk.ledger),
+    moved ? "The records changed since the last answer: its symbols of figures are gone, so read again whatever you need." : "",
+    more ? "The person asks for more detail on your last answer." : "",
+    ask.talk.named || ask.talk.madeFor ? "" : "The talk has no title yet.",
+  ].filter(Boolean).join(" ");
+  return `${around}\n\n${desk.names.hidden(ask.question, desk.ledger)}`;
+}
