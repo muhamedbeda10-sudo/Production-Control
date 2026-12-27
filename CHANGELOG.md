@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-27 night 124, Riyadh (the assistant's memory #1410)
+
+- Deploy note: no migration, no figure changed. Way back: release 123, master `e853003f`.
 - **Speaking, four small things** (#1411): the chosen language is kept, the box has the keyboard once the words stand in it, an answer being read aloud stops when the microphone opens, and the documents say who turns the sound into words.
 - **The assistant's memory** (#1410): it remembers by itself how the person likes an answer, what they come back to, put right and follow now; one line under the answer says so, with an undo; the new goes over the old, in the one list that was there.
 
