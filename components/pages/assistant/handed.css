@@ -21,9 +21,3 @@
 .new-handed .thing-share img { inline-size: 100%; block-size: auto; }
 .thing-share-open { display: block; inline-size: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
 .new-handed .new-actions { flex-wrap: nowrap; gap: 0; }
-/* the way back to the newest answer is a small round sign on a phone, so that it covers no words */
-@media (max-width: 640px) {
-  .hd-root .hd-btn.hd-assistant-down { inset-block-end: calc(100% + 2px); inline-size: 40px; min-block-size: 40px; block-size: 40px; padding: 0; border-radius: 50%; }
-  .hd-root .hd-btn.hd-assistant-down { gap: 0; font-size: 0; }
-  .hd-assistant-down svg { inline-size: 18px; block-size: 18px; }
-}

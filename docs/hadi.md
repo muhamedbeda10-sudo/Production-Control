@@ -1,8 +1,8 @@
 # Hadi in Production Control
 
-Newest seen and used: 0.25.3 (2026-12-27, #1402). Its check before `master` is done (#1312).
+Newest seen and used: 0.26.2 (2026-12-27, #1415). Its check before `master` is done (#1312).
 
-Hadi 0.25.3 for every page; the check `hadi-gate` was taken out on 2026-12-26 (0.18.0 asks for it no longer). Way: existing. Station now: 10, the remarks; every page is on Hadi (releases 83 to 87). Waiting for: nothing.
+Hadi 0.26.2 for every page; the check `hadi-gate` was taken out on 2026-12-26 (0.18.0 asks for it no longer). Way: existing. Station now: 10, the remarks; every page is on Hadi (releases 83 to 87). Waiting for: nothing.
 Faults looked at: H004 (24-12: none of the four is here: H001 one person uses the app and the reviewed writes refuse a stale one, H002 a name with a slash or a leading dot is refused, H003 no CSV, and Excel files hold text as text, H004 ADR 0051 compares the tree).
 Product: `docs/product.md`. Pages: `docs/design-system.md`. System: `docs/system.md`. What must not be lost: `docs/checklist.md`. Asks: `docs/asks.md`. Releases: `docs/release.md`. The old check's record, closed: `docs/line/`.
 

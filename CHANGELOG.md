@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **Hadi 0.26.3** (#1415): its repairs for speed (table heads, cells kept while scrolling), a smaller sign for the newest answer, the microphone's first language. What the app did for these by itself is out. No figure changed.
+
 ## 2026-12-27 night 124, Riyadh (the assistant's memory #1410)
 
 - Deploy note: no migration, no figure changed. Way back: release 123, master `e853003f`.
