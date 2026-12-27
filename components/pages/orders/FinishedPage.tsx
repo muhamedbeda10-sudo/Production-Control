@@ -11,6 +11,8 @@ import { handoverHref, traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { FinishedOrders } from "@/lib/server/ordersNow";
 import { CLOSING_LABEL, FINISHED_KINDS, FINISHED_LABEL, type FinishedRow } from "@/lib/tracking/ordersNow";
+import { DrawnFirst } from "@/components/pages/DrawnFirst";
+import { Lanes, type Lane } from "@/components/pages/Lanes";
 import { useLinePicks } from "./LinePicks";
 import { OrdersTabs } from "./OrdersTabs";
 import { Strip } from "@/components/pages/strip/Strip";
@@ -33,13 +35,17 @@ export function FinishedPage({ feed, lines, d, closes }: { feed: FinishedOrders;
     { id: "months", header: "Plan month", value: (r) => r.months.join(", ") || null, width: 140, hidden: true },
   ];
   const { onShown, shown: shownRows } = useShown(rows, (r) => r.key), excel = (list: FinishedRow[]) => downloadXlsx(list.map((r) => ({ Order: r.mo, BoM: r.bom, SOI: r.soi, Line: LINE_NAME[r.line], Type: r.type, Customer: r.customer, "Plan months": r.months.join(", "), Units: r.units, "All made on": r.madeOn ?? "", "Which finished": FINISHED_LABEL[r.kind], "Still here": r.here, "Handed over on": r.handedOn ?? "", Closing: CLOSING_LABEL[r.closing] })), `Finished orders ${d.day}`, "Finished");
+  const dayOf = (day: string | null) => (day === null ? "day not known yet" : day === feed.first ? `${formatDayShort(day)} or before` : formatDayShort(day));
+  const lanes: Lane[] = FINISHED_KINDS.map((k) => ({ key: k, title: k === "made" ? "Panels and boxes, made" : FINISHED_LABEL[k], cards: rows.filter((r) => r.kind === k).sort((a, b) => (b.handedOn ?? b.madeOn ?? "").localeCompare(a.handedOn ?? a.madeOn ?? "")).map((r) => ({
+    key: r.key, bom: r.bom, mo: r.mo, line: r.line, href: dayHref(traceHref({ mo: r.mo, line: r.line }), d), n: k === "here" ? r.here : r.units, word: k === "here" ? `of ${formatFigure(r.units)} to take` : "units", part: k === "here" ? 1 - r.here / Math.max(1, r.units) : 1, tone: k === "here" ? "warn" as const : "ok" as const,
+    says: k === "handed" ? `Handed over ${dayOf(r.handedOn)}` : `All made ${dayOf(r.madeOn)}` })) }));
   return (
     <DataPage title="Finished orders" strip={<Strip label="Orders" views={<OrdersTabs here="finished" d={d} />} line={pickLine} filters={pickType} on={on + (kind ? 1 : 0)} onClear={() => { clear(); setKind(""); }} excel={{ run: () => excel(shownRows()), off: !rows.length }} />}
-      table={<div className="new-list">
+      table={<DrawnFirst name="orders.finished" question="Which orders are finished, and what is still here?" drawing={rows.length ? <Lanes label="Finished orders" lanes={lanes} few={6} /> : <Empty title="No finished order here">Another line or type may have some.</Empty>} table={<div className="new-list">
         <DataTable fill full onShown={onShown} toolbar={<CountFilter label="Which finished" value={kind ? [kind] : []} onChange={(v) => setKind(v.find((x) => x !== kind) ?? "")} options={FINISHED_KINDS.map((k) => ({ value: k, label: k === "made" ? "Made, panels and boxes" : FINISHED_LABEL[k], count: all.filter((r) => r.kind === k).length }))} />}
           label="Finished orders" name="orders-finished" phone="cards" noun={{ one: "order", other: "orders" }} columns={columns} rows={rows} rowKey={(r) => r.key} rowTone={(r) => (r.kind === "here" ? "warning" : undefined)}
           empty={<Empty title="No finished order here">{kind && all.length ? "Another choice has some." : "An order shows once its last unit is made."}</Empty>}
           note={<>As of {formatDayShort(d.day)}{feed.mtrTo && shown.includes("TR") && `; handed over by the MTR to ${formatDayShort(feed.mtrTo < d.day ? feed.mtrTo : d.day)}`}.{closes && <> <Link href={dayHref(handoverHref("tolog"), d)}>Log what is finished</Link></>}</>} />
-      </div>} />
+      </div>} />} />
   );
 }

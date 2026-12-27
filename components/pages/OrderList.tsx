@@ -28,6 +28,8 @@ import { Strip } from "@/components/pages/strip/Strip";
 import { Choice } from "@/components/pages/strip/Choice";
 import { Choices, useBoms, useChoices } from "@/components/pages/strip/Choices";
 import { useShown } from "@/components/pages/strip/useShown";
+import { DrawnFirst } from "@/components/pages/DrawnFirst";
+import { Lanes, type Lane } from "@/components/pages/Lanes";
 import { OrdersTabs } from "@/components/pages/orders/OrdersTabs";
 
 const NONE = "–", NO_MONTH = "—", NEAR = "near", UNSAID = "No reason yet";
@@ -77,6 +79,9 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d,
   useLookList(useMemo(() => rows.map((x) => hrefOf(x.row)), [rows, hrefOf]));
   const same = useMemo(() => bomCounts(list.rows.filter((r) => r.held !== "closed")), [list.rows]);
   const blasted = Object.values(shotUnplaced ?? {}).reduce<number>((n, q) => n + (q ?? 0), 0);
+  const lanes: Lane[] = HELD_ORDER.map((h) => ({ key: h, title: HELD_LABEL[h], cards: rows.filter((x) => x.row.held === h).map(({ row: r }) => ({
+    key: keyOf(r), bom: r.bom, mo: r.mo, line: list.line, href: hrefOf(r), n: r.left, word: `of ${formatFigure(r.required)} left`, part: r.required ? 1 - r.left / r.required : undefined, tone: r.late ? "bad" as const : r.expected ? "warn" as const : "rest" as const,
+    says: r.late ? days(r.late.daysLate) : r.expected ? `Expected ${formatDayShort(r.expected)}, due ${r.due ? formatDayShort(r.due) : "earlier"}` : r.due ? `Due ${formatDayShort(r.due)}` : undefined })) }));
   const columns = columnsOf(list, d, hrefOf, moved.cell, same, by === "bom");
 
   return (
@@ -97,7 +102,7 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d,
           print={{ run: print, off: !rows.length }} excel={{ run: () => downloadXlsx(excelRows(shown().map((x) => x.row), list, weekNo), `Orders ${list.line} ${d.day}`, "Orders"), off: !rows.length }} />
         {moved.bar && <div className="new-filters">{moved.bar}</div>}
       </>}
-      table={<div className="new-list">
+      table={<DrawnFirst name="orders.all" plain={printing || loading} question={`Where does each open order of the ${LINE_NAME[list.line].toLowerCase().replace(/^lv/, "LV")} stand?`} drawing={rows.length ? <Lanes label="Orders by the station that holds them" lanes={lanes} /> : <Empty title="No order matches these filters" action={picks ? <Button onClick={reset}>Clear the filters</Button> : undefined}>The box on top finds any order.</Empty>} table={<div className="new-list">
         <DataTable key={list.line} fill={!printing} full phone="cards" name={`orders-by-order-${list.line.toLowerCase()}`} label={`Orders, ${LINE_NAME[list.line]}`} noun={{ one: "order", other: "orders" }}
           toolbar={<>
             <CountFilter label="Show only" value={chip ? [chip] : []} onChange={(v) => setOnly(v.find((x) => x !== chip) ?? "")}
@@ -109,7 +114,7 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d,
           bulk={canNote ? (picked, clear) => <><Sums items={[{ label: "Left", amounts: picked.map((x) => ({ value: x.row.left, unit: "units" })) }]} /><ReasonForAll day={d.day} rows={picked.map((x) => x.row)} done={clear} /></> : undefined}
           empty={loading ? <Empty title="Reading the closed orders">They come in a moment.</Empty> : picks ? <Empty title="No order matches these filters" action={<Button onClick={reset}>Clear the filters</Button>}>The box on top finds any order.</Empty> : <Empty title="No open order on this line">Its plan is finished, or none is in yet.</Empty>}
           note={<>Each bar: {list.reads}. Shaded = what holds the order. Late as of {formatDayShort(d.day)}{mtrTo && list.line === "TR" ? `, counted to the last MTR, ${formatDayShort(mtrTo)}` : ""}.{blasted > 0 ? ` ${formatFigure(blasted)} blasted on no order.` : ""}</>} />
-      </div>}
+      </div>} />}
     />
   );
 }

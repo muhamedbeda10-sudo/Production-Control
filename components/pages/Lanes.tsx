@@ -1,0 +1,41 @@
+"use client";
+
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { Link } from "hadi-ui";
+import { LineSign, PartSign, type PartDrawing } from "@/components/pages/PartSign";
+import { formatFigure as f } from "@/lib/domain/format";
+import "./lanes.css";
+
+export type LaneTone = "bad" | "warn" | "ok" | "rest";
+export interface LaneCard {
+  key: string; bom: string; mo: string; line: string; href: string;
+  /** The one figure of the card and its word: "18" "of 18 left". */ n: number; word: string;
+  /** How much of it is done, 0 to 1. */ part?: number;
+  tone: LaneTone; /** One line under it: "16 days late". */ says?: ReactNode;
+}
+export interface Lane { key: string; title: string; sign?: PartDrawing | null; says?: ReactNode; cards: LaneCard[] }
+
+/** Lanes of cards (#1400): what stands where, an order a card, named by its BoM. Every order list draws itself with it. */
+export function Lanes({ label, lanes, few = 5 }: { label: string; lanes: readonly Lane[]; few?: number }) {
+  const [all, setAll] = useState<ReadonlySet<string>>(new Set()), filled = lanes.filter((l) => l.cards.length > 0);
+  return (
+    <ol className="lanes" aria-label={label}>
+      {filled.map((l) => { const open = all.has(l.key), cards = open ? l.cards : l.cards.slice(0, few); return (
+        <li key={l.key}>
+          <header>{l.sign && <PartSign of={l.sign} size={34} />}<h3>{l.title}</h3><b>{f(l.cards.length)}</b>{l.says && <span>{l.says}</span>}</header>
+          <ul>{cards.map((c) => (
+            <li key={c.key} data-tone={c.tone}>
+              <Link className="lane-card" href={c.href}>
+                <LineSign line={c.line} size={30} />
+                <span className="lane-name"><b>{c.bom || c.mo}</b>{c.bom && <small>{c.mo}</small>}</span>
+                <span className="lane-n"><strong>{f(c.n)}</strong><small>{c.word}</small></span>
+                {c.part !== undefined && <i aria-hidden style={{ "--part": `${Math.min(1, Math.max(0, c.part)) * 100}%` } as CSSProperties} />}
+                {c.says && <span className="lane-says">{c.says}</span>}
+              </Link>
+            </li>))}
+          </ul>
+          {l.cards.length > few && <button type="button" className="new-link" onClick={() => setAll((s) => { const n = new Set(s); if (open) n.delete(l.key); else n.add(l.key); return n; })}>{open ? "Show fewer" : `${f(l.cards.length - few)} more`}</button>}
+        </li>); })}
+    </ol>
+  );
+}
