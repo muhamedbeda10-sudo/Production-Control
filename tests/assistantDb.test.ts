@@ -156,6 +156,59 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
     }
   });
 
+  it("reads a photo, shows its rows, takes one put right, and records them with the photo at the press (#1372)", async () => {
+    const { decideCard, mendCard } = await import("@/lib/server/assistant/cards"), { keepPaper } = await import("@/lib/server/assistant/papers"), { actingAs } = await import("@/lib/server/auth");
+    const me = await db.user.findUniqueOrThrow({ where: { id: owner } }), png = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.from(`paper ${Date.now()}`)]);
+    await expect(keepPaper(me, Buffer.from("PK\u0003\u0004xlsx"), "plan.xlsx")).rejects.toThrow(/photo or a PDF/);
+    const file = await keepPaper(me, png, "night.png"), day = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
+    await expect(T.ask(other, { talk: null, question: "x", more: false, place: "", files: [file.id] }, model())).rejects.toThrow(/not kept/);
+    const send = async (p: Provider, question: string, files: number[], talk: number | null = null) => {
+      const { ask: a, talk: t } = await T.ask(owner, { talk, question, more: false, place: "", files }, p);
+      await vi.waitFor(async () => expect((await T.askOf(owner, a.id))!.state).not.toBe("working"), { timeout: 15_000 });
+      return { talk: t, ...(await T.askOf(owner, a.id))! };
+    };
+    const extra = (qty: number, item: string, more = {}) => ({ line: "TR", stage: "Cutting", item, qty, kind: "Extra part", ...more });
+    const rows = { day, shift: "Day", paper: "P1", extra: [extra(4, "Logo plate"), extra(7, "Wire mesh", { note: "7 or 1", mo: "O1" })] };
+    const before = await db.trackRow.count({ where: { tab: "extra" } });
+    try {
+      const wrong = await send(model(call("prepare_records", { ...rows, paper: "P9" }), text("Send the paper.")), "سجل", [file.id]);
+      expect(wrong.cards).toEqual([]);
+      const r = await send(model(call("prepare_records", rows), text("The rows are ready.")), `سجل الورقة، لـ ${ORDER}`, [file.id]);
+      expect(r).toMatchObject({ state: "done", files: ["night.png"], cards: [{ state: "waiting", save: "Record them", paper: { day, shift: "Day", rows: [{ kind: "extra", at: 0, cells: { qty: "4", item: "Logo plate" }, looks: [] }, { cells: { mo: ORDER } }] } }] });
+      expect(r.cards[0].paper!.photo).toMatch(/^\/uploads\/papers\/[a-f0-9]{64}\.png$/);
+      // the model saw the picture itself; the kept talk holds its number alone
+      expect(JSON.stringify(asked.at(-1)![0].content)).toContain(png.toString("base64"));
+      const said = (await db.assistantTalk.findUniqueOrThrow({ where: { id: r.talk } })).said;
+      expect(said).toContain(`{"type":"app_file","id":${file.id}}`);
+      expect(said).not.toContain(png.toString("base64"));
+      const press = (card: number) => actingAs(owner, (user) => decideCard(user, card, true)), first = r.cards[0].id;
+      await expect(mendCard(await db.user.findUniqueOrThrow({ where: { id: other } }), first, { kind: "extra", at: 1, cells: null })).rejects.toThrow(/not there/);
+      await expect(mendCard(me, first, { kind: "extra", at: 1, cells: { qty: "many" } })).rejects.toThrow(/is a number/);
+      const mended = await mendCard(me, first, { kind: "extra", at: 1, cells: { qty: "1" } });
+      expect(mended).toMatchObject({ state: "waiting", paper: { rows: [{}, { cells: { qty: "1", item: "Wire mesh" } }] } });
+      expect((await T.askOf(owner, r.id))!.cards.map((c) => c.id)).toEqual([mended.id]);
+      await expect(press(first)).rejects.toThrow(/not there/); // the old one is gone with its button
+      expect(await db.trackRow.count({ where: { tab: "extra" } })).toBe(before);
+      expect(await press(mended.id)).toMatchObject({ state: "done" });
+      expect(await db.trackRow.count({ where: { tab: "extra" } })).toBe(before + 2);
+      const kept = await db.trackRecording.findFirstOrThrow({ orderBy: { id: "desc" } });
+      expect(kept).toMatchObject({ files: [{ name: "night.png" }], text: expect.stringContaining(ORDER) });
+      // sent once more, it is said that this very file is recorded; and the talk goes on letter for letter
+      await send(model(text("It is recorded already.")), "متسجلة ولا لأ؟", [file.id], r.talk);
+      expect(JSON.stringify(asked.at(-1)!.at(-1))).toMatch(/P1 is the very file of a paper recorded on/);
+      // a photo that is not kept any more: the talk begins anew
+      await db.aiFile.delete({ where: { id: file.id } });
+      await ask(model(text("Nothing.")), "late?", r.talk);
+      expect(asked.at(-1)).toHaveLength(1);
+    } finally {
+      const mine = await db.trackRecording.findMany({ where: { text: { contains: ORDER } }, select: { id: true } });
+      await db.trackRow.deleteMany({ where: { recordingId: { in: mine.map((x) => x.id) } } });
+      await db.trackRecording.deleteMany({ where: { id: { in: mine.map((x) => x.id) } } });
+      await db.aiAction.deleteMany({ where: { userId: owner, toolUseId: { startsWith: "asst_" } } });
+      await db.aiFile.deleteMany({ where: { userId: owner, name: "night.png" } });
+    }
+  }, 60_000);
+
   it("a card of the API is not pressed here, and an answer that is not shown leaves none to press", async () => {
     const { decideCard } = await import("@/lib/server/assistant/cards"), { actingAs } = await import("@/lib/server/auth"), me = await db.user.findUniqueOrThrow({ where: { id: owner } });
     const api = await db.aiAction.create({ data: { userId: owner, toolUseId: "api_x", tool: "propose_machine_stop", input: {}, title: "x", summary: "", changes: [], risk: "low" } });

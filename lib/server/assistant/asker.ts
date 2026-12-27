@@ -18,6 +18,7 @@ import { inputsStamp } from "@/lib/server/tracking";
 import { monthOf, spend, trouble } from "./month";
 import { Away, type Block, type Message, type Provider } from "./provider";
 import { cardsTold } from "./cards";
+import { blockOf, bytesOf, filesSaid, keptFiles, withBytes } from "./papers";
 import { newSince, type Since } from "./since";
 import { carriedOut, deskOf, doingOf, type Desk } from "./tools";
 
@@ -94,12 +95,17 @@ async function asked(ask: Ask, provider: Provider, stop: AbortSignal): Promise<v
   const made = madeFor(provider.model), stamp = await stampOf(now);
   // what was said under other instructions, as after a release, is refused by the provider
   const same = talk.madeFor === made && talk.said.length < TALK_MOST;
-  const before = same ? (JSON.parse(talk.said) as Message[]) : [];
-  const ledger = new Ledger(same ? (talk.ledger as unknown as LedgerKept) : null);
+  const kept = same ? (JSON.parse(talk.said) as Message[]) : [], files = keptFiles(ask.files);
+  // a talk whose photo is not kept any more begins anew
+  const before = (await bytesOf(talk.userId, [...kept, { role: "user", content: files.map(blockOf) }])) ? kept : [];
+  const ledger = new Ledger(before.length ? (talk.ledger as unknown as LedgerKept) : null);
   const moved = before.length > 0 && talk.stamp !== stamp;
   if (moved) ledger.outdated();
-  const desk = await deskOf(ledger, now, talk.userId);
-  const messages: Message[] = [...before, { role: "user", content: question(ask, desk, { moved, more: ask.detailed && before.length > 0, cards: await lastCards(ask, desk), last: await newSince(talk.userId, now) }) }];
+  const earlier = await prisma.assistantAsk.findMany({ where: { talkId: talk.id, id: { lt: ask.id } }, orderBy: { id: "asc" }, select: { files: true } });
+  const sent = [...new Map([...earlier.flatMap((a) => keptFiles(a.files)), ...files].map((f) => [f.id, f])).values()];
+  const desk = await deskOf(ledger, now, talk.userId, ask.question, sent);
+  const text = question(ask, desk, { moved, more: ask.detailed && before.length > 0, cards: await lastCards(ask, desk), last: await newSince(talk.userId, now), papers: await filesSaid(desk, files) });
+  const messages: Message[] = [...before, { role: "user", content: files.length ? [...files.map(blockOf), { type: "text", text }] : text }];
   const reply = takenApart(await said(ask, provider, desk, messages, stop));
   const shown = (s: string) => (ledger.faults(s).length ? "" : ledger.filled(s).replace(/\s+/g, " ").trim());
   const title = talk.named ? "" : cutTo(shown(reply.title), TITLE_MOST);
@@ -122,11 +128,13 @@ async function asked(ask: Ask, provider: Provider, stop: AbortSignal): Promise<v
 
 /** `messages` only ever grows: the provider refuses a talk whose past was changed. */
 async function said(ask: Ask, provider: Provider, desk: Desk, messages: Message[], stop: AbortSignal): Promise<string> {
+  const bytes = await bytesOf(ask.talk.userId, messages);
+  if (!bytes) throw new Ended("fault");
   let rewritten = 0, spent = 0, broken = false, told = 0;
   for (let step = 1; step <= STEPS_MOST; step++) {
     await stillOpen(ask);
     if (spent >= ONE_END) throw new Ended("steps");
-    const got = await provider.say({ system: SYSTEM, tools: TOOLS, messages }, stop).catch(async (e: unknown) => {
+    const got = await provider.say({ system: SYSTEM, tools: TOOLS, messages: withBytes(messages, bytes) }, stop).catch(async (e: unknown) => {
       // no answer, and paid for all the same
       if (e instanceof Away && e.used) await spend(costOf(provider.model, e.used), step === 1 ? 1 : 0);
       throw e;
@@ -186,13 +194,14 @@ async function lastCards(ask: Ask, desk: Desk): Promise<string> {
 
 /** What stands around the question. A talk can go on after midnight and its past is never changed, so the day is said
  *  every time. */
-function question(ask: Ask, desk: Desk, { moved, more, cards, last }: { moved: boolean; more: boolean; cards: string; last: Since | null }): string {
+function question(ask: Ask, desk: Desk, { moved, more, cards, last, papers }: { moved: boolean; more: boolean; cards: string; last: Since | null; papers: string }): string {
   const c = factoryClock(desk.now);
   const around = [
     `Now it is ${c.weekday} ${c.year}-${c.month}-${c.day} ${c.hour}:${c.minute} at the factory.`,
     placeSaid(ask.place, desk.ledger, desk.names),
     moved ? "The records changed since the last answer: its symbols of figures are gone, so read again whatever you need." : "",
     cards,
+    papers,
     last?.asked ? `Before today this person asked you last on ${desk.ledger.figure(last.asked, "day", "the day of the last question before today")}. New since then on the orders: orderFollow from ${desk.ledger.figure(last.from, "day", "the day from which the orders are followed")} to ${desk.ledger.figure(last.to, "day", "the last recorded day")}.` : "",
     more ? "The person asks for more detail on your last answer." : "",
     ask.talk.named || ask.talk.madeFor ? "" : "The talk has no title yet.",

@@ -13,7 +13,7 @@ const MODELS: readonly string[] = ["claude-sonnet-5-6", "claude-haiku-5-5"];
 const TOKENS_MOST = 12_000;
 /** Until the answer begins; it is streamed, so a long one is not cut off and paid for twice. `ALL_MS`: until it ends,
  *  before the app itself stops waiting (lib/server/assistant/provider.ts). */
-const WAIT_MS = 60_000, ALL_MS = 270_000, TRIES_AGAIN = 2, BODY_MOST = 4_000_000;
+const WAIT_MS = 60_000, ALL_MS = 270_000, TRIES_AGAIN = 2, /* a talk with the photos sent in it */ BODY_MOST = 30_000_000;
 
 export type Why = "away" | "key" | "credit" | "fault";
 /** What the provider's refusal means for the app. */

@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **The assistant records a paper** (#1372, not connected yet): from its photo or PDF, or from rows typed to it. The rows come as a table, the doubtful ones marked, each changed or taken out in its place; one press records them with the photo. One migration (a column for the files of a question).
 - **The assistant beside what is open next to the page** (#1330, not connected yet): it knows the order, the machine or the figure open in the side panel, so "this one" means it; a press on an order in its answer makes room for it on a phone; what came in late for an earlier day is told as new; it names an order by its model first, and a question about a model alone is about all its open orders; a day with no papers is said to have none, never no work.
 
 ## 2026-12-27 afternoon 104, Riyadh (the assistant prepares a change #1359 and follows the orders by itself #1362; both hidden until it is connected)

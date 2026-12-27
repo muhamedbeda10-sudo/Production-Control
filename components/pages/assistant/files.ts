@@ -1,0 +1,53 @@
+"use client";
+
+import { FILE_TYPES, FILES_MOST, type AskFile } from "@/lib/domain/assistant/records";
+
+// The photos sent with a question (#1372): made small enough to travel, then kept on the server before the question goes.
+
+/** The longest side sent: what a paper needs to be read. */
+const SIDE = 2400, SMALL = 1_200_000, QUALITY = 0.86;
+
+/** The photo upright and no larger than it has to be; anything that cannot be drawn goes as it is. */
+async function lighter(file: File): Promise<Blob> {
+  if (!file.type.startsWith("image/")) return file;
+  const drawn = await createImageBitmap(file, { imageOrientation: "from-image" }).catch(() => null);
+  if (!drawn) return file;
+  const by = Math.min(1, SIDE / Math.max(drawn.width, drawn.height));
+  if (by === 1 && file.size <= SMALL && FILE_TYPES.includes(file.type)) { drawn.close(); return file; }
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(drawn.width * by); canvas.height = Math.round(drawn.height * by);
+  canvas.getContext("2d")!.drawImage(drawn, 0, 0, canvas.width, canvas.height);
+  drawn.close();
+  return (await new Promise<Blob | null>((f) => canvas.toBlob(f, "image/jpeg", QUALITY))) ?? file;
+}
+
+/** The numbers of the files on the server, or why one was not taken. */
+export async function keepFiles(files: readonly File[]): Promise<number[] | string> {
+  if (files.length > FILES_MOST) return `At most ${FILES_MOST} files go with one question.`;
+  const ids: number[] = [];
+  for (const f of files) {
+    const r = await fetch(`/api/assistant?name=${encodeURIComponent(f.name)}`, { method: "POST", body: await lighter(f) }).catch(() => null);
+    const said = await r?.json().catch(() => null) as Partial<AskFile> & { error?: string } | null | undefined;
+    if (!r?.ok || !said?.id) return `${f.name}: ${said?.error ?? "it did not reach the server. Check your connection and send it again."}`;
+    ids.push(said.id);
+  }
+  return ids;
+}
+
+/** Files dropped on the panel or pasted in it go into the box as if picked with its button. Hadi's box has the button alone. */
+export function takeDropped(): () => void {
+  const box = (at: EventTarget | null) => (at instanceof Element ? at.closest(".hd-assistant")?.querySelector<HTMLInputElement>('input[type="file"]') ?? null : null);
+  const put = (e: Event, at: DataTransfer | null) => {
+    const input = box(e.target);
+    if (!input || !at?.files.length) return;
+    e.preventDefault();
+    const list = new DataTransfer();
+    for (const f of at.files) list.items.add(f);
+    input.files = list.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+  const over = (e: DragEvent) => { if (e.dataTransfer?.types.includes("Files") && box(e.target)) e.preventDefault(); };
+  const drop = (e: DragEvent) => put(e, e.dataTransfer), paste = (e: ClipboardEvent) => put(e, e.clipboardData);
+  document.addEventListener("dragover", over); document.addEventListener("drop", drop); document.addEventListener("paste", paste);
+  return () => { document.removeEventListener("dragover", over); document.removeEventListener("drop", drop); document.removeEventListener("paste", paste); };
+}

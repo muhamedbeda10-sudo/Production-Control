@@ -1,16 +1,18 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { askAssistant, changeAssistantTalk, decideAssistantCard, stopAssistant } from "@/app/assistant/actions";
+import { askAssistant, changeAssistantTalk, decideAssistantCard, mendAssistantCard, stopAssistant } from "@/app/assistant/actions";
 import type { CardShown } from "@/lib/domain/assistant/changes";
+import type { RowEdit } from "@/lib/domain/assistant/records";
 import type { SinceShown } from "@/lib/server/assistant/since";
 import type { AskShown, AssistantState, TalkShown } from "@/lib/server/assistant/talks";
+import { keepFiles } from "./files";
 
 // The conversation that is open, kept beside the pages (ADR 0142): it goes on while the person walks from page to page,
 // and while the panel is closed. The server answers behind the page's back; here it is asked how far it is.
 
-/** Where a question was asked: the page, and the rows ticked on it. */
-export interface Where { place: string; picked: string[]; pickedOf: number }
+/** Where a question was asked: the page, the rows ticked on it, and the files that go with it. */
+export interface Where { place: string; picked: string[]; pickedOf: number; files?: readonly File[] }
 export interface Held {
   talk: number | null; title: string; asks: readonly AskShown[];
   /** Being read from the server. */ opening: boolean;
@@ -90,11 +92,12 @@ async function goingOn(): Promise<{ talk: number; ask: number } | null> {
 export async function send(q: { question: string; more?: boolean } & (Where | { again: number })): Promise<void> {
   if (isBusy(held) || held.opening || held.away !== null) return;
   const mine = turn, id = --sent, again = "again" in q ? q.again : null;
-  const where: Where = "again" in q ? asked.get(q.again) ?? { place: "", picked: [], pickedOf: 0 } : { place: q.place, picked: q.picked, pickedOf: q.pickedOf };
-  const one: AskShown = { id, question: q.question, more: !!q.more, state: "working", doing: "", why: null, error: "", answer: null, cards: [], at: new Date().toISOString() };
+  const where: Where = "again" in q ? asked.get(q.again) ?? { place: "", picked: [], pickedOf: 0 } : { place: q.place, picked: q.picked, pickedOf: q.pickedOf, files: q.files };
+  const one: AskShown = { id, question: q.question, files: (where.files ?? []).map((f) => f.name), more: !!q.more, state: "working", doing: where.files?.length ? "Sending the files" : "", why: null, error: "", answer: null, cards: [], at: new Date().toISOString() };
   asked.set(id, where);
   set({ asks: [...held.asks, one] });
-  const r = await askAssistant({ talk: held.talk, question: q.question, more: one.more, ...where, again: again !== null && again > 0 ? again : null }).catch(() => null);
+  const { files, ...from } = where, talk = held.talk, kept = files?.length ? await keepFiles(files) : [];
+  const r = typeof kept === "string" ? { ok: false as const, error: kept, code: "invalid" } : await askAssistant({ talk, question: q.question, more: one.more, ...from, files: kept, again: again !== null && again > 0 ? again : null }).catch(() => null);
   const here = mine === turn;
   if (!r?.ok) {
     toStop.delete(id);
@@ -148,6 +151,15 @@ export async function pressCard(card: CardShown, save: boolean): Promise<string 
   putCard(now || card);
   if (now && now.state !== "waiting") return now.error || null;
   return r?.error ?? "The connection was lost. Look whether it says saved before you press again.";
+}
+
+/** A row of a paper put right on its card, or taken out: the card comes anew. Says why when it could not. */
+export async function mendCard(card: CardShown, edit: RowEdit): Promise<string | null> {
+  const r = await mendAssistantCard({ id: card.id, ...edit }).catch(() => null);
+  if (!r) return "This did not reach the server. Check your connection and try again.";
+  if (!r.ok) return r.error;
+  set({ asks: held.asks.map((a) => (a.cards.some((x) => x.id === card.id) ? { ...a, cards: a.cards.map((x) => (x.id === card.id ? r.data : x)) } : a)) });
+  return null;
 }
 
 /** Leaves the open conversation: an answer being written in it goes on, and is followed. */

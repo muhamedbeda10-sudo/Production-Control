@@ -1088,6 +1088,8 @@ model AssistantAsk {
   detailed  Boolean       @default(false)
   // the address of the page it was asked on
   place     String        @default("")
+  // the photos and PDFs sent with it: [{ id (AiFile), name, type }] (#1372)
+  files     Json          @default("[]")
   // working | done | failed | stopped
   state     String        @default("working")
   // what it is looking up now

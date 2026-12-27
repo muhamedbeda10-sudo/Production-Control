@@ -21,8 +21,10 @@ export class Away extends Error {
 
 /** For one answer of the model, its thinking in it: the relay gives up before it, and says what it cost. */
 const WAIT_MS = 290_000;
+/** A file goes as its bytes, and is paid for as a picture: some five thousand tokens at the most. */
+const FILE = /(?<="data":")[A-Za-z0-9+/=]+/g, FILE_LETTERS = 17_500;
 /** A call that was cut off: all that was sent, as if none of it was in the provider's memory. */
-const guess = (body: string): Used => ({ read: 0, written: 0, kept: Math.ceil(body.length / 3.5), again: 0 });
+const guess = (body: string): Used => ({ read: 0, written: 0, kept: Math.ceil(body.replace(FILE, "x".repeat(FILE_LETTERS)).length / 3.5), again: 0 });
 
 const address = () => ({ url: (process.env.ASSISTANT_URL ?? "").trim().replace(/\/+$/, ""), secret: (process.env.ASSISTANT_SECRET ?? "").trim() });
 export const connected = (): boolean => { const a = address(); return !!a.url && !!a.secret; };

@@ -49,6 +49,11 @@ export const TOOLS: readonly ToolDef[] = [
     input_schema: obj({ words: str("two to five words of the app, in English") }, ["words"]),
   },
   {
+    name: "paper_guide",
+    description: "How a printed paper of a line is read and recorded: the factory's reading rules, its stages, machines, departments and components as the app writes them, and the line's paper forms with what each code on them stands for. Read it once before prepare_records.",
+    input_schema: obj({ line: { type: "string", enum: ["TR", "LV", "MB"] } }, ["line"]),
+  },
+  {
     name: "open_page",
     description: "A button that opens a page of the app. It gives a symbol such as n1 for a line of its own in your answer.",
     input_schema: obj({

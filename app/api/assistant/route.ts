@@ -1,5 +1,10 @@
+import { AI_PHOTO_MAX_BYTES } from "@/lib/domain/photoOutput";
+import { PLAN_IMPORT_MAX_BYTES } from "@/lib/domain/planImport";
 import { deniedResponse, requireCan } from "@/lib/server/access";
+import { cappedBody } from "@/lib/server/cappedBody";
+import { UserError } from "@/lib/server/errors";
 import { movedSince } from "@/lib/server/assistant/since";
+import { keepPaper } from "@/lib/server/assistant/papers";
 import { askOf, assistantState, talkOf, talksOf } from "@/lib/server/assistant/talks";
 
 // What the assistant's panel reads (ADR 0142): `?ask=` how far a question is, `?talk=` one conversation, `?talks=` the
@@ -20,4 +25,21 @@ export async function GET(request: Request): Promise<Response> {
   const id = idOf(q.get("ask") ?? q.get("talk"));
   const got = id === null ? null : q.has("ask") ? await askOf(user, id) : await talkOf(user, id);
   return got ? Response.json(got, { headers: HEADERS }) : Response.json({ error: "This conversation is not there any more.", code: "stale" }, { status: 404, headers: HEADERS });
+}
+
+/** A photo or a PDF for the next question (#1372): its bytes are the body, its name `?name=`. Its kind is read off its bytes. */
+export async function POST(request: Request): Promise<Response> {
+  const may = await requireCan("assistant.use");
+  if (!may.ok) return deniedResponse(may);
+  const no = (error: string, status: number) => Response.json({ error, code: "invalid" }, { status, headers: HEADERS });
+  // only the app's own pages send one
+  if ((request.headers.get("sec-fetch-site") ?? "same-origin") !== "same-origin") return no("This file did not come from the app.", 403);
+  const bytes = await cappedBody(request, Math.max(AI_PHOTO_MAX_BYTES, PLAN_IMPORT_MAX_BYTES));
+  if (!bytes) return no("The file is too large.", 413);
+  try {
+    return Response.json(await keepPaper(may.user, Buffer.from(bytes), (new URL(request.url).searchParams.get("name") ?? "").slice(0, 200)), { status: 201, headers: HEADERS });
+  } catch (e) {
+    if (e instanceof UserError) return no(e.message, 415);
+    throw e;
+  }
 }

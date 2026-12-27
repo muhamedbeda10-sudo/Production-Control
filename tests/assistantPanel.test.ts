@@ -10,8 +10,8 @@ import type { AskShown } from "@/lib/server/assistant/talks";
 
 // What the assistant's panel shows and sends (#1330). The figures and the names are the server's; here is only their look.
 
-const turnsOf = (asks: readonly AskShown[]) => turns(asks, () => {});
-const asked = (a: Partial<AskShown>): AskShown => ({ id: 1, question: "إيه المتأخر؟", more: false, state: "done", doing: "", why: null, error: "", answer: null, cards: [], at: "2026-12-27T10:00:00.000Z", ...a });
+const turnsOf = (asks: readonly AskShown[]) => turns(asks, () => {}, async () => null);
+const asked = (a: Partial<AskShown>): AskShown => ({ id: 1, question: "إيه المتأخر؟", files: [], more: false, state: "done", doing: "", why: null, error: "", answer: null, cards: [], at: "2026-12-27T10:00:00.000Z", ...a });
 
 describe("the orders an answer names", () => {
   it("open their page, the longer name before one it begins with", () => {

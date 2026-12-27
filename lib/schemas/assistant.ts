@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { QUESTION_MOST, TITLE_MOST } from "@/lib/domain/assistant/answer";
+import { FILES_MOST, ROW_KINDS } from "@/lib/domain/assistant/records";
 import { MONTH_CEILING } from "@/lib/domain/assistant/money";
 import { id, optionalId, text } from "./common";
 
@@ -15,6 +16,8 @@ export const askSchema = z.object({
   place: z.string().transform((s) => (s.trim().length <= PLACE_MOST ? s.trim() : s.trim().slice(0, PLACE_MOST).replace(/[?&][^?&]*$/, ""))),
   // the rows picked on it, each in the page's words
   picked: z.array(z.string().max(500)).max(2000).default([]),
+  // the photos and PDFs sent with it, kept before it (POST /api/assistant)
+  files: z.array(z.number().int().positive()).max(FILES_MOST, { error: `At most ${FILES_MOST} files go with one question.` }).default([]),
   // a question asked before: it goes with the page and the rows it had then
   again: optionalId,
   // how many there are: a long list hands over only the ones that were in view
@@ -25,6 +28,12 @@ export const askIdSchema = z.object({ id: id("This question is not there any mor
 
 /** The press on a change it prepared: saved, or left. */
 export const cardSchema = z.object({ id: id("This change is not there any more."), save: z.boolean() });
+
+/** A row of a paper on a card, put right or taken out. */
+export const mendSchema = z.object({
+  id: id("This change is not there any more."), kind: z.enum(ROW_KINDS), at: z.number().int().min(0).max(100),
+  cells: z.record(z.string().max(20), z.string().max(120)).nullable(),
+});
 
 /** One thing of a talk at a time. */
 export const talkSchema = z.object({

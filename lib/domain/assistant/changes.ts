@@ -5,6 +5,7 @@ import type { JsonSchema, ObjectSchema } from "@/lib/domain/aiInput";
 import type { AiActionStatus } from "@/lib/domain/aiActions";
 import { DELAY_REASONS, RECOVERY_MAX } from "@/lib/domain/delayNotes";
 import { DOWNTIME_REASONS, MAX_STOP_HOURS, STOP_STEP } from "@/lib/domain/downtime";
+import { RECORDS_INPUT, type PaperShown } from "./records";
 import { ROSTER_DEPTS, WORK_CENTRES } from "@/lib/domain/shifts";
 
 export interface ChangeDef {
@@ -46,13 +47,18 @@ export const CHANGES: readonly ChangeDef[] = [
       record_anyway: { type: "boolean", description: "only after the person said that it is another stop than the one recorded" },
     }, ["day", "machine", "reason_code"]),
   },
+  {
+    name: "prepare_records", card: "propose_record_papers", save: "Record them", days: ["day"],
+    description: "Prepares the rows of one paper, or rows the person typed: production, attendance and work on no plan, of one day and one shift. Read paper_guide first. Each paper has its own.",
+    input_schema: RECORDS_INPUT,
+  },
 ];
 
 /** Cards of one answer: more are a list nobody reads before pressing. */
 export const CARDS_MOST = 5;
 
 /** A card under an answer, as the panel draws it. */
-export interface CardShown { id: number; title: string; changes: { field: string; before?: string; after: string }[]; state: CardState; save: string; error: string }
+export interface CardShown { id: number; title: string; changes: { field: string; before?: string; after: string }[]; state: CardState; save: string; error: string; /** The rows of a paper, to be put right in their place. */ paper?: PaperShown }
 export type CardState = "waiting" | "busy" | "done" | "discarded" | "failed" | "old";
 export const CARD_STATE: Readonly<Record<AiActionStatus, CardState>> = { proposed: "waiting", executing: "busy", executed: "done", rejected: "discarded", failed: "failed", stale: "old", expired: "old", undone: "old" };
 /** What became of it, as the model is told with the next question. */

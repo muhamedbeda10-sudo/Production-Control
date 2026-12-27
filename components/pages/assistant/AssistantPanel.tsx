@@ -3,18 +3,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Assistant, Button, useMedia, useToast, type Talk } from "hadi-ui";
+import { FILE_TYPES } from "@/lib/domain/assistant/records";
 import { seesSaid } from "@/lib/domain/assistant/picked";
 import { readyFor } from "@/lib/domain/assistant/ready";
 import { lookOf } from "@/lib/domain/panel";
 import type { TalkShown } from "@/lib/server/assistant/talks";
-import { changeTalk, fresh, isBusy, openTalk, pressCard, readMonth, readSince, readTalks, send, stopIt, takeUp, useHeld } from "./conversation";
+import { changeTalk, fresh, isBusy, mendCard, openTalk, pressCard, readMonth, readSince, readTalks, send, stopIt, takeUp, useHeld } from "./conversation";
+import { takeDropped } from "./files";
 import { pickedRows, usePickedCount } from "./pickedRows";
 import { SINCE, sinceTurn, turnsOf } from "./turns";
 
 // The assistant beside the page (ADR 0142, #1330), drawn by Hadi: it asks and shows, and works out nothing. The page on
 // screen and the rows ticked on it go with each question, until the person takes them away.
 
-const MORE = "تفاصيل أكتر";
+/** A photo sent without a word. */
+const MORE = "تفاصيل أكتر", READ = "اقرا الورقة دي وجهّزها للتسجيل";
 const rowOf = (t: TalkShown): Talk => ({ id: String(t.id), title: t.title, when: t.at, pinned: t.pinned, writing: t.busy });
 
 export default function AssistantPanel({ page, onClose }: { /** The page on screen, by its name in the menu. */ page: string; onClose: () => void }) {
@@ -50,24 +53,25 @@ export default function AssistantPanel({ page, onClose }: { /** The page on scre
     };
     const onLooked = (e: Event) => room(e.target); // a thing beside the page is opened by the frame (useLookPress)
     document.addEventListener("looked", onLooked);
+    const off = takeDropped();
     // the box to find a conversation is made anew each time the list opens: with nothing in it, all of them stand there
     const onFind = (e: FocusEvent) => {
       if (words.current && e.target instanceof HTMLInputElement && !e.target.value && e.target.closest(".hd-talks-find")) { words.current = ""; void list(); }
     };
     document.addEventListener("click", onLink);
     document.addEventListener("focusin", onFind);
-    return () => { document.removeEventListener("looked", onLooked); document.removeEventListener("click", onLink); document.removeEventListener("focusin", onFind); };
+    return () => { off(); document.removeEventListener("looked", onLooked); document.removeEventListener("click", onLink); document.removeEventListener("focusin", onFind); };
   }, []);
 
   const told = (why: string | null) => { if (why) toast(why); void list(); };
-  const ask = (question: string, more = false) => void send({ question, more, place: sees ? address : "", picked: picked ? pickedRows() : [], pickedOf: picked });
+  const ask = (question: string, more = false, files: readonly File[] = []) => void send({ question: question || READ, more, files, place: sees ? address : "", picked: picked ? pickedRows() : [], pickedOf: picked });
   const change = (c: Parameters<typeof changeTalk>[0]) => void changeTalk(c).then(told);
   const stop = () => void stopIt().then((why) => { if (why) toast(why); });
-  const turns = useMemo(() => turnsOf(held.asks, (c, save) => void pressCard(c, save).then((why) => { if (why) toast(why); else if (save) router.refresh(); })), [held.asks, toast, router]), done = last?.state === "done" && !!last.answer, closed = !!month?.blocked || held.away !== null;
+  const turns = useMemo(() => turnsOf(held.asks, (c, save) => void pressCard(c, save).then((why) => { if (why) toast(why); else if (save) router.refresh(); }), mendCard), [held.asks, toast, router]), done = last?.state === "done" && !!last.answer, closed = !!month?.blocked || held.away !== null;
 
   return (
     <Assistant
-      turns={empty && held.since && !held.opening ? [sinceTurn(held.since)] : turns} busy={busy || held.opening} onSend={(text) => ask(text)} onStop={stop} onClose={onClose} onNew={fresh}
+      turns={empty && held.since && !held.opening ? [sinceTurn(held.since)] : turns} busy={busy || held.opening} accept={FILE_TYPES} onSend={(text, files) => ask(text, false, files)} onStop={stop} onClose={onClose} onNew={fresh}
       title={held.title || undefined}
       about={sees ? { label: seesSaid(page, picked, lookOf(`?${query}`)?.thing.kind), onRemove: () => setUnseen(path) } : undefined}
       suggestions={held.asks.length || held.opening ? [] : [...readyFor(sees ? address : "/today", picked)]}
