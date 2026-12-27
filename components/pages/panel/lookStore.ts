@@ -52,7 +52,7 @@ export function openLook(link: string, among: readonly string[] = []): boolean {
     const own = stepsOf(whole, thing);
     const deep = open ? depth() + 1 : 1;
     lists[deep] = own.some((s) => s.key === thing.key) ? own.map((s) => s.href) : [...among];
-    write(href, deep, true, open ? title : undefined); told();
+    write(href, deep, true, open ? titles[depth()] : undefined); told();
   });
   return true;
 }
@@ -65,10 +65,11 @@ export function closeLook() {
   if (n > 0) goBack(n); else { write(null, 0, false); told(); }
 }
 /** What the open thing was opened from inside the panel, by its title; null = from the page itself. */
-export const cameFrom = (): string | null => { const n = kept(FROM); return depth() > 1 ? (typeof n === "string" && n ? n : "The one before") : null; };
-/** The title of what is open, for the way back to it. */
-let title = "";
-export function useLookTitle(now: string) { useEffect(() => { title = now; }, [now]); }
+export const cameFrom = (): string | null => { const n = kept(FROM); return depth() > 1 ? titles[depth() - 1] ?? (typeof n === "string" && n ? n : "The one before") : null; };
+/** The title of what stands at each depth, for the way back to it: a step to a neighbour changes the one beneath a kept Forward. */
+const titles: string[] = [];
+export function useLookTitle(now: string) { useEffect(() => { titles[depth()] = now; }, [now]); }
+export function forgetTitles() { titles.length = 0; }
 
 let steps: { key: string; href: string }[] = [], stepsFor: [string[], string] | null = null;
 /** The list of the arrows, for the thing open now. */
