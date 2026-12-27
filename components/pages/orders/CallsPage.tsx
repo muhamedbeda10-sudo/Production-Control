@@ -23,8 +23,8 @@ import type { PaintedOrder } from "@/lib/tracking/paintedNotOnMtr";
 const ReasonDialog = dynamic(() => import("./ReasonDialog").then((m) => m.ReasonDialog), { ssr: false });
 
 const NONE = "–", UNSAID = "No reason yet";
-/** How many rows of a group stand before the rest are asked for. */
-const SHOWN = 5;
+/** The rows a group shows at a time. */
+const SHOWN = 10;
 const some = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "" : "s"}`;
 
 export interface CallsHandover { painted: PaintedOrder[] | null; mtrTo: string | null; counts: HandoverCounts; /** May open the MTR's own rows. */ mtr: boolean }
@@ -62,7 +62,7 @@ export function CallsPage({ feed: first, later, lines, d, canNote, handover }: P
       <PageBar label="Orders: line, type and lists" on={type ? 1 : 0}
         filters={<>
           {lines.length > 1 && <Segmented label="Line" value={line ?? "all"} onChange={(v) => { setLine(v === "all" ? "" : v); setType(""); }} options={[{ value: "all", label: "All lines" }, ...lines.map((l) => ({ value: l, label: LINE_NAME[l] }))]} />}
-          <Select aria-label="Type" value={type} onChange={(e) => setType(e.target.value)} placeholder="Every type" options={types.map((t) => ({ value: t.value, label: `${t.label} (${formatFigure(t.count)})` }))} />
+          <span className="new-picks"><Select aria-label="Type" value={type} onChange={(e) => setType(e.target.value)} placeholder="Every type" options={types.map((t) => ({ value: t.value, label: `${t.label} (${formatFigure(t.count)})` }))} /></span>
         </>}
         actions={<>
           <Link href={to("order")}>Sort and show</Link><Link href={to("plans")}>Plans</Link><Link href={to("delays")}>Delay record</Link>
@@ -83,7 +83,7 @@ export function CallsPage({ feed: first, later, lines, d, canNote, handover }: P
         {boxesLine && <Section title={boxes.length > 1 ? "LV panels and meter boxes" : LINE_NAME[boxes[0]]} note={boxesLine} end={<Link href={to("plans", boxes[0])}>Open Plans</Link>} />}
         {painted && painted.length > 0 && <Folded title="Painted, ask Area 2 to take them" note={`${some(painted.length, "order")}, ${some(painted.reduce((n, o) => n + o.pieces, 0), "component")}`} {...fold("painted")}
           end={<Button icon={<Copy size={16} aria-hidden />} onClick={() => void copyPainted(painted).then((x) => toast(x.text))}>Copy the list</Button>}>
-          <DataTable label="Painted, ask Area 2 to take them" name="orders-painted" zoom={false} phone="cards" columns={paintedColumns(d)} rows={paintedKey(painted)} rowKey={(o) => o.key} rowTone={(o) => (o.daysLate === null ? undefined : "danger")} />
+          <DataTable label="Painted, ask Area 2 to take them" zoom={false} phone="cards" noun={{ one: "order", other: "orders" }} columns={paintedColumns(d)} rows={paintedKey(painted)} rowKey={(o) => o.key} rowTone={(o) => (o.daysLate === null ? undefined : "danger")} />
           <p className="new-foot new-links"><Link href={dayHref(handoverHref(), d)}>Search, print or Excel</Link>{handover?.mtr && <Link href={dayHref(handoverHref("mtr"), d)}>MTR rows and the last sync</Link>}{handover?.mtrTo && <span className="hd-muted">By the MTR to {formatDayShort(handover.mtrTo)}</span>}</p>
         </Folded>}
         {handover && !type && <Section title="Finished, to close" note={`All lines: ${handover.counts.tolog ? `${some(handover.counts.tolog, "row")} to log` : "everything finished is logged"}, ${formatFigure(handover.counts.logged)} on the closing log`}
@@ -106,12 +106,12 @@ function Folded({ title, note, open, toggle, end, children }: { title: string; n
 }
 
 function Orders({ label, rows, d, all, lines, tone, late = false, byStep = false, foot }: { label: string; rows: CallRow[]; d: PageDay; /** Every row, for the printer. */ all: boolean; lines: number; tone?: "danger" | "warning"; late?: boolean; byStep?: boolean; foot?: ReactNode }) {
-  const [more, setMore] = useState(false), rest = rows.length - SHOWN, few = !byStep && !more && !all && rest > 1;
   return (
     <>
-      <DataTable label={label} name={late ? "orders-late" : byStep ? "orders-rest" : "orders-soon"} zoom={false} phone="cards" noun={{ one: "order", other: "orders" }} columns={few ? columnsOf(d, late, lines).map((c) => ({ ...c, sortable: false, filterable: false })) : columnsOf(d, late, lines)} rows={few ? rows.slice(0, SHOWN) : rows} rowKey={(r) => r.key} rowTone={() => tone}
-        groupBy={byStep ? { key: (r) => HELD_LABEL[r.held], closed: () => rows.length > 12 && !all } : undefined} />
-      {(few || foot) && <p className="new-foot new-links">{few && <button type="button" className="new-link" onClick={() => setMore(true)}>{formatFigure(rest)} more</button>}{foot}</p>}
+      {/* no layout of its own to keep: "Sort and show" is the same orders with columns to pick and views to save */}
+      <DataTable label={label} zoom={false} phone="cards" noun={{ one: "order", other: "orders" }} columns={columnsOf(d, late, lines)} rows={rows} rowKey={(r) => r.key} rowTone={() => tone}
+        pageSize={byStep || all || rows.length <= SHOWN ? undefined : SHOWN} groupBy={byStep ? { key: (r) => HELD_LABEL[r.held], closed: () => rows.length > 12 && !all } : undefined} />
+      {foot && <p className="new-foot new-links">{foot}</p>}
     </>
   );
 }

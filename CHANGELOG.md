@@ -4,6 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **Orders opens on which orders to push and who to call** (#1324, ADR 0141): the late orders of the three lines under the department to ask, with the part numbers that hold each and the day it is expected; one reason for a whole group. Under them what will be late, what Area 2 has to take, what is finished and not closed, and the rest. Handover is no page of its own: its lists are inside Orders, and the old addresses open them.
+- **"Will be late" names a transformer order as soon as it is expected after its due day** (R015), not only in the last 3 working days. Panels and meter boxes, the reports, the KPIs and the morning alert are as they were. No production figure changes.
+- **One order can be read as a map** of its components, their stations and what each waits for (from #1318).
+
 ## 2026-12-27 morning 92, Riyadh (a model made before its order counts in its day #1321)
 
 - Deploy note: one add-only migration (`FactDept.noOrder`), nothing dropped or rewritten; the engine's version moves to B28, so the stored days are written again by themselves in the first minutes. Way back: release 91, master `9fe19d52`.

@@ -22,7 +22,7 @@ The state's first word says how firm a rule is: `assumed` may still change; any 
 | R012 | Units beyond their orders are counted, marked extra, and can be answered "extra, right" for that row and that quantity | | in use |
 | R013 | The "pieces on no order" warning counts the report's own day | | assumed, not agreed yet |
 | R014 | A recorded row is voided, never deleted | | in use, Today |
-| R015 | Will be late = due within 3 working days and expected after it (`lib/tracking/deliveryRisk.ts`) | Due on the 24th, expected on the 27th | in use |
+| R015 | Will be late, on the pages: a transformer order still open, not late, and expected after its due day, however far that is; a panel or a meter box = due within 3 working days and expected after it (`willBeLateOf`, `lib/tracking/deliveryRisk.ts`, ADR 0141). The KPIs, the reports and the morning alert keep the 3 days for every line | Due on the 24th, expected on the 27th: named from the day that is known | in use, agreed 27-12 |
 | R016 | A month plan will not finish when what is left over the working days left is more than the average the line finished over its last 7 recorded days, any order counted (`planGap`, `lib/tracking/decideFirst.ts`) | 60 left in 6 days needs 10 a day; 35 made in 7 days is 5 a day: it will not finish | in use |
 | R017 | A machine's usual day = the middle one of its last 10 worked days before the day shown, both shifts, none under 5 days. Under half of it is ▼, over double ▲; other work and sheets stand beside it, never in it (`lib/tracking/machineDays.ts`) | Days of 90, 100, 110, 400, 95: usual 100; 40 is ▼ | in use |
 | R018 | A machine stood long = 10 hours or more over the last 7 days | 6 and 5 hours: named; 9.5 hours: not | in use |

@@ -38,7 +38,7 @@ const NAMED = 2;
 function lackOf(label: string, left: number, parts: Pick<OrderParts, "components"> | undefined): { name: string; words: string; also: string } {
   const name = label.toLowerCase(), short = partsShort("Cut", label, parts);
   if (!short) return { name, words: `${formatFigure(left)} to cut`, also: `${several(left, name)} to cut` };
-  const nameOf = (p: (typeof short)[number]) => (p.no === null ? p.name : String(p.no)), at = (p: (typeof short)[number]) => `${nameOf(p)} (${formatFigure(p.done)} of ${formatFigure(p.needed)})`;
+  const nameOf = (p: (typeof short)[number]) => (p.no === null ? p.name : String(p.no)), at = (p: (typeof short)[number]) => `${nameOf(p)} (${formatFigure(Math.floor(p.done))} of ${formatFigure(p.needed)})`;
   const more = short.length - NAMED, word = short.length === 1 ? "part" : "parts";
   const said = `${word} ${list([...short.slice(0, NAMED).map(at), ...(more > 0 ? [`${formatFigure(more)} more`] : [])])}`;
   return { name, words: `missing ${said}`, also: `${name} ${said}` };

@@ -13,6 +13,10 @@ What Beda asked for since December that a new page must still do, by page. A box
 - [x] Side panel for details, dialog for a decision
 
 ## Orders
+- [x] Opens on the late orders of the three lines by who to call, each once, with the part numbers that hold it
+- [x] One reason for a group, orders taken out of it, and what will be done in one line
+- [x] What will be late, what Area 2 has to take, what is finished and not closed, the rest by station, each folded under what it adds up to
+- [x] A type of any line picked from one list
 - [x] By station: what is ready there, the late first
 - [x] By order: groups by station, BoM, week, due day; late, will be late, no reason; status, plan month, week, closed orders
 - [x] The part an order waits for, named
@@ -41,7 +45,7 @@ What Beda asked for since December that a new page must still do, by page. A box
 - [x] Machines beside their usual day; work outside the plan, each kind alone
 - [x] Opened by two readers who did not build it (24-12: code, security, use, look; also One order and Orders); their findings mended and tried again
 
-## Today and Handover
+## Today and the handover (inside Orders)
 - [x] "Decide first", 7 rows at most, the three lines together; each row opens the page its figure is from
 - [x] The four steps; every count equals the page it opens
 - [x] Each line by its types: planned, made, left, late, where most of it stands
