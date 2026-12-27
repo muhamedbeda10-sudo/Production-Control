@@ -41,7 +41,7 @@ const Explains = dynamic(() => import("@/components/pages/Explains").then((m) =>
 const AssistantOpen = dynamic(() => import("@/components/pages/assistant/AssistantOpen").then((m) => m.default).catch(() => Nothing), { ssr: false });
 const AssistantPanel = dynamic(() => import("@/components/pages/assistant/AssistantPanel").then((m) => m.default).catch(() => PartMissing), { ssr: false });
 const Ring = dynamic(() => import("@/components/pages/Ring").then((m) => m.default).catch(() => Nothing), { ssr: false });
-const LookPanel = dynamic(() => import("@/components/pages/panel/LookPanel").then((m) => m.default).catch(() => PartMissing), { ssr: false, loading: () => <div className="look-host" /> });
+const LookPanel = dynamic(() => import("@/components/pages/panel/LookPanel").then((m) => m.default).catch(() => PartMissing), { ssr: false, loading: () => <div className="thing-host" /> });
 const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice").then((m) => m.default).catch(() => PartMissing), { ssr: false });
 
 /** A fault in drawing a part of the frame takes that part away, and never the page with what is typed on it. */

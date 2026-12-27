@@ -8,9 +8,9 @@ import type { Push } from "@/lib/tracking/panelSays";
  *  sends the same words on. */
 export function PushCard({ push, more }: { push: Push; more?: ReactNode }) {
   return (
-    <section className="look-push" data-tone={push.tone} aria-label="What to push now">
+    <section className="thing-push" data-tone={push.tone} aria-label="What to push now">
       <div><b>{push.title}</b>{push.says && <p>{push.says}</p>}</div>
-      {(push.call || more) && <span>{push.call && <span className="look-call"><PhoneCall size={18} aria-hidden />Call {push.call}</span>}{more}</span>}
+      {(push.call || more) && <span>{push.call && <span className="thing-call"><PhoneCall size={18} aria-hidden />Call {push.call}</span>}{more}</span>}
     </section>
   );
 }

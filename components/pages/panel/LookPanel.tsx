@@ -29,7 +29,7 @@ export default function LookPanel({ href, thing, onClose }: { href: string; thin
     const onKey = (e: KeyboardEvent) => {
       if ((e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
       const on = e.target instanceof Element ? e.target : null, to = e.key === "ArrowUp" ? before : after;
-      if (!to || !on?.closest(".hd-panel:has(.look)") || on.closest("input,select,textarea,[role=combobox],[role=listbox],[role=grid],[role=radiogroup],[contenteditable=true],table") || document.querySelector(".hd-dialog,.hd-float")) return;
+      if (!to || !on?.closest(".hd-panel:has(.thing)") || on.closest("input,select,textarea,[role=combobox],[role=listbox],[role=grid],[role=radiogroup],[contenteditable=true],table") || document.querySelector(".hd-dialog,.hd-float")) return;
       e.preventDefault();
       panelLeave(() => stepLook(to));
     };
@@ -42,7 +42,7 @@ export default function LookPanel({ href, thing, onClose }: { href: string; thin
   useEffect(() => { shut.current = close; });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".hd-dialog,.hd-float,.hd-menu,[role=dialog][aria-modal=true]") || (e.target instanceof Element && (e.target.closest("[role=combobox][aria-expanded=true],[role=listbox]") || (e.target.closest(".hd-panel") && !e.target.closest(".look-host"))))) return;
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelector(".hd-dialog,.hd-float,.hd-menu,[role=dialog][aria-modal=true]") || (e.target instanceof Element && (e.target.closest("[role=combobox][aria-expanded=true],[role=listbox]") || (e.target.closest(".hd-panel") && !e.target.closest(".thing-host"))))) return;
       e.preventDefault(); e.stopImmediatePropagation();
       shut.current();
     };
@@ -53,8 +53,8 @@ export default function LookPanel({ href, thing, onClose }: { href: string; thin
   const frame = (title: string, sub: ReactNode, foot: ReactNode, body: ReactNode) => (
     <LookHost><SidePanel panelKey={thing.key} title={title} onClose={close} actions={foot}
       steps={at >= 0 && steps.length > 1 ? { keys: steps.map((s) => s.key), now: thing.key, onGo: (k) => { const to = steps.find((s) => s.key === k); if (to) panelLeave(() => stepLook(to.href)); } } : undefined}
-      sub={<>{sub}<span className="look-full">{canGoBack() && <Button icon={<ArrowLeft size={16} aria-hidden />} onClick={() => panelLeave(() => window.history.back())}>Back</Button>}<Button variant="main" icon={<Maximize2 size={16} aria-hidden />} onClick={full}>Open full page</Button></span></>}>
-      <InPanel.Provider value><div className="look">{dialog}{asks}{body}</div></InPanel.Provider>
+      sub={<>{sub}<span className="thing-full">{canGoBack() && <Button icon={<ArrowLeft size={16} aria-hidden />} onClick={() => panelLeave(() => window.history.back())}>Back</Button>}<Button variant="main" icon={<Maximize2 size={16} aria-hidden />} onClick={full}>Open full page</Button></span></>}>
+      <InPanel.Provider value><div className="thing">{dialog}{asks}{body}</div></InPanel.Provider>
     </SidePanel></LookHost>
   );
   if (!data) return frame(WHAT[thing.kind], "", null, error ? <Failed title={error} onRetry={again} /> : <Loading rows={8} />);

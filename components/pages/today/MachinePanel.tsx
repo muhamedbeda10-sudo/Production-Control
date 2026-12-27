@@ -14,7 +14,7 @@ export function MachinePanel({ steps, onClose, ...facts }: MachineFacts & { step
       <Link href={href("rows", { ...machineRowsAt(m), from, to: day })}>{m.station ? `All ${m.station.stage.toLowerCase()} rows, 7 days` : "Its rows, 7 days"}</Link>
       {floor && !m.station && <Link href={href("stops", { q: m.machine, span: "7", shift: "" })}>Its stops</Link>}
     </>}>
-      <div className="look"><MachineCards {...facts} /></div>
+      <div className="thing"><MachineCards {...facts} /></div>
     </SidePanel>
   );
 }

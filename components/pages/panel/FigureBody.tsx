@@ -29,22 +29,22 @@ export function FigureBody({ feed, frame }: { feed: FigurePanel; frame: (title: 
     <Button onClick={() => copy(`${title}, ${[feed.stage, when].filter(Boolean).join(", ")}`)}>Copy the figure</Button>
   </>, <>
     <Row>
-      {v?.target ? <Card title="Against the target" center><Dial value={v.n} of={v.target} unit={unit} tone={tone} /></Card> : <Card title="How many"><strong className="look-big">{formatFigure(n)}</strong><p className="look-note">{unit}, {formatFigure(sums.rows)} {sums.rows === 1 ? "row" : "rows"}</p></Card>}
+      {v?.target ? <Card title="Against the target" center><Dial value={v.n} of={v.target} unit={unit} tone={tone} /></Card> : <Card title="How many"><strong className="thing-big">{formatFigure(n)}</strong><p className="thing-note">{unit}, {formatFigure(sums.rows)} {sums.rows === 1 ? "row" : "rows"}</p></Card>}
       <Card title="Day and night" note={v?.target || v ? unit : "pieces"}>
         <LyingRows rows={(["Day", "Night"] as const).map((s) => ({ key: s, label: s, n: byShift[s], tone: byShift[s] ? "ok" : undefined }))} />
-        {!!v?.target && <p className="look-note">{v.n >= v.target ? `${formatFigure(v.n - v.target)} over the target` : `${formatFigure(v.target - v.n)} under the target`}</p>}
-        {!!v?.loose && <p className="look-note">and {formatFigure(v.loose)} pieces that make no whole unit yet</p>}
+        {!!v?.target && <p className="thing-note">{v.n >= v.target ? `${formatFigure(v.n - v.target)} over the target` : `${formatFigure(v.target - v.n)} under the target`}</p>}
+        {!!v?.loose && <p className="thing-note">and {formatFigure(v.loose)} pieces that make no whole unit yet</p>}
       </Card>
     </Row>
     {days.length > 1 && <Card title={`The last ${formatFigure(days.length)} recorded days`} note={madeNote(what.toLowerCase(), days)}><Made days={days} /></Card>}
-    {orders.some(([m]) => m) && <Card title="Which orders the pieces went to"><LyingRows wide rows={bars(orders, (m) => (m && line ? <Link href={traceHref({ mo: m, line })}>{short(m)}</Link> : "On no order"))} />{orders.length > FEW && <p className="look-note">and {formatFigure(orders.length - FEW)} more</p>}</Card>}
+    {orders.some(([m]) => m) && <Card title="Which orders the pieces went to"><LyingRows wide rows={bars(orders, (m) => (m && line ? <Link href={traceHref({ mo: m, line })}>{short(m)}</Link> : "On no order"))} />{orders.length > FEW && <p className="thing-note">and {formatFigure(orders.length - FEW)} more</p>}</Card>}
     {!feed.component && parts.length > 1 && <Card title="What was made"><LyingRows wide rows={bars(parts, (p) => <Named name={p || "No part name"} />)} /></Card>}
     {machines.length > 1 && <Card title="By machine"><LyingRows wide rows={bars(machines, (m) => m)} /></Card>}
     <Card title="Where it comes from" note={`${formatFigure(sums.rows)} ${sums.rows === 1 ? "row" : "rows"}`} end={papers.length > 1 && <Segmented label="Which paper" value={String(photo)} onChange={(x) => setPaper(Number(x))} options={papers.slice(0, 6).map((p, i) => ({ value: String(p), label: String(i + 1) }))} />}>
       {photo !== undefined && <Photo key={photo} recording={photo} set={feed.photos[photo]} band={rows.find((r) => r.recording === photo && r.place)?.place ?? null} keepTurn={false} />}
-      <div className="look-log">{(all ? rows : rows.slice(0, FEW)).map((r) => <div key={r.id}><small>{feed.day === feed.to ? r.shift : formatDayShort(r.day)}</small><b>{formatFigure(r.pieces)}</b><span>{[r.part || "No part name", r.partsName || (r.partsNo && `part ${r.partsNo}`)].filter(Boolean).join(", ")}</span><span className="look-note">{[r.machine, r.bom].filter(Boolean).join(", ")}</span></div>)}</div>
+      <div className="thing-log">{(all ? rows : rows.slice(0, FEW)).map((r) => <div key={r.id}><small>{feed.day === feed.to ? r.shift : formatDayShort(r.day)}</small><b>{formatFigure(r.pieces)}</b><span>{[r.part || "No part name", r.partsName || (r.partsNo && `part ${r.partsNo}`)].filter(Boolean).join(", ")}</span><span className="thing-note">{[r.machine, r.bom].filter(Boolean).join(", ")}</span></div>)}</div>
       {rows.length > FEW && !all && <Button variant="quiet" onClick={() => setAll(true)}>{sums.rows > rows.length ? `The first ${formatFigure(rows.length)}` : `All ${formatFigure(rows.length)}`} rows</Button>}
-      {!rows.length && <p className="look-note">No row stands behind it.</p>}
+      {!rows.length && <p className="thing-note">No row stands behind it.</p>}
     </Card>
   </>);
 }

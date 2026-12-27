@@ -38,7 +38,7 @@ export function StationBody({ feed, frame }: { feed: StationPanel; frame: FrameO
     {parts.length > 0 && <Row>{parts.slice(0, 4).map((p) => (
       <Card key={p.part} title={`${plural(p.part, 2).replace(/^./, (c) => c.toUpperCase())} wait on`} note={many(p.orders, "order")}>
         <LyingRows rows={p.rows.slice(0, 5).map((r) => ({ key: r.mo, label: <Link href={orderHref(r.mo)}>{short(r.mo)}</Link>, n: r.ready, tone: r.late ? "bad" : "mid" }))} />
-        {p.rows.length > 5 && <p className="look-note">and {formatFigure(p.rows.length - 5)} more, {many(p.rows.slice(5).reduce((n, r) => n + r.ready, 0), "unit")}</p>}
+        {p.rows.length > 5 && <p className="thing-note">and {formatFigure(p.rows.length - 5)} more, {many(p.rows.slice(5).reduce((n, r) => n + r.ready, 0), "unit")}</p>}
       </Card>
     ))}</Row>}
     {feed.made && <Card title={`What was ${DONE_LABEL[stage]}, last days`} note={madeNote(plural(feed.made.part, 2), feed.made.days)}><Made days={feed.made.days} /></Card>}
@@ -68,7 +68,7 @@ export function TypeBody({ feed, frame }: { feed: TypePanel; frame: FrameOf }) {
     <PushCard push={push} />
     <Row kind="ring">
       <Card title="Whole units" center><Ring value={sum.made} of={sum.planned} words={unit} /></Card>
-      <Card title={`The ${formatFigure(sum.left)} left`} note="by order"><LyingRows rows={open.slice(0, 7).map((o) => ({ key: o.mo, label: <Link href={orderHref(o.mo)}>{short(o.mo)}</Link>, n: o.left, tone: o.daysLate !== null ? "bad" : "mid", says: `${formatFigure(o.left)}${o.daysLate !== null ? `, late ${many(o.daysLate, "day")}` : ""}` }))} />{open.length > 7 && <p className="look-note">and {many(open.length - 7, "more order")}</p>}</Card>
+      <Card title={`The ${formatFigure(sum.left)} left`} note="by order"><LyingRows rows={open.slice(0, 7).map((o) => ({ key: o.mo, label: <Link href={orderHref(o.mo)}>{short(o.mo)}</Link>, n: o.left, tone: o.daysLate !== null ? "bad" : "mid", says: `${formatFigure(o.left)}${o.daysLate !== null ? `, late ${many(o.daysLate, "day")}` : ""}` }))} />{open.length > 7 && <p className="thing-note">and {many(open.length - 7, "more order")}</p>}</Card>
     </Row>
     {missing.length > 0 && <Card title="What each order still misses" note={`${unit} through each part's last station`}>
       <Misses columns={columns.slice(0, 8)} rows={missing.map((o) => ({ key: o.mo, name: <Link href={orderHref(o.mo)}>{short(o.mo)}</Link>, cells: columns.slice(0, 8).map((c) => { const x = o.cells[c.key]; return x ? { done: x.done, need: x.need, hold: x.holds !== null && c.label.toLowerCase() === o.heldPart.toLowerCase() } : null; }) }))} />

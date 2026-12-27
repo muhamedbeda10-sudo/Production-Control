@@ -404,21 +404,21 @@ p.new-links { display: flex; }
 
 /* What is open beside the page (ADR 0145): the page keeps its place in the frame and gives the panel room at its end, the
    panel stands still while the page scrolls. The page's own panel waits behind it, with all that is typed in it. */
-.hd-main:has(> .look-host) { --look-size: clamp(420px, var(--look-wide, 760px), 100% - 480px); position: relative; padding-inline-end: var(--look-size); }
-.hd-main > .look-host { position: absolute; z-index: var(--hd-z-panel); inset-block: 0; inset-inline-end: 0; inline-size: clamp(420px, var(--look-wide, 760px), 100% - 480px); }
-.look-host > .hd-panel { position: sticky; inset-block-start: 0; block-size: 100dvh; box-shadow: var(--m-high); }
-.look-edge { position: absolute; z-index: 1; inset-block: 0; inset-inline-start: -6px; inline-size: 12px; cursor: col-resize; touch-action: none; }
-.look-edge::after { content: ""; position: sticky; display: block; inset-block-start: calc(50dvh - 18px); inline-size: 4px; block-size: 36px; margin-inline: auto; border-radius: 4px; background: var(--hd-edge); }
-.look-edge:is(:hover, :focus-visible)::after { background: var(--hd-brand); }
-.hd-shell[data-corner] .hd-main:has(> .look-host) > .hd-corner { inset-inline-end: calc(var(--look-size) + 16px); }
-.hd-main:has(> .look-host) .hd-beside-open { grid-template-columns: minmax(0, 1fr); }
-.hd-main:has(> .look-host) .hd-beside-open > :is(.hd-panel, .hd-edge) { display: none; }
+.hd-main:has(> .thing-host) { --thing-size: clamp(420px, var(--thing-wide, 760px), 100% - 480px); position: relative; padding-inline-end: var(--thing-size); }
+.hd-main > .thing-host { position: absolute; z-index: var(--hd-z-panel); inset-block: 0; inset-inline-end: 0; inline-size: clamp(420px, var(--thing-wide, 760px), 100% - 480px); }
+.thing-host > .hd-panel { position: sticky; inset-block-start: 0; block-size: 100dvh; box-shadow: var(--m-high); }
+.thing-edge { position: absolute; z-index: 1; inset-block: 0; inset-inline-start: -6px; inline-size: 12px; cursor: col-resize; touch-action: none; }
+.thing-edge::after { content: ""; position: sticky; display: block; inset-block-start: calc(50dvh - 18px); inline-size: 4px; block-size: 36px; margin-inline: auto; border-radius: 4px; background: var(--hd-edge); }
+.thing-edge:is(:hover, :focus-visible)::after { background: var(--hd-brand); }
+.hd-shell[data-corner] .hd-main:has(> .thing-host) > .hd-corner { inset-inline-end: calc(var(--thing-size) + 16px); }
+.hd-main:has(> .thing-host) .hd-beside-open { grid-template-columns: minmax(0, 1fr); }
+.hd-main:has(> .thing-host) .hd-beside-open > :is(.hd-panel, .hd-edge) { display: none; }
 @media (max-width: 999px) {
-  .hd-main:has(> .look-host) { padding-inline-end: 0; }
-  .hd-main > .look-host { position: fixed; z-index: calc(var(--hd-z-panel) + 6); inset: 0; inline-size: auto; }
-  .look-edge { display: none; }
+  .hd-main:has(> .thing-host) { padding-inline-end: 0; }
+  .hd-main > .thing-host { position: fixed; z-index: calc(var(--hd-z-panel) + 6); inset: 0; inline-size: auto; }
+  .thing-edge { display: none; }
 }
-@media print { .look-host { display: none !important; } .hd-main:has(> .look-host) { padding-inline-end: 0 !important; } }
+@media print { .thing-host { display: none !important; } .hd-main:has(> .thing-host) { padding-inline-end: 0 !important; } }
 
 /* The menu's models: one sheet, five across, at rest above and lit below */
 .hd-root .nav-sign { --lit: 0; display: block; inline-size: 46px; block-size: 46px; background: url("../../components/pages/signs/signs.webp") calc(var(--at) * 25%) calc(var(--lit) * 100%) / 500% 200% no-repeat; transition: transform .18s ease-out; }

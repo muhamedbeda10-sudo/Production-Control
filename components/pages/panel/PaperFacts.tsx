@@ -31,9 +31,9 @@ export function PaperFacts({ rows }: { rows: readonly LogEntry[] }) {
     const at = e.extra !== undefined ? "outside" : e.went?.at ?? "nothing";
     return { key: at, label: WENT_LABEL[at], off: at !== "already" && at !== "step" };
   }), made = byName(rows, (e) => { const name = componentName(e.part) || "No part name"; return { key: name, label: <Named name={name} /> }; });
-  const more = (n: number) => n > 0 && <p className="look-note">and {formatFigure(n)} more</p>;
+  const more = (n: number) => n > 0 && <p className="thing-note">and {formatFigure(n)} more</p>;
   return (
-    <div className="look">
+    <div className="thing">
       <Row>
         <Card title="Where its pieces went" note={`${formatFigure(rows.reduce((n, e) => n + piecesOf(e), 0))} pieces, ${formatFigure(rows.length)} ${rows.length === 1 ? "row" : "rows"}`}><LyingRows wide rows={orders.rows} />{more(orders.more)}</Card>
         <Card title="What it made" note="pieces"><LyingRows wide rows={made.rows} />{more(made.more)}</Card>

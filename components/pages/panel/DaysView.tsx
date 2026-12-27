@@ -31,13 +31,13 @@ export function DaysView({ href, line, needs, ordered }: { href: string; line: P
   return (
     <>
       <Card title="The order day by day" note="drag it, or press play">
-        <div className="look-days">
+        <div className="thing-days">
           <Button icon={playing ? <Pause size={17} aria-hidden /> : <Play size={17} aria-hidden />} onClick={() => { if (!playing && at >= last) setPicked(0); setPlaying(!playing); }}>{playing ? "Stop" : "Play"}</Button>
           <input type="range" min={0} max={last} value={at} aria-label="Day" aria-valuetext={formatDayShort(day)} onChange={(e) => { setPlaying(false); setPicked(Number(e.target.value)); }} />
           <b>{formatDayShort(day)}</b>
         </div>
       </Card>
-      <Card title={`As it stood on ${formatDayShort(day)}`} note={`units out of ${formatFigure(ordered)}`}><StationGrid of={ordered} columns={columnsOf(stages)} rows={gridRowsOf(rows, stages)} main={held?.left ? held.key : null} />{gone.length > 0 && <p className="look-note">{gone.map((s) => RECORDED_AS[s]).join(" and ")} is not kept day by day.</p>}</Card>
+      <Card title={`As it stood on ${formatDayShort(day)}`} note={`units out of ${formatFigure(ordered)}`}><StationGrid of={ordered} columns={columnsOf(stages)} rows={gridRowsOf(rows, stages)} main={held?.left ? held.key : null} />{gone.length > 0 && <p className="thing-note">{gone.map((s) => RECORDED_AS[s]).join(" and ")} is not kept day by day.</p>}</Card>
       <Card title="Units moved each day" note="all its parts, at every station"><Bars unit="units moved" high={90} rows={shown.map((x, i) => ({ label: x.slice(8), n: moved[from + i] }))} now={at - from} onPick={(i) => { setPlaying(false); setPicked(from + i); }} /></Card>
     </>
   );

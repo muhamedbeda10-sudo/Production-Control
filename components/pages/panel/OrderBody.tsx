@@ -65,7 +65,7 @@ export function OrderBody({ feed, href, frame }: { feed: OrderPanel; href: strin
   const grid = making.length > 0 && <Card title="Every part at every station" note={`units out of ${formatFigure(f.ordered)}`}>
     <StationGrid of={f.ordered} columns={columnsOf(stages)} rows={gridRowsOf(needs, stages)} main={hold?.row.key ?? null}
       onCell={can.record && page.scope === "mo" ? (r, i) => { const need = needs.find((n) => n.key === r.key); if (need) panelLeave(() => { setView(""); setMend({ row: need, stage: stages[i] }); }); } : undefined} />
-    {can.record && page.scope === "mo" && hold && !mend && <p className="look-note">Press a red cell to record what was made there.</p>}
+    {can.record && page.scope === "mo" && hold && !mend && <p className="thing-note">Press a red cell to record what was made there.</p>}
   </Card>;
   const records: Partial<Record<View, ReactNode>> = {
     papers: <OrderPapers rows={papers} name={page.name} ofMany={page.scope === "bom"} line={line} hrefOf={at} />,
@@ -91,7 +91,7 @@ export function OrderBody({ feed, href, frame }: { feed: OrderPanel; href: strin
         {f.left > 0 && finish && <Ends rows={making} expected={finish.expected} day={day} due={row?.due ?? null} paceDays={finish.paceDays} />}
       </>}
       {!mend && <Card title="What happened last" end={papers.length > 0 && <Button variant="quiet" onClick={() => go("papers")}>All papers</Button>}>
-        {live.length === 0 ? <p className="look-note">No paper is recorded on it yet.</p> : <div className="look-log">{live.map((p) => <div key={p.id}><small>{p.day ? formatDayShort(p.day) : ""}</small><b>{p.stage}</b><span>{didSay(p)}</span><span className="look-note">{[p.machine, p.shift].filter(Boolean).join(", ")}</span></div>)}</div>}
+        {live.length === 0 ? <p className="thing-note">No paper is recorded on it yet.</p> : <div className="thing-log">{live.map((p) => <div key={p.id}><small>{p.day ? formatDayShort(p.day) : ""}</small><b>{p.stage}</b><span>{didSay(p)}</span><span className="thing-note">{[p.machine, p.shift].filter(Boolean).join(", ")}</span></div>)}</div>}
       </Card>}
     </>}
   </>);
@@ -103,10 +103,10 @@ function When({ late, due, finish, left, reading, reason }: { late: number | nul
   const tone: Tone = late !== null ? "bad" : left <= 0 ? "ok" : ends.some((e) => (e.lateBy ?? 0) > 0) ? "mid" : "ok";
   return (
     <Card title={late !== null ? "Late" : left <= 0 ? "Finished" : due ? "Due" : "Expected"}>
-      <strong className="look-big" data-tone={tone}>{late !== null ? `${formatFigure(late)} ${late === 1 ? "day" : "days"}` : left <= 0 ? "Done" : due ? formatDayShort(due) : last ? formatDayShort(last) : reading ? "…" : "Not known"}</strong>
+      <strong className="thing-big" data-tone={tone}>{late !== null ? `${formatFigure(late)} ${late === 1 ? "day" : "days"}` : left <= 0 ? "Done" : due ? formatDayShort(due) : last ? formatDayShort(last) : reading ? "…" : "Not known"}</strong>
       {late !== null && due && <p>Due {formatDayShort(due)}</p>}
       {left > 0 && (due || !last) && <p>{last ? `Expected ${formatDayShort(last)}` : reading ? "Expected day being worked out" : ends.length ? "No pace to expect by" : ""}</p>}
-      {late !== null && <p className="look-note">{reason ? `Reason: ${reason}` : "No reason written yet"}</p>}
+      {late !== null && <p className="thing-note">{reason ? `Reason: ${reason}` : "No reason written yet"}</p>}
     </Card>
   );
 }
@@ -119,7 +119,7 @@ function Ends({ rows, expected, day, due, paceDays }: { rows: readonly NeedRow[]
   return (
     <Card title="When each part is expected" note={due ? `due ${formatDayShort(due)}` : undefined}>
       <LyingRows wide least={14} rows={open.map((r) => { const e = expected[r.key], w = endWords(e, r.left); return { key: r.key, label: <Named name={r.name} />, n: e?.day ? between(day, e.day) : 0, open: !!e && !e.day, tone: w.tone, says: w.words }; })} />
-      <p className="look-note">A longer bar is a later day.{paceDays ? ` At the pace of the last ${formatFigure(paceDays)} recorded days.` : ""}</p>
+      <p className="thing-note">A longer bar is a later day.{paceDays ? ` At the pace of the last ${formatFigure(paceDays)} recorded days.` : ""}</p>
     </Card>
   );
 }

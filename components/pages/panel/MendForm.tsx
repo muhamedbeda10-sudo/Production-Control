@@ -24,13 +24,13 @@ export function MendForm({ mo, bom, line, day, row, stage, onClose, onSaved }: {
   return (
     <Card title={`Record ${row.name.toLowerCase()} on ${mo.replace(/^.*\/MO\//, "")}`} note="filled in from the red cell">
       {asks}
-      <form className="look-form" onSubmit={(e) => { e.preventDefault(); if (r.qty && r.shift) setSaving(true); }}>
+      <form className="thing-form" onSubmit={(e) => { e.preventDefault(); if (r.qty && r.shift) setSaving(true); }}>
         {pick("part", "Part")}{pick("stage", "Station")}{pick("machine", "Machine")}
         <Field label="Day"><DateInput label="Day" value={r.date} onChange={(v) => put({ date: v ?? day })} /></Field>
         <Field label="Shift"><Select placeholder="Day or night" options={SHIFT_PICKS} value={r.shift} onChange={(e) => put({ shift: e.target.value })} /></Field>
         <Field label="Parts #" optional><TextInput placeholder="1, 3-5" maxLength={60} value={r.partsNo} onChange={(e) => put({ partsNo: e.target.value })} /></Field>
         <Field label="Quantity on the paper"><NumberInput min={1} value={r.qty} onChange={(v) => put({ qty: v })} /></Field>
-        <div data-whole="" className="new-actions"><Button type="submit" variant="main" disabled={!r.qty || !r.shift} title={!r.qty || !r.shift ? "Write the shift and the quantity first" : undefined}>See what it changes</Button><Button onClick={onClose}>Cancel</Button><span className="look-note">Nothing is saved before you press Save.</span></div>
+        <div data-whole="" className="new-actions"><Button type="submit" variant="main" disabled={!r.qty || !r.shift} title={!r.qty || !r.shift ? "Write the shift and the quantity first" : undefined}>See what it changes</Button><Button onClick={onClose}>Cancel</Button><span className="thing-note">Nothing is saved before you press Save.</span></div>
       </form>
       {saving && <SaveTyped rows={[{ ...r, fg }]} into={null} onClose={() => setSaving(false)} onSaved={() => { setSaving(false); toast("Recorded"); onSaved(); }} />}
     </Card>

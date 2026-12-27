@@ -23,7 +23,7 @@ export function ShareView({ content }: { content: ShareContent }) {
   return (
     <Card title="A picture to send" note="paste it in WhatsApp" end={made && <span className="new-actions"><Button variant="main" icon={<Copy size={16} aria-hidden />} onClick={() => void copy()}>Copy it</Button><Button icon={<Download size={16} aria-hidden />} onClick={() => link.current?.click()}>Keep it</Button></span>}>
       {/* eslint-disable-next-line @next/next/no-img-element -- drawn here, no file of the server */}
-      {made ? <div className="look-share"><img src={made.url} alt={[content.to && `For ${content.to}`, content.title, content.about.join(", "), content.late].filter(Boolean).join(". ")} /><a ref={link} href={made.url} download={`${(content.about[0] ?? content.title).replace(/[^\w-]+/g, "-")}.png`} hidden>Keep it</a></div> : <Loading rows={5} />}
+      {made ? <div className="thing-share"><img src={made.url} alt={[content.to && `For ${content.to}`, content.title, content.about.join(", "), content.late].filter(Boolean).join(". ")} /><a ref={link} href={made.url} download={`${(content.about[0] ?? content.title).replace(/[^\w-]+/g, "-")}.png`} hidden>Keep it</a></div> : <Loading rows={5} />}
     </Card>
   );
 }

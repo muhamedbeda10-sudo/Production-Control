@@ -33,19 +33,19 @@ export function Pic({ name, size = 28 }: { name: string; size?: number }) {
   const which = PICTURES[name] ?? PICTURES[LOOKS.find(([re]) => re.test(name))?.[1] ?? "sheet"];
   return <Sign size={size} down={5}>{which.map(([of, from, to], i) => <SignBox key={i} of={of} from={from} to={to} />)}</Sign>;
 }
-export const Named = ({ name, children }: { name: string; children?: ReactNode }) => <span className="look-named"><Pic name={name} />{children ?? name}</span>;
+export const Named = ({ name, children }: { name: string; children?: ReactNode }) => <span className="thing-named"><Pic name={name} />{children ?? name}</span>;
 
 export function Card({ title, note, end, center, children }: { title?: ReactNode; note?: ReactNode; end?: ReactNode; center?: boolean; children: ReactNode }) {
-  return <section className="look-card" data-center={center || undefined}>{title && <h3>{title}{note && <small>{note}</small>}{end && <span className="look-end">{end}</span>}</h3>}{children}</section>;
+  return <section className="thing-card" data-center={center || undefined}>{title && <h3>{title}{note && <small>{note}</small>}{end && <span className="thing-end">{end}</span>}</h3>}{children}</section>;
 }
-export const Row = ({ kind = "even", children }: { kind?: "even" | "three" | "ring"; children: ReactNode }) => <div className="look-row" data-kind={kind}>{children}</div>;
+export const Row = ({ kind = "even", children }: { kind?: "even" | "three" | "ring"; children: ReactNode }) => <div className="thing-row" data-kind={kind}>{children}</div>;
 
 /** How many of how many, as a ring that closes. */
 export function Ring({ value, of, words, tone = "ok" }: { value: number; of: number; words?: string; tone?: Tone }) {
   const round = 2 * Math.PI * 66, part = of > 0 ? Math.min(1, value / of) : 0;
   return (
-    <div className="look-ring" data-tone={tone}>
-      <svg viewBox="0 0 160 160" aria-hidden><circle cx="80" cy="80" r="66" className="look-rest" />{part > 0 && <circle cx="80" cy="80" r="66" className="look-part" strokeDasharray={`${round * part} ${round}`} transform="rotate(-90 80 80)" />}</svg>
+    <div className="thing-ring" data-tone={tone}>
+      <svg viewBox="0 0 160 160" aria-hidden><circle cx="80" cy="80" r="66" className="thing-rest" />{part > 0 && <circle cx="80" cy="80" r="66" className="thing-part" strokeDasharray={`${round * part} ${round}`} transform="rotate(-90 80 80)" />}</svg>
       <span><b>{f(value)}</b><small>of {f(of)}</small>{words && <small>{words}</small>}</span>
     </div>
   );
@@ -53,14 +53,14 @@ export function Ring({ value, of, words, tone = "ok" }: { value: number; of: num
 /** A figure against its target, as half a dial. */
 export function Dial({ value, of, unit, tone }: { value: number; of: number; unit: string; tone: Tone }) {
   const round = Math.PI * 70, part = of > 0 ? Math.min(1, value / of) : 0;
-  return <div className="look-dial" data-tone={tone}><svg viewBox="0 0 170 92" aria-hidden><path d="M15 85a70 70 0 0 1 140 0" className="look-rest" />{part > 0 && <path d="M15 85a70 70 0 0 1 140 0" className="look-part" strokeDasharray={`${round * part} ${round}`} />}</svg><b>{f(value)}</b><small>{unit}, target {f(of)}</small></div>;
+  return <div className="thing-dial" data-tone={tone}><svg viewBox="0 0 170 92" aria-hidden><path d="M15 85a70 70 0 0 1 140 0" className="thing-rest" />{part > 0 && <path d="M15 85a70 70 0 0 1 140 0" className="thing-part" strokeDasharray={`${round * part} ${round}`} />}</svg><b>{f(value)}</b><small>{unit}, target {f(of)}</small></div>;
 }
 export interface Bar { label: string; /** Null = nothing was recorded. */ n: number | null; tone?: Tone }
 /** Days side by side; `line` = a target or the usual, drawn across; the card's note names it. */
 export function Bars({ rows, line, high = 120, now, unit, onPick }: { rows: readonly Bar[]; line?: number | null; high?: number; /** The one on screen. */ now?: number; unit: string; onPick?: (i: number) => void }) {
   const most = Math.max(...rows.map((r) => r.n ?? 0), line ?? 0, 1);
   return (
-    <div className="look-bars" style={{ "--high": `${high}px` } as CSSProperties} data-many={rows.length > 10 || undefined}>
+    <div className="thing-bars" style={{ "--high": `${high}px` } as CSSProperties} data-many={rows.length > 10 || undefined}>
       {!!line && <em style={{ insetBlockEnd: 24 + (line / most) * high }} />}
       {rows.map((r, i) => {
         const inside = <><b>{r.n === null ? "–" : f(r.n)}</b><i style={{ blockSize: r.n ? Math.max(3, (r.n / most) * high) : 0 }} /><small>{r.label}</small></>;
@@ -73,22 +73,22 @@ export interface Lying { key: string; label: ReactNode; n: number; tone?: Tone; 
 /** Names one under the other, each with its bar. */
 export function LyingRows({ rows, wide, least = 1 }: { rows: readonly Lying[]; /** Room for longer names. */ wide?: boolean; /** What a full bar stands for at least, so one day does not look like a month. */ least?: number }) {
   const most = Math.max(...rows.map((r) => r.n), least);
-  return <div className="look-lying" data-wide={wide || undefined} data-look-list="">{rows.map((r) => <div key={r.key} data-tone={r.tone}><span>{r.label}</span><i>{r.open ? <u data-open="" /> : <u style={{ inlineSize: `${(r.n / most) * 100}%` }} />}</i><b>{r.says ?? f(r.n)}</b></div>)}</div>;
+  return <div className="thing-lying" data-wide={wide || undefined} data-look-list="">{rows.map((r) => <div key={r.key} data-tone={r.tone}><span>{r.label}</span><i>{r.open ? <u data-open="" /> : <u style={{ inlineSize: `${(r.n / most) * 100}%` }} />}</i><b>{r.says ?? f(r.n)}</b></div>)}</div>;
 }
 export interface GridRow { key: string; name: string; need: number; cells: (number | null)[]; /** The column it is held at. */ hold: number | null }
 /** Every part at every station: a cell fills up with the units done there; the one that holds the order stands in red
  *  with its own mark. `onHold` = a press on a cell that is not full. */
 export function StationGrid({ of, columns, rows, main, onCell }: { of: number; columns: string[]; rows: readonly GridRow[]; /** The row that holds the order. */ main: string | null; onCell?: (row: GridRow, column: number) => void }) {
   return (
-    <div className="look-grid" role="table" aria-label="Every part at every station" style={{ "--cols": columns.length } as CSSProperties}>
+    <div className="thing-grid" role="table" aria-label="Every part at every station" style={{ "--cols": columns.length } as CSSProperties}>
       <div role="row"><span role="columnheader"><span className="hd-sr">Part</span></span>{columns.map((c) => <small role="columnheader" key={c}>{c}</small>)}</div>
       {rows.map((r) => (
         <div role="row" key={r.key}>
-          <span role="rowheader" className="look-named"><Pic name={r.name} />{r.name}{r.need !== of && <small>of {f(r.need)}</small>}</span>
+          <span role="rowheader" className="thing-named"><Pic name={r.name} />{r.name}{r.need !== of && <small>of {f(r.need)}</small>}</span>
           {r.cells.map((n, i) => {
             if (n === null) return <span role="cell" key={i} data-none="" aria-label={`${r.name} is not made at ${columns[i].toLowerCase()}`} />;
             const hold = r.hold === i, style = { "--part": `${r.need ? Math.min(1, n / r.need) * 100 : 100}%` } as CSSProperties, words = `${r.name}, ${columns[i].toLowerCase()}: ${f(n)} of ${f(r.need)}${hold ? ", held here" : ""}`;
-            return <span role="cell" key={i}>{hold && onCell ? <button type="button" className="look-cell" data-hold={r.key === main ? "main" : ""} style={style} aria-label={`${words}. Record it`} onClick={() => onCell(r, i)}><b>{f(n)}</b></button> : <span className="look-cell" data-hold={hold ? (r.key === main ? "main" : "") : undefined} data-zero={n === 0 || undefined} style={style} aria-label={words}><b>{f(n)}</b></span>}</span>;
+            return <span role="cell" key={i}>{hold && onCell ? <button type="button" className="thing-cell" data-hold={r.key === main ? "main" : ""} style={style} aria-label={`${words}. Record it`} onClick={() => onCell(r, i)}><b>{f(n)}</b></button> : <span className="thing-cell" data-hold={hold ? (r.key === main ? "main" : "") : undefined} data-zero={n === 0 || undefined} style={style} aria-label={words}><b>{f(n)}</b></span>}</span>;
           })}
         </div>
       ))}
@@ -98,7 +98,7 @@ export function StationGrid({ of, columns, rows, main, onCell }: { of: number; c
 /** What each order still misses: a small column for each component, filled as far as it is done. */
 export function Misses({ columns, rows }: { columns: { key: string; label: string }[]; rows: { key: string; name: ReactNode; cells: ({ done: number; need: number; hold: boolean } | null)[] }[] }) {
   return (
-    <div className="look-misses" data-look-list="" style={{ "--cols": columns.length } as CSSProperties}>
+    <div className="thing-misses" data-look-list="" style={{ "--cols": columns.length } as CSSProperties}>
       <span />{columns.map((c) => <small key={c.key}><Pic name={c.label} size={30} />{c.label}</small>)}
       {rows.map((r) => <Fragment key={r.key}><span>{r.name}</span>{r.cells.map((c, i) => (c ? <i key={i} data-hold={c.hold || undefined}><u style={{ blockSize: `${c.need ? Math.min(1, c.done / c.need) * 100 : 0}%` }} /><b>{f(c.done)}<small>/{f(c.need)}</small></b></i> : <i key={i} data-none="" />))}</Fragment>)}
     </div>
