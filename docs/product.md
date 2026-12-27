@@ -33,7 +33,7 @@ Who: Beda, planner and the only person in the app. Claude records the day's pape
 | Setup | Correct what the figures read | Same functions with the library's parts | 4 | Live |
 | API, Excel | Claude's work, the manager's file | Untouched: same answers, the file identical by cells | | Kept |
 
-**Where a chart stands (#1333):** only where a person would have to work the answer out of a table, over figures the page already has; it says its finding as its title, and the rows are one press away. One order and Setup's parts map: what each part is enough for. Plans: how each plan grew, the week by day. Today: a department's components against their target. Stops: hours by machine and cause. None on the Production report, the order's progress table, recording, attendance, the handover, the delay record or Setup's tables.
+**Where a chart stands (#1333):** only where a person would have to work the answer out of a table, over figures the page already has; it says its finding as its title, and the rows are one press away. One order and Setup's parts map: what each part is enough for. Plans: how each plan grew, the week by day. Today: a department's components against their target. Orders to push: each order's components, the one that holds it marked. Stops: hours by machine and cause. None on the Production report, the order's progress table, recording, attendance, the handover, the delay record or Setup's tables.
 
 Orders opened by station once, because one order can have components ready at several stations at once. What it was opened for is a call to one department, so it opens on the orders to push and each group leads to all that waits at its station, late or not.
 

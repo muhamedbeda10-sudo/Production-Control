@@ -59,6 +59,7 @@ const ON: Record<Exclude<SaidOn, "outside">, Words> = {
   calls: {
     "Left": { counts: "Whole units of the order still to finish, of what it asks.", source: BOTH },
     "Expected": { counts: "The day the order finishes at the pace of the stations it still needs.", rule: "An order in Will be late is worked out by its line: all the line owes up to it, over its target a day.", source: PAPERS },
+    "Components finished": { counts: "A bar a component, as high as its units finished here of the units ordered. The marked one holds the order.", rule: "An empty bar is not begun; a line alone, the order has no such component. A unit bought outside counts as ready.", source: BOTH },
     "What holds it": { counts: "The component furthest behind, where it stands and the parts it waits for." },
   },
   now: {

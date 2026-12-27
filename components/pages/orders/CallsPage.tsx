@@ -23,6 +23,8 @@ import type { PaintedOrder } from "@/lib/tracking/paintedNotOnMtr";
 import { useLinePicks } from "./LinePicks";
 import { OrdersTabs } from "./OrdersTabs";
 
+// drawn on the server too: its code alone comes after the page's
+const PartBars = dynamic(() => import("hadi-ui/production").then((m) => m.PartBars));
 const ReasonDialog = dynamic(() => import("./ReasonDialog").then((m) => m.ReasonDialog), { ssr: false });
 
 const NONE = "–", UNSAID = "No reason yet";
@@ -111,24 +113,24 @@ function Orders({ label, rows, d, all, lines, tone, late = false, byStep = false
   return (
     <>
       {/* no layout of its own to keep: "Sort and show" is the same orders with columns to pick and views to save */}
-      <DataTable label={label} zoom={false} phone="cards" noun={{ one: "order", other: "orders" }} columns={columnsOf(d, late, lines)} rows={rows} rowKey={(r) => r.key} rowTone={() => tone}
+      <DataTable label={label} zoom={false} phone="cards" noun={{ one: "order", other: "orders" }} columns={columnsOf(d, late, lines, rows.some((r) => r.bars.length > 7))} rows={rows} rowKey={(r) => r.key} rowTone={() => tone}
         pageSize={byStep || all || rows.length <= SHOWN ? undefined : SHOWN} groupBy={byStep ? { key: (r) => HELD_LABEL[r.held], closed: () => rows.length > 12 && !all } : undefined} />
       {foot && <p className="new-foot new-links">{foot}</p>}
     </>
   );
 }
 
-function columnsOf(d: PageDay, late: boolean, lines: number): Column<CallRow>[] {
+function columnsOf(d: PageDay, late: boolean, lines: number, /** A meter box has eight components. */ many: boolean): Column<CallRow>[] {
   return [
-    { id: "mo", header: "Order", value: (r) => r.mo, width: 175, pinned: true, cell: (r) => <span className="new-two"><Link href={dayHref(traceHref({ mo: r.mo, line: r.line }), d)}><b>{r.mo}</b></Link>{(r.urgent || r.noMap) && <span>{r.urgent && <Badge>Urgent</Badge>}{r.noMap && <> <Link href={partsMapHref(r.line, r.bom)}>No parts map</Link></>}</span>}</span> },
-    { id: "type", header: "Type", value: (r) => r.type, width: 125, cell: (r) => (lines > 1 && r.line !== "TR" ? <span className="new-two"><span>{r.type}</span><span className="hd-muted">{LINE_NAME[r.line]}</span></span> : r.type) },
+    { id: "mo", header: "Order", value: (r) => r.mo, width: 175, pinned: true, cell: (r) => <span className="new-two"><Link href={dayHref(traceHref({ mo: r.mo, line: r.line }), d)}><b>{r.mo}</b></Link><span className="hd-muted">{r.type}{lines > 1 && r.line !== "TR" ? `, ${LINE_NAME[r.line].toLowerCase()}` : ""}</span>{(r.urgent || r.noMap) && <span>{r.urgent && <Badge>Urgent</Badge>}{r.noMap && <> <Link href={partsMapHref(r.line, r.bom)}>No parts map</Link></>}</span>}</span> },
     { id: "left", header: "Left", value: (r) => r.left, kind: "number", width: 115, cell: (r) => <><b>{formatFigure(r.left)}</b> of {formatFigure(r.required)}</> },
     late ? { id: "late", header: "Days late", value: (r) => r.daysLate, kind: "number", width: 105, cell: (r) => <b>{formatFigure(r.daysLate ?? 0)}</b> }
       : { id: "due", header: "Due", value: (r) => r.due, kind: "date", width: 150, cell: (r) => (!r.due ? NONE : r.due < d.day ? <span className="new-two"><span>{formatDayShort(r.due)}</span><span className="hd-muted">rest on no weekly sheet</span></span> : formatDayShort(r.due)) },
+    { id: "parts", header: "Components finished", value: (r) => r.bars.filter((b) => b.applies && b.done >= r.required).length, width: many ? 250 : 215, filterable: false, cell: (r) => (r.bars.length ? <PartBars name={r.mo} quantity={r.required} parts={r.bars} heldAt={r.holdsBar ?? undefined} /> : NONE) },
     { id: "expected", header: "Expected", value: (r) => r.expected, width: 145, cell: (r) => (r.expected ? r.expectedSays : <span className="hd-muted">{r.expectedSays || "Being worked out"}</span>) },
     { id: "holds", header: "What holds it", value: (r) => r.holds, width: 320, cell: (r) => <span className="new-two">{r.holds}</span> },
     late ? { id: "why", header: "Why late", value: (r) => r.reason ?? UNSAID, width: 165, cell: (r) => (r.reason ? <span title={r.words || undefined}>{r.reason}</span> : <span className="hd-muted" title={r.words || undefined}>{UNSAID}</span>) }
-      : { id: "step", header: "Waits at", value: (r) => HELD_LABEL[r.held], width: 165 },
+      : { id: "step", header: "Waits at", value: (r) => HELD_LABEL[r.held], width: 130 },
   ];
 }
 

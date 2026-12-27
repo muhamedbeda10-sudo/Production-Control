@@ -8,6 +8,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
   - One order, and Setup › Parts maps (**Enough for**): the whole units each key part's pieces make beside the units ordered, the shortest first, station by station.
   - Plans: how each month's plan came to what it asks for, from the first plan to the plan now, a step a day; the week by its days, asked and finished, and how much of what is left came from earlier weeks.
   - Today: a department's share opens its components against their target; its rows are one press further.
+  - Orders, To push: each order's components as small bars, the one that holds it marked; the names and figures under the mouse or a press. The type stands under the order's number.
   - Records, stops: the hours by machine and cause over the table.
   - Reports: within a line, a component and a shift keep one colour on every chart, on the screen and in the Excel file, whichever came first; a stack keeps one order; a chart draws up to eight series (a machine that made seven components showed six), and a stack of more sums the smallest as Other, so its bar is the whole (painting and welding left them out).
 
