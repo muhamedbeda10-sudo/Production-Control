@@ -6,6 +6,15 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 Nothing yet.
 
+## 2026-12-27 evening 118, Riyadh (a BoM and a day as a tree #1398)
+
+- Deploy note: no migration, no figure changed. Way back: release 117, master `8d8b00dc`.
+- **A BoM is a tree** (#1398), on the three lines: an order opens on what it is made of, its components stage by stage, and the parts of the one pressed with their pieces a unit, how far each is, their papers and machines. The same tree in the side panel, in Setup's parts maps and in the round menu ("Tree"); the table is one press away.
+- **The map is mended on the tree** (#1398): a part the papers write and the map lacks, or a line the map's check refuses, stands out with its pieces, and is put right there: what it changes is shown first, then an undo.
+- **The day by BoM** (#1398), Records, All rows: what the papers made of each BoM, the whole units it came to, and what the next unit waits for.
+- **Where loose pieces could go** (#1398), Today, outside the orders: the nearest BoM whose open orders still need them, by the parts maps and the code; "Put it there" opens the row's own fix, with an undo. A suggestion only.
+- The assistant and the reports read the three (`bomTree`, `dayTree`, `looseParts`). No figure and no rule changed.
+
 ## 2026-12-27 evening 117, Riyadh (Hadi 0.25.1 #1397)
 
 - Deploy note: no migration, no figure changed. Way back: release 116, master `d2847cad`.

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { mapPaste } from "@/lib/tracking/paste";
 import { prisma } from "@/lib/db";
 import { audited } from "@/lib/server/audited";
+import { oncePerInputs } from "@/lib/server/perInputs";
 import { inputsChanged, reviewInputsChange, trackingInputs, trackingWrite } from "@/lib/server/tracking";
 import { PMAP_COLS, type Cell, type Grid, type TrackInputs } from "@/lib/tracking/engine";
 import { COUNTED, voidedCells } from "@/lib/tracking/inputs";
@@ -102,6 +103,9 @@ async function storedRows(): Promise<{ at: number | null; rows: StoredRow[] }> {
   }, { isolationLevel: "RepeatableRead" });
 }
 
+/** The same rows for a reader, read once per change of them; what plans or writes a change reads its own (`storedRows`). */
+const readRows = oncePerInputs(storedRows, 1);
+
 /** The plan's models of a line, one per order: TR its BoMs, a box line its FGs (`planFgs`) and the designs that split
  *  one FG (`planDesigns`, #1165), with the map line a new map of it takes. */
 function planModelsOf(line: ProductLine, inp: TrackInputs): { model: string; line: string }[] {
@@ -149,7 +153,7 @@ export async function countedMap(line: ProductLine, ask: { of?: string; mo?: str
  *  (an order's own question), gives the map the engine counts its papers by (of one component when it is named): its
  *  own, its FG's, its line's; none of them = no map, never another product's. */
 export async function partsMapView(line: ProductLine, model: string | null, counts?: { mo?: string; fg?: string; component?: string }): Promise<PartsMapView | null> {
-  const [inp, { at, rows }] = await Promise.all([trackingInputs(), storedRows()]);
+  const [inp, { at, rows }] = await Promise.all([trackingInputs(), readRows()]);
   if (at === null || !inp) return null;
   const models = modelsOf(line, rows, inp), named = (name: string) => models.find((m) => norm(m.model) === norm(name));
   const picked = !model && !counts ? models[0] : (!counts && named(model!)) || countedBy(mapNamesFor(line, inp.plans[line === "TR" ? "TX" : line], { model: model ?? "", ...counts }));
@@ -340,7 +344,7 @@ export async function saveMapChanges(changes: readonly PartsMapChange[], at: num
 /** A line's maps as the BoM parts check reads them (#529): each map's live lines in the engine's order, by its model
  *  (lower case), and the line's parts list. Null while the inputs are not loaded. */
 export async function liveMapsOf(line: ProductLine): Promise<{ maps: Map<string, CheckLine[]>; parts: string[] } | null> {
-  const [inp, { at, rows }] = await Promise.all([trackingInputs(), storedRows()]);
+  const [inp, { at, rows }] = await Promise.all([trackingInputs(), readRows()]);
   if (!inp || at === null) return null;
   const maps = new Map<string, CheckLine[]>();
   for (const r of rows) if (r.line === line && !r.voidedAt && r.model) groupPush(maps, r.model, { id: r.id, fields: mapLineFields(r.cells) });

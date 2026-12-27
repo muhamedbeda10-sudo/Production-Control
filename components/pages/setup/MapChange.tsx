@@ -14,7 +14,7 @@ import type { LogEntry } from "@/lib/tracking/recordingLog";
 import { mapLineWords } from "./tableWords";
 
 /** One change of a parts map's line: a new one (`initial`: what it starts from), or a line edited, voided or put back. */
-export type MapChange = { kind: "add"; initial?: Partial<MapLineFields> } | { kind: "edit" | "void" | "restore"; row: MapRowView };
+export type MapChange = { kind: "add"; initial?: Partial<MapLineFields> } | { kind: "edit" | "void" | "restore"; row: MapRowView; /** The reason it opens with. */ why?: string };
 type Reviewed = Extract<Awaited<ReturnType<typeof reviewMapLine>>, { ok: true }>["data"];
 
 const BLANK: MapLineFields = { component: "", partNo: null, name: "", pcs: 1, key: false, bent: false, libNames: [] };
@@ -26,10 +26,10 @@ const DRAWING_SEP = " / ";
  *  another change is asked again; nothing is written before the save. */
 export function MapChangeDialog({ line, model, parts, change, onClose, onSaved }: { line: ProductLine; model: string; parts: readonly string[]; change: MapChange; onClose: () => void; onSaved: (what: string) => void }) {
   const [first] = useState(() => (change.kind === "add" ? { ...BLANK, ...change.initial } : fieldsOf(change.row)));
-  const [fields, setFields] = useState(first), [drawings, setDrawings] = useState((first.libNames ?? []).join(DRAWING_SEP)), [reason, setReason] = useState("");
+  const [fields, setFields] = useState(first), [drawings, setDrawings] = useState((first.libNames ?? []).join(DRAWING_SEP)), [reason, setReason] = useState(("why" in change && change.why) || "");
   const [review, setReview] = useState<Reviewed | null>(null), [error, setError] = useState(""), [busy, start] = useTransition();
   const typing = change.kind === "add" || change.kind === "edit", voiding = change.kind === "void";
-  const dirty = (typing && JSON.stringify(fields) !== JSON.stringify(first)) || reason.trim() !== "";
+  const dirty = (typing && JSON.stringify(fields) !== JSON.stringify(first)) || reason.trim() !== (("why" in change && change.why) || "");
   useUnsaved(dirty && "The line typed here");
   const what = change.kind === "add" ? "" : mapLineWords(change.row);
   const set = (part: Partial<MapLineFields>) => { setReview(null); setError(""); setFields((f) => ({ ...f, ...part })); };

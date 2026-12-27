@@ -34,6 +34,7 @@ import { DayTabs } from "@/components/pages/today/DayTabs";
 import { isExtra, rowsOf, undoOf, useRecords, whatOf } from "./useRecords";
 import { RowKey, Ticked, usePastedRows, useRowWork, useTyped } from "./useRowWork";
 import { LineFilter, Strip } from "@/components/pages/strip/Strip";
+import { RowsOrTree } from "@/components/pages/tree/RowsOrTree";
 import { Choice } from "@/components/pages/strip/Choice";
 import { Choices, useChoices } from "@/components/pages/strip/Choices";
 import { useShown } from "@/components/pages/strip/useShown";
@@ -240,7 +241,7 @@ export function RowsView({ d, feed, view, canFix, canRecord, canAccept, floor, m
       <DataPage
         title={looking ? "Records to look at" : "All recorded rows"}
         strip={<>
-          <Strip label="Records" views={<DayTabs here={view} records floor={floor} counts={{ look: r.rows.filter(r.needsLook).length }} />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
+          <Strip label="Records" views={<DayTabs here={view} records floor={floor} counts={{ look: r.rows.filter(r.needsLook).length }} />} sub={!looking && !isPeriod && <RowsOrTree tree={false} />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
             filters={looking ? groups.length > 1 && <span className="new-narrow"><Choice label="Machine and shift" all="Every machine" value={inGroup} onChange={setGroup} options={groups.map(([g, n]) => ({ value: g, label: g.replace("~", ", "), count: n }))} /></span> : <>
               <DateRange label="Several days" value={isPeriod ? { from: feed.from, to: feed.to } : null} onChange={(p) => go(p && p.from < p.to ? { from: p.from, to: p.to, day: p.to } : { from: "", to: "" })} />
               <Choices label="Stage" value={stages} onChange={setStages} options={stageNames.map((s) => ({ value: s, label: s, count: lineRows.filter((e) => e.stage === s && !e.voided).length }))} />

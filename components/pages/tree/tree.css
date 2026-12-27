@@ -1,0 +1,105 @@
+/* The tree of a BoM and of a day (#1398): a root, its branches, the leaves of the open one, tied by lines. */
+.tree { --line: var(--hd-edge); --gap: 12px; --drop: 22px; container: tree / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); font-size: 15px; font-variant-numeric: tabular-nums; }
+.tree :is(ul, h3, p) { margin: 0; padding: 0; list-style: none; }
+.tree :is(small, .tree-quiet) { font-size: 14px; color: var(--hd-muted); font-weight: 400; }
+.tree [data-tone="ok"] { --tone: var(--hd-brand); }
+.tree [data-tone="mid"] { --tone: var(--hd-warning); }
+.tree [data-tone="bad"] { --tone: var(--hd-danger); }
+.tree [data-tone="rest"] { --tone: var(--hd-edge); }
+.tree :is(.tree-stem, .tree-leaf) > button { font: inherit; color: inherit; text-align: start; cursor: pointer; }
+
+.tree-root { position: relative; justify-self: center; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; max-inline-size: min(100%, 980px); padding: 14px 20px; border: 1.5px solid var(--tone); border-radius: 18px; background: var(--hd-surface); }
+.tree-root strong { display: block; font-size: 26px; line-height: 1.15; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.tree-made { display: flex; flex-wrap: wrap; gap: 4px 14px; font-weight: 600; }
+.tree-root p { margin-block-start: 4px; }
+.tree-root::after { content: ""; position: absolute; inset-block-start: 100%; inset-inline-start: calc(50% - 1px); inline-size: 2px; block-size: var(--drop); background: var(--line); }
+.tree-ring { position: relative; inline-size: 74px; flex: none; }
+.tree-ring svg { display: block; }
+.tree-ring circle { fill: none; stroke: var(--hd-track); stroke-width: 8; }
+.tree-ring [data-part] { stroke: var(--hd-brand); stroke-linecap: round; }
+.tree-ring b { position: absolute; inset: 0; display: grid; place-content: center; font-size: 17px; }
+
+/* side by side under one line; the open one's leaves in a frame under them all */
+.tree-branches { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); margin-block-start: var(--drop); }
+.tree-branch { display: contents; }
+.tree-stem { position: relative; grid-row: 1; padding: var(--drop) calc(var(--gap) / 2) 0; display: grid; }
+.tree-stem::before { content: ""; position: absolute; inset-block-start: 0; inset-inline: 0; block-size: 2px; background: var(--line); }
+.tree-branch:first-child .tree-stem::before { inset-inline-start: calc(50% - 1px); }
+.tree-branch:last-child .tree-stem::before { inset-inline-end: calc(50% - 1px); }
+.tree-stem::after { content: ""; position: absolute; inset-block-start: 0; inset-inline-start: calc(50% - 1px); inline-size: 2px; block-size: var(--drop); background: var(--line); }
+.tree-stem > button { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid var(--hd-card-line); border-block-start: 4px solid var(--tone); border-radius: 14px; background: var(--hd-surface); min-inline-size: 0; }
+.tree-stem > button:hover { background: var(--hd-quiet); }
+.tree-branch[data-open] .tree-stem > button { outline: 2px solid var(--hd-text); outline-offset: -1px; }
+/* the line from the open branch down to its leaves */
+.tree-branch[data-open] .tree-stem > button::after { content: ""; position: absolute; inset-block-start: 100%; inset-inline-start: calc(50% - 1px); inline-size: 2px; block-size: var(--drop); background: var(--hd-text); }
+.tree-head { display: flex; align-items: center; gap: 9px; font-size: 16px; }
+.tree-head b { min-inline-size: min-content; overflow-wrap: break-word; line-height: 1.2; }
+.tree-head > span { margin-inline-start: auto; font-size: 14px; color: var(--hd-muted); white-space: nowrap; }
+.tree-steps { display: grid; gap: 5px; }
+.tree-steps > span { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 2px 8px; }
+.tree-steps i { grid-column: 1 / -1; order: 1; }
+.tree-steps i, .tree-leaf i { display: block; block-size: 8px; border-radius: 9px; background: linear-gradient(to right, var(--fill, var(--hd-edge)) var(--part), var(--hd-track) var(--part)); }
+.tree-steps > [data-full] { --fill: var(--hd-brand); }
+.tree-steps b { text-align: end; }
+.tree-steps > [data-here] { --fill: var(--tone); }
+.tree-steps > [data-here] :is(small, b) { color: var(--tone); font-weight: 700; }
+.tree-words { font-size: 14px; line-height: 1.35; }
+.tree-branch[data-tone="bad"] .tree-words { color: var(--tone); font-weight: 600; }
+.tree-mark { font-size: 14px; font-weight: 600; color: var(--hd-warning); }
+
+.tree-under { grid-row: 2; grid-column: 1 / -1; margin-block-start: var(--drop); margin-inline: calc(var(--gap) / 2); border: 1px solid var(--hd-text); border-radius: 16px; padding: 14px 16px; display: grid; gap: 12px; background: var(--hd-bg); }
+.tree-under > header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.tree-under h3 { font-size: 18px; }
+.tree-end { margin-inline-start: auto; display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
+.tree-end > button { white-space: nowrap; }
+.tree-leaves { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 268px), 1fr)); gap: 8px; }
+.tree-leaf { display: grid; }
+.tree-leaf > :is(button, span) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-content: start; align-items: center; gap: 5px 9px; padding: 9px 12px; border: 1px solid var(--hd-card-line); border-radius: 12px; background: var(--hd-surface); }
+.tree-leaf > button:hover { background: var(--hd-quiet); }
+.tree-leaf[data-open] > button { outline: 2px solid var(--hd-text); outline-offset: -1px; }
+.tree-leaf[data-loud] > * { border: 1.5px dashed var(--tone); background: color-mix(in srgb, var(--tone) 9%, var(--hd-surface)); }
+.tree-no { min-inline-size: 34px; padding: 2px 6px; border-radius: 8px; background: color-mix(in srgb, var(--tone) 20%, transparent); font-weight: 700; text-align: center; }
+.tree-name { line-height: 1.25; overflow-wrap: anywhere; }
+.tree-per { font-size: 14px; color: var(--hd-muted); white-space: nowrap; }
+.tree-leaf i { grid-column: 1 / -1; --fill: var(--tone); }
+.tree-says { grid-column: 1 / -1; font-size: 14px; color: var(--hd-muted); }
+.tree-leaf:is([data-tone="bad"], [data-loud]) .tree-says { color: var(--tone); font-weight: 600; }
+.tree-more { grid-column: 1 / -1; padding: 12px 14px; border: 1px solid var(--hd-text); border-radius: 12px; background: var(--hd-surface); display: grid; gap: 10px; }
+.tree-more > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.tree-papers { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 6px 18px; }
+.tree-papers > li { display: flex; flex-wrap: wrap; gap: 2px 10px; padding-block: 5px; border-block-start: 1px solid var(--hd-border); }
+
+/* no room for them side by side (the side panel, a narrow window): they hang down one line at the side */
+@container tree (max-width: 1080px) {
+  .tree-root { justify-self: stretch; }
+  .tree-root::after { inset-inline-start: 18px; }
+  .tree-branches { grid-template-columns: minmax(0, 1fr); padding-inline-start: 18px; }
+  .tree-stem, .tree-under { grid-row: auto; grid-column: 1; }
+  .tree-stem { padding: 5px 0 5px 26px; }
+  .tree-branch .tree-stem::before { inset: 0 auto 0 0; inline-size: 2px; block-size: auto; }
+  .tree-branch:first-child .tree-stem::before { inset-inline-start: 0; }
+  .tree-branch:last-child .tree-stem::before { inset: 0 auto 50% 0; }
+  .tree-stem::after { inset-block-start: 50%; inset-inline-start: 0; inline-size: 26px; block-size: 2px; }
+  .tree-stem > button { border-block-start: 1px solid var(--hd-card-line); border-inline-start: 4px solid var(--tone); }
+  .tree-branch[data-open] .tree-stem > button::after { display: none; }
+  .tree-under { position: relative; margin: 4px 0 10px 26px; }
+  .tree-branch:not(:last-child) > .tree-under::before { content: ""; position: absolute; inset-block: -6px -12px; inset-inline-start: -27px; inline-size: 2px; background: var(--line); }
+  .tree-steps { grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)); gap: 10px; }
+}
+@media print { .tree-stem > button, .tree-leaf > * { break-inside: avoid; } }
+
+/* the day: its BoMs to pick from, the picked one's tree under them */
+.tree-day { display: grid; align-content: start; gap: 18px; }
+.tree-day h4, .tree h4 { margin: 4px 0 0; font-size: 16px; }
+.tree-picks { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 8px; }
+.tree-picks > li { display: grid; --tone: var(--hd-warning); }
+.tree-picks > [data-tone="ok"] { --tone: var(--hd-brand); }
+.tree-picks > [data-tone="bad"] { --tone: var(--hd-danger); }
+.tree-picks button { font: inherit; font-size: 15px; color: inherit; text-align: start; cursor: pointer; display: grid; gap: 2px; padding: 9px 13px; border: 1px solid var(--hd-card-line); border-inline-start: 4px solid var(--tone); border-radius: 12px; background: var(--hd-surface); }
+.tree-picks button:hover { background: var(--hd-quiet); }
+.tree-picks button[aria-pressed="true"] { outline: 2px solid var(--hd-text); outline-offset: -1px; }
+.tree-picks b { overflow-wrap: anywhere; }
+.tree-picks span { font-size: 14px; color: var(--hd-muted); }
+.tree-day-steps { display: grid; gap: 4px; }
+.tree-day-steps > span { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; }
+.tree-day-steps [data-none] { color: var(--hd-muted); font-weight: 400; }

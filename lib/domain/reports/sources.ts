@@ -432,6 +432,22 @@ export const REPORT_SOURCES = [
       c("daysLate", "Days late", "int"), c("willBeLate", "Will be late", "text", "yes or empty"), c("lateOn", "Expected, where it will be late", "day"), c("next", "Next station"), c("holds", "What holds it there")],
   },
   {
+    id: "bomTree", title: "What each BoM is made of", grain: "day", takes: ["day"],
+    about: "The tree of every BoM on the plans (#1398): each component with its parts, the pieces of each part in a unit, how far each is, and what looks wrong on its parts map (a part the papers write and the map lacks, a line the map's check refuses).",
+    columns: [...LINE, c("bom", "BoM"), c("ordered", "Units ordered", "int"), c("component", "Component"), c("holds", "The component waits at"), c("unitsLeft", "Units of the component left", "int"), c("partsNo", "Parts #", "int"), c("part", "Part"),
+      c("perUnit", "Pieces a unit", "int"), c("needed", "Pieces needed", "int"), c("made", "Pieces made at the stage", "int"), c("stage", "Stage the part stands at"), c("short", "Short for the next unit", "int"), c("check", "To check on the map", "text", "what looks wrong, or empty")],
+  },
+  {
+    id: "dayTree", title: "What the day's papers came to", grain: "day", takes: ["day", "shift"],
+    about: "The day by BoM (#1398): for each component the papers worked on, the pieces they wrote at each stage and the whole units those came to, what is on no order, and the parts its next unit still waits for.",
+    columns: [...LINE, c("bom", "BoM"), c("component", "Component"), c("stage", "Stage"), c("pieces", "Pieces worked on", "int"), c("units", "Whole units", "int"), c("noOrder", "Pieces of the component on no order", "int"), c("waitsFor", "Its next unit waits for")],
+  },
+  {
+    id: "looseParts", title: "Pieces no order takes", grain: "period", takes: ["period", "shift"],
+    about: "Rows made over what the orders need, or for no order (R012), each with the nearest BoM whose open orders could still take it by its parts map and its code (#1398). A suggestion: the size is checked by a person.",
+    columns: [c("day", "Day", "day"), c("shift", "Shift"), ...LINE, c("bom", "BoM"), c("component", "Component"), c("stage", "Stage"), c("pieces", "Pieces over", "int"), c("whole", "The whole row is over", "text", "yes or empty"), c("goesTo", "Could go to"), c("goesNeed", "Units it still needs there", "int"), c("why", "Why it could")],
+  },
+  {
     id: "monthPlans", title: "Month plans", grain: "day", takes: ["day"],
     about: "Plans: each line's plan of each month as of the day: orders, planned, made, left, late, what was added, corrected and cancelled in it; the plan of the month in work also has its pace and the units it reaches by the month's end.",
     columns: [...LINE, c("month", "Plan month"), c("inWork", "The month in work", "text", "yes or empty"), c("orders", "Orders", "int"), c("planned", "Planned", "int"), c("made", "Made", "int"), c("left", "Left", "int"), c("late", "Late orders", "int"),
