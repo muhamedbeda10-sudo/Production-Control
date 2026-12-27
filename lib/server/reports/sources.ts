@@ -43,7 +43,9 @@ import { bottlenecksView, componentFinishView, forecastAccuracyView } from "@/li
 import type { ByLine } from "@/lib/tracking/watchList";
 import { withShotWait } from "@/lib/tracking/assemblyReadiness";
 import { missingPartsOf } from "@/lib/tracking/missingParts";
+import { ASK_STATE_LABEL } from "@/lib/domain/deptAsks";
 import { delaysView } from "@/lib/server/delays";
+import { deptAsks } from "@/lib/server/deptAsks";
 import { finishedOrders, workingOn } from "@/lib/server/ordersNow";
 import { plansOverview } from "@/lib/server/plansPage";
 import { monthPlans, weekPlan } from "@/lib/server/planViews";
@@ -697,6 +699,12 @@ async function delays(): Promise<Row[]> {
     lateDue: r.lateDue, lateExpected: r.lateExpected, by: r.by,
   }));
 }
+async function asks(): Promise<Row[]> {
+  return (await deptAsks()).rows.map((r) => ({
+    ...withLine(r.line), askedOn: r.askedOn, to: r.to, mo: r.mo, bom: r.bom, component: r.part, qty: r.qty, words: r.words, due: r.due,
+    came: r.came, short: r.short, state: ASK_STATE_LABEL[r.state], reached: r.reached, beside: r.beside, by: r.by,
+  }));
+}
 const withLine = (l: string | null) => { const line = (PRODUCT_LINES as readonly string[]).includes(l ?? "") ? (l as ProductLine) : null; return { line, lineName: line ? lineName(line) : null }; };
 
 async function factStages(a: SourceArgs): Promise<Row[]> {
@@ -775,7 +783,7 @@ async function weekOfPlan(a: SourceArgs): Promise<Row[]> {
 const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
   lines, shiftStages, shiftRun, unitsByDay, closedNoPaper, orders, delayedBoms, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
   departments, deptPieces, deptAttendance, machineLog, records, mtrWeek, checks, quality,
-  moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, delays, targets,
+  moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, delays, asks, targets,
   factStages, factParts, factPapers, bottlenecks, componentFinish, kitComponents, forecastChecks, missingParts,
   workedOrders, orderWork, finishedOrders: finished, monthPlans: plansOfMonths, planChanges, weekPlan: weekOfPlan,
 };

@@ -305,6 +305,12 @@ export const REPORT_SOURCES = [
       c("lateDue", "Days late vs due", "int"), c("lateExpected", "Days late vs expected", "int"), c("by", "Noted by")],
   },
   {
+    id: "asks", title: "Asked of departments", grain: "now", takes: [],
+    about: "What was asked of the departments (Orders › Asked for, #1345), now: units of a component at a station of an order by a day, or a plain sentence, each with the units that came since, what is short, and how it stands: Open, Due today, Waits for a paper (its day is over, that day's papers of the department are not in), Missed (they are in and it is short), Past its day (a sentence), Done, Asked again, Cancelled, Not in the plan now.",
+    columns: [...LINE, c("askedOn", "Asked on", "day", "The last day with papers when it was asked"), c("to", "Department"), c("mo", "MO"), c("bom", "BoM"), c("component", "Component"), c("qty", "Asked", "int"), c("words", "In words"),
+      c("due", "Needed by", "day"), c("came", "Came since", "int"), c("short", "Short", "int"), c("state", "State"), c("reached", "Reached on", "day"), c("beside", "Why"), c("by", "Asked by")],
+  },
+  {
     id: "targets", title: "Targets", grain: "period", takes: ["period"],
     about: "Every target a day (Factory settings › Targets, #1011): the line, and the stage / component / machine it is narrowed to (Any = all), the target a day, from and to (empty = no bound), its state on the period's last day (in force, ended, future) and its note: the targets' history, what each period was held to.",
     columns: [c("line", "Line"), c("stage", "Stage"), c("component", "Component"), c("machine", "Machine"), c("perDay", "Target a day", "num"),

@@ -454,3 +454,8 @@ _Arabic_: توزيع اليوم
 One model + **SO** + **MO** of the demand, with its open **Units** of each **Assembly**.
 _Avoid_: row, order (alone)
 _Arabic_: سطر الطلب
+
+**Request**:
+Units of a component asked of a department for an order by a day, or a plain sentence with a day; followed by the papers (`DeptAsk`, ADR 0146).
+_Avoid_: task, ticket, order (that is a manufacturing order)
+_Arabic_: طلب من قسم
