@@ -8,6 +8,7 @@ import { PRODUCT_LINES, lineParam } from "@/lib/domain/lines";
 import { LIB_TABLES, groupOf, libTable } from "@/lib/domain/planLibrary";
 import { userCan } from "@/lib/server/access";
 import { connected } from "@/lib/server/assistant/provider";
+import { keptOfUser } from "@/lib/server/assistant/kept";
 import { assistantState } from "@/lib/server/assistant/talks";
 import { getCurrentUser, guardTab } from "@/lib/server/auth";
 import { partsGaps } from "@/lib/server/bomPartsCheck";
@@ -48,8 +49,8 @@ export default async function NewSetupPage({ searchParams }: { searchParams: Pro
   const tabs: SetupTab[] = [...LIB_TABLES.filter((s) => groupOf(s) === group).map((s) => ({ value: s.id as string, label: s.title, href: at(s.id) })), ...(canHours && group === "settings" ? [{ value: "hours", label: "Shift hours", href: at("hours") }] : []), ...(canLimit && group === "settings" ? [{ value: "assistant", label: "Assistant", href: at("assistant") }] : [])];
   if (table === "hours") return <>{counts}<ShiftHours hours={await getShiftHours()} tabs={tabs} here="hours" /></>;
   if (table === "assistant") {
-    const month = await assistantState();
-    return <>{counts}<AssistantLimit key={month.most} month={month} tabs={tabs} here="assistant" /></>;
+    const [month, kept] = await Promise.all([assistantState(), keptOfUser(me.id)]);
+    return <>{counts}<AssistantLimit key={month.most} month={month} kept={kept} tabs={tabs} here="assistant" /></>;
   }
   const inside = libTable(table)!.content;
   const [view, content] = await Promise.all([libraryView(table, null), inside ? libraryView(inside.table, null) : null]);

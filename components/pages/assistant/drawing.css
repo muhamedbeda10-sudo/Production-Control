@@ -1,0 +1,6 @@
+.made-drawing { border: 1px solid var(--hd-border); border-radius: 12px; background: var(--hd-surface); overflow: hidden; }
+.made-drawing iframe { display: block; inline-size: 100%; border: 0; color-scheme: normal; }
+/* the whole drawing is pressed to open it */
+.made-drawing { position: relative; }
+.made-drawing-open { position: absolute; inset: 0; border: 0; background: none; cursor: zoom-in; }
+.made-drawing-open:focus-visible { outline: 2px solid var(--hd-brand); outline-offset: -2px; }

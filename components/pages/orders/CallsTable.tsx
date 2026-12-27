@@ -14,7 +14,8 @@ import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { LateBar, LeftBar } from "./Bars";
 import type { MovedOf } from "./useMoved";
 
-const PartBars = dynamic(() => import("hadi-ui/production").then((m) => m.PartBars));
+/** One of it for the drawing and the table: a second one would come late, and a print would leave without the table. */
+export const PartBars = dynamic(() => import("hadi-ui/production").then((m) => m.PartBars));
 const NONE = "–", UNSAID = "No reason yet";
 /** The rows a group shows at a time. */
 const SHOWN = 10;

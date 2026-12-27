@@ -24,7 +24,6 @@ import { ATT_FIGURES, attFixIssue, type AttEntry, type AttFix } from "@/lib/trac
 import type { FixAsks } from "./AttendanceFix";
 import { photoShort } from "./Photo";
 import { PhotoPanel } from "./PhotoPanel";
-import { type TabCounts } from "./RecordsViews";
 import { DayTabs } from "@/components/pages/today/DayTabs";
 import { rowsOf, useMarks } from "./useRecords";
 import { RowKey, Ticked, usePastedRows, useRowWork, useTyped } from "./useRowWork";
@@ -46,11 +45,11 @@ const moment = () => Date.now();
 export const attFixOf = (a: AttEntry): AttFix => ({ present: a.present, absent: a.absent, vacation: a.vacation, rental: a.rental, overtime: a.overtime, leadman: a.leadman, note: a.note });
 const whatOf = (a: AttEntry) => `${a.dept}, ${a.shift.toLowerCase()}`;
 
-export interface FloorProps { d: PageDay; counts: TabCounts; papers: boolean; shots: Awaited<ReturnType<typeof photosFeed>>; byPaper: Record<number, { att: number; stops: number }>; canFix: boolean }
+export interface FloorProps { d: PageDay; papers: boolean; shots: Awaited<ReturnType<typeof photosFeed>>; byPaper: Record<number, { att: number; stops: number }>; canFix: boolean }
 
 /** Records, Attendance (#1287, ADR 0120): each paper's own attendance rows, a figure mended where it stands; the
  *  department's shift is their sum. Rows, or a whole shift, are typed here too, and a department that made nothing said. */
-export function AttendanceView({ d, feed, counts, papers, shots, byPaper, canFix, canRecord }: FloorProps & { feed: AttendanceFeed; canRecord: boolean }) {
+export function AttendanceView({ d, feed, papers, shots, byPaper, canFix, canRecord }: FloorProps & { feed: AttendanceFeed; canRecord: boolean }) {
   const router = useRouter(), { reviewed, mark, error: markError } = useMarks(shots.reviewed);
   const [lineRaw, setLine] = useAddress("lineOf"), line = lineParam(lineRaw) ?? "", [q, setQ] = useAddress("q"), [showRaw, setShow] = useAddress("show"), gone = showRaw === "voided", [typeRaw, setType] = useAddress("type");
   const typing = typeRaw === "day" || typeRaw === "night" ? (typeRaw === "day" ? "Day" as const : "Night" as const) : null;
@@ -123,9 +122,9 @@ export function AttendanceView({ d, feed, counts, papers, shots, byPaper, canFix
   const { onShown, shown } = useShown(rows, (a) => String(a.id)), excel = (shown: AttEntry[]) => downloadXlsx(shown.map((a) => ({ Shift: a.shift, Department: a.dept, ...Object.fromEntries(ATT_FIGURES.map((k) => [ATT_HEAD[k], a[k]])), "Man-hours": Math.round(hours(a) * 10) / 10, Note: a.note })), `Attendance ${d.day}`, "Attendance");
   // who came, a department a card: its papers of a shift are one figure
   const sum = (as: AttEntry[], k: (typeof ATT_FIGURES)[number]) => as.reduce((n, a) => n + (figure(a, k) ?? 0), 0);
-  const lanes: Lane[] = [...Map.groupBy(rows, (a) => a.shift)].sort((a, b) => a[0].localeCompare(b[0])).map(([shift, of]) => ({ key: shift, title: `${shift} shift`, n: sum(of, "present"), says: `came, ${formatFigure(sum(of, "absent"))} absent, ${formatFigure(Math.round(of.reduce((n, a) => n + hours(a), 0)))} man-hours`,
+  const lanes: Lane[] = [...Map.groupBy(all, (a) => a.shift)].sort((a, b) => a[0].localeCompare(b[0])).map(([shift, of]) => ({ key: shift, title: `${shift} shift`, n: sum(of, "present"), says: `came, ${formatFigure(sum(of, "absent"))} absent, ${formatFigure(Math.round(of.reduce((n, a) => n + hours(a), 0)))} man-hours`,
     cards: [...Map.groupBy(of, (a) => a.dept)].map(([dept, as]) => ({ dept, as, came: sum(as, "present"), absent: sum(as, "absent"), over: sum(as, "overtime"), away: sum(as, "vacation") })).sort((a, b) => b.came - a.came).map(({ dept, as, came, absent, over, away }) => ({
-      key: dept, bom: dept, n: came, word: "came", tone: absent > 0 ? "bad" as const : "ok" as const, press: () => open(as.find((a) => a.recording !== null) ?? as[0]), drawn: <Dots of={dotsOf((k) => sum(as, k))} />,
+      key: dept, bom: dept, n: came, word: "came", tone: absent > 0 ? "bad" as const : "ok" as const, press: () => open(as.find((a) => a.recording !== null) ?? as[0]), on: as.some((a) => a.id === at), drawn: <Dots of={dotsOf((k) => sum(as, k))} />,
       says: [absent ? `${formatFigure(absent)} absent` : "None absent", away ? `${formatFigure(away)} on vacation` : "", over ? `${formatFigure(over)} on overtime` : ""].filter(Boolean).join(", ") })) }));
   const canType = feed.typable.length > 0 && !!feed.typed;
   return (
@@ -133,7 +132,7 @@ export function AttendanceView({ d, feed, counts, papers, shots, byPaper, canFix
       <DataPage
         title="Attendance"
         strip={<>
-          <Strip label="Attendance" views={<DayTabs here="attendance" records={papers} floor counts={counts} />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
+          <Strip label="Attendance" views={<DayTabs here="attendance" records={papers} floor />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
             filters={<Choice label="Which rows" all="Rows that count" value={gone ? "voided" : ""} onChange={setShow} options={[{ value: "voided", label: "Voided" }]} />}
             find={{ label: "Search in these rows", placeholder: "Filter rows", value: q, onChange: setQ }} on={[line, needle, gone].filter(Boolean).length} onClear={reset}
             actions={<>{canRecord && <Button icon={<Plus size={16} aria-hidden />} onClick={() => add((k) => [blankAttTyped(k, { shift: d.shift === "night" ? "Night" : d.shift === "day" ? "Day" : "" })])}>Type a row</Button>}{canType && <Button variant="main" onClick={() => setType(d.shift === "night" ? "night" : "day")}>Type a whole shift</Button>}</>}

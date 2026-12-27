@@ -23,12 +23,12 @@ export interface DayWork { /** The first of its rows. */ id: number; machine: st
 export interface DayLack { no: string; name: string; short: number; done: number; plan: number }
 export interface DayComponent {
   key: string; name: string;
-  /** Stage by stage: the pieces the papers wrote and the whole units they came to. */ stages: { stage: string; pieces: number; units: number; /** A step counted by another stage: it makes no unit of its own. */ step: boolean; /** Who made them. */ work: DayWork[] }[];
+  /** Stage by stage: the pieces the papers wrote and the whole units they came to. */ stages: { stage: string; pieces: number; units: number; /** No unit stands here and none is missing: a step inside another stage, or units the day gave another stage or order. */ step: boolean; /** Who made them. */ work: DayWork[] }[];
   parts: DayPart[]; went: Record<Went, number>; pieces: number;
   /** To date, on every order of the BoM. */ need: number; made: number; holds: NeedStage | null; lacks: DayLack[];
 }
 export interface DayBom { key: string; line: ProductLine; bom: string; ordered: number; finished: number; pieces: number; units: number; components: DayComponent[] }
-export interface DayTree { day: string; boms: DayBom[]; /** Rows with no BoM or FG: standard parts and the like. */ standard: { name: string; pieces: number; stage: string; papers: TreePaper[] }[] }
+export interface DayTree { day: string; boms: DayBom[]; /** Rows with no BoM or FG: standard parts and the like. */ standard: { line: ProductLine; name: string; pieces: number; stage: string; papers: TreePaper[] }[]; /** Work outside the plans, a line at a time: it is no part of a BoM. */ extra: { line: ProductLine; rows: number; pieces: number }[] }
 
 export interface DayTreeIn { day: string; rows: readonly LogEntry[]; made: readonly DayMade[]; needs: ReadonlyMap<string, { ordered: number; finished: number; needs: readonly NeedRow[] }>; /** A row's BoM and its line: written on it, else of the order it was placed on. */ bomOf: (e: LogEntry) => { line: ProductLine; bom: string } }
 
@@ -50,7 +50,7 @@ export function lacksOf(r: NeedRow | undefined): DayLack[] {
 export function dayTreeOf(a: DayTreeIn): DayTree {
   const live = a.rows.filter((e) => !e.voided && e.extra === undefined), by = new Map<string, LogEntry[]>(), standard = new Map<string, LogEntry[]>();
   for (const e of live) {
-    const { line, bom } = a.bomOf(e), to = bom ? by : standard, key = bom ? dayKey(line, bom) : `${e.part}|${e.stage}`;
+    const { line, bom } = a.bomOf(e), to = bom ? by : standard, key = bom ? dayKey(line, bom) : `${e.line}|${e.part}|${e.stage}`;
     to.set(key, [...(to.get(key) ?? []), e]);
   }
   const boms = [...by].map(([key, rows]): DayBom => {
@@ -64,7 +64,7 @@ export function dayTreeOf(a: DayTreeIn): DayTree {
       const hostOf = new Map(slots.map((slot) => [slot, papers.map(([stage, es]) => ({ stage, mine: es.filter((e) => slotOf(e) === slot) })).filter((x) => x.mine.length > 0).map((x) => ({ stage: x.stage, on: x.mine.reduce((n, e) => n + (e.placedOn ?? []).reduce((k, p) => k + (p.units ?? 0), 0), 0) })).reduce<{ stage: string; on: number } | null>((best, x) => (!best || x.on >= best.on ? x : best), null)?.stage ?? null] as const));
       const stages = papers.map(([stage, es]) => {
         const n = units.filter((u) => hostOf.get(u.stage) === stage).reduce((k, u) => k + u.units, 0);
-        return { stage, pieces: piecesOf(es), units: n, step: !n && es.every((e) => e.went?.at === "step" || e.went?.at === "already" || !!hostOf.get(slotOf(e))), work: workOf(es) };
+        return { stage, pieces: piecesOf(es), units: n, step: !n && es.every(settled), work: workOf(es) };
       });
       const parts = new Map<string, LogEntry[]>();
       for (const e of own) for (const n of partNos(e.partsNo) ?? []) parts.set(String(n), [...(parts.get(String(n)) ?? []), e]);
@@ -76,8 +76,12 @@ export function dayTreeOf(a: DayTreeIn): DayTree {
     }).sort((x, y) => y.pieces - x.pieces);
     return { key, line, bom, ordered: of?.ordered ?? 0, finished: of?.finished ?? 0, pieces: components.reduce((n, c) => n + c.pieces, 0), units: components.reduce((n, c) => n + Math.max(0, ...c.stages.map((s) => s.units)), 0), components };
   }).sort((x, y) => y.pieces - x.pieces);
-  return { day: a.day, boms, standard: [...standard.values()].map((es) => ({ name: es[0].part || "No part name", stage: es[0].stage, pieces: piecesOf(es), papers: es.map((e) => paperOf(e)).slice(0, PAPERS_KEPT) })).sort((x, y) => y.pieces - x.pieces) };
+  return { day: a.day, boms, standard: [...standard.values()].map((es) => ({ line: es[0].line, name: es[0].part || "No part name", stage: es[0].stage, pieces: piecesOf(es), papers: es.map((e) => paperOf(e)).slice(0, PAPERS_KEPT) })).sort((x, y) => y.pieces - x.pieces),
+    extra: [...Map.groupBy(a.rows.filter((e) => !e.voided && e.extra !== undefined), (e) => e.line)].map(([line, es]) => ({ line, rows: es.length, pieces: es.reduce((n, e) => n + (e.qty ?? 0), 0) })) };
 }
+
+/** Nothing of the row still waits or stands outside. */
+const settled = (e: LogEntry) => !!e.went && !e.went.waiting && !e.went.outside && !e.went.nothing;
 
 /** Where one part's pieces went: a row of several parts gives each its share, and the shares add up to the row's. */
 function partWent(rows: readonly LogEntry[], no: number): Record<Went, number> {

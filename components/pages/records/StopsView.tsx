@@ -36,7 +36,7 @@ export const stopWords = (r: DowntimeRowDTO) => `${r.machineName}, ${stopDuratio
 
 /** Records, Stops (#1287, R018): the machines that stood in the day, the week or the month up to it, how long and why. A
  *  stop still open has its answer in its row. */
-export function StopsView({ d, data, span, counts, papers, shots, byPaper, canFix, editable }: FloorProps & { data: DowntimeDay; /** how many days up to the day on screen */ span: 1 | 7 | 30; editable: RosterDept[] }) {
+export function StopsView({ d, data, span, papers, shots, byPaper, canFix, editable }: FloorProps & { data: DowntimeDay; /** how many days up to the day on screen */ span: 1 | 7 | 30; editable: RosterDept[] }) {
   const router = useRouter(), go = useGo(), { reviewed, mark, error: markError } = useMarks(shots.reviewed), [confirm, dialog] = useConfirm(), [, start] = useTransition();
   const [lineRaw, setLine] = useAddress("lineOf"), line = lineParam(lineRaw) ?? "", [q, setQ] = useAddress("q"), [why, setWhy] = useAddress("why"), [paper, setPaper] = useAddress("paper"), photo = Number(paper) || null, [whole, setWhole] = useState(false);
   const [at, setAt] = useState<number | null>(null), [form, setForm] = useState<{ row: DowntimeRowDTO | null; resolve?: boolean } | null>(null), [historyOf, setHistoryOf] = useState<DowntimeRowDTO | null>(null), [error, setError] = useState("");
@@ -103,7 +103,7 @@ export function StopsView({ d, data, span, counts, papers, shots, byPaper, canFi
       <DataPage
         title="Machine stops"
         strip={<>
-          <Strip label="Machine stops" views={<DayTabs here="stops" records={papers} floor counts={counts} />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
+          <Strip label="Machine stops" views={<DayTabs here="stops" records={papers} floor />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
             filters={<>
               <Choice label="Days" all="This day" value={span === 1 ? "" : String(span)} onChange={(v) => go({ span: v })} options={[{ value: "7", label: "7 days" }, { value: "30", label: "30 days" }]} />
             </>}

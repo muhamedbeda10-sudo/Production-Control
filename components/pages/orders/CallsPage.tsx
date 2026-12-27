@@ -24,15 +24,12 @@ import type { OrdersToCall } from "@/lib/server/ordersToCall";
 import type { PaintedOrder } from "@/lib/tracking/paintedNotOnMtr";
 import { useLookList } from "@/components/pages/panel/lookStore";
 import { useLinePicks } from "./LinePicks";
+import { CallsTable, PartBars } from "./CallsTable";
 import { useMoved } from "./useMoved";
 import { useLater } from "@/components/pages/useLater";
 import { OrdersInside, OrdersTabs } from "./OrdersTabs";
 import { Strip } from "@/components/pages/strip/Strip";
 
-// drawn on the server too: its code alone comes after the page's
-const PartBars = dynamic(() => import("hadi-ui/production").then((m) => m.PartBars));
-/** The orders as a table: behind the drawing, so it comes when it is asked for. */
-const CallsTable = dynamic(() => import("./CallsTable").then((m) => m.CallsTable));
 const ReasonDialog = dynamic(() => import("./ReasonDialog").then((m) => m.ReasonDialog), { ssr: false });
 
 const some = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "" : "s"}`;

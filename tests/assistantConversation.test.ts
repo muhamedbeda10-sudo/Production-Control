@@ -8,7 +8,7 @@ vi.mock("@/app/assistant/actions", () => actions);
 let now: { talk: number | null; title: string; asks: readonly AskShown[]; away: number | null };
 vi.mock("react", async (real) => ({ ...(await real<typeof import("react")>()), useSyncExternalStore: (_: unknown, get: () => typeof now) => get() }));
 
-const row = (id: number, a: Partial<AskShown> = {}): AskShown => ({ id, question: "q", more: false, state: "working", doing: "", why: null, error: "", answer: null, cards: [], at: "", ...a });
+const row = (id: number, a: Partial<AskShown> = {}): AskShown => ({ id, question: "q", files: [], more: false, state: "working", doing: "", why: null, error: "", answer: null, cards: [], at: "", ...a });
 const where = { place: "/orders", picked: ["Order: 71001"], pickedOf: 1 };
 /** What the server has: the state of each question, and the conversations. */
 let asks: Record<number, AskShown>, talks: { id: number; title: string; asks: number[] }[];

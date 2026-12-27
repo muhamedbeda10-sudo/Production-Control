@@ -107,7 +107,7 @@ describe("ADR 0107: templates and links", () => {
     expect(hrefOf({ screen: "report", page: "x" }, {}, ctx)).toBe("/reports/dashboard?page=x");
     // a page only the Excel file holds: the app's own screen of that name, else no link (#1400)
     const screen = { ...ctx, pages: "daily records" };
-    expect(hrefOf({ screen: "report", page: "{p}", from: "{$day}", mPart: "Tank" }, { p: "mtr" }, screen)).toBe("/orders?view=handover&step=mtr&from=2026-12-14");
+    expect(hrefOf({ screen: "report", page: "{p}", from: "{$day}", mPart: "Tank" }, { p: "mtr" }, screen)).toBe("/orders?view=handover&step=mtr&from=2026-12-14&q=Tank");
     expect(hrefOf({ screen: "report", page: "delayed" }, {}, screen)).toBeNull();
     expect(hrefOf({ screen: "report", page: "records" }, {}, screen)).toBe("/reports/dashboard?page=records");
     expect(hrefOf({ screen: "row", field: "href" }, { href: "/reports/checks?x=1" }, ctx)).toBe("/reports/checks?x=1");

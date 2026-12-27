@@ -56,11 +56,11 @@ export default async function NewRecordsPage({ searchParams }: { searchParams: P
 
   if (view === "attendance") {
     const att = await timed("new.records.attendance", () => attendanceFeed(d.day, user));
-    return <>{top}<AttendanceView key={on} d={d} feed={att} counts={counts} papers={may.papers} shots={await photosFeed([...att.rows.map((a) => a.recording), Number(sp.paper) || null])} byPaper={feed.tabs.byPaper} canFix={can.canFix} canRecord={can.canRecord} /></>;
+    return <>{top}<AttendanceView key={on} d={d} feed={att} papers={may.papers} shots={await photosFeed([...att.rows.map((a) => a.recording), Number(sp.paper) || null])} byPaper={feed.tabs.byPaper} canFix={can.canFix} canRecord={can.canRecord} /></>;
   }
   if (view === "stops") {
     const span = sp.span === "7" ? 7 : sp.span === "30" ? 30 : 1, data = await timed("new.records.stops", () => stopsFeed(addDaysISO(d.day, 1 - span), d.day));
-    return <>{top}<StopsView key={on} d={d} data={data} span={span} counts={counts} papers={may.papers} shots={await photosFeed([...data.rows.map((r) => r.recording ?? null), Number(sp.paper) || null])} byPaper={feed.tabs.byPaper} canFix={can.canFix} editable={ROSTER_DEPTS.filter((x) => hasPerm(user, shiftPermKey(x)))} /></>;
+    return <>{top}<StopsView key={on} d={d} data={data} span={span} papers={may.papers} shots={await photosFeed([...data.rows.map((r) => r.recording ?? null), Number(sp.paper) || null])} byPaper={feed.tabs.byPaper} canFix={can.canFix} editable={ROSTER_DEPTS.filter((x) => hasPerm(user, shiftPermKey(x)))} /></>;
   }
   const props = { d, feed, counts, ...can, floor: may.floor };
   if (view === "papers") return <>{top}<PapersView key={on} {...props} noProduction={await noProductionFeed(d.day, user)} /></>;

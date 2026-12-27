@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { QUESTION_MOST, TITLE_MOST } from "@/lib/domain/assistant/answer";
+import { KEPT_KINDS, keptOf } from "@/lib/domain/assistant/kept";
+import { FILES_MOST, ROW_KINDS } from "@/lib/domain/assistant/records";
 import { MONTH_CEILING } from "@/lib/domain/assistant/money";
 import { id, optionalId, text } from "./common";
 
@@ -15,6 +17,8 @@ export const askSchema = z.object({
   place: z.string().transform((s) => (s.trim().length <= PLACE_MOST ? s.trim() : s.trim().slice(0, PLACE_MOST).replace(/[?&][^?&]*$/, ""))),
   // the rows picked on it, each in the page's words
   picked: z.array(z.string().max(500)).max(2000).default([]),
+  // the photos and PDFs sent with it, kept before it (POST /api/assistant)
+  files: z.array(z.number().int().positive()).max(FILES_MOST, { error: `At most ${FILES_MOST} files go with one question.` }).default([]),
   // a question asked before: it goes with the page and the rows it had then
   again: optionalId,
   // how many there are: a long list hands over only the ones that were in view
@@ -26,6 +30,12 @@ export const askIdSchema = z.object({ id: id("This question is not there any mor
 /** The press on a change it prepared: saved, or left. */
 export const cardSchema = z.object({ id: id("This change is not there any more."), save: z.boolean() });
 
+/** A row of a paper on a card, put right or taken out; none: the card is looked at again. */
+export const mendSchema = z.object({
+  id: id("This change is not there any more."), /** They were told what the review asks, and record it. */ yes: z.boolean().default(false),
+  edit: z.object({ kind: z.enum(ROW_KINDS), at: z.number().int().min(0).max(100), cells: z.record(z.string().max(20), z.string().max(300)).nullable() }).nullable(),
+});
+
 /** One thing of a talk at a time. */
 export const talkSchema = z.object({
   id: id(GONE),
@@ -36,3 +46,10 @@ export const talkSchema = z.object({
 
 const MONEY = `The limit is between 0 and ${MONTH_CEILING} dollars a month.`;
 export const limitSchema = z.object({ most: z.coerce.number({ error: MONEY }).min(0, { error: MONEY }).max(MONTH_CEILING, { error: MONEY }).transform((n) => Math.round(n * 100) / 100) });
+
+/** One thing to keep of the person (#1384); with an `id` it takes the place of that one. */
+export const keepSchema = z.object({ id: optionalId, kind: z.enum(KEPT_KINDS, { error: "Say what it is." }), name: z.string().max(200), words: z.string().max(2000) }).transform((x, ctx) => {
+  const k = keptOf(x);
+  if (typeof k === "string") { ctx.addIssue({ code: "custom", message: k }); return z.NEVER; }
+  return { id: x.id, kept: k };
+});

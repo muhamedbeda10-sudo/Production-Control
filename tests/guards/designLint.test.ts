@@ -7,7 +7,8 @@ import { code, guard, sourceFiles } from "./ratchet";
 const TSX = sourceFiles(["app", "components"]);
 const APP = TSX;
 // a picture or the web manifest carries its colours literally: an asset, not a screen
-const ASSETS = new Set(["app/manifest.ts"]);
+// the browser paints its own bars with these before a stylesheet is there
+const ASSETS = new Set(["app/manifest.ts", "app/(phone)/layout.tsx"]);
 const CSS = sourceFiles(["app", "components"], /\.css$/);
 // a short all-digit one (#243) is an issue number, not a colour
 const HEX = /(?<![\w&#])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|(?=\d*[a-fA-F])[0-9a-fA-F]{3,4})(?![\w-])/g;

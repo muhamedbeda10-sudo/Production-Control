@@ -1379,6 +1379,12 @@ export async function logView(day: string | null, toDay: string | null = day, ou
   return { at: held.at, from, to, days, entries, att, zero, extra, stops, files, texts, counted, reviewed, missing, grid };
 }
 
+/** One day's work outside the plans, the voided rows aside. */
+export async function extraRowsOf(day: string): Promise<LogEntry[]> {
+  const held = await inputsInForce();
+  return held ? (await storedRead(held, "log")).extra.filter((e) => !e.voided && e.day === day) : [];
+}
+
 /** The live rows of some orders or their BoM up to a day, each with where its pieces went and what it still asks (the
  *  Log's own words, as `logView` reads them): for the tree of a BoM and the rows on no order (#1398). `of` picks them.
  *  Where they went is the run of that day's own, as its figures are (ADR 0143): the newest may have moved them since. */

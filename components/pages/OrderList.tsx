@@ -86,6 +86,8 @@ export function OrderList({ feed, later, weekNo, d, hasClosed, canNote }: {
   const lanes: Lane[] = HELD_ORDER.map((h) => ({ key: h, title: HELD_LABEL[h], href: h in STATION_LABEL ? dayHref(`${ordersHref("station", list.line)}&at=${h}`, d) : undefined, cards: rows.filter((x) => x.row.held === h).map(({ row: r }) => ({
     key: keyOf(r), bom: r.bom, mo: r.mo, line: list.line, href: hrefOf(r), n: r.left, word: `of ${formatFigure(r.required)} left`, part: r.required ? 1 - r.left / r.required : undefined, tone: r.late ? "bad" as const : r.expected ? "warn" as const : "rest" as const,
     says: r.late ? days(r.late.daysLate) : r.expected ? `Expected ${formatDayShort(r.expected)}, due ${r.due ? formatDayShort(r.due) : "earlier"}` : r.due ? `Due ${formatDayShort(r.due)}` : undefined })) }));
+  const chips = <CountFilter label="Show only" value={chip ? [chip] : []} onChange={(v) => setOnly(v.find((x) => x !== chip) ?? "")}
+    options={CHIPS.map((c) => ({ value: c, label: c === "week" && weekNo ? `On week ${weekNo}'s plan` : c === "soon" && !dated ? "Will be late, being worked out" : CHIP[c], count: listed.filter(chipHolds[c]).length })).filter((c) => c.count || c.value === chip || c.value === "late" || (c.value === "soon" && !dated))} />;
   const columns = columnsOf(list, d, hrefOf, moved.cell, same, by === "bom");
 
   return (
@@ -106,11 +108,10 @@ export function OrderList({ feed, later, weekNo, d, hasClosed, canNote }: {
           print={{ run: print, off: !rows.length }} excel={{ run: () => downloadXlsx(excelRows(shown().map((x) => x.row), list, weekNo), `Orders ${list.line} ${d.day}`, "Orders"), off: !rows.length }} />
         {moved.bar && <div className="new-filters">{moved.bar}</div>}
       </>}
-      table={<DrawnFirst name="orders.all" plain={printing || loading} question={`Where does each open order of the ${LINE_NAME[list.line].toLowerCase().replace(/^lv/, "LV")} stand?`} drawing={rows.length ? <Lanes label="Orders by the station that holds them" lanes={lanes} /> : <Empty title="No order matches these filters" action={picks ? <Button onClick={reset}>Clear the filters</Button> : undefined}>The box on top finds any order.</Empty>} table={<div className="new-list">
+      table={<DrawnFirst name="orders.all" plain={printing || loading} question={`Where does each open order of the ${LINE_NAME[list.line].toLowerCase().replace(/^lv/, "LV")} stand?`} drawing={<><div className="drawn-pick">{chips}</div>{rows.length ? <Lanes label="Orders by the station that holds them" lanes={lanes} /> : <Empty title="No order matches these filters" action={picks ? <Button onClick={reset}>Clear the filters</Button> : undefined}>The box on top finds any order.</Empty>}</>} table={<div className="new-list">
         <DataTable key={list.line} fill={!printing} full phone="cards" name={`orders-by-order-${list.line.toLowerCase()}`} label={`Orders, ${LINE_NAME[list.line]}`} noun={{ one: "order", other: "orders" }}
           toolbar={<>
-            <CountFilter label="Show only" value={chip ? [chip] : []} onChange={(v) => setOnly(v.find((x) => x !== chip) ?? "")}
-              options={CHIPS.map((c) => ({ value: c, label: c === "week" && weekNo ? `On week ${weekNo}'s plan` : c === "soon" && !dated ? "Will be late, being worked out" : CHIP[c], count: listed.filter(chipHolds[c]).length })).filter((c) => c.count || c.value === chip || c.value === "late" || (c.value === "soon" && !dated))} />
+            {chips}
             <span className="new-pick"><Select aria-label="Group the orders" value={near ? NEAR : by ?? ""} onChange={(e) => setGroup(e.target.value)} placeholder="Latest first" options={[{ value: NEAR, label: "Closest to finished first" }, ...GROUP_BY.map((g) => ({ value: g, label: BY[g] }))]} /></span>
           </>}
           onShown={onShown} columns={columns} rows={rows} rowKey={(x) => keyOf(x.row)} busy={loading}

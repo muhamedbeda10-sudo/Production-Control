@@ -2,13 +2,14 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { BLOCKS, TALK_DAYS, TITLE_MOST, WHY_SAID, type AskState, type AssistantAnswer, type Why } from "@/lib/domain/assistant/answer";
-import { ASSISTANT_MODEL } from "@/lib/domain/assistant/money";
+import { ASSISTANT_EFFORT, ASSISTANT_MODEL } from "@/lib/domain/assistant/money";
 import { PICKED_MOST } from "@/lib/domain/assistant/places";
 import { cutTo, whole } from "@/lib/domain/assistant/words";
 import { UserError } from "@/lib/server/errors";
 import type { CardShown } from "@/lib/domain/assistant/changes";
 import { answer, stopNow } from "./asker";
 import { cardsOf } from "./cards";
+import { filesOf, keptFiles } from "./papers";
 import { monthOf } from "./month";
 import { relay, type Provider } from "./provider";
 
@@ -19,12 +20,12 @@ const LISTED_MOST = 200, TURNS_MOST = 100;
 const LOST_MS = 180_000;
 const GONE = "This conversation is not there any more.";
 
-export interface AskShown { id: number; question: string; more: boolean; state: AskState; doing: string; why: Why | null; error: string; answer: AssistantAnswer | null; /** The changes it prepared, as they stand now. */ cards: CardShown[]; at: string }
+export interface AskShown { id: number; question: string; /** The names of the files sent with it. */ files: string[]; more: boolean; state: AskState; doing: string; why: Why | null; error: string; answer: AssistantAnswer | null; /** The changes it prepared, as they stand now. */ cards: CardShown[]; at: string }
 export interface TalkShown { id: number; title: string; pinned: boolean; at: string; busy: boolean }
 
 type AskRow = Prisma.AssistantAskGetPayload<object>;
 const shown = (a: AskRow): AskShown => ({
-  id: a.id, question: a.question, more: a.detailed, state: a.state as AskState, doing: a.doing,
+  id: a.id, question: a.question, files: keptFiles(a.files).map((f) => f.name), more: a.detailed, state: a.state as AskState, doing: a.doing,
   why: (a.why || null) as Why | null, error: a.why ? WHY_SAID[a.why as Why] ?? WHY_SAID.fault : "",
   answer: a.answer as unknown as AssistantAnswer | null, cards: [], at: a.createdAt.toISOString(),
 });
@@ -42,13 +43,14 @@ const closeLost = (userId: number, now: Date) => prisma.assistantAsk.updateMany(
 const placeOf = (place: string, picked: readonly string[], of: number) => (picked.length || of ? `${place}${place.includes("?") ? "&" : "?"}${new URLSearchParams([...picked.slice(0, PICKED_MOST).map((r) => ["picked", whole(r)]), ["of", String(Math.max(of, picked.length))]])}` : place);
 
 /** Takes a question and answers it behind the page's back: the page asks how far it is (`askOf`). */
-export async function ask(userId: number, q: { talk: number | null; question: string; more: boolean; place: string; /** Rows picked on the page. */ picked?: string[]; /** How many, when not all came. */ pickedOf?: number; /** A question asked before: from the page and the rows it had. */ again?: number | null }, provider: Provider = relay(ASSISTANT_MODEL)): Promise<{ talk: number; ask: AskShown }> {
+export async function ask(userId: number, q: { talk: number | null; question: string; more: boolean; place: string; /** Rows picked on the page. */ picked?: string[]; /** How many, when not all came. */ pickedOf?: number; /** Files kept for it (AiFile). */ files?: number[]; /** A question asked before: from the page and the rows it had. */ again?: number | null }, provider: Provider = relay(ASSISTANT_MODEL, ASSISTANT_EFFORT)): Promise<{ talk: number; ask: AskShown }> {
   const now = new Date(), question = whole(q.question);
   const { blocked } = await monthOf(now);
   if (blocked) throw new UserError(WHY_SAID[blocked]);
+  const files = await filesOf(userId, q.files ?? []);
   await closeLost(userId, now);
   await prisma.assistantTalk.deleteMany({ where: { userId, pinned: false, lastAt: { lt: new Date(now.getTime() - TALK_DAYS * 86_400_000) }, ...(q.talk ? { id: { not: q.talk } } : {}) } });
-  const before = q.again ? await prisma.assistantAsk.findFirst({ where: { id: q.again, talk: { userId } }, select: { place: true } }) : null;
+  const before = q.again ? await prisma.assistantAsk.findFirst({ where: { id: q.again, talk: { userId } }, select: { place: true, files: true } }) : null;
   const row = await prisma.$transaction(async (tx) => {
     // one after the other: two presses at once are not two questions
     await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
@@ -57,7 +59,7 @@ export async function ask(userId: number, q: { talk: number | null; question: st
     const talk = q.talk
       ? await tx.assistantTalk.update({ where: { id: q.talk }, data: { lastAt: now }, select: { id: true } })
       : await tx.assistantTalk.create({ data: { userId, title: cutTo(question.replace(/\s+/g, " "), TITLE_MOST) }, select: { id: true } });
-    return tx.assistantAsk.create({ data: { talkId: talk.id, question, detailed: q.more, place: before?.place ?? placeOf(q.place, q.picked ?? [], q.pickedOf ?? 0) } });
+    return tx.assistantAsk.create({ data: { talkId: talk.id, question, detailed: q.more, place: before?.place ?? placeOf(q.place, q.picked ?? [], q.pickedOf ?? 0), files: (before?.files ?? files) as unknown as Prisma.InputJsonValue } });
   });
   void answer(row.id, provider);
   return { talk: row.talkId, ask: shown(row) };

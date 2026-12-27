@@ -241,7 +241,7 @@ export function RowsView({ d, feed, view, canFix, canRecord, canAccept, floor, m
       <DataPage
         title={looking ? "Records to look at" : "All recorded rows"}
         strip={<>
-          <Strip label="Records" views={<DayTabs here={view} records floor={floor} counts={{ look: r.rows.filter(r.needsLook).length }} />} sub={<RowsInside here={view} counts={{ look: r.rows.filter(r.needsLook).length }} />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
+          <Strip label="Records" views={<DayTabs here={view} records floor={floor} />} sub={<RowsInside here={view} counts={{ look: r.rows.filter(r.needsLook).length }} />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
             filters={looking ? groups.length > 1 && <span className="new-narrow"><Choice label="Machine and shift" all="Every machine" value={inGroup} onChange={setGroup} options={groups.map(([g, n]) => ({ value: g, label: g.replace("~", ", "), count: n }))} /></span> : <>
               <DateRange label="Several days" value={isPeriod ? { from: feed.from, to: feed.to } : null} onChange={(p) => go(p && p.from < p.to ? { from: p.from, to: p.to, day: p.to } : { from: "", to: "" })} />
               <Choices label="Stage" value={stages} onChange={setStages} options={stageNames.map((s) => ({ value: s, label: s, count: lineRows.filter((e) => e.stage === s && !e.voided).length }))} />

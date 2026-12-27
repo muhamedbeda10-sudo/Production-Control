@@ -181,7 +181,15 @@ async function freshDays(from: string, to: string, turn: EngineTurn = "page"): P
 }
 
 /** The stored days of a period are of the inputs in force once this ended. */
-export async function factDaysBuilt(from: string, to: string): Promise<void> { await freshDays(from, to); }
+export async function factDaysBuilt(from: string, to: string, turn?: EngineTurn): Promise<void> { await freshDays(from, to, turn); }
+
+/** The same with the Day and Night facts of each day, that an older day has only once somebody asked for them. */
+export async function factShiftsBuilt(from: string, to: string): Promise<void> {
+  const days = await freshDays(from, to), src = await factsSource();
+  if (!days.length || !src) return;
+  const { whole, shifts } = await currentDays(src.at), want = src.days.filter((d) => { const iso = isoOf(d); return iso >= from && iso <= to; });
+  await eachOf(want.filter((rd) => whole.has(rd) && !shifts.has(rd)), (rd) => buildShifts(src, rd));
+}
 
 const PERIOD = (days: Date[]) => ({ where: { day: { in: days } }, orderBy: [{ day: "asc" as const }, { id: "asc" as const }] });
 

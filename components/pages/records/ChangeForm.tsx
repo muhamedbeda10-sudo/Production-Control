@@ -8,7 +8,7 @@ import { useLinksAsk } from "@/components/pages/useLinksAsk";
 import { FIELD_NAME, fixOf, moFill, savedAs, NO_PICKS, rowsWord, SHIFT_PICKS, type Change } from "@/components/logChange";
 import { componentName } from "@/lib/domain/componentName";
 import type { LogChange } from "@/lib/server/tracking";
-import { EXTRA_KINDS, type ExtraKind } from "@/lib/tracking/extraWork";
+import { EXTRA_KINDS, type ExtraKind } from "@/lib/domain/extraKinds";
 import { fixOptions, type FixField, type FixOption, type FixPicks, type LogFix } from "@/lib/tracking/recordingLog";
 
 // A change on recorded rows (H4, #931, #1270) on the new pages: the row's fields (or the reason of a void), then what it

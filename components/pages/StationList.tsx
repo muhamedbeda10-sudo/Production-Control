@@ -11,7 +11,7 @@ import { LineSwitch } from "@/components/pages/LineSwitch";
 import { ReasonForAll } from "@/components/pages/ReasonForAll";
 import { useAddress } from "@/components/pages/useAddress";
 import { usePrinting } from "@/components/pages/usePrinting";
-import { DrawnFirst } from "@/components/pages/DrawnFirst";
+import { DrawnFirst, useDrawn } from "@/components/pages/DrawnFirst";
 import { Lanes, type Lane } from "@/components/pages/Lanes";
 import { useLookList } from "@/components/pages/panel/lookStore";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
@@ -33,12 +33,14 @@ const plural = (n: number, one: string, many = `${one}s`) => `${formatFigure(n)}
 export function StationList({ list, d, mtrTo, canNote, canAsk }: { list: List; d: PageDay; /** The last MTR counted (transformers). */ mtrTo: string | null; canNote: boolean; canAsk: boolean }) {
   const [at, setAt] = useAddress("at"), [find, setFind] = useAddress("find"), { printing, print } = usePrinting(), [ask, setAsk] = useState<StationRow | null>(null);
   const station = list.stations.find((s) => s.station === at)?.station ?? openingStation(list);
-  const here = useMemo(() => list.rows.filter((r) => r.station === station), [list, station]), bom = useBoms(here), bomKey = bom.boms.join(",");
+  const here = useMemo(() => list.rows.filter((r) => r.station === station), [list, station]), bom = useBoms(list.rows), kept = useDrawn("orders.stations"), bomKey = bom.boms.join(",");
   const rows = useMemo(() => searchRows(here.filter(bom.holds), find), [here, bomKey, find]); // eslint-disable-line react-hooks/exhaustive-deps -- `bomKey` is `bom`, a new list at each drawing
   const hrefOf = useCallback((r: StationRow) => dayHref(traceHref({ mo: r.mo, line: list.line }), d), [list.line, d]);
-  const every = useMemo(() => searchRows(list.rows.filter((r) => r.ready > 0 && !r.toMake), find), [list, find]);
-  const lanes: Lane[] = list.stations.map((s) => { const at = every.filter((r) => r.station === s.station && bom.holds(r)); return { key: s.station, title: READY_LABEL[s.station], n: at.reduce((n, r) => n + r.ready, 0), says: plural(new Set(at.map((r) => r.mo)).size, "order"), cards: at.map((r) => ({
-    key: r.key, bom: r.bom, mo: r.mo, line: list.line, href: hrefOf(r), n: r.ready, word: r.part, tone: r.late ? "bad" as const : "rest" as const, says: r.late ? `${plural(r.late.daysLate, "day")} late` : r.due ? `Due ${formatDayShort(r.due)}` : undefined })) }; });
+  const every = useMemo(() => searchRows(list.rows.filter((r) => r.ready > 0), find), [list, find]);
+  // the station asked for stands first; the fins still to make stand after what is ready, outside its sum, as in the table
+  const lanes: Lane[] = [...list.stations].sort((a, b) => Number(b.station === at) - Number(a.station === at)).map((s) => { const all = every.filter((r) => r.station === s.station && bom.holds(r)), ready = all.filter((r) => !r.toMake), fins = all.filter((r) => r.toMake); return { key: s.station, title: READY_LABEL[s.station], n: sum(ready), says: [ready.length > 0 && plural(new Set(ready.map((r) => r.mo)).size, "order"), fins.length > 0 && `${plural(sum(fins), "fin")} still to make`].filter(Boolean).join(", and "), cards: [...ready, ...fins].map((r) => ({
+    key: r.key, bom: r.bom, mo: r.mo, line: list.line, href: hrefOf(r), n: r.ready, word: r.toMake ? "fins to make" : r.part, tone: r.late ? "bad" as const : "rest" as const, says: r.late ? `${plural(r.late.daysLate, "day")} late` : r.due ? `Due ${formatDayShort(r.due)}` : undefined })) }; });
+  const drawn = every.filter(bom.holds);
   useLookList(useMemo(() => rows.map(hrefOf), [rows, hrefOf]));
   const columns = station ? columnsOf(station, hrefOf, canAsk && !printing ? setAsk : null) : [];
   const { onShown, shown } = useShown(rows, (r) => r.key), count = list.stations.find((s) => s.station === station);
@@ -48,8 +50,8 @@ export function StationList({ list, d, mtrTo, canNote, canAsk }: { list: List; d
       title="Orders by station"
       strip={<Strip label="Orders" views={<OrdersTabs here="station" d={d} />} sub={<OrdersInside here="station" d={d} />} line={<LineSwitch line={list.line} />} filters={bom.pick} on={(find.trim() ? 1 : 0) + (bom.boms.length ? 1 : 0)} onClear={() => { setFind(""); bom.clear(); }}
         find={{ label: "Search in these orders", placeholder: "BoM or order", value: find, onChange: setFind }}
-        print={{ run: print, off: !rows.length }} excel={{ run: () => station && downloadXlsx(excelRows(shown(), orderFirst(columns)), `Orders ${list.line} ${STATION_LABEL[station]} ${d.day}`, STATION_LABEL[station]), off: !rows.length }} />}
-      table={<DrawnFirst name="orders.stations" plain={printing} question={`What can each station of the ${LINE_NAME[list.line].toLowerCase().replace(/^lv/, "LV")} take now?`} drawing={lanes.some((l) => l.cards.length) ? <Lanes label="Ready at each station" lanes={lanes} /> : <Empty title="Nothing is ready at a station">Clear the filters, or look at another line.</Empty>} table={<div className="new-list">{!station ? <Empty title="No open order on this line">Its plan is finished, or none is in yet.</Empty> : (
+        print={{ run: print, off: !rows.length }} excel={{ run: () => station && (kept[0] === "drawing" ? downloadXlsx(everyRows(drawn, orderFirst(columnsOf("Welding", hrefOf, null))), `Orders ${list.line} by station ${d.day}`, "By station") : downloadXlsx(excelRows(shown(), orderFirst(columns)), `Orders ${list.line} ${STATION_LABEL[station]} ${d.day}`, STATION_LABEL[station])), off: kept[0] === "drawing" ? !drawn.length : !rows.length }} />}
+      table={<DrawnFirst name="orders.stations" kept={kept} plain={printing} question={`What can each station of the ${LINE_NAME[list.line].toLowerCase().replace(/^lv/, "LV")} take now?`} drawing={lanes.some((l) => l.cards.length) ? <Lanes label="Ready at each station" lanes={lanes} /> : <Empty title="Nothing is ready at a station">Clear the filters, or look at another line.</Empty>} table={<div className="new-list">{!station ? <Empty title="No open order on this line">Its plan is finished, or none is in yet.</Empty> : (
         <DataTable key={`${list.line}|${station}`} fill={!printing} full phone="cards" name={`orders-station-${station.toLowerCase()}`}
           label={`${STATION_LABEL[station]}, ${LINE_NAME[list.line]}`} noun={{ one: "line", other: "lines" }}
           toolbar={<CountFilter label="Station" value={[station]} onChange={(v) => { const next = v.find((x) => x !== station); if (next) setAt(next); }}
@@ -63,6 +65,7 @@ export function StationList({ list, d, mtrTo, canNote, canAsk }: { list: List; d
   </>;
 }
 
+const sum = (rows: readonly StationRow[]) => rows.reduce((n, r) => n + r.ready, 0);
 const sumReady = (rows: StationRow[]) => formatFigure(rows.reduce((n, r) => n + (r.toMake ? 0 : r.ready), 0));
 
 function columnsOf(station: Station, hrefOf: (r: StationRow) => string, onAsk: ((r: StationRow) => void) | null): Column<StationRow>[] {
@@ -95,3 +98,6 @@ function excelRows(rows: StationRow[], all: Column<StationRow>[]): Record<string
     Object.fromEntries(columns.map((c, i) => [c.header, i === 0 ? "Total" : c.total ? sum(c) : ""])),
   ];
 }
+
+/** Every station's rows, as the drawing shows them, each with its station. */
+const everyRows = (rows: StationRow[], columns: Column<StationRow>[]) => rows.map((r) => ({ Station: STATION_LABEL[r.station], ...Object.fromEntries(columns.filter((c) => c.id !== "ask").map((c) => [c.id === "ready" ? "Ready" : c.header, r.toMake && c.id === "ready" ? "" : r.toMake && c.id === "part" ? `${r.part}, ${r.ready} still to make` : c.value(r) ?? ""])) }));

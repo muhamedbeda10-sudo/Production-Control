@@ -8,10 +8,10 @@ const PAPERS: readonly [RecordsTab, string][] = [["rows", "Everything"], ["look"
 const FLOOR: readonly [RecordsTab, string][] = [["attendance", "Attendance"], ["stops", "Machine stops"]];
 
 /** The views of Today, the same row of them on each: the machines, what was recorded, the people and the stops. How many
- *  rows wait for an answer stands on what was recorded. */
-export function DayTabs({ here, records, floor, counts = {} }: { here: RecordsTab; /** Which of the two rights is held. */ records: boolean; floor: boolean; counts?: TabCounts }) {
+ *  rows wait for an answer stands inside All rows, on To answer. */
+export function DayTabs({ here, records, floor }: { here: RecordsTab; /** Which of the two rights is held. */ records: boolean; floor: boolean }) {
   const href = useViewHref();
-  return <ViewTabs label="Today" value={here === "look" || here === "papers" ? "rows" : here} tabs={[["machines", "Machines"] as const, ...(records ? [["rows", "All rows"] as const] : []), ...(floor ? FLOOR : [])].map(([value, label]) => ({ value, label, count: value === "rows" ? counts.look : undefined, href: href(value) }))} />;
+  return <ViewTabs label="Today" value={here === "look" || here === "papers" ? "rows" : here} tabs={[["machines", "Machines"] as const, ...(records ? [["rows", "All rows"] as const] : []), ...(floor ? FLOOR : [])].map(([value, label]) => ({ value, label, href: href(value) }))} />;
 }
 
 /** The lists inside All rows. */

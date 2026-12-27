@@ -9,7 +9,7 @@ import type { NeedRow } from "@/lib/tracking/orderNeeds";
 import { movedByDay } from "@/lib/tracking/dayMoves";
 import { needsOn, onlyKept, RECORDED_AS, stagesOf, type DayStage } from "@/lib/tracking/panelSays";
 import { Bars, Card, StationGrid } from "./draw";
-import { columnsOf, gridRowsOf } from "./OrderBody";
+import { columnsOf, gridRowsOf } from "./shareOf";
 import { usePanelRead } from "./usePanelRead";
 
 const STEP_MS = 900;

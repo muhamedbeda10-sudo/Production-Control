@@ -12,7 +12,7 @@ export const AI_PRIVATE_TABLES = [
   "AuditLog",
   "MtrSyncRun", "ApiToken",
   // the talks with the assistant beside the pages, and what they cost (ADR 0142)
-  "AssistantSetup", "AssistantTalk", "AssistantAsk", "AssistantSpend",
+  "AssistantSetup", "AssistantTalk", "AssistantKept", "AssistantAsk", "AssistantSpend",
 ] as const;
 export const AI_USER_COLUMNS = ["id", "name", "active"] as const;
 

@@ -11,6 +11,7 @@ export interface LaneCard {
   key: string; /** What names it, large: a BoM, a department. */ bom: string; mo?: string; line?: string; /** Where it opens, or what its press does. */ href?: string; press?: () => void;
   /** The one figure of the card and its word: "18" "of 18 left". */ n: number; word: string;
   /** How much of it is done, 0 to 1. */ part?: number;
+  /** Pressed and open beside it. */ on?: boolean;
   /** Drawn in the bar's place. */ drawn?: ReactNode;
   tone: LaneTone; /** One line under it: "16 days late". */ says?: ReactNode;
 }
@@ -25,8 +26,8 @@ export function Lanes({ label, lanes, few = 5 }: { label: string; lanes: readonl
         <li key={l.key}>
           <header>{l.sign && <PartSign of={l.sign} size={34} />}<h3>{l.href ? <Link href={l.href}>{l.title}</Link> : l.title}</h3><b>{f(l.n ?? l.cards.length)}</b>{l.says && <span>{l.says}</span>}</header>
           <ul>{cards.map((c) => (
-            <li key={c.key} data-tone={c.tone}>
-              {c.href ? <Link className="lane-card" href={c.href}><Card of={c} /></Link> : c.press ? <button type="button" className="lane-card" onClick={c.press}><Card of={c} /></button> : <div className="lane-card"><Card of={c} /></div>}
+            <li key={c.key} data-tone={c.tone} data-on={c.on || undefined}>
+              {c.href ? <Link className="lane-card" href={c.href}><Card of={c} /></Link> : c.press ? <button type="button" className="lane-card" aria-pressed={c.on} onClick={c.press}><Card of={c} /></button> : <div className="lane-card"><Card of={c} /></div>}
             </li>))}
           </ul>
           {l.cards.length > few && <button type="button" className="new-link" onClick={() => setAll((s) => { const n = new Set(s); if (open) n.delete(l.key); else n.add(l.key); return n; })}>{open ? "Show fewer" : `${f(l.cards.length - few)} more`}</button>}

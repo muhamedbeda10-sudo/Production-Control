@@ -1,8 +1,7 @@
 "use client";
 
 import type { ComponentProps } from "react";
-import { useRouter } from "next/navigation";
-import { Segmented, Tabs } from "hadi-ui";
+import { Link, Tabs } from "hadi-ui";
 import { formatFigure } from "@/lib/domain/format";
 
 /** The views of a page; a count stands only where something waits, so 0 is not written. */
@@ -12,7 +11,6 @@ export function ViewTabs(p: ComponentProps<typeof Tabs>) {
 
 /** The lists inside one view (the strip's `sub`): each has its own address, so a link and Back open it as it was. */
 export function SubViews({ label, value, views }: { label: string; value: string; views: readonly { value: string; label: string; href: string; count?: number }[] }) {
-  const router = useRouter();
   if (views.length < 2) return null;
-  return <Segmented label={label} value={value} onChange={(v) => { const to = views.find((x) => x.value === v); if (to) router.push(to.href); }} options={views.map((x) => ({ value: x.value, label: x.count ? `${x.label} (${formatFigure(x.count)})` : x.label }))} />;
+  return <nav className="hd-segmented" aria-label={label}>{views.map((x) => <Link key={x.value} href={x.href} aria-current={x.value === value ? "page" : undefined}>{x.count ? `${x.label} (${formatFigure(x.count)})` : x.label}</Link>)}</nav>;
 }

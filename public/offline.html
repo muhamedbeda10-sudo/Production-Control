@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<title>ATC</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fff; --ink: #1c1f1d; --soft: #5c635f; --edge: #d5dad7; --brand: #0f7a4d; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1f1f1f; --ink: #f1f1f1; --soft: #b3b3b3; --edge: #444; --brand: #3fbf85; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-block-size: 100dvh; display: grid; grid-template-rows: 1fr auto; background: var(--bg); color: var(--ink); font: 17px/1.6 system-ui, sans-serif; overscroll-behavior: none; }
+  main { display: grid; align-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; }
+  img { inline-size: 88px; block-size: 88px; border-radius: 22px; }
+  h1 { margin: 12px 0 0; font-size: 22px; }
+  p { margin: 0; color: var(--soft); max-inline-size: 30ch; }
+  button { min-block-size: 48px; padding: 0 28px; border: 0; border-radius: 999px; background: var(--brand); color: var(--bg); font: inherit; font-weight: 700; }
+  label { display: grid; gap: 6px; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); color: var(--soft); }
+  textarea { inline-size: 100%; min-block-size: 96px; padding: 12px 16px; border: 1.5px solid var(--edge); border-radius: 20px; background: none; color: var(--ink); font: inherit; resize: none; }
+</style>
+</head>
+<body>
+<main>
+  <img src="/icons/icon-192.png" alt="ATC">
+  <h1>مفيش نت دلوقتي</h1>
+  <p>أول ما يرجع هيفتح لوحده. اكتب سؤالك من دلوقتي، هتلاقيه مستنيك.</p>
+  <button type="button" id="again">جرّب تاني</button>
+</main>
+<label>سؤالك<textarea id="words" dir="auto"></textarea></label>
+<script>
+  // the same words as components/pages/phone/draft.ts
+  var words = document.getElementById("words"), open = function () { location.replace("/"); };
+  try { words.value = localStorage.getItem("ask-draft") || ""; } catch (e) {}
+  words.addEventListener("input", function () { try { localStorage.setItem("ask-draft", words.value); } catch (e) {} });
+  document.getElementById("again").addEventListener("click", open);
+  window.addEventListener("online", open);
+</script>
+</body>
+</html>

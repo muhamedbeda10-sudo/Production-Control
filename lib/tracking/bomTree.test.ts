@@ -78,7 +78,8 @@ describe("a day as a tree", () => {
     expect(c.stages.map((s) => [s.stage, s.pieces, s.units])).toEqual([["Cutting", 8, 0], ["Welding", 2, 2]]);
     expect(c.parts.map((p) => [p.no, p.name, p.pieces])).toEqual([[1, "Wall", 8]]);
     expect([daySays(c), lackSays(c), dayBomSays(b)]).toEqual(["2 units welded", "Next unit waits for part 1", "10 pieces worked on, 1 on no order"]);
-    expect(d.standard).toMatchObject([{ name: "Hinge", pieces: 40 }]);
+    expect(d.standard).toMatchObject([{ line: "TR", name: "Hinge", pieces: 40 }]);
+    expect(d.extra).toEqual([{ line: "TR", rows: 1, pieces: 99 }]);
   });
 });
 
@@ -114,6 +115,8 @@ describe("a row on several orders", () => {
     const stud = row(1, { stage: "Stud Welding", planStage: "Welding", qty: 250, placedOn: [{ mo: "1", units: 250 }] }), step = row(2, { stage: "Welding", planStage: "Welding", qty: 90, went: { orders: 0, outside: 0, waiting: 0, nothing: 0, step: 90, already: 0, at: "step" } });
     const [c] = dayTreeOf({ day: "2026-12-20", rows: [stud, step], made: [{ line: "TR", bom: "B1", component: "Tank", stage: "Welding", units: 250 }], needs: new Map(), bomOf }).boms[0].components;
     expect(c.stages.map((s) => [s.stage, s.units, s.step])).toEqual([["Welding", 0, true], ["Stud Welding", 250, false]]);
+    const wait = { ...step, went: { ...step.went!, step: 0, waiting: 90, at: "waiting" as const } }, [w] = dayTreeOf({ day: "2026-12-20", rows: [stud, wait], made: [{ line: "TR", bom: "B1", component: "Tank", stage: "Welding", units: 250 }], needs: new Map(), bomOf }).boms[0].components;
+    expect(w.stages.map((s) => [s.stage, s.units, s.step])).toEqual([["Welding", 0, false], ["Stud Welding", 250, false]]);
   });
 });
 

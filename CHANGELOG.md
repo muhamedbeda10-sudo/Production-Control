@@ -4,6 +4,21 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+Nothing yet.
+
+## 2026-12-27 evening 119, Riyadh (the assistant #1328, on a phone #1375)
+
+- Deploy note: three migrations (the files of a question, what it keeps of the person, the views it reads and their role), none changes or drops data; the relay `atc-assistant` is redeployed from the same image, then `ASSISTANT_URL` and `ASSISTANT_SECRET` on `atc-app` make the assistant show. Way back: take the two away (the pages stay as they are); the whole release: 118, master `3dcc4115`.
+- **The assistant is there** (#1328, #1384): beside every page, for Beda's account, at most 50 dollars a month. It asks back with choices, keeps how he works, answers any question over the records, prepares any change of the app that has a card (he saves it by his press), makes an Excel file of any shape with formulas, lists, colours and charts or one like a file he sends, and draws in the chat. It knows which model it runs on.
+- **It hands things over in the chat** (#1376): a paper's photo, an order's picture, a report's Excel. Each of them, a drawing and a file it made opens over the screen, is downloaded and, where the device can, sent on; a report's Excel is looked at sheet by sheet before it is taken.
+- **On a phone the app is the assistant alone** (#1375): it opens on it and leads to no page; papers are photographed there. Its menu takes light, dark or as the phone is set.
+- Charts in Excel files: a doughnut no longer carries a label position that Excel refuses. The names of a bar chart stand at its edge, so a figure below zero is not written over them (the reports' charts too).
+- **The assistant records a paper** (#1372): from its photo or PDF, or from rows typed to it. The rows come as a table, the doubtful ones marked, each changed or taken out in its place; one press records them with the photo. One migration (a column for the files of a question).
+- **The assistant beside what is open next to the page** (#1330): it knows the order, the machine or the figure open in the side panel, so "this one" means it; a press on an order in its answer makes room for it on a phone; what came in late for an earlier day is told as new; it names an order by its model first, and a question about a model alone is about all its open orders; a day with no papers is said to have none, never no work.
+
+## 2026-12-27 evening 118, Riyadh (a BoM and a day as a tree #1398)
+
+- Deploy note: no migration, no figure changed. Way back: release 117, master `8d8b00dc`.
 - **A BoM is a tree** (#1398), on the three lines: an order opens on what it is made of, its components stage by stage, and the parts of the one pressed with their pieces a unit, how far each is, their papers and machines. The same tree in the side panel, in Setup's parts maps and in the round menu ("Tree"); the table is one press away.
 - **The map is mended on the tree** (#1398): a part the papers write and the map lacks, or a line the map's check refuses, stands out with its pieces, and is put right there: what it changes is shown first, then an undo.
 - **The day by BoM** (#1398), Records, All rows: what the papers made of each BoM, the whole units it came to, and what the next unit waits for.
