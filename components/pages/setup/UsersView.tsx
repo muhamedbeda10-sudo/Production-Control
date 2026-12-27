@@ -16,6 +16,7 @@ import { formatDate, formatDateTime, formatFigure } from "@/lib/domain/format";
 import { parsePerms } from "@/lib/domain/permissions";
 import { TABS, parseHiddenTabs } from "@/lib/domain/tabs";
 import { useSteps } from "@/components/pages/useSteps";
+import { PartSign } from "@/components/pages/PartSign";
 import { Strip } from "@/components/pages/strip/Strip";
 
 /** A token as Users lists it: never its hash. */
@@ -54,11 +55,11 @@ export function UsersView({ users, me, now }: { users: Account[]; me: number; no
     setFresh(false); setError(""); setOpenId(id);
   };
   const columns: Column<Account>[] = [
-    { id: "name", header: "Who", width: 260, pinned: true, value: (u) => u.name, cell: (u) => <span className="new-two"><b>{u.name}{u.id === me && <> <Badge>You</Badge></>}</b><span className="hd-muted">{u.email}</span></span> },
+    { id: "name", header: "Who", mark: () => <PartSign of="people" size={30} />, width: 260, pinned: true, value: (u) => u.name, cell: (u) => <span className="new-two"><b>{u.name}{u.id === me && <> <Badge>You</Badge></>}</b><span className="hd-muted">{u.email}</span></span> },
     { id: "standing", header: "Standing", width: 100, value: standingOf },
     { id: "status", header: "Account", width: 110, value: (u) => (u.active ? "Open" : "Closed"), cell: (u) => <Status tone={u.active ? "success" : "unknown"}>{u.active ? "Open" : "Closed"}</Status> },
-    { id: "pages", header: "Pages it sees", kind: "number", width: 130, value: pagesOf, cell: (u) => `${pagesOf(u)} of ${TABS.length}` },
-    { id: "rights", header: "Rights it holds", kind: "number", width: 135, value: rightsOf, cell: (u) => `${rightsOf(u)} of ${AREA_PERM_KEYS.length}` },
+    { id: "pages", header: "Pages it sees", kind: "number", width: 130, of: () => TABS.length, value: pagesOf, cell: (u) => `${pagesOf(u)} of ${TABS.length}` },
+    { id: "rights", header: "Rights it holds", kind: "number", width: 135, of: () => AREA_PERM_KEYS.length, value: rightsOf, cell: (u) => `${rightsOf(u)} of ${AREA_PERM_KEYS.length}` },
     { id: "api", header: "API", width: 120, value: (u) => (u.apiActive ? "Has a token" : null) },
     { id: "added", header: "Added", kind: "date", width: 115, value: (u) => new Date(u.createdAt).toISOString(), cell: (u) => formatDate(u.createdAt) },
   ];

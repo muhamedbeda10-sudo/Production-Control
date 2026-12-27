@@ -33,6 +33,8 @@ export function NamedPart({ part, children }: { part: string; children: ReactNod
 
 /** One line's sign: a transformer, a panel's case, a meter box. */
 export const LINE_DRAWN: Record<string, PartDrawing> = { TR: "transformer", LV: "case", MB: "box" };
+/** The colour of a line where its rows stand under its name. */
+export const LINE_HUE: Record<string, number> = { TR: 3, LV: 1, MB: 2 };
 export const LineSign = ({ line, size = 32 }: { line: string; size?: number }) => (LINE_DRAWN[line] ? <PartSign of={LINE_DRAWN[line]} size={size} /> : null);
 
 /** What a section of a report is about: its people, or its line; nothing for another accent. */
@@ -45,7 +47,8 @@ export function workDrawing(name: string, centre = "", stage = ""): PartDrawing 
   if (/paint/.test(of)) return "painting";
   if (/weld|grind/.test(of)) return "welding";
   if (/fin\b|fins\b/.test(of)) return "fins";
+  if (/laser|bodor/i.test(name)) return "laser"; // before its asset code, which reads like a press's
   if (/press|bend|\bb\d-\d/.test(of)) return "press";
-  if (/punch \d|blanking/i.test(name)) return "punch";
-  return /laser|cut|bodor/.test(of) ? "laser" : null;
+  if (/punch|blanking/i.test(`${stage} ${name}`)) return "punch"; // not by the centre: a laser stands in "Laser / punch" too
+  return /laser|cut/.test(of) ? "laser" : null;
 }

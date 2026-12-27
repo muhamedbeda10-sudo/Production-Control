@@ -2,8 +2,8 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Undo2 } from "lucide-react";
-import { Badge, Button, DataTable, DateRange, Empty, Link, Notice, useConfirm, useToast, type Column } from "hadi-ui";
+import { Pencil, Plus, Trash2, Undo2 } from "lucide-react";
+import { Badge, Button, DataTable, DateRange, Empty, Link, Fold, Notice, useConfirm, useToast, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { restoreFromHistory } from "@/app/admin/history/actions";
 import { downloadXlsx } from "@/components/downloadXlsx";
@@ -19,6 +19,10 @@ export interface HistoryFilter { table: string; action: string; q: string; from:
 
 const NONE = "–", SETTLE_MS = 450;
 const ACTIONS = [{ value: "insert", label: "Added" }, { value: "update", label: "Changed" }, { value: "delete", label: "Deleted" }];
+const DID = { add: <Plus size={16} />, edit: <Pencil size={16} />, remove: <Trash2 size={16} /> };
+/** Longer than this, such as a report's whole definition, a cell's text opens on a press: the list stays a list. */
+const LONG = 160;
+const Change = ({ c }: { c: AuditLine["changes"][number] }) => <><span className="hd-muted">{c.label}:</span> <span dir="auto">{c.from && c.from !== "—" ? <><s>{c.from}</s> becomes <b>{c.to}</b></> : <b>{c.to}</b>}</span></>;
 const aboutOf = (l: AuditLine) => l.subject || (l.order?.mo ?? l.order?.bom ?? l.order?.soi) || null;
 
 /** Every change kept, the newest first (#1289): who, when, what, and each cell before and after. The server narrows it,
@@ -55,9 +59,9 @@ export function HistoryView({ rows, more, since, filter, paged, tables }: { rows
     { ...plain, id: "who", header: "Who", width: 140, value: (l) => l.who, cell: (l) => <span className="new-two"><span>{l.who}</span>{l.byAssistant && <span className="hd-muted">by the assistant</span>}</span> },
     { ...plain, id: "kind", header: "Record", width: 175, value: (l) => l.kind, cell: (l) => <>{l.kind}{l.line && <> <Badge>{LINE_NAME[l.line]}</Badge></>}</> },
     { ...plain, id: "about", header: "About", width: 185, value: aboutOf, cell: (l) => <span className="new-wrap">{l.order && (l.order.mo || l.order.bom) ? <Link href={traceHref({ mo: l.order.mo, bom: l.order.bom, line: l.line ?? undefined })}>{aboutOf(l)}</Link> : aboutOf(l) ?? NONE}</span> },
-    { ...plain, id: "what", header: "What changed", width: 420, value: (l) => l.what, cell: (l) => (
+    { ...plain, id: "what", header: "What changed", mark: (l) => <span aria-hidden className="did" data-did={l.tone}>{DID[l.tone]}</span>, width: 420, value: (l) => l.what, cell: (l) => (
       <span className="new-wrap new-changes"><span>{l.what}{l.reason && <span className="hd-muted">. Why: <span dir="auto">{l.reason}</span></span>}</span>
-        {l.changes.map((c) => <span key={c.label}><span className="hd-muted">{c.label}:</span> <span dir="auto">{c.from && c.from !== "—" ? <><s>{c.from}</s> becomes <b>{c.to}</b></> : <b>{c.to}</b>}</span></span>)}</span>) },
+        {l.changes.map((c) => (c.from.length + c.to.length > LONG ? <Fold key={c.label} title={`${c.label}: a long text, before and after`}><Change c={c} /></Fold> : <span key={c.label}><Change c={c} /></span>))}</span>) },
     { ...plain, id: "back", header: "Put back", width: 160, hidden: !lines.some((l) => l.restorable), value: () => null, cell: (l) => l.restorable && <Button icon={<Undo2 size={16} aria-hidden />} disabled={busy} onClick={() => void restore(l)}>Put back</Button> },
   ];
   return (

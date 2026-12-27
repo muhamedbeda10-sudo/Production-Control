@@ -36,7 +36,7 @@ export function MapGapsView({ line, found, tabs, here }: { line: ProductLine; fo
           excel={{ run: () => excel(shown()), off: !rows.length }} />
       </>}
       table={<div className="new-list"><DataTable onShown={onShown} toolbar={kinds.length > 1 && <CountFilter label="Kind of gap" value={kind ? [kind] : []} onChange={(v) => setKind(v.find((x) => x !== kind) ?? "")} options={kinds.map((k) => ({ value: k, label: k, count: all.filter((g) => g.label === k).length }))} />}
-        fill full name="setup-map-gaps" label="Gaps in the parts maps" noun={{ one: "gap", other: "gaps" }} columns={columns} rows={rows} rowKey={(g) => g.id}
+        fill full rowTone={(g) => (g.critical ? "danger" : "warning")} name="setup-map-gaps" label="Gaps in the parts maps" noun={{ one: "gap", other: "gaps" }} columns={columns} rows={rows} rowKey={(g) => g.id}
         note={found ? `${formatFigure(found.boms)} active ${found.boms === 1 ? "BoM" : "BoMs"} checked now: those with an open order on the plans or the week's sheet.` : undefined}
         empty={<Empty title={!found ? "No papers yet to check by" : all.length ? "No gap matches" : "No gaps"} action={all.length ? <Button onClick={() => { setQ(""); setKind(""); }}>Clear the filters</Button> : undefined}>{!found ? "The maps are checked once the plans are in." : all.length ? "Another word or kind has some." : "Every active BoM has a full map."}</Empty>} /></div>} />
   );
