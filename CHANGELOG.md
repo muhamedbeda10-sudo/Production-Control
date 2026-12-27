@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-Nothing yet.
+- **A second quick press saves nothing by mistake** (#1392): a macro's bar stays half a second after its last Done, and on a narrow window a table has no Full screen, so no button that saves lies under the finger.
 
 ## 2026-12-27 evening 115, Riyadh (Hadi 0.24.0 #1388)
 
