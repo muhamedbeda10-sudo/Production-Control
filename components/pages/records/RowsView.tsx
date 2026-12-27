@@ -115,7 +115,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
     if (canFix && fixable.length > 1) out.push({ label: `Fix ${rowsOf(fixable.length)} together`, icon: <Pencil size={16} />, onSelect: () => setChange({ kind: "fixes", rows: fixable }) });
     if (canType) out.push({ label: one ? "Copy as a new row" : `Copy as ${rowsOf(rs.length)}`, icon: <Copy size={16} />, keys: "Ctrl+D", onSelect: () => duplicate(rs) });
     if (canFix && recs.length === 1) out.push({ label: r.reviewed[recs[0]] ? "Take its photo's review mark off" : "Mark its photo reviewed", icon: <CheckCheck size={16} />, keys: "R", onSelect: () => r.mark(recs[0], !r.reviewed[recs[0]]) });
-    if (one) out.push({ label: "History", icon: <HistoryIcon size={16} />, onSelect: () => setHistoryOf(one) });
+    if (one) out.push({ label: "History", icon: <HistoryIcon size={16} />, onSelect: () => void leave(() => setHistoryOf(one)) });
     if (canFix && (live.length || gone.length)) out.push("line");
     if (canFix && live.length) out.push({ label: one ? "Void" : `Void ${rowsOf(live.length)}`, icon: <Ban size={16} />, danger: true, keys: "Delete", onSelect: () => voidRows(live) });
     if (canFix && gone.length) out.push({ label: gone.length === 1 ? "Put back" : `Put back ${rowsOf(gone.length)}`, icon: <Undo2 size={16} />, onSelect: () => setChange({ kind: "restore", ids: gone.map((x) => x.id), what: gone.length === 1 ? whatOf(gone[0]) : rowsOf(gone.length) }) });
@@ -149,7 +149,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
       { id: "copy", label: "Copy as new", icon: <Copy size={size} />, says: "A new row typed from this one", off: canType ? undefined : "Only on a single day, by who records papers", run: () => duplicate([e]) },
       { id: "reviewed", label: "Photo reviewed", icon: <CheckCheck size={size} />, says: "All of its photo's rows are looked at", off: may ?? (rec === null ? "It has no photo" : r.reviewed[rec] ? "It is reviewed already" : undefined), run: () => { if (rec !== null) r.mark(rec, true); } },
       { id: "order", label: "Its order", icon: <ExternalLink size={size} />, says: "The order its pieces went to", off: mo ? undefined : "It is on no order", run: () => void leave(() => router.push(dayHref(traceHref({ mo, line: e.line }), d))) },
-      { id: "history", label: "History", icon: <HistoryIcon size={size} />, says: "Who changed it and when", run: () => setHistoryOf(e) },
+      { id: "history", label: "History", icon: <HistoryIcon size={size} />, says: "Who changed it and when", run: () => void leave(() => setHistoryOf(e)) },
       gone ? { id: "void", label: "Put back", icon: <Undo2 size={size} />, says: "It counts again, once you confirm", off: may, run: () => setChange({ kind: "restore", ids: [e.id], what: whatOf(e) }) }
         : { id: "void", label: "Void", icon: <Ban size={size} />, says: "It counts no more, once you confirm; it can be put back", off: may, run: () => voidRows([e]) },
     ] };

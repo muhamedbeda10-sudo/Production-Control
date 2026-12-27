@@ -51,7 +51,7 @@ export function MachinePanel({ m, d, rows, waits, photos, stops, floor, stopsUnr
         )}
       </Section>
       {photo !== undefined && photos[photo] && (
-        <Section level={3} title={papers.length > 1 ? `Its ${papers.length} papers` : "Its paper"} end={<Link href={href("rows", { day: d.day, paper: String(photo) })}>Open beside its rows</Link>}>
+        <Section level={3} title={papers.length > 1 ? `Its ${papers.length} papers` : "Its paper"} end={<Link href={href("rows", { day: d.day, paper: String(photo), shift: "" })}>Open beside its rows</Link>}>
           {papers.length > 1 && <Segmented label="Which paper" value={String(photo)} onChange={setPaper} options={papers.map((p, i) => ({ value: String(p), label: String(i + 1) }))} />}
           <Photo key={photo} recording={photo} set={photos[photo]} keepTurn={false} />
         </Section>

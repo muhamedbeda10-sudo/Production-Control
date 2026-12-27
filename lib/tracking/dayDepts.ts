@@ -27,6 +27,8 @@ const ROWS: readonly { key: string; label: string; depts: readonly [dept: string
   { key: "deliver", label: "Delivery", depts: [["Delivery", ""]] },
 ];
 
+const STEP: Record<string, string> = { cut: "cutting", pressed: "pressing", bent: "bending" };
+
 /** The paper stages behind a department's figure: an LV panel's bending may be read off its cutting (ADR 0104), a meter
  *  box's welding has steps of its own, and its pressing is written as Pressing or as Bending on the press. */
 export function deptStages(line: ProductLine, dept: string): string[] {
@@ -63,18 +65,22 @@ function heldOf(line: ProductLine, dept: string, facts: readonly DeptFact[], wai
 
 export function dayDepts(x: { facts: readonly DeptFact[]; lines: readonly ProductLine[]; came: CameIn; waits: readonly DayWait[]; mtrTo: string | null; /** A day the factory works: an off day waits for no MTR. */ works: boolean }): DeptDayRow[] {
   return ROWS.map((row): DeptDayRow => {
-    const cells = {} as DeptDayRow["cells"], says: string[] = [], silent: ProductLine[] = [];
+    const cells = {} as DeptDayRow["cells"], says: string[] = [], silent: ProductLine[] = [], partly: string[] = [];
     for (const line of x.lines) {
       cells[line] = row.depts.flatMap(([dept, word]): DeptShare[] => {
         const facts = x.facts.filter((f) => GROUP[f.group] === line && f.dept === dept);
         if (!facts.length) return [];
         const came = stateOf(line, dept, x.came), state = dept === "Delivery" && came === "nopaper" && !x.works ? "nowork" : came, achieved = facts.find((f) => f.achieved !== null)?.achieved ?? null;
         if (state === "made") { const held = heldOf(line, dept, facts, x.waits); if (held) says.push(`${LINE_NAME[line]}${word ? ` (${word})` : ""}: ${held}`); }
-        else if (state === "nopaper" && dept !== "Delivery" && !silent.includes(line)) silent.push(line);
         return [{ word, rows: dept === "Delivery" ? null : { stage: deptStages(line, dept).join(","), q: dept === "Pressing" ? "press" : "" }, state, share: state !== "made" || achieved === null ? null : Math.round(achieved * 100) }];
       });
+      // a line with a paper of one of its steps is told which of them has none
+      const none = row.key === "deliver" ? [] : cells[line].filter((c) => c.state === "nopaper");
+      if (none.length && cells[line].some((c) => c.state === "made")) partly.push(`No ${orOf(none.map((c) => STEP[c.word] ?? row.label.toLowerCase()))} paper of the ${LINE_WORD[line]}`);
+      else if (none.length) silent.push(line);
     }
     if (silent.length) says.push(`No ${row.label.toLowerCase()} paper of the ${joined(silent.map((l) => LINE_WORD[l]))}`);
+    says.push(...partly);
     if (row.key === "deliver" && x.works && !x.came.mtr) says.push(x.mtrTo ? `The last MTR row is of ${formatDayShort(x.mtrTo)}` : "The MTR has no row yet");
     return { key: row.key, label: row.label, cells, held: says.join(". ") };
   }).filter((r) => x.lines.some((l) => r.cells[l].length > 0));

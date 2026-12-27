@@ -107,7 +107,7 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
       <TopSlot.Provider value={slot}>{children}</TopSlot.Provider>
       {asks}
       <Explains />
-      <Ring onGo={leave} pages={nav.pages} name={here?.label ?? "ATC"} go={go} onSearch={() => setFinding(true)} onSize={() => setSizing(true)} />
+      <Ring onGo={leave} pages={nav.pages} name={here?.label ?? nav.setup.find((l) => l.on)?.label ?? "ATC"} go={go} onSearch={() => setFinding(true)} onSize={() => setSizing(true)} />
       {sizing && <SizeChoice value={sizes} onChange={onSizes} onClose={() => setSizing(false)} />}
       <CommandPalette open={finding} onOpen={setFinding} commands={pages} find={find} />
     </AppShell>

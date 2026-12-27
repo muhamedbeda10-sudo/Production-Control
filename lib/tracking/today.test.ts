@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dayDepts, type CameIn, type DeptFact } from "./dayDepts";
+import { rowDept } from "./paperGrid";
 import { dayMachines, machinesTitle } from "./dayMachines";
 import { answerMark, machineAsks } from "./machinePapers";
 import { outsideGroups, type OutsideRow } from "./outsideGroups";
@@ -62,6 +63,11 @@ describe("what the day added up to (R026)", () => {
     expect(of([fact({ units: 0, pieces: 0, achieved: 0 })], came()).held).toBe("Transformers: no whole unit of any component");
   });
   it("says no whole unit of pieces that are counted in no unit (ADR 0129)", () => expect(of([fact({ units: null })], came()).held).toBe(""));
+  it("a line with one step's paper is told which other step has none", () => {
+    const steps = ["Cutting", "Bending"].map((dept) => fact({ group: "MB", dept, stage: dept, units: null }));
+    const [x] = dayDepts({ facts: steps, lines: ["MB"], came: came({ papers: [{ line: "MB", stage: "Cutting", machine: "GF" }], missing: [rowDept({ stage: "Bending", machine: "", part: "", line: "MB" })] }), waits: [], mtrTo: null, works: true });
+    expect(x.held).toBe("No bending paper of the meter boxes");
+  });
   it("a figure's rows are found by every stage behind it", () => {
     const [cut] = dayDepts({ facts: [fact({ group: "MB", dept: "Pressing" }), fact({ group: "LV", dept: "Bending" })], lines: ["LV", "MB"], came: came(), waits: [], mtrTo: null, works: true });
     expect([cut.cells.MB[0].rows, cut.cells.LV[0].rows]).toEqual([{ stage: "Pressing,Bending", q: "press" }, { stage: "Cutting,Bending", q: "" }]);

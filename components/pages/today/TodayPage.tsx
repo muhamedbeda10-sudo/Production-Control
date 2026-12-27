@@ -44,16 +44,16 @@ export function TodayPage({ page, d, canAnswer, records, floor }: { page: Feed; 
   const live = r.rows.filter((e) => !e.voided), quiet = page.machines.filter((m) => m.state === "none"), machines = every === "all" ? page.machines : page.machines.filter((m) => m.state !== "none");
   const line = page.lines.find((l) => l.line === open), machine = open.startsWith("m:") ? page.machines.find((m) => m.key === open.slice(2)) : undefined, waiting = page.waiting.reduce((n, w) => n + w.pieces, 0);
   const close = () => setOpen(""), toggle = (key: string) => setOpen(open === key ? "" : key);
-  // the ring of a machine: what its row and its panel offer
+  // the ring of a machine: what its row and its panel offer; the table holds the whole day, so its rows are not of a shift
   useRowRing((row): RingOf | null => {
     const key = row.querySelector("[data-machine]")?.getAttribute("data-machine"), m = key ? page.machines.find((x) => x.key === key) : undefined;
     if (!m) return null;
     const size = 18, go = (view: "rows" | "stops", more: Record<string, string>) => () => router.push(href(view, more)), at = machineRowsAt(m), none = m.pieces === null ? "It wrote nothing on this day" : undefined;
-    const paper = r.rows.find((e) => !e.voided && e.recording !== null && rowMachine(e)?.toLowerCase() === m.key.toLowerCase())?.recording ?? null;
+    const paper = [...page.feed.entries, ...page.feed.extra].find((e) => !e.voided && e.recording !== null && rowMachine(e)?.toLowerCase() === m.key.toLowerCase())?.recording ?? null;
     return { kind: m.station ? "Station" : "Machine", name: m.machine, mark: row, items: [
       { id: "open", label: "Its days", icon: <ChartColumn size={size} />, says: "Day by day against its usual day", off: open === `m:${m.key}` ? "They are open" : undefined, run: () => setOpen(`m:${m.key}`) },
-      { id: "rows", label: "Rows of the day", icon: <ListFilter size={size} />, says: "What its papers wrote, a row a part", off: none, run: go("rows", { ...at, day: d.day }) },
-      { id: "photo", label: "Its paper", icon: <FileImage size={size} />, says: "The photo beside its rows", off: none ?? (paper === null ? "It has no photo" : undefined), run: go("rows", { day: d.day, paper: String(paper) }) },
+      { id: "rows", label: "Rows of the day", icon: <ListFilter size={size} />, says: "What its papers wrote, a row a part", off: none, run: go("rows", { ...at, day: d.day, shift: "" }) },
+      { id: "photo", label: "Its paper", icon: <FileImage size={size} />, says: "The photo beside its rows", off: none ?? (paper === null ? "It has no photo" : undefined), run: go("rows", { day: d.day, paper: String(paper), shift: "" }) },
       { id: "stops", label: "Its stops", icon: <Clock size={size} />, says: "The last seven days", off: !floor ? "Your account does not see the stops" : m.station ? "A station has no stops of its own" : undefined, run: go("stops", { q: m.machine, span: "7", shift: "" }) },
     ] };
   });

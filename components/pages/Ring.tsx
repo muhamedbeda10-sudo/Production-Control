@@ -1,8 +1,10 @@
 "use client";
 
 import { ALargeSmall, ClipboardList, Copy, FileText, History, Map as MapIcon, MessageSquareText, Search, Waypoints, ExternalLink } from "lucide-react";
-import { ActionRing, useToast, type RingItem, type RingOf } from "hadi-ui";
+import { ActionRing, type RingItem, type RingOf } from "hadi-ui";
 import { NAV_ICON } from "@/components/NavBits";
+import { useCanSee } from "@/components/TabAccess";
+import { useCopy } from "@/components/pages/useCopy";
 import { ringOfRow } from "@/components/pages/rowRing";
 import type { NavPage } from "@/lib/domain/appNav";
 
@@ -14,21 +16,20 @@ const linkOf = (row: Element | null) => row?.querySelector<HTMLAnchorElement>('a
  *  its page offers;
  *  elsewhere the pages and the frame's own helpers. Nothing stands in it that has no place on a page. */
 export default function Ring({ onGo, pages, name, go, onSearch, onSize }: { /** Goes to an address, asking first where typed work would be lost. */ onGo: (href: string) => void; pages: NavPage[]; /** Of the page on screen. */ name: string; go: (p: NavPage) => string; onSearch: () => void; onSize: () => void }) {
-  const toast = useToast();
+  const copy = useCopy(), closed = useCanSee()("/trace") ? undefined : "Your account does not open an order's page";
 
   const ofOrder = (address: URLSearchParams, mark: Element | null, open: boolean): RingOf => {
-    const mo = address.get("mo"), name = mo || address.get("bom") || "", one = mo ? undefined : "Only one order has this, not a BoM";
+    const mo = address.get("mo"), name = mo || address.get("bom") || "", one = closed ?? (mo ? undefined : "Only one order has this, not a BoM");
     const to = (change: Record<string, string>) => () => { const q = new URLSearchParams(address); for (const k of ["show", "as", "side"]) q.delete(k); for (const [k, v] of Object.entries(change)) q.set(k, v); onGo(`/trace?${q}`); };
-    const copy = async () => { try { await navigator.clipboard.writeText(name); toast(`${name} copied`); } catch { toast("The browser refused the copy. Allow the clipboard for this site and try again"); } };
     return { kind: mo ? "Order" : "BoM", name, mark, items: [
-      { id: "open", label: "Open", icon: <ExternalLink size={SIZE} />, says: "What is left of it and what holds it", off: open ? "It is open" : undefined, run: to({}) },
-      { id: "map", label: "As a map", icon: <Waypoints size={SIZE} />, says: "What finishes it, drawn from the station to the order", run: to({ as: "map" }) },
-      { id: "papers", label: "Papers", icon: <FileText size={SIZE} />, says: "Every paper counted on it", run: to({ show: "papers" }) },
-      { id: "plan", label: "Plan rows", icon: <ClipboardList size={SIZE} />, says: "The rows the plans wrote for it", run: to({ show: "plan" }) },
-      { id: "parts", label: "Parts map", icon: <MapIcon size={SIZE} />, says: "The parts of its unit", run: to({ show: "map" }) },
+      { id: "open", label: "Open", icon: <ExternalLink size={SIZE} />, says: "What is left of it and what holds it", off: open ? "It is open" : closed, run: to({}) },
+      { id: "map", label: "As a map", icon: <Waypoints size={SIZE} />, says: "What finishes it, drawn from the station to the order", off: closed, run: to({ as: "map" }) },
+      { id: "papers", label: "Papers", icon: <FileText size={SIZE} />, says: "Every paper counted on it", off: closed, run: to({ show: "papers" }) },
+      { id: "plan", label: "Plan rows", icon: <ClipboardList size={SIZE} />, says: "The rows the plans wrote for it", off: closed, run: to({ show: "plan" }) },
+      { id: "parts", label: "Parts map", icon: <MapIcon size={SIZE} />, says: "The parts of its unit", off: closed, run: to({ show: "map" }) },
       { id: "why", label: "Why late", icon: <MessageSquareText size={SIZE} />, says: "Opens its reason, where it is late", off: one, run: to({ side: "reason" }) },
       { id: "history", label: "History", icon: <History size={SIZE} />, says: "Who changed it and its records", off: one, run: to({ side: "history" }) },
-      { id: "copy", label: "Copy number", icon: <Copy size={SIZE} />, says: "Its number, for a message or a search", run: () => void copy() },
+      { id: "copy", label: "Copy number", icon: <Copy size={SIZE} />, says: "Its number, for a message or a search", run: () => copy(name) },
     ] };
   };
   const ofPage = (): RingOf => ({ kind: "Page", name, items: [
