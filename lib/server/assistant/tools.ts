@@ -9,6 +9,7 @@ import { hrefOfPlace, hrefOfRead, isPlace } from "@/lib/domain/assistant/places"
 import { askSet, HIDDEN } from "@/lib/domain/assistant/sets";
 import { workedOut, type WorkIn } from "@/lib/domain/assistant/workOut";
 import { CHANGES } from "@/lib/domain/assistant/changes";
+import type { Given } from "@/lib/domain/assistant/answer";
 import type { AskFile } from "@/lib/domain/assistant/records";
 import { paperGuide } from "./papers";
 import { TOOLS } from "@/lib/domain/assistant/tools";
@@ -28,10 +29,11 @@ import { oncePerInputs } from "@/lib/server/perInputs";
 import { listReports } from "@/lib/server/reports/store";
 import { sourceRead } from "@/lib/server/reports/view";
 import { goingOut, prepared } from "./cards";
+import { handOver } from "./handOver";
 
 // What the assistant's tools do (ADR 0142): each reads what the pages and the reports read, and hands the model symbols.
 
-export interface Desk { ledger: Ledger; names: Names; now: Date; /** Whose question it is. */ userId: number; /** The changes prepared for this answer. */ cards: { id: number; key: string }[]; /** What the person typed for this change, over the questions it took. */ asked: string; /** The files sent in this talk, by their symbol (P1). */ papers: ReadonlyMap<string, AskFile> }
+export interface Desk { ledger: Ledger; names: Names; now: Date; /** Whose question it is. */ userId: number; /** The changes prepared for this answer. */ cards: { id: number; key: string }[]; /** What stands under this answer (#1376). */ given: Given[]; /** What the person typed for this change, over the questions it took. */ asked: string; /** Asked on a phone, where no page opens (#1375). */ phone: boolean; /** The files sent in this talk, by their symbol (P1). */ papers: ReadonlyMap<string, AskFile> }
 
 /** The names of the plans in force, the open orders and the accounts: what is hidden in the words a person types. */
 const planNames = oncePerInputs(async (): Promise<{ k: NameLetter; names: string[] }[]> => {
@@ -62,10 +64,10 @@ const plainNames = oncePerInputs(async (): Promise<{ what: string; names: string
   return [{ what: "machine", names: machines.map((x) => x.name) }, { what: "component", names: parts.map((x) => x.component) }, { what: "stage", names: stages.map((x) => x.stage).filter(Boolean) }];
 }, 2);
 
-export async function deskOf(ledger: Ledger, now: Date, userId: number, asked = "", files: readonly AskFile[] = []): Promise<Desk> {
+export async function deskOf(ledger: Ledger, now: Date, userId: number, asked = "", files: readonly AskFile[] = [], phone = false): Promise<Desk> {
   const [lists, people] = await Promise.all([planNames(), prisma.user.findMany({ select: { name: true, email: true } })]);
   const said = people.flatMap((u) => [u.name, u.email]).filter((x): x is string => !!x?.trim());
-  return { ledger, names: new Names([...lists, { k: "U", names: said }]), now, userId, cards: [], asked, papers: new Map(files.map((f, i) => [`P${i + 1}`, f])) };
+  return { ledger, names: new Names([...lists, { k: "U", names: said }]), now, userId, cards: [], given: [], asked, phone, papers: new Map(files.map((f, i) => [`P${i + 1}`, f])) };
 }
 
 async function askRows(d: Desk, i: AskIn, most?: number): Promise<string> {
@@ -190,6 +192,7 @@ function numbered(d: Desk, said: string, of: string): string {
 
 interface OpenIn { page: string; label: string; order?: string; line?: string; day?: string; shift?: string; search?: string }
 function openPage(d: Desk, { page, label, ...with_ }: OpenIn): string {
+  if (d.phone) throw new Refused("No page opens on a phone. Answer whole in the chat, with no button.");
   if (!isPlace(page)) throw new Refused(`There is no page "${page}".`);
   const wrong = d.ledger.faults(label);
   if (wrong.length) throw new Refused(`The label cannot be shown. ${wrong.join(" ")}`);
@@ -202,7 +205,7 @@ function openPage(d: Desk, { page, label, ...with_ }: OpenIn): string {
 export function doingOf(name: string, input: unknown): string {
   const set = name === "ask_rows" ? sourceOf(String((input as { set?: unknown })?.set ?? "")) : null;
   if (CHANGES.some((c) => c.name === name)) return "Preparing the change";
-  return set ? `Reading ${set.title.replace(/^(Plan Tracker|Facts): /, "")}` : ({ look_at_order: "Reading the order", work_out: "Working out", find: "Looking it up", explain: "Reading what it means", open_page: "Finding the page", paper_guide: "Reading how the paper is read" }[name] ?? "Looking");
+  return set ? `Reading ${set.title.replace(/^(Plan Tracker|Facts): /, "")}` : ({ look_at_order: "Reading the order", work_out: "Working out", find: "Looking it up", explain: "Reading what it means", open_page: "Finding the page", hand_over: "Fetching it", paper_guide: "Reading how the paper is read" }[name] ?? "Looking");
 }
 
 /** One call of the model, carried out: what it is told, and whether it was refused. Never throws. */
@@ -213,7 +216,7 @@ export async function carriedOut(d: Desk, name: string, input: unknown): Promise
   if (!checked.ok) return { said: checked.error, refused: true };
   try {
     const i = checked.input, change = CHANGES.find((c) => c.name === name);
-    const said = change ? await prepared(d, change, i) : name === "ask_rows" ? await askRows(d, i) : name === "look_at_order" ? await lookAtOrder(d, i) : name === "work_out" ? workedOut(i as WorkIn, d.ledger) : name === "find" ? await find(d, i) : name === "explain" ? await explain(d, i) : name === "paper_guide" ? await paperGuide(d, i) : openPage(d, i);
+    const said = change ? await prepared(d, change, i) : name === "ask_rows" ? await askRows(d, i) : name === "look_at_order" ? await lookAtOrder(d, i) : name === "work_out" ? workedOut(i as WorkIn, d.ledger) : name === "find" ? await find(d, i) : name === "explain" ? await explain(d, i) : name === "paper_guide" ? await paperGuide(d, i) : name === "hand_over" ? await handOver(d, i) : openPage(d, i);
     return { said, refused: false };
   } catch (e) {
     if (e instanceof Refused) return { said: goingOut(d, e.message), refused: true }; // no real name, whatever the refusal quotes

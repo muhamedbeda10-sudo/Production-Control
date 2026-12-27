@@ -9,6 +9,7 @@ import { Refused } from "./ask";
 import type { Ledger } from "./ledger";
 import type { Names } from "./names";
 import { cutTo, cutWord } from "./words";
+import { PHONE_PATH, PHONE_SAID } from "@/lib/domain/phone";
 
 interface Place { about: string; path: string; takes: Readonly<Record<string, string>>; fixed?: Readonly<Record<string, string>>; /** Words a button sets and the page is the same without. */ opens?: Readonly<Record<string, string>> }
 
@@ -93,6 +94,7 @@ export function placeSaid(address: string, ledger: Ledger, names: Names): string
   let at: URL;
   try { at = new URL(address, "http://app"); } catch { return ""; }
   if (at.host !== "app") return "";
+  if (at.pathname === PHONE_PATH) return PHONE_SAID;
   const q = at.searchParams, said = (k: string) => q.get(k)?.trim() ?? "", report = /^\/reports\/([a-z0-9-]+)$/.exec(at.pathname)?.[1];
   const hide = (s: string, most: number) => cutWord(names.hidden(s.replace(/\s+/g, " ").trim(), ledger), most);
   const here = [...Object.entries(PLACES as Record<string, Place>).map(([id, p]) => ({ path: p.path, when: p.fixed ?? {}, about: `the page "${id}": ${p.about}` })), ...VIEWS.map((v) => ({ when: {}, ...v }))]

@@ -1,12 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { Button, Field, NumberInput, Proposal, Select, TextInput } from "hadi-ui";
 import type { CardShown } from "@/lib/domain/assistant/changes";
 import { EDITS, type PaperShown, type RowEdit, type RowShown } from "@/lib/domain/assistant/records";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import type { Mend } from "./conversation";
 import "./paperRows.css";
+
+const PaperDialog = dynamic(() => import("./PaperDialog"), { ssr: false });
 
 // The rows of a paper before they are recorded (#1372): each as the paper has it, the doubtful ones marked with why, and
 // each put right in its place. The review of the page runs again after every change.
@@ -68,10 +71,12 @@ function Why({ why, busy, onYes }: { why: Mend; busy: boolean; onYes: () => void
 }
 
 function PaperRows({ paper, at, open, onOpen, onMend }: { paper: PaperShown; at: string | null; open: boolean; onOpen: (key: string | null) => void; onMend: OnMend }) {
-  const looks = paper.rows.filter((r) => r.looks.length).length;
+  const looks = paper.rows.filter((r) => r.looks.length).length, [seen, setSeen] = useState(false);
   return (
     <div className="new-paper-rows">
-      <p>{formatDayShort(paper.day)}, {paper.shift}. {paper.rows.length === 1 ? "One row" : `${formatFigure(paper.rows.length)} rows`}{looks ? <>, <b>{formatFigure(looks)} to look at</b></> : ""}.{paper.photo && <> <a href={paper.photo} target="_blank" rel="noreferrer">Open the paper</a></>}</p>
+      <p>{formatDayShort(paper.day)}, {paper.shift}. {paper.rows.length === 1 ? "One row" : `${formatFigure(paper.rows.length)} rows`}{looks ? <>, <b>{formatFigure(looks)} to look at</b></> : ""}.</p>
+      {paper.photo && <Button onClick={() => setSeen(true)}>Open the paper</Button>}
+      {seen && paper.photo && <PaperDialog paper={{ href: paper.photo, name: paper.photo.split("/").at(-1)!, title: "The paper", note: `${formatDayShort(paper.day)}, ${paper.shift}`, turn: 0 }} onClose={() => setSeen(false)} />}
       <ul>
         {paper.rows.map((r, i) => {
           const key = `${r.kind} ${r.at}`, s = said(r), first = paper.rows[i - 1]?.kind !== r.kind;

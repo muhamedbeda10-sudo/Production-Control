@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import "hadi-ui/fonts.css";
 import "hadi-ui/styles.css";
@@ -13,6 +13,7 @@ import { TabAccessProvider } from "@/components/TabAccess";
 import { Frame } from "@/components/pages/Frame";
 import { accessStamp } from "@/lib/domain/permissions";
 import { OPENED_COOKIE } from "@/lib/domain/opened";
+import { PHONE_PATH, isPhone } from "@/lib/domain/phone";
 import { THEME_KEY, themeChoice } from "@/lib/domain/theme";
 import { MAX_NEW_PREFS, NEW_PREFIX } from "@/lib/domain/userPrefs";
 import { userCan } from "@/lib/server/access";
@@ -34,6 +35,9 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1, view
 export default async function AppLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
+  const asks = connected() && userCan(user, "assistant.use");
+  // on a phone the app is the assistant alone (#1375); until it is connected the pages stand there as before
+  if (asks && isPhone(await headers())) redirect(PHONE_PATH);
   const [jar, kept] = await Promise.all([cookies(), getUserPrefsByPrefix(user.id, NEW_PREFIX, MAX_NEW_PREFS)]);
   return (
     <html lang="en-GB" dir="ltr" suppressHydrationWarning>
@@ -41,7 +45,7 @@ export default async function AppLayout({ children }: Readonly<{ children: React
         <LineProvider line={ownLine(user)}>
           <TabAccessProvider hidden={[...hiddenTabsOf(user)]}>
             <AccessRefresh stamp={accessStamp(user)} />
-            <Frame user={{ id: user.id, name: user.name, isAdmin: user.isAdmin, isOwner: user.isOwner, asks: connected() && userCan(user, "assistant.use") }} theme={themeChoice(jar.get(THEME_KEY)?.value)} opens={!jar.has(OPENED_COOKIE)} kept={kept}>{children}</Frame>
+            <Frame user={{ id: user.id, name: user.name, isAdmin: user.isAdmin, isOwner: user.isOwner, asks }} theme={themeChoice(jar.get(THEME_KEY)?.value)} opens={!jar.has(OPENED_COOKIE)} kept={kept}>{children}</Frame>
           </TabAccessProvider>
         </LineProvider>
       </body>

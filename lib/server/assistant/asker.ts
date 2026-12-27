@@ -6,6 +6,7 @@ import type { AssistantAnswer, Why } from "@/lib/domain/assistant/answer";
 import { TITLE_MOST } from "@/lib/domain/assistant/answer";
 import { Ledger, type LedgerKept } from "@/lib/domain/assistant/ledger";
 import { costOf, ONE_END, ONE_MOST } from "@/lib/domain/assistant/money";
+import { PHONE_PATH } from "@/lib/domain/phone";
 import { placeSaid } from "@/lib/domain/assistant/places";
 import { SYSTEM } from "@/lib/domain/assistant/prompt";
 import { takenApart } from "@/lib/domain/assistant/reply";
@@ -110,7 +111,7 @@ async function asked(ask: Ask, provider: Provider, stop: AbortSignal): Promise<v
   if (moved) ledger.outdated();
   const earlier = await prisma.assistantAsk.findMany({ where: { talkId: talk.id, id: { lt: ask.id } }, orderBy: { id: "asc" }, select: { files: true, question: true, answer: true } });
   const sent = [...new Map([...earlier.flatMap((a) => keptFiles(a.files)), ...files].map((f) => [f.id, f])).values()];
-  const desk = await deskOf(ledger, now, talk.userId, wordsOf(earlier, ask.question), sent);
+  const desk = await deskOf(ledger, now, talk.userId, wordsOf(earlier, ask.question), sent, ask.place.split("?")[0] === PHONE_PATH);
   const text = question(ask, desk, { moved, more: ask.detailed && before.length > 0, cards: await lastCards(ask, desk), last: await newSince(talk.userId, now), papers: await filesSaid(desk, files) });
   const messages: Message[] = [...before, { role: "user", content: files.length ? [...files.map(blockOf), { type: "text", text }] : text }];
   const reply = takenApart(await said(ask, provider, desk, messages, stop));
@@ -123,6 +124,7 @@ async function asked(ask: Ask, provider: Provider, stop: AbortSignal): Promise<v
     text: ledger.filled(reply.words), next: reply.next.map(shown).filter(Boolean),
     buttons: ledger.buttonsIn(reply.words), sources: ledger.readsIn(reply.words),
     orders: named.filter((n) => n.k === "O").map((n) => n.label), ...(boms.length ? { boms } : {}),
+    ...(desk.given.length ? { given: desk.given } : {}),
     ...(desk.cards.length ? { cards: desk.cards.map((c) => c.id) } : {}),
   };
   await prisma.$transaction(async (tx) => {

@@ -41,5 +41,5 @@ export function proxy(request: NextRequest) {
 export const config = {
   // everything except static assets and Next internals — n8n's hourly MTR sync (its own secret, MTR_SYNC_TOKEN, checked
   // by the route) — and the API (an account's token, checked by each route's apiCall, ADR 0076)
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|brand/|icons/|manifest.webmanifest|notify-sw.js|api/version|api/tracking/warm|api/tracking/mtr-sync|api/v1/).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.png|brand/|icons/|manifest.webmanifest|notify-sw.js|sw.js|offline.html|api/version|api/tracking/warm|api/tracking/mtr-sync|api/v1/).*)"],
 };

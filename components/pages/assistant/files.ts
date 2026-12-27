@@ -34,19 +34,25 @@ export async function keepFiles(files: readonly File[]): Promise<number[] | stri
   return ids;
 }
 
+/** Puts files into the box's own button for them, found from any part of the assistant. */
+export function putFiles(at: Element, files: Iterable<File> | null): void {
+  const input = boxAt(at), list = new DataTransfer();
+  for (const f of files ?? []) list.items.add(f);
+  if (!input || !list.files.length) return;
+  input.files = list.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+}
+/** Hadi's own input: the one that takes several. */
+const boxAt = (at: EventTarget | null) => (at instanceof Element ? at.closest(".hd-assistant")?.querySelector<HTMLInputElement>('input[type="file"][multiple]') ?? null : null);
+
 /** Files dropped on the panel or pasted in it go into the box as if picked with its button. Hadi's box has the button alone. */
 export function takeDropped(): () => void {
-  const box = (at: EventTarget | null) => (at instanceof Element ? at.closest(".hd-assistant")?.querySelector<HTMLInputElement>('input[type="file"]') ?? null : null);
   const put = (e: Event, at: DataTransfer | null) => {
-    const input = box(e.target);
-    if (!input || !at?.files.length) return;
+    if (!boxAt(e.target) || !at?.files.length) return;
     e.preventDefault();
-    const list = new DataTransfer();
-    for (const f of at.files) list.items.add(f);
-    input.files = list.files;
-    input.dispatchEvent(new Event("change", { bubbles: true }));
+    putFiles(e.target as Element, at.files);
   };
-  const over = (e: DragEvent) => { if (e.dataTransfer?.types.includes("Files") && box(e.target)) e.preventDefault(); };
+  const over = (e: DragEvent) => { if (e.dataTransfer?.types.includes("Files") && boxAt(e.target)) e.preventDefault(); };
   const drop = (e: DragEvent) => put(e, e.dataTransfer);
   // cells copied from Excel come as words and as a picture of them: the words are what is meant
   const paste = (e: ClipboardEvent) => { if (!e.clipboardData?.types.includes("text/plain")) put(e, e.clipboardData); };

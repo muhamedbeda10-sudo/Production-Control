@@ -13,7 +13,16 @@ export interface AssistantAnswer {
   /** The models (BoM) it names, the same way. */ boms?: string[];
   /** The changes it prepared, by the ids of their cards. */
   cards?: number[];
+  /** What the app hands over under it. */
+  given?: Given[];
 }
+
+/** A thing of the app that stands in the chat itself (#1376). Its bytes never pass the model: it knows only that it is
+ *  there. `paper`: a kept photo, PDF or sheet; `order`: the picture of an order; `report`: a report's Excel file. */
+export type Given =
+  | { kind: "paper"; href: string; name: string; title: string; note: string; turn: number }
+  | { kind: "order"; href: string; title: string }
+  | { kind: "report"; href: string; title: string; note: string };
 
 export type AskState = "working" | "done" | "failed" | "stopped";
 export type Why = "month" | "away" | "key" | "credit" | "off" | "right" | "unsure" | "long" | "declined" | "steps" | "fault";

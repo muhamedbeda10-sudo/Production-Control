@@ -1,0 +1,13 @@
+/* what the app hands over under an answer (#1376) */
+.new-handed { display: grid; gap: var(--hd-space-3); min-inline-size: 0; }
+.new-handed-papers { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--hd-space-2); margin: 0; padding: 0; list-style: none; }
+.new-handed-papers button { display: grid; gap: 2px; inline-size: 100%; padding: var(--hd-space-2); border: 1px solid var(--hd-border); border-radius: var(--hd-radius-block); background: var(--hd-surface); color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.new-handed-papers button:hover { border-color: var(--hd-brand); }
+.new-handed-pic { display: grid; place-items: center; overflow: hidden; block-size: 110px; border-radius: 6px; background: var(--hd-quiet); color: var(--hd-muted); }
+.new-handed-pic img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.new-handed small { color: var(--hd-muted); }
+.new-handed-file { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--hd-space-3); padding: var(--hd-space-3); border: 1px solid var(--hd-border); border-radius: var(--hd-radius-block); }
+.new-handed-file > svg { color: var(--hd-brand); }
+.new-handed-file > span > * { display: block; overflow-wrap: anywhere; }
+.new-handed .thing-card { min-inline-size: 0; }
+.new-handed .thing-share img { inline-size: 100%; block-size: auto; }
