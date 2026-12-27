@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, type CSSProperties, type ReactNode } from "react";
-import { Sign, SignBox, type SignPoint, type SignStuff } from "hadi-ui";
+import { Link, Sign, SignBox, type SignPoint, type SignStuff } from "hadi-ui";
 import { formatFigure as f } from "@/lib/domain/format";
 import type { Tone } from "@/lib/tracking/panelSays";
 
@@ -74,6 +74,11 @@ export interface Lying { key: string; label: ReactNode; n: number; tone?: Tone; 
 export function LyingRows({ rows, wide, least = 1 }: { rows: readonly Lying[]; /** Room for longer names. */ wide?: boolean; /** What a full bar stands for at least, so one day does not look like a month. */ least?: number }) {
   const most = Math.max(...rows.map((r) => r.n), least);
   return <div className="thing-lying" data-wide={wide || undefined} data-look-list="">{rows.map((r) => <div key={r.key} data-tone={r.tone}><span>{r.label}</span><i>{r.open ? <u data-open="" /> : <u style={{ inlineSize: `${(r.n / most) * 100}%` }} />}</i><b>{r.says ?? f(r.n)}</b></div>)}</div>;
+}
+/** An order by its BoM, its number small under it. */
+export function OrderOf({ bom, mo, href }: { bom: string; mo: string; href: string }) {
+  const n = mo.replace(/^.*\/MO\//, "");
+  return <span className="new-two"><Link href={href}><b>{bom || n}</b></Link>{bom && <span className="hd-muted">{n}</span>}</span>;
 }
 export interface GridRow { key: string; name: string; need: number; cells: (number | null)[]; /** The column it is held at. */ hold: number | null }
 /** Every part at every station: a cell fills up with the units done there; the one that holds the order stands in red

@@ -1,6 +1,7 @@
 import "server-only";
 import { checkTableLook, type TableLookKind } from "@/lib/domain/tableLook";
 import { isUserPrefKey, MAX_NEW_PREFS, NEW_PREFIX, USER_PREF_MAX } from "@/lib/domain/userPrefs";
+import { UserError } from "@/lib/server/errors";
 import { getUserPrefsByPrefix, saveUserPrefOf } from "@/lib/server/userPrefs";
 import { proposeTool } from "../actions";
 import { guarded, json } from "./result";
@@ -48,7 +49,7 @@ const tableLookCard: ActionDef<LookIn> = {
   async execute(i, by, snapshot) {
     const key = snapshot.key as string;
     if (!isUserPrefKey(key)) return "No such table.";
-    if (((await looksOf(by.id)).get(key) ?? "") !== snapshot.was) return `${i.table} changed since the card was made: propose it again.`;
+    if (((await looksOf(by.id)).get(key) ?? "") !== snapshot.was) throw new UserError(`${i.table} changed since the card was made: propose it again.`, "stale");
     await saveUserPrefOf(by.id, key, snapshot.next as string);
     return `Set ${i.table} on ${by.name}'s account through the API.`;
   },

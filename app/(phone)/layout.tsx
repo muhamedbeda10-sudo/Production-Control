@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 import "hadi-ui/fonts.css";
 import "hadi-ui/styles.css";
-import "@/app/dark.css";
 import "@/app/(app)/pages.css";
 import "@/app/(app)/ahead.css";
 import "./phone.css";

@@ -7,6 +7,7 @@ import { PenLine } from "lucide-react";
 import { Button, DataTable, Dialog, Empty, IconButton, SearchInput, Section, type Column } from "hadi-ui";
 import type { NoteOf } from "@/components/pages/LateNote";
 import { Pick } from "@/components/pages/Pick";
+import { usePieces } from "@/components/pages/look/pieces";
 import { useLeave } from "@/components/pages/useLinksAsk";
 import { useAddressWords } from "@/components/pages/useAddress";
 import type { Cell as CellView, TableRow, TableView } from "@/lib/domain/reports/run";
@@ -58,7 +59,7 @@ export function ReportTable({ view, day, canNote, when }: { view: TableView; day
     return view.rows.flatMap((r, i): Row[] => (view.filters.every((f, k) => !want[k] || r.f[f.param] === want[k]) && words.every((w) => r.s.includes(w)) ? [{ ...r, i }] : []));
   };
   const rows = rowsOf();
-  const card = { when, behind: use(BehindFigures), columns: cols, rows, title: view.title, ...(groups ? { groups } : {}) };
+  const card = { when, behind: use(BehindFigures), pieces: { figure: usePieces("figure"), name: usePieces("name") }, columns: cols, rows, title: view.title, ...(groups ? { groups } : {}) };
   const noting = canNote && view.rowAction === "delayNote";
   const columnsOf = () => {
     // the sum of a column over the rows shown: the definition's total, or a group's own where only the groups have one

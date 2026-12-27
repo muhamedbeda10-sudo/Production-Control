@@ -7,6 +7,20 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **The assistant records a paper** (#1372, not connected yet): from its photo or PDF, or from rows typed to it. The rows come as a table, the doubtful ones marked, each changed or taken out in its place; one press records them with the photo. One migration (a column for the files of a question).
 - **The assistant beside what is open next to the page** (#1330, not connected yet): it knows the order, the machine or the figure open in the side panel, so "this one" means it; a press on an order in its answer makes room for it on a phone; what came in late for an earlier day is told as new; it names an order by its model first, and a question about a model alone is about all its open orders; a day with no papers is said to have none, never no work.
 
+## 2026-12-27 evening 108, Riyadh (clearer words and figures #1365, and what each card shows is a saved list #1370)
+
+- Deploy note: one migration, a new table (`CardList`) and nothing dropped; no recorded figure changed. Way back: release 107, master `e66a8a2d` (the new table can stay).
+- **What each card shows is a saved list** (#1370): the card over an order, a BoM, a recorded row, a machine, a line, a plan, a type, a department and a report's figure or link draws the pieces of its list, in its order. The list is changed by asking (`propose_card_pieces`), with no release; Change history keeps each one, and a card goes back to an older list or to how it came. Six pieces wait to be asked for: what is finished of each component and where an order was worked, a machine's orders, a row's note, a line's types, a type's late orders. A new table `CardList`; nothing is dropped.
+- **An order's card is headed by its BoM** (#1370), its number small under it; the lists on the cards name orders the same way.
+- **Clearer words and figures, and the library's own charcoal** (#1365, Hadi 0.23.0): words, table figures and small notes are a size larger on every page, light and dark, and the quiet words darker (lighter in the dark); in the dark the edge of a card and a table is seen. The app's own dark greys are out. What is printed keeps its sizes. No figure changes.
+- **The side panel and a report figure's card name an order by its BoM first** too (#1370). The tables follow with the next release.
+
+## 2026-12-27 evening 107, Riyadh (macros in the round menu #1367)
+
+- Deploy note: no migration, no figure changed. Way back: release 106, master `2532d1c9`.
+- **Macros in the round menu** (#1367): one press that does several steps. Three ready ones on each page (the late orders line by line, the day's Excel, closing the day), and one's own: go from page to page, add each as it is set up, give it a name. A step's day moves with the days, a report's Excel file comes with its step, and several pages go one after the other under a bar. Renamed, changed and removed under My macros; all of them are in the search too. A macro saves no record.
+- The assistant can do it too: one list for both, `get_macros` and `propose_macro`.
+
 ## 2026-12-27 afternoon 106, Riyadh (ask a department for it, and see whether it came #1345)
 
 - Deploy note: one additive migration (`dept_ask`, a new table), no recorded figure changed. Way back: release 105, master `1820e6fe`; the new table stays and that release does not read it.

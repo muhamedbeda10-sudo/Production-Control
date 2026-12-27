@@ -3,7 +3,6 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import "hadi-ui/fonts.css";
 import "hadi-ui/styles.css";
-import "@/app/dark.css";
 import "@/components/charts/charts.css";
 import "./pages.css";
 import "./ahead.css";
@@ -18,6 +17,7 @@ import { THEME_KEY, themeChoice } from "@/lib/domain/theme";
 import { MAX_NEW_PREFS, NEW_PREFIX } from "@/lib/domain/userPrefs";
 import { userCan } from "@/lib/server/access";
 import { connected } from "@/lib/server/assistant/provider";
+import { cardLists } from "@/lib/server/cardPieces";
 import { getCurrentUser, hiddenTabsOf } from "@/lib/server/auth";
 import { ownLine } from "@/lib/server/line";
 import { getUserPrefsByPrefix } from "@/lib/server/userPrefs";
@@ -38,14 +38,14 @@ export default async function AppLayout({ children }: Readonly<{ children: React
   const asks = connected() && userCan(user, "assistant.use");
   // on a phone the app is the assistant alone (#1375); until it is connected the pages stand there as before
   if (asks && isPhone(await headers())) redirect(PHONE_PATH);
-  const [jar, kept] = await Promise.all([cookies(), getUserPrefsByPrefix(user.id, NEW_PREFIX, MAX_NEW_PREFS)]);
+  const [jar, kept, cards] = await Promise.all([cookies(), getUserPrefsByPrefix(user.id, NEW_PREFIX, MAX_NEW_PREFS), cardLists()]);
   return (
     <html lang="en-GB" dir="ltr" suppressHydrationWarning>
       <body>
         <LineProvider line={ownLine(user)}>
           <TabAccessProvider hidden={[...hiddenTabsOf(user)]}>
             <AccessRefresh stamp={accessStamp(user)} />
-            <Frame user={{ id: user.id, name: user.name, isAdmin: user.isAdmin, isOwner: user.isOwner, asks }} theme={themeChoice(jar.get(THEME_KEY)?.value)} opens={!jar.has(OPENED_COOKIE)} kept={kept}>{children}</Frame>
+            <Frame user={{ id: user.id, name: user.name, isAdmin: user.isAdmin, isOwner: user.isOwner, asks }} theme={themeChoice(jar.get(THEME_KEY)?.value)} opens={!jar.has(OPENED_COOKIE)} kept={kept} cards={cards}>{children}</Frame>
           </TabAccessProvider>
         </LineProvider>
       </body>
