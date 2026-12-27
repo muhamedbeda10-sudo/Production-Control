@@ -47,7 +47,7 @@ const ON: Record<SaidOn, Words> = {
     "What holds it": { counts: "The station or the part most of it waits for." },
     "Open orders": { counts: "Orders of the plans in work not finished yet.", source: BOTH },
     "Left": { counts: "Units still to finish: planned less made.", source: BOTH },
-    "Late": { counts: "Orders past their due day and not finished. The due day itself is not late.", tone: "danger", source: BOTH },
+    "Late": { counts: "Orders past their due day and not finished. The due day itself is not late.", rule: "A transformer order counts only while the weekly sheet asks for more of it.", tone: "danger", source: BOTH },
     "Where most of it stands": { counts: "The step most of its units need next." },
     "Finished": { counts: "Whole units whose last missing piece was recorded that day.", source: PAPERS },
     "Target": { counts: "What management asked of the line for that day.", source: "Setup, Targets" },
@@ -67,7 +67,7 @@ const ON: Record<SaidOn, Words> = {
   plans: {
     ...PLAN_WORDS,
     "Left": { counts: "Units of the plan still to finish.", source: BOTH },
-    "Late": { counts: "Its orders past their due day and not finished.", tone: "danger", source: BOTH },
+    "Late": { counts: "Its orders past their due day and not finished.", rule: "A transformer order counts only while the weekly sheet asks for more of it.", tone: "danger", source: BOTH },
     "Added since": { counts: "Orders that came into the plan here, by a file or typed. What the old sheet brought is not in it.", source: "Change history" },
     "Changed": { counts: "Orders changed after they came: their quantity, BoM, product or month.", source: "Change history" },
     "Cancelled": { counts: "Orders whose quantity was set to 0.", source: "Change history" },
