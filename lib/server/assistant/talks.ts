@@ -2,7 +2,7 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { BLOCKS, TALK_DAYS, TITLE_MOST, WHY_SAID, type AskState, type AssistantAnswer, type Why } from "@/lib/domain/assistant/answer";
-import { ASSISTANT_MODEL } from "@/lib/domain/assistant/money";
+import { ASSISTANT_EFFORT, ASSISTANT_MODEL } from "@/lib/domain/assistant/money";
 import { PICKED_MOST } from "@/lib/domain/assistant/places";
 import { cutTo, whole } from "@/lib/domain/assistant/words";
 import { UserError } from "@/lib/server/errors";
@@ -43,7 +43,7 @@ const closeLost = (userId: number, now: Date) => prisma.assistantAsk.updateMany(
 const placeOf = (place: string, picked: readonly string[], of: number) => (picked.length || of ? `${place}${place.includes("?") ? "&" : "?"}${new URLSearchParams([...picked.slice(0, PICKED_MOST).map((r) => ["picked", whole(r)]), ["of", String(Math.max(of, picked.length))]])}` : place);
 
 /** Takes a question and answers it behind the page's back: the page asks how far it is (`askOf`). */
-export async function ask(userId: number, q: { talk: number | null; question: string; more: boolean; place: string; /** Rows picked on the page. */ picked?: string[]; /** How many, when not all came. */ pickedOf?: number; /** Files kept for it (AiFile). */ files?: number[]; /** A question asked before: from the page and the rows it had. */ again?: number | null }, provider: Provider = relay(ASSISTANT_MODEL)): Promise<{ talk: number; ask: AskShown }> {
+export async function ask(userId: number, q: { talk: number | null; question: string; more: boolean; place: string; /** Rows picked on the page. */ picked?: string[]; /** How many, when not all came. */ pickedOf?: number; /** Files kept for it (AiFile). */ files?: number[]; /** A question asked before: from the page and the rows it had. */ again?: number | null }, provider: Provider = relay(ASSISTANT_MODEL, ASSISTANT_EFFORT)): Promise<{ talk: number; ask: AskShown }> {
   const now = new Date(), question = whole(q.question);
   const { blocked } = await monthOf(now);
   if (blocked) throw new UserError(WHY_SAID[blocked]);

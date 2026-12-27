@@ -44,8 +44,9 @@ function dayOf(d: Desk, said: string | undefined, of: string): string | undefine
   return day;
 }
 
+type HasHref = Extract<Given, { href: string }>;
 /** The same thing asked for twice in one answer stands under it once. */
-function give(d: Desk, g: Given): void { if (!d.given.some((x) => x.kind === g.kind && x.href === g.href)) d.given.push(g); }
+function give(d: Desk, g: HasHref): void { if (!d.given.some((x) => x.kind === g.kind && "href" in x && x.href === g.href)) d.given.push(g); }
 
 const even = (s: string) => s.toLowerCase().replace(/[\s-]+/g, "");
 const uniq = (xs: readonly string[]) => [...new Set(xs.map((x) => x.trim()).filter(Boolean))];
@@ -60,7 +61,7 @@ async function papers(d: Desk, i: HandIn): Promise<string> {
     : [isoOf(newest)];
   if (!days.length) return "No recorded paper names it.";
   const has = (cell: string, want?: string) => !want || even(cell).includes(even(want));
-  const found: { given: Given; said: string }[] = [], seen = new Set<string>(), machines = new Set<string>(), bare: string[] = [];
+  const found: { given: HasHref; said: string }[] = [], seen = new Set<string>(), machines = new Set<string>(), bare: string[] = [];
   let more = 0;
   for (const day of days) for (const p of (await dayPapers(day)) ?? []) {
     const rows = [...p.log, ...p.extra];

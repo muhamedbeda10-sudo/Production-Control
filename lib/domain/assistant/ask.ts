@@ -111,13 +111,23 @@ function evened(rows: readonly Row[], where: readonly Condition[], none: AskSet[
 export interface ReadOf { title: string; days: readonly string[]; also: string; href: string | null }
 const whenWords = (r: ReadOf): string => [r.days.length ? r.days.map((d) => formatValue(d, "day")).join(" to ") : "now", r.also].filter(Boolean).join(", ");
 
-/** What comes back of a question, each cell a symbol with its value, a hidden name's symbol, or a word. */
-export function answerOf(i: AskIn, rows: readonly Row[], ledger: Ledger, names: Names, read: ReadOf, most = ROWS_MOST): string {
-  const { set, ids, query } = queryOf(i, ledger);
-  const { rows: kept, where } = evened(rows, query.where ?? [], set.none);
+/** The rows of a question, counted and in their order. */
+function foundOf(i: AskIn, rows: readonly Row[], ledger: Ledger) {
+  const { set, ids, query } = queryOf(i, ledger), { rows: kept, where } = evened(rows, query.where ?? [], set.none);
   const found = runQuery(kept, { ...query, where, limit: undefined, sort: undefined }, {} as Ctx);
   dayEnds(kept, query, found);
-  const sorted = query.sort ? runQuery(found, { source: query.source, sort: query.sort }, {} as Ctx) : found;
+  return { set, ids, query, kept, found, sorted: query.sort ? runQuery(found, { source: query.source, sort: query.sort }, {} as Ctx) : found };
+}
+
+/** The same rows with their real values, for a file: they never go to the model. */
+export function rowsOf(i: AskIn, rows: readonly Row[], ledger: Ledger, most: number): { columns: { id: string; label: string; format: Format }[]; rows: Row[] } {
+  const { ids, query, kept, sorted } = foundOf(i, rows, ledger), formats = formatsOf(query);
+  return { columns: ids.map((id) => ({ id, label: labelOf(query, id), format: formats[id] ?? "text" })), rows: query.measures?.length && !kept.length ? [] : sorted.slice(0, Math.min(i.limit ?? most, most)) };
+}
+
+/** What comes back of a question, each cell a symbol with its value, a hidden name's symbol, or a word. */
+export function answerOf(i: AskIn, rows: readonly Row[], ledger: Ledger, names: Names, read: ReadOf, most = ROWS_MOST): string {
+  const { set, ids, query, kept, found, sorted } = foundOf(i, rows, ledger);
   if (!found.length || (query.measures?.length && !kept.length)) {
     return `No row fits: ${read.title}, ${whenWords(read)}.${noneOf(i, rows, ledger, names)}`;
   }

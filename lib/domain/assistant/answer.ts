@@ -28,8 +28,16 @@ export type Given =
   | { kind: "paper"; href: string; name: string; title: string; note: string; turn: number }
   | { kind: "order"; href: string; title: string }
   | { kind: "report"; href: string; title: string; note: string }
+  /** An Excel file it made (#1384), kept for a while; `sheets` = the first cells of it, to be looked at. */
+  | { kind: "made"; href: string; title: string; sheets: SheetSeen[] }
+  /** A drawing in a shape of its own (#1384), its figures already in it. */
+  | { kind: "drawing"; title: string; html: string; rtl: boolean }
   /** What it keeps of the person (#1384), read by the page itself. */
   | { kind: "kept"; href: string };
+
+/** The corner of a made sheet as the chat draws it. */
+export interface CellSeen { t: string; fill?: string; ink?: string; bold?: boolean; align?: "left" | "center" | "right"; wide?: number }
+export interface SheetSeen { name: string; rtl: boolean; rows: (CellSeen | null)[][]; more: boolean; /** Titles of its charts. */ charts: string[] }
 
 export type AskState = "working" | "done" | "failed" | "stopped";
 export type Why = "month" | "away" | "key" | "credit" | "off" | "right" | "unsure" | "long" | "declined" | "steps" | "fault";

@@ -3,8 +3,11 @@
 import type { JsonSchema, ObjectSchema } from "@/lib/domain/aiInput";
 import { ASK_HOWS, ASK_OPS, ROWS_MOST } from "./ask";
 import { LOOK_LONG } from "./lookUp";
+import { madeBookSchema } from "./madeBook";
 import { ASK_SETS } from "./sets";
+import { APP_TOOLS } from "./appTools";
 import { CHANGES } from "./changes";
+import { DRAWING_COLORS, DRAWING_MOST } from "./drawing";
 import { PLACES } from "./places";
 import { WORK_HOWS } from "./workOut";
 
@@ -13,7 +16,7 @@ const obj = (properties: Record<string, JsonSchema>, required: string[] = []): O
 const str = (description: string): JsonSchema => ({ type: "string", description });
 const list = (items: JsonSchema, description: string): JsonSchema => ({ type: "array", items, description });
 
-export const TOOLS: readonly ToolDef[] = [
+const [ASK_ROWS]: readonly ToolDef[] = [
   {
     name: "ask_rows",
     description: `Reads one set: its rows, or counts and totals of them. Without measures the first ${ROWS_MOST} rows come back at most, with how many there are; count and add with measures, never by hand. A set read for a day takes day (the last recorded one when left out), one read for a period takes from and to: "since" a day is from that day with to left out (on a page of an older day, to is the page's day), one day alone is that day in both.`,
@@ -28,6 +31,25 @@ export const TOOLS: readonly ToolDef[] = [
       sort: str("a column that comes back, or m1"), down: { type: "boolean", description: "the largest first (true when left out)" },
       limit: { type: "integer", minimum: 1, maximum: ROWS_MOST },
     }, ["set"]),
+  },
+];
+
+export const TOOLS: readonly ToolDef[] = [
+  ASK_ROWS,
+  {
+    name: "make_excel",
+    description: "Makes an Excel file in the shape the person describes and puts it under your answer: any sheets, tables, key figures, charts, colours, drop-down lists, formulas and links, side by side or one under the other. You name the rows (sql or ask) and never see or type them. To change a file you made, call it again with the whole file as it should be now.",
+    input_schema: madeBookSchema(ASK_ROWS.input_schema),
+  },
+  {
+    name: "draw",
+    description: `Draws in the chat, under your answer, whatever shape says it best: a plan of the floor, a flow, a timeline, a comparison, a card in the person's colours. html = plain HTML and inline SVG with style, no script. Every figure in its words is a symbol such as [[a7]]; a length follows a figure by its variable, such as width: calc(var(--a7) / max(var(--a7), var(--a9)) * 100%), also x, y, width and height in the style of an SVG rect. Colours of the page, right in light and dark: ${Object.keys(DRAWING_COLORS).map((k) => `var(--${k})`).join(", ")}. It is as wide as the chat, about 380 to 700 px: let it wrap, never a fixed width.`,
+    input_schema: obj({ title: str("what it shows, in a few words without a figure"), html: { type: "string", maxLength: DRAWING_MOST } }, ["title", "html"]),
+  },
+  {
+    name: "read_file",
+    description: "Reads an Excel file the person sent: its sheets, heads, colours, formulas and rows, to make a file in its shape or to compare what is in it with the records.",
+    input_schema: obj({ file: str("its symbol, such as P1"), sheet: str("the first one when left out"), from_row: { type: "integer", minimum: 1, maximum: 100_000, description: "to read on" } }, ["file"]),
   },
   {
     name: "look_up",
@@ -82,5 +104,6 @@ export const TOOLS: readonly ToolDef[] = [
     description: "What the card that opens over each kind of thing holds now, and every piece it can hold: read it before prepare_card_pieces.",
     input_schema: obj({}),
   },
+  ...APP_TOOLS,
   ...CHANGES.map(({ name, description, input_schema }) => ({ name, description, input_schema })),
 ];

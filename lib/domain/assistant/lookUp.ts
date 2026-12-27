@@ -15,7 +15,7 @@ export const LOOK_TABLES: Readonly<Record<string, string>> = {
   FactStage: `an order x component x stage AS OF each recorded day: day, line (TR LV MB), month, mo, soi, fg, bom, status (In Progress, Delayed, Completed, Cancelled), planned, "orderDone", achievement, component, stage, plan, done, left, "nextUnit" (all of these stand anew on every day: read them for one day, never add them over days), "madeDay", "madeNight" (made on that day alone: these add over days)`,
   FactPart: `the same by part of a component: day, line, month, mo, fg, status, component, stage, "partsNo", part, key, "perUnit", needed, done, left, next, missing, loose (pieces, as of the day)`,
   FactPaper: `each row of the recorded papers, once for each order it was placed on: day, "logRow" (the row's number in the records: one row is one "logRow"), "rowNo", shift (Day Night), stage, "paperStage", machine, line, "moWritten", fg, bom, "partsNo", part, qty (the whole row's quantity in pieces, the same on each of its lines: never add it without DISTINCT ON ("logRow")), pieces (what this line placed), "check", counted, mo (where it was placed, '' when nowhere), units`,
-  FactDept: `the Daily Report's figures: day, shift ('' the whole day, 'Day', 'Night'), "group" (TX LV MB), dept, stage, component, label, units, pieces, counted, target, achieved, "overDay", "overNight"`,
+  FactDept: `the Daily Report's figures: day, shift ('' the whole day, 'Day', 'Night'), "group" (${["TX", "LV", "MB"].join(" ")}), dept, stage, component, label, units, pieces, counted, target, achieved, "overDay", "overNight"`,
   FactMachine: `the pieces of a machine: day, shift, stage, machine, line, "fgBom", mo, part, "dayPcs", "nightPcs"`,
   FactAttendance: `heads: day, shift, area (TR LV), dept, total, present, absent, vacation, rental, overtime, leadman`,
   FactShift: `a day's totals: day, shift, machines, entries, issues, supplied, present, "presentTR", "presentLV", absent`,
@@ -30,7 +30,7 @@ export const LOOK_TABLES: Readonly<Record<string, string>> = {
   PlantDeptPaper: `the papers a department owes: "deptId", line, "dayPaper", "nightPaper"`,
   LibComponent: `the components of a line: line, name, "perUnit"`,
   LibRouting: `the route of a component: line, component, "partNo", step, stage, machines, finish`,
-  LibMtrItem: `what an item sent out counts as: item, component, "setPart"`,
+  LibMtrItem: `what an item sent out counts as: ${["item", "component", '"setPart"'].join(", ")}`,
   PaperForm: `the printed papers: id, name, line, stage, machines, rev, columns, active`,
   PaperFormCode: `the codes on them: "formId", code, name, line, component, "partNo", stage, fg`,
 };
@@ -53,6 +53,9 @@ export function lookSql(sql: string, ledger: Ledger, raws: (model: string) => re
   const never = NEVER.exec(code);
   if (never) throw new Refused(`"${never[0]}" is not used here. Give the columns as they are.`);
   if (/(\bselect|\bdistinct|\ball|,|\.)\s*\*/i.test(code)) throw new Refused("Name the columns you want in place of *.");
+  // a figure of the model's own among the columns would come back as one of the records
+  const own = /(?:\bselect(?:\s+distinct)?|,)\s*\(?\s*-?\d+(?:\.\d+)?\s*\)?(?:::\w+)?\s*(?:as\s+)?"?[a-z_]\w*"?\s*(?=,|\bfrom\b|\bunion\b|\)|$)/i.exec(code);
+  if (own) throw new Refused("A column holds a number of your own. Give figures of the records alone.");
   const word = CLOSED.find((w) => new RegExp(`"${w}"|(?<![\\w"])${w.toLowerCase()}(?![\\w"])`).test(code));
   if (word) throw new Refused(`"${word}" holds words people typed and is not read here, nor used as a name.`);
   // a table's own name or its short one, alone, is its row whole with every closed column in it

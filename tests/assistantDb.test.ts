@@ -29,7 +29,7 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
   const asked: Message[][] = [];
   /** A model that says these, one after the other. */
   const model = (...says: (Said | (() => Said | Promise<Said>))[]): Provider => ({
-    model: "claude-sonnet-5-6",
+    model: "claude-sonnet-5-6", effort: "medium",
     say: async ({ messages }) => { asked.push(structuredClone(messages) as Message[]); const s = says.shift()!; return typeof s === "function" ? s() : s; },
   });
   const ask = async (p: Provider, question: string, talk: number | null = null, more = false) => {
@@ -188,7 +188,6 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
   it("reads a photo, shows its rows, takes one put right, and records them with the photo at the press (#1372)", async () => {
     const { decideCard, mendCard } = await import("@/lib/server/assistant/cards"), { keepPaper } = await import("@/lib/server/assistant/papers"), { actingAs } = await import("@/lib/server/auth");
     const me = await db.user.findUniqueOrThrow({ where: { id: owner } }), png = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.from(`paper ${Date.now()}`)]);
-    await expect(keepPaper(me, Buffer.from("PK\u0003\u0004xlsx"), "plan.xlsx")).rejects.toThrow(/photo or a PDF/);
     const file = await keepPaper(me, png, "night.png"), day = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
     await expect(T.ask(other, { talk: null, question: "x", more: false, place: "", files: [file.id] }, model())).rejects.toThrow(/not kept/);
     const send = async (p: Provider, question: string, files: number[], talk: number | null = null) => {

@@ -5,7 +5,8 @@ import { prisma } from "@/lib/db";
 import { actionCard } from "@/lib/domain/aiActions";
 import { Refused } from "@/lib/domain/assistant/ask";
 import { CARD_STATE, CARD_TOLD, CARDS_MOST, CHANGES, type CardShown, type ChangeDef } from "@/lib/domain/assistant/changes";
-import { anyway, askedOf, edited, paperShown, recordsOf, ROW_KINDS, type Mended, type RowEdit } from "@/lib/domain/assistant/records";
+import { anyway, askedOf, edited, isSheetFile, paperShown, recordsOf, ROW_KINDS, type Mended, type RowEdit } from "@/lib/domain/assistant/records";
+import { APP_SAVE } from "@/lib/domain/assistant/appTools";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { formatDayShort } from "@/lib/domain/format";
 import { actingAs, hiddenTabsOf } from "@/lib/server/auth";
@@ -30,6 +31,7 @@ function photoOf(d: Desk, symbol: unknown): number | null {
   if (symbol === undefined) return null;
   const f = typeof symbol === "string" ? d.papers.get(symbol.trim()) : undefined;
   if (!f) throw new Refused(`"${String(symbol)}" is no file of this talk.`);
+  if (isSheetFile(f)) throw new Refused("An Excel file is no photo of a paper: leave paper out and give its rows as typed ones.");
   return f.id;
 }
 
@@ -72,9 +74,9 @@ export const goingOut = (d: Desk, said: string): string => d.ledger.covered(d.na
 
 const shiftsOf = (input: unknown): string[] => [...new Set(ROW_KINDS.flatMap((k) => ((input as Record<string, { date?: string; shift?: string }[]> | null)?.[k] ?? []).map((r) => `${r.date} ${r.shift}`)))];
 
+const FULL = "No more changes fit under one answer. Say which are ready, and that the rest comes after them.";
 /** Prepares one change for the person to press. What the model is told holds no real name. */
 export async function prepared(d: Desk, def: ChangeDef, raw: Record<string, unknown>): Promise<string> {
-  if (d.cards.length >= CARDS_MOST) throw new Refused("No more changes fit under one answer. Say which are ready, and that the rest comes after them.");
   const tool = AI_TOOLS.find((t) => t.name === def.card)!;
   const { paper, ...rest } = raw, given = real(d, def, rest);
   const input = def.name === "prepare_records" ? recordsOf(given, photoOf(d, paper), d.asked.slice(0, 4000)) : given;
@@ -82,23 +84,34 @@ export async function prepared(d: Desk, def: ChangeDef, raw: Record<string, unkn
   if (def.card === "propose_delay_note") input.day = await paperDay(factoryDayISO(d.now));
   const checked = checkToolInput(tool, input);
   if (!checked.ok) throw new Refused(checked.error);
-  // the answer is written behind the request of whoever asked: the page's review sees that account and its rights. Only
-  // the preparing runs so; the press is a request of its own
-  const got = await actingAs(d.userId, async (user) => {
-    const hidden = hiddenTabsOf(user);
-    if (!toolOpen(tool, hidden) || !toolAllowed(tool, user, checked.input)) throw new Refused("This account may not make this change. Say so.");
-    return tool.run(checked.input, { user, hidden, now: d.now, todayISO: factoryDayISO(d.now), toolUseId: `${MARK}${randomUUID()}` });
-  });
-  if (!got?.ok || !got.action) throw new Refused(got?.text ?? "This account may not make this change. Say so.");
   // an order has one reason and a shift one mark: put right, it stands in the place of the one before. Two stops are two,
   // unless they are the same letter for letter
-  const what = def.card === "propose_machine_stop" ? JSON.stringify(got.action.changes) : def.card === "propose_delay_note" ? String(input.mo) : def.name === "prepare_records" ? String(input.photo_file_id ?? JSON.stringify(ROW_KINDS.map((k) => input[k]))) : def.card === "propose_no_production" ? `${input.day} ${input.shift} ${input.dept}` : `${input.kind} ${input.name ?? ""}`, key = `${def.card} ${what}`;
+  const what = def.card === "propose_machine_stop" ? JSON.stringify(given) : def.card === "propose_delay_note" ? String(input.mo) : def.name === "prepare_records" ? String(input.photo_file_id ?? JSON.stringify(ROW_KINDS.map((k) => input[k]))) : def.card === "propose_no_production" ? `${input.day} ${input.shift} ${input.dept}` : `${input.kind} ${input.name ?? ""}`, key = `${def.card} ${what}`;
+  return filed(d, tool, checked.input as Record<string, unknown>, key, def.name === "prepare_records" ? input : undefined);
+}
+
+/** Runs one of the app's own tools for whoever asked. The answer is written behind that request, so the page's review sees
+ *  that account and its rights. A read and the preparing of a card run so; the press is a request of its own. */
+export function asWhoAsked(d: Desk, tool: (typeof AI_TOOLS)[number], input: Record<string, unknown>, no: string) {
+  return actingAs(d.userId, async (user) => {
+    const hidden = hiddenTabsOf(user);
+    if (!toolOpen(tool, hidden) || !toolAllowed(tool, user, input)) throw new Refused(no);
+    return tool.run(input, { user, hidden, now: d.now, todayISO: factoryDayISO(d.now), toolUseId: `${MARK}${randomUUID()}` });
+  });
+}
+
+export const NOT_ALLOWED = "This account may not make this change. Say so.";
+/** Has the page's review make the card and puts it under the answer. `key`: what a second one stands in the place of. */
+export async function filed(d: Desk, tool: (typeof AI_TOOLS)[number], input: Record<string, unknown>, key: string, papers?: Record<string, unknown>): Promise<string> {
+  if (d.cards.length >= CARDS_MOST) throw new Refused(FULL);
+  const got = await asWhoAsked(d, tool, input, NOT_ALLOWED);
+  if (!got?.ok || !got.action) throw new Refused(got?.text ?? NOT_ALLOWED);
   const again = d.cards.findIndex((c) => c.key === key);
   if (again >= 0) {
     // a file with two shifts has one card: the second must not push the first one out
-    if (def.name === "prepare_records") {
+    if (papers) {
       const was = await prisma.aiAction.findUnique({ where: { id: d.cards[again].id }, select: { input: true } });
-      const lost = shiftsOf(was?.input).filter((x) => !shiftsOf(input).includes(x));
+      const lost = shiftsOf(was?.input).filter((x) => !shiftsOf(papers).includes(x));
       if (lost.length) throw new Refused("This file has a card already, with rows of another day or shift. Prepare all rows of the file together, each with its own date and shift.");
     }
     d.cards.splice(again, 1);
@@ -117,7 +130,7 @@ const shownOf = (a: AiAction, now: Date, photo: string | null): CardShown => {
   return {
     id: c.id, title: dayed(c.title), changes: c.changes.filter((x) => !paper || (!ROW_LINE.test(x.label) && x.before !== x.after)).map((x) => ({ field: dayed(x.label), after: dayed(paper ? x.after.split(" · #")[0] : x.after), ...(x.before ? { before: dayed(x.before) } : {}) })), state,
     ...(paper && { paper: { ...paper, ...(photo && { photo }) } }),
-    save: CHANGES.find((x) => x.card === a.tool)?.save ?? "Save it",
+    save: CHANGES.find((x) => x.card === a.tool)?.save ?? APP_SAVE[a.tool] ?? "Save it",
     error: state === "failed" || state === "old" ? c.error ?? "It was prepared on an earlier day. Ask for it again." : "",
   };
 };

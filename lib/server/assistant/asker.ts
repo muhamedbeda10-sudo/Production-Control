@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import type { AssistantAnswer, Why } from "@/lib/domain/assistant/answer";
 import { TITLE_MOST } from "@/lib/domain/assistant/answer";
 import { Ledger, type LedgerKept } from "@/lib/domain/assistant/ledger";
-import { costOf, ONE_END, ONE_MOST } from "@/lib/domain/assistant/money";
+import { costOf, modelName, ONE_END, ONE_MOST, priced } from "@/lib/domain/assistant/money";
 import { keptAnew, keptSaid } from "@/lib/domain/assistant/kept";
 import { PHONE_PATH } from "@/lib/domain/phone";
 import { placeSaid } from "@/lib/domain/assistant/places";
@@ -23,7 +23,7 @@ import { Away, type Block, type Message, type Provider } from "./provider";
 import { cardsTold } from "./cards";
 import { keptOfUser } from "./kept";
 import { modelsNow } from "./models";
-import { blockOf, bytesOf, filesSaid, keptFiles, withBytes } from "./papers";
+import { blocksOf, bytesOf, filesSaid, keptFiles, withBytes } from "./papers";
 import { newSince, type Since } from "./since";
 import { carriedOut, deskOf, doingOf, type Desk } from "./tools";
 
@@ -109,15 +109,15 @@ async function asked(ask: Ask, provider: Provider, stop: AbortSignal): Promise<v
   const same = talk.madeFor === made && talk.said.length < TALK_MOST;
   const kept = same ? (JSON.parse(talk.said) as Message[]) : [], files = keptFiles(ask.files);
   // a talk whose photo is not kept any more begins anew
-  const before = (await bytesOf(talk.userId, [...kept, { role: "user", content: files.map(blockOf) }])) ? kept : [];
+  const before = (await bytesOf(talk.userId, [...kept, { role: "user", content: blocksOf(files) }])) ? kept : [];
   const ledger = new Ledger(before.length ? (talk.ledger as unknown as LedgerKept) : null);
   const moved = before.length > 0 && talk.stamp !== stamp;
   if (moved) ledger.outdated();
-  const earlier = await prisma.assistantAsk.findMany({ where: { talkId: talk.id, id: { lt: ask.id } }, orderBy: { id: "asc" }, select: { files: true, question: true, answer: true } });
+  const earlier = await prisma.assistantAsk.findMany({ where: { talkId: talk.id, id: { lt: ask.id } }, orderBy: { id: "asc" }, select: { files: true, question: true, answer: true, model: true } });
   const sent = [...new Map([...earlier.flatMap((a) => keptFiles(a.files)), ...files].map((f) => [f.id, f])).values()];
-  const desk = await deskOf(ledger, now, talk.userId, wordsOf(earlier, ask.question), sent, ask.place.split("?")[0] === PHONE_PATH);
-  const text = question(ask, desk, { moved, more: ask.detailed && before.length > 0, cards: await lastCards(ask, desk), last: await newSince(talk.userId, now), papers: await filesSaid(desk, files), kept: keptAnew(keptSaid(await keptOfUser(talk.userId), (s) => desk.names.hidden(s, ledger)), before.flatMap(wordsIn)) });
-  const messages: Message[] = [...before, { role: "user", content: files.length ? [...files.map(blockOf), { type: "text", text }] : text }];
+  const desk = await deskOf(ledger, now, talk.userId, wordsOf(earlier, ask.question), sent, ask.place.split("?")[0] === PHONE_PATH, [...earlier.map((a) => a.question), ask.question].join("\n"));
+  const text = question(ask, desk, { runs: runsOn(provider, earlier[earlier.length - 1]?.model, desk), moved, more: ask.detailed && before.length > 0, cards: await lastCards(ask, desk), last: await newSince(talk.userId, now), papers: await filesSaid(desk, files), kept: keptAnew(keptSaid(await keptOfUser(talk.userId), (s) => desk.names.hidden(s, ledger)), before.flatMap(wordsIn)) });
+  const messages: Message[] = [...before, { role: "user", content: files.length ? [...blocksOf(files), { type: "text", text }] : text }];
   const reply = takenApart(await said(ask, provider, desk, messages, stop));
   const shown = (s: string) => (ledger.faults(s).length ? "" : ledger.filled(s).replace(/\s+/g, " ").trim());
   const title = talk.named ? "" : cutTo(shown(reply.title), TITLE_MOST);
@@ -156,10 +156,11 @@ async function said(ask: Ask, provider: Provider, desk: Desk, messages: Message[
       if (e instanceof Away && e.used) await spend(costOf(provider.model, e.used), step === 1 ? 1 : 0);
       throw e;
     });
-    const cost = costOf(provider.model, got.used);
+    // another one may have answered in its place: it is written down and paid for as itself
+    const by = got.model && priced(got.model) ? got.model : provider.model, cost = costOf(by, got.used);
     spent += cost;
     await spend(cost, step === 1 ? 1 : 0);
-    await prisma.assistantAsk.updateMany({ where: { id: ask.id }, data: { cost: { increment: cost }, steps: step, model: provider.model, seenAt: new Date() } });
+    await prisma.assistantAsk.updateMany({ where: { id: ask.id }, data: { cost: { increment: cost }, steps: step, model: got.model ?? provider.model, seenAt: new Date() } });
     // words without words or a look-up that names none: an empty message would not be taken back
     const empty = got.stop === "tool_use" ? !got.content.some((b) => b.type === "tool_use") : got.stop === "end_turn" && !got.content.some((b) => b.type === "text" && b.text?.trim());
     if ((got.stop === "schema_enforcement_failed" || empty) && !broken) { broken = true; continue; } // nothing of it is kept, and a second try often goes well
@@ -212,12 +213,19 @@ async function lastCards(ask: Ask, desk: Desk): Promise<string> {
 /** The words of the app and the person in a message, for what this talk was told already. */
 const wordsIn = (m: Message): string[] => (m.role !== "user" ? [] : typeof m.content === "string" ? [m.content] : m.content.flatMap((b) => { const { type, text } = b as Block; return type === "text" && text ? [text] : []; }));
 
+/** Which model answers and how hard it thinks, as the request in hand is made: a model does not know it by itself. */
+function runsOn({ model, effort }: Provider, before: string | undefined, desk: Desk): string {
+  const called = (id: string) => desk.ledger.text(modelName(id), "the model that answers");
+  return `You are ${called(model)}, made by Anthropic, answering at ${effort} effort.${before && before !== model ? ` The answer before this one was written by ${called(before)}.` : ""}`;
+}
+
 /** What stands around the question. A talk can go on after midnight and its past is never changed, so the day is said
  *  every time. */
-function question(ask: Ask, desk: Desk, { moved, more, cards, last, papers, kept }: { moved: boolean; more: boolean; cards: string; last: Since | null; papers: string; kept: string }): string {
+function question(ask: Ask, desk: Desk, { runs, moved, more, cards, last, papers, kept }: { runs: string; moved: boolean; more: boolean; cards: string; last: Since | null; papers: string; kept: string }): string {
   const c = factoryClock(desk.now);
   const around = [
     `Now it is ${c.weekday} ${c.year}-${c.month}-${c.day} ${c.hour}:${c.minute} at the factory.`,
+    runs,
     placeSaid(ask.place, desk.ledger, desk.names),
     moved ? "The records changed since the last answer: its symbols of figures are gone, so read again whatever you need." : "",
     cards,

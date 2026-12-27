@@ -7,6 +7,7 @@ import { FILE_TYPES } from "@/lib/domain/assistant/records";
 import { seesSaid } from "@/lib/domain/assistant/picked";
 import { readyFor } from "@/lib/domain/assistant/ready";
 import { lookOf } from "@/lib/domain/panel";
+import { macrosChanged } from "@/components/pages/macros/useMacros";
 import { fresh, isBusy, mendCard, pressCard, readSince, send, stopIt, takeUp, useHeld } from "./conversation";
 import { takeDropped } from "./files";
 import { pickedRows, usePickedCount } from "./pickedRows";
@@ -49,7 +50,7 @@ export default function AssistantPanel({ page, onClose }: { /** The page on scre
   const closed = !!month?.blocked || held.away !== null;
   const ask = useCallback((question: string, more = false, files: readonly File[] = []) => void send({ question: question || READ, more, files, place: sees ? address : "", picked: picked ? pickedRows() : [], pickedOf: picked }), [sees, address, picked]);
   const stop = () => void stopIt().then((why) => { if (why) toast(why); });
-  const turns = useMemo(() => turnsOf(held.asks, (c, save) => void pressCard(c, save).then((why) => { if (why) toast(why); else if (save) router.refresh(); }), mendCard, false, closed ? undefined : (words) => ask(words)), [held.asks, toast, router, closed, ask]), done = last?.state === "done" && !!last.answer;
+  const turns = useMemo(() => turnsOf(held.asks, (c, save) => void pressCard(c, save).then((why) => { if (why) toast(why); else if (save) { router.refresh(); macrosChanged(); } }), mendCard, false, closed ? undefined : (words) => ask(words)), [held.asks, toast, router, closed, ask]), done = last?.state === "done" && !!last.answer;
 
   return (
     <Assistant

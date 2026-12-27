@@ -1,0 +1,2 @@
+.made-drawing { border: 1px solid var(--hd-border); border-radius: 12px; background: var(--hd-surface); overflow: hidden; }
+.made-drawing iframe { display: block; inline-size: 100%; border: 0; color-scheme: normal; }

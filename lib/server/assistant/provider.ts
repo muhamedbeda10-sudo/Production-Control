@@ -1,5 +1,5 @@
 import "server-only";
-import type { Used } from "@/lib/domain/assistant/money";
+import type { Effort, Used } from "@/lib/domain/assistant/money";
 import type { ToolDef } from "@/lib/domain/assistant/tools";
 
 // The way to the model (ADR 0142). The app holds no key and does not speak with the provider: it asks the relay
@@ -9,8 +9,8 @@ import type { ToolDef } from "@/lib/domain/assistant/tools";
 export interface Block { type: string; text?: string; id?: string; name?: string; input?: unknown }
 export interface Message { role: "user" | "assistant"; content: string | unknown[] }
 /** `content` goes back unchanged with the next step: the model's thinking in it is valid only as it came. */
-export interface Said { content: Block[]; stop: string; used: Used }
-export interface Provider { model: string; say(asked: { system: string; tools: readonly ToolDef[]; messages: readonly Message[] }, stop?: AbortSignal): Promise<Said> }
+export interface Said { content: Block[]; stop: string; used: Used; /** The model that did answer, as the provider names it. */ model?: string }
+export interface Provider { model: string; effort: Effort; say(asked: { system: string; tools: readonly ToolDef[]; messages: readonly Message[] }, stop?: AbortSignal): Promise<Said> }
 
 /** It did not answer: `away` for a while, `key` and `credit` until somebody puts it right, `fault` = it did not take what
  *  we sent. */
@@ -29,11 +29,11 @@ const guess = (body: string): Used => ({ read: 0, written: 0, kept: Math.ceil(bo
 const address = () => ({ url: (process.env.ASSISTANT_URL ?? "").trim().replace(/\/+$/, ""), secret: (process.env.ASSISTANT_SECRET ?? "").trim() });
 export const connected = (): boolean => { const a = address(); return !!a.url && !!a.secret; };
 
-export function relay(model: string): Provider {
+export function relay(model: string, effort: Effort): Provider {
   return {
-    model,
+    model, effort,
     async say(asked, stop) {
-      const { url, secret } = address(), wait = AbortSignal.timeout(WAIT_MS), body = JSON.stringify({ model, ...asked });
+      const { url, secret } = address(), wait = AbortSignal.timeout(WAIT_MS), body = JSON.stringify({ model, effort, ...asked });
       let res: Response;
       try {
         res = await fetch(`${url}/say`, { method: "POST", signal: stop ? AbortSignal.any([stop, wait]) : wait, headers: { "Content-Type": "application/json", Authorization: `Bearer ${secret}` }, body });

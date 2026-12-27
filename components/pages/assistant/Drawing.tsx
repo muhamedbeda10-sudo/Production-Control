@@ -1,0 +1,31 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { DRAWING_COLORS, drawingPage } from "@/lib/domain/assistant/drawing";
+import "./drawing.css";
+
+// A drawing the assistant made (#1384), in a frame of its own: no script runs in it and it fetches nothing. It takes the
+// page's colours and letters, again when the look is changed, and stands as high as what is in it.
+
+export default function Drawing({ title, html, rtl }: { title: string; html: string; rtl: boolean }) {
+  const box = useRef<HTMLDivElement>(null), frame = useRef<HTMLIFrameElement>(null), [page, setPage] = useState(""), [tall, setTall] = useState(160);
+  useEffect(() => {
+    const at = box.current!, read = () => {
+      const s = getComputedStyle(at), colors = Object.fromEntries(Object.entries(DRAWING_COLORS).map(([k, token]) => [k, s.getPropertyValue(token).trim()]));
+      setPage(drawingPage(html, { rtl, colors, font: s.fontFamily, dark: s.colorScheme.includes("dark") }));
+    };
+    read();
+    const seen = new MutationObserver(read), dark = window.matchMedia("(prefers-color-scheme: dark)");
+    for (let e: HTMLElement | null = at; e; e = e.parentElement) seen.observe(e, { attributes: true, attributeFilter: ["data-theme", "class", "style"] });
+    dark.addEventListener("change", read);
+    return () => { seen.disconnect(); dark.removeEventListener("change", read); };
+  }, [html, rtl]);
+  const fit = () => { const d = frame.current?.contentDocument?.documentElement; if (d) setTall(Math.min(1600, Math.max(60, Math.ceil(d.querySelector("body")!.getBoundingClientRect().height)))); };
+  useEffect(() => { const seen = new ResizeObserver(fit); seen.observe(box.current!); return () => seen.disconnect(); }, []);
+  return (
+    <div className="made-drawing" ref={box}>
+      {/* same-origin only so that its height can be read: without allow-scripts nothing in it runs */}
+      {page && <iframe ref={frame} title={title} srcDoc={page} sandbox="allow-same-origin" referrerPolicy="no-referrer" onLoad={fit} style={{ blockSize: tall }} />}
+    </div>
+  );
+}

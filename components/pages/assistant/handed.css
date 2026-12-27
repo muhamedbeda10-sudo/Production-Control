@@ -8,6 +8,7 @@
 .new-handed small { color: var(--hd-muted); }
 .new-handed-file { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--hd-space-3); padding: var(--hd-space-3); border: 1px solid var(--hd-border); border-radius: var(--hd-radius-block); }
 .new-handed-file > svg { color: var(--hd-brand); }
+.new-handed-file > span > b { unicode-bidi: plaintext; text-align: start; }
 .new-handed-file > span > * { display: block; overflow-wrap: anywhere; }
 .new-handed .thing-card { min-inline-size: 0; }
 .new-handed .thing-share img { inline-size: 100%; block-size: auto; }

@@ -21,7 +21,7 @@ const NAME = { type: "string", minLength: 1, maxLength: KEPT_NAME, description: 
 
 const keepCard: ActionDef<KeptIn> = {
   name: "propose_assistant_keep", title: "Keep it for every talk", access: "assistant.use", screens: [],
-  description: `PROPOSE one thing the app's assistant keeps of this account and is told in every talk (at most ${KEPT_MOST}). The same kind and name puts the new words in the place of the old ones. It never changes a rule, a right, a target or a calculation of the app.`,
+  description: `PROPOSE one thing (an approval card) the app's assistant keeps of this account and is told in every talk (at most ${KEPT_MOST}). The same kind and name puts the new words in the place of the old ones. It never changes a rule, a right, a target or a calculation of the app.`,
   schema: { type: "object", additionalProperties: false, required: ["kind", "name", "words"], properties: { kind: KIND, name: NAME, words: { type: "string", minLength: 1, maxLength: KEPT_WORDS, description: "What to keep, whole, as the person said it." } } },
   parse: (raw) => keptOf(raw),
   async prepare(i, { user }) {
@@ -42,7 +42,7 @@ const keepCard: ActionDef<KeptIn> = {
 
 const forgetCard: ActionDef<{ kind: KeptKind; name: string }> = {
   name: "propose_assistant_forget", title: "Keep it no more", access: "assistant.use", screens: [],
-  description: "PROPOSE to remove one thing the app's assistant keeps of this account (get_assistant_kept). What it said stays in Change history.",
+  description: "PROPOSE (an approval card) to remove one thing the app's assistant keeps of this account (get_assistant_kept). What it said stays in Change history.",
   schema: { type: "object", additionalProperties: false, required: ["kind", "name"], properties: { kind: KIND, name: NAME } },
   async prepare(i, { user }) {
     const was = keptNamed(await keptOfUser(user.id), i.kind, i.name);

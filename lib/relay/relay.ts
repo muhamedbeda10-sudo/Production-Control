@@ -9,6 +9,7 @@ import Anthropic from "@anthropic-ai/sdk";
 
 /** The models that may be asked: the app asks for one of them, and cannot make this program ask a dearer one. */
 const MODELS: readonly string[] = ["claude-sonnet-5-6", "claude-haiku-5-5"];
+const EFFORTS = ["low", "medium", "high"] as const;
 /** Of one answer, its thinking in it. */
 const TOKENS_MOST = 12_000;
 /** Until the answer begins; it is streamed, so a long one is not cut off and paid for twice. `ALL_MS`: until it ends,
@@ -59,8 +60,8 @@ export function handler(secret: string, client: Client, log: (line: string) => v
       if (req.method === "GET" && req.url === "/ready") return answer(200, { ready: true });
       if (!same(req.headers.authorization ?? "", `Bearer ${secret}`)) return answer(401, { why: "key" });
       if (req.method !== "POST" || req.url !== "/say") return answer(404, { why: "away" });
-      const { model, system, tools, messages } = await bodyOf(req);
-      if (typeof model !== "string" || !MODELS.includes(model) || typeof system !== "string" || !Array.isArray(tools) || !Array.isArray(messages)) return answer(400, { why: "fault" });
+      const { model, effort = "medium", system, tools, messages } = await bodyOf(req), how = EFFORTS.find((x) => x === effort);
+      if (typeof model !== "string" || !MODELS.includes(model) || !how || typeof system !== "string" || !Array.isArray(tools) || !Array.isArray(messages)) return answer(400, { why: "fault" });
       res.on("close", () => { if (!res.writableFinished) gone.abort(); }); // the person stopped it: nothing more is paid for
       stream = client.messages.stream({
         model, max_tokens: TOKENS_MOST,
@@ -68,10 +69,10 @@ export function handler(secret: string, client: Client, log: (line: string) => v
         system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
         cache_control: { type: "ephemeral" },
         tools: tools as Anthropic.Messages.ToolUnion[], messages: messages as Anthropic.Messages.MessageParam[],
-        output_config: { effort: "medium" },
+        output_config: { effort: how },
       }, { signal: AbortSignal.any([gone.signal, AbortSignal.timeout(ALL_MS)]) });
       const said = await stream.finalMessage();
-      return answer(200, { content: said.content, stop: said.stop_reason ?? "", used: usedOf(said.usage) });
+      return answer(200, { content: said.content, stop: said.stop_reason ?? "", used: usedOf(said.usage), /* the one that did answer */ model: said.model });
     } catch (e) {
       if (e instanceof Bad) return answer(e.status, { why: "fault" });
       if (gone.signal.aborted) return;

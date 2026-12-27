@@ -4,12 +4,15 @@
 import type { JsonSchema, ObjectSchema } from "@/lib/domain/aiInput";
 import { EXTRA_KINDS } from "@/lib/domain/extraKinds";
 import { PRODUCT_LINES } from "@/lib/domain/lines";
+import { XLSX_TYPE } from "@/lib/domain/aiFiles";
 
 /** Files of one question, and the kinds the model can look at. */
 export const FILES_MOST = 4;
-export const FILE_TYPES = "image/jpeg,image/png,image/webp,image/gif,application/pdf";
+export const FILE_TYPES = `image/jpeg,image/png,image/webp,image/gif,application/pdf,${XLSX_TYPE}`;
 /** A file sent with a question, as it is kept beside it. */
 export interface AskFile { id: number; name: string; type: string }
+/** An Excel file: the model does not see it, a tool reads it (#1384). */
+export const isSheetFile = (f: Pick<AskFile, "type">): boolean => f.type === XLSX_TYPE;
 
 const obj = (properties: Record<string, JsonSchema>, required: string[]): ObjectSchema => ({ type: "object", additionalProperties: false, properties, required });
 const str = (description: string, maxLength = 120): JsonSchema => ({ type: "string", description, maxLength });

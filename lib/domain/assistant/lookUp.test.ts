@@ -24,6 +24,7 @@ describe("a query of the assistant", () => {
   });
   it("gives no words typed by people, no row whole and no name in pieces", () => {
     for (const s of [`SELECT note FROM "FactPaper"`, `SELECT "recordedBy" FROM "MachineDowntime"`, `SELECT reason FROM "MachineDowntime"`, `SELECT * FROM "FactPaper"`, `SELECT p.* FROM "FactPaper" p`, `SELECT p FROM "FactPaper" p`, `SELECT p::text FROM "FactPaper" AS p`, `SELECT row_to_json(p) FROM "FactPaper" p`, `SELECT left(mo, 4) FROM "FactPaper"`, `SELECT mo /* x */ FROM "FactPaper"`, `SELECT mo -- x`]) expect(() => sql(s), s).toThrow();
+    for (const s of [`SELECT 777 AS pieces FROM "FactPaper"`, `SELECT mo, 777 AS pieces FROM "FactPaper"`]) expect(() => sql(s), s).toThrow();
     for (const s of [`SELECT count(*) FROM "FactPaper" p WHERE p.qty * 2 > 4`, `SELECT "reasonCode" FROM "MachineDowntime"`, `SELECT p.mo, q.mo FROM "FactPaper" p JOIN "FactPaper" q ON p.id = q.id`]) expect(() => sql(s), s).not.toThrow();
   });
   it("says which days it is of", () => {

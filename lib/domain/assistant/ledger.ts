@@ -123,6 +123,9 @@ export class Ledger {
   nameOf(symbol: string): Name | null { return this.names.get(bareSymbol(symbol)) ?? null; }
   private is(s: string): boolean { return this.figures.has(s) || this.names.has(s) || this.buttons.has(s); }
 
+  /** Words without their symbols and without the app's own texts: a digit left in them is one nobody gave. */
+  bare(said: string): string { let rest = said.replace(SYMBOL, " "); for (const t of this.longest()) rest = rest.split(t).join(" "); return rest; }
+
   /** Why these words cannot be shown, for the model to write them again. Empty: they can. */
   faults(said: string): string[] {
     const out: string[] = [], bare = said.replace(SYMBOL, " ");

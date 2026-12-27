@@ -114,6 +114,8 @@ const num = (v: Value): number | Bad => {
   return v.trim() && Number.isFinite(Number(v)) ? Number(v) : new Bad("#VALUE!");
 };
 const str = (v: Cell): string => (v === null ? "" : typeof v === "boolean" ? (v ? "TRUE" : "FALSE") : String(typeof v === "number" ? Number(v.toPrecision(15)) : v));
+/** A difference that is only the tail of the way numbers are kept is none, as in Excel: 0.1 + 0.2 is 0.3. */
+const less = (a: number, b: number): number => { const d = a - b; return Math.abs(d) < Math.max(Math.abs(a), Math.abs(b)) * 4e-15 ? 0 : d; };
 const sound = (n: number): Value => (Number.isFinite(n) ? n : new Bad("#NUM!"));
 /** Numbers before texts before yes and no, texts whatever their letters. */
 function order(a: Cell, b: Cell): number {
@@ -122,8 +124,11 @@ function order(a: Cell, b: Cell): number {
   const rank = (v: Cell) => (typeof v === "number" ? 0 : typeof v === "string" ? 1 : 2);
   if (rank(a) !== rank(b)) return rank(a) - rank(b);
   if (typeof a === "string") { const x = a.toLowerCase(), y = (b as string).toLowerCase(); return x < y ? -1 : x > y ? 1 : 0; }
-  return Number(a) - Number(b);
+  return less(Number(a), Number(b));
 }
+
+/** A text with Excel's wildcards: * any letters, ? one, ~ before one that is meant itself. */
+const like = (text: string): RegExp => new RegExp(`^${text.replace(/~([*?~])|([*?])|([.+^${}()|[\]\\])/g, (_, lit?: string, wild?: string, sign?: string) => (lit ? `\\${lit}` : wild ? (wild === "*" ? "[\\s\\S]*" : "[\\s\\S]") : `\\${sign}`))}$`, "i");
 
 /** Whether a cell fits what SUMIF and its like ask for: 5, ">5", "TR", "TR*", "<>". */
 function fits(want: Cell): (v: Cell) => boolean {
@@ -132,7 +137,7 @@ function fits(want: Cell): (v: Cell) => boolean {
   if (rest === "") return (v) => (op === "<>" ? v !== null && v !== "" : op === "=" ? v === null || v === "" : false);
   if (n !== null) return (v) => { if (op === "<>") return v !== n; if (typeof v !== "number") return false; const d = v - n; return op === "=" ? d === 0 : op === "<" ? d < 0 : op === ">" ? d > 0 : op === "<=" ? d <= 0 : d >= 0; };
   if (op === "=" || op === "<>") {
-    const re = new RegExp(`^${rest.replace(/~([*?~])|([*?])|([.+^${}()|[\]\\])/g, (_, lit?: string, wild?: string, sign?: string) => (lit ? `\\${lit}` : wild ? (wild === "*" ? "[\\s\\S]*" : "[\\s\\S]") : `\\${sign}`))}$`, "i");
+    const re = like(rest);
     return (v) => (typeof v === "string" && re.test(v)) === (op === "=");
   }
   return (v) => { if (typeof v !== "string") return false; const d = order(v, rest); return op === "<" ? d < 0 : op === ">" ? d > 0 : op === "<=" ? d <= 0 : d >= 0; };
@@ -193,7 +198,7 @@ export const FUNCTIONS: Readonly<Record<string, Fn>> = {
   LARGE: { takes: [2, 2], run: (c) => nth(c, (a, b) => b - a) }, SMALL: { takes: [2, 2], run: (c) => nth(c, (a, b) => a - b) },
   RANK: { takes: [2, 3], run: (c) => { const v = num(c.one(0)), up = c.args.length > 2 ? num(c.one(2)) : 0; if (v instanceof Bad) return v; if (up instanceof Bad) return up; const n = c.list(1).filter((x): x is number => typeof x === "number"); return n.includes(v) ? 1 + n.filter((x) => (up ? x < v : x > v)).length : new Bad("#N/A"); } },
   INDEX: { takes: [2, 2], run: (c) => { const n = num(c.one(1)), l = c.list(0); return n instanceof Bad ? n : n >= 1 && n <= l.length ? l[Math.trunc(n) - 1] ?? 0 : new Bad("#REF!"); } },
-  MATCH: { takes: [3, 3], run: (c) => { const v = c.one(0), how = c.one(2); if (v instanceof Bad) return v; if (how !== 0) return new Bad("#N/A"); const at = c.list(1).findIndex((x) => x !== null && order(x, v) === 0); return at < 0 ? new Bad("#N/A") : at + 1; } },
+  MATCH: { takes: [3, 3], run: (c) => { const v = c.one(0), how = c.one(2); if (v instanceof Bad) return v; if (how !== 0) return new Bad("#N/A"); const re = typeof v === "string" ? like(v) : null, at = c.list(1).findIndex((x) => (re ? typeof x === "string" && re.test(x) : x !== null && order(x, v ?? 0) === 0)); return at < 0 ? new Bad("#N/A") : at + 1; } },
   IF: { takes: [2, 3], run: (c) => { const v = num(c.one(0)); return v instanceof Bad ? v : v ? c.one(1) : c.args.length > 2 ? c.one(2) : false; } },
   IFERROR: { takes: [2, 2], run: (c) => { const v = c.one(0); return v instanceof Bad ? c.one(1) : v; } },
   AND: { takes: [1, MANY], run: (c) => all(c, (x) => x.every(Boolean)) }, OR: { takes: [1, MANY], run: (c) => all(c, (x) => x.some(Boolean)) },
@@ -240,7 +245,7 @@ function work(n: Node, p: Place): Value {
       if (x instanceof Bad) return x;
       if (y instanceof Bad) return y;
       if (n.op === "/" && !y) return new Bad("#DIV/0!");
-      return sound(n.op === "+" ? x + y : n.op === "-" ? x - y : n.op === "*" ? x * y : n.op === "/" ? x / y : x ** y);
+      return sound(n.op === "+" ? less(x, -y) : n.op === "-" ? less(x, y) : n.op === "*" ? x * y : n.op === "/" ? x / y : x ** y);
     }
     case "call": {
       const list = (i: number): Cell[] => { const a = n.args[i]; if (a?.t === "col") { const c = colOf(p, a); return c.whole ? c.cells() : [c.cell()]; } if (a?.t === "pick") return [pickOf(p, a).cell()]; throw new FormulaError(`${n.fn} reads a column there, such as [Sheet!Head]`); };
