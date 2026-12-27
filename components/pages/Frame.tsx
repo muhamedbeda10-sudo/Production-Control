@@ -22,7 +22,7 @@ import { keepTheme, useThemeChoice } from "@/components/themeChoice";
 import { appNav, navHere, type NavPage } from "@/lib/domain/appNav";
 import { carryPeriod } from "@/lib/domain/filterCarry";
 import { besideOf, bare, lookOf, onDayOf } from "@/lib/domain/panel";
-import { SEARCH_MIN, searchHits, type SearchAccess, type SearchCode, type SearchOrder } from "@/lib/domain/globalSearch";
+import type { SearchAccess, SearchCode, SearchOrder } from "@/lib/domain/globalSearch";
 import { sizesOf, type ChosenSizes } from "@/lib/domain/userPrefs";
 import type { ThemeChoice } from "@/lib/domain/theme";
 import { installApp, useInstallWay } from "@/components/installApp";
@@ -103,6 +103,8 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
   const here = navHere(nav);
   const pages: Command[] = nav.search.map((p) => ({ id: `page|${p.href}`, label: p.label, group: "Pages", words: `${p.group ?? ""} ${p.also ?? ""}`, run: () => leave(p.href) }));
   const find = async (text: string): Promise<Command[]> => {
+    // its code comes with the first word looked for (docs/performance.md 3)
+    const { SEARCH_MIN, searchHits } = await import("@/lib/domain/globalSearch");
     if (text.trim().length < SEARCH_MIN) return [];
     const r = await fetch(`/api/search?q=${encodeURIComponent(text.trim())}`);
     if (!r.ok) throw new Error("The search did not answer. Try again.");
