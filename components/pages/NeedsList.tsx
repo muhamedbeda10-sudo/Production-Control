@@ -17,7 +17,7 @@ export function NeedsList({ rows, expected, ordered, note }: { rows: NeedRow[]; 
   const columns: Column<NeedRow>[] = [
     { id: "component", header: "Component", value: (r) => r.name, width: 125, pinned: true, cell: (r) => (
       <span className="new-two"><b>{r.name}</b>{(r.need !== ordered || r.parts.length > 0) && <span className="hd-muted">{[r.need !== ordered && `of ${formatFigure(r.need)}`, r.parts.length > 0 && `${formatFigure(r.parts.length)} part${r.parts.length === 1 ? "" : "s"}`].filter(Boolean).join(", ")}</span>}</span>) },
-    ...NEED_STAGES.filter((s) => rows.some((r) => at(r, s) !== null)).map((s): Column<NeedRow> => ({ id: s, header: s, value: (r) => at(r, s), filterable: false, width: 98, cell: (r) => <StageUnits done={at(r, s)} need={r.need} holds={r.holds === s} /> })),
+    ...NEED_STAGES.filter((s) => rows.some((r) => at(r, s) !== null)).map((s): Column<NeedRow> => ({ id: s, header: s, value: (r) => at(r, s), filterable: false, width: s === "Delivered" ? 112 : 98, cell: (r) => <StageUnits done={at(r, s)} need={r.need} holds={r.holds === s} /> })),
     { id: "needs", header: "What it needs", value: saysOf, filterable: false, width: 275, cell: (r) => <span className="new-two">{saysOf(r)}</span> },
     ...(!expected || Object.keys(expected).length ? [{ id: "expected", header: "Expected finish", value: (r: NeedRow) => expected?.[r.key]?.day ?? null, kind: "date" as const, filterable: false, width: 160, cell: (r: NeedRow) => (!expected ? (r.left > 0 ? <span className="hd-muted">Being worked out</span> : NONE) : expected[r.key] ? <Ends e={expected[r.key]} /> : NONE) }] : []),
   ];

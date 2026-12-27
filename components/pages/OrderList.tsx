@@ -124,7 +124,7 @@ function columnsOf(list: List, d: PageDay, hrefOf: (r: OrderRow) => string): Col
     { id: "held", header: "Held at", value: ({ row: r }) => HELD_LABEL[r.held], width: 145, cell: ({ row: r }) => (
       <span className="new-two"><span>{HELD_LABEL[r.held]}</span>{r.heldPart && <span className="hd-muted">{r.heldPart}{r.waits ? `: ${lower(waitsWords(r.waits))}` : ""}</span>}{r.most && <span>Most at {STATION_LABEL[r.most.station].toLowerCase()}: {formatFigure(r.most.units)}</span>}</span>) },
     { id: "why", header: "Why late", value: ({ row: r }) => (r.late ? r.late.reason ?? UNSAID : null), width: 115, cell: ({ row: r }) => (!r.late ? NONE : <span className="new-two">{r.late.reason ? <span>{r.late.reason}</span> : <span className="hd-muted" title={r.late.words || undefined}>No reason yet</span>}{r.late.says && r.left > 0 && <Status tone="warning"><span title="Its newest note says it is done">{formatFigure(r.left)} still open</span></Status>}</span>) },
-    ...list.columns.map((c): Column<Line> => ({ id: c.key, header: c.label, value: ({ row: r }) => r.cells[c.key]?.done ?? null, filterable: false, width: 89, cell: ({ row: r }) => <StageBar cell={r.cells[c.key]} /> })),
+    ...list.columns.map((c): Column<Line> => ({ id: c.key, header: c.label, value: ({ row: r }) => r.cells[c.key]?.done ?? null, filterable: false, width: 95, cell: ({ row: r }) => <StageBar cell={r.cells[c.key]} /> })),
   ];
 }
 const lower = (s: string) => s[0].toLowerCase() + s.slice(1);

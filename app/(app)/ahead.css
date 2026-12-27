@@ -10,7 +10,7 @@
 .hd-root .hd-tabs > * > .hd-badge { padding: 0 8px; border-radius: 99px; font-variant-numeric: tabular-nums; }
 @media (pointer: coarse) { .hd-root .hd-tabs > * { min-block-size: var(--hd-touch); } }
 
-/* a report reads at arm's length: its figures large, nothing under 14 px */
+/* a report reads at arm's length: the library's comfortable sizes, whatever the pages' rows are set to */
 .new-report-table .hd-table { --hd-fs-note: 14px; --hd-fs-table: 15px; font-variant-numeric: tabular-nums; }
 .new-report-table .hd-table thead :is(th, td) { background: var(--hd-quiet); color: var(--hd-text); font-weight: 600; }
 .new-report-table .hd-table tbody [data-kind="number"] { font-weight: 600; }

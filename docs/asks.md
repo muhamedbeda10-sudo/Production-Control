@@ -28,3 +28,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A028 | Tables with life on every page: filled cells, drawings, small charts, cards over the figures of the reports, and better tabs (step 1: the Report and the tabs) | 2026-12-27 | #1343 |
 | A030 | The logo moves, a 3D way in, and the menu's signs made anew as real models with full colour, light and shadow | 2026-12-27 | #1350 |
 | A031 | A card over any order, row or figure that says something new, with drawings and charts, and not the meaning of the word | 2026-12-27 | #1355 |
+| A032 | Figures and writing clearer to read | 2026-12-27 | #1365 |

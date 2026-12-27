@@ -3,7 +3,6 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import "hadi-ui/fonts.css";
 import "hadi-ui/styles.css";
-import "@/app/dark.css";
 import "@/components/charts/charts.css";
 import "./pages.css";
 import "./ahead.css";

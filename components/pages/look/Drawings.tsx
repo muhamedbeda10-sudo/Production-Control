@@ -42,7 +42,7 @@ export function Days({ of: d, small = false }: { of: LookDays; /** Several stand
   const most = Math.max(1, d.mark?.value ?? 0, ...d.days.map((x) => x.n ?? 0)), high = (n: number) => Math.round((n / most) * 100) / 100;
   return (
     <figure className="look-days" data-small={small || undefined}>
-      <figcaption>{d.label}{d.mark && <>. The dashed line: {d.mark.label}, {formatFigure(d.mark.value)}{d.percent ? "%" : ""}</>}</figcaption>
+      <figcaption>{d.label}{d.mark && !small && <>. The dashed line: {d.mark.label}, {formatFigure(d.mark.value)}{d.percent ? "%" : ""}</>}</figcaption>
       <div>
         {d.mark && <span data-mark style={css({ "--at": high(d.mark.value) })} aria-hidden />}
         {d.days.map((x, i) => {

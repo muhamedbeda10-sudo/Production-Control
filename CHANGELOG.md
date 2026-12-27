@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-Nothing yet.
+- **Clearer words and figures, and the library's own charcoal** (#1365, Hadi 0.22.0): words, table figures and small notes are a size larger on every page, light and dark, and the quiet words darker (lighter in the dark); in the dark the edge of a card and a table is seen. The app's own dark greys are out. What is printed keeps its sizes. No figure changes.
 
 ## 2026-12-27 afternoon 102, Riyadh (the card over a thing brings what is not in view, drawn #1355)
 
