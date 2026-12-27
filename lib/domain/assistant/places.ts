@@ -52,7 +52,7 @@ export function hrefOfPlace(id: PlaceId, with_: Readonly<Record<string, string |
 
 const OPENS: Partial<Record<SourceId, PlaceId>> = {
   orders: "orders", lines: "orders", moStages: "orders", missingParts: "orders", atRisk: "orders", componentFinish: "orders", stuckWork: "orders", wipAging: "orders", delays: "delay_notes",
-  workedOrders: "working_now", orderWork: "working_now", finishedOrders: "finished_orders", monthPlans: "plans", planChanges: "every_plan", weekPlan: "week_plan",
+  workedOrders: "working_now", orderWork: "working_now", finishedOrders: "finished_orders", orderFollow: "orders", monthPlans: "plans", planChanges: "every_plan", weekPlan: "week_plan",
   papers: "records", extraWork: "records", attendance: "attendance", deptAttendance: "attendance", stops: "stops", mtr: "deliveries", checks: "checks", quality: "checks",
 };
 /** The page where the rows of a read stand, for the sources under an answer. */

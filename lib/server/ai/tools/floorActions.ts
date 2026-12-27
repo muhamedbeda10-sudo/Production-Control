@@ -1,9 +1,9 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { normMo } from "@/lib/domain/mo";
-import { toISODate } from "@/lib/domain/dates";
+import { isoOf, serialOf, toISODate } from "@/lib/domain/dates";
 import { CANCEL_NEEDS_NOTE, CLOSEOUT_STATUSES } from "@/lib/domain/closeout";
-import { DOWNTIME_REASONS, downtimeLabel } from "@/lib/domain/downtime";
+import { DOWNTIME_REASONS, downtimeLabel, stopHours } from "@/lib/domain/downtime";
 import { ROSTER_DEPTS, WORK_CENTRES } from "@/lib/domain/shifts";
 import { addStop, deleteStop, reviewAddStop, reviewUpdateStop, updateStop, type AddStopForm, type StopReview, type UpdateStopForm } from "@/lib/server/downtimeWrites";
 import { FIGURE_SCREENS } from "@/lib/server/refresh";
@@ -55,7 +55,7 @@ const noProductionCard: ActionDef<NoProdIn> = {
     if (i.on && row.rows > 0) return `${row.dept} has ${row.rows} production rows on ${i.day} ${i.shift}: it made something, so it cannot be marked no production.`;
     return {
       title: `${i.on ? "Mark" : "Unmark"} ${row.dept}, ${i.day} ${i.shift}: no production`,
-      summary: `As the Records page's "No production" tick, by the person through the API: ${i.on ? "the shift's missing paper stops being a gap" : "the mark is voided (kept in Change history), the paper is expected again"}.`,
+      summary: `As the Records page's "No production" tick, by the person: ${i.on ? "the shift's missing paper stops being a gap" : "the mark is voided (kept in Change history), the paper is expected again"}.`,
       changes: [{ label: `No production · ${row.dept} · ${i.day} ${i.shift}`, before: row.ticked ? "ticked" : "not ticked", after: i.on ? "ticked" : "not ticked" }],
       risk: "low",
       snapshot: { dept: row.dept },
@@ -65,7 +65,7 @@ const noProductionCard: ActionDef<NoProdIn> = {
     assertMayTickNoProduction(by, { date: i.day, shift: i.shift, dept: i.dept }, new Date());
     const res = await saveNoProduction({ date: i.day, shift: i.shift, dept: snapshot.dept as string, on: i.on }, actorOf(by));
     if ("error" in res) throw new UserError(res.error, "stale");
-    return `${snapshot.dept} ${i.day} ${i.shift}: ${i.on ? "no production" : "mark taken off"}, by ${by.name} through the API.`;
+    return `${snapshot.dept} ${i.day} ${i.shift}: ${i.on ? "no production" : "mark taken off"}, by ${by.name}.`;
   },
 };
 
@@ -73,9 +73,13 @@ const noProductionCard: ActionDef<NoProdIn> = {
 
 interface DelayIn { day: string; mo: string; reason: string; action?: string; expected?: string }
 
+/** What an order's notes hold now, as a card shows it: a day may stand as its number, and a dash for nothing. */
+const typed = (v: unknown) => { const t = typeof v === "number" ? isoOf(Math.floor(v)) : String(v ?? "").trim(); return t && t !== "-" ? t : "none"; };
+const heldOf = (o: { delayReason: unknown; recoveryAction: unknown; expectedTyped: unknown }) => ({ reason: typed(o.delayReason), action: typed(o.recoveryAction), expected: typed(o.expectedTyped) });
+
 const delayNoteCard: ActionDef<DelayIn> = {
   name: "propose_delay_note", title: "Note why an MO is delayed", access: "report.delays", screens: FIGURE_SCREENS,
-  description: `PROPOSE keeping a delayed MO's note on Orders (was the Management report), as its row does: the delay reason (one of ${DELAY_REASONS.join(", ")}), the recovery plan in words and the expected completion day, for a report day on which the MO is Delayed (every line). A note is never changed: a new one is kept after it (the newest shows). It changes nothing by itself: it shows the person an approval card; kept only when they tap Approve, as them.`,
+  description: `PROPOSE keeping a delayed MO's note on Orders (was the Management report), as its row does: the delay reason (one of ${DELAY_REASONS.join(", ")}), the recovery plan in words and the expected completion day, for a report day on which the MO is Delayed (every line). A recovery plan or an expected day left out stays as the older note has it. A note is never changed: a new one is kept after it (the newest shows). It changes nothing by itself: it shows the person an approval card; kept only when they tap Approve, as them.`,
   schema: {
     type: "object", additionalProperties: false, required: ["day", "mo", "reason"],
     properties: {
@@ -93,25 +97,35 @@ const delayNoteCard: ActionDef<DelayIn> = {
     if (!hits.length) return `${i.mo} is not in the plans.`;
     const o = hits.find((x) => x.status === "Delayed") ?? hits[0];
     if (hits.filter((x) => x.status === "Delayed").length > 1) return `${i.mo} is Delayed on more than one plan row: note it on the Orders page.`;
-    const n = delayNoteSchema.safeParse({ day: i.day, moKey: o.moKey, reason: i.reason, action: i.action ?? "", expected: i.expected ?? null });
+    const n = delayNoteSchema.safeParse({ day: i.day, moKey: o.moKey, reason: i.reason, action: i.action ?? "", expected: i.expected ?? null }), held = heldOf(o);
     if (!n.success) return n.error.issues[0]?.message ?? "Check the note.";
     if (o.status !== "Delayed") return `Only a delayed MO takes a delay note: ${o.mo} is ${o.status || "not planned"} on ${i.day}.`;
+    // what was not said is left out of the note, so the older one's stands (as saveDelayReasons keeps it)
+    const { action, expected, ...said } = n.data, note = { ...said, ...(i.action !== undefined && { action }), ...(i.expected !== undefined && { expected }) };
     return {
       title: `Delay note for ${o.mo}`,
-      summary: `Kept as Orders keeps a note (a new MO Follow-up row), by the person through the API; it shows on the Orders page and in the reports from ${i.day}.`,
+      summary: `Kept as Orders keeps a note (a new MO Follow-up row), by the person; it shows on the Orders page and in the reports from ${i.day}.`,
       changes: [
-        { label: "Delay reason", before: String(o.delayReason || "none"), after: n.data.reason },
-        { label: "Recovery plan", before: String(o.recoveryAction || "none"), after: n.data.action || "none" },
-        { label: "Expected completion", before: String(o.expectedTyped || "none"), after: n.data.expected ?? "none" },
+        { label: "Delay reason", before: held.reason, after: n.data.reason },
+        { label: "Recovery plan", ...(i.action !== undefined && { before: held.action }), after: i.action !== undefined ? action || "none" : held.action },
+        { label: "Expected completion", ...(i.expected !== undefined && { before: held.expected }), after: i.expected !== undefined ? expected ?? "none" : held.expected },
+        { label: "Noted on", after: i.day },
       ],
       risk: "low",
-      snapshot: { note: n.data },
+      snapshot: { note, held },
     };
+  },
+  async recheck(i, snapshot) {
+    const orders = (await reportFor(i.day, "full"))?.out.result?.orders.filter((o) => o.moKey === (snapshot.note as { moKey: string }).moKey) ?? [];
+    const o = orders.find((x) => x.status === "Delayed") ?? orders[0];
+    // a card made before the notes were kept in it
+    const held = snapshot.held as ReturnType<typeof heldOf> | undefined, now = o && heldOf(o);
+    return held && now && (now.reason !== held.reason || now.action !== held.action || now.expected !== held.expected) ? "Its notes changed after this card was made: ask for it again." : null;
   },
   async execute(_i, by, snapshot) {
     const res = await saveDelayNote(snapshot.note as Parameters<typeof saveDelayNote>[0], actorOf(by));
     if ("error" in res) throw new UserError(res.error, "stale");
-    return `Delay note kept by ${by.name} through the API.`;
+    return `Delay note kept by ${by.name}.`;
   },
 };
 
@@ -149,6 +163,16 @@ const machineStopCard: ActionDef<StopIn> = {
       record_anyway: STOP_ANYWAY,
     },
   },
+  /** The day it ended and the quarters of an hour that will be saved, so that the card shows them. */
+  parse(raw) {
+    const i = raw as unknown as StopIn, day = serialOf(i.day);
+    if (day === null) return "That day is not on the calendar.";
+    return {
+      ...i,
+      ...(i.start && i.end && !i.end_day && { end_day: i.end < i.start ? isoOf(day + 1) : i.day }),
+      ...(i.hours !== undefined && { hours: stopHours(i.hours) }),
+    };
+  },
   async prepare(i) {
     if (!i.start && (i.end || i.end_day)) return "An end needs its start: with no clock time on the paper, send hours and shift only.";
     if (!i.start && (!i.hours || !i.shift)) return "With no start time, send the stop's hours and shift (the paper's duration).";
@@ -162,13 +186,14 @@ const machineStopCard: ActionDef<StopIn> = {
     if (ask) return ask;
     return {
       title: i.start ? `Stop on ${m.name}, ${i.day} from ${i.start}` : `Stop on ${m.name}, ${i.day} ${i.shift}, ${i.hours} h`,
-      summary: `Recorded as Records records a stop, by the person through the API${i.start && !i.end ? "; open until it is ended (propose_stop_end)" : ""}.`,
+      summary: `Recorded as Records records a stop, by the person${i.start && !i.end ? "; open until it is ended (propose_stop_end)" : ""}.`,
       changes: [
         { label: "Machine", after: `${m.name} (${m.dept})${listed ? "" : ", not on the list"}` },
         ...(i.start
           ? [{ label: "From", after: `${i.day} ${i.start}` }, { label: "To", after: i.end ? `${i.end_day ?? i.day} ${i.end}` : "still stopped" }]
           : [{ label: "When", after: `${i.day} ${i.shift} shift, no clock time` }, { label: "Duration", after: `${i.hours} h` }]),
         { label: "Reason", after: `${downtimeLabel(i.reason_code, i.note ?? null)}` },
+        ...(i.note?.trim() ? [{ label: "Note", after: i.note.trim() }] : []),
         ...(i.paper ? [{ label: "From the paper", after: `recording #${i.paper}` }] : []),
         ...repeatLine(review),
       ],
@@ -178,7 +203,7 @@ const machineStopCard: ActionDef<StopIn> = {
   },
   async execute(i, by, snapshot) {
     const saved = await addStop({ ...stopForm(i, snapshot.machineId as number | null), ...agreed(snapshot) });
-    return `Stop #${saved.id} on ${String(snapshot.name)} recorded by ${by.name} through the API${saved.isOpen ? " (open)" : `, ${saved.hours} h`}.`;
+    return `Stop #${saved.id} on ${String(snapshot.name)} recorded by ${by.name}${saved.isOpen ? " (open)" : `, ${saved.hours} h`}.`;
   },
 };
 
@@ -219,7 +244,7 @@ const stopEndCard: ActionDef<StopEndIn> = {
     if (ask) return ask;
     return {
       title: `End the stop on ${label} at ${i.end_day ?? toISODate(row.date)} ${i.end}`,
-      summary: "Ended as Records ends an open stop, by the person through the API.",
+      summary: "Ended as Records ends an open stop, by the person.",
       changes: [{ label: `${label} · from ${toISODate(row.date)} ${row.startTime}`, before: "still stopped", after: `ran again ${i.end_day ?? toISODate(row.date)} ${i.end}` }, ...repeatLine(review)],
       risk: "low",
       snapshot: { before, label, anyway: review.repeats },
@@ -227,7 +252,7 @@ const stopEndCard: ActionDef<StopEndIn> = {
   },
   async execute(i, by, snapshot) {
     const saved = await updateStop({ ...endForm(i, snapshot.before as StopBefore), ...agreed(snapshot) });
-    return `The stop on ${String(snapshot.label)} ended (${saved.hours} h), by ${by.name} through the API.`;
+    return `The stop on ${String(snapshot.label)} ended (${saved.hours} h), by ${by.name}.`;
   },
 };
 
@@ -281,10 +306,11 @@ const stopFixCard: ActionDef<StopFixIn> = {
     const nowWhen = after.startTime ? `${after.startTime} -> ${after.endTime ?? "still stopped"}` : `${after.shift} shift, ${after.hours} h, no clock time`;
     return {
       title: `Fix the stop ${s.label}`,
-      summary: "Saved as Records saves a stop's change, by the person through the API; its machine and day stay.",
+      summary: "Saved as Records saves a stop's change, by the person; its machine and day stay.",
       changes: [
         { label: "When", before: s.label.split(" · ")[1], after: `${toISODate(s.row.date)} ${nowWhen}` },
         { label: "Reason", before: downtimeLabel(s.row.reasonCode, s.row.reason), after: downtimeLabel(after.reasonCode, after.reason) },
+        ...((s.row.reason ?? "") !== (after.reason ?? "") ? [{ label: "Note", before: s.row.reason || "none", after: after.reason || "none" }] : []),
         ...repeatLine(review),
       ],
       risk: "low",
@@ -293,7 +319,7 @@ const stopFixCard: ActionDef<StopFixIn> = {
   },
   async execute(i, by, snapshot) {
     const saved = await updateStop({ ...fixForm(i, snapshot.before, snapshot.after as StopAfter), ...agreed(snapshot) });
-    return `Stop #${i.stop_id} fixed by ${by.name} through the API (${saved.hours} h).`;
+    return `Stop #${i.stop_id} fixed by ${by.name} (${saved.hours} h).`;
   },
 };
 
@@ -309,11 +335,11 @@ const stopDeleteCard: ActionDef<StopDeleteIn> = {
   async prepare(i) {
     const s = await stopOf(i.stop_id);
     if (!s) return `There is no stop #${i.stop_id}.`;
-    return { title: `Delete the stop ${s.label}`, summary: `Deleted as Records deletes a stop, by the person through the API: ${i.why}.`, changes: [{ label: s.label, before: downtimeLabel(s.row.reasonCode, s.row.reason), after: "deleted" }], risk: "high", snapshot: {} };
+    return { title: `Delete the stop ${s.label}`, summary: `Deleted as Records deletes a stop, by the person: ${i.why}.`, changes: [{ label: s.label, before: downtimeLabel(s.row.reasonCode, s.row.reason), after: "deleted" }], risk: "high", snapshot: {} };
   },
   async execute(i, by) {
     await deleteStop(i.stop_id);
-    return `Stop #${i.stop_id} deleted by ${by.name} through the API (${i.why}).`;
+    return `Stop #${i.stop_id} deleted by ${by.name} (${i.why}).`;
   },
 };
 
@@ -345,7 +371,7 @@ const closingCard: ActionDef<ClosingIn> = {
     const what = (r: (typeof rows)[number]) => `#${r.id} ${r.line} ${r.product}`;
     return {
       title: `Closing log: ${rows.length} row(s)`,
-      summary: "Changed as the closing log (Handover) changes them, by the person through the API.",
+      summary: "Changed as the closing log (Handover) changes them, by the person.",
       changes: rows.flatMap((r) => [
         ...(i.closeout_mo ? [{ label: `${what(r)} · ERP MO`, before: r.closeoutMo || "none", after: i.closeout_mo }] : []),
         ...(i.status ? [{ label: `${what(r)} · status`, before: r.status, after: i.status }] : []),
@@ -358,7 +384,7 @@ const closingCard: ActionDef<ClosingIn> = {
   async execute(i, by, snapshot) {
     const ids = snapshot.ids as number[];
     await changeRows(ids, { mo: i.closeout_mo, status: i.status, note: i.note });
-    return `${ids.length} closing log row(s) changed by ${by.name} through the API.`;
+    return `${ids.length} closing log row(s) changed by ${by.name}.`;
   },
 };
 
