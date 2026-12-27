@@ -17,6 +17,7 @@ import { lateHow } from "@/lib/domain/orderBoard";
 import { orderHow } from "@/lib/domain/orderFigures";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { OrderFinish, OrderPage } from "@/lib/server/orderPage";
+import type { MapRowView } from "@/lib/server/partsMap";
 import { CLOSING_FROM } from "@/lib/tracking/closingFeed";
 import { noteSaysDone } from "@/lib/tracking/delays";
 import { orderMapOf } from "@/lib/tracking/orderMap";
@@ -31,6 +32,7 @@ const PlanRows = dynamic(() => import("@/components/pages/OrderRecords").then((m
 const ClosingRows = dynamic(() => import("@/components/pages/OrderRecords").then((m) => m.ClosingRows));
 const OrderHistory = dynamic(() => import("@/components/pages/OrderRecords").then((m) => m.OrderHistory), { ssr: false });
 const LateNote = dynamic(() => import("@/components/pages/LateNote").then((m) => m.LateNote), { ssr: false });
+const MapLineHistory = dynamic(() => import("@/components/pages/setup/MapLineHistory").then((m) => m.MapLineHistory), { ssr: false });
 const PartsMap = dynamic(() => import("@/components/pages/setup/PartsMap").then((m) => m.PartsMap), { ssr: false });
 
 const days = (n: number) => `${formatFigure(n)} ${n === 1 ? "day" : "days"} late`;
@@ -47,7 +49,7 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
   const finish = page.finish ?? (came?.day === d.day ? came.finish : null), expected = finish?.expected ?? {};
   const [show, setShow] = useAddress("show"), [as, setAs] = useAddress("as"), [side, setSideNow] = useAddress("side");
   // a reason typed beside the order is asked about before another panel takes its place
-  const [leave, asks] = useLeave(), setSide = (next: string) => leave(() => setSideNow(next)), copy = useCopy();
+  const [mapLine, setMapLine] = useState<MapRowView | null>(null), [leave, asks] = useLeave(), setSide = (next: string) => leave(() => { setMapLine(null); setSideNow(next); }), copy = useCopy();
   const row = page.scope === "mo" && one?.rows.length === 1 ? one.rows[0] : null, late = page.scope === "mo" ? page.late[page.name.toUpperCase()] : undefined;
   const hrefOf = (to: { mo?: string; bom?: string }) => dayHref(traceHref({ ...to, line }), d);
   const orders = dayHref(hrefWithLine("/orders", line), d);
@@ -60,7 +62,7 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
     ...(page.scope === "bom" && one ? [{ key: "orders", label: many(one.rows.length, "order"), body: <OrdersOfIt one={one} late={page.late} line={line} hrefOf={hrefOf} /> }] : []),
     ...(page.planRows.length ? [{ key: "plan", label: "Plan rows", body: <PlanRows rows={page.planRows} name={page.name} /> }] : []),
     ...(page.closing.length ? [{ key: "closing", label: "Closing rows", body: <ClosingRows rows={page.closing} name={page.name} /> }] : []),
-    ...(canMap && page.bom ? [{ key: "map", label: "Parts map", body: <PartsMap line={line} model={page.bom} mo={page.scope === "mo" ? page.name : ""} onChanged={() => router.refresh()} /> }] : []),
+    ...(canMap && page.bom ? [{ key: "map", label: "Parts map", body: <PartsMap line={line} model={page.bom} mo={page.scope === "mo" ? page.name : ""} onChanged={() => router.refresh()} onHistory={(r) => leave(() => { setSideNow(""); setMapLine(r); })} /> }] : []),
   ];
   // an order known from its papers alone has no plan to show: it opens on them
   const open = records.find((r) => r.key === (show || (one ? "" : "papers")));
@@ -112,7 +114,7 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
       </>}
     </div>
   );
-  const panel = side === "reason" && late && canNote ? (
+  const panel = mapLine && show === "map" ? <MapLineHistory row={mapLine} model={page.bom} onClose={() => setMapLine(null)} /> : side === "reason" && late && canNote ? (
     <SidePanel panelKey="reason" title={`Why is ${page.name} late?`} sub={`Kept on ${formatDayShort(d.day)}, with your name`} onClose={() => setSide("")}>
       <LateNote day={d.day} of={{ mo: page.name, moKey: late.moKey, reason: notes[0]?.reason ?? "", action: notes[0]?.action ?? "", expected: notes[0]?.expected ?? null, expectedTyped: !!notes[0]?.expected }} done={() => { setSideNow(""); router.refresh(); }} />
     </SidePanel>

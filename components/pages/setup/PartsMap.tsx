@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ComponentProps, type ReactNode } from "react";
 import { Ban, History as HistoryIcon, MoreHorizontal, Pencil, Plus, Undo2 } from "lucide-react";
-import { Badge, Beside, Button, Combobox, Empty, Failed, Field, Fold, IconButton, Loading, Menu, Notice, PageBar, SearchInput, Segmented, Select, SidePanel, Textarea, TreeTable, useToast, type MenuEntry } from "hadi-ui";
+import { Badge, Beside, Button, Combobox, Empty, Failed, Field, Fold, IconButton, Loading, Menu, Notice, PageBar, SearchInput, Segmented, Select, Textarea, TreeTable, useToast, type MenuEntry } from "hadi-ui";
 import { pasteBomMap, readMapOrders, readPartsMap } from "@/app/orders/partsMapActions";
 import { MovedOrders } from "@/components/pages/MovedOrders";
 import { useUnsaved } from "@/components/useUnsaved";
@@ -19,7 +19,7 @@ import { mapLineWords } from "./tableWords";
 
 const PartsEnough = dynamic(() => import("@/components/pages/PartsEnough").then((m) => m.PartsEnough), { ssr: false });
 const MapChangeDialog = dynamic(() => import("./MapChange").then((m) => m.MapChangeDialog), { ssr: false });
-const RowHistory = dynamic(() => import("@/components/pages/records/RowHistory").then((m) => m.RowHistory), { ssr: false });
+const MapLineHistory = dynamic(() => import("./MapLineHistory").then((m) => m.MapLineHistory), { ssr: false });
 
 // A parts map (#386, #1194, #1289): a component, its lines, and a Part group's single parts under it. Each line edited,
 // voided (kept, struck through) or put back, a line added, each shown with the orders it moves before it is saved. The
@@ -41,11 +41,12 @@ const keeps: Record<Keep, (r: MapRowView) => boolean> = { all: () => true, key: 
 /** A row of the tree: a component, or a line under it (a Part group holds its single parts). */
 type Node = { id: string; component: string; count: number; row?: undefined; inside: Node[] } | { id: string; row: MapRowView; inside: Node[] };
 
-export function PartsMap({ line, model, mo = "", onModel, views, lines, onChanged }: {
+export function PartsMap({ line, model, mo = "", onModel, views, lines, onChanged, onHistory }: {
   line: ProductLine;
   /** The BoM (or the line's own map) asked for; "" the one with the most lines. */ model: string;
   /** Another map picked; without it the map is the one the order's (or the BoM's) papers count by, named and not picked. */ mo?: string; onModel?: (model: string) => void;
   views?: ReactNode; lines?: ReactNode; onChanged?: () => void;
+  /** Opens a line's history in the page's own panel, where the map is a part of a page that has one. */ onHistory?: (row: MapRowView) => void;
 }) {
   const picks = !!onModel; // Setup picks any map; an order shows its own
   const [view, setView] = useState<PartsMapView | null>(null), [error, setError] = useState(""), [busy, start] = useTransition(), toast = useToast();
@@ -69,7 +70,7 @@ export function PartsMap({ line, model, mo = "", onModel, views, lines, onChange
   const done = (what: string) => { setChange(null); toast(what); load(); onChanged?.(); };
   const menu = (r: MapRowView): MenuEntry[] => [
     ...(r.voided ? [{ label: "Put back", icon: <Undo2 size={16} />, onSelect: () => setChange({ kind: "restore", row: r }) }] : [{ label: "Edit", icon: <Pencil size={16} />, onSelect: () => setChange({ kind: "edit", row: r }) }]),
-    { label: "History", icon: <HistoryIcon size={16} />, onSelect: () => setHistoryOf(r) },
+    { label: "History", icon: <HistoryIcon size={16} />, onSelect: () => (onHistory ?? setHistoryOf)(r) },
     ...(r.voided ? [] : ["line" as const, { label: "Void", icon: <Ban size={16} />, danger: true, onSelect: () => setChange({ kind: "void", row: r }) }]),
   ];
   const get = (f: (r: MapRowView) => string | number | null) => (n: Node) => (n.row ? f(n.row) : null);
@@ -98,7 +99,7 @@ export function PartsMap({ line, model, mo = "", onModel, views, lines, onChange
         : narrowed ? <Empty title="No line matches" action={<Button onClick={reset}>Clear the filters</Button>}>Another word or choice has some.</Empty>
         : <Empty title="This map has no lines yet">{line === "TR" ? "Add its lines here, or paste the approved map above." : "Add its lines here."}</Empty>}
     </>;
-  return (
+  const map = (
     <div className="new-map-page">
       <div className="new-bar"><Bar label="Parts map: its BoM, its search and its filters" views={views}
         filters={<div className="new-picks">{lines}
@@ -109,12 +110,12 @@ export function PartsMap({ line, model, mo = "", onModel, views, lines, onChange
           <Select aria-label="Which lines" value={keep} onChange={(e) => setKeep(e.target.value as Keep)} options={(Object.keys(KEEPS) as Keep[]).map((k) => ({ value: k, label: KEEPS[k] }))} /></>}</div>}
         on={(needle ? 1 : 0) + (component ? 1 : 0) + (keep !== "all" ? 1 : 0)}
         actions={view?.model && <Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setChange({ kind: "add" })}>Add a line</Button>} /></div>
-      <Beside name="parts-map" panel={historyOf && <SidePanel panelKey={String(historyOf.id)} title={mapLineWords(historyOf)} sub={view?.model} onClose={() => setHistoryOf(null)}><RowHistory query={`table=TrackRow&id=${historyOf.id}`} label={mapLineWords(historyOf)} /></SidePanel>}>
-        <div className="new-map-body">{body}</div>
-      </Beside>
+      <div className="new-map-body">{body}</div>
       {change && view?.model && <MapChangeDialog line={line} model={view.model} parts={view.parts} change={change} onClose={() => setChange(null)} onSaved={done} />}
     </div>
   );
+  // Setup opens a line's history beside the whole page; one order has one panel, its own
+  return onHistory ? map : <Beside name="parts-map" panel={historyOf && <MapLineHistory row={historyOf} model={view?.model} onClose={() => setHistoryOf(null)} />}>{map}</Beside>;
 }
 
 /** What the orders of a map on the plan have made of its parts (#1333): read when it is asked for. */
