@@ -3,7 +3,7 @@
 // those forecasts were from the day it really finished. Read over the stored facts (each recorded day's engine figures
 // per MO x component x stage, lib/tracking/facts.ts) and the run's orders (plan rank, due day); a component's stages and
 // its finish step are the Routing's (`finishOf`). No engine figure is changed here. Pure.
-import { isoOf } from "@/lib/domain/dates";
+import { isoOf, serialOf } from "@/lib/domain/dates";
 import { orderHref } from "@/lib/domain/links";
 import { howSure } from "@/lib/domain/rules/queues";
 import { RECORD_STAGES } from "@/lib/domain/rules/routing";
@@ -276,6 +276,9 @@ export interface ComponentFinish {
 
 /** The rules the finish is worked out by: a transformer's core frame ends at its shot blast, which the facts keep in its
  *  painting column and which its own papers pace. */
+/** A transformer's bending is written on the cutting paper, so the two stand equal and are one station: a unit takes no day
+ *  of its own there. */
+const withCutting = (r: ComponentRoute, s: ComponentRoute["stages"][number]) => r.line === "TR" && s.stage === "Bending" && r.stages.some((c) => c.stage === "Cutting" && c.left === s.left);
 const finishRules = (rules: FlowRules): Pick<FlowRules, "finishOf"> => (rules.blasted ? { finishOf: (l, c) => (isCore(l, c) ? "Painting" : rules.finishOf(l, c)) } : rules);
 const isCore = (line: ProductLine, component: string) => line === "TR" && lc(component) === "core";
 
@@ -300,7 +303,7 @@ export function componentFinishesOf(history: readonly FlowFact[], day: number, r
     if (!p || p.byTarget || howSure(papers.get(paceKey(r.line, r.component, stage))?.size ?? 0) !== "few") return p;
     return paceAt(new Map(), rules, r.line, r.component, stage, day) ?? "few";
   };
-  const known = routes.map((r) => ({ r, need: r.stages.filter((s) => s.left > 0).map((s) => ({ s, pace: paceFor(r, s.stage) })) }));
+  const known = routes.map((r) => ({ r, need: r.stages.filter((s) => s.left > 0 && !withCutting(r, s)).map((s) => ({ s, pace: paceFor(r, s.stage) })) }));
   const items = new Map<string, FlowItem[]>(), ends = new Map<string, FlowEnd>();
   for (const { r, need } of known) {
     if (need.some((n) => !n.pace || n.pace === "few")) continue;
@@ -346,8 +349,19 @@ export function finishRowsOf(finishes: readonly ComponentFinish[], dueOf: (order
   }).sort((a, b) => PRODUCT_LINES.indexOf(a.line) - PRODUCT_LINES.indexOf(b.line) || Number(b.late) - Number(a.late) || (b.lateBy ?? -Infinity) - (a.lateBy ?? -Infinity) || a.mo.localeCompare(b.mo) || a.component.localeCompare(b.component));
 }
 
+/** The day what is left is made at the pace, on the plant's working days (R022); null = nothing left, or no pace. */
+export function planEnds(day: string, left: number, pace: { made: number; days: number } | null, isOff: (serial: number) => boolean): string | null {
+  const perDay = pace?.days ? pace.made / pace.days : 0;
+  return left > 0 && perDay > 0 ? isoOf(workdayAfter(serialOf(day)!, Math.ceil(left / perDay - 1e-9), isOff)) : null;
+}
+
+/** The last day that is spent for what is expected next: the page's day, and from the newest day with papers on (what a
+ *  page opens on) yesterday, when no paper came since. */
+export const spentDay = (day: number, newest: number | null, today: number | null): number => (newest === day && today !== null ? Math.max(day, today - 1) : day);
+
 /** The components projected after their due day, per line (an MO once a line, its late components joined). */
-export interface LateComponents { asOf: string; byLine: ByLine<{ line: ProductLine; mo: string; href: string; components: FinishRow[] }> }
+export interface LateComponents { asOf: string; byLine: ByLine<{ line: ProductLine; mo: string; href: string; components: FinishRow[] }>;
+  /** Open components with no day to say, for too few papers, by line. */ noDay: Record<ProductLine, number> }
 export function lateComponentsOf(rows: readonly FinishRow[], day: number): LateComponents {
   const byLine = emptyByLine<{ line: ProductLine; mo: string; href: string; components: FinishRow[] }>();
   for (const r of rows) {
@@ -355,16 +369,22 @@ export function lateComponentsOf(rows: readonly FinishRow[], day: number): LateC
     const list = byLine[r.line], got = list.find((x) => x.mo === r.mo);
     if (got) got.components.push(r); else list.push({ line: r.line, mo: r.mo, href: r.href, components: [r] });
   }
-  return { asOf: isoOf(day), byLine };
+  const noDay = { TR: 0, LV: 0, MB: 0 };
+  for (const r of rows) if (r.finish === null) noDay[r.line]++;
+  return { asOf: isoOf(day), byLine, noDay };
 }
 
+const noDayWords = (l: LateComponents, lines: readonly ProductLine[]): string => {
+  const none = lines.filter((x) => l.noDay[x] > 0);
+  return none.length ? `Not named here, for too few papers to give a day: ${none.map((x) => `${x} ${l.noDay[x]}`).join(", ")} components. ` : "";
+};
 /** The morning alert's words (Markdown): one table per line. */
 export const lateComponentsMarkdown = (l: LateComponents, lines: readonly ProductLine[]): string => lineTables(l.byLine, lines, {
   intro: `At the floor's own pace (the last ${PACE_DAYS} recorded days), these components finish after their due day.`,
   header: ["MO", "Component", "Due", "Finishes", "Held at"],
   row: (o) => [`[${o.mo}](${o.href})`, o.components.map((c) => c.component).join(", "), o.components.map((c) => c.due ?? "").join(", "),
     o.components.map((c) => `${c.finish ?? ""} (+${c.lateBy})`).join(", "), o.components.map((c) => c.holdStage ?? "").join(", ")],
-  note: "Finishes = the open work walked through its stages at each one's pace: what is being worked on first, a unit one stage a day.",
+  note: `${noDayWords(l, lines)}Finishes = the open work walked through its stages at each one's pace: what is being worked on first, a unit one stage a day.`,
 });
 
 // ---------- the forecast's accuracy ----------

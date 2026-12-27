@@ -12,23 +12,28 @@ export interface Delay { days: number | null; units: number }
 export const PACE_STEPS = ["Cutting", "Welding", "Painting"] as const;
 export type PaceStep = (typeof PACE_STEPS)[number];
 
+/** Why nothing is said of what fits: too few papers at a station it needs; its order has it finished already, though the
+ *  sheet still asks; its order is on no month plan. */
+export type WhyNone = "papers" | "made" | "noPlan";
+
 /** A component of an order on one oven day, still to finish. */
 export interface CellReality {
   left: number;
-  /** Units of it finished by the end of the week; null = too few papers at a station it still needs. */ fits: number | null;
+  /** Units of it finished by the end of the week; null = not known, `why` says the reason. */ fits: number | null; why: WhyNone | null;
   /** The station that sets it. */ step: PaceStep;
-  /** The day the last of it is expected finished (ISO); null = too few papers to say. */ finish: string | null;
+  /** The day the last of it is expected finished (ISO); null = none to say. */ finish: string | null;
 }
 /** A row of the week (a model's, or one of its orders'): `key` = `realityKey`. */
 export interface RowReality {
-  left: number; fits: number | null;
+  left: number; fits: number | null; why: WhyNone | null;
   /** Its order's one expected finish (R035), of several orders the last: what this week does not ask for counts too. */ end: OrderEnd | null;
   items: Partial<Record<Item, CellReality>>;
 }
 export interface WeekReality {
   /** The week's last working day (ISO) and the working days left to it. */ until: string; workDays: number;
   /** Papers read to this day. */ papersTo: string; delay: Delay;
-  /** Units still to finish of the whole sheet, those that fit, and those of a component with too few papers. */ left: number; fits: number; unknown: number;
+  /** Units still to finish of the whole sheet, those that fit, those with too few papers, those their order has finished already, and those of an order on no month plan. */
+  left: number; fits: number; unknown: number; made: number; offPlan: number;
   /** What does not fit, by component and the station that is full, the most first. */ over: { item: Item; step: PaceStep; units: number }[];
   rows: Record<string, RowReality>;
 }

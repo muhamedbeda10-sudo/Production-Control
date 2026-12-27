@@ -50,10 +50,10 @@ export function planStations(rows: readonly (Order & Pick<BoardRow, "mo" | "bom"
 export const planStandsAt = (made: number, at: readonly Pick<PlanAt, "station" | "units">[]): string =>
   [`${formatFigure(made)} made`, ...[...at].reverse().map((x) => `${formatFigure(x.units)} ${STATION_LABEL[x.station].toLowerCase()}`)].join(", ");
 
-/** Units a working day a station still has to pass for the plan to finish in its month: what stands at it or before it over the
+/** Whole units a working day a station still has to pass for the plan to finish in its month: what stands at it or before it over the
  *  working days left. Null with no working day left. */
 export function stationNeeds(plan: readonly Pick<PlanAt, "station" | "units">[], station: Making, workDays: number): number | null {
   if (workDays <= 0) return null;
   const upTo = MAKING.indexOf(station);
-  return plan.filter((p) => MAKING.indexOf(p.station) <= upTo).reduce((n, p) => n + p.units, 0) / workDays;
+  return Math.ceil(plan.filter((p) => MAKING.indexOf(p.station) <= upTo).reduce((n, p) => n + p.units, 0) / workDays - DUST);
 }

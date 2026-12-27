@@ -46,7 +46,7 @@ const day = (iso: string, rows: [bom: string, items: Partial<Record<Item, Weekly
 const plan = (...days: WeeklyPlanDay[]): WeeklyPlanTracker => ({ planNo: 52, planNos: [52], currentPlanNo: 52, days, req: 0, covered: 0 });
 /** A component `done` now and through its last station after each working day at `perDay`. */
 const end = (done: number, perDay: number, finish = SAT + 3, holdStage = "Painting"): CellEnd => ({ done, holdStage, finish, made: Array.from({ length: 12 }, (_, i) => done + perDay * (i + 1)) });
-const ask = (more: Partial<RealityAsk> = {}): RealityAsk => ({ spent: SAT, papersTo: SAT, isOff, delay: { days: 8, units: 100 }, endOf: () => end(0, 2), orderEnd: () => undefined, ...more });
+const ask = (more: Partial<RealityAsk> = {}): RealityAsk => ({ spent: SAT, papersTo: SAT, isOff, delay: { days: 8, units: 100 }, endOf: () => end(0, 2), planned: () => true, orderEnd: () => undefined, ...more });
 
 describe("ADR 0148: the week beside each order's one expected finish", () => {
   it("counts the working days left to Thursday after the day that is spent", () => {
@@ -61,7 +61,7 @@ describe("ADR 0148: the week beside each order's one expected finish", () => {
     const r = weekReality(p, ask({ endOf: () => end(6, 1, SAT + 13, "Welding") }));
     expect([r.rows["W52-balance|B1"].fits, r.rows["2026-12-28|B1"].fits]).toEqual([4, 1]);
     expect(r).toMatchObject({ left: 10, fits: 5, unknown: 0, over: [{ item: "TN", step: "Welding", units: 5 }] });
-    expect(r.rows["2026-12-28|B1"].items.TN).toEqual({ left: 6, fits: 1, step: "Welding", finish: "2027-01-08" });
+    expect(r.rows["2026-12-28|B1"].items.TN).toEqual({ left: 6, fits: 1, why: null, step: "Welding", finish: "2027-01-08" });
   });
   it("the row carries its order's own day, the same every page says, also when this week's parts fit", () => {
     const whole = { day: "2027-01-18", component: "Mono Box", at: "Cutting", unknown: [] };
@@ -71,7 +71,13 @@ describe("ADR 0148: the week beside each order's one expected finish", () => {
   it("too few papers leave the row unsaid, never as fitting", () => {
     const r = weekReality(plan(day("2026-12-27", [["B1", { TN: cell(3, 3), TC: cell(2, 2, 2, 2) }]])), ask({ endOf: (_, c) => (c === "Tank" ? { ...end(0, 1), finish: null, made: null, holdStage: "Welding" } : end(0, 9)) }));
     expect(r.rows["2026-12-27|B1"]).toMatchObject({ left: 5, fits: null, end: null });
-    expect(r).toMatchObject({ left: 5, fits: 2, unknown: 3 });
+    expect(r).toMatchObject({ left: 5, fits: 2, unknown: 3, made: 0, offPlan: 0 });
+    expect(r.rows["2026-12-27|B1"].why).toBe("papers");
+  });
+  it("an order that has it finished already, and one on no month plan, are named as that and never as too few papers", () => {
+    const p = plan(day("2026-12-27", [["B1", { TN: cell(3, 3) }]])), none = { endOf: () => undefined };
+    expect(weekReality(p, ask(none))).toMatchObject({ left: 3, fits: 0, unknown: 0, made: 3, offPlan: 0, rows: { "2026-12-27|B1": { fits: null, why: "made" } } });
+    expect(weekReality(p, ask({ ...none, planned: () => false }))).toMatchObject({ unknown: 0, made: 0, offPlan: 3, rows: { "2026-12-27|B1": { fits: null, why: "noPlan" } } });
   });
   it("what is finished, not made or asked twice is no work", () => {
     const r = weekReality(plan(day("2026-12-27", [["B1", { CF: cell(4, 4, 4, 1), TN: cell(4, 4, 4, 4, 4), CB: cell(4, 0, 0, 0, 0, { na: 4 }) }]])), ask());
@@ -98,7 +104,7 @@ describe("on the shipped data", () => {
     expect(delay.days).toBeGreaterThanOrEqual(0);
     const r = weekReality(week, ask({ spent: rd, papersTo: rd, delay }));
     expect(r.left).toBe(week.req - week.covered);
-    expect(r.fits + r.over.reduce((s, o) => s + o.units, 0) + r.unknown).toBe(r.left);
+    expect(r.fits + r.over.reduce((s, o) => s + o.units, 0) + r.unknown + r.made + r.offPlan).toBe(r.left);
     for (const x of Object.values(r.rows)) { expect(x.fits!).toBeGreaterThanOrEqual(0); expect(x.fits!).toBeLessThanOrEqual(x.left); }
   });
 });

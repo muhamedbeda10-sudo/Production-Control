@@ -71,8 +71,8 @@ const STATION_OF: Record<string, Making> = { Cutting: "Cut", Pressing: "Pressing
 export const planNeeds = oncePerInputs(async (day: string): Promise<(line: ProductLine, stage: string) => number | null> => {
   const [plans, inputs] = await Promise.all([monthPlans(day), trackingInputs()]), month = monthTitle(day), left = workDaysLeft(day, String(inputs?.settings.offDays ?? ""));
   return (line, stage) => {
-    const plan = plans?.find((p) => p.line === line && p.month === month), station = STATION_OF[stage], needs = plan && station ? stationNeeds(plan.at, station, left) : null;
-    return needs === null ? null : Math.ceil(needs - 1e-9);
+    const plan = plans?.find((p) => p.line === line && p.month === month), station = STATION_OF[stage];
+    return plan && station ? stationNeeds(plan.at, station, left) : null;
   };
 }, 4);
 

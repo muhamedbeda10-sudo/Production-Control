@@ -92,7 +92,7 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
           ? <Figure value={formatFigure(late.daysLate)} unit={late.daysLate === 1 ? "day" : "days"} label="late" tone="danger" note={`due ${formatDayShort(row.due)}`} how={lateHow(row.due, d.day)} />
           : <Figure value={row.due ? formatDayShort(row.due) : "–"} label={row.due ? "due" : "no due day"} />)}
         {!finish && f.left > 0 && !closed && <Figure value="…" label="expected finish" note="being worked out" />}
-        {whole && f.left > 0 && <Figure value={whole.day ? endSays(whole) : "–"} label={whole.day ? "expected finish" : "no expected finish yet"} note={whole.unknown.length ? `${componentName(whole.unknown[0].component)}: too few papers` : "at the floor's pace"}
+        {whole && f.left > 0 && <Figure value={whole.day ? endSays(whole) : "–"} label={whole.day ? "expected finish" : "expected finish not known yet"} note={whole.unknown.length ? `${componentName(whole.unknown[0].component)}: too few papers` : "at the floor's pace"}
           how={{ counts: "The day its last component is expected.", rule: `Its units walked through their stations day by day, at each one's pace of the last ${finish?.paceDays ?? 0} recorded days: the orders being worked on first, a unit one station a day.`, source: "Shift papers and the plan's order" }} />}
       </Figures></div>
       {open ? <Section title={open.label} end={one && <Button variant="quiet" onClick={() => setShow("")}>Back to what finishes it</Button>}>{open.body}</Section> : one && <>

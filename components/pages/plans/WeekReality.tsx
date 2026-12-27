@@ -5,7 +5,7 @@ import { endSays } from "@/lib/domain/orderEnd";
 import { sameComponent } from "@/lib/domain/orderList";
 import { itemLabel } from "@/lib/domain/orderBoard";
 import { isPaintExempt, type Item } from "@/lib/domain/constants";
-import type { CellReality, PaceStep, RowReality } from "@/lib/domain/weekReality";
+import type { CellReality, PaceStep, RowReality, WhyNone } from "@/lib/domain/weekReality";
 
 // The weekly sheet beside what the plant really does (ADR 0144): the day its order is expected finished and what
 // of the line is finished by the week's end. Words and cells only; the figures are lib/tracking/weekReality.ts's.
@@ -13,7 +13,8 @@ import type { CellReality, PaceStep, RowReality } from "@/lib/domain/weekReality
 /** A station in words: the core frame's last one is its shot blast. */
 export const stepWord = (item: Item, step: PaceStep) => (step === "Painting" && isPaintExempt(item) ? "blasting" : step.toLowerCase());
 /** What fits of a row or of one component, in words. */
-const fitWords = (x: { left: number; fits: number | null }) => (x.fits === null ? "Too few papers to say" : x.fits >= x.left ? "Fits" : x.fits === 0 ? "Does not fit" : `${formatFigure(x.fits)} of ${formatFigure(x.left)} fit`);
+const NONE_SAYS: Record<WhyNone, string> = { papers: "Too few papers to say", made: "Finished on its order already", noPlan: "On no month plan" };
+const fitWords = (x: { left: number; fits: number | null; why: WhyNone | null }) => (x.fits === null ? NONE_SAYS[x.why ?? "papers"] : x.fits >= x.left ? "Fits" : x.fits === 0 ? "Does not fit" : `${formatFigure(x.fits)} of ${formatFigure(x.left)} fit`);
 /** The component that holds a row back: the one with the most that does not fit. */
 function holdOf(r: RowReality): { item: Item; c: CellReality } | null {
   const short = (Object.entries(r.items) as [Item, CellReality][]).filter(([, c]) => c.fits !== null && c.fits < c.left).sort(([, a], [, b]) => b.left - b.fits! - (a.left - a.fits!));
@@ -26,7 +27,7 @@ export function Ending({ r, until, waiting }: { r: RowReality | undefined; until
   const hold = holdOf(r), waits = waitsOn(r, until);
   return (
     <span className="new-two">
-      <b>{endSays(r.end)}</b>
+      <b>{!r.end && r.why === "made" ? "Finished" : !r.end && r.why === "noPlan" ? "No day" : endSays(r.end)}</b>
       {r.fits === null ? <span className="hd-muted">{fitWords(r)}</span> : <Status tone={r.fits >= r.left ? "success" : "warning"}>{fitWords(r)}</Status>}
       {hold ? <span className="hd-muted">{itemLabel(hold.item)}, {stepWord(hold.item, hold.c.step)} full</span> : waits && <span className="hd-muted">Then waits for its {waits}</span>}
     </span>
@@ -44,4 +45,4 @@ function waitsOn(r: RowReality, until: string | undefined): string | null {
 /** One component's two facts, for the press that opens its stations. */
 export const cellFacts = (item: Item, c: CellReality | undefined, until: string | undefined) => (c ? [{ label: "Expected finish", value: c.finish ? formatDayShort(c.finish) : "Not known yet" }, { label: `By ${until ? formatDayShort(until) : "the week's end"}`, value: `${fitWords(c)}${c.fits !== null && c.fits < c.left ? `, ${stepWord(item, c.step)} is full` : ""}` }] : []);
 /** The same two as a sheet's columns. */
-export const realitySheet = (r: RowReality | undefined, until: string) => ({ "Order's expected finish": r ? endSays(r.end) : "", [`Fits by ${formatDayShort(until)}`]: r ? r.fits ?? "Too few papers" : "", "Does not fit": r && r.fits !== null ? r.left - r.fits : "" });
+export const realitySheet = (r: RowReality | undefined, until: string) => ({ "Order's expected finish": r ? endSays(r.end) : "", [`Fits by ${formatDayShort(until)}`]: r ? r.fits ?? NONE_SAYS[r.why ?? "papers"] : "", "Does not fit": r && r.fits !== null ? r.left - r.fits : "" });

@@ -38,6 +38,7 @@ describe("R037: what the plan needs of a station a day", () => {
   const plan = [{ station: "Cut" as const, units: 12 }, { station: "Painting" as const, units: 8 }];
   it("is what stands at it or before it over the working days left", () => {
     expect([stationNeeds(plan, "Cut", 4), stationNeeds(plan, "Welding", 4), stationNeeds(plan, "Painting", 4)]).toEqual([3, 3, 5]);
+    expect([stationNeeds(plan, "Cut", 5), stationNeeds(plan, "Painting", 3)]).toEqual([3, 7]); // 2.4 and 6.7: whole units, never short
     expect(stationNeeds(plan, "Cut", 0)).toBeNull();
   });
 });

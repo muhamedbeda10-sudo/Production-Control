@@ -8,7 +8,12 @@ export const QUEUE_LIMITS = { growing: 5, long: 10 } as const;
 export const PAPER_DAYS = { enough: 4, sure: 7 } as const;
 
 export type QueueLength = "short" | "growing" | "long";
-export const queueLength = (days: number): QueueLength => (days > QUEUE_LIMITS.long ? "long" : days >= QUEUE_LIMITS.growing ? "growing" : "short");
+/** Null = its days are not known. */
+export function queueLength(days: number): QueueLength;
+export function queueLength(days: number | null): QueueLength | null;
+export function queueLength(days: number | null): QueueLength | null {
+  return days === null ? null : days > QUEUE_LIMITS.long ? "long" : days >= QUEUE_LIMITS.growing ? "growing" : "short";
+}
 
 export type HowSure = "few" | "rough" | "sure";
 export const howSure = (paperDays: number): HowSure => (paperDays < PAPER_DAYS.enough ? "few" : paperDays < PAPER_DAYS.sure ? "rough" : "sure");

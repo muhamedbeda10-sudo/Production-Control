@@ -453,7 +453,7 @@ export const REPORT_SOURCES = [
     about: "Plans › The week: what the transformers' plan of the week in work on the day asks for, a row for each delivery day, order and component, with what of it is finished.",
     columns: [c("line", "Line", "line"), c("lineName", "Line name"), c("week", "Week", "int"), c("day", "Delivery day", "day", "empty on what earlier weeks left"), c("carried", "Left from earlier weeks", "text", "yes or empty"), c("passed", "Its day passed", "text", "yes or empty"),
       c("mo", "MO"), c("bom", "BoM"), c("soi", "SOI"), c("component", "Component"), c("asked", "Asked", "int"), c("finished", "Finished", "int"), c("left", "Left", "int"),
-      c("likely", "Expected finish", "day", "The component's own; empty when finished, or too few papers to say"), c("fits", "Fits by the week's end", "int", "of the left; empty when finished, or too few papers to say")],
+      c("likely", "Expected finish", "day", "The component's own; empty when finished, or too few papers to say"), c("fits", "Fits by the week's end", "int", "of the left; empty when finished, or not known (why)"), c("why", "Why not known")],
   },
 ] as const satisfies readonly SourceDef[];
 

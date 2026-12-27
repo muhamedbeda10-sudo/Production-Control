@@ -37,7 +37,7 @@ const SHOWN = 12;
 export function StationsOf({ plan: p, d }: { plan: { line: ProductLine; month: string; at: PlanAt[] }; d: PageDay }) {
   return p.at.map((x) => (
     <Fold key={x.station} title={`${STATION_LABEL[x.station]}: ${formatFigure(x.units)} ${x.units === 1 ? "unit" : "units"} of ${formatFigure(x.orders.length)} ${x.orders.length === 1 ? "order" : "orders"}`}>
-      <LyingRows wide rows={x.orders.slice(0, SHOWN).map((o) => ({ key: o.mo, n: o.units, label: <OrderName bom={o.bom} mo={o.mo} href={dayHref(traceHref({ mo: o.mo, line: p.line }), d)} /> }))} />
+      <LyingRows wide rows={x.orders.slice(0, SHOWN).map((o, i) => ({ key: `${o.mo}|${i}`, n: o.units, label: <OrderName bom={o.bom} mo={o.mo} href={dayHref(traceHref({ mo: o.mo, line: p.line }), d)} /> }))} />
       <p className="new-foot"><Link href={dayHref(`${ordersHref("station", p.line)}&at=${x.station}`, d)}>{x.orders.length > SHOWN ? `${formatFigure(x.orders.length - SHOWN)} more: all that waits for this station` : "All that waits for this station"}</Link></p>
     </Fold>
   ));

@@ -1,7 +1,7 @@
 import "server-only";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { factoryDayISO, isoOf, serialOf } from "@/lib/domain/dates";
-import { isProductLine, type ProductLine } from "@/lib/domain/lines";
+import { isProductLine, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { routingOf, routingLines } from "@/lib/domain/rules/routing";
 import { targetRowOn } from "@/lib/domain/rules/targets";
 import { isShotBlastStage } from "@/lib/domain/terms";
@@ -9,7 +9,7 @@ import { cellText } from "@/lib/tracking/cells";
 import { isOff, logLines, weekCompsOf, type TrackOutput } from "@/lib/tracking/engine";
 import { targetRows } from "@/lib/tracking/plantSettings";
 import {
-  PACE_DAYS, accuracySummaryOf, bottlenecksOf, componentFinishesOf, finishRowsOf, forecastChecksOf, lateComponentsOf,
+  PACE_DAYS, accuracySummaryOf, bottlenecksOf, componentFinishesOf, finishRowsOf, forecastChecksOf, lateComponentsOf, spentDay,
   type FlowFact, type FlowOrder, type FlowRules,
 } from "@/lib/tracking/componentFlow";
 import { endKey, orderEnds, type OrderEnd } from "@/lib/domain/orderEnd";
@@ -74,11 +74,8 @@ async function bottlenecks(day?: string | null) {
   return { asOf: iso, rows: bottlenecksOf(facts, run.rd, run.rules, (k) => run.orderOf(k)?.open ?? false) };
 }
 
-/** The last day that is spent for what is expected next: the page's day, and from the newest day with papers on (what a
- *  page opens on) yesterday, when no paper came since. */
 async function spentOn(rd: number): Promise<number> {
-  const newest = (await recordedDays())?.[0], today = serialOf(factoryDayISO(new Date()));
-  return newest === rd && today !== null ? Math.max(rd, today - 1) : rd;
+  return spentDay(rd, (await recordedDays())?.[0] ?? null, serialOf(factoryDayISO(new Date())));
 }
 
 /** Every open MO's components with the day each finishes at the pace and its due day: TR a component's last oven day on
@@ -93,7 +90,8 @@ async function componentFinish(day?: string | null) {
   const week = new Map(weekCompsOf(run.out).map((w) => [`${String(w.key)}\u0000${lc(w.component)}`, w.due]));
   const dueOf = (key: string, component: string) => week.get(`${key}\u0000${lc(component)}`) ?? run.orderOf(key)?.due ?? null;
   const finishes = componentFinishesOf(facts, run.rd, run.rules, run.orderOf, undefined, spent), rows = finishRowsOf(finishes, dueOf, run.rules.isOff);
-  return { asOf: iso, spent, isOff: run.rules.isOff, paceDays: PACE_DAYS, rows, ends: new Map(finishes.map((f) => [endOfKey(f.line, f.mo, f.component), f])), papersTo: run.rd, inp: run.inp };
+  return { asOf: iso, spent, isOff: run.rules.isOff, paceDays: PACE_DAYS, rows, ends: new Map(finishes.map((f) => [endOfKey(f.line, f.mo, f.component), f])), papersTo: run.rd, inp: run.inp,
+    /** Every order the plans hold, open or not, by `endKey`. */ planned: run.out.result.orders.filter((o) => o.plannedQty > 0 && isProductLine(screenLineOf(o.tab) ?? "")).map((o) => endKey(screenLineOf(o.tab)!, o.mo)) };
 }
 
 /** The one expected finish of every open order (R035) as of a page's day: what every page, card and sheet says. */

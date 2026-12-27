@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { serialOf } from "@/lib/domain/dates";
-import { PACE_DAYS, accuracySummaryOf, bottlenecksOf, componentFinishesOf, corePace, finishRowsOf, forecastChecksOf, pacesOf, routesOf, workdayAfter, type FlowFact, type FlowRules } from "./componentFlow";
+import { PACE_DAYS, accuracySummaryOf, bottlenecksOf, componentFinishesOf, corePace, finishRowsOf, forecastChecksOf, lateComponentsMarkdown, lateComponentsOf, pacesOf, planEnds, routesOf, spentDay, workdayAfter, type FlowFact, type FlowRules } from "./componentFlow";
 
 const D = (iso: string) => serialOf(iso)!;
 // Friday off (the plant's mask)
@@ -146,5 +146,45 @@ describe("the forecast's accuracy", () => {
     expect(three.deviation).toBe(0); // 6 left that day, 2 a day
     const s = accuracySummaryOf(checks).find((x) => x.horizon === 3)!;
     expect(s).toMatchObject({ finished: 1, judged: 1 });
+  });
+});
+
+describe("R035: whose turn it is", () => {
+  // six recorded days, Saturday 5 to Thursday 10 December, a tank a day painted, on the order the day names
+  const days = ["05", "06", "07", "08", "09", "10"].map((d) => `2026-12-${d}`), last = days[5];
+  const history = (/** The order painted on each day. */ on: string[], more: FlowFact[] = []) => days.flatMap((d, i) => fact(d, on[i], "Tank", [10, 10, 5, 0], [0, 0, 1])).concat(more);
+  const finish = (h: FlowFact[]) => new Map(componentFinishesOf(h, D(last), rules, () => order(1)).map((f) => [f.orderKey, f.workdays]));
+  it("a paper on the line's last three recorded days puts an order first, one four days back does not", () => {
+    const b = fact(last, "b", "Tank", [10, 10, 5, 0]);
+    // both have five left at painting; `a` had its last paper three recorded days back (8 Dec), then four (7 Dec)
+    const near = finish(history(["x", "x", "x", "a", "x", "x"], [...b, ...fact(last, "a", "Tank", [10, 10, 4, 0])]));
+    expect(near.get("a")!).toBeLessThan(near.get("b")!); // it has more left and still goes first
+    const far = finish(history(["x", "x", "a", "x", "x", "x"], [...b, ...fact(last, "a", "Tank", [10, 10, 4, 0])]));
+    expect(far.get("a")!).toBeGreaterThan(far.get("b")!);
+  });
+  it("an order begun goes before one not begun, though it has more left", () => {
+    const painted = history(["x", "x", "x", "x", "x", "x"]).map((f) => ({ ...f, made: f.stage === "Delivery" ? 0 : 1 }));
+    const f = finish([...painted, ...fact(last, "begun", "Tank", [1, 0, 0, 0], [], 10), ...fact(last, "new", "Tank", [0, 0, 0, 0], [], 3)]);
+    expect(f.get("begun")!).toBeLessThan(f.get("new")!);
+  });
+  it("a transformer's bending is written with its cutting and takes no day of its own; another line's does", () => {
+    const of = (line: FlowFact["line"]) => days.flatMap((d) => ["Cutting", "Bending", "Painting"].map((stage, i): FlowFact => ({ day: D(d), line, orderKey: "a", mo: "A", status: "In Progress", planned: 4, component: "Tank", stage, plan: 4, done: i < 2 ? 2 : 0, made: 1 })));
+    const at = (line: FlowFact["line"]) => componentFinishesOf(of(line), D(last), rules, () => order(1))[0].workdays;
+    expect([at("TR"), at("LV")]).toEqual([4, 4]); // what stands ready keeps painting busy: the same day
+    const none = (line: FlowFact["line"]) => componentFinishesOf(of(line).map((f) => ({ ...f, done: 0 })), D(last), rules, () => order(1))[0].workdays;
+    expect([none("TR"), none("LV")]).toEqual([5, 6]);
+  });
+  it("counts from yesterday on the newest day with papers, from the day itself on an older one", () => {
+    expect([spentDay(100, 100, 102), spentDay(100, 100, 101), spentDay(100, 100, 100), spentDay(98, 100, 105), spentDay(100, 100, null)]).toEqual([101, 100, 100, 98, 100]);
+  });
+  it("R022: a plan ends on the working day its last unit is made", () => {
+    expect(planEnds("2026-12-09", 5, { made: 14, days: 7 }, isOff)).toBe("2026-12-13"); // 2.5 days at 2: the third, over Friday
+    expect(planEnds("2026-12-09", 4, { made: 14, days: 7 }, isOff)).toBe("2026-12-12");
+    expect([planEnds("2026-12-09", 0, { made: 14, days: 7 }, isOff), planEnds("2026-12-09", 5, null, isOff)]).toEqual([null, null]);
+  });
+  it("the morning alert says how many components have no day", () => {
+    const rows = finishRowsOf(componentFinishesOf(fact(last, "a", "Tank", [2, 0, 0, 0], [1]), D(last), rules, () => order(1)), () => D(last), isOff), l = lateComponentsOf(rows, D(last));
+    expect(l.noDay).toEqual({ TR: 1, LV: 0, MB: 0 });
+    expect(lateComponentsMarkdown({ ...l, byLine: { ...l.byLine, TR: [{ line: "TR", mo: "A", href: "/", components: [] }] } }, ["TR"])).toContain("too few papers to give a day: TR 1 components");
   });
 });
