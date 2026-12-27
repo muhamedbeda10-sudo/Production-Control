@@ -8,6 +8,8 @@ import { productLine, text } from "./common";
 export const partsMapViewSchema = z.object({ line: productLine, model: text(120).optional().transform((m) => m || null),
   /** Asked for an order's papers: the map they count by, not the one named so. */ counts: z.object({ mo: text(60).optional(), fg: text(120).optional(), component: text(60).optional() }).optional() });
 
+export const mapOrdersSchema = z.object({ line: productLine, model: z.string().trim().min(1).max(120) });
+
 const LINE = "Pick a map line.";
 const rowId = z.number({ error: LINE }).int({ error: LINE }).positive({ error: LINE });
 /** A map line as typed; its rules (the line's parts list, a part # once per component…) are the server's. */

@@ -4,7 +4,7 @@
 // (the engine's Parts window). No figure of its own. Pure.
 import { formatDayShort, formatFigure } from "./format";
 import { LINE_NAME, type ProductLine } from "./lines";
-import { HELD_LABEL, HELD_ORDER, type BoardCell, type BoardColumn, type HeldAt } from "./orderBoard";
+import { HELD_LABEL, HELD_ORDER, WHOLE_KEY, type BoardCell, type BoardColumn, type HeldAt } from "./orderBoard";
 import { partsShort, rowKeyOf, type OrderRow } from "./orderList";
 import { atStations } from "./stationList";
 import type { OrderParts } from "@/lib/tracking/engine";
@@ -74,12 +74,27 @@ export function expectedWords(f: CallFinish | null | undefined, planEnd: string 
   return planEnd && f.day > planEnd ? `After the plan ends${f.at ? `, ${f.at.toLowerCase()}` : ""}` : formatDayShort(f.day);
 }
 
+/** One component's small bar in the list. */
+export interface OrderBar { name: string; short: string; done: number; /** False = the order does not have it. */ applies: boolean }
+const letters = (name: string) => { const w = name.replace(/ assy$/, "").split(" "); return (w.length > 1 ? w[0][0] + w[1][0] : name.slice(0, 2)).toUpperCase(); };
+/** Whole units of the order that have a component ready: a unit bought outside is, and three hinge covers are one box's. */
+const unitsReady = (x: BoardCell, ordered: number) => { const all = x.need + x.outside; return all > 0 ? Math.floor(((x.done + x.outside) * ordered) / all + 1e-6) : 0; };
+/** An order's components, a bar each, finished here of the units ordered. None for an order whose plan names no components: its one figure is what is left of it. */
+export function barsOf(r: Pick<OrderRow, "cells" | "required">, line: ProductLine, columns: readonly BoardColumn[]): { bars: OrderBar[]; holdsBar: string | null } {
+  if (r.cells[WHOLE_KEY] || !Object.keys(r.cells).length) return { bars: [], holdsBar: null };
+  const parts = columns.filter((c) => c.key !== WHOLE_KEY);
+  return {
+    bars: parts.map((c) => { const x = r.cells[c.key]; return { name: x && x.need <= 0 && x.outside > 0 ? `${c.label}, bought outside` : c.label, short: line === "TR" ? c.key : letters(c.label), done: x ? unitsReady(x, r.required) : 0, applies: !!x }; }),
+    holdsBar: parts.find((c) => r.cells[c.key]?.holds)?.label ?? null,
+  };
+}
+
 export interface CallRow {
   key: string; mo: string; moKey: string | null; bom: string; soi: string; customer: string; line: ProductLine; type: string; months: string[];
   left: number; required: number; due: string | null; daysLate: number | null;
   /** The day it is expected, null when not known or not read yet, and its words. */
   expected: string | null; expectedSays: string;
-  held: HeldAt; holds: string; reason: string | null; words: string; recovery: string; urgent: boolean; noMap: boolean;
+  held: HeldAt; holds: string; bars: OrderBar[]; /** The component that holds it, by its bar's name. */ holdsBar: string | null; reason: string | null; words: string; recovery: string; urgent: boolean; noMap: boolean;
   group: "late" | "soon" | "rest";
 }
 export const typeOf = (line: ProductLine, kva: string) => (!kva ? "Not written" : line === "TR" && /^\d/.test(kva) ? `${kva} kVA` : kva);
@@ -92,7 +107,7 @@ export function callRow(r: OrderRow, x: { line: ProductLine; columns: readonly B
   return {
     key: `${x.line}|${rowKeyOf(r)}`, mo: r.mo, moKey: r.late?.moKey ?? null, bom: r.bom, soi: r.soi, customer: r.customer, line: x.line, type: typeOf(x.line, r.kva), months: r.months,
     left: r.left, required: r.required, due: r.due, daysLate: r.late?.daysLate ?? null, expected: f?.day ?? null, expectedSays: f === undefined ? "" : expectedWords(f, x.planEnd),
-    held: r.held, holds: holdsWords(r, x.columns, x.parts), reason: r.late?.reason ?? null, words: r.late?.words ?? "", recovery: r.recovery, urgent: r.urgent || r.priority, noMap: r.noMap, group,
+    held: r.held, holds: holdsWords(r, x.columns, x.parts), ...barsOf(r, x.line, x.columns), reason: r.late?.reason ?? null, words: r.late?.words ?? "", recovery: r.recovery, urgent: r.urgent || r.priority, noMap: r.noMap, group,
   };
 }
 

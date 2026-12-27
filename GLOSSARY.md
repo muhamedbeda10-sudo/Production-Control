@@ -105,7 +105,7 @@ _Avoid_: fact table (alone), snapshot, cache
 _Arabic_: جدول الحقائق
 
 **Extra work**:
-A paper's line that is on no plan and no parts map (a logo plate, a part cut again, a repair, a repaint, a part made beyond the plan), kept with its paper by kind (Recut, Repair, Repaint, Extra part, Other) and shown with the machine's work, never counted in a plan figure (ADR 0090).
+A paper's line that is on no plan and no parts map (a logo plate, a part cut again, a repair, a repaint, a part made beyond the plan), kept with its paper by kind (Recut, Repair, Repaint, Rework, Scrap, Extra part, Other) and shown with the machine's work, never counted in a plan figure (ADR 0090).
 _Avoid_: off-plan production, loose pieces
 _Arabic_: شغل زيادة
 

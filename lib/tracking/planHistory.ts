@@ -33,6 +33,8 @@ export interface MonthPlan {
   /** Orders that came after the day: the day's figures hold them, its history does not. */
   later: number;
   days: PlanDay[];
+  /** The units each day put on the plan or took off it (#1333), the oldest first; day "" = after the day asked, whose units the day's figures hold already. */
+  grew: { day: string; units: number }[];
 }
 
 const COLS: Record<PlanTab, { month: number; mo: number; qty: number; words: Record<number, string> }> = {
@@ -64,7 +66,7 @@ function moveOf(a: PlanAudit, tab: PlanTab): PlanMove {
   const rest = a.fields.filter((f) => f !== MONTH_FIELD && !diff.some((c) => C.words[c].toLowerCase() === f.toLowerCase() || (c === C.qty && /qty|quantity/i.test(f))));
   const words = [...(m0 !== m1 ? [`Came from ${m0 || "no month"}`] : []), ...said, ...(diff.length ? [] : rest)].join(". ");
   const kind = q0 > 0 && q1 === 0 ? "cancelled" : m0 !== m1 ? "moved" : "changed";
-  return { kind, mo, units: kind === "cancelled" ? q0 : q1, words: kind === "cancelled" ? `Was ${formatFigure(q0)}` : words || "Corrected", reason: a.reason ?? "" };
+  return { kind, mo, units: kind === "cancelled" ? q0 : q1, words: kind === "cancelled" ? `Was ${formatFigure(q0)}` : words || "Corrected", reason: a.reason ?? "", fields: [...(m0 !== m1 ? ["Month"] : []), ...diff.map((c) => C.words[c])], ...(q0 !== q1 ? { was: q0 } : {}) };
 }
 
 /** Every month plan of the three lines, a line's newest month first. */
@@ -73,7 +75,7 @@ export function monthPlansOf(rows: readonly StoredPlanRow[], audit: readonly Pla
   for (const a of audit) if (a.day <= day) auditOf.set(a.rowId, [...(auditOf.get(a.rowId) ?? []), a]);
   const planOf = (line: ProductLine, month: string) => {
     const key = `${line}|${month}`;
-    return plans.get(key) ?? plans.set(key, { key, line, month, file: null, came: null, typed: null, orders: 0, planned: 0, made: 0, left: 0, late: 0, added: 0, changed: 0, cancelled: 0, fromSheet: 0, later: 0, days: [] }).get(key)!;
+    return plans.get(key) ?? plans.set(key, { key, line, month, file: null, came: null, typed: null, orders: 0, planned: 0, made: 0, left: 0, late: 0, added: 0, changed: 0, cancelled: 0, fromSheet: 0, later: 0, days: [], grew: [] }).get(key)!;
   };
   const put = (p: MonthPlan, on: string, file: string | null, move: PlanMove) => {
     let d = p.days.find((x) => x.day === on && x.file === file);
@@ -81,9 +83,23 @@ export function monthPlansOf(rows: readonly StoredPlanRow[], audit: readonly Pla
     d.moves.push(move);
     if (file) { if (!p.came || on >= p.came) { p.file = file; p.came = on; } } else if (!p.typed || on > p.typed) p.typed = on;
   };
+  const all = new Map<number, PlanAudit[]>(), grew = new Map<string, Map<string, number>>();
+  for (const a of audit) all.set(a.rowId, [...(all.get(a.rowId) ?? []), a]);
+  const grow = (line: ProductLine, month: string, on: string, units: number) => {
+    if (!units) return;
+    const key = `${line}|${month}`, of = grew.get(key) ?? grew.set(key, new Map()).get(key)!, at = on > day ? "" : on;
+    of.set(at, (of.get(at) ?? 0) + units);
+  };
   for (const r of rows) {
     const C = COLS[r.tab], mo = cellText(r.cells[C.mo]), month = monthLabel(r.cells[C.month]), qty = num(r.cells[C.qty]);
     if (!isOrder(mo) || qty === null) continue;
+    // every unit that came or went, whatever plan it was on then
+    const log0 = all.get(r.id) ?? [], cellsOf = (c: readonly Cell[] | null) => c && { month: monthLabel(c[C.month]), qty: num(c[C.qty]) ?? 0 };
+    if (r.came) { const at = cellsOf(log0.find((a) => a.action === "insert")?.after ?? log0.find((a) => a.action === "update")?.before ?? null) ?? { month, qty }; grow(r.line, at.month, r.came, at.qty); }
+    for (const a of log0) {
+      const was = cellsOf(a.before), now = cellsOf(a.after);
+      if (a.action === "update" && was && now) { grow(r.line, was.month, a.day, -was.qty); grow(r.line, now.month, a.day, now.qty); }
+    }
     const p = planOf(r.line, month);
     if (r.came && r.came > day) { if (qty > 0) p.later++; continue; }
     const log = auditOf.get(r.id) ?? [];
@@ -108,7 +124,7 @@ export function monthPlansOf(rows: readonly StoredPlanRow[], audit: readonly Pla
     p.orders++; p.planned += o.planned; p.made += made; p.left += o.planned - made;
     if (o.late) p.late++;
   }
-  for (const p of plans.values()) { p.changed = changedRows.get(p.key)?.size ?? 0; p.days.sort((a, b) => b.day.localeCompare(a.day)); }
+  for (const p of plans.values()) { p.changed = changedRows.get(p.key)?.size ?? 0; p.days.sort((a, b) => b.day.localeCompare(a.day)); p.grew = [...(grew.get(p.key) ?? [])].map(([day, units]) => ({ day, units })).filter((g) => g.units !== 0).sort((a, b) => (a.day || "9").localeCompare(b.day || "9")); }
   // the old rows of no month hold no order the plans follow: they are no plan
   return [...plans.values()].filter((p) => p.month || p.orders).sort((a, b) => PRODUCT_LINES.indexOf(a.line) - PRODUCT_LINES.indexOf(b.line) || monthLabelSortKey(b.month) - monthLabelSortKey(a.month));
 }

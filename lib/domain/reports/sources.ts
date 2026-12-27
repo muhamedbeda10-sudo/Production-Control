@@ -380,6 +380,45 @@ export const REPORT_SOURCES = [
       c("forecast", "Forecast", "day"), c("basis", "Basis"), c("deviation", "Deviation (days)", "int", "Finished after the forecast (+) or before it (-), working days"),
       c("absDeviation", "Deviation size", "int"), c("within1", "Within ±1 day", "int", "1 or 0; its average = the share")],
   },
+  // ── the Orders and Plans pages' own reads (#1332): what is worked on, what finished, how the plans stand ──
+  {
+    id: "workedOrders", title: "Orders worked on", grain: "day", takes: ["day", "shift"],
+    about: "Orders › Working now: each order that a production paper of the day (and shift) was placed on, with its pieces that day, the whole units finished that day, what is left of it and the station it needs next.",
+    columns: [...LINE, c("mo", "MO"), c("bom", "BoM"), c("soi", "SOI"), c("customer", "Customer"), c("type", "Type"), c("pieces", "Pieces on the day", "int"), c("made", "Units finished on the day", "int"),
+      c("planned", "Planned", "int"), c("left", "Left", "int"), c("due", "Due", "day"), c("daysLate", "Days late", "int"), c("urgent", "Urgent", "text", "yes or empty"),
+      c("next", "Next station", "text", "with nothing left: Finished, or Made, to deliver"), c("holds", "What holds it there")],
+  },
+  {
+    id: "orderWork", title: "Work on the orders by machine", grain: "day", takes: ["day", "shift"],
+    about: "Orders › Working now, a row for each order and the machine (or the station that writes no machine) that worked on it on the day; the pieces on no one order stand on rows with no MO, with why.",
+    columns: [...LINE, c("mo", "MO"), c("stage", "Stage"), c("machine", "Machine"), c("pieces", "Pieces", "int"), c("noOrder", "On no order because they", "text", "empty on an order's row")],
+  },
+  {
+    id: "finishedOrders", title: "Finished orders", grain: "day", takes: ["day"],
+    about: "Orders › Finished as of the day: each order with every unit made, the day it came to be so, which finished it is (a transformer is handed over by the MTR; a panel or a box has no delivery on it), and where its closing stands.",
+    columns: [...LINE, c("mo", "MO"), c("bom", "BoM"), c("soi", "SOI"), c("customer", "Customer"), c("type", "Type"), c("months", "Plan months"), c("units", "Units", "int"), c("due", "Due", "day"),
+      c("kind", "Which finished"), c("here", "Units still to hand over", "int"), c("madeOn", "All made on", "day"), c("handedOn", "Handed over on", "day"),
+      c("madeOrBefore", "Made then or before", "text", "yes = the app holds no earlier day than that one"), c("handedOrBefore", "Handed over then or before", "text", "yes = the app holds no earlier day than that one"), c("closing", "Closing on the ERP")],
+  },
+  {
+    id: "monthPlans", title: "Month plans", grain: "day", takes: ["day"],
+    about: "Plans: each line's plan of each month as of the day: orders, planned, made, left, late, what was added, corrected and cancelled in it; the plan of the month in work also has its pace and the units it reaches by the month's end.",
+    columns: [...LINE, c("month", "Plan month"), c("inWork", "The month in work", "text", "yes or empty"), c("orders", "Orders", "int"), c("planned", "Planned", "int"), c("made", "Made", "int"), c("left", "Left", "int"), c("late", "Late orders", "int"),
+      c("state", "Will it finish"), c("pace", "Pace a working day", "num"), c("needs", "Needed a working day", "num"), c("workDays", "Working days left", "int"), c("end", "Units by the month's end at the pace", "int"),
+      c("came", "Came on", "day"), c("added", "Orders added", "int"), c("changed", "Orders corrected", "int"), c("cancelled", "Orders cancelled", "int"), c("later", "Orders that came after the day", "int")],
+  },
+  {
+    id: "planChanges", title: "Changes of the month plans", grain: "day", takes: ["day"],
+    about: "Plans › Every plan: each order added to a month plan, corrected, cancelled in it or moved to it up to the day, with the day and what changed. The orders the first sheet brought have no day and no row.",
+    columns: [...LINE, c("month", "Plan month"), c("day", "Day", "day"), c("mo", "MO"), c("change", "Change", "text", "added, changed, cancelled or moved"), c("units", "Units", "int"), c("was", "Units before", "int"), c("fields", "Fields changed"), c("what", "What changed"), c("from", "Came from", "text", "file or typed"), c("reason", "Reason")],
+  },
+  {
+    id: "weekPlan", title: "Week plan", grain: "day", takes: ["day"],
+    about: "Plans › The week: what the transformers' plan of the week in work on the day asks for, a row for each delivery day, order and component, with what of it is finished.",
+    columns: [c("line", "Line", "line"), c("lineName", "Line name"), c("week", "Week", "int"), c("day", "Delivery day", "day", "empty on what earlier weeks left"), c("carried", "Left from earlier weeks", "text", "yes or empty"), c("passed", "Its day passed", "text", "yes or empty"),
+      c("mo", "MO"), c("bom", "BoM"), c("soi", "SOI"), c("component", "Component"), c("asked", "Asked", "int"), c("finished", "Finished", "int"), c("left", "Left", "int"),
+      c("likely", "Likely out", "day", "empty when finished, or no pace is known"), c("fits", "Fits by the week's end", "int", "of the left; empty when finished, or no pace is known")],
+  },
 ] as const satisfies readonly SourceDef[];
 
 export type SourceId = (typeof REPORT_SOURCES)[number]["id"];

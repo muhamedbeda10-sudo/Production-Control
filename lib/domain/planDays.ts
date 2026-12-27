@@ -5,7 +5,7 @@ import { formatFigure } from "./format";
 /** The first day an order brought in keeps its file and its day. Before it the plans came from the sheet. */
 export const PLAN_HISTORY_FROM = "2026-12-09";
 
-export interface PlanMove { kind: "added" | "changed" | "cancelled" | "moved"; mo: string; units: number; words: string; reason: string }
+export interface PlanMove { kind: "added" | "changed" | "cancelled" | "moved"; mo: string; units: number; words: string; reason: string; /** Which fields changed, by their names alone. */ fields?: string[]; /** The quantity before, where it changed. */ was?: number }
 export interface PlanDay { day: string; /** The file it came from; null = typed. */ file: string | null; moves: PlanMove[] }
 
 const orders = (n: number) => `${formatFigure(n)} ${n === 1 ? "order" : "orders"}`;

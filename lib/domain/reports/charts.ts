@@ -2,7 +2,8 @@
 // defensive parse): the runner's grouped rows are written into the input each form takes, and the kit draws it as the
 // chat's charts were drawn. Pure: the screen and the Excel file read the same input.
 
-import { AI_CHART_TYPES, type AiChartType } from "@/lib/domain/aiChart";
+import { AI_CHART_LIMITS, AI_CHART_TYPES, OTHER_NAME, type AiChartType } from "@/lib/domain/aiChart";
+import { inSlotOrder } from "./seriesSlots";
 
 /** The forms a report offers: every form of the kit but the KPI row (a report has tiles for that). */
 export const CHART_FORMS = AI_CHART_TYPES.filter((t) => t !== "kpi") as Exclude<AiChartType, "kpi">[];
@@ -58,10 +59,23 @@ export function seriesRows(rows: readonly Row[], o: Pick<ChartInputOpts, "x" | "
       d[s] = (num(d[s]) ?? 0) + (num(r[o.y[0]]) ?? 0);
       at.set(name, d);
     }
-    return { series, data: [...at.values()] };
+    return { series: inSlotOrder(series), data: [...at.values()] };
   }
   const series = o.y.map((f) => o.labels[f] ?? f);
   return { series, data: rows.map((r) => ({ name: text(r[o.x]), ...Object.fromEntries(o.y.map((f, i) => [series[i], num(r[f])])) })) };
+}
+
+/** The things of a stack that keep a bar of their own, and the rest, summed as one: a stack of more than the palette has
+ *  colours is still its whole. One rule for the screen and the Excel file. */
+export function restOf(series: readonly string[], total: (s: string) => number, max: number = AI_CHART_LIMITS.series): { own: string[]; rest: string[] } {
+  if (series.length <= max) return { own: [...series], rest: [] };
+  const kept = new Set(series.filter((s) => s !== OTHER_NAME).map((s) => ({ s, n: Math.abs(total(s)) })).sort((a, b) => b.n - a.n).slice(0, max - 1).map((x) => x.s));
+  return { own: series.filter((s) => kept.has(s)), rest: series.filter((s) => !kept.has(s)) };
+}
+export function foldRest({ series, data }: { series: string[]; data: Row[] }, max?: number): { series: string[]; data: Row[] } {
+  const { own, rest } = restOf(series, (s) => data.reduce((n, d) => n + (num(d[s]) ?? 0), 0), max);
+  if (!rest.length) return { series, data };
+  return { series: [...own, OTHER_NAME], data: data.map((d) => ({ name: d.name, ...Object.fromEntries(own.filter((s) => s in d).map((s) => [s, d[s]])), ...(rest.some((s) => s in d) ? { [OTHER_NAME]: rest.reduce((n, s) => n + (num(d[s]) ?? 0), 0) } : {}) })) };
 }
 
 /** The kit's input of one chart (the JSON `parseAiChart` reads) from the block's rows. */
@@ -71,7 +85,7 @@ export function chartInputOf(rows: readonly Row[], o: ChartInputOpts): Row {
   const pairs = () => rows.map((r) => ({ name: text(r[o.x]), value: num(r[v0]), group: o.series ? text(r[o.series]) : "" }));
   switch (o.form) {
     case "bar": case "line": case "area": case "combo": case "dumbbell": case "radar": {
-      const { series, data } = seriesRows(rows, o);
+      const all = seriesRows(rows, o), { series, data } = o.stacked || o.form === "area" ? foldRest(all) : all;
       return { ...base, data, series, stacked: o.stacked ?? false, horizontal: o.horizontal ?? false, labels: o.showLabels ?? true, curve: o.curve, targets: o.targets ?? [] };
     }
     case "pie": {

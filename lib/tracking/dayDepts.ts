@@ -5,6 +5,7 @@ import { componentName } from "@/lib/domain/componentName";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_NAME, LINE_WORD, type ProductLine } from "@/lib/domain/lines";
 import { MB_WSTEPS } from "@/lib/domain/rules/routing";
+import { orOf, type DeptPart } from "./deptParts";
 import { joined } from "./workRules";
 import { rowDept } from "./paperGrid";
 
@@ -15,7 +16,7 @@ export interface CameIn { papers: readonly { line: ProductLine; stage: string; m
 export interface DayWait { line: ProductLine; stage: string; component: string; mo: string; says: string }
 
 export type CellState = "made" | "nopaper" | "nowork";
-export interface DeptShare { /** "cut", "bent"; "" when the line has one figure in the row. */ word: string; /** Its paper rows, as All rows finds them; null = the MTR's. */ rows: { stage: string; q: string } | null; state: CellState; /** Percent of the target. */ share: number | null }
+export interface DeptShare { /** "cut", "bent"; "" when the line has one figure in the row. */ word: string; /** Its paper rows, as All rows finds them; null = the MTR's. */ rows: { stage: string; q: string } | null; state: CellState; /** Percent of the target. */ share: number | null; /** Its components, the furthest under the target first. */ parts: DeptPart[] }
 export interface DeptDayRow { key: string; label: string; cells: Record<ProductLine, DeptShare[]>; held: string }
 
 const GROUP: Record<string, ProductLine> = { TX: "TR", LV: "LV", MB: "MB" };
@@ -50,7 +51,6 @@ export function stateOf(line: ProductLine, dept: string, came: CameIn): CellStat
   return came.missing.some((z) => owed.has(z.trim())) ? "nopaper" : "nowork";
 }
 
-const orOf = (xs: readonly string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} or ${xs.at(-1)}`);
 const low = (s: string) => s.charAt(0).toLowerCase() + s.slice(1), part = (key: string) => componentName(key).toLowerCase();
 /** What kept a department under its target: the components with pieces and no whole unit, with what they wait for; then
  *  those with nothing made, then the ones furthest under. */
@@ -69,6 +69,10 @@ function heldOf(line: ProductLine, dept: string, facts: readonly DeptFact[], wai
   return [...told, least.map((f, i) => `${part(f.component)} ${formatFigure(f.units!)}${i ? "" : ` whole units of ${formatFigure(f.target!)}`}`).join(", ")].filter(Boolean).join("; ");
 }
 
+const under = (p: DeptPart) => (p.target ? (p.units ?? 0) / p.target : Infinity);
+/** A component the department does not make (the fins at cutting, all but the box at the press) is no bar of it. */
+const partsOf = (facts: readonly DeptFact[]): DeptPart[] => facts.filter((f) => f.units !== null || f.pieces > 0).map((f) => ({ name: componentName(f.component), units: f.units, pieces: f.pieces, target: f.target })).sort((a, b) => under(a) - under(b));
+
 export function dayDepts(x: { facts: readonly DeptFact[]; lines: readonly ProductLine[]; came: CameIn; waits: readonly DayWait[]; mtrTo: string | null; /** A day the factory works: an off day waits for no MTR. */ works: boolean }): DeptDayRow[] {
   return ROWS.map((row): DeptDayRow => {
     const cells = {} as DeptDayRow["cells"], says: string[] = [], silent: ProductLine[] = [], partly: string[] = [];
@@ -78,7 +82,7 @@ export function dayDepts(x: { facts: readonly DeptFact[]; lines: readonly Produc
         if (!facts.length) return [];
         const came = stateOf(line, dept, x.came), state = dept === "Delivery" && came === "nopaper" && !x.works ? "nowork" : came, achieved = facts.find((f) => f.achieved !== null)?.achieved ?? null;
         if (state === "made") { const held = heldOf(line, dept, facts, x.waits); if (held) says.push(`${LINE_NAME[line]}${word ? ` (${word})` : ""}: ${held}`); }
-        return [{ word, rows: dept === "Delivery" ? null : { stage: deptStages(line, dept).join(","), q: dept === "Pressing" ? "press" : "" }, state, share: state !== "made" || achieved === null ? null : Math.round(achieved * 100) }];
+        return [{ word, rows: dept === "Delivery" ? null : { stage: deptStages(line, dept).join(","), q: dept === "Pressing" ? "press" : "" }, state, share: state !== "made" || achieved === null ? null : Math.round(achieved * 100), parts: partsOf(facts) }];
       });
       // a line with a paper of one of its steps is told which of them has none
       const none = row.key === "deliver" ? [] : cells[line].filter((c) => c.state === "nopaper");

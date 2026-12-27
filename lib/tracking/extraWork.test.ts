@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extraCells, extraDraftOf, extraEntries, extraFlags, extraIssues } from "./extraWork";
+import { extraCells, extraDraftOf, extraEntries, extraFlags, extraIssues, withKind } from "./extraWork";
 import { machineOutput } from "./machineOutput";
 import { fromRows } from "./inputs";
 import type { LogSourceRow } from "./recordingLog";
@@ -15,7 +15,7 @@ describe("ADR 0090: extra work", () => {
     expect(d).toMatchObject({ line: "MB", kind: "Recut", qty: 1176, file: -1 });
     expect(extraIssues(d, ["Bodor 1 (B4-09)"], now)).toEqual({ block: [], warn: [] });
     expect(extraIssues(draft({ line: "XX", kind: "", item: "", qty: 0, stage: "Laser" }), [], now).block).toEqual([
-      "no line (TR, LV or MB)", "stage not in the list", "no item: what was made", "no kind (Recut, Repair, Repaint, Extra part, Other)", "quantity must be a whole number above 0"]);
+      "no line (TR, LV or MB)", "stage not in the list", "no item: what was made", "no kind (Recut, Repair, Repaint, Rework, Scrap, Extra part, Other)", "quantity must be a whole number above 0"]);
     expect(extraIssues(d, [], now).warn).toEqual(["machine not in the list"]);
     expect(extraIssues(draft({ date: "2026-12-15" }), [], now).block).toContain("date in the future");
   });
@@ -28,6 +28,10 @@ describe("ADR 0090: extra work", () => {
   it("flags the same line already recorded or twice in the review (its note aside)", () => {
     const a = extraCells(draft(), "p.jpg"), b = extraCells(draft(), "other.jpg"), c = extraCells(draft({ qty: 5 }), "");
     expect(extraFlags([a], [b, c, c])).toEqual([["already recorded"], null, ["twice in this review"]]);
+    // its kind changed since it was recorded (#1327): the same paper read again is still the same line
+    expect(extraFlags([withKind(a, "Scrap")], [b])).toEqual([["already recorded"]]);
+    // one paper's scrap and rework of one item are two lines
+    expect(extraFlags([], [withKind(a, "Scrap"), withKind(a, "Rework")])).toEqual([null, null]);
   });
   it("is never an engine input, and is its own part line in Machine output", () => {
     const cells = extraCells(draft(), "");

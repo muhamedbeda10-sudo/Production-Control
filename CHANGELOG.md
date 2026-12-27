@@ -6,6 +6,24 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 - **The card over a thing brings what is not in view, drawn** (#1355): stand on an order (its number anywhere, a report too, or any cell of its row) and see how much is finished, its components' way through the stations with the one that holds it, its last ten days, when it is due and expected, its last paper and why it is late. On a recorded row: its machine's days against the usual one with this row marked, its paper's photo on the row, where it went, who recorded it. On a machine, a line's plan, a month plan, a type and a department of the day: the last days against the usual day or the target, what is left and where it stands. What a word means moved to the column's head, a state and one line at the foot; a cell with nothing new has no card. No figure or rule changes.
 
+## 2026-12-27 afternoon 99, Riyadh (charts where a table made you work it out #1333; tables read easier, Hadi 0.20.0; the assistant's sets for work, finished and plans #1332)
+
+- Deploy note: no migration, no recorded figure changed. Way back: release 98, master `b875b0f7`.
+- **Charts where a table made you work it out** (#1333). No figure, rule or calculation changes; every bar is a figure the app already had.
+  - One order, and Setup › Parts maps (**Enough for**): the whole units each key part's pieces make beside the units ordered, the shortest first, station by station.
+  - Plans: how each month's plan came to what it asks for, from the first plan to the plan now, a step a day; the week by its days, asked and finished, and how much of what is left came from earlier weeks.
+  - Today: a department's share opens its components against their target; its rows are one press further.
+  - Orders, To push: each order's components as small bars, the one that holds it marked; the names and figures under the mouse or a press. The type stands under the order's number.
+  - Records, stops: the hours by machine and cause over the table.
+  - Reports: within a line, a component and a shift keep one colour on every chart, on the screen and in the Excel file, whichever came first; a stack keeps one order; a chart draws up to eight series (a machine that made seven components showed six), and a stack of more sums the smallest as Other, so its bar is the whole (painting and welding left them out).
+- **Tables read easier down their columns** (Hadi 0.20.0): a table of ten columns or more, or with heads in two lines, has a thin line between its columns, darker heads and bolder figures; a cell with only a dash is pale.
+- **What is worked on, what finished, how the plan stands** (#1332): six more sets for the assistant and the reports, read off the Orders and Plans pages' own feeds: the orders worked on and by which machine, the finished orders and which finished, the month plans with their pace, what changed in them, the week plan by order and component. Three lines; the week plan is the transformers' alone. No migration, no figure changed. The week's rows carry the day each is likely to go out and how many fit by the week's end, as the page shows them (#1338).
+
+## 2026-12-27 afternoon 98, Riyadh (scrap and rework have a name #1327)
+
+- Deploy note: no migration, no recorded figure changed. Way back: release 97, master `04b28cef`.
+- **Scrap and rework have a name** (#1327): extra work takes two more kinds, Rework (a step done again: studs, grinding) and Scrap (pieces thrown away, never taken off the good ones). They stand beside the machine on Today and in Work on no order, each with its count. The kind of an extra work row is changed from its menu on All rows, one row or several, or by Claude; its quantity and its day stay, the old kind is kept in Change history. No figure changes.
+
 ## 2026-12-27 afternoon 97, Riyadh (the day each line of the week is likely to leave #1338; an older day shows only its own work #1334; the assistant's panel, not connected yet #1330)
 
 - Deploy note: no migration, nothing recorded changes. The engine's version moves to B29, so the stored days are written again in the background for some minutes. Way back: release 96, master `dfffc5d9`.

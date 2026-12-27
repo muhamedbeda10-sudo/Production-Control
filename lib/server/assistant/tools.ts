@@ -72,7 +72,7 @@ async function askRows(d: Desk, i: AskIn, most?: number): Promise<string> {
   const span = src.grain === "period" || !!src.days;
   if (sp.from || sp.to) {
     if (src.grain === "now") throw new Refused(`"${set.id}" is read for now alone, not for a period.`);
-    if (!span) throw new Refused(`"${set.id}" is read as of a day. For a period ask another set, such as unitsByDay or factStages.`);
+    if (!span) throw new Refused(`"${set.id}" is read as of a day. For what happened in a period filter its own day columns if it has them, or ask another set, such as unitsByDay or factStages.`);
     sp.from ??= sp.to; sp.to ??= sp.from;
     if (sp.from > sp.to) throw new Refused("The period ends before it begins.");
   } else if (sp.day && src.grain === "period") { sp.from = sp.to = sp.day; }
@@ -89,7 +89,7 @@ async function askRows(d: Desk, i: AskIn, most?: number): Promise<string> {
   if (src.grain === "period" && args.from === args.to && !rows.length && !args.days.includes(args.from)) return `No papers are recorded for ${d.ledger.figure(args.from, "day", "the day asked")}. The last recorded day is ${d.ledger.figure(args.days[0], "day", "the last recorded day")}.`;
   const line = i.where?.find((w) => w.column === "line" && w.op === "is" && w.values?.length === 1)?.values?.[0];
   const also = [args.shift === "full" ? "" : `${args.shift} shift`, args.month ? `plan month ${args.month}` : ""].filter(Boolean).join(", ");
-  const said = answerOf(i, rows, d.ledger, d.names, { title: src.title, days, also, href: hrefOfRead(set.id, { day: days[0], line: typeof line === "string" && isProductLine(line) ? line : null }) }, most);
+  const said = answerOf(i, rows, d.ledger, d.names, { title: src.title, days, also, href: hrefOfRead(set.id, { day: days[0], shift: args.shift, line: typeof line === "string" && isProductLine(line) ? line : null }) }, most);
   const shorter = sp.from && args.from > sp.from ? `\nOnly the days from ${d.ledger.figure(args.from, "day", "the first day read")} are read: a longer period is not.` : "";
   return `${said}${shorter}`;
 }
