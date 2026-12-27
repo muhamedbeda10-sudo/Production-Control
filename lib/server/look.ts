@@ -65,7 +65,7 @@ type Run = NonNullable<Awaited<ReturnType<typeof engineTracker>>>;
 /** The orders of the plans, as the rows' pieces are placed on them. */
 const knownMos = (run: Run, lines: readonly ProductLine[] = PRODUCT_LINES) => new Set([...(lines.includes("TR") ? run.tr : []), ...lines.flatMap((l) => (l === "TR" ? [] : rowsOfLine(run.lv, l)))].map((r) => r.mo.trim().toUpperCase()));
 /** The lists with something in them, as long as a card may ask for. */
-const listed = (all: readonly LookList[]): LookList[] => all.flatMap((l) => (l.items.length ? [{ ...l, items: l.items.slice(0, PIECE_MOST) }] : []));
+const listed = (all: readonly LookList[]): LookList[] => all.flatMap((l) => (l.items.length ? [{ ...l, items: l.items.slice(0, PIECE_MOST), ...(l.items.length > PIECE_MOST ? { more: l.items.length - PIECE_MOST } : {}) }] : []));
 
 interface Worked { day: string; pieces: number; stage: string; machine: string; by: WorkBy[] }
 /** Every order's worked days, its pieces of each and the station that made most of them: Working now's own rule (#1324). */
@@ -129,12 +129,12 @@ async function machineLook(name: string, day: string, floor: boolean, lines: rea
   const m = machines.find((x) => x.key.toLowerCase() === name.toLowerCase());
   if (!m) return null;
   const mine = (stops?.[0] ?? []).filter((s) => machineName(s.machine).toLowerCase() === m.key.toLowerCase()), hours = mine.reduce((n, s) => n + s.hours, 0);
-  const onOrders = run ? workByOrder((log ?? []).filter((r) => r.day === day && rowMachine(r)?.toLowerCase() === m.key.toLowerCase()), knownMos(run, lines)).by : [], bomOf = new Map(run ? [...run.tr, ...run.lv].map((r) => [r.mo.trim().toUpperCase(), r.bom]) : []);
+  const worked = run && workByOrder((log ?? []).filter((r) => r.day === day && lines.includes(r.line) && rowMachine(r)?.toLowerCase() === m.key.toLowerCase()), knownMos(run, lines)), offOrders = worked?.off.reduce((n, o) => n + o.pieces, 0) ?? 0, bomOf = new Map(run ? [...run.tr, ...run.lv].map((r) => [r.mo.trim().toUpperCase(), r.bom]) : []);
   return {
     ...(floor && !stops ? PARTIAL : {}), title: m.machine, of: m.station ? "A station that writes no machine" : m.centre, ...usualWords(m.pieces, m.usual), days: machineDays(m),
     lists: listed([
       { id: "made", label: "What it made that day", items: m.most.map((x) => ({ name: x.what, n: x.n, of: null })) },
-      { id: "orders", label: "Its pieces that day, by order", items: [...onOrders].map(([mo, by]) => ({ ...listName(bomOf.get(mo), mo), n: by.reduce((n, w) => n + w.pieces, 0), of: null })).sort((a, b) => b.n - a.n) },
+      { id: "orders", label: "Its pieces that day, by order", items: [...[...(worked?.by ?? [])].map(([mo, by]) => ({ ...listName(bomOf.get(mo), mo), n: by.reduce((n, w) => n + w.pieces, 0), of: null })), ...(offOrders > 0 ? [{ name: "On no order yet", n: offOrders, of: null }] : [])].sort((a, b) => b.n - a.n) },
     ]),
     facts: [...(m.day !== null || m.night !== null ? [{ id: "shifts", label: "Day, night", value: `${formatFigure(m.day ?? 0)}, ${formatFigure(m.night ?? 0)}` }] : []), ...(hours > 0 ? [{ id: "stops", label: "Stopped, 7 days", value: `${formatFigure(Math.round(hours * 10) / 10)} h`, tone: "warning" as const }] : [])],
   };

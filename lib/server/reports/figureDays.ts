@@ -26,6 +26,9 @@ function most(rows: readonly { k: string; to: string; n: number }[]): Record<str
   return Object.fromEntries([...by].map(([k, m]) => [k, foldWent([...m].map(([to, q]): Went => ({ to, n: q })).sort((a, b) => b.n - a.n), PIECE_MOST)]));
 }
 
+/** An order as the cards name it: its BoM, its number after it. */
+const orderOf = (bom: unknown, mo: unknown) => [bom, String(mo ?? "").replace(/^.*\/MO\//, "")].filter(Boolean).join(", ");
+
 const sum = (w: readonly Went[]) => w.reduce((t, x) => t + x.n, 0);
 
 /** Read beside the page, never before it: null when it cannot be read (the cards then show without their drawings). */
@@ -62,8 +65,8 @@ export async function figureDays(a: ReportArgs, now = new Date()): Promise<Figur
     }));
     // the units go on orders, shot blasting on what its papers name
     const went = most([
-      ...stages.flatMap((r: Row) => (units.get(keyOf(r, STAGE)) ?? []).map((k) => ({ k, to: String(r.mo ?? ""), n: n(r.today) }))),
-      ...records.flatMap((r) => { const k = r.kind === "dept" && !r.partsNo ? shot.get(String(r.fig)) : undefined; return k ? [{ k, to: String(r.mo || r.fgBom || ""), n: n(r.pieces) }] : []; }),
+      ...stages.flatMap((r: Row) => (units.get(keyOf(r, STAGE)) ?? []).map((k) => ({ k, to: orderOf(r.design, r.mo), n: n(r.today) }))),
+      ...records.flatMap((r) => { const k = r.kind === "dept" && !r.partsNo ? shot.get(String(r.fig)) : undefined; return k ? [{ k, to: r.mo ? orderOf(r.fgBom, r.mo) : String(r.fgBom ?? ""), n: n(r.pieces) }] : []; }),
     ]);
     // the pieces are parts, one line a part whatever orders it was made for
     const parts = most(pieces.map((r) => ({ k: keyOf(r, FIGURE), to: String(r.part || r.mo || ""), n: n(r.pieces) })));

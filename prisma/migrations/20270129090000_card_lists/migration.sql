@@ -15,6 +15,6 @@ CREATE TABLE "CardList" (
 CREATE UNIQUE INDEX "CardList_kind_key" ON "CardList"("kind");
 
 -- Every change in Change history (who, when, old -> new); the actor is named by the app (lib/db.ts AUDITED).
-SELECT audit_table('CardList', 'id');
+SELECT audit_table('CardList', 'kind');
 
 GRANT SELECT ON TABLE public."CardList" TO ai_reader;

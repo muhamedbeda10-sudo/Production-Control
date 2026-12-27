@@ -38,11 +38,11 @@ export function Road({ of: r }: { of: NonNullable<Glance["road"]> }) {
 }
 
 /** The last days as bars, the day asked last. The dashed line is the usual day or the target. */
-export function Days({ of: d, small = false }: { of: LookDays; /** Several stand under each other. */ small?: boolean }) {
+export function Days({ of: d, small = false, says = true }: { of: LookDays; /** Several stand under each other. */ small?: boolean; /** It says what its line is: once is enough. */ says?: boolean }) {
   const most = Math.max(1, d.mark?.value ?? 0, ...d.days.map((x) => x.n ?? 0)), high = (n: number) => Math.round((n / most) * 100) / 100;
   return (
     <figure className="look-days" data-small={small || undefined}>
-      <figcaption>{d.label}{d.mark && !small && <>. The dashed line: {d.mark.label}, {formatFigure(d.mark.value)}{d.percent ? "%" : ""}</>}</figcaption>
+      <figcaption>{d.label}{d.mark && says && <>. The dashed line: {d.mark.label}, {formatFigure(d.mark.value)}{d.percent ? "%" : ""}</>}</figcaption>
       <div>
         {d.mark && <span data-mark style={css({ "--at": high(d.mark.value) })} aria-hidden />}
         {d.days.map((x, i) => {
@@ -81,6 +81,7 @@ export function Bars({ of: b }: { of: LookList }) {
           <span>{x.name}{x.sub && <small>{x.sub}</small>}</span><i aria-hidden style={css({ "--wide": `${Math.round((x.n / (b.share && x.all ? x.all : most)) * 100)}%`, ...(x.of === null ? {} : { "--to": `${Math.round((x.of / most) * 100)}%` }) })} data-to={x.of === null ? undefined : ""} /><b>{formatFigure(x.n)}{(x.of ?? x.all) === undefined || (x.of === null && !x.all) ? "" : <small> of {formatFigure(x.of ?? x.all ?? 0)}</small>}</b>
         </li>
       ))}</ul>
+      {!!b.more && <small>{formatFigure(b.more)} more</small>}
     </figure>
   );
 }

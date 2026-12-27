@@ -1,6 +1,6 @@
 import { badMost, CARD_PIECES, isPiece, mostOf, pieceOf, SMALL, type CardKind, type CardPiece } from "./cardPieces";
 
-// The pieces of the cards in words (#1370), for who chooses among them: the assistant, the API and the Change history.
+// The pieces of the cards in words (#1370), for who chooses among them: the assistant and the API.
 // Apart from the pieces themselves, which every page carries. A test holds that each piece has its words.
 
 export const CARD_NAME: Readonly<Record<CardKind, string>> = {
@@ -84,7 +84,7 @@ export const PIECE_WORDS: Readonly<Record<CardKind, Readonly<Record<string, Piec
     means: { ...MEANS, shows: "What the figure counts, always right under it" },
     days: { title: "Its last days", shows: "A department's figure on each of the last recorded days, beside its target" },
     went: { title: "The orders it went on", shows: "The orders its units were counted on, the rest as one line" },
-    parts: { title: "Its pieces by part", shows: "The loose pieces that make no whole unit yet, by part, the rest as one line" },
+    parts: { title: "Its pieces by part", shows: "The pieces that make no whole unit yet, by part, the rest as one line" },
     rank: { title: "Beside the others", shows: "Where it stands among the column's other figures, the largest first" },
     opens: OPENS,
   },
@@ -111,5 +111,5 @@ export function checkPieces(kind: CardKind, pieces: unknown): string | null {
   return pieces.every((p) => SMALL.has(p.id)) ? "What a figure means and what a press opens stand beside something else, never alone." : null;
 }
 
-/** A list in words, for the card that asks for the press and for the Change history. */
+/** A list in words, for the card that asks for the press. */
 export const piecesSaid = (kind: CardKind, pieces: readonly CardPiece[]): string => pieces.map((p) => `${titleOf(kind, p.id)}${p.most ? ` (${p.most})` : ""}`).join(", ");

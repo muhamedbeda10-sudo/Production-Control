@@ -45,7 +45,7 @@ describe.skipIf(!URL)("what a card holds, kept", () => {
     expect((await approve(await propose({ pieces }))).status).toBe("executed");
     expect(await lists()).toEqual({ machine: pieces });
     const line = await db.auditLog.findFirstOrThrow({ where: { table: "CardList" }, orderBy: { id: "desc" } });
-    expect(line).toMatchObject({ action: "insert", reason: "as Beda asked" });
+    expect(line).toMatchObject({ action: "insert", subject: "machine", reason: "as Beda asked" });
     expect((await run("get_card_pieces", {})).text).toContain('"kind":"machine"');
     await approve(await propose({ as_it_came: true }));
     expect(await lists()).toEqual({});

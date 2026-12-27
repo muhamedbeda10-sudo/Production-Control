@@ -18,10 +18,10 @@ function drawPiece(kind: CardKind, p: CardPiece, got: Glance, says: string | und
     case "lead": return <div className="look-lead">{got.ring && <Ring of={got.ring} />}<p data-tone={got.tone}>{got.lead}</p></div>;
     case "road": return got.road ? <Road of={{ ...got.road, rows: got.road.rows.slice(0, most), more: got.road.more + Math.max(0, got.road.rows.length - most) }} /> : null;
     case "holds": return got.holds ? <p className="look-holds">{got.holds}</p> : null;
-    case "days": { const all = (got.days ?? []).flatMap((d) => drawnDays({ ...d, days: d.days.slice(-most) })); return all.length ? all.map((d) => <Days key={d.label} of={d} small={all.length > 1} />) : null; }
+    case "days": { const all = (got.days ?? []).flatMap((d) => drawnDays({ ...d, days: d.days.slice(-most) })); return all.length ? all.map((d, i) => <Days key={d.label} of={d} small={all.length > 1} says={!i} />) : null; }
     case "shares": return got.shares ? <Shares of={got.shares} /> : null;
     case "photo": return got.photo ? <PhotoBand of={got.photo} /> : null;
-    case "list": { const l = got.lists?.find((x) => x.id === p.id); return l ? <Bars of={{ ...l, items: l.items.slice(0, most) }} /> : null; }
+    case "list": { const l = got.lists?.find((x) => x.id === p.id); return l ? <Bars of={{ ...l, items: l.items.slice(0, most), more: (l.more ?? 0) + Math.max(0, l.items.length - most) }} /> : null; }
     case "fact": { const fact = got.facts.find((f) => f.id === p.id); return fact ? { fact } : null; }
     case "means": return says ? <footer>{says}</footer> : null;
     default: return null;
