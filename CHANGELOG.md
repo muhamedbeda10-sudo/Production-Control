@@ -7,6 +7,16 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **The assistant records a paper** (#1372, not connected yet): from its photo or PDF, or from rows typed to it. The rows come as a table, the doubtful ones marked, each changed or taken out in its place; one press records them with the photo. One migration (a column for the files of a question).
 - **The assistant beside what is open next to the page** (#1330, not connected yet): it knows the order, the machine or the figure open in the side panel, so "this one" means it; a press on an order in its answer makes room for it on a phone; what came in late for an earlier day is told as new; it names an order by its model first, and a question about a model alone is about all its open orders; a day with no papers is said to have none, never no work.
 
+## 2026-12-27 evening 110, Riyadh (a report over a period opens again)
+
+- Deploy note: no migration, no figure changed. Way back: release 108, master `614f792a` (109 has the fault).
+- **A report over a period opens again**: since 109 the Production report and every report read over a period showed "This page did not load"; its period's part, fetched on its own, waited without a place of its own and took the frame down with it.
+
+## 2026-12-27 evening 109, Riyadh (one strip on top of every page #1369)
+
+- Deploy note: no migration, no recorded figure changed. Way back: release 108, master `614f792a`.
+- **One strip on top of every page and view** (#1369, ADR 0147): the day, the views, the buttons and Excel last always stand in one place, and under them only what narrows the page, in one order: the line, the shift, the BoM, the page's filters, Clear, the search. All views of Orders and of Today stand in one row. Every filter has one look, takes several choices where they make sense and says when it narrows; one press clears them all. New: a BoM filter on the lists of Orders, a line filter on the delay record, Excel in the same corner everywhere. The BoM comes before the order in the search and its results. No figure changed, older links open as before.
+
 ## 2026-12-27 evening 108, Riyadh (clearer words and figures #1365, and what each card shows is a saved list #1370)
 
 - Deploy note: one migration, a new table (`CardList`) and nothing dropped; no recorded figure changed. Way back: release 107, master `e66a8a2d` (the new table can stay).

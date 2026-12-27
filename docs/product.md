@@ -16,7 +16,7 @@ Who: Beda, planner and the only person in the app. Claude records the day's pape
 | N6 | Follow the machines: little, much, the difference | Today opens on every machine, day and night, beside its usual day; a press opens its last days and its rows | #1326 |
 | N7 | Rework, extra work, repair, scrap seen fast | Today, "Work on no order", each kind with its count; the week and the month by kind one press away. Scrap and rework have their box on every daily paper (#1327); a row's kind is changed from its menu | #1326 |
 | N8 | Decide fast over all lines, by type | Orders: who to call, over the three lines; Plans: what is left by type | #1324, #1325 |
-| N9 | Machine stops easy to reach | On the machine's row on Today, and its People and stops view | #1326 |
+| N9 | Machine stops easy to reach | On the machine's row on Today, and its Machine stops view | #1326 |
 
 ## Pages
 
@@ -26,7 +26,7 @@ Who: Beda, planner and the only person in the app. Claude records the day's pape
 | Plans | Will the month finish, and what do I move for it | A card a line: where its month ends at this pace, what it needs a day and makes, what was added and cancelled. What is left by type, a line at a time; the days of queue at each station; the late orders day by day; the week, what it carried and the days that passed open. Every plan, the week day by day, and a pasted list beside the plan one press away (ADR 0141) | #1325 | Built, not live |
 | One order | What is left, piece by piece | Its sentence, its missing parts by name, each component's expected finish beside its due day; papers, plan rows, parts map, closing rows and reasons from its buttons | 1 | Live |
 | Records (inside Today) | Is what was recorded right | The rows that need an answer first; what can be right as written has a "right" answer, the rest its mending; the last answer or fix closes the photo, and the button always can. The photo beside the row; at least 13 rows at 1890 x 930 and 7 at 1280 x 720, with no sideways scroll | 2, #1326 | Live; inside Today built, not live |
-| People and stops (inside Today) | Is every department in | Attendance and stops, worked as the rows are | 2, #1326 | Live; inside Today built, not live |
+| Attendance and Machine stops (inside Today) | Is every department in | Attendance and stops, worked as the rows are | 2, #1326 | Live; inside Today built, not live |
 | Today | What did each machine do, and what is still owed to the day | Four questions with their answers in place: which paper has not come in (by machine and shift, R025), which rows need an answer, which shift has no attendance, what was made on no order. Under them every machine, day and night, beside its usual day, with its stops and its work outside; then what the day added up to by department. The rows and the people one press away (ADR 0141) | #1326 | Built, not live |
 | Orders, the handover (was a page) | What do I ask the next area to receive | What is painted and still here, the late first, with Copy, in a group of Orders; To log, the closing log whole, what was closed and the MTR's rows one press away | 3 | Live |
 | Report, Data quality | Send it; what to correct at the source | The sheet and its Excel identical; only the frame round it is new | 4 | Live |

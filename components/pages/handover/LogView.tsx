@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Ban, Check, FileText, Pencil, Printer, RotateCcw, Trash2 } from "lucide-react";
-import { Sums, Badge, Button, CountFilter, DataTable, DateRange, EditCell, Empty, Link, Notice, PageBar, SearchInput, Segmented, Select, Status, useConfirm, useMedia, type Column, type MenuEntry } from "hadi-ui";
+import { Ban, Check, FileText, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { Sums, Badge, Button, CountFilter, DataTable, DateRange, EditCell, Empty, Link, Notice, Status, useConfirm, useMedia, type Column, type MenuEntry } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { deleteCloseoutEntries, setCloseoutMo, setCloseoutStatus } from "@/app/handover/actions";
 import { downloadXlsx } from "@/components/downloadXlsx";
@@ -14,7 +14,7 @@ import { useLinksAsk } from "@/components/pages/useLinksAsk";
 import { usePrinting } from "@/components/pages/usePrinting";
 import { CLOSEOUT_DONE_STATUS, CLOSEOUT_OPEN_STATUS, CLOSEOUT_STATUSES, EMPTY_CLOSEOUT_FILTERS, closeoutItemTotals, clusterBySoi, filterCloseoutEntries, groupCloseoutEntries, isCancelledStatus, isDoneStatus, isOpenStatus, reasonNotes, splitRowsUnderParents, visibleCloseoutEntries, type CloseoutEntryView, type CloseoutScope } from "@/lib/domain/closeout";
 import { formatDate, formatDayShort, formatFigure } from "@/lib/domain/format";
-import { LINE_NAME, lineParam, PRODUCT_LINES, resolveLine, type ProductLine } from "@/lib/domain/lines";
+import { lineParam, PRODUCT_LINES, resolveLine, type ProductLine } from "@/lib/domain/lines";
 import { orderHref, traceHref } from "@/lib/domain/links";
 import { isMoNumber, typedMo } from "@/lib/domain/mo";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
@@ -23,6 +23,10 @@ import { LOGGED_HOW } from "@/lib/tracking/closingFeed";
 import { HandoverViews, type ViewProps } from "./HandoverViews";
 import { CancelForm, EditForm } from "./LogForms";
 import { LogPanel, type Draft } from "./LogPanel";
+import { LineFilter, Strip } from "@/components/pages/strip/Strip";
+import { useShown } from "@/components/pages/strip/useShown";
+import { OrdersTabs } from "@/components/pages/orders/OrdersTabs";
+import { Choice } from "@/components/pages/strip/Choice";
 
 const NONE = "–";
 const some = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "" : "s"}`;
@@ -124,6 +128,7 @@ export function LogView({ entries, scope, totalRows, knownSois, d, can, counts, 
     } },
     { id: "by", header: "Logged by", value: (l) => [...new Set(l.rows.map((r) => r.by).filter(Boolean))].join(", ") || null, width: 120, hidden: beside },
   ];
+  const { onShown: seen, shown } = useShown(lines, (l) => String(l.id)), excel = (list: LogLine[]) => downloadXlsx(list.flatMap((l) => l.rows).map((r) => ({ Date: formatDate(r.dateISO), SOI: r.soi ?? "", BoM: r.bom.boms.join(" / "), "FG code": r.fgCode, Component: r.product, "ERP number": r.closeoutMo, Order: r.mo ?? "", Pieces: r.qty, State: r.status, "Logged by": r.by ?? "", Notes: r.notes.map((n) => n.text).join("\n") })), "Closing log", "Closing log");
   const totals = closeoutItemTotals(all, [], product), reset = () => { setLine(""); setQ(""); setStatus(""); setProduct(""); };
   const period = scope.kind === "all" ? null : scope.kind === "day" ? { from: scope.iso, to: scope.iso } : { from: scope.from, to: scope.to }, narrowed = line || q.trim() || status || product;
   return (
@@ -132,20 +137,20 @@ export function LogView({ entries, scope, totalRows, knownSois, d, can, counts, 
       <DataPage
         title="On the closing log"
         strip={<>
-          <div className="new-bar"><PageBar label="Handover: views and filters" views={<HandoverViews here="logged" counts={counts} mtr={mtr} />} on={[line, q.trim(), status, period].filter(Boolean).length}
-            filters={<div className="new-picks">
-              <Segmented label="Line" value={line || "all"} onChange={(v) => setLine(v === "all" ? "" : v)} options={[{ value: "all", label: "All lines" }, ...PRODUCT_LINES.map((l) => ({ value: l, label: LINE_NAME[l] }))]} />
-              <SearchInput label="Search in the log" placeholder="Filter the log" value={q} onChange={setQ} />
-              <Select aria-label="State" value={status} onChange={(e) => setStatus(e.target.value)} placeholder="Every open row" options={[{ value: "number", label: "No ERP number yet" }, ...statuses.map((s) => ({ value: s, label: s }))]} />
+          <Strip label="Handover" views={<OrdersTabs here="handover" d={d} />} sub={<HandoverViews here="logged" counts={counts} mtr={mtr} />} line={<LineFilter value={line} onPick={setLine} />}
+            filters={<>
+              <Choice label="State" all="Every open row" value={status} onChange={setStatus} options={[{ value: "number", label: "No ERP number yet" }, ...statuses.map((s) => ({ value: s, label: s }))]} />
               <DateRange label="Logged from and to" value={period} onChange={(p) => go({ log: p ? (p.from === p.to ? p.from : `${p.from}..${p.to}`) : "" })} />
-            </div>}
-            actions={<Button icon={<Printer size={16} aria-hidden />} disabled={!lines.length} onClick={print}>Print</Button>} /></div>
-          {totals.length > 1 && <CountFilter label="Pieces by component" value={product ? [product] : []} onChange={(v) => setProduct(v.find((x) => x !== product) ?? "")} options={totals.map((t) => ({ value: t.product, label: t.product, count: t.qty }))} />}
+            </>}
+            find={{ label: "Search in the log", placeholder: "BoM or order", value: q, onChange: setQ }} on={[line, q.trim(), status, product, period].filter(Boolean).length}
+            onClear={() => { reset(); if (period) go({ log: "", lineOf: "", q: "", status: "", product: "" }); }}
+            print={{ run: print, off: !lines.length }} excel={{ run: () => excel(shown()), off: !lines.length }} />
           {msg && <div className="new-says"><Notice tone={msg.ok ? "success" : "danger"}>{msg.text}{msg.undo && <> <Button disabled={pending} onClick={() => void undo()}>Undo</Button></>}</Notice></div>}
         </>}
-        table={wrap(<DataTable fill={!printing} full phone="cards" onOpen={phone ? (l) => setOpen(String(l.id)) : undefined} name="handover-log" label="On the closing log" noun={{ one: "line", other: "lines" }} columns={columns} rows={lines} rowKey={(l) => String(l.id)} openKey={at ? String(at.id) : null} onShown={onShown} rowTone={(l) => (l.head.tone === "bad" && !isCancelledStatus(l.head.status) ? "danger" : undefined)}
+        table={wrap(<DataTable
+          toolbar={totals.length > 1 && <CountFilter label="Pieces by component" value={product ? [product] : []} onChange={(v) => setProduct(v.find((x) => x !== product) ?? "")} options={totals.map((t) => ({ value: t.product, label: t.product, count: t.qty }))} />}
+          fill={!printing} full phone="cards" onOpen={phone ? (l) => setOpen(String(l.id)) : undefined} name="handover-log" label="On the closing log" noun={{ one: "line", other: "lines" }} columns={columns} rows={lines} rowKey={(l) => String(l.id)} openKey={at ? String(at.id) : null} onShown={(k) => { onShown(k); seen(k); }} rowTone={(l) => (l.head.tone === "bad" && !isCancelledStatus(l.head.status) ? "danger" : undefined)}
           bulk={PRODUCT_LINES.some((l) => can[l]) ? (chosen, clear) => <><Ticked rows={chosen} into={ticked} /><Sums items={[{ label: "Ticked", amounts: chosen.map((l) => ({ value: l.qty, unit: "pieces" })) }]} /><Button icon={<Check size={16} aria-hidden />} disabled={pending} onClick={() => void finish(chosen, clear)}>Mark closed</Button><Button variant="danger" icon={<Trash2 size={16} aria-hidden />} disabled={pending} onClick={() => void remove(chosen, clear)}>Delete</Button></> : undefined}
-          onExport={(list) => void downloadXlsx(list.flatMap((l) => l.rows).map((r) => ({ Date: formatDate(r.dateISO), SOI: r.soi ?? "", BoM: r.bom.boms.join(" / "), "FG code": r.fgCode, Component: r.product, "ERP number": r.closeoutMo, Order: r.mo ?? "", Pieces: r.qty, State: r.status, "Logged by": r.by ?? "", Notes: r.notes.map((n) => n.text).join("\n") })), "Closing log", "Closing log")}
           empty={entries.length ? <Empty title="No row matches" action={narrowed ? <Button onClick={reset}>Clear the filters</Button> : undefined}>A cancelled row shows when its state is picked. A closed one is on the closed list.</Empty> : <Empty title={period ? "Nothing waits from these days" : "Nothing waits to be closed"} action={elsewhere ? <Button onClick={() => go({ log: "" })}>Show every day</Button> : undefined}>Rows come in from To log, and leave for the closed list once closed.</Empty>}
           note={<>{elsewhere > 0 && <><button type="button" className="new-link" onClick={() => go({ log: "" })}>{formatFigure(elsewhere)} more on other days</button>. </>}<span className="new-wide-only">Press a row for its notes, twice to edit it; the right button has the rest. {LOGGED_HOW.counts}</span></>} />)}
         panel={at ? <LogPanel key={at.id} line={at} steps={steps} draft={drafts[at.id] ?? null} onDraft={(x) => setDrafts((all) => { const { [at.id]: _, ...rest } = all; return x ? { ...rest, [at.id]: x } : rest; })} d={d} canEdit={canEdit(at)} busy={pending} send={send} actions={actionsOf(at)} onEditRow={(r) => setForm({ kind: "edit", line: { id: r.id, head: r, rows: [r], qty: r.qty, notes: r.notes } })} onRemove={(rows) => void remove([{ ...at, id: rows[0].id, head: rows[0], rows }])} onClose={() => setOpen("")} /> : undefined}

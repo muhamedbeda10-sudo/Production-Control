@@ -1,9 +1,9 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ComponentProps, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { Ban, History as HistoryIcon, MoreHorizontal, Pencil, Plus, Undo2 } from "lucide-react";
-import { Badge, Beside, Button, Combobox, Empty, Failed, Field, Fold, IconButton, Loading, Menu, Notice, PageBar, SearchInput, Segmented, Select, SidePanel, Textarea, TreeTable, useToast, type MenuEntry } from "hadi-ui";
+import { Badge, Beside, Button, Combobox, Empty, Failed, Field, Fold, IconButton, Loading, Menu, Notice, SearchInput, Segmented, SidePanel, Textarea, TreeTable, useToast, type MenuEntry } from "hadi-ui";
 import { pasteBomMap, readMapOrders, readPartsMap } from "@/app/orders/partsMapActions";
 import { MovedOrders } from "@/components/pages/MovedOrders";
 import { useUnsaved } from "@/components/useUnsaved";
@@ -16,6 +16,8 @@ import { enoughStages } from "@/lib/tracking/partsEnough";
 import type { MovedMo } from "@/lib/tracking/recordingLog";
 import type { MapChange } from "./MapChange";
 import { mapLineWords } from "./tableWords";
+import { Strip } from "@/components/pages/strip/Strip";
+import { Choice } from "@/components/pages/strip/Choice";
 
 const PartsEnough = dynamic(() => import("@/components/pages/PartsEnough").then((m) => m.PartsEnough), { ssr: false });
 const MapChangeDialog = dynamic(() => import("./MapChange").then((m) => m.MapChangeDialog), { ssr: false });
@@ -31,11 +33,6 @@ const fromOf = (r: MapRowView) => (!r.app ? "The planning sheet" : r.source === 
 const KEEPS = { all: "Every line", key: "Key parts", bent: "Bent parts", unsure: "Not sure of", changed: "Changed here", voided: "Voided" } as const;
 type Keep = keyof typeof KEEPS;
 
-/** The map's bar: the page's own on Setup; in one order, which has no bar, a row of the section, so the day and the shift
- *  stay at the head of the page (the frame puts them in a page's bar). */
-function Bar(props: ComponentProps<typeof PageBar>) {
-  return props.views ? <PageBar {...props} /> : <div className="hd-row" style={{ flexWrap: "wrap" }} role="group" aria-label={props.label}>{props.filters}{props.actions}</div>;
-}
 const keeps: Record<Keep, (r: MapRowView) => boolean> = { all: () => true, key: (r) => r.key && !r.voided, bent: (r) => r.bent && !r.voided, unsure: (r) => r.confidence === "Low" && !r.voided, changed: (r) => r.changed, voided: (r) => !!r.voided };
 
 /** A row of the tree: a component, or a line under it (a Part group holds its single parts). */
@@ -98,17 +95,21 @@ export function PartsMap({ line, model, mo = "", onModel, views, lines, onChange
         : narrowed ? <Empty title="No line matches" action={<Button onClick={reset}>Clear the filters</Button>}>Another word or choice has some.</Empty>
         : <Empty title="This map has no lines yet">{line === "TR" ? "Add its lines here, or paste the approved map above." : "Add its lines here."}</Empty>}
     </>;
+  const narrows = !(made && hasOrders), on = [needle, component, keep !== "all"].filter(Boolean).length;
+  const search = { label: "Search in this map", placeholder: "Part, number or drawing", value: q, onChange: setQ };
+  const add = view?.model && <Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setChange({ kind: "add" })}>Add a line</Button>;
+  const maps = onModel && <>
+    <Field hideLabel label={line === "TR" ? "BoM" : "Map"}><Combobox label={line === "TR" ? "BoM" : "Map"} value={view?.model ?? (model || null)} placeholder="Pick a map" options={(view?.models ?? []).map((m) => ({ value: m.model, label: m.model }))} onChange={(v) => { if (v) { reset(); onModel(v); } }} /></Field>
+    {hasOrders && <span className="strip-one"><Segmented label="Show" value={made ? "made" : "lines"} onChange={(v) => setMade(v === "made")} options={[{ value: "lines", label: "Its lines" }, { value: "made", label: "Enough for" }]} /></span>}
+  </>;
+  const narrow = narrows && <>
+    <Choice label="Component" all="Every component" value={component} onChange={setComponent} options={[...new Set(rows.map((r) => r.component))].map((c) => ({ value: c, label: componentName(c) }))} />
+    <Choice label="Which lines" all={KEEPS.all} value={keep === "all" ? "" : keep} onChange={(k) => setKeep((k || "all") as Keep)} options={(Object.keys(KEEPS) as Keep[]).filter((k) => k !== "all").map((k) => ({ value: k, label: KEEPS[k] }))} />
+  </>;
   return (
     <div className="new-map-page">
-      <div className="new-bar"><Bar label="Parts map: its BoM, its search and its filters" views={views}
-        filters={<div className="new-picks">{lines}
-          {onModel && <Field hideLabel label={line === "TR" ? "BoM" : "Map"}><Combobox label={line === "TR" ? "BoM" : "Map"} value={view?.model ?? (model || null)} placeholder="Pick a map" options={(view?.models ?? []).map((m) => ({ value: m.model, label: m.model }))} onChange={(v) => { if (v) { reset(); onModel(v); } }} /></Field>}
-          {hasOrders && <Segmented label="Show" value={made ? "made" : "lines"} onChange={(v) => setMade(v === "made")} options={[{ value: "lines", label: "Its lines" }, { value: "made", label: "Enough for" }]} />}
-          {!(made && hasOrders) && <><SearchInput label="Search in this map" placeholder="Part, number or drawing" value={q} onChange={setQ} />
-          <Select aria-label="Component" value={component} onChange={(e) => setComponent(e.target.value)} options={[{ value: "", label: "Every component" }, ...[...new Set(rows.map((r) => r.component))].map((c) => ({ value: c, label: componentName(c) }))]} />
-          <Select aria-label="Which lines" value={keep} onChange={(e) => setKeep(e.target.value as Keep)} options={(Object.keys(KEEPS) as Keep[]).map((k) => ({ value: k, label: KEEPS[k] }))} /></>}</div>}
-        on={(needle ? 1 : 0) + (component ? 1 : 0) + (keep !== "all" ? 1 : 0)}
-        actions={view?.model && <Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setChange({ kind: "add" })}>Add a line</Button>} /></div>
+      {views ? <Strip label="Parts map" views={views} line={lines} filters={<>{maps}{narrow}</>} find={narrows ? search : undefined} on={on} onClear={reset} actions={add} />
+        : <div className="strip"><div className="strip-filters" role="group" aria-label="Parts map: filters">{narrow}{add}<SearchInput {...search} /></div></div>}
       <Beside name="parts-map" panel={historyOf && <SidePanel panelKey={String(historyOf.id)} title={mapLineWords(historyOf)} sub={view?.model} onClose={() => setHistoryOf(null)}><RowHistory query={`table=TrackRow&id=${historyOf.id}`} label={mapLineWords(historyOf)} /></SidePanel>}>
         <div className="new-map-body">{body}</div>
       </Beside>

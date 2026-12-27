@@ -2,13 +2,14 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Checkbox, Field, Notice, NumberInput, PageBar, Section, useToast } from "hadi-ui";
+import { Button, Checkbox, Field, Notice, NumberInput, Section, useToast } from "hadi-ui";
 import { Page } from "@/components/pages/Page";
 import { saveShiftHours } from "@/app/admin/settings/actions";
 import { useLinksAsk } from "@/components/pages/useLinksAsk";
 import { fieldError, type Failed } from "@/lib/domain/result";
 import { WEEKDAYS, offDayNames, offDaysOf, type ShiftHours as Hours } from "@/lib/domain/shifts";
 import { SetupViews, type SetupTab } from "./SetupViews";
+import { Strip } from "@/components/pages/strip/Strip";
 
 const FIELDS = [
   ["shiftShortH", "Day shift", "07:00 to 16:00, less the hour's break"], ["shiftLongH", "Night shift", "19:00 to 04:00, less the hour's break"],
@@ -33,7 +34,7 @@ export function ShiftHours({ hours, tabs, here }: { hours: Hours; tabs: readonly
   return (
     <>
       {ask}
-      <div className="new-bar"><PageBar label="Factory settings: tables" views={<SetupViews label="Factory settings" tabs={tabs} here={here} />} /></div>
+      <Strip label="Factory settings" views={<SetupViews label="Factory settings" tabs={tabs} here={here} />} />
       <Page>
         <form className="new-hours" onSubmit={(e) => { e.preventDefault(); if (dirty && !empty && !busy) save(); }}>
           <Section title="Hours worked in a shift" note="Every man-hour counted reads them. A day recorded before keeps its shift and is counted with the new hours.">
