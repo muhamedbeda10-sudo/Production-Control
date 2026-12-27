@@ -3,8 +3,7 @@ import { stationListOf, type StationList } from "@/lib/domain/stationList";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { orderListOf, type OrderList } from "@/lib/domain/orderList";
 import { planRowKey } from "@/lib/domain/orderBoard";
-import { serialOf } from "@/lib/domain/dates";
-import { deliveryRiskOf } from "@/lib/tracking/deliveryRisk";
+import { willBeLateOf } from "@/lib/tracking/deliveryRisk";
 import { lateOrders, type LateOrder } from "@/lib/tracking/lateOrders";
 import { monthName } from "@/lib/tracking/oldTracker";
 import { delaysView } from "./delays";
@@ -42,7 +41,7 @@ export interface OrdersByOrder extends Pick<OrdersFeed, "focus" | "closed" | "mt
 export async function ordersByOrder(line: ProductLine, day: string, opts: { withClosed: boolean; delivered: boolean; /** The orders of the week plan in work. */ week?: Promise<{ mos: ReadonlySet<string> } | null> }): Promise<OrdersByOrder | null> {
   const [feed, late, run, rep, week] = await Promise.all([ordersFeed(line, day, opts), lateList(day), engineTracker(day), paperDay(day).then((x) => reportFor(x, "full")), opts.week]);
   if (!feed || !late || !run || !rep) return null;
-  const soon = deliveryRiskOf(rep.out, serialOf(day)).byLine[line], parts = new Map(run.parts.filter((p) => screenLineOf(p.line) === line).map((p) => [planRowKey(p.mo.toUpperCase(), monthName(p.month)), p]));
+  const soon = willBeLateOf(rep.out)[line], parts = new Map(run.parts.filter((p) => screenLineOf(p.line) === line).map((p) => [planRowKey(p.mo.toUpperCase(), monthName(p.month)), p]));
   return {
     list: orderListOf(feed.board, wordsOf(late.filter((o) => o.line === line)), { expected: new Map(soon.map((o) => [o.mo.toUpperCase(), o.projected])), parts, week: week?.mos }),
     focus: feed.focus, closed: feed.closed, mtrTo: feed.mtrTo, shotUnplaced: feed.shotUnplaced,

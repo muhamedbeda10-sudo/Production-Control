@@ -13,15 +13,27 @@ What Beda asked for since December that a new page must still do, by page. A box
 - [x] Side panel for details, dialog for a decision
 
 ## Orders
+- [x] Opens on the late orders of the three lines by who to call, each once, with the part numbers that hold it
+- [x] One reason for a group, orders taken out of it, and what will be done in one line
+- [x] What will be late, what Area 2 has to take, what is finished and not closed, the rest by station, each folded under what it adds up to
+- [x] A type of any line picked from one list
 - [x] By station: what is ready there, the late first
 - [x] By order: groups by station, BoM, week, due day; late, will be late, no reason; status, plan month, week, closed orders
 - [x] The part an order waits for, named
 - [x] One reason for several orders, from the fixed list
-- [x] Weekly plan: one search box, finished rows folded, fits 1280 with no sideways scroll
 - [x] Delay record: every note of an order kept
-- [x] Plans: file, day it came, added, changed, cancelled, made, left
 - [x] Print and Excel of each view
 - [ ] How long a row has waited at its station
+
+## Plans
+- [x] Where each line's month ends at this pace, what it needs a working day and what it makes
+- [x] What was added, corrected and cancelled in each plan, with the day and the file; other months still open named
+- [x] What is left by type, a line at a time; each type opens its orders
+- [x] The working days of queue at each station, by its slowest component; what has no pace named apart
+- [x] Late orders at the end of each recorded day of the month
+- [x] The week: how much of its sheet, rows left from earlier weeks, days that passed open; day by day with one search box, finished rows folded; one cell a component (what is left and where it waits), its stations on a press, the whole table under All stations
+- [x] A pasted list beside a plan: only there, only here, different; the differences copied; nothing changed by it
+- [x] Print or Excel of each view
 
 ## One order
 - [x] Opens for an order and for a BoM, with no search box on it
@@ -38,15 +50,21 @@ What Beda asked for since December that a new page must still do, by page. A box
 - [x] A row not counted is coloured, with no column for it
 - [x] Where a paper's pieces went
 - [ ] The name question answered in the row, kept for the papers after it
-- [x] Machines beside their usual day; work outside the plan, each kind alone
 - [x] Opened by two readers who did not build it (24-12: code, security, use, look; also One order and Orders); their findings mended and tried again
 
-## Today and Handover
-- [x] "Decide first", 7 rows at most, the three lines together; each row opens the page its figure is from
-- [x] The four steps; every count equals the page it opens
-- [x] Each line by its types: planned, made, left, late, where most of it stands
-- [x] Made against the target over the last seven days, from the line's row
-- [x] The shift in figures: present, absent, man-hours, stops, machines, pieces to Area 2
+## Today
+- [x] A paper owed is named by machine and shift, answered in its place, taken back with Undo
+- [x] The rows that need an answer, the shifts with no attendance, the work on no order: each count equals the list it opens
+- [x] Every machine beside its usual day, day and night, with its stops and what it made outside; a press opens its days and rows
+- [x] What the day added up to by department; no share where nothing came in
+- [x] Work on no order over a week or a month, by kind
+- [x] The rows, the papers, the people and the stops one press away, their old addresses kept
+
+## Orders: what is worked on, what is finished
+- [x] Working now: every piece of the day's papers on its order, or said to be on none and why
+- [x] Finished: which kind of finished is said; the newest first
+
+## The handover (inside Orders)
 - [x] Closest to finished first, and why orders are late with counts, on Orders, By order
 - [x] Painted and not on the MTR, the late first, with Copy
 - [x] To log: all together or the ticked, its counts read first, taken back with Undo

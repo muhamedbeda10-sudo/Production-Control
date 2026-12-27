@@ -107,7 +107,7 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
     list.push({ q, place: `${r.path === "/reports" ? "/reports/production" : r.path === "/admin" ? "/admin/users" : r.path}?${at}` });
   }
   for (const q of readyFor("/orders", picked.length)) list.push({ q, place: "/orders?line=TR", picked });
-  for (const step of ["tolog", "logged", "closed"]) list.push({ q: "الصفحة دي بتعمل إيه؟", place: `/handover?step=${step}` });
+  for (const step of ["tolog", "logged", "closed"]) list.push({ q: "الصفحة دي بتعمل إيه؟", place: `/orders?view=handover&step=${step}` });
   return { day, list };
 }
 

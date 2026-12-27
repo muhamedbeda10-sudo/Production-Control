@@ -14,60 +14,28 @@ import { dashView, type DashLine } from "@/lib/tracking/dashboard";
 import type { TrendPoint } from "@/lib/tracking/dashboardTrend";
 import { noteSaysDone } from "@/lib/tracking/delays";
 import { attendanceRecords } from "@/lib/tracking/engine/inputs/tables";
-import { reviewCounts, type ReviewKind } from "@/lib/tracking/logReview";
-import { papersOfDayOf, type MissingPaper } from "@/lib/tracking/papersNudge";
-import type { ReadinessStatus } from "@/lib/tracking/reportReadiness";
 import { NO_REASON, reasonOf } from "@/lib/tracking/managementReport";
 import { linePiles, pilesHow, type LinePiles } from "@/lib/tracking/waitingPiles";
 import { getClosingWaits } from "./closeout";
 import { dashboardTrendOf } from "./dashboardTrend";
-import { dayReadiness } from "./dayReadiness";
 import { stopHoursIn } from "./downtime";
 import { getShiftHours } from "./data";
 import { boardOfRun } from "./orderBoard";
-import { engineTracker, logView, papersOfDay, reportFor } from "./tracking";
+import { owedCount, owedPapers } from "./machinePapers";
+import { engineTracker, reportFor } from "./tracking";
 
-// Today (#1256): the four steps of the day, where the work is waiting, the late orders and the shift. Every figure is
+// Today (#1256): where the work is waiting, the late orders and the shift. Every figure is
 // one the old Dashboard, Plan Tracker, Log or Production report already reads; this only gathers them.
 
 const DASH: Record<ProductLine, DashLine> = { TR: "TX", LV: "LV", MB: "MB" };
 
-export interface DaySteps {
-  papers: { expected: number; received: number; missing: MissingPaper[] } | null;
-  rows: { total: number; look: number; kinds: { kind: ReviewKind; count: number }[] };
-  report: { status: ReadinessStatus; blocked: number; warnings: number };
-  toLog: number;
-}
-
-/** The day's papers in the shift picked (the other shift's chip = expected none); null when they could not be read. */
-async function papersIn(day: string, shift: PageShift) {
-  const chips = await papersOfDay(day).catch(() => null);
-  return chips && papersOfDayOf(day, shift === "full" ? chips : chips.map((c) => ({ ...c, [shift === "day" ? "night" : "day"]: "none" as const })));
-}
-
-/** The counts beside the pages' names in the top bar: the late orders, the papers missing, the rows to log. One that
+/** The counts beside the pages' names in the top bar: the late orders, the papers a day owes, the lines to log. One that
  *  cannot be read is left out. */
 export async function navCounts(day: string, shift: PageShift): Promise<NavCounts> {
-  const [run, papers, waits] = await Promise.all([engineTracker(day).catch(() => null), papersIn(day, shift), getClosingWaits().catch(() => null)]);
+  const [run, papers, waits] = await Promise.all([engineTracker(day).catch(() => null), owedPapers(day, shift).catch(() => null), getClosingWaits().catch(() => null)]);
   return {
     late: run ? PRODUCT_LINES.reduce((n, line) => n + boardOfRun(run, line, day).board.rows.filter((r) => r.late).length, 0) : undefined,
-    missing: papers?.missing.length, toLog: waits?.filter((w) => w.waiting > 0).length,
-  };
-}
-
-/** The day's four steps: papers in, rows to check, the report, the handover. */
-export async function daySteps(day: string, shift: PageShift, now = new Date()): Promise<DaySteps> {
-  const [p, log, ready, waits] = await Promise.all([papersIn(day, shift), logView(day, day), dayReadiness(day, shift, now), getClosingWaits().catch(() => [])]);
-  // the voided rows count nowhere, here as on Records (#1270)
-  const rows = [...(log?.entries ?? []), ...(log?.extra ?? [])].filter((e) => !e.voided && (shift === "full" || e.shift.toLowerCase() === shift));
-  // a paper a person marked reviewed is checked: its rows wait for nobody
-  const open = rows.filter((e) => e.recording === null || !log?.reviewed[e.recording]);
-  const counts = reviewCounts(open);
-  return {
-    papers: p && { expected: p.expected, received: p.received, missing: p.missing },
-    rows: { total: rows.length, look: counts.rows, kinds: counts.kinds },
-    report: { status: ready.status, blocked: ready.items.filter((i) => i.level === "blocked").length, warnings: ready.items.filter((i) => i.level === "review").length },
-    toLog: waits.filter((w) => w.waiting > 0).length,
+    missing: papers ? owedCount(papers) : undefined, toLog: waits?.filter((w) => w.waiting > 0).length,
   };
 }
 

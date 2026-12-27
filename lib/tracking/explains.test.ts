@@ -8,17 +8,22 @@ const on = (address: string) => { const u = new URL(address, "http://x"); return
 
 describe("the words of the pages", () => {
   it("knows the page an address shows", () => {
-    expect(on("/orders")).toBe("station");
-    expect(on("/orders?line=MB&view=plans")).toBe("plans");
+    expect(on("/orders")).toBe("calls");
+    expect(on("/orders?line=MB&view=station")).toBe("station");
+    expect(on("/orders?view=handover&step=mtr")).toBe("handover");
+    expect(on("/orders?view=now")).toBe("now");
+    expect(on("/plans")).toBe("month");
+    expect(on("/plans?view=all&line=MB")).toBe("plans");
+    expect(on("/plans?view=compare")).toBeNull();
     expect(on("/records?view=stops")).toBe("records");
-    expect(on("/records?view=outside")).toBe("outside");
+    expect(on("/today?view=outside")).toBe("outside");
     expect(on("/reports/checks")).toBe("checks");
     expect(on("/reports/production")).toBeNull();
     expect(on("/admin/library")).toBeNull();
   });
   it("says one word by its page, else as everywhere", () => {
     expect(meaningOf("handover", "Late")?.counts).toContain("Days");
-    expect(meaningOf("today", "Late")?.counts).toContain("Orders");
+    expect(meaningOf("today", "Little")?.counts).toContain("half");
     expect(meaningOf("records", "Voided")?.counts).toBe(meaningOf("handover", "Voided")?.counts);
     expect(meaningOf("outside", "Quantity")?.counts).toContain("beyond the orders");
     expect(meaningOf("outside", "Voided")).toEqual(meaningOf("records", "Voided"));

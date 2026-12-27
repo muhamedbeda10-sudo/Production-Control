@@ -4,6 +4,7 @@
 // Everything else warns and the export goes on. No rule of its own: the findings are the engine's run, the Data quality
 // feed (lib/tracking/dataQuality.ts), the day's expected papers (papersNudge.ts) and the day's orders. Pure.
 
+import { handoverHref } from "@/lib/domain/links";
 import type { DataQuality } from "./dataQuality";
 import type { PapersOfDay } from "./papersNudge";
 import { reasonOf, NO_REASON, type MgmtRow } from "./managementReport";
@@ -32,6 +33,8 @@ export interface ReadinessInputs {
   failedChecks: readonly { name: string; what: string }[];
   /** The report day's expected papers and the ones recorded; the department shifts with production and no attendance. */
   papers: PapersOfDay | null;
+  /** The machines that usually work a shift and wrote nothing on it (R025). */
+  machines?: readonly { machine: string; shift: string }[];
   noAttendance: readonly { dept: string; shift: string }[];
   /** The Data quality feed (the rows of the report day, the parts maps, the MTR). */
   quality: DataQuality | null;
@@ -61,6 +64,9 @@ export function reportReadiness(x: ReadinessInputs): Readiness {
   // warnings: what the person decides on
   if (x.papers) warn("Production papers", x.papers.missing.length, `${x.papers.missing.length} of ${x.papers.expected} expected papers of ${day} not recorded: ${list(x.papers.missing.map((m) => `${m.dept} ${m.shift}`))}`, `/records?day=${x.day}`,
     { title: `${some(x.papers.missing.length, "paper")} of ${x.papers.expected} missing`, detail: list(x.papers.missing.map((m) => `${m.dept} ${m.shift}`)), go: "See them" });
+  const quiet = x.machines ?? [], quietWords = list(quiet.map((m) => `${m.machine} ${m.shift}`));
+  warn("Production papers", quiet.length, `Machines that usually work and wrote nothing on ${day}: ${quietWords}`, `/today?day=${x.day}`,
+    { title: `${some(quiet.length, "machine")} with no paper`, detail: `They work this shift most days: ${quietWords}`, go: "Answer on Today" });
   warn("Attendance", x.noAttendance.length, `Production with no attendance paper (counts 0 man-hours): ${list(x.noAttendance.map((a) => `${a.dept} ${a.shift}`))}`, shifts,
     { title: `${some(x.noAttendance.length, "shift")} with no attendance`, detail: `Counts 0 man-hours: ${list(x.noAttendance.map((a) => `${a.dept} ${a.shift}`))}`, go: "Type it" });
   const q = x.quality;
@@ -73,16 +79,16 @@ export function reportReadiness(x: ReadinessInputs): Readiness {
     warn("Production papers", flags.length, `Rows of ${day} that look copied or carry a wrong Parts #: ${list([...new Set(flags.map((f) => f.what.split(":")[0]))])}`, logOfDay,
       { title: `${some(flags.length, "row")} of ${day} to look at`, detail: "They look copied, or carry a wrong Parts #", go: "Check the rows" });
     const loose = kind("unallocated:");
-    warn("Allocation", loose.length, `Lines with recorded rows placed on no order (pieces only, all days; the newest on ${day}): ${list(loose.map((i) => `${i.line} ${i.qty ?? 0} pcs`))}`, logOfDay,
-      { title: "Pieces sit on no order", detail: `${list([...new Set(loose.map((i) => i.line))].map((l) => `${l} ${formatQty(loose.reduce((n, i) => n + (i.line === l ? i.qty ?? 0 : 0), 0))}`))}, all days`, go: "Give them an MO" });
+    warn("Allocation", loose.length, `Rows of ${day} placed on no order (pieces only): ${list(loose.map((i) => `${i.line} ${i.qty ?? 0} pcs`))}`, logOfDay,
+      { title: "Pieces sit on no order", detail: `${list([...new Set(loose.map((i) => i.line))].map((l) => `${l} ${formatQty(loose.reduce((n, i) => n + (i.line === l ? i.qty ?? 0 : 0), 0))}`))}, of ${day}`, go: "Give them an MO" });
     const maps = q.sources.find((s) => s.source === "Parts maps");
     if (maps) warn("Parts maps", maps.issues, `${maps.issues} parts-map finding${maps.issues === 1 ? "" : "s"} on the active BoMs: a part without a map is not judged complete`, maps.href ?? null,
       { title: `${some(maps.issues, "gap")} in the parts maps`, detail: "A part with no map is not judged complete", go: "Open the maps" });
     const mtr = q.sources.find((s) => s.source === "MTR");
     const mtrRows = q.issues.filter((i) => i.source === "MTR");
-    if (mtr && ["Stale", "Critical", "Missing"].includes(mtr.health)) warn("MTR", 1, `MTR ${mtr.health.toLowerCase()}: ${mtr.note}${mtr.lastUpdate ? ` (last read ${factoryDayISO(new Date(mtr.lastUpdate))} ${factoryClockHHMM(new Date(mtr.lastUpdate))})` : ""}`, "/handover?step=mtr",
+    if (mtr && ["Stale", "Critical", "Missing"].includes(mtr.health)) warn("MTR", 1, `MTR ${mtr.health.toLowerCase()}: ${mtr.note}${mtr.lastUpdate ? ` (last read ${factoryDayISO(new Date(mtr.lastUpdate))} ${factoryClockHHMM(new Date(mtr.lastUpdate))})` : ""}`, handoverHref("mtr"),
       { title: mtr.health === "Critical" ? "The MTR sync failed" : "The MTR sync has not run", detail: "Deliveries stop at the last sync", go: "See the sync" });
-    warn("MTR", mtrRows.filter((i) => i.severity !== "critical").length, `MTR rows to correct: ${list(mtrRows.filter((i) => i.severity !== "critical").map((i) => i.what))}`, "/handover?step=mtr",
+    warn("MTR", mtrRows.filter((i) => i.severity !== "critical").length, `MTR rows to correct: ${list(mtrRows.filter((i) => i.severity !== "critical").map((i) => i.what))}`, handoverHref("mtr"),
       { title: "MTR rows to correct", detail: list(mtrRows.filter((i) => i.severity !== "critical").map((i) => i.what)), go: "See the rows" });
   }
   const delayed = x.rows.filter((r) => r.status === "Delayed");

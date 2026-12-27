@@ -7,9 +7,9 @@
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The screens that read `?day=` (one day). */
-const DAY_SCREENS = ["/today", "/orders", "/trace", "/reports", "/records", "/handover"];
+const DAY_SCREENS = ["/today", "/orders", "/plans", "/trace", "/reports", "/records"];
 /** The screens that read `?shift=` as day | night, both when it is not there (#1256). */
-const SHIFT_SCREENS = ["/today", "/orders", "/trace", "/reports", "/records", "/handover"];
+const SHIFT_SCREENS = ["/today", "/orders", "/plans", "/trace", "/reports", "/records"];
 /** The screens that read `?from=&to=` (a period). */
 const PERIOD_SCREENS = ["/reports", "/records"];
 

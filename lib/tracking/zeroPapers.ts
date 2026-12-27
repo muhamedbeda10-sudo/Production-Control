@@ -94,7 +94,7 @@ export function noProductionRows(expected: readonly ExpectedPaper[], zero: Grid,
  *  shift made something: refused, never written beside its rows (the rows are voided on the Log first if wrong). */
 export function tickRefusal(row: NoProductionRow | undefined, shift: ShiftName): string | null {
   if (!row) return `This department hands in no ${shift.toLowerCase()} paper on the expected-papers list.`;
-  if (row.rows > 0) return `${row.dept} has ${row.rows} production row${row.rows === 1 ? "" : "s"} recorded on this shift, so it made something. If they are wrong, void them on the Log first.`;
+  if (row.rows > 0) return `${row.dept} has ${row.rows} production row${row.rows === 1 ? "" : "s"} recorded on this shift, so it made something. If they are wrong, void them in All rows first.`;
   return null;
 }
 

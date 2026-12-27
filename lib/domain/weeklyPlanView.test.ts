@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { filterWeeklyDays, owedOf, weeklyCellDone, weeklyCoverage, weeklyMetricOf, weeklyStagesFor, weeklyStagesOf, type WeeklyPlanCell, type WeeklyPlanDay, type WeeklyPlanRow } from "./weeklyPlanView";
+import { filterWeeklyDays, owedOf, weeklyCellDone, weeklyCoverage, weeklyWaits, weeklyMetricOf, weeklyStagesFor, weeklyStagesOf, type WeeklyPlanCell, type WeeklyPlanDay, type WeeklyPlanRow } from "./weeklyPlanView";
 
 const cell = (o: Partial<WeeklyPlanCell> = {}): WeeklyPlanCell => ({ req: 10, na: 0, osp: 0, over: 0, cut: 10, weld: 6, shb: 5, finish: 4, delivered: 0, mos: ["A"], ...o });
 const row = (bom: string, items: WeeklyPlanRow["items"], o: Partial<WeeklyPlanRow> = {}): WeeklyPlanRow => ({ bom, soi: null, description: null, urgent: false, mos: [], req: 0, items, ...o });
@@ -18,6 +18,21 @@ describe("the weekly plan's stages", () => {
     expect(owedOf(cell({ na: 2, over: 3 }))).toBe(5);
     expect(weeklyCoverage(row("B", { TN: cell({ req: 4, finish: 4 }) }), "finish")).toBe(1);
     expect(weeklyCoverage(row("B", { TN: cell({ req: 2, na: 2 }) }), "finish")).toBeNull();
+  });
+});
+
+describe("where a component waits (weeklyWaits)", () => {
+  const at = (it: "TN" | "CF", c: Partial<WeeklyPlanCell>, metric: "finish" | "weld" | "delivered" = "finish") => weeklyWaits(it, cell(c), metric).map((w) => [w.stage, w.left]);
+  it("shares out exactly what is left of it over its stations", () => {
+    expect(at("TN", { req: 12, na: 1, over: 1 })).toEqual([["weld", 4], ["shb", 1], ["finish", 1]]);
+    expect(at("TN", {}, "weld")).toEqual([["weld", 4]]);
+    expect(at("TN", {}, "delivered")).toEqual([["weld", 4], ["shb", 1], ["finish", 1], ["delivered", 4]]);
+    expect(at("CF", { finish: 5 })).toEqual([["weld", 4], ["shb", 1]]);
+  });
+  it("a later station's figure stands for the earlier ones, and one that owes nothing waits nowhere", () => {
+    expect(at("TN", { cut: 2, weld: 0, shb: 0, finish: 7 })).toEqual([["cut", 3]]);
+    expect(at("TN", { cut: 10, weld: 10, shb: 10, finish: 10 })).toEqual([]);
+    expect(at("TN", { req: 2, na: 2 })).toEqual([]);
   });
 });
 

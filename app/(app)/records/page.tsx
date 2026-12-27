@@ -2,8 +2,7 @@ import { redirect } from "next/navigation";
 import { DayShift } from "@/components/pages/DayShift";
 import { NewCounts } from "@/components/pages/NewCounts";
 import { Empty, Page, PageHead } from "@/components/pages/kit";
-import { AttendanceView, MachinesView, OutsideView, PapersView, StopsView } from "@/components/pages/records/LazyViews";
-import { RowsView } from "@/components/pages/records/RowsView";
+import { AttendanceView, PapersView, RowsView, StopsView } from "@/components/pages/records/LazyViews";
 import type { RecordsTab, TabCounts } from "@/components/pages/records/RecordsViews";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { parseISODate } from "@/lib/domain/dates";
@@ -13,7 +12,7 @@ import { ROSTER_DEPTS } from "@/lib/domain/shifts";
 import { userCan } from "@/lib/server/access";
 import { getCurrentUser, guardTab, hasPerm, hiddenTabsOf } from "@/lib/server/auth";
 import { pageDay } from "@/lib/server/pageDay";
-import { attendanceFeed, countsOf, machineFeed, noProductionFeed, photosFeed, recordsFeed, stopsFeed } from "@/lib/server/recordsPage";
+import { attendanceFeed, countsOf, noProductionFeed, photosFeed, recordsFeed, stopsFeed } from "@/lib/server/recordsPage";
 import { timed } from "@/lib/server/timing";
 import { DAY_STEPS } from "@/lib/tracking/dashboard";
 
@@ -21,12 +20,19 @@ export const metadata = { title: "Records — ATC" };
 export const dynamic = "force-dynamic";
 
 type Query = Partial<Record<"view" | "day" | "shift" | "from" | "to" | "output" | "q" | "cell" | "kind" | "paper" | "span", string>>;
-const VIEWS: Record<string, RecordsTab> = { look: "look", rows: "rows", papers: "papers", machines: "machines", outside: "outside", attendance: "attendance", stops: "stops", downtime: "stops" };
+const VIEWS: Record<string, Exclude<RecordsTab, "machines" | "outside">> = { look: "look", rows: "rows", papers: "papers", attendance: "attendance", stops: "stops", downtime: "stops" };
 
 /** Records, built anew (#1287, ADR 0134): what of the day's papers asks for an answer, every row, each paper and where its
- *  pieces went, the machines against their usual day, the work outside the plan, the attendance and the stops. */
+ *  pieces went, the attendance and the stops. The parts "All rows" and "People and stops" of Today (#1326). */
 export default async function NewRecordsPage({ searchParams }: { searchParams: Promise<Query> }) {
-  const sp = await searchParams, narrowed = sp.output || sp.q || sp.from || sp.cell || sp.kind;
+  const sp = await searchParams;
+  // the machines and the work on no order stand on Today itself (#1326)
+  if (sp.view === "machines" || sp.view === "outside") {
+    const on = new URLSearchParams(sp.view === "outside" ? { view: "outside" } : {});
+    for (const k of ["day", "shift", ...(sp.view === "outside" ? ["kind"] as const : [])] as const) { const v = sp[k]; if (typeof v === "string") on.set(k, v); }
+    redirect(on.size ? `/today?${on}` : "/today");
+  }
+  const narrowed = sp.output || sp.q || sp.from || sp.cell || sp.kind;
   const view = VIEWS[sp.view ?? ""] ?? (narrowed ? "rows" : "look"), floor = view === "attendance" || view === "stops";
   await guardTab(floor ? "/shifts" : "/records");
   const user = await getCurrentUser();
@@ -52,8 +58,6 @@ export default async function NewRecordsPage({ searchParams }: { searchParams: P
     return <>{top}<StopsView key={on} d={d} data={data} span={span} counts={counts} papers={may.papers} shots={await photosFeed([...data.rows.map((r) => r.recording ?? null), Number(sp.paper) || null])} byPaper={feed.tabs.byPaper} canFix={can.canFix} editable={ROSTER_DEPTS.filter((x) => hasPerm(user, shiftPermKey(x)))} /></>;
   }
   const props = { d, feed, counts, ...can, floor: may.floor };
-  if (view === "machines") return <>{top}<MachinesView key={on} d={d} rows={await timed("new.records.machines", () => machineFeed(d.day, may.floor))} counts={counts} floor={may.floor} /></>;
   if (view === "papers") return <>{top}<PapersView key={on} {...props} noProduction={await noProductionFeed(d.day, user)} /></>;
-  if (view === "outside") return <>{top}<OutsideView key={on} {...props} /></>;
   return <>{top}<RowsView key={on} {...props} view={view} mapLines={PRODUCT_LINES.filter((l) => userCan(user, "partsMap.edit", l))} /></>;
 }

@@ -14,6 +14,12 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A008 | The old check that waits for a written yes before a merge is taken out; the tests, the build and the review by another reader stay | 2026-12-26 | L008 |
 | A009 | The app two to three times faster, every figure the same | 2026-12-26 | #1314 |
 | A010 | Production of a transformer model whose order is not on the plan yet shows in the department figures now, and counts once when the order comes | 2026-12-27 | #1321 |
+| A020 | Each page ends in a decision: Orders opens on the late orders by the department to call, with one reason for a group; the handover stands inside it | 2026-12-27 | #1324 |
+| A021 | A page for the plans: will each month finish, what was added and cancelled and when, what is left by type, the queues, the week, and a list that was sent beside the plan | 2026-12-27 | #1325 |
 | A011 | An assistant inside the app that answers from the records and never writes a figure of its own; four releases | 2026-12-27 | #1328 |
 | A012 | The pages' bar goes to the side with 3D signs, like the Nexus application; with it panels that go from row to row, sums of the ticked rows, a table over the whole screen and the size of the words | 2026-12-26 | #1316 |
 | A013 | A card says what a worked out column or a state means, on the pages themselves | 2026-12-26 | #1317 |
+| A022 | See at once what each machine did and what is missing from the day, the rows and the people one press away | 2026-12-27 | #1326 |
+| A023 | A screen for the orders being worked on now, and one for the orders that finished | 2026-12-27 | #1324 |
+| A024 | The things done most to an order, a machine or a row where the hand is, in one round menu | 2026-12-26 | #1331 |
+| A025 | The dark look with no green in it, easy on the eyes: the soft charcoal picked from two drawings | 2026-12-27 | #1342 |

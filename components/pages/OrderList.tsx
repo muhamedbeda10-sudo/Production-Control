@@ -21,7 +21,7 @@ import { CHIPS, chipHolds, inOrder, orderHas, rowKeyOf as keyOf, waitsWords, typ
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { planWeekMatches, planWeekOptions } from "@/lib/domain/planWeek";
 import { STATION_LABEL } from "@/lib/domain/stationList";
-import { totals } from "@/lib/tracking/decideFirst";
+import { totals } from "@/lib/tracking/workRules";
 import { QUICK_STATUSES, matchesQuickStatus, isQuickStatus } from "@/lib/domain/trackerFocus";
 
 const NONE = "–", NO_MONTH = "—", NEAR = "near", UNSAID = "No reason yet";

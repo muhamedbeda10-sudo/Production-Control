@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
-import { orderHref, orderLanding, ordersAddress, trackerFindHref, trackerHref, traceHref } from "./links";
+import { handoverHref, orderHref, plansHref, orderLanding, ordersAddress, trackerFindHref, trackerHref, traceHref } from "./links";
 
 describe("trackerHref", () => {
   it("sends a weekly reader back to the WEEKLY table, not the monthly one", () => {
-    expect(trackerHref(30, "weekly")).toBe("/orders?view=week&plan=30");
+    expect(trackerHref(30, "weekly")).toBe("/plans?view=week&plan=30");
   });
 
   it("opens the orders for a plan with no view: only the weekly plan has a number", () => {
@@ -13,7 +13,7 @@ describe("trackerHref", () => {
   it("drops a missing or zero plan (plan 0 is the setup-balances bucket)", () => {
     expect(trackerHref()).toBe("/orders");
     expect(trackerHref(0)).toBe("/orders");
-    expect(trackerHref(0, "weekly")).toBe("/orders?view=week");
+    expect(trackerHref(0, "weekly")).toBe("/plans?view=week");
   });
 
   it("names the line on a link to the orders", () => {
@@ -53,8 +53,8 @@ describe("traceHref", () => {
 describe("links that name the product line", () => {
   it("names the line on a tracker link, after the plan and view", () => {
     expect(trackerHref(0, undefined, "LV")).toBe("/orders?line=LV");
-    expect(trackerHref(30, "weekly", "TR")).toBe("/orders?view=week&plan=30&line=TR");
-    expect(trackerHref(30, "weekly")).toBe("/orders?view=week&plan=30");
+    expect(trackerHref(30, "weekly", "TR")).toBe("/plans?view=week&plan=30&line=TR");
+    expect(trackerHref(30, "weekly")).toBe("/plans?view=week&plan=30");
   });
 
   it("names the line on a trace link when given, and leaves it out otherwise", () => {
@@ -129,9 +129,31 @@ describe("ADR 0137: the older words of an /orders address", () => {
     expect(ordersAddress({ view: "delays", q: "77" })).toBe("/orders?view=delays&find=77");
   });
   it("leaves today's words alone, what the search opens among them", () => {
-    for (const sp of [{}, { view: "week", plan: "50" }, { view: "order", by: "bom", find: "x", only: "late" }]) expect(ordersAddress(sp)).toBeNull();
+    for (const sp of [{}, { view: "delays" }, { view: "order", by: "bom", find: "x", only: "late" }]) expect(ordersAddress(sp)).toBeNull();
     const to = trackerFindHref("TR", "SF01/MO/1", true);
     expect(to).toBe("/orders?line=TR&view=order&find=SF01%2FMO%2F1&status=all&closed=1");
     expect(ordersAddress(Object.fromEntries(new URL(to, "http://a").searchParams))).toBeNull();
+  });
+});
+
+describe("the plans have a page of their own (#1325)", () => {
+  it("sends the week and the plans on, with the words they had", () => {
+    expect(ordersAddress({ line: "TR", view: "week", plan: "50" })).toBe("/plans?view=week&line=TR&plan=50");
+    expect(ordersAddress({ view: "plans", month: "December 2026", rows: "1" })).toBe("/plans?view=all&month=December+2026&rows=1");
+    expect(plansHref()).toBe("/plans");
+    expect(plansHref("all", "MB")).toBe("/plans?view=all&line=MB");
+  });
+});
+
+describe("the handover's lists and the stations inside Orders (ADR 0141)", () => {
+  it("names each list, the first with no step", () => {
+    expect(handoverHref()).toBe("/orders?view=handover");
+    expect(handoverHref("mtr")).toBe("/orders?view=handover&step=mtr");
+  });
+  it("leaves the handover's own search alone, sends a station to its list and a list's filter to all the orders", () => {
+    expect(ordersAddress({ view: "handover", q: "x" })).toBeNull();
+    expect(ordersAddress({ at: "Welding", line: "TR" })).toBe("/orders?at=Welding&line=TR&view=station");
+    expect(ordersAddress({ line: "TR", only: "late" })).toBe("/orders?line=TR&only=late&view=order");
+    expect(ordersAddress({ line: "TR", type: "TR|500 kVA", open: "soon" })).toBeNull();
   });
 });

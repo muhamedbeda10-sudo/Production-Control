@@ -212,7 +212,9 @@ describe("the answer's parts, the pages and the money", () => {
     const l = new Ledger(), said = placeSaid("/trace?mo=40999-001&line=TR", l, names);
     expect(said).toMatch(/O1 is open/);
     expect(said).not.toContain("40999");
-    expect(placeSaid("/orders?view=week&line=LV", l, names)).toMatch(/week_plan.*LV/);
+    expect(placeSaid("/orders?view=order&line=LV", l, names)).toMatch(/orders.*LV/);
+    expect(placeSaid("/orders?view=handover&step=mtr", l, names)).toMatch(/deliveries/);
+    expect(placeSaid("/plans?of=MB", l, names)).toMatch(/"plans".*The line on it is MB/);
     for (const no of ["https://example.com/today", "//example.com/today", "/nothing", "::"]) expect(placeSaid(no, l, names)).toBe("");
   });
   it("says how the page is narrowed, its period and the rows picked, with no name in them", () => {
@@ -245,9 +247,9 @@ describe("the answer's parts, the pages and the money", () => {
     const l = new Ledger(), on = (a: string) => placeSaid(a, l, names);
     expect(on("/admin/library?table=targets")).toMatch(/Targets/);
     expect(on("/admin/library")).toMatch(/parts maps/);
-    expect(on("/handover?step=closed")).toMatch(/closed on the ERP/);
-    expect(on("/orders?view=plans")).toMatch(/month plans/);
-    expect(on("/orders?late=1&view=week")).toMatch(/week_plan.*late = 1/);
+    expect(on("/orders?view=handover&step=closed")).toMatch(/closed on the ERP/);
+    expect(on("/plans?view=all")).toMatch(/month plans/);
+    expect(on("/plans?late=1&view=week")).toMatch(/week_plan.*late = 1/);
   });
   it("costs what the provider's page says, and the limit stands under the provider's own", () => {
     expect(priced(ASSISTANT_MODEL)).toBe(true);

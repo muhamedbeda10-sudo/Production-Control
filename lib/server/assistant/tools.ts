@@ -11,7 +11,7 @@ import { workedOut, type WorkIn } from "@/lib/domain/assistant/workOut";
 import { TOOLS } from "@/lib/domain/assistant/tools";
 import { isProductLine } from "@/lib/domain/lines";
 import { appNav } from "@/lib/domain/appNav";
-import { LIB_TABLES } from "@/lib/domain/planLibrary";
+import { LIB_TABLES, groupOf } from "@/lib/domain/planLibrary";
 import { sourceOf } from "@/lib/domain/reports/sources";
 import { cutTo } from "@/lib/domain/assistant/words";
 import type { Row } from "@/lib/domain/reports/template";
@@ -145,7 +145,7 @@ const MENU: readonly Known[] = ((): Known[] => {
     ...allSaid().map(({ on, word, said }) => ({ term: word, also: on ?? "", kind: on ? `word on ${on}` : "word on the pages", text: [said.counts, said.rule, said.source && `From: ${said.source}.`].filter(Boolean).join(" ") })),
     { term: "Assistant", also: "cost, limit, month, dollars", kind: "table of Setup", text: "Stands in Setup, Factory settings, Assistant: what the assistant's questions cost this month, and the limit it stops at." },
     { term: "Shift hours", also: "days off, change", kind: "table of Setup", text: "Stands in Setup, Factory settings, Shift hours: when each shift begins and ends, and the days off." },
-    ...LIB_TABLES.map((t) => ({ term: t.title, also: "change", kind: "table of Setup", text: `Stands in ${inSetup(t.group)}, and is changed there. Its columns: ${t.columns.map((c) => c.header).join(", ")}.` })),
+    ...LIB_TABLES.map((t) => ({ term: t.title, also: "change", kind: "table of Setup", text: `Stands in ${inSetup(groupOf(t))}, and is changed there. Its columns: ${t.columns.map((c) => c.header).join(", ")}.` })),
   ];
 })();
 

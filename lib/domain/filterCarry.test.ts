@@ -7,7 +7,6 @@ describe("carryPeriod (#842)", () => {
     expect(carryPeriod("/today", "from=2026-12-14&to=2026-12-14")).toBe("/today?day=2026-12-14");
     expect(carryPeriod("/today", "from=2026-12-14&to=2026-12-16")).toBe("/today");
     expect(carryPeriod("/reports", "day=2026-12-14")).toBe("/reports?day=2026-12-14");
-    expect(carryPeriod("/handover", "day=2026-12-14")).toBe("/handover?day=2026-12-14");
   });
   it("takes the period to a screen of a period", () => {
     expect(carryPeriod("/records", "from=2026-12-01&to=2026-12-14")).toBe("/records?from=2026-12-01&to=2026-12-14");

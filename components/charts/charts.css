@@ -6,7 +6,7 @@
   --ramp-2: #6a9de3; --ramp-5: #1a5093;
 }
 [data-theme="dark"] {
-  --viz-1: #1f9660; --viz-2: #3987e5; --viz-3: #d95926; --viz-4: #9085e9; --viz-5: #c98500; --viz-6: #d55181; --viz-other: #7c8782;
+  --viz-1: #1f9660; --viz-2: #3987e5; --viz-3: #d95926; --viz-4: #9085e9; --viz-5: #c98500; --viz-6: #d55181; --viz-other: #838384;
   --viz-1-ink: #0b0e0d; --viz-2-ink: #0b0e0d; --viz-3-ink: #0b0e0d; --viz-4-ink: #0b0e0d; --viz-5-ink: #0b0e0d; --viz-6-ink: #0b0e0d; --viz-other-ink: #0b0e0d;
   --ramp-2: #3572ab; --ramp-5: #8dc0f2;
 }

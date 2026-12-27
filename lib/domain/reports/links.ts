@@ -12,7 +12,7 @@ interface Target { path: string; params: readonly string[]; about: string; /** W
 export const LINK_TARGETS = {
   log: { path: "/records", params: ["day", "from", "to", "output", "shift", "lineOf", "kind", "q"], about: "Records: a day's or a period's recorded rows (output = stage, kind=extra = extra work, lineOf = TR/LV/MB; the attendance is the target shifts)" },
   machines: { path: "/records", params: ["day", "from", "to", "q"], about: "Records: a day's or a period's rows" },
-  mtr: { path: "/handover", fixed: { step: "mtr" }, params: ["from", "to", "q"], about: "Handover: the MTR's own rows" },
+  mtr: { path: "/orders", fixed: { view: "handover", step: "mtr" }, params: ["from", "to", "q"], about: "Orders, the handover: the MTR's own rows" },
   quality: { path: "/reports/checks", params: [], about: "Report: every data check" },
   shifts: { path: "/records", params: ["day", "view"], fixed: { view: "attendance" }, about: "Records: the attendance (view empty) or the machine stops (view=downtime)" },
   tracker: { path: "/orders", params: ["line", "month", "status", "stage", "closed", "view", "q"], about: "Orders: line, plan month (its name), status (all, closed, delayed = the late ones, missing = no parts map); view=weekly opens the weekly plan" },

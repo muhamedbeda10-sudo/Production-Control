@@ -35,7 +35,7 @@ describe("what the app knows of itself", () => {
     expect(best("will be late")).toMatchObject({ kind: "rule" });
     expect(best("MTR").term).toBe("MTR");
     expect(best("department achieved").text).toMatch(/target/);
-    expect(best("Handover page")).toMatchObject({ kind: "page", term: "Handover" });
+    expect(best("Handover page")).toMatchObject({ kind: "page", term: expect.stringMatching(/handover/i) });
     expect(knownBy("the of what", all)).toEqual([]);
     expect(knownBy("zebra", all)).toEqual([]);
   });
@@ -53,7 +53,7 @@ describe("the questions that stand ready", () => {
   it("three for each page, whole, the narrower view first", () => {
     for (const r of READY) { expect(new Set(r.ask).size).toBe(3); for (const q of r.ask) expect(q.length).toBeLessThan(45); }
     expect(readyFor("/admin/library?table=targets")).not.toEqual(readyFor("/admin/library"));
-    expect(readyFor("/orders?view=week&line=TR")).not.toEqual(readyFor("/orders?line=TR"));
+    expect(readyFor("/plans?view=week&line=TR")).not.toEqual(readyFor("/plans"));
     expect(readyFor("/reports/checks")).not.toEqual(readyFor("/reports/production"));
     expect(readyFor("/orders", 2)).toEqual(readyFor("/records", 1));
     expect(readyFor("/nowhere")).toEqual(readyFor("/today"));

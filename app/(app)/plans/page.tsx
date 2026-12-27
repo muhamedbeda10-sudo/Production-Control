@@ -1,0 +1,63 @@
+import { Suspense } from "react";
+import { DayShift } from "@/components/pages/DayShift";
+import { NewCounts } from "@/components/pages/NewCounts";
+import { Empty, Loading, Page, PageHead } from "@/components/pages/kit";
+import { ComparePage, EndedAt, PlansView, WeekPlans, WeekView } from "@/components/pages/OrdersLazyViews";
+import { LateDays, MonthPage } from "@/components/pages/plans/MonthPage";
+import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
+import type { PageDay } from "@/lib/domain/pageDay";
+import { canSeePath, trackerPartsSeen } from "@/lib/domain/tabs";
+import { getCurrentUser, guardTab, hiddenTabsOf } from "@/lib/server/auth";
+import { getActiveLine } from "@/lib/server/line";
+import { pageDay } from "@/lib/server/pageDay";
+import { lateOfMonth, planOrders, plansOverview } from "@/lib/server/plansPage";
+import { monthPlans, weekPlan, weekPlans } from "@/lib/server/planViews";
+import { timed } from "@/lib/server/timing";
+
+export const metadata = { title: "Plans — ATC" };
+export const dynamic = "force-dynamic";
+
+const NOTHING = <Page><PageHead title="Plans" /><Empty title="No tracking data yet">The plans show once they are in.</Empty></Page>;
+
+/** Plans (#1325, ADR 0141): will the month finish, what is left and what holds it. `?view=all` every plan and what
+ *  happened to it, `?view=week` one week's promises by oven day (the transformers' alone), `?view=compare` a list somebody
+ *  sent beside the plan. */
+export default async function PlansPage({ searchParams }: { searchParams: Promise<{ day?: string; shift?: string; view?: string; plan?: string }> }) {
+  const sp = await searchParams, d = await pageDay(sp), hidden = hiddenTabsOf(await getCurrentUser());
+  const lines = PRODUCT_LINES.filter((l) => canSeePath(hidden, "/plans", l)), top = <><DayShift d={d} shift={false} /><NewCounts d={d} /></>;
+  if (!lines.length) await guardTab("/plans", await getActiveLine());
+  if (sp.view === "week") {
+    await guardTab("/plans", "TR");
+    const feed = await timed("new.week", () => weekPlan(Number(sp.plan) || null, d.day));
+    return (
+      <>{top}
+        {feed ? <WeekView key={feed.plan.planNo} {...feed} d={d} seeDelivered={trackerPartsSeen(hidden, "TR").delivered}><Suspense><Ended day={d.day} week={feed.plan.planNo!} /></Suspense></WeekView>
+          : <Page><PageHead title="Weekly plan" /><Empty title="No weekly plan yet">It shows once a weekly sheet is in.</Empty></Page>}</>
+    );
+  }
+  if (sp.view === "all") {
+    const plans = await timed("new.plans", () => monthPlans(d.day));
+    return <>{top}{plans ? <PlansView plans={plans.filter((p) => lines.includes(p.line))} d={d} week={lines.includes("TR")}>{lines.includes("TR") && <Suspense fallback={<Loading />}><Weeks day={d.day} /></Suspense>}</PlansView> : NOTHING}</>;
+  }
+  if (sp.view === "compare") {
+    const orders = await timed("new.plans.orders", () => planOrders(d.day, lines));
+    return <>{top}{orders ? <ComparePage orders={orders} lines={lines} d={d} /> : NOTHING}</>;
+  }
+  const plan = await timed("new.plans.month", () => plansOverview(d.day, lines));
+  return <>{top}{plan ? <MonthPage plan={plan} d={d} late={<Suspense fallback={<Loading />}><Late d={d} lines={lines} /></Suspense>} ended={plan.week && <Suspense><Ended day={d.day} week={plan.week.week - 1} /></Suspense>} /> : NOTHING}</>;
+}
+
+/** The week plans come in after the month plans: a week that is over is read on its own last day's run. */
+async function Weeks({ day }: { day: string }) {
+  return <WeekPlans weeks={await timed("new.plans.weeks", () => weekPlans(day))} />;
+}
+
+/** What the weeks before the one on the page ended at, after the page itself for the same reason. */
+async function Ended({ day, week }: { day: string; week: number }) {
+  return <EndedAt weeks={(await timed("new.plans.weeks", () => weekPlans(day))).filter((w) => w.replacedBy !== null && w.week <= week)} />;
+}
+
+/** The late orders by day, after the page: each day is that day's own run. */
+async function Late({ d, lines }: { d: PageDay; lines: readonly ProductLine[] }) {
+  return <LateDays {...await timed("new.plans.late", () => lateOfMonth(d, lines))} />;
+}

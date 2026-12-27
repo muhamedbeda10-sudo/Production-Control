@@ -3,15 +3,22 @@
 import { useCallback, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
-/** A choice of the page kept in its address, so Back and a sent link open the list as it was left. "" takes it out. */
+/** A choice of the page kept in its address, so Back and a sent link open the list as it was left. "" takes it out.
+ *  An address opened over the page (the menu's own link) sets it too. */
 export function useAddress(key: string): [string, (value: string) => void] {
-  const path = usePathname(), sp = useSearchParams(), [value, setValue] = useState(sp.get(key) ?? "");
+  const path = usePathname(), here = useSearchParams().get(key) ?? "";
+  // `ours` = what was written here and the router has not read back yet: it may be a letter behind what is typed
+  const [{ value, seen, ours }, keep] = useState<{ value: string; seen: string; ours: readonly string[] }>({ value: here, seen: here, ours: [] });
+  if (here !== seen) {
+    const at = ours.indexOf(here);
+    keep(at < 0 ? { value: here, seen: here, ours: [] } : { value, seen: here, ours: ours.slice(at + 1) });
+  }
   const set = useCallback((v: string) => {
-    setValue(v);
     const q = new URLSearchParams(window.location.search), kept = v.trim();
+    keep((was) => ({ ...was, value: v, ours: kept === (was.ours.at(-1) ?? was.seen) ? was.ours : [...was.ours, kept] }));
     if (kept) q.set(key, kept); else q.delete(key);
     window.history.replaceState(null, "", `${path}${q.size ? `?${q}` : ""}`);
-  }, [key, path]);
+  }, [keep, key, path]);
   return [value, set];
 }
 

@@ -2,7 +2,7 @@
 // set. The one place to change when a page's address does.
 
 import type { ProductLine } from "@/lib/domain/lines";
-import { LIB_TABLES } from "@/lib/domain/planLibrary";
+import { LIB_TABLES, groupOf } from "@/lib/domain/planLibrary";
 import type { SourceId } from "@/lib/domain/reports/sources";
 import { Refused } from "./ask";
 import type { Ledger } from "./ledger";
@@ -14,16 +14,17 @@ interface Place { about: string; path: string; takes: Readonly<Record<string, st
 /** `takes`: the word the model sets and the address's own. */
 export const PLACES = {
   today: { about: "the day's state", path: "/today", takes: { day: "day", shift: "shift" } },
-  orders: { about: "the open orders of a line", path: "/orders", takes: { line: "line", search: "q" } },
-  late_orders: { about: "the late orders of a line", path: "/orders", takes: { line: "line" }, fixed: { late: "1" } },
-  week_plan: { about: "the plan of the week", path: "/orders", takes: { line: "line" }, fixed: { view: "week" } },
-  delay_notes: { about: "the delay reasons, where a reason is written", path: "/orders", takes: { line: "line", search: "q" }, fixed: { view: "delays" } },
+  orders: { about: "the open orders of a line", path: "/orders", takes: { line: "line", search: "find" }, fixed: { view: "order" } },
+  late_orders: { about: "the late orders by who to call, and what will be late", path: "/orders", takes: { line: "line" } },
+  plans: { about: "will each month plan finish, what is left by type, the queues of the stations", path: "/plans", takes: { line: "of" } },
+  week_plan: { about: "the transformers' plan of the week, day by day", path: "/plans", takes: {}, fixed: { view: "week" } },
+  delay_notes: { about: "the delay reasons, where a reason is written", path: "/orders", takes: { line: "line", search: "find" }, fixed: { view: "delays" } },
   order: { about: "one order whole", path: "/trace", takes: { order: "mo", line: "line" } },
   records: { about: "the recorded rows of a day", path: "/records", takes: { day: "day", shift: "shift", search: "q" } },
   attendance: { about: "the attendance of a day", path: "/records", takes: { day: "day" }, fixed: { view: "attendance" } },
   stops: { about: "the machine stops of a day", path: "/records", takes: { day: "day" }, fixed: { view: "stops" } },
-  handover: { about: "what is painted and not sent out yet", path: "/handover", takes: { line: "line" } },
-  deliveries: { about: "what was sent out", path: "/handover", takes: { search: "q" }, fixed: { step: "mtr" } },
+  handover: { about: "what is painted and not sent out yet", path: "/orders", takes: {}, fixed: { view: "handover" } },
+  deliveries: { about: "what was sent out", path: "/orders", takes: { search: "q" }, fixed: { view: "handover", step: "mtr" } },
   reports: { about: "the reports and their Excel files", path: "/reports", takes: { day: "day" } },
   checks: { about: "what is wrong or missing in the records", path: "/reports/checks", takes: {} },
   parts_maps: { about: "the parts maps", path: "/admin/library", takes: {} },
@@ -58,14 +59,18 @@ export function hrefOfRead(id: SourceId, at: { day?: string; line?: ProductLine 
 
 /** Views that no button opens and a question can be asked on: the page's path, the words of its address, what it is. */
 const VIEWS: readonly { path: string; when?: Readonly<Record<string, string>>; about: string }[] = [
-  { path: "/orders", when: { view: "order" }, about: "the open orders of a line, a row an order" },
-  { path: "/orders", when: { view: "plans" }, about: "the month plans of a line: when each came, what was added or cancelled, made and left" },
-  { path: "/handover", when: { step: "tolog" }, about: "what was sent out and is not in the closing log yet" },
-  { path: "/handover", when: { step: "logged" }, about: "the closing log, its orders waiting for their number on the ERP" },
-  { path: "/handover", when: { step: "closed" }, about: "the orders closed on the ERP" },
+  { path: "/orders", when: { view: "station" }, about: "the open orders of a line under the station each stands at" },
+  { path: "/orders", when: { view: "now" }, about: "the orders the papers of the day worked on, by which machine and how many pieces" },
+  { path: "/orders", when: { view: "finished" }, about: "the finished orders, and which finished: made, or handed over" },
+  { path: "/today", when: { view: "outside" }, about: "the work of the day or the month on no order" },
+  { path: "/plans", when: { view: "compare" }, about: "a list that was sent, beside the plan" },
+  { path: "/plans", when: { view: "all" }, about: "the month plans of a line: when each came, what was added or cancelled, made and left" },
+  { path: "/orders", when: { view: "handover", step: "tolog" }, about: "what was sent out and is not in the closing log yet" },
+  { path: "/orders", when: { view: "handover", step: "logged" }, about: "the closing log, its orders waiting for their number on the ERP" },
+  { path: "/orders", when: { view: "handover", step: "closed" }, about: "the orders closed on the ERP" },
   { path: "/admin/library", when: { table: "hours" }, about: "Setup, Factory settings: the shift hours and the days off" },
   { path: "/admin/library", when: { table: "forms" }, about: "Setup, Forms: the printed papers" },
-  ...LIB_TABLES.filter((t) => t.group === "settings").map((t) => ({ path: "/admin/library", when: { table: t.id }, about: `Setup, Factory settings: ${t.title}` })),
+  ...LIB_TABLES.filter((t) => groupOf(t) === "settings").map((t) => ({ path: "/admin/library", when: { table: t.id }, about: `Setup, Factory settings: ${t.title}` })),
   { path: "/admin/users", about: "Setup, the accounts" }, { path: "/admin/history", about: "Setup, the history of every change" },
 ];
 /** The words of an address that say how the page is narrowed; one that is not here is not told. */
@@ -89,13 +94,13 @@ export function placeSaid(address: string, ledger: Ledger, names: Names): string
     .sort((a, b) => Number("view" in b.when) - Number("view" in a.when) || Object.keys(b.when).length - Object.keys(a.when).length)[0];
   const page = here?.about ?? (report ? `the report "${hide(report.replaceAll("-", " "), 80)}"` : "");
   if (!page) return "";
-  const day = (k: string) => (OK.day.test(said(k)) ? said(k) : ""), word = said("mo") ? "order" : "model", one = said("mo") || said("bom"), known = one ? names.known(one) : null;
+  const line = said("line") || said("of"), day = (k: string) => (OK.day.test(said(k)) ? said(k) : ""), word = said("mo") ? "order" : "model", one = said("mo") || said("bom"), known = one ? names.known(one) : null;
   const filters = [...NARROWS].filter((k) => said(k) && !(here && k in here.when)).map((k) => `${k} = ${hide(q.getAll(k).join(", ").replaceAll("|", ", "), 80)}`);
   const rows = q.getAll("picked").filter((r) => r.trim()), of = Math.max(rows.length, Math.trunc(Number(said("of"))) || 0), told = rows.slice(0, PICKED_MOST);
   return [
     `The person is on ${page}.`,
     known ? `${ledger.name(known.k, known.label)} is open there: "this ${word}" means it.` : one ? `An ${word === "order" ? "order" : "item"} is open there that the app does not have in its plans: say so when "this ${word}" is asked about.` : "",
-    OK.line.test(said("line")) ? `The line on it is ${said("line")}.` : "",
+    OK.line.test(line) ? `The line on it is ${line}.` : "",
     day("from") && day("to") ? `The period on it is ${day("from")} to ${day("to")}.` : day("day") ? `The day on it is ${day("day")}.` : "",
     /^(day|night)$/.test(said("shift")) ? `The shift on it is ${said("shift")}.` : "",
     [...TYPED].some((k) => said(k)) ? "Something is typed in its search box, so it shows only what fits that." : "",

@@ -1,5 +1,7 @@
 import { z } from "zod";
 import type { LogChange } from "@/lib/server/tracking";
+import { SHIFT_NAMES } from "@/lib/tracking/intake";
+import { PAPER_ANSWERS } from "@/lib/domain/paperAnswers";
 import { text } from "./common";
 
 // Fix / void / put back on the Log (app/records/actions.ts): every field checked here; the rules of a fixed row (the lists,
@@ -81,3 +83,7 @@ export const closePhotoSchema = z.object({ id: z.number().int().positive() });
 const marks = z.array(z.string().min(1).max(1000), { error: "Pick the findings." }).min(1, { error: "Pick the findings." }).max(500, { error: "At most 500 findings at once." });
 export const acceptFindingsSchema = z.object({ marks, reason: text(300).refine((r) => r.length > 0, { error: "Say why it stays as it is." }) });
 export const putBackFindingsSchema = z.object({ marks });
+
+/** What a person says of a paper that is not in (R025, #1326): a machine's or a department's, on a shift of a day. */
+export const askAgainSchema = z.object({ day: z.iso.date({ error: "Pick the day." }), shift: z.enum(SHIFT_NAMES, { error: "Pick the shift." }), who: text(120).refine((w) => w.length > 0, { error: "Pick the machine or the department." }) });
+export const answerPaperSchema = askAgainSchema.extend({ say: z.enum(PAPER_ANSWERS) });

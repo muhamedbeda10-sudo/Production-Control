@@ -14,6 +14,8 @@ export const delayReasonsSchema = z.object({
   day: isoDay("Pick the report day."),
   moKeys: z.array(moKey, { error: "Pick the orders." }).min(1, { error: "Pick the orders." }).max(200, { error: "At most 200 orders at once." }),
   reason,
+  // left out or empty, each order's older recovery plan stands
+  action: typed(RECOVERY_MAX, "recovery plan").optional(),
 });
 
 export const delayNoteSchema = z.object({

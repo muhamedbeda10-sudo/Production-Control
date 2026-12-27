@@ -11,7 +11,7 @@ export interface Said extends Pick<How, "counts" | "rule" | "source"> { tone?: "
 type Words = Record<string, Said>;
 
 /** A page as the words know it: its view, where one word means another thing there. */
-export type SaidOn = "today" | "station" | "order" | "week" | "plans" | "delays" | "trace" | "records" | "outside" | "handover" | "checks";
+export type SaidOn = "today" | "calls" | "now" | "finished" | "station" | "order" | "month" | "week" | "plans" | "delays" | "trace" | "records" | "outside" | "handover" | "checks";
 
 const PAPERS = "Shift papers", PLANS = "Plan files", BOTH = "Plan files, shift papers and the MTR", LOG = "Closing log";
 
@@ -41,18 +41,43 @@ const PLAN_WORDS: Words = {
 const ON: Record<Exclude<SaidOn, "outside">, Words> = {
   today: {
     ...PLAN_WORDS,
-    "What is wrong": { counts: "What asks for a decision, over the three lines, the most harmful first.", rule: "Late, then will be late, plans that will not finish, pieces on nothing, pieces waiting for a part, machines that stood, work outside the plan." },
-    "How much": { counts: "The size of it: units of the orders, pieces or hours. They are different things, so they are never added up." },
-    "Since": { counts: "The oldest of them, or the day it begins." },
-    "What holds it": { counts: "The station or the part most of it waits for." },
-    "Open orders": { counts: "Orders of the plans in work not finished yet.", source: BOTH },
-    "Left": { counts: "Units still to finish: planned less made.", source: BOTH },
-    "Late": { counts: "Orders past their due day and not finished. The due day itself is not late.", rule: "A transformer order counts only while the weekly sheet asks for more of it.", tone: "danger", source: BOTH },
-    "Where most of it stands": { counts: "The step most of its units need next." },
+    "Its usual day": { counts: `Pieces on a normal day of the machine: the middle one of its last ${USUAL.days} worked days before this one, both shifts.`, rule: `Not said under ${USUAL.least} worked days.`, source: PAPERS },
+    "Difference": { counts: "The day's pieces more or less than its usual day.", source: PAPERS },
+    "Against its usual": { counts: "The day's pieces beside its usual day, which is the mark in the middle." },
+    "Little": { counts: "Under half of its usual day.", tone: "danger", source: PAPERS },
+    "Much": { counts: "Over double its usual day.", tone: "info", source: PAPERS },
+    "Over the orders": { counts: "It made pieces no open order asks for. They count as made, and on no order.", tone: "warning", source: PAPERS },
+    "Outside the orders": { counts: "What it made that day over the orders, again, or for no order.", source: PAPERS },
+    "What held it": { counts: "What kept the day from whole units: the part an order waits for, or the paper that did not come.", source: PAPERS },
+    "Coming": { counts: "Said here to be on its way. It stays asked until its rows are recorded.", tone: "unknown" },
+    "Orders it is over": { counts: "How many full orders these pieces were made over.", source: BOTH },
     "Finished": { counts: "Whole units whose last missing piece was recorded that day.", source: PAPERS },
     "Target": { counts: "What management asked of the line for that day.", source: "Setup, Targets" },
     "Gap": { counts: "Finished less the target of that day." },
     "Whole units": { counts: "Units of the component complete at that stage, of what the order asks." },
+  },
+  calls: {
+    "Left": { counts: "Whole units of the order still to finish, of what it asks.", source: BOTH },
+    "Expected": { counts: "The day the order finishes at the pace of the stations it still needs.", rule: "An order in Will be late is worked out by its line: all the line owes up to it, over its target a day.", source: PAPERS },
+    "What holds it": { counts: "The component furthest behind, where it stands and the parts it waits for." },
+  },
+  now: {
+    "Worked on it": { counts: "Pieces its papers of that day wrote, by machine, or by station where no machine is written.", rule: "A paper for several orders is parted by the units placed on each.", source: PAPERS },
+    "Units finished": { counts: "Whole units of it finished that day: every component through its last step here.", source: PAPERS },
+    "Left": { counts: "Whole units of the order still to finish, of what it asks.", source: BOTH },
+    "Next station": { counts: "Where the component furthest behind stands, and what it waits for.", source: BOTH },
+  },
+  finished: {
+    "All made on": { counts: "The first recorded day with every unit of it made.", source: PAPERS },
+    "Which finished": { counts: "Made and still in our area, or handed to Area 2 in full by the MTR.", rule: "A panel or a meter box is on no MTR: it is finished once made.", source: BOTH },
+    "Handed over on": { counts: "The first recorded day the MTR had every unit of it.", source: "The MTR sheet" },
+    "Closing": { counts: "Where its closing stands: not logged, on the closing log, or closed on the ERP.", source: LOG },
+  },
+  month: {
+    "Planned": { counts: "Units the open orders of the type ask for.", source: PLANS },
+    "Made": { counts: "Whole units of them finished: every component through its last step here.", source: PAPERS },
+    "Left": { counts: "Units of them still to finish.", source: BOTH },
+    "Late": { counts: "Its orders past their due day and not finished.", rule: "A transformer order counts only while the weekly sheet asks for more of it.", tone: "danger", source: BOTH },
   },
   station: {
     "Still before it": { counts: "Units of the component the stations before have not finished yet, so they cannot be worked here.", source: BOTH },
@@ -93,7 +118,6 @@ const ON: Record<Exclude<SaidOn, "outside">, Words> = {
     "Where they went": { counts: "Where the app counted the row's pieces. The places add up to the paper." },
     "Why it asks": { counts: "Why the row waits for a person: hard to read, more than the plan needs, off its route, an unusual quantity or a part on no map." },
     "Its usual day": { counts: `The middle one of its last ${USUAL.days} worked days before this one, none under ${USUAL.least} days.`, source: PAPERS },
-    "Other work of the day": { counts: "What its papers of the day write on no plan.", source: PAPERS },
     "Hours": { counts: "How long it stood. A stop with no clock time on its paper has its hours only.", source: PAPERS },
     [WENT_LABEL.orders]: { counts: "Pieces counted on an order.", source: PAPERS },
     [WENT_LABEL.waiting]: { counts: "Counted on an order whose unit still lacks another part. They become units once it is made.", source: PAPERS },
@@ -123,7 +147,7 @@ const ON: Record<Exclude<SaidOn, "outside">, Words> = {
   },
 };
 
-/** Where Records' list of the work outside the plan says otherwise than its other views. */
+/** Where Today's list of the work outside the plan says otherwise than its other views. */
 const OUTSIDE: Words = {
   "Quantity": { counts: "What of the row is beyond the orders: the whole of it for work on no plan. The paper may write more.", source: BOTH },
 };
@@ -132,9 +156,10 @@ const wordsOn = (on: SaidOn): Words => (on === "outside" ? { ...ON.records, ...O
 /** The page an address shows, for its words; null = a page with none (the reports' own tables, Setup). */
 export function saidOn(path: string, query: URLSearchParams): SaidOn | null {
   const [, page, sub] = path.split("/");
-  if (page === "orders") return ({ order: "order", week: "week", plans: "plans", delays: "delays" } as const)[query.get("view") ?? ""] ?? "station";
+  if (page === "today" && query.get("view") === "outside") return "outside";
+  if (page === "orders") return ({ now: "now", finished: "finished", order: "order", station: "station", delays: "delays", handover: "handover" } as const)[query.get("view") ?? ""] ?? "calls";
+  if (page === "plans") { const view = query.get("view"); return view === "all" ? "plans" : view === "week" ? "week" : view === "compare" ? null : "month"; }
   if (page === "reports") return sub === "checks" ? "checks" : null;
-  if (page === "records" && query.get("view") === "outside") return "outside";
   return page === "today" || page === "trace" || page === "records" || page === "handover" ? page : null;
 }
 
