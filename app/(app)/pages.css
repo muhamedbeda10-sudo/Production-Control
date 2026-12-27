@@ -306,3 +306,9 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
 @media (min-width: 1024px) { .hd-shell[data-corner] .new-order > :not(.new-rail) { padding-block-start: 52px; } }
 /* a report's name line stands above its bar, beside the search: its export buttons end before it */
 @media (min-width: 1024px) { .hd-shell[data-corner] .new-report-page > .hd-pagehead { padding-inline-end: calc(var(--hd-corner-size, 0px) + 24px); } }
+/* Orders by who to call (#1324): a group's links in one line, and the reason's form */
+.new-links { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-1) var(--hd-space-4); }
+p.new-links { display: flex; }
+.new-reasons { display: grid; gap: var(--hd-space-4); }
+.new-reasons fieldset { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: var(--hd-space-2); margin: 0; padding: 0; border: 0; max-block-size: 40dvh; overflow-y: auto; }
+.new-reasons legend { padding: 0 0 var(--hd-space-2); }

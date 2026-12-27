@@ -1,6 +1,6 @@
 // Cross-page links that have to remember WHERE the reader came from.
 //
-// /orders is every open order by its station; its view ?view=week is one weekly plan (?plan=). A link
+// /orders is the open orders by who to call; its view ?view=week is one weekly plan (?plan=). A link
 // back from an order's page names the one the reader left, and the product line (?line=): it opens on that line, whoever
 // follows it.
 
@@ -16,8 +16,14 @@ export function trackerHref(planNo = 0, view?: string, line?: ProductLine): stri
   return s ? `/orders?${s}` : "/orders";
 }
 
-/** The Orders page of a line: its open orders by station, one week's promises, or every delay noted. */
-export const ordersHref = (view: "orders" | "week" | "delays", line: ProductLine): string => { const h = hrefWithLine("/orders", line); return view === "orders" ? h : `${h}&view=${view}`; };
+/** The Orders page of a line: its open orders by who to call, all of them in one list, what each station can take now,
+ *  one week's promises, the plans, or every delay noted. */
+export const ordersHref = (view: "orders" | "order" | "station" | "week" | "plans" | "delays", line: ProductLine): string => { const h = hrefWithLine("/orders", line); return view === "orders" ? h : `${h}&view=${view}`; };
+
+export type HandoverStep = "give" | "tolog" | "logged" | "closed" | "mtr";
+/** The handover's lists inside Orders (ADR 0141): what Area 2 has to take, what is finished and not logged, the closing
+ *  log, what is closed on the ERP, and the MTR's own rows. */
+export const handoverHref = (step: HandoverStep = "give"): string => `/orders?view=handover${step === "give" ? "" : `&step=${step}`}`;
 
 /** The Orders page of `line`, an order a row, opened on one order or code: the search on it, every other filter off,
  *  the closed orders too when it is closed. */
@@ -32,8 +38,12 @@ export function trackerFindHref(line: ProductLine, text: string, closed: boolean
  *  map filters, and a grouping, which only the list of orders has. Null when it carries none. */
 export function ordersAddress(sp: Record<string, string | string[] | undefined>): string | null {
   const one = (k: string) => { const v = sp[k]; return (Array.isArray(v) ? v[0] : v) ?? ""; };
+  // the handover's lists read their own search
+  if (one("view") === "handover") return null;
+  // a station named with no view is that station's list, which the page once opened on
+  if (one("at") && !one("view")) return `/orders?${new URLSearchParams([...Object.keys(sp).filter((k) => one(k)).map((k) => [k, one(k)]), ["view", "station"]])}`;
   // the words only the list of orders reads: an address that has one and names no view is that list's
-  const lists = ["by", "status", "month", "week", "closed"].some((k) => one(k)) && !one("view");
+  const lists = ["by", "status", "month", "week", "closed", "only", "held", "find", "kind"].some((k) => one(k)) && !one("view");
   const old = lists || ["q", "late", "nomap", "nowhy", "family"].some((k) => sp[k] !== undefined);
   if (!old) return null;
   const qs = new URLSearchParams();

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { orderHref, orderLanding, ordersAddress, trackerFindHref, trackerHref, traceHref } from "./links";
+import { handoverHref, orderHref, orderLanding, ordersAddress, trackerFindHref, trackerHref, traceHref } from "./links";
 
 describe("trackerHref", () => {
   it("sends a weekly reader back to the WEEKLY table, not the monthly one", () => {
@@ -133,5 +133,18 @@ describe("ADR 0137: the older words of an /orders address", () => {
     const to = trackerFindHref("TR", "SF01/MO/1", true);
     expect(to).toBe("/orders?line=TR&view=order&find=SF01%2FMO%2F1&status=all&closed=1");
     expect(ordersAddress(Object.fromEntries(new URL(to, "http://a").searchParams))).toBeNull();
+  });
+});
+
+describe("the handover's lists and the stations inside Orders (ADR 0141)", () => {
+  it("names each list, the first with no step", () => {
+    expect(handoverHref()).toBe("/orders?view=handover");
+    expect(handoverHref("mtr")).toBe("/orders?view=handover&step=mtr");
+  });
+  it("leaves the handover's own search alone, sends a station to its list and a list's filter to all the orders", () => {
+    expect(ordersAddress({ view: "handover", q: "x" })).toBeNull();
+    expect(ordersAddress({ at: "Welding", line: "TR" })).toBe("/orders?at=Welding&line=TR&view=station");
+    expect(ordersAddress({ line: "TR", only: "late" })).toBe("/orders?line=TR&only=late&view=order");
+    expect(ordersAddress({ line: "TR", type: "TR|500 kVA", open: "soon" })).toBeNull();
   });
 });

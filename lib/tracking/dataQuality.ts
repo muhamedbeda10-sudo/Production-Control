@@ -9,7 +9,7 @@ import type { ConsistencyCheck, LogCheck, PaperGaps } from "./engine";
 import type { PapersOfDay } from "./papersNudge";
 import { isCriticalPartsIssue, type PartsIssue } from "./bomPartsCheck";
 import { gapsHref } from "@/lib/domain/gaps";
-import { trackerFindHref } from "@/lib/domain/links";
+import { handoverHref, trackerFindHref } from "@/lib/domain/links";
 import type { PaperFlag } from "./recordingLog";
 import { noOrderModelOf } from "./logReview";
 import { mtrLive, type MtrEntry } from "./mtrView";
@@ -223,10 +223,10 @@ export function dataQualityOf(x: DqInputs): DataQuality {
   // MTR: the sync's freshness and the rows a person must read
   const m = x.mtr;
   if (m.lastRun && !["ok", "unchanged"].includes(m.lastRun.result)) {
-    add({ id: "mtr-run-failed", severity: "critical", source: "MTR", day: m.lastRun.at.slice(0, 10), what: `Last MTR sync ${m.lastRun.result}${m.lastRun.message ? `: ${m.lastRun.message}` : ""}`, fix: "Check the MTR sheet's sharing and n8n / Hermes", href: "/handover?step=mtr" });
+    add({ id: "mtr-run-failed", severity: "critical", source: "MTR", day: m.lastRun.at.slice(0, 10), what: `Last MTR sync ${m.lastRun.result}${m.lastRun.message ? `: ${m.lastRun.message}` : ""}`, fix: "Check the MTR sheet's sharing and n8n / Hermes", href: handoverHref("mtr") });
   }
   for (const [k, n, what] of [["text-qty", m.textQty, "quantity that is not a number (held, not counted)"], ["no-mtr-no", m.noMtrNo, "no MTR number"], ["text-date", m.textDate, "date that is not a day (left out)"], ["identical", m.identicalGroups, "groups of identical rows (a copy or two real transfers: check the MTR documents)"]] as const) {
-    if (n) add({ id: `mtr-${k}`, rows: n, severity: "review", source: "MTR", qty: n, unit: k === "identical" ? "groups" : "rows", what: `${n} MTR row${n === 1 ? "" : "s"} with ${what}`, fix: "Correct the row on the MTR sheet: the next sync takes it", href: "/handover?step=mtr" });
+    if (n) add({ id: `mtr-${k}`, rows: n, severity: "review", source: "MTR", qty: n, unit: k === "identical" ? "groups" : "rows", what: `${n} MTR row${n === 1 ? "" : "s"} with ${what}`, fix: "Correct the row on the MTR sheet: the next sync takes it", href: handoverHref("mtr") });
   }
 
   // the engine's own reconciliation: a failed check is a figure that differs from itself somewhere

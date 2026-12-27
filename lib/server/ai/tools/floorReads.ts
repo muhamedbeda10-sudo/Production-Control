@@ -86,7 +86,7 @@ export const getCloseoutOpenRowsTool: ReadTool<{ kind?: (typeof OPEN_KINDS)[numb
         ...(kind !== "needsMo" ? { toClose: { count: toClose.length, ...capped(toClose, row) } } : {}),
         ...(kind !== "toClose" ? { needsMo: { count: needsMo.length, ...capped(needsMo, row) } } : {}),
       }),
-      links: [{ label: "Handover", href: "/handover?step=logged" }],
+      links: [{ label: "Handover", href: "/orders?view=handover&step=logged" }],
     };
   },
 };

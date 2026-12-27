@@ -7,7 +7,7 @@ import { Page } from "hadi-ui/templates";
 import { useAddress } from "@/components/pages/useAddress";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { hrefWithLine, LINE_NAME, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
-import { traceHref } from "@/lib/domain/links";
+import { handoverHref, ordersHref, traceHref } from "@/lib/domain/links";
 import { HELD_LABEL } from "@/lib/domain/orderBoard";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { daySteps } from "@/lib/tracking/daySteps";
@@ -21,10 +21,10 @@ const KINDS = 6;
 /** Where a row of "Decide first" opens, in words and address. */
 function opens(r: Decision, d: PageDay): { word: string; href?: string } {
   // these rows count the whole day, so what they open does too
-  const orders = (more: string) => dayHref(`${hrefWithLine("/orders", r.line ?? "TR")}&${more}`, d), records = (view: string) => dayHref(`/records?view=${view}`, { ...d, shift: "full" });
+  const orders = (more: string) => dayHref(`${hrefWithLine("/orders", r.line ?? "TR")}${more && `&${more}`}`, d), records = (view: string) => dayHref(`/records?view=${view}`, { ...d, shift: "full" });
   switch (r.kind) {
-    case "late": return { word: "Late orders", href: orders("view=order&only=late") };
-    case "soon": return { word: "Will be late", href: orders("view=order&only=soon") };
+    case "late": return { word: "Late orders", href: orders("") };
+    case "soon": return { word: "Will be late", href: orders("open=soon") };
     case "plan": return { word: "The plan", href: orders(`view=plans${r.at ? `&month=${encodeURIComponent(r.at)}` : ""}`) };
     case "nothing": return { word: "Its rows", href: records("look") };
     case "waiting": return { word: "Its orders" };
@@ -106,7 +106,7 @@ function lineColumns(d: PageDay, open: (line: string) => void): Pick<Column<Node
 function LinePanel({ row, d, steps, onClose }: { row: TodayLineRow; d: PageDay; steps: SidePanelProps["steps"]; onClose: () => void }) {
   // a transformer painted and not delivered is made too
   const past = row.finished.piles.reduce((n, p) => n + (p.key === "done" || p.key === "deliver" ? p.qty ?? 0 : 0), 0), early = row.made - past, some = (n: number) => `${formatFigure(n)} unit${n === 1 ? "" : "s"}`;
-  const l = row.finished, days = [...l.trend].reverse(), orders = dayHref(hrefWithLine("/orders", row.line), d);
+  const l = row.finished, days = [...l.trend].reverse(), orders = dayHref(ordersHref("station", row.line), d);
   return (
     <SidePanel panelKey={row.line} steps={steps} title={LINE_NAME[row.line]} sub={`Finished: ${finishedWords(row).toLowerCase()}`} onClose={onClose} actions={<Link href={orders}>Its orders by station</Link>}>
       <Section level={3} title="The last seven days" note={<Spark label="Units finished, the last seven days" values={l.trend.map((p) => p.made)} limit={l.target ?? undefined} />}>
@@ -154,7 +154,7 @@ function ShiftPanel({ page, d, onClose }: { page: Feed; d: PageDay; onClose: () 
           <Figure value={formatFigure(v.manHours)} label="man-hours" how={v.how.manHours} />
           <Figure value={v.stopHours === null ? NONE : formatFigure(v.stopHours)} unit={v.stopHours === null ? undefined : "h"} label={d.shift === "full" ? "machine stops" : "machine stops, whole day"} href={to("stops")} how={v.how.stops} />
           <Figure value={formatFigure(v.machines)} label="machines working" href={to("machines")} how={v.how.machines} />
-          <Figure value={formatFigure(v.supplied)} label="pieces to Area 2" href={dayHref(`/handover?step=mtr&from=${d.day}&to=${d.day}`, d)} how={v.how.supplied} />
+          <Figure value={formatFigure(v.supplied)} label="pieces to Area 2" href={dayHref(`${handoverHref("mtr")}&from=${d.day}&to=${d.day}`, d)} how={v.how.supplied} />
         </Figures>
       )}
     </SidePanel>

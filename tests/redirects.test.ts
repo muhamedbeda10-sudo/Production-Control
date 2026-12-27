@@ -43,13 +43,15 @@ describe("ADR 0130: an old address opens its new place, with its day, line and s
     ["/log/delays?q=1", "/orders?view=delays&q=1"],
     ["/orders/weekly?plan=49", "/orders?view=week&plan=49"],
     ["/orders/delays?line=TR", "/orders?view=delays&line=TR"],
-    ["/log/mtr?from=2026-12-01&to=2026-12-08", "/handover?step=mtr&from=2026-12-01&to=2026-12-08"],
+    ["/log/mtr?from=2026-12-01&to=2026-12-08", "/orders?view=handover&step=mtr&from=2026-12-01&to=2026-12-08"],
+    ["/handover?day=2026-12-08", "/orders?view=handover&day=2026-12-08"],
+    ["/handover?step=closed", "/orders?view=handover&step=closed"],
     ["/log/quality?view=reconcile", "/reports/checks?view=reconcile"],
     ["/shifts?day=2026-12-08", "/records?view=attendance&day=2026-12-08"],
     ["/shifts?view=downtime&day=2026-12-08", "/records?view=downtime&day=2026-12-08"],
-    ["/closeout?day=all", "/handover?step=logged&log=all&day=all"],
-    ["/closeout", "/handover?step=logged"],
-    ["/dashboards/closeout?range=custom", "/handover?step=closed&range=custom"],
+    ["/closeout?day=all", "/orders?view=handover&step=logged&log=all&day=all"],
+    ["/closeout", "/orders?view=handover&step=logged"],
+    ["/dashboards/closeout?range=custom", "/orders?view=handover&step=closed&range=custom"],
   ])("%s", async (from, to) => { expect(await sentTo(from)).toBe(to); });
 
   it("ADR 0137: a kept /new address opens the page that took its place", async () => {

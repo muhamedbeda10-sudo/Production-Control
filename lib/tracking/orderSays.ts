@@ -29,7 +29,7 @@ export function expectedOf(rows: readonly NeedRow[], mos: readonly string[], fin
 }
 
 const list = (xs: readonly string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
-const nameOf = (p: NeedPart) => /^#(\S+)/.exec(p.label)?.[1] ?? p.label;
+export const nameOf = (p: NeedPart) => /^#(\S+)/.exec(p.label)?.[1] ?? p.label;
 
 /** The parts that hold a component's next unit back at the stage it is held at: "Missing parts 125 and 156, 27 of 30
  *  each"; "" when no part is behind the others. */
@@ -46,11 +46,14 @@ export function missingWords(r: NeedRow): string {
 /** What a component needs: the parts it is missing, then the units waiting between its stages. */
 export const saysOf = (r: NeedRow): string => [missingWords(r), needWords(r.stages, r.need, [])].filter(Boolean).join(". ");
 
+/** The component furthest behind for its own need: a part made three to a unit has more pieces left, not more units. */
+export const furthestBehind = (rows: readonly NeedRow[]): NeedRow | undefined =>
+  rows.filter((r) => r.left > 0).reduce<NeedRow | undefined>((a, r) => (!a || r.left / r.need > a.left / a.need ? r : a), undefined);
+
 /** The sentence on top of an order: what is left and how late, what holds it most, when it is expected. */
 export function orderSentence(f: { ordered: number; left: number }, rows: readonly NeedRow[], expected: Record<string, Expected>, daysLate: number | null): { lead: string; rest: string } {
   const open = rows.filter((r) => r.left > 0);
-  // the component furthest behind for its own need: a part made three to a unit has more pieces left, not more units
-  const top = open.reduce<NeedRow | undefined>((a, r) => (!a || r.left / r.need > a.left / a.need ? r : a), undefined);
+  const top = furthestBehind(rows);
   const lead = [f.left > 0 ? `${formatFigure(f.left)} of ${formatFigure(f.ordered)} still to finish` : `All ${formatFigure(f.ordered)} finished`, ...(daysLate ? [`${formatFigure(daysLate)} day${daysLate === 1 ? "" : "s"} late`] : [])].join(", ");
   if (!top) return { lead, rest: "" };
   const days = open.map((r) => expected[r.key]).filter((e) => !!e);

@@ -24,7 +24,7 @@ import type { ThemeChoice } from "@/lib/domain/theme";
 import { installApp, useInstallWay } from "@/components/installApp";
 import { signOut, signOutEverywhere } from "@/lib/signOut";
 
-// The frame of every page (ADR 0139): the five pages at the side, each a model with its word and what waits there, then
+// The frame of every page (ADR 0139): the pages at the side, each a model with its word and what waits there, then
 // Setup and the account at its foot; the day and the shift of the page on screen (DayShift) and the search in the corner
 // of the page's first line. The menu is the app's own (lib/domain/appNav.ts).
 
@@ -72,7 +72,7 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
   const nav = appNav({ canSee, isAdmin: user.isAdmin, isOwner: user.isOwner }, { pathname: pathname, search: query });
   // a link takes the day or period picked along, and the line on screen where the page reads one
   const go = (p: NavPage) => carryPeriod(p.allLines ? p.href : carryLine(p.href), query);
-  const waits: Record<string, number | undefined> = { orders: counts.late, records: counts.missing, handover: counts.toGive };
+  const waits: Record<string, number | undefined> = { orders: counts.late, records: counts.missing };
   const items = nav.pages.map((p): NavItem => {
     // how many wait, in a badge on the page's sign; its row has no room for the word beside it
     const count = waits[p.id];

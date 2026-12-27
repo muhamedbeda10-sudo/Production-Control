@@ -2,7 +2,6 @@ import { Suspense } from "react";
 import { SetNavCounts } from "@/components/navCounts";
 import type { PageDay } from "@/lib/domain/pageDay";
 import { lateList } from "@/lib/server/ordersByStation";
-import { paintedOf } from "@/lib/server/handoverPage";
 import { navCounts } from "@/lib/server/today";
 
 /** The menu's counts beside the pages' names: the day's, with the late orders of the one late list
@@ -12,6 +11,6 @@ export function NewCounts({ d }: { d: PageDay }) {
 }
 
 async function Counts({ d }: { d: PageDay }) {
-  const [counts, late, painted] = await Promise.all([navCounts(d.day, d.shift), lateList(d.day).catch(() => null), paintedOf(d.day).catch(() => null)]);
-  return <SetNavCounts {...counts} late={late ? late.length : counts.late} toGive={painted?.rows.length} />;
+  const [counts, late] = await Promise.all([navCounts(d.day, d.shift), lateList(d.day).catch(() => null)]);
+  return <SetNavCounts {...counts} late={late ? late.length : counts.late} />;
 }

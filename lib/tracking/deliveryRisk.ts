@@ -1,6 +1,6 @@
 // The orders at risk of missing their due day (ADR 0062, #522): read off the engine's orders, never worked out here.
 // The engine judges each open order (`atRisk`, `projectedFinish`, lib/tracking/engine/weeklyPlan.ts); this lists them
-// per line for the assistant's tool and the morning alert. Pure.
+// per line for the assistant's tool and the morning alert, and beside it what the pages call "will be late". Pure.
 import { isoOf } from "@/lib/domain/dates";
 import { orderHref } from "@/lib/domain/links";
 import { formatDayShort } from "@/lib/domain/format";
@@ -33,23 +33,45 @@ export interface DeliveryRisk {
   byLine: ByLine<RiskOrder>;
 }
 
+type Order = TrackOutput["result"]["orders"][number];
 
-export function deliveryRiskOf(out: TrackOutput, rd: number | null): DeliveryRisk {
+/** An order with a due day and a projection, as the lists show it. */
+const riskOrder = (o: Order): RiskOrder => {
+  const line = screenLineOf(o.tab)!, due = o.dueDate as number, finish = o.projectedFinish as number, mo = text(o.mo) || text(o.key);
+  return {
+    line, mo, lineLabel: text(o.lineLabel), product: text(o.product),
+    planned: Number(o.plannedQty) || 0, done: Number(o.done) || 0, remaining: Number(o.remaining) || 0,
+    due: isoOf(due), projected: isoOf(finish), daysAfterDue: Math.max(0, finish - due),
+    href: orderHref({ mo, line }),
+  };
+};
+function byLineOf(orders: readonly Order[]): ByLine<RiskOrder> {
   const byLine = emptyByLine<RiskOrder>();
-  for (const o of out.result.orders) {
-    // an order at risk has the due day it was judged on (TR's: the weekly sheet in force) and a projection
-    if (!o.atRisk || typeof o.projectedFinish !== "number") continue;
-    const line = screenLineOf(o.tab)!, due = o.dueDate as number;
-    const mo = text(o.mo) || text(o.key);
-    byLine[line].push({
-      line, mo, lineLabel: text(o.lineLabel), product: text(o.product),
-      planned: Number(o.plannedQty) || 0, done: Number(o.done) || 0, remaining: Number(o.remaining) || 0,
-      due: isoOf(due), projected: isoOf(o.projectedFinish), daysAfterDue: Math.max(0, o.projectedFinish - due),
-      href: orderHref({ mo, line }),
-    });
-  }
+  for (const o of orders) { const r = riskOrder(o); byLine[r.line].push(r); }
   for (const l of PRODUCT_LINES) byLine[l].sort((a, b) => a.due.localeCompare(b.due) || b.daysAfterDue - a.daysAfterDue || a.mo.localeCompare(b.mo));
-  return { asOf: rd === null ? null : isoOf(rd), workdays: RISK_WORKDAYS, byLine };
+  return byLine;
+}
+
+/** The orders at risk: due within RISK_WORKDAYS working days and projected after it, as the engine judges (the KPIs, the
+ *  reports and the morning alert). An order at risk has the due day it was judged on and a projection. */
+export const deliveryRiskOf = (out: TrackOutput, rd: number | null): DeliveryRisk => ({
+  asOf: rd === null ? null : isoOf(rd), workdays: RISK_WORKDAYS,
+  byLine: byLineOf(out.result.orders.filter((o) => o.atRisk && typeof o.projectedFinish === "number")),
+});
+
+/** The orders the pages say will be late (R015, ADR 0141): a transformer order still open, not late, and projected after
+ *  its due day however far that is; a panel's and a meter box's stays the engine's own word, since their plans are due
+ *  on one day and nearly all of them would be named (Plans says that in one line). */
+export function willBeLateOf(out: TrackOutput): ByLine<RiskOrder> {
+  const seen = new Set<string>();
+  return byLineOf(out.result.orders.filter((o) => {
+    if (screenLineOf(o.tab) !== "TR") return o.atRisk && typeof o.projectedFinish === "number";
+    // the engine projects an order that is late or still open; an MO on two plan rows is one order
+    if (o.status !== "In Progress" || typeof o.projectedFinish !== "number" || typeof o.dueDate !== "number" || o.projectedFinish <= o.dueDate) return false;
+    const mo = text(o.mo).toUpperCase(), fresh = !mo || !seen.has(mo);
+    seen.add(mo);
+    return fresh;
+  }));
 }
 
 /** The morning alert's words (Markdown): one table per line, each MO a link to the Plan Tracker. */

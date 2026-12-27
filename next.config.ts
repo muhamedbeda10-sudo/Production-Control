@@ -81,11 +81,12 @@ const nextConfig: NextConfig = {
       to("/log/machines", "/records"),
       to("/shifts", "/records", q("view")),
       to("/shifts", "/records?view=attendance"),
-      // Handover was Closing, its dashboard and the Log's MTR
-      to("/log/mtr", "/handover?step=mtr"),
-      to("/closeout", "/handover?step=logged&log=:day", q("day", "(?<day>.+)")),
-      to("/closeout", "/handover?step=logged"),
-      to("/dashboards/closeout", "/handover?step=closed"),
+      // the handover stands inside Orders (ADR 0141); before it a page, it was Closing, its dashboard and the Log's MTR
+      to("/handover", "/orders?view=handover"),
+      to("/log/mtr", "/orders?view=handover&step=mtr"),
+      to("/closeout", "/orders?view=handover&step=logged&log=:day", q("day", "(?<day>.+)")),
+      to("/closeout", "/orders?view=handover&step=logged"),
+      to("/dashboards/closeout", "/orders?view=handover&step=closed"),
       // the data checks are the Report's
       to("/log/quality", "/reports/checks"),
     ];

@@ -1,15 +1,16 @@
-// The app's one menu (ADR 0130): five pages in the menu at the side (ADR 0139; a phone's bottom bar), and Setup behind one button. A page's
+// The app's one menu (ADR 0130): four pages in the menu at the side (ADR 0139; a phone's bottom bar), and Setup behind one button. A page's
 // other faces (the weekly plan, the delay notes, the attendance, the closing log…) open from the page itself; the
 // search (Ctrl+K) offers every one of them by name. Pure: what an account is offered and which page an address is of.
 // The shell (components/AppNav) draws it.
 
 import { PRODUCT_LINES, hrefWithLine } from "./lines";
+import { handoverHref } from "./links";
 import type { SearchPage } from "./globalSearch";
 import { LIB_TABLES, groupOf, libTable } from "./planLibrary";
 
 /** An icon by name: the shell draws it (components/NavBits NAV_ICON). */
 export type NavIcon =
-  | "today" | "orders" | "records" | "handover" | "report"
+  | "today" | "orders" | "records" | "report"
   | "log" | "attendance" | "stops"
   | "library" | "database" | "forms" | "users" | "history";
 
@@ -21,8 +22,6 @@ export interface NavCounts {
   missing?: number;
   /** Lines on the MTR not on the closing log. */
   toLog?: number;
-  /** Orders with painted components to give to Area 2 (the new pages). */
-  toGive?: number;
 }
 
 export interface NavPage {
@@ -55,7 +54,7 @@ export function appNav(a: NavAccess, at: NavLocation): AppNav {
     const { open, allLines = true, ...rest } = p;
     return open ? [{ ...rest, allLines }] : [];
   };
-  // each line's Orders is a screen of its own: with this line's off, the link opens another's
+  // each line's Orders is a right of its own: with one of them the page opens, on the lines seen; with the handover's alone, on its lists
   const orders = a.canSee("/orders") ? "/orders" : PRODUCT_LINES.map((l) => hrefWithLine("/orders", l)).find(a.canSee) ?? null;
 
   // Records' attendance and stops are a right of their own: with the papers off, the page opens on them
@@ -63,9 +62,8 @@ export function appNav(a: NavAccess, at: NavLocation): AppNav {
 
   const pages = [
     ...only({ id: "today", href: "/today", label: "Today", icon: "today", title: "The day's steps, where the work is waiting, the late orders and the shift", open: a.canSee("/today"), on: under("/today") }),
-    ...only({ id: "orders", href: orders ?? "/orders", label: "Orders", icon: "orders", title: "Every open order by the station it waits at; the weekly plan, the BoMs and the delay notes", open: orders !== null, on: under("/orders", "/trace"), allLines: false }),
+    ...only({ id: "orders", href: orders ? "/orders" : handoverHref(), label: "Orders", icon: "orders", title: "Which orders to push and who to call; what Area 2 has to take, the closing, the plans and the delay notes", open: orders !== null || a.canSee("/handover"), on: under("/orders", "/trace") }),
     ...only({ id: "records", href: papers ? "/records" : "/records?view=attendance", label: "Records", icon: "records", title: "The papers of the day, their rows and what needs a look; the attendance and the machine stops", open: papers || floor, on: under("/records") }),
-    ...only({ id: "handover", href: "/handover", label: "Handover", icon: "handover", title: "From painted, to Area 2, to closed on the ERP", open: a.canSee("/handover"), on: under("/handover") }),
     ...only({ id: "report", href: "/reports", label: "Report", icon: "report", title: "What to check before the report goes out, and the report as Excel opens it", open: a.canSee("/reports"), on: under("/reports") }),
   ];
 
@@ -89,9 +87,10 @@ export function appNav(a: NavAccess, at: NavLocation): AppNav {
     ...face("/orders?view=order&by=bom", "Active BoMs", "Orders Trace"),
     ...face("/records?view=attendance", "Attendance", "Records Log Shifts", floor),
     ...face("/records?view=stops", "Machine stops", "Records Log Shifts downtime", floor),
-    ...face("/handover?step=mtr", "MTR deliveries", "Handover Log"),
-    ...face("/handover?step=logged", "Closing", "Handover logged ERP number"),
-    ...face("/handover?step=closed", "Closed on the ERP", "Handover Closed dashboard"),
+    ...face(handoverHref(), "Handover", "Orders painted Area 2", a.canSee("/handover")),
+    ...face(handoverHref("mtr"), "MTR deliveries", "Handover Log", a.canSee("/handover")),
+    ...face(handoverHref("logged"), "Closing", "Handover logged ERP number", a.canSee("/handover")),
+    ...face(handoverHref("closed"), "Closed on the ERP", "Handover Closed dashboard", a.canSee("/handover")),
     ...face("/reports/checks", "Data quality", "Report checks Log"),
     ...setup.map((p) => ({ href: p.href, label: p.label, group: "Setup" })),
   ];

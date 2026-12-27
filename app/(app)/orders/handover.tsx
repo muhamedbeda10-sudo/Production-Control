@@ -2,12 +2,12 @@ import { redirect } from "next/navigation";
 import { DayShift } from "@/components/pages/DayShift";
 import { NewCounts } from "@/components/pages/NewCounts";
 import { ClosedView, LogView, MtrView, ToLogView } from "@/components/pages/handover/LazyViews";
-import type { HandoverStep } from "@/components/pages/handover/HandoverViews";
 import { PaintedView } from "@/components/pages/handover/PaintedView";
 import { closeoutScopeKey, parseCloseoutScope } from "@/lib/domain/closeout";
 import { resolveClosedBasis, resolveClosedPeriod } from "@/lib/domain/closeoutStats";
 import { periodFromAddress } from "@/lib/domain/dateSlicer";
 import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
+import type { HandoverStep } from "@/lib/domain/links";
 import { linePermKey } from "@/lib/domain/permissions";
 import { getCurrentUser, guardTab, hasPerm, hiddenTabsOf } from "@/lib/server/auth";
 import { getCloseoutData, getClosed } from "@/lib/server/closeout";
@@ -16,16 +16,14 @@ import { pageDay } from "@/lib/server/pageDay";
 import { timed } from "@/lib/server/timing";
 import { mtrPageView } from "@/lib/server/tracking";
 
-export const metadata = { title: "Handover — ATC" };
-export const dynamic = "force-dynamic";
-
 type Query = Partial<Record<"step" | "day" | "shift" | "log" | "range" | "from" | "to" | "basis", string>>;
 const STEPS: Record<string, HandoverStep> = { tolog: "tolog", logged: "logged", closed: "closed", mtr: "mtr" };
 
-/** Handover, built anew (#1288, ADR 0134): what is painted and still in our area, what is finished and not logged, the
- *  closing log, what was closed on the ERP, and the MTR's own rows. */
-export default async function NewHandoverPage({ searchParams }: { searchParams: Promise<Query> }) {
-  const sp = await searchParams, step = STEPS[sp.step ?? ""] ?? "give";
+/** The handover's lists inside Orders (`?view=handover&step=`, ADR 0141): what is painted and still in our area, what is
+ *  finished and not logged, the closing log, what was closed on the ERP, and the MTR's own rows. Their right keeps the
+ *  address the page once had ("/handover", lib/domain/tabs.ts). */
+export async function HandoverPart({ sp }: { sp: Query }) {
+  const step = STEPS[sp.step ?? ""] ?? "give";
   await guardTab(step === "mtr" ? "/records" : "/handover");
   const me = await getCurrentUser();
   if (!me) redirect("/login");

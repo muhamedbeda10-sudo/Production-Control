@@ -4,6 +4,7 @@
 // Everything else warns and the export goes on. No rule of its own: the findings are the engine's run, the Data quality
 // feed (lib/tracking/dataQuality.ts), the day's expected papers (papersNudge.ts) and the day's orders. Pure.
 
+import { handoverHref } from "@/lib/domain/links";
 import type { DataQuality } from "./dataQuality";
 import type { PapersOfDay } from "./papersNudge";
 import { reasonOf, NO_REASON, type MgmtRow } from "./managementReport";
@@ -80,9 +81,9 @@ export function reportReadiness(x: ReadinessInputs): Readiness {
       { title: `${some(maps.issues, "gap")} in the parts maps`, detail: "A part with no map is not judged complete", go: "Open the maps" });
     const mtr = q.sources.find((s) => s.source === "MTR");
     const mtrRows = q.issues.filter((i) => i.source === "MTR");
-    if (mtr && ["Stale", "Critical", "Missing"].includes(mtr.health)) warn("MTR", 1, `MTR ${mtr.health.toLowerCase()}: ${mtr.note}${mtr.lastUpdate ? ` (last read ${factoryDayISO(new Date(mtr.lastUpdate))} ${factoryClockHHMM(new Date(mtr.lastUpdate))})` : ""}`, "/handover?step=mtr",
+    if (mtr && ["Stale", "Critical", "Missing"].includes(mtr.health)) warn("MTR", 1, `MTR ${mtr.health.toLowerCase()}: ${mtr.note}${mtr.lastUpdate ? ` (last read ${factoryDayISO(new Date(mtr.lastUpdate))} ${factoryClockHHMM(new Date(mtr.lastUpdate))})` : ""}`, handoverHref("mtr"),
       { title: mtr.health === "Critical" ? "The MTR sync failed" : "The MTR sync has not run", detail: "Deliveries stop at the last sync", go: "See the sync" });
-    warn("MTR", mtrRows.filter((i) => i.severity !== "critical").length, `MTR rows to correct: ${list(mtrRows.filter((i) => i.severity !== "critical").map((i) => i.what))}`, "/handover?step=mtr",
+    warn("MTR", mtrRows.filter((i) => i.severity !== "critical").length, `MTR rows to correct: ${list(mtrRows.filter((i) => i.severity !== "critical").map((i) => i.what))}`, handoverHref("mtr"),
       { title: "MTR rows to correct", detail: list(mtrRows.filter((i) => i.severity !== "critical").map((i) => i.what)), go: "See the rows" });
   }
   const delayed = x.rows.filter((r) => r.status === "Delayed");

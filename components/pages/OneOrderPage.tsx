@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Badge, Beside, Button, Facts, Figure, Figures, Link, Notice, PageHead, Section, SidePanel, Status } from "hadi-ui";
+import { Badge, Beside, Button, Facts, Figure, Figures, Link, Loading, Notice, PageHead, Section, SidePanel, Status } from "hadi-ui";
 import { NeedsList } from "@/components/pages/NeedsList";
 import { ClosingRows, OrderHistory, OrderPapers, OrdersOfIt, PlanRows } from "@/components/pages/OrderRecords";
 import { LateNote } from "@/components/pages/LateNote";
@@ -11,15 +11,17 @@ import { useAddress } from "@/components/pages/useAddress";
 import { componentName } from "@/lib/domain/componentName";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_WORD, hrefWithLine, type ProductLine } from "@/lib/domain/lines";
-import { traceHref } from "@/lib/domain/links";
+import { handoverHref, ordersHref, traceHref } from "@/lib/domain/links";
 import { lateHow } from "@/lib/domain/orderBoard";
 import { orderHow } from "@/lib/domain/orderFigures";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { OrderFinish, OrderPage } from "@/lib/server/orderPage";
 import { CLOSING_FROM } from "@/lib/tracking/closingFeed";
 import { noteSaysDone } from "@/lib/tracking/delays";
-import { orderSentence } from "@/lib/tracking/orderSays";
+import { orderMapOf } from "@/lib/tracking/orderMap";
+import { orderSentence, saysOf } from "@/lib/tracking/orderSays";
 
+const OrderMap = dynamic(() => import("@/components/pages/OrderMap"), { ssr: false, loading: () => <Loading rows={6} /> });
 const PartsMap = dynamic(() => import("@/components/pages/setup/PartsMap").then((m) => m.PartsMap), { ssr: false });
 
 const days = (n: number) => `${formatFigure(n)} ${n === 1 ? "day" : "days"} late`;
@@ -34,7 +36,7 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
   useEffect(() => { let on = true; void (later ?? Promise.resolve(page.finish)).then((x) => { if (on && x) setCame({ day: d.day, finish: x }); }); return () => { on = false; }; }, [later, page.finish, d.day]);
   // after a write the finish read before stays until the new one is in; another day's never does
   const finish = page.finish ?? (came?.day === d.day ? came.finish : null), expected = finish?.expected ?? {};
-  const [show, setShow] = useAddress("show"), [side, setSide] = useState<"reason" | "history" | null>(null);
+  const [show, setShow] = useAddress("show"), [as, setAs] = useAddress("as"), [side, setSide] = useAddress("side");
   const row = page.scope === "mo" && one?.rows.length === 1 ? one.rows[0] : null, late = page.scope === "mo" ? page.late[page.name.toUpperCase()] : undefined;
   const hrefOf = (to: { mo?: string; bom?: string }) => dayHref(traceHref({ ...to, line }), d);
   const orders = dayHref(hrefWithLine("/orders", line), d);
@@ -60,7 +62,7 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
           {page.siblings.length > 0 && <>. Its family: {page.siblings.map((s, i) => <span key={s}>{i > 0 && ", "}<Link href={hrefOf({ bom: s })}>{s}</Link></span>)}</>}</>}
         actions={<>
           {records.map((r) => <Button key={r.key} aria-pressed={r === open} onClick={() => setShow(r === open ? "" : r.key)}>{r.label}</Button>)}
-          {page.scope === "mo" && <Button aria-pressed={side === "history"} onClick={() => setSide(side === "history" ? null : "history")}>History</Button>}
+          {page.scope === "mo" && <Button aria-pressed={side === "history"} onClick={() => setSide(side === "history" ? "" : "history")}>History</Button>}
           {late && canNote && <Button variant="main" onClick={() => setSide("reason")}>Write the reason</Button>}
         </>} />
       {says && <Notice tone={late ? "danger" : ends.some((e) => (e.lateBy ?? 0) > 0) ? "warning" : f.left > 0 ? "info" : "success"}><b>{says.lead}.</b>{says.rest && ` ${says.rest}.`}</Notice>}
@@ -77,11 +79,11 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
           how={{ counts: "The day its last component is expected.", rule: `What the orders up to this one still owe at each stage, over that stage's pace of the last ${finish?.paceDays ?? 0} recorded days; the slowest stage sets the day. A stage with no papers takes its target.`, source: "Shift papers and the plan's order" }} />}
       </Figures></div>
       {open ? <Section title={open.label} end={one && <Button variant="quiet" onClick={() => setShow("")}>Back to what finishes it</Button>}>{open.body}</Section> : one && <>
-        <Section title={one.finish.title} note={one.finish.sub}>
-          <NeedsList rows={one.needs} expected={finish ? expected : null} ordered={f.ordered} note={<>
+        <Section title={one.finish.title} note={one.finish.sub} end={one.needs.length > 0 && <Button aria-pressed={as === "map"} onClick={() => setAs(as === "map" ? "" : "map")}>As a map</Button>}>
+          {as === "map" && one.needs.length > 0 ? <OrderMap map={orderMapOf(page.name, f, one.needs, expected, late?.daysLate ?? null)} says={Object.fromEntries(one.needs.map((r) => [r.key, saysOf(r)]))} stations={dayHref(ordersHref("station", line), d)} /> : <NeedsList rows={one.needs} expected={finish ? expected : null} ordered={f.ordered} note={<>
             Units out of {formatFigure(f.ordered)}{one.needs.some((r) => r.need > f.ordered) && "; a part made more than once a unit counts its pieces"}.{one.outside.map((x) => ` ${componentName(x.name)} comes from outside: ${formatFigure(x.done)} supplied.`)}
             {` Papers to ${formatDayShort(one.countedTo && one.countedTo < d.day ? one.countedTo : d.day)}`}{line === "TR" && one.countedTo && one.countedTo > d.day ? `, MTR to ${formatDayShort(one.countedTo)}` : ""}.
-          </>} />
+          </>} />}
         </Section>
         <div className="new-pair">
           <Handover one={one} line={line} d={d} />
@@ -98,12 +100,12 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
       </>}
     </div>
   );
-  const panel = side === "reason" && late ? (
-    <SidePanel panelKey="reason" title={`Why is ${page.name} late?`} sub={`Kept on ${formatDayShort(d.day)}, with your name`} onClose={() => setSide(null)}>
-      <LateNote day={d.day} of={{ mo: page.name, moKey: late.moKey, reason: notes[0]?.reason ?? "", action: notes[0]?.action ?? "", expected: notes[0]?.expected ?? null, expectedTyped: !!notes[0]?.expected }} done={() => { setSide(null); router.refresh(); }} />
+  const panel = side === "reason" && late && canNote ? (
+    <SidePanel panelKey="reason" title={`Why is ${page.name} late?`} sub={`Kept on ${formatDayShort(d.day)}, with your name`} onClose={() => setSide("")}>
+      <LateNote day={d.day} of={{ mo: page.name, moKey: late.moKey, reason: notes[0]?.reason ?? "", action: notes[0]?.action ?? "", expected: notes[0]?.expected ?? null, expectedTyped: !!notes[0]?.expected }} done={() => { setSide(""); router.refresh(); }} />
     </SidePanel>
-  ) : side === "history" ? (
-    <SidePanel panelKey="history" title="History" sub={`Who changed ${page.name} and its records`} onClose={() => setSide(null)}><OrderHistory mo={page.name} /></SidePanel>
+  ) : side === "history" && page.scope === "mo" ? (
+    <SidePanel panelKey="history" title="History" sub={`Who changed ${page.name} and its records`} onClose={() => setSide("")}><OrderHistory mo={page.name} /></SidePanel>
   ) : undefined;
 
   const group = one?.group;
@@ -135,7 +137,7 @@ function Handover({ one, line, d }: { one: NonNullable<OrderPage["one"]>; line: 
         { label: "Painted", value: h.painted || "Nothing yet" },
         { label: "On the MTR", value: h.sets === null ? `Not recorded for the ${LINE_WORD[line]}` : many(h.sets, "full set") },
         ...(h.sets !== null ? [{ label: "Still in our area", value: h.inArea || "Nothing" }] : []),
-        { label: "Closing log", value: h.waiting > 0 ? <Link href={dayHref("/handover?step=tolog", d)}>{formatFigure(h.waiting)} to log</Link> : h.closed.rows ? `${formatFigure(h.closed.done)} of ${formatFigure(h.closed.rows)} closed` : `Nothing waiting. What was finished before ${formatDayShort(CLOSING_FROM)} closed on the old log` },
+        { label: "Closing log", value: h.waiting > 0 ? <Link href={dayHref(handoverHref("tolog"), d)}>{formatFigure(h.waiting)} to log</Link> : h.closed.rows ? `${formatFigure(h.closed.done)} of ${formatFigure(h.closed.rows)} closed` : `Nothing waiting. What was finished before ${formatDayShort(CLOSING_FROM)} closed on the old log` },
       ]} />
     </Section>
   );

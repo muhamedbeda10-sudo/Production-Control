@@ -1,5 +1,6 @@
 // The day's four steps in words (Today): papers in, rows to look at, the report, what to give to Area 2. The counts are
 // the pages' own (lib/server/today.ts, lib/server/handoverPage.ts). Pure.
+import { handoverHref } from "@/lib/domain/links";
 import { formatFigure } from "@/lib/domain/format";
 import type { How } from "@/lib/domain/how";
 import { LOOK_HOW } from "./logReview";
@@ -28,7 +29,7 @@ export function daySteps(x: DaySteps, painted: { orders: number; pieces: number 
       figure: none ? "No rows yet" : `${formatFigure(look)} of ${formatFigure(total)}`, detail: none ? "They come with the day's papers" : look === 0 ? "Nothing needs a look" : kinds.slice(0, 2).map((k) => `${formatFigure(k.count)} ${k.kind.toLowerCase()}`).join(", ") },
     { label: "Report", done: !none && !blocked && !warnings, href: "/reports", link: "Look at it and export",
       figure: blocked ? `Blocked, ${formatFigure(blocked)} to fix` : warnings ? `Ready, ${formatFigure(warnings)} warning${s(warnings)}` : status, detail: blocked ? "Fix what blocks it before sending" : "Nothing blocks sending it" },
-    { label: "Handover", done: painted?.orders === 0, href: "/handover", link: painted?.orders ? "Ask Area 2 to receive them" : "Open the handover",
+    { label: "Handover", done: painted?.orders === 0, href: handoverHref(), link: painted?.orders ? "Ask Area 2 to receive them" : "Open the handover",
       figure: !painted ? "Not known" : painted.orders ? `${formatFigure(painted.orders)} order${s(painted.orders)}` : "Nothing to give", detail: !painted ? "It shows once the plans and papers are in" : painted.orders ? `${formatFigure(painted.pieces)} component${s(painted.pieces)} painted, not on the MTR` : "Every painted component is on the MTR" },
   ];
 }

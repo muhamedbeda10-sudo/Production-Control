@@ -23,8 +23,8 @@ export async function saveDelayNote(n: DelayNote, by: { id: number | null; name:
 
 /** One reason for several delayed MOs, a note each, all of them or none (ADR 0134). An MO whose newest note of the day says
  *  it already is passed over; what an older note says of the recovery plan and the expected date stands. */
-export async function saveDelayReasons({ day, moKeys, reason }: { day: string; moKeys: readonly string[]; reason: DelayReason }, by: { id: number | null; name: string | null }): Promise<{ saved: number } | { error: string }> {
-  return saveNotes(day, [...new Set(moKeys)].map((moKey) => ({ day, moKey, reason })), by, true);
+export async function saveDelayReasons({ day, moKeys, reason, action }: { day: string; moKeys: readonly string[]; reason: DelayReason; action?: string }, by: { id: number | null; name: string | null }): Promise<{ saved: number } | { error: string }> {
+  return saveNotes(day, [...new Set(moKeys)].map((moKey) => ({ day, moKey, reason, ...(action?.trim() ? { action } : {}) })), by, true);
 }
 
 /** Notes of one day, in one write: each checked against that day's run (the MO is Delayed on it) and written only when the
@@ -47,7 +47,7 @@ async function saveNotes(day: string, notes: readonly DelayNote[], by: { id: num
       if (prev === null) return { error: "The tracking data is not loaded yet — try again in a minute." };
       if (prev !== at) return "moved";
       const kept = once ? await tx.trackRow.findMany({ where: { tab: "mof", voidedAt: null, ...COUNTED }, orderBy: [{ rowNo: "asc" }, { id: "asc" }], select: { cells: true } }) : [];
-      const said = saidAlready(kept.map((r) => (Array.isArray(r.cells) ? r.cells as Cell[] : [])), day, notes[0].reason);
+      const said = notes[0].action ? new Set<string>() : saidAlready(kept.map((r) => (Array.isArray(r.cells) ? r.cells as Cell[] : [])), day, notes[0].reason);
       const news = notes.filter((n) => !said.has(n.moKey));
       if (!news.length) return { saved: 0 };
       // every origin: a new row's rowNo comes after every stored one

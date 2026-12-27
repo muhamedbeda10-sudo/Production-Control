@@ -7,10 +7,10 @@ const at = (pathname: string, search = ""): NavLocation => ({ pathname, search }
 const hiding = (...hidden: string[]): NavAccess["canSee"] => (href) => !hidden.includes(href);
 const labels = (ps: { label: string }[]) => ps.map((p) => p.label);
 
-describe("ADR 0130: five pages and Setup", () => {
-  it("offers the owner the five pages in the day's order, and Setup's five", () => {
+describe("ADR 0130, 0141: four pages and Setup", () => {
+  it("offers the owner the four pages in the day's order, and Setup's five", () => {
     const nav = appNav(owner, at("/today"));
-    expect(labels(nav.pages)).toEqual(["Today", "Orders", "Records", "Handover", "Report"]);
+    expect(labels(nav.pages)).toEqual(["Today", "Orders", "Records", "Report"]);
     expect(labels(nav.setup)).toEqual(["Parts maps", "Factory settings", "Forms", "Users", "Change history"]);
   });
 
@@ -31,8 +31,9 @@ describe("ADR 0130: five pages and Setup", () => {
     expect(papers.search.map((p) => p.href)).not.toContain("/records?view=attendance");
   });
 
-  it("opens Orders on a line the account sees", () => {
-    expect(appNav({ ...owner, canSee: hiding("/orders", "/orders?line=TR") }, at("/today")).pages[1]).toMatchObject({ label: "Orders", href: "/orders?line=LV" });
+  it("opens Orders with any one line the account sees, or the handover alone", () => {
+    expect(appNav({ ...owner, canSee: hiding("/orders", "/orders?line=TR") }, at("/today")).pages[1]).toMatchObject({ label: "Orders", href: "/orders" });
+    expect(appNav({ ...owner, canSee: hiding("/orders", ...["TR", "LV", "MB"].map((l) => `/orders?line=${l}`)) }, at("/today")).pages[1]).toMatchObject({ label: "Orders", href: "/orders?view=handover" });
   });
 
   it("lights the page an address is of, whichever of its faces it opens", () => {
@@ -40,7 +41,7 @@ describe("ADR 0130: five pages and Setup", () => {
     expect(here(at("/orders"))).toBe("Orders");
     expect(here(at("/trace", "mo=PF01/MO/1"))).toBe("Orders");
     expect(here(at("/records", "view=stops"))).toBe("Records");
-    expect(here(at("/handover", "step=mtr"))).toBe("Handover");
+    expect(here(at("/orders", "view=handover&step=mtr"))).toBe("Orders");
     expect(here(at("/reports/checks"))).toBe("Report");
     expect(here(at("/admin/library"))).toBe("Parts maps");
     expect(here(at("/admin/library", "table=targets"))).toBe("Factory settings");
@@ -54,11 +55,11 @@ describe("the search by a screen's name, the old ones too", () => {
   it("finds each face by its own name", () => {
     expect(first("weekly")).toBe("/orders?line=TR&view=week");
     expect(first("machine stops")).toBe("/records?view=stops");
-    expect(first("closed on")).toBe("/handover?step=closed");
+    expect(first("closed on")).toBe("/orders?view=handover&step=closed");
     expect(first("data quality")).toBe("/reports/checks");
   });
   it("finds a page by the name it had before", () => {
     expect(first("plan tracker")).toBe("/orders");
-    expect(first("closed dashboard")).toBe("/handover?step=closed");
+    expect(first("closed dashboard")).toBe("/orders?view=handover&step=closed");
   });
 });
