@@ -11,7 +11,7 @@ import { RECORD_STAGES } from "./engine/layout";
 import { MAX_PEOPLE, SHIFT_NAMES, type LogDraft, type OpenOrder } from "./intake";
 import { PMAP_LINES, changedMapWords, mapRowSubject, norm } from "./partsMap";
 import type { RowWent } from "./rowPlaces";
-import { EXTRA_TAB, extraLineOf, extraSubject } from "./extraWork";
+import { EXTRA_TAB, extraKindOf, extraLineOf, extraSubject, extraWords } from "./extraWork";
 import { componentName } from "@/lib/domain/componentName";
 import { LINE_LABEL, PRODUCT_LINES, linesOfShop, screenLineOf, type ShopLine, type ProductLine } from "@/lib/domain/lines";
 
@@ -358,11 +358,12 @@ export function trackRowSentence(r: { action: string; subject: string | null; ch
     return `${did} a line of the parts map: ${subject.slice(10)} ${text(row[4])}`.trim();
   }
   // the reason is the line's own (AuditLine.reason), not the sentence's
-  if (r.changed.includes("voided")) return `Voided the record of ${production(row)}`;
-  if (r.changed.includes("restored")) return `Put back the record of ${production(row)}`;
-  if (r.action === "insert") return `Recorded ${production(row)}${from}`;
-  if (r.action === "delete") return `Removed the record of ${production(row)}`;
-  return `Fixed the record of ${production(was ?? row)}`;
+  const said = subject.startsWith("Extra work ") ? extraWords : production;
+  if (r.changed.includes("voided")) return `Voided the record of ${said(row)}`;
+  if (r.changed.includes("restored")) return `Put back the record of ${said(row)}`;
+  if (r.action === "insert") return `Recorded ${said(row)}${from}`;
+  if (r.action === "delete") return `Removed the record of ${said(row)}`;
+  return `Fixed the record of ${said(was ?? row)}`;
 }
 
 const FIX_LABEL: Partial<Record<keyof typeof LOG, string>> = { date: "Day", mo: "MO", bom: "BoM", fg: "FG", partsNo: "Parts no." };
@@ -374,6 +375,7 @@ export function trackRowChanges(r: { subject: string | null; changed: readonly s
   const subject = r.subject ?? "";
   if (subject.startsWith("Attendance ")) return [];
   if (subject.startsWith("Parts map ")) return changedMapWords(was, now);
+  if (subject.startsWith("Extra work ")) return extraKindOf(was) === extraKindOf(now) ? [] : [{ label: "Kind", from: extraKindOf(was), to: extraKindOf(now) }];
   if (subject.startsWith("Plan ")) {
     // a plan order's changed fields (lib/tracking/planUpload.ts FIELDS: Quantity, Remarks) are its changed cells, in column order
     const cols = now.flatMap((c, i) => (text(c) !== text(was[i]) ? [i] : []));

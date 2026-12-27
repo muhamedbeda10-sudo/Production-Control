@@ -58,7 +58,7 @@ export function OutsidePage({ d, rows: all, from, span, floor }: { d: PageDay; r
           <CountFilter label="Kind" value={kind ? [kind] : []} onChange={(v) => setKind(v.find((x) => x !== kind) ?? "")} options={OUTSIDE.map((k) => ({ value: k, label: OUTSIDE_LABEL[k], count: own.filter((r) => r.kind === k).length }))} />
           <DataTable phone="cards" name="today-outside" label="Work outside the orders" zoom={false} pageSize={100} noun={{ one: "part", other: "parts" }} columns={columns} rows={groups} rowKey={(g) => g.key} openKey={open || null} onOpen={(g) => setOpen(open === g.key ? "" : g.key)}
             empty={<Empty title="Nothing outside the orders" action={kind || line ? <Button onClick={() => { setKind(""); setLine(""); }}>Clear the filters</Button> : undefined}>{kind || line ? "Another choice has some." : "Every piece is on an order."}</Empty>}
-            note={`${from === d.day ? formatDayShort(d.day) : `${formatDayShort(from)} to ${formatDayShort(d.day)}`}. Each kind counts in its own unit, so they are not added up. Scrap is written on no paper yet, so it is not here.`} />
+            note={`${from === d.day ? formatDayShort(d.day) : `${formatDayShort(from)} to ${formatDayShort(d.day)}`}. Each kind counts in its own unit, so they are not added up.`} />
         </div>
       </Page>
     </Beside>

@@ -14,7 +14,7 @@ Who: Beda, planner and the only person in the app. Claude records the day's pape
 | N4 | What is late and why; what will be late | Orders, By order: Late, Will be late, the reason | 1 |
 | N5 | Follow the plans although they grow | Plans: will each month finish, what was added and cancelled and when; Every plan: its file, changed, made, left; a list that was sent beside the plan | #1325 |
 | N6 | Follow the machines: little, much, the difference | Today opens on every machine, day and night, beside its usual day; a press opens its last days and its rows | #1326 |
-| N7 | Rework, extra work, repair, scrap seen fast | Today, "Work on no order", each kind with its count; the week and the month by kind one press away. Scrap says "not recorded yet" until its box is on the paper (#1327) | #1326 |
+| N7 | Rework, extra work, repair, scrap seen fast | Today, "Work on no order", each kind with its count; the week and the month by kind one press away. Scrap and rework have their box on every daily paper (#1327); a row's kind is changed from its menu | #1326 |
 | N8 | Decide fast over all lines, by type | Orders: who to call, over the three lines; Plans: what is left by type | #1324, #1325 |
 | N9 | Machine stops easy to reach | On the machine's row on Today, and its People and stops view | #1326 |
 

@@ -2,6 +2,7 @@
 // lists before they come. The popup itself loads with its first use (components/LogChangeModal.tsx, ADR 0117).
 import { SHIFT_NAMES } from "@/lib/domain/shifts";
 import type { LogChange } from "@/lib/server/tracking";
+import type { ExtraKind } from "@/lib/tracking/extraWork";
 import type { FixField, FixPicks, LogEntry, LogFix } from "@/lib/tracking/recordingLog";
 
 /** A row's fix, and the row as the page held it when it was asked (#1291). */
@@ -13,7 +14,10 @@ export type Change =
   | { kind: "fix"; row: LogEntry; preset?: LogFix; saved?: SavedFix[] }
   | { kind: "fixes"; rows: LogEntry[]; fixes?: SavedFix[]; undo?: true; saved?: SavedFix[] }
   | { kind: "void"; ids: number[]; what: string; reason?: string; undo?: true }
-  | { kind: "restore"; ids: number[]; what: string; undo?: true };
+  | { kind: "restore"; ids: number[]; what: string; undo?: true }
+  /** What kind of work extra work rows were (#1327); each with its kind as the page held it;
+   *  `to` = known already, an undo's; `saved` = the kind it took. */
+  | { kind: "extra"; rows: { id: number; kind: string }[]; what: string; to?: ExtraKind; saved?: ExtraKind; undo?: true };
 
 export const rowsWord = (n: number) => `${n} row${n === 1 ? "" : "s"}`;
 
@@ -21,7 +25,7 @@ export const fixOf = (e: LogEntry): LogFix => ({ day: e.day, shift: e.shift, sta
 /** What undoes a fix just saved: each row back as it was, from the row as the fix left it. */
 export const undoFixes = (rows: readonly LogEntry[], saved: readonly SavedFix[] | undefined): SavedFix[] => rows.map((r) => ({ id: r.id, fix: fixOf(r), was: saved?.find((s) => s.id === r.id)?.fix }));
 /** A change with the fixes it was saved with, for its undo. */
-export const savedAs = (c: Change, sent: LogChange): Change => (c.kind === "fix" && sent.kind === "fix" ? { ...c, saved: [{ id: sent.id, fix: sent.fix }] } : c.kind === "fixes" && sent.kind === "fixes" ? { ...c, saved: sent.fixes } : c);
+export const savedAs = (c: Change, sent: LogChange): Change => (c.kind === "fix" && sent.kind === "fix" ? { ...c, saved: [{ id: sent.id, fix: sent.fix }] } : c.kind === "fixes" && sent.kind === "fixes" ? { ...c, saved: sent.fixes } : c.kind === "extra" && sent.kind === "extra" ? { ...c, saved: sent.to } : c);
 export const SHIFT_PICKS = SHIFT_NAMES.map((s) => ({ value: s, label: s }));
 /** The lists before they come (or when they cannot be read): the row's own values only. */
 export const NO_PICKS: FixPicks = { stages: [], machines: [], orders: [], lineParts: { TR: [], LV: [], MB: [] }, bomParts: {} };
