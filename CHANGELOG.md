@@ -6,6 +6,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 Nothing yet.
 
+## 2026-12-27 evening 115, Riyadh (Hadi 0.24.0 #1388)
+
+- Deploy note: no migration, no figure changed. Way back: release 114, master `1ee52da2`.
+- **Hadi 0.24.0** (#1388): in the side panel the way back names what it goes to, and the list's arrows are there again after it; Alt with the up or down arrow goes to the row before or after in every side panel; a panel stands at once with quiet lines while it is read. Each page's first load is about 4 kB lighter (the round menu's button comes after it). No figure changed. With one panel open over another, the keys step the one on screen.
+
 ## 2026-12-27 evening 114, Riyadh (Setup's tables in drawings #1343)
 
 - Deploy note: no migration, no figure changed. Way back: release 113, master `8f199ced`.
