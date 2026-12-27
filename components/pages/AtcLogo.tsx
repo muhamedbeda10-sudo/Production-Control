@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Logo, type LogoPart } from "hadi-ui";
 import { OPENED_COOKIE } from "@/lib/domain/opened";
 
@@ -22,8 +22,10 @@ export function AtcLogo(p: { size: number; name?: string; opens?: boolean; moves
 /** Over the first second of a visit, once: the letters come out of the depth to their place (scripts/signs) and the page
  *  stands under them. The server draws it only while the browser does not say that it was seen; what lies under it loads and can be pressed. */
 export function AtcOpens() {
-  const [gone, setGone] = useState(false);
+  const [gone, setGone] = useState(false), drawn = useRef<HTMLDivElement>(null);
   // said once it ended, not once it began: the home page sends on to the first screen, a new document, while it plays
   const seen = () => { document.cookie = `${OPENED_COOKIE}=1; path=/; SameSite=Lax`; setGone(true); };
-  return gone ? null : <div className="new-opens" aria-hidden onAnimationEnd={seen} />;
+  // it plays from the server's page: on a slow device it is over, unheard, before the page comes alive; the same where less movement is asked for
+  useEffect(() => { if (drawn.current?.getAnimations().every((a) => a.playState === "finished")) seen(); }, []);
+  return gone ? null : <div ref={drawn} className="new-opens" aria-hidden onAnimationEnd={seen} />;
 }

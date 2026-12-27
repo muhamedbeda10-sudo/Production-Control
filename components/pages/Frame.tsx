@@ -148,7 +148,7 @@ function Foot({ links, name, phone, onSize }: { links: NavPage[]; name: string; 
     { label: `Sign out ${name}`, icon: <LogOut size={ICON} aria-hidden />, disabled: leaving, onSelect: () => leave(() => signOut()) },
     { label: "Sign out on every device", icon: <MonitorX size={ICON} aria-hidden />, disabled: leaving, onSelect: () => void everywhere() },
   ];
-  if (phone) return <>{dialog}<Menu align="end" items={setup.length ? [...setup, "line", ...account] : account} trigger={<IconButton label="Setup and account" tip={false} icon={<NavSign page="setup" />} className="new-setup" />} /></>;
+  if (phone) return <>{dialog}<Menu align="end" items={setup.length ? [...setup, "line", ...account] : account} trigger={<IconButton label="Setup and account" tip={false} icon={<NavSign page="setup" />} className="new-setup" data-here={links.some((l) => l.on) || undefined} />} /></>;
   return (
     <>
       {dialog}
