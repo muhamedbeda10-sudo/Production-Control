@@ -6,6 +6,7 @@ import "hadi-ui/styles.css";
 import "@/app/dark.css";
 import "@/components/charts/charts.css";
 import "./pages.css";
+import "./ahead.css";
 import { AccessRefresh } from "@/components/AccessRefresh";
 import { LineProvider } from "@/components/LineContext";
 import { TabAccessProvider } from "@/components/TabAccess";

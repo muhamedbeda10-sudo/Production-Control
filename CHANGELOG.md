@@ -8,6 +8,14 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **What moved since you last looked** (#1349): in Orders only the orders that moved light up, the old figure beside the new one, with a button for those alone.
 - In Records the photo has under it which orders its pieces went to and what it made. Today's machine opens the same panel as everywhere.
 
+## 2026-12-27 afternoon 101, Riyadh (the Report's tables and the tabs with life #1343)
+
+- Deploy note: no migration, no recorded figure changed. Way back: release 100, master `9d18b825`; the Production report's older definition is put back first (Change history), since release 100 refuses the new keys.
+- **The Report's tables and the tabs have life** (#1343, step 1 of 3): a department's figure fills its cell up to its target, in its line's colour; Achieved is a figure with a bar and its last days; each component has its drawing over its column and beside its name; a list with nothing in it is one sentence. The figures are larger and no word is under 14 px. The chosen tab of every page is a filled button, and a count stands only where something waits.
+- **A card over every figure and link of a report** (#1343): the figure's last recorded days against its target and the orders it went on, or where it stands in its list; a link says what a press opens.
+- A definition may ask for a dot a person (`dots`), a bar on the screen alone (`show: "screen"`) and shares standing side by side for each line (`each`); the Excel file does not change. No figure or rule changes, no migration.
+- Hadi 0.21.0: figures bolder than dashes, whole heads on narrow columns, lines between many columns.
+
 ## 2026-12-27 afternoon 100, Riyadh (the logo in motion, the 3D way in and new models in the menu #1350)
 
 - Deploy note: no migration, no figure changed. Way back: release 99, master `73894c26`.

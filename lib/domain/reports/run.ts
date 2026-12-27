@@ -5,7 +5,7 @@
 
 import { chartInputOf, NATIVE_FORMS, type ChartForm } from "./charts";
 import { hrefOf, pickHref } from "./links";
-import { sourceOf, type Calc } from "./sources";
+import { sourceOf, type Calc, type Reach } from "./sources";
 import { progressTone } from "@/lib/domain/tone";
 import type { Accent, Block, CardsBlock, CellRule, ChartBlock, ColumnSpec, Condition, Format, LinkSpec, MetersBlock, NotesBlock, Query, ShapeSpec, SparkSpec, TableBlock, TileIcon, TilesBlock, TileSpec, Tone, TreeBlock, XlStyle } from "./spec";
 import { fill, fillRaw, formatValue, holds, isEmpty, type Ctx, type Row } from "./template";
@@ -153,9 +153,17 @@ export interface Cell { v: unknown; t: string; h?: string; s?: string; n?: CellT
   src?: Src;
   /** What its column's rules made of it (#828): a bar's length and a scale's place (0–1), an icon (0 low, 1 mid, 2 high),
    *  a colour its condition gave. */
-  x?: CellMark }
-export interface CellMark { bar?: number; scale?: number; icon?: 0 | 1 | 2; accent?: Accent }
+  x?: CellMark;
+  /** The same figure on another day (#1343): what its last days are read by. */
+  k?: string }
+export interface CellMark { bar?: number; scale?: number; icon?: 0 | 1 | 2; accent?: Accent;
+  /** How far it came of its target, 0 to 1 (#1343). */
+  reach?: number;
+  /** Its counts, a dot each, with their colours (#1343). */
+  dots?: { n: number; accent: Accent; label: string }[] }
 export interface ColumnView { key: string; label: string; format: Format; hint?: string; meter?: boolean; screenOnly?: boolean; numeric: boolean;
+  /** What it counts, in the catalogue's words (the screen's card, #1343). */
+  about?: string;
   /** Its width in the Excel file, in characters (the definition's), else measured. */
   width?: number;
   /** The heading over it and its neighbours of the same group. */
@@ -200,7 +208,7 @@ export interface CardView {
 }
 /** A finding of a notes block: its bold lead, its words, its level (badge) and tone, its link. */
 export interface NoteView { t: string; lead?: string; b?: string; h?: string; n: CellTone }
-export interface MeterView { label: string; line?: string; v: number | null; t: string; text?: string; sub?: string; h?: string; n: CellTone; src?: Src }
+export interface MeterView { label: string; line?: string; /** The card it stands in (#1343). */ each?: string; k?: string; v: number | null; t: string; text?: string; sub?: string; h?: string; n: CellTone; src?: Src }
 export interface ChartView {
   kind: "chart"; id: string; title?: string; form: ChartForm; native: boolean; unit?: string; height?: number; empty: string; colors?: Accent[];
   /** Its size in the Excel file, in columns and rows (#999). */
@@ -307,13 +315,16 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
         // a nested value with nothing in it stays empty (#1097, Beda 16-12: a component not late shows no dash)
         if (!r || (p.nest && isEmpty(r[c.field]))) { cells.push({ v: null, t: p.nest ? "" : "—" }); continue; }
         const f = (p.formatField ? (r[p.formatField] as Format | undefined) : undefined) ?? c.format;
-        cells.push({ ...cellOf(r[c.field], f, r, ctx, formats, { tone: p.tone, link: p.link, sub: p.sub, badge: c.val.badge }, src(r, c.field)), ...(f !== c.format ? { f } : {}) });
+        const reach = trace ? undefined : reachOf(b.query, c.field);
+        cells.push({ ...cellOf(r[c.field], f, r, ctx, formats, { tone: p.tone, link: p.link, sub: p.sub, badge: c.val.badge }, src(r, c.field)), ...(f !== c.format ? { f } : {}), ...(reach ? { k: keyOf(r, reach.key) } : {}) });
       }
       if (rowTotal.length) {
         const at = p.rows.length, sum = valueCols.reduce((t, c, j) => (c.numeric && typeof cells[at + j].v === "number" ? t + (cells[at + j].v as number) : t), 0);
         cells.push(cellOf(sum, "int", first, ctx, formats, {}));
       }
       tail.forEach((c, i) => cells.push(cellOf(first[c.field], columns[p.rows.length + cols.length + rowTotal.length + i].format, first, ctx, formats, c, src(first, c.field))));
+      // a department's share is the same one on another day by what it is capped over
+      if (!trace) tail.forEach((c, i) => { const by = capOf(b.query, c.field)?.by; if (by) cells[cells.length - tail.length + i].k = keyOf(first, by); });
       return { cells, ...keysOf(first) };
     });
     const gs = [...groups.values()], at = p.rows.length;
@@ -325,7 +336,14 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
     // the shared rules over the value cells as one range (a heat map); a value's own rules over its own column
     const shared = cols.flatMap((c, j) => (c.val.rules ? [] : [j]));
     if (p.rules && shared.length) markRange(cellsOf(shared), p.rules, p.value, ctx);
-    cols.forEach((c, j) => { if (c.val.rules) markRange(cellsOf([j]), c.val.rules, c.field, ctx); });
+    cols.forEach((c, j) => {
+      if (c.val.rules) markRange(cellsOf([j]), c.val.rules, c.field, ctx);
+      const reach = trace ? undefined : reachOf(b.query, c.field);
+      if (reach) for (const { cell, row } of cellsOf([j])) {
+        const n = num(row[reach.by]), of = num(row[reach.of]);
+        if (n !== null && of) cell.x = { ...cell.x, reach: Math.max(0, Math.min(1, n / of)) };
+      }
+    });
   } else {
     columns = b.columns.map((c) => colView(c, b.query, formats));
     body = rows.map((r) => ({
@@ -334,7 +352,11 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
       ...(b.rowAction ? { action: r } : {}),
     }));
   }
-  if (!b.pivot) markRules(b.columns, body, rows, ctx);
+  if (!b.pivot) {
+    markRules(b.columns, body, rows, ctx);
+    b.columns.forEach((c, i) => { if (c.dots) body.forEach((r, j) => { r.cells[i].x = { ...r.cells[i].x, dots: c.dots!.map((d) => ({ n: Math.max(0, num(rows[j][d.field]) ?? 0), accent: d.accent, label: labelOf(b.query, d.field) })) }; }); });
+  }
+  if (!trace) for (const c of columns) { const about = sourceOf(b.query.source)?.columns.find((x) => x.id === c.key)?.about; if (about && !b.query.measures?.some((m) => m.id === c.key)) c.about = about; }
   const autoFilters = b.columnFilters ? columns.filter((c) => !c.numeric && !c.screenOnly && !(b.filters ?? []).some((f) => f.field === c.key)) : [];
   if (autoFilters.length) {
     // what a column filter reads of a row: its cell's words, in the address as `<table id>-<field>`
@@ -363,6 +385,12 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
     ...(b.pivot?.spark ? { spark: { ...b.pivot.spark, from: b.pivot.rows.length, to: columns.length - 1 - (b.pivot.after?.length ?? 0) } } : {}),
   };
 }
+
+/** What a field is held to, unless the query made a figure of its own of it. */
+const reachOf = (q: Query, field: string): Reach | undefined => (q.measures?.length ? undefined : sourceOf(q.source)?.columns.find((c) => c.id === field)?.reach);
+const capOf = (q: Query, field: string): Calc | undefined => { const c = q.measures?.length ? undefined : sourceOf(q.source)?.columns.find((x) => x.id === field)?.calc; return c?.op === "capped" ? c : undefined; };
+/** A figure's name across the days: its row's own words. */
+export const keyOf = (r: Row, fields: readonly string[]): string => fields.map((f) => key(r[f])).join("|");
 
 /** Its rows under a heading row per value of `by`, in the order met, each group's subtotal over the table's total
  *  columns (or every number column) when asked. */
@@ -421,7 +449,8 @@ function inTop(n: number, sorted: readonly number[], r: { n?: number; bottom?: b
 function colView(c: ColumnSpec, q: Query, formats: Record<string, Format>): ColumnView {
   const format = c.format ?? formats[c.field] ?? "text";
   const calc = calcsOf(q)[c.field];
-  return { key: c.field, label: c.label ?? labelOf(q, c.field), format, numeric: NUMERIC.includes(format), ...(c.hint ? { hint: c.hint } : {}), ...(c.meter ? { meter: true } : {}), ...(c.screenOnly ? { screenOnly: true } : {}), ...(c.width ? { width: c.width } : {}),
+  // a column of dots stands beside the figure's own: a name of its own, and nothing to add up
+  return { key: c.dots ? `${c.field}:dots` : c.field, label: c.label ?? labelOf(q, c.field), format, numeric: !c.dots && NUMERIC.includes(format), ...(c.hint ? { hint: c.hint } : {}), ...(c.meter ? { meter: true } : {}), ...(c.screenOnly ? { screenOnly: true } : {}), ...(c.width ? { width: c.width } : {}),
     ...(c.group ? { group: c.group } : {}), ...(c.rules ? { rules: c.rules } : {}), ...(calc ? { calc } : {}), ...(c.xl ? { xl: c.xl } : {}) };
 }
 
@@ -518,6 +547,7 @@ function metersView(b: MetersBlock, rows: readonly Row[], ctx: Ctx, trace: Trace
       const v = num(r[b.value]), h = hrefOf(b.link, r, ctx);
       return {
         label: fill(b.label, r, ctx, formats), ...(typeof r.line === "string" ? { line: r.line } : {}), v, t: formatValue(v, "pct"),
+        ...(b.each ? { each: formatValue(r[b.each], formats[b.each] ?? "text"), ...(typeof r.line === "string" && typeof r.dept === "string" ? { k: keyOf(r, ["line", "dept"]) } : {}) } : {}),
         ...(b.text ? { text: fill(b.text, r, ctx, formats) } : {}), ...(b.sub ? { sub: fill(b.sub, r, ctx, formats) } : {}), ...(h ? { h } : {}),
         n: b.tone ? toneOf(b.tone, v) : meterTone(v), ...(trace ? { src: src(r, b.value) } : {}),
       };

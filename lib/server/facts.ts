@@ -51,6 +51,15 @@ async function currentDays(at: number): Promise<{ whole: Set<number>; shifts: Se
   return { whole: new Set(cur.map(serial)), shifts: new Set(cur.filter((d) => d.shiftVer?.getTime() === at).map(serial)) };
 }
 
+/** Those of the days (ISO) whose facts of the shift ('' = Day + Night) are current: what may be drawn beside a page
+ *  without a run of the engine for it. */
+export async function daysAtHand(days: readonly string[], shift: FactShiftWord): Promise<string[]> {
+  const src = await factsSource();
+  if (!src) return [];
+  const { whole, shifts } = await currentDays(src.at);
+  return days.filter((d) => { const rd = serialOf(d); return rd !== null && (shift ? shifts : whole).has(rd); });
+}
+
 async function pass(): Promise<void> {
   const src = await factsSource();
   if (!src) return;

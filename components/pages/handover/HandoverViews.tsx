@@ -15,7 +15,7 @@ export function HandoverViews({ here, counts, mtr }: { here: HandoverStep; count
     for (const k of ["day", "shift"]) { const v = sp.get(k); if (v) q.set(k, v); }
     return `/orders?${q}`;
   };
-  const count = (v: HandoverStep) => (v === "closed" || v === "mtr" ? undefined : counts[v] ?? undefined);
+  const count = (v: HandoverStep) => (v !== "give" && v !== "tolog" ? undefined : counts[v] ?? undefined);
   return <ViewTabs label="Handover" value={here} tabs={VIEWS.filter(([v]) => v !== "mtr" || mtr).map(([value, label]) => ({ value, label, count: count(value), href: href(value) }))} />;
 }
 
