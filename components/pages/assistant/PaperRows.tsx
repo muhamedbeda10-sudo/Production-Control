@@ -23,7 +23,7 @@ function said({ kind, cells: c, looks, when }: RowShown): { much: string; what: 
   return {
     much: isNumber(much) ? formatFigure(Number(much)) : much,
     what: kind === "attendance" ? c.dept : kind === "extra" ? c.item : [c.part, c.parts_no && `# ${c.parts_no}`].filter(Boolean).join(" "),
-    where: [at, ...(kind === "attendance" ? EDITS.attendance.filter(({ key, number }) => number && key !== "present" && Number(c[key])).map(({ key, label }) => `${label} ${c[key]}`) : [c.kind, c.line, c.stage, c.machine, c.bom, c.mo, c.fg])].filter(Boolean).join(", "),
+    where: [at, ...(kind === "attendance" ? EDITS.attendance.filter(({ key, number }) => number && key !== "present" && Number(c[key])).map(({ key, label }) => `${label} ${c[key]}`) : [c.kind, c.line, c.stage, c.machine, c.bom || c.fg, c.mo, c.bom && c.fg])].filter(Boolean).join(", "),
     note: looks.includes(c.note) ? "" : c.note,
   };
 }
