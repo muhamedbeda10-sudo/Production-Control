@@ -18,3 +18,4 @@ export const ComparePage = dynamic(() => import("./plans/ComparePage").then((m) 
 export const EndedCard = dynamic(() => import("./plans/WeekCards").then((m) => m.EndedCard));
 export const LateDays = dynamic(() => import("./plans/Later").then((m) => m.LateDays));
 export const EndedAt = dynamic(() => import("./plans/Later").then((m) => m.EndedAt));
+export const WeekDays = dynamic(() => import("./plans/Later").then((m) => m.WeekDays), { loading: () => <div style={{ blockSize: 290 }} /> });

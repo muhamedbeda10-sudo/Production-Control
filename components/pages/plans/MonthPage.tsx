@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode, CSSProperties } from "react";
-import { Bridge, Chart, DataTable, Empty, Link, LyingBars, Notice, Section, Segmented, Status, useMedia, type Column } from "hadi-ui";
+import { Bridge, DataTable, Empty, Link, LyingBars, Notice, Section, Segmented, Status, useMedia, type Column } from "hadi-ui";
 import { Page } from "@/components/pages/Page";
 import { downloadWorkbook } from "@/components/downloadXlsx";
 import { LineSign } from "@/components/pages/PartSign";
@@ -9,6 +9,7 @@ import { LateBar, LeftBar } from "@/components/pages/orders/Bars";
 import { lineColor } from "@/components/pages/report/look";
 import { PlansTabs } from "@/components/pages/plans/PlansTabs";
 import { QuietHead } from "@/components/pages/QuietHead";
+import { WeekDays } from "@/components/pages/OrdersLazyViews";
 import { useOpen } from "@/components/pages/panel/useOpen";
 import { useAddress } from "@/components/pages/useAddress";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
@@ -18,7 +19,7 @@ import { ordersHref, plansHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { PlanCard, PlansOverview } from "@/lib/server/plansPage";
 import type { KindRow } from "@/lib/tracking/workRules";
-import { perDay, queueTitle, roadsTitle, weekDaysTitle, weekTitle, type StationQueue } from "@/lib/tracking/planRoads";
+import { perDay, queueTitle, roadsTitle, weekTitle, type StationQueue } from "@/lib/tracking/planRoads";
 import { STATE } from "./roadState";
 import { Strip } from "@/components/pages/strip/Strip";
 
@@ -73,8 +74,7 @@ export function MonthPage({ plan, d, late, ended }: { plan: PlansOverview; d: Pa
         {week && (
           <Section title={weekTitle(week)} note={`Transformers: ${formatFigure(week.finished)} of ${formatFigure(week.asked)} components`} end={<Link href={weekHref}>Open the week, day by day</Link>}>
             <div className="plan-two">
-              {week.days.length > 0 && <Chart title={weekDaysTitle(week)} unit="components" height={230} names figures={!phone} labels={week.days.map((x) => x.day)} onOpen={() => open(weekHref)}
-                series={[{ name: "Asked for that day", values: week.days.map((x) => x.asked), plan: true }, { name: "Finished", values: week.days.map((x) => x.finished) }]} />}
+              {week.days.length > 0 && <WeekDays week={week} phone={phone} onOpen={() => open(weekHref)} />}
               <div>
                 {week.asked > week.finished && <><h3 className="plan-h3">What is left: {some(week.asked - week.finished, "component")}</h3>
                   <LyingBars label="What is left of the week's sheet" unit="components" items={[{ label: "From earlier weeks", value: week.before.asked - week.before.finished }, { label: "From this week", value: week.asked - week.finished - (week.before.asked - week.before.finished) }].map((x) => ({ ...x, onOpen: () => open(weekHref) }))} /></>}
