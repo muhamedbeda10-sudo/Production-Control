@@ -5,6 +5,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 - **Scrap and rework have a name** (#1327): extra work takes two more kinds, Rework (a step done again: studs, grinding) and Scrap (pieces thrown away, never taken off the good ones). They stand beside the machine on Today and in Work on no order, each with its count. The kind of an extra work row is changed from its menu on All rows, one row or several, or by Claude; its quantity and its day stay, the old kind is kept in Change history. No figure changes.
+- **The assistant's panel** (#1330, ADR 0142): beside every page once the assistant is connected, and not there before. Questions and answers with their figures, links and sources, the rest of an answer on a press, the kept conversations (find, pin, name, remove), three questions ready for the page, the rows ticked on it; Setup, Factory settings has what it cost this month and its limit. No migration, no figure changed.
 
 ## 2026-12-27 afternoon 96, Riyadh (the dark look is a charcoal #1342)
 

@@ -98,7 +98,7 @@ export function RowsView({ d, feed, view, counts, canFix, canRecord, canAccept, 
   const done = (c: Change) => { setLast(c); if (c.kind === "fix") setFixing((f) => (f?.row.id === c.row.id ? null : f)); void r.afterChange(c); };
   const undo = last ? undoOf(last) : null;
   /** What the change needs when its photo was reviewed. */
-  const lockOf = (c: Change) => { const ids = c.kind === "fix" ? [c.row.id] : c.kind === "fixes" ? c.rows.map((x) => x.id) : c.ids; const rec = ids.map((id) => byId.get(id)?.recording ?? null).find((x) => x !== null && r.reviewed[x]); return rec == null ? undefined : r.reviewed[rec]; };
+  const lockOf = (c: Change) => { const ids = c.kind === "fix" ? [c.row.id] : c.kind === "fixes" ? c.rows.map((x) => x.id) : c.kind === "extra" ? c.rows.map((x) => x.id) : c.ids; const rec = ids.map((id) => byId.get(id)?.recording ?? null).find((x) => x !== null && r.reviewed[x]); return rec == null ? undefined : r.reviewed[rec]; };
   /** The answer given, the next row that asks comes up. */
   const answer = (e: LogEntry) => {
     const i = rows.findIndex((x) => x.id === e.id), next = rows[i + 1] ?? rows[i - 1];

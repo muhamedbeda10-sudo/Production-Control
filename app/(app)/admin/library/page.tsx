@@ -1,12 +1,14 @@
 import { redirect } from "next/navigation";
 import { NewCounts } from "@/components/pages/NewCounts";
-import { MapGapsView, ShiftHours, TableView } from "@/components/pages/setup/LazyViews";
+import { AssistantLimit, MapGapsView, ShiftHours, TableView } from "@/components/pages/setup/LazyViews";
 import { MapsPage } from "@/components/pages/setup/MapsPage";
 import type { SetupTab } from "@/components/pages/setup/SetupViews";
 import { GAP_TABS, gapTabOf, gapsHref } from "@/lib/domain/gaps";
 import { PRODUCT_LINES, lineParam } from "@/lib/domain/lines";
 import { LIB_TABLES, groupOf, libTable } from "@/lib/domain/planLibrary";
 import { userCan } from "@/lib/server/access";
+import { connected } from "@/lib/server/assistant/provider";
+import { assistantState } from "@/lib/server/assistant/talks";
 import { getCurrentUser, guardTab } from "@/lib/server/auth";
 import { partsGaps } from "@/lib/server/bomPartsCheck";
 import { getShiftHours } from "@/lib/server/data";
@@ -27,8 +29,8 @@ export default async function NewSetupPage({ searchParams }: { searchParams: Pro
   if (!me) redirect("/login");
   const canRead = userCan(me, "planLibrary.read"), mapLines = PRODUCT_LINES.filter((l) => userCan(me, "partsMap.edit", l));
   if (!canRead && !mapLines.length) await guardTab("/admin/library"); // refused: the usual "not open to you"
-  const sp = await searchParams, canHours = canRead && userCan(me, "settings.shiftHours"), canEdit = userCan(me, "planLibrary.edit");
-  const asked = sp.table === "hours" && canHours ? "hours" : libTable(sp.table ?? "")?.id, table = mapLines.length && (!canRead || !asked) ? "maps" : asked ?? "gaps";
+  const sp = await searchParams, canHours = canRead && userCan(me, "settings.shiftHours"), canEdit = userCan(me, "planLibrary.edit"), canLimit = connected() && canRead && userCan(me, "assistant.limit");
+  const asked = sp.table === "hours" && canHours ? "hours" : sp.table === "assistant" && canLimit ? "assistant" : libTable(sp.table ?? "")?.id, table = mapLines.length && (!canRead || !asked) ? "maps" : asked ?? "gaps";
   const counts = <NewCounts d={await pageDay(sp)} />;
 
   if (table === "maps" || table === "gaps") {
@@ -42,9 +44,13 @@ export default async function NewSetupPage({ searchParams }: { searchParams: Pro
     if (gap === "maps") return <>{counts}<MapGapsView key={line ?? "TR"} line={line ?? "TR"} found={await timed("new.setup.gaps", () => partsGaps(line ?? "TR"))} tabs={tabs} here="gaps:maps" /></>;
     return <>{counts}<TableView key={gap} view={await libraryView("gaps", sp.model ?? null, gap)} content={null} title="Parts maps" tabs={tabs} here={`gaps:${gap}`} canEdit={canEdit} /></>;
   }
-  const group = table === "hours" ? "settings" : groupOf(libTable(table)!), title = group === "forms" ? "Forms" : "Factory settings";
-  const tabs: SetupTab[] = [...LIB_TABLES.filter((s) => groupOf(s) === group).map((s) => ({ value: s.id as string, label: s.title, href: at(s.id) })), ...(canHours && group === "settings" ? [{ value: "hours", label: "Shift hours", href: at("hours") }] : [])];
+  const group = table === "hours" || table === "assistant" ? "settings" : groupOf(libTable(table)!), title = group === "forms" ? "Forms" : "Factory settings";
+  const tabs: SetupTab[] = [...LIB_TABLES.filter((s) => groupOf(s) === group).map((s) => ({ value: s.id as string, label: s.title, href: at(s.id) })), ...(canHours && group === "settings" ? [{ value: "hours", label: "Shift hours", href: at("hours") }] : []), ...(canLimit && group === "settings" ? [{ value: "assistant", label: "Assistant", href: at("assistant") }] : [])];
   if (table === "hours") return <>{counts}<ShiftHours hours={await getShiftHours()} tabs={tabs} here="hours" /></>;
+  if (table === "assistant") {
+    const month = await assistantState();
+    return <>{counts}<AssistantLimit key={month.most} month={month} tabs={tabs} here="assistant" /></>;
+  }
   const inside = libTable(table)!.content;
   const [view, content] = await Promise.all([libraryView(table, null), inside ? libraryView(inside.table, null) : null]);
   return <>{counts}<TableView key={table} view={view} content={content} title={title} tabs={tabs} here={table} canEdit={canEdit} /></>;
