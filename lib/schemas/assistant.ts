@@ -23,6 +23,9 @@ export const askSchema = z.object({
 
 export const askIdSchema = z.object({ id: id("This question is not there any more.") });
 
+/** The press on a change it prepared: saved, or left. */
+export const cardSchema = z.object({ id: id("This change is not there any more."), save: z.boolean() });
+
 /** One thing of a talk at a time. */
 export const talkSchema = z.object({
   id: id(GONE),
