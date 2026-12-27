@@ -97,7 +97,12 @@ export interface ColumnSpec {
   /** A dot for each one of these number fields' count, in its colour (who came, who was absent), in place of the figure
    *  (#1343, the screen only: the file writes the field's figure). */
   dots?: { field: string; accent: Accent }[];
+  /** The small drawing before its words: of the component, the line or the machine they name; none = no drawing. Without
+   *  it a component's column draws its own (#1373, the screen only). */
+  sign?: ColumnSign;
 }
+export const COLUMN_SIGNS = ["component", "line", "machine", "none"] as const;
+export type ColumnSign = (typeof COLUMN_SIGNS)[number];
 
 /** A colour of the Excel file's own keys (#999): one of the look's accents, or any colour as #RRGGBB. The screen keeps
  *  the design system's colours, so a free colour is for the file only. */

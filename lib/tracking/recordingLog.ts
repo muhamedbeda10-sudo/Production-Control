@@ -281,7 +281,7 @@ export function fixedFields(before: readonly Cell[], after: readonly Cell[]): st
 }
 
 /** An MO whose figures a fix or a void would move, from -> to. */
-export interface MovedMo { mo: string; line: string; was: { done: number; status: string }; now: { done: number; status: string } }
+export interface MovedMo { mo: string; /** Its BoM, for its name on a screen; a panel's or a box's FG. */ bom?: string; line: string; was: { done: number; status: string }; now: { done: number; status: string } }
 
 /** An MO's own figures, the line's projection left out (ADR 0062): a paper on one order moves every later order's
  *  projected finish, which is not a figure of theirs that moved. */

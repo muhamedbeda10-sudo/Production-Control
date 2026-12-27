@@ -164,8 +164,8 @@ export function searchHits(
   for (const o of rankOrders(orders, text)) {
     const line = lineOf(o.line);
     hits.push(...hit(
-      "order", `order|${o.mo}`, o.mo,
-      [o.bom, o.soi, o.customer, o.status === "closed" ? "closed" : ""].map((v) => (v ?? "").trim()).filter(Boolean).join(" · "),
+      "order", `order|${o.mo}`, (o.bom ?? "").trim() || o.mo,
+      [(o.bom ?? "").trim() ? o.mo : "", o.soi, o.customer, o.status === "closed" ? "closed" : ""].map((v) => (v ?? "").trim()).filter(Boolean).join(" · "),
       [tracker(line, o.mo, o.status === "closed"), trace(traceHref({ mo: o.mo }))],
     ));
   }

@@ -68,10 +68,12 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
   const open = records.find((r) => r.key === (show || (one ? "" : "papers")));
   const facts = [row?.kva && line === "TR" ? `${row.kva} kVA` : row?.kva, row?.soi, ...(row?.facts ?? []).map((x) => (x.label === "Rating" ? x.value : `${x.label} ${x.value}`))].filter(Boolean).join(", ");
 
+  // an order is named by its BoM, its own number under it (Beda 27-12)
+  const named = page.scope === "mo" ? page.bom || page.name : page.name;
   const main = (
     <div className="new-order-main">
-      <PageHead named title={<>{page.name} <IconButton label={`Copy ${page.name}`} icon={<Copy size={16} aria-hidden />} onClick={() => copy(page.name)} />{closed && <> <Badge>Closed</Badge></>}{row && (row.urgent || row.priority) && <> <Badge>Urgent</Badge></>}{page.noPartsMap && <> <Status tone="warning">No parts map</Status></>}</>}
-        sub={<>{page.scope === "mo" ? page.bom && <Link href={hrefOf({ bom: page.bom })}>{page.bom}</Link> : one && many(one.rows.length, "order")}{facts && `, ${facts}`}
+      <PageHead named title={<>{named} <IconButton label={`Copy ${named}`} icon={<Copy size={16} aria-hidden />} onClick={() => copy(named)} />{closed && <> <Badge>Closed</Badge></>}{row && (row.urgent || row.priority) && <> <Badge>Urgent</Badge></>}{page.noPartsMap && <> <Status tone="warning">No parts map</Status></>}</>}
+        sub={<>{page.scope === "mo" ? page.bom && <>{page.name} <IconButton label={`Copy ${page.name}`} icon={<Copy size={16} aria-hidden />} onClick={() => copy(page.name)} /> <Link href={hrefOf({ bom: page.bom })}>Every order of it</Link></> : one && many(one.rows.length, "order")}{facts && `, ${facts}`}
           {page.siblings.length > 0 && <>. Its family: {page.siblings.map((s, i) => <span key={s}>{i > 0 && ", "}<Link href={hrefOf({ bom: s })}>{s}</Link></span>)}</>}</>}
         actions={<>
           {records.map((r) => <Button key={r.key} aria-pressed={r === open} onClick={() => setShow(r === open ? "" : r.key)}>{r.label}</Button>)}
@@ -137,8 +139,8 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
             <header><b>{group.label}, {many(group.rows.length, "order")}</b><Link href={orders}>Back</Link></header>
             {group.rows.map((r) => { const l = page.late[r.mo.toUpperCase()]; return (
               <Link key={`${r.mo}|${r.months[0] ?? ""}`} href={hrefOf({ mo: r.mo })} aria-current={r.mo === page.name ? "page" : undefined}>
-                <b>{r.mo}</b>{l ? <Status tone="danger">{days(l.daysLate)}</Status> : <span />}
-                <span className="hd-muted">{r.heldPart || r.bom}</span><span className="hd-muted">{formatFigure(r.left)} left</span>
+                <b>{r.bom || r.mo}</b>{l ? <Status tone="danger">{days(l.daysLate)}</Status> : <span />}
+                <span className="hd-muted">{[r.mo, r.heldPart].filter(Boolean).join(", ")}</span><span className="hd-muted">{formatFigure(r.left)} left</span>
               </Link>); })}
           </nav>
         )}

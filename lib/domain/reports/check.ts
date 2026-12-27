@@ -12,7 +12,7 @@ import { sourceOf } from "./sources";
 import {
   ACCENTS, AGGS, BLOCK_KINDS, CONDITION_OPS, FILTER_KINDS, FORMATS, ICON_SETS, OUTPUTS, NEWEST_DAY, PERIOD_DEFAULTS, REPORT_KINDS, REPORT_LIMITS as L, REPORT_SPEC_V, RESERVED_SLUGS, RULE_KINDS, SCHEDULE_EVERY, SEND_TO, SLUG_RE, TILE_ICONS, TONES, WEEKDAYS,
   type Block, type FilterKind, type PresetSpec, type ScheduleSpec, type CellRule, type ColumnSpec, type Condition, type FilterSpec, type LinkSpec, type Measure, type PageSpec, type Query, type ReportLook, type ReportSpec, type SectionSpec, type SheetSpec, type ExcelNav, type PrintSpec, type VariantSpec, PAPERS, OPEN_CELLS, DATE_FORMATS,
-  SHAPES, SPARK_KINDS, XL_ALIGNS, XL_BORDERS, XL_VALIGNS, type ShapeSpec, type SparkSpec, type XlColor, type XlStyle,
+  SHAPES, SPARK_KINDS, XL_ALIGNS, XL_BORDERS, XL_VALIGNS, type ShapeSpec, type SparkSpec, type XlColor, type XlStyle, COLUMN_SIGNS,
 } from "./spec";
 import { slotsOf } from "./template";
 
@@ -185,7 +185,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
 
   const column = (c: unknown, fields: Set<string>, at: string): ColumnSpec | null => {
     if (!isObj(c)) { err(at, "must be {field, label?, …}"); return null; }
-    unknownKeys(c, at, ["field", "label", "format", "tone", "badge", "link", "pick", "sub", "width", "empty", "hint", "meter", "screenOnly", "show", "group", "rules", "xl", "dots"]);
+    unknownKeys(c, at, ["field", "label", "format", "tone", "badge", "link", "pick", "sub", "width", "empty", "hint", "meter", "screenOnly", "show", "group", "rules", "xl", "dots", "sign"]);
     const field = fieldIn(c.field, fields, `${at}.field`);
     if (!field) return null;
     const out: ColumnSpec = { field };
@@ -219,6 +219,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
       return df && accent ? [{ field: df, accent }] : [];
     });
     if (dots.length) out.dots = dots;
+    const sign = oneOf(c.sign, COLUMN_SIGNS, `${at}.sign`); if (sign) out.sign = sign;
     return out;
   };
 

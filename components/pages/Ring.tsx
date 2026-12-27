@@ -1,6 +1,6 @@
 "use client";
 
-import { ALargeSmall, ClipboardList, Copy, FileText, History, Map as MapIcon, MessageSquareText, Search, Waypoints, Workflow, ExternalLink } from "lucide-react";
+import { ALargeSmall, ClipboardList, Copy, FileText, History, Map as MapIcon, MessageSquareQuote, MessageSquareText, Search, Waypoints, Workflow, ExternalLink } from "lucide-react";
 import { ActionRing, type Command, type RingItem, type RingOf } from "hadi-ui";
 import { NAV_ICON } from "@/components/NavBits";
 import { useCanSee } from "@/components/TabAccess";
@@ -16,7 +16,7 @@ const linkOf = (row: Element | null) => row?.querySelector<HTMLAnchorElement>('a
 /** The round menu (#1331): on a row that names an order, what is done to an order; on a machine's or a recorded row what
  *  its page offers;
  *  elsewhere the pages, the macros (#1367) and the frame's own helpers. Nothing stands in it that has no place on a page. */
-export default function Ring({ onGo, pages, name, go, onSearch, onSize, onMacros }: { /** Goes to an address, or does what leads away, asking first where typed work would be lost. */ onGo: (to: string | (() => void)) => void; /** The macros, for the search. */ onMacros: (all: Command[]) => void; pages: NavPage[]; /** Of the page on screen. */ name: string; go: (p: NavPage) => string; onSearch: () => void; onSize: () => void }) {
+export default function Ring({ onGo, pages, name, go, onSearch, onSize, cards, onCards, onMacros }: { /** The cards on hover: on or off, and the turn of it. */ cards: boolean; onCards: () => void; /** Goes to an address, or does what leads away, asking first where typed work would be lost. */ onGo: (to: string | (() => void)) => void; /** The macros, for the search. */ onMacros: (all: Command[]) => void; pages: NavPage[]; /** Of the page on screen. */ name: string; go: (p: NavPage) => string; onSearch: () => void; onSize: () => void }) {
   const copy = useCopy(), closed = useCanSee()("/trace") ? undefined : "Your account does not open an order's page";
   const macros = useMacros({ onGo, onMacros });
 
@@ -39,6 +39,7 @@ export default function Ring({ onGo, pages, name, go, onSearch, onSize, onMacros
     { id: "macros", label: "Macros", icon: <Workflow size={SIZE} />, says: "Several steps in one press: the ready ones and your own", items: macros.items },
     { id: "search", label: "Search", icon: <Search size={SIZE} />, says: "Find an order, a BoM or a page", run: onSearch },
     { id: "size", label: "Size", icon: <ALargeSmall size={SIZE} />, says: "How large the words and rows are", run: onSize },
+    { id: "cards", label: cards ? "Cards off" : "Cards on", icon: <MessageSquareQuote size={SIZE} />, says: cards ? "No card opens over what the mouse rests on" : "A card opens over what the mouse rests on", run: onCards },
   ] });
 
   const find = (at: Element | null): RingOf => {

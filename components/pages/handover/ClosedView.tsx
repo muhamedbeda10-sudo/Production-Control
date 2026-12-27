@@ -7,6 +7,7 @@ import { Button, Chart, DataTable, DateRange, Empty, Link, Notice, Status, type 
 import { DataPage } from "hadi-ui/templates";
 import { setCloseoutStatus } from "@/app/handover/actions";
 import { downloadXlsx } from "@/components/downloadXlsx";
+import { OrderName, orderWords } from "@/components/pages/OrderName";
 import { useGo } from "@/components/pages/useAddress";
 import { usePrinting } from "@/components/pages/usePrinting";
 import { CLOSEOUT_OPEN_STATUS } from "@/lib/domain/closeout";
@@ -59,7 +60,7 @@ export function ClosedView({ data, rows, d, can, counts, mtr }: ViewProps & { da
     ...data.series.map((s): Column<Day> => ({ id: s, header: s, value: (x) => x.byProduct[s] ?? 0, kind: "number", width: 115, total: "sum", ...plain, cell: (x) => (x.byProduct[s] ? formatFigure(x.byProduct[s]) : NONE) })),
   ];
   const one: Column<ClosedRowView>[] = [
-    { id: "mo", header: "Order", value: (r) => r.mo, width: 190, pinned: true, cell: (r) => (r.mo ? <Link href={dayHref(traceHref({ mo: r.mo, line: resolveLine(r.line) }), d)}>{r.mo}</Link> : <span className="hd-muted">No order named</span>) },
+    { id: "mo", header: "BoM", value: (r) => orderWords(r.bom, r.mo ?? ""), width: 190, pinned: true, cell: (r) => (r.mo || r.bom ? <OrderName bom={r.bom} mo={r.mo ?? "No order named"} href={r.mo ? dayHref(traceHref({ mo: r.mo, line: resolveLine(r.line) }), d) : undefined} /> : <span className="hd-muted">No order named</span>) },
     { id: "product", header: "Component", value: (r) => r.product, width: 150 },
     { id: "qty", header: "Pieces", value: (r) => r.qty, kind: "number", width: 95, total: "sum", cell: (r) => <b>{formatFigure(r.qty)}</b> },
     { id: "number", header: "ERP number", value: (r) => r.closeoutMo || null, width: 175, cell: (r) => r.closeoutMo || <Status tone="warning">None typed</Status> },
@@ -78,7 +79,7 @@ export function ClosedView({ data, rows, d, can, counts, mtr }: ViewProps & { da
           <Choice label="Each row counts on" all={`By ${CLOSED_BASIS_LABEL.closed.toLowerCase()}`} value={basis === "closed" ? "" : basis} onChange={(b) => go({ basis: b })} options={CLOSED_BASES.filter((b) => b !== "closed").map((b) => ({ value: b, label: `By ${CLOSED_BASIS_LABEL[b].toLowerCase()}` }))} />
         </>} on={(period.range === "30d" ? 0 : 1) + (basis === "closed" ? 0 : 1)} onClear={() => go({ range: "", from: "", to: "", basis: "" })} />{msg && <div className="new-says"><Notice tone={msg.ok ? "success" : "danger"}>{msg.text}</Notice></div>}</>}
       table={<div className="new-list new-plans">
-        {!data.products.length ? <Empty title="Nothing was closed in these days" action={log} /> : <>
+        {!data.products.length ? <DataTable fill label="Closed on the ERP" noun={{ one: "row", other: "rows" }} columns={one} rows={[]} rowKey={(r) => String(r.id)} empty={<Empty title="Nothing was closed in these days" action={log} />} /> : <>
           <DataTable name="handover-closed" label="Closed, by component" zoom={false} noun={{ one: "component", other: "components" }} columns={products} rows={data.products} rowKey={(p) => p.series}
             note={<>{CLOSED_HOW.counts}{prev && ` The days before: ${before}.`}</>} />
           <DataTable name="handover-closed-rows" label="Closed, row by row" noun={{ one: "row", other: "rows" }} phone="cards" columns={one} rows={rows} rowKey={(r) => String(r.id)} pageSize={printing ? 100000 : 25}
