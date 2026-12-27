@@ -18,6 +18,9 @@ export const PLACES = {
   late_orders: { about: "the late orders by who to call, and what will be late", path: "/orders", takes: { line: "line" } },
   plans: { about: "will each month plan finish, what is left by type, the queues of the stations", path: "/plans", takes: { line: "of" } },
   week_plan: { about: "the transformers' plan of the week, day by day", path: "/plans", takes: {}, fixed: { view: "week" } },
+  working_now: { about: "the orders the papers of the day worked on, by which machine and how many pieces", path: "/orders", takes: { day: "day", shift: "shift", line: "line" }, fixed: { view: "now" } },
+  finished_orders: { about: "the finished orders, and which finished: made, or handed over", path: "/orders", takes: { day: "day", line: "line" }, fixed: { view: "finished" } },
+  every_plan: { about: "the month plans of the lines: when each came, what was added or cancelled, made and left", path: "/plans", takes: {}, fixed: { view: "all" } },
   delay_notes: { about: "the delay reasons, where a reason is written", path: "/orders", takes: { line: "line", search: "find" }, fixed: { view: "delays" } },
   order: { about: "one order whole", path: "/trace", takes: { order: "mo", line: "line" } },
   records: { about: "the recorded rows of a day", path: "/records", takes: { day: "day", shift: "shift", search: "q" } },
@@ -49,6 +52,7 @@ export function hrefOfPlace(id: PlaceId, with_: Readonly<Record<string, string |
 
 const OPENS: Partial<Record<SourceId, PlaceId>> = {
   orders: "orders", lines: "orders", moStages: "orders", missingParts: "orders", atRisk: "orders", componentFinish: "orders", stuckWork: "orders", wipAging: "orders", delays: "delay_notes",
+  workedOrders: "working_now", orderWork: "working_now", finishedOrders: "finished_orders", monthPlans: "plans", planChanges: "every_plan", weekPlan: "week_plan",
   papers: "records", extraWork: "records", attendance: "attendance", deptAttendance: "attendance", stops: "stops", mtr: "deliveries", notSupplied: "handover", checks: "checks", quality: "checks",
 };
 /** The page where the rows of a read stand, for the sources under an answer. */
@@ -60,11 +64,8 @@ export function hrefOfRead(id: SourceId, at: { day?: string; line?: ProductLine 
 /** Views that no button opens and a question can be asked on: the page's path, the words of its address, what it is. */
 const VIEWS: readonly { path: string; when?: Readonly<Record<string, string>>; about: string }[] = [
   { path: "/orders", when: { view: "station" }, about: "the open orders of a line under the station each stands at" },
-  { path: "/orders", when: { view: "now" }, about: "the orders the papers of the day worked on, by which machine and how many pieces" },
-  { path: "/orders", when: { view: "finished" }, about: "the finished orders, and which finished: made, or handed over" },
   { path: "/today", when: { view: "outside" }, about: "the work of the day or the month on no order" },
   { path: "/plans", when: { view: "compare" }, about: "a list that was sent, beside the plan" },
-  { path: "/plans", when: { view: "all" }, about: "the month plans of a line: when each came, what was added or cancelled, made and left" },
   { path: "/orders", when: { view: "handover", step: "tolog" }, about: "what was sent out and is not in the closing log yet" },
   { path: "/orders", when: { view: "handover", step: "logged" }, about: "the closing log, its orders waiting for their number on the ERP" },
   { path: "/orders", when: { view: "handover", step: "closed" }, about: "the orders closed on the ERP" },

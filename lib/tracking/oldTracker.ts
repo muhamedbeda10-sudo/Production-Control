@@ -36,7 +36,7 @@ export function monthName(c: Cell | null | undefined): string | null {
 }
 
 // The TX plan's components as the old tracker's items (the plan's codes, but the arrester bracket is AR here, AB on the plan)
-const TX_ITEM_PART: Partial<Record<Item, string>> = { CF: TX_PART.CF, TC: TX_PART.TC, TN: TX_PART.TN, CB: TX_PART.CB, MB: TX_PART.MB, AR: TX_PART.AB };
+export const TX_ITEM_PART: Partial<Record<Item, string>> = { CF: TX_PART.CF, TC: TX_PART.TC, TN: TX_PART.TN, CB: TX_PART.CB, MB: TX_PART.MB, AR: TX_PART.AB };
 const stagesOf = (line: PlanOrderLine, part: string | undefined): PlanCell[] => line.parts.find((p) => p.part === part)?.stages ?? [];
 /** The Log's TX component names (lower case) as the old tracker's items (Trace, shot blast, the Machine plan). */
 export const TX_ITEM: Readonly<Record<string, Item>> = Object.fromEntries(

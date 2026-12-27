@@ -1,0 +1,73 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { sourceOf, type SourceId } from "@/lib/domain/reports/sources";
+
+// The Orders and Plans pages' reads as rows (#1332): the loaders lay the pages' own feeds flat, and every sum over the
+// rows is the page's. The feeds stand in here; `npm run trial:assistant -- --dry` holds them against a real copy.
+vi.mock("server-only", () => ({}));
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, unstable_cache: (f: unknown) => f }));
+vi.mock("@/lib/server/perInputs", () => ({ oncePerInputs: (f: unknown) => f }));
+const feeds = { workingOn: vi.fn(), finishedOrders: vi.fn(), monthPlans: vi.fn(), weekPlan: vi.fn(), plansOverview: vi.fn() };
+vi.mock("@/lib/server/ordersNow", () => ({ workingOn: (...a: unknown[]) => feeds.workingOn(...a), finishedOrders: (...a: unknown[]) => feeds.finishedOrders(...a) }));
+vi.mock("@/lib/server/planViews", () => ({ monthPlans: (...a: unknown[]) => feeds.monthPlans(...a), weekPlan: (...a: unknown[]) => feeds.weekPlan(...a) }));
+vi.mock("@/lib/server/plansPage", () => ({ plansOverview: (...a: unknown[]) => feeds.plansOverview(...a) }));
+
+const DAY = "2026-12-26";
+const load = async (id: SourceId, shift: "full" | "night" = "full") => {
+  const { loadSource } = await import("@/lib/server/reports/sources");
+  const rows = await loadSource(id, { day: DAY, from: DAY, to: DAY, shift, month: null, now: new Date(`${DAY}T09:00:00Z`) });
+  // the rows hold what the catalogue says, no more and no less
+  for (const r of rows) expect(Object.keys(r).sort(), id).toEqual(sourceOf(id)!.columns.map((c) => c.id).sort());
+  return rows;
+};
+beforeEach(() => { for (const f of Object.values(feeds)) f.mockReset().mockResolvedValue(null); });
+
+describe("#1332: what is worked on, what finished, how the plans stand", () => {
+  it("nothing recorded is no row", async () => {
+    for (const id of ["workedOrders", "orderWork", "finishedOrders", "monthPlans", "planChanges", "weekPlan"] as const) expect(await load(id)).toEqual([]);
+  });
+
+  it("a row an order, and a row for each machine on it; the pieces on no order keep a row and why", async () => {
+    const order = (mo: string, line: string, work: object[], pieces: number) => ({ key: mo, mo, bom: "B1", soi: "S1", customer: "C", line, type: "100 kVA", due: "2026-12-20", daysLate: 6, left: 3, required: 5, urgent: true, work, pieces, made: 2, next: "Welding", holds: "" });
+    feeds.workingOn.mockResolvedValue({ day: DAY, rows: [order("1-1", "TR", [{ stage: "Cutting", machine: "Bodor 1", pieces: 30 }, { stage: "Welding", machine: "", pieces: 12 }], 42)], off: [{ line: "MB", why: "waiting", pieces: 9 }] });
+    const orders = await load("workedOrders", "night"), work = await load("orderWork");
+    expect(feeds.workingOn.mock.calls[0]).toEqual([DAY, ["TR", "LV", "MB"], "night"]);
+    expect(orders).toMatchObject([{ mo: "1-1", pieces: 42, made: 2, planned: 5, left: 3, daysLate: 6, urgent: "yes", next: "Welding", holds: null }]);
+    expect(work).toMatchObject([{ mo: "1-1", machine: "Bodor 1", pieces: 30, noOrder: "" }, { mo: "1-1", machine: null, stage: "Welding", pieces: 12 }, { line: "MB", mo: null, pieces: 9, noOrder: "wait for another part of their unit" }]);
+  });
+
+  it("which finished, and a day that is only known to be that one or before", async () => {
+    const row = (mo: string, kind: string, madeOn: string | null, handedOn: string | null) => ({ key: mo, mo, bom: "", soi: "", customer: "", line: "TR", type: "", months: ["November 2026", "December 2026"], units: 4, due: null, kind, here: kind === "here" ? 1 : 0, madeOn, handedOn, closing: "none" });
+    feeds.finishedOrders.mockResolvedValue({ day: DAY, first: "2026-12-03", mtrTo: null, rows: [row("1", "here", "2026-12-24", null), row("2", "handed", "2026-12-03", "2026-12-05"), row("3", "made", null, null)] });
+    expect(await load("finishedOrders")).toMatchObject([
+      { mo: "1", kind: "Made, Area 2 to take", here: 1, madeOn: "2026-12-24", orBefore: "", months: "November 2026, December 2026", closing: "Not logged" },
+      { mo: "2", kind: "Handed over", handedOn: "2026-12-05", orBefore: "yes" }, { mo: "3", kind: "Made", madeOn: null, orBefore: "" },
+    ]);
+  });
+
+  it("the plan of the month in work has its pace, an older one none; each change is a row of its day", async () => {
+    const plan = (month: string, x: object) => ({ key: month, line: "TR", month, file: "f.xlsx", came: "2026-12-09", typed: null, orders: 3, planned: 10, made: 4, left: 6, late: 1, added: 1, changed: 0, cancelled: 1, fromSheet: 1, later: 0, days: [], ...x });
+    feeds.monthPlans.mockResolvedValue([
+      plan("December 2026", { days: [{ day: "2026-12-09", file: "f.xlsx", moves: [{ kind: "added", mo: "7", units: 5, words: "", reason: "" }] }, { day: "2026-12-18", file: null, moves: [{ kind: "cancelled", mo: "8", units: 2, words: "Was 2", reason: "customer" }] }] }),
+      plan("November 2026", { left: 2 }),
+    ]);
+    feeds.plansOverview.mockResolvedValue({ roads: [{ line: "TR", month: "December 2026", planned: 10, done: 4, left: 6, workDays: 4, state: "short", pace: 1.2, needs: 1.5, end: 8.8 }] });
+    expect(await load("monthPlans")).toMatchObject([
+      { month: "December 2026", inWork: "yes", planned: 10, made: 4, left: 6, state: "Will not finish at this pace", pace: 1.2, end: 9 },
+      { month: "November 2026", inWork: "", left: 2, state: null, pace: null, end: null },
+    ]);
+    expect(await load("planChanges")).toMatchObject([{ mo: "7", day: "2026-12-09", change: "added", units: 5, what: null, from: "file" }, { mo: "8", change: "cancelled", what: "Was 2", from: "typed", reason: "customer" }]);
+  });
+
+  it("the week by day, order and component adds up to what the page says of it", async () => {
+    const cell = (req: number, finish: number) => ({ req, finish, na: 0, osp: 0, over: 0, cut: req, weld: 0, shb: 0, delivered: 0, mos: [] });
+    const row = (mos: string[], items: object, orders?: object[]) => ({ bom: "B", soi: "S", description: null, urgent: false, mos, req: 0, items, orders });
+    feeds.weekPlan.mockResolvedValue({ plan: { planNo: 52, req: 30, covered: 13, days: [
+      { iso: "2026-12-20-balance", isPast: true, rows: [row(["1"], { CF: cell(4, 4) })] },
+      { iso: "2026-12-24", isPast: true, rows: [row(["2", "3"], { TN: cell(16, 9) }, [{ mo: "2", items: { TN: cell(10, 9) } }, { mo: "3", items: { TN: cell(6, 0) } }])] },
+      { iso: "2026-12-27", isPast: false, rows: [row(["4"], { TN: cell(10, 0) })] },
+    ] } });
+    const rows = await load("weekPlan"), sum = (k: string) => rows.reduce((s, r) => s + Number(r[k]), 0);
+    expect([sum("asked"), sum("finished"), sum("left")]).toEqual([30, 13, 17]);
+    expect(rows).toMatchObject([{ mo: "1", day: null, carried: "yes", passed: "", component: "Core" }, { mo: "2", day: "2026-12-24", passed: "yes", left: 1 }, { mo: "3", left: 6 }, { mo: "4", passed: "" }]);
+  });
+});

@@ -5,6 +5,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 - **The assistant's panel** (#1330, ADR 0142): beside every page once the assistant is connected, and not there before. Questions and answers with their figures, links and sources, the rest of an answer on a press, the kept conversations (find, pin, name, remove), three questions ready for the page, the rows ticked on it; Setup, Factory settings has what it cost this month and its limit. No migration, no figure changed.
+- **What is worked on, what finished, how the plan stands** (#1332): six more sets for the assistant and the reports, read off the Orders and Plans pages' own feeds: the orders worked on and by which machine, the finished orders and which finished, the month plans with their pace, what changed in them, the week plan by order and component. Three lines; the week plan is the transformers' alone. No migration, no figure changed.
 
 ## 2026-12-27 afternoon 96, Riyadh (the dark look is a charcoal #1342)
 

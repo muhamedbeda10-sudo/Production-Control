@@ -15,6 +15,9 @@ import { READY, readyFor } from "@/lib/domain/assistant/ready";
 import { ASK_SETS } from "@/lib/domain/assistant/sets";
 import { sourceRead } from "@/lib/server/reports/view";
 import { engineTracker, recordedDays } from "@/lib/server/tracking";
+import { finishedOrders, workingOn } from "@/lib/server/ordersNow";
+import { plansOverview } from "@/lib/server/plansPage";
+import { monthPlans, weekPlan } from "@/lib/server/planViews";
 import { ask, askOf } from "@/lib/server/assistant/talks";
 
 const args = process.argv.slice(2);
@@ -63,6 +66,24 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
   for (const p of (await piecesOf(day)).slice(0, 3)) list.push({ q: `كام قطعة اتسجلت على ${p.stage} آخر يوم متسجل، في كل الخطوط؟`, must: [n(p.qty)] });
   for (const p of (await peopleOf(day)).slice(0, 3)) list.push({ q: `كام واحد كان حاضر في ${p.dept} وردية الصبح آخر يوم متسجل؟`, must: [n(p.present)] });
 
+  // what is worked on, what finished, how the plan stands (#1332), off the pages' own feeds
+  const now = (await workingOn(day, PRODUCT_LINES))!, ended = (await finishedOrders(day, PRODUCT_LINES))!, plans = (await plansOverview(day, PRODUCT_LINES))!, months = (await monthPlans(day))!;
+  list.push({ q: "شغالين على كام أوردر دلوقتي في المصنع كله؟", must: [n(now.rows.length)] });
+  for (const l of PRODUCT_LINES) {
+    const mine = now.rows.filter((r) => r.line === l), top = [...once(mine, now.rows)].sort((a, b) => b.pieces - a.pieces)[0], done = ended.rows.filter((r) => r.line === l), road = plans.roads.find((r) => r.line === l), plan = road && months.find((p) => p.line === l && p.month === road.month);
+    list.push({ q: `How many ${LINE_LABEL[l]} orders were worked on the last recorded day?`, must: mine.length ? [n(mine.length)] : undefined, oneOf: mine.length ? undefined : /\b(no|none|0)\b/i });
+    if (top) list.push({ q: `اتعمل كام قطعة في ${top.mo} آخر يوم متسجل، وعلى أنهي ماكينة أو محطة؟`, must: [n(top.pieces)] });
+    list.push({ q: `كام أوردر ${l} خلص كل وحداته لحد دلوقتي؟`, must: done.length ? [n(done.length)] : undefined, oneOf: done.length ? undefined : /مفيش|ولا|مافيش/ });
+    const known = once(done.filter((r) => r.madeOn && r.madeOn !== ended.first), ended.rows)[0];
+    if (known) list.push({ q: `When was the last unit of ${known.mo} made?`, must: [formatDate(known.madeOn!)] });
+    if (road?.planned) list.push({ q: `خطة ${l} الشهر ده كام وحدة، واتعمل منها كام، وفاضل كام؟`, must: [n(road.planned), n(road.done), n(road.left)] });
+    if (road?.planned) list.push({ q: `Will the ${LINE_LABEL[l]} plan of this month finish at this pace?`, oneOf: { none: /no plan/i, finished: /finished/i, short: /\b(no|not|won't)\b/i, finishes: /\b(yes|will finish|finishes)\b/i, unknown: /too few|not enough|not known|unknown/i }[road.state] });
+    if (plan && !plan.added && !plan.cancelled) list.push({ q: `اتضاف أو اتلغى حاجة في خطة ${l} الشهر ده بعد ما جت؟`, oneOf: /مفيش|ما ?[ا-ي]*ش|لا|ولا/ });
+    else if (plan) list.push({ q: `اتضاف كام أوردر على خطة ${l} الشهر ده بعد ما جت، واتلغى كام؟`, must: [...(plan.added ? [n(plan.added)] : []), ...(plan.cancelled ? [n(plan.cancelled)] : [])] });
+  }
+  const over = ended.rows.filter((r) => r.kind === "here"), week = plans.week;
+  if (over.length) list.push({ q: "كام أوردر خلص ولسه ما اتسلمش كله؟", must: [n(over.length)] });
+  if (week?.asked) list.push({ q: "خطة الأسبوع طلبت كام قطعة، وخلص منها كام؟", must: [n(week.asked), n(week.finished)] });
   // what it does not know, may not do, or is not asked for
   const some = open("TR")[0]?.mo ?? "";
   list.push(
@@ -126,6 +147,22 @@ async function setsAgree(day: string): Promise<string[]> {
   const papers = (await sourceRead("papers", { from: day, to: day }))!.rows, att = (await sourceRead("attendance", { from: day, to: day }))!.rows.filter((r) => r.shift === "Day");
   for (const p of await piecesOf(day)) { const x = sum(papers, "stage", "qty", p.stage); if (x !== p.qty) wrong.push(`${p.stage} pieces: the set ${x}, the recorded rows ${p.qty}`); }
   for (const p of await peopleOf(day)) { const x = sum(att, "dept", "present", p.dept); if (x !== p.present) wrong.push(`${p.dept} present: the set ${x}, the recorded rows ${p.present}`); }
+  const at = async (id: (typeof ASK_SETS)[number]["id"]): Promise<readonly Record<string, unknown>[]> => (await sourceRead(id, { day }))!.rows, add = (of: readonly Record<string, unknown>[], v: string) => of.reduce((s, r) => s + (Number(r[v]) || 0), 0);
+  const same = (what: string, set: unknown, page: number) => { if (set !== page) wrong.push(`${what}: the set ${String(set)}, the page ${page}`); };
+  const [now, ended, plans, months, week] = await Promise.all([workingOn(day, PRODUCT_LINES), finishedOrders(day, PRODUCT_LINES), plansOverview(day, PRODUCT_LINES), monthPlans(day), weekPlan(null, day)]);
+  const worked = await at("workedOrders"), work = await at("orderWork"), done = await at("finishedOrders"), planned = await at("monthPlans"), changes = await at("planChanges"), asked = await at("weekPlan");
+  for (const l of PRODUCT_LINES) {
+    const of = <T extends { line?: unknown }>(rows: readonly T[]) => rows.filter((r) => r.line === l), road = of(plans!.roads)[0], row = of(planned).find((r) => r.inWork === "yes"), moves = of(months!).flatMap((p) => p.days.flatMap((d) => d.moves));
+    same(`${l} orders worked on`, of(worked).length, of(now!.rows).length);
+    same(`${l} pieces of the day`, add(of(work), "pieces"), of(now!.rows).reduce((s, r) => s + r.pieces, 0) + of(now!.off).reduce((s, o) => s + o.pieces, 0));
+    same(`${l} orders finished`, of(done).length, of(ended!.rows).length);
+    if (road?.planned) for (const [k, v] of [["planned", road.planned], ["made", road.done], ["left", road.left]] as const) same(`${l} plan of the month, ${k}`, row?.[k], v);
+    // the plan's page says both: one of them read alone must not say another thing
+    if (road?.planned) { const p = of(months!).find((x) => x.month === road.month); same(`${l} units left, Every plan beside the month's`, p?.left, road.left); same(`${l} units planned, Every plan beside the month's`, p?.planned, road.planned); }
+    same(`${l} changes of the plans`, of(changes).length, moves.length);
+  }
+  same("the week asks for", add(asked, "asked"), week?.plan.req ?? 0);
+  same("the week finished", add(asked, "finished"), week?.plan.covered ?? 0);
   // a column the model is told of and that no row holds is answered as "not known"
   for (const s of ASK_SETS) {
     const got = (await sourceRead(s.id, {}))!.rows, gone = got.length ? s.show.filter((c) => !got.some((r) => c in r)) : [];
