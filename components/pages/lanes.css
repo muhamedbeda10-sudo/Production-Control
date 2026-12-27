@@ -23,8 +23,11 @@
 .lane-n { display: grid; justify-items: end; text-align: end; }
 .lane-n strong { font-size: 22px; line-height: 1.1; }
 .lane-card > i { grid-column: 1 / -1; block-size: 8px; border-radius: 9px; background: linear-gradient(to right, var(--hd-success-fill) var(--part), var(--hd-track) var(--part)); print-color-adjust: exact; }
-.lane-says { grid-column: 1 / -1; font-size: 14px; }
-[data-tone="bad"] .lane-says { color: var(--hd-danger); font-weight: 600; }
+.lane-says { display: grid; gap: 2px; grid-column: 1 / -1; font-size: 14px; }
+[data-tone="bad"] .lane-says:not(:has(b)), [data-tone="bad"] .lane-says b { color: var(--hd-danger); font-weight: 600; }
 button.lane-card { inline-size: 100%; font: inherit; text-align: start; cursor: pointer; }
 .lane-drawn { grid-column: 1 / -1; }
 .drawn-pick, .drawn-chart { padding-inline: var(--hd-gutter); }
+.lane-says b { font-weight: 600; }
+.lanes header .new-links { justify-content: space-between; }
+.hd-page > .drawn { margin-inline: calc(-1 * var(--hd-gutter)); }
