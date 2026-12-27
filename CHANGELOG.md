@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **The assistant prepares a change, the person saves it** (#1359, not connected yet): why an order is late, a shift with no production, a machine stop. It stands under the answer with all that will be saved, and one press saves it as the page does. No rule or calculation changes. A machine stop's card now shows its note, through the API too.
+
 ## 2026-12-27 afternoon 100, Riyadh (the logo in motion, the 3D way in and new models in the menu #1350)
 
 - Deploy note: no migration, no figure changed. Way back: release 99, master `73894c26`.

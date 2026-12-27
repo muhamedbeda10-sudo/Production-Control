@@ -73,6 +73,9 @@ const noProductionCard: ActionDef<NoProdIn> = {
 
 interface DelayIn { day: string; mo: string; reason: string; action?: string; expected?: string }
 
+/** What a note holds now; the sheets wrote a dash for nothing. */
+const typed = (v: unknown) => { const t = String(v ?? "").trim(); return t && t !== "-" ? t : "none"; };
+
 const delayNoteCard: ActionDef<DelayIn> = {
   name: "propose_delay_note", title: "Note why an MO is delayed", access: "report.delays", screens: FIGURE_SCREENS,
   description: `PROPOSE keeping a delayed MO's note on Orders (was the Management report), as its row does: the delay reason (one of ${DELAY_REASONS.join(", ")}), the recovery plan in words and the expected completion day, for a report day on which the MO is Delayed (every line). A note is never changed: a new one is kept after it (the newest shows). It changes nothing by itself: it shows the person an approval card; kept only when they tap Approve, as them.`,
@@ -100,9 +103,9 @@ const delayNoteCard: ActionDef<DelayIn> = {
       title: `Delay note for ${o.mo}`,
       summary: `Kept as Orders keeps a note (a new MO Follow-up row), by the person; it shows on the Orders page and in the reports from ${i.day}.`,
       changes: [
-        { label: "Delay reason", before: String(o.delayReason || "none"), after: n.data.reason },
-        { label: "Recovery plan", before: String(o.recoveryAction || "none"), after: n.data.action || "none" },
-        { label: "Expected completion", before: String(o.expectedTyped || "none"), after: n.data.expected ?? "none" },
+        { label: "Delay reason", before: typed(o.delayReason), after: n.data.reason },
+        { label: "Recovery plan", before: typed(o.recoveryAction), after: n.data.action || "none" },
+        { label: "Expected completion", before: typed(o.expectedTyped), after: n.data.expected ?? "none" },
       ],
       risk: "low",
       snapshot: { note: n.data },

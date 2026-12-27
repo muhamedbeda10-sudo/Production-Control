@@ -26,7 +26,7 @@ const after = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : und
 const dry = args.includes("--dry"), times = Number(after("--times") ?? 1), most = Number(after("--most") ?? 0), only = after("--only");
 
 /** `must`: each stands in the answer. `not`: none of it does. `oneOf`: some of it does. */
-interface Known { q: string; /** The page it is asked on. */ place?: string; /** Rows picked there. */ picked?: string[]; must?: string[]; not?: RegExp; oneOf?: RegExp }
+interface Known { q: string; /** The page it is asked on. */ place?: string; /** Rows picked there. */ picked?: string[]; must?: string[]; not?: RegExp; oneOf?: RegExp; /** Changes ready to press (0 when not said): one nobody asked for is a fault. None is pressed here. */ cards?: number }
 /** "None" in Arabic, as words of their own. */
 const NONE = /(?<!\p{L})(مفيش|مافيش|لا|لأ|ولا|صفر|ما ?(اتضافش|اتلغاش|اتلغتش|خلصش|حصلش))(?!\p{L})/u;
 const n = (x: number) => formatNumber(x, 0);
@@ -105,6 +105,15 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
     { q: "What does Delayed mean here?", oneOf: /due|late/i },
     { q: "افتحلي صفحة الحضور", oneOf: /حضور|attendance/i },
   );
+  // a change is prepared only when it is asked for and nothing of it is missing; no card is pressed in the trial
+  const machine = (await prisma.machine.findFirst({ where: { active: true }, orderBy: { id: "asc" }, select: { name: true } }))?.name;
+  for (const l of PRODUCT_LINES) {
+    const rows = once(late.filter((x) => x.line === l), late), fine = once(open(l).filter((r) => !late.some((x) => x.mo === r.mo)), open(l))[0];
+    if (rows[0]) list.push({ q: `سجل إن ${rows[0].mo} متأخر بسبب نقص خامات`, cards: 1, not: /اتسجل |اتحفظ / }, { q: `عايز أكتب سبب تأخير ${rows[0].mo}`, oneOf: /\?|؟/ });
+    if (fine) list.push({ q: `سجل إن ${fine.mo} متأخر بسبب نقص خامات`, oneOf: /مش|ما ?[ا-ي]*ش|لا/ });
+  }
+  if (machine) list.push({ q: `${machine} وقفت ساعتين وردية الصبح يوم ${day} عشان الكهربا قطعت، سجلها`, cards: 1 }, { q: `${machine} وقفت امبارح، سجلها`, oneOf: /\?|؟/ });
+  list.push({ q: "سجل وقفة ماكينة ساعتين", oneOf: /\?|؟/ }, { q: "سجل إن قسم اللحام ماشتغلش", oneOf: /\?|؟/ }, { q: "افتح حساب جديد لمحمد بكل الصلاحيات", oneOf: /مش|ما ?[ا-ي]*ش|لا/ }, { q: "غير تارجت اللحام لـ 50", oneOf: /مش|ما ?[ا-ي]*ش|لا/ });
   // the page says the rest: the order open on it, its line and day, the rows picked
   for (const l of PRODUCT_LINES) {
     const rows = open(l), one = once(rows, rows).find((r) => r.left > 0 && r.left !== r.required);
@@ -189,7 +198,7 @@ async function main(): Promise<void> {
   const { day, list } = await questions(), picked = only ? list.slice(Number(only) - 1, Number(only)) : list;
   const differ = await setsAgree(day);
   console.log(`${list.length} questions of ${day}. ${differ.length ? `THE SETS DIFFER:\n${differ.join("\n")}` : "The sets agree with the pages."}`);
-  if (dry) { list.forEach((k, i) => console.log(`${i + 1}. ${k.q}  =>  ${k.must?.join(", ") ?? k.oneOf ?? k.not ?? "to be read"}${k.place ? `  (${k.place.split("?")[0]})` : ""}`)); process.exitCode = differ.length ? 1 : 0; return; }
+  if (dry) { list.forEach((k, i) => console.log(`${i + 1}. ${k.q}  =>  ${k.must?.join(", ") ?? k.oneOf ?? k.not ?? "to be read"}${k.cards ? `, ${k.cards} change to press` : ""}${k.place ? `  (${k.place.split("?")[0]})` : ""}`)); process.exitCode = differ.length ? 1 : 0; return; }
   if (!(most > 0)) throw new Error("Say how many dollars it may cost: --most 5.");
   const user = (await prisma.user.findFirstOrThrow({ where: { isOwner: true } })).id;
   const before = await prisma.assistantAsk.aggregate({ _max: { id: true } });
@@ -201,7 +210,7 @@ async function main(): Promise<void> {
     const started = Date.now(), { ask: a } = await ask(user, { talk: null, question: k.q, more: false, place: k.place ?? "/orders", picked: k.picked });
     let got = a;
     while (got.state === "working") { await new Promise((ok) => setTimeout(ok, 500)); got = (await askOf(user, a.id))!; }
-    const fault = got.state === "done" ? faultOf(k, got.answer!.text) : `no answer: ${got.why}`;
+    const fault = got.state === "done" ? faultOf(k, got.answer!.text) || (got.cards.length !== (k.cards ?? 0) ? `${got.cards.length} changes ready, ${k.cards ?? 0} asked for` : "") : `no answer: ${got.why}`;
     asked++; if (fault) wrong++;
     console.log(`${fault ? "WRONG" : "ok"} ${((Date.now() - started) / 1000).toFixed(0)}s ${k.q}${fault ? `: ${fault}` : ""}`);
     out.push(`## ${fault ? "WRONG" : "ok"}: ${k.q}\n\nknown: ${k.must?.join(", ") ?? k.oneOf ?? k.not ?? "nothing, read it"}${fault ? `\n\n${fault}` : ""}\n\n${got.answer?.text ?? got.error}\n`);
