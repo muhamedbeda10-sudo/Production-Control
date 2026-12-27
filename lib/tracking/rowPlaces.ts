@@ -35,6 +35,17 @@ export function wentOf(check: Pick<LogCheck, "check" | "placed" | "placements"> 
   return all(/unit not complete yet/.test(placed) ? "waiting" : "nothing");
 }
 
+/** A whole number parted by weights, each part whole and the parts adding up to it (the largest rests take what is over). */
+export function partedBy(total: number, weights: readonly number[]): number[] {
+  const all = weights.reduce((n, w) => n + w, 0);
+  if (!weights.length) return [];
+  if (all <= 0) return weights.map((_, i) => (i === 0 ? total : 0));
+  const raw = weights.map((w) => (total * w) / all), out = raw.map(Math.floor);
+  const rest = raw.map((x, i) => ({ i, r: x - out[i] })).sort((a, b) => b.r - a.r || a.i - b.i);
+  for (let k = 0, left = Math.round(total - out.reduce((n, x) => n + x, 0)); k < left; k++) out[rest[k % rest.length].i] += 1;
+  return out;
+}
+
 /** Extra work stands outside the orders whole. */
 export const extraWent = (pieces: number): RowWent => ({ ...NONE, outside: pieces, at: "outside" });
 

@@ -12,7 +12,7 @@ import type { NeedRow, NeedStage } from "./orderNeeds";
 import { nameOf } from "./orderSays";
 import type { LogEntry } from "./recordingLog";
 import type { Went } from "./rowPlaces";
-import { sumWent } from "./rowPlaces";
+import { partedBy, sumWent } from "./rowPlaces";
 
 /** Units of a component a day took through a stage, off the day's facts. */
 export interface DayMade { line: string; bom: string; component: string; stage: string; units: number }
@@ -52,18 +52,21 @@ export function dayTreeOf(a: DayTreeIn): DayTree {
     const { line, bom } = a.bomOf(rows[0]), of = a.needs.get(key), made = a.made.filter((m) => dayKey(m.line, m.bom) === key);
     const components = [...Map.groupBy(rows, (e) => componentName(e.part))].map(([name, own]): DayComponent => {
       const need = of?.needs.find((r) => sameComponent(r.name, name)), units = made.filter((m) => sameComponent(m.component, own[0].part));
-      const papers = [...Map.groupBy(own, (e) => e.stage)].sort(([x], [y]) => order(x) - order(y));
-      const stages = papers.map(([stage, es], i) => {
-        // pressing and bending are one stage of the plan, and so are welding and grinding: its units stand once, on the last of them
-        const slot = planStageOf(stage), last = !papers.slice(i + 1).some(([x]) => planStageOf(x) === slot), n = last ? units.filter((u) => u.stage === slot).reduce((k, u) => k + u.units, 0) : 0;
-        return { stage, pieces: piecesOf(es), units: n, step: !n && (!last || es.every((e) => e.went?.at === "step" || e.went?.at === "already")) };
+      const papers = [...Map.groupBy(own, (e) => e.stage)].sort(([x], [y]) => order(x) - order(y)), slots = [...new Set(units.map((u) => u.stage))];
+      // pressing and bending are one stage of the plan, and so are welding, grinding and (up to a day) stud welding: its
+      // units stand once, on the papers that placed the most of them, as the engine read each paper's stage
+      const slotOf = (e: LogEntry) => e.planStage || planStageOf(e.stage);
+      const hostOf = new Map(slots.map((slot) => [slot, papers.map(([stage, es]) => ({ stage, mine: es.filter((e) => slotOf(e) === slot) })).filter((x) => x.mine.length > 0).map((x) => ({ stage: x.stage, on: x.mine.reduce((n, e) => n + (e.placedOn ?? []).reduce((k, p) => k + (p.units ?? 0), 0), 0) })).reduce<{ stage: string; on: number } | null>((best, x) => (!best || x.on >= best.on ? x : best), null)?.stage ?? null] as const));
+      const stages = papers.map(([stage, es]) => {
+        const n = units.filter((u) => hostOf.get(u.stage) === stage).reduce((k, u) => k + u.units, 0);
+        return { stage, pieces: piecesOf(es), units: n, step: !n && es.every((e) => e.went?.at === "step" || e.went?.at === "already" || !!hostOf.get(slotOf(e))) };
       });
       const parts = new Map<string, LogEntry[]>();
       for (const e of own) for (const n of partNos(e.partsNo) ?? []) parts.set(String(n), [...(parts.get(String(n)) ?? []), e]);
       return {
         key: `${key}|${name}`, name: need?.name ?? name, stages, went: sumWent(own), pieces: piecesOf(own),
         need: need?.need ?? 0, made: need ? need.need - need.left : 0, holds: need?.holds ?? null, lacks: lacksOf(need),
-        parts: [...parts].map(([no, es]): DayPart => ({ id: `${key}|${name}|${no}`, no: Number(no), name: partName(es, Number(no)), pieces: madeOf(es), stages: [...new Set(es.map((e) => e.stage))], went: partWent(es), papers: es.map((e) => paperOf(e)).slice(0, PAPERS_KEPT), paperRows: es.length })).sort((x, y) => x.no! - y.no!),
+        parts: [...parts].map(([no, es]): DayPart => ({ id: `${key}|${name}|${no}`, no: Number(no), name: partName(es, Number(no)), pieces: madeOf(es), stages: [...new Set(es.map((e) => e.stage))], went: partWent(es, Number(no)), papers: es.map((e) => paperOf(e)).slice(0, PAPERS_KEPT), paperRows: es.length })).sort((x, y) => x.no! - y.no!),
       };
     }).sort((x, y) => y.pieces - x.pieces);
     return { key, line, bom, ordered: of?.ordered ?? 0, finished: of?.finished ?? 0, pieces: components.reduce((n, c) => n + c.pieces, 0), units: components.reduce((n, c) => n + Math.max(0, ...c.stages.map((s) => s.units)), 0), components };
@@ -71,9 +74,18 @@ export function dayTreeOf(a: DayTreeIn): DayTree {
   return { day: a.day, boms, standard: [...standard.values()].map((es) => ({ name: es[0].part || "No part name", stage: es[0].stage, pieces: piecesOf(es), papers: es.map((e) => paperOf(e)).slice(0, PAPERS_KEPT) })).sort((x, y) => y.pieces - x.pieces) };
 }
 
-/** Where one part's pieces went: a row of several parts gives each its share. */
-function partWent(rows: readonly LogEntry[]): Record<Went, number> {
-  return sumWent(rows.map((e) => { const n = partNos(e.partsNo)?.length ?? 1, w = e.went; return !w || n < 2 ? e : { ...e, went: { ...w, ...Object.fromEntries(WENTS.map((k) => [k, Math.round(w[k] / n)])) } }; }));
+/** Where one part's pieces went: a row of several parts gives each its share, and the shares add up to the row's. */
+function partWent(rows: readonly LogEntry[], no: number): Record<Went, number> {
+  return sumWent(rows.map((e) => { const nos = partNos(e.partsNo) ?? [], w = e.went; return !w || nos.length < 2 ? e : { ...e, went: { ...w, ...Object.fromEntries(WENTS.map((k) => [k, partedBy(w[k], nos.map(() => 1))[nos.indexOf(no)]])) } }; }));
+}
+
+/** A row placed on orders of several BoMs, as one row a BoM with its own share of the pieces; every other row as it is. */
+export function byBom(e: LogEntry, bomOf: DayTreeIn["bomOf"]): LogEntry[] {
+  const on = [...Map.groupBy(e.placedOn ?? [], (p) => { const at = bomOf({ ...e, placedOn: [p] }); return dayKey(at.line, at.bom); }).values()];
+  if (on.length < 2) return [e];
+  const weights = on.map((ps) => ps.reduce((n, p) => n + (p.units ?? 0), 0)), qty = partedBy(e.qty ?? 0, weights);
+  const went = e.went && Object.fromEntries(WENTS.map((k) => [k, partedBy(e.went![k], weights)])) as Record<Went, number[]> | undefined;
+  return on.map((placedOn, i) => ({ ...e, qty: e.qty === null ? null : qty[i], placedOn, went: e.went && went && { ...e.went, ...Object.fromEntries(WENTS.map((k) => [k, went[k][i]])) } }));
 }
 
 /** The part's name off the rows' own words ("3 Top plate · 5 Side wall"). */

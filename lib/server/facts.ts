@@ -1,5 +1,4 @@
 import "server-only";
-import type { LogCheck } from "@/lib/tracking/engine/result";
 import { logError } from "@/lib/server/errorLog";
 import { prisma } from "@/lib/db";
 import { isoOf, serialOf } from "@/lib/domain/dates";
@@ -214,22 +213,6 @@ export async function factStageFlow(from: string, to: string) {
 export async function factMadeOn(day: string) {
   const [d] = await freshDays(day, day);
   return d ? prisma.factStage.findMany({ where: { day: d, OR: [{ madeDay: { gt: 0 } }, { madeNight: { gt: 0 } }] }, orderBy: { id: "asc" }, select: { line: true, mo: true, fg: true, bom: true, component: true, stage: true, madeDay: true, madeNight: true } }) : [];
-}
-
-type Verdict = Pick<LogCheck, "check" | "placed" | "placements">;
-/** Where the engine put each row recorded on a day, as that day's own run had it, by the row's id; units several rows made together count too. */
-export async function factVerdictsOn(day: string): Promise<Map<number, Verdict>> {
-  const [d] = await freshDays(day, day), out = new Map<number, Verdict>();
-  const rows = d ? await prisma.factPaper.findMany({ where: { day: d, rowNo: { not: null } }, orderBy: { id: "asc" }, select: { rowNo: true, check: true, placed: true, mo: true, units: true, unitsWith: true } }) : [];
-  // every origin: only which row of the Log a verdict is of; the verdicts are the engine's, over what it counts
-  const ids = new Map((rows.length ? await prisma.trackRow.findMany({ where: { tab: "log", rowNo: { in: rows.map((r) => r.rowNo!) } }, select: { id: true, rowNo: true } }) : []).map((r) => [r.rowNo, r.id]));
-  for (const r of rows) {
-    const id = ids.get(r.rowNo!);
-    if (id === undefined) continue;
-    const v = out.get(id) ?? { check: r.check, placed: r.placed, placements: [] };
-    out.set(id, r.mo ? { ...v, placements: [...v.placements, { mo: r.mo, mos: r.mo.split(/\s*\+\s*/), units: r.units ?? r.unitsWith }] } : v);
-  }
-  return out;
 }
 
 /** The stored rows (rowNo) behind a figure's records, which name them by their row of the sheet-shaped Log, two past

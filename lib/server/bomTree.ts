@@ -3,6 +3,7 @@ import type { ProductLine } from "@/lib/domain/lines";
 import { bomTreeOf, type BomTree } from "@/lib/tracking/bomTree";
 import { norm } from "@/lib/tracking/partsMap";
 import type { LogEntry } from "@/lib/tracking/recordingLog";
+import { partedBy } from "@/lib/tracking/rowPlaces";
 import { bomPartsCheck } from "./bomPartsCheck";
 import { oneOrder } from "./oneOrder";
 import { partsMapView } from "./partsMap";
@@ -22,21 +23,23 @@ export async function bomTree(line: ProductLine, of: { mo?: string; bom?: string
   if (!one && !asked?.model) return null;
   const bom = one?.rows[0]?.bom || of.bom || "", bomOf = run && planBomOf(run, day), mos = new Set((one?.rows ?? []).map((r) => norm(r.mo)));
   const onBom = (e: LogEntry) => { const at = bomOf?.(e); return (at?.line === line && norm(at.bom) === norm(bom)) || (e.line === line && norm(e.bom || e.fg) === norm(bom)); };
-  const onMo = (e: LogEntry) => mos.has(norm(e.mo)) || mos.has(norm(e.placedMo)) || !!e.placedOn?.some((p) => mos.has(norm(p.mo)));
+  // where a row was placed decides, not the order its paper names
+  const onMo = (e: LogEntry) => (e.placedOn?.length ? e.placedOn.some((p) => mos.has(norm(p.mo))) : mos.has(norm(e.mo)));
   const [view, check, rows] = await Promise.all([of.mo ? partsMapView(line, bom, { mo: of.mo }) : asked, bomPartsCheck(line).catch(() => null), logRowsOf(day, (e) => onBom(e) || (!!of.mo && onMo(e)))]);
   const refused = Object.fromEntries((check?.issues ?? []).flatMap((i) => { const id = i.card?.input.line_id; return i.kind === "lineInvalid" && typeof id === "number" ? [[id, i.what]] : []; }));
   return bomTreeOf({
     line, bom, day, scope: of.mo ? "mo" : "bom", name: of.mo ? one?.rows[0]?.mo ?? of.mo : bom, map: view?.model ?? null, madeBy,
     orders: (one?.rows ?? []).map((r) => ({ mo: r.mo, ordered: r.required, finished: r.made, due: r.due })), needs: one?.needs ?? [],
     lines: (view?.rows ?? []).filter((r) => !r.voided).map((r) => ({ id: r.id, component: r.component, partNo: r.partNo, name: r.name, pcs: r.pcs, key: r.key, group: r.group })), refused,
-    ...(of.mo ? { rows: rows.filter(onMo), mapRows: rows.filter(onBom), share: (e: LogEntry) => shareOf(e, mos) } : { rows }),
+    ...(of.mo ? { rows: rows.filter(onMo), mapRows: rows.filter(onBom), took: (e: LogEntry) => tookOf(e, mos) } : { rows }),
   });
 }
 
-/** What an order took of a row placed on several, by the units on each. */
-function shareOf(e: LogEntry, mos: ReadonlySet<string>): number {
-  const on = e.placedOn ?? [], all = on.reduce((n, p) => n + (p.units ?? 0), 0);
-  return on.length > 1 && all > 0 ? on.filter((p) => mos.has(norm(p.mo))).reduce((n, p) => n + (p.units ?? 0), 0) / all : 1;
+/** The pieces an order took of a row, by the units on each order it was placed on and what went on none. */
+function tookOf(e: LogEntry, mos: ReadonlySet<string>): number {
+  const on = e.placedOn ?? [], units = on.map((p) => p.units ?? 0), all = units.reduce((n, u) => n + u, 0), w = e.went;
+  const over = w && w.orders > 0 ? (all * w.outside) / w.orders : 0;
+  return partedBy(e.qty ?? 0, [...units, over]).reduce((n, x, i) => n + (i < on.length && mos.has(norm(on[i].mo)) ? x : 0), on.length ? 0 : e.qty ?? 0);
 }
 
 /** The BoMs of the plan whose papers count by a map. */

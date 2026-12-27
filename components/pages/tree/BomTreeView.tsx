@@ -20,6 +20,8 @@ const MapChangeDialog = dynamic(() => import("@/components/pages/setup/MapChange
 /** More parts than this under a component stand in their map's own groups. */
 const MANY = 40;
 const toneOf = (c: TreeComponent): Tone => (!c.counted ? "rest" : c.left <= 0 && c.need > 0 ? "ok" : c.holdsMost ? "bad" : c.need > 0 && c.stages.length > 0 ? "mid" : "rest");
+/** Something is known of how far a group's parts are. */
+const told = (parts: readonly TreePart[]) => parts.some((p) => p.cells.length > 0) || parts.every((p) => p.done);
 const partTone = (p: TreePart): Tone => (p.fault ? "mid" : p.short > 0 ? "bad" : p.done ? "ok" : !p.cells.length ? "rest" : p.at ? "mid" : "ok");
 
 /** What the person is changing on the map from the tree, or asks to put back. */
@@ -59,8 +61,9 @@ export function BomTreeDrawn({ tree, canMap, onChanged }: { tree: BomTree; canMa
   const add = (component: string, partNo: number | null, name = "") => change(() => ({ kind: "add", initial: { component, partNo, name } }));
   const saved = (what: string, was: Ask) => {
     setAsk(null);
-    const c = was.change;
-    setUndo(was.back || c.kind === "void" || c.kind === "restore" ? null : { what, pick: c.kind === "edit" ? (v) => (v.rows.some((r) => r.id === c.row.id && !r.voided) ? c : null) : (v) => { const mine = v.rows.filter((r) => !r.voided && r.app && !before.current.has(r.id) && `${componentName(r.component)} #${r.partNo} is on ${v.model}` === what); return mine.length === 1 ? { kind: "void", row: mine[0], why: "Added by mistake" } : null; } });
+    // the lines there were when this change opened, kept with its undo: another change opened since reads its own
+    const c = was.change, had = before.current;
+    setUndo(was.back || c.kind === "void" || c.kind === "restore" ? null : { what, pick: c.kind === "edit" ? (v) => (v.rows.some((r) => r.id === c.row.id && !r.voided) ? c : null) : (v) => { const mine = v.rows.filter((r) => !r.voided && r.app && !had.has(r.id) && `${componentName(r.component)} #${r.partNo} is on ${v.model}` === what); return mine.length === 1 ? { kind: "void", row: mine[0], why: "Added by mistake" } : null; } });
     onChanged();
   };
 
@@ -117,7 +120,7 @@ function ComponentLeaves({ of: c, tree, open, onOpen, canMap, onEdit, onAdd }: {
       {held.size > 0 && <LeafList>{[...held].map(([group, parts]) => {
         const id = `group|${group}`, on = inGroup === group, left = parts.filter((p) => p.at).length;
         return [
-          <Leaf key={id} no={parts.length} title={`${parts.length} part${parts.length === 1 ? "" : "s"}`} name={shortName(group)} tone={left ? "mid" : parts.some((p) => p.cells.length) ? "ok" : "rest"} says={!parts.some((p) => p.cells.length) ? undefined : left ? `${f(left)} with pieces left` : "All made"} open={on} onOpen={() => setInGroup(on ? null : group)} />,
+          <Leaf key={id} no={parts.length} title={`${parts.length} part${parts.length === 1 ? "" : "s"}`} name={shortName(group)} tone={left ? "mid" : told(parts) ? "ok" : "rest"} says={!told(parts) ? undefined : left ? `${f(left)} with pieces left` : "All made"} open={on} onOpen={() => setInGroup(on ? null : group)} />,
           on && <li key={`${id}+`} className="tree-more"><LeafList>{parts.map(leaf)}</LeafList></li>,
         ];
       })}</LeafList>}
