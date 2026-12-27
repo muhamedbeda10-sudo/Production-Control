@@ -357,3 +357,10 @@ p.new-links { display: flex; }
 .day-list li { display: grid; grid-template-columns: 62px 60px minmax(0, 1fr); gap: var(--hd-space-2); }
 .day-quiet { justify-self: start; text-align: start; white-space: normal; }
 @media (min-width: 901px) and (max-width: 1599px) { .hd-pagebar:has(.day-views) .hd-search { inline-size: 134px; } }
+/* Orders, Working now: who worked on the order, and how much of it is made */
+.now-work { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.now-work li { display: flex; justify-content: space-between; gap: var(--hd-space-2); }
+.now-bar { display: block; justify-self: end; inline-size: 110px; max-inline-size: 100%; block-size: 6px; border-radius: 3px; background: var(--hd-track); overflow: hidden; print-color-adjust: exact; }
+.now-bar i { display: block; block-size: 100%; background: var(--hd-brand); }
+.now-off { display: grid; gap: 2px; margin-block-start: var(--hd-space-3); }
+.new-late-word { color: var(--hd-danger); }

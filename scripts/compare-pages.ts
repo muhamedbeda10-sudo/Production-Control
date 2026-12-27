@@ -18,6 +18,9 @@ import { handoverOf } from "@/lib/server/handover";
 import { handoverFeed } from "@/lib/server/handoverPage";
 import { pageDay } from "@/lib/server/pageDay";
 import { todayView } from "@/lib/server/today";
+import { finishedOrders, workingOn } from "@/lib/server/ordersNow";
+import { inSheets } from "@/lib/tracking/machineDays";
+import { recordedPieces } from "@/lib/tracking/recordingLog";
 import { outsideFeed, todayPage } from "@/lib/server/todayPage";
 import { oneOrder } from "@/lib/server/oneOrder";
 import { boardOfRun } from "@/lib/server/orderBoard";
@@ -127,6 +130,10 @@ async function dayOn(day: string) {
   const rows = [...page!.feed.entries, ...page!.feed.extra].filter((e) => !e.voided), made = page!.machines.filter((m) => m.state !== "none");
   for (const m of made) same(`${day} ${m.machine} day and night`, (m.day ?? 0) + (m.night ?? 0), m.pieces ?? 0);
   same(`${day} every row stands on a machine or a station`, made.length > 0, rows.length > 0);
+  // Orders › Working now and Finished: every piece of the day's papers stands on an order or is said to be on none
+  const [worked, finished] = await Promise.all([workingOn(day, PRODUCT_LINES), finishedOrders(day, PRODUCT_LINES)]), run = (await engineTracker(day))!;
+  same(`${day} worked on, pieces`, sum(worked!.rows, (r) => r.pieces) + sum(worked!.off, (o) => o.pieces), sum(rows.filter((e) => e.extra === undefined || !inSheets(e)), (e) => (e.extra === undefined ? recordedPieces(e) : null) ?? e.qty ?? 0));
+  for (const line of PRODUCT_LINES) same(`${day} ${line} finished orders`, finished!.rows.filter((r) => r.line === line).length, boardOfRun(run, line, day, true).board.rows.filter((r) => r.required > 0 && r.left <= 0).length);
   const outside = await outsideFeed(day, day);
   same(`${day} outside the orders, rows`, sum(outsideGroups(outside), (g) => g.rows.length), rows.filter((e) => outsideOf(e) !== null).length);
   same(`${day} outside the orders, pieces over`, sum(outside.filter((r) => r.kind === "beyond"), (r) => r.n), sum(page!.feed.entries.filter((e) => !e.voided), (e) => e.went?.outside ?? 0));

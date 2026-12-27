@@ -4,6 +4,8 @@ import { DelayRecord } from "@/components/pages/DelayRecord";
 import { NewCounts } from "@/components/pages/NewCounts";
 import { OrderList } from "@/components/pages/OrderList";
 import { CallsPage } from "@/components/pages/orders/CallsPage";
+import { FinishedPage } from "@/components/pages/orders/FinishedPage";
+import { WorkingPage } from "@/components/pages/orders/WorkingPage";
 import { StationList } from "@/components/pages/StationList";
 import { HandoverPart } from "./handover";
 import { Empty, PageHead, Page } from "@/components/pages/kit";
@@ -16,6 +18,7 @@ import { delaysView } from "@/lib/server/delays";
 import { handoverFeed } from "@/lib/server/handoverPage";
 import { getActiveLine } from "@/lib/server/line";
 import { ordersByOrder, ordersByStation } from "@/lib/server/ordersByStation";
+import { finishedOrders, workingOn } from "@/lib/server/ordersNow";
 import { ordersToCall } from "@/lib/server/ordersToCall";
 import { pageDay } from "@/lib/server/pageDay";
 import { weekOrders } from "@/lib/server/planViews";
@@ -29,7 +32,8 @@ const NOTHING = <Page><PageHead title="Orders" /><Empty title="No tracking data 
 /** The lists that are one line's. */
 const VIEWS = ["order", "station"];
 
-/** Orders (ADR 0141): which orders to push and who to call, over the lines together. Its other lists: `?view=order` every
+/** Orders (ADR 0141): which orders to push and who to call, over the lines together; `?view=now` the orders the day's
+ *  papers worked on, `?view=finished` those with every unit made. Its other lists: `?view=order` every
  *  order of a line in one table, `?view=station` what a station can take now, `?view=handover` what Area 2 has to take and
  *  the closing, `?view=delays` every delay ever noted, the finished orders' too. The plans and the week are /plans. */
 export default async function NewOrdersPage({ searchParams }: { searchParams: Promise<{ day?: string; shift?: string; view?: string; closed?: string; plan?: string; [word: string]: string | undefined }> }) {
@@ -46,6 +50,14 @@ export default async function NewOrdersPage({ searchParams }: { searchParams: Pr
     const user = await getCurrentUser(), hidden = hiddenTabsOf(user), lines = PRODUCT_LINES.filter((l) => canSeePath(hidden, "/orders", l));
     if (!lines.length) await guardTab("/orders", line);
     const closes = canSeePath(hidden, "/handover");
+    if (sp.view === "now") {
+      const now = await timed("new.orders.now", () => workingOn(d.day, lines, d.shift));
+      return <><DayShift d={d} /><NewCounts d={d} />{now ? <WorkingPage feed={now} lines={lines} d={d} /> : NOTHING}</>;
+    }
+    if (sp.view === "finished") {
+      const finished = await timed("new.orders.finished", () => finishedOrders(d.day, lines));
+      return <><DayShift d={d} shift={false} /><NewCounts d={d} />{finished ? <FinishedPage feed={finished} lines={lines} d={d} closes={closes} /> : NOTHING}</>;
+    }
     const [calls, handover] = await Promise.all([timed("new.calls", () => ordersToCall(d.day, lines)), closes ? timed("new.handover", () => handoverFeed(d.day)) : null]);
     return (
       <>

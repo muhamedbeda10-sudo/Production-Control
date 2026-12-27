@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Copy, FileSpreadsheet, Printer } from "lucide-react";
-import { Badge, Button, DataTable, Empty, Link, PageBar, Section, Segmented, Select, useMedia, useToast, type Column } from "hadi-ui";
+import { Badge, Button, DataTable, Empty, Link, PageBar, Section, useToast, type Column } from "hadi-ui";
 import { Page } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { copyPainted, paintedColumns, paintedKey } from "@/components/pages/handover/painted";
@@ -12,14 +12,16 @@ import { QuietHead } from "@/components/pages/QuietHead";
 import { useAddress } from "@/components/pages/useAddress";
 import { usePrinting } from "@/components/pages/usePrinting";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
-import { LINE_NAME, lineParam, type ProductLine } from "@/lib/domain/lines";
+import { LINE_NAME, type ProductLine } from "@/lib/domain/lines";
 import { handoverHref, ordersHref, partsMapHref, plansHref, traceHref } from "@/lib/domain/links";
-import { boxesSays, callsOf, callTypes, type CallGroup, type CallRow } from "@/lib/domain/orderCalls";
+import { boxesSays, callsOf, type CallGroup, type CallRow } from "@/lib/domain/orderCalls";
 import { HELD_LABEL } from "@/lib/domain/orderBoard";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { HandoverCounts } from "@/lib/server/handoverPage";
 import type { OrdersToCall } from "@/lib/server/ordersToCall";
 import type { PaintedOrder } from "@/lib/tracking/paintedNotOnMtr";
+import { useLinePicks } from "./LinePicks";
+import { OrdersTabs } from "./OrdersTabs";
 
 const ReasonDialog = dynamic(() => import("./ReasonDialog").then((m) => m.ReasonDialog), { ssr: false });
 
@@ -40,14 +42,8 @@ export function CallsPage({ feed: first, later, lines, d, canNote, record, hando
   const [came, setCame] = useState<{ of: OrdersToCall; feed: OrdersToCall } | null>(null);
   useEffect(() => { let on = true; void later?.then((x) => { if (on) setCame({ of: first, feed: x }); }); return () => { on = false; }; }, [later, first]);
   const feed = came?.of === first ? came.feed : first;
-  const [lineRaw, setLine] = useAddress("line"), named = lineParam(lineRaw), line = named && lines.includes(named) ? named : null;
-  const [typeRaw, setType] = useAddress("type"), [open, setOpen] = useAddress("open"), [asking, setAsking] = useState<CallGroup | null>(null);
-  const narrow = useMedia("(max-width: 1339px)"), { printing, print } = usePrinting(), router = useRouter(), toast = useToast();
-
-  const shown = line ? [line] : lines, types = callTypes(feed.rows, shown);
-  // a type of another line, or one no order has any more, is no filter
-  const type = types.some((t) => t.value === typeRaw) ? typeRaw : "";
-  const rows = feed.rows.filter((r) => shown.includes(r.line) && (!type || `${r.line}|${r.type}` === type));
+  const { line, shown, type, rows, picks } = useLinePicks(feed.rows, lines), [open, setOpen] = useAddress("open"), [asking, setAsking] = useState<CallGroup | null>(null);
+  const { printing, print } = usePrinting(), router = useRouter(), toast = useToast();
   const calls = callsOf(rows);
   const boxes = shown.filter((l) => l !== "TR"), boxesLine = boxesSays(rows.filter((r) => r.line !== "TR"), feed.plans.filter((p) => p.line !== "TR" && shown.includes(p.line)));
   const late = calls.late.reduce((n, g) => n + g.rows.length, 0);
@@ -62,10 +58,7 @@ export function CallsPage({ feed: first, later, lines, d, canNote, record, hando
       <QuietHead>Orders: which to push, and who to call</QuietHead>
       {/* the picks stand in the bar's own line, beside the day (Beda 27-12: no half empty bar over a second one) */}
       <PageBar label="Orders: line, type and lists"
-        views={<div className="new-in-bar">
-          {lines.length > 1 && <Segmented label="Line" value={line ?? "all"} onChange={(v) => { setLine(v === "all" ? "" : v); setType(""); }} options={[{ value: "all", label: "All lines" }, ...lines.map((l) => ({ value: l, label: narrow ? l : LINE_NAME[l] }))]} />}
-          <Select aria-label="Type" value={type} onChange={(e) => setType(e.target.value)} placeholder="Every type" options={types.map((t) => ({ value: t.value, label: `${t.label} (${formatFigure(t.count)})` }))} />
-        </div>}
+        views={<div className="new-in-bar"><OrdersTabs here="push" />{picks}</div>}
         actions={<>
           <Link href={to("order")}>Sort and show</Link>{record && <Link href={to("delays")}>Delay record</Link>}
           <Button className="new-wide-only" icon={<Printer size={16} aria-hidden />} disabled={!rows.length} onClick={print}>Print</Button>

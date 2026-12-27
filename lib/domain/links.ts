@@ -26,6 +26,9 @@ export const plansHref = (view: PlansView = "month", line?: ProductLine): string
  *  or every delay noted. */
 export const ordersHref = (view: "orders" | "order" | "station" | "delays", line: ProductLine): string => { const h = hrefWithLine("/orders", line); return view === "orders" ? h : `${h}&view=${view}`; };
 
+/** Orders over the lines together: what the day's papers worked on, and what is finished (#1324). */
+export const ordersNowHref = (view: "now" | "finished"): string => `/orders?view=${view}`;
+
 export type HandoverStep = "give" | "tolog" | "logged" | "closed" | "mtr";
 /** The handover's lists inside Orders (ADR 0141): what Area 2 has to take, what is finished and not logged, the closing
  *  log, what is closed on the ERP, and the MTR's own rows. */

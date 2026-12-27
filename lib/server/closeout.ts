@@ -224,6 +224,18 @@ export async function closedRowsOf(mos: readonly string[]): Promise<{ rows: numb
   return { rows: rows.length, done: rows.filter((r) => isDoneStatus(r.status)).length };
 }
 
+/** Every order the closing log names (upper case) with its rows and how many are done; a cancelled row is none. */
+export async function closedRowsByMo(): Promise<Map<string, { rows: number; done: number }>> {
+  const out = new Map<string, { rows: number; done: number }>();
+  for (const r of await prisma.closeoutEntry.findMany({ where: { orderMo: { not: null } }, select: { orderMo: true, status: true } })) {
+    const mo = normMo(r.orderMo).toUpperCase();
+    if (!mo || isCancelledStatus(r.status)) continue;
+    const x = out.get(mo) ?? { rows: 0, done: 0 };
+    out.set(mo, { rows: x.rows + 1, done: x.done + Number(isDoneStatus(r.status)) });
+  }
+  return out;
+}
+
 /** The rows the Closing log holds since the cutover that name their order (an added one, a row typed with its order),
  *  not cancelled, with whether they are ticked Done. `db`: a transaction to read them under its lock (Add to Closing). */
 async function loggedSinceCutover(db: Pick<typeof prisma, "closeoutEntry"> = prisma): Promise<LoggedClosing[]> {

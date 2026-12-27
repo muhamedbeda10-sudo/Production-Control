@@ -11,6 +11,7 @@ describe("the words of the pages", () => {
     expect(on("/orders")).toBe("calls");
     expect(on("/orders?line=MB&view=station")).toBe("station");
     expect(on("/orders?view=handover&step=mtr")).toBe("handover");
+    expect(on("/orders?view=now")).toBe("now");
     expect(on("/plans")).toBe("month");
     expect(on("/plans?view=all&line=MB")).toBe("plans");
     expect(on("/plans?view=compare")).toBeNull();

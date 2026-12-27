@@ -2,7 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { COUNTED } from "@/lib/tracking/inputs";
 import { delaysOf, type DelayRow } from "@/lib/tracking/delays";
-import { factoryDayISO, isoOf, toISODate } from "@/lib/domain/dates";
+import { factoryDayISO, isoOf, parseISODate, toISODate } from "@/lib/domain/dates";
 import { reportFor } from "@/lib/server/tracking";
 
 // The delays as a record (#1006): every kept delay note (the MO Follow-up rows, tab `mof`) with its MO as it stands on
@@ -15,14 +15,22 @@ export interface DelaysView {
   day: string | null;
 }
 
+/** The first recorded day each order was Completed (the engine's word), or had every unit made, off the stored days; up to
+ *  a day when one is given. */
+export async function firstDays(of: "completed" | "made", to?: string): Promise<{ mo: string; soi: string; day: string }[]> {
+  const is = of === "completed" ? { status: "Completed" } : { planned: { gt: 0 }, orderDone: { gte: prisma.factStage.fields.planned } };
+  const done = await prisma.factStage.groupBy({ by: ["mo", "soi"], where: { ...is, ...(to ? { day: { lte: parseISODate(to)! } } : {}) }, _min: { day: true } });
+  return done.flatMap((d) => (d._min.day ? [{ mo: d.mo, soi: d.soi, day: toISODate(d._min.day) }] : []));
+}
+
 /** Every delay row, newest note first. */
 export async function delaysView(now = new Date()): Promise<DelaysView> {
   const [notes, rep, done] = await Promise.all([
     prisma.trackRow.findMany({ where: { tab: "mof", voidedAt: null, ...COUNTED }, select: { id: true, cells: true, recordedBy: true, recordedAt: true } }),
     reportFor(null, "full"),
-    prisma.factStage.groupBy({ by: ["mo", "soi"], where: { status: "Completed" }, _min: { day: true } }),
+    firstDays("completed"),
   ]);
-  const finished = new Map(done.flatMap((d) => (d._min.day ? [[`${d.mo || "No MO"} | ${d.soi || "-"}`, toISODate(d._min.day)] as const] : [])));
+  const finished = new Map(done.map((d) => [`${d.mo || "No MO"} | ${d.soi || "-"}`, d.day] as const));
   // one day for the whole page: an order is as late as it was on the day its state is read on, as on Orders and Handover
   // (#1270; it counted to today, a day or more past the papers)
   const day = rep?.rd != null ? isoOf(rep.rd) : null;

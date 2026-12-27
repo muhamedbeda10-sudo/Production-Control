@@ -111,6 +111,8 @@ export interface LogEntry {
   dept?: string;
   /** Where its pieces went (lib/tracking/rowPlaces.ts, #1287); set by the Log's view only. */
   went?: RowWent;
+  /** The plan rows it was placed on with the units on each, when that is more than `placedMo` says; set by the Log's view only. */
+  placedOn?: { mo: string; units: number | null }[];
 }
 
 /** The database row the Log is built from. */
