@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-- **All the Production report's pages in sight on the strip** (#1369): its thirteen views stand closer, the last ones no longer cut off at a wide window.
+Nothing yet.
 
 ## 2026-12-27 evening 111, Riyadh (the BoM first everywhere and Plans in drawings #1373, a switch for the cards #1380)
 
@@ -14,6 +14,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - Through the API: a report column's `sign` says what its words are drawn as (component, line, machine or none).
 - Working now, Finished, Asked for and Work on no order fill the window and open to the full screen as the other lists do; The week keeps its own views.
 - **A switch for the cards** (#1380): "Explain what I point at" in the account's menu, "Cards off" in the round menu; kept on the account, on until it is turned off. With it off no card opens over what the mouse rests on, on any page or report; a press opens the side panel as before. By asking too: `propose_cards_shown`; `get_card_pieces` says how it stands. No migration, no figure changed.
+- **All the Production report's pages in sight on the strip** (#1369): its thirteen views stand closer, the last ones no longer cut off at a wide window.
 
 ## 2026-12-27 evening 110, Riyadh (a report over a period opens again)
 
