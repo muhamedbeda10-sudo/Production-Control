@@ -47,8 +47,8 @@ export function workDrawing(name: string, centre = "", stage = ""): PartDrawing 
   if (/paint/.test(of)) return "painting";
   if (/weld|grind/.test(of)) return "welding";
   if (/fin\b|fins\b/.test(of)) return "fins";
-  if (/laser|bodor/.test(of)) return "laser"; // before its asset code, which reads like a press's
+  if (/laser|bodor/i.test(name)) return "laser"; // before its asset code, which reads like a press's
   if (/press|bend|\bb\d-\d/.test(of)) return "press";
-  if (/punch|blanking/.test(of)) return "punch";
-  return /cut/.test(of) ? "laser" : null;
+  if (/punch|blanking/i.test(`${stage} ${name}`)) return "punch"; // not by the centre: a laser stands in "Laser / punch" too
+  return /laser|cut/.test(of) ? "laser" : null;
 }
