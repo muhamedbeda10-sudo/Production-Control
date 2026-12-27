@@ -7,13 +7,13 @@ import { PLAN, STAGES } from "./layout";
 import { mtrFill } from "./mtr";
 import { at3, bomKey, moNo, pinSum, fillUnits } from "./stages";
 import type { Routing } from "../../domain/rules/routing";
-import type { BendFloor, ClosedUnits, OrderStage, DoneField, Effect, Order, Placed, Sums, CutKey, Trio, Route, UnitField, SomeCuts, Cuts, LogView } from "./types";
+import type { BendFloor, ClosedUnits, OrderStage, DoneField, Effect, Order, Placed, Sums, CutKey, Trio, Route, UnitField, SomeCuts, Cuts, LogView, ReportDay } from "./types";
 import type { LogPlaced } from "./result";
 import { notPlacedOf } from "./placement";
 import { openWorkOf } from "./openWork";
 import { achievementOf } from "./achievement";
 
-export interface StageFiguresOfDeps extends LogView {
+export interface StageFiguresOfDeps extends LogView, ReportDay {
   routing: Routing;
   PCS_ONLY: string;
   allocZ: (list: OrderStage[], total: number, cuts: CutKey[], spill?: Sums | null, pmM?: SomeCuts, pmB?: SomeCuts, pmZ?: SomeCuts, capOf?: (c: OrderStage) => number) => number[];
@@ -44,7 +44,7 @@ export interface StageFiguresOfDeps extends LogView {
 }
 
 export function stageFiguresOf(ctx: StageFiguresOfDeps) {
-  const { PCS_ONLY, allocZ, bpB, bpM, bpS, bpZ, calc, eff, isOk, log, logIJ, logX, mtrBefore, mtrPre, mtrPreM, mtrTo, pinBE, pinME, pinZE, routeOf, routing, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU } = ctx;
+  const { PCS_ONLY, allocZ, bpB, bpM, bpS, bpZ, calc, eff, isOk, log, logIJ, logX, mtrBefore, mtrPre, mtrPreM, mtrTo, pinBE, pinME, pinZE, rdNum, routeOf, routing, sAll, sBefore, sBeforeM, sOn, sOnDay, sOnDayE, sOnE, txTwins, wholeU } = ctx;
   // ---------- Calc per row ----------
   const byZ: Record<string, OrderStage[]> = {}, byAA: Record<string, OrderStage[]> = {};
   calc.forEach(function (c) { (byZ[lc(c.groupKey)] = byZ[lc(c.groupKey)] || []).push(c); });
@@ -73,7 +73,7 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
     list.forEach(function (c, j) { c.poolBefore = M; c.poolDayShift = Nd; c.poolDay = O; c.placedBefore = gp[j]; c.placedDayShift = gq[j]; c.placedDay = gr[j]; c.placedAll = ga[j]; });
     if (sumIf(bpS.a, z)) { // the TX bending papers on these MOs (D152), over the bending opening as typed
       const bpAt = function (cuts: CutKey[]) { return allocZ(list, pinSum(bpS, cuts, z), cuts, null, bpM, bpB, bpZ, function (c) { return Math.max(c.qty - c.openingTyped, 0); }); };
-      const bP = bpAt(['b']), bQ = bpAt(['b', 'd']), bR = bpAt(['b', 'o']), bA = bpAt(['a']), bPM = bpAt(['m']);
+      const bP = bpAt(['b']), bQ = bpAt(['b', 'd']), bR = bpAt(['b', 'o']), bA = rdNum ? bR : bpAt(['a']), bPM = bpAt(['m']);
       list.forEach(function (c, j) { c.bendPapers = { pcsDayStart: c.openingTyped + bP[j], pcsDayShift: c.openingTyped + bQ[j], pcsDayEnd: c.openingTyped + bR[j], pcsToDate: c.openingTyped + bA[j], pcsMonthStart: c.openingTyped + bPM[j] }; });
     }
   });
@@ -171,7 +171,7 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
     // pieces done: OP at the opening, P before the report day, Q through its day shift, R through the whole day, AI to
     // date; QE / RE = Q / R with part-level work as the day's own units; PM before the report month
     c.pcsOpening = Math.max(c.opening, N(c.mtrPreTracking));
-    c.pcsDayStart = c.opening + c.placedBefore; c.pcsDayShift = c.opening + c.placedDayShift; c.pcsDayEnd = c.opening + c.placedDay; c.pcsToDate = c.opening + c.placedAll;
+    c.pcsDayStart = c.opening + c.placedBefore; c.pcsDayShift = c.opening + c.placedDayShift; c.pcsDayEnd = c.opening + c.placedDay; c.pcsToDate = rdNum ? c.pcsDayEnd : c.opening + c.placedAll; // to date = through the report day: an older day shows no later paper (ADR 0143)
     c.pcsDayShiftInclParts = c.pcsDayShiftRec = c.opening + c.placedDayShiftUnits; c.pcsDayEndInclParts = c.pcsDayEndRec = c.opening + c.placedDayUnits; c.pcsMonthStart = (c.openingAtMonth ?? c.opening) + (c.placedBeforeMonth || 0); // QF / RF: by record (RULE 4), see the roll-back
     c.todayDayShift = c.placedDayShiftUnits - c.placedBefore; c.todayNightShift = c.placedDayUnits - c.placedDayShiftUnits; c.todayPieces = c.placedDayUnits - c.placedBefore; // report day = the day's own units (Beda 06-12)
     if (c.bendPapers) { // a TX Bending row: never less than its bending papers show (D152); Cutting follows in the roll-back

@@ -868,3 +868,30 @@ describe("ADR 0139: a transformer model whose order is not on the plan yet", () 
     expect(unitsOf(out, "Welding", "Core")).toBe(unitsOf(baseOut, "Welding", "Core"));
   });
 });
+
+describe("ADR 0143: an older day shows only what was recorded up to it", () => {
+  const stagesOf = (out: TrackOutput) => orderPartsOf(out).flatMap((b) => b.components.flatMap((c) => c.stages.map((s) => [b.key, c.component, s.stage, s.done, s.left].join(" | "))));
+  // the loose pieces (which parts a stage lists, and which rows are whole components, still reads the whole Log)
+  const looseOf = (out: TrackOutput) => orderPartsOf(out).flatMap((b) => b.components.flatMap((c) => c.stages.flatMap((s) => s.parts.filter((p) => p.loose > 0).map((p) => [b.key, c.component, s.stage, p.no, p.done, p.loose].join(" | ")))));
+  const statusOf = (out: TrackOutput) => out.result.orders.map((o) => [o.key, o.planStatus]);
+  const after = (d: number) => (r: readonly Cell[]) => isNum(r[LOG_COLS.date]) && (r[LOG_COLS.date] as number) > d;
+
+  for (const rd of ENG.logDays(base).slice(1)) it(`day ${rd}: the stages, parts and status are those of a Log that ends on it`, () => {
+    expect(base.log.some(after(rd))).toBe(true);
+    const whole = run({ ...base, rd }), cut = run({ ...base, rd, log: base.log.map((r) => (after(rd)(r) ? r.map(() => "") : r)) });
+    expect(stagesOf(whole)).toEqual(stagesOf(cut));
+    expect(looseOf(whole)).toEqual(looseOf(cut));
+    expect(whole.plans.TX.grid).toEqual(cut.plans.TX.grid);
+    expect(whole.plans.MB.grid).toEqual(cut.plans.MB.grid);
+    expect(whole.plans.LV.grid).toEqual(cut.plans.LV.grid);
+    expect(statusOf(whole)).toEqual(statusOf(cut));
+  });
+
+  it("a paper of the day after moves the day after, not the day", () => {
+    const day = ENG.logDays(base)[0], o = txOpen("Top Cover");
+    const inp = withLog(record({ date: day + 1, shift: "Day", stage: "Painting", fg: o.fg, mo: o.mo, part: "Top Cover", qty: Number(o.planned) }));
+    const was = Number(cellOf(run({ ...base, rd: day }), o.key, "Painting", "Top Cover")) || 0;
+    expect(Number(cellOf(run({ ...inp, rd: day }), o.key, "Painting", "Top Cover")) || 0).toBe(was);
+    expect(cellOf(run({ ...inp, rd: day + 1 }), o.key, "Painting", "Top Cover")).toBe(Number(o.planned));
+  });
+});
