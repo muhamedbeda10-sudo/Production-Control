@@ -24,7 +24,7 @@ import { STATION_LABEL } from "@/lib/domain/stationList";
 import { totals } from "@/lib/tracking/workRules";
 import { QUICK_STATUSES, matchesQuickStatus, isQuickStatus } from "@/lib/domain/trackerFocus";
 import { Strip } from "@/components/pages/strip/Strip";
-import { Choice, Choices, useChoices } from "@/components/pages/strip/Choice";
+import { Choice, Choices, useBoms, useChoices } from "@/components/pages/strip/Choice";
 import { useShown } from "@/components/pages/strip/useShown";
 import { OrdersTabs } from "@/components/pages/orders/OrdersTabs";
 
@@ -54,22 +54,23 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d,
   const weeks = useMemo(() => (list.rows.some((r) => r.planWeek) ? planWeekOptions(list.rows.map((r) => r.planWeek)) : []), [list.rows]);
   const [weeksPicked, setWeek] = useChoices("week", weeks.map((w) => w.value)), week = weeksPicked.length || !weekRaw ? weeksPicked : [weekRaw];
   const kinds = useMemo(() => totals(list.rows.filter((r) => r.held !== "closed" && r.kva), (r) => r.kva, () => 1).sort((a, b) => a[0].localeCompare(b[0], "en", { numeric: true })), [list.rows]);
-  const [kind, setKind] = useChoices("kind", kinds.map(([k]) => k)), asked = JSON.stringify([month, week, held, kind]);
+  const [kind, setKind] = useChoices("kind", kinds.map(([k]) => k));
+  const bom = useBoms(useMemo(() => list.rows.filter((r) => status !== "" || r.held !== "closed"), [list.rows, status])), asked = JSON.stringify([month, week, held, kind, bom.boms]);
 
   const picked = useMemo(() => list.rows.filter((r) => {
     if (status === "hold" ? r.held !== "hold" : status === "closed" ? r.held !== "closed" : status !== "all" && r.held === "closed") return false;
     if (isQuickStatus(status) && !matchesQuickStatus(focus[JSON.stringify([r.mo, r.bom, r.months])], status)) return false;
     if (month.length && !month.some((m) => (m === NO_MONTH ? !r.months.length : r.months.includes(m)))) return false;
-    return (!week.length || week.some((w) => planWeekMatches(r.planWeek, w))) && (!held.length || held.includes(r.held)) && (!kind.length || kind.includes(r.kva)) && (!find.trim() || orderHas(r, find.trim()));
-  }), [list.rows, focus, status, asked, find]); // eslint-disable-line react-hooks/exhaustive-deps -- `asked` is the four lists, which are new at each drawing
+    return (!week.length || week.some((w) => planWeekMatches(r.planWeek, w))) && (!held.length || held.includes(r.held)) && bom.holds(r) && (!kind.length || kind.includes(r.kva)) && (!find.trim() || orderHas(r, find.trim()));
+  }), [list.rows, focus, status, asked, find]); // eslint-disable-line react-hooks/exhaustive-deps -- `asked` is the five lists, which are new at each drawing
   const moved = useMoved(picked, d), listed = moved.rows;
   const reasons = useMemo(() => totals(listed.filter((r) => r.late), (r) => r.late!.reason ?? UNSAID, () => 1), [listed]);
   const [why, setWhy] = useChoices("why", reasons.map(([r]) => r)), whyKey = why.join(",");
   const rows = useMemo(() => inOrder(listed.filter((r) => (!chip || chipHolds[chip](r)) && (!why.length || (r.late && why.includes(r.late.reason ?? UNSAID)))), near ? "near" : by), [listed, chip, whyKey, by, near]); // eslint-disable-line react-hooks/exhaustive-deps -- `whyKey` is `why`
   const { onShown, shown } = useShown(rows, (x) => keyOf(x.row));
   const stations = HELD_ORDER.filter((h) => held.includes(h) || list.rows.some((r) => r.held === h));
-  const picks = [find.trim(), chip, status, held.length, month.length, week.length, kind.length, why.length].filter(Boolean).length;
-  const reset = () => { for (const set of [setFind, setOnly, setStatus]) set(""); for (const set of [setHeld, setMonth, setWeek, setKind, setWhy]) set([]); };
+  const picks = [find.trim(), chip, status, held.length, month.length, week.length, kind.length, bom.boms.length, why.length].filter(Boolean).length;
+  const reset = () => { for (const set of [setFind, setOnly, setStatus]) set(""); for (const set of [setHeld, setMonth, setWeek, setKind, setWhy]) set([]); bom.clear(); };
   const hrefOf = useCallback((r: OrderRow) => dayHref(traceHref({ mo: r.mo, line: list.line }), d), [list.line, d]);
   useLookList(useMemo(() => rows.map((x) => hrefOf(x.row)), [rows, hrefOf]));
   const blasted = Object.values(shotUnplaced ?? {}).reduce<number>((n, q) => n + (q ?? 0), 0);
@@ -81,6 +82,7 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d,
       strip={<>
         <Strip label="Orders" views={<OrdersTabs here="order" d={d} />} line={<LineSwitch line={list.line} />} on={picks} onClear={reset}
           filters={<>
+            {bom.pick}
             {kinds.length > 1 && <Choices label={list.line === "TR" ? "Size" : "Product"} value={kind} onChange={setKind} options={kinds.map(([k, n]) => ({ value: k, label: `${k}${list.line === "TR" ? " kVA" : ""}`, count: n }))} />}
             <Choices label="Held at" value={held} onChange={setHeld} options={stations.map((h) => ({ value: h, label: HELD_LABEL[h] }))} />
             {reasons.length > 0 && <Choices label="Why late" value={why} onChange={setWhy} options={reasons.map(([r, n]) => ({ value: r, label: r, count: n }))} />}
@@ -88,7 +90,7 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d,
             <Choices label="Plan month" value={month} onChange={setMonth} options={[...months.map((m) => ({ value: m, label: m })), ...(noMonth ? [{ value: NO_MONTH, label: "No month" }] : [])]} />
             {weeks.length > 0 && <Choices label="Week" value={week} onChange={setWeek} options={weeks.map((w) => ({ value: w.value, label: w.label }))} />}
           </>}
-          find={{ label: "Search in these orders", placeholder: "Filter these orders", value: find, onChange: setFind }}
+          find={{ label: "Search in these orders", placeholder: "BoM or order", value: find, onChange: setFind }}
           print={{ run: print, off: !rows.length }} excel={{ run: () => downloadXlsx(excelRows(shown().map((x) => x.row), list, weekNo), `Orders ${list.line} ${d.day}`, "Orders"), off: !rows.length }} />
         {moved.bar && <div className="new-filters">{moved.bar}</div>}
       </>}

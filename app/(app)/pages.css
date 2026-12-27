@@ -48,18 +48,17 @@ body { margin: 0; }
 .strip-one > .hd-segmented > :is([aria-checked="true"], [aria-pressed="true"]) { background: var(--hd-quiet); color: var(--hd-text); font-weight: 600; }
 .strip-one[data-on] > .hd-segmented { border-color: var(--hd-brand); }
 .strip-one[data-on] > .hd-segmented > :is([aria-checked="true"], [aria-pressed="true"]) { background: var(--hd-brand-tint); color: var(--hd-link); }
-@container (max-width: 1300px) { .strip-sub > .hd-segmented > * { padding-inline: 6px; } .strip-filters > .hd-filter { max-inline-size: 150px; } }
+@container (max-width: 1400px) { .strip-sub > .hd-segmented > * { padding-inline: 6px; } .strip-filters > .hd-filter { max-inline-size: 132px; } }
 @container (max-width: 900px) {
   .hd-shell .hd-main .strip > .hd-pagebar { flex-wrap: wrap; row-gap: var(--hd-space-2); }
-  .strip .hd-pagebar-views { order: 3; flex: 1 0 100%; }
+  .hd-shell .hd-main .strip .hd-pagebar-views { order: 1; flex: 1 0 100%; }
   .strip-filters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .strip-filters > * { flex: none; }
   .strip-filters > .hd-search { flex: none; inline-size: 180px; margin-inline-start: 0; }
 }
-/* a phone keeps the day in its own bar: the views come first, then the buttons, which take no line when none is left */
+/* a phone's buttons take the whole line, and no line when none is left */
 @media (max-width: 640px) {
-  .hd-shell .hd-main .strip .hd-pagebar-views { order: 1; }
-  .hd-shell .hd-main .strip .hd-pagebar-actions { order: 2; inline-size: 100%; }
+  .hd-shell .hd-main .strip .hd-pagebar-actions { inline-size: 100%; }
   .strip .hd-pagebar-actions:not(:has(> :not(.new-wide-only))) { display: none; }
 }
 @media (pointer: coarse) { .strip-one > .hd-segmented > * { min-block-size: var(--hd-touch); } }

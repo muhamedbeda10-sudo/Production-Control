@@ -245,7 +245,7 @@ export function RowsView({ d, feed, view, canFix, canRecord, canAccept, floor, m
               <Choice label="Paper" all="Every paper" value={cell} onChange={setCell} options={feed.grid.flatMap((g) => g.rows.flatMap((x) => (["Day", "Night"] as const).map((s) => ({ value: paperKey(x.dept, s), label: `${x.label} ${g.shop === "TR" ? "TR" : "LV/MB"}, ${s.toLowerCase()}` }))))} />
               <Choice label="Which rows" all={SHOWS.live} value={show === "live" ? "" : show} onChange={(v) => { setKind(""); setShow(v); }} options={(Object.keys(SHOWS) as Show[]).filter((s) => s !== "live").map((s) => ({ value: s, label: SHOWS[s] }))} />
             </>}
-            find={looking ? undefined : { label: "Search in these rows", placeholder: "Filter rows", value: q, onChange: setQ }} on={on} onClear={reset}
+            find={looking ? undefined : { label: "Search in these rows", placeholder: "BoM, part or order", value: q, onChange: setQ }} on={on} onClear={reset}
             actions={<>
               {canType && !looking && <Button icon={<Plus size={16} aria-hidden />} onClick={addRow}>Type a row</Button>}
               {!looking && dayDone}

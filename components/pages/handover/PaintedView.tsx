@@ -28,7 +28,7 @@ export function PaintedView({ rows, mtrTo, d, counts, mtr }: ViewProps & { rows:
       title="Painted, not on the MTR"
       strip={<>
         <Strip label="Handover" views={<OrdersTabs here="handover" d={d} />} sub={<HandoverViews here="give" counts={counts} mtr={mtr} />}
-          find={{ label: "Search in these orders", placeholder: "Filter these orders", value: q, onChange: setQ }} on={needle ? 1 : 0} onClear={() => setQ("")}
+          find={{ label: "Search in these orders", placeholder: "BoM or order", value: q, onChange: setQ }} on={needle ? 1 : 0} onClear={() => setQ("")}
           actions={shown.length > 0 && <Button variant="main" icon={<Copy size={16} aria-hidden />} onClick={() => void copy(shown)}>Copy the list</Button>}
           print={{ run: print, off: !shown.length }} excel={{ run: () => excel(inView()), off: !shown.length }} />
         {msg && <div className="new-says"><Notice tone={msg.ok ? "success" : "danger"}>{msg.text}</Notice></div>}

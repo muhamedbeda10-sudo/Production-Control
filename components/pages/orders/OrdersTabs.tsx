@@ -9,17 +9,18 @@ import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 
 export type OrdersTab = "push" | "now" | "finished" | "order" | "station" | "delays" | "handover";
 
-/** The views of Orders, the same row of them on each. A line picked goes along; a type goes between the views that hold
- *  the lines together. */
+/** The views of Orders, the same row of them on each. A line picked goes along; so do the BoMs, on the views that
+ *  narrow by them; a type goes between the views that hold the lines together. */
 export function OrdersTabs({ here, d }: { /** None on one order's own page. */ here?: OrdersTab; d: PageDay }) {
-  const sp = useSearchParams(), sees = useCanSee(), line = lineParam(sp.get(LINE_PARAM)), type = sp.get("type");
+  const sp = useSearchParams(), sees = useCanSee(), line = lineParam(sp.get(LINE_PARAM)), type = sp.get("type"), boms = sp.get("boms");
   const together = (href: string) => {
     const [path, query] = href.split("?"), q = new URLSearchParams(query);
     if (line && here && ["push", "now", "finished"].includes(here)) q.set(LINE_PARAM, line);
     if (type) q.set("type", type);
+    if (boms) q.set("boms", boms);
     return dayHref(q.size ? `${path}?${q}` : path, d);
   };
-  const one = (view: "order" | "station") => dayHref(line ? ordersHref(view, line) : `/orders?view=${view}`, d);
+  const one = (view: "order" | "station") => dayHref(`${line ? ordersHref(view, line) : `/orders?view=${view}`}${boms ? `&boms=${encodeURIComponent(boms)}` : ""}`, d);
   return (
     <ViewTabs label="Orders" value={here ?? ""} tabs={[
       { value: "push", label: "To push", href: together("/orders") },

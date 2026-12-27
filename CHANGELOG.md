@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **One strip on top of every page and view** (#1369, ADR 0146): the day, the views, the buttons and Excel last always stand in one place, and under them only what narrows the page, in one order: the line, the shift, the BoM, the page's filters, Clear, the search. All views of Orders and of Today stand in one row. Every filter has one look, takes several choices where they make sense and says when it narrows; one press clears them all. New: a BoM filter on the lists of Orders, a line filter on the delay record, Excel in the same corner everywhere. The BoM comes before the order in the search and its results. No figure changed, older links open as before.
+
 ## 2026-12-27 afternoon 104, Riyadh (the assistant prepares a change #1359 and follows the orders by itself #1362; both hidden until it is connected)
 
 - Deploy note: no migration, no recorded figure changed; the panel does not show before the relay is set. Way back: release 103, master `a2665bc0`.

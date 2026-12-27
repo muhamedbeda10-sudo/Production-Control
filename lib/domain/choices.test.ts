@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { choicesOf, choicesWord } from "./choices";
+import { bomChoices, choicesOf, choicesWord } from "./choices";
 
 const known = new Set(["500 kVA", "1000 kVA", "Doors, main", "Doors", "Case"]);
 
@@ -10,5 +10,11 @@ describe("several choices in one word of the address", () => {
   it("leaves out what is no choice any more", () => {
     expect(choicesOf("800 kVA,Case", known)).toEqual(["Case"]);
     expect(choicesOf("", known)).toEqual([]);
+  });
+});
+
+describe("bomChoices", () => {
+  it("counts the rows of each BoM in the order of their numbers, a row without one left out", () => {
+    expect(bomChoices([{ bom: "14003E11M11" }, { bom: "" }, { bom: "9001" }, { bom: "14003E11M11" }]).map((c) => [c.value, c.count])).toEqual([["9001", 1], ["14003E11M11", 2]]);
   });
 });

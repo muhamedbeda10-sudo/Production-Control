@@ -142,7 +142,7 @@ export function LogView({ entries, scope, totalRows, knownSois, d, can, counts, 
               <Choice label="State" all="Every open row" value={status} onChange={setStatus} options={[{ value: "number", label: "No ERP number yet" }, ...statuses.map((s) => ({ value: s, label: s }))]} />
               <DateRange label="Logged from and to" value={period} onChange={(p) => go({ log: p ? (p.from === p.to ? p.from : `${p.from}..${p.to}`) : "" })} />
             </>}
-            find={{ label: "Search in the log", placeholder: "Filter the log", value: q, onChange: setQ }} on={[line, q.trim(), status, product, period].filter(Boolean).length}
+            find={{ label: "Search in the log", placeholder: "BoM or order", value: q, onChange: setQ }} on={[line, q.trim(), status, product, period].filter(Boolean).length}
             onClear={() => { reset(); if (period) go({ log: "", lineOf: "", q: "", status: "", product: "" }); }}
             print={{ run: print, off: !lines.length }} excel={{ run: () => excel(shown()), off: !lines.length }} />
           {msg && <div className="new-says"><Notice tone={msg.ok ? "success" : "danger"}>{msg.text}{msg.undo && <> <Button disabled={pending} onClick={() => void undo()}>Undo</Button></>}</Notice></div>}

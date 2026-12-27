@@ -30,3 +30,5 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A031 | A card over any order, row or figure that says something new, with drawings and charts, and not the meaning of the word | 2026-12-27 | #1355 |
 | A032 | Whatever is pressed opens in a side panel first, full of drawings, and as a page only when enlarged; with it: next and previous, recording from the red cell, a picture to send, what moved since the last look, and the order day by day | 2026-12-27 | #1349 |
 | A033 | Name the component not begun yet as what holds a meter box order | 2026-12-27 | #1357 |
+| A034 | One order for the top strip on every page and view, and filters that look and work alike | 2026-12-27 | #1369 |
+| A035 | The BoM read before the order, in the filters and the search | 2026-12-27 | #1369 |

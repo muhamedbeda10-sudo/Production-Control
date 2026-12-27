@@ -78,7 +78,7 @@ export function ToLogView({ rows, d, can, counts, mtr }: ViewProps & { rows: Clo
         title="Finished, not logged"
         strip={<>
           <Strip label="Handover" views={<OrdersTabs here="handover" d={d} />} sub={<HandoverViews here="tolog" counts={counts} mtr={mtr} />} line={<LineFilter value={line} onPick={setLine} />}
-            find={{ label: "Search in these rows", placeholder: "Filter these rows", value: q, onChange: setQ }} on={(line ? 1 : 0) + (needle ? 1 : 0)} onClear={() => { setLine(""); setQ(""); }}
+            find={{ label: "Search in these rows", placeholder: "BoM or order", value: q, onChange: setQ }} on={(line ? 1 : 0) + (needle ? 1 : 0)} onClear={() => { setLine(""); setQ(""); }}
             actions={able.length > 0 && <Button variant="main" busy={pending} onClick={() => void log(able)}>Log all {formatFigure(able.length)}</Button>}
             excel={{ run: () => excel(inView()), off: !shown.length }} />
           {msg && <div className="new-says"><Notice tone={msg.ok ? "success" : "danger"}>{msg.text}{msg.ok && logged.length > 0 && <> <Button disabled={pending} onClick={undo}>Undo</Button></>}</Notice></div>}

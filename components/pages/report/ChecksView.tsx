@@ -82,7 +82,7 @@ export function ChecksView({ dq, canAccept, d }: { dq: DataQuality; canAccept: b
           <Choices label="Where from" options={pick((i) => i.source)} value={lists(source)} onChange={(v) => setSource(v.join(","))} />
           <Choices label="How bad" options={pick((i) => i.severity, (v) => SEVERITY[v as Severity].word)} value={lists(severity)} onChange={(v) => setSeverity(v.join(","))} />
         </>}
-        find={holds ? undefined : { label: "Search in the findings", placeholder: "Filter these rows", value: q, onChange: setQ }} on={holds ? 0 : on} onClear={clear}
+        find={holds ? undefined : { label: "Search in the findings", placeholder: "BoM, order or words", value: q, onChange: setQ }} on={holds ? 0 : on} onClear={clear}
         actions={<Link href={dayHref("/reports", d)}>Back to the report</Link>} excel={holds ? undefined : { off: !found.length, run: () => downloadXlsx(found.map((i) => ({ "How bad": SEVERITY[i.severity].word, "Where from": i.source, Line: lineWord(i.line), Order: i.mo, BoM: i.model, What: i.what, Quantity: i.qty ?? "", Unit: i.unit, Day: i.day ? formatDate(i.day) : "", "Correct it": i.fix, Accepted: i.reason ?? "" })), "Data checks", "Checks") }} />}
       table={<div className="new-list">{holds ? (
         <DataTable label="Do the totals agree" name="report-reconcile" fill={!printing} full phone="cards" noun={{ one: "check", other: "checks" }} rows={dq.reconciliation} rowKey={(c) => c.name} columns={[

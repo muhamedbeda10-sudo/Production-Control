@@ -17,6 +17,7 @@ import { READY_LABEL, STATION_LABEL, openingStation, searchRows, stationHow, typ
 import { Strip } from "@/components/pages/strip/Strip";
 import { useShown } from "@/components/pages/strip/useShown";
 import { OrdersTabs } from "@/components/pages/orders/OrdersTabs";
+import { useBoms } from "@/components/pages/strip/Choice";
 
 const NONE = "–";
 const plural = (n: number, one: string, many = `${one}s`) => `${formatFigure(n)} ${n === 1 ? one : many}`;
@@ -26,7 +27,8 @@ const plural = (n: number, one: string, many = `${one}s`) => `${formatFigure(n)}
 export function StationList({ list, d, mtrTo, canNote }: { list: List; d: PageDay; /** The last MTR counted (transformers). */ mtrTo: string | null; canNote: boolean }) {
   const [at, setAt] = useAddress("at"), [find, setFind] = useAddress("find"), { printing, print } = usePrinting();
   const station = list.stations.find((s) => s.station === at)?.station ?? openingStation(list);
-  const rows = useMemo(() => searchRows(list.rows.filter((r) => r.station === station), find), [list, station, find]);
+  const here = useMemo(() => list.rows.filter((r) => r.station === station), [list, station]), bom = useBoms(here), bomKey = bom.boms.join(",");
+  const rows = useMemo(() => searchRows(here.filter(bom.holds), find), [here, bomKey, find]); // eslint-disable-line react-hooks/exhaustive-deps -- `bomKey` is `bom`, a new list at each drawing
   const hrefOf = useCallback((r: StationRow) => dayHref(traceHref({ mo: r.mo, line: list.line }), d), [list.line, d]);
   useLookList(useMemo(() => rows.map(hrefOf), [rows, hrefOf]));
   const columns = station ? columnsOf(station, hrefOf) : [];
@@ -34,8 +36,8 @@ export function StationList({ list, d, mtrTo, canNote }: { list: List; d: PageDa
   return (
     <DataPage
       title="Orders by station"
-      strip={<Strip label="Orders" views={<OrdersTabs here="station" d={d} />} line={<LineSwitch line={list.line} />} on={find.trim() ? 1 : 0} onClear={() => setFind("")}
-        find={{ label: "Search in these orders", placeholder: "Filter these orders", value: find, onChange: setFind }}
+      strip={<Strip label="Orders" views={<OrdersTabs here="station" d={d} />} line={<LineSwitch line={list.line} />} filters={bom.pick} on={(find.trim() ? 1 : 0) + (bom.boms.length ? 1 : 0)} onClear={() => { setFind(""); bom.clear(); }}
+        find={{ label: "Search in these orders", placeholder: "BoM or order", value: find, onChange: setFind }}
         print={{ run: print, off: !rows.length }} excel={{ run: () => station && downloadXlsx(excelRows(shown(), columns), `Orders ${list.line} ${STATION_LABEL[station]} ${d.day}`, STATION_LABEL[station]), off: !rows.length }} />}
       table={<div className="new-list">{!station ? <Empty title="No open order on this line">Its plan is finished, or none is in yet.</Empty> : (
         <DataTable key={`${list.line}|${station}`} fill={!printing} full phone="cards" name={`orders-station-${station.toLowerCase()}`}

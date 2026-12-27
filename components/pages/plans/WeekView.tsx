@@ -106,7 +106,7 @@ export function WeekView({ plan, orders, mtrTo, d, seeDelivered, later, children
             <Choices label="Departments" value={picked ? picked.split(",") : []} onChange={(v) => setStage(v.join(","))} options={departments.map((s) => ({ value: s.value, label: s.label }))} />
             <Choice label="Columns" all="What is left" value={wide ? "all" : ""} onChange={(v) => setWide(v ? "1" : "")} options={[{ value: "all", label: "All stations" }]} />
           </>}
-          find={{ label: "Search in this week", placeholder: "Filter these orders", value: find, onChange: setFind }} on={(needle ? 1 : 0) + (picked ? 1 : 0)} onClear={reset}
+          find={{ label: "Search in this week", placeholder: "BoM or order", value: find, onChange: setFind }} on={(needle ? 1 : 0) + (picked ? 1 : 0)} onClear={reset}
           print={{ run: print, off: !lines.length }}
           excel={{ off: !days.length || real === undefined, run: () => downloadXlsx(sheetRows(days, items, stages, metric, orders, real ?? null), `Weekly plan ${plan.planNo} ${d.day}`, `Week ${plan.planNo}`) }} />
         <p className="new-says"><b>Week {plan.planNo}{now ? " so far" : `, made to ${formatDayShort(d.day)}`}: {formatFigure(plan.covered)} of its {formatFigure(plan.req)} components finished{plan.req > 0 && `, ${formatPercent(plan.covered / plan.req)}`}.</b> {real && <RealitySays r={real} />} {children}</p>

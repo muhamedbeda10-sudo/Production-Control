@@ -42,7 +42,7 @@ export function DelayRecord({ rows, asOf, d, canNote }: { rows: DelayRow[]; /** 
     <DataPage
       title="Delay record"
       strip={<Strip label="Orders" views={<OrdersTabs here="delays" d={d} />} line={<LineFilter value={line} onPick={setLine} />} on={(line ? 1 : 0) + (find.trim() ? 1 : 0)} onClear={() => { setLine(""); setFind(""); }}
-        find={{ label: "Search in the delay record", placeholder: "Order, SOI, FG or words", value: find, onChange: setFind }}
+        find={{ label: "Search in the delay record", placeholder: "FG, order or words", value: find, onChange: setFind }}
         excel={{ run: () => downloadXlsx(inView().map((o) => Object.fromEntries(columnsOf(state).map((c) => [c.header, c.value(o) ?? ""]))), `Delay record ${WORD[state]} ${d.day}`, "Delay record"), off: !shown.length }} />}
       table={<div className="new-list">
         <DataTable key={state} fill full phone="cards" name="orders-delay-record" label={`Delay record, ${WORD[state]}`} noun={{ one: "order", other: "orders" }}
