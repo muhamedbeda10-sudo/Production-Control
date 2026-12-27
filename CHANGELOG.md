@@ -13,6 +13,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **The report's "pieces on no order" warning counts its own day** (R013), not every day since the start.
 - **"Will be late" names a transformer order as soon as it is expected after its due day** (R015), not only in the last 3 working days. Panels and meter boxes, the reports, the KPIs and the morning alert are as they were. No production figure changes.
 - **One order can be read as a map** of its components, their stations and what each waits for (from #1318).
+- **The assistant knows the app and the page** (#1337, ADR 0142), still behind the pages: it explains every word, rule, page, figure, report and paper form out of the app's own documents and the cards over its words; a question carries the page, its filters and the rows picked; three questions stand ready for each page. No migration, no figure changed.
+
+## 2026-12-27 afternoon 94, Riyadh (a card says what a word means #1317)
+
+- Deploy note: no migration, no figure changed. Way back: release 93, master `29513d8f`.
+- **A card says what a word means** (#1317): rest the mouse on a worked out column or a state (a finger: tap it; the keys: ?) and a small card says how it is counted, its rule and where it comes from, on Today, Orders, one order, Records, Handover and the checks. A word that says itself has none.
 
 ## 2026-12-27 afternoon 93, Riyadh (the menu at the side #1316; the assistant's part behind the pages #1329)
 

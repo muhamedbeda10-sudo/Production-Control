@@ -11,7 +11,7 @@ export interface Said extends Pick<How, "counts" | "rule" | "source"> { tone?: "
 type Words = Record<string, Said>;
 
 /** A page as the words know it: its view, where one word means another thing there. */
-export type SaidOn = "today" | "calls" | "now" | "finished" | "station" | "order" | "month" | "week" | "plans" | "delays" | "trace" | "records" | "handover" | "checks";
+export type SaidOn = "today" | "calls" | "now" | "finished" | "station" | "order" | "month" | "week" | "plans" | "delays" | "trace" | "records" | "outside" | "handover" | "checks";
 
 const PAPERS = "Shift papers", PLANS = "Plan files", BOTH = "Plan files, shift papers and the MTR", LOG = "Closing log";
 
@@ -38,7 +38,7 @@ const PLAN_WORDS: Words = {
   "Made": { counts: "Whole units finished: every component through its last step here.", source: PAPERS },
 };
 
-const ON: Record<SaidOn, Words> = {
+const ON: Record<Exclude<SaidOn, "outside">, Words> = {
   today: {
     ...PLAN_WORDS,
     "Its usual day": { counts: `Pieces on a normal day of the machine: the middle one of its last ${USUAL.days} worked days before this one, both shifts.`, rule: `Not said under ${USUAL.least} worked days.`, source: PAPERS },
@@ -147,9 +147,16 @@ const ON: Record<SaidOn, Words> = {
   },
 };
 
+/** Where Today's list of the work outside the plan says otherwise than its other views. */
+const OUTSIDE: Words = {
+  "Quantity": { counts: "What of the row is beyond the orders: the whole of it for work on no plan. The paper may write more.", source: BOTH },
+};
+const wordsOn = (on: SaidOn): Words => (on === "outside" ? { ...ON.records, ...OUTSIDE } : ON[on]);
+
 /** The page an address shows, for its words; null = a page with none (the reports' own tables, Setup). */
 export function saidOn(path: string, query: URLSearchParams): SaidOn | null {
   const [, page, sub] = path.split("/");
+  if (page === "today" && query.get("view") === "outside") return "outside";
   if (page === "orders") return ({ now: "now", finished: "finished", order: "order", station: "station", delays: "delays", handover: "handover" } as const)[query.get("view") ?? ""] ?? "calls";
   if (page === "plans") { const view = query.get("view"); return view === "all" ? "plans" : view === "week" ? "week" : view === "compare" ? null : "month"; }
   if (page === "reports") return sub === "checks" ? "checks" : null;
@@ -159,12 +166,12 @@ export function saidOn(path: string, query: URLSearchParams): SaidOn | null {
 /** What a word means on a page; null = it says itself. */
 export function meaningOf(on: SaidOn | null, word: string): Said | null {
   if (!on) return null;
-  const own = ON[on];
+  const own = wordsOn(on);
   return Object.hasOwn(own, word) ? own[word] : Object.hasOwn(EVERYWHERE, word) ? EVERYWHERE[word] : null;
 }
 
 /** Every word with the page it is said on, for the test that finds one no page draws. */
 export const allSaid = (): { on: SaidOn | null; word: string; said: Said }[] => [
   ...Object.entries(EVERYWHERE).map(([word, said]) => ({ on: null, word, said })),
-  ...(Object.keys(ON) as SaidOn[]).flatMap((on) => Object.entries(ON[on]).map(([word, said]) => ({ on, word, said }))),
+  ...([...Object.keys(ON), "outside"] as SaidOn[]).flatMap((on) => Object.entries(wordsOn(on)).map(([word, said]) => ({ on, word, said }))),
 ];
