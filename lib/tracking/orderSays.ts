@@ -46,14 +46,15 @@ export function missingWords(r: NeedRow): string {
 /** What a component needs: the parts it is missing, then the units waiting between its stages. */
 export const saysOf = (r: NeedRow): string => [missingWords(r), needWords(r.stages, r.need, [])].filter(Boolean).join(". ");
 
-/** The component furthest behind for its own need: a part made three to a unit has more pieces left, not more units. */
-export const furthestBehind = (rows: readonly NeedRow[]): NeedRow | undefined =>
-  rows.filter((r) => r.left > 0).reduce<NeedRow | undefined>((a, r) => (!a || r.left / r.need > a.left / a.need ? r : a), undefined);
+/** The component that holds the most: of one order the one Orders names (R031), so both pages say the same; else the one
+ *  furthest behind for its own need: a part made three to a unit has more pieces left, not more units. */
+export const holdsMost = (rows: readonly NeedRow[]): NeedRow | undefined =>
+  rows.find((r) => r.holdsOrder && r.left > 0) ?? rows.filter((r) => r.left > 0).reduce<NeedRow | undefined>((a, r) => (!a || r.left / r.need > a.left / a.need ? r : a), undefined);
 
 /** The sentence on top of an order: what is left and how late, what holds it most, when it is expected. */
 export function orderSentence(f: { ordered: number; left: number }, rows: readonly NeedRow[], expected: Record<string, Expected>, daysLate: number | null): { lead: string; rest: string } {
   const open = rows.filter((r) => r.left > 0);
-  const top = furthestBehind(rows);
+  const top = holdsMost(rows);
   const lead = [f.left > 0 ? `${formatFigure(f.left)} of ${formatFigure(f.ordered)} still to finish` : `All ${formatFigure(f.ordered)} finished`, ...(daysLate ? [`${formatFigure(daysLate)} day${daysLate === 1 ? "" : "s"} late`] : [])].join(", ");
   if (!top) return { lead, rest: "" };
   const days = open.map((r) => expected[r.key]).filter((e) => !!e);

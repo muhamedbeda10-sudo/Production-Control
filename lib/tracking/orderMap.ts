@@ -2,7 +2,7 @@
 // and the order. Read off what the order's page already says of each component (orderNeeds.ts); nothing is counted. Pure.
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { DONE_LABEL, type NeedPart, type NeedRow, type NeedStage } from "./orderNeeds";
-import { furthestBehind, nameOf, type Expected } from "./orderSays";
+import { holdsMost, nameOf, type Expected } from "./orderSays";
 
 type Tone = "danger" | "warning" | "success";
 export interface OrderMapPiece {
@@ -16,7 +16,7 @@ const STATION: Record<NeedStage, string> = { Cut: "Cutting", Press: "Pressing", 
 const PARTS = 3;
 
 export function orderMapOf(name: string, f: { ordered: number; finished: number }, rows: readonly NeedRow[], expected: Record<string, Expected>, daysLate: number | null): OrderMap {
-  const top = furthestBehind(rows), pieces: OrderMapPiece[] = [], ties: OrderMap["ties"] = [], stations = new Map<NeedStage, NeedRow[]>();
+  const top = holdsMost(rows), pieces: OrderMapPiece[] = [], ties: OrderMap["ties"] = [], stations = new Map<NeedStage, NeedRow[]>();
   const held = (r: NeedRow) => (r.left > 0 ? r.holds : null), order = [...rows].sort((a, b) => Number(b === top) - Number(a === top) || b.left / b.need - a.left / a.need);
   for (const r of order) {
     const at = held(r), worst = r === top, tone: Tone = !at ? "success" : worst ? "danger" : "warning", id = `component|${r.key}`;

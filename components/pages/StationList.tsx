@@ -1,7 +1,7 @@
 "use client";
 
 import { LINE_NAME } from "@/lib/domain/lines";
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { Printer } from "lucide-react";
 import { Sums, Badge, Button, CountFilter, DataTable, Empty, Link, PageBar, SearchInput, Status, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
@@ -11,6 +11,7 @@ import { OrdersViews } from "@/components/pages/OrdersViews";
 import { ReasonForAll } from "@/components/pages/ReasonForAll";
 import { useAddress } from "@/components/pages/useAddress";
 import { usePrinting } from "@/components/pages/usePrinting";
+import { useLookList } from "@/components/pages/panel/lookStore";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
@@ -25,7 +26,8 @@ export function StationList({ list, d, mtrTo, canNote }: { list: List; d: PageDa
   const [at, setAt] = useAddress("at"), [find, setFind] = useAddress("find"), { printing, print } = usePrinting();
   const station = list.stations.find((s) => s.station === at)?.station ?? openingStation(list);
   const rows = useMemo(() => searchRows(list.rows.filter((r) => r.station === station), find), [list, station, find]);
-  const hrefOf = (r: StationRow) => dayHref(traceHref({ mo: r.mo, line: list.line }), d);
+  const hrefOf = useCallback((r: StationRow) => dayHref(traceHref({ mo: r.mo, line: list.line }), d), [list.line, d]);
+  useLookList(useMemo(() => rows.map(hrefOf), [rows, hrefOf]));
   const columns = station ? columnsOf(station, hrefOf) : [];
   const count = list.stations.find((s) => s.station === station);
   return (

@@ -25,6 +25,8 @@ export interface NeedRow {
   holds: NeedStage | null;
   /** Units not through its last making stage yet. */
   left: number;
+  /** The component one order is held by, as Orders names it (R031); never set over several orders. */
+  holdsOrder?: true;
   words: string; parts: NeedPart[];
 }
 
@@ -71,7 +73,7 @@ function partOf(p: GridPart): NeedPart {
 }
 
 /** The engine's component names of a board column ("CF" is "Core"). */
-const TR_NAME: Record<string, string> = { CF: "Core", TC: "Top Cover", TN: "Tank", CB: "Cable Box", AR: "Arrester Bracket", MB: "Mono Box" };
+export const TR_NAME: Record<string, string> = { CF: "Core", TC: "Top Cover", TN: "Tank", CB: "Cable Box", AR: "Arrester Bracket", MB: "Mono Box" };
 
 /** An order's (or a BoM's) components: the Plan Tracker's cells of its orders summed, the grid's parts under each; a
  *  component only the grid has (Fins) from the grid. The unfinished first, the most units left on top. */
@@ -89,7 +91,7 @@ export function needRows(board: Pick<OrderBoard, "line" | "columns">, cells: rea
       by.set(stage, own.reduce((n, o, i) => n + (o.get(stage) ?? NEED_STAGES.slice(0, NEED_STAGES.indexOf(stage)).reverse().map((s) => o.get(s)).find((x) => x !== undefined) ?? mine[i].need), 0));
     }
     const stages = NEED_STAGES.flatMap((stage) => (by.has(stage) ? [{ stage, done: by.get(stage)! }] : []));
-    return [rowOf(c.key, c.label, mine.reduce((n, m) => n + m.need, 0), stages, g)];
+    return [{ ...rowOf(c.key, c.label, mine.reduce((n, m) => n + m.need, 0), stages, g), ...(cells.length === 1 && mine[0].holds ? { holdsOrder: true as const } : {}) }];
   });
   for (const g of grid) {
     if (used.has(g)) continue;
@@ -101,7 +103,8 @@ export function needRows(board: Pick<OrderBoard, "line" | "columns">, cells: rea
 }
 
 const NUMBERS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];
-const plural = (name: string, n: number) => { const w = name.toLowerCase(); return n === 1 || /s$|assy$/.test(w) ? w : /x$/.test(w) ? `${w}es` : `${w}s`; };
+/** A component's name after a count: "2 cable boxes". */
+export const plural = (name: string, n: number) => { const w = name.toLowerCase(); return n === 1 || /s$|assy$/.test(w) ? w : /x$/.test(w) ? `${w}es` : `${w}s`; };
 
 /** The sentence over the table: how many components finish the order, and the way each one still has. */
 export function finishWords(rows: readonly NeedRow[], what: "order" | "BoM" = "order"): { title: string; sub: string } {

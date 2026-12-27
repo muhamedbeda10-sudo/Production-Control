@@ -6,6 +6,14 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 Nothing yet.
 
+## 2026-12-27 afternoon 103, Riyadh (what is pressed opens beside the page first #1349; what holds a meter box order #1357)
+
+- Deploy note: no migration, no recorded figure changed. Way back: release 102, master `68a9ed17`.
+- **What is pressed opens beside the page first** (#1349, ADR 0145): an order, a BoM, a station, a type, a machine, a figure of the report or its rows opens in a side panel over the list, drawn: what to push now and whom to call, how much is whole, late or expected, every part at every station as filled cells with the one that holds it in red, when each part is expected, what happened last. It becomes the page only by Open full page. The arrows go to the next one of the list, a press on the red cell opens the recording form filled in (saving stays your press), Picture to send copies a clean picture, Day by day plays the order's days. Back closes it, and what is typed is asked about first.
+- **What moved since you last looked** (#1349): in Orders only the orders that moved light up, the old figure beside the new one, with a button for those alone.
+- In Records the photo has under it which orders its pieces went to and what it made. Today's machine opens the same panel as everywhere.
+- **A component not begun is named as what holds an order** (#1357, R031): a meter box or a panel already begun is held by the part nobody has cut yet, as a transformer already was, so such an order may stand under another department on Orders. An order's page speaks of the same component Orders names, on the three lines. Only which component is named changes: no quantity, late day or stored row.
+
 ## 2026-12-27 afternoon 102, Riyadh (the card over a thing brings what is not in view, drawn #1355)
 
 - Deploy note: no migration, no figure changed. Way back: release 101, master `206e04b7`.

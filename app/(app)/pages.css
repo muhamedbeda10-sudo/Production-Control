@@ -392,6 +392,34 @@ p.new-links { display: flex; }
 .new-ask-ways { flex-wrap: wrap; }
 .hd-root .hd-answer-tools .new-ask-more { inline-size: auto; padding-inline: 12px; white-space: nowrap; }
 
+/* What moved since the last look (ADR 0145): its order alone lights up, the old figure beside the new one. */
+.moved-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 8px 14px; border: 1px solid color-mix(in srgb, var(--hd-brand) 45%, var(--hd-border)); border-radius: 12px; background: color-mix(in srgb, var(--hd-brand) 8%, var(--hd-surface)); }
+.moved-bar > span { flex: 1 1 260px; }
+.moved-words { display: flex; flex-direction: column; font-size: 14px; color: var(--hd-link); white-space: normal; }
+.moved-words > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 5px; }
+.moved-words s { color: var(--hd-muted); }
+.moved-words [data-back] b { color: var(--hd-danger); }
+.hd-root .hd-table tr:has(.moved-words) > :is(td, th) { background: color-mix(in srgb, var(--hd-brand) 9%, var(--hd-surface)); }
+@media print { .moved-bar, .moved-words { display: none; } }
+
+/* What is open beside the page (ADR 0145): the page keeps its place in the frame and gives the panel room at its end, the
+   panel stands still while the page scrolls. The page's own panel waits behind it, with all that is typed in it. */
+.hd-main:has(> .thing-host) { --thing-size: clamp(420px, var(--thing-wide, 760px), 100% - 480px); position: relative; padding-inline-end: var(--thing-size); }
+.hd-main > .thing-host { position: absolute; z-index: var(--hd-z-panel); inset-block: 0; inset-inline-end: 0; inline-size: clamp(420px, var(--thing-wide, 760px), 100% - 480px); }
+.thing-host > .hd-panel { position: sticky; inset-block-start: 0; block-size: 100dvh; box-shadow: var(--m-high); }
+.thing-edge { position: absolute; z-index: 1; inset-block: 0; inset-inline-start: -6px; inline-size: 12px; cursor: col-resize; touch-action: none; }
+.thing-edge::after { content: ""; position: sticky; display: block; inset-block-start: calc(50dvh - 18px); inline-size: 4px; block-size: 36px; margin-inline: auto; border-radius: 4px; background: var(--hd-edge); }
+.thing-edge:is(:hover, :focus-visible)::after { background: var(--hd-brand); }
+.hd-shell[data-corner] .hd-main:has(> .thing-host) > .hd-corner { inset-inline-end: calc(var(--thing-size) + 16px); }
+.hd-main:has(> .thing-host) .hd-beside-open { grid-template-columns: minmax(0, 1fr); }
+.hd-main:has(> .thing-host) .hd-beside-open > :is(.hd-panel, .hd-edge) { display: none; }
+@media (max-width: 999px) {
+  .hd-main:has(> .thing-host) { padding-inline-end: 0; }
+  .hd-main > .thing-host { position: fixed; z-index: calc(var(--hd-z-panel) + 6); inset: 0; inline-size: auto; }
+  .thing-edge { display: none; }
+}
+@media print { .thing-host { display: none !important; } .hd-main:has(> .thing-host) { padding-inline-end: 0 !important; } }
+
 /* The menu's models: one sheet, five across, at rest above and lit below */
 .hd-root .nav-sign { --lit: 0; display: block; inline-size: 46px; block-size: 46px; background: url("../../components/pages/signs/signs.webp") calc(var(--at) * 25%) calc(var(--lit) * 100%) / 500% 200% no-repeat; transition: transform .18s ease-out; }
 .hd-root .hd-side-list a > .nav-sign { inline-size: 46px; block-size: 46px; }

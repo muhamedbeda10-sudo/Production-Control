@@ -69,7 +69,8 @@ export function TypedRows({ rows, set, line, day, into, onSaved }: { rows: Typed
 }
 
 type Reviewed = Extract<Awaited<ReturnType<typeof reviewTyped>>, { ok: true }>["data"];
-function SaveTyped({ rows, into, onClose, onSaved }: { rows: TypedRow[]; into: number | null; onClose: () => void; onSaved: () => void }) {
+/** What typed rows change, and their save: under the recorded rows, and in the side panel (ADR 0145). */
+export function SaveTyped({ rows, into, onClose, onSaved }: { rows: TypedRow[]; into: number | null; onClose: () => void; onSaved: () => void }) {
   const [send] = useState(() => rows.filter((r) => !typedEmpty(r)).map(({ date, shift, stage, machine, fg, bom, part, partsNo, qty, mo }) => ({ date, shift, stage, machine, fg, bom, part, partsNo, qty, mo })));
   const [review, setReview] = useState<Reviewed | null>(null), [anyway, setAnyway] = useState<ReadonlySet<number>>(new Set()), [error, setError] = useState(""), [pending, start] = useTransition();
   const doReview = () => start(async () => {

@@ -31,7 +31,7 @@ describe("the words of the pages", () => {
     expect(meaningOf(null, "Late")).toBeNull();
   });
   it("explains only words a page still draws", () => {
-    const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(join(dir, f.name)) : f.name.endsWith(".tsx") ? [readFileSync(join(dir, f.name), "utf8")] : []));
+    const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(join(dir, f.name)) : /\.tsx?$/.test(f.name) ? [readFileSync(join(dir, f.name), "utf8")] : []));
     const drawn = files("components/pages").join("\n"), stages = Object.values(WENT_LABEL) as string[];
     expect(allSaid().map((s) => s.word).filter((w) => !stages.includes(w) && !drawn.includes(`"${w}"`) && !drawn.includes(`>${w}<`))).toEqual([]);
   });
