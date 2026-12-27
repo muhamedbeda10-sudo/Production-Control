@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, type ReactNode } from "react";
-import { pieceOf, type CardKind, type CardPiece } from "@/lib/domain/cardPieces";
+import { pieceOf, rowsOf, type CardKind, type CardPiece } from "@/lib/domain/cardPieces";
 import { drawnDays, type Glance, type LookAsk } from "@/lib/domain/look";
 import { Bars, Days, PhotoBand, Ring, Road, Shares } from "./Drawings";
 import { usePieces } from "./pieces";
@@ -13,7 +13,7 @@ const Facts = ({ of }: { of: readonly Fact[] }) => <dl>{of.map((f) => <div key={
 
 /** One piece of a card, drawn; null when nothing of it is known of this thing. A fact is given as it is: facts that follow each other share a list. */
 function drawPiece(kind: CardKind, p: CardPiece, got: Glance, says: string | undefined): ReactNode | { fact: Fact } {
-  const def = pieceOf(kind, p.id), most = p.most ?? def?.rows ?? 0;
+  const def = pieceOf(kind, p.id), most = rowsOf(kind, p);
   switch (def?.form) {
     case "lead": return <div className="look-lead">{got.ring && <Ring of={got.ring} />}<p data-tone={got.tone}>{got.lead}</p></div>;
     case "road": return got.road ? <Road of={{ ...got.road, rows: got.road.rows.slice(0, most), more: got.road.more + Math.max(0, got.road.rows.length - most) }} /> : null;

@@ -41,9 +41,8 @@ const PLAN_WORDS: Words = {
 const ON: Record<Exclude<SaidOn, "outside">, Words> = {
   today: {
     ...PLAN_WORDS,
-    "Its usual day": { counts: `Pieces on a normal day of the machine: the middle one of its last ${USUAL.days} worked days before this one, both shifts.`, rule: `Not said under ${USUAL.least} worked days.`, source: PAPERS },
+    "Usual day": { counts: `Pieces on a normal day of the machine: the middle one of its last ${USUAL.days} worked days before this one, both shifts.`, rule: `Not said under ${USUAL.least} worked days.`, source: PAPERS },
     "Difference": { counts: "The day's pieces more or less than its usual day.", source: PAPERS },
-    "Against its usual": { counts: "The day's pieces beside its usual day, which is the mark in the middle." },
     "Little": { counts: "Under half of its usual day.", tone: "danger", source: PAPERS },
     "Much": { counts: "Over double its usual day.", tone: "info", source: PAPERS },
     "Over the orders": { counts: "It made pieces no open order asks for. They count as made, and on no order.", tone: "warning", source: PAPERS },

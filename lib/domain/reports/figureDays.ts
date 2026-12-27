@@ -3,11 +3,14 @@
 
 /** The recorded days a card and a small line show, the report's own last. */
 export const FIGURE_DAYS = 7;
-/** The orders named in a card; what is left is one line. */
-export const WENT_MOST = 5;
-
 /** Where units (pieces) of a figure went: an order, or a part. Together they are the figure. */
-export interface Went { to: string; n: number }
+export interface Went { to: string; n: number; /** One line for the rest: how many it stands for. */ more?: number }
+/** The first ones by name, the rest as one line, so that they still add up; one left over keeps its name. */
+export function foldWent(all: readonly Went[], keep: number): Went[] {
+  const rest = all.slice(keep), more = rest.reduce((t, w) => t + (w.more ?? 1), 0);
+  return more > 1 ? [...all.slice(0, keep), { to: `${more} more`, n: rest.reduce((t, w) => t + w.n, 0), more }] : [...all];
+}
+
 export interface FigureDays {
   days: string[];
   /** Whole units of each day, or its pieces where the figure is pieces alone (`pcs`); null = nothing read. */
@@ -17,5 +20,8 @@ export interface FigureDays {
   pcs: Record<string, true>;
   /** A day's target, where the units drawn are what it counts; empty over a period. */
   target: Record<string, number>;
+  /** The orders the whole units went on. */
   went: Record<string, Went[]>;
+  /** The parts the pieces are, those beside the whole units or the figure's own; together they are those pieces. */
+  parts: Record<string, Went[]>;
 }

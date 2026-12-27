@@ -1,7 +1,8 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
 import { prisma, withAuditReason } from "@/lib/db";
-import { checkPieces, isCardKind, keptPieces, type CardKind, type CardLists, type CardPiece } from "@/lib/domain/cardPieces";
+import { checkPieces } from "@/lib/domain/cardPieceWords";
+import { isCardKind, keptPieces, type CardKind, type CardLists, type CardPiece } from "@/lib/domain/cardPieces";
 import { logError } from "./errorLog";
 import { UserError } from "./errors";
 

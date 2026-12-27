@@ -4,7 +4,18 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **What each card shows is a saved list** (#1370): the card over an order, a BoM, a recorded row, a machine, a line, a plan, a type, a department and a report's figure or link draws the pieces of its list, in its order. The list is changed by asking (`propose_card_pieces`), with no release; Change history keeps each one, and a card goes back to an older list or to how it came. Six pieces wait to be asked for: what is finished of each component and where an order was worked, a machine's orders, a row's note, a line's types, a type's late orders. A new table `CardList`; nothing is dropped.
+- **An order's card is headed by its BoM** (#1370), its number small under it; the lists on the cards name orders the same way.
 - **Clearer words and figures, and the library's own charcoal** (#1365, Hadi 0.23.0): words, table figures and small notes are a size larger on every page, light and dark, and the quiet words darker (lighter in the dark); in the dark the edge of a card and a table is seen. The app's own dark greys are out. What is printed keeps its sizes. No figure changes.
+
+## 2026-12-27 afternoon 105, Riyadh (Today, Orders and Records with life, and the pieces behind a report's figure #1343)
+
+- Deploy note: no migration, no recorded figure changed. Way back: release 104, master `5ef482df`.
+- **Today, Orders and Records with life** (#1343, step 2 of 3). No figure, rule or calculation changes, no migration, the Excel files are the same.
+  - Today opens on cards of different sizes, a drawing each: the late orders by type and whom to ask, the month of each line as a gauge, the papers as slots with the missing ones to answer, the machine to look at with its last 7 days, then the stops, the rows to answer, attendance and work on no order. The machines stand under their work centre, a column for each of the last 7 days, each cell full at the machine's usual day.
+  - Orders: the line, the component that holds an order and each machine have their drawing; what is left stands over a bar of what is made, and days late beside a bar.
+  - Records: a part's drawing before its name, a paper's pieces as bars coloured by where they went, people as dots, stops as bars of hours.
+- **The pieces behind a report's figure** (#1343): the card over "23 units + 173 pcs" names the parts the 173 are, with the count of each, the most first; they add up to the figure.
 
 ## 2026-12-27 afternoon 104, Riyadh (the assistant prepares a change #1359 and follows the orders by itself #1362; both hidden until it is connected)
 

@@ -1,5 +1,6 @@
 import "server-only";
-import { CARD_KINDS, CARD_NAME, CARD_PIECES, checkPieces, isCardKind, PIECE_MOST, piecesSaid, shippedPieces, type CardKind, type CardPiece } from "@/lib/domain/cardPieces";
+import { CARD_NAME, checkPieces, PIECE_WORDS, piecesSaid } from "@/lib/domain/cardPieceWords";
+import { CARD_KINDS, CARD_PIECES, isCardKind, mostOf, PIECE_MOST, shippedPieces, type CardKind, type CardPiece } from "@/lib/domain/cardPieces";
 import { cardLists, saveCardList } from "@/lib/server/cardPieces";
 import { UserError } from "@/lib/server/errors";
 import { proposeTool } from "../actions";
@@ -10,18 +11,18 @@ import type { ActionDef, ReadTool } from "./types";
 
 export const getCardPieces: ReadTool<Record<string, never>> = {
   kind: "read", name: "get_card_pieces", title: "Reading what the cards hold", access: "views.define",
-  description: "What the card that opens over each kind of thing holds (an order, a BoM, a recorded row, a machine, a line, a month's plan, a type, a department's day): `now` = its pieces in the order it draws them, `own` = whether that was changed from how it came, `can` = every piece it can hold with its title and what it shows; `rows` = how many rows or days a piece draws when `most` is not set (pieces without it take no `most`). Change one with propose_card_pieces.",
+  description: "What the card that opens over each kind of thing holds (an order, a BoM, a recorded row, a machine, a line, a month's plan, a type, a department's day, a report's figure, a report's name or link): `now` = its pieces in the order it draws them, `own` = whether that was changed from how it came, `can` = every piece it can hold with its title and what it shows; `rows` = how many rows or days a piece draws when `most` is not set, `up_to` = the most it can (pieces without it take no `most`). Change one with propose_card_pieces.",
   schema: { type: "object", additionalProperties: false, properties: {} },
   run: guarded(async () => {
     const own = await cardLists();
-    return json(CARD_KINDS.map((kind) => ({ kind, over: CARD_NAME[kind], own: !!own[kind], now: own[kind] ?? shippedPieces(kind), can: Object.entries(CARD_PIECES[kind]).map(([id, p]) => ({ id, title: p.title, shows: p.shows, ...(p.rows ? { rows: p.rows } : {}) })) })));
+    return json(CARD_KINDS.map((kind) => ({ kind, over: CARD_NAME[kind], own: !!own[kind], now: own[kind] ?? shippedPieces(kind), can: Object.entries(CARD_PIECES[kind]).map(([id, p]) => ({ id, ...PIECE_WORDS[kind][id], ...(p.rows ? { rows: p.rows, up_to: mostOf(p) } : {}) })) })));
   }, "read what the cards hold"),
 };
 
 interface PiecesIn { kind: CardKind; reason: string; pieces?: CardPiece[]; as_it_came?: true }
 const cardPiecesCard: ActionDef<PiecesIn> = {
   name: "propose_card_pieces", title: "Set what a card holds", access: "views.define", screens: [],
-  description: `PROPOSE what the card over a kind of thing holds: pieces = the whole list in the order it is drawn, each an id of get_card_pieces (\`can\`), with \`most\` (1 to ${PIECE_MOST}) for how many rows or days a piece draws where it takes one; as_it_came: true instead of pieces = the card as it came with the app. Read get_card_pieces first and send every piece that stays. No figure or words of your own can be put on a card. The older list stays in Change history; send it again to go back. No release: a page shows it once it is loaded again. It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve.`,
+  description: `PROPOSE what the card over a kind of thing holds: pieces = the whole list in the order it is drawn, each an id of get_card_pieces (\`can\`), with \`most\` (1 to its \`up_to\`) for how many rows or days a piece draws where it takes one; as_it_came: true instead of pieces = the card as it came with the app. Read get_card_pieces first and send every piece that stays. No figure or words of your own can be put on a card. The older list stays in Change history; send it again to go back. No release: a page shows it once it is loaded again. It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve.`,
   schema: { type: "object", additionalProperties: false, required: ["kind", "reason"], properties: {
     kind: { type: "string", enum: [...CARD_KINDS] },
     pieces: { type: "array", maxItems: 20, items: { type: "object", additionalProperties: false, required: ["id"], properties: { id: { type: "string", maxLength: 40 }, most: { type: "integer", minimum: 1, maximum: PIECE_MOST } } } },

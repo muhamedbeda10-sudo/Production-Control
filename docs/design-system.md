@@ -19,6 +19,7 @@ The look and the parts are **Hadi's** (`hadi-ui`, `vendor/hadi-ui-<version>.tgz`
 15. **Paper is light**, and a printed page draws the whole table (`usePrinting`). The dark look is the library's own charcoal, a grey with no hue (#1342, #1365).
 16. **The logo and the menu's models** (#1350): the logo is its own drawing in its own green (`AtcLogo`), moved and never redrawn; a page's model in the menu is a rendered picture (`NavSign`; how one is made: `scripts/signs/README.md`), lit where the page is on screen. Both stand still where less movement is asked for.
 17. **Drawn over the figures** (#1343): a component's drawing is `PartSign` (one cell of `public/brand/parts.webp`, made by `scripts/signs`; its name decides which, `partDrawing`), a line's `LineSign`; `HeadSigns` puts them over a table's columns. The filled tabs and the report tables' look are in `app/(app)/ahead.css`, which leaves piece by piece as the library brings each. A report's drawings are the screen's: the Excel file keeps plain figures (`forFile` in `lib/domain/reports/output.ts`).
+18. **Cards and drawn cells** (#1343): the head of Today is `Tiles` (`components/pages/Tile.tsx`), cards of three sizes with one drawing each; a machine's or a station's drawing is `workDrawing`, a row's part `NamedPart`, people `Dots`, what is left and how late `components/pages/orders/Bars.tsx`. A bar stands beside its figure, never in its place. They give way to the library's own once it has them.
 
 ## A new version of the library
 

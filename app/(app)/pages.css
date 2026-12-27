@@ -344,32 +344,13 @@ p.new-links { display: flex; }
 /* the filters of the day's rows share their line with the buttons */
 @media (min-width: 901px) { .hd-main .hd-pagebar:has(.day-views) .hd-pagebar-narrow { flex: 1 1 auto; } .hd-main .hd-pagebar:has(.day-views) .hd-pagebar-actions { order: 5; } }
 .day-views { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-2) var(--hd-space-4); min-inline-size: 0; }
-.day-cards { display: grid; gap: var(--hd-space-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); }
-.day-card { display: grid; align-content: start; justify-items: start; gap: var(--hd-space-2); min-inline-size: 0; padding: var(--hd-space-3) var(--hd-space-4); border: var(--hd-frame) solid var(--hd-card-line); border-radius: var(--hd-radius-block); background: var(--hd-surface); }
-.day-card > :is(p, ul, dl, h2) { margin: 0; }
-.day-card h2 { display: flex; align-items: center; gap: var(--hd-space-2); font-size: 16px; }
-.day-card h2 > svg { flex: none; color: var(--hd-success); }
-.day-card[data-asks] { border-color: var(--hd-warning); }
-.day-card[data-asks] h2 > svg { color: var(--hd-warning); }
 .day-asks { display: grid; gap: var(--hd-space-2); inline-size: 100%; padding: 0; list-style: none; }
 .day-asks li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--hd-space-1) var(--hd-space-2); }
 .day-asks li > span:first-child { display: grid; }
-.day-kinds { display: flex; flex-wrap: wrap; gap: var(--hd-space-1) var(--hd-space-4); }
-.day-kinds > div { display: flex; gap: var(--hd-space-1); }
-.day-kinds dd { margin: 0; font-weight: 700; }
-.day-bar { position: relative; display: block; block-size: 10px; border-radius: 5px; background: var(--hd-track); overflow: hidden; print-color-adjust: exact; }
-.day-bar i { display: block; block-size: 100%; border-radius: 5px; background: var(--hd-brand); }
-.day-bar[data-state="little"] i { background: var(--hd-danger); }
-.day-bar::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: 50%; inline-size: 2px; background: var(--hd-text); }
-.day-card[data-blank] h2 > svg { color: var(--hd-muted); }
 .day-quiets { inline-size: 100%; color: var(--hd-muted); }
 .day-quiets > summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .day-quiets > .day-asks { margin: var(--hd-space-2) 0 0; color: var(--hd-text); }
-@media (pointer: coarse) {
-  .day-kinds dd > a, .day-card > a, .day-press, .day-card > .new-link, .day-quiets > summary, .day-quiet { display: inline-flex; align-items: center; min-block-size: 44px; }
-  .day-kinds dd > a { justify-content: center; min-inline-size: 44px; }
-  .day-kinds > div { align-items: center; }
-}
+@media (pointer: coarse) { .day-press, .tile > .new-link, .tile-bars a, .day-quiets > summary, .day-quiet { display: inline-flex; align-items: center; min-block-size: 44px; } }
 .day-nopaper { color: var(--hd-warning); font-weight: 600; }
 .day-figure { margin: 0; }
 .day-figure b { font-size: 1.8rem; }
@@ -380,8 +361,6 @@ p.new-links { display: flex; }
 /* Orders, Working now: who worked on the order, and how much of it is made */
 .now-work { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .now-work li { display: flex; justify-content: space-between; gap: var(--hd-space-2); }
-.now-bar { display: block; justify-self: end; inline-size: 110px; max-inline-size: 100%; block-size: 6px; border-radius: 3px; background: var(--hd-track); overflow: hidden; print-color-adjust: exact; }
-.now-bar i { display: block; block-size: 100%; background: var(--hd-brand); }
 .now-off { display: grid; gap: 2px; margin-block-start: var(--hd-space-3); }
 .new-late-word { color: var(--hd-danger); }
 /* what each part is enough for (#1333): a card a component */

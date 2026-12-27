@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { CARD_KINDS, CARD_PIECES, checkPieces, keptPieces, PIECE_MOST, piecesSaid, shippedPieces } from "./cardPieces";
+import { foldWent } from "./reports/figureDays";
+import { CARD_KINDS, CARD_PIECES, keptPieces, PIECE_MOST, shippedPieces } from "./cardPieces";
+import { checkPieces, PIECE_WORDS, piecesSaid } from "./cardPieceWords";
 
 describe("what a card holds", () => {
+  it("every piece has its words, and no words are left without a piece", () => {
+    for (const kind of CARD_KINDS) expect(Object.keys(PIECE_WORDS[kind]).sort(), kind).toEqual(Object.keys(CARD_PIECES[kind]).sort());
+  });
   it("every kind comes with a list its own check takes, the pieces added later aside", () => {
     for (const kind of CARD_KINDS) {
       expect(checkPieces(kind, shippedPieces(kind)), kind).toBeNull();
@@ -23,6 +28,11 @@ describe("what a card holds", () => {
     expect(keptPieces("machine", [{ id: "made", most: 7 }, { id: "gone" }, { id: "made" }, { id: "lead", most: 4 }, 5])).toEqual([{ id: "made", most: 7 }, { id: "lead" }]);
     expect(keptPieces("machine", [{ id: "gone" }])).toEqual(shippedPieces("machine"));
     expect(keptPieces("machine", null)).toEqual(shippedPieces("machine"));
+  });
+  it("a report's figure draws no more days than are read for it", () => {
+    expect(checkPieces("figure", [{ id: "days", most: 8 }])).toMatch(/1 to 7/);
+    expect(foldWent([{ to: "a", n: 5 }, { to: "b", n: 3 }, { to: "9 more", n: 2, more: 9 }], 1)).toEqual([{ to: "a", n: 5 }, { to: "10 more", n: 5, more: 10 }]);
+    expect(foldWent([{ to: "a", n: 5 }, { to: "b", n: 3 }], 1)).toHaveLength(2);
   });
   it("is said by its pieces' titles", () => {
     expect(piecesSaid("order", [{ id: "made", most: 3 }, { id: "due" }])).toBe("Finished of each component (3), Due");
