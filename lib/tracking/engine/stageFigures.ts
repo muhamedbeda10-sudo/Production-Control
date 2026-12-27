@@ -140,6 +140,7 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
         else if (logIJ[i][0].indexOf(PCS_ONLY) === 0) t = 'pieces only · not on the plan';
         else if (x.inCount !== undefined) t = inCountLabel(x.inCount) + ' · not added again';
         else if (!g && x.countedByCut) t = 'TX bending = cutting: production counts by the cutting paper; on the plan it counts only where it shows more than the cutting papers';
+        else if (x.noOrder) t = 'no order for its model yet';
         else if (g) {
           const per = x.partNos.length ? ' units' : (x.pcsPerUnit ? ' units (' + x.pcsPerUnit + ' pcs each)' : '');
           // the orders the text names, by name (#277): the MOs it was put on, with their units

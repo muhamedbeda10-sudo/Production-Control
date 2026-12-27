@@ -22,7 +22,7 @@ describe("factsOf (ADR 0119)", () => {
     const cellOf = new Map<string, number>(), mosOf = new Map<string, number>();
     const DASH: Record<string, string> = { TX: "TR", LV: "LV", MB: "MB" };
     for (const d of out.result.production.depts) if (d.units !== null && d.stage !== "Delivery" && d.dept !== "Shot Blasting") cellOf.set([DASH[d.group], d.stage, d.component].join("|"), d.units);
-    for (const d of f.whole.depts) { const k = [DASH[d.group], d.stage, d.component].join("|"); if (cellOf.has(k)) mosOf.set(k, (mosOf.get(k) ?? 0) + d.overDay + d.overNight); }
+    for (const d of f.whole.depts) { const k = [DASH[d.group], d.stage, d.component].join("|"); if (cellOf.has(k)) mosOf.set(k, (mosOf.get(k) ?? 0) + d.overDay + d.overNight + d.noOrder.reduce((n, u) => n + u.day + u.night, 0)); }
     const label = new Map(out.result.orders.map((o) => [String(o.key), String(o.lineLabel)]));
     for (const s of reportBending(f.stages, (k) => label.get(k) ?? "")) { const k = [s.line, s.stage, s.component].join("|"); if (cellOf.has(k)) mosOf.set(k, (mosOf.get(k) ?? 0) + made(s)); }
     for (const [k, v] of cellOf) expect([k, mosOf.get(k) ?? 0]).toEqual([k, v]);

@@ -27,6 +27,11 @@ export interface ReviewInput {
 /** The engine's words that make a row counted in pieces only, never in units: it waits for a parts map or a name. */
 const PIECES_ONLY = /^(pieces only|no parts map|Part # .* not in the parts map)/;
 
+/** The engine's words on a row whose model no order on the plans asks for yet (ADR 0139): counted, on no order. */
+const NO_ORDER = /^no order for (.+) yet$/i;
+/** The model a Check cell says has no order yet; null when it says none. */
+export const noOrderModelOf = (check: string): string | null => check.split(" · ").map((t) => NO_ORDER.exec(t.trim())?.[1]).find(Boolean) ?? null;
+
 /** Why a recorded row needs a look; empty when it does not (a voided row never does: it counts nowhere). Extra work is
  *  no reason by itself (Beda 16-12): its Extra mark and Counted? say so, a tint on every extra row drowned the rest. */
 export function reviewReasons(r: ReviewInput): ReviewWhy[] {
@@ -34,7 +39,7 @@ export function reviewReasons(r: ReviewInput): ReviewWhy[] {
   const out: ReviewWhy[] = [];
   const check = r.check.trim();
   if (check.startsWith("⚠")) out.push(check.slice(1).trim());
-  for (const said of check.startsWith("✓ · ") ? check.slice(4).split(" · ") : []) if (PIECES_ONLY.test(said.trim())) out.push(said.trim());
+  for (const said of check.startsWith("✓ · ") ? check.slice(4).split(" · ") : []) if (PIECES_ONLY.test(said.trim()) || NO_ORDER.test(said.trim())) out.push(said.trim());
   const over = overPlanOf(check);
   if (over) out.push(`More than the plan needs: ${over.slice("more than the plan still needs: ".length)}`);
   if (r.note.includes(HARD_TO_READ) && !r.fixed) out.push("Hard to read on the paper");
@@ -61,7 +66,7 @@ export function reviewKindOf(why: ReviewWhy): ReviewKind {
   if (why.startsWith("Off route")) return "Off its route";
   if (why.startsWith("Possible duplicate")) return "Possible duplicate";
   if (/^(Unreadable Parts #|Parts # not readable)/i.test(why)) return "Parts # unreadable";
-  if (/^(MO|FG|BOM) not in plan/i.test(why)) return "Order not in the plan";
+  if (/^(MO|FG|BOM) not in plan/i.test(why) || NO_ORDER.test(why)) return "Order not in the plan";
   return "Other";
 }
 
