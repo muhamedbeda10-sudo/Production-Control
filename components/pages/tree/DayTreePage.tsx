@@ -71,7 +71,7 @@ function PaperBeside({ of: w, day, onClose }: { of: DayWork; day: string; onClos
   const id = w.recording!, [got, setGot] = useState<Awaited<ReturnType<typeof readDayPaper>> | null>(null), set = got?.ok ? got.data.photos[id] : undefined;
   useEffect(() => { let on = true; void readDayPaper({ recording: id }).catch(() => ({ ok: false as const, error: "Check your connection and try again." })).then((r) => { if (on) setGot(r); }); return () => { on = false; }; }, [id]);
   return (
-    <SidePanel panelKey={String(id)} title={photoShort(set?.files[0]?.name) || "The paper"} sub={set ? photoBy(set) : undefined} onClose={onClose} actions={<Link href={recordsHref({ day, paper: String(id), row: String(w.id) })}>Its rows</Link>}>
+    <SidePanel panelKey={String(id)} title={photoShort(set?.files[0]?.name) || "The paper"} sub={set ? photoBy(set) : undefined} onClose={onClose} actions={<Link href={rowHref({ day, id: w.id, recording: id })}>Its rows</Link>}>
       {!got ? <Loading rows={6} /> : set ? <Photo recording={id} set={set} band={w.place ?? null} keepTurn={false} /> : <Empty title="The paper did not open">{got.ok ? "Nothing is kept of it." : got.error}</Empty>}
     </SidePanel>
   );
