@@ -2,6 +2,7 @@
 // lists before they come. The popup itself loads with its first use (components/LogChangeModal.tsx, ADR 0117).
 import { SHIFT_NAMES } from "@/lib/domain/shifts";
 import type { LogChange } from "@/lib/server/tracking";
+import type { ExtraKind } from "@/lib/tracking/extraWork";
 import type { FixField, FixPicks, LogEntry, LogFix } from "@/lib/tracking/recordingLog";
 
 /** A row's fix, and the row as the page held it when it was asked (#1291). */
@@ -13,7 +14,9 @@ export type Change =
   | { kind: "fix"; row: LogEntry; preset?: LogFix; saved?: SavedFix[] }
   | { kind: "fixes"; rows: LogEntry[]; fixes?: SavedFix[]; undo?: true; saved?: SavedFix[] }
   | { kind: "void"; ids: number[]; what: string; reason?: string; undo?: true }
-  | { kind: "restore"; ids: number[]; what: string; undo?: true };
+  | { kind: "restore"; ids: number[]; what: string; undo?: true }
+  /** What kind of work extra work rows were (#1327); `to` = known already, an undo's. */
+  | { kind: "extra"; ids: number[]; what: string; was: string; to?: ExtraKind; undo?: true };
 
 export const rowsWord = (n: number) => `${n} row${n === 1 ? "" : "s"}`;
 

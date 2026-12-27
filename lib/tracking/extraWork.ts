@@ -12,8 +12,8 @@ import type { LogEntry, LogSourceRow } from "./recordingLog";
 
 /** The TrackRow tab extra work is kept under (not an engine input: `INPUT_TABS` leaves it out). */
 export const EXTRA_TAB = "extra";
-/** What kind of work it was. */
-export const EXTRA_KINDS = ["Recut", "Repair", "Repaint", "Extra part", "Other"] as const;
+/** What kind of work it was. Rework = a step done again on the same piece (studs, grinding); Scrap = pieces thrown away. */
+export const EXTRA_KINDS = ["Recut", "Repair", "Repaint", "Rework", "Scrap", "Extra part", "Other"] as const;
 export type ExtraKind = (typeof EXTRA_KINDS)[number];
 
 /** An extra-work row's columns. */
@@ -79,6 +79,9 @@ export const extraSubject = (cells: readonly Cell[]): string =>
   `Extra work ${typeof cells[EXTRA_COLS.date] === "number" ? isoOf(Math.floor(cells[EXTRA_COLS.date] as number)) : ""} ${text(cells[EXTRA_COLS.shift])} ${text(cells[EXTRA_COLS.item])}`.replace(/\s+/g, " ").trim();
 /** An extra-work row's line, when it names one. */
 export const extraLineOf = (cells: readonly Cell[]): ProductLine | null => { const l = text(cells[EXTRA_COLS.line]); return isProductLine(l) ? l : null; };
+
+/** A row's cells with another kind: nothing else of it changes. */
+export const withKind = (cells: readonly Cell[], kind: ExtraKind): Cell[] => Array.from({ length: Math.max(cells.length, EXTRA_COLS.kind + 1) }, (_, i) => (i === EXTRA_COLS.kind ? kind : cells[i] ?? ""));
 
 /** The stored rows as the Log's entries (one shape with the production rows, so the Day summary and Machine output read
  *  them as they read a paper's line): the item is the part, `extra` its kind; no FG, Parts # or placement. */

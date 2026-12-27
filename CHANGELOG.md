@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-Nothing yet.
+- **Scrap and rework have a name** (#1327): extra work takes two more kinds, Rework (a step done again: studs, grinding) and Scrap (pieces thrown away, never taken off the good ones). They stand beside the machine on Today and in Work on no order, each with its count. The kind of an extra work row is changed from its menu on All rows, one row or several, or by Claude; its quantity and its day stay, the old kind is kept in Change history. No figure changes.
 
 ## 2026-12-27 afternoon 96, Riyadh (the dark look is a charcoal #1342)
 

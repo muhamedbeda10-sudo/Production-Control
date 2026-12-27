@@ -15,7 +15,7 @@ describe("ADR 0090: extra work", () => {
     expect(d).toMatchObject({ line: "MB", kind: "Recut", qty: 1176, file: -1 });
     expect(extraIssues(d, ["Bodor 1 (B4-09)"], now)).toEqual({ block: [], warn: [] });
     expect(extraIssues(draft({ line: "XX", kind: "", item: "", qty: 0, stage: "Laser" }), [], now).block).toEqual([
-      "no line (TR, LV or MB)", "stage not in the list", "no item: what was made", "no kind (Recut, Repair, Repaint, Extra part, Other)", "quantity must be a whole number above 0"]);
+      "no line (TR, LV or MB)", "stage not in the list", "no item: what was made", "no kind (Recut, Repair, Repaint, Rework, Scrap, Extra part, Other)", "quantity must be a whole number above 0"]);
     expect(extraIssues(d, [], now).warn).toEqual(["machine not in the list"]);
     expect(extraIssues(draft({ date: "2026-12-15" }), [], now).block).toContain("date in the future");
   });

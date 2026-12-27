@@ -45,7 +45,7 @@ import { COUNTED, fromRows, inputsOfFile, isBlankRow, LISTS_TAB, toRows, voidedC
 import { plantSettings, seedPlantSettings } from "@/lib/server/plantSettings";
 import { addedView, applyTxPlanDiff, changeKinds, doneOf, monthTotals, reasonAskedOf, movedOrders, txPlanDiff, type MovedOrder, type PlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlanFile } from "@/lib/tracking/boxPlanUpload";
-import { EXTRA_TAB, extraCells, extraEntries, extraFlags, type ExtraDraft } from "@/lib/tracking/extraWork";
+import { EXTRA_TAB, extraCells, extraEntries, extraFlags, withKind, type ExtraDraft, type ExtraKind } from "@/lib/tracking/extraWork";
 import { recordedPieces } from "@/lib/domain/rules/partNumbers";
 import { paperFlags as logPaperFlags, attEntries, attFixIssue, attFixOf, attFixedCells, attFixedFields, auditLineOf, rowLines, fixedFields, fixDraft, fixedLogCells, logEntries, logFixOf, movedSince, logRowWords, movedMos, movedStages, rowSubject, zeroEntries, type AttEntry, type AttFix, type LogEntry, type LogFix, type LogSourceRow, type MovedMo, type MovedStage, type PaperStop, type ZeroEntry } from "@/lib/tracking/recordingLog";
 import { LIST_MAX, MTR_GONE, MTR_RANGE, MTR_SHEET, MtrSyncRefused, mtrColsOf, mtrDates, mtrFromSheet, mtrKeyOf, mtrPlan, mtrRefusal, type MtrCounts, type MtrDetails, type MtrRead } from "@/lib/tracking/mtrSync";
@@ -1580,7 +1580,9 @@ export type LogChange = { kind: "fix"; id: number; fix: LogFix; was?: LogFix; an
   /** Several production rows fixed together (#931): the Log's rows picked and edited as one, or an undo of a fix. */
   | { kind: "fixes"; fixes: { id: number; fix: LogFix; was?: LogFix }[]; anyway?: number[] }
   /** A paper's own attendance row's figures and note (ADR 0120, #977). */
-  | { kind: "att"; id: number; fix: AttFix; was?: AttFix; anyway?: number[] };
+  | { kind: "att"; id: number; fix: AttFix; was?: AttFix; anyway?: number[] }
+  /** What kind of work extra work rows were (#1327): its item, quantity and day stay. */
+  | { kind: "extra"; ids: number[]; to: ExtraKind; anyway?: number[] };
 /** A change's fixes by row id: one fix, several, or none (a void, a put-back). */
 const fixesOf = (c: LogChange): Map<number, LogFix> => new Map(c.kind === "fix" ? [[c.id, c.fix]] : c.kind === "fixes" ? c.fixes.map((f) => [f.id, f.fix]) : []);
 /** The rows of a change as its page held them. */
@@ -1605,7 +1607,7 @@ async function logChangePlan(change: LogChange, may: ReadonlySet<ProductLine>): 
   const held = fixing || partial ? await inputsInForce() : null;
   // a fix is a production row's; a void or a put-back may also take attendance rows (the day's summary), extra work and
   // MTR rows (#1135)
-  const tabs: RecordedTab[] = fixing ? ["log"] : ["log", "att", EXTRA_TAB, "mtr"];
+  const tabs: RecordedTab[] = fixing ? ["log"] : change.kind === "extra" ? [EXTRA_TAB] : ["log", "att", EXTRA_TAB, "mtr"];
   // the engine's rows (COUNTED), so a row's place here is its place in the engine's Log
   const order = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: { in: tabs } }, select: { id: true, tab: true, cells: true, voidedAt: true, recordingId: true }, orderBy: { rowNo: "asc" } });
   const place = new Map<number, { tab: RecordedTab; at: number; r: (typeof order)[number] }>();
@@ -1638,11 +1640,15 @@ async function logChangePlan(change: LogChange, may: ReadonlySet<ProductLine>): 
       rows.push({ id, tab, at, before: cells, after });
       const f = paperFlags({ log: others, att: [] }, [after], []).log[0];
       if (f) flags.push({ id, what: logRowWords(after), why: f.why });
+    } else if (change.kind === "extra") {
+      if (voided) return { error: "Put the row back before changing its kind." };
+      const after = withKind(cells, change.to);
+      if (JSON.stringify(after) !== JSON.stringify(cells)) rows.push({ id, tab, at, before: cells, after });
     } else if (change.kind === "void") {
       if (!voided) rows.push({ id, tab, at, before: cells, after: voidedCells(cells) });
     } else if (voided) rows.push({ id, tab, at, before: voidedCells(cells), after: cells });
   }
-  if (fixing && !rows.length) return { error: "Nothing to change: the rows already read so." };
+  if ((fixing || change.kind === "extra") && !rows.length) return { error: "Nothing to change: the rows already read so." };
   const off = partial ? rowsOffLines(rows, may, held ? moLines(held.inp) : new Map()) : null;
   if (off) return { error: off };
   if (change.kind === "restore") flags.push(...(await restoreFlags(rows, order)));
@@ -1793,9 +1799,9 @@ export async function saveLogChange(change: LogChange, at: number, by: { id: num
     const meta = await tx.trackMeta.findUnique({ where: { id: 1 }, select: { importedAt: true } });
     if (meta?.importedAt.getTime() !== at) return true;
     const now = await stampOf(tx);
-    if (change.kind === "fix" || change.kind === "fixes" || change.kind === "att") {
+    if (change.kind === "fix" || change.kind === "fixes" || change.kind === "att" || change.kind === "extra") {
       for (const r of plan.rows) await tx.trackRow.update({ where: { id: r.id }, data: { cells: r.after, changedAt: now } });
-      await audited(tx, plan.rows.map((r) => ({ entity: "TrackRow" as const, id: r.id, action: "update" as const, subject: rowSubject(r.tab, r.after), changed: r.tab === "att" ? attFixedFields(r.before, r.after) : fixedFields(r.before, r.after), before: { cells: r.before }, after: { cells: r.after }, reason: why, line: auditLineOf(r.tab, r.after) })), by);
+      await audited(tx, plan.rows.map((r) => ({ entity: "TrackRow" as const, id: r.id, action: "update" as const, subject: rowSubject(r.tab, r.after), changed: r.tab === EXTRA_TAB ? ["kind"] : r.tab === "att" ? attFixedFields(r.before, r.after) : fixedFields(r.before, r.after), before: { cells: r.before }, after: { cells: r.after }, reason: why, line: auditLineOf(r.tab, r.after) })), by);
       await asksAgain(tx, plan.rows.filter((r) => r.tab === "log" && r.before[LOG_COLS.qty] !== r.after[LOG_COLS.qty]).map((r) => r.id), by);
     } else {
       // a void keeps the row's own cells (struck through, left out of the figures); a put-back clears the mark

@@ -288,4 +288,21 @@ describe.skipIf(!URL)("recordPapers on a real database", () => {
     expect(view?.days).toContain("2026-11-04");
     expect((await T.logView("2026-11-04"))?.zero.map((z) => z.dept)).toEqual(["Welding TX"]);
   });
+
+  it("the kind of extra work changes alone: its item, quantity and day stay, the old one in Change history (#1327)", async () => {
+    const cells: Cell[] = [46365, "Day", "MB", "Welding", "", "Re stud bolt", 215, "Other", "", "from a.jpg"];
+    const row = await db.trackRow.create({ data: { tab: "extra", rowNo: 9_000_001, cells: cells as never, origin: "app" } });
+    const change = { kind: "extra" as const, ids: [row.id], to: "Rework" as const };
+    const seen = await T.reviewLogChange(change, ALL);
+    expect(seen).toMatchObject({ rows: 1, moved: [], flags: [] });
+    expect(await T.reviewLogChange(change, new Set(["TR"]))).toMatchObject({ error: expect.any(String) });
+    expect(await T.saveLogChange(change, (seen as { at: number }).at, by, "a rework on its paper", ALL)).toEqual({ rows: 1 });
+    expect((await db.trackRow.findUniqueOrThrow({ where: { id: row.id } })).cells).toEqual(cells.map((c, i) => (i === 7 ? "Rework" : c)));
+    const kept = await db.auditLog.findFirstOrThrow({ where: { table: "TrackRow", rowId: String(row.id) }, orderBy: { id: "desc" } });
+    expect(kept).toMatchObject({ reason: "a rework on its paper", before: { cells } });
+    expect(await T.reviewLogChange(change, ALL)).toMatchObject({ error: expect.stringMatching(/Nothing to change/) });
+    // a production row has no kind
+    const log = await db.trackRow.findFirstOrThrow({ where: { tab: "log" } });
+    expect(await T.reviewLogChange({ ...change, ids: [log.id] }, ALL)).toMatchObject({ error: expect.any(String) });
+  });
 });

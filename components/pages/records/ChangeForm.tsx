@@ -8,6 +8,7 @@ import { useLinksAsk } from "@/components/pages/useLinksAsk";
 import { FIELD_NAME, fixOf, moFill, savedAs, NO_PICKS, rowsWord, SHIFT_PICKS, type Change } from "@/components/logChange";
 import { componentName } from "@/lib/domain/componentName";
 import type { LogChange } from "@/lib/server/tracking";
+import { EXTRA_KINDS, type ExtraKind } from "@/lib/tracking/extraWork";
 import { fixOptions, type FixField, type FixOption, type FixPicks, type LogFix } from "@/lib/tracking/recordingLog";
 
 // A change on recorded rows (H4, #931, #1270) on the new pages: the row's fields (or the reason of a void), then what it
@@ -37,7 +38,7 @@ export function PickField({ field, fix, line, picks, value, onChange, own }: { f
     placeholder={own ? "Each row's own" : field === "mo" ? "The app picks" : picks ? "None" : "Loading"} />;
 }
 
-const titleOf = (c: Change) => (c.kind === "fix" ? "Fix the row" : c.kind === "fixes" ? (c.fixes ? `Undo the fix of ${rowsWord(c.rows.length)}` : `Fix ${rowsWord(c.rows.length)} together`) : c.kind === "void" ? `Void ${c.what}` : `Put back ${c.what}`);
+const titleOf = (c: Change) => (c.kind === "fix" ? "Fix the row" : c.kind === "fixes" ? (c.fixes ? `Undo the fix of ${rowsWord(c.rows.length)}` : `Fix ${rowsWord(c.rows.length)} together`) : c.kind === "extra" ? `What kind of work was ${c.what}?` : c.kind === "void" ? `Void ${c.what}` : `Put back ${c.what}`);
 
 function useChange({ change, reviewed: mark, onClose, onDone, brief }: ChangeProps & { /** beside a photo: what is mended most stands first, the rest on a press */ brief?: boolean }) {
   const [whole, setWhole] = useState(!brief), form = useRef<HTMLFormElement>(null);
@@ -45,16 +46,18 @@ function useChange({ change, reviewed: mark, onClose, onDone, brief }: ChangePro
   // several rows together: a field set here goes on every row, a field left empty keeps each row's own
   const [bulk, setBulk] = useState<Partial<LogFix>>({});
   const [reason, setReason] = useState(change.kind === "void" ? change.reason ?? "" : "");
+  const [to, setTo] = useState<ExtraKind | null>(change.kind === "extra" ? change.to ?? null : null);
   const [review, setReview] = useState<LogReviewed | null>(null), [anyway, setAnyway] = useState<ReadonlySet<number>>(new Set());
   const [error, setError] = useState(""), [pending, start] = useTransition();
   const reviewed = mark ?? (review?.reviewed ? { by: null } : undefined);
   const editing = change.kind === "fix" || (change.kind === "fixes" && !change.fixes), picks = useFixPicks(editing);
-  const dirty = (change.kind === "fix" && JSON.stringify(fix) !== JSON.stringify(fixOf(change.row))) || Object.keys(bulk).length > 0 || (reason.trim() !== "" && !(change.kind === "void" && change.reason === reason));
+  const dirty = (change.kind === "fix" && JSON.stringify(fix) !== JSON.stringify(fixOf(change.row))) || Object.keys(bulk).length > 0 || (change.kind === "extra" && !change.to && to !== null) || (reason.trim() !== "" && !(change.kind === "void" && change.reason === reason));
 
   const shown = change.kind === "fix" ? fix : editing && change.kind === "fixes" ? { ...fixOf(change.rows[0]), ...bulk } : null;
   const line = change.kind === "fix" ? change.row.line : change.kind === "fixes" ? change.rows[0].line : null;
   const input: LogChange | null = change.kind === "fix" ? fix && { kind: "fix", id: change.row.id, fix, was: fixOf(change.row), anyway: [...anyway] }
     : change.kind === "fixes" ? { kind: "fixes", fixes: change.fixes ?? change.rows.map((r) => ({ id: r.id, fix: { ...fixOf(r), ...bulk }, was: fixOf(r) })), anyway: [...anyway] }
+      : change.kind === "extra" ? to && { kind: "extra", ids: change.ids, to, anyway: [] }
       : change.kind === "void" ? { kind: "void", ids: change.ids, reason } : { kind: "restore", ids: change.ids, anyway: [...anyway] };
   // a row that meets one recorded already needs its own yes (REC-3)
   const undecided = review?.flags.filter((f) => !anyway.has(f.id)).length ?? 0;
@@ -70,7 +73,7 @@ function useChange({ change, reviewed: mark, onClose, onDone, brief }: ChangePro
     if (r.ok) { setReview(r.data); setAnyway(new Set()); } else setError(r.error);
   });
   // a cell changed in its place, an undo, a put back: what to save is known, so what it moves comes at once
-  const known = (change.kind === "fix" && !!change.preset) || (change.kind === "fixes" && !!change.fixes) || (change.kind === "void" && !!change.reason) || change.kind === "restore";
+  const known = (change.kind === "fix" && !!change.preset) || (change.kind === "fixes" && !!change.fixes) || (change.kind === "void" && !!change.reason) || change.kind === "restore" || (change.kind === "extra" && !!change.to);
   // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it opens
   useEffect(() => { if (known) doReview(); }, []);
   // then the cursor goes on to Save, so a second Enter saves
@@ -83,7 +86,7 @@ function useChange({ change, reviewed: mark, onClose, onDone, brief }: ChangePro
     setError(r.error);
     if (r.code === "stale") setReview(null);
   });
-  const go = () => { if (pending || needsReason) return; if (!review) doReview(); else if (!undecided) doSave(); };
+  const go = () => { if (pending || needsReason || !input) return; if (!review) doReview(); else if (!undecided) doSave(); };
 
   const pick = (field: FixField) => shown && line && (
     <Field label={FIELD_NAME[field]}><PickField field={field} fix={shown} line={line} picks={picks} own={own(field)} value={own(field) ? "" : shown[field]} onChange={(v) => set(field === "mo" ? { mo: v, ...moFill(picks, v) } : { [field]: v })} /></Field>
@@ -104,6 +107,7 @@ function useChange({ change, reviewed: mark, onClose, onDone, brief }: ChangePro
   const body = (
     <>{links}<form className="new-change" ref={form} tabIndex={-1} data-autofocus={known || undefined} onSubmit={(e) => { e.preventDefault(); go(); }}>
       {fields}
+      {change.kind === "extra" && <Field label="Kind" hint="Its quantity and its day stay as the paper wrote them"><Select data-autofocus={!known || undefined} placeholder={`Now ${change.was}`} options={EXTRA_KINDS.map((k) => ({ value: k, label: k }))} value={to ?? ""} onChange={(e) => { setReview(null); setError(""); setTo(EXTRA_KINDS.find((k) => k === e.target.value) ?? null); }} /></Field>}
       {(change.kind !== "restore" || reviewed) && (
         <Field label={change.kind === "void" ? "Why is it voided?" : "Why?"} optional={!reviewed && change.kind !== "void"} hint={reviewed ? `Its photo was reviewed${reviewed.by ? ` by ${reviewed.by}` : ""}, so the reason is kept in the change history` : undefined}>
           <TextInput data-autofocus={(change.kind === "void" && !known) || undefined} value={reason} maxLength={300} placeholder={change.kind === "void" ? "A paper read twice, a wrong day" : "What was wrong"} onChange={(e) => { setReason(e.target.value); if (change.kind === "void") setReview(null); }} />
@@ -126,7 +130,7 @@ function useChange({ change, reviewed: mark, onClose, onDone, brief }: ChangePro
   const actions = (
     <>
       <Button onClick={onClose} disabled={pending}>Cancel</Button>
-      <Button data-go variant={change.kind === "void" && review ? "danger" : "main"} busy={pending} disabled={needsReason || undecided > 0} title={why} onClick={go}>{!review ? "See what it changes" : change.kind === "void" ? "Void" : change.kind === "restore" ? "Put back" : "Save"}</Button>
+      <Button data-go variant={change.kind === "void" && review ? "danger" : "main"} busy={pending} disabled={!input || needsReason || undecided > 0} title={why} onClick={go}>{!review ? "See what it changes" : change.kind === "void" ? "Void" : change.kind === "restore" ? "Put back" : "Save"}</Button>
     </>
   );
   return { title: titleOf(change), body, actions, dirty, pending };
