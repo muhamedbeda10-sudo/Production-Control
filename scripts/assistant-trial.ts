@@ -190,6 +190,7 @@ async function setsAgree(day: string): Promise<string[]> {
   same("their pieces", add(follow, "pieces"), [...moved.values()].reduce((x, y) => x + y, 0));
   same("the orders finished since it", follow.filter((r) => r.finished === "yes").length, ended!.rows.filter((r) => r.madeOn && r.madeOn >= since && r.madeOn <= day).length);
   same("the orders that stopped", follow.filter((r) => r.stopped === "yes").length, Object.values((await engineStuckWork())?.byLine ?? {}).reduce((x, l) => x + l.length, 0));
+  same("the late ones among them", follow.filter((r) => r.daysLate !== null).length, (await lateList(day))!.length);
   same("one row an order", new Set(follow.map((r) => r.mo)).size, follow.length);
   same("the week asks for", add(asked, "asked"), week?.plan.req ?? 0);
   same("the week finished", add(asked, "finished"), week?.plan.covered ?? 0);

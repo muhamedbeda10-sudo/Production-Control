@@ -18,7 +18,7 @@ import { inputsStamp } from "@/lib/server/tracking";
 import { monthOf, spend, trouble } from "./month";
 import { Away, type Block, type Message, type Provider } from "./provider";
 import { cardsTold } from "./cards";
-import { askedLast } from "./since";
+import { newSince, type Since } from "./since";
 import { carriedOut, deskOf, doingOf, type Desk } from "./tools";
 
 // From a question to its answer (ADR 0142): the model asks the app for what it needs, a few times, and then writes. What
@@ -99,7 +99,7 @@ async function asked(ask: Ask, provider: Provider, stop: AbortSignal): Promise<v
   const moved = before.length > 0 && talk.stamp !== stamp;
   if (moved) ledger.outdated();
   const desk = await deskOf(ledger, now, talk.userId);
-  const messages: Message[] = [...before, { role: "user", content: question(ask, desk, { moved, more: ask.detailed && before.length > 0, cards: await lastCards(ask, desk), last: before.length ? null : await askedLast(talk.userId, now) }) }];
+  const messages: Message[] = [...before, { role: "user", content: question(ask, desk, { moved, more: ask.detailed && before.length > 0, cards: await lastCards(ask, desk), last: await newSince(talk.userId, now) }) }];
   const reply = takenApart(await said(ask, provider, desk, messages, stop));
   const shown = (s: string) => (ledger.faults(s).length ? "" : ledger.filled(s).replace(/\s+/g, " ").trim());
   const title = talk.named ? "" : cutTo(shown(reply.title), TITLE_MOST);
@@ -183,14 +183,14 @@ async function lastCards(ask: Ask, desk: Desk): Promise<string> {
 
 /** What stands around the question. A talk can go on after midnight and its past is never changed, so the day is said
  *  every time. */
-function question(ask: Ask, desk: Desk, { moved, more, cards, last }: { moved: boolean; more: boolean; cards: string; last: string | null }): string {
+function question(ask: Ask, desk: Desk, { moved, more, cards, last }: { moved: boolean; more: boolean; cards: string; last: Since | null }): string {
   const c = factoryClock(desk.now);
   const around = [
     `Now it is ${c.weekday} ${c.year}-${c.month}-${c.day} ${c.hour}:${c.minute} at the factory.`,
     placeSaid(ask.place, desk.ledger, desk.names),
     moved ? "The records changed since the last answer: its symbols of figures are gone, so read again whatever you need." : "",
     cards,
-    last ? `Before today this person asked you last on ${desk.ledger.figure(last, "day", "the day of the last question before today")}.` : "",
+    last?.asked ? `Before today this person asked you last on ${desk.ledger.figure(last.asked, "day", "the day of the last question before today")}. New since then on the orders: orderFollow from ${desk.ledger.figure(last.from, "day", "the day from which the orders are followed")} to ${desk.ledger.figure(last.to, "day", "the last recorded day")}.` : "",
     more ? "The person asks for more detail on your last answer." : "",
     ask.talk.named || ask.talk.madeFor ? "" : "The talk has no title yet.",
   ].filter(Boolean).join(" ");

@@ -404,7 +404,7 @@ export const REPORT_SOURCES = [
     id: "orderFollow", title: "What moved on the orders", grain: "period", takes: ["period"],
     about: "The orders followed over the period (#1362): each order open at its end, or finished or worked on in it, with what its papers placed on it, whether it stopped (started, no paper on its line's last 2 recorded days), is late or will be late. Put together from Orders' own views.",
     columns: [...LINE, c("mo", "MO"), c("bom", "BoM"), c("soi", "SOI"), c("customer", "Customer"), c("type", "Type"), c("worked", "Worked on in the period", "text", "yes or empty"), c("pieces", "Pieces in the period", "int"), c("stages", "Stages worked"),
-      c("units", "Units finished in the period", "int", "empty when the app holds no day before it"), c("finished", "All made in the period", "text", "yes or empty"), c("stopped", "Stopped", "text", "yes or empty"), c("lastPaper", "Last paper", "day"), c("left", "Left", "int"), c("due", "Due", "day"),
+      c("finished", "All made in the period", "text", "yes or empty"), c("stopped", "Stopped", "text", "yes or empty"), c("lastPaper", "Last paper", "day"), c("left", "Left", "int"), c("due", "Due", "day"),
       c("daysLate", "Days late", "int"), c("willBeLate", "Will be late", "text", "yes or empty"), c("lateOn", "Expected, where it will be late", "day"), c("next", "Next station"), c("holds", "What holds it there")],
   },
   {

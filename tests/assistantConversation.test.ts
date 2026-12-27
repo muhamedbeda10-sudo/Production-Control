@@ -48,7 +48,17 @@ describe("a change it prepared", () => {
     actions.decideAssistantCard.mockRejectedValue(new Error("lost"));
     const card = await open();
     asks[5] = row(5, { state: "done", cards: [{ ...CARD, state: "done" }] });
-    expect(await c.pressCard(card, true)).toMatch(/connection was lost/);
+    expect(await c.pressCard(card, true)).toBeNull(); // saved: nothing to warn of
+    expect(look().asks[0].cards[0].state).toBe("done");
+    asks[5] = row(5, { state: "done", cards: [CARD] });
+    expect(await c.pressCard(await open(), true)).toMatch(/connection was lost/);
+    expect(look().asks[0].cards[0].state).toBe("waiting");
+  });
+  it("still being saved when its conversation is opened again is looked at until it ended", async () => {
+    asks[5] = row(5, { state: "done", cards: [{ ...CARD, state: "busy" }] }); talks = [{ id: 1, title: "x", asks: [5] }];
+    await c.openTalk(1);
+    asks[5] = row(5, { state: "done", cards: [{ ...CARD, state: "done" }] });
+    await pass(1500);
     expect(look().asks[0].cards[0].state).toBe("done");
   });
   it("still being saved when its reply was lost is looked at until it ended", async () => {

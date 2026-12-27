@@ -47,6 +47,7 @@ export interface LedgerKept {
   n: Record<string, number>; figures: Record<string, Figure>; names: Record<string, Name>;
   buttons: Record<string, Button>; reads: Record<string, SourceRead>;
   /** The app's texts as they went out, each with its real words. */ texts: Record<string, string>;
+  /** Words of the person that only look like a symbol: a machine B1, the gas O2. */ typed?: string[];
 }
 
 const clean = (s: string): string => whole(s).replace(/\[\[/g, "[ [").replace(/\|/g, "/").replace(/\s+/g, " ").trim();
@@ -59,6 +60,7 @@ export class Ledger {
   private buttons: Map<string, Button>;
   private reads: Map<string, SourceRead>;
   private texts: Map<string, string>;
+  private typed: Set<string>;
   private byName = new Map<string, string>();
 
   constructor(kept?: Partial<LedgerKept> | null) {
@@ -68,11 +70,12 @@ export class Ledger {
     this.buttons = new Map(Object.entries(kept?.buttons ?? {}));
     this.reads = new Map(Object.entries(kept?.reads ?? {}));
     this.texts = new Map(Object.entries(kept?.texts ?? {}));
+    this.typed = new Set(kept?.typed);
     for (const [s, x] of this.names) this.byName.set(`${x.k}\u0000${x.label}`, s);
   }
 
   kept(): LedgerKept {
-    return { n: this.n, figures: Object.fromEntries(this.figures), names: Object.fromEntries(this.names), buttons: Object.fromEntries(this.buttons), reads: Object.fromEntries(this.reads), texts: Object.fromEntries(this.texts) };
+    return { n: this.n, figures: Object.fromEntries(this.figures), names: Object.fromEntries(this.names), buttons: Object.fromEntries(this.buttons), reads: Object.fromEntries(this.reads), texts: Object.fromEntries(this.texts), typed: [...this.typed] };
   }
 
   /** The records changed since: what was read before is no figure of now. The names stay, and no symbol is given twice. */
@@ -107,6 +110,9 @@ export class Ledger {
     if (DIGIT.test(t) || numberWordIn(t)) this.texts.set(t, clean(real));
     return t;
   }
+
+  /** Words of the person as they go out, with no name in them: what looks like a symbol there is none. */
+  heard(said: string): void { for (const [s] of said.matchAll(BARE)) this.typed.add(s); }
 
   read(r: SourceRead): string { const s = this.next("d"); this.reads.set(s, r); return s; }
   button(b: Button): string { const s = this.next("n"); this.buttons.set(s, b); return s; }
@@ -149,8 +155,8 @@ export class Ledger {
   }
 
   /** The person's words as the model gave them back, with the real names and figures: there a symbol may stand bare, as
-   *  it stood in the question. */
-  meant(said: string): string { return this.filled(said.replace(BARE, (s) => (this.figures.has(s) || this.names.has(s) ? `[[${s}]]` : s))); }
+   *  it stood in the question, unless it is the person's own word. */
+  meant(said: string): string { return this.filled(said.replace(BARE, (s) => (!this.typed.has(s) && (this.figures.has(s) || this.names.has(s)) ? `[[${s}]]` : s))); }
 
   /** Words of the app on their way out: a name that has a symbol in this talk goes as its symbol. */
   covered(said: string): string {

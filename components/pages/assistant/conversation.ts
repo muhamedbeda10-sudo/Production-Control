@@ -51,8 +51,8 @@ export const readTalks = (words: string) => read<TalkShown[]>(`talks=${encodeURI
 /** What it may still do this month: read when the panel opens, when an answer ended, and when the limit was changed. */
 export const readMonth = () => read<AssistantState>("").then((r) => { if (r.ok) set({ month: r.data }); });
 
-/** What moved on the orders: read when the panel opens, and again by the person. Without it the panel opens as it did. */
-export const readSince = () => read<{ since: SinceShown | null }>("since=1").then((r) => { if (r.ok) set({ since: r.data.since }); });
+/** What moved on the orders: read when an empty conversation opens, on another page, and again by the person. Without it the panel opens as it did. */
+export const readSince = () => read<{ since: SinceShown | null }>("since=1").then((r) => { set({ since: r.ok ? r.data.since : null }); });
 
 /** The name a conversation got with its first answer, or by the person. */
 const readTitle = async (): Promise<void> => {
@@ -144,7 +144,9 @@ export async function pressCard(card: CardShown, save: boolean): Promise<string 
   if (r?.ok) { putCard(r.data); return r.data.error || null; }
   // it may have been saved although its reply was lost: the server says how it stands
   const on = held.asks.find((a) => a.cards.some((x) => x.id === card.id));
-  putCard((on && await settled(on.id, card.id)) || card);
+  const now = on && await settled(on.id, card.id);
+  putCard(now || card);
+  if (now && now.state !== "waiting") return now.error || null;
   return r?.error ?? "The connection was lost. Look whether it says saved before you press again.";
 }
 
@@ -165,6 +167,8 @@ export async function openTalk(id: number): Promise<string | null> {
   const last = r.data.asks.at(-1), on = last?.state === "working" ? last.id : null;
   set({ title: r.data.title, asks: r.data.asks, opening: false, ...(on !== null && { away: null }) });
   if (on !== null) follow(on, 0);
+  // a change still being saved when the conversation was left is looked at until it ended
+  for (const a of r.data.asks) for (const c of a.cards) if (c.state === "busy") void settled(a.id, c.id).then((now) => { if (now) putCard(now); });
   return null;
 }
 

@@ -22,10 +22,10 @@ function partsOf(text: string, orders: readonly string[]): AnswerParts {
 export const SINCE = "since";
 export function sinceTurn(s: SinceShown): Turn {
   // an English day among Arabic words is held together, or its parts change places
-  const day = (d: string) => `\u2066${formatDayShort(d)}\u2069`, figures: [string, number][] = [["اشتغلنا عليه", s.worked], ["خلص", s.finished], ["واقف من يومين أو أكتر", s.stopped], ["هيتأخر", s.willBeLate]];
+  const day = (d: string) => `\u2066${formatDayShort(d)}\u2069`, figures: [string, number][] = [["اشتغلنا عليه", s.worked], ["خلص", s.finished], ["واقف، مفيش ورق عليه آخر يومين", s.stopped], ["متأخر", s.late], ["لسه ما اتأخرش وهيتأخر", s.willBeLate]];
   return {
     id: SINCE, from: "assistant", state: "done",
-    answer: { says: s.from === s.to ? `الأوردرات يوم ${day(s.to)}` : `الأوردرات من ${day(s.from)} لحد ${day(s.to)}`, figures: figures.map(([label, n]) => ({ label, value: formatFigure(n) })) },
+    answer: { says: `${s.asked ? "من آخر مرة سألتني، " : ""}${s.from === s.to ? `الأوردرات يوم ${day(s.to)}` : `الأوردرات من ${day(s.from)} لحد ${day(s.to)}`}`, figures: figures.map(([label, n]) => ({ label, value: formatFigure(n) })) },
     body: <div className="hd-row new-ask-ways">{[["Working now", "/orders?view=now"], ["Finished", "/orders?view=finished"], ["Orders to push", "/orders"]].map(([label, href]) => <NextLink key={href} href={href} className="hd-btn">{label}</NextLink>)}</div>,
   };
 }

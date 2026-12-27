@@ -14,25 +14,32 @@ import { recordedDays } from "@/lib/server/tracking";
 /** The farthest back it looks: the longest period a report reads. */
 const BACK_MOST = 30;
 
-/** The factory day of this person's last question before today; null when there is none to go back to. */
-export async function askedLast(userId: number, now: Date): Promise<string | null> {
-  const today = factoryDayISO(now), last = await prisma.assistantAsk.findFirst({ where: { talk: { userId }, createdAt: { lt: factoryDayStart(today)! } }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
-  const day = last && factoryDayISO(last.createdAt), first = addDaysISO(today, -BACK_MOST);
-  return day && (day < first ? first : day);
+/** The papers to follow the orders over, as ISO days; `asked`: the day this person got an answer last before today. */
+export interface Since { asked: string | null; from: string; to: string }
+
+/** What is new since this person asked last. It is counted from the newest day whose papers were in when they asked, so
+ *  the papers of an earlier day that came in later are told; that day itself is in, as its other papers may have come after. */
+export async function newSince(userId: number, now: Date): Promise<Since | null> {
+  const days = await recordedDays();
+  if (!days?.length) return null;
+  const to = isoOf(Math.max(...days));
+  const last = await prisma.assistantAsk.findFirst({ where: { talk: { userId }, state: "done", createdAt: { lt: factoryDayStart(factoryDayISO(now))! } }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+  if (!last) return { asked: null, from: to, to };
+  const [held] = await prisma.$queryRaw<{ day: number | null }[]>`SELECT max((cells->>0)::numeric)::int AS day FROM "TrackRow"
+    WHERE tab = 'log' AND "voidedAt" IS NULL AND jsonb_typeof(cells->0) = 'number' AND ("recordedAt" IS NULL OR "recordedAt" <= ${last.createdAt})`;
+  const asked = factoryDayISO(last.createdAt), first = addDaysISO(to, -BACK_MOST);
+  const from = [asked, to, ...(held?.day ? [isoOf(held.day)] : [])].sort()[0];
+  return { asked, from: from < first ? first : from, to };
 }
 
-/** What the empty panel opens on. `from`: the day it is counted from. */
-export interface SinceShown extends FollowCounts { from: string; to: string }
+/** What the empty panel opens on. */
+export interface SinceShown extends FollowCounts, Since {}
 const counted = oncePerInputs(async (from: string, to: string) => {
   const f = await followedOrders(from, to, PRODUCT_LINES);
-  return f && { to: f.to, ...followCounts(f.rows) };
+  return f && followCounts(f.rows);
 }, 3);
 
 export async function movedSince(userId: number, now = new Date()): Promise<SinceShown | null> {
-  const days = await recordedDays();
-  if (!days?.length) return null;
-  // the papers of the day he asked on may have come after he asked, so that day is in; never past the last recorded one
-  const newest = isoOf(Math.max(...days)), asked = await askedLast(userId, now), from = asked && asked < newest ? asked : newest;
-  const got = await counted(from, newest);
-  return got && { from, ...got };
+  const s = await newSince(userId, now), got = s && await counted(s.from, s.to);
+  return got && { ...s, ...got };
 }

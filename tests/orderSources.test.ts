@@ -38,11 +38,11 @@ describe("#1332: what is worked on, what finished, how the plans stand", () => {
   });
 
   it("what moved on the orders (#1362): a yes for each thing that is so, and nothing for what is not", async () => {
-    const row = (x: object) => ({ line: "LV", mo: "5", bom: "", soi: "S", customer: "", type: "USS", pieces: 0, stages: [], units: null, finished: false, left: 2, due: "2026-12-29", daysLate: null, lateOn: null, next: "Bending", holds: "", lastPaper: null, stopped: false, ...x });
-    feeds.followedOrders.mockResolvedValue({ from: DAY, to: DAY, rows: [row({ pieces: 7, stages: ["Cutting", "Bending"], units: 1, lateOn: "2026-12-31" }), row({ mo: "6", stopped: true, lastPaper: "2026-12-20" })] });
+    const row = (x: object) => ({ line: "LV", mo: "5", bom: "", soi: "S", customer: "", type: "USS", pieces: 0, stages: [], finished: false, left: 2, due: "2026-12-29", daysLate: null, lateOn: null, next: "Bending", holds: "", lastPaper: null, stopped: false, ...x });
+    feeds.followedOrders.mockResolvedValue({ from: DAY, to: DAY, rows: [row({ pieces: 7, stages: ["Cutting", "Bending"], lateOn: "2026-12-31" }), row({ mo: "6", stopped: true, lastPaper: "2026-12-20" })] });
     expect(await load("orderFollow")).toMatchObject([
-      { mo: "5", worked: "yes", stages: "Cutting, Bending", units: 1, willBeLate: "yes", lateOn: "2026-12-31", stopped: "", finished: "" },
-      { mo: "6", worked: "", stages: null, units: null, stopped: "yes", willBeLate: "", lastPaper: "2026-12-20" },
+      { mo: "5", worked: "yes", stages: "Cutting, Bending", willBeLate: "yes", lateOn: "2026-12-31", stopped: "", finished: "" },
+      { mo: "6", worked: "", stages: null, stopped: "yes", willBeLate: "", lastPaper: "2026-12-20" },
     ]);
   });
 

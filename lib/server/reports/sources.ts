@@ -745,7 +745,7 @@ async function finished(a: SourceArgs): Promise<Row[]> {
 const followed = oncePerInputs((from: string, to: string) => followedOrders(from, to, PRODUCT_LINES), 3);
 async function orderFollow(a: SourceArgs): Promise<Row[]> {
   return ((await followed(a.from, a.to))?.rows ?? []).map((r) => ({
-    ...withLine(r.line), mo: r.mo, bom: r.bom, soi: r.soi, customer: r.customer, type: r.type, worked: yes(r.pieces > 0), pieces: r.pieces, stages: r.stages.join(", ") || null, units: r.units, finished: yes(r.finished),
+    ...withLine(r.line), mo: r.mo, bom: r.bom, soi: r.soi, customer: r.customer, type: r.type, worked: yes(r.pieces > 0), pieces: r.pieces, stages: r.stages.join(", ") || null, finished: yes(r.finished),
     stopped: yes(r.stopped), lastPaper: r.lastPaper, left: r.left, due: r.due, daysLate: r.daysLate, willBeLate: yes(r.lateOn !== null), lateOn: r.lateOn, next: r.next || null, holds: r.holds || null,
   }));
 }

@@ -9,6 +9,8 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, unstable_cache: (f: unknown) => f }));
 vi.mock("next/headers", () => ({ cookies: async () => { throw new Error("no request"); } }));
 const ORDER = "40999-777";
+const days = vi.hoisted(() => ({ now: [] as number[] }));
+vi.mock("@/lib/server/tracking", async (real) => ({ ...(await real<object>()), recordedDays: async () => days.now }));
 vi.mock("@/lib/server/reports/view", () => ({
   sourceRead: async (id: string, sp: Record<string, string>) => ({
     args: { day: "2026-12-26", from: sp.from ?? "2026-12-26", to: sp.to ?? "2026-12-26", shift: "full", month: "", months: [], missingDay: null, days: ["2026-12-26"] },
@@ -46,7 +48,7 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
     other = await make("Other", false);
   });
   beforeEach(async () => {
-    asked.length = 0;
+    asked.length = 0; days.now = [];
     await db.assistantTalk.deleteMany(); await db.assistantSpend.deleteMany();
     await db.assistantSetup.update({ where: { id: 1 }, data: { monthMost: 50, trouble: "" } });
   });
@@ -68,23 +70,26 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
     expect(await ask(model(text("596"), text("twenty"), text("عشرين")), "late?")).toMatchObject({ state: "failed", why: "unsure", answer: null });
   });
 
-  it("is told the day this person asked last, once, and never of another person (#1362)", async () => {
-    const { askedLast } = await import("@/lib/server/assistant/since"), { factoryDayISO } = await import("@/lib/domain/dates");
-    const now = new Date(), ago = (days: number) => new Date(now.getTime() - days * 86_400_000);
-    const past = async (userId: number, at: Date) => db.assistantTalk.create({ data: { userId, title: "x", asks: { create: { question: "q", state: "done", createdAt: at } } } });
-    await past(other, ago(1));
-    const one = await ask(model(text("Nothing.")), "what is new?");
+  it("is told with each question what is new for this person, counted from the papers that were in (#1362)", async () => {
+    const { newSince } = await import("@/lib/server/assistant/since"), { factoryDayISO, serialOf } = await import("@/lib/domain/dates");
+    const now = new Date(), ago = (days: number) => new Date(now.getTime() - days * 86_400_000), day = (n: number) => factoryDayISO(ago(n));
+    days.now = [2, 4].map((n) => serialOf(day(n))!);
+    const past = async (userId: number, at: Date, state = "done") => db.assistantTalk.create({ data: { userId, title: "x", asks: { create: { question: "q", state, createdAt: at } } } });
+    await past(other, ago(1)); await past(owner, ago(1), "failed"); // another person's, and one that got no answer
+    await ask(model(text("Nothing.")), "what is new?");
     expect(JSON.stringify(asked.at(-1))).not.toMatch(/asked you last/); // today's own questions are no "last time"
-    expect(await askedLast(owner, now)).toBeNull();
+    expect(await newSince(owner, now)).toEqual({ asked: null, from: day(2), to: day(2) });
     await past(owner, ago(3));
-    expect(await askedLast(owner, now)).toBe(factoryDayISO(ago(3)));
+    expect(await newSince(owner, now)).toEqual({ asked: day(3), from: day(3), to: day(2) });
+    // asked on a day whose own papers and those before it were not in yet: from the newest day that was
+    const row = (d: number, at: Date) => ({ tab: "log", rowNo: 990_000 + d, cells: [serialOf(day(d))!], recordedAt: at });
+    await db.trackRow.createMany({ data: [row(6, ago(5)), row(4, ago(1))] });
+    try { expect(await newSince(owner, now)).toMatchObject({ asked: day(3), from: day(6) }); } finally { await db.trackRow.deleteMany({ where: { tab: "log", rowNo: { gte: 990_000, lt: 990_100 } } }); }
     const { talk } = await ask(model(text("Nothing.")), "what is new?");
-    expect(JSON.stringify(asked.at(-1))).toMatch(/asked you last on a\d+=/);
     await ask(model(text("Nothing.")), "and now?", talk);
-    expect(asked.at(-1)!.at(-1)!.content).not.toMatch(/asked you last/);
+    expect(asked.at(-1)!.at(-1)!.content).toMatch(/asked you last on a\d+=.* orderFollow from a\d+=.* to a\d+=/);
     await db.assistantAsk.updateMany({ where: { createdAt: { lt: ago(1) } }, data: { createdAt: ago(90) } });
-    expect(await askedLast(owner, now)).toBe(factoryDayISO(ago(30))); // no farther back than a report reads
-    expect(one.state).toBe("done");
+    expect((await newSince(owner, now))!.from).toBe(day(32)); // no farther back than a report reads
   });
 
   it("goes on with the talk letter for letter, and a failed question leaves no trace in it", async () => {

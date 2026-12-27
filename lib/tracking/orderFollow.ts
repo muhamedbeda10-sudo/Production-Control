@@ -10,7 +10,6 @@ import type { FinishedRow, WorkBy } from "./ordersNow";
 export interface FollowRow {
   line: ProductLine; mo: string; bom: string; soi: string; customer: string; type: string;
   /** Pieces that the papers of the period placed on it, and at which stages. */ pieces: number; stages: string[];
-  /** Whole units finished in the period; null when no earlier day is there to count from. */ units: number | null;
   /** All its units came to be made in the period. */ finished: boolean;
   left: number; due: string | null; daysLate: number | null;
   /** The day it is expected, where it is not late and will be. */ lateOn: string | null;
@@ -23,8 +22,7 @@ const up = (s: string) => s.trim().toUpperCase();
 
 export function followRows(x: {
   from: string; to: string; open: readonly Open[]; finished: readonly FinishedRow[]; work: ReadonlyMap<string, readonly WorkBy[]>;
-  /** Units made of each order by the period's end, and before it began (null: the app holds no day before it). */
-  made: ReadonlyMap<string, number>; before: ReadonlyMap<string, number> | null;
+  /** The first day the app holds: an order made then was made then or before, and on no day of the period. */ first: string | null;
   lastPaper: ReadonlyMap<string, string>; stopped: ReadonlySet<string>;
 }): FollowRow[] {
   const seen = new Set<string>();
@@ -36,23 +34,25 @@ export function followRows(x: {
     return [{
       line: o.line, mo: o.mo, bom: o.bom, soi: o.soi, customer: o.customer, type: o.type, due: o.due,
       pieces: work.reduce((n, w) => n + w.pieces, 0), stages: [...new Set(work.map((w) => w.stage))],
-      // a count or a fix can take units off: nothing was finished then
-      units: x.before && Math.max(0, (x.made.get(k) ?? 0) - (x.before.get(k) ?? 0)),
-      lastPaper: x.lastPaper.get(k) ?? null, stopped: rest.left > 0 && x.stopped.has(k), ...rest,
+      // a meter box row can hold several orders ("A + B"): its last paper is the latest on any
+      lastPaper: k.split(/\s*\+\s*/).map((mo) => x.lastPaper.get(mo) ?? "").sort().at(-1) || null, stopped: x.stopped.has(k), ...rest,
     }];
   };
+  // made on a day of the period; one made before it is here only for the papers of the period still placed on it
+  const made = x.finished.filter((o) => o.madeOn !== null && o.madeOn !== x.first && o.madeOn >= x.from && o.madeOn <= x.to), ended = new Set(made.map((o) => up(o.mo)));
   const rows = [
-    ...x.open.filter((o) => o.left > 0).flatMap((o) => row(o, { finished: false, left: o.left, daysLate: o.daysLate, lateOn: o.group === "soon" ? o.expected : null, next: HELD_LABEL[o.held], holds: o.holds })),
-    // made in the period; or made before it, with papers of the period still placed on it
-    ...x.finished.map((o) => ({ ...o, finished: o.madeOn !== null && o.madeOn >= x.from && o.madeOn <= x.to })).filter((o) => o.finished || x.work.has(up(o.mo)))
-      .flatMap((o) => row(o, { finished: o.finished, left: 0, daysLate: null, lateOn: null, next: "", holds: "" })),
+    // an order with units left stands before a month's part of it that is made; one all made and not handed over in time is late still
+    ...x.open.filter((o) => o.left > 0 || o.daysLate !== null).sort((a, b) => Number(a.left <= 0) - Number(b.left <= 0))
+      .flatMap((o) => row(o, { finished: o.left <= 0 && ended.has(up(o.mo)), left: o.left, daysLate: o.daysLate, lateOn: o.group === "soon" ? o.expected : null, next: HELD_LABEL[o.held], holds: o.holds })),
+    ...made.flatMap((o) => row(o, { finished: true, left: 0, daysLate: null, lateOn: null, next: "", holds: "" })),
+    ...x.finished.filter((o) => x.work.has(up(o.mo))).flatMap((o) => row(o, { finished: false, left: 0, daysLate: null, lateOn: null, next: "", holds: "" })),
   ];
   return rows.sort((a, b) => (b.daysLate ?? 0) - (a.daysLate ?? 0) || b.pieces - a.pieces || a.mo.localeCompare(b.mo));
 }
 
-/** The orders of a period in four counts, for the assistant's first words. */
-export interface FollowCounts { worked: number; finished: number; stopped: number; willBeLate: number }
+/** The orders of a period in five counts, for the assistant's first words. */
+export interface FollowCounts { worked: number; finished: number; stopped: number; late: number; willBeLate: number }
 export const followCounts = (rows: readonly FollowRow[]): FollowCounts => ({
   worked: rows.filter((r) => r.pieces > 0).length, finished: rows.filter((r) => r.finished).length,
-  stopped: rows.filter((r) => r.stopped).length, willBeLate: rows.filter((r) => r.lateOn !== null).length,
+  stopped: rows.filter((r) => r.stopped).length, late: rows.filter((r) => r.daysLate !== null).length, willBeLate: rows.filter((r) => r.lateOn !== null).length,
 });

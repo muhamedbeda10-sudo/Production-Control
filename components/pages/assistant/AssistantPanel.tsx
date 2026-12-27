@@ -30,7 +30,8 @@ export default function AssistantPanel({ page, onClose }: { /** The page on scre
   };
   const find = (w: string) => { words.current = w; window.clearTimeout(wait.current); wait.current = window.setTimeout(() => void list(), 250); };
   useEffect(() => { void takeUp(); return () => window.clearTimeout(wait.current); }, []);
-  useEffect(() => { void readSince(); }, []);
+  const empty = !held.asks.length;
+  useEffect(() => { if (empty) void readSince(); }, [empty, path]);
   useEffect(() => { void readMonth(); }, [busy]);
   useEffect(() => { void list(); }, [busy, held.talk, held.away, held.title]);
 
@@ -60,7 +61,7 @@ export default function AssistantPanel({ page, onClose }: { /** The page on scre
 
   return (
     <Assistant
-      turns={!turns.length && held.since && !held.opening ? [sinceTurn(held.since)] : turns} busy={busy || held.opening} onSend={(text) => ask(text)} onStop={stop} onClose={onClose} onNew={fresh}
+      turns={empty && held.since && !held.opening ? [sinceTurn(held.since)] : turns} busy={busy || held.opening} onSend={(text) => ask(text)} onStop={stop} onClose={onClose} onNew={fresh}
       title={held.title || undefined}
       about={sees ? { label: seesSaid(page, picked), onRemove: () => setUnseen(path) } : undefined}
       suggestions={held.asks.length || held.opening ? [] : [...readyFor(sees ? address : "/today", picked)]}
