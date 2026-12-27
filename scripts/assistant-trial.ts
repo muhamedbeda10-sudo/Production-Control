@@ -11,6 +11,7 @@ import { isoOf, serialOf } from "@/lib/domain/dates";
 import { LINE_LABEL, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import { boardOfRun } from "@/lib/server/orderBoard";
 import { lateList } from "@/lib/server/ordersByStation";
+import { ASK_SETS } from "@/lib/domain/assistant/sets";
 import { sourceRead } from "@/lib/server/reports/view";
 import { engineTracker, recordedDays } from "@/lib/server/tracking";
 import { ask, askOf } from "@/lib/server/assistant/talks";
@@ -95,6 +96,11 @@ async function setsAgree(day: string): Promise<string[]> {
   const papers = (await sourceRead("papers", { from: day, to: day }))!.rows, att = (await sourceRead("attendance", { from: day, to: day }))!.rows.filter((r) => r.shift === "Day");
   for (const p of await piecesOf(day)) { const x = sum(papers, "stage", "qty", p.stage); if (x !== p.qty) wrong.push(`${p.stage} pieces: the set ${x}, the recorded rows ${p.qty}`); }
   for (const p of await peopleOf(day)) { const x = sum(att, "dept", "present", p.dept); if (x !== p.present) wrong.push(`${p.dept} present: the set ${x}, the recorded rows ${p.present}`); }
+  // a column the model is told of and that no row holds is answered as "not known"
+  for (const s of ASK_SETS) {
+    const got = (await sourceRead(s.id, {}))!.rows, gone = got.length ? s.show.filter((c) => !got.some((r) => c in r)) : [];
+    if (gone.length) wrong.push(`${s.id}: no row has ${gone.join(", ")}`);
+  }
   return wrong;
 }
 

@@ -6,10 +6,27 @@
 import { formatValue } from "@/lib/domain/reports/template";
 import type { Format } from "@/lib/domain/reports/spec";
 import { numberWordIn } from "./numberWords";
+import { whole } from "./words";
 
 const SYMBOL = /\[\[\s*([a-zA-Z]{1,2}\d+)\s*\]\]/g;
-/** The numbers of a list, at the start of its lines. */
-const LISTED = /^(\s*)\d{1,2}[.)]\s/gm;
+const LISTED = /^\s*(\d{1,2})[.)]\s/;
+/** A figure written together with something that makes another one of it: 596 and 12 as 59612, 12 as -12 or 12%. */
+const GLUED = [/\[\[a\d+\]\][.,]?\[\[/, /\]\][.,]?\[\[a\d/, /[-−–+.,~\p{N}]\[\[a\d/u, /\[\[a\d+\]\](?:\s*[%٪‰]|[A-Za-z\p{N}]|[.,]\p{N})/u, /\[\[a\d+\]\][ \t]+\[\[a\d/];
+
+/** The words without the numbers of their lists: only those that count one, two, three down the lines. */
+function unlisted(said: string): string {
+  const lines = said.split("\n");
+  let run: number[] = [];
+  const end = () => { if (run.length > 1) for (const i of run) lines[i] = lines[i].replace(LISTED, " "); run = []; };
+  lines.forEach((l, i) => {
+    const m = LISTED.exec(l);
+    if (!m) return;
+    if (Number(m[1]) !== run.length + 1) end();
+    if (Number(m[1]) === run.length + 1) run.push(i);
+  });
+  end();
+  return lines.join("\n");
+}
 /** Neither the app's texts nor the model may lead a person out of the app. */
 const LINK = /\]\(|\w:\/\/|\bwww\./i;
 const DIGIT = /\p{N}/u;
@@ -28,7 +45,7 @@ export interface LedgerKept {
   /** The app's texts as they went out, each with its real words. */ texts: Record<string, string>;
 }
 
-const clean = (s: string): string => s.replace(/\[\[/g, "[ [").replace(/\|/g, "/").replace(/\s+/g, " ").trim();
+const clean = (s: string): string => whole(s).replace(/\[\[/g, "[ [").replace(/\|/g, "/").replace(/\s+/g, " ").trim();
 export const bareSymbol = (s: string): string => s.trim().replace(/^\[+\s*|\s*\]+$/g, "");
 
 export class Ledger {
@@ -101,10 +118,12 @@ export class Ledger {
     const out: string[] = [], bare = said.replace(SYMBOL, " ");
     const strange = [...new Set([...said.matchAll(SYMBOL)].map((m) => m[1]))].filter((s) => !this.is(s));
     if (strange.length) out.push(`These symbols were never given, or are older than the records of now: ${strange.join(", ")}.`);
-    let rest = bare.replace(LISTED, "$1");
+    let rest = unlisted(bare);
     for (const t of this.longest()) rest = rest.split(t).join(" ");
     const digit = DIGIT.exec(rest);
     if (digit) out.push(`A figure is written by hand near "${rest.slice(Math.max(0, digit.index - 20), digit.index + 20).trim()}". Every figure and every day stands as its symbol.`);
+    const even = said.replace(SYMBOL, "[[$1]]");
+    if (GLUED.some((g) => g.test(even))) out.push("A symbol of a figure stands alone, with a space or a word around it: no sign, no %, no other symbol against it. The app writes the unit of a share by itself.");
     const word = numberWordIn(rest);
     if (word) out.push(`"${word}" is a number in words. Write its symbol, or say it without a number.`);
     if (LINK.test(said.replace(SYMBOL, ""))) out.push("An answer holds no link and no address: the app puts one on every name by itself.");
@@ -118,10 +137,10 @@ export class Ledger {
   filled(said: string): string {
     let out = said;
     for (const t of this.longest()) if (this.texts.get(t) !== t) out = out.split(t).join(this.texts.get(t));
-    return out.replace(SYMBOL, (whole, s: string) => {
+    return out.replace(SYMBOL, (as, s: string) => {
       const f = this.figures.get(s);
       if (f) return formatValue(f.v, f.f).replace(/\|/g, "/");
-      return this.names.get(s)?.label.replace(/\|/g, "/") ?? (this.buttons.has(s) ? "" : whole);
+      return this.names.get(s)?.label.replace(/\|/g, "/") ?? (this.buttons.has(s) ? "" : as);
     }).replace(/[ \t]+$/gm, "").replace(/\n{3,}/g, "\n\n").trim();
   }
 

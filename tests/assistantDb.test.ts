@@ -10,8 +10,8 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, unstable_cache: (f: unk
 vi.mock("next/headers", () => ({ cookies: async () => { throw new Error("no request"); } }));
 const ORDER = "40999-777";
 vi.mock("@/lib/server/reports/view", () => ({
-  sourceRead: async (id: string) => ({
-    args: { day: "2026-12-26", from: "2026-12-26", to: "2026-12-26", shift: "full", month: "", months: [], missingDay: null },
+  sourceRead: async (id: string, sp: Record<string, string>) => ({
+    args: { day: "2026-12-26", from: sp.from ?? "2026-12-26", to: sp.to ?? "2026-12-26", shift: "full", month: "", months: [], missingDay: null, days: ["2026-12-26"] },
     rows: id === "orders" ? [{ mo: ORDER, line: "TR", status: "Delayed", remaining: 596, due: "2026-12-20" }] : [],
   }),
 }));
@@ -114,6 +114,58 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
     expect((await T.assistantState()).trouble).toMatch(/key/);
     await ask(model(text("Nothing.")), "late?");
     expect((await T.assistantState()).trouble).toBe("");
+  });
+
+  it("an empty answer is asked for once more and never kept", async () => {
+    const none: Said = { content: [], stop: "end_turn", used: USED };
+    const r = await ask(model(none, text("Nothing.")), "late?");
+    expect(r.answer!.text).toBe("Nothing.");
+    expect(asked[1]).toHaveLength(1);
+    expect(await ask(model({ ...none, stop: "tool_use" }, none), "late?")).toMatchObject({ state: "failed", why: "fault" });
+  });
+
+  it("a fault of ours leaves the talk its memory; what the provider does not take begins anew", async () => {
+    const { Away } = await import("@/lib/server/assistant/provider");
+    const { talk } = await ask(model(text("Nothing.")), "late?"), said = async () => (await db.assistantTalk.findUniqueOrThrow({ where: { id: talk } })).said;
+    await ask(model(() => { throw new Error("ours"); }), "late?", talk);
+    expect(await said()).toContain("Nothing.");
+    await ask(model(() => { throw new Away("fault"); }), "late?", talk);
+    expect(await said()).toBe("[]");
+  });
+
+  it("an answer that broke off is counted", async () => {
+    const { Away } = await import("@/lib/server/assistant/provider");
+    await ask(model(() => { throw new Away("away", { read: 0, written: 0, kept: 100_000, again: 0 }); }), "late?");
+    expect(Number((await db.assistantSpend.findFirstOrThrow()).cost)).toBeCloseTo(0.25);
+  });
+
+  it("a stop of a machine recorded since makes the figures of before old", async () => {
+    const { talk } = await ask(model(text("Nothing.")), "late?");
+    await ask(model(text("Nothing.")), "late?", talk);
+    expect(asked.at(-1)!.at(-1)!.content).not.toMatch(/records changed/);
+    const stop = await db.machineDowntime.create({ data: { date: new Date("2026-12-26"), customName: "A machine", customDept: "Cut", customCentre: "Cutting", hours: 1 } });
+    await ask(model(text("Nothing.")), "late?", talk);
+    expect(asked.at(-1)!.at(-1)!.content).toMatch(/records changed/);
+    await db.machineDowntime.delete({ where: { id: stop.id } });
+  });
+
+  it("no name goes out in a refusal or in the meaning of a word, a machine is found, and a day without papers is said as that day", async () => {
+    const { carriedOut, deskOf } = await import("@/lib/server/assistant/tools"), { Ledger } = await import("@/lib/domain/assistant/ledger");
+    const beda = await db.user.create({ data: { email: `beda-${Date.now()}@x.co`, name: "Beda", passwordHash: "x:y" } });
+    const machine = await db.machine.create({ data: { name: `Trial Press ${Date.now()}` } });
+    try {
+      const d = await deskOf(new Ledger(), new Date());
+      const no = await carriedOut(d, "ask_rows", { set: "orders", where: [{ column: "remaining", op: "more_than", values: [ORDER] }] });
+      expect(no.refused).toBe(true);
+      expect(no.said).not.toContain("40999");
+      for (const words of ["order", "paper", "late", "delay", "target", "weekly"]) expect((await carriedOut(d, "explain", { words })).said).not.toMatch(/beda/i);
+      expect((await carriedOut(d, "find", { words: "trial press" })).said).toMatch(/\(machine\)/);
+      const day = await carriedOut(d, "ask_rows", { set: "papers", day: "2026-12-25", measures: [{ how: "count" }] });
+      expect(day.said).toMatch(/No papers are recorded for a\d+=2026-12-25/);
+    } finally {
+      await db.machine.delete({ where: { id: machine.id } });
+      await db.user.delete({ where: { id: beda.id } });
+    }
   });
 
   it("a talk is its person's alone, and old ones go unless pinned", async () => {

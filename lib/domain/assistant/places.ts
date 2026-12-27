@@ -5,6 +5,7 @@ import type { ProductLine } from "@/lib/domain/lines";
 import type { SourceId } from "@/lib/domain/reports/sources";
 import { Refused } from "./ask";
 import type { Ledger } from "./ledger";
+import { cutTo } from "./words";
 
 interface Place { about: string; path: string; takes: Readonly<Record<string, string>>; fixed?: Readonly<Record<string, string>> }
 
@@ -35,8 +36,8 @@ export function hrefOfPlace(id: PlaceId, with_: Readonly<Record<string, string |
   for (const [k, v] of Object.entries(with_)) {
     if (!v) continue;
     if (!p.takes[k]) throw new Refused(`The page "${id}" does not take "${k}". It takes: ${Object.keys(p.takes).join(", ") || "nothing"}.`);
-    if (OK[k] && !OK[k].test(v)) throw new Refused(`"${v}" is no ${k}.`);
-    qs.set(p.takes[k], v.slice(0, 120));
+    if (OK[k] && !OK[k].test(v)) throw new Refused(`"${k}" is not written as it has to be${k === "day" ? ": year-month-day, or the symbol of a day" : ""}.`);
+    qs.set(p.takes[k], cutTo(v, 120));
   }
   if (id === "order" && !with_.order) throw new Refused("Say which order.");
   const q = qs.toString();
@@ -60,10 +61,10 @@ export function placeSaid(address: string, ledger: Ledger): string {
   const q = at.searchParams, view = Object.entries(PLACES as Record<string, Place>).filter(([, p]) => p.path === at.pathname);
   const best = view.find(([, p]) => p.fixed && Object.entries(p.fixed).every(([k, v]) => q.get(k) === v)) ?? view.find(([, p]) => !p.fixed);
   if (!best) return "";
-  const mo = at.pathname === "/trace" ? q.get("mo")?.trim().slice(0, 60) : "", line = q.get("line") ?? "", day = q.get("day") ?? "";
+  const mo = at.pathname === "/trace" ? q.get("mo")?.trim() : "", line = q.get("line") ?? "", day = q.get("day") ?? "";
   return [
     `The person is on the page "${best[0]}": ${best[1].about}.`,
-    mo ? `${ledger.name("O", mo)} is open there: "this order" means it.` : "",
+    mo ? `${ledger.name("O", cutTo(mo, 60))} is open there: "this order" means it.` : "",
     OK.line.test(line) ? `The line on it is ${line}.` : "",
     OK.day.test(day) ? `The day on it is ${day}.` : "",
   ].filter(Boolean).join(" ");

@@ -25,6 +25,6 @@ Beda 27-12 (#1328): an assistant in the app "with exactly Nexus's idea", for his
 
 - A new column or set reaches the model only when it is added to `ASK_SETS`; a name in it is added to `HIDDEN`.
 - A name spelt otherwise than in the app, or a person the app does not know, goes out as it was typed. A code that looks like an order number does not.
-- What a stopped question cost in the step that was cut off is not in the app's count, only in the provider's.
+- A step that was cut off is counted by what the provider said until then, or by a guess that is rather high. A count that the database did not take is lost to the app and stands only at the provider, whose own lock holds.
 - Before a release that changes its rules, tools or model: `npm run trial:assistant`, about sixty questions with known answers. One wrong figure stops the release.
 - The relay is redeployed by hand when `lib/relay` changes (DEPLOY.md).

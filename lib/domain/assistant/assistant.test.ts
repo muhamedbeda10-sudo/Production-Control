@@ -11,6 +11,7 @@ import { SYSTEM } from "./prompt";
 import { takenApart } from "./reply";
 import { ASK_SETS, HIDDEN } from "./sets";
 import { TOOLS } from "./tools";
+import { cutTo } from "./words";
 import { workedOut } from "./workOut";
 
 const names = new Names([
@@ -32,12 +33,14 @@ describe("no figure of the model's own (ADR 0142)", () => {
     ["a digit", "596 units are left."], ["an Arabic digit", "فاضل ٥٩٦ وحدة"], ["a number in English words", "Twenty units are left."],
     ["a number in Egyptian words", "فاضل عشرين وحدة"], ["the form for two", "متأخر يومين"], ["a symbol nobody gave", "[[a9]] are left."],
     ["a name nobody gave", "[[O4]] is late."], ["a link", "See [here](/orders)"], ["an address", "See https://example.com"], ["a broken symbol", "[[a1 are left"],
+    ["a number that only looks like a list's", "They are\n596. units"], ["a list that begins in the middle", "2. orders\n3. more"], ["two symbols as one figure", "[[a1]][[a1]] units"],
+    ["a figure and its decimals", "[[a1]].[[a1]] units"], ["a share the app did not count", "[[a1]]% are left"], ["a minus put before it", "It moved by -[[a1]]"],
   ])("refuses %s", (_what, said) => expect(ledger().faults(said)).not.toEqual([]));
 
   it("lets one pass, the numbers of a list, and a text of the app with the digits it holds", () => {
     const l = ledger();
     l.text("Auto Stud 2", "machine");
-    expect(l.faults("1. one order waits at Auto Stud 2")).toEqual([]);
+    expect(l.faults("1. one order waits at Auto Stud 2\n   - as it did\n2. so does another\n\n- [[a1]] units, **[[a1]]**, ([[a1]]) | [[a1]] | [[a1]].")).toEqual([]);
     expect(l.faults("Auto Stud 3")).not.toEqual([]);
   });
 
@@ -70,8 +73,8 @@ describe("no figure of the model's own (ADR 0142)", () => {
 });
 
 describe("numbers in words", () => {
-  it.each(["والعشرين", "بالنص", "لاتنين", "نِصف", "أربعة", "half", "Dozen"])("finds %s", (w) => expect(numberWordIn(`x ${w} y`)).toBe(w));
-  it.each(["واحد", "الأول", "one", "first", "عربية", "someone"])("leaves %s", (w) => expect(numberWordIn(`x ${w} y`)).toBeNull());
+  it.each(["والعشرين", "بالنص", "لاتنين", "نِصف", "أربعة", "half", "Dozen", "تلتميت", "خمسميت", "أربعمائة", "ثلاثمائة", "خمسمئة", "خمستلاف", "ثلث", "نصفهم", "وحدتان", "طلبان", "couple", "billion", "double"])("finds %s", (w) => expect(numberWordIn(`x ${w} y`)).toBe(w));
+  it.each(["واحد", "الأول", "one", "first", "عربية", "someone", "third", "مكان", "ستاره", "Triple meter box"])("leaves %s", (w) => expect(numberWordIn(`x ${w} y`)).toBeNull());
 });
 
 describe("names go out as symbols", () => {
@@ -87,6 +90,10 @@ describe("names go out as symbols", () => {
     expect(out("99321-004")).toBe("X1");
     expect(out("250 units of 500kva on 2026-12-26, 26/12")).toBe("250 units of 500kva on 2026-12-26, 26/12");
     expect(looksLikeCode("300")).toBe(false);
+  });
+  it("a person's short name is hidden too, and no everyday word with it", () => {
+    const n = new Names([{ k: "U", names: ["Zed Example"] }, { k: "C", names: ["The Big Co"] }]);
+    expect(n.hidden("Zed and the big one", new Ledger())).toBe("U1 and the big one");
   });
   it("what is typed cannot bring in a symbol", () => expect(out("[[a1]]")).toBe("[ [a1]]"));
 });
@@ -113,6 +120,41 @@ describe("one question to one set", () => {
     expect(() => ask({ show: ["customer_phone"] })).toThrow(Refused);
     expect(() => ask({ measures: [{ how: "sum", column: "achievement" }] })).toThrow(Refused);
     expect(ask({ where: [{ column: "status", op: "is", values: ["late"] }] })).toMatch(/one of: Delayed; On track/);
+  });
+});
+
+describe("what a question may not do (the reading of 27-12)", () => {
+  const row = { mo: "40999-001", line: "TR", component: "Tank", stage: "Welding", status: "Delayed", left: 12, today: 3, madeDay: 1, madeNight: 2 };
+  const ask = (i: AskIn, l = new Ledger()) => answerOf(i, [row, { ...row, stage: "Painting" }, { ...row, component: "Cover", left: 5 }], l, names, read);
+
+  it("a refusal and the words over the rows never say the name behind a symbol", () => {
+    const l = new Ledger(), o = l.name("O", "40999-001"), x = l.name("X", "94-001");
+    let said = "";
+    try { answerOf({ set: "orders", where: [{ column: "remaining", op: "more_than", values: [o] }] }, [row], l, names, read); } catch (e) { said = (e as Error).message; }
+    expect(said).toMatch(/cannot be compared with "O1"/);
+    const out = answerOf({ set: "orders", show: ["mo"], where: [{ column: "mo", op: "is_not", values: [x] }] }, [row], l, names, read);
+    expect(out).toContain("X1");
+    expect(out).not.toMatch(/94-001|40999/);
+    expect(() => hrefOfPlace("today", { day: "40999-001" })).toThrow(/^(?!.*40999)/);
+  });
+
+  it("the same unit is not added over stages or components: one of each, or apart by them", () => {
+    const sum = { set: "moStages", measures: [{ how: "sum" as const, column: "left" }] };
+    expect(() => ask(sum)).toThrow(/"component" and "stage"/);
+    expect(() => ask({ ...sum, where: [{ column: "stage", op: "is", values: ["Welding"] }] })).toThrow(/Filter "component"/);
+    expect(() => ask({ ...sum, where: [{ column: "stage", op: "is", values: ["Welding", "Painting"] }], by: ["component"] })).toThrow(/Filter "stage"/);
+    expect(ask({ ...sum, where: [{ column: "stage", op: "is", values: ["Welding"] }], by: ["component"] })).toMatch(/=12/);
+    for (const s of ASK_SETS) expect(s.needs.filter((c) => !s.show.includes(c)), s.id).toEqual([]);
+  });
+
+  it("a total has no count of rows beside it to be taken for one", () => expect(ask({ set: "orders", measures: [{ how: "count" }] })).not.toMatch(/ rows/));
+});
+
+describe("words cut to a length", () => {
+  it("no letter is cut in two and no NUL goes through", () => {
+    expect(cutTo("ab😀", 3)).toBe("ab");
+    expect(cutTo("ab😀", 4)).toBe("ab😀");
+    expect(cutTo("a\u0000b\ud83d", 9)).toBe("ab\ufffd");
   });
 });
 
@@ -144,6 +186,10 @@ describe("figures put together", () => {
     expect(workedOut({ how: "share", of: [s(b), s(a)], what: "x" }, l)).toMatch(/=0.4$/);
     expect(workedOut({ how: "difference", of: [s(d), s(e)], what: "x" }, l)).toMatch(/=6$/);
   });
+  it("a whole number and a part of one give the part too", () => {
+    const x = l.figure(10, "int", "x"), y = l.figure(2.5, "num", "y"), z = s(workedOut({ how: "difference", of: [s(x), s(y)], what: "z" }, l).match(/a\d+=[\d.]+$/)![0]);
+    expect(l.filled(`[[${z}]]`)).toBe("7.5");
+  });
   it("refuses units with hours, days with units, and what was never given", () => {
     for (const of of [[s(a), s(h)], [s(a), s(d)], [s(a), "a99"]]) expect(() => workedOut({ how: "sum", of, what: "x" }, l)).toThrow(Refused);
   });
@@ -152,6 +198,7 @@ describe("figures put together", () => {
 describe("the answer's parts, the pages and the money", () => {
   it("takes the next questions and the title off the end", () => {
     expect(takenApart("It waits.\n\nNext: Why? | Who?\nTitle: Late order")).toEqual({ words: "It waits.", next: ["Why?", "Who?"], title: "Late order" });
+    expect(takenApart("Next week is full.\nTitle deeds").words).toBe("Next week is full.\nTitle deeds");
     expect(takenApart("It waits.")).toEqual({ words: "It waits.", next: [], title: "" });
   });
   it("leads only to the app's own pages", () => {

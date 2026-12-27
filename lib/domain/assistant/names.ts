@@ -33,7 +33,8 @@ export class Names {
     // a customer or a person is also called by one word of the name, where only one has it
     const parts = new Map<string, Set<string>>(), kind = new Map<string, NameLetter>();
     for (const { k, names } of lists) if (k === "C" || k === "U") for (const n of names) for (const w of key(n).split(" ")) {
-      if (w.length < 4 || EVERYDAY.has(w) || /\d/.test(w)) continue;
+      // three letters only of a person and in Latin: in Arabic they are everyday words
+      if ((w.length < 4 && !(k === "U" && /^[a-z]{3}$/.test(w))) || EVERYDAY.has(w) || /\d/.test(w)) continue;
       parts.set(w, (parts.get(w) ?? new Set()).add(n)); kind.set(w, k);
     }
     // several have it: hidden all the same, and stands for none of them

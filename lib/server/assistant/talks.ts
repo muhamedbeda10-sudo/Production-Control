@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { BLOCKS, TALK_DAYS, TITLE_MOST, WHY_SAID, type AskState, type AssistantAnswer, type Why } from "@/lib/domain/assistant/answer";
 import { ASSISTANT_MODEL } from "@/lib/domain/assistant/money";
+import { cutTo, whole } from "@/lib/domain/assistant/words";
 import { UserError } from "@/lib/server/errors";
 import { answer, stopNow } from "./asker";
 import { monthOf } from "./month";
@@ -31,7 +32,7 @@ const closeLost = (userId: number, now: Date) => prisma.assistantAsk.updateMany(
 
 /** Takes a question and answers it behind the page's back: the page asks how far it is (`askOf`). */
 export async function ask(userId: number, q: { talk: number | null; question: string; more: boolean; place: string }, provider: Provider = relay(ASSISTANT_MODEL)): Promise<{ talk: number; ask: AskShown }> {
-  const now = new Date();
+  const now = new Date(), question = whole(q.question);
   const { blocked } = await monthOf(now);
   if (blocked) throw new UserError(WHY_SAID[blocked]);
   await closeLost(userId, now);
@@ -43,8 +44,8 @@ export async function ask(userId: number, q: { talk: number | null; question: st
     if (q.talk && !(await tx.assistantTalk.count({ where: { id: q.talk, userId } }))) throw new UserError(GONE, "stale");
     const talk = q.talk
       ? await tx.assistantTalk.update({ where: { id: q.talk }, data: { lastAt: now }, select: { id: true } })
-      : await tx.assistantTalk.create({ data: { userId, title: q.question.replace(/\s+/g, " ").slice(0, TITLE_MOST) }, select: { id: true } });
-    return tx.assistantAsk.create({ data: { talkId: talk.id, question: q.question, detailed: q.more, place: q.place } });
+      : await tx.assistantTalk.create({ data: { userId, title: cutTo(question.replace(/\s+/g, " "), TITLE_MOST) }, select: { id: true } });
+    return tx.assistantAsk.create({ data: { talkId: talk.id, question, detailed: q.more, place: q.place } });
   });
   void answer(row.id, provider);
   return { talk: row.talkId, ask: shown(row) };

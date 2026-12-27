@@ -12,6 +12,8 @@ export interface AskSet {
   show: readonly string[];
   /** Those that a question may add up or average: figures that belong to their row alone. */
   adds: readonly string[];
+  /** One unit has a row for each of these: a sum takes one value of each, or stands apart by them. */
+  needs: readonly string[];
   /** What the model has to know to count it right. */
   say?: string;
 }
@@ -21,7 +23,7 @@ export const HIDDEN: Readonly<Record<string, NameLetter>> = {
   mo: "O", blockerMo: "O", so: "S", soi: "S", bom: "B", fg: "B", fgBom: "B", design: "B", msn: "B", model: "B", customer: "C",
 };
 
-const s = (id: SourceId, show: string, adds: string, say?: string): AskSet => ({ id, show: show.split(" "), adds: adds ? adds.split(" ") : [], ...(say ? { say } : {}) });
+const s = (id: SourceId, show: string, adds: string, say?: string, needs = ""): AskSet => ({ id, show: show.split(" "), adds: adds ? adds.split(" ") : [], needs: needs ? needs.split(" ") : [], ...(say ? { say } : {}) });
 
 export const ASK_SETS: readonly AskSet[] = [
   s("lines", "line mos open planned done remaining complete achievement delayed inProgress finished madeOnDay madeDay madeNight suppliedOnDay target outputVsTarget diff waitingStage waitingMos missingMos", "mos open planned done remaining delayed inProgress finished"),
@@ -29,17 +31,17 @@ export const ASK_SETS: readonly AskSet[] = [
   s("orders", "line sub mo soi product fg status planned dayShift nightShift madeOnDay done suppliedOnDay suppliedToDate remaining achievement shortage due daysLate expected expectedHow waitingOn reason", "planned dayShift nightShift madeOnDay done suppliedOnDay suppliedToDate remaining", "A row an order. status Delayed = the late ones. For how many are late, count its rows."),
   s("delivery", "line onTime onTimeQty qtyDue overdueQty overdueMos oldestDue atRiskQty atRiskMos kits kitsReady kitsNeed blocker blockerMo asOf riskTo", "onTimeQty qtyDue overdueQty overdueMos atRiskQty atRiskMos"),
   s("atRisk", "line mo product planned done remaining due projected daysAfterDue", "planned done remaining"),
-  s("componentFinish", "line mo component planned left holdStage queue pace workdays finish due lateBy late basis", "left", "When each component of an open order will be finished at the pace of the floor."),
-  s("missingParts", "line mo soi fgBom status due component waitsAt stage kind unitsPlan unitsDone unitsLeft partsShort partsNo part perUnit needed piecesDone piecesLeft next holds", "unitsLeft piecesLeft next", "Always filter kind: stage = what each stage still owes, part = the parts still to make. Never add units of several stages: the same unit passes them all."),
-  s("moStages", "line month mo soi fg bom status component stage plan done left progress missing madeDay madeNight today", "madeDay madeNight today left", "Filter one stage before you add left: the same unit passes every stage."),
-  s("factStages", "day line month mo fg bom status component stage plan done left progress madeDay madeNight made", "made madeDay madeNight", "One row for each day: for what was made in a period add made, with one stage filtered. done and left are as of their day."),
-  s("bottlenecks", "line component from stage waiting mos pace daysToClear lastMoved stalledSince worst", "waiting", "Where work waits between two departments. worst = yes is the slowest step of a component."),
+  s("componentFinish", "line mo component planned left holdStage queue pace workdays finish due lateBy late basis", "left", "When each component of an open order will be finished at the pace of the floor.", "component"),
+  s("missingParts", "line mo soi fgBom status due component waitsAt stage kind unitsPlan unitsDone unitsLeft partsShort partsNo part perUnit needed piecesDone piecesLeft next holds", "unitsLeft piecesLeft next", "Always filter kind: stage = what each stage still owes, part = the parts still to make.", "kind component stage"),
+  s("moStages", "line month mo soi fg bom status component stage plan done left progress missing madeDay madeNight today", "madeDay madeNight today left", "The units of an order that are left are in orders, not here.", "component stage"),
+  s("factStages", "day line month mo fg bom status component stage plan done left progress madeDay madeNight made", "made madeDay madeNight", "One row for each day: for what a stage made in a period add made. done and left are as of their day.", "component stage"),
+  s("bottlenecks", "line component from stage waiting mos pace daysToClear lastMoved stalledSince worst", "waiting", "Where work waits between two departments. worst = yes is the slowest step of a component.", "component stage"),
   s("stuckWork", "line mo bom required complete remaining lastPaper waitsAt onHold", "remaining"),
   s("wipAging", "line mo bom required complete remaining firstPaper ageDays", "remaining"),
   s("notSupplied", "line mo product planned done supplied waiting", "waiting"),
   s("assembly", "line mo bom planned kits transferred free due blockComponent blockStage releases", "kits transferred free releases"),
   s("kitComponents", "line mo bom planned kits due component ready missing holds waitsAt", ""),
-  s("departments", "line dept stage component label units pieces target counted achieved", "units pieces", "What each department made on the day, as the Daily Report has it. Never add units of several departments or components: the same unit passes them all."),
+  s("departments", "line dept stage component label units pieces target counted achieved", "units pieces", "What each department made on the day, as the Daily Report has it.", "dept stage component"),
   s("deptAttendance", "area dept total present absent vacation rental overtime leadman", "total present absent vacation rental overtime leadman", "Heads on the day. area LV holds the panels and the meter boxes together."),
   s("machineLog", "stage machine line fgBom mo component item day night total", "day night total", "Pieces of each machine on the day."),
   s("machineOutput", "shop machine stage part pieces rows days perDay target vsTarget", "pieces rows", "Pieces of each machine over a period."),
@@ -68,5 +70,5 @@ export const setsGuide = (): string => ASK_SETS.map((x) => {
     const about = c.about && c.about.length <= 90 ? `: ${c.about}` : "";
     return `${id}${c.label.toLowerCase() === id.toLowerCase() ? "" : ` = ${c.label}`}${marks ? ` (${marks})` : ""}${about}`;
   });
-  return `## ${x.id}\n${src.title}. Read for ${reads}${src.takes.includes("shift") ? "; takes shift" : ""}${src.takes.includes("planMonth") ? "; takes month" : ""}.${x.say ? ` ${x.say}` : ""}\n${cols.join("; ")}`;
+  return `## ${x.id}\n${src.title}. Read for ${reads}${src.takes.includes("shift") ? "; takes shift" : ""}${src.takes.includes("planMonth") ? "; takes month" : ""}.${x.say ? ` ${x.say}` : ""}${x.needs.length ? ` A sum needs one ${x.needs.join(" and one ")}, or each in by.` : ""}\n${cols.join("; ")}`;
 }).join("\n\n");

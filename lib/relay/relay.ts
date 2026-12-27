@@ -11,8 +11,9 @@ import Anthropic from "@anthropic-ai/sdk";
 const MODELS: readonly string[] = ["claude-sonnet-5-6", "claude-haiku-5-5"];
 /** Of one answer, its thinking in it. */
 const TOKENS_MOST = 12_000;
-/** Until the answer begins; it is streamed, so a long one is not cut off and paid for twice. */
-const WAIT_MS = 60_000, TRIES_AGAIN = 2, BODY_MOST = 4_000_000;
+/** Until the answer begins; it is streamed, so a long one is not cut off and paid for twice. `ALL_MS`: until it ends,
+ *  before the app itself stops waiting (lib/server/assistant/provider.ts). */
+const WAIT_MS = 60_000, ALL_MS = 270_000, TRIES_AGAIN = 2, BODY_MOST = 4_000_000;
 
 export type Why = "away" | "key" | "credit" | "fault";
 /** What the provider's refusal means for the app. */
@@ -20,8 +21,11 @@ export function whyOf(status: number, said: string): Why {
   if (status === 401 || status === 403) return "key";
   // the balance is used up, or the limit set at the provider itself
   if (status === 402 || (status === 400 && /credit balance|usage limit/i.test(said))) return "credit";
-  return status === 408 || status === 409 || status === 429 || status >= 500 ? "away" : "fault";
+  // it did not take what was sent; anything else is not about the question
+  return status === 400 || status === 413 || status === 422 ? "fault" : "away";
 }
+
+const usedOf = (u: Anthropic.Messages.Usage) => ({ read: u.input_tokens, written: u.output_tokens, kept: u.cache_creation_input_tokens ?? 0, again: u.cache_read_input_tokens ?? 0 });
 
 export type Client = Pick<Anthropic, "messages">;
 export const clientOf = (apiKey: string): Client => new Anthropic({ apiKey, authToken: null, timeout: WAIT_MS, maxRetries: TRIES_AGAIN });
@@ -49,32 +53,33 @@ export function handler(secret: string, client: Client, log: (line: string) => v
       if (res.writableEnded || res.destroyed) return;
       res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" }).end(JSON.stringify(body));
     };
+    const gone = new AbortController();
+    let stream: ReturnType<Client["messages"]["stream"]> | null = null;
     try {
       if (req.method === "GET" && req.url === "/ready") return answer(200, { ready: true });
-      if (!same(req.headers.authorization ?? "", `Bearer ${secret}`)) return answer(401, { why: "fault" });
-      if (req.method !== "POST" || req.url !== "/say") return answer(404, { why: "fault" });
+      if (!same(req.headers.authorization ?? "", `Bearer ${secret}`)) return answer(401, { why: "key" });
+      if (req.method !== "POST" || req.url !== "/say") return answer(404, { why: "away" });
       const { model, system, tools, messages } = await bodyOf(req);
       if (typeof model !== "string" || !MODELS.includes(model) || typeof system !== "string" || !Array.isArray(tools) || !Array.isArray(messages)) return answer(400, { why: "fault" });
-      const gone = new AbortController();
       res.on("close", () => { if (!res.writableFinished) gone.abort(); }); // the person stopped it: nothing more is paid for
-      const said = await client.messages.stream({
+      stream = client.messages.stream({
         model, max_tokens: TOKENS_MOST,
         // kept in the provider's memory: the instructions and tools from one question to the next, the talk from step to step
         system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
         cache_control: { type: "ephemeral" },
         tools: tools as Anthropic.Messages.ToolUnion[], messages: messages as Anthropic.Messages.MessageParam[],
         output_config: { effort: "medium" },
-      }, { signal: gone.signal }).finalMessage();
-      const u = said.usage;
-      return answer(200, { content: said.content, stop: said.stop_reason ?? "", used: { read: u.input_tokens, written: u.output_tokens, kept: u.cache_creation_input_tokens ?? 0, again: u.cache_read_input_tokens ?? 0 } });
+      }, { signal: AbortSignal.any([gone.signal, AbortSignal.timeout(ALL_MS)]) });
+      const said = await stream.finalMessage();
+      return answer(200, { content: said.content, stop: said.stop_reason ?? "", used: usedOf(said.usage) });
     } catch (e) {
       if (e instanceof Bad) return answer(e.status, { why: "fault" });
-      if (e instanceof Anthropic.APIUserAbortError) return;
+      if (gone.signal.aborted) return;
       const status = e instanceof Anthropic.APIError && typeof e.status === "number" ? e.status : 0;
-      // an error in the middle of an answer comes without a status
-      const why: Why = status ? whyOf(status, e instanceof Error ? e.message : "") : e instanceof Anthropic.APIError ? "away" : "fault";
+      // an error in the middle of an answer comes without a status, and what was written until then is paid for
+      const why: Why = status ? whyOf(status, e instanceof Error ? e.message : "") : "away", begun = stream?.currentMessage?.usage;
       log(`the provider did not answer: ${why} ${status || (e instanceof Error ? e.name : "")}`); // its words can hold the question
-      return answer(502, { why });
+      return answer(502, { why, ...(begun ? { used: usedOf(begun) } : {}) });
     }
   };
 }

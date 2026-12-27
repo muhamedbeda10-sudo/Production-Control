@@ -34,6 +34,8 @@ export function workedOut(i: WorkIn, ledger: Ledger): string {
   return i.how === "share" ? done(n[0] / n[1], "pct", i.what) : done(n[0] / n[1], "num", i.what);
 
   function done(v: number, f: Figure["f"], of: string): string {
+    // a whole number with a part of one: the part is shown too
+    if (f === "int" && !Number.isInteger(v)) f = "num";
     const from = figs.find((x) => x.from)?.from;
     return `${ledger.figure(Math.round(v * 1e6) / 1e6, f, of, from)}`;
   }

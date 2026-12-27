@@ -10,6 +10,7 @@ import { placeSaid } from "@/lib/domain/assistant/places";
 import { SYSTEM } from "@/lib/domain/assistant/prompt";
 import { takenApart } from "@/lib/domain/assistant/reply";
 import { TOOLS } from "@/lib/domain/assistant/tools";
+import { cutTo } from "@/lib/domain/assistant/words";
 import { factoryClock, factoryDayISO } from "@/lib/domain/dates";
 import { userCan } from "@/lib/server/access";
 import { logError } from "@/lib/server/errorLog";
@@ -44,6 +45,13 @@ const isOpen = async (id: number) => (await prisma.assistantAsk.count({ where: {
 const close = (id: number, data: Prisma.AssistantAskUpdateManyMutationInput) =>
   prisma.assistantAsk.updateMany({ where: { id, state: "working" }, data: { ...data, doing: "", doneAt: new Date() } });
 
+/** The records as they stand: the engine's inputs, the day, and the two that it does not read (their every change is in the
+ *  audit log). */
+async function stampOf(now: Date): Promise<string> {
+  const [at, log] = await Promise.all([inputsStamp(), prisma.auditLog.aggregate({ where: { table: { in: ["MachineDowntime", "QualityAccepted"] } }, _max: { id: true } })]);
+  return `${at ?? ""} ${log._max.id ?? ""} ${factoryDayISO(now)}`;
+}
+
 /** The questions being answered by this server, for the stop button. */
 const going = ((globalThis as { __assistantGoing?: Map<number, AbortController> }).__assistantGoing ??= new Map<number, AbortController>());
 export const stopNow = (id: number): void => going.get(id)?.abort();
@@ -69,7 +77,7 @@ export async function answer(id: number, provider: Provider): Promise<void> {
         // its name alone: the message of an error can hold the question
         logError("the assistant's answer", new Error(e instanceof Away ? "the provider did not take what was sent" : e instanceof Error ? `${e.name} in an answer` : "an answer failed"));
         // what was said before can be the very thing that the provider does not take: the next question begins anew
-        await prisma.assistantTalk.updateMany({ where: { asks: { some: { id } } }, data: { said: "[]", ledger: {}, madeFor: "" } });
+        if (e instanceof Away) await prisma.assistantTalk.updateMany({ where: { asks: { some: { id } } }, data: { said: "[]", ledger: {}, madeFor: "" } });
       }
       await close(id, { state: "failed", why });
     } catch (e2) { logError("closing a question to the assistant", e2); }
@@ -81,7 +89,7 @@ export async function answer(id: number, provider: Provider): Promise<void> {
 
 async function asked(ask: Ask, provider: Provider, stop: AbortSignal): Promise<void> {
   const now = new Date(), { talk } = ask;
-  const made = madeFor(provider.model), stamp = `${(await inputsStamp()) ?? ""} ${factoryDayISO(now)}`;
+  const made = madeFor(provider.model), stamp = await stampOf(now);
   // what was said under other instructions, as after a release, is refused by the provider
   const same = talk.madeFor === made && talk.said.length < TALK_MOST;
   const before = same ? (JSON.parse(talk.said) as Message[]) : [];
@@ -92,7 +100,7 @@ async function asked(ask: Ask, provider: Provider, stop: AbortSignal): Promise<v
   const messages: Message[] = [...before, { role: "user", content: question(ask, desk, { moved, more: ask.detailed && before.length > 0 }) }];
   const reply = takenApart(await said(ask, provider, desk, messages, stop));
   const shown = (s: string) => (ledger.faults(s).length ? "" : ledger.filled(s).replace(/\s+/g, " ").trim());
-  const title = talk.named ? "" : shown(reply.title).slice(0, TITLE_MOST);
+  const title = talk.named ? "" : cutTo(shown(reply.title), TITLE_MOST);
   const got: AssistantAnswer = {
     text: ledger.filled(reply.words), next: reply.next.map(shown).filter(Boolean),
     buttons: ledger.buttonsIn(reply.words), sources: ledger.readsIn(reply.words),
@@ -112,12 +120,19 @@ async function said(ask: Ask, provider: Provider, desk: Desk, messages: Message[
   for (let step = 1; step <= STEPS_MOST; step++) {
     await stillOpen(ask);
     if (spent >= ONE_END) throw new Ended("steps");
-    const got = await provider.say({ system: SYSTEM, tools: TOOLS, messages }, stop);
+    const got = await provider.say({ system: SYSTEM, tools: TOOLS, messages }, stop).catch(async (e: unknown) => {
+      // no answer, and paid for all the same
+      if (e instanceof Away && e.used) await spend(costOf(provider.model, e.used), step === 1 ? 1 : 0);
+      throw e;
+    });
     const cost = costOf(provider.model, got.used);
     spent += cost;
     await spend(cost, step === 1 ? 1 : 0);
     await prisma.assistantAsk.updateMany({ where: { id: ask.id }, data: { cost: { increment: cost }, steps: step, model: provider.model, seenAt: new Date() } });
-    if (got.stop === "schema_enforcement_failed" && !broken) { broken = true; continue; } // nothing of it is kept, and a second try often goes well
+    // words without words or a look-up that names none: an empty message would not be taken back
+    const empty = got.stop === "tool_use" ? !got.content.some((b) => b.type === "tool_use") : got.stop === "end_turn" && !got.content.some((b) => b.type === "text" && b.text?.trim());
+    if ((got.stop === "schema_enforcement_failed" || empty) && !broken) { broken = true; continue; } // nothing of it is kept, and a second try often goes well
+    if (empty) throw new Ended("fault");
     if (got.stop !== "tool_use" && got.stop !== "end_turn") throw new Ended(got.stop === "refusal" ? "declined" : got.stop === "max_tokens" ? "long" : "fault");
     messages.push({ role: "assistant", content: got.content });
     if (got.stop === "tool_use") {

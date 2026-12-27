@@ -6,7 +6,7 @@ import { formatsOf, labelOf, runQuery } from "@/lib/domain/reports/run";
 import { sourceOf } from "@/lib/domain/reports/sources";
 import type { Condition, ConditionOp, Format, Measure, Query } from "@/lib/domain/reports/spec";
 import { askSet, HIDDEN, type AskSet } from "./sets";
-import type { Ledger } from "./ledger";
+import { bareSymbol, type Ledger } from "./ledger";
 import type { Names } from "./names";
 
 /** The question is wrong: the words are for the model. */
@@ -52,7 +52,7 @@ export function queryOf(i: AskIn, ledger: Ledger): { set: AskSet; query: Query; 
     if (op === "contains") return { field: w.column, op, value: String(values[0]) };
     const one = values[0];
     if (c.format === "day") { if (!/^\d{4}-\d{2}-\d{2}$/.test(String(one))) throw new Refused(`"${w.column}" is a day: write it as year-month-day.`); }
-    else if (!NUMBERS.has(c.format) || !Number.isFinite(Number(one))) throw new Refused(`"${w.column}" cannot be compared with "${one}".`);
+    else if (!NUMBERS.has(c.format) || !Number.isFinite(Number(one))) throw new Refused(`"${w.column}" cannot be compared with "${w.values?.[0]}".`);
     return { field: w.column, op, value: c.format === "day" ? String(one) : Number(one) };
   });
   const by = i.by ?? [];
@@ -67,6 +67,9 @@ export function queryOf(i: AskIn, ledger: Ledger): { set: AskSet; query: Query; 
     return { id: `m${n + 1}`, agg: m.how === "sum" ? "sum" : m.how === "average" ? "avg" : m.how === "smallest" ? "min" : "max", field: m.column, label: `${c.label} (${m.how})`, ...(m.how === "average" ? { format: "num" as const } : {}) };
   });
   if (by.length && !measures.length) measures.push({ id: "m1", agg: "count", label: "Rows" });
+  const sums = measures.some((m) => m.agg === "sum" || m.agg === "avg");
+  const open = sums ? set.needs.filter((x) => !by.includes(x) && !where.some((w) => w.field === x && w.op === "in" && (w.value as unknown[]).length === 1)) : [];
+  if (open.length) throw new Refused(`In "${set.id}" the same unit stands in several rows. Filter ${open.map((x) => `"${x}"`).join(" and ")} to one value, or put ${open.length > 1 ? "them" : "it"} in "by".`);
   const ids = measures.length ? [...by, ...measures.map((m) => m.id)] : i.show?.length ? i.show : set.show.slice(0, SHOWN);
   if (!measures.length) ids.forEach((x) => columnOf(set, x));
   // a measure is sorted by its own name (m1) or by its column's
@@ -114,13 +117,15 @@ export function answerOf(i: AskIn, rows: readonly Row[], ledger: Ledger, names: 
   if (!found.length || (query.measures?.length && !kept.length)) {
     return `No row fits: ${read.title}, ${whenWords(read)}.${noneOf(i, rows, ledger, names)}`;
   }
-  const formats = formatsOf(query), said = whereWords(i, ledger);
+  // what goes out keeps the symbol the model sent: a name of old plans would not be known again
+  const formats = formatsOf(query), said = whereWords(i, ledger, true), sent = whereWords(i, ledger, false);
   const from = ledger.read({ title: read.title, said: [whenWords(read), said].filter(Boolean).join(", "), href: read.href });
   const cut = sorted.slice(0, Math.min(Math.max(1, i.limit ?? most), most));
   const lines = cut.map((r) => ids.map((id) => cellOf(r[id], id, formats[id] ?? "text", labelOf(query, id), ledger, names, from)).join(" | "));
-  const all = `${ledger.figure(found.length, "int", "rows", from)} rows${cut.length < found.length ? `, the first ${cut.length} of them here; count or add with measures, never by hand` : ""}`;
+  // a total is no row to be counted
+  const all = query.measures?.length && !query.groupBy?.length ? "In all" : `${ledger.figure(found.length, "int", "rows", from)} rows${cut.length < found.length ? `, the first ${cut.length} of them here; count or add with measures, never by hand` : ""}`;
   const when = [read.days.length ? read.days.map((d) => ledger.figure(d, "day", "the day read", from)).join(" to ") : "now", read.also].filter(Boolean).join(", ");
-  return `${read.title}, ${when}${said ? `, ${ledger.text(names.hidden(said, ledger, true), "filter", undefined, said)}` : ""}. ${all}.\n${ids.map((id) => (id === labelOf(query, id) ? id : `${id} ${labelOf(query, id)}`)).join(" | ")}\n${lines.join("\n")}`;
+  return `${read.title}, ${when}${said ? `, ${ledger.text(names.hidden(sent, ledger, true), "filter", undefined, said)}` : ""}. ${all}.\n${ids.map((id) => (id === labelOf(query, id) ? id : `${id} ${labelOf(query, id)}`)).join(" | ")}\n${lines.join("\n")}`;
 }
 
 export function cellOf(v: unknown, id: string, f: Format, label: string, ledger: Ledger, names: Names, from?: string): string {
@@ -132,9 +137,9 @@ export function cellOf(v: unknown, id: string, f: Format, label: string, ledger:
   return ledger.text(names.hidden(said, ledger, true), label, from, said);
 }
 
-const whereWords = (i: AskIn, ledger: Ledger): string => (i.where ?? []).map((w) => {
+const whereWords = (i: AskIn, ledger: Ledger, real: boolean): string => (i.where ?? []).map((w) => {
   const c = columnOf(askSet(i.set)!, w.column);
-  const vals = (w.values ?? []).map((v) => ledger.nameOf(String(v))?.label ?? (ledger.figureOf(String(v)) ? formatValue(ledger.figureOf(String(v))!.v, c.format) : formatValue(v, c.format))).join(" / ");
+  const vals = (w.values ?? []).map((v) => (real ? ledger.nameOf(v)?.label : ledger.nameOf(v) && bareSymbol(v)) ?? (ledger.figureOf(String(v)) ? formatValue(ledger.figureOf(String(v))!.v, c.format) : formatValue(v, c.format))).join(" / ");
   return `${c.label} ${w.op.replace(/_/g, " ")}${vals ? ` ${vals}` : ""}`;
 }).join(", ");
 
