@@ -58,7 +58,7 @@ export const madeBookSchema = (ask: ObjectSchema): ObjectSchema => obj({
       text: str("title, text: its words. table, chart: the title over it", 1000), size: { type: "number", minimum: 7, maximum: 40 }, bold: { type: "boolean" }, align: one(["left", "center", "right"]), wide: { type: "integer", minimum: 1, maximum: 20, description: "columns it takes" },
       items: many(obj({
         name: str("its label; formulas name it {Name}", 60), value: str("a symbol, a word, or a number the person dictated"), formula: str("in place of value", 1000),
-        choose: obj({ column: str("[Table!Head]: its different values"), values: many(str(), 60) }), format: FORMAT, unit: UNIT, note: str("small, under it"),
+        choose: obj({ column: str("[Table!Head]: its different values. The file opens on the one with the most in the table, or on value"), values: many(str(), 60) }), format: FORMAT, unit: UNIT, note: str("small, under it"),
       }, ["name"]), 24, "figures: labelled cells"),
       cards: yes("figures as large cards side by side, not as a list"), across: { type: "integer", minimum: 1, maximum: 8, description: "cards in a row" },
       name: str("table: its name for formulas and charts; no other has it", 40), sql: { type: "string", maxLength: 6000, description: "table: its rows, as in look_up" }, ask: { ...ask, description: "table: its rows, as in ask_rows" }, rows: many(many(str(), 30), 500, "table: rows the person dictated, or of symbols, by columns"),
@@ -77,7 +77,7 @@ export const madeBookSchema = (ask: ObjectSchema): ObjectSchema => obj({
 
 // ------------------------------------------------------------- what is laid out
 
-export interface CellStyle { fill?: string; ink?: string; bold?: boolean; italic?: boolean; size?: number; align?: "left" | "center" | "right"; wrap?: boolean; line?: "bottom" | "top" | "box" | "head"; lineInk?: string; /** A white edge at its end, to part it from the card beside it. */ part?: boolean }
+export interface CellStyle { fill?: string; ink?: string; bold?: boolean; italic?: boolean; size?: number; align?: "left" | "center" | "right"; wrap?: boolean; /** Its lines stand in the middle of the row, as a title's. */ middle?: boolean; line?: "bottom" | "top" | "box" | "head"; lineInk?: string; /** A white edge at its end, to part it from the card beside it. */ part?: boolean }
 export interface PlanCell { v: Cell; f?: string; fmt?: string; s: CellStyle; link?: string }
 export interface PlanRule { from: [number, number]; to: [number, number]; mark?: Omit<MadeMark, "value" | "to" | "column" | "color"> & { ref: string; value?: number; value2?: number; text?: string; fill: string; ink: string }; scale?: "higher" | "lower"; bar?: string }
 export interface PlanSheet {
@@ -153,6 +153,7 @@ export function planBook(spec: MadeBookIn, w: MadeWith): MadePlan {
 function planWith(spec: MadeBookIn, w: MadeWith, chosen: Choice | null, choices: Choice[]): MadePlan {
   const main = colorOf(spec.color, "header") ?? EXCEL_THEME.brand, font = spec.font?.trim() || EXCEL_THEME.font;
   const charts: { s: SheetWork; b: MadeBlock; at: NativeChart["at"]; color: string }[] = [];
+  const titles = new Set<PlanCell>();
   let work = 0;
   const step = () => { if (++work > WORK_MOST) throw new Refused("The formulas have too much to work out. Read fewer rows, or let the query count."); };
 
@@ -280,6 +281,7 @@ function planWith(spec: MadeBookIn, w: MadeWith, chosen: Choice | null, choices:
       const text = w.words(b.text ?? ""), size = b.size ?? 18, on = fill ?? main;
       if (!text) throw new Refused("A title has no text.");
       set(top, left, text, { fill: on, ink: ink ?? inkOn(on), bold: b.bold ?? true, size, align: b.align ?? "center" });
+      titles.add(plan.cells.get(`${top},${left}`)!);
       plan.heights.set(top, Math.round(size * 1.9));
       if (b.wide) { for (let x = 1; x < b.wide; x++) set(top, left + x, null, { fill: on }); if (b.wide > 1) plan.merges.push([top, left, top, left + b.wide - 1]); }
       else s.full.push([top, left, left]);
@@ -408,6 +410,15 @@ function planWith(spec: MadeBookIn, w: MadeWith, chosen: Choice | null, choices:
     return f.v;
   }
 
+  /** The words of a column that stand beside the most in its table: a file that opens on a nearly empty choice looks broken. */
+  function busiestOf(s: SheetWork, column: string): Cell | undefined {
+    const [, table, head] = /^\[?([^[\]]+)!([^[\]!]+)\]?$/.exec(column.trim())!, t = tableNamed(s, table), of = t.cols[colOf(t, head)], sums = new Map<Cell, number>();
+    const measure = t.cols.find((c) => c !== of && !c.node && c.format !== "day" && c.format !== "pct" && c.data.some((v) => typeof v === "number"));
+    if (!measure || of.data.some((v) => typeof v === "number")) return undefined;
+    of.data.forEach((v, i) => { if (v) sums.set(v, (sums.get(v) ?? 0) + Number(measure.data[i] ?? 0)); });
+    return [...sums].sort((a, z) => z[1] - a[1])[0]?.[0];
+  }
+
   // the lists come first: a formula may stand on the value chosen
   for (const s of sheets) for (const [name, f] of s.figs) {
     const ch = f.item.choose;
@@ -422,7 +433,7 @@ function planWith(spec: MadeBookIn, w: MadeWith, chosen: Choice | null, choices:
       f.format = t.cols[k].format;
     } else values = (ch.values ?? []).map((v) => { const x = w.value(v); return x && typeof x === "object" ? serialOfDay(x.day) : x; });
     if (!values.length) throw new Refused(`"${name}" has nothing to choose from.`);
-    if (f.item.value === undefined) f.v = values[0];
+    if (f.item.value === undefined) f.v = (ch.column && busiestOf(s, ch.column)) ?? values[0];
     else if (!values.includes(f.v) && f.item.value !== "") throw new Refused(`"${name}" starts with a value that is not in its list.`);
     lists.push(values);
     const sheet = sheets.indexOf(s);
@@ -509,6 +520,18 @@ function planWith(spec: MadeBookIn, w: MadeWith, chosen: Choice | null, choices:
     for (const x of b.bars ?? []) { const k = colOf(t, x); plan.rules.push({ from: [first, t.left + k], to: [last, t.left + k], bar: soft(color, 0.62) }); }
   }
 
+  // a title that is longer than what it stands over is written smaller, then on more lines: a middled one is cut at both ends
+  for (const { plan } of sheets) for (const [r, c, , end] of plan.merges) {
+    const cell = plan.cells.get(`${r},${c}`)!, st = cell.s;
+    if (!titles.has(cell) || typeof cell.v !== "string") continue;
+    const wide = Array.from({ length: end - c + 1 }, (_, i) => plan.widths[c + i - 1] ?? 9).reduce((a, z) => a + z, 0), asked = st.size ?? 18;
+    // a letter of a bold title takes about an eighth more than its share of the sheet's own letters of 11
+    const linesAt = (size: number) => Math.ceil((cell.v as string).length * size * 1.15 / 11 / Math.max(1, wide - 2));
+    if (linesAt(asked) === 1) continue;
+    const size = Math.max(Math.min(12, asked), Math.min(asked, Math.floor(((wide - 2) * 11) / 1.15 / cell.v.length))), lines = linesAt(size);
+    plan.cells.set(`${r},${c}`, { ...cell, s: { ...st, size, ...(lines > 1 && { wrap: true, middle: true }) } });
+    plan.heights.set(r, Math.min(400, Math.round(size * (lines > 1 ? 1.5 * lines + 0.6 : 1.9))));
+  }
   for (const { s, b, at: box, color } of charts) s.plan.charts.push(chartOf(s, b, box, color));
 
   function chartOf(s: SheetWork, b: MadeBlock, box: NativeChart["at"], color: string): NativeChart {

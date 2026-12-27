@@ -42,7 +42,8 @@ export function drawingOf(html: string, ledger: Ledger, spoken: Spoken): string 
     values.push(`--${s}:${v}`);
   }
   const safe = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const filled = html.replace(/\[\[[^\]]*\]\]/g, (s) => safe(ledger.filled(s)));
+  // each stands apart from the words around it (first strong isolate), or a figure, a model and "يوم" change places
+  const filled = html.replace(/\[\[[^\]]*\]\]/g, (s) => `\u2068${safe(ledger.filled(s))}\u2069`);
   return values.length ? `<style>:root{${values.join(";")}}</style>${filled}` : filled;
 }
 

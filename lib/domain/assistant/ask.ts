@@ -90,13 +90,16 @@ function dayEnds(rows: readonly Row[], q: Query, out: Row[]): void {
   }
 }
 
+/** The report's own words for a paper that names no machine are no machine's name. */
+const noMachine = (r: Row): Row => (r.machine === "(no machine)" ? { ...r, machine: null } : r);
+
 /** The condition compared as people write it: a text whatever its letters, a day as a day. */
 function evened(rows: readonly Row[], where: readonly Condition[], none: AskSet["none"] = {}): { rows: Row[]; where: Condition[] } {
   const dayCut = where.filter((w) => (w.op === "gt" || w.op === "gte" || w.op === "lt" || w.op === "lte") && typeof w.value === "string");
   const words = where.filter((w) => w.op === "in" || w.op === "notIn");
   return {
     where: where.filter((w) => !dayCut.includes(w) && !words.includes(w)),
-    rows: rows.filter((r) => dayCut.every((w) => {
+    rows: rows.map(noMachine).filter((r) => dayCut.every((w) => {
       const v = String(r[w.field] ?? ""), x = String(w.value);
       return !!v && (w.op === "gt" ? v > x : w.op === "gte" ? v >= x : w.op === "lt" ? v < x : v <= x);
     }) && words.every((w) => {
@@ -164,7 +167,7 @@ function noneOf(i: AskIn, rows: readonly Row[], ledger: Ledger, names: Names): s
     if (w.op !== "is" || HIDDEN[w.column]) continue;
     const c = columnOf(set, w.column);
     if (c.format !== "text" && c.format !== "line") continue;
-    const there = [...new Set(rows.map((r) => String((isEmpty(r[w.column]) ? set.none?.[w.column] : r[w.column]) ?? "")).filter(Boolean))].sort();
+    const there = [...new Set(rows.map(noMachine).map((r) => String((isEmpty(r[w.column]) ? set.none?.[w.column] : r[w.column]) ?? "")).filter(Boolean))].sort();
     if (there.length && there.length <= CHOICES && !(w.values ?? []).some((v) => there.some((t) => same(t) === same(v)))) out.push(` "${w.column}" is one of: ${there.map((t) => ledger.text(names.hidden(t, ledger, true), c.label, undefined, t)).join("; ")}.`);
   }
   return out.join("");

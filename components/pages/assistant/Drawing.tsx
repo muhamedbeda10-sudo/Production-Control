@@ -27,7 +27,7 @@ export default function Drawing({ title, html, rtl }: { title: string; html: str
     dark.addEventListener("change", read);
     return () => { seen.disconnect(); dark.removeEventListener("change", read); };
   }, [html, rtl]);
-  const fit = () => { const d = frame.current?.contentDocument?.documentElement; if (d) setTall(Math.min(1600, Math.max(60, Math.ceil(d.querySelector("body")!.getBoundingClientRect().height)))); };
+  const fit = () => { const d = frame.current?.contentDocument?.documentElement; if (d) setTall(Math.min(4000, Math.max(60, Math.ceil(d.querySelector("body")!.getBoundingClientRect().height)))); };
   useEffect(() => { const seen = new ResizeObserver(fit); seen.observe(box.current!); return () => seen.disconnect(); }, []);
   const get = () => drawingPicture(frame.current!, fileName(title, "png"));
   return <>

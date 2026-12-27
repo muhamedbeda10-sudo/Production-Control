@@ -35,16 +35,24 @@ describe("a made Excel file", () => {
   it("lets a drop-down list feed a formula", () => {
     const p = file([{ kind: "figures", items: [{ name: "Line", choose: { column: "[Work!Line]" } }, { name: "Made", formula: "SUMIFS([Work!Made],[Work!Line],{Line})" }] }, table()]);
     expect(p.sheets[0].lists).toEqual([{ at: "C2", source: "'Lists'!$A$1:$A$2" }]);
-    expect(cell(p, 2, 3)?.v).toBe("LV");
-    expect(cell(p, 3, 3)?.v).toBe(5);
+    // it opens on the one with the most, not on the first by its letters
+    expect(cell(p, 2, 3)?.v).toBe("TR");
+    expect(cell(p, 3, 3)?.v).toBe(40);
     expect(p.sheets[1]).toMatchObject({ name: "Lists", hidden: true });
+  });
+  it("writes a title longer than its sheet smaller and on more lines, never cut", () => {
+    const said = "Machines of the last recorded day beside a target for each of them and how far each stands from it", long = file([{ kind: "title", text: said }, table()]), short = file([{ kind: "title", text: "Work" }, table()]);
+    expect(cell(long, 2, 2)?.s).toMatchObject({ size: 12, wrap: true });
+    expect(long.sheets[0].heights.get(2)).toBeGreaterThan(36);
+    expect(cell(short, 2, 2)?.s).toMatchObject({ size: 18 });
+    expect(cell(short, 2, 2)?.s.wrap).toBeUndefined();
   });
   it("tries each value of a list in the formulas, and names the one that breaks them", () => {
     const rows: Rows = { ...STAGES, rows: [...STAGES.rows, { line: "Zero", made: 3, plan: 0 }] }, words = new Spoken(""), l = new Ledger();
     const made = (share: string) => { const t = table({ columns: [{ from: "line", head: "Line" }, { from: "made", head: "Made" }, { from: "plan", head: "Plan" }] }); return planBook({ title: "Work", sheets: [{ name: "One", blocks: [{ kind: "figures", items: [{ name: "Line", choose: { column: "[Work!Line]" } }, { name: "Share", formula: share }] }, t] }] }, { rows: new Map([[t, rows]]), value: (s) => words.value(s, l), words: (s) => words.text(s, l), formula: (s) => words.formula(s, l) }); };
     const share = "SUMIFS([Work!Made],[Work!Line],{Line})/SUMIFS([Work!Plan],[Work!Line],{Line})";
     expect(() => made(share)).toThrow(/With "Zero" chosen in "Line"/);
-    expect(cell(made(`IFERROR(${share},0)`), 3, 3)?.v).toBe(0.5);
+    expect(cell(made(`IFERROR(${share},0)`), 3, 3)?.v).toBe(0.8);
   });
   it("names a sheet by the record's own value, a number in it too", () => {
     const t = table(), words = new Spoken(""), l = new Ledger();

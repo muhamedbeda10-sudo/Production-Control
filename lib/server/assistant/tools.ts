@@ -161,6 +161,8 @@ async function find(d: Desk, { words }: { words: string }): Promise<string> {
   if (q.length < 2) throw new Refused("Give more of it.");
   const [lists, plain] = await Promise.all([planNames(), plainNames()]), out: string[] = [];
   let n = 0;
+  // a number typed may be a recorded row's own, which no name holds: it is no reason to give up
+  const row = /^\d{1,9}$/.test(q) ? ` It may be the number of a recorded row, which is never found here: a change of a row takes ${words.trim()} itself in row_ids.` : "";
   // a model once, by the name the pages give it, and the very name asked for before those that hold it
   const first = (a: string, b: string) => Number(even(b) === q) - Number(even(a) === q);
   for (const { k, names, as } of lists) for (const label of [...new Set(names.filter((x) => even(x).includes(q)).map((x) => as?.get(x.toUpperCase()) ?? x))].sort(first)) {
@@ -171,8 +173,8 @@ async function find(d: Desk, { words }: { words: string }): Promise<string> {
     n++;
     if (out.length < FOUND_MOST) out.push(`${d.ledger.text(d.names.hidden(label, d.ledger, true), what, undefined, label)} (${what})`);
   }
-  if (!n) return "No order, project, model, customer, machine, component or stage has that in its name. Say that the app does not have it by that name.";
-  return `${d.ledger.figure(n, "int", "found")} found: ${out.join("; ")}${n > out.length ? "; the rest is not listed, so ask for more of the name" : ""}.`;
+  if (!n) return `No order, project, model, customer, machine, component or stage has that in its name.${row || " Say that the app does not have it by that name."}`;
+  return `${d.ledger.figure(n, "int", "found")} found: ${out.join("; ")}${n > out.length ? "; the rest is not listed, so ask for more of the name" : ""}.${row}`;
 }
 
 let written: Promise<Known[]> | null = null;

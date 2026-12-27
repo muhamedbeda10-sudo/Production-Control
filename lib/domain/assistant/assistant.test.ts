@@ -118,6 +118,12 @@ describe("one question to one set", () => {
     expect(ask({ measures: [{ how: "count" }, { how: "sum", column: "remaining" }] })).toMatch(/=2 \| a\d+=42$/);
     expect(ask({ where: [{ column: "due", op: "less_than", values: ["2026-12-26"] }], measures: [{ how: "count" }] })).toMatch(/=1$/);
   });
+  it("counts a paper that names no machine as no machine, and keeps its pieces", () => {
+    const made = [{ machine: "GF", total: 700 }, { machine: "(no machine)", total: 300 }], of = (i: Partial<AskIn>) => answerOf({ set: "machineLog", ...i }, made, new Ledger(), names, read);
+    expect(of({ measures: [{ how: "different", column: "machine" }, { how: "sum", column: "total" }] })).toMatch(/=1 \| a\d+=1000$/);
+    expect(of({ show: ["machine", "total"] })).toMatch(/none written \| a\d+=300/);
+    expect(of({ where: [{ column: "machine", op: "not_empty" }], measures: [{ how: "sum", column: "total" }] })).toMatch(/=700$/);
+  });
   it("refuses a column that is not listed or never adds up, and names the words of a column that nothing fits", () => {
     expect(() => ask({ show: ["customer_phone"] })).toThrow(Refused);
     expect(() => ask({ measures: [{ how: "sum", column: "achievement" }] })).toThrow(Refused);

@@ -10,7 +10,7 @@ describe("a drawing of the assistant", () => {
   it("has the app's figures in it, and lengths that follow them", () => {
     const html = drawn(`<div style="width:calc(var(--${a}) / 2000 * 100%)"><b>[[${o}]]</b> [[${a}]]</div>`);
     expect(html).toContain(`--${a}:1250`);
-    expect(html).toContain("<b>44003&lt;E19</b> 1,250");
+    expect(html).toContain("<b>\u206844003&lt;E19\u2069</b> \u20681,250\u2069");
   });
   it("holds no figure that nobody gave, however it is written", () => {
     for (const bad of ["<p>1250 pieces</p>", "<p>١٢٥٠</p>", "<svg><text>99</text></svg>", '<style>p::after{content:"99"}</style><p>x</p>', "<ol><li>x</li></ol>", '<style>p::after{content:attr(title)}</style><p title="x">x</p>', '<style>p{--x:"596"}p::after{content:var(--x)}</style><p>x</p>', '<p title="596">x</p>', '<p aria-label="596">x</p>', "<p>&#57;</p>", "<p>[[a99]]</p>", "<p style=\"width:var(--a99)\">x</p>"]) expect(() => drawn(bad), bad).toThrow();
