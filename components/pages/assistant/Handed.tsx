@@ -42,9 +42,9 @@ function Papers({ papers }: { papers: readonly Paper[] }) {
     <ul className="new-handed-papers">{papers.map((p) => (
       <li key={p.href}><button type="button" onClick={() => setAt(p)}>
         {/* eslint-disable-next-line @next/next/no-img-element -- a kept paper, as it was photographed */}
-        <span className="new-handed-pic">{paperKindOf(p.name) === "image" ? <img src={p.href} alt="" loading="lazy" style={p.turn ? { rotate: `${p.turn}deg` } : undefined} /> : <FileText aria-hidden />}</span>
-        <b dir="auto">{p.title}</b><small>{p.note}</small>
-      </button><TakePaper paper={p} /></li>
+        <span className="new-handed-pic">{paperKindOf(p.name) === "image" ? <img src={p.href} alt="" loading="lazy" data-turn={p.turn || undefined} /> : <FileText aria-hidden />}</span>
+        <b dir="auto">{p.title}</b>
+      </button><span className="new-handed-foot"><small>{p.note}</small><TakePaper paper={p} /></span></li>
     ))}</ul>
     {at && <PaperDialog paper={at} onClose={() => setAt(null)} />}
   </>;

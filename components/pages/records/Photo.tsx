@@ -23,7 +23,7 @@ export const photoBy = (p: PhotoSet) => [p.by, p.at && formatDateTime(p.at), p.h
 /** A file's name in a few words: without its day, its shift and its ending. */
 export const photoShort = (name: string | undefined) => (name ?? "").replace(/\.[a-z0-9]+$/i, "").replace(/^\d{4}-\d{2}-\d{2}[ _-]*/, "").replace(/[ _-]*(day|night)\b/gi, "").replace(/_/g, " ").trim();
 
-export function Photo({ recording, set, band, keepTurn }: { recording: number; set: PhotoSet; band?: Band; /** may keep a photo's turn, so it opens upright next time */ keepTurn: boolean }) {
+export function Photo({ recording, set, band, keepTurn, take }: { recording: number; set: PhotoSet; band?: Band; /** may keep a photo's turn, so it opens upright next time */ keepTurn: boolean; /** the ways out of the place it is opened in, where its own Download stands otherwise */ take?: React.ReactNode }) {
   const items = [...set.files.map((f, i) => ({ value: String(i), label: photoShort(f.name) || f.name })), ...(set.text?.trim() ? [{ value: "words", label: "Words" }] : [])];
   const [at, setAt] = useState(band ? String(band.file) : items[0]?.value ?? "words"), [was, setWas] = useState(band?.file);
   if (band && band.file !== was) { setWas(band.file); setAt(String(band.file)); }
@@ -39,13 +39,13 @@ export function Photo({ recording, set, band, keepTurn }: { recording: number; s
     <div className="new-photo">
       {items.length > 1 && <Segmented label="What is kept of this paper" value={at} onChange={setAt} options={items} />}
       {!file ? <Words text={set.text ?? ""} /> : !file.url ? <Empty title="This file was not kept">Only its name was recorded: {file.name}.</Empty>
-        : <FileView key={file.url} url={file.url} name={file.name} turn={turns[at] ?? file.turn ?? 0} band={band && String(band.file) === at ? band : null} onTurn={turn} />}
+        : <FileView key={file.url} url={file.url} name={file.name} turn={turns[at] ?? file.turn ?? 0} band={band && String(band.file) === at ? band : null} onTurn={turn} take={take} />}
     </div>
   );
 }
 
-function FileView({ url, name, turn, band, onTurn }: { url: string; name: string; turn: number; band: Band; onTurn: (turn: number) => void }) {
-  const kind = paperKindOf(name), save = <a className="hd-btn hd-btn-quiet hd-btn-icon" href={namedFileUrl(url, name)} download={name} aria-label={`Download ${name}`}><Download size={16} aria-hidden /></a>;
+function FileView({ url, name, turn, band, onTurn, take }: { url: string; name: string; turn: number; band: Band; onTurn: (turn: number) => void; take?: React.ReactNode }) {
+  const kind = paperKindOf(name), save = take ?? <a className="hd-btn hd-btn-quiet hd-btn-icon" href={namedFileUrl(url, name)} download={name} aria-label={`Download ${name}`}><Download size={16} aria-hidden /></a>;
   if (kind === "image") return <Picture url={url} name={name} turn={turn} band={band} onTurn={onTurn} save={save} />;
   if (kind === "pdf") return <><div className="new-photo-bar">{save}</div><iframe src={namedFileUrl(url, name)} title={name} className="new-photo-frame" /></>;
   if (kind === "sheet") return <><div className="new-photo-bar">{save}</div><Sheet url={url} /></>;

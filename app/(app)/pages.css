@@ -182,7 +182,7 @@ td:has(> .new-stages, > * > .new-stages) { text-overflow: clip; }
 .new-photo { display: grid; gap: var(--hd-space-2); }
 .new-photo-bar, .new-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-2); }
 .new-actions { justify-content: flex-end; }
-.new-photo-box { position: relative; overflow: auto; max-block-size: calc(100dvh - 210px); min-block-size: 240px; border: 1px solid var(--hd-border); border-radius: var(--hd-radius-block); background: var(--hd-quiet); cursor: zoom-in; }
+.new-photo-box { position: relative; overflow: auto; max-block-size: calc(100dvh - 210px); min-block-size: 120px; border: 1px solid var(--hd-border); border-radius: var(--hd-radius-block); background: var(--hd-quiet); cursor: zoom-in; }
 .new-photo-box[data-zoomed] { cursor: grab; }
 .new-photo-box img { display: block; }
 .new-photo-turned { position: relative; }
@@ -541,3 +541,10 @@ a.fmap-stop:hover { background: var(--hd-quiet); }
 .changes [data-way="up"] .changes-bar b { inset-inline-start: calc(var(--room) * (var(--zero) + var(--of)) + 10px); color: var(--hd-success); }
 .changes [data-way="down"] i { inset-inline-start: calc(var(--room) * (var(--zero) - var(--of))); background: var(--hd-warning-fill); }
 .changes [data-way="down"] .changes-bar b { color: var(--hd-warning); }
+/* a picture opened over the screen takes the phone's width, and its tools stand in one row */
+@media (max-width: 640px) {
+  .hd-dialog:has(.new-photo) .hd-dialog-body { padding-inline: var(--hd-space-2); }
+  .hd-dialog:has(.new-photo) .hd-dialog-body > p { padding-inline: var(--hd-space-3); }
+  .hd-dialog .new-photo-bar { flex-wrap: nowrap; gap: 0; justify-content: space-between; }
+  .hd-dialog .new-photo-bar .new-actions { flex-wrap: nowrap; gap: 0; }
+}

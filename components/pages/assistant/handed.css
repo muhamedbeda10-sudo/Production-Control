@@ -1,17 +1,29 @@
 /* what the app hands over under an answer (#1376) */
 .new-handed { display: grid; gap: var(--hd-space-3); min-inline-size: 0; }
 .new-handed-papers { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: var(--hd-space-2); margin: 0; padding: 0; list-style: none; }
-.new-handed-papers li > button { display: grid; gap: 2px; inline-size: 100%; padding: var(--hd-space-2); border: 1px solid var(--hd-border); border-radius: var(--hd-radius-block); background: var(--hd-surface); color: inherit; font: inherit; text-align: start; cursor: pointer; }
-.new-handed-papers li > button:hover { border-color: var(--hd-brand); }
-.new-handed-pic { display: grid; place-items: center; overflow: hidden; block-size: 110px; border-radius: 6px; background: var(--hd-quiet); color: var(--hd-muted); }
-.new-handed-pic img { inline-size: 100%; block-size: 100%; object-fit: cover; }
+.new-handed-papers li { display: grid; grid-template-rows: 1fr auto; border: 1px solid var(--hd-border); border-radius: var(--hd-radius-block); background: var(--hd-surface); }
+.new-handed-papers li:hover { border-color: var(--hd-brand); }
+.new-handed-papers li > button { display: grid; align-content: start; gap: 6px; inline-size: 100%; padding: var(--hd-space-2) var(--hd-space-2) 0; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.new-handed-foot { display: flex; align-items: center; justify-content: space-between; gap: 4px; padding-inline-start: var(--hd-space-2); min-inline-size: 0; }
+/* a paper fills its frame from its top edge, also one that is kept turned */
+.new-handed-pic { position: relative; display: grid; place-items: center; overflow: hidden; container-type: size; aspect-ratio: 4 / 3; border-radius: 6px; background: var(--hd-quiet); color: var(--hd-muted); }
+.new-handed-pic img { position: absolute; top: 50%; left: 50%; inline-size: 100cqi; block-size: 100cqb; max-inline-size: none; object-fit: cover; object-position: top; transform: translate(-50%, -50%); }
+.new-handed-pic img[data-turn="180"] { object-position: bottom; transform: translate(-50%, -50%) rotate(180deg); }
+.new-handed-pic img:is([data-turn="90"], [data-turn="270"]) { inline-size: 100cqb; block-size: 100cqi; }
+.new-handed-pic img[data-turn="90"] { object-position: left; transform: translate(-50%, -50%) rotate(90deg); }
+.new-handed-pic img[data-turn="270"] { object-position: right; transform: translate(-50%, -50%) rotate(270deg); }
 .new-handed small { color: var(--hd-muted); }
-.new-handed-file { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: var(--hd-space-3); padding: var(--hd-space-3); border: 1px solid var(--hd-border); border-radius: var(--hd-radius-block); }
+.new-handed-file { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--hd-space-3); padding: var(--hd-space-3); border: 1px solid var(--hd-border); border-radius: var(--hd-radius-block); }
 .new-handed-file > svg { color: var(--hd-brand); }
 .new-handed-file > span > b { unicode-bidi: plaintext; text-align: start; }
 .new-handed-file > span:not(.new-actions) > * { display: block; overflow-wrap: anywhere; }
 .new-handed .thing-card { min-inline-size: 0; }
 .new-handed .thing-share img { inline-size: 100%; block-size: auto; }
 .thing-share-open { display: block; inline-size: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
-.new-handed-file > .new-actions { grid-column: 1 / -1; }
-.new-handed-papers li { display: grid; align-content: start; gap: var(--hd-space-2); }
+.new-handed .new-actions { flex-wrap: nowrap; gap: 0; }
+/* the way back to the newest answer is a small round sign on a phone, so that it covers no words */
+@media (max-width: 640px) {
+  .hd-root .hd-btn.hd-assistant-down { inset-block-end: calc(100% + 2px); inline-size: 40px; min-block-size: 40px; block-size: 40px; padding: 0; border-radius: 50%; }
+  .hd-root .hd-btn.hd-assistant-down { gap: 0; font-size: 0; }
+  .hd-assistant-down svg { inline-size: 18px; block-size: 18px; }
+}
