@@ -9,8 +9,14 @@ export function ViewTabs(p: ComponentProps<typeof Tabs>) {
   useEffect(() => {
     const el = box.current;
     if (!el) return;
-    // told once at the start and at each new width
-    const seen = new ResizeObserver(() => el.querySelector("[aria-current], [aria-selected=true]")?.scrollIntoView({ inline: "center", block: "nearest" }));
+    // told once at the start and at each new width; the row alone moves, never the page: a page read halfway down stays there
+    const seen = new ResizeObserver(() => {
+      const tab = el.querySelector<HTMLElement>("[aria-current], [aria-selected=true]");
+      for (let row = tab?.parentElement; tab && row && el.contains(row); row = row.parentElement) {
+        const t = tab.getBoundingClientRect(), r = row.getBoundingClientRect();
+        row.scrollLeft += t.left + t.width / 2 - r.left - r.width / 2;
+      }
+    });
     seen.observe(el);
     return () => seen.disconnect();
   }, [p.value]);
