@@ -15,6 +15,8 @@ import { mapTreeOf, TYPED_SOURCE } from "@/lib/tracking/partsMap";
 import { enoughStages } from "@/lib/tracking/partsEnough";
 import type { MovedMo } from "@/lib/tracking/recordingLog";
 import type { MapChange } from "./MapChange";
+import { NamedPart } from "@/components/pages/PartSign";
+import { YesNo } from "./drawn";
 import { mapLineWords } from "./tableWords";
 import { Strip } from "@/components/pages/strip/Strip";
 import { Choice } from "@/components/pages/strip/Choice";
@@ -83,13 +85,13 @@ export function PartsMap({ line, model, mo = "", onModel, views, lines, onChange
       {line === "TR" && !live && !busy && <PasteMap key={view.model} bom={view.model} onSaved={done} />}
       {tree.length ? <div className="new-map" aria-busy={busy || undefined}><TreeTable key={found ? "found" : "all"} name="parts-map" label={`Parts map of ${view.model}`} rows={tree} rowKey={(n) => n.id} under={(n) => (n.inside.length ? n.inside : undefined)} startOpen={found ? 2 : 1}
         columns={[
-          { id: "name", header: "Part", width: 370, value: (n) => (n.row ? n.row.name : componentName(n.component)), cell: (n) => (!n.row ? <b>{componentName(n.component)} <span className="hd-muted">{n.count} {n.count === 1 ? "line" : "lines"}</span></b>
+          { id: "name", header: "Part", width: 370, value: (n) => (n.row ? n.row.name : componentName(n.component)), cell: (n) => (!n.row ? <NamedPart part={n.component ?? ""}><b>{componentName(n.component)} <span className="hd-muted">{n.count} {n.count === 1 ? "line" : "lines"}</span></b></NamedPart>
             : <span className="new-named"><span className="new-two"><span data-voided={n.row.voided ? "" : undefined}>{n.row.partNo !== null && <b>{n.row.partNo}</b>} {n.row.name || NONE}{n.row.group.length > 0 && <> <Badge>{n.row.group.length} {n.row.group.length === 1 ? "part" : "parts"} in it</Badge></>}</span>
               {n.row.voided && <span className="hd-muted">Voided{n.row.voided.by ? ` by ${n.row.voided.by}` : ""}, {formatDayShort(n.row.voided.at.slice(0, 10))}{n.row.voided.reason ? `: ${n.row.voided.reason}` : ""}</span>}</span><Menu align="end" items={menu(n.row)} trigger={<IconButton label={`Change ${mapLineWords(n.row)}`} tip={false} icon={<MoreHorizontal size={16} aria-hidden />} />} /></span>) },
           ...(line === "TR" ? [{ id: "drawings", header: "Drawings", width: 260, value: get((r) => r.libNames.join(" / ") || null), cell: cell((r) => <span className="new-wrap">{r.libNames.join(" / ") || NONE}</span>) }] : []),
           { id: "pcs", header: "Pieces a unit", kind: "number" as const, width: 110, value: get((r) => r.pcs), cell: cell((r) => (r.pcs === null ? NONE : formatFigure(r.pcs))) },
-          { id: "key", header: "Key part", width: 90, value: get((r) => yesNo(r.key)), cell: cell((r) => yesNo(r.key)) },
-          { id: "bent", header: "Bent", width: 75, value: get((r) => yesNo(r.bent)), cell: cell((r) => yesNo(r.bent)) },
+          { id: "key", header: "Key part", width: 90, value: get((r) => yesNo(r.key)), cell: cell((r) => <YesNo yes={!!r.key} />) },
+          { id: "bent", header: "Bent", width: 75, value: get((r) => yesNo(r.bent)), cell: cell((r) => <YesNo yes={!!r.bent} />) },
           { id: "from", header: "Comes from", width: 170, value: get(fromOf), cell: cell((r) => <span className="new-two" title={[r.source, r.confidence && `Confidence: ${r.confidence}`].filter(Boolean).join(". ") || undefined}><span>{fromOf(r)}</span>{(r.changed || r.confidence === "Low") && <span className="hd-muted">{[r.changed && "changed here", r.confidence === "Low" && "not sure of it"].filter(Boolean).join(", ")}</span>}</span>) },
         ]} /></div>
         : narrowed ? <Empty title="No line matches" action={<Button onClick={reset}>Clear the filters</Button>}>Another word or choice has some.</Empty>

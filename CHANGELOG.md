@@ -4,7 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-Nothing yet.
+- **Setup's tables in drawings (#1343):** a component, a machine, a station and a line have their drawing before their name; routes stand one line a component with their stations in order, its steps under it; MTR names under what they count as, form codes under their form, components and forms under their line; yes with a tick; the Change history says at a look what was added, changed or deleted, and a long text in it opens on a press.
 
 ## 2026-12-27 evening 111, Riyadh (the BoM first everywhere and Plans in drawings #1373, a switch for the cards #1380)
 

@@ -14,6 +14,7 @@ import { libTable } from "@/lib/domain/planLibrary";
 import type { LibraryRowView, LibraryView } from "@/lib/server/planLibrary";
 import type { RowChange } from "./RowDialog";
 import { SetupViews, type SetupTab } from "./SetupViews";
+import { groupsOf, markOf, YesNo } from "./drawn";
 import { headOf, hintOf } from "./tableWords";
 import { useSteps } from "@/components/pages/useSteps";
 import { Strip } from "@/components/pages/strip/Strip";
@@ -30,10 +31,10 @@ type Col = LibraryView["columns"][number];
 const isNumber = (c: Col) => c.kind !== "text" && c.kind !== "date" && c.kind !== "bool";
 /** A part number of 0 stands for no part of its own ("Parts # (0 = the whole component)"). */
 const shownCell = (c: Col, v: string) => (!v ? NONE : v === "0" && /\(0 = /.test(c.header) ? "Whole" : c.kind === "date" ? formatDate(v) : c.kind === "bool" ? (v === "yes" ? "Yes" : "No") : c.header === "Component" ? componentName(v) : v);
-const columnOf = (c: Col, i: number, pinned: boolean): Column<LibraryRowView> => ({
-  id: c.header, header: headOf(c.header), pinned, kind: isNumber(c) ? "number" : c.kind === "date" ? "date" : "text", width: isNumber(c) ? 110 : c.kind === "bool" ? 130 : pinned ? 200 : /^(Note|Qty columns)$/.test(c.header) ? 300 : 170,
+const columnOf = (view: LibraryView, i: number, pinned: boolean, c: Col = view.columns[i]): Column<LibraryRowView> => ({
+  id: c.header, mark: markOf(view, i), header: headOf(c.header), pinned, kind: isNumber(c) ? "number" : c.kind === "date" ? "date" : "text", width: isNumber(c) ? 110 : c.kind === "bool" ? 130 : pinned ? 200 : /^(Note|Qty columns)$/.test(c.header) ? 300 : 170,
   value: (r) => (r.cells[i] === "" ? null : isNumber(c) && !Number.isNaN(Number(r.cells[i])) ? Number(r.cells[i]) : shownCell(c, r.cells[i])),
-  cell: (r) => (pinned ? <b className="new-wrap">{shownCell(c, r.cells[i])}</b> : <span className="new-wrap" dir="auto">{shownCell(c, r.cells[i])}</span>),
+  cell: (r) => (c.kind === "bool" ? <YesNo yes={r.cells[i] === "yes"} /> : pinned ? <b className="new-wrap">{shownCell(c, r.cells[i])}</b> : <span className="new-wrap" dir="auto">{shownCell(c, r.cells[i])}</span>),
 });
 
 /** A table of Setup (ADR 0043, ADR 0083, #1059): what the figures read, the temporary maps, and the printed forms. A row
@@ -49,10 +50,13 @@ export function TableView({ view, content, title, tabs, here, canEdit }: {
   const nameOf = (r: LibraryRowView) => (keyAt >= 0 ? r.cells[keyAt] : [0, 1].map((i) => r.cells[i]).filter(Boolean).join(", ")) || "this row";
   const needle = q.trim().toLowerCase();
   const rows = view.rows.filter((r) => (pickAt < 0 || !pick.length || pick.includes(r.cells[pickAt])) && (!needle || r.cells.some((c, i) => c.toLowerCase().includes(needle) || shownCell(view.columns[i], c).toLowerCase().includes(needle))));
+  const found = !!needle || pick.length > 0, groups = useMemo(() => groupsOf(view, found), [view, found]);
   // a form's list is short (Beda 16-12); elsewhere a column no row fills is left out of the list and kept in the form
   const columns = useMemo(() => view.columns.map((c, i) => [c, i] as const)
     .filter(([c, i]) => (spec.shown ? spec.shown.includes(spec.columns[i].field) : c.required || view.rows.some((r) => r.cells[i] !== "")))
-    .map(([c, i], n) => columnOf(c, i, n === 0)), [view, spec]);
+    // what the group over the rows says stays in the columns' list, and the first of the others names the row
+    .sort((a, b) => Number(!!groups?.said.has(a[1])) - Number(!!groups?.said.has(b[1])))
+    .map(([, i], n) => ({ ...columnOf(view, i, n === 0), hidden: groups?.said.has(i) })), [view, spec, groups]);
   const files: Column<LibraryRowView>[] = spec.files ? [{ id: "files", header: "Files", width: 160, value: (r) => r.files?.map((f) => f.label).join(" and ") || null,
     cell: (r) => (r.files?.length ? <span className="new-answers">{r.files.map((f, i) => <Button key={f.label} variant="quiet" onClick={() => { setRowKey(r.key); setFace(`file-${i}`); }}>{f.label}</Button>)}</span> : NONE) }] : [];
   const open = view.rows.find((r) => r.key === rowKey), many = view.rows.length !== 1;
@@ -70,7 +74,7 @@ export function TableView({ view, content, title, tabs, here, canEdit }: {
           find={{ label: `Search in ${view.title}`, placeholder: `Search ${view.title.toLowerCase()}`, value: q, onChange: setQ }} on={(needle ? 1 : 0) + (pick.length ? 1 : 0) + (view.model ? 1 : 0)} onClear={reset}
           actions={canEdit && <Button variant="main" icon={<Plus size={16} aria-hidden />} onClick={() => setChange({ kind: "add" })}>Add a row</Button>}
           excel={{ run: () => excel(shown()), off: !rows.length }} />}
-        table={<div className="new-list"><DataTable fill full phone="cards" key={view.table} name={`setup-${view.table.toLowerCase()}`} label={view.title} noun={{ one: "row", other: "rows" }} columns={[...columns.slice(0, 1), ...files, ...columns.slice(1)]} rows={rows} rowKey={(r) => r.key}
+        table={<div className="new-list"><DataTable fill full phone="cards" key={`${view.table}-${found}`} groupBy={groups?.by} name={`setup-${view.table.toLowerCase()}`} label={view.title} noun={{ one: "row", other: "rows" }} columns={[...columns.slice(0, 1), ...files, ...columns.slice(1)]} rows={rows} rowKey={(r) => r.key}
           onOpen={(r) => { setRowKey(r.key); setFace(""); }} openKey={open?.key ?? null} onShown={(k) => { onShown(k); seen(k); }}
           empty={<Empty title={view.rows.length ? "No row matches" : "No rows yet"} action={view.rows.length ? <Button onClick={reset}>Clear the filters</Button> : undefined}>{view.rows.length ? "Another word or choice has some." : canEdit ? "Add the first one here." : "Its rows show here."}</Empty>} /></div>}
         panel={open && <SidePanel panelKey={open.key} steps={steps} title={nameOf(open)} sub={many ? view.title : undefined} onClose={() => setRowKey("")}
@@ -103,7 +107,7 @@ function Codes({ view, by, owner }: { view: LibraryView; by: string; owner: stri
   const spec = libTable(view.table)!, byAt = spec.columns.findIndex((c) => c.field === by), rows = view.rows.filter((r) => r.cells[byAt] === owner);
   // a paper of one line says it in its name: the same line on every code is left out
   const same = (i: number) => rows.every((r) => r.cells[i] === rows[0]?.cells[i]);
-  const columns = view.columns.map((c, i) => [c, i] as const).filter(([, i]) => i !== byAt && !(spec.columns[i].field === "line" && same(i)) && rows.some((r) => r.cells[i] !== "")).map(([c, i], n) => ({ ...columnOf(c, i, n === 0), width: n === 0 ? 150 : isNumber(c) ? 80 : 130 }));
+  const columns = view.columns.map((c, i) => [c, i] as const).filter(([, i]) => i !== byAt && !(spec.columns[i].field === "line" && same(i)) && rows.some((r) => r.cells[i] !== "")).map(([c, i], n) => ({ ...columnOf(view, i, n === 0), width: n === 0 ? 150 : isNumber(c) ? 80 : 130 }));
   return (
     <Section title="Codes on the form" note="Each code printed on it, and what it counts as.">
       <DataTable name="setup-form-codes" label={`Codes of ${owner}`} noun={{ one: "code", other: "codes" }} columns={columns} rows={rows} rowKey={(r) => r.key} empty={<Empty title="No codes on this form yet">They show here once the form&apos;s map is written.</Empty>} />
