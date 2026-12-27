@@ -9,7 +9,7 @@ import { Page } from "@/components/pages/Page";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { copyPainted, paintedColumns, paintedKey } from "@/components/pages/handover/painted";
 import { LateBar, LeftBar } from "./Bars";
-import { LineSign, PartSign, partDrawing, workDrawing } from "@/components/pages/PartSign";
+import { LineSign, PartSign, partDrawing } from "@/components/pages/PartSign";
 import { QuietHead } from "@/components/pages/QuietHead";
 import { useAddress } from "@/components/pages/useAddress";
 import { usePrinting } from "@/components/pages/usePrinting";

@@ -6,7 +6,7 @@ import { planRoad } from "@/lib/tracking/planRoads";
 import { logError } from "./errorLog";
 import { linePlans, paceOf } from "./linePlans";
 import { boardOfRun } from "./orderBoard";
-import { lateList } from "./ordersByStation";
+import { lateList, wordsOf } from "./ordersByStation";
 import { engineTracker, paperDay, reportFor } from "./tracking";
 
 /** The late orders as Orders counts them and the month's plans as Plans says them, for the cards at the head of Today
@@ -17,8 +17,11 @@ export async function dayGlance(day: string, lines: readonly ProductLine[]): Pro
     out.catch(() => {}); // its failure is own's, handled below
     const [run, rep, pace, list] = await Promise.all([engineTracker(day), own, paceOf(day, out), lateList(day)]);
     if (!run || !rep || !list) return null;
-    const said = new Set(list.filter((o) => o.reason).map((o) => `${o.line}|${o.mo.toUpperCase()}`));
-    const late = lines.flatMap((line) => boardOfRun(run, line, day).board.rows.filter((r) => r.late).map((r) => ({ line, type: typeOf(line, r.kva), left: r.left, daysLate: r.daysLate ?? 0, to: callOf(r), reason: said.has(`${line}|${r.mo.toUpperCase()}`) })));
+    // the one late list over the board's open orders, as the Orders page takes them
+    const late = lines.flatMap((line) => {
+      const said = wordsOf(list.filter((o) => o.line === line));
+      return boardOfRun(run, line, day).board.rows.flatMap((r) => { const l = said.get(r.mo.toUpperCase()); return l && r.held !== "closed" && r.required > 0 ? [{ line, type: typeOf(line, r.kva), left: r.left, daysLate: l.daysLate, to: callOf(r), reason: !!l.reason }] : []; });
+    });
     return { late: lateGlance(late, lines), roads: linePlans(run, lines, day, pace, String(rep.inp.settings.offDays ?? "")).map(planRoad) };
   } catch (e) { logError("[today] the late orders and the plans failed", e); return null; }
 }

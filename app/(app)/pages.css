@@ -346,10 +346,6 @@ p.new-links { display: flex; }
 .day-asks { display: grid; gap: var(--hd-space-2); inline-size: 100%; padding: 0; list-style: none; }
 .day-asks li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--hd-space-1) var(--hd-space-2); }
 .day-asks li > span:first-child { display: grid; }
-.day-bar { position: relative; display: block; block-size: 10px; border-radius: 5px; background: var(--hd-track); overflow: hidden; print-color-adjust: exact; }
-.day-bar i { display: block; block-size: 100%; border-radius: 5px; background: var(--hd-brand); }
-.day-bar[data-state="little"] i { background: var(--hd-danger); }
-.day-bar::after { content: ""; position: absolute; inset-block: 0; inset-inline-start: 50%; inline-size: 2px; background: var(--hd-text); }
 .day-quiets { inline-size: 100%; color: var(--hd-muted); }
 .day-quiets > summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 .day-quiets > .day-asks { margin: var(--hd-space-2) 0 0; color: var(--hd-text); }

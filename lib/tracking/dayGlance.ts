@@ -35,7 +35,7 @@ export function lateGlance(rows: readonly LateRow[], lines: readonly ProductLine
  *  else the one farthest from its usual. A station is not a machine. */
 export function machineToLookAt(all: readonly DayMachine[]): DayMachine | null {
   const known = all.filter((m) => !m.station && m.usual !== null && m.days.slice(-STOOD.days).some((x) => x.pieces !== null));
-  return known.find((m) => m.state === "little" || m.state === "much" || m.state === "stood" || m.state === "over") ?? [...known].sort((a, b) => Math.abs(b.diff ?? 0) - Math.abs(a.diff ?? 0))[0] ?? null;
+  return known.find((m) => m.state === "little" || m.state === "much" || m.state === "stood" || m.state === "over") ?? known.filter((m) => m.diff !== null).sort((a, b) => Math.abs(b.diff ?? 0) - Math.abs(a.diff ?? 0))[0] ?? null;
 }
 
 /** The machines that stood over the last seven days, the longest first. */

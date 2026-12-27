@@ -4,7 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-Nothing yet.
+- **Today, Orders and Records with life** (#1343, step 2 of 3). No figure, rule or calculation changes, no migration, the Excel files are the same.
+  - Today opens on cards of different sizes, a drawing each: the late orders by type and whom to ask, the month of each line as a gauge, the papers as slots with the missing ones to answer, the machine to look at with its last 7 days, then the stops, the rows to answer, attendance and work on no order. The machines stand under their work centre, a column for each of the last 7 days, each cell full at the machine's usual day.
+  - Orders: the line, the component that holds an order and each machine have their drawing; what is left stands over a bar of what is made, and days late beside a bar.
+  - Records: a part's drawing before its name, a paper's pieces as bars coloured by where they went, people as dots, stops as bars of hours.
+- **The pieces behind a report's figure** (#1343): the card over "23 units + 173 pcs" names the parts the 173 are, with the count of each, the most first; they add up to the figure.
 
 ## 2026-12-27 afternoon 103, Riyadh (what is pressed opens beside the page first #1349; what holds a meter box order #1357)
 

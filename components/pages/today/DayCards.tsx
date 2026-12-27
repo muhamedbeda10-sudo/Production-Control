@@ -39,11 +39,11 @@ export function DayCards({ page, glance, d, rows, look, canAnswer, floor, onMach
   return (
     <Tiles label="The day at a glance">
       {page.lines.length > 0 && <Suspense fallback={<><Tile size="tall" title="Late orders"><Loading rows={5} label="Reading the late orders" /></Tile><Tile size="wide" title="The month"><Loading rows={3} label="Reading the plans" /></Tile></>}><GlanceCards of={glance} d={d} /></Suspense>}
-      <Papers page={page} d={d} canAnswer={canAnswer} />
+      <Papers page={page} d={d} canAnswer={canAnswer} wide={!machine} />
       {machine && <Tile sign={workDrawing(machine.machine, machine.centre)} title={`${machine.machine}, last 7 days`} note={`Usual day ${formatFigure(Math.round(machine.usual!))} pieces`} action={<Button onClick={() => onMachine(machine.key)}>See its days</Button>}>
         <DayBars line={machine.usual!} days={machine.days.slice(-7).map((x) => ({ day: x.day, value: x.pieces, low: x.far === "under" }))} />
       </Tile>}
-      {floor && <Tile size="small" sign={stood.machines[0] ? workDrawing(stood.machines[0].machine) : "press"} title={page.stopsUnread ? "Machine stops" : stood.machines.length ? "Machines that stood" : "No machine stood"} note={page.stopsUnread ? "They could not be read just now" : stood.machines.length ? `${hours(stood.hours)} in 7 days` : "In the last 7 days"} action={<Link href={href("stops")}>See the stops</Link>}>
+      {floor && <Tile size="small" sign={stood.machines[0] ? workDrawing(stood.machines[0].machine) : "press"} title={page.stopsUnread ? "Machine stops" : stood.machines.length ? "Machines that stood" : "No machine stood"} note={page.stopsUnread ? "They could not be read just now" : stood.machines.length ? `${hours(stood.hours)} in 7 days` : "In the last 7 days"} action={<Link href={href("stops", { span: "7", shift: "" })}>See the stops</Link>}>
         {stood.machines.length > 0 && <TileBars tone="warning" says={hours} items={stood.machines.slice(0, SHOWN).map((m) => ({ key: m.key, label: m.machine, value: m.hours }))} />}
       </Tile>}
       <Tile size="small" asks={look.length > 0} title={!rows.length ? "No row is recorded yet" : look.length ? `${formatFigure(look.length)} ${look.length === 1 ? "row needs" : "rows need"} an answer` : `${rows.length === 1 ? "The row is" : `All ${formatFigure(rows.length)} rows are`} answered`} note={look.length ? `Of ${some(rows.length, "row")}. The paper opens beside the row` : undefined}
@@ -90,10 +90,10 @@ function GlanceCards({ of, d }: { of: Promise<DayGlance | null>; d: PageDay }) {
 }
 
 /** The papers the day owes: a department's, or a machine's that works the shift most days (R025). */
-function Papers({ page, d, canAnswer }: { page: Feed; d: PageDay; canAnswer: boolean }) {
+function Papers({ page, d, canAnswer, wide }: { page: Feed; d: PageDay; canAnswer: boolean; /** No machine stands beside it. */ wide: boolean }) {
   const router = useRouter(), toast = useToast(), [all, setAll] = useState(false), [error, setError] = useState(""), [busy, start] = useTransition(), [asked, setAsked] = useState("");
   const owed = page.owed;
-  if (!owed) return <Tile title="The papers could not be read" asks><p>Refresh the page to try again.</p></Tile>;
+  if (!owed) return <Tile size={wide ? "wide" : undefined} title="The papers could not be read" asks><p>Refresh the page to try again.</p></Tile>;
   // a department that hands in a paper for two lines is asked about once
   const depts = [...new Map(owed.missing.map((m) => [`${m.dept}|${m.shift}`, m])).values()].map((m) => ({
     key: `${m.dept}|${m.shift}`, who: m.dept, shift: m.shift, dept: true, half: m.half, name: deptName(m.dept), coming: owed.coming.some((c) => c.dept === m.dept && c.shift === m.shift),
@@ -121,7 +121,7 @@ function Papers({ page, d, canAnswer }: { page: Feed; d: PageDay; canAnswer: boo
     run(`${x.key}ask`, () => (tick ? ticked(false) : askOfPaper(of)), `${x.name}, ${x.shift.toLowerCase()}: asked about again`, () => back(() => (tick ? ticked(true) : sayOfPaper({ ...of, say: items.some((i) => i.key === x.key) ? "coming" : "nowork" }))));
   };
   return (
-    <Tile asks={items.length > 0} title={items.length ? `${some(items.length, "paper")} ${items.length === 1 ? "has" : "have"} not come in` : owed.later.length ? "No paper is owed yet" : owed.expected ? "Every paper is in" : `No paper is expected on ${formatDayShort(d.day)}`} note={owed.expected > 0 && `${formatFigure(owed.received)} of ${formatFigure(owed.expected)} in${owed.machines.length ? `, and ${some(owed.machines.length, "machine")} asked about` : ""}`}>
+    <Tile size={wide ? "wide" : undefined} asks={items.length > 0} title={items.length ? `${some(items.length, "paper")} ${items.length === 1 ? "has" : "have"} not come in` : owed.later.length ? "No paper is owed yet" : owed.expected ? "Every paper is in" : `No paper is expected on ${formatDayShort(d.day)}`} note={owed.expected > 0 && `${formatFigure(owed.received)} of ${formatFigure(owed.expected)} in${depts.length === owed.missing.length ? "" : ", a paper a line"}${owed.machines.length ? `, and ${some(owed.machines.length, "machine")} asked about` : ""}`}>
       {owed.expected > 0 && <Slots filled={owed.received} owed={owed.missing.length} later={later} />}
       <ul className="day-asks">
         {shown.map((x) => (
