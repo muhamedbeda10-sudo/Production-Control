@@ -8,12 +8,12 @@ import type { HandoverCounts } from "@/lib/server/handoverPage";
 
 const VIEWS: readonly [HandoverStep, string][] = [["give", "To give to Area 2"], ["tolog", "To log"], ["logged", "Closing log"], ["closed", "Closed on the ERP"], ["mtr", "MTR rows"]];
 
-/** The lists of the handover inside Orders (`?view=handover&step=`), with what waits on each. The MTR's rows need the right to the records. */
+/** The lists of the handover inside Orders (`?view=handover&step=`), with what waits on each; the day and the line picked go along. The MTR's rows need the right to the records. */
 export function HandoverViews({ here, counts, mtr }: { here: HandoverStep; counts: HandoverCounts; mtr: boolean }) {
   const sp = useSearchParams(), router = useRouter();
   const go = (step: HandoverStep) => {
-    const q = new URLSearchParams(handoverHref(step).split("?")[1]), day = sp.get("day");
-    if (day) q.set("day", day);
+    const q = new URLSearchParams(handoverHref(step).split("?")[1]), kept = ["day", "lineOf"] as const;
+    for (const k of kept) { const v = sp.get(k); if (v) q.set(k, v); }
     router.push(`/orders?${q}`);
   };
   const count = (v: HandoverStep) => (v === "give" || v === "tolog" ? counts[v] : null);

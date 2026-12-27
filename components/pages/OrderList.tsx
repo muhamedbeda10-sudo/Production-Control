@@ -86,12 +86,12 @@ export function OrderList({ list, focus, closed, mtrTo, shotUnplaced, weekNo, d,
         <Strip label="Orders" views={<OrdersTabs here="order" d={d} />} line={<LineSwitch line={list.line} />} on={picks} onClear={reset}
           filters={<>
             {bom.pick}
-            {kinds.length > 1 && <Choices label={list.line === "TR" ? "Size" : "Product"} value={kind} onChange={setKind} options={kinds.map(([k, n]) => ({ value: k, label: `${k}${list.line === "TR" ? " kVA" : ""}`, count: n }))} />}
+            {(kinds.length > 1 || kind.length > 0) && <Choices label={list.line === "TR" ? "Size" : "Product"} value={kind} onChange={setKind} options={kinds.map(([k, n]) => ({ value: k, label: `${k}${list.line === "TR" ? " kVA" : ""}`, count: n }))} />}
             <Choices label="Held at" value={held} onChange={setHeld} options={stations.map((h) => ({ value: h, label: HELD_LABEL[h] }))} />
-            {reasons.length > 0 && <Choices label="Why late" value={why} onChange={setWhy} options={reasons.map(([r, n]) => ({ value: r, label: r, count: n }))} />}
+            {(reasons.length > 0 || why.length > 0) && <Choices label="Why late" value={why} onChange={setWhy} options={reasons.map(([r, n]) => ({ value: r, label: r, count: n }))} />}
             <Choice label="Status" all="Open orders" value={status} onChange={setStatus} options={STATUS.map((s) => (s.value === "closed" ? { ...s, count: closed } : { ...s }))} />
             <Choices label="Plan month" value={month} onChange={setMonth} options={[...months.map((m) => ({ value: m, label: m })), ...(noMonth ? [{ value: NO_MONTH, label: "No month" }] : [])]} />
-            {weeks.length > 0 && <Choices label="Week" value={week} onChange={setWeek} options={weeks.map((w) => ({ value: w.value, label: w.label }))} />}
+            {(weeks.length > 0 || week.length > 0) && <Choices label="Week" value={week} onChange={setWeek} options={weeks.map((w) => ({ value: w.value, label: w.label }))} />}
           </>}
           find={{ label: "Search in these orders", placeholder: "BoM or order", value: find, onChange: setFind }}
           print={{ run: print, off: !rows.length }} excel={{ run: () => downloadXlsx(excelRows(shown().map((x) => x.row), list, weekNo), `Orders ${list.line} ${d.day}`, "Orders"), off: !rows.length }} />

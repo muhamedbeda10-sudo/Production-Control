@@ -44,9 +44,9 @@ export function WorkingPage({ feed, lines, d }: { feed: WorkingOn; lines: readon
       <div className="new-today">
         {moved.bar}
         <Section title={rows.length ? `${formatFigure(rows.length)} ${rows.length === 1 ? "order" : "orders"} worked on${late ? `, ${formatFigure(late)} of them late` : ""}` : "No order was worked on"} note={`By the papers of ${when}. Pieces by machine or station`}>
-          <DataTable onShown={onShown} label="Orders worked on" name="orders-now" zoom={false} pageSize={100} phone="cards" noun={{ one: "order", other: "orders" }} columns={columns} rows={rows} rowKey={(r) => r.key} rowTone={(r) => (r.daysLate === null ? undefined : "danger")}
-            empty={<Empty title={d.days.includes(d.day) ? "No order matches" : "No paper of this day is recorded yet"} action={!d.days.includes(d.day) && d.newest !== d.day ? <Link href={`/orders?view=now&day=${d.newest}`}>See {formatDayShort(d.newest)}, the last recorded day</Link> : undefined}>{d.days.includes(d.day) ? "Another line or type has some." : "The orders show once its papers are in."}</Empty>} />
-          {!type && off.length > 0 && <div className="now-off hd-muted"><span>On no one order that day:</span>{off.map(({ l, of }) => <span key={l}>{LINE_NAME[l]}: {of.map((o) => `${formatFigure(o.pieces)} pieces ${OFF_LABEL[o.why]}`).join(", ")}.</span>)}</div>}
+          <DataTable fill full onShown={onShown} label="Orders worked on" name="orders-now" phone="cards" noun={{ one: "order", other: "orders" }} columns={columns} rows={rows} rowKey={(r) => r.key} rowTone={(r) => (r.daysLate === null ? undefined : "danger")}
+            empty={<Empty title={d.days.includes(d.day) ? "No order matches" : "No paper of this day is recorded yet"} action={!d.days.includes(d.day) && d.newest !== d.day ? <Link href={`/orders?view=now&day=${d.newest}`}>See {formatDayShort(d.newest)}, the last recorded day</Link> : undefined}>{d.days.includes(d.day) ? "Another line or type has some." : "The orders show once its papers are in."}</Empty>}
+            note={!type && off.length > 0 && <span className="now-off"><span>On no one order that day:</span>{off.map(({ l, of }) => <span key={l}>{LINE_NAME[l]}: {of.map((o) => `${formatFigure(o.pieces)} pieces ${OFF_LABEL[o.why]}`).join(", ")}.</span>)}</span>} />
         </Section>
       </div>
     </Page>

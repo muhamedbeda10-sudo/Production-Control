@@ -79,7 +79,7 @@ export function ClosedView({ data, rows, d, can, counts, mtr }: ViewProps & { da
           <Choice label="Each row counts on" all={`By ${CLOSED_BASIS_LABEL.closed.toLowerCase()}`} value={basis === "closed" ? "" : basis} onChange={(b) => go({ basis: b })} options={CLOSED_BASES.filter((b) => b !== "closed").map((b) => ({ value: b, label: `By ${CLOSED_BASIS_LABEL[b].toLowerCase()}` }))} />
         </>} on={(period.range === "30d" ? 0 : 1) + (basis === "closed" ? 0 : 1)} onClear={() => go({ range: "", from: "", to: "", basis: "" })} />{msg && <div className="new-says"><Notice tone={msg.ok ? "success" : "danger"}>{msg.text}</Notice></div>}</>}
       table={<div className="new-list new-plans">
-        {!data.products.length ? <Empty title="Nothing was closed in these days" action={log} /> : <>
+        {!data.products.length ? <DataTable fill label="Closed on the ERP" noun={{ one: "row", other: "rows" }} columns={one} rows={[]} rowKey={(r) => String(r.id)} empty={<Empty title="Nothing was closed in these days" action={log} />} /> : <>
           <DataTable name="handover-closed" label="Closed, by component" zoom={false} noun={{ one: "component", other: "components" }} columns={products} rows={data.products} rowKey={(p) => p.series}
             note={<>{CLOSED_HOW.counts}{prev && ` The days before: ${before}.`}</>} />
           <DataTable name="handover-closed-rows" label="Closed, row by row" noun={{ one: "row", other: "rows" }} phone="cards" columns={one} rows={rows} rowKey={(r) => String(r.id)} pageSize={printing ? 100000 : 25}

@@ -18,6 +18,6 @@ export function useLinePicks<T extends Pick<CallRow, "line" | "type" | "bom">>(a
   return {
     line, shown, type: key, rows, on: (line ? 1 : 0) + (types.length ? 1 : 0) + (bom.boms.length ? 1 : 0), clear: () => { setLine(""); setTypes([]); bom.clear(); },
     pickLine: <LineFilter value={line ?? ""} lines={lines} onPick={(l) => { setLine(l); setTypes([]); bom.clear(); }} />,
-    pickType: <>{bom.pick}<Choices label="Type" value={types} options={options} onChange={setTypes} /></>,
+    pickType: <>{bom.pick}<Choices label="Type" value={types} options={options} goneAs={(v) => v.slice(v.indexOf("|") + 1)} onChange={setTypes} /></>,
   };
 }

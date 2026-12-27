@@ -39,10 +39,10 @@ export function FinishedPage({ feed, lines, d, closes }: { feed: FinishedOrders;
       <QuietHead>Which orders are finished?</QuietHead>
       <Strip label="Orders" views={<OrdersTabs here="finished" d={d} />} line={pickLine} filters={pickType} on={on + (kind ? 1 : 0)} onClear={() => { clear(); setKind(""); }} excel={{ run: () => excel(shownRows()), off: !rows.length }} />
       <div className="new-today">
-        <DataTable onShown={onShown} toolbar={<CountFilter label="Which finished" value={kind ? [kind] : []} onChange={(v) => setKind(v.find((x) => x !== kind) ?? "")} options={FINISHED_KINDS.map((k) => ({ value: k, label: k === "made" ? "Made, panels and boxes" : FINISHED_LABEL[k], count: all.filter((r) => r.kind === k).length }))} />}
-          label="Finished orders" name="orders-finished" zoom={false} pageSize={50} phone="cards" noun={{ one: "order", other: "orders" }} columns={columns} rows={rows} rowKey={(r) => r.key} rowTone={(r) => (r.kind === "here" ? "warning" : undefined)}
-          empty={<Empty title="No finished order here">{kind && all.length ? "Another choice has some." : "An order shows once its last unit is made."}</Empty>} />
-        <p className="hd-muted new-foot">As of {formatDayShort(d.day)}{feed.mtrTo && shown.includes("TR") && `; handed over by the MTR to ${formatDayShort(feed.mtrTo < d.day ? feed.mtrTo : d.day)}`}.{closes && <> <Link href={dayHref(handoverHref("tolog"), d)}>Log what is finished</Link></>}</p>
+        <DataTable fill full onShown={onShown} toolbar={<CountFilter label="Which finished" value={kind ? [kind] : []} onChange={(v) => setKind(v.find((x) => x !== kind) ?? "")} options={FINISHED_KINDS.map((k) => ({ value: k, label: k === "made" ? "Made, panels and boxes" : FINISHED_LABEL[k], count: all.filter((r) => r.kind === k).length }))} />}
+          label="Finished orders" name="orders-finished" phone="cards" noun={{ one: "order", other: "orders" }} columns={columns} rows={rows} rowKey={(r) => r.key} rowTone={(r) => (r.kind === "here" ? "warning" : undefined)}
+          empty={<Empty title="No finished order here">{kind && all.length ? "Another choice has some." : "An order shows once its last unit is made."}</Empty>}
+          note={<>As of {formatDayShort(d.day)}{feed.mtrTo && shown.includes("TR") && `; handed over by the MTR to ${formatDayShort(feed.mtrTo < d.day ? feed.mtrTo : d.day)}`}.{closes && <> <Link href={dayHref(handoverHref("tolog"), d)}>Log what is finished</Link></>}</>} />
       </div>
     </Page>
   );

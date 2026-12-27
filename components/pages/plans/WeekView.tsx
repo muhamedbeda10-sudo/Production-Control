@@ -115,7 +115,7 @@ export function WeekView({ plan, orders, mtrTo, d, seeDelivered, later, children
       </>}
       table={<div className="new-list new-week" data-full={wide || undefined}>
         {!wide && <HeadSigns columns={items.map((it) => ({ id: it, name: itemLabel(it) }))} />}
-        <DataTable key={`${plan.planNo}|${picked}|${wide}`} fill={!printing} full phone={wide ? undefined : "cards"} label={`Weekly plan, week ${plan.planNo}${wide ? ", all stations" : ""}`} noun={{ one: "row", other: "rows" }} columns={columns} rows={lines} rowKey={(l) => l.key} busy={going}
+        <DataTable key={`${plan.planNo}|${picked}|${wide}`} name={`plans-week${wide ? "-all" : ""}`} fill={!printing} full phone={wide ? undefined : "cards"} label={`Weekly plan, week ${plan.planNo}${wide ? ", all stations" : ""}`} noun={{ one: "row", other: "rows" }} columns={columns} rows={lines} rowKey={(l) => l.key} busy={going}
           toolbar={<Button aria-pressed={wide} onClick={() => setWide(wide ? "" : "1")}>All stations</Button>}
           groupBy={{
             key: (l) => l.day,

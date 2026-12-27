@@ -218,7 +218,7 @@ export function RowsView({ d, feed, view, canFix, canRecord, canAccept, floor, m
   const dayDone = canFix && !isPeriod && dayPhotos.length > 0 && <Button variant={looking ? "main" : undefined} icon={<CheckCheck size={16} aria-hidden />} disabled={!left.length} onClick={() => void reviewDay()}>{left.length ? "Mark the day reviewed" : "The day is reviewed"}</Button>;
   const missing = missingCells(feed.grid, d.shift);
   const reset = () => { setLine(""); setStages([]); setQ(""); setWhy(""); setCell(""); setGroup(""); setShow(""); setKind(""); };
-  const on = (line ? 1 : 0) + (looking ? (why ? 1 : 0) : (stages.length ? 1 : 0) + (needle ? 1 : 0) + (chosen ? 1 : 0) + (show !== "live" ? 1 : 0));
+  const on = (line ? 1 : 0) + (looking ? (why ? 1 : 0) + (inGroup ? 1 : 0) : (stages.length ? 1 : 0) + (needle ? 1 : 0) + (chosen ? 1 : 0) + (show !== "live" ? 1 : 0) + (isPeriod ? 1 : 0));
   const set = photo === null ? undefined : r.photos[photo];
   const askedNow = current && r.needsLook(current) && !fixing ? current : null;
 
@@ -247,7 +247,7 @@ export function RowsView({ d, feed, view, canFix, canRecord, canAccept, floor, m
               <Choice label="Paper" all="Every paper" value={cell} onChange={setCell} options={feed.grid.flatMap((g) => g.rows.flatMap((x) => (["Day", "Night"] as const).map((s) => ({ value: paperKey(x.dept, s), label: `${x.label} ${g.shop === "TR" ? "TR" : "LV/MB"}, ${s.toLowerCase()}` }))))} />
               <Choice label="Which rows" all={SHOWS.live} value={show === "live" ? "" : show} onChange={(v) => { setKind(""); setShow(v); }} options={(Object.keys(SHOWS) as Show[]).filter((s) => s !== "live").map((s) => ({ value: s, label: SHOWS[s] }))} />
             </>}
-            find={looking ? undefined : { label: "Search in these rows", placeholder: "BoM, part or order", value: q, onChange: setQ }} on={on} onClear={reset}
+            find={looking ? undefined : { label: "Search in these rows", placeholder: "BoM, part or order", value: q, onChange: setQ }} on={on} onClear={reset} drops={looking ? undefined : ["from", "to"]}
             actions={<>
               {canType && !looking && <Button icon={<Plus size={16} aria-hidden />} onClick={addRow}>Type a row</Button>}
               {!looking && dayDone}

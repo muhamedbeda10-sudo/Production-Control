@@ -36,6 +36,6 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A037 | Figures and writing clearer to read | 2026-12-27 | #1365 |
 | A038 | Say by words what each card shows and have it done | 2026-12-27 | #1370 |
 | A039 | The BoM stands first and largest wherever an order is named, its number after it | 2026-12-27 | #1370 |
-| A040 | The BoM first in every table too, and the Plans pages drawn, not written | 2026-12-27 | #1373 |
-| A041 | One order for the top strip on every page and view, and filters that look and work alike | 2026-12-27 | #1369 |
-| A042 | The BoM read before the order, in the filters and the search | 2026-12-27 | #1369 |
+| A040 | One order for the top strip on every page and view, and filters that look and work alike | 2026-12-27 | #1369 |
+| A041 | The BoM read before the order, in the filters and the search | 2026-12-27 | #1369 |
+| A042 | The BoM first in every table too, and the Plans pages drawn, not written | 2026-12-27 | #1373 |
