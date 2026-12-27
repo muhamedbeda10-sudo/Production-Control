@@ -12,6 +12,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
   - Records, stops: the hours by machine and cause over the table.
   - Reports: within a line, a component and a shift keep one colour on every chart, on the screen and in the Excel file, whichever came first; a stack keeps one order; a chart draws up to eight series (a machine that made seven components showed six), and a stack of more sums the smallest as Other, so its bar is the whole (painting and welding left them out).
 
+## 2026-12-27 afternoon 96, Riyadh (the dark look is a charcoal #1342)
+
+- Deploy note: no migration, no figure changed. Way back: release 95, master `762b5690`.
+- **The dark look is a soft charcoal** (#1342): ground, tables, heads, lines and grey words have no green in them any more, the reds and ambers are calmer, and the grey words are lighter than before. Green stands only for a press, what is chosen and "good". The light look and what is printed do not change.
+
 ## 2026-12-27 afternoon 95, Riyadh (Orders, Plans and Today as pages that end in a decision #1324 #1325 #1326; the round menu #1331; the assistant's knowledge #1337; a double press #1339)
 
 - Deploy note: no migration, no recorded figure changed. Way back: release 94, master `1add93ad`.

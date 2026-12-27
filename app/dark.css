@@ -1,0 +1,18 @@
+/* The dark look's charcoal (#1342, Beda 27-12): greys with no hue in them, easy on the eyes for hours, in place of the
+   library's green-black. Colour stands only where it says something: a press, what is chosen, good, late, a warning. It
+   holds the library's own names only, so it goes whole once the library has a neutral dark. */
+@media screen {
+  .hd-root:is([data-theme="dark"], .dark) {
+    --hd-bg: #141414; --hd-surface: #1e1e1f; --hd-quiet: #2a2a2b;
+    --hd-text: #e6e6e6; --hd-soft: #d6d6d7; --hd-muted: #c8c8c9;
+    --hd-border: #383839; --hd-track: #383839; --hd-rule: #474748; --hd-edge: #8a8a8b;
+    --hd-brand-tint: #22342a; --hd-link: #93d6b4;
+    --hd-success: #74cfa3; --hd-success-tint: #203229; --hd-success-fill: #35906f;
+    --hd-info: #97bcf5; --hd-info-tint: #222e42; --hd-info-fill: #5580cc;
+    --hd-warning: #e6c077; --hd-warning-tint: #352e1f; --hd-warning-fill: #b78536;
+    --hd-danger: #f0a196; --hd-danger-tint: #3c2928; --hd-danger-fill: #bf5a58;
+    --hd-unknown: #bdb0ee; --hd-unknown-tint: #2e2a41; --hd-unknown-fill: #8779b2;
+    --hd-sign-steel-top: #e4e4e4; --hd-sign-steel-left: #adadae; --hd-sign-steel-right: #78787a; --hd-sign-ink: #646466;
+    --hd-scene-floor: #1e1e1f; --hd-scene-line: #383839;
+  }
+}
