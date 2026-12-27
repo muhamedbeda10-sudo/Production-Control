@@ -6,6 +6,15 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 - **One strip on top of every page and view** (#1369, ADR 0146): the day, the views, the buttons and Excel last always stand in one place, and under them only what narrows the page, in one order: the line, the shift, the BoM, the page's filters, Clear, the search. All views of Orders and of Today stand in one row. Every filter has one look, takes several choices where they make sense and says when it narrows; one press clears them all. New: a BoM filter on the lists of Orders, a line filter on the delay record, Excel in the same corner everywhere. The BoM comes before the order in the search and its results. No figure changed, older links open as before.
 
+## 2026-12-27 afternoon 105, Riyadh (Today, Orders and Records with life, and the pieces behind a report's figure #1343)
+
+- Deploy note: no migration, no recorded figure changed. Way back: release 104, master `5ef482df`.
+- **Today, Orders and Records with life** (#1343, step 2 of 3). No figure, rule or calculation changes, no migration, the Excel files are the same.
+  - Today opens on cards of different sizes, a drawing each: the late orders by type and whom to ask, the month of each line as a gauge, the papers as slots with the missing ones to answer, the machine to look at with its last 7 days, then the stops, the rows to answer, attendance and work on no order. The machines stand under their work centre, a column for each of the last 7 days, each cell full at the machine's usual day.
+  - Orders: the line, the component that holds an order and each machine have their drawing; what is left stands over a bar of what is made, and days late beside a bar.
+  - Records: a part's drawing before its name, a paper's pieces as bars coloured by where they went, people as dots, stops as bars of hours.
+- **The pieces behind a report's figure** (#1343): the card over "23 units + 173 pcs" names the parts the 173 are, with the count of each, the most first; they add up to the figure.
+
 ## 2026-12-27 afternoon 104, Riyadh (the assistant prepares a change #1359 and follows the orders by itself #1362; both hidden until it is connected)
 
 - Deploy note: no migration, no recorded figure changed; the panel does not show before the relay is set. Way back: release 103, master `a2665bc0`.

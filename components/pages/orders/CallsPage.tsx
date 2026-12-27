@@ -8,6 +8,8 @@ import { Badge, Button, DataTable, Empty, Link, Section, useToast, type Column }
 import { Page } from "@/components/pages/Page";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { copyPainted, paintedColumns, paintedKey } from "@/components/pages/handover/painted";
+import { LateBar, LeftBar } from "./Bars";
+import { LineSign, PartSign, partDrawing } from "@/components/pages/PartSign";
 import { QuietHead } from "@/components/pages/QuietHead";
 import { useAddress } from "@/components/pages/useAddress";
 import { usePrinting } from "@/components/pages/usePrinting";
@@ -126,13 +128,13 @@ const shareOf = (r: CallRow) => { const own = r.bars.filter((b) => b.applies); r
 
 function columnsOf(d: PageDay, late: boolean, lines: number, /** A meter box has eight components. */ many: boolean, moved: MovedOf<CallRow>["cell"]): Column<CallRow>[] {
   return [
-    { id: "mo", header: "Order", value: (r) => r.mo, width: 172, pinned: true, cell: (r) => <span className="new-two"><Link href={orderHref(r, d)}><b>{r.mo}</b></Link><span className="hd-muted">{r.type}{lines > 1 && r.line !== "TR" ? `, ${LINE_NAME[r.line].toLowerCase()}` : ""}</span>{(r.urgent || r.noMap) && <span>{r.urgent && <Badge>Urgent</Badge>}{r.noMap && <> <Link href={partsMapHref(r.line, r.bom)}>No parts map</Link></>}</span>}{moved(r.mo)}</span> },
-    { id: "left", header: "Left", value: (r) => r.left, kind: "number", width: 105, cell: (r) => <><b>{formatFigure(r.left)}</b> of {formatFigure(r.required)}</> },
-    late ? { id: "late", header: "Days late", value: (r) => r.daysLate, kind: "number", width: 95, cell: (r) => <b>{formatFigure(r.daysLate ?? 0)}</b> }
+    { id: "mo", header: "Order", value: (r) => r.mo, width: 190, pinned: true, cell: (r) => <span className="sign-two"><LineSign line={r.line} size={28} /><span className="new-two"><Link href={orderHref(r, d)}><b>{r.mo}</b></Link><span className="hd-muted">{r.type}{lines > 1 && r.line !== "TR" ? `, ${LINE_NAME[r.line].toLowerCase()}` : ""}</span>{(r.urgent || r.noMap) && <span>{r.urgent && <Badge>Urgent</Badge>}{r.noMap && <> <Link href={partsMapHref(r.line, r.bom)}>No parts map</Link></>}</span>}{moved(r.mo)}</span></span> },
+    { id: "left", header: "Left", value: (r) => r.left, kind: "number", width: 105, cell: (r) => <LeftBar left={r.left} required={r.required} /> },
+    late ? { id: "late", header: "Days late", value: (r) => r.daysLate, kind: "number", width: 120, cell: (r) => <LateBar days={r.daysLate ?? 0} /> }
       : { id: "due", header: "Due", value: (r) => r.due, kind: "date", width: 115, cell: (r) => (!r.due ? NONE : r.due < d.day ? <span className="new-two"><span>{formatDayShort(r.due)}</span><span className="hd-muted">rest on no weekly sheet</span></span> : formatDayShort(r.due)) },
     { id: "parts", header: "Components finished", value: (r) => shareOf(r), width: many ? 235 : 185, filterable: false, cell: (r) => (r.bars.length ? <PartBars name={r.mo} quantity={r.required} parts={r.bars} heldAt={r.holdsBar ?? undefined} /> : NONE) },
     { id: "expected", header: "Expected", value: (r) => r.expected, width: 130, cell: (r) => (r.expected ? r.expectedSays : <span className="hd-muted">{r.expectedSays || "Being worked out"}</span>) },
-    { id: "holds", header: "What holds it", value: (r) => r.holds, width: 265, cell: (r) => <span className="new-two">{r.holds}</span> },
+    { id: "holds", header: "What holds it", value: (r) => r.holds, width: 265, cell: (r) => { const sign = r.holdsBar && partDrawing(r.holdsBar); return <span className="sign-two">{sign && <PartSign of={sign} size={28} />}<span className="new-wrap">{r.holds}</span></span>; } },
     late ? { id: "why", header: "Why late", value: (r) => r.reason ?? UNSAID, width: 130, cell: (r) => (r.reason ? <span title={r.words || undefined}>{r.reason}</span> : <span className="hd-muted" title={r.words || undefined}>{UNSAID}</span>) }
       : { id: "step", header: "Waits at", value: (r) => HELD_LABEL[r.held], width: 115 },
   ];

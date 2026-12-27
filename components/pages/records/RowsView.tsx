@@ -11,6 +11,7 @@ import { downloadXlsx } from "@/components/downloadXlsx";
 import { openLook } from "@/components/pages/panel/lookStore";
 import { rowSays } from "@/lib/tracking/rowFilter";
 import { useRowRing } from "@/components/pages/rowRing";
+import { NamedPart } from "@/components/pages/PartSign";
 import { useAddress, useGo } from "@/components/pages/useAddress";
 import { usePrinting } from "@/components/pages/usePrinting";
 import { componentName, componentWords } from "@/lib/domain/componentName";
@@ -192,7 +193,7 @@ export function RowsView({ d, feed, view, canFix, canRecord, canAccept, floor, m
   };
   const beside = photo !== null;
   const columns: Column<LogEntry>[] = [
-    { id: "part", header: "Part", value: (e) => componentName(e.part) || "No part name", width: beside ? 170 : 220, pinned: true, cell: (e) => <span className="new-two"><b>{componentName(e.part) || "No part name"}</b><RowKey id={e.id} />{photo !== null && e.recording === photo && <i data-on-photo hidden />}{e.id === at && <i data-current hidden />}{e.voided && <i data-voided hidden />}{(e.partsName || e.partsNo) && <span className="hd-muted new-one" title={e.partsName || e.partsNo}>{e.partsName || e.partsNo}</span>}</span> },
+    { id: "part", header: "Part", value: (e) => componentName(e.part) || "No part name", width: beside ? 170 : 220, pinned: true, cell: (e) => <NamedPart part={e.part}><b>{componentName(e.part) || "No part name"}</b><RowKey id={e.id} />{photo !== null && e.recording === photo && <i data-on-photo hidden />}{e.id === at && <i data-current hidden />}{e.voided && <i data-voided hidden />}{(e.partsName || e.partsNo) && <span className="hd-muted new-one" title={e.partsName || e.partsNo}>{e.partsName || e.partsNo}</span>}</NamedPart> },
     ...(isPeriod ? [{ id: "day", header: "Day", value: (e: LogEntry) => e.day, kind: "date" as const, width: 90, cell: (e: LogEntry) => formatDayShort(e.day) }] : []),
     { id: "bom", header: "BoM", value: (e) => (isExtra(e) ? `Extra, ${e.extra}` : e.bom || e.fg || null), width: looking ? 130 : 160, cell: (e) => (isExtra(e) ? <span className="hd-muted">{e.extra}</span> : e.bom || e.fg ? <span className="new-two"><span>{e.line === "TR" ? orderLink(e, { bom: e.bom || e.fg }, e.bom || e.fg) : e.placedMo ? orderLink(e, { mo: e.placedMo }, e.bom || e.fg) : e.bom || e.fg}</span>{e.bom && e.fg && e.fg !== e.bom && <span className="hd-muted">{e.fg}</span>}</span> : NONE) },
     { id: "qty", header: "Quantity", value: (e) => e.qty, kind: "number", width: looking ? 88 : 100, total: looking ? undefined : "sum", cell: (e) => {

@@ -9,6 +9,7 @@ import { DataPage } from "hadi-ui/templates";
 import { reviewLog, saveLog } from "@/app/records/actions";
 import type { Change } from "@/components/logChange";
 import { downloadXlsx } from "@/components/downloadXlsx";
+import { Dots } from "@/components/pages/Dots";
 import { useAddress } from "@/components/pages/useAddress";
 import { attendanceHours } from "@/lib/domain/attendanceFigures";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
@@ -107,6 +108,7 @@ export function AttendanceView({ d, feed, counts, papers, shots, byPaper, canFix
   const columns: Column<AttEntry>[] = [
     { id: "dept", header: "Department", value: (a) => a.dept, width: 200, pinned: true, cell: (a) => <span className="new-two"><b>{a.dept}</b><RowKey id={a.id} />{a.recording !== null && a.recording === photo && <i data-on-photo hidden />}{a.id === at && <i data-current hidden />}{a.voided && <i data-voided hidden />}{paperName(a) && <span className="hd-muted">{paperName(a)}</span>}</span> },
     { id: "shift", header: "Shift", value: (a) => a.shift, width: 75 },
+    { id: "who", header: "Who came", value: (a) => a.present ?? 0, width: 190, sortable: false, filterable: false, hidden: beside, cell: (a) => <Dots of={[{ n: a.present ?? 0, label: "Present", color: "var(--hd-success-fill)" }, { n: a.absent ?? 0, label: "Absent", color: "var(--hd-danger-fill)" }, { n: a.vacation ?? 0, label: "Vacation", color: "var(--hd-muted)", open: true }]} /> },
     ...ATT_FIGURES.map((k): Column<AttEntry> => ({ id: k, header: ATT_HEAD[k], value: (a) => figure(a, k), kind: "number", width: 100, total: "sum", hidden: beside && k !== "present" && k !== "absent" && k !== "overtime",
       cell: (a) => <EditCell label={`${ATT_HEAD[k]} of ${whatOf(a)}`} value={figure(a, k)} kind="number" disabled={!canEdit(a)} onSave={(v) => saveCell(a, k, v as number | null)} /> })),
     { id: "hours", header: "Man-hours", value: (a) => Math.round(hours(a) * 10) / 10, kind: "number", width: 115, total: "sum" },

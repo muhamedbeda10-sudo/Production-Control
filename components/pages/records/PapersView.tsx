@@ -8,6 +8,7 @@ import { DataPage } from "hadi-ui/templates";
 import { tickNoProduction } from "@/app/records/noProductionActions";
 import type { Change } from "@/components/logChange";
 import { downloadXlsx } from "@/components/downloadXlsx";
+import { NamedPart } from "@/components/pages/PartSign";
 import { useAddress } from "@/components/pages/useAddress";
 import { componentName } from "@/lib/domain/componentName";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
@@ -76,11 +77,12 @@ export function PapersView({ d, feed, canFix, floor, noProduction }: Omit<RowsVi
     if (e.went?.at === "step") return "Counted when its stage is done";
     return <span className="new-answers"><span>{e.review?.[0] ?? "No order or part is known for it"}</span>{canFix && <Button onClick={() => void leave(() => { show(e); setFixing({ kind: "fix", row: e }); })}>Say what it is</Button>}{e.bom && <Link href={partsMapHref(e.line, e.bom)}>Its parts map</Link>}</span>;
   };
+  const longest = Math.max(1, ...rows.map((e) => (isExtra(e) && inSheets(e) ? 0 : (isExtra(e) ? e.qty : recordedPieces(e) ?? e.qty) ?? 0)));
   const columns: Column<LogEntry>[] = [
-    { id: "part", header: "Part", value: (e) => componentName(e.part) || "No part name", width: 200, pinned: true, cell: (e) => <span className="new-two"><b>{componentName(e.part) || "No part name"}</b><RowKey id={e.id} />{(e.partsName || e.partsNo) && <span className="hd-muted">{e.partsName || e.partsNo}</span>}</span> },
+    { id: "part", header: "Part", value: (e) => componentName(e.part) || "No part name", width: 215, pinned: true, cell: (e) => <NamedPart part={e.part}><b>{componentName(e.part) || "No part name"}</b><RowKey id={e.id} />{(e.partsName || e.partsNo) && <span className="hd-muted">{e.partsName || e.partsNo}</span>}</NamedPart> },
     { id: "bom", header: "BoM", value: (e) => e.bom || e.fg || null, width: 140, hidden: photo !== null },
     { id: "machine", header: "Machine", value: (e) => e.machine || null, width: 95, hidden: photo !== null },
-    { id: "pieces", header: "Pieces", value: (e) => (isExtra(e) ? e.qty : recordedPieces(e) ?? e.qty), kind: "number", width: 80, cell: (e) => { const n = isExtra(e) ? e.qty : recordedPieces(e) ?? e.qty; return isExtra(e) && inSheets(e) ? `${formatFigure(n ?? 0)} sheets` : n === null ? null : formatFigure(n); } },
+    { id: "pieces", header: "Pieces", value: (e) => (isExtra(e) ? e.qty : recordedPieces(e) ?? e.qty), kind: "number", width: 140, cell: (e) => { const n = isExtra(e) ? e.qty : recordedPieces(e) ?? e.qty; return isExtra(e) && inSheets(e) ? `${formatFigure(n ?? 0)} sheets` : n === null ? null : <span className="long-bar" data-tone={e.went ? TONE[e.went.at] : "neutral"}><i aria-hidden style={{ inlineSize: `${Math.max(3, (n / longest) * 72)}px` }} /><b>{formatFigure(n)}</b></span>; } },
     { id: "went", header: "Where they went", value: (e) => (e.went ? WENT_LABEL[e.went.at] : null), width: 180, cell: (e) => e.went && <Status tone={TONE[e.went.at]}>{WENT_LABEL[e.went.at]}</Status> },
     { id: "words", header: "In words", value: (e) => feed.waits[e.id] ?? e.placed ?? null, width: 300, cell: (e) => <span className="new-wrap">{words(e)}</span> },
   ];

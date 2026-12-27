@@ -8,6 +8,7 @@ import { Button, Chart, CountFilter, DataTable, Empty, Notice, SidePanel, Status
 import { DataPage } from "hadi-ui/templates";
 import { deleteDowntime } from "@/app/records/downtimeActions";
 import { downloadXlsx } from "@/components/downloadXlsx";
+import { PartSign, workDrawing } from "@/components/pages/PartSign";
 import { useAddress, useGo } from "@/components/pages/useAddress";
 import { downtimeLabel, stopDurationLabel } from "@/lib/domain/downtime";
 import { liveStopHours } from "@/lib/domain/downtimePeriods";
@@ -80,13 +81,14 @@ export function StopsView({ d, data, span, counts, papers, shots, byPaper, canFi
   };
   const { wrap, ticked, opens } = useRowWork(rows, { current: at, onOpen: open, onEdit: (r) => edit(r), onVoid: (rs) => void remove(rs), menu });
   const beside = photo !== null, dayOf = (r: DowntimeRowDTO) => r.dateISO ?? d.day;
+  const longest = Math.max(1, ...rows.map((r) => r.hours));
   const columns: Column<Row>[] = [
-    { id: "machine", header: "Machine", value: (r) => r.machineName, width: 190, pinned: true, cell: (r) => <span className="new-two"><b>{r.machineName}</b><RowKey id={r.id} />{r.recording != null && r.recording === photo && <i data-on-photo hidden />}{r.id === at && <i data-current hidden />}<span className="hd-muted">{whereOf(r)}{r.machineId === null && <> <Status tone="warning">Not on the list</Status></>}</span></span> },
+    { id: "machine", header: "Machine", value: (r) => r.machineName, width: 190, pinned: true, cell: (r) => { const sign = workDrawing(r.machineName, whereOf(r)); return <span className="sign-two">{sign && <PartSign of={sign} size={28} />}<span className="new-two"><b>{r.machineName}</b><RowKey id={r.id} />{r.recording != null && r.recording === photo && <i data-on-photo hidden />}{r.id === at && <i data-current hidden />}<span className="hd-muted">{whereOf(r)}{r.machineId === null && <> <Status tone="warning">Not on the list</Status></>}</span></span></span>; } },
     { id: "day", header: "Day", value: dayOf, kind: "date", width: 85, hidden: span === 1 && data.rows.every((r) => dayOf(r) === d.day), cell: (r) => formatDayShort(dayOf(r)) },
     { id: "shift", header: "Shift", value: (r) => r.shift ?? null, width: 75 },
     { id: "start", header: "From", value: (r) => r.startTime ?? null, width: 110, cell: (r) => r.startTime ?? <span className="hd-muted">No clock time</span> },
     { id: "end", header: "To", value: (r) => (r.isOpen ? "Still stopped" : r.endTime ?? null), width: 190, cell: (r) => (r.isOpen ? <span className="new-answers"><Status tone="warning">Still stopped</Status>{canEdit(r) && <Button onClick={() => edit(r, true)}>It runs again</Button>}</span> : r.endTime ? <>{r.endTime}{r.endDateISO && r.endDateISO !== dayOf(r) && <span className="hd-muted"> {formatDayShort(r.endDateISO)}</span>}</> : NONE) },
-    { id: "hours", header: "Hours", value: (r) => Math.round(r.hours * 100) / 100, kind: "number", width: 90, cell: (r) => stopDurationLabel(r.hours) },
+    { id: "hours", header: "Hours", value: (r) => Math.round(r.hours * 100) / 100, kind: "number", width: 150, cell: (r) => <span className="long-bar" data-tone="warning"><i aria-hidden style={{ inlineSize: `${Math.max(3, (r.hours / longest) * 44)}px` }} /><b>{stopDurationLabel(r.hours)}</b></span> },
     { id: "within", header: span === 1 ? "On this day" : `In these ${span} days`, value: (r) => Math.round(r.dayHours * 100) / 100, kind: "number", width: 120, total: (rs) => stopDurationLabel(rs.reduce((n, r) => n + r.dayHours, 0)), cell: (r) => stopDurationLabel(r.dayHours) },
     { id: "why", header: "Why", value: (r) => downtimeLabel(r.reasonCode, r.reason), width: 230, cell: (r) => <span className="new-two"><span>{downtimeLabel(r.reasonCode, r.reason)}</span>{r.reasonCode && r.reason && <span className="hd-muted" dir="auto">{r.reason}</span>}</span> },
     { id: "by", header: "Recorded by", value: (r) => r.recordedBy ?? null, width: 130, hidden: beside },

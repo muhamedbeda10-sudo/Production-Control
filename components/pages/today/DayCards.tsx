@@ -1,60 +1,99 @@
 "use client";
 
-import { useState, useTransition, type ReactNode } from "react";
+import { Suspense, use, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { CircleCheck, CircleDashed, TriangleAlert } from "lucide-react";
-import { Button, Link, Notice, Status, useToast } from "hadi-ui";
+import { Button, Link, Loading, Notice, Status, useToast } from "hadi-ui";
 import { tickNoProduction } from "@/app/records/noProductionActions";
 import { askOfPaper, sayOfPaper } from "@/app/today/actions";
+import { lineColor } from "@/components/pages/report/look";
+import { LINE_DRAWN, LineSign, workDrawing } from "@/components/pages/PartSign";
 import { useViewHref } from "@/components/pages/records/RecordsViews";
+import { DayBars, Gauge, Slots, Tile, TileBars, Tiles } from "@/components/pages/Tile";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
-import type { PageDay } from "@/lib/domain/pageDay";
+import { LINE_NAME } from "@/lib/domain/lines";
+import { plansHref } from "@/lib/domain/links";
+import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { deptLabel } from "@/lib/domain/paperCells";
 import type { TodayPage as Feed } from "@/lib/server/todayPage";
+import { machineToLookAt, standing, type DayGlance } from "@/lib/tracking/dayGlance";
 import { reviewCounts } from "@/lib/tracking/logReview";
 import { ANSWER_SAID, type PaperAnswer } from "@/lib/domain/paperAnswers";
 import type { ShiftName } from "@/lib/tracking/intake";
+import { perDay, roadsTitle } from "@/lib/tracking/planRoads";
 import type { LogEntry } from "@/lib/tracking/recordingLog";
 import { OUTSIDE, OUTSIDE_LABEL, outsideOf } from "@/lib/tracking/rowPlaces";
 
 const some = (n: number, one: string, many = `${one}s`) => `${formatFigure(n)} ${n === 1 ? one : many}`;
 /** A department's paper with the lines it is for: the two shops name some of their departments alike. */
 const deptName = (dept: string) => `${deptLabel(dept)}${/ TX$|^Transformer/i.test(dept) ? " TR" : /LV|MB|USS/i.test(dept) ? " LV/MB" : ""}`;
+const hours = (h: number) => `${formatFigure(Math.round(h * 100) / 100)} h`;
 /** Before "Show more". */
-const SHOWN = 4;
+const SHOWN = 4, ASKED = 2;
 
-function Card({ title, asks, blank = false, children }: { title: string; asks: boolean; /** Nothing to judge yet. */ blank?: boolean; children: ReactNode }) {
-  return <article className="day-card" data-asks={asks || undefined} data-blank={blank || undefined}><h2>{blank ? <CircleDashed size={18} aria-hidden /> : asks ? <TriangleAlert size={18} aria-hidden /> : <CircleCheck size={18} aria-hidden />}{title}</h2>{children}</article>;
-}
-
-/** Is the day recorded right: the papers it owes, the rows that ask, the shifts with no attendance, the work on no order. */
-export function DayCards({ page, d, rows, look, canAnswer, floor }: { page: Feed; d: PageDay; rows: readonly LogEntry[]; look: readonly LogEntry[]; canAnswer: boolean; floor: boolean }) {
+/** The head of Today: what asks, one drawing each. Late orders and the month follow the page; the papers, the machines and
+ *  what is recorded right stand with it. */
+export function DayCards({ page, glance, d, rows, look, canAnswer, floor, onMachine }: { page: Feed; glance: Promise<DayGlance | null>; d: PageDay; rows: readonly LogEntry[]; look: readonly LogEntry[]; canAnswer: boolean; floor: boolean; onMachine: (key: string) => void }) {
   const href = useViewHref(), kinds = reviewCounts(look).kinds, outside = OUTSIDE.map((k) => ({ k, n: rows.filter((e) => outsideOf(e) === k).length }));
   const nobody = page.noAttendance.map((a) => `${deptName(a.dept)}, ${a.shift.toLowerCase()}`), off = outside.reduce((n, x) => n + x.n, 0);
+  const machine = machineToLookAt(page.machines), stood = standing(page.machines), people = page.shift;
   return (
-    <div className="day-cards">
-      <Papers page={page} d={d} canAnswer={canAnswer} />
-      <Card title={!rows.length ? "No row is recorded yet" : look.length ? `${formatFigure(look.length)} of ${some(rows.length, "row")} ${look.length === 1 ? "needs" : "need"} an answer` : `${rows.length === 1 ? "The row is" : `All ${formatFigure(rows.length)} rows are`} answered`} asks={look.length > 0} blank={!rows.length}>
-        {look.length > 0 && <p>{kinds.map((k) => `${formatFigure(k.count)} ${k.kind.toLowerCase()}`).join(", ")}. The paper opens beside the row.</p>}
-        {rows.length > 0 && <Link href={href(look.length ? "look" : "rows")}>{look.length ? "Answer them" : "See the rows"}</Link>}
-      </Card>
-      {floor && <Card title={nobody.length ? `${some(nobody.length, "shift")} ${nobody.length === 1 ? "has" : "have"} no attendance` : rows.length ? "Every shift has its attendance" : "No attendance yet"} asks={nobody.length > 0} blank={!nobody.length && !rows.length}>
-        {nobody.length > 0 && <p>{nobody.join("; ")}</p>}
-        <Link href={href("attendance")}>{nobody.length ? "Type it" : "See the people"}</Link>
-      </Card>}
-      <Card title={off ? "Work on no order" : "No work on no order"} asks={false} blank={!rows.length}>
-        <dl className="day-kinds">{outside.filter((x) => x.n > 0 || x.k !== "parts").map((x) => <div key={x.k}><dt>{OUTSIDE_LABEL[x.k]}</dt><dd>{x.n ? <Link href={href("outside", { kind: x.k })}>{formatFigure(x.n)}</Link> : "0"}</dd></div>)}</dl>
-        <Link href={href("outside")}>See them: day, 7 days, month</Link>
-      </Card>
-    </div>
+    <Tiles label="The day at a glance">
+      {page.lines.length > 0 && <Suspense fallback={<><Tile size="tall" title="Late orders"><Loading rows={5} label="Reading the late orders" /></Tile><Tile size="wide" title="The month"><Loading rows={3} label="Reading the plans" /></Tile></>}><GlanceCards of={glance} d={d} /></Suspense>}
+      <Papers page={page} d={d} canAnswer={canAnswer} wide={!machine} />
+      {machine && <Tile sign={workDrawing(machine.machine, machine.centre)} title={`${machine.machine}, last 7 days`} note={`Usual day ${formatFigure(Math.round(machine.usual!))} pieces`} action={<Button onClick={() => onMachine(machine.key)}>See its days</Button>}>
+        <DayBars line={machine.usual!} days={machine.days.slice(-7).map((x) => ({ day: x.day, value: x.pieces, low: x.far === "under" }))} />
+      </Tile>}
+      {floor && <Tile size="small" sign={stood.machines[0] ? workDrawing(stood.machines[0].machine) : "press"} title={page.stopsUnread ? "Machine stops" : stood.machines.length ? "Machines that stood" : "No machine stood"} note={page.stopsUnread ? "They could not be read just now" : stood.machines.length ? `${hours(stood.hours)} in 7 days` : "In the last 7 days"} action={<Link href={href("stops", { span: "7", shift: "" })}>See the stops</Link>}>
+        {stood.machines.length > 0 && <TileBars tone="warning" says={hours} items={stood.machines.slice(0, SHOWN).map((m) => ({ key: m.key, label: m.machine, value: m.hours }))} />}
+      </Tile>}
+      <Tile size="small" asks={look.length > 0} title={!rows.length ? "No row is recorded yet" : look.length ? `${formatFigure(look.length)} ${look.length === 1 ? "row needs" : "rows need"} an answer` : `${rows.length === 1 ? "The row is" : `All ${formatFigure(rows.length)} rows are`} answered`} note={look.length ? `Of ${some(rows.length, "row")}. The paper opens beside the row` : undefined}
+        action={rows.length > 0 && (look.length ? <Link href={href("look")}>Answer them</Link> : <Link href={href("rows")}>See the rows</Link>)}>
+        {look.length > 0 && <TileBars tone="warning" items={topOf(kinds.map((k) => ({ key: k.kind, label: k.kind, value: k.count })))} />}
+      </Tile>
+      {floor && <Tile size="small" sign="people" asks={nobody.length > 0} title={nobody.length ? `${some(nobody.length, "shift")} ${nobody.length === 1 ? "has" : "have"} no attendance` : rows.length ? "Every shift has its attendance" : "No attendance yet"} note={nobody.join("; ") || undefined}
+        action={<Link href={href("attendance")}>{nobody.length ? "Type it" : "See the people"}</Link>}>
+        {people && people.present + people.absent > 0 && <TileBars tone="brand" items={[{ key: "present", label: "Present", value: people.present }, { key: "absent", label: "Absent", value: people.absent, quiet: true }]} />}
+      </Tile>}
+      <Tile size="small" title={off ? "Work on no order" : "No work on no order"} note={off ? some(off, "row") : undefined} action={<Link href={href("outside")}>Day, 7 days, month</Link>}>
+        {off > 0 && <TileBars tone="brand" items={outside.filter((x) => x.n > 0).map((x) => ({ key: x.k, value: x.n, label: <Link href={href("outside", { kind: x.k })}>{OUTSIDE_LABEL[x.k]}</Link> }))} />}
+      </Tile>
+    </Tiles>
+  );
+}
+
+/** The most of them named, the rest summed as one, so the bars add up to the title. */
+const topOf = (xs: { key: string; label: string; value: number }[]) => (xs.length <= SHOWN ? xs : [...xs.slice(0, SHOWN - 1), { key: "rest", label: "Other", value: xs.slice(SHOWN - 1).reduce((n, x) => n + x.value, 0), quiet: true }]);
+
+/** The late orders and the month's plans, as Orders and Plans say them. */
+function GlanceCards({ of, d }: { of: Promise<DayGlance | null>; d: PageDay }) {
+  const g = use(of);
+  if (!g) return <Tile size="wide" title="The late orders and the plans could not be read"><p>Refresh the page to try again.</p></Tile>;
+  const { late, roads } = g, plans = roads.filter((r) => r.state !== "none"), left = plans[0]?.workDays ?? 0;
+  return (
+    <>
+      <Tile size="tall" sign={LINE_DRAWN[late.lines[0]?.line ?? roads[0]?.line ?? "TR"]} title="Late orders" note={late.orders ? `${late.lines.map((l) => (late.lines.length > 1 ? `${LINE_NAME[l.line]} ${formatFigure(l.orders)}` : LINE_NAME[l.line])).join(", ")}, oldest ${some(late.oldest, "day")}` : "None is past its due day"}
+        figure={{ value: formatFigure(late.orders), of: late.orders ? `${some(late.units, "unit")} left${late.noReason ? `, ${formatFigure(late.noReason)} with no reason yet` : ""}` : "late", ...(late.orders ? { tone: "danger" } : {}) }}
+        foot={late.first && <><b>{late.first.title}: {formatFigure(late.first.orders)} of them</b><small>{some(late.first.units, "unit")} left on those</small></>} action={<Link href={dayHref("/orders", d)}>{late.orders ? "See who to call" : "See the orders"}</Link>}>
+        {late.types.length > 0 && <TileBars tone="danger" says={(n) => some(n, "order")} items={late.types.map((t) => ({ key: t.label, label: t.label, value: t.orders, quiet: t.rest }))} />}
+      </Tile>
+      <Tile size="wide" title={roadsTitle(roads)} note={left > 0 ? `${some(left, "working day")} left` : undefined} action={<Link href={dayHref(plansHref(), d)}>See the plans</Link>}>
+        {plans.length > 0 && <div className="tile-gauges">{plans.map((r) => (
+          <Gauge key={r.line} share={r.planned > 0 ? r.done / r.planned : null} color={lineColor(r.line)}>
+            <strong><LineSign line={r.line} size={34} />{LINE_NAME[r.line]}</strong>
+            <span>{formatFigure(r.done)} of {formatFigure(r.planned)} made</span>
+            {r.state !== "finished" && r.needs !== null && <span data-short={r.state === "short" || undefined}>Needs {perDay(r.needs)} a day{r.pace !== null && `, makes ${perDay(r.pace)}`}</span>}
+          </Gauge>
+        ))}</div>}
+      </Tile>
+    </>
   );
 }
 
 /** The papers the day owes: a department's, or a machine's that works the shift most days (R025). */
-function Papers({ page, d, canAnswer }: { page: Feed; d: PageDay; canAnswer: boolean }) {
+function Papers({ page, d, canAnswer, wide }: { page: Feed; d: PageDay; canAnswer: boolean; /** No machine stands beside it. */ wide: boolean }) {
   const router = useRouter(), toast = useToast(), [all, setAll] = useState(false), [error, setError] = useState(""), [busy, start] = useTransition(), [asked, setAsked] = useState("");
   const owed = page.owed;
-  if (!owed) return <Card title="The papers could not be read" asks><p>Refresh the page to try again.</p></Card>;
+  if (!owed) return <Tile size={wide ? "wide" : undefined} title="The papers could not be read" asks><p>Refresh the page to try again.</p></Tile>;
   // a department that hands in a paper for two lines is asked about once
   const depts = [...new Map(owed.missing.map((m) => [`${m.dept}|${m.shift}`, m])).values()].map((m) => ({
     key: `${m.dept}|${m.shift}`, who: m.dept, shift: m.shift, dept: true, half: m.half, name: deptName(m.dept), coming: owed.coming.some((c) => c.dept === m.dept && c.shift === m.shift),
@@ -63,7 +102,7 @@ function Papers({ page, d, canAnswer }: { page: Feed; d: PageDay; canAnswer: boo
   }));
   const items = [...depts, ...owed.machines.map((m) => ({ key: `${m.machine}|${m.shift}`, who: m.machine, shift: m.shift, dept: false, half: false, name: m.machine, coming: m.coming, note: `Worked ${m.worked} of the last ${m.of} ${m.shift === "Day" ? "days" : "nights"}` }))].sort((a, b) => Number(a.coming) - Number(b.coming));
   const quiet = [...owed.quiet.map((q) => ({ ...q, tick: false })), ...page.quiet.map((q) => ({ ...q, tick: true }))].map((q) => ({ ...q, key: `${q.who}|${q.shift}|${q.tick}`, name: q.tick || / TX$|LV|MB|USS/.test(q.who) ? deptName(q.who) : q.who }));
-  const shown = all ? items : items.slice(0, SHOWN);
+  const shown = all ? items : items.slice(0, ASKED), later = Math.max(0, owed.expected - owed.received - owed.missing.length);
   const run = (key: string, fn: () => Promise<{ ok: true } | { ok: false; error: string }>, said: string, undo: () => void) => { setAsked(key); start(async () => {
     const r = await fn().catch(() => ({ ok: false as const, error: "Not saved: check your connection and try again." }));
     setError(r.ok ? "" : r.error);
@@ -82,7 +121,8 @@ function Papers({ page, d, canAnswer }: { page: Feed; d: PageDay; canAnswer: boo
     run(`${x.key}ask`, () => (tick ? ticked(false) : askOfPaper(of)), `${x.name}, ${x.shift.toLowerCase()}: asked about again`, () => back(() => (tick ? ticked(true) : sayOfPaper({ ...of, say: items.some((i) => i.key === x.key) ? "coming" : "nowork" }))));
   };
   return (
-    <Card title={items.length ? `${some(items.length, "paper")} ${items.length === 1 ? "has" : "have"} not come in` : owed.later.length ? "No paper is owed yet" : owed.expected ? "Every paper is in" : `No paper is expected on ${formatDayShort(d.day)}`} asks={items.length > 0} blank={!items.length && owed.later.length > 0}>
+    <Tile size={wide ? "wide" : undefined} asks={items.length > 0} title={items.length ? `${some(items.length, "paper")} ${items.length === 1 ? "has" : "have"} not come in` : owed.later.length ? "No paper is owed yet" : owed.expected ? "Every paper is in" : `No paper is expected on ${formatDayShort(d.day)}`} note={owed.expected > 0 && `${formatFigure(owed.received)} of ${formatFigure(owed.expected)} in${depts.length === owed.missing.length ? "" : ", counted by line"}${owed.machines.length ? `, and ${some(owed.machines.length, "machine")} asked about` : ""}`}>
+      {owed.expected > 0 && <Slots filled={owed.received} owed={owed.missing.length} later={later} />}
       <ul className="day-asks">
         {shown.map((x) => (
           <li key={x.key}>
@@ -92,11 +132,10 @@ function Papers({ page, d, canAnswer }: { page: Feed; d: PageDay; canAnswer: boo
           </li>
         ))}
       </ul>
-      {items.length > SHOWN && <button type="button" className="new-link" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show ${formatFigure(items.length - SHOWN)} more`}</button>}
+      {items.length > ASKED && <button type="button" className="new-link" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show ${formatFigure(items.length - ASKED)} more`}</button>}
       {owed.later.length > 0 && <p className="hd-muted">{some(new Set(owed.later.map((m) => `${m.dept}|${m.shift}`)).size, "paper")} more once {owed.later.some((m) => m.shift === "Day") ? "their shifts are" : "the night shift is"} over</p>}
       {quiet.length > 0 && <details className="day-quiets"><summary>{formatFigure(quiet.length)} did not work</summary><ul className="day-asks">{quiet.map((q) => <li key={q.key}><span><b>{q.name}, {q.shift.toLowerCase()}</b></span>{canAnswer && <Button busy={busy && asked === `${q.key}ask`} onClick={() => again(q, q.tick)}>Ask again</Button>}</li>)}</ul></details>}
       {error && <Notice tone="danger">{error}</Notice>}
-      {!items.length && !owed.later.length && owed.expected > 0 && <p className="hd-muted">{formatFigure(owed.received)} of {formatFigure(owed.expected)}</p>}
-    </Card>
+    </Tile>
   );
 }
