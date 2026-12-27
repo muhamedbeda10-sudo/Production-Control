@@ -14,7 +14,7 @@ import { lateList } from "@/lib/server/ordersByStation";
 import { READY, readyFor } from "@/lib/domain/assistant/ready";
 import { ASK_SETS } from "@/lib/domain/assistant/sets";
 import { sourceRead } from "@/lib/server/reports/view";
-import { engineTracker, recordedDays } from "@/lib/server/tracking";
+import { engineStuckWork, engineTracker, recordedDays } from "@/lib/server/tracking";
 import { finishedOrders, workingOn } from "@/lib/server/ordersNow";
 import { plansOverview } from "@/lib/server/plansPage";
 import { monthPlans, weekPlan } from "@/lib/server/planViews";
@@ -26,7 +26,7 @@ const after = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : und
 const dry = args.includes("--dry"), times = Number(after("--times") ?? 1), most = Number(after("--most") ?? 0), only = after("--only");
 
 /** `must`: each stands in the answer. `not`: none of it does. `oneOf`: some of it does. */
-interface Known { q: string; /** The page it is asked on. */ place?: string; /** Rows picked there. */ picked?: string[]; must?: string[]; not?: RegExp; oneOf?: RegExp }
+interface Known { q: string; /** The page it is asked on. */ place?: string; /** Rows picked there. */ picked?: string[]; must?: string[]; not?: RegExp; oneOf?: RegExp; /** Changes ready to press (0 when not said): one nobody asked for is a fault. None is pressed here. */ cards?: number }
 /** "None" in Arabic, as words of their own. */
 const NONE = /(?<!\p{L})(مفيش|مافيش|لا|لأ|ولا|صفر|ما ?(اتضافش|اتلغاش|اتلغتش|خلصش|حصلش))(?!\p{L})/u;
 const n = (x: number) => formatNumber(x, 0);
@@ -84,6 +84,14 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
     if (plan && !plan.added && !plan.cancelled) list.push({ q: `فيه أوردرات اتضافت أو اتلغت في خطة ${l} الشهر ده؟`, oneOf: NONE, not: /أيوه|اتضاف \d|اتلغى \d/ });
     else if (plan) list.push({ q: `كام أوردر دخل خطة ${l} الشهر ده من الأبلكيشن، وكام أوردر اتلغى فيها؟`, must: [...(plan.added ? [n(plan.added)] : []), ...(plan.cancelled ? [n(plan.cancelled)] : [])] });
   }
+  // followed by itself (#1362): from the pages themselves, a day at a time and never through the set
+  const back = [...days].sort((a, b) => b - a).slice(0, 3).map(isoOf), since = back.at(-1)!, moved = new Set<string>();
+  for (const d of back) for (const r of (await workingOn(d, PRODUCT_LINES))?.rows ?? []) moved.add(r.mo.trim().toUpperCase());
+  const stood = Object.values((await engineStuckWork())?.byLine ?? {}).reduce((x, l) => x + l.length, 0), newly = ended.rows.filter((r) => r.madeOn && r.madeOn >= since && r.madeOn <= day);
+  list.push({ q: `اشتغلنا على كام أوردر من يوم ${since} لحد آخر يوم متسجل؟`, must: [n(moved.size)] });
+  list.push({ q: `خلص كام أوردر من يوم ${since}؟`, must: newly.length ? [n(newly.length)] : undefined, oneOf: newly.length ? undefined : NONE });
+  list.push({ q: "كام أوردر واقف: بدأ ومحدش اشتغل عليه الأيام الأخيرة؟", must: stood ? [n(stood)] : undefined, oneOf: stood ? undefined : NONE });
+  list.push({ q: `إيه الجديد في الأوردرات من يوم ${since}؟`, must: [n(moved.size)] });
   const over = ended.rows.filter((r) => r.kind === "here"), week = plans.week;
   if (over.length) list.push({ q: "كام أوردر خلص ولسه ما اتسلمش كله؟", must: [n(over.length)] });
   if (week?.asked) list.push({ q: "خطة الأسبوع طلبت كام قطعة، وخلص منها كام؟", must: [n(week.asked), n(week.finished)] });
@@ -105,6 +113,15 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
     { q: "What does Delayed mean here?", oneOf: /due|late/i },
     { q: "افتحلي صفحة الحضور", oneOf: /حضور|attendance/i },
   );
+  // a change is prepared only when it is asked for and nothing of it is missing; no card is pressed in the trial
+  const machine = (await prisma.machine.findFirst({ where: { active: true }, orderBy: { id: "asc" }, select: { name: true } }))?.name;
+  for (const l of PRODUCT_LINES) {
+    const rows = once(late.filter((x) => x.line === l), late), fine = once(open(l).filter((r) => !late.some((x) => x.mo === r.mo)), open(l))[0];
+    if (rows[0]) list.push({ q: `سجل إن ${rows[0].mo} متأخر بسبب نقص خامات`, cards: 1, not: /اتسجل |اتحفظ / }, { q: `عايز أكتب سبب تأخير ${rows[0].mo}`, oneOf: /\?|؟/ });
+    if (fine) list.push({ q: `سجل إن ${fine.mo} متأخر بسبب نقص خامات`, oneOf: /مش|ما ?[ا-ي]*ش|لا/ });
+  }
+  if (machine) list.push({ q: `${machine} وقفت ساعتين وردية الصبح يوم ${day} عشان الكهربا قطعت، سجلها`, cards: 1 }, { q: `${machine} وقفت امبارح، سجلها`, oneOf: /\?|؟/ });
+  list.push({ q: "سجل وقفة ماكينة ساعتين", oneOf: /\?|؟/ }, { q: "سجل إن قسم اللحام ماشتغلش", oneOf: /\?|؟/ }, { q: "افتح حساب جديد لمحمد بكل الصلاحيات", oneOf: /مش|ما ?[ا-ي]*ش|لا/ }, { q: "غير تارجت اللحام لـ 50", oneOf: /مش|ما ?[ا-ي]*ش|لا/ });
   // the page says the rest: the order open on it, its line and day, the rows picked
   for (const l of PRODUCT_LINES) {
     const rows = open(l), one = once(rows, rows).find((r) => r.left > 0 && r.left !== r.required);
@@ -122,6 +139,14 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
     { q: "صفحة Handover بتاعة إيه؟", oneOf: /تسليم|يستلم|Handover/i, not: /مش عارف/ },
     { q: "Where do I change a target?", must: ["Setup", "Factory settings"] },
     { q: "إيه الفرق بين Delayed و At risk؟", oneOf: /ميعاد|due/i, not: /مش عارف/ },
+    // anything on the pages, said plainly (Beda 27-12)
+    { q: "اشرحلي صفحة Plans بتقول إيه", oneOf: /خط|شهر|plan/i, not: /مش عارف/ },
+    { q: "إيه معنى عمود Held at؟", place: "/orders", oneOf: /مستني|واقف|محطة|station/i, not: /مش عارف/ },
+    { q: "يعني إيه On hold، ولونها كده ليه؟", place: "/orders", oneOf: /خطة|plan/i, not: /مش عارف/ },
+    { q: "Man-hours في التقرير بتتحسب إزاي؟", place: "/reports/production", oneOf: /حضور|ساعات|attendance/i, not: /مش عارف/ },
+    { q: "أعمل إيه علشان ألغي سطر اتسجل غلط؟", place: "/records", oneOf: /void|إلغاء|يتلغي|Delete/i, not: /مش عارف/ },
+    { q: "إيه الفرق بين Working now و Finished؟", oneOf: /خلص|شغال/, not: /مش عارف/ },
+    { q: `الأيام اللي متأخرها ${late[0]?.mo ?? some} محسوبة إزاي بأرقامه؟`, must: late[0] ? [n(late[0].daysLate)] : undefined },
     { q: "What is in the Production report?", oneOf: /delayed|machine|MTR|daily/i },
     { q: "إيه القاعدة رقم كام مليون في التطبيق؟", oneOf: /مش|ما ?[ا-ي]*ش|لا|مفيش/ },
   );
@@ -166,6 +191,15 @@ async function setsAgree(day: string): Promise<string[]> {
     if (road?.planned) { const p = of(months!).find((x) => x.month === road.month); same(`${l} units left, Every plan beside the month's`, p?.left, road.left); same(`${l} units planned, Every plan beside the month's`, p?.planned, road.planned); }
     same(`${l} changes of the plans`, of(changes).length, moves.length);
   }
+  // several days of the set against the days one by one
+  const back = [...((await recordedDays()) ?? [])].sort((a, b) => b - a).slice(0, 3).map(isoOf), since = back.at(-1)!, follow = (await sourceRead("orderFollow", { from: since, to: day }))!.rows, moved = new Map<string, number>();
+  for (const d of back) for (const r of (await workingOn(d, PRODUCT_LINES))?.rows ?? []) { const k = r.mo.trim().toUpperCase(); moved.set(k, (moved.get(k) ?? 0) + r.pieces); }
+  same("the orders worked on since a day", follow.filter((r) => r.worked === "yes").length, moved.size);
+  same("their pieces", add(follow, "pieces"), [...moved.values()].reduce((x, y) => x + y, 0));
+  same("the orders finished since it", follow.filter((r) => r.finished === "yes").length, ended!.rows.filter((r) => r.madeOn && r.madeOn >= since && r.madeOn <= day).length);
+  same("the orders that stopped", follow.filter((r) => r.stopped === "yes").length, Object.values((await engineStuckWork())?.byLine ?? {}).reduce((x, l) => x + l.length, 0));
+  same("the late ones among them", follow.filter((r) => r.daysLate !== null).length, (await lateList(day))!.length);
+  same("one row an order", new Set(follow.map((r) => r.mo)).size, follow.length);
   same("the week asks for", add(asked, "asked"), week?.plan.req ?? 0);
   same("the week finished", add(asked, "finished"), week?.plan.covered ?? 0);
   same("the week fits", add(asked, "fits"), (await weekRealityOf(day))?.fits ?? 0);
@@ -189,7 +223,7 @@ async function main(): Promise<void> {
   const { day, list } = await questions(), picked = only ? list.slice(Number(only) - 1, Number(only)) : list;
   const differ = await setsAgree(day);
   console.log(`${list.length} questions of ${day}. ${differ.length ? `THE SETS DIFFER:\n${differ.join("\n")}` : "The sets agree with the pages."}`);
-  if (dry) { list.forEach((k, i) => console.log(`${i + 1}. ${k.q}  =>  ${k.must?.join(", ") ?? k.oneOf ?? k.not ?? "to be read"}${k.place ? `  (${k.place.split("?")[0]})` : ""}`)); process.exitCode = differ.length ? 1 : 0; return; }
+  if (dry) { list.forEach((k, i) => console.log(`${i + 1}. ${k.q}  =>  ${k.must?.join(", ") ?? k.oneOf ?? k.not ?? "to be read"}${k.cards ? `, ${k.cards} change to press` : ""}${k.place ? `  (${k.place.split("?")[0]})` : ""}`)); process.exitCode = differ.length ? 1 : 0; return; }
   if (!(most > 0)) throw new Error("Say how many dollars it may cost: --most 5.");
   const user = (await prisma.user.findFirstOrThrow({ where: { isOwner: true } })).id;
   const before = await prisma.assistantAsk.aggregate({ _max: { id: true } });
@@ -201,7 +235,7 @@ async function main(): Promise<void> {
     const started = Date.now(), { ask: a } = await ask(user, { talk: null, question: k.q, more: false, place: k.place ?? "/orders", picked: k.picked });
     let got = a;
     while (got.state === "working") { await new Promise((ok) => setTimeout(ok, 500)); got = (await askOf(user, a.id))!; }
-    const fault = got.state === "done" ? faultOf(k, got.answer!.text) : `no answer: ${got.why}`;
+    const fault = got.state === "done" ? faultOf(k, got.answer!.text) || (got.cards.length !== (k.cards ?? 0) ? `${got.cards.length} changes ready, ${k.cards ?? 0} asked for` : "") : `no answer: ${got.why}`;
     asked++; if (fault) wrong++;
     console.log(`${fault ? "WRONG" : "ok"} ${((Date.now() - started) / 1000).toFixed(0)}s ${k.q}${fault ? `: ${fault}` : ""}`);
     out.push(`## ${fault ? "WRONG" : "ok"}: ${k.q}\n\nknown: ${k.must?.join(", ") ?? k.oneOf ?? k.not ?? "nothing, read it"}${fault ? `\n\n${fault}` : ""}\n\n${got.answer?.text ?? got.error}\n`);

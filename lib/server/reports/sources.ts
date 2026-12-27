@@ -46,6 +46,7 @@ import { missingPartsOf } from "@/lib/tracking/missingParts";
 import { ASK_STATE_LABEL } from "@/lib/domain/deptAsks";
 import { delaysView } from "@/lib/server/delays";
 import { deptAsks } from "@/lib/server/deptAsks";
+import { followedOrders } from "@/lib/server/orderFollow";
 import { finishedOrders, workingOn } from "@/lib/server/ordersNow";
 import { plansOverview } from "@/lib/server/plansPage";
 import { monthPlans, weekPlan } from "@/lib/server/planViews";
@@ -749,6 +750,13 @@ async function finished(a: SourceArgs): Promise<Row[]> {
     kind: FINISHED_LABEL[r.kind], here: r.here, madeOn: r.madeOn, handedOn: r.handedOn, madeOrBefore: yes(r.madeOn !== null && r.madeOn === f!.first), handedOrBefore: yes(r.handedOn !== null && r.handedOn === f!.first), closing: CLOSING_LABEL[r.closing],
   }));
 }
+const followed = oncePerInputs((from: string, to: string) => followedOrders(from, to, PRODUCT_LINES), 3);
+async function orderFollow(a: SourceArgs): Promise<Row[]> {
+  return ((await followed(a.from, a.to))?.rows ?? []).map((r) => ({
+    ...withLine(r.line), mo: r.mo, bom: r.bom, soi: r.soi, customer: r.customer, type: r.type, worked: yes(r.pieces > 0), pieces: r.pieces, stages: r.stages.join(", ") || null, finished: yes(r.finished),
+    stopped: yes(r.stopped), lastPaper: r.lastPaper, left: r.left, due: r.due, daysLate: r.daysLate, willBeLate: yes(r.lateOn !== null), lateOn: r.lateOn, next: r.next || null, holds: r.holds || null,
+  }));
+}
 /** Units a working day as the page shows them: whole from 10 up, else to one decimal. */
 const perDayShown = (x: number | null | undefined) => (x == null ? null : x >= 10 ? Math.round(x) : Math.round(x * 10) / 10);
 async function plansOfMonths(a: SourceArgs): Promise<Row[]> {
@@ -785,7 +793,7 @@ const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
   departments, deptPieces, deptAttendance, machineLog, records, mtrWeek, checks, quality,
   moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, delays, asks, targets,
   factStages, factParts, factPapers, bottlenecks, componentFinish, kitComponents, forecastChecks, missingParts,
-  workedOrders, orderWork, finishedOrders: finished, monthPlans: plansOfMonths, planChanges, weekPlan: weekOfPlan,
+  workedOrders, orderWork, finishedOrders: finished, orderFollow, monthPlans: plansOfMonths, planChanges, weekPlan: weekOfPlan,
 };
 
 /** A source's rows for the report's filters; [] when the data cannot be read (the block says it is empty). */

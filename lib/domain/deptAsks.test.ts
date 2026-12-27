@@ -4,7 +4,7 @@ import type { BoardRow } from "./orderBoard";
 
 const facts = (x: Partial<AskFacts>): AskFacts => ({ qty: 20, doneAt: 10, due: "2026-12-28", ended: null, now: { done: 10, need: 40 }, today: "2026-12-27", over: false, papers: [], ...x });
 
-describe("how a request stands (R032)", () => {
+describe("ADR 0146: how a request stands (R032)", () => {
   it("is open before its day, due today on it", () => {
     expect(standsOf(facts({}))).toEqual({ state: "open", came: 0, short: 20 });
     expect(standsOf(facts({ today: "2026-12-28", now: { done: 15, need: 40 } }))).toEqual({ state: "today", came: 5, short: 15 });

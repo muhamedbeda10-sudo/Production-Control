@@ -6,7 +6,9 @@ import { ASSISTANT_MODEL } from "@/lib/domain/assistant/money";
 import { PICKED_MOST } from "@/lib/domain/assistant/places";
 import { cutTo, whole } from "@/lib/domain/assistant/words";
 import { UserError } from "@/lib/server/errors";
+import type { CardShown } from "@/lib/domain/assistant/changes";
 import { answer, stopNow } from "./asker";
+import { cardsOf } from "./cards";
 import { monthOf } from "./month";
 import { relay, type Provider } from "./provider";
 
@@ -17,15 +19,20 @@ const LISTED_MOST = 200, TURNS_MOST = 100;
 const LOST_MS = 180_000;
 const GONE = "This conversation is not there any more.";
 
-export interface AskShown { id: number; question: string; more: boolean; state: AskState; doing: string; why: Why | null; error: string; answer: AssistantAnswer | null; at: string }
+export interface AskShown { id: number; question: string; more: boolean; state: AskState; doing: string; why: Why | null; error: string; answer: AssistantAnswer | null; /** The changes it prepared, as they stand now. */ cards: CardShown[]; at: string }
 export interface TalkShown { id: number; title: string; pinned: boolean; at: string; busy: boolean }
 
 type AskRow = Prisma.AssistantAskGetPayload<object>;
 const shown = (a: AskRow): AskShown => ({
   id: a.id, question: a.question, more: a.detailed, state: a.state as AskState, doing: a.doing,
   why: (a.why || null) as Why | null, error: a.why ? WHY_SAID[a.why as Why] ?? WHY_SAID.fault : "",
-  answer: a.answer as unknown as AssistantAnswer | null, at: a.createdAt.toISOString(),
+  answer: a.answer as unknown as AssistantAnswer | null, cards: [], at: a.createdAt.toISOString(),
 });
+/** Several with the cards under them. */
+async function withCards(userId: number, asks: readonly AskShown[]): Promise<AskShown[]> {
+  const cards = await cardsOf(userId, asks.flatMap((a) => a.answer?.cards ?? []));
+  return asks.map((a) => ({ ...a, cards: (a.answer?.cards ?? []).flatMap((id) => cards.get(id) ?? []) }));
+}
 
 const closeLost = (userId: number, now: Date) => prisma.assistantAsk.updateMany({
   where: { state: "working", seenAt: { lt: new Date(now.getTime() - LOST_MS) }, talk: { userId } }, data: { state: "failed", why: "fault", doing: "", doneAt: now },
@@ -59,7 +66,7 @@ export async function ask(userId: number, q: { talk: number | null; question: st
 export async function askOf(userId: number, id: number): Promise<AskShown | null> {
   const a = await prisma.assistantAsk.findFirst({ where: { id, talk: { userId } } });
   if (!a) return null;
-  if (a.state !== "working" || Date.now() - a.seenAt.getTime() <= LOST_MS) return shown(a);
+  if (a.state !== "working" || Date.now() - a.seenAt.getTime() <= LOST_MS) return (await withCards(userId, [shown(a)]))[0];
   await closeLost(userId, new Date());
   return shown(await prisma.assistantAsk.findUniqueOrThrow({ where: { id } }));
 }
@@ -82,7 +89,7 @@ export async function talksOf(userId: number, find = ""): Promise<TalkShown[]> {
 export async function talkOf(userId: number, id: number): Promise<{ id: number; title: string; asks: AskShown[] } | null> {
   await closeLost(userId, new Date());
   const t = await prisma.assistantTalk.findFirst({ where: { id, userId }, select: { id: true, title: true, asks: { orderBy: { id: "desc" }, take: TURNS_MOST } } });
-  return t && { id: t.id, title: t.title, asks: t.asks.reverse().map(shown) };
+  return t && { id: t.id, title: t.title, asks: await withCards(userId, t.asks.reverse().map(shown)) };
 }
 
 export async function changeTalk(userId: number, c: { id: number; title?: string; pinned?: boolean; remove?: true }): Promise<void> {

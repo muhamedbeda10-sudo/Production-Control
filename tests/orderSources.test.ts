@@ -6,8 +6,9 @@ import { sourceOf, type SourceId } from "@/lib/domain/reports/sources";
 vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, unstable_cache: (f: unknown) => f }));
 vi.mock("@/lib/server/perInputs", () => ({ oncePerInputs: (f: unknown) => f }));
-const feeds = { workingOn: vi.fn(), finishedOrders: vi.fn(), monthPlans: vi.fn(), weekPlan: vi.fn(), plansOverview: vi.fn(), weekRealityOf: vi.fn() };
+const feeds = { workingOn: vi.fn(), finishedOrders: vi.fn(), monthPlans: vi.fn(), weekPlan: vi.fn(), plansOverview: vi.fn(), weekRealityOf: vi.fn(), followedOrders: vi.fn() };
 vi.mock("@/lib/server/ordersNow", () => ({ workingOn: (...a: unknown[]) => feeds.workingOn(...a), finishedOrders: (...a: unknown[]) => feeds.finishedOrders(...a) }));
+vi.mock("@/lib/server/orderFollow", () => ({ followedOrders: (...a: unknown[]) => feeds.followedOrders(...a) }));
 vi.mock("@/lib/server/planViews", () => ({ monthPlans: (...a: unknown[]) => feeds.monthPlans(...a), weekPlan: (...a: unknown[]) => feeds.weekPlan(...a) }));
 vi.mock("@/lib/server/weekReality", () => ({ weekRealityOf: (...a: unknown[]) => feeds.weekRealityOf(...a) }));
 vi.mock("@/lib/server/plansPage", () => ({ plansOverview: (...a: unknown[]) => feeds.plansOverview(...a) }));
@@ -24,7 +25,7 @@ beforeEach(() => { for (const f of Object.values(feeds)) f.mockReset().mockResol
 
 describe("#1332: what is worked on, what finished, how the plans stand", () => {
   it("nothing recorded is no row", async () => {
-    for (const id of ["workedOrders", "orderWork", "finishedOrders", "monthPlans", "planChanges", "weekPlan"] as const) expect(await load(id)).toEqual([]);
+    for (const id of ["workedOrders", "orderWork", "finishedOrders", "orderFollow", "monthPlans", "planChanges", "weekPlan"] as const) expect(await load(id)).toEqual([]);
   });
 
   it("a row an order, and a row for each machine on it; the pieces on no order keep a row and why", async () => {
@@ -34,6 +35,15 @@ describe("#1332: what is worked on, what finished, how the plans stand", () => {
     expect(feeds.workingOn.mock.calls[0]).toEqual([DAY, ["TR", "LV", "MB"], "night"]);
     expect(orders).toMatchObject([{ mo: "1-1", pieces: 42, made: 2, planned: 5, left: 3, daysLate: 6, urgent: "yes", next: "Welding", holds: null }]);
     expect(work).toMatchObject([{ mo: "1-1", machine: "Bodor 1", pieces: 30, noOrder: "" }, { mo: "1-1", machine: null, stage: "Welding", pieces: 12 }, { line: "MB", mo: null, pieces: 9, noOrder: "wait for another part of their unit" }]);
+  });
+
+  it("what moved on the orders (#1362): a yes for each thing that is so, and nothing for what is not", async () => {
+    const row = (x: object) => ({ line: "LV", mo: "5", bom: "", soi: "S", customer: "", type: "USS", pieces: 0, stages: [], finished: false, left: 2, due: "2026-12-29", daysLate: null, lateOn: null, next: "Bending", holds: "", lastPaper: null, stopped: false, ...x });
+    feeds.followedOrders.mockResolvedValue({ from: DAY, to: DAY, rows: [row({ pieces: 7, stages: ["Cutting", "Bending"], lateOn: "2026-12-31" }), row({ mo: "6", stopped: true, lastPaper: "2026-12-20" })] });
+    expect(await load("orderFollow")).toMatchObject([
+      { mo: "5", worked: "yes", stages: "Cutting, Bending", willBeLate: "yes", lateOn: "2026-12-31", stopped: "", finished: "" },
+      { mo: "6", worked: "", stages: null, stopped: "yes", willBeLate: "", lastPaper: "2026-12-20" },
+    ]);
   });
 
   it("which finished, and a day that is only known to be that one or before", async () => {

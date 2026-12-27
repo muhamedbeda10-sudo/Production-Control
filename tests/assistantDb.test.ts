@@ -9,8 +9,10 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, unstable_cache: (f: unknown) => f }));
 vi.mock("next/headers", () => ({ cookies: async () => { throw new Error("no request"); } }));
 const ORDER = "40999-777";
+const days = vi.hoisted(() => ({ now: [] as number[], read: [] as Record<string, string>[] }));
+vi.mock("@/lib/server/tracking", async (real) => ({ ...(await real<object>()), recordedDays: async () => days.now }));
 vi.mock("@/lib/server/reports/view", () => ({
-  sourceRead: async (id: string, sp: Record<string, string>) => ({
+  sourceRead: async (id: string, sp: Record<string, string>) => days.read.push({ id, ...sp }) && ({
     args: { day: "2026-12-26", from: sp.from ?? "2026-12-26", to: sp.to ?? "2026-12-26", shift: "full", month: "", months: [], missingDay: null, days: ["2026-12-26"] },
     rows: id === "orders" ? [{ mo: ORDER, line: "TR", status: "Delayed", remaining: 596, due: "2026-12-20" }] : [],
   }),
@@ -46,7 +48,7 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
     other = await make("Other", false);
   });
   beforeEach(async () => {
-    asked.length = 0;
+    asked.length = 0; days.now = [];
     await db.assistantTalk.deleteMany(); await db.assistantSpend.deleteMany();
     await db.assistantSetup.update({ where: { id: 1 }, data: { monthMost: 50, trouble: "" } });
   });
@@ -68,6 +70,37 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
     expect(await ask(model(text("596"), text("twenty"), text("عشرين")), "late?")).toMatchObject({ state: "failed", why: "unsure", answer: null });
   });
 
+  it("is told with each question what is new for this person, counted from the papers that were in (#1362)", async () => {
+    const { newSince } = await import("@/lib/server/assistant/since"), { factoryDayISO, serialOf } = await import("@/lib/domain/dates");
+    const now = new Date(), ago = (days: number) => new Date(now.getTime() - days * 86_400_000), day = (n: number) => factoryDayISO(ago(n));
+    await db.$executeRawUnsafe(`TRUNCATE "TrackRow" RESTART IDENTITY CASCADE`); // what another test of this database left
+    days.now = [2, 4].map((n) => serialOf(day(n))!);
+    const past = async (userId: number, at: Date, state = "done") => db.assistantTalk.create({ data: { userId, title: "x", asks: { create: { question: "q", state, createdAt: at } } } });
+    await past(other, ago(1)); await past(owner, ago(1), "failed"); // another person's, and one that got no answer
+    await ask(model(text("Nothing.")), "what is new?");
+    expect(JSON.stringify(asked.at(-1))).not.toMatch(/asked you last/); // today's own questions are no "last time"
+    expect(await newSince(owner, now)).toEqual({ asked: null, from: day(2), to: day(2) });
+    await past(owner, ago(3));
+    expect(await newSince(owner, now)).toEqual({ asked: day(3), from: day(3), to: day(2) });
+    // asked on a day whose own papers and those before it were not in yet: from the newest day that was
+    const row = (d: number, at: Date) => ({ tab: "log", rowNo: 990_000 + d, cells: [serialOf(day(d))!], recordedAt: at });
+    await db.trackRow.createMany({ data: [row(6, ago(5)), row(4, ago(1))] });
+    try { expect(await newSince(owner, now)).toMatchObject({ asked: day(3), from: day(6) }); } finally { await db.trackRow.deleteMany({ where: { tab: "log", rowNo: { gte: 990_000, lt: 990_100 } } }); }
+    const { talk } = await ask(model(text("Nothing.")), "what is new?");
+    await ask(model(text("Nothing.")), "and now?", talk);
+    expect(asked.at(-1)!.at(-1)!.content).toMatch(/asked you last on a\d+=.* orderFollow from a\d+=.* to a\d+=/);
+    await db.assistantAsk.updateMany({ where: { createdAt: { lt: ago(1) } }, data: { createdAt: ago(90) } });
+    expect((await newSince(owner, now))!.from).toBe(day(32)); // no farther back than a report reads
+  });
+
+  it("reads since a day up to the last recorded one, and a day alone as that day", async () => {
+    const { serialOf } = await import("@/lib/domain/dates"), read = async (input: object) => { days.read = []; await ask(model(call("ask_rows", { set: "orderFollow", ...input }), text("Nothing.")), "new?"); return days.read[0]; };
+    days.now = ["2026-12-26", "2026-12-25"].map((d) => serialOf(d)!);
+    expect(await read({ from: "2026-12-24" })).toMatchObject({ from: "2026-12-24", to: "2026-12-26" });
+    expect(await read({ from: "2026-12-24", to: "2026-12-24" })).toMatchObject({ from: "2026-12-24", to: "2026-12-24" });
+    expect(await read({ day: "2026-12-24" })).toMatchObject({ from: "2026-12-24", to: "2026-12-24" });
+  });
+
   it("goes on with the talk letter for letter, and a failed question leaves no trace in it", async () => {
     const one = await ask(model(text("Nothing is late.")), "late?");
     await ask(model({ ...text("x"), stop: "refusal" }), "something else", one.talk);
@@ -85,6 +118,76 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
     expect(await ask(model({ ...call("explain", { words: "late" }), used: { ...USED, read: 9000 } }, text("x")), "late?")).toMatchObject({ state: "failed", why: "month" });
     await expect(T.ask(owner, { talk: null, question: "late?", more: false, place: "" }, model())).rejects.toThrow(/limit is reached/);
     expect(await T.assistantState()).toMatchObject({ blocked: expect.stringMatching(/limit/) });
+  });
+
+  it("prepares a change and saves nothing before the press; the press saves it once, and the next question knows", async () => {
+    const { decideCard } = await import("@/lib/server/assistant/cards"), { actingAs } = await import("@/lib/server/auth");
+    // the press of the signed-in person
+    const press = (who: number, card: number, save: boolean) => actingAs(who, (user) => decideCard(user, card, save));
+    const machine = await db.machine.create({ data: { name: `Card Press ${Date.now()}`, dept: "Cut" } });
+    const stops = () => db.machineDowntime.count({ where: { machineId: machine.id } });
+    const stop = { day: "2026-12-20", machine: machine.name, hours: 2, shift: "Day", reason_code: "MATERIAL", note: "مستني O1" };
+    try {
+      // the order in the note goes out as its symbol, comes back bare as it stood in the question, and is kept by its name
+      const r = await ask(model(call("prepare_machine_stop", stop), text("The stop is ready. It is saved when you press.")), `سجل وقفة، مستني ${ORDER}`);
+      expect(r).toMatchObject({ state: "done", cards: [{ state: "waiting", save: "Record the stop", error: "" }] });
+      expect(JSON.stringify(r.cards)).toContain(ORDER);
+      expect(JSON.stringify(asked)).not.toContain("40999");
+      expect(await stops()).toBe(0);
+      const card = r.cards[0].id;
+      await expect(press(other, card, true)).rejects.toThrow(/not there/);
+      expect(await press(owner, card, true)).toMatchObject({ state: "done" });
+      expect(await press(owner, card, true)).toMatchObject({ state: "done" });
+      expect(await stops()).toBe(1);
+      // the same stop once more is asked about, and no card comes of it
+      const two = await ask(model(call("prepare_machine_stop", stop), text("One like it is recorded already. Is it another one?")), "تاني", r.talk);
+      expect(two.cards).toEqual([]);
+      expect(asked.at(-2)!.at(-1)!.content).toMatch(/you prepared in this talk: Stop on .*: saved/);
+      const left = await ask(model(call("prepare_machine_stop", { ...stop, record_anyway: true }), text("Ready.")), "آه", r.talk);
+      expect(await press(owner, left.cards[0].id, false)).toMatchObject({ state: "discarded" });
+      expect(await stops()).toBe(1);
+    } finally {
+      await db.machineDowntime.deleteMany({ where: { machineId: machine.id } });
+      await db.aiAction.deleteMany({ where: { userId: owner, toolUseId: { startsWith: "asst_" } } });
+      await db.machine.delete({ where: { id: machine.id } });
+    }
+  });
+
+  it("a card of the API is not pressed here, and an answer that is not shown leaves none to press", async () => {
+    const { decideCard } = await import("@/lib/server/assistant/cards"), { actingAs } = await import("@/lib/server/auth"), me = await db.user.findUniqueOrThrow({ where: { id: owner } });
+    const api = await db.aiAction.create({ data: { userId: owner, toolUseId: "api_x", tool: "propose_machine_stop", input: {}, title: "x", summary: "", changes: [], risk: "low" } });
+    await expect(decideCard(me, api.id, true)).rejects.toThrow(/not there/);
+    await db.aiAction.delete({ where: { id: api.id } });
+    // prepared, and then no answer comes: it is not shown and cannot be pressed, though it was made
+    const name = `Card Lost ${Date.now()}`, machine = await db.machine.create({ data: { name, dept: "Cut" } });
+    try {
+      const lost = await ask(model(call("prepare_machine_stop", { day: "2026-12-20", machine: name, hours: 1, shift: "Day", reason_code: "ELEC" }), text("5"), text("5"), text("5")), "سجل وقفة");
+      expect(lost).toMatchObject({ state: "failed", cards: [] });
+      const made = await db.aiAction.findFirstOrThrow({ where: { userId: owner, title: { contains: name } } });
+      expect(made.status).toBe("proposed");
+      await expect(decideCard(me, made.id, true)).rejects.toThrow(/not there/);
+      expect(await db.machineDowntime.count({ where: { machineId: machine.id } })).toBe(0);
+      // two stops of one length are two changes, and the same one twice is one; the quarter that is saved is shown
+      const stop = { day: "2026-12-20", machine: name, hours: 1.33, shift: "Day", reason_code: "ELEC" };
+      const both = await ask(model(call("prepare_machine_stop", stop), call("prepare_machine_stop", stop), call("prepare_machine_stop", { ...stop, reason_code: "MATERIAL" }), text("They are ready.")), "سجل وقفتين");
+      expect(both.cards).toHaveLength(2);
+      expect(both.cards[0].changes).toContainEqual({ field: "Duration", after: "1.25 h" });
+      // over midnight: the day it ends on is the day that is saved
+      const night = (await ask(model(call("prepare_machine_stop", { day: "2026-12-20", machine: name, start: "22:00", end: "02:00", reason_code: "ELEC" }), text("Ready.")), "سجل وقفة بالليل")).cards[0];
+      expect(night.changes).toContainEqual({ field: "To", after: "21 Dec 02:00" });
+      expect(await actingAs(owner, (user) => decideCard(user, night.id, true))).toMatchObject({ state: "done" });
+      expect((await db.machineDowntime.findFirstOrThrow({ where: { machineId: machine.id } })).endDate?.toISOString()).toMatch(/^2026-12-21/);
+      // an end that has not come yet is refused
+      const day = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+      expect((await ask(model(call("prepare_machine_stop", { day, machine: name, start: "08:00", end: "09:00", reason_code: "ELEC" }), text("Not possible yet.")), "بكرة")).cards).toEqual([]);
+    } finally {
+      await db.machineDowntime.deleteMany({ where: { machineId: machine.id } });
+      await db.aiAction.deleteMany({ where: { userId: owner, toolUseId: { startsWith: "asst_" } } });
+      await db.machine.delete({ where: { id: machine.id } });
+    }
+    const no = await ask(model(call("prepare_delay_reason", { mo: "O99", reason: "Material" }), text("5"), text("5"), text("5")), "سبب التأخير خامات");
+    expect(no).toMatchObject({ state: "failed", cards: [] });
+    expect(JSON.stringify(asked.at(-1))).toMatch(/no symbol of an order/);
   });
 
   it("a person stops it and nothing of it is shown; one question at a time", async () => {
@@ -154,7 +257,7 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", () => {
     const beda = await db.user.create({ data: { email: `beda-${Date.now()}@x.co`, name: "Beda", passwordHash: "x:y" } });
     const machine = await db.machine.create({ data: { name: `Trial Press ${Date.now()}` } });
     try {
-      const d = await deskOf(new Ledger(), new Date());
+      const d = await deskOf(new Ledger(), new Date(), owner);
       const no = await carriedOut(d, "ask_rows", { set: "orders", where: [{ column: "remaining", op: "more_than", values: [ORDER] }] });
       expect(no.refused).toBe(true);
       expect(no.said).not.toContain("40999");
