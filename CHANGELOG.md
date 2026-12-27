@@ -12,6 +12,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **The assistant records a paper** (#1372): from its photo or PDF, or from rows typed to it. The rows come as a table, the doubtful ones marked, each changed or taken out in its place; one press records them with the photo. One migration (a column for the files of a question).
 - **The assistant beside what is open next to the page** (#1330): it knows the order, the machine or the figure open in the side panel, so "this one" means it; a press on an order in its answer makes room for it on a phone; what came in late for an earlier day is told as new; it names an order by its model first, and a question about a model alone is about all its open orders; a day with no papers is said to have none, never no work.
 
+## 2026-12-27 evening 115, Riyadh (Hadi 0.24.0 #1388)
+
+- Deploy note: no migration, no figure changed. Way back: release 114, master `1ee52da2`.
+- **Hadi 0.24.0** (#1388): in the side panel the way back names what it goes to, and the list's arrows are there again after it; Alt with the up or down arrow goes to the row before or after in every side panel; a panel stands at once with quiet lines while it is read. Each page's first load is about 4 kB lighter (the round menu's button comes after it). No figure changed. With one panel open over another, the keys step the one on screen.
+
 ## 2026-12-27 evening 114, Riyadh (Setup's tables in drawings #1343)
 
 - Deploy note: no migration, no figure changed. Way back: release 113, master `8f199ced`.
