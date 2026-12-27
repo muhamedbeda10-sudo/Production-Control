@@ -44,8 +44,8 @@ export const TOOLS: readonly ToolDef[] = [
   },
   {
     name: "explain",
-    description: "What a word of the app or of the factory means, and what a page is for.",
-    input_schema: obj({ words: str("the word, in English when you know it") }, ["words"]),
+    description: "What the app says of itself: what a word, a rule or a figure means and how it is worked out, what a page is for and where a thing is found, what a report or a printed paper holds, what a table of Setup keeps.",
+    input_schema: obj({ words: str("two to five words of the app, in English") }, ["words"]),
   },
   {
     name: "open_page",

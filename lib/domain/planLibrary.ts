@@ -7,6 +7,7 @@
 // written. The checks and the screen read these specs.
 import { LV_PANELS, RECORD_STAGES, ROUTING_LINES } from "./rules/routing";
 import { SHOP_LINES } from "./lines";
+import { LIB_GROUP, type LibGroup, type LibTableId } from "./libGroups";
 import { ROSTER_DEPTS } from "./shifts";
 
 /** How a cell is kept and written back:
@@ -37,19 +38,11 @@ export interface LibColumn {
   ref?: LibTableId;
 }
 
-export type LibTableId = "gaps"
-  | "depts" | "deptPapers" | "machines" | "targets" | "components" | "mtrItems" | "bomRoutes" | "routing"
-  | "forms" | "formCodes";
-
-/** The groups of tables: the BoM tables, the factory's settings the engine reads (ADR 0083), and the paper forms with
- *  their code maps (Setup › Forms, #1059: no engine input). */
-export type LibGroup = "bom" | "settings" | "forms";
+export type { LibGroup, LibTableId } from "./libGroups";
 
 export interface LibTableSpec {
   id: LibTableId;
   title: string;
-  /** The BoM tables, or a factory setting the engine reads (`groupOf`). */
-  group: LibGroup;
   /** The Prisma model. */
   model: "LibGap"
     | "PlantDept" | "PlantDeptPaper" | "Machine" | "Target" | "LibComponent" | "LibMtrItem" | "LibBomRoute" | "LibRouting"
@@ -96,7 +89,7 @@ const n = (header: string, field: string, kind: "int" | "float" | "num", require
 
 export const LIB_TABLES: readonly LibTableSpec[] = [
   {
-    id: "gaps", title: "Gaps", group: "bom", model: "LibGap", order: "ord", key: null, byModel: true,
+    id: "gaps", title: "Gaps", model: "LibGap", order: "ord", key: null, byModel: true,
     columns: [
       t("BOM (model)", "modelId", true), t("fb", "fb"), t("assembly", "assembly"), t("issue", "issue", true), t("need", "need"),
       n("sheets_in_ERP", "sheetsInErp", "float"),
@@ -104,11 +97,11 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
   },
   // the factory's settings the engine reads (ADR 0083)
   {
-    id: "depts", title: "Departments", group: "settings", model: "PlantDept", key: null, unique: ["name"], order: "sortOrder",
+    id: "depts", title: "Departments", model: "PlantDept", key: null, unique: ["name"], order: "sortOrder",
     columns: [t("Department", "name", true), { ...t("Attendance area", "area"), oneOf: SHOP_LINES, blank: "" }],
   },
   {
-    id: "deptPapers", title: "Expected papers", group: "settings", model: "PlantDeptPaper", key: null, unique: ["deptId", "line"], order: "sortOrder",
+    id: "deptPapers", title: "Expected papers", model: "PlantDeptPaper", key: null, unique: ["deptId", "line"], order: "sortOrder",
     columns: [
       { ...t("Department", "dept.name", true), ref: "depts" },
       { ...t("Plan line", "line", true), oneOf: SETTING_LINES }, yes("Day paper", "dayPaper"), yes("Night paper", "nightPaper"),
@@ -117,7 +110,7 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
   {
     // the plant's one machine list (ADR 0114, #850): the name papers write is the name stops are recorded on; a row with
     // stops is switched off (Active = no), not deleted
-    id: "machines", title: "Machines", group: "settings", model: "Machine", key: null, unique: ["name"], order: "sortOrder",
+    id: "machines", title: "Machines", model: "Machine", key: null, unique: ["name"], order: "sortOrder",
     columns: [
       t("Machine as papers write it", "name", true), t("Asset code", "code"),
       { ...t("Department (stops)", "dept", true), oneOf: ROSTER_DEPTS }, { ...t("Work centre (a Cut machine)", "center"), oneOf: MACHINE_CENTRES, blank: "" },
@@ -127,7 +120,7 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
   {
     // targets a day (#1011, ADR 0123): a line's, or a stage's / component's / machine's own (blank = any), valid from a
     // day to a day (blank = no bound); the most specific row valid on a day judges it (lib/domain/rules/targets.ts)
-    id: "targets", title: "Targets", group: "settings", model: "Target", key: null, unique: ["line", "stage", "component", "machine", "fromDay"], order: "sortOrder",
+    id: "targets", title: "Targets", model: "Target", key: null, unique: ["line", "stage", "component", "machine", "fromDay"], order: "sortOrder",
     columns: [
       { ...t("Plan line", "line", true), oneOf: SETTING_LINES }, { ...t("Stage (blank = any)", "stage"), oneOf: RECORD_STAGES, blank: "" },
       { ...t("Component (blank = any)", "component"), blank: "" }, { ...t("Machine (blank = any)", "machine"), blank: "" },
@@ -136,23 +129,23 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
     ],
   },
   {
-    id: "components", title: "Components", group: "settings", model: "LibComponent", key: null, unique: ["line", "name"], order: "sortOrder",
+    id: "components", title: "Components", model: "LibComponent", key: null, unique: ["line", "name"], order: "sortOrder",
     columns: [{ ...t("Plan line", "line", true), oneOf: SETTING_LINES }, t("Component", "name", true), n("Pieces per unit", "perUnit", "num")],
   },
   {
-    id: "mtrItems", title: "MTR items", group: "settings", model: "LibMtrItem", key: null, unique: ["item"], order: "sortOrder",
+    id: "mtrItems", title: "MTR items", model: "LibMtrItem", key: null, unique: ["item"], order: "sortOrder",
     // ADR 0108: 'Accessory' = no plan component (kept apart from the names not mapped); a pair part (HV, LV …) = the
     // items of one component that make a unit together (an HV + an LV cable box = one Cable Box)
     columns: [t("MTR item", "item", true), t("Component (Accessory = none)", "component", true), { ...t("Pair part (blank = whole)", "setPart"), oneOf: MTR_PAIR_PARTS, blank: "" }],
   },
   {
-    id: "bomRoutes", title: "Paper BoM corrections", group: "settings", model: "LibBomRoute", key: null, unique: ["bom", "component", "mo"], order: null,
+    id: "bomRoutes", title: "Paper BoM corrections", model: "LibBomRoute", key: null, unique: ["bom", "component", "mo"], order: null,
     columns: [t("BoM on the paper", "bom", true), t("Component", "component", true), t("MO", "mo", true), { ...t("Decided", "decided"), blank: "" }],
   },
   {
     // Routing (#762): the engine reads each component's stages, its finishing stage and its press from here; a paper
     // off its part's route is flagged (lib/domain/rules/routing.ts)
-    id: "routing", title: "Routing", group: "settings", model: "LibRouting", key: null, unique: ["line", "component", "partNo", "step"], order: null, pickBy: "line",
+    id: "routing", title: "Routing", model: "LibRouting", key: null, unique: ["line", "component", "partNo", "step"], order: null, pickBy: "line",
     columns: [
       { ...t("Plan line", "line", true), oneOf: ROUTING_LINES }, t("Component", "component", true), n("Parts # (0 = the whole component)", "partNo", "int", true, 0),
       n("Step", "step", "int", true, 1), { ...t("Stage", "stage", true), oneOf: RECORD_STAGES }, { ...t("Machines (as papers write them)", "machines"), blank: "" },
@@ -162,7 +155,7 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
   // Setup › Forms (#1059, Beda 16-12): the printed papers and what each code on them counts as, the one map Hermes and
   // Claude read papers by; a form's PDF and Excel copy are kept by the API card propose_form_file
   {
-    id: "forms", title: "Forms", group: "forms", model: "PaperForm", key: null, unique: ["name"], order: "sortOrder", files: [{ field: "file", label: "PDF" }, { field: "excel", label: "Excel" }], fileName: ["name", "rev"],
+    id: "forms", title: "Forms", model: "PaperForm", key: null, unique: ["name"], order: "sortOrder", files: [{ field: "file", label: "PDF" }, { field: "excel", label: "Excel" }], fileName: ["name", "rev"],
     shown: ["name", "line", "rev"], content: { table: "formCodes", by: "form.name" },
     columns: [
       t("Form", "name", true), { ...t("Line", "line", true), oneOf: FORM_LINES }, { ...t("Department (attendance)", "dept.name"), ref: "depts" },
@@ -171,7 +164,7 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
     ],
   },
   {
-    id: "formCodes", title: "Form codes", group: "forms", model: "PaperFormCode", key: null, unique: ["formId", "code", "name", "fg"], order: "sortOrder", pickBy: "form.name",
+    id: "formCodes", title: "Form codes", model: "PaperFormCode", key: null, unique: ["formId", "code", "name", "fg"], order: "sortOrder", pickBy: "form.name",
     columns: [
       { ...t("Form", "form.name", true), ref: "forms" }, t("Code on the paper", "code", true), { ...t("Name", "name"), blank: "" },
       { ...t("Plan line", "line", true), oneOf: SETTING_LINES }, { ...t("Component", "component"), blank: "" },
@@ -184,7 +177,7 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
 export const libTable = (id: string): LibTableSpec | undefined => LIB_TABLES.find((s) => s.id === id);
 
 /** A table's group: a BoM table, or a factory setting the engine reads. */
-export const groupOf = (s: LibTableSpec): LibGroup => s.group;
+export const groupOf = (s: LibTableSpec): LibGroup => LIB_GROUP[s.id];
 /** The relation a `ref` cell is read through ("dept" of "dept.name"). */
 export const relOf = (c: LibColumn): string => c.field.split(".")[0];
 

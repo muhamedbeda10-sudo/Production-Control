@@ -176,7 +176,7 @@ function question(ask: Ask, desk: Desk, { moved, more }: { moved: boolean; more:
   const c = factoryClock(desk.now);
   const around = [
     `Now it is ${c.weekday} ${c.year}-${c.month}-${c.day} ${c.hour}:${c.minute} at the factory.`,
-    placeSaid(ask.place, desk.ledger),
+    placeSaid(ask.place, desk.ledger, desk.names),
     moved ? "The records changed since the last answer: its symbols of figures are gone, so read again whatever you need." : "",
     more ? "The person asks for more detail on your last answer." : "",
     ask.talk.named || ask.talk.madeFor ? "" : "The talk has no title yet.",

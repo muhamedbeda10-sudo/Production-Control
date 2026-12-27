@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { Failed, HadiProvider } from "hadi-ui";
-import { Page } from "hadi-ui/templates";
+import { Page } from "@/components/pages/Page";
 import "hadi-ui/fonts.css";
 import "hadi-ui/styles.css";
 import { useThemeChoice } from "@/components/themeChoice";

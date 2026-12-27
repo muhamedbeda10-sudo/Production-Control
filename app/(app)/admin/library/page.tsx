@@ -1,9 +1,7 @@
 import { redirect } from "next/navigation";
 import { NewCounts } from "@/components/pages/NewCounts";
-import { MapGapsView } from "@/components/pages/setup/MapGapsView";
+import { MapGapsView, ShiftHours, TableView } from "@/components/pages/setup/LazyViews";
 import { MapsPage } from "@/components/pages/setup/MapsPage";
-import { ShiftHours } from "@/components/pages/setup/ShiftHours";
-import { TableView } from "@/components/pages/setup/TableView";
 import type { SetupTab } from "@/components/pages/setup/SetupViews";
 import { GAP_TABS, gapTabOf, gapsHref } from "@/lib/domain/gaps";
 import { PRODUCT_LINES, lineParam } from "@/lib/domain/lines";

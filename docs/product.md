@@ -33,7 +33,7 @@ Who: Beda, planner and the only person in the app. Claude records the day's pape
 | Setup | Correct what the figures read | Same functions with the library's parts | 4 | Live |
 | API, Excel | Claude's work, the manager's file | Untouched: same answers, the file identical by cells | | Kept |
 
-Orders opened by station until ADR 0141, because one order can have components ready at several stations at once. What it was opened for is a call to one department, so it opens on the orders to push and each group leads to all that waits at its station, late or not.
+Orders opened by station once, because one order can have components ready at several stations at once. What it was opened for is a call to one department, so it opens on the orders to push and each group leads to all that waits at its station, late or not.
 
 ## How it was built
 
@@ -58,8 +58,7 @@ What the old pages did and the new ones do not, or do another way. Each is a cho
 | The photo's width dragged | Fixed width; the photo zooms and opens on its own |
 | The map's head sorted and filtered; its Confidence column | The search and the two filters over it |
 | All / None for each part of the app in Users | Every right given or taken at once, or ticks one by one |
-| The card that explains a figure, on Handover | The line under the table says how it is counted |
-| Row density; views saved in the browser; page filters inside a saved view | One density; views kept on the account hold the table's columns, sort and column filters |
+| Views saved in the browser; page filters inside a saved view | Views kept on the account hold the table's columns, sort and column filters |
 | Colour limits and table views through the API | `propose_table_look`; the limits are fixed |
 | Export on a chart | The table under the chart, and the report's Excel |
 | Recent searches; Ctrl+Enter in the search | Enter opens it in Orders, its page one press away |

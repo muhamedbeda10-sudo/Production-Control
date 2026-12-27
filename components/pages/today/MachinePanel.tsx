@@ -3,6 +3,7 @@
 import { Chart, DataTable, Link, Section, Segmented, SidePanel, type SidePanelProps } from "hadi-ui";
 import { useAddress } from "@/components/pages/useAddress";
 import { Photo, type PhotoSet } from "@/components/pages/records/Photo";
+import { machineRowsAt } from "./machineRowsAt";
 import { useViewHref } from "@/components/pages/records/RecordsViews";
 import { componentName } from "@/lib/domain/componentName";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
@@ -10,7 +11,8 @@ import type { PageDay } from "@/lib/domain/pageDay";
 import type { MachineStop } from "@/lib/server/todayPage";
 import type { DayMachine } from "@/lib/tracking/dayMachines";
 import { inSheets } from "@/lib/tracking/machineDays";
-import { recordedPieces, type LogEntry } from "@/lib/tracking/recordingLog";
+import { recordedPieces } from "@/lib/domain/rules/partNumbers";
+import type { LogEntry } from "@/lib/tracking/recordingLog";
 import { WENT_LABEL } from "@/lib/tracking/rowPlaces";
 
 const SPANS = [7, 14, 30] as const;
@@ -23,8 +25,6 @@ function lowRun(m: DayMachine): string | null {
   return m.pieces !== null && run.length > 1 ? `${formatFigure(run.length)} worked days in a row near half or less: ${[...run].reverse().map(formatFigure).join(", ")}.` : null;
 }
 
-/** Where All rows shows what a machine, or a station, wrote. */
-export const machineRowsAt = (m: Pick<DayMachine, "station" | "machine">): Record<string, string> => (m.station ? { output: "", q: "", stage: m.station.stage, lineOf: m.station.line } : { q: m.machine });
 
 /** One machine: its days against its usual one, its rows of the day, their paper, and when it stood. */
 export function MachinePanel({ m, d, rows, waits, photos, stops, floor, stopsUnread, steps, onClose }: { m: DayMachine; d: PageDay; rows: readonly LogEntry[]; waits: Record<number, string>; photos: Record<number, PhotoSet>; stops: readonly MachineStop[]; floor: boolean; stopsUnread: boolean; steps: SidePanelProps["steps"]; onClose: () => void }) {

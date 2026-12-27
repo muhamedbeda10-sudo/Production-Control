@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Badge, Button, CountFilter, DataTable, DateRange, Empty, Link, PageBar, SearchInput, SidePanel, Status, type Column } from "hadi-ui";
+import { Button, CountFilter, DataTable, DateRange, Empty, Link, PageBar, SearchInput, SidePanel, Status, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { useAddress, useGo } from "@/components/pages/useAddress";

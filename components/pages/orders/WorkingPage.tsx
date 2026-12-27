@@ -2,7 +2,7 @@
 
 import { Download } from "lucide-react";
 import { Badge, Button, DataTable, Empty, Link, PageBar, Section, type Column } from "hadi-ui";
-import { Page } from "hadi-ui/templates";
+import { Page } from "@/components/pages/Page";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { QuietHead } from "@/components/pages/QuietHead";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";

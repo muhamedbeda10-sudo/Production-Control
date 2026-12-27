@@ -1,12 +1,12 @@
 "use client";
 
-import { createContext, useCallback, useContext, useState, useTransition, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, useTransition, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import NextLink from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ALargeSmall, Download, LogOut, MonitorX, Moon, Sun } from "lucide-react";
-import { AppShell, Banner, Button, CommandPalette, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useConfirm, useMedia, useToast, RingButton, Sign, type SignName, type Command, type MenuEntry, type NavItem } from "hadi-ui";
+import { AppShell, Banner, Button, CommandPalette, HadiProvider, IconButton, Menu, ToastProvider, useHadi, useConfirm, useMedia, useToast, RingButton, Sign, type Command, type MenuEntry, type NavItem } from "hadi-ui";
 import { useCarryLine } from "@/components/LineContext";
 import { keptStore } from "@/components/pages/keptStore";
 import { NAV_ICON, NAV_SIGN } from "@/components/NavBits";
@@ -18,7 +18,6 @@ import { useNavCounts } from "@/components/navCounts";
 import { keepTheme, useThemeChoice } from "@/components/themeChoice";
 import { appNav, navHere, type NavPage } from "@/lib/domain/appNav";
 import { carryPeriod } from "@/lib/domain/filterCarry";
-import { formatFigure } from "@/lib/domain/format";
 import { SEARCH_MIN, searchHits, type SearchAccess, type SearchCode, type SearchOrder } from "@/lib/domain/globalSearch";
 import { sizesOf, type ChosenSizes } from "@/lib/domain/userPrefs";
 import type { ThemeChoice } from "@/lib/domain/theme";
@@ -30,27 +29,24 @@ import { signOut, signOutEverywhere } from "@/lib/signOut";
 // of the page's first line. The menu is the app's own (lib/domain/appNav.ts).
 
 const ICON = 18;
-const Explains = dynamic(() => import("@/components/pages/Explains"), { ssr: false });
-const Ring = dynamic(() => import("@/components/pages/Ring"), { ssr: false });
-const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice"), { ssr: false });
+// The frame holds the page, so a part of it that does not come (a release went out under an open page) must not take the
+// page and the words typed on it down: the cards and the ring stay away, the size of the words says to reload.
+const Nothing = () => null;
+const Explains = dynamic(() => import("@/components/pages/Explains").then((m) => m.default).catch(() => Nothing), { ssr: false });
+const Ring = dynamic(() => import("@/components/pages/Ring").then((m) => m.default).catch(() => Nothing), { ssr: false });
+const SizeChoice = dynamic(() => import("@/components/pages/SizeChoice").then((m) => m.default).catch(() => SizeMissing), { ssr: false });
+
+function SizeMissing({ onClose }: { value: ChosenSizes; onChange: (s: ChosenSizes) => void; onClose: () => void }) {
+  const toast = useToast();
+  useEffect(() => { toast("This did not open. Save what you typed, then reload the page."); onClose(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}
 
 const TopSlot = createContext<HTMLElement | null>(null);
 /** What the page on screen puts in the top bar: its day and shift. */
 export function InTop({ children }: { children: ReactNode }) {
   const slot = useContext(TopSlot);
   return slot && createPortal(children, slot);
-}
-
-/** Where the day and shift stand. The shell draws that place at the head of the page's own bar, else in the corner, and for
- *  a moment in both: the one that stays is taken. */
-function useSlot() {
-  const [there, setThere] = useState<readonly HTMLElement[]>([]);
-  const open = useCallback((el: HTMLElement | null) => {
-    if (!el) return;
-    setThere((was) => [...was, el]);
-    return () => setThere((was) => was.filter((x) => x !== el));
-  }, []);
-  return [there.at(-1) ?? null, open] as const;
 }
 
 export interface FrameUser { id: number; name: string; isAdmin: boolean; isOwner: boolean }
@@ -71,7 +67,7 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
   const canSee = useCanSee(), counts = useNavCounts(), carryLine = useCarryLine(), version = useNewVersion(), phone = useMedia("(max-width: 1023px)");
   const [leave, asks] = useLeave();
   useKeepPlace();
-  const [slot, openSlot] = useSlot(), [finding, setFinding] = useState(false), [sizing, setSizing] = useState(false);
+  const [slot, setSlot] = useState<HTMLElement | null>(null), [finding, setFinding] = useState(false), [sizing, setSizing] = useState(false);
   const nav = appNav({ canSee, isAdmin: user.isAdmin, isOwner: user.isOwner }, { pathname: pathname, search: query });
   // a link takes the day or period picked along, and the line on screen where the page reads one
   const go = (p: NavPage) => carryPeriod(p.allLines ? p.href : carryLine(p.href), query);
@@ -98,7 +94,7 @@ function Shell({ user, sizes, onSizes, children }: { user: FrameUser; sizes: Cho
     <AppShell
       nav="side" menu="always-narrow" top="corner" bottomBar title={here?.label ?? "ATC"} items={items}
       brand={<NextLink href="/" className="new-brand" aria-label="ATC, home">ATC</NextLink>}
-      start={<div ref={openSlot} className="new-top" />}
+      start={<div ref={setSlot} className="new-top" />}
       onSearch={() => setFinding(true)} searchWords="Find an MO or BoM"
       // a phone has no foot of the menu, so Setup stands in its bar
       foot={!phone && <><RingButton label="Actions: also the mouse's wheel, or Ctrl and ." />{foot}</>} notifications={phone && <><RingButton label="Actions" />{foot}</>}

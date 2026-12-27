@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
-import { Badge, Button, DataTable, Empty, Figure, Figures, Link, Notice, PageBar, Select, SidePanel, Status, useConfirm, type Column } from "hadi-ui";
+import { Button, DataTable, Empty, Figure, Figures, Link, Notice, PageBar, Select, SidePanel, Status, useConfirm, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { tickNoProduction } from "@/app/records/noProductionActions";
 import type { Change } from "@/components/logChange";
@@ -15,7 +15,8 @@ import { lineParam } from "@/lib/domain/lines";
 import { partsMapHref, traceHref } from "@/lib/domain/links";
 import { dayHref } from "@/lib/domain/pageDay";
 import { deptLabel, missingCells, paperKey, paperOfKey } from "@/lib/domain/paperCells";
-import { recordedPieces, type LogEntry } from "@/lib/tracking/recordingLog";
+import { recordedPieces } from "@/lib/domain/rules/partNumbers";
+import type { LogEntry } from "@/lib/tracking/recordingLog";
 import { inSheets } from "@/lib/tracking/machineDays";
 import { sumWent, WENT_LABEL, type Went } from "@/lib/tracking/rowPlaces";
 import type { NoProductionRow } from "@/lib/tracking/zeroPapers";

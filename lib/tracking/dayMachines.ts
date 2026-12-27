@@ -5,7 +5,8 @@ import { componentName } from "@/lib/domain/componentName";
 import type { ProductLine } from "@/lib/domain/lines";
 import { STOOD } from "./workRules";
 import { inSheets, machineName, machineRowsOf, type MachineRow } from "./machineDays";
-import { recordedPieces, type LogEntry } from "./recordingLog";
+import { recordedPieces } from "@/lib/domain/rules/partNumbers";
+import type { LogEntry } from "./recordingLog";
 import { OUTSIDE_LABEL, outsideOf } from "./rowPlaces";
 
 /** Why a machine is looked at, the most telling first; `over` = pieces beyond the orders. */
