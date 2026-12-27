@@ -1,4 +1,4 @@
-// The Dashboard (#1320, ADR 0140; R022 to R025, docs/system.md): will the month's plan finish, and what holds it. Its
+// The Dashboard (#1320, ADR 0141; R022 to R025, docs/system.md): will the month's plan finish, and what holds it. Its
 // figures are the engine's and the stored facts'; what stands here once is how they are laid beside each other: the even
 // road to the plan, the month's end at the pace, a station's queue, and the finding each part is headed with. Pure.
 import { componentName } from "@/lib/domain/componentName";

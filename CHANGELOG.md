@@ -4,7 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-- **A Dashboard page** (#1320, ADR 0140): will the month's plan finish and what holds it, on the three lines together: each plan's road and where it ends at this pace, the days of work waiting at each station, then for a week or the month the units a day, the late orders, the departments and the machines. Every figure opens its rows. Today's table of the last seven days moved there. The stops of Records open over a period. On a phone: Today, Dashboard, Orders, Report and More. No figure and no rule changed.
+- **A Dashboard page** (#1320, ADR 0141): will the month's plan finish and what holds it, on the three lines together: each plan's road and where it ends at this pace, the days of work waiting at each station, then for a week or the month the units a day, the late orders, the departments and the machines. Every figure opens its rows. Today's table of the last seven days moved there. The stops of Records open over a period. On a phone: Today, Dashboard, Orders, Report and More. No figure and no rule changed.
+
+## 2026-12-27 morning 92, Riyadh (a model made before its order counts in its day #1321)
+
+- Deploy note: one add-only migration (`FactDept.noOrder`), nothing dropped or rewritten; the engine's version moves to B28, so the stored days are written again by themselves in the first minutes. Way back: release 91, master `9fe19d52`.
+- **A transformer model made before its order is on the plan counts in its day** (#1321, ADR 0139): a paper that names only such a BoM is in the department figures and their Achieved, on no order ("no order for <BoM> yet"; the rows "No order yet" behind a figure), and counts on its order, once, when the plan holds it. Records and the Data checks ask for the order. Two recorded days change: 13-12 (painting: tank 24 -> 27, top cover 24 -> 27) and 26-12 (welding: core 31 -> 33, fins 28 -> 37; shot blasting: core 36 -> 38; the cut pieces of the model). The cutting units and percentage stay as they were.
 
 ## 2026-12-26 evening 91, Riyadh (the speed #1314; the old check before `master` out #1312)
 

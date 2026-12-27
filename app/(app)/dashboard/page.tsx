@@ -18,7 +18,7 @@ import { timed } from "@/lib/server/timing";
 export const metadata = { title: "Dashboard — ATC" };
 export const dynamic = "force-dynamic";
 
-/** The Dashboard (#1320, ADR 0140): will the month's plan finish, and what holds it. The plans and the queues as of the day;
+/** The Dashboard (#1320, ADR 0141): will the month's plan finish, and what holds it. The plans and the queues as of the day;
  *  under them the units, the late orders, the departments and the machines over the days picked. */
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ day?: string; period?: string }> }) {
   await guardTab("/dashboard");

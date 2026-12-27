@@ -101,18 +101,22 @@ export interface LogExtra {
   stage?: Cell; shot?: boolean; step?: boolean; pcsPerUnit?: number; countedByCut?: number;
   /** On or before the day a count holds its stage (ADR 0055): in that count, not added again; the day it counts to. */
   inCount?: number;
+  /** Its model has no order on the plans (ADR 0139): counted in its line's production of the day, on no order. */
+  noOrder?: boolean;
 }
 
 /** Whole components a record (or the parts of records) adds at a stage. */
 export interface Effect {
   date: Cell; shift: Cell; stage: Cell; fg: Cell; part: Cell; qty: Cell; line?: Cell; pinMO: string; pinBOM: string;
   row?: number; mirrored?: boolean; rows?: number[];
+  /** Of a model no order on the plans asks for yet (ADR 0139): its BoM stands as `fg`. */
+  noOrder?: boolean;
 }
 
 /** Records by Parts # of one model + component + stage (+ MO / BoM pin): their pieces make whole units. */
 export interface Bucket {
   rows: number[]; map: PartsMap; conv?: number; fg: Cell; stage: Cell; part: Cell; line: Cell; pinMO: string; pinBOM: string; model: string; ref: string;
-  last?: BucketState; mirror?: boolean;
+  last?: BucketState; mirror?: boolean; noOrder?: boolean;
   /** Pieces of a row shared between buckets (ADR 0050): row -> part # -> the pieces this bucket takes of it; a row
    *  missing here gives the bucket all its pieces. */
   take?: Record<number, Record<number, number>>;

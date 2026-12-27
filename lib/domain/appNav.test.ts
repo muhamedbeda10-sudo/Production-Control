@@ -7,14 +7,14 @@ const at = (pathname: string, search = ""): NavLocation => ({ pathname, search }
 const hiding = (...hidden: string[]): NavAccess["canSee"] => (href) => !hidden.includes(href);
 const labels = (ps: { label: string }[]) => ps.map((p) => p.label);
 
-describe("ADR 0130, 0140: six pages and Setup", () => {
+describe("ADR 0130, 0141: six pages and Setup", () => {
   it("offers the owner the six pages in the day's order, and Setup's five", () => {
     const nav = appNav(owner, at("/today"));
     expect(labels(nav.pages)).toEqual(["Today", "Dashboard", "Orders", "Records", "Handover", "Report"]);
     expect(labels(nav.setup)).toEqual(["Parts maps", "Factory settings", "Forms", "Users", "Change history"]);
   });
 
-  it("ADR 0140: a phone's bar holds four of them, and More", () => {
+  it("ADR 0141: a phone's bar holds four of them, and More", () => {
     expect(PHONE_BAR.length).toBeLessThanOrEqual(4);
     expect(appNav(owner, at("/today")).pages.filter((p) => !PHONE_BAR.includes(p.id)).map((p) => p.label)).toEqual(["Records", "Handover"]);
   });

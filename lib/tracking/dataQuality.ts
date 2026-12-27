@@ -11,6 +11,7 @@ import { isCriticalPartsIssue, type PartsIssue } from "./bomPartsCheck";
 import { gapsHref } from "@/lib/domain/gaps";
 import { trackerFindHref } from "@/lib/domain/links";
 import type { PaperFlag } from "./recordingLog";
+import { noOrderModelOf } from "./logReview";
 import { mtrLive, type MtrEntry } from "./mtrView";
 
 export type Health = "Healthy" | "Requires review" | "Critical" | "Stale" | "Missing" | "Not applicable" | "Unable to evaluate";
@@ -179,15 +180,28 @@ export function dataQualityOf(x: DqInputs): DataQuality {
   }
   // a valid row placed on no order: pieces only, credited to nothing
   const loose = new Map<string, { qty: number; rows: number; day: string }>();
+  // the models made before their order is on the plan (ADR 0139): counted in the day's production, on no order
+  const noOrder = new Map<string, { rows: number; day: string; line: string }>();
   x.log.forEach((r, i) => {
     const c = x.logChecks[i];
     if (!r || !c || !valid(c) || c.placements.length || r.mo) return;
+    const model = noOrderModelOf(c.check);
+    if (model) {
+      const was = noOrder.get(model) ?? { rows: 0, day: r.day, line: c.line };
+      noOrder.set(model, { ...was, rows: was.rows + 1, day: r.day > was.day ? r.day : was.day });
+      return;
+    }
     const k = c.line || "?", was = loose.get(k) ?? { qty: 0, rows: 0, day: r.day };
     loose.set(k, { qty: was.qty + r.qty, rows: was.rows + 1, day: r.day > was.day ? r.day : was.day });
   });
   for (const [line, l] of loose) {
     add({ id: `unallocated:${line}`, rows: l.rows, severity: "info", source: "Allocation", line, qty: l.qty, unit: "pcs", day: l.day,
       what: `${l.rows} recorded rows with no MO, FG or BoM placed on no order (pieces only)`, fix: "Give the rows their MO in Records where the paper names one", href: "/records" });
+  }
+
+  for (const [model, m] of noOrder) {
+    add({ id: `no-order:${model}`, rows: m.rows, severity: "review", source: "Production papers", line: m.line, model, day: m.day,
+      what: `${m.rows} recorded rows of ${model}, a model no order on the plans asks for yet: they are on no order`, fix: "Add its order to the plan; the same rows then count on it", href: logHref(m.day) });
   }
 
   // the orders whose figures fail a check: closed below their plan, more than their plan, no stage detail to track

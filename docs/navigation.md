@@ -1,6 +1,6 @@
 # Navigation
 
-The app is **six pages and a Setup button** (ADR 0130, ADR 0140; the model is `lib/domain/appNav.ts`, tested: the menu at the side, the phone's bar and the search all draw it).
+The app is **six pages and a Setup button** (ADR 0130, ADR 0141; the model is `lib/domain/appNav.ts`, tested: the menu at the side, the phone's bar and the search all draw it).
 
 | Page | Address | Answers | Its views |
 | --- | --- | --- | --- |

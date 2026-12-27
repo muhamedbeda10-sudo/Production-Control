@@ -7,7 +7,7 @@ import { pageDay } from "@/lib/server/pageDay";
 export const metadata = { title: "More — ATC" };
 export const dynamic = "force-dynamic";
 
-/** What a phone's bar has no room for (ADR 0140): the rest of the pages, and Setup. */
+/** What a phone's bar has no room for (ADR 0141): the rest of the pages, and Setup. */
 export default async function More({ searchParams }: { searchParams: Promise<{ day?: string; shift?: string }> }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");

@@ -159,10 +159,11 @@ export function sourcesReport(ctx: SourcesReportDeps) {
     if (tot && cu > tot) out.push([cu - tot, '', '', '', '', 'Whole component on the paper (no Parts #): see the rows above', '', '', '', '', '']);
     return out;
   }
+  function fgBomOf(i: number) { return [log[i].fg, log[i].bom].filter(function (v) { return !blank(v); }).map(str).join('  ·  '); }
   function srcLogRecs(rows: number[]): Grid {
     return rows.map(function (i) {
       const r = log[i], mo = srcMOs(i), pt = srcPart(i), ok = logIJ[i][0];
-      return [isNum(r.date) ? fmtDMY(r.date) : str(r.date), str(r.shift), str(r.machine), mo[0], mo[1], str(r.fg) + (blank(r.bom) ? '' : '  ·  ' + str(r.bom)), pt[0], pt[1], r.qty, ok.charAt(0) === '✓' ? (ok === '✓' ? 'yes' : 'yes ' + ok.slice(1).trim()) : 'no: ' + ok.replace(/^⚠\s*/, ''), i + 2];
+      return [isNum(r.date) ? fmtDMY(r.date) : str(r.date), str(r.shift), str(r.machine), mo[0], mo[1], fgBomOf(i), pt[0], pt[1], r.qty, ok.charAt(0) === '✓' ? (ok === '✓' ? 'yes' : 'yes ' + ok.slice(1).trim()) : 'no: ' + ok.replace(/^⚠\s*/, ''), i + 2];
     });
   }
   function srcShTxt() { return SHF ? SHF : 'Day + Night'; }
@@ -200,7 +201,7 @@ export function sourcesReport(ctx: SourcesReportDeps) {
   function srcRecordOf(i: number, kind: SourceRecord['kind'], fig: string, title: string): SourceRecord {
     const r = log[i], mo = srcMOs(i), pt = srcPart(i), ok = logIJ[i][0];
     return { kind, fig, title, logRow: i + 2, shift: str(r.shift), stage: str(logX[i].stage), machine: str(r.machine), mo: mo[0], kva: mo[1],
-      fgBom: str(r.fg) + (blank(r.bom) ? '' : '  ·  ' + str(r.bom)), partsNo: pt[0], part: str(r.part), parts: pt[1],
+      fgBom: fgBomOf(i), partsNo: pt[0], part: str(r.part), parts: pt[1],
       qty: isNum(r.qty) ? r.qty : null, pieces: isNum(r.qty) ? paperPieces(r.qty, logX[i].partNos) : 0,
       counted: ok.charAt(0) === '✓' ? (ok === '✓' ? 'yes' : 'yes ' + ok.slice(1).trim()) : 'no: ' + ok.replace(/^⚠\s*/, '') };
   }
