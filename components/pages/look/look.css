@@ -1,0 +1,97 @@
+/* The card that opens over an order, a recorded row, a machine or a figure (#1355), and its small drawings. Hadi's card
+   (.hd-meaning) holds it; its own head gives way to the look's, which is known once it is read. */
+.hd-meaning:has(.look) { inline-size: min(408px, 100vw - 16px); max-block-size: calc(100dvh - 16px); overflow: hidden; }
+.hd-meaning:has(.look) > .hd-meaning-head { display: none; }
+.look { display: grid; gap: 11px; }
+.look p, .look figure, .look dl, .look ul { margin: 0; padding: 0; list-style: none; }
+.look figcaption, .look small, .look footer { color: var(--hd-muted); font-size: var(--hd-fs-note); }
+.look > header { display: grid; }
+.look > header b { font-size: 17px; line-height: 1.25; }
+.look > footer { padding-block-start: 8px; border-block-start: 1px solid var(--hd-border); }
+.look-lead { display: flex; align-items: center; gap: 12px; }
+.look-lead p { font-size: 15px; font-weight: 600; line-height: 1.35; }
+.look [data-tone="danger"] { --ink: var(--hd-danger); --fill: var(--hd-danger-fill); }
+.look [data-tone="warning"] { --ink: var(--hd-warning); --fill: var(--hd-warning-fill); }
+.look [data-tone="success"] { --ink: var(--hd-success); --fill: var(--hd-success-fill); }
+.look-lead p[data-tone="danger"] { color: var(--ink); }
+.look-wait { block-size: 190px; border-radius: 8px; background: var(--hd-quiet, var(--hd-track)); opacity: .6; }
+
+.look-ring { position: relative; flex: none; display: grid; place-items: center; inline-size: 66px; block-size: 66px; }
+.look-ring svg { position: absolute; inset: 0; rotate: -90deg; }
+.look-ring circle { fill: none; stroke: var(--hd-track); stroke-width: 7; }
+.look-ring circle[data-done] { stroke: var(--hd-brand); }
+.look-ring > span { display: grid; justify-items: center; line-height: 1.1; }
+.look-ring b { font-size: 16px; }
+.look-ring small { font-size: 11px; }
+
+.look-road { display: grid; gap: 5px; }
+.look-road > div { display: grid; grid-template-columns: minmax(0, 1fr) repeat(var(--stops), 46px); align-items: center; }
+.look-road > div > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.look-road > [data-worst] > span { font-weight: 700; }
+.look-road > [data-head] small { text-align: center; }
+.look-road i { position: relative; justify-self: center; display: grid; place-items: center; inline-size: 30px; block-size: 30px; border: 2px solid var(--hd-edge); border-radius: 50%; background: linear-gradient(to top, var(--hd-brand-tint) var(--done), var(--hd-surface) var(--done)); font-style: normal; }
+.look-road i b { font-size: 11px; }
+/* the way between two stations */
+.look-road i:not(:last-child)::after { content: ""; position: absolute; inset-inline-start: 100%; margin-inline-start: 2px; inline-size: 16px; block-size: 2px; background: var(--hd-edge); }
+.look-road i[data-full] { border-color: var(--hd-brand); background: var(--hd-brand); color: var(--hd-on-brand); }
+.look-road i[data-full]:not(:last-child)::after { background: var(--hd-brand); }
+.look-road i[data-none] { color: var(--hd-muted); }
+.look-road i[data-holds] { border-color: var(--hd-warning-fill); background: linear-gradient(to top, var(--hd-warning-tint) var(--done), var(--hd-surface) var(--done)); }
+.look-road [data-worst] i[data-holds] { border-color: var(--hd-danger-fill); background: linear-gradient(to top, var(--hd-danger-tint) var(--done), var(--hd-surface) var(--done)); outline: 3px solid color-mix(in srgb, var(--hd-danger-fill) 22%, transparent); }
+.look-road i[data-off] { inline-size: 100%; block-size: 0; border: 0; border-block-start: 2px solid var(--hd-edge); border-radius: 0; background: none; opacity: .55; }
+.look-road i[data-off]::after { display: none; }
+.look .look-holds { padding: 7px 10px; border-inline-start: 3px solid var(--hd-danger-fill); border-radius: 4px; background: var(--hd-danger-tint); }
+
+.look-days { --room: 64px; }
+.look-days[data-small] { --room: 30px; }
+.look-days > div { position: relative; display: flex; align-items: flex-end; gap: 5px; block-size: calc(var(--room) + 36px); padding-block: 0 17px; }
+.look-days > div > span:not([data-mark]) { flex: 1; min-inline-size: 0; block-size: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; }
+.look-days b { z-index: 1; padding-inline: 2px; background: color-mix(in srgb, var(--hd-surface), var(--hd-text) 3%); font-size: 11px; font-weight: 500; line-height: 1.5; }
+.look-days span > i { flex: none; display: flex; align-items: flex-end; inline-size: 100%; max-inline-size: 30px; block-size: max(2px, calc(var(--high) * var(--room))); border-radius: 3px 3px 0 0; background: color-mix(in srgb, var(--fill, var(--hd-brand)) 50%, var(--hd-surface)); }
+.look-days [data-now] > i { background: var(--fill, var(--hd-brand)); }
+.look-days [data-now] > b { font-size: 13px; font-weight: 700; }
+.look-days span > i > i { inline-size: 100%; block-size: calc(var(--high) * 100%); border-radius: inherit; background: var(--hd-text); }
+.look-days span > small { position: absolute; inset-block-start: 100%; font-size: 11px; }
+.look-days [data-now] > small { color: var(--hd-text); font-weight: 700; }
+/* the part of a day that is asked about stands dark in its bar */
+.look-days [data-mark] { position: absolute; inset-inline: 0; inset-block-end: calc(17px + var(--at) * var(--room)); border-block-start: 2px dashed var(--hd-edge); }
+
+.look-shares > div { display: flex; gap: 2px; block-size: 14px; margin-block: 4px 6px; }
+.look-shares i { min-inline-size: 4px; border-radius: 3px; background: color-mix(in srgb, var(--hd-brand) calc(100% - var(--step) * 17%), var(--hd-track)); }
+.look-shares ul { display: flex; flex-wrap: wrap; gap: 2px 14px; }
+.look-shares li { display: flex; align-items: center; gap: 6px; }
+.look-shares li i { inline-size: 10px; block-size: 10px; }
+
+.look-bars ul { display: grid; gap: 5px; margin-block-start: 4px; }
+.look-bars li { display: grid; grid-template-columns: 148px 1fr minmax(56px, auto); align-items: center; gap: 8px; }
+.look-bars li span { line-height: 1.25; overflow-wrap: anywhere; }
+.look-bars li b { text-align: end; }
+.look-bars li > i { position: relative; block-size: 12px; border-radius: 3px; background: linear-gradient(to right, var(--fill, var(--hd-brand)) var(--wide), var(--hd-track) var(--wide)); }
+.look-bars li > i[data-to]::after { content: ""; position: absolute; inset-block: -3px; inset-inline-start: calc(var(--to) - 1px); inline-size: 2px; background: var(--hd-text); }
+
+.look-photo { position: relative; overflow: hidden; border: 1px solid var(--hd-border); border-radius: 8px; background: var(--hd-track); }
+.look-photo > div { position: absolute; inset-inline-start: 0; }
+.look-photo img { position: absolute; left: 50%; top: 50%; max-inline-size: none; }
+.look-photo i { position: absolute; inset-inline: 0; border-block: 2px solid var(--hd-warning-fill); background: color-mix(in srgb, var(--hd-warning-fill) 18%, transparent); }
+
+.look dl { display: grid; gap: 4px; }
+.look dl > div { display: flex; justify-content: space-between; gap: 14px; padding-inline-start: 9px; border-inline-start: 3px solid var(--fill, var(--hd-border)); }
+.look dt { color: var(--hd-muted); white-space: nowrap; }
+.look dd { margin: 0; font-weight: 600; text-align: end; }
+.look dl [data-tone] dd { color: var(--ink); }
+@media (forced-colors: active) { .look i { forced-color-adjust: none; } }
+
+/* A low window: the same card, closer, so that nothing of it is cut. */
+@media (max-height: 700px) {
+  .look { gap: 7px; }
+  .look-lead p { font-size: 14px; }
+  .look-ring { inline-size: 52px; block-size: 52px; }
+  .look-ring b { font-size: 14px; }
+  .look-ring small { font-size: 10px; line-height: 1; }
+  .look-road { gap: 3px; }
+  .look-road i { inline-size: 26px; block-size: 26px; }
+  .look-road i[data-off] { block-size: 0; inline-size: 100%; }
+  .look-days { --room: 40px; }
+  .look-days[data-small] { --room: 22px; }
+  .hd-meaning:has(.look) { overflow-y: auto; }
+}
