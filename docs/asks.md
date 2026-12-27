@@ -20,4 +20,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A022 | See at once what each machine did and what is missing from the day, the rows and the people one press away | 2026-12-27 | #1326 |
 | A023 | A screen for the orders being worked on now, and one for the orders that finished | 2026-12-27 | #1324 |
 | A024 | The things done most to an order, a machine or a row where the hand is, in one round menu | 2026-12-26 | #1331 |
-| A025 | Plan from the data there is: first the day each line of the week is likely to leave and whether it fits | 2026-12-27 | #1338 |
+| A025 | Plan from the data there is: first the day each line of the week is likely to leave and whether it fits; an older day shows only what was recorded up to it | 2026-12-27 | #1334, #1338 |

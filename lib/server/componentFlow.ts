@@ -68,9 +68,12 @@ export async function paceOn(line: ProductLine, day: string) {
   const run = await flowRun(day);
   if (!run) return null;
   const facts = await factsBetween(addDaysISO(day, -HISTORY_DAYS), day), paces = pacesOf(facts, run.rd);
-  const blasted = logLines(run.inp.log).flatMap((r) => (isShotBlastStage(cellText(r.stage)) && lc(cellText(r.part)) === "core" && typeof r.date === "number" && typeof r.qty === "number" ? [{ day: Math.floor(r.date), qty: r.qty }] : []));
+  const blasted = logLines(run.inp.log).flatMap((r) => (isShotBlastStage(cellText(r.stage)) && lc(cellText(r.part)) === "core" && !cellText(r.partsNo) && typeof r.date === "number" && typeof r.qty === "number" ? [{ day: Math.floor(r.date), qty: r.qty }] : []));
   const core = line === "TR" ? corePace(facts, run.rd, blasted) : null;
-  return { inp: run.inp, rd: run.rd, isOff: run.rules.isOff, pace: (component: string, stage: string) => (core !== null && component === "Core" && stage === "Painting" ? core : null) ?? paceAt(paces, run.rules, line, component, stage, run.rd)?.perDay ?? null };
+  return { inp: run.inp, rd: run.rd, isOff: run.rules.isOff, pace: (component: string, stage: string) => {
+    const blasts = line === "TR" && component === "Core" && stage === "Painting"; // no blast paper = the target, never the MTR's pace
+    return (blasts ? core : null) ?? paceAt(blasts ? new Map() : paces, run.rules, line, component, stage, run.rd)?.perDay ?? null;
+  } };
 }
 
 /** The bottlenecks of a recorded day (the newest when none is asked). */

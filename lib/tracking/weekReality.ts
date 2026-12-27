@@ -136,7 +136,7 @@ export function weekReality(plan: WeeklyPlanTracker, ask: RealityAsk): WeekReali
     });
     for (const { e, missed, end, step } of at) {
       const fit = missed === null ? null : e.left - missed, reached = missed === null ? null : workdayAfter(spent, end, isOff);
-      const due = e.date === null || delay.days === null ? null : e.date + delay.days;
+      const due = e.date === null || delay.days === null ? null : workdayAfter(e.date + delay.days - 1, 1, isOff);
       const cell: CellReality = { left: e.left, fits: fit, step, leaves: reached === null ? null : isoOf(Math.max(reached, due ?? reached)) };
       left += e.left;
       if (fit === null) unknown += e.left;

@@ -40,8 +40,8 @@ export function WeekView({ plan, orders, mtrTo, d, seeDelivered, later, children
   const router = useRouter(), [going, go] = useTransition(), { printing, print } = usePrinting();
   const [find, setFind] = useAddress("find"), [stage, setStage] = useAddress("stage"), [shownDone, setShownDone] = useAddress("done"), [unfolded, setUnfolded] = useAddress("open"), [wideRaw, setWide] = useAddress("full"), wide = wideRaw === "1";
   // it follows the page: the pace is read off ten days' own runs. undefined = still being read
-  const [real, setReal] = useState<WeekReality | null | undefined>(later ? undefined : null);
-  useEffect(() => { let on = true; void later?.then((r) => { if (on) setReal(r); }, () => { if (on) setReal(null); }); return () => { on = false; }; }, [later]);
+  const [read, setRead] = useState<{ of: typeof later; r: WeekReality | null }>(), real = !later ? null : read?.of === later ? read.r : undefined;
+  useEffect(() => { let on = true; void later?.then((r) => { if (on) setRead({ of: later, r }); }, () => { if (on) setRead({ of: later, r: null }); }); return () => { on = false; }; }, [later]);
   const realOf = (l: Line) => real?.rows[realityKey(l.day, l.row.bom, l.of?.mo)];
   const departments = WEEKLY_STAGES.filter((s) => seeDelivered || s.value !== "delivered"), asked = stage.split(","), chosen = departments.filter((s) => asked.includes(s.value));
   // all of them is the whole plan again, measured by what is finished
