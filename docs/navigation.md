@@ -6,7 +6,7 @@ The app is **four pages and a Setup button** (ADR 0130, 0141; the model is `lib/
 | --- | --- | --- | --- |
 | **Today** | `/today` | What did each machine do, and what is still owed to the day | Machines `/today`; work on no order over a week or a month `?view=outside` (`&span=`, `&kind=`); To answer `/records`; All rows `/records?view=rows`; By paper `?view=papers`; Attendance `?view=attendance`; Machine stops `?view=stops` |
 | **Orders** | `/orders` | Which order to push, and who to call | To push (`&type=`, `&open=`); Working now `?view=now` (the day and the shift); Asked for `?view=asked` (what the departments were asked for, `&show=ended`); Finished `?view=finished`; All orders `?view=order` (`&by=bom`, week, due day); By station `?view=station` (`&at=`); Delay record `?view=delays`; the handover `?view=handover` (`&step=tolog`, `logged`, `closed`, `mtr`) |
-| **Plans** | `/plans` | Will the month finish, and what changed in it | Will it finish (`&of=` the line of the types); Every plan `?view=all` (`&month=`, `&plan=`); The week `?view=week` (`&plan=`); Compare with a list `?view=compare` |
+| **Plans** | `/plans` | Will the month finish, and what changed in it | Will it finish (`&of=` the line of the types); Every plan `?view=all` (`&month=`, `&plan=`); The week `?view=week` (`&plan=`); Month against month `?view=months`; Compare with a list `?view=compare` |
 | **Report** | `/reports/<slug>` | What to check before the report goes out, and the report as Excel opens it | Data quality `/reports/checks` |
 
 **Records is inside Today** (ADR 0141): `/records` and its views keep their address and their right and light Today; `/records?view=machines` and `outside` are sent on to Today. An account that sees only one of the two opens on the one it sees.
@@ -25,7 +25,7 @@ The app is **four pages and a Setup button** (ADR 0130, 0141; the model is `lib/
 
 **What travels in the address:** the day (`?day=`), the shift (`?shift=`), a period where a page reads one (`lib/domain/filterCarry.ts`, `dayHref`), the line (`?line=`), and every filter (`lib/domain/filterAddress.ts`). Nothing opens over a page that should have an address: details of a row are a side panel beside the list, a question or an edit form is a dialog (`docs/design-system.md`).
 
-**What is pressed opens beside the page** (ADR 0145, `lib/domain/panel.ts`, `components/pages/panel/`): `?look=<its address>` beside the page's own words. Back closes it; the arrows go over the list it was pressed in; Open full page goes to its own address. Whole screen under 1000 px.
+**What is pressed opens beside the page** (ADR 0145, `lib/domain/panel.ts`, `components/pages/panel/`): `?look=<its address>` beside the page's own words. Back closes it; the arrows go over the list it was pressed in; Open full page goes to its own address. It stands still while the page scrolls beside it (#1379). Whole screen up to 900 px.
 
 **The screens that left** (Dashboard, Plan Tracker, Log, Shifts, Closing, Closed dashboard, Handover) and the `/new` addresses of releases 81 to 83 open their new place with the same day, line and search: `redirects()` in `next.config.ts`, `tests/redirects.test.ts`. `/shifts` stays only as the name of a right (Attendance and Stops), so an account's ticked screens keep their meaning.
 

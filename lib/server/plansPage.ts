@@ -5,10 +5,10 @@ import type { HeldAt } from "@/lib/domain/orderBoard";
 import { typeOf } from "@/lib/domain/orderCalls";
 import type { PageDay } from "@/lib/domain/pageDay";
 import type { PlanOrderRow } from "@/lib/domain/planCompare";
-import { stationListOf } from "@/lib/domain/stationList";
 import { kindRows, type KindRow } from "@/lib/tracking/workRules";
-import { lateLines, planChanges, planGrew, planRoad, readyKey, stationQueues, weekSays, type LateDay, type LateLine, type PlanGrew, type PlanRoad, type StationQueue, type WeekSays } from "@/lib/tracking/planRoads";
-import { bottlenecksView } from "./componentFlow";
+import { lateLines, planChanges, planGrew, planRoad, weekSays, type LateDay, type LateLine, type PlanGrew, type PlanRoad, type WeekSays } from "@/lib/tracking/planRoads";
+import type { MapLine } from "@/lib/tracking/factoryMap";
+import { mapOfDay } from "./factoryMap";
 import { logError } from "./errorLog";
 import { factOrderDays } from "./facts";
 import { linePlans, monthOf, paceOf } from "./linePlans";
@@ -27,23 +27,21 @@ export interface PlansOverview {
   roads: PlanCard[]; workDays: number; monthEnd: string;
   /** Plans of other months with units still to make. */ older: { key: string; line: ProductLine; month: string; left: number }[];
   types: { line: ProductLine; rows: KindRow[] }[];
-  queues: StationQueue[]; /** Failed = the queues could not be read; early = no day is recorded up to the page's. */ queuesAre: "read" | "failed" | "early";
-  /** Components no paper has cut yet, a line each, as Orders counts them. */ toCut: { line: ProductLine; components: number }[];
+  /** Failed = the queues could not be read; early = no day is recorded up to the page's. */ queuesAre: "read" | "failed" | "early";
+  /** The stations of each line with what waits at them (R023, lib/tracking/factoryMap.ts). */ map: MapLine[];
   /** The transformers' week in work; null when no weekly sheet is in, or its orders are not the reader's to see. */ week: WeekSays | null;
 }
 
 export async function plansOverview(day: string, lines: readonly ProductLine[]): Promise<PlansOverview | null> {
   const asOf = await paperDay(day), own = reportFor(asOf, "full"), out = own.then((r) => r?.out ?? null);
   out.catch(() => {}); // its failure is own's, handled below
-  const [run, rep, pace, late, plans, week, flow] = await Promise.all([
+  const [run, rep, pace, late, plans, week, map] = await Promise.all([
     engineTracker(day), own, paceOf(day, out), lateList(day), monthPlans(day), lines.includes("TR") ? weekPlan(null, day) : null,
-    bottlenecksView(asOf).catch((e: unknown) => { logError("[plans] the queues failed", e); return undefined; }),
+    mapOfDay(day, lines),
   ]);
   if (!run || !rep || !late || !plans) return null;
   const lateMos = new Set(late.map((o) => `${o.line}|${o.mo.toUpperCase()}`));
   const boards = lines.map((line) => ({ line, board: boardOfRun(run, line, day).board }));
-  // what waits at each station, as Orders by station counts it
-  const ready = new Map(boards.flatMap(({ line, board }) => stationListOf(board, new Map()).stations.map((s) => [readyKey(line, s.station), s.ready] as const)));
   const month = linePlans(run, lines, day, pace, String(rep.inp.settings.offDays ?? ""));
   return {
     monthEnd: monthOf(day).to, workDays: month[0]?.workDays ?? 0,
@@ -53,8 +51,8 @@ export async function plansOverview(day: string, lines: readonly ProductLine[]):
       line, rows: kindRows(board.rows.filter((r) => r.required > 0 && r.held !== "closed").map((r) => ({ kind: typeOf(line, r.kva), held: r.held as HeldAt, required: r.required, made: r.made, left: r.left, late: lateMos.has(`${line}|${r.mo.toUpperCase()}`) })))
         .sort((a, b) => b.left - a.left || a.kind.localeCompare(b.kind, "en", { numeric: true })),
     })),
-    queues: stationQueues(flow?.rows ?? [], lines, ready), queuesAre: flow === undefined ? "failed" : flow === null ? "early" : "read",
-    toCut: lines.map((line) => ({ line, components: ready.get(readyKey(line, "Cut")) ?? 0 })),
+    queuesAre: map.are,
+    map: map.lines,
     week: weekSays(week?.plan ?? null),
   };
 }

@@ -20,6 +20,7 @@ export const PLACES = {
   week_plan: { about: "the transformers' plan of the week, day by day", path: "/plans", takes: { day: "day" }, fixed: { view: "week" } },
   working_now: { about: "the orders the papers of the day worked on, by which machine and how many pieces", path: "/orders", takes: { day: "day", shift: "shift", line: "line" }, fixed: { view: "now" } },
   finished_orders: { about: "the finished orders, and which finished: made, or handed over", path: "/orders", takes: { day: "day", line: "line" }, fixed: { view: "finished" } },
+  month_against_month: { about: "is the factory better or worse than before: what was handed over and what each department made, beside the same number of working days before", path: "/plans", takes: { day: "day" }, fixed: { view: "months" } },
   every_plan: { about: "the month plans of the lines: when each came, what was added or cancelled, made and left", path: "/plans", takes: { day: "day" }, fixed: { view: "all" }, opens: { month: "all" } },
   delay_notes: { about: "the delay reasons, where a reason is written", path: "/orders", takes: { line: "line", search: "find" }, fixed: { view: "delays" } },
   order: { about: "one order whole", path: "/trace", takes: { order: "mo", line: "line" } },
@@ -52,7 +53,7 @@ export function hrefOfPlace(id: PlaceId, with_: Readonly<Record<string, string |
 
 const OPENS: Partial<Record<SourceId, PlaceId>> = {
   orders: "orders", lines: "orders", moStages: "orders", missingParts: "orders", atRisk: "orders", componentFinish: "orders", stuckWork: "orders", wipAging: "orders", delays: "delay_notes",
-  workedOrders: "working_now", orderWork: "working_now", finishedOrders: "finished_orders", orderFollow: "orders", monthPlans: "plans", planChanges: "every_plan", weekPlan: "week_plan",
+  workedOrders: "working_now", orderWork: "working_now", finishedOrders: "finished_orders", orderFollow: "orders", monthPlans: "plans", planChanges: "every_plan", weekPlan: "week_plan", monthCompare: "month_against_month",
   papers: "records", extraWork: "records", attendance: "attendance", deptAttendance: "attendance", stops: "stops", mtr: "deliveries", checks: "checks", quality: "checks",
 };
 /** The page where the rows of a read stand, for the sources under an answer. */
