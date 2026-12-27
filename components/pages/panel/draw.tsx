@@ -2,7 +2,7 @@
 
 import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { OrderName } from "@/components/pages/OrderName";
-import { Link, Sign, SignBox, type SignPoint, type SignStuff } from "hadi-ui";
+import { Sign, SignBox, type SignPoint, type SignStuff } from "hadi-ui";
 import { formatFigure as f } from "@/lib/domain/format";
 import type { Tone } from "@/lib/tracking/panelSays";
 

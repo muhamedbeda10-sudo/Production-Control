@@ -1,8 +1,8 @@
 "use client";
 
 import { useDeferredValue, useMemo, useState } from "react";
-import { Copy, Download } from "lucide-react";
-import { Button, DataTable, Empty, Field, Link, Segmented, Select, Status, Textarea, useToast, type Column, PageBar } from "hadi-ui";
+import { Copy } from "lucide-react";
+import { Button, DataTable, Empty, Field, Segmented, Select, Status, Textarea, useToast, type Column } from "hadi-ui";
 import { Page } from "@/components/pages/Page";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { QuietHead } from "@/components/pages/QuietHead";

@@ -1,7 +1,6 @@
 "use client";
 
-import { Badge, DataTable, Empty, Link, Section, type Column, Button, PageBar } from "hadi-ui";
-import { Download } from "lucide-react";
+import { Badge, DataTable, Empty, Link, Section, type Column } from "hadi-ui";
 import { OrderName, orderWords } from "@/components/pages/OrderName";
 import { Page } from "@/components/pages/Page";
 import { downloadXlsx } from "@/components/downloadXlsx";

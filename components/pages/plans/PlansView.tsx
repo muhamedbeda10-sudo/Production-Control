@@ -2,8 +2,7 @@
 
 import { LINE_NAME } from "@/lib/domain/lines";
 import { useMemo, type ReactNode } from "react";
-import { Button, DataTable, Empty, Facts, Link, Section, SidePanel, Status, type Column, PageBar, Select } from "hadi-ui";
-import { Download, Printer } from "lucide-react";
+import { Button, DataTable, Empty, Facts, Link, Section, SidePanel, type Column } from "hadi-ui";
 import { DataPage } from "hadi-ui/templates";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { LineSign } from "@/components/pages/PartSign";

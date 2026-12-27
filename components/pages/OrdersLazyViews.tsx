@@ -16,3 +16,5 @@ export const PlansView = dynamic(() => import("./plans/PlansView").then((m) => m
 export const WeekPlans = dynamic(() => import("./plans/PlansView").then((m) => m.WeekPlans));
 export const ComparePage = dynamic(() => import("./plans/ComparePage").then((m) => m.ComparePage));
 export const EndedCard = dynamic(() => import("./plans/WeekCards").then((m) => m.EndedCard));
+export const LateDays = dynamic(() => import("./plans/Later").then((m) => m.LateDays));
+export const EndedAt = dynamic(() => import("./plans/Later").then((m) => m.EndedAt));

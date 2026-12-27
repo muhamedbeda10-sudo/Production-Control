@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import type { ComponentType, CSSProperties, ReactNode } from "react";
 import { AlertTriangle, ClipboardList, Clock, Cog, Flame, PaintRoller, Scissors, ShieldCheck, Spline, Target, Truck, Users } from "lucide-react";
 import { Badge, Empty, Figure, Figures, Fold, Link, SearchInput, Spark, Status } from "hadi-ui";
@@ -10,8 +11,9 @@ import type { BlockView, CardView, MeterView, NoteView, TileView } from "@/lib/d
 import type { TileIcon } from "@/lib/domain/reports/spec";
 import { LazyChart } from "./LazyChart";
 import { ReportTable } from "./ReportTable";
-import { ReportTree } from "./Tree";
 import { accentColor, hadiTone, lineColor, shareTone, toneStyle } from "./look";
+
+const ReportTree = dynamic(() => import("./Tree").then((m) => m.ReportTree));
 
 // A report section's blocks on screen (ADR 0107) with Hadi's parts (ADR 0134): display only, every word and link the
 // runner's (lib/domain/reports/run.ts).

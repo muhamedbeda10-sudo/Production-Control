@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { Copy, FileSpreadsheet, Printer } from "lucide-react";
-import { Badge, Button, DataTable, Empty, Link, Section, useToast, type Column, PageBar } from "hadi-ui";
+import { Copy } from "lucide-react";
+import { Badge, Button, DataTable, Empty, Link, Section, useToast, type Column } from "hadi-ui";
 import { OrderName, SameBom, bomCounts, orderWords } from "@/components/pages/OrderName";
 import { Page } from "@/components/pages/Page";
 import { downloadXlsx } from "@/components/downloadXlsx";
