@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Empty, Failed, Fold, Link, Loading, SearchInput } from "hadi-ui";
-import { Page } from "@/components/pages/kit";
+import { Beside, Empty, Failed, Fold, Link, Loading, SearchInput, SidePanel } from "hadi-ui";
 import { QuietHead } from "@/components/pages/QuietHead";
-import { readDayTree } from "@/app/orders/treeActions";
+import { readDayPaper, readDayTree } from "@/app/orders/treeActions";
 import { downloadXlsx } from "@/components/downloadXlsx";
 import { LineFilter, Strip } from "@/components/pages/strip/Strip";
 import { DayTabs } from "@/components/pages/today/DayTabs";
@@ -14,9 +13,11 @@ import { formatDayShort, formatFigure as f } from "@/lib/domain/format";
 import { LINE_NAME, lineParam } from "@/lib/domain/lines";
 import { recordsHref, traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
-import type { DayBom, DayComponent, DayPart, DayTree } from "@/lib/tracking/dayTree";
+import type { DayBom, DayComponent, DayPart, DayTree, DayWork } from "@/lib/tracking/dayTree";
 import type { TreePaper } from "@/lib/tracking/bomTree";
 import { dayBomSays, daySays, doneWord, lackSays, shortName } from "@/lib/tracking/treeSays";
+import { Photo, photoBy, photoShort } from "@/components/pages/records/Photo";
+import { WhoMade } from "./WhoMade";
 import { RowsOrTree } from "./RowsOrTree";
 import { Branch, Branches, Leaf, LeafList, Leaves, Root, Tree, type Tone } from "./draw";
 
@@ -34,7 +35,7 @@ export function DayTreePage({ d, floor, counts }: { d: PageDay; floor: boolean; 
     return () => { on = false; };
   }, [d.day, shift, key, turn]);
   const [lineRaw, setLine] = useAddress("lineOf"), line = lineParam(lineRaw) ?? "", [q, setQ] = useAddress("q"), [bom, setBom] = useAddress("bom"), needle = q.trim().toLowerCase();
-  const tree = got?.key === key ? got.tree : null;
+  const tree = got?.key === key ? got.tree : null, [paper, setPaper] = useState<DayWork | null>(null);
   const boms = useMemo(() => (tree?.boms ?? []).filter((b) => (!line || b.line === line) && (!needle || `${b.bom} ${b.components.map((c) => c.name).join(" ")}`.toLowerCase().includes(needle))), [tree, line, needle]);
   const at = boms.find((b) => b.key === bom) ?? boms[0];
   const excel = () => downloadXlsx(boms.flatMap((b) => b.components.flatMap((c) => (c.parts.length ? c.parts : [null]).map((p) => ({ Line: LINE_NAME[b.line], BoM: b.bom, Component: c.name, "Part #": p?.no ?? "", Part: p ? shortName(p.name) : "Whole component", Pieces: p?.pieces ?? c.pieces, Units: daySays(c), "Next unit": lackSays(c) })))), `By BoM ${d.day}`, "By BoM");
@@ -47,24 +48,35 @@ export function DayTreePage({ d, floor, counts }: { d: PageDay; floor: boolean; 
         <ul className="tree-picks" aria-label="The BoMs worked on">{boms.map((b) => (
           <li key={b.key} data-tone={bomTone(b)}><button type="button" aria-pressed={b.key === at.key} onClick={() => setBom(b.key)}><b>{b.bom}</b><span>{LINE_NAME[b.line]}, {dayBomSays(b)}</span></button></li>))}
         </ul>
-        <DayBomTree key={at.key} of={at} d={d} />
+        <DayBomTree key={at.key} of={at} d={d} paper={paper} onPaper={setPaper} />
         {tree.standard.length > 0 && !line && !needle && <Fold title={`Made for no BoM (${f(tree.standard.length)})`}><ul className="tree-papers">{tree.standard.map((s) => <li key={`${s.name}${s.stage}`}><b>{s.name}</b><span>{f(s.pieces)} {doneWord(s.stage)}</span><PaperLink of={s.papers[0]} /></li>)}</ul></Fold>}
       </div>
     );
   };
   return (
-    <Page>
+    <Beside name="day-tree" panel={paper?.recording ? <PaperBeside key={paper.recording} of={paper} day={d.day} onClose={() => setPaper(null)} /> : undefined}>
       <QuietHead>What did the day&apos;s papers come to?</QuietHead>
       <Strip label="Records" views={<DayTabs here="rows" records floor={floor} counts={counts} />} sub={<RowsOrTree tree />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
         on={(line ? 1 : 0) + (needle ? 1 : 0)} onClear={() => { setLine(""); setQ(""); }} find={{ label: "Search a BoM", placeholder: "BoM or component", value: q, onChange: setQ }} excel={{ run: excel, off: !boms.length }} />
       {body()}
-    </Page>
+    </Beside>
   );
 }
 
 const PaperLink = ({ of: p }: { of: TreePaper }) => <Link href={recordsHref({ day: p.day, ...(p.recording !== null ? { paper: String(p.recording) } : {}) })}>{p.shift} paper</Link>;
 
-function DayBomTree({ of: b, d }: { of: DayBom; d: PageDay }) {
+/** The paper of what was pressed, beside the drawing, its row marked. */
+function PaperBeside({ of: w, day, onClose }: { of: DayWork; day: string; onClose: () => void }) {
+  const id = w.recording!, [got, setGot] = useState<Awaited<ReturnType<typeof readDayPaper>> | null>(null), set = got?.ok ? got.data.photos[id] : undefined;
+  useEffect(() => { let on = true; void readDayPaper({ recording: id }).catch(() => ({ ok: false as const, error: "Check your connection and try again." })).then((r) => { if (on) setGot(r); }); return () => { on = false; }; }, [id]);
+  return (
+    <SidePanel panelKey={String(id)} title={photoShort(set?.files[0]?.name) || "The paper"} sub={set ? photoBy(set) : undefined} onClose={onClose} actions={<Link href={recordsHref({ day, paper: String(id), row: String(w.id) })}>Its rows</Link>}>
+      {!got ? <Loading rows={6} /> : set ? <Photo recording={id} set={set} band={w.place ?? null} keepTurn={false} /> : <Empty title="The paper did not open">{got.ok ? "Nothing is kept of it." : got.error}</Empty>}
+    </SidePanel>
+  );
+}
+
+function DayBomTree({ of: b, d, paper, onPaper }: { of: DayBom; d: PageDay; paper: DayWork | null; onPaper: (w: DayWork) => void }) {
   const [at, setAt] = useState<string | null>((b.components.find((c) => toneOf(c) !== "ok") ?? b.components[0])?.key ?? null), [part, setPart] = useState<string | null>(null), done = b.ordered > 0 && b.finished >= b.ordered;
   return (
     <Tree label={`What the day made of ${b.bom}`}>
@@ -74,7 +86,7 @@ function DayBomTree({ of: b, d }: { of: DayBom; d: PageDay }) {
       <Branches count={b.components.length}>{b.components.map((c) => (
         <Branch key={c.key} name={c.name} tone={toneOf(c)} words={lackSays(c) || undefined} steps={[]}
           face={<span className="tree-day-steps">{c.stages.map((s) => <StageLine key={s.stage} of={s} />)}</span>} mark={overSays(c.went)} open={at === c.key} onOpen={() => { setAt(at === c.key ? null : c.key); setPart(null); }}>
-          <DayLeaves of={c} day={d.day} open={part} onOpen={(id) => setPart(id === part ? null : id)} />
+          <DayLeaves of={c} paper={paper} onPaper={onPaper} day={d.day} open={part} onOpen={(id) => setPart(id === part ? null : id)} />
         </Branch>))}
       </Branches>
     </Tree>
@@ -88,10 +100,11 @@ function StageLine({ of: s }: { of: DayComponent["stages"][number] }) {
 const unitsOf = (n: number) => `${f(n)} unit${n === 1 ? "" : "s"}`;
 const overSays = (w: DayPart["went"]) => [w.outside > 0 && `${f(w.outside)} on no order`, w.nothing > 0 && `${f(w.nothing)} not counted`].filter(Boolean).join(", ") || undefined;
 
-function DayLeaves({ of: c, day, open, onOpen }: { of: DayComponent; day: string; open: string | null; onOpen: (id: string) => void }) {
+function DayLeaves({ of: c, day, open, onOpen, paper, onPaper }: { of: DayComponent; paper: DayWork | null; onPaper: (w: DayWork) => void; day: string; open: string | null; onOpen: (id: string) => void }) {
   const [q, setQ] = useState(""), needle = q.trim().toLowerCase(), parts = c.parts.filter((p) => !needle || `${p.no} ${p.name}`.toLowerCase().includes(needle));
   return (
     <Leaves title={c.name} note="Made on this day" end={c.parts.length > 24 && <SearchInput label={`Search the parts of the ${c.name.toLowerCase()}`} placeholder="Part or number" value={q} onChange={setQ} />}>
+      <WhoMade of={c.stages} open={paper?.recording ?? null} onOpen={onPaper} />
       {c.parts.length === 0 ? <p className="tree-quiet">The papers write the whole {c.name.toLowerCase()}, not its parts.</p> : <LeafList>{parts.map((p) => [
         <Leaf key={p.id} no={p.no} name={shortName(p.name) || "Not on the map"} title={p.name} per={`${f(p.pieces)} pcs`} tone={p.went.outside > 0 || p.went.nothing > 0 ? "bad" : p.went.waiting > 0 ? "mid" : "ok"}
           says={[p.stages.map(doneWord).join(" and "), overSays(p.went) ?? (p.went.waiting > 0 && "waits for another part of its unit")].filter(Boolean).join(", ")} open={open === p.id} onOpen={() => onOpen(p.id)} />,

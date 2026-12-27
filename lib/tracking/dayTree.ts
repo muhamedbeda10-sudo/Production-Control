@@ -16,11 +16,13 @@ import { sumWent } from "./rowPlaces";
 /** Units of a component a day took through a stage, off the day's facts. */
 export interface DayMade { line: string; bom: string; component: string; stage: string; units: number }
 export interface DayPart { id: string; no: number | null; name: string; pieces: number; stages: string[]; went: Record<Went, number>; papers: TreePaper[]; paperRows: number }
+/** What one machine made on a shift, on one paper: its rows of the component at a station together. */
+export interface DayWork { /** The first of its rows. */ id: number; machine: string; shift: string; recording: number | null; pieces: number; /** Where that row stands on the paper. */ place: LogEntry["place"] | null }
 /** What the next whole unit still waits for at its first open stage. */
 export interface DayLack { no: string; name: string; short: number; done: number; plan: number }
 export interface DayComponent {
   key: string; name: string;
-  /** Stage by stage: the pieces the papers wrote and the whole units they came to. */ stages: { stage: string; pieces: number; units: number; /** A step counted by another stage: it makes no unit of its own. */ step: boolean }[];
+  /** Stage by stage: the pieces the papers wrote and the whole units they came to. */ stages: { stage: string; pieces: number; units: number; /** A step counted by another stage: it makes no unit of its own. */ step: boolean; /** Who made them. */ work: DayWork[] }[];
   parts: DayPart[]; went: Record<Went, number>; pieces: number;
   /** To date, on every order of the BoM. */ need: number; made: number; holds: NeedStage | null; lacks: DayLack[];
 }
@@ -32,6 +34,9 @@ export interface DayTreeIn { day: string; rows: readonly LogEntry[]; made: reado
 export const dayKey = (line: string, bom: string) => `${line}|${bom.trim().toUpperCase()}`;
 const paperOf = (e: LogEntry): TreePaper => ({ id: e.id, day: e.day, shift: e.shift, stage: e.stage, machine: e.machine, pieces: e.qty ?? 0, recording: e.recording });
 const piecesOf = (es: readonly LogEntry[]) => es.reduce((n, e) => n + (recordedPieces(e) ?? e.qty ?? 0), 0);
+/** The rows of a station by machine, shift and paper, the most pieces first. */
+const workOf = (rows: readonly LogEntry[]): DayWork[] => [...Map.groupBy(rows, (e) => `${e.machine}|${e.shift}|${e.recording ?? ""}`).values()]
+  .map((es) => ({ id: es[0].id, machine: es[0].machine, shift: es[0].shift, recording: es[0].recording, pieces: piecesOf(es), place: es[0].place ?? null })).sort((x, y) => y.pieces - x.pieces);
 const STAGES = ["Cutting", "Pressing", "Bending", "Welding", "Grinding", "Shot Blasting", "Painting"];
 const order = (s: string) => { const i = STAGES.findIndex((x) => x.toLowerCase() === s.toLowerCase()); return i < 0 ? STAGES.length : i; };
 
@@ -51,7 +56,7 @@ export function dayTreeOf(a: DayTreeIn): DayTree {
     const bom = a.bomOf(rows[0]), line = rows[0].line, of = a.needs.get(key), made = a.made.filter((m) => dayKey(m.line, m.bom) === key);
     const components = [...Map.groupBy(rows, (e) => componentName(e.part))].map(([name, own]): DayComponent => {
       const need = of?.needs.find((r) => sameComponent(r.name, name)), units = made.filter((m) => sameComponent(m.component, own[0].part));
-      const stages = [...Map.groupBy(own, (e) => e.stage)].sort(([x], [y]) => order(x) - order(y)).map(([stage, es]) => ({ stage, pieces: piecesOf(es), units: units.filter((u) => u.stage === stage).reduce((n, u) => n + u.units, 0), step: es.every((e) => e.went?.at === "step" || e.went?.at === "already") }));
+      const stages = [...Map.groupBy(own, (e) => e.stage)].sort(([x], [y]) => order(x) - order(y)).map(([stage, es]) => ({ stage, pieces: piecesOf(es), units: units.filter((u) => u.stage === stage).reduce((n, u) => n + u.units, 0), step: es.every((e) => e.went?.at === "step" || e.went?.at === "already"), work: workOf(es) }));
       const parts = new Map<string, LogEntry[]>();
       for (const e of own) for (const n of partNos(e.partsNo) ?? []) parts.set(String(n), [...(parts.get(String(n)) ?? []), e]);
       return {
