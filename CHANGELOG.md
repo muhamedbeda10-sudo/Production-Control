@@ -4,9 +4,16 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+Nothing yet.
+
+## 2026-12-27 evening 111, Riyadh (the BoM first everywhere and Plans in drawings #1373, a switch for the cards #1380)
+
+- Deploy note: no migration, no recorded figure changed. Way back: release 110.
 - **An order is named by its BoM** (#1373): in every table, the search, an order's own page and the report's tables on the screen the BoM stands first and large, its order number small under it; a panel or a box shows its FG there, as its plan has no BoM. Search and sort find both, and an order says how many others have its BoM, a press opens them together. The Excel files are the same.
 - **Plans in drawings** (#1373, #1343 step 3): The week opens on four cards (how much is finished, what fits by the week's end, the stations full first, how earlier weeks ended) in place of the lines of words; each component's cell draws its stations with the one it waits at marked. Will it finish, Every plan and Compare with a list have their lines' drawings and colours, a bar under what is left and beside what is late, and where most of a type stands. No figure, rule or calculation changes.
 - Through the API: a report column's `sign` says what its words are drawn as (component, line, machine or none).
+- Working now, Finished, Asked for and Work on no order fill the window and open to the full screen as the other lists do; The week keeps its own views.
+- **A switch for the cards** (#1380): "Explain what I point at" in the account's menu, "Cards off" in the round menu; kept on the account, on until it is turned off. With it off no card opens over what the mouse rests on, on any page or report; a press opens the side panel as before. By asking too: `propose_cards_shown`; `get_card_pieces` says how it stands. No migration, no figure changed.
 
 ## 2026-12-27 evening 110, Riyadh (a report over a period opens again)
 
