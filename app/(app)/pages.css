@@ -431,3 +431,15 @@ p.new-links { display: flex; }
 .ask-what { white-space: normal; overflow-wrap: anywhere; }
 .ask-act { display: inline-flex; align-items: center; gap: var(--hd-space-1); }
 .ask-order { margin: calc(-1 * var(--hd-space-2)) 0 0; }
+
+/* the person's own macros (#1367): a name, and its steps under it */
+.new-macro{display:grid;gap:var(--hd-space-2);padding-block:var(--hd-space-3);border-block-start:1px solid var(--hd-border)}
+.new-macro-head{display:flex;flex-wrap:wrap;align-items:end;gap:var(--hd-space-2)}
+.new-macro-head>:first-child{flex:1 1 200px}
+.new-macro-steps{display:grid;gap:var(--hd-space-1);margin:0;padding-inline-start:0;list-style:none;counter-reset:step}
+.new-macro-steps li{display:flex;flex-wrap:wrap;align-items:center;gap:var(--hd-space-2);min-block-size:36px;counter-increment:step}
+.new-macro-steps li::before{content:counter(step) ".";color:var(--hd-muted);font-variant-numeric:tabular-nums}
+.new-macro-steps li>.hd-grow{flex:1 1 180px;min-inline-size:0;overflow-wrap:anywhere}
+.new-macro[data-gone] strong{text-decoration:line-through}
+/* The bar of a macro stands over a phone's menu, not on it: a person goes from page to page while it is open */
+:root:has(.hd-bottom) .hd-stepbar { inset-block-end: calc(var(--hd-bottom-size, 57px) + 12px); }

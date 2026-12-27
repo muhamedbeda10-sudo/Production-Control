@@ -6,6 +6,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 Nothing yet.
 
+## 2026-12-27 evening 107, Riyadh (macros in the round menu #1367)
+
+- Deploy note: no migration, no figure changed. Way back: release 106, master `2532d1c9`.
+- **Macros in the round menu** (#1367): one press that does several steps. Three ready ones on each page (the late orders line by line, the day's Excel, closing the day), and one's own: go from page to page, add each as it is set up, give it a name. A step's day moves with the days, a report's Excel file comes with its step, and several pages go one after the other under a bar. Renamed, changed and removed under My macros; all of them are in the search too. A macro saves no record.
+- The assistant can do it too: one list for both, `get_macros` and `propose_macro`.
+
 ## 2026-12-27 afternoon 106, Riyadh (ask a department for it, and see whether it came #1345)
 
 - Deploy note: one additive migration (`dept_ask`, a new table), no recorded figure changed. Way back: release 105, master `1820e6fe`; the new table stays and that release does not read it.
