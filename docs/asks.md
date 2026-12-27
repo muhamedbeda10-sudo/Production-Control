@@ -22,3 +22,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A022 | See at once what each machine did and what is missing from the day, the rows and the people one press away | 2026-12-27 | #1326 |
 | A023 | A screen for the orders being worked on now, and one for the orders that finished | 2026-12-27 | #1324 |
 | A024 | The things done most to an order, a machine or a row where the hand is, in one round menu | 2026-12-26 | #1331 |
+| A025 | The dark look with no green in it, easy on the eyes: the soft charcoal picked from two drawings | 2026-12-27 | #1342 |

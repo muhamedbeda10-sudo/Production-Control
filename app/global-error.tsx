@@ -5,6 +5,7 @@ import { Failed, HadiProvider } from "hadi-ui";
 import { Page } from "@/components/pages/Page";
 import "hadi-ui/fonts.css";
 import "hadi-ui/styles.css";
+import "@/app/dark.css";
 import { useThemeChoice } from "@/components/themeChoice";
 import { isStaleDeployError, reloadForNewBuild } from "@/lib/domain/staleDeploy";
 

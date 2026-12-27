@@ -16,7 +16,7 @@ The look and the parts are **Hadi's** (`hadi-ui`, `vendor/hadi-ui-<version>.tgz`
 12. **Codes keep to one line** where they fit and never lose their end without a way to read it. A component goes by its full name (`componentName`).
 13. **Words on the page are plain English and say what happened** ("4 more than the orders need"). No program's word, no abbreviation that was not said in full.
 14. **Charts** are the parts in `components/charts/` over one container (`zoom.tsx`); each can be read as a table.
-15. **Paper is light**, and a printed page draws the whole table (`usePrinting`).
+15. **Paper is light**, and a printed page draws the whole table (`usePrinting`). The dark look's greys are the app's own for now, a charcoal with no hue (`app/dark.css`, #1342): the library's names only, taken out once the library has a neutral dark.
 
 ## A new version of the library
 
