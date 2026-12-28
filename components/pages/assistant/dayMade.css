@@ -1,0 +1,17 @@
+/* what each department of a day made (#1425) */
+.new-day-made { padding: var(--hd-space-3); border: 1px solid var(--hd-border); border-radius: var(--hd-radius-block); background: var(--hd-surface); }
+.new-day-made > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--hd-space-2); }
+.new-day-made > header > b { font-size: 17px; }
+.new-day-made > p { margin: var(--hd-space-2) 0 0; color: var(--hd-muted); }
+.new-day-made > div { margin-block-start: var(--hd-space-3); padding-block-start: var(--hd-space-3); border-block-start: 1px solid var(--hd-border); }
+.new-day-made h3 { display: flex; align-items: center; justify-content: space-between; gap: var(--hd-space-2); margin: 0; font-size: var(--hd-fs-body); }
+.new-day-made h3 > span { padding: 2px 8px; border-radius: 6px; color: var(--hd-muted); font-weight: 400; }
+.new-day-made h3 > :is([data-none="paper"], [data-none="off"]) { color: var(--hd-danger); background: var(--hd-danger-tint); font-weight: 600; }
+.new-day-made ul { display: grid; gap: 6px; margin: var(--hd-space-2) 0 0; padding: 0; list-style: none; }
+.new-day-made li { display: grid; grid-template-columns: minmax(0, 9em) minmax(24px, 1fr) 6.7em; align-items: center; gap: var(--hd-space-2); }
+.new-day-made li > b { text-align: end; font-variant-numeric: tabular-nums; }
+.new-day-made li > i { block-size: 8px; border-radius: 4px; background: var(--hd-quiet); overflow: hidden; }
+.new-day-made li > i[data-no] { background: none; }
+.new-day-made li > i > i { display: block; block-size: 100%; border-radius: inherit; background: var(--hd-warning-fill); }
+.new-day-made li > i[data-met] > i { background: var(--hd-success-fill); }
+.new-day-made small { display: block; margin-block-start: 6px; color: var(--hd-muted); }

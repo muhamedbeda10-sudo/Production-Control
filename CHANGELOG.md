@@ -4,6 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-28 morning 130, Riyadh (the last day's answer says what each department made #1425)
+
+- Deploy note: no migration, no figure, rule or right changed; the relay is not touched. Way back: release 129, master `b9c658d6`.
+- **The app's own answer on the last day says what each department made** (#1425): under the whole units of each line stand its departments with what each component came to against the target, the Daily Report's own figures; a line with nothing painted says why (the paper is missing, its rows were taken off, nothing recorded) instead of a bare 0. No figure, rule or right changed.
+
 ## 2026-12-28 morning 129, Riyadh (no waiting after a paper is recorded #1423)
 
 - Deploy note: no migration, no rule and no calculation changed. Way back: release 128, master `54a0cea5`.

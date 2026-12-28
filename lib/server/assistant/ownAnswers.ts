@@ -1,13 +1,14 @@
 import "server-only";
 import type { User } from "@prisma/client";
-import type { AssistantAnswer } from "@/lib/domain/assistant/answer";
-import type { OwnAnswer } from "@/lib/domain/assistant/ownAnswers";
+import type { AssistantAnswer, LineMade } from "@/lib/domain/assistant/answer";
+import { finishedSaid, type OwnAnswer } from "@/lib/domain/assistant/ownAnswers";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
-import { isProductLine, PRODUCT_LINES } from "@/lib/domain/lines";
+import { isProductLine, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import { userCan } from "@/lib/server/access";
 import { lateList } from "@/lib/server/ordersByStation";
 import { listReports } from "@/lib/server/reports/store";
 import { sourceRead } from "@/lib/server/reports/view";
+import { deptsMade } from "@/lib/server/todayPage";
 
 // The few answers that still come when the month's limit is over or the assistant's service refuses (#1375, #1420). The app
 // writes them itself, in the parts an answer has, from the reads its pages use: no question goes out.
@@ -28,7 +29,9 @@ export async function ownAnswer(user: User, what: OwnAnswer): Promise<AssistantA
     if (!got) return plain(NONE);
     const lines = got.rows.filter((r) => typeof r.line === "string" && isProductLine(r.line) && r.none !== "yes" && userCan(user, "tracker.read", r.line));
     if (!lines.length) return plain(NOT_HERE);
-    return plain(`الوحدات اللي خلصت يوم ${dayWords(got.args.day)}، الشيفتين مع بعض.\n\n${lines.map((r) => `= ${r.line} | ${formatFigure(Number(r.madeOnDay ?? 0))} | ${Number(r.target) ? `التارجت ${formatFigure(Number(r.target))}` : "من غير تارجت"}`).join("\n")}`);
+    const made = await deptsMade(got.args.day, lines.map((r) => r.line as ProductLine));
+    const shown = lines.map((r): LineMade => ({ line: r.line as ProductLine, made: Number(r.madeOnDay ?? 0), target: Number(r.target) || null, depts: made?.get(r.line as ProductLine) ?? [] }));
+    return plain(`اللي خلص كل مراحله لحد الدهان يوم ${dayWords(got.args.day)}، الشيفتين مع بعض.${made ? " وتحته كل قسم عمل إيه." : ""}\n\n${shown.map(finishedSaid).join("\n")}`, made ? [{ kind: "dayMade", day: got.args.day, lines: shown }] : undefined);
   }
   const seen = PRODUCT_LINES.filter((l) => userCan(user, "tracker.read", l)), some = seen.length < PRODUCT_LINES.length ? ` في ${seen.join(" و ")}` : "";
   if (!seen.length) return plain(NOT_HERE);
