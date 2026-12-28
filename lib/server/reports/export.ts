@@ -45,20 +45,20 @@ export function baseOf(req: Request): string {
 /** How many recorded days a one-day file's Day cell lists: its day and those before it (the facts keep a week's shifts). */
 const DAY_CELL_DAYS = 7;
 
-/** The sources that read the stored days of a period; the component flow's read FLOW_DAYS before theirs too, what moved on
- *  the orders the recorded day before it, a month beside the one before it both. */
-const OF_PERIOD = new Set(["factStages", "factParts", "factPapers", "orderFollow"]), OF_FLOW = new Set(["bottlenecks", "componentFinish", "forecastChecks"]);
+/** The sources that read the stored days of a period; those that ask the component flow read
+ *  FLOW_DAYS before theirs too, a month beside the one before it both. */
+const OF_PERIOD = new Set(["factStages", "factParts", "factPapers"]), OF_FLOW = new Set(["bottlenecks", "componentFinish", "forecastChecks", "orderFollow", "weekPlan"]);
 
 /** A file is kept and sent, so the stored days it reads are made exact first: a page may show an older day as it stood a minute
  *  before the last paper (lib/server/facts.ts). */
-async function exactDays(queries: ReturnType<typeof queriesOf>, args: ReportArgs, byShift: boolean, now: Date): Promise<void> {
+async function exactDays(queries: ReturnType<typeof queriesOf>, looks: readonly ReportArgs[], byShift: boolean, now: Date): Promise<void> {
   const days = new Set<string>();
   let shifts = false;
-  for (const q of queries) {
+  for (const args of looks) for (const q of queries) {
     const src = sourceOf(q.source), flow = OF_FLOW.has(q.source);
     if (!src || (!flow && !OF_PERIOD.has(q.source) && src.grain !== "day")) continue;
-    const s = argsFor(q, args, now), before = args.days.filter((d) => d < s.from).sort().at(-1);
-    const from = flow ? addDaysISO(s.from, -FLOW_DAYS) : q.source === "orderFollow" && before ? before
+    const s = argsFor(q, args, now);
+    const from = flow ? addDaysISO(s.from, -FLOW_DAYS)
       : q.source === "monthCompare" ? `${addDaysISO(`${s.from.slice(0, 7)}-01`, -1).slice(0, 7)}-01` : s.from;
     for (const d of args.days) if (d >= from && d <= s.to) days.add(d);
     shifts ||= byShift && src.takes.includes("shift");
@@ -92,7 +92,9 @@ export async function exportReport(user: User, slug: string, sp: Search, base: s
   const ownDay = oneDay && periodDays.length > 1 ? args.to : "";
   const span = ownDay ? { from: periodDays[0], to: args.to } : { from: args.from, to: args.to };
   const dayed = (p: PageSpec) => periodDays.length > 1 && queries(p).some((q) => { const s = sourceOf(q.source); return !!s && !q.offset && q.window === undefined && (s.grain === "period" || !!s.days || s.takes.includes("day")); });
-  await exactDays(spec.pages.flatMap(queries), { ...args, ...span }, !!spec.excelNav?.shift || args.shift !== "full", now);
+  // the file's own look, and each day its Day cell shows
+  const looks = [{ ...args, ...span }, ...(spec.pages.some(dayed) ? periodDays : []).map((d) => ({ ...args, day: d, from: d, to: d }))];
+  await exactDays(spec.pages.flatMap(queries), looks, !!spec.excelNav?.shift || args.shift !== "full", now);
   const pages = await Promise.all(spec.pages.map(async (p) => {
     const sections = await pageView(p, args, ctxOf(args, slug, p.id), now, true);
     const shifts = shifted(p), days = dayed(p) ? periodDays : null;

@@ -141,7 +141,7 @@ async function save(rd: number, f: DayFacts, hashes: FactHashes, at: number, ms:
     // the day's row is locked: two builds of one day never interleave, and an older stamp never replaces a newer one
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(974, ${rd}::int)`;
     const had = await tx.factDay.findUnique({ where: { day }, select: { ver: true, engineVer: true, hash: true, shiftVer: true, shiftHash: true } });
-    if (had && had.ver.getTime() > at) return [];
+    if (had && had.ver.getTime() > at) return null;
     const same = had?.engineVer === ENG.VER, was = same ? hashesKept(had.hash) : {}, moved = Object.keys(hashes).filter((k) => was[k] !== hashes[k]);
     // only the tables that moved are written: a write leaves most of an older day as it was
     if (moved.includes("stages")) { await tx.factStage.deleteMany({ where: { day } }); await tx.factStage.createMany({ data: f.stages.map((s) => ({ day, ...s })) }); }
@@ -155,6 +155,7 @@ async function save(rd: number, f: DayFacts, hashes: FactHashes, at: number, ms:
     return moved;
   }, WAIT);
   // after the rows stand: a page that read the day before them asks again
+  if (!moved) return false; // a newer build stands
   if (F.lent.delete(rd) && moved.length) F.epoch++;
   return moved.some(OF_SHIFT);
 }
@@ -295,7 +296,7 @@ export async function factStagesOf(mo: string, from: string, to: string) {
 
 /** Every order's stages as the newest recorded day leaves them (what moved since a person's last look, ADR 0145). */
 export async function factStagesNow(lines: readonly string[]) {
-  const src = await factsSource(), newest = src?.days.at(-1);
+  const src = await factsSource(), newest = src?.days[0]; // newest first
   if (newest === undefined || !lines.length) return [];
   const days = await freshDays(isoOf(newest), isoOf(newest), "later");
   return prisma.factStage.findMany({ where: { day: { in: days }, line: { in: [...lines] } }, orderBy: { id: "asc" }, select: { mo: true, component: true, stage: true, done: true } });

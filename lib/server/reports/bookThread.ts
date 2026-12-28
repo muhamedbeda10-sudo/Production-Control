@@ -13,13 +13,15 @@ import { reportWorkbookOf, type ReportBook } from "./excel";
 const FILE = path.join(/* turbopackIgnore: true */ process.cwd(), "scripts/dist/book-worker.cjs");
 const HAS_THREAD = process.env.NODE_ENV === "production" && existsSync(FILE);
 
-/** A thread that gave nothing for so long is ended: the next file must not wait behind it. */
+/** A thread that gave nothing for so long is ended, so the next file does not wait behind it. */
 const LONGEST_MS = 5 * 60_000;
+/** Such a file is refused, never written here: what held the thread would hold every page. */
+class TooLong extends Error {}
 
 function onThread(book: ReportBook): Promise<Uint8Array> {
   return new Promise((done, failed) => {
     const worker = new Worker(FILE, { workerData: book });
-    const late = setTimeout(() => { failed(new Error("the thread gave no file")); void worker.terminate(); }, LONGEST_MS);
+    const late = setTimeout(() => { failed(new TooLong("The file took too long to write. Ask for a shorter period.")); void worker.terminate(); }, LONGEST_MS);
     worker.once("message", (bytes: Uint8Array) => { done(bytes); void worker.terminate(); });
     worker.once("error", failed);
     // after a message this says nothing: the promise is settled
@@ -38,6 +40,7 @@ export async function bookOf(book: ReportBook): Promise<Uint8Array> {
   try {
     return await file;
   } catch (e) {
+    if (e instanceof TooLong) throw e;
     logError("report file: written in the server instead", e);
     return reportWorkbookOf(book);
   }

@@ -131,6 +131,11 @@ describe.skipIf(!URL)("facts on a real database", () => {
     expect(d.shiftVer?.getTime()).toBe(d.ver.getTime());
   }, 120_000);
 
+  it("the orders as they stand now are the newest recorded day's (#1423)", async () => {
+    const [newest] = days, now = await F.factStagesNow(["TR", "LV", "MB"]), own = await F.factStageRows(iso(newest), iso(newest));
+    expect(now.map((r) => r.done)).toEqual(own.filter((r) => r.line).map((r) => r.done));
+  }, 120_000);
+
   it("a shift's facts are its own run's (#1104), and the whole day's come with the day", async () => {
     const { shiftFactsOf } = await import("@/lib/tracking/facts");
     const [newest] = days;
