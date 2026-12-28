@@ -1,13 +1,15 @@
 import "server-only";
 import type { User } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { formatPeriod } from "@/lib/domain/dateSlicer";
+import { addDaysISO, formatPeriod } from "@/lib/domain/dateSlicer";
 import { formatDate } from "@/lib/domain/format";
 import { LINE_LABEL } from "@/lib/domain/lines";
 import { audited } from "@/lib/server/audited";
+import { FLOW_DAYS } from "@/lib/server/componentFlow";
+import { factDaysExact } from "@/lib/server/facts";
 import { getReport } from "./store";
 import { fileNameOf, specFor, variantOf } from "@/lib/domain/reports/output";
-import { ctxOf, pageView, reportArgs, type ReportArgs, type SectionView } from "./view";
+import { argsFor, ctxOf, pageView, reportArgs, type ReportArgs, type SectionView } from "./view";
 import { queriesOf } from "@/lib/domain/reports/run";
 import { sourceOf } from "@/lib/domain/reports/sources";
 import type { PageSpec } from "@/lib/domain/reports/spec";
@@ -42,6 +44,24 @@ export function baseOf(req: Request): string {
 /** How many recorded days a one-day file's Day cell lists: its day and those before it (the facts keep a week's shifts). */
 const DAY_CELL_DAYS = 7;
 
+/** The sources that read the stored days of a period; the component flow's read FLOW_DAYS before theirs too. */
+const OF_PERIOD = new Set(["factStages", "factParts", "factPapers", "orderFollow"]), OF_FLOW = new Set(["bottlenecks", "componentFinish", "forecastChecks"]);
+
+/** A file is kept and sent, so the days it reads are made exact first: a page may show an older day as it stood a minute
+ *  before the last paper (lib/server/facts.ts). */
+async function exactDays(queries: ReturnType<typeof queriesOf>, args: ReportArgs, byShift: boolean, now: Date): Promise<void> {
+  const days = new Set<string>();
+  let shifts = false;
+  for (const q of queries) {
+    const src = sourceOf(q.source), flow = OF_FLOW.has(q.source);
+    if (!src || (!flow && !OF_PERIOD.has(q.source) && src.grain !== "day")) continue;
+    const s = argsFor(q, args, now), from = flow ? addDaysISO(s.from, -FLOW_DAYS) : s.from;
+    for (const d of args.days) if (d >= from && d <= s.to) days.add(d);
+    shifts ||= byShift && src.takes.includes("shift");
+  }
+  if (days.size) await factDaysExact(days, shifts);
+}
+
 export async function exportReport(user: User, slug: string, sp: Search, base: string, now = new Date()): Promise<ReportExport> {
   const report = await getReport(slug);
   if (!report) return { ok: false, status: 404, error: `No report "${slug}".` };
@@ -68,6 +88,7 @@ export async function exportReport(user: User, slug: string, sp: Search, base: s
   const ownDay = oneDay && periodDays.length > 1 ? args.to : "";
   const span = ownDay ? { from: periodDays[0], to: args.to } : { from: args.from, to: args.to };
   const dayed = (p: PageSpec) => periodDays.length > 1 && queries(p).some((q) => { const s = sourceOf(q.source); return !!s && !q.offset && q.window === undefined && (s.grain === "period" || !!s.days || s.takes.includes("day")); });
+  await exactDays(spec.pages.flatMap(queries), { ...args, ...span }, !!spec.excelNav?.shift || args.shift !== "full", now);
   const pages = await Promise.all(spec.pages.map(async (p) => {
     const sections = await pageView(p, args, ctxOf(args, slug, p.id), now, true);
     const shifts = shifted(p), days = dayed(p) ? periodDays : null;

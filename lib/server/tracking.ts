@@ -42,6 +42,7 @@ import { engineAllocation, traceEntries, type EngineAllocation, type TraceEntry 
 import type { RosterDept } from "@/lib/domain/shifts";
 import type { MasterTrackerRow, LvTrackerRow } from "@/lib/tracking/trackerRows";
 import { COUNTED, fromRows, inputsOfFile, isBlankRow, LISTS_TAB, toRows, voidedCells, type InputRow } from "@/lib/tracking/inputs";
+import { movedBetween, movedFrom, type InputsMove } from "@/lib/tracking/inputsMoved";
 import { plantSettings, seedPlantSettings } from "@/lib/server/plantSettings";
 import { addedView, applyTxPlanDiff, changeKinds, doneOf, monthTotals, reasonAskedOf, movedOrders, txPlanDiff, type MovedOrder, type PlanDiff, type TxPlanFile } from "@/lib/tracking/planUpload";
 import { boxAddedView, boxMonthTotals, boxMovedOrders, boxPlanDiff, type BoxPlanFile } from "@/lib/tracking/boxPlanUpload";
@@ -515,16 +516,16 @@ async function loadInputs(meta: { rd: number | null; shift: string; mtrError: bo
 // The inputs in force and the engine's result for a few report days + shifts (a run takes about half a second), kept
 // in memory until the inputs change (TrackMeta.importedAt): reading 20,000 input rows again per screen is the slow part.
 // A load or a run already under way is shared by the requests that arrive meanwhile.
-type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>>; whatIf: Map<string, Promise<TrackOutput>>; warmed?: boolean; dayFigures?: Map<number, Promise<DayFigures>>; dayRows?: Map<number, Promise<TrackerRun>>; reads?: Map<string, Promise<unknown>> };
+type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>>; whatIf: Map<string, Promise<TrackOutput>>; warmed?: boolean; dayFigures: Map<number, Promise<DayFigures>>; dayRows?: Map<number, Promise<TrackerRun>>; reads?: Map<string, Promise<unknown>> };
 /** The Plan Tracker's run, as engineTracker keeps it. */
 /** An order's status and due day as the engine reads them (by its plan key, as the Parts window's blocks carry it). */
 export type TrackerRun = { dashboard: DashLineView[]; stages: DashView["stages"]; tr: MasterTrackerRow[]; lv: LvTrackerRow[]; finsLeft: ReadonlyMap<string, number>; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; checks: LogCheck[]; /** Each Log row as the engine read it, in the order of `checks`. */ readAs: readonly LogRowRead[]; parts: readonly OrderParts[]; dues: ReadonlyMap<string, OrderDue>; pmap: Grid; mtrTo: string | null; papersTo: string | null; countedTo: string | null };
 type TrackerRows = { at: number; got: Promise<TrackerRun> };
-type TrackState = { ver: string; cache: Held | null; loading: { at: number; got: Promise<Held> } | null; trackerRows: TrackerRows | null; seeding: Promise<boolean> | null; writing: Promise<unknown>; seedRefused?: boolean };
+type TrackState = { ver: string; cache: Held | null; loading: { at: number; got: Promise<Held> } | null; /** The inputs loaded last and the changes seen since the server started (#1420). */ last: Pick<Held, "at" | "inp" | "dayFigures"> | null; moves: InputsMove[]; trackerRows: TrackerRows | null; seeding: Promise<boolean> | null; writing: Promise<unknown>; seedRefused?: boolean };
 // One copy per server process: Next builds the pages, the API routes and the start-up hook as separate bundles, each
 // with its own copy of this file, and they must share what is loaded (a new engine version starts it afresh).
 const G = globalThis as { __tracking?: TrackState };
-if (G.__tracking?.ver !== ENG.VER) G.__tracking = { ver: ENG.VER, cache: null, loading: null, trackerRows: null, seeding: null, writing: Promise.resolve() };
+if (G.__tracking?.ver !== ENG.VER) G.__tracking = { ver: ENG.VER, cache: null, loading: null, last: null, moves: [], trackerRows: null, seeding: null, writing: Promise.resolve() };
 const S = G.__tracking!;
 const KEEP = 10; // the last runs used (a hit moves to the back): the screens' day, its day and night shifts and the Dashboard's recent days (warmed below), a Shifts day, the Record papers checks (about 7 MB each)
 
@@ -575,12 +576,27 @@ async function inputsInForce(): Promise<Held | null> {
   const at = m.importedAt.getTime();
   if (S.cache?.at === at) return S.cache;
   if (S.loading?.at !== at) {
-    const got = timed("inputs", () => loadInputs(m)).then((inp): Held => ({ at, inp, days: ENG.logDays(inp), runs: new Map(), whatIf: new Map() }));
+    const got = timed("inputs", () => loadInputs(m)).then((inp): Held => ({ at, inp, days: ENG.logDays(inp), runs: new Map(), whatIf: new Map(), dayFigures: new Map() }));
     S.loading = { at, got };
     // a load overtaken by a newer write is dropped, not cached
-    got.then((h) => { if (S.loading?.got === got && (S.cache === null || S.cache.at <= h.at)) S.cache = h; }, () => {}).finally(() => { if (S.loading?.got === got) S.loading = null; });
+    got.then((h) => { noteMove(h); if (S.loading?.got === got && (S.cache === null || S.cache.at <= h.at)) S.cache = h; }, () => {}).finally(() => { if (S.loading?.got === got) S.loading = null; });
   }
   return S.loading.got;
+}
+
+/** What each new load of the inputs moved, against the one before it (#1420): a stored day it cannot have moved is read
+ *  as it stands (lib/server/facts.ts), and such a day's figures come over with no run of the engine, until the facts'
+ *  pass puts its own in their place. */
+const MOVES_KEPT = 300;
+function noteMove(h: Held): void {
+  const was = S.last;
+  if (was && was.at >= h.at) return;
+  if (was) {
+    const day = movedFrom(was.inp, h.inp);
+    S.moves = [...S.moves, { from: was.at, at: h.at, day }].slice(-MOVES_KEPT);
+    for (const [rd, got] of was.dayFigures) if (rd < day) h.dayFigures.set(rd, got);
+  }
+  S.last = { at: h.at, inp: h.inp, dayFigures: h.dayFigures };
 }
 
 const WHOLE_DAY = SHIFTS[0].engine; // the screens' own run; the engine's Paper gaps result is a whole-day one
@@ -643,13 +659,14 @@ export async function factsSource() {
   const facts = async (rd: number, turn: EngineTurn) => {
     const got = await timed("engine-day", () => engineJob("facts", held.inp, { rd, rowNos }, { base: held.inp, turn }));
     // the same run gives the day's figures Today reads (#976): one run of a day per inputs serves both
-    const kept = (held.dayFigures ??= new Map());
-    if (!kept.has(rd)) kept.set(rd, Promise.resolve(got.figures));
+    held.dayFigures.set(rd, Promise.resolve(got.figures));
     return got;
   };
   // a run of each shift (#1104): their facts are what the report day's Day / Night figures read
   const shifts = (rd: number, turn: EngineTurn) => timed("engine-shift", () => engineJob("shifts", held.inp, { rd }, { base: held.inp, turn }));
-  return { at: held.at, days: held.days, facts, shifts };
+  /** The first day the changes since a stamp may have moved. */
+  const movedSince = (ver: number) => movedBetween(S.moves, ver, held.at);
+  return { at: held.at, days: held.days, facts, shifts, movedSince };
 }
 
 // ---------- a monthly plan file into the plan list (TX: Beda 09-12 18:01, D219; LV / MB: #243) ----------
@@ -884,7 +901,7 @@ function whatIfRun(held: Held, change: string, inp: () => TrackInputs): Promise<
 /** A past day's figures (lib/tracking/engineJobs.ts), kept per inputs: read from the screens' run of the day when it is
  *  there, else from a run made for them and not kept (#976). */
 function dayFigures(held: Held, rd: number, turn: EngineTurn = "page"): Promise<DayFigures> {
-  const kept = (held.dayFigures ??= new Map());
+  const kept = held.dayFigures;
   let got = kept.get(rd);
   if (!got) {
     const out = held.runs.get(`${rd}|${WHOLE_DAY}`);
@@ -926,7 +943,7 @@ function warmDayFigures(held: Held, now = new Date()) {
   // a recorded day's run is the facts' pass's (#974), which fills its figures from the run it flattens: only the oven
   // days with no paper are run here
   const recorded = new Set(held.days.slice(0, FACTS_EAGER_DAYS));
-  const days = [...new Set([...week, ...due, ...month])].filter((d) => !recorded.has(d) && !held.dayFigures?.has(d));
+  const days = [...new Set([...week, ...due, ...month])].filter((d) => !recorded.has(d) && !held.dayFigures.has(d));
   const next = (i: number) => {
     if (S.cache !== held || i >= days.length) return;
     void dayFigures(held, days[i], "background").catch(() => {}).finally(() => setTimeout(() => next(i + 1), WARM_GAP_MS));

@@ -11,6 +11,7 @@ import { fill, formatValue, isEmpty, type Ctx, type Row } from "@/lib/domain/rep
 import { ENG } from "@/lib/tracking/engine";
 import { dashMonths } from "@/lib/tracking/dashboard";
 import { monthName } from "@/lib/tracking/oldTracker";
+import { factsEpoch } from "@/lib/server/facts";
 import { inputsStamp, recordedDays, reportFor } from "@/lib/server/tracking";
 import { loadSource, type SourceArgs } from "./sources";
 
@@ -96,7 +97,8 @@ export function ctxOf(a: ReportArgs, slug: string, page: string): Ctx {
 const TTL = 60_000, KEEP = 120; // a period's days are kept one by one (#1212)
 const kept = new Map<string, { at: number; rows: Promise<Row[]> }>();
 
-function argsFor(q: Query, a: ReportArgs, now: Date): SourceArgs {
+/** What a query reads: its days, shift and month. */
+export function argsFor(q: Query, a: ReportArgs, now: Date): SourceArgs {
   const src = sourceOf(q.source)!;
   if (q.offset) return argsFor({ ...q, offset: undefined }, before(a, q.offset), now);
   // a day source that adds up over days (#1212) reads the period; another reads its last recorded day (a state)
@@ -118,7 +120,7 @@ function before(a: ReportArgs, offset: number): ReportArgs {
 export async function rowsOf(q: Query, a: ReportArgs, now: Date): Promise<Row[]> {
   const src = sourceOf(q.source)!;
   const s = argsFor(q, a, now);
-  const k = [a.importedAt, src.id, src.grain === "now" ? "" : `${s.from}~${s.to}`, src.takes.includes("shift") ? s.shift : "", src.takes.includes("planMonth") ? s.month : ""].join("|");
+  const k = [a.importedAt, factsEpoch(), src.id, src.grain === "now" ? "" : `${s.from}~${s.to}`, src.takes.includes("shift") ? s.shift : "", src.takes.includes("planMonth") ? s.month : ""].join("|");
   const t = now.getTime(), hit = kept.get(k);
   if (hit && t - hit.at < TTL) return hit.rows;
   // a day source over a period (#1212): each recorded day's rows (each kept as that day's), added up by its rule
