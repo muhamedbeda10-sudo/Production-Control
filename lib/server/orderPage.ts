@@ -74,7 +74,7 @@ const planRowOf = (r: LvTrackerRow, i: number): OrderPage["planRows"][number] =>
 
 async function recordsOf(line: ProductLine, of: { mo?: string; bom?: string }, day: string, closeout: boolean): Promise<Records | null> {
   if (isBoxLine(line)) {
-    const t = await withLine(line, () => getLvTrace(of, line, day)), { whole } = t.progress;
+    const t = await withLine(line, () => getLvTrace(of, line, day)), { whole } = t;
     return !t.exists ? null : {
       name: t.key, bom: t.bom, planRows: t.members.map(planRowOf), closing: [], siblings: [], noPartsMap: false,
       figures: { ordered: whole.required, finished: whole.paint, delivered: whole.delivered || null, left: Math.max(0, whole.required - whole.paint) },

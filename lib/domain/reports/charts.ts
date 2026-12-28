@@ -1,12 +1,11 @@
 // A report's chart block as the app's chart kit reads it (lib/domain/aiChart.ts: the forms, their limits, their
-// defensive parse): the runner's grouped rows are written into the input each form takes, and the kit draws it as the
-// chat's charts were drawn. Pure: the screen and the Excel file read the same input.
+// defensive parse): the runner's grouped rows are written into the input each form takes, and the kit draws it. Pure: the screen and the Excel file read the same input.
 
-import { AI_CHART_LIMITS, AI_CHART_TYPES, OTHER_NAME, type AiChartType } from "@/lib/domain/aiChart";
+import { AI_CHART_LIMITS, AI_CHART_TYPES, OTHER_NAME } from "@/lib/domain/aiChart";
 import { inSlotOrder } from "./seriesSlots";
 
-/** The forms a report offers: every form of the kit but the KPI row (a report has tiles for that). */
-export const CHART_FORMS = AI_CHART_TYPES.filter((t) => t !== "kpi") as Exclude<AiChartType, "kpi">[];
+/** The forms a report offers: every form of the kit (headline figures are its tiles). */
+export const CHART_FORMS = AI_CHART_TYPES;
 export type ChartForm = (typeof CHART_FORMS)[number];
 
 /** The forms the Excel file draws as its own charts (the rest go as a toned table); a pie is a doughnut there, as on the

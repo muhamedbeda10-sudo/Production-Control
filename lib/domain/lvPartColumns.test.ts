@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { lvPartGroups, lvPartValue, lvRowBottleneck, lvTraceCols, lvTraceProgress } from "./trackerView";
+import { lvPartGroups, lvPartValue, lvRowBottleneck, lvTraceWhole } from "./trackerView";
 import { lvPartSum } from "./meterBox";
 import type { LvState } from "./lv";
-import type { MbPart, MbPartState } from "./meterBox";
+import type { MbPartState } from "./meterBox";
 
 // The LV / MB Plan Tracker's parts on top, as the transformers' components (#619).
 const st = (required: number, punch: number, bend: number, paint: number, extra: Partial<LvState> = {}): LvState => ({ required, punch, bend, paint, delivered: 0, ...extra });
@@ -54,18 +54,11 @@ describe("LV / MB parts as column groups (#619)", () => {
   });
 });
 
-describe("LV / MB Trace columns and progress (#1156)", () => {
+describe("an LV / MB trace's wholes (#1156)", () => {
   const s = (required: number, punch: number, bend: number, paint: number, x: Partial<LvState> = {}): LvState => ({ required, punch, bend, paint, delivered: 0, ...x });
-  const order = (state: LvState, parts: [MbPart, LvState][]) => ({ state, parts: parts.map(([part, st]) => ({ part, item: part, state: st })) });
-  const a = order(s(5, 0, 0, 0, { weld: 0 }), [["CASE", s(5, 0, 0, 0, { weld: 0 })], ["SKID", s(5, 0, 0, 0)]]);
-  const b = order(s(20, 5, 0, 0, { weld: 10 }), [["CASE", s(20, 10, 10, 0, { weld: 10 })], ["SKID", s(20, 5, 0, 0)]]);
+  const a = { state: s(5, 0, 0, 0, { weld: 0 }) }, b = { state: s(20, 5, 0, 0, { weld: 10 }) };
 
-  it("shows the Plan Tracker's steps: Weld where a plan counts it, no Press where nothing is pressed", () => {
-    expect(lvTraceCols([a, b])).toEqual(["Punching", "Bending", "Welding", "Painting", "Delivered"]);
-  });
-  it("sums each part over the orders, and the wholes where each order's slowest part stands", () => {
-    const p = lvTraceProgress([a, b]);
-    expect(p.whole).toMatchObject({ required: 25, punch: 5, bend: 0, weld: 10 });
-    expect(p.parts.map(({ part, state }) => [part, state.punch, state.bend, state.weld ?? null])).toEqual([["CASE", 10, 10, 10], ["SKID", 5, 0, null]]);
+  it("stand where each order's slowest part stands", () => {
+    expect(lvTraceWhole([a, b])).toMatchObject({ required: 25, punch: 5, bend: 0, weld: 10 });
   });
 });

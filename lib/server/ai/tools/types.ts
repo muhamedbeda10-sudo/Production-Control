@@ -7,16 +7,14 @@ import type { AiActionCard, AiActionChange } from "@/lib/domain/aiActions";
 import { canSee, type Action } from "@/lib/domain/access";
 import { userCan } from "@/lib/server/access";
 
-// The assistant's tools, as the app defines them. Each has the JSON Schema the
-// model reads, and the app checks every call against that same schema before
-// it does anything (lib/domain/aiInput.ts).
+// The API's tools, which the assistant beside the pages uses too. Each has the
+// JSON Schema its caller reads, and the app checks every call against that same
+// schema before it does anything (lib/domain/aiInput.ts).
 //
-// The assistant is a chat that answers questions: its tools READ, from the
-// app's own loaders — the same numbers the screens show, which SQL alone often
-// cannot reproduce (what a line still owes, the machine queues). The one way
-// it changes anything is a PROPOSAL (kind "propose", lib/server/ai/actions.ts):
-// a card the person approves with one tap; only then does the app make the
-// change, as that person.
+// Most READ, from the app's own loaders: the same numbers the screens show, which
+// SQL alone often cannot reproduce (what a line still owes). The one way a tool
+// changes anything is a PROPOSAL (kind "propose", lib/server/ai/actions.ts): a
+// card the person approves; only then does the app make the change, as that person.
 
 export interface ToolCtx {
   /** The person the assistant works for — the effective user, their own name. */
@@ -55,11 +53,6 @@ interface ToolBase<I> {
   /** The product line the input works on, when `access` is held per line (a parts map's): the person's right on that
    *  line is checked, not on any of theirs. */
   line?(input: I): ProductLine | null;
-  /** In the model's context from the first request — the tools nearly every
-   *  question needs. Every other tool waits until the model finds it with the
-   *  tool search (lib/server/ai/agent.ts), so its definition costs nothing
-   *  until a question needs it. */
-  loaded?: true;
   /** The part of the app it works in — set by the registry from its group
    *  (lib/server/ai/tools/index.ts): its first result in a chat brings that
    *  part's guide with it. */

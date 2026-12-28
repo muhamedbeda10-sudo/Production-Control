@@ -187,15 +187,3 @@ export function boardGroups(rows: readonly BoardRow[], by: GroupBy): BoardGroup[
     rows: [...list].sort((a, b) => (b.daysLate ?? -1) - (a.daysLate ?? -1) || (a.due ?? "9").localeCompare(b.due ?? "9") || a.mo.localeCompare(b.mo)),
   }));
 }
-
-/** What holds the late orders, the largest group first: they add up to the late total. */
-export interface LateHeld { key: HeldAt; label: string; count: number; lines: { line: ProductLine; count: number }[] }
-export function lateByHeld(rows: readonly (BoardRow & { line: ProductLine })[]): LateHeld[] {
-  const n = new Map<HeldAt, Map<ProductLine, number>>();
-  for (const r of rows) if (r.late) { const by = n.get(r.held) ?? new Map<ProductLine, number>(); n.set(r.held, by.set(r.line, (by.get(r.line) ?? 0) + 1)); }
-  return [...n].map(([key, by]) => ({ key, lines: [...by].map(([line, count]) => ({ line, count })), count: [...by.values()].reduce((a, b) => a + b, 0), label: key === "made" ? "Made, not delivered" : HELD_LABEL[key] })).sort((a, b) => b.count - a.count || HELD_ORDER.indexOf(a.key) - HELD_ORDER.indexOf(b.key));
-}
-
-/** The late orders with units still to make nearest to done, the most finished first (`progress`: every stage counted, the engine's Achievement). */
-export const closestToFinished = <R extends BoardRow>(rows: readonly R[], n = 5): R[] =>
-  rows.filter((r) => r.late && r.left > 0).sort((a, b) => (b.progress ?? 0) - (a.progress ?? 0) || (b.daysLate ?? 0) - (a.daysLate ?? 0)).slice(0, n);

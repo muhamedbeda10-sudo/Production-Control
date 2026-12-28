@@ -68,10 +68,6 @@ describe("the tools' manifest", () => {
       propose_stop_end: "shifts.stops", propose_stop_fix: "shifts.stops", propose_stop_delete: "shifts.stops", propose_closing_rows: "closeout.write", get_machine_stops: "shifts.read",
     });
   });
-  it("keeps the always-loaded tools few — the core", () => {
-    const loaded = AI_TOOLS.filter((t) => t.loaded).map((t) => t.name).sort();
-    expect(loaded).toEqual(["describe_tables", "load_guide", "query_database"]);
-  });
 });
 
 describe("the rules and guides", () => {

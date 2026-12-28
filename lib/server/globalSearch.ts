@@ -3,7 +3,7 @@ import { engineOrders } from "./tracking";
 import { SEARCH_MIN, holds, type SearchCode, type SearchOrder } from "@/lib/domain/globalSearch";
 
 // The orders' side of the search that opens from anywhere
-// (components/GlobalSearch.tsx, through app/api/search): the plan orders of
+// (through app/api/search): the plan orders of
 // every line (the Plan Tracker's own rows, the engine's) that hold the text in
 // their MO, SOI, BOM — and customer, for whoever may read it — and how many
 // orders carry each code that holds it. Read-only. The old app's order

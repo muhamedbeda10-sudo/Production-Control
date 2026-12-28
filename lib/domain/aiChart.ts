@@ -1,18 +1,13 @@
-// A chart in an AI answer. The assistant writes it as a fenced code block in
-// the language "chart" holding one JSON object; the chat, the inbox and a
-// printed report draw it. This reads that JSON defensively — the model wrote
-// it, so anything off is dropped or clamped, never trusted to be well formed —
-// and does the arithmetic a form needs (a Pareto's running share, a
-// histogram's bins, a waterfall's floating bars, a Gantt's time axis), so the
-// drawing only draws.
+// A chart of a report, written as one JSON object (lib/domain/reports/charts.ts writes it off the report's definition).
+// This reads it defensively, so anything off is dropped or clamped, never trusted to be well formed, and does the
+// arithmetic a form needs (a Pareto's running share, a histogram's bins, a waterfall's floating bars, a Gantt's time
+// axis), so the drawing only draws.
 //
-// The forms, by the job each does (the system prompt tells the assistant the
-// same, lib/server/ai/agent.ts):
+// The forms, by the job each does:
 //   bar · line · area · combo   compare, follow over time, parts stacked —
 //                               on ONE value scale, with target lines and one
 //                               thing picked out
 //   pie                         a few parts of a whole
-//   kpi                         headline figures, with a trend and progress
 //   pareto                      causes ranked, the vital few standing out
 //   histogram                   how values spread
 //   scatter                     two measures per item
@@ -36,7 +31,7 @@
 import { monthLabelFromInput, parseISODate, toISODate, utcDate } from "./dates";
 
 export const AI_CHART_TYPES = [
-  "bar", "line", "area", "combo", "pie", "kpi", "pareto", "histogram", "scatter", "heatmap", "progress", "funnel", "waterfall", "gantt", "dumbbell", "radar", "treemap",
+  "bar", "line", "area", "combo", "pie", "pareto", "histogram", "scatter", "heatmap", "progress", "funnel", "waterfall", "gantt", "dumbbell", "radar", "treemap",
   "gauge", "boxplot", "sankey", "calendar", "control",
 ] as const;
 export type AiChartType = (typeof AI_CHART_TYPES)[number];
@@ -91,8 +86,6 @@ export const AI_CHART_LIMITS = {
   /** Categories (bars, points) a cartesian chart may carry. */
   points: 60,
   slices: 6,
-  kpis: 8,
-  trend: 24,
   targets: 3,
   highlight: 10,
   paretoBars: 20,
@@ -151,23 +144,6 @@ export interface AiPieSpec {
   unit: string;
   series: string[];
   data: AiRow[];
-}
-
-export interface AiKpiItem {
-  label: string;
-  value: string;
-  note: string;
-  tone: AiTone | null;
-  /** The latest values, oldest first. */
-  trend: number[];
-  /** Per cent of its target. */
-  progress: number | null;
-}
-
-export interface AiKpiSpec {
-  type: "kpi";
-  title: string;
-  items: AiKpiItem[];
 }
 
 export interface AiParetoSpec {
@@ -352,7 +328,6 @@ export type AiChartSpec =
   | AiCalendarSpec
   | AiControlSpec
   | AiPieSpec
-  | AiKpiSpec
   | AiParetoSpec
   | AiHistogramSpec
   | AiScatterSpec
@@ -410,8 +385,6 @@ export function parseAiChart(source: string): AiChartSpec | Fail {
       return parseXY(raw, type, title, unit);
     case "pie":
       return parsePie(raw, title, unit);
-    case "kpi":
-      return parseKpi(raw, title);
     case "pareto":
       return parsePareto(raw, title, unit);
     case "histogram":
@@ -558,24 +531,6 @@ function parsePie(raw: Raw, title: string, unit: string): AiPieSpec | Fail {
   }
   if (data.length === 0) return { error: "The chart has no rows to draw." };
   return { type: "pie", title, unit, series, data };
-}
-
-function parseKpi(raw: Raw, title: string): AiKpiSpec | Fail {
-  const items = objects(raw.items)
-    .slice(0, AI_CHART_LIMITS.kpis)
-    .map((it) => {
-      const progress = num(it.progress);
-      return {
-        label: str(it.label),
-        value: str(it.value, 40),
-        note: str(it.note, 120),
-        tone: toneOf(it.tone),
-        trend: (Array.isArray(it.trend) ? it.trend.map(num).filter((n): n is number => n !== null) : []).slice(-AI_CHART_LIMITS.trend),
-        progress: progress === null ? null : Math.max(0, progress),
-      };
-    })
-    .filter((it) => it.label && it.value);
-  return items.length > 0 ? { type: "kpi", title, items } : { error: "A KPI block needs items with a label and a value." };
 }
 
 /** One {name, value} per row — value, or the first number of the row. */

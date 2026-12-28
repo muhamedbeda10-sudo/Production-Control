@@ -2,12 +2,6 @@
 // is; this loop keeps it: one ask at a time, the next scheduled when the last
 // is answered, and a return to the front during an ask lets that ask finish and
 // takes the new pace from there. Client-only module.
-//
-// One poller stays on its own loop on purpose: components/UpdateNotice.tsx
-// (its tick alternates a version check with the idle-reload decision, and has
-// its own threshold on return).
-//
-// components/AccessRefresh.tsx uses this loop too.
 
 import { askOnReturn, pollDelay, type PollPace } from "@/lib/domain/poll";
 

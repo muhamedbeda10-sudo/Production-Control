@@ -6,8 +6,8 @@ import { formatDate } from "@/lib/domain/format";
 import { isoOf } from "@/lib/domain/dates";
 import { cellText } from "./cells";
 
-// The Plan Tracker's Weekly view from the sheet's Weekly Plan tab (audit fix 2, 09-12): the old screen
-// (components/WeeklyPlanTrackerTable.tsx) on the engine's inputs — the Weekly Plan lines (weeklyPlanLines(inp.weekly)):
+// The Plan Tracker's Weekly view from the sheet's Weekly Plan tab (audit fix 2, 09-12): its rows
+// on the engine's inputs — the Weekly Plan lines (weeklyPlanLines(inp.weekly)):
 //   week, MO, SOI, BoM, delivery day (serial) or '' for a balance, component (CF / TC / TN / CB, or BAL), qty, remark
 // and the Plan Tracker's TX rows (each MO's progress per component, the engine's numbers).
 //   • A week = one plan; it opens on the week in force today (the newest whose Saturday start is on or before today),

@@ -6,7 +6,6 @@
   },
   "to-fixed": {
     "components/AiChartForms.tsx": 4,
-    "components/charts/kit.tsx": 2,
     "lib/server/workbook.ts": 1
   },
   "to-locale": {}

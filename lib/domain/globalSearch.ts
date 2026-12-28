@@ -1,4 +1,4 @@
-// The search that opens from anywhere (Ctrl+K, components/GlobalSearch.tsx):
+// The search that opens from anywhere (Ctrl+K):
 // the pages a person may open, the orders of the registry and their codes,
 // found by a few letters. Pure — the registry is read in lib/server/globalSearch.ts.
 

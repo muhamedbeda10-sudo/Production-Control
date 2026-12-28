@@ -16,7 +16,7 @@ export function ReportChart({ chart, colors }: { chart: ChartView["charts"][numb
   const pick = Object.keys(chart.hrefs).length ? (name: string) => { const h = chart.hrefs[name]; if (h) open(h); } : null;
   return (
     <ChartPalette.Provider value={palette}>
-      <ChartPick.Provider value={pick}><AiChart source={chart.input} streaming={false} /></ChartPick.Provider>
+      <ChartPick.Provider value={pick}><AiChart source={chart.input} /></ChartPick.Provider>
     </ChartPalette.Provider>
   );
 }

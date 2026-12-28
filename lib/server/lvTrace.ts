@@ -1,9 +1,8 @@
 import "server-only";
 import { isoOf } from "@/lib/domain/dates";
 import { boxLineOf, rowsOfLine, type LvState } from "@/lib/domain/lv";
-import { lvTraceCols, lvTraceProgress, type LvTraceCol } from "@/lib/domain/trackerView";
+import { lvTraceWhole } from "@/lib/domain/trackerView";
 import { ledgerKindOf, ledgerOrdered, type LedgerKind } from "@/lib/domain/traceLedger";
-import type { MbPart } from "@/lib/domain/meterBox";
 import type { BoxLine } from "@/lib/domain/lines";
 import type { LvTrackerRow } from "@/lib/tracking/trackerRows";
 import { engineTraceLines, engineTracker, extraWorkOfMos } from "./tracking";
@@ -34,17 +33,12 @@ export interface LvTraceEvent {
 }
 
 export interface LvTraceResult {
-  /** The box line traced: the LV panels or the meter boxes (ADR 0026). */
-  line: BoxLine;
-  scope: "mo" | "bom";
   key: string;
   bom: string;
   exists: boolean;
   members: LvTrackerRow[];
-  /** The columns the orders have: the Plan Tracker's steps (#1156). */
-  cols: LvTraceCol[];
-  /** The orders as wholes (capped at each order's quantity) and each part over them (#1156). */
-  progress: { whole: LvState; parts: { part: MbPart; state: LvState }[] };
+  /** The orders as wholes, capped at each order's quantity (#1156). */
+  whole: LvState;
   timeline: LvTraceEvent[];
 }
 
@@ -80,14 +74,11 @@ export async function getLvTrace(scopeIn: { mo?: string; bom?: string }, line: B
   ]);
 
   return {
-    line,
-    scope: isMo ? "mo" : "bom",
     key: isMo ? mo : bom,
     bom: members[0]?.bom ?? bom,
     exists: members.length > 0 || paperRows.length > 0 || extra.length > 0,
     members,
-    cols: lvTraceCols(members),
-    progress: lvTraceProgress(members),
+    whole: lvTraceWhole(members),
     timeline,
   };
 }

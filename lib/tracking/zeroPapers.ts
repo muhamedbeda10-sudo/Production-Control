@@ -3,7 +3,7 @@
 // date, shift, department, line; lib/tracking/engine/inputs/tables.ts ZERO_COLS) with the line left blank, which covers
 // every line of the department (gaps.ts isZero); an untick voids that row (never deleted, H4). Pure: the cells, the
 // check of a tick, and the day's departments as the engine's Paper gaps result names them (lib/server/zeroPapers.ts
-// reads and writes the database; components/NoProductionTicks.tsx shows it).
+// reads and writes the database).
 import type { Cell, ExpectedPaper, Grid, PaperSlot } from "./engine";
 import type { PaperChip } from "./paperChecks";
 import { SHIFT_NAMES, shiftStarted, type FactoryNow, type ShiftName } from "./intake";
