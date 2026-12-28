@@ -15,7 +15,7 @@ export interface WorkRow {
   /** The card of the paper it waits on; none: it is recorded. */ card?: number;
 }
 /** What a row was met with: the rows it repeats, or one that may be the same work. */
-export interface Met { same: WorkRow[] | null; maybe: WorkRow | null }
+export interface Met { same: WorkRow[] | null; maybe: WorkRow | null; /** One may be the total the other is in. */ total: WorkRow | null }
 
 const key = (s: string) => s.trim().toLowerCase().replace(/\s+/g, " ");
 /** Both say it and they differ. A cell that one of them leaves empty is no difference. */
@@ -48,6 +48,9 @@ function stands(a: WorkRow, f: Free): "one" | "inside" | "maybe" | null {
 /** How much both of them say, the same: the fuller match is taken first. */
 const closeness = (a: WorkRow, b: WorkRow): number =>
   [a.mo && b.mo, a.bom && b.bom, a.fg && b.fg, a.machine && b.machine, a.partsNo && b.partsNo, key(a.stage) === key(b.stage)].filter(Boolean).length;
+/** A figure with no machine and a smaller one of a machine, all else the same: the one may be the total the other is in.
+ *  Their sum is met where all its lines stand together; here some stand on another paper, or were left. */
+const within = (a: WorkRow, f: Free): boolean => f.whole && !!key(a.machine) !== !!key(f.row.machine) && (key(a.machine) ? a.qty < f.row.qty : a.qty > f.row.qty) && ["one", "inside"].includes(stands(a, f) ?? "");
 const sum = (rows: readonly WorkRow[]) => rows.reduce((n, r) => n + r.qty, 0);
 
 /** Meets rows of one paper with those that can be repeated: what a row was met with answers for no other row of it, so a
@@ -78,7 +81,7 @@ export function meetRows(known: readonly WorkRow[]): (rows: readonly WorkRow[]) 
       const of = f.whole ? rows.flatMap((r, i) => (!same[i] && ["one", "inside"].includes(stands(r, f) ?? "") ? [i] : [])) : [];
       if (of.length > 1 && sum(of.map((i) => rows[i])) === f.row.qty) { for (const i of of) same[i] = [f.row]; spend(f); }
     }
-    return rows.map((r, i) => ({ same: same[i], maybe: same[i] ? null : free.find((f) => f.row.qty === r.qty && ["maybe", "inside"].includes(stands(r, f) ?? ""))?.row ?? null }));
+    return rows.map((r, i) => ({ same: same[i], maybe: same[i] ? null : free.find((f) => f.row.qty === r.qty && ["maybe", "inside"].includes(stands(r, f) ?? ""))?.row ?? null, total: same[i] ? null : free.find((f) => within(r, f))?.row ?? null }));
   };
 }
 
@@ -86,3 +89,4 @@ const wheres = (of: readonly WorkRow[]) => [...new Set(of.map((o) => o.where))].
 /** Why a row is held back, and why one is only to be looked at, in the words of its card. */
 export const repeatSaid = (of: readonly WorkRow[]): string => `Recorded already: ${wheres(of)}`;
 export const maybeSaid = (of: WorkRow): string => `May be the same work as ${of.where}`;
+export const totalSaid = (r: WorkRow, of: WorkRow): string => `${r.qty < of.qty ? "May be in the total" : "May be the total that holds the row"} of ${of.where}`;

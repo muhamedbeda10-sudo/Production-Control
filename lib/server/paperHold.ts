@@ -3,11 +3,11 @@ import { formatFigure } from "@/lib/domain/format";
 import { normMo } from "@/lib/domain/mo";
 import type { PaperFile } from "@/lib/server/paperIntake";
 import { paperRowFlags } from "@/lib/server/paperIntake";
-import { engineTracker, extraRecorded, extraRowFlags, paperMachines, paperRecorded, recordedRows } from "@/lib/server/tracking";
+import { engineTracker, extraRecorded, extraRowFlags, paperMachines, paperRecorded, recordedRows, trackingInputs } from "@/lib/server/tracking";
 import type { Cell } from "@/lib/tracking/engine";
 import { EXTRA_AGAIN, extraCells, extraFlags, extraLineKey, type ExtraDraft } from "@/lib/tracking/extraWork";
 import { attCells, logCells, logDraftOf, PAPER_AGAIN, paperFlags, samePeople, type AttDraft, type LogDraft, type RowFlag } from "@/lib/tracking/intake";
-import { maybeSaid, meetRows, repeatSaid, type WorkRow } from "@/lib/tracking/paperRepeats";
+import { maybeSaid, meetRows, repeatSaid, totalSaid, type WorkRow } from "@/lib/tracking/paperRepeats";
 
 // What of a paper is recorded already (#1419): the recording's own flags (the same line, the same file), and the same
 // production written another way on another paper, recorded or waiting beside this one under the same answer. The same
@@ -62,7 +62,7 @@ export async function foundOf(rows: Rows, files: readonly PaperFile[], beside: r
     const f = paperFlags({ log: b.log.map((r) => logCells(r, "")), att: b.att.map((r) => attCells(r, "")), machines }, cells.log, cells.att);
     return { b, log: f.log, att: f.att, extra: extraFlags(b.extra.map((r): Cell[] => extraCells(r, "")), cells.extra).map(extraFlag) };
   });
-  const people = attStands(cells.att, flags.att, near, apart.att);
+  const people = attStands(cells.att, flags.att, near, apart.att.length ? (await trackingInputs())?.att ?? [] : [], apart.att.map((r) => attCells(r, "")));
   const one = (kind: "log" | "att" | "extra", i: number, s: Stand): { held: string | null; by: By | null; looks: string[] } => {
     if (s.held) return { held: s.held.why, by: s.held.by, looks: [] };
     const own = flags[kind][i]?.why ?? [], also = kind === "extra" && again && !own.length ? [PAPER_AGAIN] : [];
@@ -86,7 +86,7 @@ async function logStands(log: readonly LogDraft[], beside: readonly Beside[], ap
   const out: Stand[] = log.map(() => ({}));
   for (const sure of [false, true]) {
     const at = log.flatMap((r, i) => (!!r.anyway === sure ? [i] : []));
-    meet(at.map((i) => mine[i])).forEach((m, k) => { out[at[k]] = m.same ? { held: { why: repeatSaid(m.same), by: byOf(m.same.map((r) => r.card)) } } : m.maybe ? { maybe: maybeSaid(m.maybe) } : {}; });
+    meet(at.map((i) => mine[i])).forEach((m, k) => { out[at[k]] = m.same ? { held: { why: repeatSaid(m.same), by: byOf(m.same.map((r) => r.card)) } } : m.maybe ? { maybe: maybeSaid(m.maybe) } : m.total ? { maybe: totalSaid(mine[at[k]], m.total) } : {}; });
   }
   return out;
 }
@@ -107,9 +107,11 @@ async function extraStands(extra: readonly (ExtraDraft & { anyway?: boolean })[]
 }
 
 /** Attendance: the same people, as the recording's own flag tells them. */
-function attStands(att: readonly (readonly Cell[])[], own: Flags["att"], near: readonly { b: Beside; att: (RowFlag | null)[] }[], apart: readonly AttDraft[]): Stand[] {
+function attStands(att: readonly (readonly Cell[])[], own: Flags["att"], near: readonly { b: Beside; att: (RowFlag | null)[] }[], recorded: readonly (readonly Cell[])[], apart: readonly (readonly Cell[])[]): Stand[] {
   return att.map((c, i) => {
-    const twin = near.find((n) => n.att[i]?.same), other = apart.some((r) => samePeople(c, attCells(r, "")));
+    const twin = near.find((n) => n.att[i]?.same), same = (of: readonly (readonly Cell[])[]) => of.filter((r) => samePeople(c, r)).length;
+    // each crew the person said is another one is one recorded row the less
+    const other = same(apart) > 0 && same(recorded) <= same(apart);
     return own[i]?.same && !other ? { held: { why: `Recorded already: ${own[i]!.why.join(", ")}`, by: null } } : twin ? { held: { why: `Recorded already: the same row, on ${twin.b.name}${BESIDE}`, by: byOf([twin.b.id]) } } : {};
   });
 }

@@ -216,7 +216,12 @@ export async function undoNoted(ask: number, at: number): Promise<string | null>
 export async function mendCard(card: CardShown, edit: RowEdit | null, yes = false): Promise<Mend> {
   const r = await mendAssistantCard({ id: card.id, edit, yes }).catch(() => null);
   if (!r) return { error: "This did not reach the server. Check your connection and try again." };
-  if (!r.ok) return { error: r.error };
+  if (!r.ok) {
+    // another card may stand in its place by now
+    const on = held.asks.find((a) => a.cards.some((x) => x.id === card.id)), now = on && (await read<AskShown>(`ask=${on.id}`));
+    if (now?.ok && !now.data.cards.some((x) => x.id === card.id)) put(on!.id, now.data);
+    return { error: r.error };
+  }
   swapCard(card.id, r.data);
   await besides(r.data);
   return null;

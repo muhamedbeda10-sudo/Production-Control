@@ -11,7 +11,7 @@ const h = vi.hoisted(() => ({
   ahead: [] as string[][],
   flags: null as null | { log: unknown[]; att: unknown[] },
   recorded: [] as unknown[],
-  was: [] as unknown[], extraWas: [] as unknown[][], fileWas: false,
+  was: [] as unknown[], extraWas: [] as unknown[][], attWas: null as unknown[][] | null, fileWas: false,
   logReview: null as unknown,
   logSaved: [] as unknown[],
   logRow: null as unknown[] | null,
@@ -38,7 +38,7 @@ vi.mock("@/lib/server/tracking", () => ({
   recordedRows: async () => h.was, engineTracker: async () => null, paperMachines: async () => [],
   logRowCells: async () => h.logRow,
   attRowCells: async () => h.attRow,
-  trackingInputs: async () => null,
+  trackingInputs: async () => (h.attWas ? { att: h.attWas } : null),
   logView: async () => null,
   reviewInputsChange: async () => ({ at: h.stamp, moved: [{ mo: "PF01/MO/49333", line: "TR", was: { done: 2, status: "" }, now: { done: 3, status: "" } }], stages: h.stages, checks: h.checks }),
   reviewLogChange: async () => h.logReview,
@@ -227,6 +227,13 @@ describe("ADR 0061: propose_record_papers", () => {
     h.extraWas = []; h.fileWas = true;
     expect(await run([])).toMatchObject({ held: { extra: [null] }, said: { extra: [["This paper was recorded before"]] } });
     h.fileWas = false;
+  });
+  it("a crew said to be another one lifts the hold of one recorded row alone (#1419)", async () => {
+    const e = { date: "2026-12-12", shift: "Day", dept: "Welding TX", present: 12 }, d = chatDrafts({ attendance: [e] } as never, ctx.now, false).att[0], cells = (await import("@/lib/tracking/intake")).attCells(d, "");
+    h.flags = { log: [], att: [{ why: ["the same people"], again: true, replaces: false, same: true }] };
+    const held = async (rows: unknown[][]) => { h.attWas = rows; return (((await rec.prepare({ attendance: [e] } as never, { ...ctx, papersBeside: [], papersApart: { log: [], att: [d], extra: [] } } as ToolCtx)) as Proposal).snapshot as { held: { attendance: unknown[] } }).held.attendance; };
+    expect([await held([cells]), await held([cells, cells])]).toEqual([[null], [expect.any(String)]]);
+    h.flags = null; h.attWas = null;
   });
   it("half a yes to a typed attendance figure still says that it is replaced (#1419)", async () => {
     h.flags = { log: [], att: [{ why: ["already typed on Shifts: 9 present, recording this paper's replaces it", "possible repeat: x"], again: true, replaces: true }] };

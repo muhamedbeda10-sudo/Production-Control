@@ -234,6 +234,7 @@ export async function decideCard(user: User, id: number, save: boolean): Promise
     // the paper that is saved first has the row: this one takes it, and the other is looked at again after
     if (waiting.length) {
       const own = await mendCard(user, id, null, { alone: true });
+      if (!newRows(own.paper!)) return own;
       if (own.paper!.rows.some((r, i) => !r.held && r.looks.length > 0 && !shown.paper!.rows[i]?.looks.length)) return { ...own, error: "The rows that wait on another paper stand here now. Look at them and press once more." };
       const done = await decideCard(user, own.id, true);
       if (done.state === "done") await after(user, own.id, new Date(), true);
