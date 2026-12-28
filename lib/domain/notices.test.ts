@@ -26,9 +26,9 @@ describe("ADR 0149: the notices of a phone (#1429, #1430)", () => {
     expect(papersNotice({ day: "2026-12-27", rows: [{ dept: "Cutting", Day: "in", Night: "later" }], machines: [] })).toBeNull();
   });
   it("says all in only when nothing is missing and nothing is awaited", () => {
-    const said = (Day: "in" | "coming" | "later" | "missing") => owedSaid(missingOf({ rows: [{ dept: "Cutting", Day, Night: "in" }] }), "2026-12-27");
+    const said = (Day: "in" | "coming" | "later" | "waiting" | "missing") => owedSaid(missingOf({ rows: [{ dept: "Cutting", Day, Night: "in" }] }), "2026-12-27");
     expect(said("in")).toContain("كله وصل");
-    expect([said("coming"), said("later")].every((s) => s.includes("مستنيين 1"))).toBe(true);
+    expect([said("coming"), said("later"), said("waiting")].every((s) => s.includes("مستنيين 1"))).toBe(true);
     expect(said("missing")).toContain("ناقص 1");
   });
   it("says the morning in three lines, a line with no painting paper as no figure", () => {

@@ -37,10 +37,10 @@ const held = (s: string) => `\u2068${s}\u2069`;
 const day = (iso: string) => held(formatDayShort(iso));
 const MOST_NAMED = 4;
 
-export interface MissingShown { /** Department shifts whose paper is missing. */ count: number; /** Those not in and not asked about yet: said to be coming, or their shift is not over. */ awaited: number; /** A department each, "Cutting Day", "Welding Day + Night". */ named: string[]; /** No department's paper of the day is in yet. */ none: boolean }
+export interface MissingShown { /** Department shifts whose paper is missing. */ count: number; /** Those not in and not asked about yet: said to be coming, waiting for a press, or their shift is not over. */ awaited: number; /** A department each, "Cutting Day", "Welding Day + Night". */ named: string[]; /** No department's paper of the day is in yet. */ none: boolean }
 export function missingOf(owed: Pick<OwedShown, "rows">): MissingShown {
   const by = owed.rows.map((r) => ({ dept: r.dept, shifts: OWED_SHIFTS.filter((s) => r[s] === "missing") })).filter((r) => r.shifts.length);
-  return { count: by.reduce((n, r) => n + r.shifts.length, 0), awaited: owed.rows.reduce((n, r) => n + OWED_SHIFTS.filter((s) => r[s] === "coming" || r[s] === "later").length, 0), named: by.map((r) => `${r.dept} ${r.shifts.join(" + ")}`), none: by.length > 0 && !owed.rows.some((r) => OWED_SHIFTS.some((s) => r[s] === "in" || r[s] === "waiting")) };
+  return { count: by.reduce((n, r) => n + r.shifts.length, 0), awaited: owed.rows.reduce((n, r) => n + OWED_SHIFTS.filter((s) => r[s] === "coming" || r[s] === "later" || r[s] === "waiting").length, 0), named: by.map((r) => `${r.dept} ${r.shifts.join(" + ")}`), none: by.length > 0 && !owed.rows.some((r) => OWED_SHIFTS.some((s) => r[s] === "in" || r[s] === "waiting")) };
 }
 const some = (list: readonly string[]) => list.slice(0, MOST_NAMED).map(held).join("، ") + (list.length > MOST_NAMED ? ` و${formatFigure(list.length - MOST_NAMED)} كمان` : "");
 /** How the papers of a day stand, in one line; "all in" only when nothing is missing and nothing is awaited. */

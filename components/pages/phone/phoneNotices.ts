@@ -49,14 +49,15 @@ export async function onThisPhone(): Promise<{ state: NoticeState; error: string
   } catch { return { state: "off", error: LOST, sent: false }; }
 }
 
-/** Off here, and gone from the server; never keeps the person waiting on a phone with no connection. False: neither was done. */
+/** Off here, and gone from the server; never keeps the person waiting on a phone with no connection. False: this browser still has them. */
 export async function offThisPhone(): Promise<boolean> {
   const off = async () => {
     const s = await mine();
     // each on its own: one that fails does not keep the other
     if (!s) return true;
-    const [here, there] = await Promise.allSettled([s.unsubscribe(), dropNoticePhone({ endpoint: s.endpoint })]);
-    return (here.status === "fulfilled" && here.value) || (there.status === "fulfilled" && there.value.ok);
+    const [here] = await Promise.allSettled([s.unsubscribe(), dropNoticePhone({ endpoint: s.endpoint })]);
+    // a browser that keeps its address would hand it in again with the next opening
+    return here.status === "fulfilled" && here.value;
   };
   return Promise.race([off().catch(() => false), new Promise<boolean>((done) => setTimeout(() => done(false), 3000))]);
 }
