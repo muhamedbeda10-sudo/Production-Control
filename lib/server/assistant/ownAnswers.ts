@@ -1,15 +1,15 @@
 import "server-only";
 import type { User } from "@prisma/client";
 import type { AssistantAnswer } from "@/lib/domain/assistant/answer";
+import type { OwnAnswer } from "@/lib/domain/assistant/ownAnswers";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { isProductLine } from "@/lib/domain/lines";
-import type { PhoneReady } from "@/lib/domain/phone";
 import { userCan } from "@/lib/server/access";
 import { lateList } from "@/lib/server/ordersByStation";
 import { listReports } from "@/lib/server/reports/store";
 import { sourceRead } from "@/lib/server/reports/view";
 
-// The few answers a phone still gives when the month's limit is over or the assistant's service is away (#1375). The app
+// The few answers that still come when the month's limit is over or the assistant's service refuses (#1375, #1420). The app
 // writes them itself, in the parts an answer has, from the reads its pages use: no question goes out.
 
 const LATE_MOST = 8, REPORT = "production";
@@ -18,7 +18,7 @@ const plain = (text: string, given?: AssistantAnswer["given"]): AssistantAnswer 
 const dayWords = (d: string) => `\u2066${formatDayShort(d)}\u2069`;
 const NONE = "مفيش إنتاج متسجل لسه.", NOT_HERE = "الحساب ده ما يشوفش الأرقام دي.";
 
-export async function phoneReady(user: User, what: PhoneReady): Promise<AssistantAnswer> {
+export async function ownAnswer(user: User, what: OwnAnswer): Promise<AssistantAnswer> {
   if (what === "report") {
     const r = userCan(user, "report.read") ? (await listReports()).find((x) => x.slug === REPORT && x.spec) : null;
     return r ? plain("ملف الإكسيل جاهز.", [{ kind: "report", href: `/api/reports/run/${r.slug}`, title: r.title, note: "" }]) : plain("التقرير مش متاح للحساب ده.");

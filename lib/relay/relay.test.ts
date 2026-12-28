@@ -46,7 +46,7 @@ describe("the relay (ADR 0142)", () => {
     expect(r.asked).toEqual([]);
   });
 
-  it.each([[401, "invalid x-api-key", "key"], [400, "Your credit balance is too low", "credit"], [400, "You have reached your specified API usage limits", "credit"], [529, "overloaded", "away"], [404, "model", "away"], [400, "messages.1: thinking blocks", "fault"]])(
+  it.each([[401, "invalid x-api-key", "key"], [400, "Your credit balance is too low", "credit"], [400, "You have reached your specified API usage limits", "limit"], [402, "billing", "credit"], [529, "overloaded", "away"], [404, "model", "away"], [400, "messages.1: thinking blocks", "fault"]])(
     "%i %s is %s, and the log holds neither the question nor the provider's words", async (status, message, why) => {
       const r = await relay(refused(status, message));
       expect(await (await r.say(QUESTION)).json()).toEqual({ why });

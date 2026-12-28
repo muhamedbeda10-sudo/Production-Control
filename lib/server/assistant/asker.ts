@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import type { AssistantAnswer, Why } from "@/lib/domain/assistant/answer";
 import { TITLE_MOST } from "@/lib/domain/assistant/answer";
+import { NOT_REACHED, ownFor } from "@/lib/domain/assistant/ownAnswers";
 import { Ledger, type LedgerKept } from "@/lib/domain/assistant/ledger";
 import { costOf, modelName, ONE_END, ONE_MOST, priced } from "@/lib/domain/assistant/money";
 import { keptAnew, keptSaid } from "@/lib/domain/assistant/kept";
@@ -23,6 +24,7 @@ import { Away, type Block, type Message, type Provider } from "./provider";
 import { cardsTold } from "./cards";
 import { askedLately, keptOfUser, remembered } from "./kept";
 import { modelsNow } from "./models";
+import { ownAnswer } from "./ownAnswers";
 import { blocksOf, bytesOf, filesSaid, keptFiles, withBytes } from "./papers";
 import { newSince, type Since } from "./since";
 import { carriedOut, deskOf, doingOf, type Desk } from "./tools";
@@ -66,6 +68,13 @@ async function stampOf(now: Date): Promise<string> {
 const going = ((globalThis as { __assistantGoing?: Map<number, AbortController> }).__assistantGoing ??= new Map<number, AbortController>());
 export const stopNow = (id: number): void => going.get(id)?.abort();
 
+/** The app's own answer to a question that asks for just that, when the assistant could not be reached (#1420). */
+async function byTheApp(id: number, why: Why): Promise<AssistantAnswer | null> {
+  const ask = await prisma.assistantAsk.findUnique({ where: { id }, include: { talk: { include: { user: true } } } }), what = ask && !keptFiles(ask.files).length ? ownFor(ask.question) : null;
+  if (!ask || !what || !ask.talk.user.active) return null;
+  try { return { ...await ownAnswer(ask.talk.user, what), own: why }; } catch (e) { logError("the app's own answer", e); return null; }
+}
+
 /** Answers one question. Whatever happens, it is closed afterwards and what it cost is written down. Never throws. */
 export async function answer(id: number, provider: Provider): Promise<void> {
   const stop = new AbortController();
@@ -82,14 +91,15 @@ export async function answer(id: number, provider: Provider): Promise<void> {
     if (e instanceof Ended) why = e.why;
     else if (e instanceof Away) why = e.why;
     try {
-      if (why === "key" || why === "credit") await trouble(why);
+      if (why === "key" || why === "credit" || why === "limit") await trouble(why);
       if (why === "fault" && (await isOpen(id))) {
         // its name alone: the message of an error can hold the question
         logError("the assistant's answer", new Error(e instanceof Away ? "the provider did not take what was sent" : e instanceof Error ? `${e.name} in an answer` : "an answer failed"));
         // what was said before can be the very thing that the provider does not take: the next question begins anew
         if (e instanceof Away) await prisma.assistantTalk.updateMany({ where: { asks: { some: { id } } }, data: { said: "[]", ledger: {}, madeFor: "" } });
       }
-      await close(id, { state: "failed", why });
+      const own = NOT_REACHED.has(why) ? await byTheApp(id, why) : null;
+      await close(id, own ? { state: "done", answer: own as unknown as Prisma.InputJsonValue } : { state: "failed", why });
     } catch (e2) { logError("closing a question to the assistant", e2); }
   } finally {
     clearInterval(beat);

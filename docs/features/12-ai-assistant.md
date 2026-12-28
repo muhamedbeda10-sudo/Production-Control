@@ -32,7 +32,9 @@ On its way since 27-12 (ADR 0142, #1328), in four releases; the first answers qu
 
 **It hands over** (#1376, #1384): a kept paper's photo, an order's picture, a report's Excel, an Excel file it makes (`make_excel`: blocks, charts, lists, formulas; `lib/domain/assistant/madeBook.ts` lays it out, `lib/excel/madeBook.ts` writes it, 14 days kept), one like a file that was sent (`read_file`), and a free drawing (`draw`). A photo of a paper never goes through the provider on this way. A file has no macros. Each opens over the screen (`PictureView`, `PaperDialog`, `BookView` over `lib/excel/bookSeen.ts`) and leaves by the same two buttons, `TakeFile`.
 
-**On a phone it is alone** (#1375): the app opens on `/ask` and leads to no page; what a page would show stands in the chat. Installed from the browser. When the provider or the limit is out, a few ready questions are answered by the app itself (`phoneReady.ts`).
+**On a phone it is alone** (#1375): the app opens on `/ask` and leads to no page; what a page would show stands in the chat. Installed from the browser. When it cannot be reached: the next paragraph.
+
+**When it cannot be reached, the app answers what it can** (#1375, #1420), on the phone and beside the pages: the reason in Arabic (`WHY_SAID`; the relay tells a used up balance, `credit`, from the limit set at the provider, `limit`), three questions the app answers from its own reads (`lib/domain/assistant/ownAnswers.ts`, `lib/server/assistant/ownAnswers.ts`, `components/pages/assistant/OwnAnswers.tsx`), and a question typed that asks for just one of them gets that answer in its place (`ownFor`: a question with any other word in it is left for the assistant), with the reason under it.
 
 **Which model** (#1384): it is told with each question the model and the effort it runs on, from the relay's own answer (`runsOn`), and says so when asked.
 

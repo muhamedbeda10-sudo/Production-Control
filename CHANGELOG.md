@@ -4,6 +4,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **When the assistant's account refuses, the app still answers** (#1420): the last day's production, the late orders and the production report's Excel come from the app itself, on the phone and beside the pages, also to a question typed for just that; why it stopped and what to do is said in Arabic, and a used up balance is told from the limit set at the provider. No figure, rule, right or cost changed.
 - **Code that nothing uses is out** (#1418): some 2,000 lines no page, report, API tool or script reached, the figures worked out on Today, on an order's page and on the closing log that nothing showed (and the database reads behind them), four pictures, and the notes that named files long gone. The API's `get_tracker_summary` no longer takes `usePageFilters`, which could only be refused. No figure, rule, look or stored row changed.
 
 ## 2026-12-28 night 126, Riyadh (long tables and long reports move faster #1414, #1415)

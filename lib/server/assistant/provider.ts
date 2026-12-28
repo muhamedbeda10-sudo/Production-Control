@@ -12,12 +12,14 @@ export interface Message { role: "user" | "assistant"; content: string | unknown
 export interface Said { content: Block[]; stop: string; used: Used; /** The model that did answer, as the provider names it. */ model?: string }
 export interface Provider { model: string; effort: Effort; say(asked: { system: string; tools: readonly ToolDef[]; messages: readonly Message[] }, stop?: AbortSignal): Promise<Said> }
 
-/** It did not answer: `away` for a while, `key` and `credit` until somebody puts it right, `fault` = it did not take what
+/** It did not answer: `away` for a while, `key`, `credit` and `limit` until somebody puts it right, `fault` = it did not take what
  *  we sent. */
 export class Away extends Error {
   /** `used`: what it cost all the same, as the provider counted it or guessed high from what was sent. */
-  constructor(readonly why: "away" | "key" | "credit" | "fault", readonly used: Used | null = null) { super(why); }
+  constructor(readonly why: "away" | "key" | "credit" | "limit" | "fault", readonly used: Used | null = null) { super(why); }
 }
+
+const REFUSED = ["key", "credit", "limit", "fault"] as const;
 
 /** For one answer of the model, its thinking in it: the relay gives up before it, and says what it cost. */
 const WAIT_MS = 290_000;
@@ -43,7 +45,7 @@ export function relay(model: string, effort: Effort): Provider {
       }
       const got = (await res.json().catch(() => null)) as (Partial<Said> & { why?: string }) | null;
       if (res.ok && got && Array.isArray(got.content)) return got as Said;
-      throw new Away(got?.why === "key" || got?.why === "credit" || got?.why === "fault" ? got.why : "away", got?.used ?? (stop?.aborted || wait.aborted ? guess(body) : null));
+      throw new Away(REFUSED.find((w) => w === got?.why) ?? "away", got?.used ?? (stop?.aborted || wait.aborted ? guess(body) : null));
     },
   };
 }

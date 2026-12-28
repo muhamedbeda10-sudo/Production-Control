@@ -21,8 +21,6 @@ html, body { overscroll-behavior: none; }
 .new-phone .hd-askbox-end .hd-btn { border-radius: 999px; }
 .new-phone .hd-assistant-list { -webkit-overflow-scrolling: touch; }
 .new-phone .hd-question { border-radius: 20px; border-end-end-radius: 6px; }
-.new-phone-shut, .new-phone-ready { display: grid; gap: var(--hd-space-2); justify-items: start; }
-.new-phone-ready .hd-btn { white-space: normal; text-align: start; }
 
 /* an answer arrives part by part; it is checked whole before any of it is shown */
 @media (prefers-reduced-motion: no-preference) {
