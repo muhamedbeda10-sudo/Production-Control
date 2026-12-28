@@ -7,7 +7,7 @@
 // Every screen sits in exactly one area and every key the page keeps sits in
 // exactly one (tested), so a save — which stores the unticked screens as the
 // hidden ones and the ticked keys as the account's — never drops one for
-// want of a box. The notifications are in their own card (PERM_ALERTS).
+// want of a box.
 
 import { ACCESS_PERM_KEYS, permDef } from "./permissions";
 import { TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_TAB, TRACKER_MB_TAB } from "./tabs";

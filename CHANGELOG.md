@@ -4,7 +4,10 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-- **Code that nothing uses is out** (#1418): some 2,000 lines no page, report, API tool or script reached, the figures worked out on Today, on an order's page and on the closing log that nothing showed (and the database reads behind them), four pictures, and the notes that named files long gone. The API's `get_tracker_summary` no longer takes `usePageFilters`, which could only be refused. No figure, rule, look or stored row changed.
+## 2026-12-28 morning 127, Riyadh (code that nothing uses is out #1418)
+
+- Deploy note: no migration, no figure changed. Way back: release 126, master `cbef3963`.
+- **Code that nothing uses is out** (#1418): some 2,000 lines no page, report, API tool or script reached, the figures worked out on Today, on an order's page and on the closing log that nothing showed (and the database reads behind them), four pictures, and the notes that named files long gone. The API's `get_tracker_summary` no longer takes `usePageFilters`, which was refused whenever it was asked for. No figure, rule, look or stored row changed.
 
 ## 2026-12-28 night 126, Riyadh (long tables and long reports move faster #1414, #1415)
 
