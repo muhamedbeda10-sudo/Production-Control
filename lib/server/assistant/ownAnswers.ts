@@ -3,11 +3,10 @@ import type { User } from "@prisma/client";
 import type { AssistantAnswer, LineMade } from "@/lib/domain/assistant/answer";
 import { finishedSaid, type OwnAnswer } from "@/lib/domain/assistant/ownAnswers";
 import { missingOf, owedSaid } from "@/lib/domain/notices";
-import { isoOf } from "@/lib/domain/dates";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { isProductLine, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import { userCan } from "@/lib/server/access";
-import { recordedDays } from "@/lib/server/tracking";
+import { lastWorkingDayBefore } from "@/lib/server/tracking";
 import { lateList } from "@/lib/server/ordersByStation";
 import { listReports } from "@/lib/server/reports/store";
 import { sourceRead } from "@/lib/server/reports/view";
@@ -24,7 +23,7 @@ const plain = (text: string, given?: AssistantAnswer["given"]): AssistantAnswer 
 const dayWords = (d: string) => `\u2066${formatDayShort(d)}\u2069`;
 const NONE = "مفيش إنتاج متسجل لسه.", NOT_HERE = "الحساب ده ما يشوفش الأرقام دي.";
 
-export async function ownAnswer(user: User, what: OwnAnswer, /** The day a notice spoke of, where it is not the newest one. */ of?: string): Promise<AssistantAnswer> {
+export async function ownAnswer(user: User, what: OwnAnswer, /** The day a notice spoke of, where it is not the last working one. */ of?: string): Promise<AssistantAnswer> {
   if (what === "report") {
     const r = userCan(user, "report.read") ? (await listReports()).find((x) => x.slug === REPORT && x.spec) : null;
     return r ? plain("ملف الإكسيل جاهز.", [{ kind: "report", href: `/api/reports/run/${r.slug}`, title: r.title, note: "" }]) : plain("التقرير مش متاح للحساب ده.");
@@ -34,8 +33,9 @@ export async function ownAnswer(user: User, what: OwnAnswer, /** The day a notic
     return m ? plain(`صباح الخير. ده ملخص الشغل، والإنتاج ليوم ${dayWords(m.day)}.`, [{ kind: "morning", of: m }]) : plain(NONE);
   }
   if (what === "owed") {
-    const newest = of ? undefined : (await recordedDays())?.[0], day = of ?? (newest === undefined ? null : isoOf(newest)), owed = day && await owedShown(user.id, day);
-    if (!owed) return plain(NONE);
+    // the last working day, as the notice says it, also when nothing of it is recorded
+    const day = of ?? await lastWorkingDayBefore(new Date()), owed = day && await owedShown(user.id, day);
+    if (!owed) return plain("معرفتش أقرا الورق دلوقتي. جرّب تاني بعد شوية.");
     return plain(`${owedSaid(missingOf(owed), owed.day)}.`, [{ kind: "owed", day: owed.day }]);
   }
   if (what === "today") {

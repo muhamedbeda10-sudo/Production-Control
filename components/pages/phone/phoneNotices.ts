@@ -28,8 +28,11 @@ export const readNotices = async (): Promise<{ key: string; set: NoticeSet }> =>
 };
 const sameKey = (s: PushSubscription, key: Uint8Array): boolean => { const has = s.options.applicationServerKey; return !!has && new Uint8Array(has).join() === key.join(); };
 
+/** The worker that shows the notices; one that never registered is not waited for without end. */
+const worker = () => Promise.race([navigator.serviceWorker.ready, new Promise<never>((_, no) => setTimeout(() => no(new Error("no worker")), 8000))]);
+
 async function subscribed(): Promise<PushSubscription> {
-  const key = bytes((await readNotices()).key), at = await navigator.serviceWorker.ready, was = await at.pushManager.getSubscription();
+  const key = bytes((await readNotices()).key), at = await worker(), was = await at.pushManager.getSubscription();
   if (was && sameKey(was, key)) return was;
   await was?.unsubscribe();
   return at.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
@@ -46,14 +49,16 @@ export async function onThisPhone(): Promise<{ state: NoticeState; error: string
   } catch { return { state: "off", error: LOST, sent: false }; }
 }
 
-/** Off here, and gone from the server; never keeps the person waiting on a phone with no connection. */
-export async function offThisPhone(): Promise<void> {
+/** Off here, and gone from the server; never keeps the person waiting on a phone with no connection. False: neither was done. */
+export async function offThisPhone(): Promise<boolean> {
   const off = async () => {
     const s = await mine();
     // each on its own: one that fails does not keep the other
-    if (s) await Promise.allSettled([s.unsubscribe(), dropNoticePhone({ endpoint: s.endpoint })]);
+    if (!s) return true;
+    const [here, there] = await Promise.allSettled([s.unsubscribe(), dropNoticePhone({ endpoint: s.endpoint })]);
+    return (here.status === "fulfilled" && here.value) || (there.status === "fulfilled" && there.value.ok);
   };
-  await Promise.race([off().catch(() => undefined), new Promise((done) => setTimeout(done, 3000))]);
+  return Promise.race([off().catch(() => false), new Promise<boolean>((done) => setTimeout(() => done(false), 3000))]);
 }
 
 /** The app opened: the server hears that this phone is still in use, and a new address when the browser gave one. */
