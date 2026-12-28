@@ -1,11 +1,5 @@
 
 
-export interface HoldFields {
-  holdAt: Date | string | null;
-  holdNote: string | null;
-  holdBy: string | null;
-}
-
 /** What the tracker rows and worklists carry about a hold. */
 export interface HoldView {
   onHold: boolean;
@@ -13,12 +7,6 @@ export interface HoldView {
   /** ISO day the hold was put on, or null. */
   holdSinceISO: string | null;
   holdBy: string | null;
-}
-
-/** Nothing is recorded on an order on hold: the one sentence every screen,
- *  every recording action and the assistant refuse it with. */
-export function holdRefusal(mo: string): string {
-  return `${mo} is on hold — release it in Orders first.`;
 }
 
 /** One line for a tooltip or a strip: the reason, who, since when. */

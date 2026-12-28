@@ -33,8 +33,6 @@ export const compact = (n: number) => (Math.abs(n) < 10_000 ? fmt(Math.round(n *
 
 // ---------------------------------------------------------------- cards
 
-export type TableRow = Record<string, string | number>;
-
 export function ChartCard({ title, sub, children }: { title: string; /** A short caption under the title. */ sub?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="viz-card">

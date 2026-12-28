@@ -12,9 +12,6 @@ export const noInput = z.void();
 /** A row's id: a whole number above 0 (a form's text is read as a number). */
 export const id = (message: string) => z.coerce.number({ error: message }).int({ error: message }).positive({ error: message });
 
-/** Up to `max` row ids, each a whole number above 0. */
-export const ids = (max: number, message: string) => z.array(z.number().int().positive(), { error: message }).max(max, { error: message });
-
 /** Text trimmed, at most `max` characters (longer: refused with `message`, or cut when no message is given). */
 export const text = (max: number, message?: string) =>
   message ? z.string().trim().max(max, { error: message }) : z.string().transform((s) => s.trim().slice(0, max));
@@ -30,9 +27,6 @@ export const anyText = z.preprocess((v) => String(v ?? ""), z.string());
 
 /** A calendar day as YYYY-MM-DD (a real date), refused with `message`. */
 export const isoDay = (message: string) => z.string({ error: message }).refine((s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && serialOf(s) !== null, { error: message });
-
-/** A file picked in a form. */
-export const file = (message: string) => z.instanceof(File, { error: message });
 
 /** A row's id when it is there (a new row sends none; a field sent twice: its first): null otherwise. */
 export const optionalId = z.preprocess((v) => {

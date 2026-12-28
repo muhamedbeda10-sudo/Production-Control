@@ -13,7 +13,6 @@ import { WORKER_DEPT_LABEL } from "@/lib/domain/workerSections";
  *  never changes; the HOURS behind it are the planner's to set (Settings), so
  *  a new roster does not rewrite history. */
 export const SHIFTS = { S9: 8, S11: 8 } as const;
-export type ShiftCode = keyof typeof SHIFTS;
 /** The overtime the "+OT" button adds. */
 export const DEFAULT_OVERTIME = 3;
 
@@ -37,10 +36,6 @@ export const isOffDays = (w: string): boolean => /^[01]{7}$/.test(w) && w !== "1
 export const offDayNames = (mask: string): string[] => WEEKDAYS.filter((_, i) => mask[i] === "1");
 /** The mask of the days named off. */
 export const offDaysOf = (days: readonly string[]): string => WEEKDAYS.map((d) => (days.includes(d) ? "1" : "0")).join("");
-
-export function isShiftCode(x: string): x is ShiftCode {
-  return x in SHIFTS;
-}
 
 /** The transformer departments the shift log records, in shop-floor order —
  *  the ones the machines list knows. */

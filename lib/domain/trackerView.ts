@@ -126,14 +126,6 @@ export function lvTraceCols(rows: readonly TraceOrder[]): LvTraceCol[] {
   return ["Punching", ...(pressed ? ["Pressing" as const] : []), "Bending", ...(welded ? ["Welding" as const] : []), "Painting", "Delivered"];
 }
 
-/** An order's (`whole`) or a part's figure in a Trace column; null where it has no such step. A whole box or panel is
- *  through punching once pressed, so its Press is its punch. */
-export function lvTraceValue(s: LvState, col: LvTraceCol, whole = false): number | null {
-  if (col === "Delivered") return s.delivered;
-  if (whole && col === "Pressing") return s.punch;
-  return lvPartValue(s, col);
-}
-
 /** Trace's Progress (#1156): the orders summed as wholes (each where its slowest part stands, capped at its quantity),
  *  and each part summed over the orders, in the plan's order, so every figure is read where it comes from. */
 export function lvTraceProgress(rows: readonly TraceOrder[]): { whole: LvState; parts: { part: MbPart; state: LvState }[] } {
@@ -148,6 +140,3 @@ export function lvTraceProgress(rows: readonly TraceOrder[]): { whole: LvState; 
     parts: [...byPart].sort(([a], [b]) => byPlanOrder(a, b)).map(([part, states]) => ({ part, state: lvPartSum(states) })),
   };
 }
-
-/** What an order whose papers name no Parts # says under its parts. */
-export const NO_PARTS_NOTE = "Whole units only: this BoM has no parts map yet and no paper named a Parts #, so no pieces are counted.";

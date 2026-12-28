@@ -81,7 +81,6 @@ export function useRecords(feed: RecordsFeed, d: PageDay) {
   /** The photos in the order the rows show them. */
   const order = useMemo(() => [...new Set(rows.map((e) => e.recording).filter((x): x is number => x !== null))], [rows]);
 
-  const closed = (recording: number | null) => { if (recording !== null) { setMarks((m) => ({ ...m, [recording]: { at: new Date().toISOString(), by: "you" } })); toast(CLOSED); } };
   /** The row is right as recorded; when it was the photo's last question the photo is reviewed. */
   const sayRight = (e: LogEntry) => {
     const say = rightFor(lookKindOf(e));
@@ -117,4 +116,3 @@ export function useRecords(feed: RecordsFeed, d: PageDay) {
   const sayOf = (e: LogEntry) => { const say = rightFor(lookKindOf(e)); return say ? RIGHT_SAID[say].button : null; };
   return { rows, reviewed, needsLook, photos, order, mark, sayRight, sayOf, afterChange, error };
 }
-export type Records = ReturnType<typeof useRecords>;

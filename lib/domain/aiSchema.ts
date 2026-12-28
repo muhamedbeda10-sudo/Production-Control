@@ -116,16 +116,3 @@ export function aiSchemaBlocks(text: string): AiSchemaBlock[] {
     return { kind: b.kind, name: b.name, text: `${comments ? `${comments}\n` : ""}${b.body.join("\n")}`, summary, columns, enums };
   });
 }
-
-/** The index of the tables the system prompt carries: each table's name, what
- *  it is in a few words and its columns with their types — enough to write a
- *  query; the comments that say what the columns mean come with the table's
- *  definition (aiSchemaBlocks). */
-export function aiSchemaIndex(blocks: readonly AiSchemaBlock[]): string {
-  return blocks
-    .map((b) => {
-      const about = b.summary ? ` — ${b.summary.length > 140 ? `${b.summary.slice(0, 139)}…` : b.summary}` : "";
-      return b.kind === "enum" ? `enum ${b.name}: ${b.columns.join(" | ")}` : `${b.name}${about}\n  ${b.columns.join(", ")}`;
-    })
-    .join("\n");
-}

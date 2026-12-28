@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { lvPartGroups, lvPartValue, lvRowBottleneck, lvTraceCols, lvTraceProgress, lvTraceValue } from "./trackerView";
+import { lvPartGroups, lvPartValue, lvRowBottleneck, lvTraceCols, lvTraceProgress } from "./trackerView";
 import { lvPartSum } from "./meterBox";
 import type { LvState } from "./lv";
 import type { MbPart, MbPartState } from "./meterBox";
@@ -66,6 +66,6 @@ describe("LV / MB Trace columns and progress (#1156)", () => {
   it("sums each part over the orders, and the wholes where each order's slowest part stands", () => {
     const p = lvTraceProgress([a, b]);
     expect(p.whole).toMatchObject({ required: 25, punch: 5, bend: 0, weld: 10 });
-    expect(p.parts.map(({ part, state }) => [part, state.punch, state.bend, lvTraceValue(state, "Welding")])).toEqual([["CASE", 10, 10, 10], ["SKID", 5, 0, null]]);
+    expect(p.parts.map(({ part, state }) => [part, state.punch, state.bend, state.weld ?? null])).toEqual([["CASE", 10, 10, 10], ["SKID", 5, 0, null]]);
   });
 });

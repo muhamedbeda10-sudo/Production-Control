@@ -21,10 +21,6 @@ export const HELD_LABEL: Record<HeldAt, string> = {
   idle: "Not cut yet", Cut: "Cutting", Pressing: "Pressing", Bending: "Bending", Welding: "Welding", ShotBlast: "Shot blasting",
   Painting: "Painting", made: "Made, to deliver", hold: "On hold", closed: "Closed",
 };
-/** The station's short word inside a cell. */
-export const HELD_SHORT: Record<HeldAt, string> = {
-  idle: "Cut", Cut: "Cut", Pressing: "Press", Bending: "Bend", Welding: "Weld", ShotBlast: "Blast", Painting: "Paint", made: "Deliver", hold: "Hold", closed: "Closed",
-};
 
 /** Each MO's delivery word, its due day and its last delay note, as the engine's run gives them (lib/server/orderBoard.ts). */
 export type OrderDues = Readonly<Record<string, { status: string; due: string | null; reason?: string; recovery?: string }>>;
@@ -191,22 +187,6 @@ export function boardGroups(rows: readonly BoardRow[], by: GroupBy): BoardGroup[
     rows: [...list].sort((a, b) => (b.daysLate ?? -1) - (a.daysLate ?? -1) || (a.due ?? "9").localeCompare(b.due ?? "9") || a.mo.localeCompare(b.mo)),
   }));
 }
-
-/** A BoM's cells: its orders' added up, a component held where the earliest of them is. */
-export function sumCells(rows: readonly BoardRow[]): Record<string, BoardCell> {
-  const out: Record<string, BoardCell> = {};
-  for (const r of rows) for (const [k, c] of Object.entries(r.cells)) {
-    const o = out[k];
-    if (!o) { out[k] = { ...c, segments: c.segments.map((s) => ({ ...s })) }; continue; }
-    o.done += c.done; o.need += c.need; o.outside += c.outside;
-    for (const s of c.segments) { const at = o.segments.find((x) => x.stage === s.stage); if (at) at.done += s.done; else o.segments.push({ ...s }); }
-    if (c.holds && (!o.holds || HELD_ORDER.indexOf(c.holds) < HELD_ORDER.indexOf(o.holds))) o.holds = c.holds;
-  }
-  return out;
-}
-
-/** Whether nothing of an order is made yet: its cells say nothing but zeros. */
-export const nothingMade = (r: BoardRow): boolean => r.held === "idle" && Object.values(r.cells).every((c) => c.segments.every((s) => s.done === 0));
 
 /** What holds the late orders, the largest group first: they add up to the late total. */
 export interface LateHeld { key: HeldAt; label: string; count: number; lines: { line: ProductLine; count: number }[] }

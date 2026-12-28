@@ -40,7 +40,6 @@ export function trackerPartsSeen(hidden: ReadonlySet<string>, line: ProductLine 
   return { delivered: line !== "TR" || !hidden.has(TRACKER_DELIVERED_TAB) };
 }
 
-
 export const TABS: TabDef[] = [
   { id: "closeout", label: "Handover", paths: ["/handover"] },
   // two faces of Records, a screen of their own for whom sees them: the old address is their name here, and next.config.ts
@@ -130,16 +129,6 @@ export function tabForPath(pathname: string, line?: ProductLine | null): TabDef 
   return best?.tab ?? null;
 }
 
-/** Whether someone sees the screen at `pathname` on any line — for a route
- *  the two lines have a screen each on (the Plan Tracker, Painting), what a
- *  page or a tool that serves both asks before it asks about one. */
-export function seesOnAnyLine(hidden: ReadonlySet<string>, pathname: string): boolean {
-  return PRODUCT_LINES.some((line) => canSeePath(hidden, pathname, line));
-}
-
-/** Whether someone sees the Plan Tracker of either line. */
-export const seesAnyTracker = (hidden: ReadonlySet<string>): boolean => seesOnAnyLine(hidden, "/orders");
-
 export function canSeePath(hidden: ReadonlySet<string>, pathname: string, line?: ProductLine | null): boolean {
   const t = tabForPath(pathname, line);
   return !t || !hidden.has(t.id);
@@ -179,4 +168,3 @@ export function firstVisiblePath(hidden: ReadonlySet<string>): string | null {
   const own = other && PRODUCT_LINES.find((l) => l !== other.line);
   return own ? hrefWithLine(pick.paths[0], own) : pick.paths[0];
 }
-

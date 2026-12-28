@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { serialToUtcMs, utcMsToSerial, calendarDate, parseISODate, dayNumber, factoryClockHHMM, factoryDayISO, factoryDaysBefore, factoryWallClockMs, factoryToday, pastDayOr, MONTH_SHORT, WEEKDAY_SHORT, factoryClock, isoOf, serialOf, factoryDayStart, factoryZoneAt, CLOCK_CHANGE_AT } from "./dates";
+import { serialToUtcMs, utcMsToSerial, calendarDate, parseISODate, factoryClockHHMM, factoryDayISO, factoryWallClockMs, factoryToday, pastDayOr, MONTH_SHORT, WEEKDAY_SHORT, factoryClock, isoOf, serialOf, factoryDayStart, factoryZoneAt, CLOCK_CHANGE_AT } from "./dates";
 import { serialOfYmd } from "./rules/calendar";
 
 describe("excel serial dates", () => {
@@ -13,11 +13,6 @@ describe("excel serial dates", () => {
     expect(new Date(serialToUtcMs(46366)).toISOString()).toBe("2026-12-10T00:00:00.000Z");
     expect(utcMsToSerial(Date.UTC(2026, 11, 10, 11))).toBe(46366);
   });
-  it("consecutive serials are consecutive day numbers", () => {
-    const a = dayNumber(new Date(serialToUtcMs(46207)));
-    const b = dayNumber(new Date(serialToUtcMs(46208)));
-    expect(b - a).toBe(1);
-  });
 });
 
 // Before 19 Dec 2026 the factory clock read Cairo time — UTC+3 in October 2026, UTC+2 in January; from it, Riyadh
@@ -30,15 +25,6 @@ describe("the factory clock", () => {
     // 22:30 UTC is already past midnight in Cairo
     expect(factoryClockHHMM(new Date("2026-10-04T22:30:00Z"))).toBe("01:30");
     expect(factoryDayISO(new Date("2026-10-04T22:30:00Z"))).toBe("2026-10-05");
-  });
-
-  it("counts whole factory days back, not 24-hour spans", () => {
-    const now = new Date("2026-10-05T06:00:00Z"); // 09:00 on 5 Oct, Cairo
-    expect(factoryDaysBefore(new Date("2026-10-04T22:30:00Z"), now)).toBe(0); // 01:30 the same day
-    expect(factoryDaysBefore(new Date("2026-10-04T20:30:00Z"), now)).toBe(1); // 23:30 the day before
-    expect(factoryDaysBefore(new Date("2026-09-28T06:00:00Z"), now)).toBe(7);
-    // a moment ahead of now (a clock a little fast) is still today
-    expect(factoryDaysBefore(new Date("2026-10-05T07:00:00Z"), now)).toBe(0);
   });
 
   it("writes the factory's wall clock as a UTC instant, to the minute", () => {
@@ -71,10 +57,6 @@ describe("ADR 0045: the factory clock moves to Riyadh, old moments keep their da
     expect(factoryDayStart("2026-12-18")?.toISOString()).toBe("2026-12-17T22:00:00.000Z");
     expect(factoryDayStart("2026-12-19")?.toISOString()).toBe("2026-12-18T21:00:00.000Z");
     expect(factoryDayStart("2027-01-10")?.toISOString()).toBe("2027-01-09T21:00:00.000Z");
-  });
-
-  it("counts whole days back across the change", () => {
-    expect(factoryDaysBefore(new Date("2026-12-18T20:30:00Z"), new Date("2026-12-18T21:30:00Z"))).toBe(1);
   });
 });
 

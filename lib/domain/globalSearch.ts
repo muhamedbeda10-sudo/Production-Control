@@ -47,12 +47,6 @@ export interface SearchPage {
 /** Where a result opens: a page as it is, or a screen already searched for it. */
 export type SearchDest = "page" | "tracker" | "trace";
 
-export const DEST_LABEL: Record<SearchDest, string> = {
-  page: "Page",
-  tracker: "Orders",
-  trace: "One order",
-};
-
 export interface SearchTarget {
   to: SearchDest;
   href: string;

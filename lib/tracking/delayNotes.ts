@@ -6,7 +6,6 @@ import { MOF_COLS } from "./engine/inputs/tables"; // the inner file: the Manage
 import type { DelayReason } from "@/lib/domain/delayNotes";
 import { isoOf, serialOf } from "@/lib/domain/dates";
 import { cellText } from "./cells";
-import { INPUT_RANGES } from "./sheetInputs";
 
 /** What a note's cell holds where the person left it empty: the engine takes the newest cell that is not blank, so an
  *  empty cell would let an older note show through. "-" is read as nothing typed (no typed date: the computed one shows). */
@@ -29,7 +28,7 @@ export interface DelayNote {
   expected?: string | null;
 }
 
-const WIDTH = INPUT_RANGES.find((r) => r.key === "mof")!.cols; // the MO Follow-up tab's columns
+const WIDTH = 6; // the MO Follow-up row's columns
 
 /** The MO Follow-up row of a note. An empty recovery plan or expected date is written as NOTE_NONE; one left out stays
  *  blank, so the engine goes on taking the older note's. */

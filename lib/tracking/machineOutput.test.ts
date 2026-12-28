@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { machineOf, machineOutput, machineOutputChoices } from "./machineOutput";
+import { machineOf, machineOutput } from "./machineOutput";
 import type { LogEntry } from "./recordingLog";
 
 // Machine output (#454): a machine's pieces per part over a period, from the Log's rows as the papers wrote them.
@@ -43,9 +43,5 @@ describe("machineOutput", () => {
     const tank = machineOutput(rows, { from: "2026-12-06", to: "2026-12-08", q: "fg-10017" });
     expect(tank).toMatchObject({ pieces: 5, parts: 1, days: 1 });
     expect(machineOutput(rows, { from: "2026-12-06", to: "2026-12-08", q: "bodor" }).pieces).toBe(21);
-  });
-
-  it("offers the machines and stages of a line", () => {
-    expect(machineOutputChoices(rows, "TR")).toEqual({ machines: ["Bodor 1", "Painting (no machine)"], stages: ["Cutting", "Painting"] });
   });
 });

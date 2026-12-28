@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { ENG, type TrackInputs } from "./engine";
 import { fromRows, toRows } from "./inputs";
-import { cellOf, colLetters, daySerial, inputsFromSheet } from "./sheetInputs";
+import { cellOf, colLetters } from "./sheetInputs";
 
 // The planning sheet's inputs as read on 09-12 (report day Tue 08-12-2026), and the numbers the sheet itself showed
 // for them on its Daily Report and Dashboard that day (read from the sheet, cell by cell: 0 differences).
@@ -93,27 +93,7 @@ describe("reading the sheet's cells as the engine does (Code.gs readInputs_)", (
     expect(cellOf("MO 1", "MO 1")).toBe("MO 1");
   });
 
-  it("a day written as text is read like daySerial_", () => {
-    expect(daySerial("Tue 08-Dec-2026")).toBe(46364);
-    expect(daySerial("08-12-2026")).toBe(46364);
-    expect(daySerial(46364.9)).toBe(46364);
-    expect(daySerial("no date")).toBe("");
-  });
-
   it("column letters", () => {
     expect([0, 25, 26, 55].map(colLetters)).toEqual(["A", "Z", "AA", "BD"]);
-  });
-
-  it("Log columns come in the engine's order; Calc drops blank rows and reads a column letter as its index", () => {
-    const tabs = {
-      log: { raw: [[46364, "Day", "Cutting", "B4-09", "MO-1", "BOM-1", "FG-1", "Tank", 3, 5, "n"]], shown: [["08-12-2026"]] },
-      calc: { raw: [["k", 1, 2, "C", 0, 0, 0, 0], ["", 1, 2, "D", 0, 0, 0, 0]], shown: [] },
-    };
-    const inp = inputsFromSheet(tabs, { rd: "Tue 08-Dec-2026", shift: "Shift: Day", mtrA1: "#REF!" });
-    expect(inp.log[0]).toEqual([46364, "Day", "Cutting", "B4-09", "FG-1", "Tank", 5, "n", 3, "MO-1", "BOM-1"]);
-    expect(inp.calc).toEqual([["k", 1, 2, 2, 0, 0, 0, 0]]);
-    expect(inp.rd).toBe(46364);
-    expect(inp.mtrError).toBe(true);
-    expect(inp.plans.TX).toEqual([]);
   });
 });

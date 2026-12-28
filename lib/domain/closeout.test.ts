@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { groupCloseoutEntries, splitRowsUnderParents, clusterBySoi, closeoutSameKey, bomOfFgCode, closeoutRowBom, closeoutRowBomLabel, blockedItem, cancelLocked, cancelsOpenRow, reasonNotes, moTypedNote, isCancelledStatus, isOpenStatus, waitsOnSomeone, EMPTY_CLOSEOUT_FILTERS, filterCloseoutEntries, parseStoredCloseoutFilters, visibleCloseoutEntries, isDoneStatus, statusTone, type CloseoutEntryView, closeoutItemTotals, closeoutScopeKey, closeoutScopeLabel, parseCloseoutScope, singleDayOf } from "./closeout";
+import { groupCloseoutEntries, splitRowsUnderParents, clusterBySoi, closeoutSameKey, bomOfFgCode, closeoutRowBom, closeoutRowBomLabel, blockedItem, cancelLocked, cancelsOpenRow, reasonNotes, moTypedNote, isCancelledStatus, isOpenStatus, waitsOnSomeone, EMPTY_CLOSEOUT_FILTERS, filterCloseoutEntries, visibleCloseoutEntries, isDoneStatus, statusTone, type CloseoutEntryView, closeoutItemTotals, closeoutScopeKey, parseCloseoutScope } from "./closeout";
 
 describe("status and notes helpers", () => {
   it("colours a status by what it means", () => {
@@ -228,16 +228,8 @@ describe("the log's period", () => {
     expect(parseCloseoutScope("all", today)).toEqual({ kind: "all" });
     expect(parseCloseoutScope("rubbish", today)).toEqual({ kind: "day", iso: today });
   });
-  it("writes it back and labels it", () => {
+  it("writes it back", () => {
     expect(closeoutScopeKey({ kind: "range", from: "2026-09-01", to: "2026-09-28" })).toBe("2026-09-01..2026-09-28");
-    expect(singleDayOf("2026-09-01..2026-09-28")).toBeNull();
-    expect(singleDayOf("2026-09-01")).toBe("2026-09-01");
-    const now = new Date("2026-10-05T09:00:00Z");
-    expect(closeoutScopeLabel("2026-09-01..2026-09-28", now)).toBe("from Tue 1 Sep to Mon 28 Sep");
-    expect(closeoutScopeLabel("2026-09-01", now)).toBe("on Tue 1 Sep");
-    // another year's days carry their year
-    expect(closeoutScopeLabel("2025-12-31", now)).toBe("on Wed 31 Dec 2025");
-    expect(closeoutScopeLabel("all")).toBe("");
   });
 });
 
@@ -350,25 +342,6 @@ describe("clusterBySoi", () => {
   });
 });
 
-describe("parseStoredCloseoutFilters", () => {
-  const def = { ...EMPTY_CLOSEOUT_FILTERS, status: "MO to be close" };
-  it("reopens on what was left, the defaults when nothing was", () => {
-    expect(parseStoredCloseoutFilters(null, def)).toEqual(def);
-    const left = { ...EMPTY_CLOSEOUT_FILTERS, q: "SOI-12", status: "", closed: "done" as const, line: "LV" };
-    expect(parseStoredCloseoutFilters(JSON.stringify(left), def)).toEqual(left);
-  });
-  it("keeps 'any status' as a choice, not as missing", () => {
-    expect(parseStoredCloseoutFilters(JSON.stringify({ ...def, status: "" }), def).status).toBe("");
-  });
-  it("falls back per filter on anything unreadable or unknown", () => {
-    expect(parseStoredCloseoutFilters("{not json", def)).toEqual(def);
-    expect(parseStoredCloseoutFilters("[1,2]", def)).toEqual(def);
-    const p = parseStoredCloseoutFilters(JSON.stringify({ status: 5, mo: "weird", closed: "open", line: "XX", notes: "with" }), def);
-    expect(p).toEqual({ ...def, closed: "open", notes: "with" });
-    expect(parseStoredCloseoutFilters(JSON.stringify({ mo: "toString" }), def).mo).toBe("all");
-  });
-});
-
 describe("moTypedNote", () => {
   it("says who typed, changed or emptied the MO, and nothing when it did not change", () => {
     expect(moTypedNote("Irfan", "", "sf01/mo/20434-010")).toBe("Irfan typed the MO SF01/MO/20434-010 by hand.");
@@ -384,11 +357,6 @@ describe("the Closing page lists what still waits", () => {
   it("leaves the cancelled rows out until the Status filter names a status", () => {
     expect(visibleCloseoutEntries(rows, { status: "" }).map((r) => r.status)).toEqual(["MO to be close", "Pending", "Blocked"]);
     expect(visibleCloseoutEntries(rows, { status: "Cancelled" })).toEqual(rows);
-  });
-
-  it("lifts a Done status filter an older visit kept — the closed rows are the Daily log's", () => {
-    expect(parseStoredCloseoutFilters(JSON.stringify({ status: "Done" }), EMPTY_CLOSEOUT_FILTERS).status).toBe("");
-    expect(parseStoredCloseoutFilters(JSON.stringify({ status: "Blocked" }), EMPTY_CLOSEOUT_FILTERS).status).toBe("Blocked");
   });
 });
 

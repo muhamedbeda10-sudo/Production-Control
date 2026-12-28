@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bandRuns, markPlan, marksFill, tokenHex } from "./sheetBands";
+import { bandRuns, markPlan, marksFill } from "./sheetBands";
 
 // A sheet dressed as a table of the app: the bands over its heads and the
 // tones on its cells, read against the columns the sheet has.
@@ -46,14 +46,3 @@ describe("markPlan", () => {
   });
 });
 
-describe("the colours", () => {
-
-  it("reads a token or a hex, nothing else", () => {
-    expect(tokenHex("var(--prod-3)")).toBe("#1baf7a");
-    expect(tokenHex(" #1BAF7A ")).toBe("#1baf7a");
-    expect(tokenHex("var(--nope)")).toBeNull();
-    expect(tokenHex("red")).toBeNull();
-    expect(tokenHex(null)).toBeNull();
-  });
-
-});

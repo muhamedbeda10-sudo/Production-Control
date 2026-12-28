@@ -105,14 +105,3 @@ export function machineOutput(entries: readonly LogEntry[], f: MachineOutputFilt
 
 /** The rows a machine output reads: counted (not voided, a number) and dated. */
 export const isOutputRow = (e: LogEntry): boolean => !e.voided && typeof e.qty === "number" && /^\d{4}-\d{2}-\d{2}$/.test(e.day);
-
-/** The machines and stages of some rows (the filters' choices), of one line or all. */
-export function machineOutputChoices(entries: readonly LogEntry[], line: ProductLine | "" = ""): { machines: string[]; stages: string[] } {
-  const machines = new Set<string>(), stages = new Set<string>();
-  for (const e of entries) {
-    if (!isOutputRow(e) || (line && e.line !== line)) continue;
-    machines.add(machineOf(e));
-    if (e.stage) stages.add(e.stage);
-  }
-  return { machines: [...machines].sort(), stages: [...stages].sort() };
-}

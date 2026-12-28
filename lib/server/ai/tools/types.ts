@@ -2,7 +2,6 @@ import "server-only";
 import type { User } from "@prisma/client";
 import type { AiDomain } from "@/lib/domain/aiGuides";
 import type { ObjectSchema } from "@/lib/domain/aiInput";
-import type { AiPageContext } from "@/lib/domain/aiScreen";
 import type { ProductLine } from "@/lib/domain/lines";
 import type { AiActionCard, AiActionChange } from "@/lib/domain/aiActions";
 import { canSee, type Action } from "@/lib/domain/access";
@@ -28,13 +27,6 @@ export interface ToolCtx {
   /** The factory's working day on the factory clock (YYYY-MM-DD). */
   todayISO: string;
   line?: ProductLine;
-  page?: AiPageContext | null;
-  /** The time (epoch ms) a tool must return by: one that waits on a long run
-   *  (the planner's comparison) returns what it has then — the answer's own
-   *  time is already kept aside. */
-  deadline?: number;
-  /** The question was stopped: a waiting tool stops waiting. */
-  signal?: AbortSignal;
   /** The model's call being run — a proposal's card is placed by it. */
   toolUseId?: string;
 }

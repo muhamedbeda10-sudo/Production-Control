@@ -1,7 +1,6 @@
 // Reviewing the Log (#931, Beda 16-12): which recorded rows need a person's look, the day's figures above the Log and
 // the order a person reviews the papers in. Reads what the app already judges (the engine's check of each Log row, its
 // placements, the paper flags, the route check, the reader's "hard to read" mark): no rule of its own, no figure. Pure.
-import type { How } from "@/lib/domain/how";
 import { overPlanOf } from "./paperChecks";
 
 /** A row's reason to be looked at, short (the row's hover and the "Needs review" filter say it). */
@@ -165,7 +164,6 @@ export function nextToReview<T extends { id: number }>(papers: readonly T[], rev
   return null;
 }
 
-
 /** Whether a row counts in the figures, in one word, and why (the Log's "Counted?" column, #1003). */
 export type CountedWord = "Counted" | "Over plan" | "Extra" | "Not counted" | "Voided";
 export function countedOf(e: { voided: { reason: string | null } | null; extra?: string; placed: string; placedOk: boolean; review?: readonly string[] }): { word: CountedWord; why: string } {
@@ -211,8 +209,3 @@ export function weekPlanMosOf(plans: readonly { start: string; mos: readonly str
   end.setUTCDate(end.getUTCDate() + 7);
   return day < end.toISOString().slice(0, 10) ? new Set(best.mos.map((m) => m.trim().toUpperCase())) : null;
 }
-
-export const LOOK_HOW: How = {
-  counts: "Recorded rows of the day with a reason to look at them, of all its rows, extra work included. Voided rows are left out.",
-  rule: "A row on a paper marked reviewed, and one said to be right, waits for nobody.", source: "Recorded papers",
-};

@@ -28,7 +28,6 @@ const DAYS = 6;
 const DEFAULT_COL = {
   BOM: 0, SOI: 1, MO: 2, DESC: 3, REQ: 4, GRID_FIRST: 5, REMARK: 29, // 0-based
 } as const;
-const GRID_LAST_COL = DEFAULT_COL.GRID_FIRST + DAYS * 4 - 1; // index 28 (AC)
 const MAX_ORDER_ROWS = 100;
 
 export interface PlanLayout {
@@ -282,5 +281,3 @@ export function parseWeeklyPlan(grid: unknown[][]): ParsedPlan {
   const { orders, schedules } = ordersOfLines(lines);
   return { orders, schedules, lines, warnings, orderRowCount, layout };
 }
-
-export { GRID_LAST_COL };

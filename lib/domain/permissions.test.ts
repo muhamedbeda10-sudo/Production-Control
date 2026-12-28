@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACCESS_PERM_KEYS, accessStamp, PERMISSIONS, defaultLineOf, PERM_ALERTS, PERM_KEYS, SEALED_PERM_KEYS, linePermKey, parsePerms, serializePerms, shiftPermKey } from "./permissions";
+import { ACCESS_PERM_KEYS, accessStamp, PERMISSIONS, defaultLineOf, PERM_KEYS, SEALED_PERM_KEYS, linePermKey, parsePerms, serializePerms, shiftPermKey } from "./permissions";
 
 // the keys of the screens and the editing that left the app (D210, D213: Floor pages, Daily log, worklists, the
 // trackers' own editing, the daily production report) — still stored on some accounts
@@ -86,7 +86,6 @@ describe("the Closing page's keys", () => {
     expect([...parsePerms("closeout.edit,lv.closeout,nope")].sort()).toEqual(["closeout.edit", "lv.closeout"]);
     expect(linePermKey("TR", "closeout")).toBe("closeout.edit");
     expect(linePermKey("LV", "closeout")).toBe("lv.closeout");
-    expect(PERM_ALERTS).toEqual([]);
   });
 });
 

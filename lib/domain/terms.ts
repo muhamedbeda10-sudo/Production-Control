@@ -24,8 +24,6 @@ export function deptLabel(dept: string): string {
  *  component's LAST stage: painting, or shot blast for the core. */
 export const FINISHING_LABEL = `Painting & ${SHOT_BLAST}`;
 
-/** A stage's short column label (Fab / Weld / SHB / Paint / Dlvd). */
-export const STAGE_SHORT: Record<TrackerStage, string> = { Cut: "Fab", Welding: "Weld", ShotBlast: "SHB", Painting: "Paint", Delivered: "Dlvd" };
 /** What a stage did to a piece, for sentences ("6 of 10 shot blasted"). */
 export const STAGE_DONE_WORD: Record<TrackerStage, string> = { Cut: "fabricated", Welding: "welded", ShotBlast: "shot blasted", Painting: "painted", Delivered: "delivered" };
 

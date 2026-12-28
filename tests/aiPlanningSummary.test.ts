@@ -6,15 +6,15 @@ import { trackerSummaryTool } from "@/lib/server/ai/tools/planning";
 import { checkToolInput } from "@/lib/server/ai/input";
 import type { ToolCtx } from "@/lib/server/ai/tools/types";
 import { PANELS, TRANSFORMERS } from "@/tests/fixtures/planning";
-const ctx: ToolCtx = { user: { id: 1 } as User, hidden: new Set(), now: new Date(), todayISO: "2026-10-24", line: "LV", page: { path: "/orders", filters: { product: "USS" } } };
+const ctx: ToolCtx = { user: { id: 1 } as User, hidden: new Set(), now: new Date(), todayISO: "2026-10-24", line: "LV" };
 const setup = () => {
   const loaders = { tr: vi.fn(async () => TRANSFORMERS), lv: vi.fn(async () => PANELS) };
   return { loaders, tool: trackerSummaryTool(loaders) };
 };
 describe("planning scope and access", () => {
-  it("defaults to the selected line and lets explicit filters override the monthly screen", async () => {
+  it("defaults to the selected line and narrows by the filters given", async () => {
     const { tool, loaders } = setup();
-    const result = await tool.run({ usePageFilters: true, filters: { product: "LSS" } }, ctx);
+    const result = await tool.run({ filters: { product: "LSS" } }, ctx);
     expect(JSON.parse(result.text).totals).toMatchObject({ orders: 1, required: 30, remaining: 30 });
     expect(loaders.tr).not.toHaveBeenCalled();
     expect(result.links).toContainEqual(expect.objectContaining({ href: "/orders/find?mo=LV-C&line=LV" }));
@@ -30,16 +30,6 @@ describe("planning scope and access", () => {
     // the transformers' off leaves the panels' open
     expect((await tool.run({}, { ...ctx, hidden: new Set(["tracker"]) })).ok).toBe(true);
     expect(loaders.lv).toHaveBeenCalledTimes(1);
-    expect(loaders.tr).not.toHaveBeenCalled();
-  });
-  it("refuses to substitute monthly figures for a weekly or unrelated page or another line", async () => {
-    const { tool, loaders } = setup();
-    const pages: ToolCtx["page"][] = [null, { path: "/ai", filters: {} }, { path: "/orders", filters: { view: "weekly" } }];
-    for (const page of pages) {
-      expect((await tool.run({ usePageFilters: true }, { ...ctx, page })).ok).toBe(false);
-    }
-    expect((await tool.run({ usePageFilters: true, line: "TR" }, ctx)).ok).toBe(false);
-    expect(loaders.lv).not.toHaveBeenCalled();
     expect(loaders.tr).not.toHaveBeenCalled();
   });
   it("bounds the attention list without changing the complete totals and does not infer lateness", async () => {
