@@ -7,7 +7,8 @@ import { keptAfter, movesOf, seenKept, seenOf, type Move } from "@/lib/tracking/
 // What moved on the orders since this person last looked (ADR 0145): their last look is kept on their account, one text
 // beside their other settings, and never sent to the pages.
 
-const SEEN = "seen.orders";
+// `seen.orders`, before #1423, kept what the oldest recorded day showed: not read any more
+const SEEN = "seen.newest";
 export interface Moved { /** When the last look was. */ since: string; moves: Record<string, Move[]> }
 
 /** The moves since the last visit, and this look kept. `seen` = the person said they have seen them. */

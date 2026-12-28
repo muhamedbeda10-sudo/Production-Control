@@ -47,16 +47,93 @@ describe.skipIf(!URL)("facts on a real database", () => {
     expect(await db.factDay.count()).toBe(2);
   }, 120_000);
 
-  it("a current day is read as it is; a write makes it stale and the next read builds it again", async () => {
-    const [newest] = days;
-    const at = (await db.factDay.findMany({ orderBy: { day: "desc" } }))[0].createdAt.getTime();
+  const dayRow = (rd: number) => db.factDay.findUniqueOrThrow({ where: { day: new Date(`${iso(rd)}T00:00:00Z`) } });
+  /** A paper's row recorded on a day (a copy of one that stands on it), the stamp moved as a recording moves it. */
+  const record = async (rd: number, minutes: number) => {
+    const rows = await db.trackRow.findMany({ where: { tab: "log" }, orderBy: { rowNo: "asc" } }), like = rows.find((r) => (r.cells as unknown[])[0] === rd)!;
+    await db.trackRow.create({ data: { tab: "log", rowNo: 900_000 + minutes, cells: like.cells as never, origin: "app" } });
+    const at = new Date(Date.now() + minutes * 60_000);
+    await db.trackMeta.update({ where: { id: 1 }, data: { importedAt: at } });
+    return at.getTime();
+  };
+
+  it("a current day is read as it is; a paper of the day makes it stale and the next read builds it again", async () => {
+    const [newest] = days, at = (await dayRow(newest)).createdAt.getTime();
     await F.factStageRows(iso(newest), iso(newest));
-    expect((await db.factDay.findMany({ orderBy: { day: "desc" } }))[0].createdAt.getTime()).toBe(at);
-    const stamp = new Date(Date.now() + 120_000);
-    await db.trackMeta.update({ where: { id: 1 }, data: { importedAt: stamp } });
+    expect((await dayRow(newest)).createdAt.getTime()).toBe(at);
+    const stamp = await record(newest, 2);
     await F.factStageRows(iso(newest), iso(newest));
-    const d = (await db.factDay.findMany({ orderBy: { day: "desc" } }))[0];
-    expect(d.ver.getTime()).toBe(stamp.getTime());
+    expect((await dayRow(newest)).ver.getTime()).toBe(stamp);
+  }, 120_000);
+
+  it("a paper of the newest day leaves the days before it readable at once, exact when a file asks (#1423)", async () => {
+    const { factsOf } = await import("@/lib/tracking/facts");
+    const [newest, before] = days, was = (await dayRow(before)).ver.getTime(), stamp = await record(newest, 4), epoch = F.factsEpoch();
+    const lent = await F.factStageRows(iso(before), iso(newest));
+    expect((await dayRow(newest)).ver.getTime()).toBe(stamp);
+    expect((await dayRow(before)).ver.getTime()).toBe(was); // read as it stood, not waited for
+    await F.factDaysExact(new Set([iso(before)]), false);
+    expect((await dayRow(before)).ver.getTime()).toBe(stamp);
+    const { inp, out } = await runOf(before), want = factsOf(out, inp.log, before);
+    const of = (rows: { mo: string; component: string; stage: string; done: number }[]) => rows.map((r) => [r.mo, r.component, r.stage, r.done]);
+    const exact = (await F.factStageRows(iso(before), iso(before)));
+    expect(of(exact)).toEqual(of(want.stages));
+    // what was lent was already the exact figure, so nothing worked out from it is asked again
+    expect(of(lent.filter((r) => r.day.toISOString().slice(0, 10) === iso(before)))).toEqual(of(want.stages));
+    expect(F.factsEpoch()).toBe(epoch);
+  }, 120_000);
+
+  it("a paper of an older day has every day from it on built before it is read, and a change of the plans every day", async () => {
+    const [newest, before] = days, stamp = await record(before, 6);
+    await F.factStageRows(iso(before), iso(newest));
+    for (const rd of [newest, before]) expect((await dayRow(rd)).ver.getTime()).toBe(stamp);
+    const plan = await db.trackRow.findFirstOrThrow({ where: { tab: "plan:TX" }, orderBy: { rowNo: "desc" } });
+    await db.trackRow.update({ where: { id: plan.id }, data: { voidedAt: new Date() } });
+    const later = new Date(Date.now() + 8 * 60_000);
+    await db.trackMeta.update({ where: { id: 1 }, data: { importedAt: later } });
+    await F.factStageRows(iso(before), iso(before));
+    expect((await dayRow(before)).ver.getTime()).toBe(later.getTime());
+  }, 120_000);
+
+  it("a table whose rows came out the same is not written again", async () => {
+    const [newest, before] = days, ids = async () => (await db.factStage.findMany({ where: { day: new Date(`${iso(before)}T00:00:00Z`) }, select: { id: true }, orderBy: { id: "asc" } })).map((r) => r.id);
+    const held = await ids();
+    await record(newest, 10);
+    await F.factDaysExact(new Set([iso(before)]), true);
+    expect(await ids()).toEqual(held);
+    const d = await dayRow(before);
+    expect(d.shiftVer?.getTime()).toBe(d.ver.getTime());
+  }, 120_000);
+
+  it("what was read of a day that then came out otherwise is read again, and its shifts are built with it (#1423)", async () => {
+    const [newest, before] = days, day = new Date(`${iso(before)}T00:00:00Z`);
+    await F.factDaysExact(new Set([iso(before)]), true);
+    // a day stored otherwise than the coming build makes it, as when a newer paper takes the place of an older one's
+    const spoil = async (table: string) => { const d = await dayRow(before); await db.factDay.update({ where: { day }, data: { hash: JSON.stringify({ ...JSON.parse(d.hash!), [table]: "other" }) } }); };
+    await spoil("papers");
+    await record(newest, 12);
+    let epoch = F.factsEpoch();
+    await F.factPaperRows(iso(before), iso(before));
+    await F.factDaysExact(new Set([iso(before)]), false);
+    expect(F.factsEpoch()).toBe(epoch + 1);
+    expect((await dayRow(before)).shiftVer).not.toBeNull(); // only where a paper went: the shifts stand
+    await F.factDaysExact(new Set([iso(before)]), true);
+    await spoil("day.records");
+    await record(newest, 14);
+    epoch = F.factsEpoch();
+    await F.shiftFacts(iso(before), "Day");
+    await F.shiftFacts(iso(before), "");
+    await F.factDaysExact(new Set([iso(before)]), false);
+    expect(F.factsEpoch()).toBe(epoch + 1);
+    expect((await dayRow(before)).shiftVer).toBeNull(); // never beside a whole day that moved
+    await F.shiftFacts(iso(before), "Day");
+    const d = await dayRow(before);
+    expect(d.shiftVer?.getTime()).toBe(d.ver.getTime());
+  }, 120_000);
+
+  it("the orders as they stand now are the newest recorded day's (#1423)", async () => {
+    const [newest] = days, now = await F.factStagesNow(["TR", "LV", "MB"]), own = await F.factStageRows(iso(newest), iso(newest));
+    expect(now.map((r) => r.done)).toEqual(own.filter((r) => r.line).map((r) => r.done));
   }, 120_000);
 
   it("a shift's facts are its own run's (#1104), and the whole day's come with the day", async () => {
@@ -79,7 +156,7 @@ describe.skipIf(!URL)("facts on a real database", () => {
     const [mtr, log] = await Promise.all(["mtr", "log"].map((tab) => db.trackRow.findFirstOrThrow({ where: { ...COUNTED, tab }, orderBy: { rowNo: "asc" } })));
     await db.trackRow.update({ where: { id: mtr.id }, data: { origin: "sheet-gone" } });
     await db.trackRow.update({ where: { id: log.id }, data: { voidedAt: new Date() } });
-    await db.trackMeta.update({ where: { id: 1 }, data: { importedAt: new Date(Date.now() + 240_000) } });
+    await db.trackMeta.update({ where: { id: 1 }, data: { importedAt: new Date(Date.now() + 20 * 60_000) } });
     const [inp, rows, meta] = await Promise.all([T.trackingInputs(), db.trackRow.findMany({ where: { ...COUNTED, tab: { not: "lists" } } }), db.trackMeta.findUniqueOrThrow({ where: { id: 1 } })]);
     const want = fromRows({ rd: meta.rd ?? "", shift: meta.shift, mtrError: meta.mtrError }, rows as unknown as Parameters<typeof fromRows>[1], inp!.settings);
     expect(inp).toEqual(want);

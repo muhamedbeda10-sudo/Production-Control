@@ -9,7 +9,7 @@ Beda 27-12: whatever is pressed should come in a side panel first, full of drawi
 3. **What is typed and not saved is asked about on every way out**: the cross, Back, the next thing, the full page, a link of the page.
 4. **One read a kind** (`GET /api/panel`, `lib/server/panel/`), over the reads of the full pages, with the rights of the page the address opens. The panel works out no figure: its words and drawings are put together in `lib/tracking/panelSays.ts` from what the page shows.
 5. The arrows go over the list the thing was pressed in; the red cell opens the recording form filled in, and saving stays the person's own press; the picture to send is drawn in the browser and the app sends nothing; the days come off the stored facts.
-6. **What moved since the last look** (`lib/tracking/movedSince.ts`) is told by comparing the orders' stages with those the account saw last, kept as one text on the account (`UserPref`, `seen.orders`) and never sent to the pages. A look more than an hour after the last one is a new visit.
+6. **What moved since the last look** (`lib/tracking/movedSince.ts`) is told by comparing the orders' stages with those the account saw last, kept as one text on the account (`UserPref`, `seen.newest`) and never sent to the pages. A look more than an hour after the last one is a new visit.
 
 ## Consequences
 

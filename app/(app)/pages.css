@@ -63,7 +63,7 @@ body { margin: 0; }
 /* beside a panel and on a phone: Print and Excel are their signs, the page's own buttons take a line under the views, the
    search one over the filters, and the filters move under the finger, their end faded to say there are more */
 @container (max-width: 900px) {
-  .strip-file > span:not(.hd-busy) { display: none; }
+  .strip-file > span { display: none; }
   .strip-file { padding-inline: 9px; }
   .hd-shell .hd-main .strip[data-own] > .hd-pagebar { flex-wrap: wrap; row-gap: var(--hd-space-2); }
   .hd-shell .hd-main .strip[data-own] .hd-pagebar-views { order: 1; flex: 1 0 100%; }
@@ -156,12 +156,6 @@ td:has(> .new-stages, > * > .new-stages) { text-overflow: clip; }
 .new-groups > :is(button, a):hover { background: var(--hd-quiet); }
 .new-groups > [aria-current] { background: var(--hd-brand-tint); }
 .new-groups h2 { margin: 0; padding: var(--hd-space-3) var(--hd-space-3) var(--hd-space-1); font-size: inherit; }
-.new-by-machine { margin: var(--hd-space-3) var(--hd-gutter) var(--hd-space-4) 0; }
-.new-groups.new-by-machine > div { flex-direction: column; align-items: stretch; gap: 3px; }
-.new-by-machine i { display: flex; block-size: 6px; border-radius: 3px; overflow: hidden; background: var(--hd-track); print-color-adjust: exact; }
-.new-by-machine [data-on] { background: var(--hd-brand); }
-.new-by-machine [data-beyond] { background: var(--hd-warning); }
-.new-by-machine [data-other] { background: var(--hd-muted); }
 /* the picker that stands for the rail where the rail has no room */
 .new-narrow { display: none; }
 .new-paper { display: flex; flex-direction: column; min-inline-size: 0; min-block-size: 0; gap: var(--hd-space-2); padding: var(--hd-space-3) var(--hd-gutter) var(--hd-space-4) var(--hd-space-3); }
@@ -212,7 +206,6 @@ section.new-typed { margin: 0 var(--hd-gutter) var(--hd-space-4); padding: var(-
 @media (max-width: 1199px) {
   .new-look, .new-look[data-end] { grid-template-columns: minmax(0, 1fr); }
   .new-look > nav.new-groups { display: none; }
-  .new-look > .new-by-machine { margin-inline: var(--hd-gutter); max-block-size: 30dvh; }
   .new-look > .new-list, .new-look[data-end] > .new-list, .new-paper { padding-inline: var(--hd-gutter); }
   .new-narrow { display: inline-flex; }
 }
@@ -223,13 +216,10 @@ section.new-typed { margin: 0 var(--hd-gutter) var(--hd-space-4); padding: var(-
 .new-picks .hd-segmented { white-space: nowrap; }
 .new-picks > * { inline-size: auto; }
 /* the words only a reader hears stay inside their list, so they never widen the page; a figure stands under its head */
-.new-far, .new-list .hd-editcell { position: relative; }
+.new-list .hd-editcell { position: relative; }
 .new-list .hd-editcell[data-kind="number"] > button { flex-direction: row-reverse; }
 .hd-beside-open .new-ask { flex-direction: column; align-items: flex-start; gap: var(--hd-space-1); }
 .new-typed .hd-select { min-inline-size: 110px; }
-/* a day far from the machine's usual one: the mark says which way, its colour only repeats it */
-.new-far[data-far="under"] { color: var(--hd-danger); }
-.new-far[data-far="over"] { color: var(--hd-info); }
 /* only the name of a pressed first cell is underlined */
 button .new-two { display: inline-flex; }
 button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
@@ -238,7 +228,7 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
 .new-wrap { white-space: normal; }
 .new-findings .hd-status, .new-findings .hd-status > * { white-space: normal; }
 /* rows being typed keep fields wide enough to read, and the list above them keeps some height */
-.new-typed :is(.hd-combobox, .hd-field) { min-inline-size: 130px; }
+.new-typed .hd-field { min-inline-size: 130px; }
 .new-typing > .new-list { flex: 1 0 auto; min-block-size: 240px; }
 @media (max-width: 640px) { .new-wide-only { display: none; } }
 .new-tabs { min-inline-size: 0; max-inline-size: 100%; }
@@ -247,9 +237,6 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
 .new-today { display: grid; gap: var(--hd-space-4); grid-template-columns: minmax(0, 1fr); }
 .new-today > .hd-btn { justify-self: start; max-inline-size: 100%; text-align: start; white-space: normal; }
 .new-today .hd-table-wrap { border: var(--hd-frame) solid var(--hd-card-line); border-radius: var(--hd-radius-block); overflow: hidden; }
-.new-wrong { display: flex; align-items: center; gap: var(--hd-space-2); white-space: normal; }
-.new-wrong > svg { flex: none; color: var(--hd-warning); }
-.new-wrong[data-tone="danger"] > svg { color: var(--hd-danger); }
 .new-foot { margin: var(--hd-space-2) 0 0; }
 /* on paper: the list alone, wide, its codes whole; what is pressed stays on the screen */
 @page { size: landscape; margin: 10mm; }
@@ -273,8 +260,7 @@ button .new-two > b { text-decoration: underline; text-underline-offset: 3px; }
   .hd-table-wrap > .hd-toolbar .hd-btn { padding-inline: 9px; }
   .new-list .hd-table-foot { flex: none; }
   .new-look > .new-list > .hd-table-wrap { min-block-size: 60dvh; }
-  .new-look { flex: none; grid-template-rows: auto; }
-  .new-look > .new-by-machine { max-block-size: none; } }
+  .new-look { flex: none; grid-template-rows: auto; } }
 [data-kind="number"] > .new-two { align-items: flex-end; }
 /* a long head goes on a second line, never cut */
 .new-list .hd-th .hd-clip { white-space: normal; overflow-wrap: normal; text-align: inherit; }
@@ -423,17 +409,12 @@ a.fmap-stop:hover { background: var(--hd-quiet); }
 .day-quiets > .day-asks { margin: var(--hd-space-2) 0 0; color: var(--hd-text); }
 @media (pointer: coarse) { .day-press, .tile > .new-link, .tile-bars a, .day-quiets > summary, .day-quiet { display: inline-flex; align-items: center; min-block-size: 44px; } }
 .day-nopaper { color: var(--hd-warning); font-weight: 600; }
-.day-figure { margin: 0; }
-.day-figure b { font-size: 1.8rem; }
-.day-list { display: grid; gap: var(--hd-space-1); margin: 0; padding: 0; list-style: none; }
-.day-list li { display: grid; grid-template-columns: 62px 60px minmax(0, 1fr); gap: var(--hd-space-2); }
 .day-quiet { justify-self: start; text-align: start; white-space: normal; }
 /* Orders, Working now: who worked on the order, and how much of it is made */
 .now-work { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
 .now-work li { display: flex; justify-content: space-between; gap: var(--hd-space-2); }
 .now-off { display: grid; gap: 2px; margin-block-start: var(--hd-space-3); }
 .now-says { padding-inline-start: var(--hd-space-2); }
-.new-late-word { color: var(--hd-danger); }
 /* what each part is enough for (#1333): a card a component */
 .new-enough { display: grid; gap: var(--hd-space-4); grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
 .new-enough > * { min-inline-size: 0; }

@@ -10,7 +10,7 @@
     "predev": "npm run generate",
     "dev": "next dev",
     "build": "npm run generate && prisma generate && next build && npm run build:worker",
-    "build:worker": "esbuild scripts/engine-worker.ts --bundle --platform=node --format=cjs --target=node22 --outfile=scripts/dist/engine-worker.cjs --log-level=warning && esbuild scripts/assistant-relay.ts --bundle --platform=node --format=cjs --target=node22 --outfile=scripts/dist/assistant-relay.cjs --log-level=warning",
+    "build:worker": "esbuild scripts/engine-worker.ts --bundle --platform=node --format=cjs --target=node22 --outfile=scripts/dist/engine-worker.cjs --log-level=warning && esbuild scripts/book-worker.ts --bundle --platform=node --format=cjs --target=node22 --conditions=react-server --external:exceljs --outfile=scripts/dist/book-worker.cjs --log-level=warning && esbuild scripts/assistant-relay.ts --bundle --platform=node --format=cjs --target=node22 --outfile=scripts/dist/assistant-relay.cjs --log-level=warning",
     "start": "next start",
     "prelint": "npm run generate",
     "lint": "eslint --cache --cache-strategy content",

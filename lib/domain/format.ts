@@ -5,6 +5,16 @@
 
 import { MONTH_SHORT as MONTHS, WEEKDAY_SHORT as DAYS, factoryClock } from "./dates";
 
+/** A number's writer, made once for each count of decimals and kept: `toLocaleString` makes a new one at every call, and
+ *  a report writes tens of thousands of figures (#1423). */
+const WRITERS = new Map<string, Intl.NumberFormat>();
+function grouped(least: number, most: number): Intl.NumberFormat {
+  const k = `${least}|${most}`;
+  let w = WRITERS.get(k);
+  if (!w) WRITERS.set(k, (w = new Intl.NumberFormat("en-US", { minimumFractionDigits: least, maximumFractionDigits: most })));
+  return w;
+}
+
 interface Parts { y: number; m: number; d: number; wd: number; hh: string; mm: string }
 
 function factoryParts(at: Date): Parts {
@@ -67,7 +77,7 @@ export function formatDayShort(day: string | Date | null | undefined, now: Date 
 
 /** A figure as the dashboards write it: whole numbers as they are, others
  *  to at most `digits` decimals — "1,284", "12.5". */
-export const formatFigure = (n: number, digits = 3) => (Number.isInteger(n) ? n.toLocaleString("en") : n.toLocaleString("en", { maximumFractionDigits: digits }));
+export const formatFigure = (n: number, digits = 3) => grouped(0, Number.isInteger(n) ? 0 : digits).format(n);
 /** A share 0..1 as a percentage: "58%". */
 export const formatShare = (f: number, digits = 0) => `${(f * 100).toFixed(digits)}%`;
 /** A share 0..1 as a whole percentage, rounded half up: "58%", over 100 as it is ("130%"); an empty one reads `empty`
@@ -89,12 +99,12 @@ export const FIELD_DP = {
  *  formatNumber(1234.5, 2) → "1,234.50". Null / NaN read "—". */
 export function formatNumber(v: number | null | undefined, dp = 0): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
-  return v.toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp });
+  return grouped(dp, dp).format(v);
 }
 
 /** A quantity: as many decimals as it needs, up to three —
  *  12 stays "12", 0.5 stays "0.5". */
 export function formatQty(v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "—";
-  return v.toLocaleString("en-US", { maximumFractionDigits: FIELD_DP.qty });
+  return grouped(0, FIELD_DP.qty).format(v);
 }
