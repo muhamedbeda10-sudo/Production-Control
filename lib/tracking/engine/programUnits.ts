@@ -1,7 +1,7 @@
 // A panel project's cut units from the runs of its cutting programs (ADR 0150): the units each slot (date, Day before
 // Night) completes, as effects on Cutting of every component the project's orders cut there.
 import { programsState, projectOf, projectsOf, type Project } from "../../domain/rules/cuttingPrograms";
-import type { CutPrograms, Effect, LogRow, LogExtra, Order, OrderStage, ReportDay } from "./types";
+import type { CutPrograms, Effect, LogRow, LogExtra, Order, OrderStage, Placed, ReportDay } from "./types";
 import { eq, isNum, lc, str, col, type Cell } from "./values";
 import { PLAN } from "./layout";
 import { isoDay } from "./dates";
@@ -17,52 +17,68 @@ export interface ProgramUnitsOfDeps extends ReportDay {
 
 export function programUnitsOf({ RD, rdNum, calc, programs, log, logX }: ProgramUnitsOfDeps) {
   const projects = projectsOf(programs ?? []);
-  const cutsOf: Record<string, OrderStage[]> = {};
-  if (projects.size) calc.forEach(function (c) { if (c.order.tab === "LV" && eq(c.stage, "Cutting")) (cutsOf[lc(str(c.fg))] = cutsOf[lc(str(c.fg))] || []).push(c); });
+  const cutsOf = new Map<Project, OrderStage[]>(), given = new Map<Project, Effect[]>();
+  if (projects.size) calc.forEach(function (c) { const p = c.order.tab === "LV" && eq(c.stage, "Cutting") ? projectOf(projects, c.fg) : undefined; if (p) cutsOf.set(p, [...(cutsOf.get(p) ?? []), c]); });
   const runs = new Map<Project, { fg: Cell; line: Cell; rows: number[]; said: number[] }>();
   function at(p: Project, fg: Cell, line: Cell) { let r = runs.get(p); if (!r) runs.set(p, r = { fg, line, rows: [], said: [] }); return r; }
 
   /** What a Cutting row of a panel is on its day (ISO): runs of its project's programs, whole units kept to compare, or
    *  neither (no list, before its first day, work that is no program and no component). */
   function read(fg: Cell, stage: Cell, part: Cell, iso: string): { project: Project; of: number[]; parts: Cell[] } | "compared" | null {
-    const project = eq(stage, "Cutting") ? projectOf(projects, fg) : undefined, cuts = project && cutsOf[lc(str(fg))];
+    const project = eq(stage, "Cutting") ? projectOf(projects, fg) : undefined, cuts = project && cutsOf.get(project);
     if (!project || !cuts || !iso || iso < project.from) return null;
     const of = project.named(part), parts = cuts.map(function (c) { return c.part; }).filter(function (x, i, a) { return a.findIndex(function (y) { return eq(x, y); }) === i; });
     return of.length ? { project, of, parts } : parts.some(function (x) { return eq(x, part); }) ? "compared" : null;
   }
   function take(i: number, line: Cell) { const x = logX[i]; if (x.programs) at(x.programs.project, log[i].fg, line).rows.push(i); }
-  function compare(i: number, line: Cell) { const p = projectOf(projects, log[i].fg); if (p) at(p, log[i].fg, line).said.push(i); }
+  /** A row by Parts # writes pieces, not units: it is in no comparison either. */
+  function compare(i: number, line: Cell) { const p = projectOf(projects, log[i].fg); if (p && !logX[i].partNos.length) at(p, log[i].fg, line).said.push(i); }
 
   function through(p: Project, rows: number[], slot: number) {
     return programsState(p.programs.length, rows.flatMap(function (i) { const s = slotOf(log[i]), q = log[i].qty; return s === null || s > slot || !isNum(q) ? [] : [{ of: logX[i].programs!.of, runs: q }]; }));
   }
   const slots = (rows: number[]) => [...new Set(rows.flatMap(function (i) { const s = slotOf(log[i]); return s === null ? [] : [s]; }))].sort(function (a, b) { return a - b; });
-  /** The units each slot completes, on the order its last paper names (none named: the project's orders, oldest first). */
+  /** The units each slot completes. An order has those its own papers' runs make; what only the papers of several orders
+   *  together complete goes on the order the last one names (none named: the project's orders, oldest first). */
   function steps(push: (e: Effect) => void) {
     runs.forEach(function (r, p) {
-      let was = 0;
+      const has = new Map<string, number>(), pinOf = (i: number) => logX[i].pinMO; let was = 0;
+      given.set(p, []);
       slots(r.rows).forEach(function (s) {
         const units = through(p, r.rows, s).units, here = r.rows.filter(function (i) { return slotOf(log[i]) === s; }), made = units - was;
         was = units;
         if (!made) return;
-        const pin = here.map(function (i) { return logX[i].pinMO; }).filter(Boolean).at(-1) ?? "";
-        logX[here[0]].programs!.parts.forEach(function (part, k) { // the papers are placed once, by the first component
-          push({ date: Math.floor(s / 2), shift: s % 2 ? "Night" : "Day", stage: "Cutting", fg: r.fg, part, qty: made, line: r.line, pinMO: pin, pinBOM: "", programs: true, mirrored: k > 0, rows: here });
+        const pins = [...new Set(here.map(pinOf))], last = here.map(pinOf).filter(Boolean).at(-1) ?? "", on = new Map<string, number>(); let left = made;
+        pins.forEach(function (pin) {
+          const own = through(p, r.rows.filter(function (i) { return pinOf(i) === pin; }), s).units, n = Math.min(left, Math.max(0, own - (has.get(pin) ?? 0)));
+          if (n) on.set(pin, n); left -= n;
+        });
+        if (left) on.set(last, (on.get(last) ?? 0) + left);
+        on.forEach(function (n, pin) {
+          has.set(pin, (has.get(pin) ?? 0) + n);
+          // the papers of an order that completed nothing of its own helped the last one's units
+          const rows = here.filter(function (i) { return pinOf(i) === pin || (left > 0 && pin === last && !on.has(pinOf(i))); });
+          logX[here[0]].programs!.parts.forEach(function (part, k) { // the papers are placed once, by the first component
+            const e: Effect = { date: Math.floor(s / 2), shift: s % 2 ? "Night" : "Day", stage: "Cutting", fg: r.fg, part, qty: n, line: r.line, pinMO: pin, pinBOM: "", programs: true, mirrored: k > 0, rows };
+            push(e); if (!k) given.get(p)!.push(e);
+          });
         });
       });
     });
   }
   /** Each project with an order on the plan, from its list's first day, through the report day. */
-  function states(): CutPrograms[] {
+  function states(placedRow: readonly (Placed | null)[]): CutPrograms[] {
     const end = rdNum ? RD * 2 + 1 : Infinity;
     return [...projects.values()].flatMap(function (p) {
-      const cuts = cutsOf[lc(p.fg)] || [], r = runs.get(p) ?? { rows: [], said: [] };
+      const cuts = cutsOf.get(p) ?? [], r = runs.get(p) ?? { rows: [], said: [] };
       if (!cuts.length || (rdNum && isoDay(RD) < p.from)) return [];
       const rows = r.rows.filter(function (i) { return (slotOf(log[i]) ?? Infinity) <= end; }), said = r.said.filter(function (i) { return (slotOf(log[i]) ?? Infinity) <= end; });
       const st = through(p, rows, end), lacks = new Set(st.lacking), days = [...new Set(slots([...rows, ...said]).map(function (s) { return Math.floor(s / 2); }))];
       const mos = [...new Set(cuts.map(function (c) { return moOf(c.order); }))];
       return [{
         fg: str(cuts[0].fg), line: str(cuts[0].order.lineLabel), from: p.from, units: st.units, mos,
+        over: (given.get(p) ?? []).reduce(function (n, e) { return n + (placedRow[e.rows![0]]?.notPlaced ?? 0); }, 0),
+        written: [...new Set(r.rows.map(function (i) { return str(log[i].part); }))],
         programs: p.programs.map(function (x, i) { return { no: x.no, name: x.name, thickness: x.thickness, minutes: x.minutes, machine: x.machine, runs: st.runs[i], lacking: lacks.has(i) }; }),
         days: days.map(function (d) { return { day: d, units: through(p, rows, d * 2 + 1).units - through(p, rows, d * 2 - 1).units, said: saidOn(said, d) }; }),
       }];

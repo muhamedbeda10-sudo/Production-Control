@@ -4,6 +4,7 @@ import { ENG, LOG_COLS, cutProgramsOf, orderPartsOf, type Cell, type TrackInputs
 import { readInputsFile, takeLock } from "../numberLock";
 import { COMPARED, type ProgramRow } from "../../domain/rules/cuttingPrograms";
 import { isoDay } from "./dates";
+import { cutProjectsOf } from "../cutPrograms";
 
 // ADR 0150 on the repo fixture: a panel project whose two orders have no cutting yet, given a list of eleven programs.
 // line n/a: TR and MB (their papers write parts, no project of theirs has a program list)
@@ -78,6 +79,29 @@ describe("ADR 0150: a panel project's cut units come from its cutting programs",
     const out = run(withRuns(all));
     expect(cutOf(out, FIRST).ENCLOSURE[0] + cutOf(out, SECOND).ENCLOSURE[0]).toBe(45);
     expect(out.logIJ[n][0]).toContain("5 units not placed");
+    expect(cutProgramsOf(out)[0]).toMatchObject({ units: 50, over: 5 });
+    expect(cutProjectsOf(cutProgramsOf(out), orderPartsOf(out))[0].needed).toBe(45);
+  });
+  it("two orders in one shift: each has the units its own runs make; what they complete only together goes on the last named", () => {
+    const every = (qty: number, mo: string) => NAMES.map(([part]) => cut({ part, qty, mo }));
+    for (const rows of [[...every(3, FIRST), ...every(2, SECOND)], [...every(2, SECOND), ...every(3, FIRST)]]) {
+      const out = run(withRuns(rows));
+      expect([cutOf(out, FIRST).ENCLOSURE, cutOf(out, SECOND)["SKID BASE"]]).toEqual([[3, 0, 3], [2, 0, 2]]);
+      expect(cutProgramsOf(out)[0]).toMatchObject({ units: 5, over: 0 });
+    }
+    const half = [...every(3, FIRST).slice(0, 6), ...every(3, SECOND).slice(6)], out = run(withRuns(half));
+    expect([cutOf(out, FIRST).ENCLOSURE[0], cutOf(out, SECOND).ENCLOSURE[0]]).toEqual([0, 3]);
+    expect(out.logIJ[n][2]).toBe(`${SECOND} ×3 units`);
+  });
+  it("rows by Parts # are pieces: kept, on no figure and in no comparison", () => {
+    const out = run(withRuns([...night, ...rest(1), cut({ part: "ENCLOSURE", partsNo: "1, 2", qty: 20 })]));
+    expect(out.logIJ[n + 10][0]).toBe(COMPARED);
+    expect(cutProgramsOf(out)[0].days).toEqual([{ day: RD, units: 1, said: null }]);
+  });
+  it("a project written with other separators is the same project, its state too", () => {
+    const list = listFrom(isoDay(RD - 1)).map((p) => ({ ...p, fg: "fg sua aq ad 000001" })), out = run({ ...withRuns([...night, ...rest(3)]), settings: { ...base.settings, programs: list } });
+    expect(cutProgramsOf(out)[0]).toMatchObject({ fg: FG, units: 3 });
+    expect(cutProgramsOf(out)[0].written).toContain("Top plate");
   });
   it("a list with no paper of it moves no figure", () => {
     const only = (inp: TrackInputs) => takeLock({ ...inp, log: inp.log.filter((r) => Number(r[0]) >= RD) });

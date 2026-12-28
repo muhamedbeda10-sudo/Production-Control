@@ -183,6 +183,8 @@ export interface FixPicks {
   lineParts: Record<ProductLine, string[]>;
   /** a map's model (norm) -> its components and part names */
   bomParts: Record<string, string[]>;
+  /** a panel project's FG (norm) -> its cutting programs, in the list's order (ADR 0150) */
+  programs: Record<string, string[]>;
 }
 
 const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
@@ -205,6 +207,7 @@ export function fixPicks(inp: Pick<TrackInputs, "settings" | "pmap">, orders: re
     orders: [...orders].sort((a, b) => byName(a.mo, b.mo)),
     lineParts: { TR: sortedUniq(line.TR), LV: sortedUniq(line.LV), MB: sortedUniq(line.MB) },
     bomParts: Object.fromEntries([...bom].map(([k, v]) => [k, sortedUniq(v)])),
+    programs: Object.fromEntries([...Map.groupBy([...(inp.settings.programs ?? [])].sort((a, b) => a.no - b.no), (p) => norm(p.fg))].map(([k, ps]) => [k, ps.map((p) => p.name)])),
   };
 }
 
@@ -224,6 +227,8 @@ export function fixOptions(p: FixPicks, fix: LogFix, line: ProductLine): Record<
       .filter((o, i, all) => all.findIndex((x) => x.value === o.value) === i)], fix[key]);
   const own = p.bomParts[norm(fix.bom)] ?? p.bomParts[norm(fix.fg)] ?? [];
   const ownSet = new Set(own.map(norm));
+  // the cutting of a panel project counted by its programs is written by them (ADR 0150)
+  const programs = norm(fix.stage) === "cutting" ? p.programs[norm(fix.fg || p.orders.find((o) => norm(o.mo) === norm(fix.mo))?.fg)] ?? [] : [];
   const bomName = fix.bom || fix.fg;
   return {
     stage: kept(p.stages.map((s) => ({ value: s, label: s })), fix.stage),
@@ -231,6 +236,7 @@ export function fixOptions(p: FixPicks, fix: LogFix, line: ProductLine): Record<
     fg: ofOrders("fg", "—"),
     bom: ofOrders("bom", "—"),
     part: kept([
+      ...programs.map((x) => ({ value: x, label: x, group: "Cutting programs" })),
       ...own.map((x) => ({ value: x, label: componentName(x), group: `This BoM · ${bomName}` })),
       ...p.lineParts[line].filter((x) => !ownSet.has(norm(x))).map((x) => ({ value: x, label: componentName(x), group: `${LINE_LABEL[line]} parts` })),
     ], fix.part),

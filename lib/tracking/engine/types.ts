@@ -121,6 +121,10 @@ export interface Effect {
 /** A project's cutting programs as the run counts them, through the report day (every day when there is none). */
 export interface CutPrograms {
   fg: string; line: string; from: string; units: number;
+  /** Of them, those no order of the project needs. */
+  over: number;
+  /** The words its papers name programs by. */
+  written: string[];
   /** The orders the units may go on, by the key the plans give them. */
   mos: string[];
   programs: { no: number; name: string; thickness: number | null; minutes: number | null; machine: string; runs: number; lacking: boolean }[];

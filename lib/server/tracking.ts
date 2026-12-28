@@ -1787,8 +1787,11 @@ async function restoreFlags(rows: readonly PlannedRow[], order: readonly { id: n
 export async function reviewInputsChange(key: string, change: (inp: TrackInputs) => Partial<TrackInputs>, added = 0): Promise<{ at: number; moved: MovedMo[]; stages: MovedStage[]; checks: LogCheck[]; programs: ReturnType<typeof programsMoved> } | null> {
   const held = await inputsInForce();
   if (!held) return null;
-  const run = toDateRun(held), before = await run.out;
-  const after = await whatIfRun(held, key, () => ({ ...run.inp, ...change(run.inp) }));
+  // rows of a day newer than the pages stand on: both runs stand on that day, or the rows would move nothing (#1433)
+  const run = toDateRun(held), next = { ...run.inp, ...change(run.inp) }, days = added ? next.log.slice(-added).flatMap((r) => (typeof r[LOG_COLS.date] === "number" ? [r[LOG_COLS.date] as number] : [])) : [];
+  const rd = Math.max(typeof run.inp.rd === "number" ? run.inp.rd : 0, ...days.map(Math.floor)), newer = rd > 0 && rd !== run.inp.rd;
+  const before = newer ? await whatIfRun(held, `day|${rd}`, () => ({ ...run.inp, rd })) : await run.out;
+  const after = await whatIfRun(held, key, () => (newer ? { ...next, rd } : next));
   // `added`: the change's last rows are new Log rows; their checks are the engine's own verdict on each (placed or why not)
   const parts = orderPartsOf(after), codes = new Map(parts.map((b) => [b.mo, b.bom || b.fgBom]));
   return { at: held.at, moved: movedMos(before, after).map((m) => { const bom = codes.get(m.mo); return bom ? { ...m, bom } : m; }), stages: movedStages(orderPartsOf(before), parts), checks: added ? after.result.logChecks.slice(-added) : [],

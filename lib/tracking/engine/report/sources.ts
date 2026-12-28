@@ -61,7 +61,7 @@ export function sourcesReport(ctx: SourcesReportDeps) {
     return [mo.join(' / '), kv.join(' / ')];
   }
   function srcPart(i: number) { // 'Parts #' of a Log row with KEY / not key per number (blank: whole component)
-    const x = logX[i], m = x.map; if (x.programs) return ['', 'runs of a cutting program']; if (!x.partNos || !x.partNos.length) return ['', 'whole component'];
+    const x = logX[i], m = x.map; if (x.programs) return ['', 'runs of ' + x.programs.of.map(function (n) { return x.programs!.project.programs[n].name; }).join(' or ')]; if (!x.partNos || !x.partNos.length) return ['', 'whole component'];
     const F = str(log[i].part), L = logIJ[i][1];
     return [str(log[i].partsNo), x.partNos.map(function (n) {
       if (x.groups && x.groups[n]) return n + ' ' + (legName[lc(F + '|' + n)] || '') + ' (group of ' + x.groups[n].join(', ') + ')'; // a Part group: counted on its parts (ADR 0100)

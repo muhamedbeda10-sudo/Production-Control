@@ -86,7 +86,7 @@ export function OrderBody({ feed, href, frame }: { feed: OrderPanel; href: strin
     {one && <PushCard push={push} more={can.ask && row && hold && <Button variant="main" onClick={() => setAsking(true)}>Ask for it</Button>} />}
     {asking && row && <AskForm line={line} mo={row.mo} bom={row.bom} month={row.months[0] ?? ""} at={hold && { part: hold.row.key, station: STATION_OF[hold.stage] }} onClose={() => setAsking(false)} />}
     {view ? <>{records[view]}<div><Button variant="quiet" onClick={() => go("")}>Back to the order</Button></div></> : <>
-      {mend && row && <><MendForm key={`${mend.row.key}|${mend.stage}`} mo={row.mo} bom={row.bom} line={line} day={day} row={mend.row} stage={mend.stage} onClose={() => panelLeave(() => setMend(null))} onSaved={() => { setMend(null); done(); }} />{grid}</>}
+      {mend && row && <><MendForm key={`${mend.row.key}|${mend.stage}`} mo={row.mo} bom={row.bom} line={line} day={day} row={mend.row} stage={mend.stage} programs={mend.stage === "Cut" && !!page.one?.programs.length} onClose={() => panelLeave(() => setMend(null))} onSaved={() => { setMend(null); done(); }} />{grid}</>}
       {!mend && one && <>
         <Row kind="three">
           <Card title="Whole units" center><Ring value={f.finished} of={f.ordered} /></Card>

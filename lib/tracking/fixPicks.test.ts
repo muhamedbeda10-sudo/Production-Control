@@ -24,6 +24,11 @@ describe("fixOptions", () => {
       ["Door", "Meter Boxes parts"], ["Main door", "Meter Boxes parts"],
     ]);
   });
+  it("a panel project counted by its cutting programs offers them first, at Cutting alone", () => {
+    const programs = [["B-002", 2], ["A-001", 1]].map(([name, no]) => ({ fg: "FG-DMB", no: no as number, name: name as string, also: "", thickness: null, minutes: null, machine: "", fromDay: "" }));
+    const q = fixPicks({ ...inp, settings: { ...inp.settings, programs } }, orders), of = (x: Partial<LogFix>) => fixOptions(q, { ...fix, ...x }, "MB").part.filter((y) => y.group === "Cutting programs").map((y) => y.value);
+    expect([of({}), of({ fg: "", bom: "", mo: "PF01/MO/900" }), of({ stage: "Bending" })]).toEqual([["A-001", "B-002"], ["A-001", "B-002"], []]);
+  });
   it("lists the line's MOs first, sorted by number, each with its FG", () => {
     expect(o.mo.map((x) => x.value)).toEqual(["", "PF01/MO/900", "PF01/MO/1200", "PF01/MO/48646"]);
     expect(o.mo[1]).toMatchObject({ group: "Meter Boxes", hint: "FG-DMB · DMB-01" });

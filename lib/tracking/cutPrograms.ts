@@ -13,7 +13,7 @@ export interface CutProject {
   units: number;
   /** The runs each program needs for all the project's orders ask of it since then; null when no order is on the plan. */
   needed: number | null;
-  mos: string[]; programs: CutProgram[];
+  mos: string[]; programs: CutProgram[]; /** The words its papers name programs by. */ written: string[];
   /** The whole units its cutting papers wrote since then, to compare; null when none did. */
   said: number | null;
   days: { day: string; units: number; said: number | null }[];
@@ -25,7 +25,7 @@ export function cutProjectsOf(run: readonly CutPrograms[], parts: readonly Order
     const asked = parts.filter((b) => p.mos.some((m) => eq(m, b.mo))).flatMap((b) => b.components[0]?.stages.filter((s) => s.stage === "Cutting") ?? []);
     const plan = asked.reduce((n, s) => n + s.plan, 0), done = asked.reduce((n, s) => n + s.done, 0), said = p.days.flatMap((d) => (d.said === null ? [] : [d.said]));
     return {
-      fg: p.fg, line: p.line, from: p.from, units: p.units, mos: p.mos, programs: p.programs, needed: asked.length ? Math.max(0, plan - done) + p.units : null,
+      fg: p.fg, line: p.line, from: p.from, units: p.units, mos: p.mos, programs: p.programs, written: p.written, needed: asked.length ? Math.max(0, plan - done) + p.units - p.over : null,
       said: said.length ? said.reduce((a, b) => a + b, 0) : null, days: p.days.map((d) => ({ ...d, day: isoOf(d.day) })),
     };
   });
@@ -53,8 +53,9 @@ export const programsDiffer = (p: CutProject): string | null =>
 
 /** What a paper does to the projects it touches, for the card shown before it is saved. */
 export function programsMoved(before: readonly CutProject[], after: readonly CutProject[]): { fg: string; before: string; after: string }[] {
-  return after.flatMap((p) => {
+  const gone = before.filter((p) => !after.some((x) => eq(x.fg, p.fg))).map((p) => ({ fg: p.fg, before: unitWords(p.units), after: "Not counted by its programs any more: its cutting papers count as any other panel's" }));
+  return [...gone, ...after.flatMap((p) => {
     const was = before.find((x) => eq(x.fg, p.fg)), same = was && was.said === p.said && was.programs.every((x, i) => x.runs === p.programs[i]?.runs);
     return same ? [] : [{ fg: p.fg, before: was ? unitWords(was.units) : unitWords(0), after: [programsSay(p), programsDiffer(p)].filter(Boolean).join(". ") }];
-  });
+  })];
 }

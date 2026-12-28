@@ -4,7 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
-- **A panel's cut units come from its cutting programs** (#1432, ADR 0150, R038): Setup › Factory settings › Cutting programs holds a project's list; its papers write how many times each program ran, the app says the whole units and which program the next one waits for, on the order's page, beside the page and in the assistant. From the list's day a whole-unit cutting row of that project is only compared, and a difference is said. A project with no list, the transformers and the meter boxes do not change.
+- **A panel's cut units come from its cutting programs** (#1432, ADR 0150, R038): Setup › Factory settings › Cutting programs holds a project's list; its papers write how many times each program ran, the app says the whole units and which program the next one waits for, on the order's page, beside the page and in the assistant. From the list's day a whole-unit cutting row of that project is only compared, and a difference is said. A run is mended by its program's name, and a change of the list says what the units become. A project with no list, the transformers and the meter boxes do not change.
+- **The card of a new day's first paper says what it moves** (#1433): it was read on the last day that had papers, and showed no change.
 
 ## 2026-12-28 midday 131, Riyadh (notices on the phone and the morning's summary #1429, #1430)
 

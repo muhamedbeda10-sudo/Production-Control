@@ -82,6 +82,14 @@ function spread(runs: number[], of: readonly number[], q: number): void {
   }
 }
 
+/** One name twice in a project's list: a paper's word would name only one of them, so the other never runs. */
+export const twiceNamed = (rows: readonly ProgramRow[], fg: string): string | null => {
+  const names = rows.filter((r) => key(r.fg) === key(fg)).map((r) => r.name);
+  return names.find((n, i) => names.findIndex((x) => key(x) === key(n)) !== i) ?? null;
+};
+/** The FG as the plan writes it, when what was typed differs from it by its separators alone. */
+export const planFgOf = (fg: string, onPlan: readonly string[]): string | null => (onPlan.includes(fg.trim()) ? null : onPlan.find((x) => key(x) === key(fg)) ?? null);
+
 /** Where a project stands after these runs. */
 export function programsState(count: number, papers: readonly ProgramRuns[]): ProgramsState {
   const runs = Array.from({ length: count }, () => 0), shared = new Map<string, ProgramRuns>();

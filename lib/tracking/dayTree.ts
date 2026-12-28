@@ -89,7 +89,7 @@ export function dayTreeOf(a: DayTreeIn): DayTree {
  *  units a paper wrote as leaves of their own, in no sum. */
 function programsOf(key: string, rows: readonly LogEntry[], a: DayTreeIn, made: readonly DayMade[]): DayComponent {
   const runs = rows.filter((e) => a.programOf!(e) === "run"), pieces = piecesOf(runs), units = Math.max(0, ...[...Map.groupBy(made.filter((m) => m.stage === "Cutting"), (m) => m.component).values()].map((ms) => ms.reduce((n, m) => n + m.units, 0)));
-  const leaves = Map.groupBy(rows, (e) => (a.programOf!(e) === "said" ? `${componentName(e.part)}, written as whole units: only compared` : e.part));
+  const leaves = Map.groupBy(rows, (e) => (a.programOf!(e) === "said" ? `${componentName(e.part)}${e.partsNo ? ` parts ${e.partsNo}` : ", written as whole units"}: only compared` : e.part));
   return {
     key: `${key}|${PROGRAMS}`, name: PROGRAMS, stages: [{ stage: "Cutting", pieces, units, step: false, work: workOf(runs) }], went: sumWent(runs), pieces, need: 0, made: 0, holds: null, lacks: a.programLacks?.get(key) ?? [],
     parts: [...leaves].map(([name, es]): DayPart => ({ id: `${key}|${PROGRAMS}|${name}`, no: null, name, pieces: piecesOf(es), stages: ["Cutting"], went: sumWent(es), papers: es.map((e) => paperOf(e)).slice(0, PAPERS_KEPT), paperRows: es.length })).sort((x, y) => y.pieces - x.pieces),

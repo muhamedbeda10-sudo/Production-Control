@@ -300,7 +300,7 @@ function computeAll(inp: TrackInputs) {
   // each Log row as the engine read it (#974, the paper facts): its stage (a meter box's Pressing = Bending) and its pieces
   const logRows: LogRowRead[] = log.map(function (r, i) { return { stage: str(logX[i].stage), pieces: isNum(r.qty) ? paperPieces(N(r.qty), logX[i].partNos) : 0 }; });
   const closed = closedListOf({ ...day, SHF, rollGrp, placedRow, routing, fgBom, log, logX, pmap, planOut, partStages, legName, nkClosed }, result.plans.TX);
-  const details: RunDetails = { figures: calc.map((c) => traceFigureOf(c, rdNum ? c.placedDay : c.placedAll)), parts: orderParts(), pieceRows, mtr: mtrDetails, logRows, weekComps, closed, cutPrograms: cutPrograms() };
+  const details: RunDetails = { figures: calc.map((c) => traceFigureOf(c, rdNum ? c.placedDay : c.placedAll)), parts: orderParts(), pieceRows, mtr: mtrDetails, logRows, weekComps, closed, cutPrograms: cutPrograms(placedRow) };
   Object.defineProperty(out, DETAILS, { value: details });
   return out;
 }

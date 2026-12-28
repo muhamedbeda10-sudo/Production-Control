@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import { componentName } from "@/lib/domain/componentName";
 import { UserError } from "@/lib/server/errors";
 import {
   cellsOf, groupOf, keyOf, libTable, relOf, rowOfCells,
@@ -7,6 +8,8 @@ import {
 } from "@/lib/domain/planLibrary";
 import type { LibraryChangeInput } from "@/lib/schemas/planLibrary";
 import { TEMPORARY_MAP, type GapTab } from "@/lib/domain/gaps";
+import { planFgOf, projectOf, projectsOf, twiceNamed, type ProgramRow } from "@/lib/domain/rules/cuttingPrograms";
+import { engineTracker, reviewInputsChange } from "./tracking";
 
 // The planning library as the app keeps it (ADR 0043, #418; the planner keeps its own copy, ADR 0110): a table's rows in
 // their order, and Setup › Configuration's reads and changes (each reviewed, then confirmed; the audit triggers keep who, when, old and new in Change history). The factory's settings tables (ADR 0083)
@@ -140,6 +143,7 @@ async function check(input: LibraryChangeInput) {
     if (spec.model === "Machine" && was && (await prisma.machineDowntime.count({ where: { machineId: Number(was.id) } }))) {
       throw new UserError(`${String(was.name)} has machine stops recorded on it: set Active to no instead of deleting it.`, "invalid");
     }
+    if (spec.id === "cutPrograms") await checkPrograms(null, was);
     return { spec, d, was, before, after: spec.columns.map(() => ""), row: null };
   }
   if (input.cells.length !== spec.columns.length) throw new UserError("Some of what was sent is not valid: refresh the page and try again.", "invalid");
@@ -170,7 +174,40 @@ async function check(input: LibraryChangeInput) {
       throw new UserError(`${spec.unique.map((f) => shown[f]).join(" ")} is already in ${spec.title}: change that row instead.`, "invalid");
     }
   }
+  if (spec.id === "cutPrograms") await checkPrograms(row, was);
   return { spec, d, was, before, after, row };
+}
+
+/** The cutting programs with a row of the list changed, added (`was` null) or taken out (`row` null). */
+async function programsAfter(row: LibRow | null, was: LibRow | null): Promise<{ before: ProgramRow[]; after: ProgramRow[] }> {
+  const kept = await prisma.cutProgram.findMany(), before = kept as ProgramRow[];
+  return { before, after: [...kept.filter((p) => p.id !== was?.id), ...(row ? [row as unknown as ProgramRow] : [])] };
+}
+/** A cutting program's own rules (ADR 0150): a project written as the plan writes it, a name once in it, and no name taken
+ *  away that a recorded paper is written by (its runs would leave the figures, on days gone by too). */
+async function checkPrograms(row: LibRow | null, was: LibRow | null): Promise<void> {
+  const { after } = await programsAfter(row, was), run = await engineTracker();
+  if (row) {
+    const twice = twiceNamed(after, String(row.fg)), plan = planFgOf(String(row.fg), (run?.lv ?? []).map((r) => r.fgCode ?? "").filter(Boolean));
+    if (twice) throw new UserError(BAD_CELLS, "invalid", { Program: `${twice} is in this project's list already: a paper could not say which of the two ran.` });
+    if (plan) throw new UserError(BAD_CELLS, "invalid", { "Project (its FG on the plan)": `The plan writes it ${plan}.` });
+  }
+  const next = projectsOf(after);
+  for (const p of run?.programs ?? []) {
+    const now = projectOf(next, p.fg), lost = now ? p.written.filter((w) => !now.named(w).length) : [];
+    if (lost.length) throw new UserError(`Papers recorded already are written "${lost.join('", "')}", and no program of ${p.fg} would have that name: their runs would leave the figures. Keep it in "Also written as" of its program.`, "invalid");
+  }
+}
+/** What a change to the list does to the figures, said before it is saved: the project's units and the orders that move. */
+async function programsReview(row: LibRow | null, was: LibRow | null): Promise<LibraryReview["changes"]> {
+  const { before, after } = await programsAfter(row, was);
+  if (!projectsOf(before).size && !projectsOf(after).size) return [];
+  const r = await reviewInputsChange(`cut-programs|${JSON.stringify(after)}`, (inp) => ({ settings: { ...inp.settings!, programs: after } }));
+  if (!r) return [];
+  const cutOf = (mo: string) => r.stages.filter((s) => s.mo === mo && s.stage === "Cutting");
+  return [...r.programs.map((p) => ({ header: `Cut units of ${p.fg}`, from: p.before, to: p.after })),
+    ...r.moved.slice(0, 6).flatMap((m) => cutOf(m.mo).map((s) => ({ header: `${m.bom ?? ""} ${m.mo}, ${componentName(s.component)} cut`.trim(), from: `${s.was}`, to: `${s.now}` }))),
+    ...(r.moved.length > 6 ? [{ header: "More orders move", from: "", to: `${r.moved.length - 6}` }] : [])];
 }
 
 /** A row as a change starts from it: its version and its cells in the columns' order (null: not in the table). */
@@ -183,10 +220,10 @@ export async function libraryRowOf(table: LibTableId, key: string): Promise<{ ve
 
 /** What a change does, before Confirm. */
 export async function reviewLibraryChange(input: LibraryChangeInput): Promise<LibraryReview> {
-  const { spec, before, after } = await check(input);
+  const { spec, was, row, before, after } = await check(input);
   const changes = spec.columns.map((c, i) => ({ header: c.header, from: before[i], to: after[i] })).filter((c) => c.from !== c.to);
   if (!changes.length) throw new UserError("Nothing changed.", "invalid");
-  return { changes };
+  return { changes: spec.id === "cutPrograms" ? [...changes, ...(await programsReview(row, was))] : changes };
 }
 
 /** The change saved (the audit trigger keeps it in Change history, by the person asking). A changed or deleted row is

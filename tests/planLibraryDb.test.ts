@@ -59,6 +59,7 @@ describe.skipIf(!URL)("the planning library in the database (#418)", () => {
       await expect(L.reviewLibraryChange({ table: "cutPrograms", key: null, version: null, cells: cells("1", "RIGHT PILLAR-002") })).rejects.toThrow(/already in Cutting programs/);
       await expect(L.reviewLibraryChange({ table: "cutPrograms", key: null, version: null, cells: cells("2", "RIGHT PILLAR-002", "soon") })).rejects.toMatchObject({ fields: expect.any(Object) });
       await L.saveLibraryChange({ table: "cutPrograms", key: String(made.id), version: made.updatedAt.toISOString(), cells: cells("1", "LEFT PILLAR-001", "27-12-2026") });
+      await expect(L.saveLibraryChange({ table: "cutPrograms", key: null, version: null, cells: cells("2", "left pillar 001") })).rejects.toMatchObject({ fields: { Program: expect.stringMatching(/already/) } });
       const { plantSettings } = await import("@/lib/server/plantSettings");
       expect((await plantSettings()).programs?.filter((p) => p.fg === FG)).toMatchObject([{ name: "LEFT PILLAR-001", fromDay: "2026-12-27" }]);
     } finally {

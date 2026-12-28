@@ -75,7 +75,7 @@ export const attendanceDeptNames = (inp: TrackInputs): string[] => uniq(attendan
 export function intakeVocab(inp: TrackInputs, from: { open?: readonly OpenOrder[] } = {}): IntakeVocab {
   const { settings } = inp, { open } = from;
   // a panel project's cutting programs, as papers write them (ADR 0150)
-  const programs = (settings.programs ?? []).flatMap((p) => [p.name, ...p.also.split(",").map((w) => w.trim()).filter(Boolean)]);
+  const programs = (settings.programs ?? []).flatMap((p) => [p.name, `${p.no}`, `Program ${p.no}`, ...p.also.split(",").map((w) => w.trim()).filter(Boolean)]);
   const mapNames = partsMapLines(inp.pmap).slice(1).map((l) => String(l.name ?? "")); // row 0 = the map's header
   return {
     stages: [...RECORD_STAGES], // the engine's one list (#347)
