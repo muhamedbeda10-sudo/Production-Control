@@ -28,7 +28,7 @@ import { targetRows } from "@/lib/tracking/plantSettings";
 import { plantSettings } from "@/lib/server/plantSettings";
 import { targetOn, targetState } from "@/lib/domain/rules/targets";
 import {
-  engineAssemblyReadiness, engineDelivery, engineDeliveryRisk, engineNotSupplied, engineStuckWork, engineWipAging, extraWorkOf, logView, machineOutputView, mtrPageView,
+  engineAssemblyReadiness, engineDelivery, engineDeliveryRisk, engineNotSupplied, engineStuckWork, engineTracker, engineWipAging, extraWorkOf, logView, machineOutputView, mtrPageView,
   mtrReconcileView, noAttendanceOfDay, reportFor,
 } from "@/lib/server/tracking";
 import { prisma } from "@/lib/db";
@@ -817,6 +817,11 @@ async function plansOfMonths(a: SourceArgs): Promise<Row[]> {
 async function planStations(a: SourceArgs): Promise<Row[]> {
   return ((await monthPlans(a.day)) ?? []).flatMap((p) => p.at.flatMap((x) => x.orders.map((o) => ({ ...withLine(p.line), month: p.month, station: STATION_LABEL[x.station], mo: o.mo, bom: o.bom || null, type: o.kva || null, units: o.units }))));
 }
+async function cutProgramRows(a: SourceArgs): Promise<Row[]> {
+  return ((await engineTracker(a.day))?.programs ?? []).flatMap((p) => p.programs.map((x) => ({
+    ...withLine("LV"), fg: p.fg, since: p.from, units: p.units, said: p.said, no: x.no, program: x.name, runs: x.runs, needed: p.needed, lacking: yes(x.lacking), machine: x.machine || null, sheet: x.thickness, minutes: x.minutes, mos: p.mos.join(", ") || null,
+  })));
+}
 async function planChanges(a: SourceArgs): Promise<Row[]> {
   return ((await monthPlans(a.day)) ?? []).flatMap((p) => p.days.flatMap((d) => d.moves.map((m) => ({
     ...withLine(p.line), month: p.month, day: d.day, mo: m.mo, change: m.kind, units: m.units, fields: m.fields?.join(", ") || null, was: m.was ?? null, what: m.words || null, from: d.file ? "file" : "typed", reason: m.reason || null,
@@ -840,7 +845,7 @@ const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
   departments, deptPieces, deptAttendance, machineLog, records, mtrWeek, checks, quality,
   moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, delays, asks, dayThings: dayThingRows, monthCompare: monthCompareRows, targets,
   factStages, factParts, factPapers, bottlenecks, componentFinish, kitComponents, forecastChecks, missingParts,
-  workedOrders, orderWork, finishedOrders: finished, orderFollow, bomTree: bomTreeRows, dayTree: dayTreeRows, looseParts: looseRows, monthPlans: plansOfMonths, planStations, planChanges, weekPlan: weekOfPlan,
+  workedOrders, orderWork, finishedOrders: finished, orderFollow, bomTree: bomTreeRows, dayTree: dayTreeRows, looseParts: looseRows, monthPlans: plansOfMonths, planStations, cutPrograms: cutProgramRows, planChanges, weekPlan: weekOfPlan,
 };
 
 /** What a source says as of one day over its rows, a run of that day (the whole day's plan needs): put on the rows read,

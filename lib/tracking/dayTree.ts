@@ -30,7 +30,12 @@ export interface DayComponent {
 export interface DayBom { key: string; line: ProductLine; bom: string; ordered: number; finished: number; pieces: number; units: number; components: DayComponent[] }
 export interface DayTree { day: string; boms: DayBom[]; /** Rows with no BoM or FG: standard parts and the like. */ standard: { line: ProductLine; name: string; pieces: number; stage: string; papers: TreePaper[] }[]; /** Work outside the plans, a line at a time: it is no part of a BoM. */ extra: { line: ProductLine; rows: number; pieces: number }[] }
 
-export interface DayTreeIn { day: string; rows: readonly LogEntry[]; made: readonly DayMade[]; needs: ReadonlyMap<string, { ordered: number; finished: number; needs: readonly NeedRow[] }>; /** A row's BoM and its line: written on it, else of the order it was placed on. */ bomOf: (e: LogEntry) => { line: ProductLine; bom: string } }
+export interface DayTreeIn { day: string; rows: readonly LogEntry[]; made: readonly DayMade[]; needs: ReadonlyMap<string, { ordered: number; finished: number; needs: readonly NeedRow[] }>; /** A row's BoM and its line: written on it, else of the order it was placed on. */ bomOf: (e: LogEntry) => { line: ProductLine; bom: string };
+  /** Of a panel project counted by its cutting programs (ADR 0150): the row is a program's runs, or whole units its paper wrote beside them, only compared. */ programOf?: (e: LogEntry) => "run" | "said" | null;
+  /** What the next unit of such a BoM still waits for, by its key. */ programLacks?: ReadonlyMap<string, DayLack[]> }
+
+/** The branch the programs of a project stand on together: they cut the whole unit, not one component. */
+export const PROGRAMS = "Cutting programs";
 
 export const dayKey = (line: string, bom: string) => `${line}|${bom.trim().toUpperCase()}`;
 const piecesOf = (es: readonly LogEntry[]) => es.reduce((n, e) => n + (recordedPieces(e) ?? e.qty ?? 0), 0);
@@ -55,7 +60,7 @@ export function dayTreeOf(a: DayTreeIn): DayTree {
   }
   const boms = [...by].map(([key, rows]): DayBom => {
     const { line, bom } = a.bomOf(rows[0]), of = a.needs.get(key), made = a.made.filter((m) => dayKey(m.line, m.bom) === key);
-    const components = [...Map.groupBy(rows, (e) => componentName(e.part))].map(([name, own]): DayComponent => {
+    const cut = rows.filter((e) => a.programOf?.(e)), components = [...Map.groupBy(rows.filter((e) => !a.programOf?.(e)), (e) => componentName(e.part))].map(([name, own]): DayComponent => {
       const need = of?.needs.find((r) => sameComponent(r.name, name)), units = made.filter((m) => sameComponent(m.component, own[0].part));
       const papers = [...Map.groupBy(own, (e) => e.stage)].sort(([x], [y]) => order(x) - order(y)), slots = [...new Set(units.map((u) => u.stage))];
       // pressing and bending are one stage of the plan, and so are welding, grinding and (up to a day) stud welding: its
@@ -73,11 +78,22 @@ export function dayTreeOf(a: DayTreeIn): DayTree {
         need: need?.need ?? 0, made: need ? need.need - need.left : 0, holds: need?.holds ?? null, lacks: lacksOf(need),
         parts: [...parts].map(([no, es]): DayPart => ({ id: `${key}|${name}|${no}`, no: Number(no), name: partName(es, Number(no)), pieces: madeOf(es), stages: [...new Set(es.map((e) => e.stage))], went: partWent(es, Number(no)), papers: es.map((e) => paperOf(e)).slice(0, PAPERS_KEPT), paperRows: es.length })).sort((x, y) => x.no! - y.no!),
       };
-    }).sort((x, y) => y.pieces - x.pieces);
+    }).concat(cut.length ? [programsOf(key, cut, a, made)] : []).sort((x, y) => y.pieces - x.pieces);
     return { key, line, bom, ordered: of?.ordered ?? 0, finished: of?.finished ?? 0, pieces: components.reduce((n, c) => n + c.pieces, 0), units: components.reduce((n, c) => n + Math.max(0, ...c.stages.map((s) => s.units)), 0), components };
   }).sort((x, y) => y.pieces - x.pieces);
   return { day: a.day, boms, standard: [...standard.values()].map((es) => ({ line: es[0].line, name: es[0].part || "No part name", stage: es[0].stage, pieces: piecesOf(es), papers: es.map((e) => paperOf(e)).slice(0, PAPERS_KEPT) })).sort((x, y) => y.pieces - x.pieces),
     extra: [...Map.groupBy(a.rows.filter((e) => !e.voided && e.extra !== undefined), (e) => e.line)].map(([line, es]) => ({ line, rows: es.length, pieces: es.reduce((n, e) => n + (e.qty ?? 0), 0) })) };
+}
+
+/** The day's program runs of a project as one branch: a leaf a program, the whole units they came to once, and the whole
+ *  units a paper wrote as leaves of their own, in no sum. */
+function programsOf(key: string, rows: readonly LogEntry[], a: DayTreeIn, made: readonly DayMade[]): DayComponent {
+  const runs = rows.filter((e) => a.programOf!(e) === "run"), pieces = piecesOf(runs), units = Math.max(0, ...[...Map.groupBy(made.filter((m) => m.stage === "Cutting"), (m) => m.component).values()].map((ms) => ms.reduce((n, m) => n + m.units, 0)));
+  const leaves = Map.groupBy(rows, (e) => (a.programOf!(e) === "said" ? `${componentName(e.part)}, written as whole units: only compared` : e.part));
+  return {
+    key: `${key}|${PROGRAMS}`, name: PROGRAMS, stages: [{ stage: "Cutting", pieces, units, step: false, work: workOf(runs) }], went: sumWent(runs), pieces, need: 0, made: 0, holds: null, lacks: a.programLacks?.get(key) ?? [],
+    parts: [...leaves].map(([name, es]): DayPart => ({ id: `${key}|${PROGRAMS}|${name}`, no: null, name, pieces: piecesOf(es), stages: ["Cutting"], went: sumWent(es), papers: es.map((e) => paperOf(e)).slice(0, PAPERS_KEPT), paperRows: es.length })).sort((x, y) => y.pieces - x.pieces),
+  };
 }
 
 /** Nothing of the row still waits or stands outside. */

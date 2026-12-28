@@ -3,7 +3,7 @@
 import { componentName } from "@/lib/domain/componentName";
 import { formatFigure as f } from "@/lib/domain/format";
 import { DONE_LABEL, type NeedStage } from "./orderNeeds";
-import type { DayBom, DayComponent } from "./dayTree";
+import { PROGRAMS, type DayBom, type DayComponent } from "./dayTree";
 import type { BomTree, TreeComponent, TreeFault, TreePart } from "./bomTree";
 
 const WAITS: Record<NeedStage, string> = { Cut: "cutting", Press: "pressing", Bend: "bending", Weld: "welding", Blast: "shot blasting", Paint: "painting", Delivered: "delivery" };
@@ -62,7 +62,7 @@ export function lackSays(c: DayComponent): string {
   if (c.need > 0 && !c.holds) return "All its orders are made";
   if (!c.lacks.length) return "";
   const names = c.lacks.map((x) => x.no), n = names.length;
-  return `Next unit waits for part${n === 1 ? "" : "s"} ${n > 4 ? `${names.slice(0, 4).join(", ")} and ${f(n - 4)} more` : names.join(", ")}`;
+  return `Next unit waits for ${c.name === PROGRAMS ? "" : `part${n === 1 ? "" : "s"} `}${n > 4 ? `${names.slice(0, 4).join(", ")} and ${f(n - 4)} more` : names.join(", ")}`;
 }
 /** A BoM's day in one line. */
 export function dayBomSays(b: DayBom): string {
