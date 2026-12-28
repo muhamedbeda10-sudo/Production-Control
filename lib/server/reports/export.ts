@@ -47,7 +47,7 @@ const DAY_CELL_DAYS = 7;
 
 /** The sources that read the stored days of a period; those that ask the component flow read
  *  FLOW_DAYS before theirs too, a month beside the one before it both. */
-const OF_PERIOD = new Set(["factStages", "factParts", "factPapers"]), OF_FLOW = new Set(["bottlenecks", "componentFinish", "forecastChecks", "orderFollow", "weekPlan"]);
+const OF_PERIOD = new Set(["factStages", "factParts", "factPapers"]), OF_FLOW = new Set(["bottlenecks", "componentFinish", "forecastChecks", "orderFollow", "weekPlan", "dayThings"]);
 
 /** A file is kept and sent, so the stored days it reads are made exact first: a page may show an older day as it stood a minute
  *  before the last paper (lib/server/facts.ts). */
