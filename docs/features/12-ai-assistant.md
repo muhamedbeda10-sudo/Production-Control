@@ -34,7 +34,7 @@ On its way since 27-12 (ADR 0142, #1328), in four releases; the first answers qu
 
 **On a phone it is alone** (#1375): the app opens on `/ask` and leads to no page; what a page would show stands in the chat. Installed from the browser. When it cannot be reached: the next paragraph.
 
-**When it cannot be reached, the app answers what it can** (#1375, #1420), on the phone and beside the pages: the reason in Arabic (`WHY_SAID`; the relay tells a used up balance, `credit`, from the limit set at the provider, `limit`), three questions the app answers from its own reads (`lib/domain/assistant/ownAnswers.ts`, `lib/server/assistant/ownAnswers.ts`, `components/pages/assistant/OwnAnswers.tsx`), and a question typed that asks for just one of them gets that answer in its place (`ownFor`: a question with any other word in it is left for the assistant), with the reason under it.
+**When it cannot be reached, the app answers what it can** (#1375, #1420), on the phone and beside the pages: the reason in Arabic (`WHY_SAID`; the relay tells a used up balance, `credit`, from the limit set at the provider, `limit`), three questions the app answers from its own reads (`lib/domain/assistant/ownAnswers.ts`, `lib/server/assistant/ownAnswers.ts`, `components/pages/assistant/OwnAnswers.tsx`), and a question typed that asks for just one of them gets that answer in its place (`ownFor`: a question with any other word in it is left for the assistant, and so is one over ticked rows or on one order), with the reason under it. At the month's limit the box is closed and the three questions stand as buttons.
 
 **Which model** (#1384): it is told with each question the model and the effort it runs on, from the relay's own answer (`runsOn`), and says so when asked.
 

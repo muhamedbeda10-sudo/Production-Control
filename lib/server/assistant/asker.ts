@@ -70,9 +70,10 @@ export const stopNow = (id: number): void => going.get(id)?.abort();
 
 /** The app's own answer to a question that asks for just that, when the assistant could not be reached (#1420). */
 async function byTheApp(id: number, why: Why): Promise<AssistantAnswer | null> {
-  const ask = await prisma.assistantAsk.findUnique({ where: { id }, include: { talk: { include: { user: true } } } }), what = ask && !keptFiles(ask.files).length ? ownFor(ask.question) : null;
-  if (!ask || !what || !ask.talk.user.active) return null;
-  try { return { ...await ownAnswer(ask.talk.user, what), own: why }; } catch (e) { logError("the app's own answer", e); return null; }
+  try {
+    const ask = await prisma.assistantAsk.findUnique({ where: { id }, include: { talk: { include: { user: true } } } }), what = ask && !keptFiles(ask.files).length ? ownFor(ask.question, ask.place) : null;
+    return ask && what && ask.talk.user.active ? { ...await ownAnswer(ask.talk.user, what), own: why } : null;
+  } catch (e) { logError("the app's own answer", e); return null; }
 }
 
 /** Answers one question. Whatever happens, it is closed afterwards and what it cost is written down. Never throws. */
@@ -92,6 +93,8 @@ export async function answer(id: number, provider: Provider): Promise<void> {
     else if (e instanceof Away) why = e.why;
     try {
       if (why === "key" || why === "credit" || why === "limit") await trouble(why);
+      // it did answer, only not with something to show
+      else if (why === "declined" || why === "unsure" || why === "steps" || why === "long") await trouble("");
       if (why === "fault" && (await isOpen(id))) {
         // its name alone: the message of an error can hold the question
         logError("the assistant's answer", new Error(e instanceof Away ? "the provider did not take what was sent" : e instanceof Error ? `${e.name} in an answer` : "an answer failed"));

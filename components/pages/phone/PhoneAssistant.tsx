@@ -19,7 +19,7 @@ import { draftKept, keepDraft, keepTalk, talkKept } from "./draft";
 
 export default function PhoneAssistant({ online }: { online: boolean }) {
   const held = useHeld(), busy = isBusy(held), last = held.asks.at(-1), toast = useToast(), talks = useTalks(), { month } = held, empty = !held.asks.length;
-  const own = useOwnAnswers(held.talk);
+  const own = useOwnAnswers(held.talk, held.asks);
   const back = useRef(false);
   useEffect(() => {
     void takeUp().then(async () => { const id = talkKept(); if (id !== null) await openTalkQuietly(id); back.current = true; });
@@ -35,7 +35,7 @@ export default function PhoneAssistant({ online }: { online: boolean }) {
     void send({ question: words, more, files, place: PHONE_PATH, picked: [], pickedOf: 0 });
   };
   const stop = () => void stopIt().then((why) => { if (why) toast(why); });
-  const turns = useMemo(() => turnsOf([...held.asks, ...own.asks], (c, save) => void pressCard(c, save).then((why) => { if (why) toast(why); }), mendCard, true, closed ? undefined : (words) => void send({ question: words, place: PHONE_PATH, picked: [], pickedOf: 0 })), [held.asks, own.asks, toast, closed]);
+  const turns = useMemo(() => turnsOf(own.asks, (c, save) => void pressCard(c, save).then((why) => { if (why) toast(why); }), mendCard, true, closed ? undefined : (words) => void send({ question: words, place: PHONE_PATH, picked: [], pickedOf: 0 })), [own.asks, toast, closed]);
   const done = last?.state === "done" && !!last.answer;
   const shut = month?.blocked ?? (held.away !== null ? <>It is still answering in another conversation, which is in Chats. <Button onClick={stop}>Stop that answer</Button></> : undefined);
   // a service that refuses ends a question, not the month: the app's own answers stand ready then too
@@ -43,15 +43,15 @@ export default function PhoneAssistant({ online }: { online: boolean }) {
 
   return (
     <Assistant
-      turns={empty && !own.asks.length && held.since && !held.opening ? [sinceTurn(held.since, true)] : turns} busy={busy || held.opening} accept={FILE_TYPES}
+      turns={empty && !own.any && held.since && !held.opening ? [sinceTurn(held.since, true)] : turns} busy={busy || held.opening} accept={FILE_TYPES}
       onSend={(text, files) => ask(text, false, files)} onStop={stop} onClose={() => undefined} onNew={() => { own.clear(); fresh(); }}
       title={held.title || undefined}
       suggestions={held.asks.length || held.opening ? [] : [...readyFor(PHONE_PATH)]}
       next={done ? last.answer!.next ?? [] : []}
       blocked={shut && (ready ?? shut)}
-      note={ready ?? (month?.near ? "Most of this month's limit is used." : undefined)}
+      note={(!shut && ready) || (month?.near ? "Most of this month's limit is used." : undefined)}
       {...talks}
-      onRetry={closed ? undefined : (t) => { if (t.id === SINCE) return void readSince(); const a = held.asks.find((x) => `a${x.id}` === t.id); if (a) void send({ question: a.question, more: a.more, again: a.id }); }}
+      onRetry={closed ? undefined : (t) => { if (t.id === SINCE) return void readSince(); if (own.again(t.id)) return; const a = held.asks.find((x) => `a${x.id}` === t.id); if (a) void send({ question: a.question, more: a.more, again: a.id }); }}
       extra={(t) => <>
         <ReadAloud text={plainAnswer(t.answer ?? t.text ?? "")} />
         {done && t.id === `a${last.id}` && !last.more && !last.answer!.own && !last.answer!.choices && !last.cards.length && !busy && !closed && <Button onClick={() => ask(MORE, true)}><span lang="ar">{MORE}</span></Button>}
