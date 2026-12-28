@@ -117,5 +117,5 @@ describe("ADR 0150: a panel project's cut units come from its cutting programs",
   it("a list with no paper of it moves no figure", () => {
     const only = (inp: TrackInputs) => takeLock({ ...inp, log: inp.log.filter((r) => Number(r[0]) >= RD) });
     expect(only(withRuns([]))).toEqual(only(base));
-  });
+  }, 30_000); // every figure twice over: 3 s here, past the 5 s a test is given on the slower machine of GitHub
 });
