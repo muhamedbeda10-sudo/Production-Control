@@ -268,9 +268,9 @@ describe("#1438 the file opens simple: folded columns, no made-by line, a figure
     const units: Block = { kind: "table", id: "units-mos", query: { source: "papers" }, columns: [{ field: "fig" }, { field: "made" }] }, pcs: Block = { ...units, id: "day-pcs" };
     const by = (n: number) => ["Core", "Tank"].map((c, i) => ({ component: c, fig: fig(c), made: n + i }));
     const v = (b: Block[], n: number) => [{ views: b.flatMap((x) => blockViews(x, () => by(n), ctx, "x", false)), failed: [] }];
-    const picks = (b: Block[]) => ({ days: ["2026-12-14", "2026-12-15"], shifts: false, own: { day: "2026-12-15", shift: "full" as const }, views: { "|full": v(b, 9), "2026-12-14|full": v(b, 4), "2026-12-15|full": v(b, 5) } });
+    const picks = (b: Block[]) => ({ days: ["2026-12-14", "2026-12-15"], shifts: false, own: { day: "2026-12-15", shift: "full" as const }, views: { "|full": v(b, 9), "2026-12-14|full": v(b, 4), "2026-12-15|full": v(b, 9) } }); // the 15th holds the same rows as All days: a block of its own all the same
     const wb = await load(await reportWorkbookOf({ title: "Production", slug: "production", scope: "15 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-16T08:00:00Z"), by: null, slicers: [{ param: "fig", field: "fig" }],
-      pages: [{ id: "daily", title: "Daily", sections: v([day], 5), picks: picks([day]) }, { id: "records", title: "Sources", sections: v([units, pcs], 5), picks: picks([units, pcs]) }] }));
+      pages: [{ id: "daily", title: "Daily", sections: v([day], 9), picks: picks([day]) }, { id: "records", title: "Sources", sections: v([units, pcs], 9), picks: picks([units, pcs]) }] }));
     expect(wb.worksheets.filter((w) => w.state === "visible").map((w) => w.name)).toEqual(["Daily", "Figure rows", "Sources"]);
     const ws = wb.getWorksheet("Figure rows")!, titles: { r: number; t: string }[] = [];
     ws.getColumn(1).eachCell((c, r) => { if (typeof c.value === "string" && /^(Core|Tank)  ·/.test(c.value) && c.alignment?.horizontal === "left") titles.push({ r, t: c.value }); });

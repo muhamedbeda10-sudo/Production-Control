@@ -350,7 +350,7 @@ class Book {
 /** The tables a figure's own rows are read from (Beda 21-12): its units (by MO; shot blasting by paper) and its pieces
  *  that made no whole unit (`day-pcs`, the source deptPieces). */
 const UNIT_TABLES = ["units-mos", "shot-units"], PCS_TABLE = "day-pcs";
-/** The sheet of the figures' own rows, after the report's pages. */
+/** The sheet of the figures' own rows, beside the first sheet that opens one. */
 const FIGURE_SHEET = "Figure rows";
 const LEFT = { horizontal: "left", vertical: "middle" } as const, CENTER = { horizontal: "center", vertical: "middle" } as const;
 /** The empty rows between two blocks of it (#1438): more than a screen holds, so a figure opens on its own block alone. */
@@ -366,7 +366,7 @@ class FigureRows {
   private ws: ExcelJS.Worksheet | null = null;
   private row = 1;
   private cols = 1;
-  /** Blocks already written, by their words: the same rows in two picks are one block. */
+  /** Blocks already written, by their words: a block is its figure in one pick, whose day and shift its title says. */
   private made = new Map<string, string>();
   private widths: number[] = [];
   private width(col: number, text: string) { this.widths[col] = Math.max(this.widths[col] ?? 14, Math.min(48, text.length + 3)); }
@@ -411,7 +411,7 @@ class FigureRows {
     const title = d.params.find(([k]) => k === "fig")?.[1] ?? d.t;
     const pick = key ? key.split("|") : null, when = pick ? `${pick[0] ? dayWord(pick[0]) : ALL_DAYS}  ·  ${SHIFT_WORD[pick[1] as keyof typeof SHIFT_WORD] ?? SHIFT_WORD.full}` : "";
     const parts = [units && { name: "Units", ...units }, pcs && { name: units ? "Pieces short of a whole unit" : "Pieces", ...pcs }].filter((x): x is NonNullable<typeof x> => !!x);
-    const words = JSON.stringify([title, parts.map((p) => [p.name, p.rows.map((r) => r.cells.map((c) => c.t))])]);
+    const words = JSON.stringify([title, when, parts.map((p) => [p.name, p.rows.map((r) => r.cells.map((c) => c.t))])]);
     const had = this.made.get(words);
     if (had) return had;
     const ws = this.ws ??= this.wb.addWorksheet(FIGURE_SHEET, { views: [{ showGridLines: false }], properties: { tabColor: { argb: argb("9CA3AF") } } });
@@ -1488,7 +1488,7 @@ export async function reportWorkbookOf(a: ReportBook): Promise<Uint8Array> {
       }
     }
     const print = { ...nav.print, ...sheet.print };
-    w.finish(title, { ...(Object.keys(print).length ? { print } : {}), ...(indexName && nav.back !== false ? { back: indexName } : {}) });
+    w.finish(`${head}${a.scope}`, { ...(Object.keys(print).length ? { print } : {}), ...(indexName && nav.back !== false ? { back: indexName } : {}) });
     charts.set(names[i], { charts: w.charts, shapes: w.shapes, sparks: w.sparks });
   });
   if (index) writeIndex(index, { title: a.title, scope: a.scope, note: a.filters, period,
