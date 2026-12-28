@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LV_CHAIN, LV_PRESS, LV_STAGES, LV_STEPS, boxLineOf, lvComplete, lvStageOf, lvStepOf, rowsOfLine, type LvState } from "./lv";
+import { LV_CHAIN, LV_PRESS, LV_STAGES, LV_STEPS, boxLineOf, lvStageOf, lvStepOf, rowsOfLine, type LvState } from "./lv";
 
 describe("the box plans' lines (ADR 0026)", () => {
   it("a meter box order is the MB line's, any other box order the panels'", () => {
@@ -22,11 +22,6 @@ describe("an LV panel's chain — punched, bent, painted, delivered", () => {
   it("has no welding stage — painting takes what is bent", () => {
     expect(LV_STAGES).not.toContain("Welding");
   });
-
-  it("counts an order complete by its painted panels, capped at the order", () => {
-    expect(lvComplete(st({ paint: 7 }))).toBe(7);
-    expect(lvComplete(st({ paint: 12 }))).toBe(10);
-  });
 });
 
 describe("a part pressed after its punch — punching in two steps", () => {
@@ -37,7 +32,6 @@ describe("a part pressed after its punch — punching in two steps", () => {
     expect(LV_STEPS).toEqual(["Punching", "Pressing", "Bending", "Painting", "Delivered"]);
     expect(LV_STAGES).not.toContain(LV_PRESS); // punching is one step
   });
-
 
   it("reads each step's figure: the punch's the punched, the press's — and the stage's — the pressed", () => {
     expect(lvStepOf(pressed, "Punching")).toBe(8);

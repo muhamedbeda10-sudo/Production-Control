@@ -62,18 +62,6 @@ describe("parts of a whole", () => {
   });
 });
 
-describe("KPI cards", () => {
-  it("keep only known tones, and carry a trend and progress", () => {
-    expect(parse({ type: "kpi", items: [{ label: "Late", value: 12, tone: "bad", trend: [3, "4", null, 5], progress: "64%" }, { label: "Open", value: "85", tone: "pink" }, { label: "" }] })).toEqual({
-      type: "kpi", title: "",
-      items: [
-        { label: "Late", value: "12", note: "", tone: "bad", trend: [3, 4, 5], progress: 64 },
-        { label: "Open", value: "85", note: "", tone: null, trend: [], progress: null },
-      ],
-    });
-  });
-});
-
 describe("pareto", () => {
   it("ranks the causes, adds up their running share, and marks the few that make 80%", () => {
     const c = as({ type: "pareto", unit: "tanks", data: [{ name: "Gasket", value: 6 }, { name: "Weld seam", value: 14 }, { name: "Flange", count: 3 }, { name: "Paint", value: 2 }, { name: "None", value: 0 }] }, "pareto");

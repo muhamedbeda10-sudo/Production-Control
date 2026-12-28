@@ -32,8 +32,6 @@ export interface Watch<D = unknown> {
 /** The lines asked (one, or all) that a person's Plan Tracker sight opens: what a watch shows them. */
 export const linesSeen = (hidden: ReadonlySet<string>, line?: ProductLine) => PRODUCT_LINES.filter((l) => (!line || l === line) && canSee(hidden, "tracker.read", l));
 
-const orders = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
-
 export const RISK_WATCH: Watch<DeliveryRisk> = {
   tag: "delivery-risk",
   title: (day) => `Orders at risk of missing their due day · ${formatDayShort(day)}`,

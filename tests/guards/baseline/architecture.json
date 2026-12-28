@@ -6,7 +6,6 @@
   "engine-in-client": {},
   "engine-run-in-client-bundle": {},
   "line-unions": {
-    "lib/domain/permissions.ts": 1,
     "lib/domain/shifts.ts": 1,
     "lib/server/tracking.ts": 2,
     "lib/tracking/boxPlanUpload.ts": 1,

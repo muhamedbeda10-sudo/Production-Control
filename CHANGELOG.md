@@ -4,10 +4,15 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-28 morning 127, Riyadh (code that nothing uses is out #1418)
+
+- Deploy note: no migration, no figure changed. Way back: release 126, master `cbef3963`.
+- **Code that nothing uses is out** (#1418): some 2,000 lines no page, report, API tool or script reached, the figures worked out on Today, on an order's page and on the closing log that nothing showed (and the database reads behind them), four pictures, and the notes that named files long gone. The API's `get_tracker_summary` no longer takes `usePageFilters`, which was refused whenever it was asked for. No figure, rule, look or stored row changed.
+
 ## 2026-12-28 night 126, Riyadh (long tables and long reports move faster #1414, #1415)
 
 - Deploy note: no migration, no figure changed. Way back: release 125, master `1564cb82`.
-- **Hadi 0.26.3** (#1415): its repairs for speed (table heads, cells kept while scrolling), a smaller sign for the newest answer, the microphone's first language. What the app did for these by itself is out. The Excel writers of To push and of the reports come with their press. No figure changed. Measured beside release 124: the longest report opens in 0.9 s (was 4.0), Machines 0.5 (was 0.8), and scrolling the recorded rows asks half the work of the browser.
+- **Hadi 0.26.3** (#1415): its repairs for speed (table heads, cells kept while scrolling), a smaller sign for the newest answer, the microphone's first language. What the app did for these by itself is out. The Excel writers of To push and of the reports come with their press. No figure changed. Measured beside release 124: Machine performance opens in 0.5 s (was 0.8), Missing parts 0.45 (was 0.6), and scrolling the recorded rows asks half the work of the browser.
 - **Plans and Today** (#1414): what follows the page (the weeks, the late orders by day, the month) comes with it when it is ready in time.
 
 ## 2026-12-27 night 125, Riyadh (the pages open and move faster #1414)

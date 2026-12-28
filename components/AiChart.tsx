@@ -6,35 +6,31 @@ import {
   Area, Bar, CartesianGrid, Cell, ComposedChart, LabelList, Line, Pie, PieChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ReferenceLine, Tooltip, XAxis, YAxis,
 } from "recharts";
 import { ResponsiveContainer } from "@/components/charts/zoom";
-import { INK_ON_OTHER, OTHER, Sparkline, catColor, catInk, compact, fmt, pct } from "@/components/charts/kit";
+import { INK_ON_OTHER, OTHER, catColor, catInk, compact, fmt, pct } from "@/components/charts/kit";
 import { HALO } from "@/components/charts/labels";
-import { Meter } from "@/components/Meter";
 import { formatPercent } from "@/lib/domain/format";
 import {
-  ChartFrame, ChartPalette, PlotText, ROW, TICK, Tip, ToneIcon, WrapTick, byRow, dayWord, fits, insideLabel, perSlot, pointLabel, textWidth, tipLabel, unitOf, useWidth, valueText, wrapWords, type TipProps,
+  ChartFrame, ChartPalette, PlotText, ROW, TICK, Tip, WrapTick, byRow, dayWord, fits, insideLabel, perSlot, pointLabel, textWidth, tipLabel, unitOf, useWidth, valueText, wrapWords, type TipProps,
 } from "@/components/AiChartFrame";
 import {
   BoxplotFigure, CalendarFigure, ControlFigure, DumbbellFigure, FunnelFigure, GanttFigure, GaugeFigure, HeatmapFigure, ProgressFigure, SankeyFigure, ScatterFigure, TreemapFigure, WaterfallFigure,
 } from "@/components/AiChartForms";
 import {
-  OTHER_NAME, parseAiChart, pointsToLabel, targetCaption, type AiHistogramSpec, type AiKpiSpec, type AiParetoSpec, type AiPieSpec, type AiRadarSpec, type AiXYSpec,
+  OTHER_NAME, parseAiChart, pointsToLabel, targetCaption, type AiHistogramSpec, type AiParetoSpec, type AiPieSpec, type AiRadarSpec, type AiXYSpec,
 } from "@/lib/domain/aiChart";
 import { seriesSlots } from "@/lib/domain/reports/seriesSlots";
 
-// A chart the assistant put in its answer (a ```chart block) — in the chat,
-// in the inbox's reports and on their printout. Drawn the way the dashboards
-// draw theirs: the palette's categorical slots in order (a series keeps its
+// A chart of a report, off its JSON (lib/domain/aiChart.ts). Drawn the way the app
+// draws its own: the palette's categorical slots in order (a series keeps its
 // slot), gray for what is not the point, one value scale per chart, thin
 // marks, a tooltip on every mark, and a legend from two series up.
 
 /** A tapped category's name (a report's chart opens its rows: lib/domain/reports/run.ts hrefs); none = the marks only show. */
 export const ChartPick = createContext<((name: string) => void) | null>(null);
 
-export function AiChart({ source, streaming }: { source: string; streaming: boolean }) {
+export function AiChart({ source }: { source: string }) {
   const spec = parseAiChart(source);
   if ("error" in spec) {
-    // still being written: the block is not whole yet
-    if (streaming) return <div className="viz-note">Drawing a chart…</div>;
     return (
       <details className="viz-note">
         <summary>A chart could not be drawn — {spec.error}</summary>
@@ -43,8 +39,6 @@ export function AiChart({ source, streaming }: { source: string; streaming: bool
     );
   }
   switch (spec.type) {
-    case "kpi":
-      return <KpiRow spec={spec} />;
     case "pie":
       return <PieFigure spec={spec} />;
     case "pareto":
@@ -85,35 +79,6 @@ export function AiChart({ source, streaming }: { source: string; streaming: bool
 }
 
 // ---------------------------------------------------------------- figures
-
-function KpiRow({ spec }: { spec: AiKpiSpec }) {
-  return (
-    <div className="viz-kpis">
-      {spec.title && <div className="viz-note viz-strong">{spec.title}</div>}
-      <div className="viz-wrap">
-        {spec.items.map((it, i) => (
-          <div key={i} className="viz-kpi">
-            <div className="viz-row viz-note viz-strong" dir="auto">
-              <ToneIcon tone={it.tone} />
-              {it.label}
-            </div>
-            <div className="viz-line">
-              <div className="viz-big">{it.value}</div>
-              {it.trend.length >= 2 && <Sparkline values={it.trend} />}
-            </div>
-            {it.progress !== null && (
-              <div className="viz-row" title={`${Math.round(it.progress)}% of its target`}>
-                <Meter value={it.progress / 100} />
-                <span className="viz-note viz-num">{Math.round(it.progress)}%</span>
-              </div>
-            )}
-            {it.note && <div className="viz-note" dir="auto">{it.note}</div>}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 function XYFigure({ spec }: { spec: AiXYSpec }) {
   const [box, width] = useWidth<HTMLDivElement>();

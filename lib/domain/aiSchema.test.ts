@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
-import { aiSchemaBlocks, aiSchemaIndex, aiSchemaText } from "./aiSchema";
+import { aiSchemaBlocks, aiSchemaText } from "./aiSchema";
 import { AI_PERM_TABLES, AI_PRIVATE_TABLES, AI_TAB_TABLES, AI_TABLE_VIEWS, viewedTableIn } from "./ai";
 import { AI_SCHEMA_TEXT } from "@/lib/server/ai/schemaText.generated";
 
@@ -54,7 +54,7 @@ describe("aiSchemaText", () => {
   });
 });
 
-describe("aiSchemaBlocks and aiSchemaIndex", () => {
+describe("aiSchemaBlocks", () => {
   const sample = [
     "// Header of the file.",
     "",
@@ -100,16 +100,9 @@ describe("aiSchemaBlocks and aiSchemaIndex", () => {
     expect(status.columns).toEqual(["open", "closed"]);
     expect(line.columns).toEqual(["id Int", "orderId Int"]);
   });
-  it("indexes every table in a line of what it is and a line of its columns", () => {
-    expect(aiSchemaIndex(aiSchemaBlocks(sample))).toBe("Order — One order of the plan.\n  id Int, status Status, qty Float?\nenum Status: open | closed\nLine\n  id Int, orderId Int");
-  });
-  it("the app's own schema: every table the assistant may read, far shorter than the whole", () => {
-    const text = aiSchemaText(schema);
-    const blocks = aiSchemaBlocks(text);
+  it("the app's own schema: no private table among its blocks", () => {
+    const blocks = aiSchemaBlocks(aiSchemaText(schema));
     for (const p of AI_PRIVATE_TABLES) expect(blocks.some((x) => x.name === p)).toBe(false);
-    const index = aiSchemaIndex(blocks);
-    expect(index.length).toBeLessThan(text.length / 3);
-    for (const x of blocks) expect(index).toContain(x.kind === "enum" ? `enum ${x.name}:` : `${x.name}`);
   });
 });
 

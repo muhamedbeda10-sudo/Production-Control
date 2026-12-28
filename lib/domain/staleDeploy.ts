@@ -21,7 +21,7 @@ export function isStaleDeployError(error: unknown): boolean {
   return typeof message === "string" && STALE.some((re) => re.test(message));
 }
 
-/** Shared with components/UpdateNotice.tsx: when the page last reloaded itself for a new version. */
+/** When the page last reloaded itself for a new version. */
 export const RELOADED_KEY = "app-update-reloaded";
 /** A page reloaded for a new version this recently does not do it again by itself — never a loop. */
 export const STALE_RELOAD_GUARD_MS = 2 * 60_000;

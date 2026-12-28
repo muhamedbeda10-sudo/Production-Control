@@ -5,7 +5,7 @@ import { searchOrders } from "@/lib/server/globalSearch";
 import type { SearchAccess } from "@/lib/domain/globalSearch";
 import { timed, withServerTiming } from "@/lib/server/timing";
 
-// The search that opens from anywhere (components/GlobalSearch.tsx) asks here
+// The search that opens from anywhere (the frame's) asks here
 // for the orders and codes that hold what was typed. A read for any signed-in
 // account — a result opens only on the screens the account sees — so it is a plain GET the browser
 // can drop when the next letter is typed, not a server action waiting its

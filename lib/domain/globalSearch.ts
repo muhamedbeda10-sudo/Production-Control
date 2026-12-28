@@ -1,4 +1,4 @@
-// The search that opens from anywhere (Ctrl+K, components/GlobalSearch.tsx):
+// The search that opens from anywhere (Ctrl+K):
 // the pages a person may open, the orders of the registry and their codes,
 // found by a few letters. Pure — the registry is read in lib/server/globalSearch.ts.
 
@@ -46,12 +46,6 @@ export interface SearchPage {
 
 /** Where a result opens: a page as it is, or a screen already searched for it. */
 export type SearchDest = "page" | "tracker" | "trace";
-
-export const DEST_LABEL: Record<SearchDest, string> = {
-  page: "Page",
-  tracker: "Orders",
-  trace: "One order",
-};
 
 export interface SearchTarget {
   to: SearchDest;

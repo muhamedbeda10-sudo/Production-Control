@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PREVIEW_COLS, PREVIEW_ROWS, columnName, previewOf } from "./sheetPreview";
+import { PREVIEW_COLS, PREVIEW_ROWS, previewOf } from "./sheetPreview";
 
 describe("a sheet paper's preview", () => {
   it("drops trailing empty rows and columns and pads short rows", () => {
@@ -13,8 +13,5 @@ describe("a sheet paper's preview", () => {
     expect(p.rows).toHaveLength(PREVIEW_ROWS);
     expect(p.rows[0]).toHaveLength(PREVIEW_COLS);
     expect([p.moreRows, p.moreCols]).toEqual([7, 3]);
-  });
-  it("names columns as Excel does", () => {
-    expect([0, 25, 26, 51, 52, 701, 702].map(columnName)).toEqual(["A", "Z", "AA", "AZ", "BA", "ZZ", "AAA"]);
   });
 });

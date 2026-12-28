@@ -8,9 +8,7 @@
   "brought-forward units": {},
   "cached report": {},
   "carry-over": {},
-  "close-out": {
-    "lib/server/ai/guides/core.ts": 2
-  },
+  "close-out": {},
   "combined part": {},
   "complete sets": {
     "lib/server/ai/tools/tracker.ts": 1
@@ -20,7 +18,6 @@
   "cutting library": {},
   "daily log": {
     "lib/domain/audit.ts": 2,
-    "lib/server/ai/guides/core.ts": 1,
     "lib/server/ai/tools/floorReads.ts": 1
   },
   "daily report": {
@@ -36,7 +33,6 @@
   "env switch": {},
   "extra units": {},
   "follow-up": {
-    "lib/server/ai/guides/core.ts": 2,
     "lib/server/ai/guides/planning.ts": 2,
     "lib/server/ai/tools/floorActions.ts": 1,
     "lib/tracking/sheetInputs.ts": 1
@@ -106,7 +102,6 @@
     "lib/domain/shifts.ts": 1,
     "lib/domain/terms.ts": 1,
     "lib/domain/workerSections.ts": 1,
-    "lib/server/ai/guides/core.ts": 6,
     "lib/server/ai/guides/floor.ts": 1,
     "lib/server/ai/tools/floorReads.ts": 2,
     "lib/server/ai/tools/machineStops.ts": 1,
@@ -126,17 +121,14 @@
   "the bot": {},
   "TX": {
     "lib/domain/workerSections.ts": 3,
-    "lib/server/ai/guides/core.ts": 1,
     "lib/server/ai/guides/floor.ts": 1,
     "lib/server/ai/guides/planning.ts": 1,
     "lib/tracking/intake.ts": 5,
-    "lib/tracking/planUpload.ts": 1,
-    "lib/tracking/sheetInputs.ts": 1
+    "lib/tracking/planUpload.ts": 1
   },
   "unit nest": {},
   "units per layout": {},
   "work centre": {
-    "lib/domain/aiScreen.ts": 1,
     "lib/domain/audit.ts": 1,
     "lib/domain/planLibrary.ts": 1,
     "lib/server/ai/tools/floorActions.ts": 2,

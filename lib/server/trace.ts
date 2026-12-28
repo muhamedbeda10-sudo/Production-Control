@@ -1,15 +1,14 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import type { MasterTrackerRow } from "@/lib/tracking/trackerRows";
 import { shotClosedByPainting } from "@/lib/tracking/oldTracker";
 import { engineTraceLines, engineTracker, extraWorkOfMos } from "./tracking";
 import { ledgerKindOf, ledgerOrdered, type LedgerKind } from "@/lib/domain/traceLedger";
 import { weeklyPlans } from "./weeklyPlans";
-import { ITEMS, isPaintExempt, type Item } from "@/lib/domain/constants";
+import { ITEMS } from "@/lib/domain/constants";
 import { groupKey } from "@/lib/domain/bom";
 import { toISODate, isoOf, MONTH_NAMES } from "@/lib/domain/dates";
 import { isDoneStatus } from "@/lib/domain/closeout";
-import { setsThrough, type TraceStage } from "@/lib/domain/traceSets";
+import { setsThrough } from "@/lib/domain/traceSets";
 import { normMo } from "@/lib/domain/mo";
 
 // One project's whole life — the Trace page. Works on a single manufacturing
@@ -18,50 +17,14 @@ import { normMo } from "@/lib/domain/mo";
 // plan's orders and the Close-out log only: the old app's tables from before
 // 09-12 (Daily log, order registry, notes, returns) are not read since #417.
 
-export interface TracePipelineRow {
-  item: Item;
-  active: boolean; // the project needs this component (rule-eligible & not N/A)
-  required: number; // Σ planQty − OSP over the scope's orders (0 when N/A)
-  osp: number;
-  cut: number;
-  weld: number;
-  blasted: number; // Shot Blast — every component passes it after welding
-  finished: number; // Painting, or Shot Blast for the paint-exempt core (CF)
-  delivered: number;
-  finishLabel: "SHB" | "Paint";
-}
-
 export interface TraceResult {
-  scope: "mo" | "bom";
   key: string; // the mo or bom queried
   bom: string; // resolved BOM (same as key in bom mode)
   exists: boolean; // appears anywhere (plans / weekly plan orders / papers)
-  // identity
-  members: {
-    mo: string;
-    soi: string | null;
-    kva: string | null;
-    rating: string | null;
-    urgent: boolean;
-    priority: boolean;
-    status: string;
-    planQty: number;
-    complete: number; // finished sets (from the master tracker)
-    months: string[];
-  }[];
-  kva: string | null;
-  rating: string | null;
-  anyUrgent: boolean;
   siblings: string[]; // same family (base + M number), bom mode only
-  // where is it now
-  pipeline: TracePipelineRow[];
   requiredSets: number; // Σ order qty (base-item sets)
   completeSets: number; // Σ finished sets (min across the base components)
   deliveredSets: number; // Σ delivered sets
-  /** Sets through each stage: per order the least among the components it
-   *  needs (lib/domain/traceSets.ts). Painting is the finishing stage — the
-   *  core's shot blast, the others' paint — and equals completeSets. */
-  stageSets: Record<TraceStage, number>;
   // raw (secondary, collapsed in the UI): the weekly plans' orders, and the papers as the engine placed them
   orders: {
     id: number; planNo: number; planLabel: string; mo: string; description: string | null;
@@ -79,7 +42,6 @@ export interface TraceResult {
     /** The order the paper's row was placed on. */
     mo: string;
   }[];
-  orderPlans: string[]; // labels of the plans this code was planned in
   /** The Close-out log's rows born from this order's closings (painting / shot
    *  blast) — the ERP's MO the clerk typed, the qty, and whether it is closed. */
   closeout: TraceCloseoutRow[];
@@ -153,41 +115,13 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
   ]);
   const paperRows = [...traceLines, ...shotClosedByPainting(rows, traceLines)];
 
-  // ---- identity: the order(s) in scope ----
-  const members = rows.map((r) => ({
-    mo: r.mo, soi: r.soi, kva: r.kva, rating: r.rating, urgent: r.urgent, priority: r.priority, status: r.status,
-    planQty: r.required, complete: r.complete, months: r.months,
-  })).sort((a, b) => (a.mo < b.mo ? -1 : 1));
-
-  // ---- pipeline: reuse the master-tracker computation (capped, OSP-credited) ----
-  const pipeline: TracePipelineRow[] = ITEMS.map((it) => {
-    const active = rows.some((r) => r.items[it].eligible && !r.items[it].excluded);
-    let required = 0, osp = 0, cut = 0, weld = 0, paint = 0, shp = 0, delivered = 0;
-    for (const r of rows) {
-      const c = r.items[it];
-      if (!c.eligible || c.excluded) continue;
-      required += Math.max(0, r.required - c.osp);
-      osp += c.osp;
-      cut += c.cut; weld += c.weld; paint += c.paint; shp += c.shp; delivered += c.delivered;
-    }
-    return {
-      item: it, active, required, osp, cut, weld,
-      blasted: shp,
-      finished: isPaintExempt(it) ? shp : paint,
-      delivered,
-      finishLabel: isPaintExempt(it) ? "SHB" : "Paint",
-    };
-  });
-
   const requiredSets = rows.reduce((s, r) => s + r.required, 0);
   const completeSets = rows.reduce((s, r) => s + r.complete, 0);
-  // sets through a stage = per order, the least among the components it needs
-  const setsAt = (of: (c: MasterTrackerRow["items"][Item]) => number) => rows.reduce((n, r) => {
+  // an order's sets delivered = the least among the components it needs
+  const deliveredSets = rows.reduce((n, r) => {
     const need = ITEMS.filter((it) => r.items[it].eligible && !r.items[it].excluded);
-    return n + setsThrough(r.required, need.map((it) => ({ done: of(r.items[it]), osp: r.items[it].osp })));
+    return n + setsThrough(r.required, need.map((it) => ({ done: r.items[it].delivered, osp: r.items[it].osp })));
   }, 0);
-  const deliveredSets = setsAt((c) => c.delivered);
-  const stageSets = { Cut: setsAt((c) => c.cut), Welding: setsAt((c) => c.weld), ShotBlast: setsAt((c) => c.shp), Painting: completeSets, Delivered: deliveredSets };
 
   // ---- family siblings (bom mode) ----
   const fam = !isMo && resolvedBom ? groupKey(resolvedBom.toUpperCase()) : "";
@@ -203,20 +137,13 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
   }));
 
   return {
-    scope: isMo ? "mo" : "bom",
     key: isMo ? mo : bom,
     bom: resolvedBom,
     exists: rows.length > 0 || paperRows.length > 0 || orders.length > 0 || extra.length > 0,
-    members,
-    kva: members.find((m) => m.kva)?.kva ?? null,
-    rating: members.find((m) => m.rating)?.rating ?? null,
-    anyUrgent: members.some((m) => m.urgent),
     siblings,
-    pipeline,
     requiredSets,
     completeSets,
     deliveredSets,
-    stageSets,
     orders: orders.map((o) => ({
       id: o.id, planNo: o.planNo, planLabel: planLabel(o.planNo), mo: o.mo, description: o.description,
       item: o.item, requiredQty: o.requiredQty, plannerBalance: o.plannerBalance ?? null, targetQty: o.targetQty,
@@ -228,7 +155,6 @@ export async function getTrace(scopeIn: { mo?: string; bom?: string }, opts: { c
       ...paperRows.map((r) => ({ dateISO: r.day === null ? "" : isoOf(r.day), shift: r.shift, kind: ledgerKindOf(r.kind), dept: r.stage, item: r.part, qty: r.qty, partsNo: r.partsNo, pieces: r.pieces, machine: r.machine, source: r.source, mo: r.mo })),
       ...extra.map((e) => ({ dateISO: e.day, shift: e.shift, kind: "extra" as const, dept: e.stage, item: e.part, qty: e.qty ?? 0, partsNo: "", pieces: null, machine: e.machine, source: [e.shift, `Extra work (${e.extra})`, e.note].filter(Boolean).join(" · "), mo: normMo(e.mo) })),
     ]).map((r, i) => ({ id: i + 1, ...r })),
-    orderPlans: [...new Set(orders.map((o) => o.planNo))].sort((a, b) => a - b).map(planLabel),
     closeout,
   };
 }

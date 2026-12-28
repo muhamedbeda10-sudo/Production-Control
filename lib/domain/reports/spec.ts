@@ -290,7 +290,6 @@ export interface TreeBlock { kind: "tree"; id?: string; title?: string; query: Q
 
 export type Block = (TableBlock | TilesBlock | CardsBlock | MetersBlock | ChartBlock | NotesBlock | TextBlock | TreeBlock | SearchBlock | DrawingBlock) & { show?: Output };
 export const BLOCK_KINDS = ["table", "tiles", "cards", "meters", "chart", "notes", "text", "tree", "search", "drawing"] as const;
-export type BlockKind = Block["kind"];
 
 /** A page's part: a heading over its blocks. `span` = its width in fifths of the page (5, the whole width, when none: two
  *  sections of 3 and 2 stand side by side); `cols` = its blocks side by side (1 to 3; a chart per line is one each). */

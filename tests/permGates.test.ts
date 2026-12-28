@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { linePermKey, PERM_KEYS, planPermKey, shiftPermKey } from "@/lib/domain/permissions";
+import { linePermKey, PERM_KEYS, shiftPermKey } from "@/lib/domain/permissions";
 
 // Every key a gate checks is one the owner can tick (#271, audit PERM-1): a key outside the catalogue is silently an
 // admin's alone (hasPerm), so nobody else could ever be given it. Read from the code itself — the literals passed to
@@ -37,7 +37,6 @@ describe("the gates' keys", () => {
   });
   it("builds only catalogue keys for every line's jobs and every department's shift log", () => {
     for (const line of ["TR", "LV", "MB"]) for (const job of ["import", "closeout"] as const) expect(PERM_KEYS.has(linePermKey(line, job)), `${line} ${job}`).toBe(true);
-    for (const plan of ["TX", "LV", "MB"] as const) expect(PERM_KEYS.has(planPermKey(plan)), plan).toBe(true);
     for (const dept of ["Cut", "Welding", "ShotBlast", "Painting", "Punching", "Bending", "PaintingLV"]) expect(PERM_KEYS.has(shiftPermKey(dept)), dept).toBe(true);
   });
 });

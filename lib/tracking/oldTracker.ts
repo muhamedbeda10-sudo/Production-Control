@@ -1,7 +1,6 @@
 // The old Plan Tracker's rows, filled from the tracking engine (Beda 09-12 15:29: "the old app, its look, order and
-// speed, with the new logic inside"). The screens are the old ones (components/MasterTrackerTable.tsx,
-// LvTrackerTable.tsx); their numbers are the engine's plan tabs (TX / MB / LV), so the Plan Tracker and every report
-// screen show one count. Pure: the engine's inputs and result in, the old rows out.
+// speed, with the new logic inside"). The numbers are the engine's plan tabs (TX / MB / LV), so
+// every page and report shows one count. Pure: the engine's inputs and result in, the old rows out.
 import { planRowKey } from "@/lib/domain/orderBoard";
 import { PLAN_PARTS } from "@/lib/domain/componentName";
 import { LOG_COLS, MTR_COLS, TX_PART, attendanceRecords, logLines, productionRecords, type Cell, type LogLine, type PlanCell, type PlanOrderLine, type PlanStage, type TrackInputs, type TrackOutput } from "./engine";

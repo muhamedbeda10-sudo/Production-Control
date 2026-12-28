@@ -50,3 +50,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A051 | A BoM as a tree: what it is made of, how many of each part, where each stands, and its map mended there; the day's work the same way, with what is missing; where loose pieces could go; the tree in the round menu | 2026-12-27 | #1398 |
 | A052 | A simple drawing first on every page, the table behind it; what was recorded easy to reach, and clear what it belongs to | 2026-12-27 | #1400 |
 | A053 | The app several times faster: opening a page, moving between pages, scrolling long tables; nothing else changes | 2026-12-27 | #1414 |
+| A054 | Look again for what slows the application, and take out the code nothing uses | 2026-12-28 | #1414, #1418 |

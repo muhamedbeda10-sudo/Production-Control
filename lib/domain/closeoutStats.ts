@@ -1,7 +1,6 @@
 // The close-out log's products: a typed product folded onto its series. Pure.
 
 import { CLOSEOUT_PRODUCTS } from "./closeout";
-import { PRODUCT_ORDER } from "./productColors";
 import { addDaysISO, daysBetweenISO } from "./dateSlicer";
 
 /** A series is a product name. The sheet's six come first, in the fixed order
@@ -10,6 +9,9 @@ import { addDaysISO, daysBetweenISO } from "./dateSlicer";
  *  name, not as "Other". "Other" is only a row with no product at all. */
 export type CloseoutSeries = string;
 export const OTHER_SERIES = "Other";
+
+/** The products a plan carries, in the one order they are listed in: the transformers' six, then the LV panels'. */
+const PRODUCT_ORDER: readonly string[] = ["Tank", "Top Cover", "Core Frame", "Cable Box", "Mono Box", "Arrester Bracket", "USS", "Skid Base", "LSS"];
 
 /** Fold a typed product onto its series — the sheet's names however cased or
  *  abbreviated, anything else tidied to Title Case so "radiator", "Radiator "
@@ -157,7 +159,7 @@ export function buildClosedDashboard(rows: readonly ClosedRow[], period: ClosedP
     p.prevQty = (p.prevQty ?? 0) + r.qty; p.prevRows = (p.prevRows ?? 0) + 1;
   }
 
-  const rank = (s: string) => { const i = (PRODUCT_ORDER as readonly string[]).indexOf(s); return i < 0 ? PRODUCT_ORDER.length : i; };
+  const rank = (s: string) => { const i = PRODUCT_ORDER.indexOf(s); return i < 0 ? PRODUCT_ORDER.length : i; };
   const products = [...prod.values()]
     .map((p) => ({ ...p, qty: round(p.qty), prevQty: p.prevQty === null ? null : round(p.prevQty) }))
     .sort((a, b) => rank(a.series) - rank(b.series) || (a.series === OTHER_SERIES ? 1 : 0) - (b.series === OTHER_SERIES ? 1 : 0) || a.series.localeCompare(b.series));

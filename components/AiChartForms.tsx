@@ -122,7 +122,6 @@ export function HeatmapFigure({ spec }: { spec: AiHeatmapSpec }) {
  *  own hue, the target a tick across it — the track runs past the target
  *  when the work did. */
 export function ProgressFigure({ spec }: { spec: AiProgressSpec }) {
-  const anyTarget = spec.items.some((it) => it.target !== null);
   return (
     <ChartFrame
       title={spec.title}
@@ -448,7 +447,6 @@ const arcPath = (from: number, to: number, r: number) => {
 /** One reading on a half dial: the fill in the accent on a lighter track of
  *  its own hue, the target a tick across it, the reading in the middle. */
 export function GaugeFigure({ spec }: { spec: AiGaugeSpec }) {
-  const anyTarget = spec.items.some((it) => it.target !== null);
   return (
     <ChartFrame
       title={spec.title}

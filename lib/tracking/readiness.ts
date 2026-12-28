@@ -45,7 +45,6 @@ export function kitOrders(run: Run, line: ProductLine, delivery: boolean) {
     return { ...o, hasMap, issues:[...issues], stages, filters };
   });
 }
-export type KitOrder = ReturnType<typeof kitOrders>[number];
 
 export function trackerFocus(run: Run | null, line: ProductLine, delivery: boolean) {
   return run ? Object.fromEntries(kitOrders(run,line,delivery).filter(o => o.open).map(o => [

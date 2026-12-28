@@ -1,7 +1,7 @@
 // The papers' intake of the production report: the rows typed off a paper on Record papers (or sent by Claude through
 // the API), how each is checked and turned into a Log / Attendance row of the engine's inputs (the sheet's own
 // columns, so the engine counts it exactly like a row typed in the sheet), and the factory's rules for reading a
-// paper. No AI reads papers in the app (Beda 13-12, #591). Pure; the record is app/report/intakeActions.ts.
+// paper. No AI reads papers in the app (Beda 13-12, #591). Pure; the record is lib/server/paperIntake.ts.
 // the engine's inner files, not its entry: the Log and Read-papers screens load this file, and the entry would bring
 // the whole engine into their bundles (#291, docs/performance.md)
 import type { Cell, TrackInputs } from "./engine";

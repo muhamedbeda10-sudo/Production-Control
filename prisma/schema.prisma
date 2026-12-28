@@ -215,8 +215,8 @@ model AppState {
 }
 
 /// A paper's photo an account sent through the API (POST /api/v1/files, ADR 0076): read back by its id when
-/// propose_record_papers keeps it as the recording's paper. The account's alone; kept a fortnight, then cleared by
-/// the app's clock (lib/server/clock.ts).
+/// propose_record_papers keeps it as the recording's paper. The account's alone; kept a fortnight, then cleared
+/// when a new one comes (ADR 0113).
 model AiFile {
   id        Int      @id @default(autoincrement())
   userId    Int

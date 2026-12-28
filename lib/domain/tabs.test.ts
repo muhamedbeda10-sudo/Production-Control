@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { canSeePath, firstVisiblePath, NEW_ACCOUNT_HIDDEN_TABS, noAccessHref, screenLabel, hiddenWithKeys, parseHiddenTabs, serializeHiddenTabs, tabForPath, TAB_KEYS, TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_TAB, TRACKER_MB_TAB, seesAnyTracker, trackerPartsSeen } from "./tabs";
+import { canSeePath, firstVisiblePath, NEW_ACCOUNT_HIDDEN_TABS, noAccessHref, screenLabel, hiddenWithKeys, parseHiddenTabs, serializeHiddenTabs, tabForPath, TAB_KEYS, TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_TAB, TRACKER_MB_TAB, trackerPartsSeen } from "./tabs";
 import { PERM_KEYS } from "./permissions";
 
 describe("tabs — which screens an account sees", () => {
@@ -66,10 +66,6 @@ describe("tabs — which screens an account sees", () => {
     const trOff = parseHiddenTabs("tracker");
     expect(canSeePath(trOff, "/orders")).toBe(false);
     expect(canSeePath(trOff, "/orders", "LV")).toBe(true);
-    expect(seesAnyTracker(lvOff)).toBe(true);
-    expect(seesAnyTracker(trOff)).toBe(true);
-    expect(seesAnyTracker(parseHiddenTabs(`tracker,${TRACKER_LV_TAB}`))).toBe(true);
-    expect(seesAnyTracker(parseHiddenTabs(`tracker,${TRACKER_LV_TAB},${TRACKER_MB_TAB}`))).toBe(false);
     // the meter boxes' Plan Tracker is a screen of its own on the one route
     const mbOff = parseHiddenTabs(TRACKER_MB_TAB);
     expect(canSeePath(mbOff, "/orders", "MB")).toBe(false);

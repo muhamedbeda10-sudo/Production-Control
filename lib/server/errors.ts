@@ -109,20 +109,6 @@ export function isUniqueViolation(e: unknown): boolean {
   return prismaCodeOf(e) === "P2002";
 }
 
-/** The columns a unique-index violation hit, from Prisma's `meta.target`:
- *  usually the field names (["empId"]), but some drivers name the index
- *  instead ("Worker_empId_key") — then the model prefix and the `_key` suffix
- *  are dropped and the rest is split on "_" (["empId"]). Empty when `e` is
- *  not a unique violation or names no target. */
-export function uniqueViolationTarget(e: unknown): string[] {
-  if (!isUniqueViolation(e)) return [];
-  const target = (e as { meta?: { target?: unknown } }).meta?.target;
-  if (Array.isArray(target)) return target.map(String);
-  if (typeof target !== "string" || !target) return [];
-  const parts = target.replace(/_(key|pkey|idx|index|unique)$/i, "").split("_").filter(Boolean);
-  return parts.length > 1 ? parts.slice(1) : parts;
-}
-
 function prismaSentence(code: string, what: string): string {
   switch (code) {
     case "P2002":

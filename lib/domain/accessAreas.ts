@@ -7,7 +7,7 @@
 // Every screen sits in exactly one area and every key the page keeps sits in
 // exactly one (tested), so a save — which stores the unticked screens as the
 // hidden ones and the ticked keys as the account's — never drops one for
-// want of a box. The notifications are in their own card (PERM_ALERTS).
+// want of a box.
 
 import { ACCESS_PERM_KEYS, permDef } from "./permissions";
 import { TABS, TRACKER_DELIVERED_TAB, TRACKER_LV_TAB, TRACKER_MB_TAB } from "./tabs";
@@ -108,11 +108,6 @@ export function unplacedArea(areas: readonly AccessArea[] = ACCESS_AREAS): Acces
 export function accessItemHint(item: AccessItem, kind: "see" | "edit"): string {
   if (kind === "edit") return permDef(item.id)?.desc ?? "";
   return TABS.find((t) => t.id === item.id)?.label ?? "";
-}
-
-/** How many of an area's boxes are ticked, for its header. */
-export function areaCount(area: AccessArea, perms: ReadonlySet<string>, hidden: ReadonlySet<string>): { see: number; edit: number } {
-  return { see: area.see.filter((i) => !hidden.has(i.id)).length, edit: area.edit.filter((i) => perms.has(i.id)).length };
 }
 
 /** How many rights (the page's keys, not the notifications) an account holds. */

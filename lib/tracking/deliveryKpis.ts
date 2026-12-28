@@ -2,7 +2,7 @@
 // never worked out here: a TR due line is a weekly sheet's oven day of an MO's component (its first sheet: the original
 // commitment), what met it is the component painted or delivered (the MTR fill: any MTR line, Ready or Done, counts),
 // whichever is more, as the engine's weekly delay rule reads it, on a run as of the due day; Delayed, at risk and due days are the engine's (ADR 0062, 0088). LV and MB have no receipt source, so their on-time delivery is "Not available", never their
-// manufacturing progress. Pure: lib/server/deliveryKpis.ts reads; the KPI dictionary is docs/kpi-dictionary.md.
+// manufacturing progress. Pure; the KPI dictionary is docs/kpi-dictionary.md.
 import { isoOf } from "@/lib/domain/dates";
 import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { cellText as text } from "./cells";

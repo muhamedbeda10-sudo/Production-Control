@@ -18,8 +18,6 @@ import { UPLOAD_TYPES, uploadExt } from "@/lib/domain/uploadFiles";
 // An address left from then (/files/… or https://…) is not served here.
 
 export type UploadFolder = "notes" | "avatars" | "papers";
-export const UPLOAD_FOLDERS: readonly UploadFolder[] = ["notes", "avatars", "papers"];
-export const isUploadFolder = (v: string): v is UploadFolder => (UPLOAD_FOLDERS as readonly string[]).includes(v);
 
 // ---- the production papers (H4): every paper recorded (through the API) is kept under its content's hash, so the same
 // paper read twice is one file, and its recording (TrackRecording.files) links to it ----

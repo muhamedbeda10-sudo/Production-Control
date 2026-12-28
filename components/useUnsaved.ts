@@ -7,7 +7,7 @@ import { useEffect } from "react";
 
 /** How many screens hold unsaved work now. */
 let holding = 0;
-/** Whether any screen holds unsaved work: the new-version reload waits (UpdateNotice). */
+/** Whether any screen holds unsaved work: the new-version reload waits (newVersion.ts). */
 export const hasUnsaved = () => holding > 0;
 
 /** `what` (e.g. "The reviewed rows"): this screen holds it unsaved; null / "" / false: nothing to lose. */

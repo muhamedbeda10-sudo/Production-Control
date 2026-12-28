@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { countedOf, openReasons, rightFor, rightMark, rightReadMark, nextToReview, placeOf, reviewCounts, reviewKindOf, reviewReasons, unusualQtyOf, weekPlanMosOf, oneMapOf, whyWords, missingPartOf, rightQtyMark } from "./logReview";
 import { nameAtStage, partsNamesOf } from "./partsMap";
-import { stepPaper, stepRow, sumOf } from "@/lib/domain/rowPick";
+import { stepPaper, stepRow } from "@/lib/domain/rowPick";
 
 describe("Log review (#931)", () => {
   it("names why a row needs a look, and none for a voided one", () => {
@@ -28,7 +28,6 @@ describe("Log review (#931)", () => {
     expect(stepRow({ picked: [11], anchor: 11 }, order, 1)).toBe(12);
     expect(stepRow({ picked: [], anchor: null }, order, -1)).toBe(13);
     expect(stepPaper([5, 5, 6, 7], 7, 1)).toBe(5);
-    expect(sumOf([{ q: 2 }, { q: null }, { q: 3 }], (r) => r.q)).toBe(5);
   });
   it("names each Parts # off the row's own map first, else its component's", () => {
     const pmap = [

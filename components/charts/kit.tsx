@@ -33,8 +33,6 @@ export const compact = (n: number) => (Math.abs(n) < 10_000 ? fmt(Math.round(n *
 
 // ---------------------------------------------------------------- cards
 
-export type TableRow = Record<string, string | number>;
-
 export function ChartCard({ title, sub, children }: { title: string; /** A short caption under the title. */ sub?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="viz-card">
@@ -50,22 +48,6 @@ export function ChartCard({ title, sub, children }: { title: string; /** A short
 }
 
 // ---------------------------------------------------------------- figures
-
-/** A 12-ish point trend in the de-emphasis ink, the last point in the accent. */
-export function Sparkline({ values, width = 96, height = 28 }: { values: number[]; width?: number; height?: number }) {
-  if (values.length < 2) return null;
-  const max = Math.max(1, ...values);
-  const step = width / (values.length - 1);
-  const y = (v: number) => height - 3 - (v / max) * (height - 6);
-  const pts = values.map((v, i) => `${(i * step).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
-  const lastX = (values.length - 1) * step;
-  return (
-    <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="viz-spark" aria-hidden>
-      <polyline points={pts} fill="none" stroke="var(--viz-other)" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
-      <circle cx={lastX} cy={y(values.at(-1)!)} r={3} fill="var(--viz-1)" stroke="var(--hd-surface)" strokeWidth={1.5} />
-    </svg>
-  );
-}
 
 // ---------------------------------------------------------------- legend & tooltip
 

@@ -16,13 +16,6 @@ export function stepRow(p: RowPick, order: readonly number[], dir: -1 | 1): numb
   return order[Math.max(0, Math.min(order.length - 1, at + dir))];
 }
 
-/** The sum of a figure over rows, blanks left out: the Total row of a list and the sum of the rows picked. */
-export function sumOf<T>(rows: readonly T[], value: (r: T) => number | null | undefined): number {
-  let s = 0;
-  for (const r of rows) { const v = value(r); if (typeof v === "number" && Number.isFinite(v)) s += v; }
-  return s;
-}
-
 /** The paper one step before (-1) or after (+1) `current` in the order the rows show them (each paper once). */
 export function stepPaper(papers: readonly number[], current: number | null, dir: -1 | 1): number | null {
   const list = [...new Set(papers)];

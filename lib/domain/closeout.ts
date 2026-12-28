@@ -1,8 +1,5 @@
 // close-out log — pure helpers shared by the server and the form.
 
-import { formatDate } from "./format";
-import { isProductLine } from "./lines";
-
 /** The product names as the ERP's FG codes call them — a dropdown, not a
  *  constraint: anything typed is kept. */
 export const CLOSEOUT_PRODUCTS = ["Tank", "Top Cover", "Core Frame", "Encloser", "Cable Box", "Conservator"] as const;
@@ -195,31 +192,6 @@ export interface CloseoutFilters {
 }
 
 export const EMPTY_CLOSEOUT_FILTERS: CloseoutFilters = { q: "", product: "", status: "", notes: "all", mo: "all", closed: "all", line: "" };
-
-/** The Close-out log's filters as this browser kept them (JSON), laid over the
- *  tab's defaults — the log reopens on the filters last left on it, like
- *  every other tab. Anything unreadable, unknown or of the wrong kind falls
- *  back to the default for that filter, so a stale or hand-edited value can
- *  never leave the table on a filter its bar cannot show. */
-export function parseStoredCloseoutFilters(raw: string | null, fallback: CloseoutFilters): CloseoutFilters {
-  if (!raw) return fallback;
-  let v: unknown;
-  try { v = JSON.parse(raw); } catch { return fallback; }
-  if (!v || typeof v !== "object" || Array.isArray(v)) return fallback;
-  const o = v as Record<string, unknown>;
-  const str = (k: "q" | "product" | "status", max: number) => (typeof o[k] === "string" ? (o[k] as string).slice(0, max) : fallback[k]);
-  const pick = <K extends string>(x: unknown, allowed: Record<K, unknown>, d: K): K => (typeof x === "string" && Object.hasOwn(allowed, x) ? (x as K) : d);
-  return {
-    q: str("q", 200),
-    product: str("product", 200),
-    // a Done status kept by an older visit shows nothing here any more (the closed rows are the Daily log's): lifted
-    status: isDoneStatus(str("status", 100)) ? fallback.status : str("status", 100),
-    notes: pick(o.notes, CLOSEOUT_NOTE_FILTERS, fallback.notes),
-    mo: pick(o.mo, CLOSEOUT_MO_FILTERS, fallback.mo),
-    closed: pick(o.closed, CLOSEOUT_CLOSED_FILTERS, fallback.closed),
-    line: o.line === "" || isProductLine(o.line) ? o.line : fallback.line,
-  };
-}
 
 /**
  * The BOM inside an FG code.
@@ -416,18 +388,6 @@ export function parseCloseoutScope(raw: string, todayISO: string): CloseoutScope
 /** The scope back as the `?day=` value. */
 export function closeoutScopeKey(s: CloseoutScope): string {
   return s.kind === "all" ? "all" : s.kind === "day" ? s.iso : `${s.from}..${s.to}`;
-}
-
-/** The one day on screen, or null for a range or the whole log. */
-export function singleDayOf(dayKey: string): string | null {
-  return ISO_DAY.test(dayKey) ? dayKey : null;
-}
-
-/** "on Mon 28 Sep", "from Tue 1 Sep to Mon 28 Sep", or "" for every day. */
-export function closeoutScopeLabel(dayKey: string, now: Date = new Date()): string {
-  if (dayKey === "all") return "";
-  const m = /^(\d{4}-\d{2}-\d{2})\.\.(\d{4}-\d{2}-\d{2})$/.exec(dayKey);
-  return m ? `from ${formatDate(m[1], now)} to ${formatDate(m[2], now)}` : `on ${formatDate(dayKey, now)}`;
 }
 
 // ---- the cards over the log: how much of each item the rows carry ----

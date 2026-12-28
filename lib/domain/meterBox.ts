@@ -25,19 +25,6 @@ export function partPerBox(part: MbPart, kind: MbKind | null = null): number {
 function boxesOf(part: MbPart, pieces: number, kind: MbKind | null): number {
   return Math.floor(pieces / partPerBox(part, kind));
 }
-/** What a part's row wears beside its name where a box (of `kind`) takes several: "×3". */
-export function partPerBoxTag(part: MbPart, kind: MbKind | null = null): string | null {
-  const n = partPerBox(part, kind);
-  return n > 1 ? `×${n}` : null;
-}
-/** The same, in words — the tag's tooltip. Only a meter box takes several of a part, so it is "per box" whatever the
- *  product names (#273); with no kind (a column of every box), a kind that takes another number is named. */
-export function partPerBoxWords(part: MbPart, kind: MbKind | null = null): string | null {
-  const n = partPerBox(part, kind);
-  if (n <= 1) return null;
-  const other = kind ? [] : Object.entries(MB_PIECES.find((p) => p.part === part)?.perKind ?? {}).map(([k, v]) => `${MB_KIND_LABEL[k as MbKind]} ${v}`);
-  return `${n} per box${other.length ? ` (${other.join(", ")})` : ""} — counted in pieces`;
-}
 
 /** The ledger's item code of a part — apart from the transformers' codes
  *  (their monobloc box is "MB") and the panel's "PNL". */
@@ -70,7 +57,6 @@ export function lvItemLabel(item: string, kind: MbKind | null = null): string {
   if (part) return mbPartName(part, kind);
   return item === LV_ITEM ? (kind ? `Whole ${wholeWord(kind)}` : "Panel") : item;
 }
-
 
 /** One part's position, all-time totals in the part's own pieces — its
  *  `required` the order's boxes times what one box takes; `delivered` is the

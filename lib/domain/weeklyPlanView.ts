@@ -1,10 +1,8 @@
 import { FINISHING_LABEL, SHOT_BLAST } from "@/lib/domain/terms";
 import { isPaintExempt, type Item } from "@/lib/domain/constants";
 
-// How the weekly plan's screen reads a plan — the stages it can show, the
-// stage a day's achievement is measured at, and the filters — shared with
-// the assistant's sheet of the same plan, so the two never disagree. The
-// plan's shapes are here too; lib/server/weeklyPlanTracker.ts fills them.
+// How the weekly plan's screen reads a plan: the stages it can show, the stage a day's achievement is measured at, and
+// the filters. The plan's shapes are here too; lib/tracking/engineWeekly.ts fills them.
 
 export interface WeeklyPlanCell {
   req: number; // pcs this delivery day asks for (as scheduled — N/A pcs included)

@@ -227,8 +227,3 @@ export function readerUrl(base: string, password: string): string {
   u.searchParams.set("connection_limit", String(AI_READER_CONNECTIONS));
   return u.toString();
 }
-
-/** Arabic letters in a text — what tells the language a person asks in. */
-export function writesArabic(text: string): boolean {
-  return /[\u0600-\u06FF]/.test(text);
-}

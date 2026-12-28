@@ -52,22 +52,6 @@ export const LV_PRESS = "Pressing";
 export const LV_STEPS = ["Punching", LV_PRESS, "Bending", "Painting", LV_DELIVERED] as const;
 export type LvStep = (typeof LV_STEPS)[number];
 
-export const LV_STAGE_LABEL: Record<LvStep, string> = {
-  Punching: "Punching",
-  Pressing: "Pressing",
-  Bending: "Bending",
-  Painting: "Painting",
-  Delivered: "Delivered",
-};
-/** Column heads — short, the way the transformer tracker writes its own. */
-export const LV_STAGE_SHORT: Record<LvStep, string> = {
-  Punching: "Punch",
-  Pressing: "Press",
-  Bending: "Bend",
-  Painting: "Paint",
-  Delivered: "Dlvd",
-};
-
 /** One panel order's position on the chain, all-time totals per stage. */
 export interface LvState {
   required: number;
@@ -104,9 +88,4 @@ export function lvStageOf(s: LvState, stage: LvChainStage): number {
 export function lvStepOf(s: LvState, step: LvStep): number {
   if (step === "Punching") return s.punched ?? s.punch;
   return step === LV_PRESS ? s.punch : s[FIELD[step]];
-}
-
-/** A panel order is finished when every panel has been delivered. */
-export function lvComplete(s: LvState): number {
-  return s.required > 0 ? Math.min(s.paint, s.required) : s.paint;
 }

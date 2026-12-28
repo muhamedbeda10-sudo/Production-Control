@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { ACCESS_AREAS, AREA_PERM_KEYS, RETIRED_PERM_KEYS, accessItemHint, areaCount, rightsHeld, unplacedArea } from "./accessAreas";
-import { ACCESS_PERM_KEYS, PERM_ALERTS, permDef } from "./permissions";
+import { ACCESS_AREAS, AREA_PERM_KEYS, RETIRED_PERM_KEYS, accessItemHint, rightsHeld, unplacedArea } from "./accessAreas";
+import { ACCESS_PERM_KEYS, permDef } from "./permissions";
 import { TABS, TRACKER_LV_TAB, TRACKER_MB_TAB, hiddenFromTicked } from "./tabs";
 
 const area = (id: string) => ACCESS_AREAS.find((a) => a.id === id)!;
@@ -20,8 +20,6 @@ describe("the access areas of Users & Permissions", () => {
     expect(new Set(keys)).toEqual(new Set(AREA_PERM_KEYS));
     expect(new Set([...keys, ...RETIRED_PERM_KEYS])).toEqual(new Set(ACCESS_PERM_KEYS));
     for (const k of keys) expect(permDef(k), k).toBeDefined();
-    // a notification is never an area's key
-    for (const k of PERM_ALERTS) expect(keys).not.toContain(k);
   });
 
   it("leaves nothing unplaced — and would still give a box to what a card forgot", () => {
@@ -49,9 +47,7 @@ describe("the access areas of Users & Permissions", () => {
     expect(area("planning").edit.map((i) => i.id)).not.toContain("cut.edit");
   });
 
-  it("counts an area's ticks and an account's rights", () => {
-    const lv = area("tracker-lv");
-    expect(areaCount(lv, new Set(["lv.plans", "cut.edit"]), new Set([TRACKER_LV_TAB]))).toEqual({ see: 0, edit: 1 });
+  it("counts an account's rights", () => {
     // keys the app no longer knows (the assistant's old ones, a removed screen's) are not rights of the page
     expect(rightsHeld(new Set(["lv.plans", "cut.edit", "lv.prep", "ai.suggestions", "ai.act.tracker", "lv.qty"]))).toBe(1);
   });

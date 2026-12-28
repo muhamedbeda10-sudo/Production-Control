@@ -51,9 +51,6 @@ export function openFirst<T extends { status: string }>(sheet: T[], withClosed: 
   return { rows: withClosed ? sheet : open, hasClosed: withClosed, closedTotal: sheet.length - open.length };
 }
 
-/** A BoM as the no-parts-map list names it (lower case, as lib/server/partsMap.ts sends it). */
-export const partsMapKey = (bom: string) => bom.trim().toLowerCase();
-
 /** Shared by the UI and the assistant: neither reinterprets the other's filters. */
 export function filterMasterTracker<T extends MasterSummaryRow>(rows: readonly T[], f: TrackerFilters): T[] {
   const needle = (f.q ?? "").trim().toUpperCase();

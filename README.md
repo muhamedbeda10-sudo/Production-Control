@@ -29,7 +29,7 @@ Production runs on a **Hostinger VPS** (KVM 2, Ubuntu 24.04) under **Coolify**, 
 Every feature applies to all three lines, on every screen it touches, unless the line has nothing it applies to.
 
 ### Transformers (TR)
-- Each transformer has up to **6 components**: CF (Core Frame), TC (Top Cover), TN (Tank), CB (Cable Box) on every order, and AR (Arrester Bracket) and MB (Mono Box) only where the order's KVA / rating call for them (`ITEMS`, `itemApplies` in `lib/domain/constants.ts`).
+- Each transformer has up to **6 components**: CF (Core Frame), TC (Top Cover), TN (Tank), CB (Cable Box) on every order, and AR (Arrester Bracket) and MB (Mono Box) only where the order's KVA / rating call for them (`ITEMS` in `lib/domain/constants.ts`).
 - Each component passes **Cut (Fabrication) → Welding → Shot Blast → Painting → Delivered**.
   The core frame is never painted: Shot Blast is its finish, and it is delivered from there.
 - Recorded from the papers (Record papers on the Plan Tracker); the Plan Tracker only reads.
