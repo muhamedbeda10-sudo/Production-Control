@@ -38,7 +38,8 @@ vi.mock("@/lib/server/tracking", () => ({
   attRowCells: async () => h.attRow,
   trackingInputs: async () => null,
   logView: async () => null,
-  reviewInputsChange: async () => ({ at: h.stamp, moved: [{ mo: "PF01/MO/49333", line: "TR", was: { done: 2, status: "" }, now: { done: 3, status: "" } }], stages: h.stages, checks: h.checks }),
+  // a new day's first rows move something only when it is told they are new rows (#1433)
+  reviewInputsChange: async (_key: string, _change: unknown, added = 0) => ({ at: h.stamp, moved: [{ mo: "PF01/MO/49333", line: "TR", was: { done: 2, status: "" }, now: { done: 3, status: "" } }], stages: added ? h.stages : [], checks: h.checks }),
   reviewLogChange: async () => h.logReview,
   saveLogChange: async (...a: unknown[]) => { h.logSaved.push(a); return a[1] === h.stamp ? { rows: 1 } : { stale: true }; },
 }));

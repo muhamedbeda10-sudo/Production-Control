@@ -340,7 +340,7 @@ const recordPapers: ActionDef<RecordIn> = {
   async recheck(_input, snapshot) {
     const s = snapshot as unknown as RecordSnap;
     if (!s.cells?.length || !s.sets || (await inputsStamp()) === s.at) return null;
-    const review = await reviewInputsChange(`chat|${JSON.stringify(s.cells)}`, (inp) => ({ log: [...inp.log, ...s.cells!] }));
+    const review = await reviewInputsChange(`chat|${JSON.stringify(s.cells)}`, (inp) => ({ log: [...inp.log, ...s.cells!] }), s.cells.length); // on the day the card stood on
     if (!review || JSON.stringify(setsOf(review.stages)) === JSON.stringify(s.sets)) return null;
     return "Other records came in since the card was made and the balances it showed changed. Propose the rows again to show the new figures.";
   },

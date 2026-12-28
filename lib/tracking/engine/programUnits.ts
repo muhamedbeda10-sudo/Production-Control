@@ -38,8 +38,8 @@ export function programUnitsOf({ RD, rdNum, calc, programs, log, logX }: Program
     return programsState(p.programs.length, rows.flatMap(function (i) { const s = slotOf(log[i]), q = log[i].qty; return s === null || s > slot || !isNum(q) ? [] : [{ of: logX[i].programs!.of, runs: q }]; }));
   }
   const slots = (rows: number[]) => [...new Set(rows.flatMap(function (i) { const s = slotOf(log[i]); return s === null ? [] : [s]; }))].sort(function (a, b) { return a - b; });
-  /** The units each slot completes. An order has those its own papers' runs make; what only the papers of several orders
-   *  together complete goes on the order the last one names (none named: the project's orders, oldest first). */
+  /** The units each slot completes. An order has those its own papers' runs make, from any slot up to this one; what only
+   *  the papers of several orders together complete goes on the order the last one names (none: the project's, oldest first). */
   function steps(push: (e: Effect) => void) {
     runs.forEach(function (r, p) {
       const has = new Map<string, number>(), pinOf = (i: number) => logX[i].pinMO; let was = 0;
@@ -48,16 +48,21 @@ export function programUnitsOf({ RD, rdNum, calc, programs, log, logX }: Program
         const units = through(p, r.rows, s).units, here = r.rows.filter(function (i) { return slotOf(log[i]) === s; }), made = units - was;
         was = units;
         if (!made) return;
-        const pins = [...new Set(here.map(pinOf))], last = here.map(pinOf).filter(Boolean).at(-1) ?? "", on = new Map<string, number>(); let left = made;
+        const upTo = r.rows.filter(function (i) { return (slotOf(log[i]) ?? Infinity) <= s; }), pins = [...new Set([...here, ...upTo].map(pinOf))], last = here.map(pinOf).filter(Boolean).at(-1) ?? "", on = new Map<string, number>(); let left = made;
         pins.forEach(function (pin) {
-          const own = through(p, r.rows.filter(function (i) { return pinOf(i) === pin; }), s).units, n = Math.min(left, Math.max(0, own - (has.get(pin) ?? 0)));
+          const own = through(p, upTo.filter(function (i) { return pinOf(i) === pin; }), s).units, n = Math.min(left, Math.max(0, own - (has.get(pin) ?? 0)));
           if (n) on.set(pin, n); left -= n;
         });
         if (left) on.set(last, (on.get(last) ?? 0) + left);
+        // each paper stands under its own order's units, one whose order completed none under the last one's; units no
+        // paper of this slot is of stand beside the first (the same rows, so what is not placed is counted once)
+        const rowsOf = new Map([...on.keys()].map(function (pin): [string, number[]] { return [pin, []]; })), rest = on.has(last) ? last : [...on.keys()][0];
+        here.forEach(function (i) { rowsOf.get(on.has(pinOf(i)) ? pinOf(i) : rest)!.push(i); });
+        const first = [...rowsOf.values()].find(function (x) { return x.length; })!;
+        rowsOf.forEach(function (x, pin) { if (!x.length) rowsOf.set(pin, first); });
         on.forEach(function (n, pin) {
           has.set(pin, (has.get(pin) ?? 0) + n);
-          // the papers of an order that completed nothing of its own helped the last one's units
-          const rows = here.filter(function (i) { return pinOf(i) === pin || (left > 0 && pin === last && !on.has(pinOf(i))); });
+          const rows = rowsOf.get(pin)!;
           logX[here[0]].programs!.parts.forEach(function (part, k) { // the papers are placed once, by the first component
             const e: Effect = { date: Math.floor(s / 2), shift: s % 2 ? "Night" : "Day", stage: "Cutting", fg: r.fg, part, qty: n, line: r.line, pinMO: pin, pinBOM: "", programs: true, mirrored: k > 0, rows };
             push(e); if (!k) given.get(p)!.push(e);
@@ -77,7 +82,7 @@ export function programUnitsOf({ RD, rdNum, calc, programs, log, logX }: Program
       const mos = [...new Set(cuts.map(function (c) { return moOf(c.order); }))];
       return [{
         fg: str(cuts[0].fg), line: str(cuts[0].order.lineLabel), from: p.from, units: st.units, mos,
-        over: (given.get(p) ?? []).reduce(function (n, e) { return n + (placedRow[e.rows![0]]?.notPlaced ?? 0); }, 0),
+        over: [...new Set((given.get(p) ?? []).map(function (e) { return e.rows![0]; }))].reduce(function (n, i) { return n + (placedRow[i]?.notPlaced ?? 0); }, 0),
         written: [...new Set(r.rows.map(function (i) { return str(log[i].part); }))],
         programs: p.programs.map(function (x, i) { return { no: x.no, name: x.name, thickness: x.thickness, minutes: x.minutes, machine: x.machine, runs: st.runs[i], lacking: lacks.has(i) }; }),
         days: days.map(function (d) { return { day: d, units: through(p, rows, d * 2 + 1).units - through(p, rows, d * 2 - 1).units, said: saidOn(said, d) }; }),
