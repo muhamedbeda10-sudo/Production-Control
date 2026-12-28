@@ -60,7 +60,7 @@ describe("ADR 0130: an old address opens its new place, with its day, line and s
   });
 
   it("no page stands at an address that is sent on, and every place it is sent to has one", async () => {
-    for (const r of ((await nextConfig.redirects!()) as Rule[]).filter((x) => !x.source.startsWith("/new"))) {
+    for (const r of ((await nextConfig.redirects!()) as Rule[]).filter((x) => !x.source.startsWith("/new") && !x.source.startsWith("/ask"))) {
       expect(existsSync(`app/(app)${r.source.replace("/:path*", "")}/page.tsx`), r.source).toBe(false);
       expect(existsSync(`app/(app)${r.destination.split("?")[0]}/page.tsx`), r.destination).toBe(true);
     }

@@ -1,5 +1,7 @@
 "use client";
 
+import { forgetShared } from "./shared";
+
 // What a phone keeps of the conversation while the app is closed under the person: the words not sent yet, and which
 // conversation was open. public/offline.html reads and writes the same words.
 
@@ -16,4 +18,4 @@ export function talkKept(now = Date.now()): number | null {
 }
 export const keepTalk = (id: number | null, now = Date.now()) => keep(TALK, id === null ? "" : `${id}|${now}`);
 /** Signed out: nothing of the person stays on the phone. */
-export const forgetPhone = () => { keep(DRAFT, ""); keep(TALK, ""); };
+export const forgetPhone = () => { keep(DRAFT, ""); keep(TALK, ""); void forgetShared(); };

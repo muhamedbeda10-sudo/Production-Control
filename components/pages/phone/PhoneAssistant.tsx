@@ -12,6 +12,7 @@ import { useTalks } from "@/components/pages/assistant/useTalks";
 import { FILE_TYPES } from "@/lib/domain/assistant/records";
 import { readyFor } from "@/lib/domain/assistant/ready";
 import { PHONE_PATH } from "@/lib/domain/phone";
+import { takeShared, wasLost } from "./shared";
 import { draftKept, keepDraft, keepTalk, talkKept } from "./draft";
 
 // The assistant as a phone's whole application (#1375): the same conversation as beside the pages, with the camera, the
@@ -43,6 +44,7 @@ export default function PhoneAssistant({ online }: { online: boolean }) {
 
   return (
     <Assistant
+      pictures
       turns={empty && !own.any && held.since && !held.opening ? [sinceTurn(held.since, true)] : turns} busy={busy || held.opening} accept={FILE_TYPES}
       onSend={(text, files) => ask(text, false, files)} onStop={stop} onClose={() => undefined} onNew={() => { own.clear(); fresh(); }}
       title={held.title || undefined}
@@ -56,7 +58,7 @@ export default function PhoneAssistant({ online }: { online: boolean }) {
         <ReadAloud text={plainAnswer(t.answer ?? t.text ?? "")} />
         {done && t.id === `a${last.id}` && !last.more && !last.answer!.own && !last.answer!.choices && !last.cards.length && !busy && !closed && <Button onClick={() => ask(MORE, true)}><span lang="ar">{MORE}</span></Button>}
       </>}
-      tools={(box) => <><Draft {...box} online={online} /><CameraButton /><Speak {...box} /></>}
+      tools={(box) => <><Draft {...box} online={online} /><Shared add={box.add} /><CameraButton /><Speak {...box} /></>}
     />
   );
 }
@@ -74,6 +76,21 @@ function Draft({ add, text }: { add: (words: string) => void; text: string; onli
     if (was && !text) add(was);
   }, [text, add]);
   return null;
+}
+
+/** What was shared to the app from another one, into the box as if picked with its button; the person sends it. */
+function Shared({ add }: { add: (words: string) => void }) {
+  const here = useRef<HTMLSpanElement>(null), began = useRef(false), toast = useToast();
+  useEffect(() => {
+    if (began.current) return;
+    began.current = true;
+    if (wasLost()) toast("What you shared did not arrive. Share it once more.");
+    void takeShared().then(({ files, words }) => {
+      if (words) add(words);
+      if (here.current) putFiles(here.current, files);
+    });
+  }, [add, toast]);
+  return <span ref={here} hidden />;
 }
 
 /** The camera in one press: each photo stands in the box with the others until they are sent together. */

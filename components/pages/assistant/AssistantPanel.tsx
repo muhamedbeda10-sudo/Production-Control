@@ -59,6 +59,7 @@ export default function AssistantPanel({ page, onClose }: { /** The page on scre
 
   return (
     <Assistant
+      pictures
       turns={empty && !own.any && held.since && !held.opening ? [sinceTurn(held.since)] : turns} busy={busy || held.opening} accept={FILE_TYPES} onSend={(text, files) => ask(text, false, files)} onStop={stop} onClose={onClose} onNew={() => { own.clear(); fresh(); }}
       title={held.title || undefined}
       about={sees ? { label: seesSaid(page, picked, lookOf(`?${query}`)?.thing.kind), onRemove: () => setUnseen(path) } : undefined}

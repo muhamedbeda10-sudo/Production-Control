@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { SHARED_LOST } from "./lib/domain/phone";
 
 // What every page's Content-Security-Policy carries beside its frame rule (audit SEC-9)
 const CSP_BASE = "object-src 'none'; base-uri 'self'; form-action 'self'";
@@ -57,6 +58,9 @@ const nextConfig: NextConfig = {
     const q = (key: string, value?: string) => ({ type: "query" as const, key, ...(value ? { value } : {}) });
     const to = (source: string, destination: string, ...has: ReturnType<typeof q>[]) => ({ source, destination, permanent: false, ...(has.length ? { has } : {}) });
     return [
+      // what Android shares to the app is taken by the phone's own worker (public/sw.js, #1424); what reaches the server
+      // came before the worker stood, and is asked for once more
+      { source: "/ask/share", destination: SHARED_LOST, statusCode: 303 },
       // the pages stood under /new while they were built (ADR 0137)
       to("/new", "/"),
       to("/new/:path*", "/:path*"),

@@ -6,6 +6,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 - **A shift's papers at once** (#1419): up to twenty photos in one message to the assistant, a line a paper, one press for all that are clear. What was recorded already with the same quantity, from the same paper or another, is held back by itself and can be put back; another quantity, another crew or a line that only may be the same is marked and stays; pieces above an order are recorded as they are; the papers a day still owes stand under it, by asking too, also when the assistant cannot answer.
 - **Charts and Excel in the chat** (#1419): any chart by words, the map of the stations, and an Excel file shown as a sheet with its charts; each opens over the screen and is kept as a picture.
+- **Photos shared from WhatsApp into the assistant** (#1424): on Android, Share, then the app, and the photos stand in the assistant's box, up to twenty, ready to be sent. A phone that has the app installed gets it once Chrome renews the app, or by installing it again.
 
 ## 2026-12-28 morning 128, Riyadh (the app answers when the assistant cannot #1420)
 
