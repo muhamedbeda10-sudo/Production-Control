@@ -3,5 +3,6 @@
 .new-shown > header { display: flex; align-items: center; justify-content: space-between; gap: var(--hd-space-2); margin-block-end: var(--hd-space-2); }
 .new-shown > header > b { font-size: 17px; overflow-wrap: anywhere; }
 .new-shown > div { min-inline-size: 0; background: var(--hd-surface); }
+.new-shown-map > h3 { margin: 0 0 var(--hd-space-2); font-size: 17px; }
 .new-shown-map + .new-shown-map { margin-block-start: var(--hd-space-4); }
 .new-shown-map:not(:last-child) .fmap-key { display: none; }

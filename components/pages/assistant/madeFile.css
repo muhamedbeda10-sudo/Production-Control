@@ -22,6 +22,7 @@
 .made-file-sheet tr > th:first-child { inset-inline-start: 0; }
 .made-file-sheet thead th:first-child { z-index: 2; }
 .made-file-sheet[data-whole] { max-block-size: calc(100dvh - 230px); }
-.made-file-chart { min-inline-size: 0; padding: var(--hd-space-3); border-block-start: 1px solid var(--hd-border); }
+/* the charts stand on the sheet's white too: their colours are the file's */
+.made-file-chart { --hd-surface: var(--sheet-paper); --hd-text: var(--sheet-ink); --hd-muted: var(--sheet-quiet); --hd-border: var(--sheet-line); --hd-edge: var(--sheet-edge); --hd-quiet: var(--sheet-head); background: var(--sheet-paper); color: var(--sheet-ink); min-inline-size: 0; padding: var(--hd-space-3); border-block-start: 1px solid var(--hd-border); }
 .made-file-chart > b { display: block; margin-block-end: var(--hd-space-2); }
 .made-file-note { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; color: var(--hd-muted); font-size: var(--hd-fs-note); }

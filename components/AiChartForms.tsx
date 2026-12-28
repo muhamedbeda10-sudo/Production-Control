@@ -11,7 +11,7 @@ import { HeatScale, Heatmap, INK_ON_OTHER, OTHER, TRACK, catColor, catInk, compa
 import { HALO } from "@/components/charts/labels";
 import { Meter } from "@/components/Meter";
 import {
-  ChartFrame, PlotText, ROW, TICK, Tip, ToneIcon, byRow, fits, pointLabel, sideLabel, tipLabel, unitOf, useWidth, valueText, type TipProps,
+  ChartFrame, PlotText, ROW, TICK, Tip, ToneIcon, byRow, dayWord, fits, pointLabel, sideLabel, tipLabel, unitOf, useWidth, valueText, type TipProps,
 } from "@/components/AiChartFrame";
 import {
   OTHER_NAME, pointsToLabel, targetCaption, type AiBoxplotSpec, type AiCalendarSpec, type AiControlSpec, type AiGaugeSpec, type AiSankeySpec, type AiDumbbellSpec, type AiFunnelSpec, type AiGanttSpec, type AiHeatmapSpec, type AiProgressSpec, type AiScatterSpec, type AiTreemapSpec, type AiWaterfallSpec,
@@ -106,7 +106,7 @@ export function HeatmapFigure({ spec }: { spec: AiHeatmapSpec }) {
       sub={spec.unit ? `In ${spec.unit} · darker is more` : "Darker is more"}
     >
       <div dir="ltr">
-        <Heatmap rows={spec.rows} cols={spec.cols} values={spec.values} totals={spec.totals} format={(v) => compact(v)}
+        <Heatmap rows={spec.rows.map(dayWord)} cols={spec.cols.map(dayWord)} values={spec.values} totals={spec.totals} format={(v) => compact(v)}
           cellTitle={(i, j, v) => `${spec.rows[i]} · ${spec.cols[j]}: ${valueText(v, spec.unit)}`} />
         <div className="viz-under">
           <HeatScale max={max} format={(v) => compact(v)} />

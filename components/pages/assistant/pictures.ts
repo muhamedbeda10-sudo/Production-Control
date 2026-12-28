@@ -9,13 +9,29 @@ const sharpOf = (wide: number): number => Math.max(2, 1600 / wide);
 const blobOf = (canvas: HTMLCanvasElement, type: string): Promise<Blob | null> => new Promise((done) => canvas.toBlob(done, type, 0.92));
 const loaded = async (href: string): Promise<HTMLImageElement> => { const img = new Image(); img.src = href; await img.decode(); return img; };
 
+/** The letters of the page inside a picture: a picture fetches nothing, and in other letters its words take other room. */
+let letters: Promise<string> | null = null;
+const lettersOf = (): Promise<string> => (letters ??= (async () => {
+  const used = [...document.fonts].filter((f) => f.status === "loaded"), rules = [...document.styleSheets].flatMap((s) => { try { return [...s.cssRules].map((r) => ({ r, base: s.href ?? location.href })); } catch { return []; } });
+  const bare = (s: string) => s.replace(/["'\s]/g, "").toLowerCase();
+  const wanted = rules.flatMap(({ r, base }) => (r instanceof CSSFontFaceRule && used.some((f) => bare(f.family) === bare(r.style.getPropertyValue("font-family")) && bare(f.unicodeRange) === bare(r.style.getPropertyValue("unicode-range") || "U+0-10FFFF")) ? [{ css: r.cssText, base }] : []));
+  const said = await Promise.all(wanted.map(async ({ css, base }) => {
+    const url = /url\("?([^")]+)"?\)/.exec(css)?.[1], file = url && await fetch(new URL(url, base)).then((x) => (x.ok ? x.blob() : null)).catch(() => null);
+    if (!file) return "";
+    const data = await new Promise<string>((done) => { const r = new FileReader(); r.onload = () => done(String(r.result)); r.readAsDataURL(file); });
+    return css.replace(/src:[^;]+;/, `src:url("${data}");`);
+  }));
+  return said.join("");
+})().catch(() => { letters = null; return ""; }));
+
 /** What the drawing's frame shows, as a PNG. The frame holds no script and fetches nothing, and
  *  neither does the picture. */
 export async function drawingPicture(frame: HTMLIFrameElement, name: string): Promise<Taken | string> {
   const page = frame.contentDocument, body = page?.body;
   if (!page || !body) return "The drawing is not ready yet. Try again.";
   const wide = Math.ceil(Math.max(frame.clientWidth, body.scrollWidth)), tall = Math.ceil(body.getBoundingClientRect().height), sharp = sharpOf(wide), w = Math.round(wide * sharp), h = Math.round(tall * sharp);
-  const copy = page.documentElement.cloneNode(true) as HTMLElement;
+  const copy = page.documentElement.cloneNode(true) as HTMLElement, face = page.createElement("style");
+  face.textContent = await lettersOf(); copy.querySelector("head")?.prepend(face);
   copy.querySelectorAll("meta").forEach((m) => m.remove());
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${wide} ${tall}"><foreignObject width="${wide}" height="${tall}">${new XMLSerializer().serializeToString(copy)}</foreignObject></svg>`;
   // an address of its own words: a picture read from a blob may not be drawn again
@@ -52,7 +68,10 @@ export async function partPicture(part: HTMLElement, title: string, name: string
   const wide = Math.ceil(part.scrollWidth), tall = Math.ceil(part.scrollHeight), PAD = 16, HEAD = 40, w = wide + 2 * PAD, h = tall + 2 * PAD + HEAD, sharp = sharpOf(w), s = getComputedStyle(part);
   const copy = part.cloneNode(true) as HTMLElement, from = [part, ...part.querySelectorAll<HTMLElement | SVGElement>("*")], to = [copy, ...copy.querySelectorAll<HTMLElement | SVGElement>("*")];
   from.forEach((e, i) => {
-    to[i].setAttribute("style", styleOf(getComputedStyle(e)));
+    const look = getComputedStyle(e);
+    to[i].setAttribute("style", styleOf(look));
+    // words on one line stay on it: drawn again they come out a hair wider
+    if (e instanceof HTMLElement && !e.childElementCount && e.textContent && look.display !== "inline" && e.clientHeight - parseFloat(look.paddingTop) - parseFloat(look.paddingBottom) < 1.9 * parseFloat(look.lineHeight || "0")) (to[i] as HTMLElement).style.whiteSpace = "nowrap";
     // a sign that only the page's own style draws stands as an element of the copy
     if (e instanceof HTMLElement) for (const side of ["::before", "::after"] as const) {
       const of = getComputedStyle(e, side);
@@ -65,7 +84,9 @@ export async function partPicture(part: HTMLElement, title: string, name: string
   const page = document.createElement("div"), head = document.createElement("div");
   page.setAttribute("style", `box-sizing:border-box;width:${w}px;height:${h}px;padding:${PAD}px;background:${s.backgroundColor};color:${s.color};font-family:${s.fontFamily.replace(/"/g, "'")}`);
   head.setAttribute("style", `height:${HEAD}px;font-size:18px;font-weight:600`); head.setAttribute("dir", "auto"); head.textContent = title;
-  page.append(head, copy);
+  const face = document.createElement("style");
+  face.textContent = await lettersOf();
+  page.append(face, head, copy);
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(w * sharp)}" height="${Math.round(h * sharp)}" viewBox="0 0 ${w} ${h}"><foreignObject width="${w}" height="${h}">${new XMLSerializer().serializeToString(page)}</foreignObject></svg>`;
   const img = await loaded(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`), canvas = document.createElement("canvas");
   canvas.width = Math.round(w * sharp); canvas.height = Math.round(h * sharp);
