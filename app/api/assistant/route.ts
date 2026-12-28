@@ -33,6 +33,10 @@ export async function GET(request: Request): Promise<Response> {
     const no = idOf(q.get("file")), file = no === null ? null : await madeFile(user, no);
     return file ? new Response(new Uint8Array(file.data), { headers: { ...HEADERS, "Content-Type": file.type, "Content-Disposition": contentDisposition(file.name), "X-Content-Type-Options": "nosniff" } }) : Response.json({ error: "This file is not kept any more. Ask for it again.", code: "stale" }, { status: 404, headers: HEADERS });
   }
+  if (q.has("owed")) {
+    const day = q.get("owed") ?? "", owed = /^\d{4}-\d{2}-\d{2}$/.test(day) ? await owedShown(day) : null;
+    return owed ? Response.json(owed, { headers: HEADERS }) : Response.json({ error: "The papers of that day could not be read.", code: "error" }, { status: 503, headers: HEADERS });
+  }
   const ready = q.get("ready");
   if (q.has("notices")) return Response.json({ key: await noticeKey(), set: await noticesOfUser(user) }, { headers: HEADERS });
   const day = q.get("day") ?? "";

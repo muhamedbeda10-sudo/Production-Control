@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { answerNotice, isPushAddress, isTime, morningNotice, noticesOf, openedBy, papersNotice, USUAL_NOTICES } from "./notices";
+import { answerNotice, isPushAddress, isTime, missingOf, morningNotice, noticesOf, openedBy, owedSaid, papersNotice, USUAL_NOTICES } from "./notices";
 
 describe("ADR 0149: the notices of a phone (#1429, #1430)", () => {
   it("reads what an account kept, and the usual where nothing readable is", () => {
@@ -25,8 +25,14 @@ describe("ADR 0149: the notices of a phone (#1429, #1430)", () => {
     expect(none.title).toContain("لسه ما اتسجلش"); expect(none.body).toContain("Cutting Day + Night");
     expect(papersNotice({ day: "2026-12-27", rows: [{ dept: "Cutting", Day: "in", Night: "later" }], machines: [] })).toBeNull();
   });
+  it("says all in only when nothing is missing and nothing is awaited", () => {
+    const said = (Day: "in" | "coming" | "later" | "missing") => owedSaid(missingOf({ rows: [{ dept: "Cutting", Day, Night: "in" }] }), "2026-12-27");
+    expect(said("in")).toContain("كله وصل");
+    expect([said("coming"), said("later")].every((s) => s.includes("مستنيين 1"))).toBe(true);
+    expect(said("missing")).toContain("ناقص 1");
+  });
   it("says the morning in three lines, a line with no painting paper as no figure", () => {
-    const n = morningNotice({ day: "2026-12-27", lines: [{ line: "TR", made: 22, target: 30, none: null }, { line: "LV", made: 0, target: 10, none: "paper" }], late: { count: 3, first: [] }, owed: { day: "2026-12-27", missing: { count: 1, named: ["Painting LV Day"], none: false } } });
+    const n = morningNotice({ day: "2026-12-27", lines: [{ line: "TR", made: 22, target: 30, none: null }, { line: "LV", made: 0, target: 10, none: "paper" }], late: { count: 3, first: [] }, owed: { day: "2026-12-27", missing: { count: 1, awaited: 0, named: ["Painting LV Day"], none: false } } });
     expect(n.body.replace(/[\u2068\u2069]/g, "").split("\n")).toEqual(["TR 22 / 30، LV – / 10", "متأخر 3 أوردر", expect.stringContaining("ناقص 1 من ورق")]);
     expect(openedBy(n.url)).toEqual({ ready: "morning" });
   });

@@ -1,8 +1,8 @@
 import "server-only";
 import type { User } from "@prisma/client";
 import type { AssistantAnswer, LineMade } from "@/lib/domain/assistant/answer";
-import { OWED_SHIFTS } from "@/lib/domain/assistant/owed";
 import { finishedSaid, type OwnAnswer } from "@/lib/domain/assistant/ownAnswers";
+import { missingOf, owedSaid } from "@/lib/domain/notices";
 import { isoOf } from "@/lib/domain/dates";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { isProductLine, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
@@ -36,8 +36,7 @@ export async function ownAnswer(user: User, what: OwnAnswer, /** The day a notic
   if (what === "owed") {
     const newest = of ? undefined : (await recordedDays())?.[0], day = of ?? (newest === undefined ? null : isoOf(newest)), owed = day && await owedShown(day);
     if (!owed) return plain(NONE);
-    const n = owed.rows.reduce((s, r) => s + OWED_SHIFTS.filter((x) => r[x] === "missing").length, 0);
-    return plain(n ? `ناقص ${formatFigure(n)} من ورق الأقسام يوم ${dayWords(owed.day)}.` : `ورق الأقسام كله وصل يوم ${dayWords(owed.day)}.`, [{ kind: "owed", day: owed.day }]);
+    return plain(`${owedSaid(missingOf(owed), owed.day)}.`, [{ kind: "owed", day: owed.day }]);
   }
   if (what === "today") {
     const got = await sourceRead("lines", {});

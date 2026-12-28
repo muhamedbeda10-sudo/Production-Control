@@ -57,7 +57,7 @@ export async function setAccountActive(by: User, id: number, active: boolean): P
   const target = await accountOf(id);
   checkClosable(by, target, "deactivated");
   await prisma.user.update({ where: { id }, data: { active } });
-  if (!active) await prisma.session.deleteMany({ where: { userId: id } });
+  if (!active) await endEverywhere(id);
   return target;
 }
 
@@ -73,8 +73,14 @@ export async function deleteAccount(by: User, id: number): Promise<User> {
 export async function setAccountPassword(id: number, passwordHash: string): Promise<User> {
   const target = await accountOf(id);
   await prisma.user.update({ where: { id }, data: { passwordHash } });
-  await prisma.session.deleteMany({ where: { userId: id } });
+  await endEverywhere(id);
   return target;
+}
+
+/** Its sessions end and its phones are told nothing more (ADR 0149). */
+async function endEverywhere(userId: number): Promise<void> {
+  await prisma.session.deleteMany({ where: { userId } });
+  await prisma.pushDevice.deleteMany({ where: { userId } });
 }
 
 /** The accounts as Users lists them, each with its API tokens (ADR 0076), newest first and never their hashes. */

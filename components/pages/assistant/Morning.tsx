@@ -6,7 +6,7 @@ import "./morning.css";
 
 // The morning's summary in one drawing (#1430): each line beside its target, who is late, whose paper is missing.
 
-const NONE = { paper: "Painting paper missing", off: "Painting rows taken off", work: "No painting recorded" } as const;
+const NONE = { paper: "Painting paper missing", off: "Painting rows taken off", work: "No painting recorded", unread: "Could not be read" } as const;
 
 export default function Morning({ of: m }: { of: MorningShown }) {
   const most = Math.max(1, ...(m.late?.first ?? []).map((o) => o.daysLate));
@@ -32,7 +32,7 @@ export default function Morning({ of: m }: { of: MorningShown }) {
         {m.late.count > m.late.first.length && <p>and {formatFigure(m.late.count - m.late.first.length)} more</p>}
       </>}
       {m.owed && <>
-        <header><b>Papers of {formatDayShort(m.owed.day)}</b><strong data-left={m.owed.missing.count || undefined}>{m.owed.missing.none ? "None recorded yet" : m.owed.missing.count ? `${formatFigure(m.owed.missing.count)} missing` : "All in"}</strong></header>
+        <header><b>Papers of {formatDayShort(m.owed.day)}</b><strong data-left={m.owed.missing.count || undefined}>{m.owed.missing.none ? "None recorded yet" : m.owed.missing.count ? `${formatFigure(m.owed.missing.count)} missing` : m.owed.missing.awaited ? `${formatFigure(m.owed.missing.awaited)} still to come` : "All in"}</strong></header>
         {!m.owed.missing.none && m.owed.missing.count > 0 && <div>{m.owed.missing.named.map((x) => <span key={x} dir="auto">{x}</span>)}</div>}
       </>}
     </section>

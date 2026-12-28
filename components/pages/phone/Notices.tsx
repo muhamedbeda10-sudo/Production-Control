@@ -42,7 +42,7 @@ export default function Notices() {
       {sent && <Notice tone="success">It is on. The first one is on its way to you.</Notice>}
       {error && <Notice tone="danger">{error}</Notice>}
       {state === "on" && value && <>
-        <Field label="An answer or papers are ready" hint="Only when it took a while and the app is not open in front of you."><Select value={value.answer ? "on" : OFF} onChange={(e) => void onChange({ ...value, answer: e.target.value === "on" })} options={[{ value: "on", label: "On" }, { value: OFF, label: "Off" }]} /></Field>
+        <Field label="An answer or papers are ready" hint="When it took a while and the app is not open in front of you."><Select value={value.answer ? "on" : OFF} onChange={(e) => void onChange({ ...value, answer: e.target.value === "on" })} options={[{ value: "on", label: "On" }, { value: OFF, label: "Off" }]} /></Field>
         <Field label="Papers still missing" hint="The last working day's, only when some are missing."><Select value={value.papers ?? OFF} onChange={(e) => void onChange({ ...value, papers: e.target.value === OFF ? null : e.target.value })} options={hours(value.papers)} /></Field>
         <Field label="Morning summary" hint="What was made, what is late, what is missing. Riyadh time, working days."><Select value={value.morning ?? OFF} onChange={(e) => void onChange({ ...value, morning: e.target.value === OFF ? null : e.target.value })} options={hours(value.morning)} /></Field>
       </>}

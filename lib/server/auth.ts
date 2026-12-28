@@ -98,9 +98,10 @@ export async function destroySession(): Promise<void> {
   store.delete(SESSION_COOKIE);
 }
 
-/** "Sign out everywhere": every session of this person ends, on every device, this one with it. */
+/** "Sign out everywhere": every session of this person ends, on every device, this one with it; no phone is told anything more. */
 export async function destroyAllSessions(userId: number): Promise<void> {
   await prisma.session.deleteMany({ where: { userId } });
+  await prisma.pushDevice.deleteMany({ where: { userId } });
   (await cookies()).delete(SESSION_COOKIE);
 }
 
