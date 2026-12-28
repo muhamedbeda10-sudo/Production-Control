@@ -1,7 +1,7 @@
 import dynamic from "next/dynamic";
 import { PageLink } from "@/components/pages/PageLink";
 import { Proposal, readAnswer, type AnswerParts, type Turn } from "hadi-ui";
-import type { AssistantAnswer } from "@/lib/domain/assistant/answer";
+import { WHY_SAID, type AssistantAnswer } from "@/lib/domain/assistant/answer";
 import { tableIn } from "@/lib/domain/assistant/drawnTable";
 import type { CardShown } from "@/lib/domain/assistant/changes";
 import type { RowEdit } from "@/lib/domain/assistant/records";
@@ -63,13 +63,14 @@ export function turnsOf(asks: readonly AskShown[], onCard: (card: CardShown, sav
       { id: `q${a.id}`, from: "person", text: a.question, ...(a.files?.length && { files: a.files }) },
       {
         id: `a${a.id}`, from: "assistant", when: a.at, state: a.state === "working" ? "writing" : a.state,
-        ...(a.error && { error: a.error }),
+        ...(a.error && { error: <span dir="auto" className="new-ask-fault">{a.error}</span> }),
         ...(a.state === "working" && a.doing && { steps: [{ label: a.doing, state: "running" as const }] }),
         ...(said && {
           answer: partsOf(said, bare),
           ...(sources.length > 0 && { basis: "From the app's records" }),
           sources: sources.map((s) => ({ label: s.title, ...(s.said && { note: s.said }), ...(s.href && !bare && { href: s.href }) })),
-          ...(buttons.length + cards.length + given.length + choices.length + noted.length > 0 && { body: <>
+          ...((buttons.length + cards.length + given.length + choices.length + noted.length > 0 || said.own) && { body: <>
+            {said.own && <p className="new-own-why" lang="ar" dir="rtl">الإجابة دي من التطبيق نفسه. {WHY_SAID[said.own]}</p>}
             {many && <Papers cards={papers} onCard={onCard} onMend={onMend} />}
             {cards.map((c) => c.paper ? many ? null : <PaperCard key={c.id} card={c} paper={c.paper} onCard={onCard} onMend={onMend} /> : <div key={c.id} className={c.state === "failed" ? "new-card-over" : undefined}><Proposal title={c.title} changes={c.changes.map(inOwnWay)} state={c.state} applyLabel={c.save} onApply={() => onCard(c, true)} onDiscard={() => onCard(c, false)} result={c.error || undefined} /></div>)}
             {choices.length > 0 && <Choices asks={said.text} choices={choices} said={after?.question} onChoose={after ? undefined : onChoose} />}

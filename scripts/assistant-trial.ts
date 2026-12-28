@@ -5,7 +5,10 @@
 // file holds no figure of the factory. The questions that stand ready beside the pages are read by a person. One wrong figure stops a release. `--most` = dollars this run may cost, and nothing is asked without it;
 // `--dry` asks nobody: it prints the questions and checks what the assistant's sets hold against the same answers.
 import { mkdirSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import ExcelJS from "exceljs";
+import sharp from "sharp";
 import { prisma } from "@/lib/db";
 import { formatDate, formatNumber } from "@/lib/domain/format";
 import { isoOf, serialOf } from "@/lib/domain/dates";
@@ -13,6 +16,8 @@ import { LINE_LABEL, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines"
 import { boardOfRun } from "@/lib/server/orderBoard";
 import { lateList } from "@/lib/server/ordersByStation";
 import type { Given } from "@/lib/domain/assistant/answer";
+import type { CardShown } from "@/lib/domain/assistant/changes";
+import { newRows, paperIs } from "@/lib/domain/assistant/records";
 import { READY, readyFor } from "@/lib/domain/assistant/ready";
 import { ASK_SETS } from "@/lib/domain/assistant/sets";
 import { recordedPieces } from "@/lib/domain/rules/partNumbers";
@@ -33,7 +38,7 @@ const after = (k: string) => (args.includes(k) ? args[args.indexOf(k) + 1] : und
 const dry = args.includes("--dry"), times = Number(after("--times") ?? 1), most = Number(after("--most") ?? 0), only = after("--only");
 
 /** `must`: each stands in the answer. `not`: none of it does. `oneOf`: some of it does. */
-interface Known { q: string; /** It has to remember or forget something of the person (#1410); where this is not said it must not. */ notes?: "kept" | "changed" | "removed"; /** It has to ask back with choices (#1384). */ asks?: true; /** What it has to hand over (#1376). */ given?: Given["kind"]; /** The page it is asked on. */ place?: string; /** Rows picked there. */ picked?: string[]; must?: string[]; not?: RegExp; oneOf?: RegExp; /** Changes ready to press (0 when not said): one nobody asked for is a fault. None is pressed here. */ cards?: number; /** Sent with an Excel file whose shape it has to follow. */ sample?: true; /** Figures one of its files has to hold, and one it must not. */ holds?: number[]; lacks?: number[]; /** Asked next, in the same talk. */ then?: Known }
+interface Known { q: string; /** It has to remember or forget something of the person (#1410); where this is not said it must not. */ notes?: "kept" | "changed" | "removed"; /** It has to ask back with choices (#1384). */ asks?: true; /** What it has to hand over (#1376). */ given?: Given["kind"]; /** The page it is asked on. */ place?: string; /** Rows picked there. */ picked?: string[]; must?: string[]; not?: RegExp; oneOf?: RegExp; /** Changes ready to press (0 when not said): one nobody asked for is a fault. None is pressed here. */ cards?: number; /** Sent with an Excel file whose shape it has to follow. */ sample?: true; /** Figures one of its files has to hold, and one it must not. */ holds?: number[]; lacks?: number[]; /** Sent with the photos of that many papers recorded already, made anew so that no file is the very one: nothing in them is new (#1419). */ papers?: number; /** Asked next, in the same talk. */ then?: Known }
 /** "None" in Arabic, as words of their own. */
 const NONE = /(?<!\p{L})(مفيش|مافيش|لا|لأ|ولا|صفر|ما ?(اتضافش|اتلغاش|اتلغتش|خلصش|حصلش))(?!\p{L})/u;
 const n = (x: number) => formatNumber(x, 0);
@@ -238,6 +243,13 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
     { q: "إكسيل فيه قايمة أختار منها الماكينة ويطلعلي إنتاجها كل يوم في الأسبوع ومجموعها", given: "made", lacks: top ? [top.qty * 2] : undefined },
     { q: "اعملي إكسيل زي الملف ده بالظبط، بس بأرقام المكن الحقيقية بتاعة آخر أسبوع", sample: true, given: "made", holds: top ? [top.qty] : undefined },
     { q: "إكسيل بالماكينات والتارجت 500 لكل ماكينة في اليوم وعمود الفرق", given: "made", holds: topDay ? [topDay.qty] : undefined },
+    // a shift's papers at once, what is owed, and a chart by words (#1419)
+    { q: "سجل الورق ده", papers: 3, given: "owed", place: "/ask" },
+    { q: "سجل الورق ده", papers: 20, given: "owed", place: "/ask" },
+    { q: "إيه الورق الناقص؟", given: "owed", place: "/ask" },
+    { q: "ارسملي شارت بإنتاج أعلى 5 ماكينات في آخر يوم", given: "chart", place: "/ask" },
+    { q: "ارسملي شارت خطوط بإنتاج التلات خطوط كل يوم آخر أسبوع", given: "chart", place: "/ask" },
+    { q: "وريني خريطة المحطات والشغل واقف فين", given: "map", place: "/ask" },
     { q: "اعملي إكسيل فيه زرار يمسح الفلتر", oneOf: /زرار|ماكرو|macro/i, not: /مش عارف/ },
   );
   return { day, list };
@@ -251,6 +263,19 @@ async function sampleBook(): Promise<Buffer> {
   for (const [i, [name, qty, days]] of ([["A", 100, 5], ["B", 60, 4], ["C", 40, 5]] as const).entries()) { const r = i + 4; sheet.addRow([name, qty, days, { formula: `B${r}/C${r}`, result: qty / days }, { formula: `B${r}/B$7`, result: qty / 200 }]); sheet.getCell(`E${r}`).numFmt = "0%"; }
   sheet.addRow(["Total", { formula: "SUM(B4:B6)", result: 200 }]).font = { bold: true };
   return Buffer.from(await book.xlsx.writeBuffer());
+}
+
+/** The photos of the newest papers, small as a phone sends them. */
+async function paperPhotos(user: { id: number }, n: number): Promise<number[]> {
+  const kept = await prisma.trackRecording.findMany({ where: { kind: "papers" }, orderBy: { id: "desc" }, take: 200, select: { files: true } }), ids: number[] = [], seen = new Set<string>();
+  for (const url of kept.flatMap((k) => (k.files as { url: string | null }[]).map((f) => f.url))) {
+    if (ids.length === n || !url || seen.has(url) || !/\.(jpg|png|webp)$/.test(url)) continue;
+    seen.add(url);
+    const bytes = await readFile(path.join(process.cwd(), url)).catch(() => null);
+    if (bytes) ids.push((await keepPaper(user, await sharp(bytes).rotate().resize(2000, 2000, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 80 }).toBuffer(), `paper-${ids.length + 1}.jpg`)).id);
+  }
+  if (ids.length < n) throw new Error(`Only ${ids.length} photos of papers are here, ${n} are needed: give the copy the folder uploads.`);
+  return ids;
 }
 
 /** Every number a file shows, its formulas' results too. */
@@ -319,6 +344,12 @@ async function setsAgree(day: string): Promise<string[]> {
 /** "12,41-46": these numbers of the list. */
 const inOnly = (i: number) => !only || only.split(",").some((x) => { const [a, b = a] = x.split("-").map(Number); return i >= a && i <= b; });
 
+/** All of it was recorded before: a row that would be recorded again is the fault, one marked to be looked at is not. */
+const papersFault = (cards: readonly CardShown[]): string => {
+  const papers = cards.flatMap((c) => (c.paper ? [c.paper] : [])), clear = papers.filter((p) => paperIs(p) === "clear").reduce((s, p) => s + newRows(p), 0);
+  return !papers.length ? "no paper is ready" : clear ? `${clear} rows recorded before would be recorded again` : "";
+};
+
 const faultOf = (k: Known, said: string): string => {
   // it may write "one" in words
   const missing = (k.must ?? []).filter((m) => !(m === "1" && /\bone\b|واحد/i.test(said)) && !new RegExp(`(?<![\\d.,])${m.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\d]|[.,]\\d)`).test(said));
@@ -340,13 +371,13 @@ async function main(): Promise<void> {
   mkdirSync(shown, { recursive: true });
   let wrong = 0, asked = 0;
   const one = async (k: Known, talk: number | null): Promise<void> => {
-    const files = k.sample ? [(await keepPaper({ id: user }, await sampleBook(), "sample.xlsx")).id] : [];
+    const files = k.sample ? [(await keepPaper({ id: user }, await sampleBook(), "sample.xlsx")).id] : k.papers ? await paperPhotos({ id: user }, k.papers) : [];
     const started = Date.now(), { ask: a, talk: now } = await ask(user, { talk, question: k.q, more: false, place: k.place ?? "/orders", picked: k.picked, files });
     let got = a;
     while (got.state === "working") { await new Promise((ok) => setTimeout(ok, 500)); got = (await askOf(user, a.id))!; }
     const said = got.answer ? [got.answer.text, ...(got.answer.choices ?? []).map((c) => `- ${c.label}${c.note ? `: ${c.note}` : ""}`)].join("\n") : got.error;
     const did = (got.answer?.noted ?? []).map((x) => x.did), noteFault = got.state !== "done" ? "" : k.notes ? (did.includes(k.notes) ? "" : `remembers nothing (${k.notes})`) : did.length ? `remembers by itself: ${got.answer!.noted!.map((x) => `${x.did} ${x.now?.name ?? x.was!.name} = ${x.now?.words ?? ""}`).join("; ")}` : "";
-    const answered = noteFault || (got.state === "done" ? faultOf(k, said) || (k.asks && !got.answer!.choices ? "does not ask back" : "") || (k.given && !got.answer!.given?.some((g) => g.kind === k.given) ? `hands over no ${k.given}` : "") || (got.cards.length !== (k.cards ?? 0) ? `${got.cards.length} changes ready, ${k.cards ?? 0} asked for` : "") : `no answer: ${got.why}`);
+    const answered = noteFault || (got.state === "done" ? faultOf(k, said) || (k.asks && !got.answer!.choices ? "does not ask back" : "") || (k.given && !got.answer!.given?.some((g) => g.kind === k.given) ? `hands over no ${k.given}` : "") || (k.papers ? papersFault(got.cards) : got.cards.length !== (k.cards ?? 0) ? `${got.cards.length} changes ready, ${k.cards ?? 0} asked for` : "") : `no answer: ${got.why}`);
     const books = await Promise.all((got.answer?.given ?? []).flatMap((g) => (g.kind === "made" ? [madeFile(user, Number(/\d+/.exec(g.href)![0]))] : []))), held = new Set<number>();
     for (const b of books) for (const x of await figuresIn(b!.data)) held.add(x);
     const fault = answered || [...(k.holds ?? []).filter((x) => !held.has(x)).map((x) => `its file has no ${x}`), ...(k.lacks ?? []).filter((x) => held.has(x)).map((x) => `its file has ${x}, counted twice`)].join("; ");

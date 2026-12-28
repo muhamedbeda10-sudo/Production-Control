@@ -1,0 +1,9 @@
+/* The questions the app answers by itself, over the box while the assistant is shut. */
+.new-own-ready { display: grid; gap: var(--hd-space-2); inline-size: 100%; }
+.new-own-ready > b { justify-self: stretch; }
+.new-own-ready > .hd-row { flex-wrap: wrap; }
+.new-own-ready .hd-btn { white-space: normal; text-align: start; }
+/* why the app answered in the assistant's place, under its answer */
+.new-own-why { color: var(--hd-muted); }
+/* why there is no answer, the way its letters run */
+.new-ask-fault { display: block; }

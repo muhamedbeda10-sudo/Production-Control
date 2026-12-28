@@ -201,9 +201,9 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", { timeout: 40_000
 
   it("stops at the month's limit, also between two steps", async () => {
     await db.assistantSetup.update({ where: { id: 1 }, data: { monthMost: 0.01 } });
-    expect(await ask(model({ ...call("explain", { words: "late" }), used: { ...USED, read: 9000 } }, text("x")), "late?")).toMatchObject({ state: "failed", why: "month" });
-    await expect(T.ask(owner, { talk: null, question: "late?", more: false, place: "" }, model())).rejects.toThrow(/limit is reached/);
-    expect(await T.assistantState()).toMatchObject({ blocked: expect.stringMatching(/limit/) });
+    expect(await ask(model({ ...call("explain", { words: "late" }), used: { ...USED, read: 9000 } }, text("x")), "why late?")).toMatchObject({ state: "failed", why: "month" });
+    await expect(T.ask(owner, { talk: null, question: "late?", more: false, place: "" }, model())).rejects.toThrow(/حد الشهر/);
+    expect(await T.assistantState()).toMatchObject({ blocked: expect.stringMatching(/حد الشهر/) });
   });
 
   it("prepares a change and saves nothing before the press; the press saves it once, and the next question knows", async () => {
@@ -408,10 +408,19 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", { timeout: 40_000
 
   it("a key that is refused is kept for Setup and gone with the next answer", async () => {
     const { Away } = await import("@/lib/server/assistant/provider");
-    expect(await ask(model(() => { throw new Away("key"); }), "late?")).toMatchObject({ why: "key" });
-    expect((await T.assistantState()).trouble).toMatch(/key/);
+    expect(await ask(model(() => { throw new Away("key"); }), "why late?")).toMatchObject({ why: "key" });
+    expect((await T.assistantState()).trouble).toMatch(/المفتاح/);
     await ask(model(text("Nothing.")), "late?");
     expect((await T.assistantState()).trouble).toBe("");
+  });
+
+  it("a provider that refuses leaves what the app can answer by itself to the app, and nothing else", async () => {
+    const { Away } = await import("@/lib/server/assistant/provider"), refused = () => model(() => { throw new Away("credit"); });
+    const own = await ask(refused(), "ايه انتاجيه النهارده");
+    expect(own).toMatchObject({ state: "done", why: null, answer: { own: "credit", next: [], sources: [] } });
+    expect(own.answer!.text).toMatch(/\d|مفيش|الحساب/);
+    expect((await T.assistantState()).trouble).toMatch(/رصيد/);
+    expect(await ask(refused(), "انتاج Punch 2 النهارده")).toMatchObject({ state: "failed", why: "credit", answer: null });
   });
 
   it("an empty answer is asked for once more and never kept", async () => {

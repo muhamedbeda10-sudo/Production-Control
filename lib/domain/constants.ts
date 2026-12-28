@@ -2,7 +2,7 @@
 
 /** All tracked components. CF/TC/TN/CB sit on every transformer; AR (Arrester
  *  Bracket) and MB (Mono Box) are CONDITIONAL — present only on orders whose
- *  KVA / rating match the rules below (see itemApplies). Order matters for
+ *  KVA / rating call for them. Order matters for
  *  display column order. */
 export const ITEMS = ["CF", "TC", "TN", "CB", "AR", "MB"] as const;
 export type Item = (typeof ITEMS)[number];
@@ -84,7 +84,7 @@ export function isItem(x: string): x is Item {
  *  Everything upstream (Cut, Welding) is unaffected. */
 export const PAINT_EXEMPT = ["CF"] as const;
 /** The department a component's FINISH is recorded at: shot blast for the
- *  core frame, painting for everything else (stageItemError's rule). */
+ *  core frame, painting for everything else. */
 export function finishDeptOf(item: string): "ShotBlast" | "Painting" {
   return isPaintExempt(item) ? "ShotBlast" : "Painting";
 }

@@ -22,6 +22,8 @@ export interface AssistantAnswer {
   look?: LookAsk;
   /** What the app hands over under it. */
   given?: Given[];
+  /** The app wrote it from its own reads, because the assistant could not be reached: why (#1420). */
+  own?: Why;
   /** What it remembered or forgot with it, each to be taken back under it. */
   noted?: Noted[];
 }
@@ -52,23 +54,25 @@ export interface SheetSeen { name: string; rtl: boolean; rows: (CellSeen | null)
 export interface ChartSeen { input: string; fill: string[]; ink: string[] }
 
 export type AskState = "working" | "done" | "failed" | "stopped";
-export type Why = "month" | "away" | "key" | "credit" | "off" | "right" | "unsure" | "long" | "declined" | "steps" | "fault";
+export type Why = "month" | "away" | "key" | "credit" | "limit" | "off" | "right" | "unsure" | "long" | "declined" | "steps" | "fault";
 
+/** In the words he speaks: it is he who has to do something about it (#1420). */
 export const WHY_SAID: Readonly<Record<Why, string>> = {
-  month: "The month's limit is reached. It answers again on the first of the month, or when the limit in Setup is raised.",
-  away: "The assistant's service does not answer just now. Try again in a minute.",
-  key: "The assistant's key is not accepted. It has to be put right on the server.",
-  credit: "The credit of the assistant's account is used up. It answers again once it is topped up.",
-  off: "The assistant is not connected yet.",
-  right: "This account may not use the assistant.",
-  unsure: "It could not write an answer whose every figure comes from the records, so none is shown. Ask it another way.",
-  long: "The answer grew too long. Ask for a part of it.",
-  declined: "The assistant does not answer this question.",
-  steps: "It would have to look up too much for this. Ask for a part of it.",
-  fault: "Something went wrong on our side. Ask again.",
+  month: "حد الشهر اللي حطيته للمساعد خلص. يرجع يجاوب أول الشهر، أو لما ترفع الحد من الإعدادات على الكمبيوتر.",
+  away: "المساعد مش بيرد دلوقتي. جرّب تاني بعد دقيقة.",
+  key: "الحساب اللي المساعد شغال بيه مش قابل المفتاح. لازم يتظبط على السيرفر.",
+  credit: "رصيد الحساب اللي المساعد شغال بيه عند Anthropic خلص. اشحنه من صفحة Billing هناك ويرجع يجاوب على طول.",
+  limit: "الحساب اللي المساعد شغال بيه وصل لحد الصرف المحطوط عند Anthropic. ارفعه من صفحة Limits هناك، أو استنى أول الشهر.",
+  off: "المساعد لسه مش متوصل.",
+  right: "الحساب ده ما يستخدمش المساعد.",
+  unsure: "ما قدرش يكتب إجابة كل رقم فيها من المتسجل، فما عرضش حاجة. اسأله بطريقة تانية.",
+  long: "الإجابة طولت زيادة. اسأل عن جزء منها.",
+  declined: "المساعد ما بيجاوبش على السؤال ده.",
+  steps: "السؤال ده محتاج بحث كتير أوي. اسأل عن جزء منه.",
+  fault: "حصلت مشكلة عندنا. اسأل تاني.",
 };
 /** These end no question alone: the box is closed until somebody puts them right. */
-export const BLOCKS: ReadonlySet<Why> = new Set(["month", "key", "credit", "off", "right"]);
+export const BLOCKS: ReadonlySet<Why> = new Set(["month", "key", "credit", "limit", "off", "right"]);
 
 export const QUESTION_MOST = 2000, TITLE_MOST = 80;
 /** A talk is gone this many days after its last question, unless it is pinned. */

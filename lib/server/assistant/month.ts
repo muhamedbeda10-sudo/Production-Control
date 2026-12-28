@@ -27,7 +27,7 @@ export async function spend(cost: number, asks: number, now = new Date()): Promi
   await prisma.assistantSpend.upsert({ where: { day }, create: { day, cost, asks }, update: { cost: { increment: cost }, asks: { increment: asks } } });
 }
 
-/** What the provider last refused for (`key`, `credit`), or "" once it takes a question again. */
-export async function trouble(why: "" | "key" | "credit"): Promise<void> {
+/** What the provider last refused for (`key`, `credit`, `limit`), or "" once it takes a question again. */
+export async function trouble(why: "" | "key" | "credit" | "limit"): Promise<void> {
   await prisma.assistantSetup.updateMany({ where: { id: 1, trouble: { not: why } }, data: { trouble: why } });
 }

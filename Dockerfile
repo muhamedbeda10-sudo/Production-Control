@@ -12,7 +12,7 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY . .
 # the version open pages compare with the server's to pick up a new deploy
-# (next.config.ts → components/UpdateNotice.tsx); the deploy passes the commit
+# (next.config.ts → components/newVersion.ts); the deploy passes the commit
 ARG APP_VERSION=""
 ENV APP_VERSION=$APP_VERSION
 # the build does not touch the database: migrations run when the container starts

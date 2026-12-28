@@ -17,10 +17,10 @@ export default function Owed({ day, papers }: { day: string; /** Moves when a pa
   return (
     <section className="new-owed" aria-label="The papers of the day">
       <header><b>Papers of {formatDayShort(day)}</b><span data-left={left || undefined}>{left ? `${formatFigure(left)} missing` : "None missing"}</span></header>
-      <table>
+      <div className="new-scroll"><table>
         <thead><tr><th scope="col">Department</th>{OWED_SHIFTS.map((s) => <th key={s} scope="col">{s}</th>)}</tr></thead>
         <tbody>{data.rows.map((r) => <tr key={r.dept}><th scope="row" dir="auto">{r.dept}</th>{OWED_SHIFTS.map((s) => <td key={s}><span data-is={r[s]}>{SAID[r[s]]}</span></td>)}</tr>)}</tbody>
-      </table>
+      </table></div>
       {quiet.length > 0 && <p><b>Machines that usually work and wrote nothing:</b> {quiet.map((m) => `${m.machine} ${m.shift}`).join(", ")}</p>}
     </section>
   );

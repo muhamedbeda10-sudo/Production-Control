@@ -4,6 +4,7 @@
 .new-owed > header > b { font-size: 17px; }
 .new-owed > header > span { color: var(--hd-success); font-weight: 600; }
 .new-owed > header > span[data-left] { color: var(--hd-danger); }
+.new-owed > .new-scroll { overflow-x: auto; }
 .new-owed table { inline-size: 100%; border-collapse: collapse; }
 .new-owed :is(th, td) { padding: var(--hd-space-2) var(--hd-space-3); border-block-start: 1px solid var(--hd-border); text-align: start; font-weight: 400; }
 .new-owed thead th { color: var(--hd-muted); font-size: var(--hd-fs-note); }

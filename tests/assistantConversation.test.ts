@@ -75,6 +75,26 @@ describe("a change it prepared", () => {
   });
 });
 
+const ask5 = (a: Partial<AskShown>) => row(5, a);
+describe("papers saved with one press (#1419)", () => {
+  const row = (looks: string[] = [], held?: string) => ({ kind: "production" as const, at: 0, cells: {}, looks, ...(held && { held }) });
+  const paper = (id: number, rows: object[], state = "waiting") => ({ ...CARD, id, state, paper: { day: "2026-12-08", shift: "Day", rows } }) as unknown as import("@/lib/domain/assistant/changes").CardShown;
+  const open = async (cards: ReturnType<typeof paper>[]) => { asks[5] = ask5({ state: "done", cards }); talks = [{ id: 1, title: "x", asks: [5] }]; await c.openTalk(1); return look().asks[0].cards; };
+  const pressed = () => actions.decideAssistantCard.mock.calls.map(([x]) => (x as { id: number }).id);
+  it("are saved one after the other, and one that failed does not stop the rest", async () => {
+    actions.decideAssistantCard.mockImplementation(async ({ id }: { id: number }) => ({ ok: true, data: paper(id, [row()], id === 2 ? "failed" : "done") }));
+    await c.pressPapers(await open([paper(1, [row()]), paper(2, [row()]), paper(3, [row()])]));
+    expect(pressed()).toEqual([1, 2, 3]);
+    expect(look().asks[0].cards.map((x) => x.state)).toEqual(["done", "failed", "done"]);
+  });
+  it("made anew behind the one before are saved once more only while they are clear", async () => {
+    actions.decideAssistantCard.mockImplementation(async ({ id }: { id: number }) => ({ ok: true, data: id === 1 ? paper(11, [row()]) : id === 2 ? paper(12, [row(["look at it"])]) : id === 3 ? paper(13, [row([], "on another paper")]) : paper(id, [row()], "done") }));
+    await c.pressPapers(await open([paper(1, [row()]), paper(2, [row()]), paper(3, [row()])]));
+    expect(pressed()).toEqual([1, 11, 2, 3]);
+    expect(look().asks[0].cards.map((x) => [x.id, x.state])).toEqual([[11, "done"], [12, "waiting"], [13, "waiting"]]);
+  });
+});
+
 describe("the open conversation", () => {
   it("follows a question to its answer, and takes the name it got", async () => {
     await c.send({ question: "q", ...where });
