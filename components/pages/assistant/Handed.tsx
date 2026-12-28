@@ -10,6 +10,7 @@ import { usePanelRead } from "@/components/pages/panel/usePanelRead";
 import { paperKindOf } from "@/components/PaperIcon";
 import type { Given } from "@/lib/domain/assistant/answer";
 import type { OrderPanel } from "@/lib/server/panel/order";
+import DayMade from "./DayMade";
 import Drawing from "./Drawing";
 import KeptList from "./KeptList";
 import MadeFile from "./MadeFile";
@@ -35,7 +36,7 @@ export default function Handed({ given, papers: pressed, bare }: { given: readon
   return (
     <div className="new-handed">
       {papers.length > 0 && <Papers papers={papers} />}
-      {given.map((g) => g.kind === "order" ? <OrderPicture key={g.href} href={g.href} title={g.title} /> : g.kind === "report" ? <ReportFile key={g.href} {...g} /> : g.kind === "made" ? <MadeFile key={g.href} {...g} /> : g.kind === "drawing" ? <Drawing key={g.html} {...g} /> : g.kind === "kept" ? <KeptList key="kept" /> : g.kind === "owed" ? <Owed key={`owed ${g.day}`} day={g.day} papers={pressed} /> : g.kind === "chart" ? <Chart key={g.input} {...g} /> : g.kind === "map" ? <StationMap key={`map ${g.day}`} {...g} bare={bare} /> : null)}
+      {given.map((g) => g.kind === "order" ? <OrderPicture key={g.href} href={g.href} title={g.title} /> : g.kind === "report" ? <ReportFile key={g.href} {...g} /> : g.kind === "made" ? <MadeFile key={g.href} {...g} /> : g.kind === "drawing" ? <Drawing key={g.html} {...g} /> : g.kind === "kept" ? <KeptList key="kept" /> : g.kind === "owed" ? <Owed key={`owed ${g.day}`} day={g.day} papers={pressed} /> : g.kind === "chart" ? <Chart key={g.input} {...g} /> : g.kind === "map" ? <StationMap key={`map ${g.day}`} {...g} bare={bare} /> : g.kind === "dayMade" ? <DayMade key={`made ${g.day}`} {...g} /> : null)}
     </div>
   );
 }

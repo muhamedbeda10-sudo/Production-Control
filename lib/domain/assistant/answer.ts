@@ -1,5 +1,6 @@
 // What a finished answer of the assistant holds, and the words for a question that got none (ADR 0142).
 
+import type { DeptPart } from "@/lib/tracking/deptParts";
 import type { Noted } from "./kept";
 import type { LookAsk } from "@/lib/domain/look";
 import type { ProductLine } from "@/lib/domain/lines";
@@ -45,7 +46,14 @@ export type Given =
   /** A chart drawn by the app's own kit (#1419), its rows in `input`. */
   | { kind: "chart"; title: string; input: string }
   /** The map of the stations on a day (#1419), read by the page itself. */
-  | { kind: "map"; day: string; line: ProductLine | null };
+  | { kind: "map"; day: string; line: ProductLine | null }
+  /** What each department of a day made, by line (#1425). */
+  | { kind: "dayMade"; day: string; lines: LineMade[] };
+
+/** A line's day: its whole units finished, and its departments in the order the work goes through them. */
+export interface LineMade { line: ProductLine; made: number; target: number | null; depts: DeptMade[] }
+/** `none`: why it shows nothing: its paper is missing, its rows were taken off, or nothing was recorded for it. */
+export interface DeptMade { /** "cut", "weld", "blast", "paint". */ key: string; name: string; none: "paper" | "off" | "work" | null; parts: DeptPart[] }
 
 /** The corner of a made sheet as the chat draws it. */
 export interface CellSeen { t: string; fill?: string; ink?: string; bold?: boolean; align?: "left" | "center" | "right"; wide?: number }

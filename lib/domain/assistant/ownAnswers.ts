@@ -1,4 +1,5 @@
-import type { Why } from "./answer";
+import { formatFigure } from "@/lib/domain/format";
+import type { LineMade, Why } from "./answer";
 
 // What the app answers by itself while the assistant cannot (#1375, #1420): from its own reads, asked of no model.
 
@@ -39,4 +40,11 @@ export function ownFor(question: string, place = ""): OwnAnswer | null {
   if (has(PAPERS) && said.some((w) => w.includes("ناقص")) && only(SMALL, PAPERS, MISSING)) return "owed";
   if ((has(FILE) || has(REPORT)) && has(MADE) && only(SMALL, GIVE, FILE, REPORT, MADE)) return "report";
   return null;
+}
+
+const PAINT_NONE = { paper: "ورق الدهان ناقص", off: "صفوف الدهان اتشالت", work: "مفيش دهان متسجل" } as const;
+/** A line's whole units; none of them with no painting recorded is no figure of the work, so it says why (#1425). */
+export function finishedSaid({ line, made, target, depts }: LineMade): string {
+  const none = made ? null : depts.find((d) => d.key === "paint")?.none;
+  return none ? `= ${line} | – | ${PAINT_NONE[none]}` : `= ${line} | ${formatFigure(made)} | ${target ? `التارجت ${formatFigure(target)}` : "من غير تارجت"}`;
 }

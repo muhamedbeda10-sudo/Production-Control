@@ -6,7 +6,10 @@ import { componentName } from "@/lib/domain/componentName";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import type { PageDay } from "@/lib/domain/pageDay";
 import { machineWorkCentre, WORK_CENTRE_LABEL } from "@/lib/domain/shifts";
+import { rowsOfLine } from "@/lib/domain/lv";
+import { norm } from "@/lib/tracking/partsMap";
 import { prisma } from "@/lib/db";
+import type { DeptMade } from "@/lib/domain/assistant/answer";
 import { dayDepts, type DeptDayRow } from "@/lib/tracking/dayDepts";
 import { dayMachines, type DayMachine } from "@/lib/tracking/dayMachines";
 import { isOff } from "@/lib/tracking/engine";
@@ -85,6 +88,29 @@ export async function dayDeptOf(d: Shown, line: ProductLine, key: string, now = 
   const row = deptRows(d, [line], { run, feed, owed, facts, offDays }).find((r) => r.key === key);
   return row ? { shares: row.cells[line], cells: facts.depts } : null;
 }
+
+/** What each department made on a day, both shifts, by line, and why one shows nothing (#1425): Today's own rows. Delivery
+ *  is not made here, so it is left out. */
+export async function deptsMade(day: string, lines: readonly ProductLine[], now = new Date()): Promise<Map<ProductLine, DeptMade[]> | null> {
+  const d: Shown = { day, shift: "full" };
+  const [run, feed, owed, facts, offDays] = await Promise.all([engineTracker(day), recordsFeed(day, day), owedPapers(day, "full", now), factsOf(d), offDaysNow()]);
+  if (!run || !feed || !facts) return null;
+  const rows = deptRows(d, lines, { run, feed, owed, facts, offDays });
+  // the same reading over the rows that were taken off. The engine says no line of them and a box's FG reads as a panel's,
+  // so theirs is the line whose plan holds the order or the FG; one that no plan names gives no reason
+  const planned = new Map((["LV", "MB"] as const).flatMap((line) => rowsOfLine(run.lv, line).flatMap((r) => [r.fgCode ?? "", r.mo].filter(Boolean).map((k) => [norm(k), line] as const))));
+  const gone = feed.entries.flatMap((e) => {
+    const line = !e.voided ? null : planned.get(norm(e.mo)) ?? planned.get(norm(e.fg)) ?? (e.line === "TR" && (e.bom || /^(FG-\d|TX-)/i.test(e.fg)) ? e.line : null);
+    return line ? [{ ...e, line }] : [];
+  });
+  const off = dayDepts({ facts: facts.depts, lines, mtrTo: null, works: true, waits: [], came: { papers: gone, missing: [], mtr: false } });
+  return new Map(lines.map((line) => [line, rows.flatMap((r, i) => (r.key === "deliver" ? [] : r.cells[line].map((c, at): DeptMade => ({
+    key: r.key, name: c.word ? STEP_NAME[c.word] ?? r.label : r.label,
+    none: c.state === "made" ? null : off[i].cells[line][at].state === "made" ? "off" : c.state === "nopaper" ? "paper" : "work",
+    parts: c.parts,
+  }))))]));
+}
+const STEP_NAME: Record<string, string> = { cut: "Cutting", pressed: "Pressing", bent: "Bending" };
 
 /** What the person may not open is not named. Null while nothing is recorded. */
 export async function todayPage(d: PageDay, { lines, records, floor }: TodaySees, now = new Date()): Promise<TodayPage | null> {
