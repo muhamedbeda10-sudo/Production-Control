@@ -70,6 +70,13 @@ export function projectsOf(rows: readonly ProgramRow[]): Map<string, Project> {
 }
 export const projectOf = (projects: ReadonlyMap<string, Project>, fg: unknown): Project | undefined => (projects.size ? projects.get(key(fg)) : undefined);
 
+/** One word for a program however a paper names it (its number, its name, another name), to compare two papers' rows;
+ *  null = the row is no program's. */
+export function programWord(projects: ReadonlyMap<string, Project>, stage: unknown, fg: unknown, part: unknown): string | null {
+  const p = key(stage) === "cutting" ? projectOf(projects, fg) : undefined, of = p?.named(part) ?? [];
+  return of.length ? `program ${of.map((i) => p!.programs[i].no).join(", ")}` : null;
+}
+
 /** Runs shared by several programs, given to the ones run least first: they end as even as they can. */
 function spread(runs: number[], of: readonly number[], q: number): void {
   const at = [...of].sort((a, b) => runs[a] - runs[b] || a - b);

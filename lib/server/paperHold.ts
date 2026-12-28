@@ -1,5 +1,6 @@
 import "server-only";
 import { formatFigure } from "@/lib/domain/format";
+import { programWord, projectsOf } from "@/lib/domain/rules/cuttingPrograms";
 import { normMo } from "@/lib/domain/mo";
 import type { PaperFile } from "@/lib/server/paperIntake";
 import { paperRowFlags } from "@/lib/server/paperIntake";
@@ -75,13 +76,16 @@ export async function foundOf(rows: Rows, files: readonly PaperFile[], beside: r
 
 async function logStands(log: readonly LogDraft[], beside: readonly Beside[], apart: readonly LogDraft[]): Promise<Stand[]> {
   if (!log.length) return [];
-  const days = new Set(log.map((r) => r.date)), [recorded, run] = await Promise.all([recordedRows(), engineTracker()]);
+  const days = new Set(log.map((r) => r.date)), [recorded, run, inputs] = await Promise.all([recordedRows(), engineTracker(), trackingInputs()]);
   const boms = new Map([...(run?.tr ?? []), ...(run?.lv ?? [])].map((r) => [normMo(r.mo), r.bom])), bomOf = (mo: string) => (mo ? boms.get(normMo(mo)) ?? "" : "");
-  const mine = log.map((r) => workOf(r, bomOf));
-  const known = recorded.filter((e) => !e.voided && !e.extra && e.qty !== null && days.has(e.day)).map((e) => workOf(logDraftOf({ ...e, date: e.day }), bomOf, paperOf(e.source)));
-  const others = new Set(apart.length ? meetRows(known)(apart.map((r) => workOf(r, bomOf))).flatMap((m) => m.same ?? []) : []);
+  // a cutting program is written by its number, its name or another word: compared, it is one (ADR 0150)
+  const projects = projectsOf(inputs?.settings.programs ?? []), fgs = new Map((run?.lv ?? []).map((r) => [normMo(r.mo), r.fgCode]));
+  const work = (r: LogDraft, where?: string, card?: number) => workOf({ ...r, part: programWord(projects, r.stage, r.fg || (r.mo ? fgs.get(normMo(r.mo)) : ""), r.part) ?? r.part }, bomOf, where, card);
+  const mine = log.map((r) => work(r));
+  const known = recorded.filter((e) => !e.voided && !e.extra && e.qty !== null && days.has(e.day)).map((e) => work(logDraftOf({ ...e, date: e.day }), paperOf(e.source)));
+  const others = new Set(apart.length ? meetRows(known)(apart.map((r) => work(r))).flatMap((m) => m.same ?? []) : []);
   // what a paper before this one repeats stands for this one too: three papers may write one piece of work
-  const meet = meetRows([...known.filter((r) => !others.has(r)), ...beside.flatMap((b) => b.log.map((r) => workOf(r, bomOf, `${b.name}${BESIDE}`, b.id)))]);
+  const meet = meetRows([...known.filter((r) => !others.has(r)), ...beside.flatMap((b) => b.log.map((r) => work(r, `${b.name}${BESIDE}`, b.id)))]);
   // a row the person said is another work takes nothing from the others
   const out: Stand[] = log.map(() => ({}));
   for (const sure of [false, true]) {

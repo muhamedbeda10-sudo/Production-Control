@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { programsState, projectOf, projectsOf, type ProgramRow } from "./cuttingPrograms";
+import { programWord, programsState, projectOf, projectsOf, type ProgramRow } from "./cuttingPrograms";
 
 // A made-up project of four programs: two of thin sheet whose papers write no number, a door and a canopy.
 const row = (no: number, name: string, x: Partial<ProgramRow> = {}): ProgramRow => ({ fg: "FG-X-1", no, name, also: "", thickness: 2, minutes: 10, machine: "Punch 1", fromDay: "2026-12-27", ...x });
@@ -25,6 +25,12 @@ describe("ADR 0150: a panel's units from its cutting programs", () => {
     expect(p.named("")).toEqual([]);
     const q = projectOf(projectsOf([row(1, "BACK"), row(2, "TOP", { also: "Back" })]), "FG-X-1")!;
     expect(q.named("back")).toEqual([0]);
+  });
+  it("one program under its number, its name or another name is one word when two papers are compared", () => {
+    const all = projectsOf(LIST), word = (part: string, stage = "Cutting", fg = "fg-x-1") => programWord(all, stage, fg, part);
+    expect(["3", "Program 3", "LEFT DOOR-003", "left door"].map((w) => word(w))).toEqual(Array(4).fill("program 3"));
+    expect(word("Thin sheet")).toBe("program 1, 2");
+    expect([word("right door"), word("3", "Bending"), word("3", "Cutting", "FG-Y-1")]).toEqual([null, null, null]);
   });
   it("a project counts from the earliest day of its rows; none with no day", () => {
     expect(projectOf(projectsOf([row(1, "A", { fromDay: "" }), row(2, "B", { fromDay: "2026-12-30" })]), "FG-X-1")?.from).toBe("2026-12-30");
