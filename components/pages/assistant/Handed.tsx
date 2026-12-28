@@ -14,6 +14,8 @@ import DayMade from "./DayMade";
 import Drawing from "./Drawing";
 import KeptList from "./KeptList";
 import MadeFile from "./MadeFile";
+import Morning from "./Morning";
+import Owed from "./Owed";
 import PaperDialog from "./PaperDialog";
 import ReportFile from "./ReportFile";
 import type { Taken } from "./TakeFile";
@@ -32,7 +34,7 @@ export default function Handed({ given }: { given: readonly Given[] }) {
   return (
     <div className="new-handed">
       {papers.length > 0 && <Papers papers={papers} />}
-      {given.map((g) => g.kind === "order" ? <OrderPicture key={g.href} href={g.href} title={g.title} /> : g.kind === "report" ? <ReportFile key={g.href} {...g} /> : g.kind === "made" ? <MadeFile key={g.href} {...g} /> : g.kind === "drawing" ? <Drawing key={g.html} {...g} /> : g.kind === "kept" ? <KeptList key="kept" /> : g.kind === "dayMade" ? <DayMade key={g.day} {...g} /> : null)}
+      {given.map((g) => g.kind === "order" ? <OrderPicture key={g.href} href={g.href} title={g.title} /> : g.kind === "report" ? <ReportFile key={g.href} {...g} /> : g.kind === "made" ? <MadeFile key={g.href} {...g} /> : g.kind === "drawing" ? <Drawing key={g.html} {...g} /> : g.kind === "kept" ? <KeptList key="kept" /> : g.kind === "owed" ? <Owed key={`owed ${g.day}`} day={g.day} /> : g.kind === "dayMade" ? <DayMade key={`made ${g.day}`} {...g} /> : g.kind === "morning" ? <Morning key="morning" {...g} /> : null)}
     </div>
   );
 }

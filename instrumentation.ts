@@ -7,9 +7,11 @@ import type { Instrumentation } from "next";
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   const port = process.env.PORT || "3000";
-  setTimeout(() => {
-    fetch(`http://127.0.0.1:${port}/api/tracking/warm`).catch((e) => console.error("tracking: warm-up failed", e));
+  // the app's clock starts with it too (lib/server/clock.ts), so a server that was not listening yet is asked again
+  const ask = (left: number) => setTimeout(() => {
+    fetch(`http://127.0.0.1:${port}/api/tracking/warm`).catch((e) => { if (left) ask(left - 1); else console.error("tracking: warm-up failed", e); });
   }, 3000);
+  ask(20);
 }
 
 /** A page, an action or a route that failed with nobody to catch it (its person sees the error page): kept in ErrorLog

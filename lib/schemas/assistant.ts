@@ -56,3 +56,9 @@ export const keepSchema = z.object({ id: optionalId, kind: z.enum(KEPT_KINDS, { 
   if (typeof k === "string") { ctx.addIssue({ code: "custom", message: k }); return z.NEVER; }
   return { id: x.id, kept: k };
 });
+
+/** A phone that said yes to notices (#1429): what its browser gave. Where it may point is lib/domain/notices.ts. */
+const endpoint = z.string().max(1000);
+const URL64 = /^[A-Za-z0-9_-]+={0,2}$/;
+export const phoneSchema = z.object({ endpoint, p256dh: z.string().max(200).regex(URL64), auth: z.string().max(100).regex(URL64), first: z.boolean() });
+export const phoneGoneSchema = z.object({ endpoint });

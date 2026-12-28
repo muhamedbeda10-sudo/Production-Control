@@ -40,6 +40,7 @@ model User {
   apiTokens    ApiToken[]
   assistantTalks AssistantTalk[]
   assistantKept  AssistantKept[]
+  pushDevices PushDevice[]
 }
 
 // A person's own view settings — the Plan Tracker's columns, folded and
@@ -210,6 +211,10 @@ model AppState {
   // ai_reader's password (the API's query tool), made by the migration that created the login and never written
   // anywhere else.
   dbPassword String   @default("")
+  // the app's own pair of keys for the browsers' push services (ADR 0149), made once by the app; the private one is
+  // read by lib/server/notices.ts alone
+  pushPublic  String  @default("")
+  pushPrivate String  @default("")
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 }
@@ -1141,6 +1146,24 @@ model AssistantKept {
   updatedAt DateTime @updatedAt
 
   @@unique([userId, kind, name])
+}
+
+// A phone that said yes to notices (#1429, ADR 0149): where its browser's push service takes them and the keys they are
+// written with. "papersDay" / "morningDay" = the last day each of the two went to it. Private: not in ai_reader's reach.
+model PushDevice {
+  id         Int      @id @default(autoincrement())
+  userId     Int
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint   String   @unique
+  p256dh     String
+  auth       String
+  papersDay  String   @default("")
+  morningDay String   @default("")
+  createdAt  DateTime @default(now())
+  // the app was opened on it: one not opened for a month is left alone
+  seenAt     DateTime @default(now())
+
+  @@index([userId])
 }
 
 /// What was asked of a department (#1345, ADR 0146): "qty" units of the component "part" (its column's key) at "station"
