@@ -1,17 +1,20 @@
 import "server-only";
 import type { User } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { formatPeriod } from "@/lib/domain/dateSlicer";
+import { addDaysISO, formatPeriod } from "@/lib/domain/dateSlicer";
 import { formatDate } from "@/lib/domain/format";
 import { LINE_LABEL } from "@/lib/domain/lines";
 import { audited } from "@/lib/server/audited";
+import { FLOW_DAYS } from "@/lib/server/componentFlow";
+import { factDaysExact } from "@/lib/server/facts";
 import { getReport } from "./store";
 import { fileNameOf, specFor, variantOf } from "@/lib/domain/reports/output";
-import { ctxOf, pageView, reportArgs, type ReportArgs, type SectionView } from "./view";
+import { argsFor, ctxOf, pageView, reportArgs, type ReportArgs, type SectionView } from "./view";
 import { queriesOf } from "@/lib/domain/reports/run";
 import { sourceOf } from "@/lib/domain/reports/sources";
 import type { PageSpec } from "@/lib/domain/reports/spec";
-import { pickKey, reportWorkbookOf, SHIFTS } from "./excel";
+import { bookOf } from "./bookThread";
+import { pickKey, SHIFTS } from "./excel";
 import { XLSX_TYPE } from "@/lib/excel/workbook";
 
 // A report's Excel export (ADR 0107, #802): the same views the screen shows, every page, made at once from the report
@@ -42,6 +45,27 @@ export function baseOf(req: Request): string {
 /** How many recorded days a one-day file's Day cell lists: its day and those before it (the facts keep a week's shifts). */
 const DAY_CELL_DAYS = 7;
 
+/** The sources that read the stored days of a period; those that ask the component flow read
+ *  FLOW_DAYS before theirs too, a month beside the one before it both. */
+const OF_PERIOD = new Set(["factStages", "factParts", "factPapers"]), OF_FLOW = new Set(["bottlenecks", "componentFinish", "forecastChecks", "orderFollow", "weekPlan", "dayThings"]);
+
+/** A file is kept and sent, so the stored days it reads are made exact first: a page may show an older day as it stood a minute
+ *  before the last paper (lib/server/facts.ts). */
+async function exactDays(queries: ReturnType<typeof queriesOf>, looks: readonly ReportArgs[], byShift: boolean, now: Date): Promise<void> {
+  const days = new Set<string>();
+  let shifts = false;
+  for (const args of looks) for (const q of queries) {
+    const src = sourceOf(q.source), flow = OF_FLOW.has(q.source);
+    if (!src || (!flow && !OF_PERIOD.has(q.source) && src.grain !== "day")) continue;
+    const s = argsFor(q, args, now);
+    const from = flow ? addDaysISO(s.from, -FLOW_DAYS)
+      : q.source === "monthCompare" ? `${addDaysISO(`${s.from.slice(0, 7)}-01`, -1).slice(0, 7)}-01` : s.from;
+    for (const d of args.days) if (d >= from && d <= s.to) days.add(d);
+    shifts ||= byShift && src.takes.includes("shift");
+  }
+  if (days.size) await factDaysExact(days, shifts);
+}
+
 export async function exportReport(user: User, slug: string, sp: Search, base: string, now = new Date()): Promise<ReportExport> {
   const report = await getReport(slug);
   if (!report) return { ok: false, status: 404, error: `No report "${slug}".` };
@@ -68,6 +92,9 @@ export async function exportReport(user: User, slug: string, sp: Search, base: s
   const ownDay = oneDay && periodDays.length > 1 ? args.to : "";
   const span = ownDay ? { from: periodDays[0], to: args.to } : { from: args.from, to: args.to };
   const dayed = (p: PageSpec) => periodDays.length > 1 && queries(p).some((q) => { const s = sourceOf(q.source); return !!s && !q.offset && q.window === undefined && (s.grain === "period" || !!s.days || s.takes.includes("day")); });
+  // the file's own look, and each day its Day cell shows
+  const looks = [{ ...args, ...span }, ...(spec.pages.some(dayed) ? periodDays : []).map((d) => ({ ...args, day: d, from: d, to: d }))];
+  await exactDays(spec.pages.flatMap(queries), looks, !!spec.excelNav?.shift || args.shift !== "full", now);
   const pages = await Promise.all(spec.pages.map(async (p) => {
     const sections = await pageView(p, args, ctxOf(args, slug, p.id), now, true);
     const shifts = shifted(p), days = dayed(p) ? periodDays : null;
@@ -83,7 +110,7 @@ export async function exportReport(user: User, slug: string, sp: Search, base: s
     return { id: p.id, title: p.title, ...(p.sheet ? { sheet: p.sheet } : {}), sections, picks: { days, shifts, own: { day: days ? ownDay : "", shift: args.shift }, views, ...(queries(p).some((q) => sourceOf(q.source)?.grain === "now") ? { now: true } : {}) } };
   }));
   const by = user.name ?? user.email ?? null;
-  const bytes = await reportWorkbookOf({ title: report.title, slug, scope, filters: filters.join(" · "), pages, base, madeAt: now, by, ...(spec.look ? { look: spec.look } : {}),
+  const bytes = await bookOf({ title: report.title, slug, scope, filters: filters.join(" · "), pages, base, madeAt: now, by, ...(spec.look ? { look: spec.look } : {}),
     ...(spec.excelNav ? { nav: spec.excelNav } : {}), ...(period ? { period: { from: args.from, to: args.to } } : {}),
     slicers: spec.filters.flatMap((f) => (f.kind === "field" && f.field ? [{ param: f.param ?? f.field, field: f.field }] : [])) });
   const name = fileNameOf(spec.excelNav, { title: report.title, day: args.day, from: period ? args.from : args.day, to: period ? args.to : args.day, ...(variant ? { variant } : {}) });

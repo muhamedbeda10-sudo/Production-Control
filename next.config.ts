@@ -109,8 +109,8 @@ const nextConfig: NextConfig = {
           // scripts are not limited: Next's own inline scripts would need a nonce on every page
           { key: "Content-Security-Policy", value: `frame-ancestors 'none'; ${CSP_BASE}` },
           { key: "Referrer-Policy", value: "same-origin" },
-          // the microphone is the page's own, for dictating to the assistant
-          // (lib/speechInput.ts); the camera and the location stay closed
+          // the microphone is the page's own, for speaking to the assistant;
+          // the camera and the location stay closed
           { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" },
         ],
       },

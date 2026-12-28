@@ -11,8 +11,9 @@ import { fill, formatValue, isEmpty, type Ctx, type Row } from "@/lib/domain/rep
 import { ENG } from "@/lib/tracking/engine";
 import { dashMonths } from "@/lib/tracking/dashboard";
 import { monthName } from "@/lib/tracking/oldTracker";
+import { factsEpoch } from "@/lib/server/facts";
 import { inputsStamp, recordedDays, reportFor } from "@/lib/server/tracking";
-import { loadSource, type SourceArgs } from "./sources";
+import { AS_OF, loadSource, type SourceArgs } from "./sources";
 
 // A report's run (ADR 0107, #802): its filters read off the address, each block's source rows loaded once (kept a minute
 // per data version, so the next filter, the Excel file or a second look reads them at once) and handed to the one runner
@@ -93,10 +94,13 @@ export function ctxOf(a: ReportArgs, slug: string, page: string): Ctx {
 
 // ---- the rows, kept a minute per data version
 
-const TTL = 60_000, KEEP = 120; // a period's days are kept one by one (#1212)
+// a period's days are kept one by one (#1212), and an Excel file asks for its days in each shift: a week of the Production
+// report is some 250 reads, each made once (#1423)
+const TTL = 60_000, KEEP = 500;
 const kept = new Map<string, { at: number; rows: Promise<Row[]> }>();
 
-function argsFor(q: Query, a: ReportArgs, now: Date): SourceArgs {
+/** What a query reads: its days, shift and month. */
+export function argsFor(q: Query, a: ReportArgs, now: Date): SourceArgs {
   const src = sourceOf(q.source)!;
   if (q.offset) return argsFor({ ...q, offset: undefined }, before(a, q.offset), now);
   // a day source that adds up over days (#1212) reads the period; another reads its last recorded day (a state)
@@ -115,18 +119,19 @@ function before(a: ReportArgs, offset: number): ReportArgs {
   return { ...a, day, from: addDaysISO(a.from, offset * len), to: addDaysISO(a.to, offset * len) };
 }
 
-export async function rowsOf(q: Query, a: ReportArgs, now: Date): Promise<Row[]> {
-  const src = sourceOf(q.source)!;
+export async function rowsOf(q: Query, a: ReportArgs, now: Date, dayOfPeriod = false): Promise<Row[]> {
+  const src = sourceOf(q.source)!, asOf = AS_OF[src.id as SourceId];
   const s = argsFor(q, a, now);
-  const k = [a.importedAt, src.id, src.grain === "now" ? "" : `${s.from}~${s.to}`, src.takes.includes("shift") ? s.shift : "", src.takes.includes("planMonth") ? s.month : ""].join("|");
+  const k = [a.importedAt, factsEpoch(), src.id, src.grain === "now" ? "" : `${s.from}~${s.to}`, src.takes.includes("shift") ? s.shift : "", src.takes.includes("planMonth") ? s.month : "", dayOfPeriod && asOf ? "of a period" : ""].join("|");
   const t = now.getTime(), hit = kept.get(k);
   if (hit && t - hit.at < TTL) return hit.rows;
   // a day source over a period (#1212): each recorded day's rows (each kept as that day's), added up by its rule
   const days = src.grain === "day" && src.days && s.from !== s.to ? a.days.filter((d) => d >= s.from && d <= s.to) : null;
   const rows = (days
-    ? Promise.all(days.map(async (d) => ({ day: d, rows: await rowsOf({ ...q, offset: undefined }, { ...a, day: d, from: d, to: d }, now) }))).then((per) => sumDays(src, per) ?? [])
-    : loadSource(src.id as SourceId, s)).catch((e: unknown) => { logError(`report source ${src.id} failed`, e); kept.delete(k); throw e; });
+    ? Promise.all(days.map(async (d) => ({ day: d, rows: await rowsOf({ ...q, offset: undefined }, { ...a, day: d, from: d, to: d }, now, true) }))).then((per) => sumDays(src, per) ?? [])
+    : loadSource(src.id as SourceId, s)).then((got) => (asOf && !dayOfPeriod ? asOf(got, days?.length ? days.reduce((x, y) => (x > y ? x : y)) : s.day) : got)).catch((e: unknown) => { logError(`report source ${src.id} failed`, e); kept.delete(k); throw e; });
   kept.set(k, { at: t, rows });
+  setTimeout(() => { if (kept.get(k)?.rows === rows) kept.delete(k); }, TTL).unref(); // let go once nobody may read it
   if (kept.size > KEEP) kept.delete(kept.keys().next().value!);
   return rows;
 }

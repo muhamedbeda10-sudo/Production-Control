@@ -8,7 +8,18 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **Charts and Excel in the chat** (#1419): any chart by words, the map of the stations, and an Excel file shown as a sheet with its charts; each opens over the screen and is kept as a picture.
 - **The assistant learns from what is put right on a paper** (#1427): a part, a part number, a stage, a machine or a department changed on a paper's rows is kept once they are recorded, and looked at twice when the next paper is read. A line under the paper says it; the list of what it keeps shows it and takes it away. It swaps nothing by itself and changes no code of Setup › Forms.
 - **Photos shared from WhatsApp into the assistant** (#1424): on Android, Share, then the app, and the photos stand in the assistant's box, up to twenty, ready to be sent. A phone that has the app installed gets it once Chrome renews the app, or by installing it again.
+
+## 2026-12-28 morning 130, Riyadh (the last day's answer says what each department made #1425)
+
+- Deploy note: no migration, no figure, rule or right changed; the relay is not touched. Way back: release 129, master `b9c658d6`.
 - **The app's own answer on the last day says what each department made** (#1425): under the whole units of each line stand its departments with what each component came to against the target, the Daily Report's own figures; a line with nothing painted says why (the paper is missing, its rows were taken off, nothing recorded) instead of a bare 0. No figure, rule or right changed.
+
+## 2026-12-28 morning 129, Riyadh (no waiting after a paper is recorded #1423)
+
+- Deploy note: no migration, no rule and no calculation changed. Way back: release 128, master `54a0cea5`.
+- **Fast right after a paper is recorded** (#1423): a page no longer waits for older days that the new paper cannot have changed; they are read as they stand while the server goes over them behind the page. Beside release 126 on a copy, straight after recording: Plans 3.3 s (was 16.4), one order 2.6 (was 17.5), Orders 2.6 (was 17.1), Today 1.6 (was 4.9), the Production report 1.8 (was 4.2), and over a whole month 2.5 (was 22). Its Excel file is ready in 15 s the first time and 6 s after it (was 51 and 26), cell by cell the same file, and it is written on a thread of its own: another page waits 1.4 s at most meanwhile (was 5.8). A file over the whole month is ready in 51 s (was 180), and holds the "Units" tables that the old one left out when the database had no connection free. An Excel file has the stored days it reads worked out exactly first, so one asked for in the minute after a paper still takes up to 48 s. In a Production report over a period, "Needs a day" is the last recorded day's own. No rule and no calculation changed.
+- **What moved since the last look** (#1423) compares the newest recorded day; it was reading the oldest one, so nothing ever moved. The first look after this release starts the count anew.
+- **Styles that nothing uses are out** (#1423).
 
 ## 2026-12-28 morning 128, Riyadh (the app answers when the assistant cannot #1420)
 

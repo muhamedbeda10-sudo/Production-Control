@@ -22,7 +22,7 @@ import { paperDay, recordedDays, reportFor } from "./tracking";
 // lib/tracking/componentFlow.ts. The report sources, the API tools and the morning alert read these.
 
 /** Calendar days of facts read before a day: the line's last PACE_DAYS recorded days with room for days off. */
-const HISTORY_DAYS = PACE_DAYS * 3 + 10;
+export const FLOW_DAYS = PACE_DAYS * 3 + 10;
 const lc = (s: string) => s.trim().toLowerCase();
 
 /** The run of a recorded day (the newest when none is asked) with the rules the flow reads beside the facts. */
@@ -70,7 +70,7 @@ export const bottlenecksView = oncePerInputs(bottlenecks);
 async function bottlenecks(day?: string | null) {
   const run = await flowRun(day);
   if (!run) return null;
-  const iso = isoOf(run.rd), facts = await factsBetween(addDaysISO(iso, -HISTORY_DAYS), iso);
+  const iso = isoOf(run.rd), facts = await factsBetween(addDaysISO(iso, -FLOW_DAYS), iso);
   return { asOf: iso, rows: bottlenecksOf(facts, run.rd, run.rules, (k) => run.orderOf(k)?.open ?? false) };
 }
 
@@ -86,7 +86,7 @@ export const endOfKey = (line: ProductLine, mo: string, component: string) => `$
 async function componentFinish(day?: string | null) {
   const run = await flowRun(day);
   if (!run) return null;
-  const iso = isoOf(run.rd), facts = await factsBetween(addDaysISO(iso, -HISTORY_DAYS), iso), spent = await spentOn(run.rd);
+  const iso = isoOf(run.rd), facts = await factsBetween(addDaysISO(iso, -FLOW_DAYS), iso), spent = await spentOn(run.rd);
   const week = new Map(weekCompsOf(run.out).map((w) => [`${String(w.key)}\u0000${lc(w.component)}`, w.due]));
   const dueOf = (key: string, component: string) => week.get(`${key}\u0000${lc(component)}`) ?? run.orderOf(key)?.due ?? null;
   const finishes = componentFinishesOf(facts, run.rd, run.rules, run.orderOf, undefined, spent), rows = finishRowsOf(finishes, dueOf, run.rules.isOff);
@@ -116,7 +116,7 @@ export async function forecastAccuracyView(asked: string, to: string) {
   const run = await flowRun(null);
   const f = serialOf(from), t = serialOf(to);
   if (!run || f === null || t === null) return null;
-  const facts = await factsBetween(addDaysISO(from, -HISTORY_DAYS), to);
+  const facts = await factsBetween(addDaysISO(from, -FLOW_DAYS), to);
   const checks = forecastChecksOf(facts, f, t, run.rules, run.orderOf);
   return { from, to, checks, summary: accuracySummaryOf(checks) };
 }

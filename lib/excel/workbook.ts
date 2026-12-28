@@ -1,4 +1,5 @@
 import ExcelJS from "exceljs";
+import { shareStyles } from "./shareStyles";
 import { BAND_FILL, MAX_TITLE_LINES, MUTED_INK, SCALE, WHITE, argb, columnLetter, markFormula, stylePlan, type SheetStyleInput, type StylePlan } from "@/lib/domain/sheetStyle";
 import { isTotalRow, type LayoutRow } from "@/lib/domain/sheetLayout";
 import { sheetNamesOf } from "@/lib/domain/aiFiles";
@@ -347,6 +348,7 @@ export async function workbookBytes(sheets: readonly WorkbookSheet[], style?: Sh
   const wb = new ExcelJS.Workbook();
   const filled = fillWorkbook(wb, sheets, style);
   if ("error" in filled) return { ok: false, error: filled.error };
+  shareStyles(wb);
   const buffer = await wb.xlsx.writeBuffer();
   return { ok: true, data: new Uint8Array(buffer as ArrayBuffer), names: filled.names };
 }
