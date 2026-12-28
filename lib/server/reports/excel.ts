@@ -1,5 +1,6 @@
 import "server-only";
 import ExcelJS from "exceljs";
+import { shareStyles } from "@/lib/excel/shareStyles";
 import { fixSheetPr } from "@/lib/excel/sheetPr";
 import { addNativeCharts, type NativeChart, type NativeSeries, type NativeShape, type NativeSparks, type SheetDrawing } from "@/lib/excel/nativeCharts";
 import { columnLetter } from "@/lib/domain/sheetStyle";
@@ -1397,8 +1398,11 @@ function writeSearch(wb: ExcelJS.Workbook, book: Book, pages: ExcelJS.Worksheet[
   }
 }
 
-export async function reportWorkbookOf(a: { title: string; slug: string; scope: string; filters: string; pages: readonly BookPage[]; base: string; madeAt: Date; by: string | null; look?: ReportLook;
-  nav?: ExcelNav; period?: { from: string; to: string }; slicers?: readonly Slicer[] }): Promise<Uint8Array> {
+/** What a report's file is written from: plain values, so it can be written on another thread (bookThread.ts). */
+export interface ReportBook { title: string; slug: string; scope: string; filters: string; pages: readonly BookPage[]; base: string; madeAt: Date; by: string | null; look?: ReportLook;
+  nav?: ExcelNav; period?: { from: string; to: string }; slicers?: readonly Slicer[] }
+
+export async function reportWorkbookOf(a: ReportBook): Promise<Uint8Array> {
   const look = excelLookOf(a.look), nav = a.nav ?? {};
   const wb = new ExcelJS.Workbook();
   wb.creator = "ATC Production Control";
@@ -1473,6 +1477,7 @@ export async function reportWorkbookOf(a: { title: string; slug: string; scope: 
   const data = book.data.blocks.size ? wb.addWorksheet(DATA_SHEET, { state: "hidden", views: [{ showGridLines: false }], properties: { tabColor: { argb: argb("9CA3AF") } } }) : null;
   if (data) book.data.write(data, look);
   if (nav.protect) await protect(nav.protect.edit ?? [], { index, period: !!period, pages: pageSheets, data, blocks: book.data.blocks.values(), searches: book.searches });
+  shareStyles(wb);
   const bytes = new Uint8Array(await wb.xlsx.writeBuffer());
   return addNativeCharts(await fixSheetPr(bytes), charts);
 }
