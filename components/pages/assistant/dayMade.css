@@ -8,7 +8,7 @@
 .new-day-made h3 > span { padding: 2px 8px; border-radius: 6px; color: var(--hd-muted); font-weight: 400; }
 .new-day-made h3 > :is([data-none="paper"], [data-none="off"]) { color: var(--hd-danger); background: var(--hd-danger-tint); font-weight: 600; }
 .new-day-made ul { display: grid; gap: 6px; margin: var(--hd-space-2) 0 0; padding: 0; list-style: none; }
-.new-day-made li { display: grid; grid-template-columns: minmax(0, 9.5em) minmax(24px, 1fr) minmax(4.5em, auto); align-items: center; gap: var(--hd-space-2); }
+.new-day-made li { display: grid; grid-template-columns: minmax(0, 9em) minmax(24px, 1fr) 6.7em; align-items: center; gap: var(--hd-space-2); }
 .new-day-made li > b { text-align: end; font-variant-numeric: tabular-nums; }
 .new-day-made li > i { block-size: 8px; border-radius: 4px; background: var(--hd-quiet); overflow: hidden; }
 .new-day-made li > i[data-no] { background: none; }

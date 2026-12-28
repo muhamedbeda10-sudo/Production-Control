@@ -97,9 +97,12 @@ export async function deptsMade(day: string, lines: readonly ProductLine[], now 
   if (!run || !feed || !facts) return null;
   const rows = deptRows(d, lines, { run, feed, owed, facts, offDays });
   // the same reading over the rows that were taken off. The engine says no line of them and a box's FG reads as a panel's,
-  // so theirs is the line whose plan holds the FG
-  const planned = new Map((["LV", "MB"] as const).flatMap((line) => rowsOfLine(run.lv, line).map((r) => [norm(r.fgCode ?? ""), line] as const)));
-  const gone = feed.entries.filter((e) => e.voided).map((e) => ({ ...e, line: planned.get(norm(e.fg)) ?? e.line }));
+  // so theirs is the line whose plan holds the order or the FG; one that no plan names gives no reason
+  const planned = new Map((["LV", "MB"] as const).flatMap((line) => rowsOfLine(run.lv, line).flatMap((r) => [r.fgCode ?? "", r.mo].filter(Boolean).map((k) => [norm(k), line] as const))));
+  const gone = feed.entries.flatMap((e) => {
+    const line = !e.voided ? null : planned.get(norm(e.mo)) ?? planned.get(norm(e.fg)) ?? (e.line === "TR" && (e.bom || /^(FG-\d|TX-)/i.test(e.fg)) ? e.line : null);
+    return line ? [{ ...e, line }] : [];
+  });
   const off = dayDepts({ facts: facts.depts, lines, mtrTo: null, works: true, waits: [], came: { papers: gone, missing: [], mtr: false } });
   return new Map(lines.map((line) => [line, rows.flatMap((r, i) => (r.key === "deliver" ? [] : r.cells[line].map((c, at): DeptMade => ({
     key: r.key, name: c.word ? STEP_NAME[c.word] ?? r.label : r.label,
