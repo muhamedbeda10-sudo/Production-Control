@@ -2,7 +2,7 @@
 // disjoint balance of the supply at the cutoff (Reconciliation) and the Ready / Done split. Read off the engine's run
 // (`mtrDetailsOf`: its own fill, RULE 3) and the stored rows, never a fill of its own. Ready = dispatched from our area,
 // Done = received at the other end (Beda 14-12); any MTR line counts as delivered by us (unchanged), and a Done-only
-// reading is information beside it. Pure: lib/server/mtrReconcile.ts reads.
+// reading is information beside it. Pure.
 import { isoOf } from "@/lib/domain/dates";
 import type { MtrDetails } from "./engine";
 import { mtrLive, type MtrEntry } from "./mtrView";

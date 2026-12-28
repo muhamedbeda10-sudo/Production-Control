@@ -37,10 +37,8 @@ const GATED_ELSEWHERE: Record<string, { test(src: string): boolean }> = {
   // an API address that does not exist: a 404 and nothing else (ADR 0134)
   "app/api/[...rest]/route.ts": /status: 404/,
   // ---- gates of their own, on purpose (#634) ----
-  // the account's own things: its preferences, its photo, its inbox
+  // the account's own things: its preferences
   "app/prefs/actions.ts": ALL_SIGNED_IN,
-  "app/profile/actions.ts": ALL_SIGNED_IN,
-  "app/inbox/actions.ts": ALL_SIGNED_IN,
   // put a deleted row back: lib/server/auditRestore.ts checks the admin standing and the row's own table
   "app/admin/history/actions.ts": /\brestoreDeleted\(/,
   // a kept file: lib/server/uploads.ts MAY_OPEN (papers on the matrix: log.read or papers.record; photos and notes signed in)

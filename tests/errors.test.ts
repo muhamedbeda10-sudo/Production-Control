@@ -8,7 +8,7 @@ import { Prisma } from "@prisma/client";
 
 vi.mock("server-only", () => ({}));
 
-import { UserError, isUniqueViolation, uniqueViolationTarget, userMessage } from "@/lib/server/errors";
+import { UserError, isUniqueViolation, userMessage } from "@/lib/server/errors";
 
 const GENERIC = "Could not save the output — the server did not finish it. Check the records, then try again.";
 
@@ -145,7 +145,7 @@ describe("userMessage", () => {
   });
 });
 
-describe("isUniqueViolation / uniqueViolationTarget", () => {
+describe("isUniqueViolation", () => {
   const p2002 = (target: unknown) => new Prisma.PrismaClientKnownRequestError("Unique constraint failed", { code: "P2002", clientVersion: "test", meta: { target } });
 
   it("recognises Prisma's P2002, by class or by shape", () => {
@@ -159,23 +159,5 @@ describe("isUniqueViolation / uniqueViolationTarget", () => {
     expect(isUniqueViolation(new Error("Unique constraint failed on the fields: (`code`)"))).toBe(false);
     expect(isUniqueViolation({ code: "ENOENT" })).toBe(false);
     for (const e of [null, undefined, "P2002", 2002]) expect(isUniqueViolation(e)).toBe(false);
-  });
-
-  it("reads the column names when the target is a list", () => {
-    expect(uniqueViolationTarget(p2002(["empId"]))).toEqual(["empId"]);
-    expect(uniqueViolationTarget(p2002(["mo", "bom", "part"]))).toEqual(["mo", "bom", "part"]);
-  });
-
-  it("reads the column names out of an index name", () => {
-    expect(uniqueViolationTarget(p2002("Worker_empId_key"))).toEqual(["empId"]);
-    expect(uniqueViolationTarget(p2002("MaterialUsage_mo_bom_part_key"))).toEqual(["mo", "bom", "part"]);
-    expect(uniqueViolationTarget(p2002("name"))).toEqual(["name"]);
-  });
-
-  it("is empty when there is no target or no unique violation", () => {
-    expect(uniqueViolationTarget(p2002(undefined))).toEqual([]);
-    expect(uniqueViolationTarget(p2002(""))).toEqual([]);
-    expect(uniqueViolationTarget(prismaError("P2025"))).toEqual([]);
-    expect(uniqueViolationTarget(null)).toEqual([]);
   });
 });

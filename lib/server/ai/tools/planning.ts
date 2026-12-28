@@ -18,30 +18,23 @@ export const TRACKER_FILTER_SCHEMA: ObjectSchema = {
   }])),
 };
 
-interface Input { line?: ProductLine; usePageFilters?: boolean; filters?: TrackerFilters; detailLimit?: number }
+interface Input { line?: ProductLine; filters?: TrackerFilters; detailLimit?: number }
 const onTracker = (mo: string, line: ProductLine) => orderHref({ mo, line });
 
 export function trackerSummaryTool(loaders = screenRows): ReadTool<Input> {
   return {
     kind: "read", cacheable: true, name: "get_tracker_summary", title: "Checking the production plan and priorities",
-    description: "The monthly Orders page's exact calculated totals, stage cards and progress bottlenecks for TR, LV (USS / PSS panels) or MB (meter boxes). Uses the SAME filters and calculations as the screen, including OSP, excluded components and the core frame's shot blast. Use for plan summaries, totals, filtered orders and production-control priorities instead of re-creating completion with SQL. usePageFilters=true means the filters of the screen the request names, if any; explicit filters override it. Totals cover ALL matching orders; attention is a bounded list, not the total. Bottlenecks describe progress, not proven causes of delay. No due-date forecast is included; for timing read the Delayed MOs (get_production_report, parts delayed).",
+    description: "The monthly Orders page's exact calculated totals, stage cards and progress bottlenecks for TR, LV (USS / PSS panels) or MB (meter boxes). Uses the SAME filters and calculations as the screen, including OSP, excluded components and the core frame's shot blast. Use for plan summaries, totals, filtered orders and production-control priorities instead of re-creating completion with SQL. Totals cover ALL matching orders; attention is a bounded list, not the total. Bottlenecks describe progress, not proven causes of delay. No due-date forecast is included; for timing read the Delayed MOs (get_production_report, parts delayed).",
     schema: { type: "object", additionalProperties: false, properties: {
-      line: { type: "string", enum: [...PRODUCT_LINES] }, usePageFilters: { type: "boolean" }, filters: TRACKER_FILTER_SCHEMA,
+      line: { type: "string", enum: [...PRODUCT_LINES] }, filters: TRACKER_FILTER_SCHEMA,
       detailLimit: { type: "integer", minimum: 1, maximum: 30 },
     } },
     async run(input, ctx) {
       const line = input.line ?? ctx.line ?? "TR";
       // each line's Orders page is a screen of its own
       if (!canSee(ctx.hidden, "tracker.read", line)) return { ok: false, text: `The ${LINE_LABEL[line]} Orders page is not opened for this person.` };
-      let filters: TrackerFilters = {};
-      if (input.usePageFilters) {
-        if (!ctx.page || ctx.page.path !== "/orders" || ctx.page.filters.view === "weekly") return { ok: false, text: "No monthly tracker is open. Specify the scope explicitly (the weekly plan is not summarised here)." };
-        if (ctx.line && line !== ctx.line) return { ok: false, text: "The page belongs to another production line. Specify filters explicitly instead of mixing the two scopes." };
-        filters = Object.fromEntries(Object.keys(TRACKER_FILTER_SCHEMA.properties).flatMap((key) => key in ctx.page!.filters ? [[key, ctx.page!.filters[key]]] : []));
-      }
-      const checked = trackerFiltersFor(line, { ...filters, ...input.filters });
-      if (typeof checked === "string") return { ok: false, text: checked };
-      filters = checked;
+      const filters = trackerFiltersFor(line, input.filters ?? {});
+      if (typeof filters === "string") return { ok: false, text: filters };
       const limit = input.detailLimit ?? 12;
       const scope = { line, filters };
       const asOf = new Date().toISOString();

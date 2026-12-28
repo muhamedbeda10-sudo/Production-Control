@@ -15,7 +15,6 @@ export const loadGuideTool: ReadTool<{ guides: AiGuideName[] }> = {
   kind: "read",
   name: "load_guide",
   title: "Reading the rules",
-  loaded: true,
   cacheable: true,
   description: `Read the detailed rules of a part of the app before you work in it — one or more guides in one call, in the same turn as your first reads there. ${AI_GUIDE_NAMES.map((n) => `${n}: ${AI_GUIDE_TOPICS[n]}`).join(". ")}. A guide read once holds for the whole chat.`,
   schema: {
@@ -43,7 +42,6 @@ export const describeTablesTool: ReadTool<{ tables: string[] }> = {
   kind: "read",
   name: "describe_tables",
   title: "Reading the tables' definitions",
-  loaded: true,
   cacheable: true,
   description: `The whole definition of database tables — every column with its type and the comments that say what it means and the plant's rules about it, and the enums its columns are of. Up to ${MAX_TABLES} tables in one call, by the names in the database index. Read it before you rely on a column whose name does not say plainly what it holds, and before you count, sum or filter on a status, a kind or a flag.`,
   schema: {

@@ -8,7 +8,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 
 import { AI_ACTIONS, AI_TOOL_GROUPS, AI_TOOLS } from "@/lib/server/ai/tools";
-import { CORE_RULES, GUIDES } from "@/lib/server/ai/guides";
+import { GUIDES } from "@/lib/server/ai/guides";
 import { AI_DOMAINS, AI_GUIDE_NAMES } from "@/lib/domain/aiGuides";
 import type { JsonSchema } from "@/lib/domain/aiInput";
 import { LIB_TABLES } from "@/lib/domain/planLibrary";
@@ -68,10 +68,6 @@ describe("the tools' manifest", () => {
       propose_stop_end: "shifts.stops", propose_stop_fix: "shifts.stops", propose_stop_delete: "shifts.stops", propose_closing_rows: "closeout.write", get_machine_stops: "shifts.read",
     });
   });
-  it("keeps the always-loaded tools few — the core", () => {
-    const loaded = AI_TOOLS.filter((t) => t.loaded).map((t) => t.name).sort();
-    expect(loaded).toEqual(["describe_tables", "load_guide", "query_database"]);
-  });
 });
 
 describe("the rules and guides", () => {
@@ -83,15 +79,12 @@ describe("the rules and guides", () => {
     const names = new Set(AI_TOOLS.map((t) => t.name));
     // and the Planning library's column names, which propose_library_change takes as values (set.column)
     const words = new Set([...AI_TOOLS.flatMap((t) => [...inputWords(t.schema)]), ...LIB_TABLES.flatMap((t) => t.columns.map((c) => c.header))]);
-    for (const [where, text] of [["core", CORE_RULES], ...Object.entries(GUIDES)]) {
+    for (const [where, text] of Object.entries(GUIDES)) {
       for (const n of text.match(/\b[a-z]+(?:_[a-z0-9]+)+\b/g) ?? []) if (!NOT_TOOLS.has(n) && !words.has(n)) expect(names.has(n), `${where} → ${n}`).toBe(true);
     }
   });
   it("say once each, in one place", () => {
-    const lines = [CORE_RULES, ...Object.values(GUIDES)].join("\n").split("\n").filter((l) => l.startsWith("- ") && l.length > 80);
+    const lines = Object.values(GUIDES).join("\n").split("\n").filter((l) => l.startsWith("- ") && l.length > 80);
     expect(new Set(lines).size).toBe(lines.length);
-  });
-  it("keep the system prompt to what every question needs", () => {
-    expect(CORE_RULES.length).toBeLessThan(40_000);
   });
 });

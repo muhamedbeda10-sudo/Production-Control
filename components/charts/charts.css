@@ -39,9 +39,6 @@
 .viz-key-line { inline-size: 16px; block-size: 2px; }
 .viz-tip { min-inline-size: 10rem; max-inline-size: 18rem; padding: 8px 12px; border: 1px solid var(--hd-border); border-radius: var(--hd-radius-control); background: var(--hd-surface); color: var(--hd-text); font-size: var(--hd-fs-note); box-shadow: 0 4px 14px rgb(0 0 0 / .14); }
 /* large single figures */
-.viz-kpis { display: grid; gap: 6px; }
-.viz-kpi { display: grid; gap: 4px; flex: 1; min-inline-size: 9rem; padding: 10px 14px; }
-.viz-big { font-size: var(--hd-fs-figure); font-weight: 600; line-height: 1.2; }
 .viz-spark { overflow: visible; flex: none; }
 /* a pie: the whole in its hole */
 .viz-pie { position: relative; flex: none; }

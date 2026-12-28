@@ -28,10 +28,3 @@ export function previewOf(name: string, grid: readonly (readonly string[])[]): S
     moreCols: cols - wide,
   };
 }
-
-/** A column's letters as Excel names it (0 → A, 26 → AA). */
-export function columnName(i: number): string {
-  let s = "";
-  for (let n = i + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s;
-  return s;
-}

@@ -118,9 +118,6 @@ export function linePermKey(line: string, job: "import" | "closeout"): string {
   return { import: "plans.import", closeout: "closeout.edit" }[job];
 }
 
-/** The right to bring in a plan (through the API's plan cards): the transformers' (TX), the LV panels' or the meter boxes'. */
-export const planPermKey = (plan: "TX" | "LV" | "MB"): string => linePermKey(plan === "TX" ? "TR" : plan, "import");
-
 /** Shift-log department -> its permission key (Cut → shifts.cut, ShotBlast →
  *  shifts.shotblast …). */
 export function shiftPermKey(dept: string): string {
@@ -141,10 +138,6 @@ export function parsePerms(csv: string): Set<string> {
 export function serializePerms(perms: Iterable<string>): string {
   return [...new Set([...perms].filter((p) => PERM_KEYS.has(p)))].join(",");
 }
-
-/** Notifications, not rights — a person's own, apart from the access areas
- *  (lib/domain/accessAreas.ts). */
-export const PERM_ALERTS: readonly string[] = [];
 
 export function permDef(key: string): PermDef | undefined {
   return PERMISSIONS.find((p) => p.key === key);

@@ -43,16 +43,6 @@ export const WORKER_SECTIONS = [
   { code: "WeldingLV", label: "Welding USS/LV", group: "LV", dept: "WeldingLV", retired: true },
   { code: "PaintingLV", label: "USS Painting", group: "LV", dept: "PaintingLV" },
 ] as const satisfies readonly { code: string; label: string; group: WorkerGroup; dept: WorkerDept; retired?: true }[];
-export type WorkerSection = (typeof WORKER_SECTIONS)[number]["code"];
-
-export function isWorkerSection(x: string): x is WorkerSection {
-  return WORKER_SECTIONS.some((s) => s.code === x);
-}
-
-/** The department a section records on. */
-export function sectionDept(code: WorkerSection): WorkerDept {
-  return WORKER_SECTIONS.find((s) => s.code === code)!.dept;
-}
 
 export const WORKER_DEPT_LABEL: Record<WorkerDept, string> = {
   Cut: "Fabrication",
@@ -65,10 +55,3 @@ export const WORKER_DEPT_LABEL: Record<WorkerDept, string> = {
   WeldingLV: "LV welding",
   PaintingLV: "LV painting",
 };
-
-/** Normalize a worker's badge number. It is typed by hand on a noisy floor, so
- *  "100 058" and "100058" have to be the same man. Lives here rather than in
- *  the server layer because the picker matches on it in the browser too. */
-export function normalizeEmpId(raw: string): string {
-  return String(raw ?? "").trim().toUpperCase().replace(/\s+/g, "");
-}

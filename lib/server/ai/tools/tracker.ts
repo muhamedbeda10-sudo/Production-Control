@@ -15,7 +15,7 @@ import { type ReadTool } from "./types";
 const MO = { type: "string", minLength: 1, maxLength: 60, description: "The MO number exactly as on the plan (e.g. PF01/MO/12345)." } as const;
 const MOS = (max: number) => ({ type: "array", items: MO, minItems: 1, maxItems: max, description: "MO numbers exactly as on the plan." }) as const;
 
-/** The Orders page's rows exactly as the screen has them (app/tracker/page.tsx): the tracking engine's plans (D208);
+/** The Orders page's rows exactly as the screen has them: the tracking engine's plans (D208);
  *  none while nothing is recorded in the app. */
 export const screenRows = {
   tr: async () => (await engineTracker())?.tr ?? [],

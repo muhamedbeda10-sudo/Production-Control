@@ -105,9 +105,3 @@ export async function decideAiAction(user: User, id: number, approve: boolean, d
   const done = { status: "executed", executedAt: new Date(), result: result.slice(0, 2000) };
   return finish(done).catch(() => finish(done));
 }
-
-/** What a card or its report reads of a row. */
-const CARD_FIELDS = {
-  id: true, tool: true, toolUseId: true, title: true, summary: true, changes: true, risk: true, status: true,
-  expiresAt: true, decidedAt: true, result: true, error: true,
-} as const;

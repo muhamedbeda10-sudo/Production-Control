@@ -15,12 +15,12 @@ import { OUTSOURCED, PANELS, PLANNING_CASES, TRANSFORMERS, type PlanningCase } f
 const fixtureTool = (test: PlanningCase) => trackerSummaryTool({ tr: async () => (test.outsourced ? OUTSOURCED : TRANSFORMERS), lv: async () => PANELS });
 const context = (test: PlanningCase): ToolCtx => ({
   user: { id: 1, name: "Reference planner" } as User, hidden: new Set(), now: new Date("2026-10-24T08:00:00Z"),
-  todayISO: "2026-10-24", line: test.line, page: { path: "/orders", filters: { ...test.filters } },
+  todayISO: "2026-10-24", line: test.line,
 });
 
 describe("the Plan Tracker's summary on the reference cases", () => {
   it.each(PLANNING_CASES)("$id — $question", async (test) => {
-    const result = await fixtureTool(test).run({ usePageFilters: true }, context(test));
+    const result = await fixtureTool(test).run({ filters: { ...test.filters } }, context(test));
     expect(result.ok).toBe(true);
     const data = JSON.parse(result.text);
     expect(data.totals).toMatchObject(test.expected);

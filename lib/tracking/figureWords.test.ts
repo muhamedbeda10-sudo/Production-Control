@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { orderHow } from "@/lib/domain/orderFigures";
-import { papersHow } from "./papersNudge";
 import { linePiles, pilesHow } from "./waitingPiles";
 
 // "Every figure explains itself" (#1273): the lines of a card add up to the figure they stand under.
@@ -17,9 +16,7 @@ describe("the cards of the main figures", () => {
     for (const cut of [30, 50]) adds(pilesHow(line("MB", 100, [`${cut} / 100`, "", "40 / 100", "10 / 100", ""])).lines);
     adds(pilesHow(line("TX", 100, ["90 / 100", "", "60 / 100", "30 / 100", "20 / 100"])).lines);
   });
-  it("papers and an order's units left add up, and nothing missing reads 0", () => {
-    adds(papersHow({ expected: 26, received: 22, missing: Array.from({ length: 4 }, () => ({ dept: "Cutting", line: "TR", shift: "Day" as const })) }).lines);
-    expect(papersHow({ expected: 3, received: 3, missing: [] }).lines?.[1].value).toBe("0");
+  it("an order's units left add up", () => {
     for (const l of ["TR", "LV", "MB"] as const) adds(orderHow(l, { ordered: 20, finished: 8, delivered: null, left: 12 }).left.lines);
   });
 });

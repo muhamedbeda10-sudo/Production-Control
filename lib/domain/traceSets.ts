@@ -2,10 +2,6 @@
 // once every component it needs is — the least of them, the outsourced ones
 // counting as covered.
 
-/** The stages a trace follows a component through, in pipeline order. */
-export const TRACE_STAGES = ["Cut", "Welding", "ShotBlast", "Painting", "Delivered"] as const;
-export type TraceStage = (typeof TRACE_STAGES)[number];
-
 /** How many of one order's sets are through a stage: the least done (plus
  *  outsourced) among the components it needs, never above the order's
  *  quantity; none when it needs no component. */

@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { DEPT_CENTRES, ROSTER_DEPTS, ROSTER_DEPT_LINE, isRosterDept, machineWorkCentre, SHIFTS, isShiftCode } from "./shifts";
+import { DEPT_CENTRES, ROSTER_DEPTS, ROSTER_DEPT_LINE, isRosterDept, machineWorkCentre, SHIFTS } from "./shifts";
 
 describe("the plant's shape", () => {
   it("runs 8 base hours on both shifts after each break", () => {
     expect(SHIFTS).toEqual({ S9: 8, S11: 8 });
-    expect(isShiftCode("S11")).toBe(true);
-    expect(isShiftCode("S8")).toBe(false);
   });
   it("lists people for the transformers' four departments and the panels' three — the panels' welding keeps no shift record", () => {
     expect(ROSTER_DEPTS).toEqual(["Cut", "Welding", "ShotBlast", "Painting", "Punching", "Bending", "PaintingLV"]);

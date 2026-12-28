@@ -15,9 +15,6 @@ export function uploadExt(name: string): string {
 // is stored and served with comes from here, never from the browser (which
 // a request made without the page can set to anything, text/html included).
 
-/** How many first bytes the check reads. */
-export const SNIFF_BYTES = 512;
-
 const sig = (b: Uint8Array, s: readonly number[], at = 0) => b.length >= at + s.length && s.every((x, i) => b[at + i] === x);
 const PNG = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const JPEG = [0xff, 0xd8, 0xff];

@@ -24,8 +24,6 @@ An answer can be printed or saved as a PDF from the chat (Print / PDF), and a ta
 ## Monthly tracker calculations
 
 `get_tracker_summary` (`lib/server/ai/tools/planning.ts`) shares filtering and card calculations with the screen.
-`usePageFilters=true` reads the open monthly tracker's captured filters; explicit tool filters override them.
-Another page, the weekly view, or a page of the other line cannot silently supply the monthly scope — the tool refuses and asks for an explicit scope.
 The selected line is the default; an explicit line and filters support a broader question.
 The tool is closed to a person who does not see that line's Plan Tracker.
 

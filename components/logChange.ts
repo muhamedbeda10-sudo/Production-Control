@@ -1,5 +1,5 @@
-// What the Log's fix popup and its table share (#931): a change asked on the rows, a row as a fix starts from it, the
-// lists before they come. The popup itself loads with its first use (components/LogChangeModal.tsx, ADR 0117).
+// What the Records rows and their fix form share (#931): a change asked on the rows, a row as a fix starts from it, the
+// lists before they come.
 import { SHIFT_NAMES } from "@/lib/domain/shifts";
 import type { LogChange } from "@/lib/server/tracking";
 import type { ExtraKind } from "@/lib/tracking/extraWork";

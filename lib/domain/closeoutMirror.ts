@@ -1,10 +1,6 @@
 import { ITEM_PART, type Item } from "@/lib/domain/constants";
 import { productSeries } from "@/lib/domain/closeoutStats";
 
-/** The rows born of a closing — the rest were typed or imported. "plan": added on the Closing page from what the Plan
- *  Tracker shows finished (since 10-12, lib/tracking/closingFeed.ts). */
-export const BORN_SOURCES: readonly string[] = ["painting", "shotblast", "delivered", "plan"];
-
 /** The default status a born row starts in — the clerk's "still to close". */
 export const MIRROR_STATUS = "MO to be close";
 

@@ -24,11 +24,6 @@ export function serialOf(iso: string): number | null {
 /** A day serial as its ISO day, "2026-12-08". */
 export const isoOf = (serial: number): string => new Date(serialToUtcMs(serial)).toISOString().slice(0, 10);
 
-/** Integer day number (UTC) — the canonical unit for all worklist comparisons. */
-export function dayNumber(date: Date): number {
-  return Math.floor(date.getTime() / MS_PER_DAY);
-}
-
 /** UTC-midnight Date for a Y/M/D (month is 1-based). */
 export function utcDate(year: number, month1: number, day: number): Date {
   return new Date(Date.UTC(year, month1 - 1, day));
@@ -162,14 +157,6 @@ export function factoryClockHHMM(at: Date): string {
  *  between midnight and 03:00 Riyadh, when the night shift is recorded. */
 export function factoryToday(now: Date = new Date()): Date {
   return parseISODate(factoryDayISO(now))!;
-}
-
-/** Whole factory days from one moment back to another: 0 on the same factory
- *  day, 1 for the day before it. What "Today" and "Yesterday" mean on screen —
- *  the same on the server and in a browser in any zone, so a page rendered on
- *  one and hydrated on the other agrees. */
-export function factoryDaysBefore(at: Date, now: Date): number {
-  return dayNumber(factoryToday(now)) - dayNumber(factoryToday(at));
 }
 
 /** The factory clock's reading at an instant, to the minute, written as if it

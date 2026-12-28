@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseSheetNumber, sheetNumberOr, round3 } from "./material";
+import { parseSheetNumber, sheetNumberOr } from "./material";
 import { monthLabelFromInput, monthInputFromLabel, monthLabelSortKey } from "./dates";
 
 describe("parseSheetNumber", () => {
@@ -32,12 +32,6 @@ describe("sheetNumberOr", () => {
       expect(sheetNumberOr(v, NaN)).toBeNaN();
       expect(sheetNumberOr(v, -1)).toBe(-1);
     }
-  });
-});
-
-describe("the sheet's formula columns", () => {
-  it("round3 keeps three decimals", () => {
-    expect(round3(1.6919999999999997)).toBe(1.692);
   });
 });
 

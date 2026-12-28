@@ -11,10 +11,11 @@ import type { BoardRow } from "@/lib/domain/orderBoard";
 import { filterWeeklyDays } from "@/lib/domain/weeklyPlanView";
 import { notedOrders } from "@/lib/tracking/delays";
 import { outsideGroups } from "@/lib/tracking/outsideGroups";
+import { paintedNotOnMtr } from "@/lib/tracking/paintedNotOnMtr";
 import { outsideOf } from "@/lib/tracking/rowPlaces";
 import { COUNTED } from "@/lib/tracking/inputs";
 import { delaysView } from "@/lib/server/delays";
-import { handoverOf } from "@/lib/server/handover";
+import { getClosingWaits } from "@/lib/server/closeout";
 import { handoverFeed } from "@/lib/server/handoverPage";
 import { pageDay } from "@/lib/server/pageDay";
 import { todayView } from "@/lib/server/today";
@@ -119,8 +120,8 @@ async function plansOn(day: string) {
 
 /** Today and Handover: each line's figures, the machines, the work on no order and the pieces to give, against the records behind them. */
 async function dayOn(day: string) {
-  const d = await pageDay({ day }), [page, view, was, now] = await Promise.all([
-    todayPage(d, { lines: PRODUCT_LINES, records: true, floor: true }), todayView(day, "full"), handoverOf(d), handoverFeed(day),
+  const d = await pageDay({ day }), [page, view, waits, now] = await Promise.all([
+    todayPage(d, { lines: PRODUCT_LINES, records: true, floor: true }), todayView(day, "full"), getClosingWaits(), handoverFeed(day),
   ]);
   for (const l of page!.lines) {
     const old = view!.lines.find((x) => x.line === l.line)!;
@@ -137,9 +138,10 @@ async function dayOn(day: string) {
   const outside = await outsideFeed(day, day);
   same(`${day} outside the orders, rows`, sum(outsideGroups(outside), (g) => g.rows.length), rows.filter((e) => outsideOf(e) !== null).length);
   same(`${day} outside the orders, pieces over`, sum(outside.filter((r) => r.kind === "beyond"), (r) => r.n), sum(page!.feed.entries.filter((e) => !e.voided), (e) => e.went?.outside ?? 0));
-  same(`${day} to give, orders`, now.painted?.length, was.painted?.length);
-  same(`${day} to give, pieces`, sum(now.painted ?? [], (o) => o.pieces), sum(was.painted ?? [], (o) => o.pieces));
-  same(`${day} to log`, now.toLog, was.toLog);
+  const painted = paintedNotOnMtr(run.tr, () => null);
+  same(`${day} to give, orders`, now.painted?.length, painted.length);
+  same(`${day} to give, pieces`, sum(now.painted ?? [], (o) => o.pieces), sum(painted, (o) => o.pieces));
+  same(`${day} to log`, now.toLog, waits.filter((w) => w.waiting > 0));
 }
 
 async function main() {

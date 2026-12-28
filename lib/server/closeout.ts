@@ -17,17 +17,12 @@ export const NOT_DONE = { NOT: { OR: STATUS_TONE_WORDS.ok.map((w) => ({ status: 
 
 export interface CloseoutPageData {
   entries: CloseoutEntryView[];
-  /** Every day that has at least one row — the day picker's quick jumps. */
-  days: string[];
   /** Typing aid from the Plan Tracker's orders: the SOIs it knows. */
   knownSois: string[];
-  /** The Plan Tracker's BOM(s) per SOI — the transformer a row's SOI is for. */
-  soiBoms: Record<string, string[]>;
   /** The WHOLE page, not just the day on screen: how many rows are not closed
-   *  yet (the Done ones are on the Closed dashboard) and how many of them still wait on someone. The tab opens on one day, so without this a
+   *  yet (the Done ones are on the Closed dashboard). The tab opens on one day, so without this a
    *  row logged last week reads as lost — it says what is off-screen. */
   totalRows: number;
-  openRows: number;
 }
 
 /** The rows not closed on the ERP yet — of one day, a from..to range (both days included), or every day. */
@@ -40,19 +35,14 @@ export async function getCloseoutData(scope: CloseoutScope): Promise<CloseoutPag
   const where = { ...NOT_DONE, ...(from && to ? { date: { gte: from, lt: new Date(to.getTime() + DAY_MS) } } : {}) };
 
   // both product lines together — each row carries its own
-  const [rows, dayRows, orders, totalRows, byStatus] = await Promise.all([
+  const [rows, orders, totalRows] = await Promise.all([
     prisma.closeoutEntry.findMany({
       where,
       orderBy: [{ date: "desc" }, { id: "asc" }],
       include: { notes: { orderBy: { id: "desc" } } },
     }),
-    // grouped in SQL: `distinct` would read every row and dedupe in memory
-    prisma.closeoutEntry.groupBy({ by: ["date"], where: NOT_DONE, orderBy: { date: "desc" } }),
     engineOrders(),
     prisma.closeoutEntry.count({ where: NOT_DONE }),
-    // grouped and judged in JS, so "off-screen, still open" counts a status
-    // exactly the way the rows on screen are coloured
-    prisma.closeoutEntry.groupBy({ by: ["status"], where: NOT_DONE, _count: { _all: true } }),
   ]).then(([all, ...rest]) => [all.filter((r) => !isDoneStatus(r.status)), ...rest] as const);
 
   const soiBoms = soiIndex(orders);
@@ -85,11 +75,8 @@ export async function getCloseoutData(scope: CloseoutScope): Promise<CloseoutPag
   const uniq = (xs: (string | null)[]) => [...new Set(xs.map((x) => (x ?? "").trim()).filter(Boolean))].sort();
   return {
     entries,
-    days: [...new Set(dayRows.map((d) => toISODate(d.date)))],
     knownSois: uniq(orders.map((o) => o.soi)),
-    soiBoms,
     totalRows,
-    openRows: byStatus.reduce((n, g) => n + (waitsOnSomeone(g.status) ? g._count._all : 0), 0),
   };
 }
 
@@ -321,15 +308,6 @@ export async function undoClosingRows(ids: readonly number[]): Promise<number> {
 }
 
 // ---- the Closed dashboard ----
-
-/** What was closed (marked Done) in the period and in the days just before
- *  it, both lines — each row on the factory day it was marked Done (or, an
- *  old row with no moment kept, the day it was logged), or with
- *  `basis: "logged"` on the day it was logged. Only the Done rows of the two
- *  periods are read, and only the fields the charts use. */
-export async function getClosedDashboard(period: ClosedPeriod, basis: ClosedBasis = "closed"): Promise<ClosedDashboardData> {
-  return (await getClosed(period, basis)).data;
-}
 
 /** A closed row by itself, to be read or opened again. */
 export interface ClosedRowView { id: number; line: string; mo: string | null; /** Its BoM, off the row's SOI or its FG code; "" when neither says. */ bom: string; soi: string | null; product: string; closeoutMo: string; qty: number; dayISO: string; loggedISO: string }

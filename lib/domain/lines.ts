@@ -46,11 +46,6 @@ export function resolveLine(raw: unknown): ProductLine {
   return lineParam(raw) ?? DEFAULT_LINE;
 }
 
-/** A browser-storage key of one line's own, so the other line's choices never apply. */
-export function lineKey(line: ProductLine, key: string): string {
-  return `${line}:${key}`;
-}
-
 /** The address parameter that names the line on screen. */
 export const LINE_PARAM = "line";
 /** The request header the proxy copies that parameter into, so a loader deep

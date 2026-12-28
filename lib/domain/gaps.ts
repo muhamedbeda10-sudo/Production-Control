@@ -14,7 +14,6 @@ export const gapTabOf = (s: string | null | undefined): GapTab => GAP_TABS.find(
 
 /** How a kept gap row about a temporary parts map starts its issue. */
 export const TEMPORARY_MAP = "Temporary parts map";
-export const isTemporaryMap = (issue: string): boolean => issue.trim().toLowerCase().startsWith(TEMPORARY_MAP.toLowerCase());
 
 /** The one Gaps tab (a sub-tab; the parts maps' findings of one line). */
 export function gapsHref(tab: GapTab = "maps", line?: ProductLine): string {

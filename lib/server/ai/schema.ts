@@ -2,9 +2,8 @@ import "server-only";
 import { aiSchemaBlocks, type AiSchemaBlock } from "@/lib/domain/aiSchema";
 import { AI_SCHEMA_TEXT } from "./schemaText.generated";
 
-// The database as the assistant gets it: the index of the tables in its system
-// prompt, each table's whole definition when it needs one (describe_tables,
-// or with the first query that reads it — lib/server/ai/agent.ts).
+// The database as the assistant gets it: each table's whole definition when it
+// needs one (describe_tables).
 
 const BLOCKS: readonly AiSchemaBlock[] = aiSchemaBlocks(AI_SCHEMA_TEXT);
 const BY_NAME = new Map(BLOCKS.map((b) => [b.name, b]));

@@ -8,9 +8,8 @@ import { rowCalc } from "@/lib/domain/reports/formulas";
 import { EXCEL_THEME as THEME } from "@/lib/domain/excelTheme";
 
 // Every Excel file the app writes, in the house style (lib/domain/sheetStyle.ts)
-// — the assistant's files on the server (streamed, lib/server/excel.ts), the
-// Floor's and the chat's Export buttons in the browser (loaded on the first
-// press). The values are written as they are: a text is a text (never a
+// — a report's on the server, the pages' Excel buttons in the browser (loaded
+// on the first press). The values are written as they are: a text is a text (never a
 // formula), a number a number; only how they look changes. A sheet dressed as
 // a table of the app (lib/domain/sheetBands.ts) is written as its printout
 // reads: the bands over its heads, its values centred, its tones.
@@ -270,8 +269,7 @@ export function writeSheet(ws: ExcelJS.Worksheet, rows: readonly Record<string, 
 
 /** The bands' row: each band's label over the columns it covers, in its
  *  colour under a bar of it, as the app's tables draw theirs — the short name
- *  in bold before the label. The colour is kept in the fill's unseen second
- *  colour too, where the file's PDF reads it back (lib/server/ai/files.ts). */
+ *  in bold before the label. */
 function writeBands(ws: ExcelJS.Worksheet, at: number, runs: readonly BandRun[]): void {
   const row = ws.getRow(at);
   row.height = BAND_HEIGHT;

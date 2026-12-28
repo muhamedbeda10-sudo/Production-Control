@@ -110,11 +110,6 @@ export function accessItemHint(item: AccessItem, kind: "see" | "edit"): string {
   return TABS.find((t) => t.id === item.id)?.label ?? "";
 }
 
-/** How many of an area's boxes are ticked, for its header. */
-export function areaCount(area: AccessArea, perms: ReadonlySet<string>, hidden: ReadonlySet<string>): { see: number; edit: number } {
-  return { see: area.see.filter((i) => !hidden.has(i.id)).length, edit: area.edit.filter((i) => perms.has(i.id)).length };
-}
-
 /** How many rights (the page's keys, not the notifications) an account holds. */
 export function rightsHeld(perms: ReadonlySet<string>): number {
   return AREA_PERM_KEYS.filter((k) => perms.has(k)).length;

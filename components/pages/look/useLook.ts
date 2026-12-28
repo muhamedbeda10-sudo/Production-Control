@@ -31,8 +31,6 @@ export function askLook(ask: LookAsk): Kept {
 }
 /** After a write: what is kept is old. */
 export const looksChanged = () => kept.clear();
-/** The look that is there already, without asking. */
-export const keptLook = (ask: LookAsk): Got => kept.get(lookKey(ask))?.got;
 
 export function useLook(ask: LookAsk): { got: Got; failed: boolean } {
   const key = lookKey(ask), [now, setNow] = useState(() => ({ key, of: askLook(ask) })), [, drawn] = useState(0);

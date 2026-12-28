@@ -123,5 +123,3 @@ export const TO_LOG_HOW: How = {
 };
 export const LOGGED_HOW: How = { counts: "The quantity of every row on the closing log that is not marked Done, all days. Cancelled rows are left out.", source: "Closing log" };
 export const CLOSED_HOW: How = { counts: "The quantity of the rows marked Done, each on the day it was marked.", source: "Closing log" };
-/** The same wait counted in rows: a row is an order's component in one plan month. */
-export const TO_LOG_ROWS_HOW: How = { ...TO_LOG_HOW, rule: "A row is one component of one order in one plan month." };
