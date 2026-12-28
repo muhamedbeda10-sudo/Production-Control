@@ -54,7 +54,9 @@ describe("the words the empty panel opens on (#1362)", () => {
     const failed = (why: "credit" | "away") => asked({ state: "failed", why });
     expect(shutOf({ why: "credit" }, undefined)).toBe("credit");
     expect(shutOf({ why: null }, failed("credit"))).toBeNull(); // topped up since
-    expect(shutOf({ why: null }, failed("away"))).toBe("away");
+    const at = Date.parse(failed("away").at);
+    expect(shutOf({ why: null }, failed("away"), at + 60_000)).toBe("away");
+    expect(shutOf({ why: null }, failed("away"), at + 86_400_000)).toBeNull(); // a question of yesterday
     expect(shutOf(null, failed("credit"))).toBe("credit");
     expect(shutOf({ why: null }, asked({}))).toBeNull();
   });

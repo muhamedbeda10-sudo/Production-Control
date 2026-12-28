@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-28 afternoon 133, Riyadh (the assistant opens calm #1436)
+
+- Deploy note: no migration, no figure moves, the relay is not touched. Way back: release 132, master `de751da9`.
 - **The assistant opens calm** (#1436): what needs a look in three equal tiles, what moved in one line, and three questions as wide as each other; while it is out, one short line under the box with its link, and only the questions the app answers itself, the others one press away. The same beside the pages and on the phone.
 
 ## 2026-12-28 midday 132, Riyadh (a panel's cut units from its cutting programs #1432, #1433)

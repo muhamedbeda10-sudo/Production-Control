@@ -35,7 +35,13 @@ export default function PhoneAssistant({ online }: { online: boolean }) {
     return () => { navigator.serviceWorker?.removeEventListener("message", said); drop(); };
   }, []);
   useEffect(() => { if (back.current || held.talk !== null) keepTalk(held.talk); }, [held.talk, busy]);
-  useEffect(() => { if (empty) void readSince(); }, [empty]);
+  useEffect(() => {
+    if (!empty) return;
+    // an installed app stays open for days: its figures are read again when the person comes back to it
+    const seen = () => { if (document.visibilityState === "visible") void readSince(); };
+    seen(); document.addEventListener("visibilitychange", seen);
+    return () => document.removeEventListener("visibilitychange", seen);
+  }, [empty]);
   useEffect(() => { if (empty && held.since) document.querySelector(".hd-assistant-list")?.scrollTo({ top: 0 }); }, [empty, held.since]);
 
   const closed = !!month?.blocked || held.away !== null;
@@ -48,12 +54,12 @@ export default function PhoneAssistant({ online }: { online: boolean }) {
   const done = last?.state === "done" && !!last.answer;
   const shut = month?.blocked ?? (held.away !== null ? <>It is still answering in another conversation, which is in Chats. <Button onClick={stop}>Stop that answer</Button></> : undefined);
   // a service that refuses ends a question, not the month: the app's own answers stand ready then too
-  const why = busy ? null : shutOf(month, last), opens = empty && !own.any && !held.opening, line = why && <ShutLine why={why} onAsk={opens ? undefined : own.ask} busy={own.busy} />;
+  const why = busy ? null : shutOf(month, last), opens = empty && !own.any && !held.opening, line = why && <ShutLine bare why={why} onAsk={opens ? undefined : own.ask} busy={own.busy} />;
 
   return (
     <Assistant
       turns={opens ? [{ id: "opening", from: "assistant", state: "done", body: <Opening since={held.since} bare onAsk={why ? own.ask : undefined} busy={own.busy} /> }] : turns} busy={busy || held.opening} accept={FILE_TYPES}
-      onSend={(text, files) => ask(text, false, files)} onStop={stop} onClose={() => undefined} onNew={() => { own.clear(); fresh(); }}
+      onSend={(text, files) => ask(text, false, files)} onStop={stop} onClose={() => undefined} onNew={() => { own.clear(); fresh(); void readSince(); }}
       title={held.title || undefined}
       suggestions={!opens || why ? [] : [...readyFor(PHONE_PATH)]}
       next={done ? last.answer!.next ?? [] : []}

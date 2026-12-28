@@ -16,11 +16,11 @@ const day = (d: string) => `\u2066${formatDayShort(d)}\u2069`;
 export function sinceSays(s: SinceShown): string {
   return `${s.asked ? "من آخر مرة سألتني، " : ""}${s.from === s.to ? `الأوردرات يوم ${day(s.to)}` : `الأوردرات من ${day(s.from)} لحد ${day(s.to)}`}`;
 }
-/** What needs a look, each with the page it stands on. */
+/** What needs a look, with the page that lists it; no page lists the stopped ones. */
 export const needsLook = (s: SinceShown) => [
   { label: "متأخر", n: s.late, href: "/orders" },
   { label: "هيتأخر", n: s.willBeLate, href: "/orders" },
-  { label: "واقف من يومين", n: s.stopped, href: "/orders" },
+  { label: "واقف من يومين", n: s.stopped },
 ];
 
 /** How many questions stand in sight; the others are one press away. */
@@ -30,18 +30,21 @@ const FIRST = 3;
  *  the app answers itself; else Hadi draws the page's own under this. */
 export default function Opening({ since, bare = false, onAsk, busy = false }: { since: SinceShown | null; bare?: boolean; onAsk?: (id: OwnAnswer) => void; busy?: boolean }) {
   const [all, setAll] = useState(false), asks = all ? OWN_ANSWERS : OWN_ANSWERS.slice(0, FIRST);
+  const moved = (words: string, n: number, href: string) => { const inside = <>{words} <b>{formatFigure(n)}</b></>; return bare ? inside : <PageLink className="hd-link" href={href}>{inside}</PageLink>; };
+  // the button goes with the opening: the focus stays in the panel
+  const press = (e: React.MouseEvent, id: OwnAnswer) => { e.currentTarget.closest<HTMLElement>(".hd-assistant-list")?.focus({ preventScroll: true }); onAsk?.(id); };
   return (
     <div className="new-opening" lang="ar" dir="rtl">
       <h3>{since ? sinceSays(since) : "اسأل عن أي حاجة في المصنع"}</h3>
       {since && <>
         <ul className="new-opening-look">{needsLook(since).map(({ label, n, href }) => {
           const inside = <><span>{label}</span><b>{formatFigure(n)}</b></>;
-          return <li key={label}>{bare ? <div>{inside}</div> : <PageLink href={href}>{inside}</PageLink>}</li>;
+          return <li key={label}>{bare || !href ? <div>{inside}</div> : <PageLink href={href}>{inside}</PageLink>}</li>;
         })}</ul>
-        <p>{bare ? "اشتغلنا على" : <PageLink href="/orders?view=now">اشتغلنا على</PageLink>} <b>{formatFigure(since.worked)}</b>، {bare ? "وخلص" : <PageLink href="/orders?view=finished">وخلص</PageLink>} <b>{formatFigure(since.finished)}</b></p>
+        <p>{moved("اشتغلنا على", since.worked, "/orders?view=now")}، {moved("وخلص", since.finished, "/orders?view=finished")}</p>
       </>}
       {onAsk && <>
-        <ul className="hd-asks" aria-label="أسئلة جاهزة">{asks.map((r, i) => <li key={r.id}><button type="button" autoFocus={i === FIRST} disabled={busy} onClick={() => onAsk(r.id)}>{r.ask}</button></li>)}</ul>
+        <ul className="hd-asks" aria-label="أسئلة جاهزة">{asks.map((r, i) => <li key={r.id}><button type="button" autoFocus={i === FIRST} disabled={busy} onClick={(e) => press(e, r.id)}>{r.ask}</button></li>)}</ul>
         {!all && <button type="button" className="hd-link new-opening-more" onClick={() => setAll(true)}>أسئلة تانية</button>}
       </>}
     </div>

@@ -3,6 +3,7 @@
 import "./ownAnswers.css";
 import { useMemo, useRef, useState } from "react";
 import { Button, Menu } from "hadi-ui";
+import { PageLink } from "@/components/pages/PageLink";
 import { NOT_REACHED, OWN_ANSWERS, type OwnAnswer } from "@/lib/domain/assistant/ownAnswers";
 import { WHY_SAID, WHY_SHORT, type AssistantAnswer, type Why } from "@/lib/domain/assistant/answer";
 import type { AssistantState, AskShown } from "@/lib/server/assistant/talks";
@@ -10,20 +11,24 @@ import type { AssistantState, AskShown } from "@/lib/server/assistant/talks";
 // What still comes while the assistant cannot be reached (#1375, #1420): the reason in one line under the box, and the
 // questions the app answers from its own reads. On the phone and beside the pages alike.
 
+/** A service that did not reply is asked again after this long: an old question says nothing of today. */
+const AWAY_LASTS = 10 * 60_000;
+
 /** Why the assistant answers nothing now; null: it does. The month is read again after each question, so it knows first;
- *  what is not on it is a service that did not reply to the last one. */
-export function shutOf(month: Pick<AssistantState, "why"> | null, last: AskShown | undefined): Why | null {
+ *  what is not on it is a service that did not reply to a question of just now. */
+export function shutOf(month: Pick<AssistantState, "why"> | null, last: AskShown | undefined, now = Date.now()): Why | null {
   const missed = last?.answer?.own ?? (last?.why && NOT_REACHED.has(last.why) ? last.why : null);
-  return month?.why ?? (missed === "away" || !month ? missed : null);
+  return month?.why ?? (!month || (missed === "away" && now - Date.parse(last!.at) < AWAY_LASTS) ? missed : null);
 }
 
 /** One line: what is wrong, and where it is put right. `onAsk`: with the ready questions in a menu, where the list of them
  *  stands nowhere on screen. */
-export function ShutLine({ why, onAsk, busy }: { why: Why; onAsk?: (id: OwnAnswer) => void; busy: boolean }) {
+export function ShutLine({ why, onAsk, busy, bare = false }: { why: Why; /** On a phone, where nothing opens a page of the app. */ bare?: boolean; onAsk?: (id: OwnAnswer) => void; busy: boolean }) {
   const { said, fix } = WHY_SHORT[why] ?? { said: WHY_SAID[why] };
+  const way = fix && (!fix.href.startsWith("/") ? <a className="hd-link" href={fix.href} target="_blank" rel="noreferrer" title="بيفتح موقع Anthropic">{fix.label}</a> : bare ? `${fix.label} على الكمبيوتر` : <PageLink className="hd-link" href={fix.href}>{fix.label}</PageLink>);
   return (
     <span className="new-shut" lang="ar" dir="rtl">
-      <span>{said} {fix && <a className="hd-link" href={fix.href} target="_blank" rel="noreferrer">{fix.label}</a>}</span>
+      <span>{said} {way} {fix?.then}</span>
       {onAsk && <Menu align="start" trigger={<Button busy={busy}>أسئلة جاهزة</Button>} items={OWN_ANSWERS.map((r) => ({ label: r.ask, onSelect: () => onAsk(r.id) }))} />}
     </span>
   );

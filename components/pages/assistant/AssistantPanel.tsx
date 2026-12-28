@@ -61,7 +61,7 @@ export default function AssistantPanel({ page, onClose }: { /** The page on scre
 
   return (
     <Assistant
-      turns={opens ? [{ id: "opening", from: "assistant", state: "done", body: <Opening since={held.since} onAsk={why ? own.ask : undefined} busy={own.busy} /> }] : turns} busy={busy || held.opening} accept={FILE_TYPES} onSend={(text, files) => ask(text, false, files)} onStop={stop} onClose={onClose} onNew={() => { own.clear(); fresh(); }}
+      turns={opens ? [{ id: "opening", from: "assistant", state: "done", body: <Opening since={held.since} onAsk={why ? own.ask : undefined} busy={own.busy} /> }] : turns} busy={busy || held.opening} accept={FILE_TYPES} onSend={(text, files) => ask(text, false, files)} onStop={stop} onClose={onClose} onNew={() => { own.clear(); fresh(); void readSince(); }}
       title={held.title || undefined}
       about={sees ? { label: seesSaid(page, picked, lookOf(`?${query}`)?.thing.kind), onRemove: () => setUnseen(path) } : undefined}
       suggestions={!opens || why ? [] : [...readyFor(sees ? address : "/today", picked)]}
