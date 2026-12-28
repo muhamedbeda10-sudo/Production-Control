@@ -29,7 +29,7 @@ export function machineLogsReport(ctx: MachineLogsReportDeps) {
     if (SHF && (night ? 'Night' : 'Day') !== SHF) return; // report shift filter (Beda 16:23: every report tab)
     if (eq(st, 'Bending') && eq(logIJ[i][1], 'MB') && routing.pressed('MB', r.part)) st = 'Pressing';
     if (!pieceWork(r, i)) return; // Machine Logs = only work done by the piece on a machine / station (Beda 05-12 16:53)
-    const pl = logX[i].partNos.length ? partsLabel(r.part, logX[i].partNos) : logX[i].programs ? 'program runs' : (logIJ[i][0].indexOf(PCS_ONLY) === 0 ? 'pieces' : 'whole');
+    const pl = logX[i].partNos.length ? partsLabel(r.part, logX[i].partNos) : (logIJ[i][0].indexOf(PCS_ONLY) === 0 ? 'pieces' : 'whole');
     if (mcStages.indexOf(st) < 0) mcStages.push(st);
     const g = (mcG[st] = mcG[st] || {}), mm = (g[m] = g[m] || {}), k = [logIJ[i][1], fgbOf(i), moOf(i), str(r.part), pl].join('|');
     const x: McRow = (mm[k] = mm[k] || { line: logIJ[i][1], fg: fgbOf(i), ref: moOf(i), part: r.part, pl: pl, q: [0, 0], note: [], rows: [] });

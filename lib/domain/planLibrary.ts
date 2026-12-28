@@ -45,7 +45,7 @@ export interface LibTableSpec {
   title: string;
   /** The Prisma model. */
   model: "LibGap"
-    | "PlantDept" | "PlantDeptPaper" | "Machine" | "Target" | "LibComponent" | "LibMtrItem" | "LibBomRoute" | "LibRouting" | "CutProgram"
+    | "PlantDept" | "PlantDeptPaper" | "Machine" | "Target" | "LibComponent" | "LibMtrItem" | "LibBomRoute" | "LibRouting"
     | "PaperForm" | "PaperFormCode";
   /** The field that keeps the rows' order, a new row last (null: the order they were added in). */
   order: "ord" | "sortOrder" | null;
@@ -150,15 +150,6 @@ export const LIB_TABLES: readonly LibTableSpec[] = [
       { ...t("Plan line", "line", true), oneOf: ROUTING_LINES }, t("Component", "component", true), n("Parts # (0 = the whole component)", "partNo", "int", true, 0),
       n("Step", "step", "int", true, 1), { ...t("Stage", "stage", true), oneOf: RECORD_STAGES }, { ...t("Machines (as papers write them)", "machines"), blank: "" },
       yes("Finished here (TR)", "finish"), { ...d("Counts from (MB: this step closes welding; TR Shot Blasting: a unit waits for it)", "closesFrom"), blank: "" }, { ...t("Note", "note"), blank: "" },
-    ],
-  },
-  {
-    // the nesting programs that cut one unit of a panel's project, each run once: its Cutting units come from their runs
-    // from the day named on (ADR 0150, lib/domain/rules/cuttingPrograms.ts)
-    id: "cutPrograms", title: "Cutting programs", model: "CutProgram", key: null, unique: ["fg", "no"], order: null, pickBy: "fg",
-    columns: [
-      t("Project (its FG on the plan)", "fg", true), n("No.", "no", "int", true, 1), t("Program", "name", true), { ...t("Also written as (a comma between names)", "also"), blank: "" },
-      n("Sheet (mm)", "thickness", "num"), n("Minutes a run", "minutes", "num"), { ...t("Machine", "machine"), blank: "" }, { ...d("Counts from (blank until the list is whole)", "fromDay"), blank: "" },
     ],
   },
   // Setup › Forms (#1059, Beda 16-12): the printed papers and what each code on them counts as, the one map Hermes and

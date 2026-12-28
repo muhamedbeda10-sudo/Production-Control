@@ -83,20 +83,6 @@ describe("a day as a tree", () => {
   });
 });
 
-describe("a day of a project counted by its cutting programs (ADR 0150)", () => {
-  const went = (at: "orders" | "already", n: number) => ({ orders: 0, outside: 0, waiting: 0, nothing: 0, step: 0, already: 0, [at]: n, at }) as LogEntry["went"];
-  it("its programs are one branch, its units stand once, and the whole units a paper wrote are in no sum", () => {
-    const rows = [row(1, { part: "Right door", qty: 3, went: went("orders", 3) }), row(2, { part: "Left door", qty: 10, went: went("orders", 10) }), row(3, { part: "ENCLOSURE", qty: 5, placedOk: false, went: went("already", 5) }), row(4, { part: "ENCLOSURE", stage: "Bending", qty: 2, went: went("orders", 2) })];
-    const [b] = dayTreeOf({ day: "2026-12-26", rows, made: ["ENCLOSURE", "SKID BASE"].flatMap((component) => [1, 2].map((units) => ({ line: "TR", bom: "B1", component, stage: "Cutting", units }))), needs: new Map(), bomOf: (e) => ({ line: e.line, bom: e.bom }),
-      programOf: (e) => (e.stage !== "Cutting" ? null : e.placedOk ? "run" : "said"), programLacks: new Map([["TR|B1", [{ no: "RIGHT DOOR-004", name: "RIGHT DOOR-004", short: 1, done: 3, plan: 25 }]]]) }).boms;
-    const [c, bent] = b.components;
-    expect([b.components.length, b.pieces, bent.name, bent.pieces]).toEqual([2, 15, "Case", 2]);
-    expect([c.name, c.pieces, c.stages.map((s) => [s.stage, s.pieces, s.units])]).toEqual(["Cutting programs", 13, [["Cutting", 13, 3]]]);
-    expect(c.parts.map((p) => [p.name, p.pieces])).toEqual([["Left door", 10], ["Case, written as whole units: only compared", 5], ["Right door", 3]]);
-    expect(lackSays(c)).toBe("Next unit waits for RIGHT DOOR-004");
-  });
-});
-
 describe("a day's units and shares", () => {
   const day = (rows: LogEntry[], made: { stage: string; units: number }[]) => dayTreeOf({ day: "2026-12-26", rows, made: made.map((m) => ({ line: "TR", bom: "B1", component: "Tank", ...m })), needs: new Map(), bomOf: (e) => ({ line: e.line, bom: e.bom }) }).boms[0].components[0];
   it("the plan's one stage of two papers gives its units once, on the last", () => {

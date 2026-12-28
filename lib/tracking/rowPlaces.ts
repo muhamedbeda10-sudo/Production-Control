@@ -3,7 +3,6 @@
 // its Placed words), read and never worked out again. Pure.
 import type { LogCheck } from "./engine/result";
 import type { LogEntry } from "./recordingLog";
-import { COMPARED } from "@/lib/domain/rules/cuttingPrograms";
 
 export const WENT_LABEL = { orders: "On orders", waiting: "Waiting for another part", outside: "Outside the orders", nothing: "On nothing", step: "A step inside welding or blasting", already: "Counted already" } as const;
 export type Went = keyof typeof WENT_LABEL;
@@ -22,7 +21,6 @@ const LEFT_OVER = /(?:^|· )([\d,]+)(?: units)?(?: \([^)]*\))? not placed/;
 export function wentOf(check: Pick<LogCheck, "check" | "placed" | "placements"> | undefined, pieces: number): RowWent {
   const all = (at: Went): RowWent => ({ ...NONE, [at]: pieces, at });
   const placed = check?.placed.trim() ?? "";
-  if (check?.check === COMPARED) return all("already"); // its project counts by its cutting programs (ADR 0150)
   if (!check || !check.check.startsWith("✓")) return all("nothing");
   if (STEP.test(placed)) return all("step");
   if (ALREADY.test(placed)) return all("already");

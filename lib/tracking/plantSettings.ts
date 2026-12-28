@@ -7,7 +7,6 @@ import { PMAP_LINES } from "./partsMap";
 import { DEFAULT_OFF_DAYS, isOffDays } from "@/lib/domain/shifts";
 import { isShopLine } from "@/lib/domain/lines";
 import { SETTING_LINES } from "@/lib/domain/planLibrary";
-import type { ProgramRow } from "@/lib/domain/rules/cuttingPrograms";
 import type { RouteStep } from "@/lib/domain/rules/routing";
 import type { TargetRow } from "@/lib/domain/rules/targets";
 
@@ -24,8 +23,6 @@ export interface PlantSettingsRows {
   routes: readonly { bom: string; component: string; mo: string; decided: string }[];
   /** Routing (#762), in its line / component / part / step order. */
   routing: readonly RouteStep[];
-  /** The panels' cutting programs (ADR 0150), in their project / number order. */
-  programs: readonly ProgramRow[];
 }
 
 const bySort = <T extends { sortOrder: number }>(xs: readonly T[]): T[] => [...xs].sort((a, b) => a.sortOrder - b.sortOrder);
@@ -54,7 +51,6 @@ export function settingsOfTables(t: PlantSettingsRows): TrackSettings {
     papers: bySort(t.papers).map((p) => ({ dept: p.dept, line: p.line, day: p.dayPaper, night: p.nightPaper })),
     routes: t.routes.map((r) => ({ bom: r.bom, part: r.component, mo: r.mo, why: r.decided })),
     routing: t.routing,
-    programs: t.programs,
   };
 }
 
@@ -100,6 +96,5 @@ export function tablesOfSettings(s: TrackSettings): PlantSettingsRows {
     mtrItems: s.mtrItems.filter((m) => m.item.trim() && cellText(m.part)).map((m, i) => ({ item: m.item.trim().toLowerCase(), component: cellText(m.part), setPart: (m.set ?? "").trim(), sortOrder: i })),
     routes: s.routes.filter((r) => r.bom.trim() && r.part.trim() && r.mo.trim()).map((r) => ({ bom: r.bom.trim(), component: r.part.trim(), mo: r.mo.trim(), decided: r.why })),
     routing: s.routing,
-    programs: s.programs ?? [],
   };
 }

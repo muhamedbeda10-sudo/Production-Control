@@ -33,7 +33,7 @@ export async function orderPanel(q: URLSearchParams, d: PageDay, user: User): Pr
   if (!read) return null;
   const { one, ...page } = read.page;
   // the group's rows are the full page's table alone
-  const small = one && { rows: one.rows, needs: one.needs, finish: one.finish, outside: one.outside, programs: one.programs, countedTo: one.countedTo, handover: one.handover };
+  const small = one && { rows: one.rows, needs: one.needs, finish: one.finish, outside: one.outside, countedTo: one.countedTo, handover: one.handover };
   return {
     kind: "order", line, day: d.day, page: { ...page, one: small },
     can: { note: userCan(user, "report.delays") && d.days.includes(d.day), ask: userCan(user, "orders.ask", line) && d.day === d.newest, map: userCan(user, "partsMap.edit", line), record: userCan(user, "papers.record") && d.day === d.newest },

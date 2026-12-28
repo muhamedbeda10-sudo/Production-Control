@@ -13,7 +13,7 @@ type Db = Prisma.TransactionClient | typeof prisma;
 
 /** The tables' rows, each list in its screen order. */
 export async function plantSettingsRows(db: Db = prisma): Promise<PlantSettingsRows> {
-  const [settings, depts, papers, machines, targets, components, mtrItems, routes, routing, programs] = await Promise.all([
+  const [settings, depts, papers, machines, targets, components, mtrItems, routes, routing] = await Promise.all([
     db.settings.findUnique({ where: { id: 1 }, select: { offDays: true } }),
     db.plantDept.findMany({ select: { name: true, area: true, sortOrder: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
     db.plantDeptPaper.findMany({ select: { line: true, dayPaper: true, nightPaper: true, sortOrder: true, dept: { select: { name: true } } }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
@@ -23,11 +23,10 @@ export async function plantSettingsRows(db: Db = prisma): Promise<PlantSettingsR
     db.libMtrItem.findMany({ select: { item: true, component: true, setPart: true, sortOrder: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }] }),
     db.libBomRoute.findMany({ select: { bom: true, component: true, mo: true, decided: true }, orderBy: { id: "asc" } }),
     db.libRouting.findMany({ select: { line: true, component: true, partNo: true, step: true, stage: true, machines: true, finish: true, note: true, closesFrom: true }, orderBy: [{ line: "asc" }, { component: "asc" }, { step: "asc" }, { id: "asc" }] }),
-    db.cutProgram.findMany({ select: { fg: true, no: true, name: true, also: true, thickness: true, minutes: true, machine: true, fromDay: true }, orderBy: [{ fg: "asc" }, { no: "asc" }] }),
   ]);
   return {
     offDays: settings?.offDays ?? DEFAULT_OFF_DAYS,
-    depts, machines, targets, components, mtrItems, routes, routing, programs,
+    depts, machines, targets, components, mtrItems, routes, routing,
     papers: papers.map((p) => ({ dept: p.dept.name, line: p.line, dayPaper: p.dayPaper, nightPaper: p.nightPaper, sortOrder: p.sortOrder })),
   };
 }
@@ -53,6 +52,5 @@ export async function seedPlantSettings(tx: Prisma.TransactionClient, s: TrackSe
   await tx.libMtrItem.createMany({ skipDuplicates: true, data: [...t.mtrItems] });
   await tx.libBomRoute.createMany({ skipDuplicates: true, data: [...t.routes] });
   await tx.libRouting.createMany({ skipDuplicates: true, data: [...t.routing] });
-  await tx.cutProgram.createMany({ skipDuplicates: true, data: [...t.programs] });
   return true;
 }

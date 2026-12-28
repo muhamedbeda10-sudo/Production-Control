@@ -31,7 +31,6 @@ const DELEGATE: Record<LibTableSpec["model"], Delegate> = {
   LibMtrItem: prisma.libMtrItem as unknown as Delegate,
   LibBomRoute: prisma.libBomRoute as unknown as Delegate,
   LibRouting: prisma.libRouting as unknown as Delegate,
-  CutProgram: prisma.cutProgram as unknown as Delegate,
   PaperForm: prisma.paperForm as unknown as Delegate,
   PaperFormCode: prisma.paperFormCode as unknown as Delegate,
 };

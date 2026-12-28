@@ -2,7 +2,6 @@ import "server-only";
 import { boardGroups, orderBoardOf, type BoardRow, type HeldAt } from "@/lib/domain/orderBoard";
 import type { ProductLine } from "@/lib/domain/lines";
 import { rowsOfLine } from "@/lib/domain/lv";
-import { projectsOfMos, type CutProject } from "@/lib/tracking/cutPrograms";
 import { finishWords, inAreaWords, needRows, paintedWords, type NeedRow } from "@/lib/tracking/orderNeeds";
 import { progressGrid } from "@/lib/tracking/orderPartsSummary";
 import { closedRowsOf, getClosingWaits } from "./closeout";
@@ -20,8 +19,6 @@ export interface OneOrder {
   needs: NeedRow[]; finish: { title: string; sub: string };
   /** Bought outside and not counted in the unit. */
   outside: { name: string; done: number; plan: number }[];
-  /** The panel projects of these orders that count by their cutting programs (ADR 0150). */
-  programs: CutProject[];
   /** The last day the run counts to: past the day on screen when the MTR runs ahead of the papers. */
   countedTo: string | null;
   handover: { painted: string; inArea: string; sets: number | null; waiting: number; /** Its rows on the closing log, cancelled ones aside. */ closed: { rows: number; done: number } };
@@ -45,7 +42,6 @@ export async function oneOrder(line: ProductLine, of: { mo?: string; bom?: strin
     rows, group: group ? { key: group.key as HeldAt, label: group.label, rows: group.rows } : null,
     needs, finish: finishWords(needs, one ? "order" : "BoM"), countedTo: run.countedTo,
     outside: (block?.outside ?? []).map((x) => ({ name: x.component, done: x.done, plan: x.plan })),
-    programs: projectsOfMos(run.programs, rows.map((r) => r.mo)),
     handover: { painted: paintedWords(needs), inArea: inAreaWords(needs), sets: delivered.length ? Math.min(...delivered) : null, waiting: waits.filter((w) => mos.has(w.mo.toUpperCase()) && w.waiting > 0).reduce((n, w) => n + w.waiting, 0), closed },
   };
 }

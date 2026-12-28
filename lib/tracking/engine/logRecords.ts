@@ -15,8 +15,6 @@ import type { Bucket, Effect, LogExtra, MapPart, Order, OrderStage, PartGroups, 
 import { pieceBucketsOf } from "./pieceBuckets";
 import type { InputRecords } from "./inputs/tables";
 import { inCountLabel } from "./counts";
-import { COMPARED } from "../../domain/rules/cuttingPrograms";
-import { programUnitsOf } from "./programUnits";
 
 export interface LogRecordsOfDeps extends ReportDay {
   I: InputRecords;
@@ -90,7 +88,6 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
 
   const log: LogRow[] = productionRecords(inp.log), logIJ: [string, Cell, ...string[]][] = [], logX: LogExtra[] = [];
   const { unitSteps, bucketState, cumWin, cumThrough } = pieceBucketsOf({ log, logX });
-  const programs = programUnitsOf({ RD, rdNum, calc, programs: inp.settings.programs, log, logX });
   let eff: Effect[] = [];
   const pBuckets: Record<string, Bucket> = {};
   let pBucketList: string[] = [];
@@ -129,18 +126,11 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
     if (!blank(E)) Jl = isTX ? 'TX' : (fgTab.MB[lc(str(E))] !== undefined ? 'MB' : (fgTab.LV[lc(str(E))] !== undefined ? fgTab.LV[lc(str(E))] : ''));
     const rec = routing.recorded(Jl, F, C, isNum(A) ? isoDay(A) : ''); // plan stage this row moves (none for a weld step that does not close its welding that day, ADR 0116, 0128, or shot blasting)
     x.stage = rec.stage; x.shot = eq(C, SHOT); x.step = rec.step || x.shot;
-    const ran = I.charAt(0) === '✓' && isNum(G) && isNum(A) ? programs.read(E, C, F, isoDay(A)) : null; // a panel project counted by its cutting programs (ADR 0150)
-    if (ran === 'compared') I = COMPARED;
-    else if (ran) {
-      const to = heldTo(x.order, E, x.stage, ran.parts[0]);
-      if (to !== undefined && isNum(A) && A <= to) { I = '✓ · ' + inCountLabel(to); x.inCount = to; }
-      else { I = '✓'; x.programs = ran; x.model = str(E); if (x.order) x.pinMO = lc(x.order.key); }
-    }
-    if (I === '✓' && !x.step && !x.programs && isNum(A)) { // the stage counted on the floor after this paper (ADR 0055): its MO's, else every MO of its FG
+    if (I === '✓' && !x.step && isNum(A)) { // the stage counted on the floor after this paper (ADR 0055): its MO's, else every MO of its FG
       const to = heldTo(x.order, E, x.stage, F);
       if (to !== undefined && A <= to) { I = '✓ · ' + inCountLabel(to); x.inCount = to; } // kept, its day and machine as recorded; not added again
     }
-    if (I === '✓' && !x.step && !x.programs) {
+    if (I === '✓' && !x.step) {
       const bl = keysOf(boms);
       x.model = x.bom || (x.order && x.order.bom) || (bl.length === 1 ? (boms as Record<string, string>)[bl[0]] : '') || str(E);
       if (x.order) x.pinMO = lc(x.order.key);
@@ -168,7 +158,6 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
     }
     if (noOrder && I.charAt(0) === '✓') { x.noOrder = true; I += ' · no order for ' + noOrder + ' yet'; }
     logIJ.push([I, Jl]); logX.push(x);
-    if (x.programs) programs.take(i, Jl); else if (ran === 'compared') programs.compare(i, Jl);
   });
   // a part-level bucket that makes units: not one with no parts map, nor a meter box's pieces per box, nor a TX bending
   // paper's (kept aside for Paper gaps below, D148)
@@ -264,8 +253,7 @@ export function logRecordsOf(ctx: LogRecordsOfDeps) {
         mirrored: !!b.mirror, rows: b.rows.filter(function (i) { return slotOf(log[i]) === s; }) }); // syn: the Log rows are placed once, by the Cutting bucket
     });
   });
-  programs.steps(function (e) { eff.push(e); });
   const partStages: Record<string, true> = {}; // plan tab | stage | component recorded by Parts # (#474): the Details tab lists its whole map
   pBucketList.forEach(function (bk) { const b = pBuckets[bk]; if (bk.indexOf('NM|') !== 0 && !b.conv) partStages[lc(lineGrp(b.line) + '|' + str(b.stage) + '|' + str(b.part))] = true; });
-  return { partStages, eff, effBP, pBucketList, pBuckets, doneIn, log, wholeU, logX, isOk, logIJ, PCS_ONLY, partsLabel, bucketState, cumThrough, cumWin, legKey, legName, pmap, PCS_R0, cutAsBent, MB_CUT_PARTS, findMO, cutPrograms: programs.states };
+  return { partStages, eff, effBP, pBucketList, pBuckets, doneIn, log, wholeU, logX, isOk, logIJ, PCS_ONLY, partsLabel, bucketState, cumThrough, cumWin, legKey, legName, pmap, PCS_R0, cutAsBent, MB_CUT_PARTS, findMO };
 }

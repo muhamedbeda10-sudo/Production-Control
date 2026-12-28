@@ -661,24 +661,6 @@ model LibRouting {
   @@unique([line, component, partNo, step])
 }
 
-/// A cutting program of a panel's project (#1432, ADR 0150): the nesting programs that cut one unit, each run once. The
-/// engine counts the project's Cutting units from their runs, from `fromDay` (lib/domain/rules/cuttingPrograms.ts).
-model CutProgram {
-  id        Int      @id @default(autoincrement())
-  fg        String // the project, by the FG its orders have on the plan
-  no        Int
-  name      String // the program's file name
-  also      String   @default("") // other names papers write for it, comma separated
-  thickness Float? // sheet, mm
-  minutes   Float? // minutes a run
-  machine   String   @default("")
-  fromDay   String   @default("") // the first day it counts from (the project's: its earliest); none on any row = the list does not count yet
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@unique([fg, no])
-}
-
 /// A printed daily-output paper (Setup › Forms, #1059): its plan line, the department whose attendance it carries, its
 /// stage, machines and revision, what its qty columns mean, and its printable PDF (kept in the papers' store, set by the
 /// API card propose_form_file). Its codes are PaperFormCode: the one map Hermes and Claude read papers by.

@@ -39,7 +39,7 @@ const count = (n: number, one: string) => `${n} ${n === 1 ? one : `${one}s`}`;
 /** The columns whose words are the group's own, so each of its rows does not say them again. */
 const GROUPS: Record<string, { by: RegExp[]; noun: string }> = {
   routing: { by: [/^Plan line$/, /^Component$/], noun: "step" }, components: { by: [/^Plan line$/], noun: "component" },
-  cutPrograms: { by: [/^Project/], noun: "program" }, mtrItems: { by: [/^Component/], noun: "name" }, forms: { by: [/^Line$/], noun: "form" }, formCodes: { by: [/^Form$/], noun: "code" },
+  mtrItems: { by: [/^Component/], noun: "name" }, forms: { by: [/^Line$/], noun: "form" }, formCodes: { by: [/^Form$/], noun: "code" },
 };
 
 /** The rows of a table under what they belong to: a route under its component, a name under what it counts as. */

@@ -3,7 +3,6 @@
 import type { Cell, Grid, Row } from "./values";
 import type { Line } from "./layout";
 import type { ProductionRecord, TrackSettings } from "./inputs/tables";
-import type { Project } from "../../domain/rules/cuttingPrograms";
 
 /** What the engine reads: the input tables as rows of cells (lib/tracking/inputs.ts loads them from TrackRow). */
 export interface TrackInputs {
@@ -104,8 +103,6 @@ export interface LogExtra {
   inCount?: number;
   /** Its model has no order on the plans (ADR 0139): counted in its line's production of the day, on no order. */
   noOrder?: boolean;
-  /** Runs of its project's cutting programs (ADR 0150): the programs it may be, and the components the units count on. */
-  programs?: { project: Project; of: number[]; parts: Cell[] };
 }
 
 /** Whole components a record (or the parts of records) adds at a stage. */
@@ -114,18 +111,6 @@ export interface Effect {
   row?: number; mirrored?: boolean; rows?: number[];
   /** Of a model no order on the plans asks for yet (ADR 0139): its BoM stands as `fg`. */
   noOrder?: boolean;
-  /** Units a project's cutting programs completed in the slot (ADR 0150): the day's own, as a whole-component row's. */
-  programs?: boolean;
-}
-
-/** A project's cutting programs as the run counts them, through the report day (every day when there is none). */
-export interface CutPrograms {
-  fg: string; line: string; from: string; units: number;
-  /** The orders the units may go on, by the key the plans give them. */
-  mos: string[];
-  programs: { no: number; name: string; thickness: number | null; minutes: number | null; machine: string; runs: number; lacking: boolean }[];
-  /** Per day of papers: the units the programs completed, and the whole units a cutting paper wrote (null: none did). */
-  days: { day: number; units: number; said: number | null }[];
 }
 
 /** Records by Parts # of one model + component + stage (+ MO / BoM pin): their pieces make whole units. */

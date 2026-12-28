@@ -58,7 +58,7 @@ export function hrefOfPlace(id: PlaceId, with_: Readonly<Record<string, string |
 }
 
 const OPENS: Partial<Record<SourceId, PlaceId>> = {
-  orders: "orders", lines: "orders", moStages: "orders", missingParts: "orders", atRisk: "orders", componentFinish: "orders", cutPrograms: "orders", stuckWork: "orders", wipAging: "orders", delays: "delay_notes",
+  orders: "orders", lines: "orders", moStages: "orders", missingParts: "orders", atRisk: "orders", componentFinish: "orders", stuckWork: "orders", wipAging: "orders", delays: "delay_notes",
   workedOrders: "working_now", orderWork: "working_now", finishedOrders: "finished_orders", orderFollow: "orders", monthPlans: "plans", planChanges: "every_plan", weekPlan: "week_plan", monthCompare: "month_against_month",
   papers: "records", extraWork: "records", attendance: "attendance", deptAttendance: "attendance", stops: "stops", mtr: "deliveries", checks: "checks", quality: "checks", dayTree: "day_by_bom", looseParts: "loose_parts",
 };

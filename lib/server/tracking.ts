@@ -17,7 +17,6 @@ import type { PaperGroup } from "@/lib/domain/paperCells";
 import { papersOfDayOf, type MissingPaper } from "@/lib/tracking/papersNudge";
 import { downtimeWindowWhere } from "@/lib/domain/downtimePeriods";
 import { offRouteOf } from "@/lib/tracking/routingCheck";
-import { cutProjectsOf, programsMoved, type CutProject } from "@/lib/tracking/cutPrograms";
 import { routingOf } from "@/lib/domain/rules/routing";
 import { WEEKLY_PLAN_COLS, weeklyPlansOf } from "@/lib/tracking/weeklyRows";
 import { weekPlanCheck, weekPlanDiff, weekPlanRisk, type WeekPlanCheck, type WeeklyPlanReview } from "@/lib/tracking/weeklyPlanCheck";
@@ -25,7 +24,7 @@ import { isSha256 } from "@/lib/domain/importGuard";
 import { accessToken, batchValues } from "@/lib/server/googleSheets";
 import { factoryClockHHMM, factoryDayISO, isoOf, serialOf, toISODate } from "@/lib/domain/dates";
 import { downtimeLabel } from "@/lib/domain/downtime";
-import { ATT_COLS, dashboardPieceRows, ENG, LOG_COLS, logRowsOf as engineLogRows, type LogRowRead, isOff, WEEKLY_COLS, orderPartsOf, cutProgramsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, weeklyPlanLines, RISK_WORKDAYS, workdayIntl, mtrDetailsOf, MTR_COLS } from "@/lib/tracking/engine";
+import { ATT_COLS, dashboardPieceRows, ENG, LOG_COLS, logRowsOf as engineLogRows, type LogRowRead, isOff, WEEKLY_COLS, orderPartsOf, type Cell, type Grid, type LogCheck, type NoAttendance, type OrderParts, type TrackInputs, type TrackOutput, weeklyPlanLines, RISK_WORKDAYS, workdayIntl, mtrDetailsOf, MTR_COLS } from "@/lib/tracking/engine";
 import { PACE } from "@/lib/tracking/workRules";
 import { TREND_DAYS } from "@/lib/tracking/dashboardTrend";
 import { dashView, type DashLineView, type DashView } from "@/lib/tracking/dashboard";
@@ -520,7 +519,7 @@ async function loadInputs(meta: { rd: number | null; shift: string; mtrError: bo
 type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Promise<TrackOutput>>; whatIf: Map<string, Promise<TrackOutput>>; warmed?: boolean; dayFigures: Map<number, Promise<DayFigures>>; dayRows?: Map<number, Promise<TrackerRun>>; reads?: Map<string, Promise<unknown>> };
 /** The Plan Tracker's run, as engineTracker keeps it. */
 /** An order's status and due day as the engine reads them (by its plan key, as the Parts window's blocks carry it). */
-export type TrackerRun = { dashboard: DashLineView[]; stages: DashView["stages"]; tr: MasterTrackerRow[]; lv: LvTrackerRow[]; finsLeft: ReadonlyMap<string, number>; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; checks: LogCheck[]; /** Each Log row as the engine read it, in the order of `checks`. */ readAs: readonly LogRowRead[]; parts: readonly OrderParts[]; /** The panel projects counted by their cutting programs (ADR 0150). */ programs: readonly CutProject[]; dues: ReadonlyMap<string, OrderDue>; pmap: Grid; mtrTo: string | null; papersTo: string | null; countedTo: string | null };
+export type TrackerRun = { dashboard: DashLineView[]; stages: DashView["stages"]; tr: MasterTrackerRow[]; lv: LvTrackerRow[]; finsLeft: ReadonlyMap<string, number>; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; checks: LogCheck[]; /** Each Log row as the engine read it, in the order of `checks`. */ readAs: readonly LogRowRead[]; parts: readonly OrderParts[]; dues: ReadonlyMap<string, OrderDue>; pmap: Grid; mtrTo: string | null; papersTo: string | null; countedTo: string | null };
 type TrackerRows = { at: number; got: Promise<TrackerRun> };
 type TrackState = { ver: string; cache: Held | null; loading: { at: number; got: Promise<Held> } | null; /** The inputs loaded last and the changes seen since the server started (#1423). */ last: Pick<Held, "at" | "inp" | "dayFigures"> | null; moves: InputsMove[]; trackerRows: TrackerRows | null; seeding: Promise<boolean> | null; writing: Promise<unknown>; seedRefused?: boolean };
 // One copy per server process: Next builds the pages, the API routes and the start-up hook as separate bundles, each
@@ -1021,7 +1020,7 @@ const DAY_ROWS_KEEP = 3;
 const trackerRunOf = (held: Held, run: { out: Promise<TrackOutput>; inp: TrackInputs }): Promise<TrackerRun> => run.out.then((out): TrackerRun => {
   const mtr = lastMtrDay(run.inp);
   const dash = dashView(out, null);
-  return { dashboard: dash.lines, stages: dash.stages, tr: trTrackerRows(out), lv: lvTrackerRows(out), finsLeft: finsLeftOf(out), shot: txShotPlacement(run.inp, out), placed: engineAllocation(out), log: run.inp.log, checks: out.result.logChecks, readAs: engineLogRows(out), parts: orderPartsOf(out), programs: cutProjectsOf(cutProgramsOf(out), orderPartsOf(out)), dues: orderDuesOf(out.result.orders), pmap: run.inp.pmap, mtrTo: mtr === null ? null : isoOf(mtr), papersTo: held.days[0] !== undefined ? isoOf(held.days[0]) : null, countedTo: typeof run.inp.rd === "number" ? isoOf(run.inp.rd) : null };
+  return { dashboard: dash.lines, stages: dash.stages, tr: trTrackerRows(out), lv: lvTrackerRows(out), finsLeft: finsLeftOf(out), shot: txShotPlacement(run.inp, out), placed: engineAllocation(out), log: run.inp.log, checks: out.result.logChecks, readAs: engineLogRows(out), parts: orderPartsOf(out), dues: orderDuesOf(out.result.orders), pmap: run.inp.pmap, mtrTo: mtr === null ? null : isoOf(mtr), papersTo: held.days[0] !== undefined ? isoOf(held.days[0]) : null, countedTo: typeof run.inp.rd === "number" ? isoOf(run.inp.rd) : null };
 });
 
 /** The Plan Tracker's rows as recorded before a moment (Closing's cutover, #275, taken once): the last recorded day
@@ -1784,15 +1783,14 @@ async function restoreFlags(rows: readonly PlannedRow[], order: readonly { id: n
 /** What a change to the inputs would move before it is saved (a Parts Map line, #386): the MOs whose figures differ
  *  between the screens' to-date run and the same run on `change`'s inputs, kept by `key` (what the change is). Nothing
  *  is written. `at` = the inputs it was reviewed on, which a save sends back. Null when no inputs were taken yet. */
-export async function reviewInputsChange(key: string, change: (inp: TrackInputs) => Partial<TrackInputs>, added = 0): Promise<{ at: number; moved: MovedMo[]; stages: MovedStage[]; checks: LogCheck[]; programs: ReturnType<typeof programsMoved> } | null> {
+export async function reviewInputsChange(key: string, change: (inp: TrackInputs) => Partial<TrackInputs>, added = 0): Promise<{ at: number; moved: MovedMo[]; stages: MovedStage[]; checks: LogCheck[] } | null> {
   const held = await inputsInForce();
   if (!held) return null;
   const run = toDateRun(held), before = await run.out;
   const after = await whatIfRun(held, key, () => ({ ...run.inp, ...change(run.inp) }));
   // `added`: the change's last rows are new Log rows; their checks are the engine's own verdict on each (placed or why not)
   const parts = orderPartsOf(after), codes = new Map(parts.map((b) => [b.mo, b.bom || b.fgBom]));
-  return { at: held.at, moved: movedMos(before, after).map((m) => { const bom = codes.get(m.mo); return bom ? { ...m, bom } : m; }), stages: movedStages(orderPartsOf(before), parts), checks: added ? after.result.logChecks.slice(-added) : [],
-    programs: programsMoved(cutProjectsOf(cutProgramsOf(before), orderPartsOf(before)), cutProjectsOf(cutProgramsOf(after), parts)) };
+  return { at: held.at, moved: movedMos(before, after).map((m) => { const bom = codes.get(m.mo); return bom ? { ...m, bom } : m; }), stages: movedStages(orderPartsOf(before), parts), checks: added ? after.result.logChecks.slice(-added) : [] };
 }
 
 /** What a change would do, before it is saved: the MOs whose figures move, from -> to (the engine run with and

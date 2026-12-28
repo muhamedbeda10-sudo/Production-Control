@@ -5,8 +5,6 @@
 // and the papers that look copied or carry an unreadable Parts #, which the Plan Tracker's review held until #716), sorted by their effect on committed production. No rule of its own. Pure.
 import { componentName, componentWords } from "@/lib/domain/componentName";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
-import { COMPARED } from "@/lib/domain/rules/cuttingPrograms";
-import { programsDiffer, type CutProject } from "./cutPrograms";
 import type { ConsistencyCheck, LogCheck, PaperGaps } from "./engine";
 import type { PapersOfDay } from "./papersNudge";
 import { isCriticalPartsIssue, type PartsIssue } from "./bomPartsCheck";
@@ -136,15 +134,12 @@ export interface DqInputs {
   orders: readonly DqOrder[];
   paperFlags: readonly PaperFlag[];
   accepted?: readonly Accepted[];
-  /** The panel projects counted by their cutting programs (ADR 0150). */
-  programs?: readonly CutProject[];
 }
 
 /** The MTR sync is stale past this many hours without a run taken (it runs every hour). */
 export const MTR_STALE_HOURS = 3;
 const SEVERITY_RANK: Record<Severity, number> = { critical: 0, review: 1, info: 2 };
-/** Counted, or kept only to be compared (whole units of a project that counts by its cutting programs, ADR 0150). */
-const valid = (c: LogCheck | undefined) => !c || c.check === COMPARED || c.check.startsWith("✓");
+const valid = (c: LogCheck | undefined) => !c || c.check.startsWith("✓");
 const logHref = (day: string | null) => (day ? `/records?day=${day}` : "/records");
 const health = (n: { critical: number; review: number }): Health => (n.critical ? "Critical" : n.review ? "Requires review" : "Healthy");
 const count = (issues: readonly DqIssue[], source: string) => ({
@@ -189,7 +184,7 @@ export function dataQualityOf(x: DqInputs): DataQuality {
   const noOrder = new Map<string, { rows: number; day: string; line: string }>();
   x.log.forEach((r, i) => {
     const c = x.logChecks[i];
-    if (!r || !c || !valid(c) || c.check === COMPARED || c.placements.length || r.mo) return;
+    if (!r || !c || !valid(c) || c.placements.length || r.mo) return;
     const model = noOrderModelOf(c.check);
     if (model) {
       const was = noOrder.get(model) ?? { rows: 0, day: r.day, line: c.line };
@@ -207,13 +202,6 @@ export function dataQualityOf(x: DqInputs): DataQuality {
   for (const [model, m] of noOrder) {
     add({ id: `no-order:${model}`, rows: m.rows, severity: "review", source: "Production papers", line: m.line, model, day: m.day,
       what: `${m.rows} recorded rows of ${model}, a model no order on the plans asks for yet: they are on no order`, fix: "Add its order to the plan; the same rows then count on it", href: logHref(m.day) });
-  }
-
-  // the whole units a cutting paper wrote beside those the project's programs make (ADR 0150): the programs count
-  for (const p of x.programs ?? []) {
-    const differ = programsDiffer(p), last = p.days.at(-1);
-    if (differ) add({ id: `cut-programs:${p.fg}`, mark: ["cut-programs", p.fg, p.said, p.units].join("|"), alike: "Cutting messages and programs differ", severity: "review", source: "Production papers", line: p.line, model: p.fg, stage: "Cutting", qty: p.said, unit: "units", day: last?.day ?? null,
-      what: `${p.fg}: ${differ}`, fix: "Check the runs written on the cutting papers, then the message", href: logHref(last?.day ?? null) });
   }
 
   // the orders whose figures fail a check: closed below their plan, more than their plan, no stage detail to track

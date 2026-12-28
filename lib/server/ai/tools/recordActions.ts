@@ -235,7 +235,7 @@ const recordPapers: ActionDef<RecordIn> = {
         items: {
           type: "object", additionalProperties: false, required: ["stage", "qty"],
           properties: {
-            ...ROW_FIELDS, sure: SURE, stage: TEXT("The stage, as the lists have it."), machine: TEXT("The machine (needed on cutting / punching)."), fg: TEXT("The FG code."), part: TEXT("The part / component, as the lists have it. A cutting row of a panel's project that has a list of cutting programs (get_library_table cutPrograms): the program's name or number, qty = how many times it ran (one sheet = one run); its whole units come from the programs, and a whole-unit row of it is only compared."),
+            ...ROW_FIELDS, sure: SURE, stage: TEXT("The stage, as the lists have it."), machine: TEXT("The machine (needed on cutting / punching)."), fg: TEXT("The FG code."), part: TEXT("The part / component, as the lists have it."),
             qty: { type: "number", minimum: 0, maximum: 100_000, description: "The pieces (or units) made." }, parts_no: TEXT("The Parts # as the paper writes it (1, 3-5).", 60),
             mo: TEXT("The MO, as the lists have it."), bom: TEXT("The BOM."), note: TEXT("A note kept on the row.", 300),
             ahead_reason: TEXT("Optional: why this row goes past the stage before (welding ahead of cutting), when the person said; kept in its note. Never needed to record it.", AHEAD_MAX),
@@ -316,7 +316,6 @@ const recordPapers: ActionDef<RecordIn> = {
         "on no plan: moves no figure"].join(" · ") })),
       ...movedLines(review?.moved ?? []),
       ...stageLines(review?.stages ?? []),
-      ...(review?.programs ?? []).map((p) => ({ label: `Cutting programs of ${p.fg}`, before: p.before, after: p.after })),
       ...(paper ? [{ label: "Paper", after: `The photo ${paper.name}, kept with the recording` }] : []),
       ...(input.into_recording ? [{ label: "Paper", after: `Joins recording ${input.into_recording}: rows missed on that paper` }] : []),
     ];

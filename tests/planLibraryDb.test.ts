@@ -45,27 +45,6 @@ describe.skipIf(!URL)("the planning library in the database (#418)", () => {
     }
   });
 
-  it("a project's cutting programs (ADR 0150): in Change history, moves the inputs' stamp, a number once a project, no day until the list is whole", async () => {
-    const FG = "ZZ-FG-PROGRAMS", cells = (no: string, name: string, from = "") => [FG, no, name, "", "2", "14", "Punch 1", from];
-    await db.trackMeta.upsert({ where: { id: 1 }, create: { id: 1, rd: null, shift: "", source: "file", rows: 0, engineVer: "t", importedAt: new Date("2026-01-01") }, update: {} });
-    const stamp = async () => (await db.trackMeta.findUniqueOrThrow({ where: { id: 1 } })).importedAt.getTime();
-    try {
-      const before = await stamp();
-      await L.saveLibraryChange({ table: "cutPrograms", key: null, version: null, cells: cells("1", "LEFT PILLAR-001") });
-      expect(await stamp()).toBeGreaterThan(before);
-      const made = await db.cutProgram.findFirstOrThrow({ where: { fg: FG } });
-      expect(made).toMatchObject({ no: 1, minutes: 14, fromDay: "" });
-      expect(await db.auditLog.findFirst({ where: { table: "CutProgram", rowId: String(made.id) } })).toMatchObject({ action: "insert" });
-      await expect(L.reviewLibraryChange({ table: "cutPrograms", key: null, version: null, cells: cells("1", "RIGHT PILLAR-002") })).rejects.toThrow(/already in Cutting programs/);
-      await expect(L.reviewLibraryChange({ table: "cutPrograms", key: null, version: null, cells: cells("2", "RIGHT PILLAR-002", "soon") })).rejects.toMatchObject({ fields: expect.any(Object) });
-      await L.saveLibraryChange({ table: "cutPrograms", key: String(made.id), version: made.updatedAt.toISOString(), cells: cells("1", "LEFT PILLAR-001", "27-12-2026") });
-      const { plantSettings } = await import("@/lib/server/plantSettings");
-      expect((await plantSettings()).programs?.filter((p) => p.fg === FG)).toMatchObject([{ name: "LEFT PILLAR-001", fromDay: "2026-12-27" }]);
-    } finally {
-      await db.cutProgram.deleteMany({ where: { fg: FG } });
-    }
-  });
-
   it("keeps the factory's settings with the same editor (ADR 0083): a paper names its department, a change moves the inputs' stamp", async () => {
     const DEPT = "ZZ Test dept";
     await db.trackMeta.upsert({ where: { id: 1 }, create: { id: 1, rd: null, shift: "", source: "file", rows: 0, engineVer: "t", importedAt: new Date("2026-01-01") }, update: {} });

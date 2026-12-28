@@ -5,7 +5,6 @@ import type { TargetKey } from "../../../domain/rules/targets";
 import { blank, col, eq, type Cell, type Grid, type Row } from "../values";
 import { planStageOf } from "../layout";
 import { DEFAULT_ROUTING, type RouteStep } from "../../../domain/rules/routing";
-import type { ProgramRow } from "../../../domain/rules/cuttingPrograms";
 
 /** A column map: field name -> 0-based column. */
 type Cols = Readonly<Record<string, number>>;
@@ -89,8 +88,6 @@ export interface TrackSettings {
   readonly routes: readonly { bom: string; part: string; mo: string; why: string }[];
   /** Routing (#762): each component's steps (and a part's own), the one source of the stages it passes. */
   readonly routing: readonly RouteStep[];
-  /** The cutting programs of the panels' projects (ADR 0150); absent in inputs from before them. */
-  readonly programs?: readonly ProgramRow[];
 }
 
 /** No settings: an inputs export with neither tables nor a Lists tab. */

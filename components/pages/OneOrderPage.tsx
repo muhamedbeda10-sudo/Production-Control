@@ -28,7 +28,6 @@ import { orderSentence } from "@/lib/tracking/orderSays";
 const BomTreeView = dynamic(() => import("@/components/pages/tree/BomTreeView").then((m) => m.BomTreeView), { ssr: false, loading: () => <Loading rows={8} /> });
 // what stands behind a press comes with its first use, so the page opens light (docs/performance.md)
 const PartsEnough = dynamic(() => import("@/components/pages/PartsEnough").then((m) => m.PartsEnough));
-const CutPrograms = dynamic(() => import("@/components/pages/CutPrograms").then((m) => m.CutPrograms));
 const OrderPapers = dynamic(() => import("@/components/pages/OrderRecords").then((m) => m.OrderPapers));
 const OrdersOfIt = dynamic(() => import("@/components/pages/OrderRecords").then((m) => m.OrdersOfIt));
 const PlanRows = dynamic(() => import("@/components/pages/OrderRecords").then((m) => m.PlanRows));
@@ -110,7 +109,6 @@ export function OneOrderPage({ page, later, line, d, canNote, canMap }: { page: 
             </>} />
           </Section>
         </>}
-        {one && one.programs.length > 0 && !closed && <CutPrograms of={one.programs} />}
         {one && <div className="new-pair">
           <Handover one={one} line={line} d={d} />
           {page.scope === "mo" && (late || notes.length > 0) && <Section title={late ? "Why it is late" : "Why it was late"} note={notes.length ? many(notes.length, "note") : undefined}>
