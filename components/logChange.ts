@@ -28,7 +28,7 @@ export const undoFixes = (rows: readonly LogEntry[], saved: readonly SavedFix[] 
 export const savedAs = (c: Change, sent: LogChange): Change => (c.kind === "fix" && sent.kind === "fix" ? { ...c, saved: [{ id: sent.id, fix: sent.fix }] } : c.kind === "fixes" && sent.kind === "fixes" ? { ...c, saved: sent.fixes } : c.kind === "extra" && sent.kind === "extra" ? { ...c, saved: sent.to } : c);
 export const SHIFT_PICKS = SHIFT_NAMES.map((s) => ({ value: s, label: s }));
 /** The lists before they come (or when they cannot be read): the row's own values only. */
-export const NO_PICKS: FixPicks = { stages: [], machines: [], orders: [], lineParts: { TR: [], LV: [], MB: [] }, bomParts: {} };
+export const NO_PICKS: FixPicks = { stages: [], machines: [], orders: [], lineParts: { TR: [], LV: [], MB: [] }, bomParts: {}, programs: {} };
 export const FIELD_NAME: Record<FixField, string> = { stage: "Stage", machine: "Machine", fg: "FG", part: "Part", mo: "MO", bom: "BoM" };
 
 

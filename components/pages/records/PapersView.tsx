@@ -73,7 +73,7 @@ export function PapersView({ d, feed, canFix, floor, noProduction }: Omit<RowsVi
     if (e.went?.at === "orders") return <>Order {order}</>;
     if (e.went?.at === "waiting") return order ? <>Order {order}: {(feed.waits[e.id] ?? "Waits for another part").replace(/^W/, "w")}</> : "Waits for another part of its unit; no open order needs it yet";
     if (e.went?.at === "outside") return <>{formatFigure(e.went.outside)} more than the orders need{e.went.orders > 0 && <>, {formatFigure(e.went.orders)} on order {order}</>}</>;
-    if (e.went?.at === "already") return e.placed.startsWith("in the count of") ? `Inside the floor count${e.placed.replace(/^in the count/, "").replace(/ · .*/, "")}` : "Counted by its cutting paper";
+    if (e.went?.at === "already") return e.placed.startsWith("in the count of") ? `Inside the floor count${e.placed.replace(/^in the count/, "").replace(/ · .*/, "")}` : e.placed ? "Counted by its cutting paper" : "Compared only: its project counts by its cutting programs";
     if (e.went?.at === "step") return "Counted when its stage is done";
     return <span className="new-answers"><span>{e.review?.[0] ?? "No order or part is known for it"}</span>{canFix && <Button onClick={() => void leave(() => { show(e); setFixing({ kind: "fix", row: e }); })}>Say what it is</Button>}{e.bom && <Link href={partsMapHref(e.line, e.bom)}>Its parts map</Link>}</span>;
   };

@@ -98,7 +98,7 @@ export function notPlacedOf(ctx: NotPlacedOfDeps) {
   function notPlacedWhy(i: number): [number, string] | null {
     if (logX[i].noOrder) return null; // its check says so already: no order of its model to go on
     const r = log[i], x = logX[i], g = placedRow[i], un = g ? g.notPlaced : 0; if (!(un > 0)) return null;
-    const list = byZ[lc(str(r.fg) + '|' + str(x.stage) + '|' + str(r.part))] || [];
+    const list = byZ[lc(str(r.fg) + '|' + str(x.stage) + '|' + str(x.programs ? x.programs.parts[0] : r.part))] || [];
     if (!list.length) return [un, 'not placed: no MO of this FG has ' + str(r.part) + ' ' + lc(str(x.stage))];
     const own = x.pinMO ? list.filter(function (c) { return lc(c.moKey) === x.pinMO; }) : (x.pinBOM ? list.filter(function (c) { return bomKey(c) === x.pinBOM; }) : list);
     const bk = x.pinBOM || (own.length ? bomKey(own[0]) : ''), mine = x.pinMO && bk ? list.filter(function (c) { return bomKey(c) === bk; }) : own;
@@ -142,7 +142,7 @@ export function cutSumsOf(ctx: CutSumsOfDeps) {
     u.day += N(day); u.night += N(night);
   }
   if (rdNum) {
-    eff.forEach(function (e) { if (e.row === undefined || e.date !== RD) return; const d = eq(e.shift, 'Day'); addE(e, e.qty, d ? e.qty : 0, d ? 0 : e.qty); if (e.noOrder) addNoOrder(e, d ? e.qty : 0, d ? 0 : e.qty); });
+    eff.forEach(function (e) { if ((e.row === undefined && !e.programs) || e.date !== RD) return; const d = eq(e.shift, 'Day'); addE(e, e.qty, d ? e.qty : 0, d ? 0 : e.qty); if (e.noOrder) addNoOrder(e, d ? e.qty : 0, d ? 0 : e.qty); });
     pBucketList.forEach(function (bk) {
       const b = pBuckets[bk], a = doneIn(b, ''); if (!a) return;
       addE({ fg: b.fg, stage: b.stage, part: b.part, line: b.line, pinMO: b.pinMO, pinBOM: b.pinBOM }, a, doneIn(b, 'Day'), doneIn(b, 'Night'));

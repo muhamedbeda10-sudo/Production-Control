@@ -74,13 +74,15 @@ export const attendanceDeptNames = (inp: TrackInputs): string[] => uniq(attendan
 
 export function intakeVocab(inp: TrackInputs, from: { open?: readonly OpenOrder[] } = {}): IntakeVocab {
   const { settings } = inp, { open } = from;
+  // a panel project's cutting programs, as papers write them (ADR 0150)
+  const programs = (settings.programs ?? []).flatMap((p) => [p.name, `${p.no}`, `Program ${p.no}`, ...p.also.split(",").map((w) => w.trim()).filter(Boolean)]);
   const mapNames = partsMapLines(inp.pmap).slice(1).map((l) => String(l.name ?? "")); // row 0 = the map's header
   return {
     stages: [...RECORD_STAGES], // the engine's one list (#347)
     machines: uniq(settings.machines), // the one machine list, as papers write it (ADR 0114)
     depts: attendanceDeptNames(inp),
     fgs: open ? uniq(open.map((o) => o.fg)) : null,
-    parts: uniq([...settings.txParts, ...settings.lvParts, ...mapNames]),
+    parts: uniq([...settings.txParts, ...settings.lvParts, ...mapNames, ...programs]),
     mos: open ? uniq(open.map((o) => o.mo)) : null,
     boms: open ? uniq(open.map((o) => o.bom)) : null,
   };
@@ -160,6 +162,7 @@ export function paperReadingRules(ctx: { dayISO: string; shift: ShiftName | ""; 
   return [
     `- Date = the day the shift STARTED, YYYY-MM-DD. A night paper's written date IS its start day. ${ctx.ask ? "A paper that shows no date is asked for, never chosen" : `When the paper shows no date use ${ctx.dayISO}`}.`,
     `- Shift = Day or Night as on the paper${ctx.ask ? "; when the paper does not say, it is asked for" : ctx.shift ? `; when the paper does not say, use ${ctx.shift}` : "; when the paper does not say, use Day (a typed machine sheet with no shift is a day sheet) and say so in note"}. Never leave it empty.`,
+    "- A panel's project with a list of cutting programs (Setup, Cutting programs): one Cutting row per machine + program, part = the program's name, qty = how many times it ran (one sheet = one run), its MO or FG named. A whole-unit row of that project is kept and compared, never counted beside its programs.",
     "- One production row per machine + item + part. qty = the number written for that line (pieces; for TX whole components count as units). Never add lines up across machines.",
     "- Stage: choose from the stage list. Laser / punch / blanking = Cutting; press brake (B5-xx) = Bending ('Pressing' only for meter-box BODY / BOTT on the MB Press); TX welding = Welding; meter-box welding steps keep their own stage (Stud / Spot / Assembly / Full Welding, Grinding).",
     "- The MB Production Report (Excel, #743): each MB WELDING step row by its own stage (stud + 'Automatic Stud welding machine' = Stud Welding; wire mesh, assembly, hinges, lock + 'Robot welding machine BODY' = Assembly Welding; spot = Spot Welding; full welding + 'MAIN DOOR CORNER WELDING' = Full Welding); the summary sheet's MB WELDING total per part = Welding (the welding done; its grinding rows are inside it, never recorded again), the main door's (M. D.) too: its final output is its grinding, its Stud Welding rows are a step (from 21-12, ADR 0128; on a day before, its total = Grinding and its stud rows count); every row with a figure is recorded, none skipped.",

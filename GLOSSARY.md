@@ -74,6 +74,11 @@ The steps each **Component** of a line passes, in order (and a part's own, by it
 _Avoid_: route (alone: the engine's `routes` are the paper BoM corrections), process flow
 _Arabic_: المسار / الراوتينج
 
+**Cutting program**:
+One sheet layout the punch cuts for a panel's project. The project's list, each program run once, cuts one unit; so its units at Cutting are the **runs** of the program run least (ADR 0150). One sheet on the paper = one run.
+_Avoid_: nesting (the making of the layout), part
+_Arabic_: برنامج التقطيع
+
 **OSP**:
 A **Component** of an **MO** made outside (outsourced); like "-" (not in the **BoM**), it counts neither for nor against.
 _Arabic_: تصنيع خارجي

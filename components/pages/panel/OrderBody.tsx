@@ -10,6 +10,7 @@ import { ordersHref, partsMapHref, planHref, traceHref } from "@/lib/domain/link
 import { LINE_NAME } from "@/lib/domain/lines";
 import type { OrderPanel } from "@/lib/server/panel/order";
 import type { OrderFinish } from "@/lib/server/orderPage";
+import { programsDiffer, programsSay } from "@/lib/tracking/cutPrograms";
 import { type NeedRow, type NeedStage } from "@/lib/tracking/orderNeeds";
 import { endWords, holdOf, pushOf, stagesOf, STATION_OF, type Tone } from "@/lib/tracking/panelSays";
 import { endSays, expectedSays } from "@/lib/domain/orderEnd";
@@ -85,7 +86,7 @@ export function OrderBody({ feed, href, frame }: { feed: OrderPanel; href: strin
     {one && <PushCard push={push} more={can.ask && row && hold && <Button variant="main" onClick={() => setAsking(true)}>Ask for it</Button>} />}
     {asking && row && <AskForm line={line} mo={row.mo} bom={row.bom} month={row.months[0] ?? ""} at={hold && { part: hold.row.key, station: STATION_OF[hold.stage] }} onClose={() => setAsking(false)} />}
     {view ? <>{records[view]}<div><Button variant="quiet" onClick={() => go("")}>Back to the order</Button></div></> : <>
-      {mend && row && <><MendForm key={`${mend.row.key}|${mend.stage}`} mo={row.mo} bom={row.bom} line={line} day={day} row={mend.row} stage={mend.stage} onClose={() => panelLeave(() => setMend(null))} onSaved={() => { setMend(null); done(); }} />{grid}</>}
+      {mend && row && <><MendForm key={`${mend.row.key}|${mend.stage}`} mo={row.mo} bom={row.bom} line={line} day={day} row={mend.row} stage={mend.stage} programs={mend.stage === "Cut" && !!page.one?.programs.length} onClose={() => panelLeave(() => setMend(null))} onSaved={() => { setMend(null); done(); }} />{grid}</>}
       {!mend && one && <>
         <Row kind="three">
           <Card title="Whole units" center><Ring value={f.finished} of={f.ordered} /></Card>
@@ -93,6 +94,10 @@ export function OrderBody({ feed, href, frame }: { feed: OrderPanel; href: strin
           <Card title="Units still to finish"><LyingRows rows={making.slice(0, 6).map((r) => ({ key: r.key, label: r.name, n: r.left, tone: leftTone(r) }))} /></Card>
         </Row>
         {grid}
+        {f.left > 0 && one.programs.map((p) => <Card key={p.fg} title="Cutting programs" note={`since ${formatDayShort(p.from)}`}>
+          <LyingRows wide least={p.needed || 1} rows={p.programs.map((x) => ({ key: `${x.no}`, label: x.name, n: x.runs, tone: x.lacking ? "bad" : "ok" }))} />
+          <p className="thing-note">{[programsSay(p), programsDiffer(p)].filter(Boolean).join(". ")}.</p>
+        </Card>)}
         {f.left > 0 && finish && <Ends rows={making} expected={finish.expected} day={day} due={row?.due ?? null} paceDays={finish.paceDays} />}
       </>}
       {!mend && <Card title="What happened last" end={papers.length > 0 && <Button variant="quiet" onClick={() => go("papers")}>All papers</Button>}>

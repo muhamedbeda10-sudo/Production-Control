@@ -36,7 +36,7 @@ export async function dataQuality(now = new Date()): Promise<DataQuality | null>
   return dataQualityOf({
     now: now.toISOString(), today: factoryDayISO(now), paperDay: run.paperDay, lastWorkingDay,
     papers: lastWorkingDay && chips ? papersOfDayOf(lastWorkingDay, chips) : null,
-    gaps: run.out.result.papers, logChecks: run.out.result.logChecks,
+    programs: tracker?.programs, gaps: run.out.result.papers, logChecks: run.out.result.logChecks,
     checks: [...run.out.result.checks, ...lines.flatMap(({ line, dash }) => (tracker && dash ? reconciliation(tracker, line, dash) : []))],
     orders: lines.flatMap(({ line, orders }) => orders.map((o) => ({ line, mo: o.mo, bom: o.bom, open: o.open, qty: o.qty, complete: o.complete, due: o.due, issues: o.issues }))),
     paperFlags: paperFlags(run.log, run.out.result.logChecks),

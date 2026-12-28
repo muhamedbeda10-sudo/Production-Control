@@ -321,6 +321,8 @@ async function setsAgree(day: string): Promise<string[]> {
     const bom = trees.find((r) => r.line === l)?.bom as string | undefined, page = bom ? await bomTree(l, { bom }, day) : null;
     if (page) same(`${bom} parts on its tree`, trees.filter((r) => r.line === l && r.bom === bom && r.partsNo !== null).length, page.components.reduce((s, c) => s + c.parts.filter((x) => x.no !== null).length, 0));
   }
+  // the cutting programs (#1432): the set against the page's own read
+  same("cutting programs", (await at("cutPrograms")).length, ((await engineTracker(day))?.programs ?? []).reduce((s, p) => s + p.programs.length, 0));
   // several days of the set against the days one by one
   const back = [...((await recordedDays()) ?? [])].sort((a, b) => b - a).slice(0, 3).map(isoOf), since = back.at(-1)!, follow = (await sourceRead("orderFollow", { from: since, to: day }))!.rows, moved = new Map<string, number>();
   for (const d of back) for (const r of (await workingOn(d, PRODUCT_LINES))?.rows ?? []) { const k = r.mo.trim().toUpperCase(); moved.set(k, (moved.get(k) ?? 0) + r.pieces); }

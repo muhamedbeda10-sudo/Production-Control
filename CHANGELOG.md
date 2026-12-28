@@ -9,6 +9,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **The assistant learns from what is put right on a paper** (#1427): a part, a part number, a stage, a machine or a department changed on a paper's rows is kept once they are recorded, and looked at twice when the next paper is read. A line under the paper says it; the list of what it keeps shows it and takes it away. It swaps nothing by itself and changes no code of Setup › Forms.
 - **Photos shared from WhatsApp into the assistant** (#1424): on Android, Share, then the app, and the photos stand in the assistant's box, up to twenty, ready to be sent. A phone that has the app installed gets it once Chrome renews the app, or by installing it again.
 
+## 2026-12-28 midday 132, Riyadh (a panel's cut units from its cutting programs #1432, #1433)
+
+- Deploy note: a migration that only adds (`CutProgram`); the rule R038 is agreed 28-12 and counts for a project only once its list is typed, so no figure moves at the release; the stored figures are built again behind the pages (engine B30). The relay is not touched. Way back: release 131, master `d82e88bf`.
+- **A panel's cut units come from its cutting programs** (#1432, ADR 0150, R038): Setup › Factory settings › Cutting programs holds a project's list; its papers write how many times each program ran, the app says the whole units and which program the next one waits for, on the order's page, beside the page and in the assistant. From the list's day a whole-unit cutting row of that project is only compared, and a difference is said. A run is mended by its program's name, and a change of the list says what the units become. A project with no list, the transformers and the meter boxes do not change.
+- **The card of a new day's first paper says what it moves** (#1433): it was read on the last day that had papers, and showed no change.
+
 ## 2026-12-28 midday 131, Riyadh (notices on the phone and the morning's summary #1429, #1430)
 
 - Deploy note: a migration that only adds (`PushDevice`, two columns of `AppState`); the relay is not touched. Way back: release 130, master `cc6a365a`. The server sends to the browsers' push services (fcm.googleapis.com for Android).
