@@ -2,7 +2,9 @@ import { createElement } from "react";
 import { HadiProvider } from "hadi-ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { sinceTurn, turnsOf as turns } from "@/components/pages/assistant/turns";
+import { needsLook, sinceSays } from "@/components/pages/assistant/Opening";
+import { shutOf } from "@/components/pages/assistant/OwnAnswers";
+import { turnsOf as turns } from "@/components/pages/assistant/turns";
 import { withOrders } from "@/lib/domain/assistant/links";
 import { ROW_LETTERS, rowSaid, seesSaid } from "@/lib/domain/assistant/picked";
 import { askSchema } from "@/lib/schemas/assistant";
@@ -42,10 +44,21 @@ describe("the rows picked on a page", () => {
 
 describe("the words the empty panel opens on (#1362)", () => {
   it("say how many orders moved, stopped and will be late, and from which day", () => {
-    const say = (from: string, asked: string | null = null) => sinceTurn({ asked, from, to: "2026-12-26", worked: 1033, finished: 4, stopped: 0, late: 33, willBeLate: 18 }).answer!;
-    expect(say("2026-12-23")).toMatchObject({ says: "الأوردرات من \u206623 Dec\u2069 لحد \u206626 Dec\u2069", figures: [{ value: "1,033" }, { value: "4" }, { value: "0" }, { value: "33" }, { value: "18" }] });
-    expect(say("2026-12-23", "2026-12-24").says).toMatch(/^من آخر مرة سألتني، الأوردرات من/);
-    expect(say("2026-12-26").says).toBe("الأوردرات يوم \u206626 Dec\u2069");
+    const since = (from: string, asked: string | null = null) => ({ asked, from, to: "2026-12-26", worked: 1033, finished: 4, stopped: 0, late: 33, willBeLate: 18 }), say = (from: string, asked: string | null = null) => sinceSays(since(from, asked));
+    expect(needsLook(since("2026-12-23")).map((x) => x.n)).toEqual([33, 18, 0]);
+    expect(say("2026-12-23")).toBe("الأوردرات من \u206623 Dec\u2069 لحد \u206626 Dec\u2069");
+    expect(say("2026-12-23", "2026-12-24")).toMatch(/^من آخر مرة سألتني، الأوردرات من/);
+    expect(say("2026-12-26")).toBe("الأوردرات يوم \u206626 Dec\u2069");
+  });
+  it("say why the assistant is shut from what is so now, not from an old question (#1436)", () => {
+    const failed = (why: "credit" | "away") => asked({ state: "failed", why });
+    expect(shutOf({ why: "credit" }, undefined)).toBe("credit");
+    expect(shutOf({ why: null }, failed("credit"))).toBeNull(); // topped up since
+    const at = Date.parse(failed("away").at);
+    expect(shutOf({ why: null }, failed("away"), at + 60_000)).toBe("away");
+    expect(shutOf({ why: null }, failed("away"), at + 86_400_000)).toBeNull(); // a question of yesterday
+    expect(shutOf(null, failed("credit"))).toBe("credit");
+    expect(shutOf({ why: null }, asked({}))).toBeNull();
   });
 });
 

@@ -18,6 +18,12 @@ export function useTalks() {
     if (r.ok && mine === listed.current) setTalks(r.data.map(rowOf));
   }, []);
   useEffect(() => { void readMonth(); }, [busy]);
+  // the balance or the limit is put right elsewhere: whoever comes back finds the box as it is now
+  useEffect(() => {
+    const seen = () => { if (document.visibilityState === "visible") void readMonth(); };
+    document.addEventListener("visibilitychange", seen);
+    return () => document.removeEventListener("visibilitychange", seen);
+  }, []);
   useEffect(() => { void list(); }, [list, busy, held.talk, held.away, held.title]);
   useEffect(() => {
     // the box to find a conversation is made anew each time the list opens: with nothing in it, all of them stand there

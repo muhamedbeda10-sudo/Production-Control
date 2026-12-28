@@ -1,8 +1,7 @@
-/* The questions the app answers by itself, over the box while the assistant is shut. */
-.new-own-ready { display: grid; gap: var(--hd-space-2); inline-size: 100%; }
-.new-own-ready > b { justify-self: stretch; }
-.new-own-ready > .hd-row { flex-wrap: wrap; }
-.new-own-ready .hd-btn { white-space: normal; text-align: start; }
+/* Why the assistant answers nothing now, in one line under the box; the ready questions at its end. */
+.new-shut { display: flex; align-items: center; justify-content: space-between; gap: var(--hd-space-2); inline-size: 100%; }
+.new-shut > span { min-inline-size: 0; }
+.new-shut > .hd-btn { flex: none; }
 /* why the app answered in the assistant's place, under its answer */
 .new-own-why { color: var(--hd-muted); }
 /* why there is no answer, the way its letters run */

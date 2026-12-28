@@ -18,7 +18,7 @@ export interface Held {
   talk: number | null; title: string; asks: readonly AskShown[];
   /** Being read from the server. */ opening: boolean;
   /** A question still being answered in another conversation: the server takes one at a time. */ away: number | null;
-  /** What it may still do this month. */ month: Pick<AssistantState, "blocked" | "near" | "trouble"> | null;
+  /** What it may still do this month. */ month: Pick<AssistantState, "blocked" | "near" | "why"> | null;
   /** What moved on the orders since this person asked last. */ since: SinceShown | null;
 }
 
@@ -62,7 +62,7 @@ export const readKept = () => read<Kept[]>("kept=1");
 export const readMonth = () => read<AssistantState>("").then((r) => { if (r.ok) set({ month: r.data }); });
 
 /** What moved on the orders: read when an empty conversation opens, on another page, and again by the person. Without it the panel opens as it did. */
-export const readSince = () => read<{ since: SinceShown | null }>("since=1").then((r) => { set({ since: r.ok ? r.data.since : null }); });
+export const readSince = () => read<{ since: SinceShown | null }>("since=1").then((r) => { if (r.ok) set({ since: r.data.since }); });
 
 /** The name a conversation got with its first answer, or by the person. */
 const readTitle = async (): Promise<void> => {
