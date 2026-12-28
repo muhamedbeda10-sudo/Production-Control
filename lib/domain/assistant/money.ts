@@ -18,6 +18,8 @@ export const modelName = (id: string): string => { const [, family, ...of] = id.
 export const MONTH_MOST = 50, MONTH_CEILING = 60;
 /** Dollars one question may cost: at the first it answers with what it has, at the second it ends without an answer. */
 export const ONE_MOST = 0.6, ONE_END = 1;
+/** Beside it, for each file of the question: a shift's papers are read row by row (#1419). */
+export const FILE_MOST = 0.05;
 /** The share of the month's limit from which Setup and the panel say that it is near. */
 const NEAR = 0.8;
 

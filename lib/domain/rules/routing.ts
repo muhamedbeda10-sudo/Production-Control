@@ -83,7 +83,7 @@ export function routingLines(line: unknown): string[] {
 /** A machine cell as its names: a paper may write two ("B5-23 / B5-22"). */
 export const machineNames = (m: string): string[] => m.split(/[,/]/).map((x) => x.trim()).filter(Boolean);
 /** The ways a paper may write one machine: "Bodor 1 (B4-09)" is also "Bodor 1" or its asset code "B4-09". */
-const machineKeys = (name: string): string[] => {
+export const machineKeys = (name: string): string[] => {
   const m = /^(.*?)\s*\(([^)]*)\)\s*$/.exec(name);
   return [key(name), ...(m ? [key(m[1]), key(m[2])] : [])].filter(Boolean);
 };

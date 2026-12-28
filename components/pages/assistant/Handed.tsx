@@ -13,12 +13,16 @@ import type { OrderPanel } from "@/lib/server/panel/order";
 import Drawing from "./Drawing";
 import KeptList from "./KeptList";
 import MadeFile from "./MadeFile";
+import Owed from "./Owed";
 import PaperDialog from "./PaperDialog";
 import ReportFile from "./ReportFile";
 import type { Taken } from "./TakeFile";
 import { TakePaper } from "./TakePaper";
 import "./handed.css";
 
+// the charts' library comes with the first chart
+const Chart = dynamic(() => import("./Chart"), { ssr: false, loading: () => <Loading rows={6} label="Drawing the chart" /> });
+const StationMap = dynamic(() => import("./StationMap"), { ssr: false });
 const PictureView = dynamic(() => import("./PictureView"), { ssr: false });
 
 // What the app hands over under an answer (#1376): the kept photos of papers, the picture of an order, a report's Excel
@@ -26,12 +30,12 @@ const PictureView = dynamic(() => import("./PictureView"), { ssr: false });
 
 type Paper = Extract<Given, { kind: "paper" }>;
 
-export default function Handed({ given }: { given: readonly Given[] }) {
+export default function Handed({ given, papers: pressed, bare }: { given: readonly Given[]; /** Moves when a paper beside it is pressed. */ papers: string; /** On a phone nothing opens a page. */ bare: boolean }) {
   const papers = given.filter((g): g is Paper => g.kind === "paper");
   return (
     <div className="new-handed">
       {papers.length > 0 && <Papers papers={papers} />}
-      {given.map((g) => g.kind === "order" ? <OrderPicture key={g.href} href={g.href} title={g.title} /> : g.kind === "report" ? <ReportFile key={g.href} {...g} /> : g.kind === "made" ? <MadeFile key={g.href} {...g} /> : g.kind === "drawing" ? <Drawing key={g.html} {...g} /> : g.kind === "kept" ? <KeptList key="kept" /> : null)}
+      {given.map((g) => g.kind === "order" ? <OrderPicture key={g.href} href={g.href} title={g.title} /> : g.kind === "report" ? <ReportFile key={g.href} {...g} /> : g.kind === "made" ? <MadeFile key={g.href} {...g} /> : g.kind === "drawing" ? <Drawing key={g.html} {...g} /> : g.kind === "kept" ? <KeptList key="kept" /> : g.kind === "owed" ? <Owed key={`owed ${g.day}`} day={g.day} papers={pressed} /> : g.kind === "chart" ? <Chart key={g.input} {...g} /> : g.kind === "map" ? <StationMap key={`map ${g.day}`} {...g} bare={bare} /> : null)}
     </div>
   );
 }

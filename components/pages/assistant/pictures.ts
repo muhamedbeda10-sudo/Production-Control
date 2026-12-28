@@ -42,3 +42,34 @@ export async function paperFile(href: string, turn: number, name: string): Promi
   const upright = await blobOf(canvas, file.type);
   return { file: upright ?? file, name };
 }
+
+/** What of a part's look goes into its picture. */
+const LOOK = ["align-items", "align-self", "background-color", "block-size", "border-bottom", "border-left", "border-right", "border-top", "border-radius", "box-sizing", "color", "column-gap", "display", "dominant-baseline", "fill", "fill-opacity", "flex", "flex-direction", "flex-wrap", "font-family", "font-size", "font-weight", "grid-column", "grid-row", "grid-template-columns", "grid-template-rows", "inline-size", "inset", "justify-content", "justify-items", "justify-self", "letter-spacing", "line-height", "list-style", "margin", "max-width", "min-width", "opacity", "overflow", "overflow-wrap", "padding", "position", "rotate", "row-gap", "stroke", "stroke-dasharray", "stroke-linecap", "stroke-linejoin", "stroke-width", "text-align", "text-anchor", "transform", "transform-origin", "white-space", "word-break", "z-index"];
+const styleOf = (s: CSSStyleDeclaration): string => LOOK.map((k) => `${k}:${s.getPropertyValue(k)}`).join(";");
+
+/** A drawing of the app as it stands on the page, with its title over it, as a PNG. */
+export async function partPicture(part: HTMLElement, title: string, name: string): Promise<Taken | string> {
+  const wide = Math.ceil(part.scrollWidth), tall = Math.ceil(part.scrollHeight), PAD = 16, HEAD = 40, w = wide + 2 * PAD, h = tall + 2 * PAD + HEAD, sharp = sharpOf(w), s = getComputedStyle(part);
+  const copy = part.cloneNode(true) as HTMLElement, from = [part, ...part.querySelectorAll<HTMLElement | SVGElement>("*")], to = [copy, ...copy.querySelectorAll<HTMLElement | SVGElement>("*")];
+  from.forEach((e, i) => {
+    to[i].setAttribute("style", styleOf(getComputedStyle(e)));
+    // a sign that only the page's own style draws stands as an element of the copy
+    if (e instanceof HTMLElement) for (const side of ["::before", "::after"] as const) {
+      const of = getComputedStyle(e, side);
+      if (of.content === "none" || of.content === "normal" || of.display === "none") continue;
+      const sign = document.createElement("span");
+      sign.textContent = /^"(.*)"$/.exec(of.content)?.[1] ?? ""; sign.setAttribute("style", styleOf(of));
+      if (side === "::before") to[i].prepend(sign); else to[i].append(sign);
+    }
+  });
+  const page = document.createElement("div"), head = document.createElement("div");
+  page.setAttribute("style", `box-sizing:border-box;width:${w}px;height:${h}px;padding:${PAD}px;background:${s.backgroundColor};color:${s.color};font-family:${s.fontFamily.replace(/"/g, "'")}`);
+  head.setAttribute("style", `height:${HEAD}px;font-size:18px;font-weight:600`); head.setAttribute("dir", "auto"); head.textContent = title;
+  page.append(head, copy);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(w * sharp)}" height="${Math.round(h * sharp)}" viewBox="0 0 ${w} ${h}"><foreignObject width="${w}" height="${h}">${new XMLSerializer().serializeToString(page)}</foreignObject></svg>`;
+  const img = await loaded(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`), canvas = document.createElement("canvas");
+  canvas.width = Math.round(w * sharp); canvas.height = Math.round(h * sharp);
+  canvas.getContext("2d")!.drawImage(img, 0, 0);
+  const file = await blobOf(canvas, "image/png");
+  return file ? { file, name } : "The drawing could not be made into a picture. Try again.";
+}

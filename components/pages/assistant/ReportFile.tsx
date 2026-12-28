@@ -6,13 +6,14 @@ import { Eye, Sheet } from "lucide-react";
 import { IconButton } from "hadi-ui";
 import { fetchMade } from "@/components/downloadXlsx";
 import { XLSX_TYPE } from "@/lib/domain/aiFiles";
+import type { SheetSeen } from "@/lib/domain/assistant/answer";
 import { TakeFile, type Taken } from "./TakeFile";
 
 const BookView = dynamic(() => import("./BookView"), { ssr: false });
 
 const KEPT_MS = 60_000;
 /** An Excel file under an answer, with the icons that open it here and take it. */
-export default function ReportFile({ href, title, note }: { href: string; title: string; note: string }) {
+export default function ReportFile({ href, title, note, sheets }: { href: string; title: string; note: string; /** A made file: its sheets, whose charts are drawn in the opened file too. */ sheets?: readonly SheetSeen[] }) {
   const [open, setOpen] = useState(false), made = useRef<Promise<Taken | string> | null>(null);
   // the server makes a report's file once for looking at it, downloading it and sending it
   const get = () => {
@@ -31,7 +32,7 @@ export default function ReportFile({ href, title, note }: { href: string; title:
         <IconButton label="Open" aria-label={`Open ${title}`} icon={<Eye size={16} aria-hidden />} onClick={() => setOpen(true)} />
         <TakeFile get={get} sample={["report.xlsx", XLSX_TYPE]} what={title} moves />
       </span>
-      {open && <BookView title={title} get={get} onClose={() => setOpen(false)} />}
+      {open && <BookView title={title} get={get} drawn={sheets} onClose={() => setOpen(false)} />}
     </div>
   );
 }

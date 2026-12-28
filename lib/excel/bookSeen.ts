@@ -29,7 +29,7 @@ function sheetSeen(ws: ExcelJS.Worksheet): SheetSeen {
   }
   for (let c = 1; c <= wide && cols.length < VIEW_COLS; c++) if (!ws.getColumn(c).hidden) cols.push(c);
   return {
-    name: ws.name, rtl: Boolean(ws.views?.[0]?.rightToLeft), charts: [],
+    name: ws.name, rtl: Boolean(ws.views?.[0]?.rightToLeft), charts: [], nums: rows, cols: cols.map((c) => ({ n: ws.getColumn(c).letter, w: ws.getColumn(c).width ?? 9 })),
     more: (rows.at(-1) ?? 0) < high || (cols.at(-1) ?? 0) < wide,
     rows: rows.map((r) => { let spilt = 0; return cols.map((c, at) => {
       if (spilt > 0) { spilt--; return null; }

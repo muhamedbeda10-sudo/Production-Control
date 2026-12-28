@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   ahead: [] as string[][],
   flags: null as null | { log: unknown[]; att: unknown[] },
   recorded: [] as unknown[],
+  was: [] as unknown[],
   logReview: null as unknown,
   logSaved: [] as unknown[],
   logRow: null as unknown[] | null,
@@ -34,6 +35,7 @@ vi.mock("@/lib/db", () => ({ prisma: {} }));
 vi.mock("@/lib/server/tracking", () => ({
   inputsStamp: async () => h.stamp,
   extraRowFlags: async (extra: unknown[]) => extra.map(() => null),
+  recordedRows: async () => h.was, engineTracker: async () => null, paperMachines: async () => [],
   logRowCells: async () => h.logRow,
   attRowCells: async () => h.attRow,
   trackingInputs: async () => null,
@@ -163,6 +165,25 @@ describe("ADR 0061: propose_record_papers", () => {
     expect(await rec.prepare(input, ctx)).toMatch(/record_anyway/);
     const p = (await rec.prepare({ production: [{ ...input.production[0], record_anyway: true }] }, ctx)) as Proposal;
     expect(p.changes[0].after).toContain("recorded anyway");
+  });
+  it("for the assistant, holds back what is recorded already, also from another paper, and records the rest (#1419)", async () => {
+    const mine = { ...ctx, papersBeside: [] }, row = input.production[0], three = { production: [row, { ...row, parts_no: "13" }, { ...row, parts_no: "14", qty: 7 }] };
+    // the same day, machine, part and quantity, written without its order on another paper
+    h.was = [{ day: "2026-12-12", shift: "Day", stage: "Cutting", machine: "BOD1", part: row.part, partsNo: "13", qty: 40, mo: "", bom: "", fg: "", note: "", source: "final report.jpg", voided: null }];
+    h.flags = { log: [{ why: ["already recorded"], again: true, replaces: false }, null, null], att: [] };
+    const p = (await rec.prepare(three, mine)) as Proposal, snap = p.snapshot as { log: { partsNo: string }[]; held: { production: (string | null)[] } };
+    expect(snap.log.map((r) => r.partsNo)).toEqual(["14"]);
+    expect(snap.held.production).toEqual([expect.stringMatching(/already recorded/i), expect.stringContaining("final report.jpg"), null]);
+    expect(p.changes.map((c) => c.label)).toEqual(expect.arrayContaining(["Production 3", "Production 1", "Production 2"]));
+    // the person says it is another work
+    h.flags = { log: [null, null, null], att: [] };
+    const all = (await rec.prepare({ production: three.production.map((r) => ({ ...r, record_anyway: true })) }, mine)) as Proposal;
+    expect((all.snapshot as { log: unknown[] }).log).toHaveLength(3);
+    // through the API the repeat is only said beside the row
+    const api = (await rec.prepare(three, ctx)) as Proposal;
+    expect((api.snapshot as { log: unknown[] }).log).toHaveLength(3);
+    expect(api.changes[1].after).toMatch(/check: .*final report\.jpg/);
+    h.was = [];
   });
   it("attendance: each question asks for its own tick, and the card says which happens (ADR 0133)", async () => {
     const row = { day: "2026-12-12", shift: "Day", dept: "Welding TX", present: 12 }, yes = (t: object) => rec.prepare({ attendance: [{ ...row, ...t }] }, ctx);

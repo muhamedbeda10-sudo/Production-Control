@@ -6,7 +6,7 @@ import type { AiActionStatus } from "@/lib/domain/aiActions";
 import { DELAY_REASONS, RECOVERY_MAX } from "@/lib/domain/delayNotes";
 import { DOWNTIME_REASONS, MAX_STOP_HOURS, STOP_STEP } from "@/lib/domain/downtime";
 import { CARD_KINDS, PIECE_MOST } from "@/lib/domain/cardPieces";
-import { RECORDS_INPUT, type PaperShown } from "./records";
+import { FILES_MOST, RECORDS_INPUT, type PaperShown } from "./records";
 import { ROSTER_DEPTS, WORK_CENTRES } from "@/lib/domain/shifts";
 
 export interface ChangeDef {
@@ -64,8 +64,9 @@ export const CHANGES: readonly ChangeDef[] = [
   },
 ];
 
-/** Cards of one answer: more are a list nobody reads before pressing. */
-export const CARDS_MOST = 5;
+/** Cards of one answer: more are a list nobody reads before pressing. Papers stand on one list with one press (#1419), a
+ *  card for each file that can be sent. */
+export const CARDS_MOST = 5, PAPERS_MOST = FILES_MOST;
 
 /** A card under an answer, as the panel draws it. */
 export interface CardShown { id: number; title: string; changes: { field: string; before?: string; after: string }[]; state: CardState; save: string; error: string; /** The rows of a paper, to be put right in their place. */ paper?: PaperShown }

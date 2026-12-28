@@ -266,7 +266,7 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", { timeout: 40_000
       const press = (card: number) => actingAs(owner, (user) => decideCard(user, card, true)), first = r.cards[0].id;
       await expect(mendCard(await db.user.findUniqueOrThrow({ where: { id: other } }), first, { kind: "extra", at: 1, cells: null })).rejects.toThrow(/not there/);
       await expect(mendCard(me, first, { kind: "extra", at: 1, cells: { qty: "many" } })).rejects.toThrow(/is a number/);
-      const mended = ((await mendCard(me, first, { kind: "extra", at: 1, cells: { qty: "1" } })) as { card: { id: number } }).card;
+      const mended = await mendCard(me, first, { kind: "extra", at: 1, cells: { qty: "1" } });
       expect(mended).toMatchObject({ state: "waiting", paper: { rows: [{}, { cells: { qty: "1", item: "Wire mesh" } }] } });
       expect((await T.askOf(owner, r.id))!.cards.map((c) => c.id)).toEqual([mended.id]);
       await expect(press(first)).rejects.toThrow(/not there/); // the old one is gone with its button
@@ -280,16 +280,31 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", { timeout: 40_000
       const two = await send(model(call("prepare_records", { ...rows, extra: [extra(40, "Logo plate"), extra(2, "Wire mesh", { date: day, shift: "Night" })] }), call("prepare_records", { ...rows, extra: [extra(40, "Logo plate")] }), text("Ready.")), `تاني لـ ${ORDER}`, [again.id]);
       expect(JSON.stringify(asked.at(-1)!.at(-1))).toMatch(/has a card already, with rows of another day or shift/);
       expect(two.cards).toMatchObject([{ paper: { rows: [{ cells: { qty: "40" } }, { when: { shift: "Night" } }] } }]);
-      const same = { kind: "extra" as const, at: 0, cells: { qty: "4" } }, asks = await mendCard(me, two.cards[0].id, same);
-      expect(asks).toMatchObject({ asks: expect.stringMatching(/^extra work row 1/) });
-      expect(JSON.stringify(asks)).not.toMatch(/record_anyway|Tell the person/);
-      const yes = ((await mendCard(me, two.cards[0].id, same, true)) as { card: { id: number } }).card;
+      // put right to what is recorded already, it is held back; the person puts it back with a press (#1419)
+      const held = await mendCard(me, two.cards[0].id, { kind: "extra", at: 0, cells: { qty: "4" } });
+      expect(held).toMatchObject({ state: "waiting", paper: { rows: [{ held: expect.stringMatching(/recorded/i), looks: [] }, { looks: [] }] } });
+      expect(held.paper!.rows[1].held).toBeUndefined();
+      expect(JSON.stringify(held)).not.toMatch(/record_anyway|Tell the person/);
+      const yes = await mendCard(me, held.id, { kind: "extra", at: 0, cells: null, back: true });
       expect(yes).toMatchObject({ state: "waiting", paper: { rows: [{ cells: { qty: "4" }, looks: ["Recorded anyway"] }, { looks: [] }] } });
+      expect(yes.paper!.rows[0].held).toBeUndefined();
       // prepared on an earlier day: the press takes the rows again and asks for another look, and nothing is saved by it
       await db.aiAction.update({ where: { id: yes.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
       const anew = (await press(yes.id))!;
       expect(anew).toMatchObject({ state: "waiting", error: expect.stringMatching(/press once more/), paper: { rows: [{ cells: { qty: "4" } }, {}] } });
       expect(anew.id).not.toBe(yes.id);
+      expect(await db.trackRow.count({ where: { tab: "extra" } })).toBe(before + 2);
+      // two papers in one message: the one sent before holds nothing new, and the same work on two papers is recorded once
+      const p1 = await keepPaper(me, Buffer.concat([png, Buffer.from("3")]), "a.png"), p2 = await keepPaper(me, Buffer.concat([png, Buffer.from("4")]), "b.png");
+      const old = { ...rows, paper: "P1", extra: [extra(4, "Logo plate")] }, twin = { ...rows, extra: [extra(9, "Name plate")] };
+      const many = await send(model(call("prepare_records", old), call("prepare_records", { ...twin, paper: "P2" }), text("Ready.")), "سجل دول", [p1.id, p2.id]);
+      expect(many.cards).toHaveLength(2);
+      expect(many.cards[0].paper!.rows).toMatchObject([{ held: expect.any(String) }]);
+      expect(many.cards[1].paper!.rows[0].held).toBeUndefined();
+      expect(many.answer!.given).toMatchObject([{ kind: "owed", day }]);
+      // a press on a paper with nothing new records nothing
+      const back = await mendCard(me, many.cards[0].id, null, true);
+      expect(back.paper!.rows[0].held).toBeUndefined();
       expect(await db.trackRow.count({ where: { tab: "extra" } })).toBe(before + 2);
       // sent once more, it is said that this very file is recorded; and the talk goes on letter for letter
       await send(model(text("It is recorded already.")), "متسجلة ولا لأ؟", [file.id], r.talk);

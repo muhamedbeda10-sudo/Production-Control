@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import type { AssistantAnswer, Why } from "@/lib/domain/assistant/answer";
 import { TITLE_MOST } from "@/lib/domain/assistant/answer";
 import { Ledger, type LedgerKept } from "@/lib/domain/assistant/ledger";
-import { costOf, modelName, ONE_END, ONE_MOST, priced } from "@/lib/domain/assistant/money";
+import { costOf, FILE_MOST, modelName, ONE_END, ONE_MOST, priced } from "@/lib/domain/assistant/money";
 import { keptAnew, keptSaid } from "@/lib/domain/assistant/kept";
 import { PHONE_PATH } from "@/lib/domain/phone";
 import { placeSaid } from "@/lib/domain/assistant/places";
@@ -20,10 +20,11 @@ import { logError } from "@/lib/server/errorLog";
 import { inputsStamp } from "@/lib/server/tracking";
 import { monthOf, spend, trouble } from "./month";
 import { Away, type Block, type Message, type Provider } from "./provider";
-import { cardsTold } from "./cards";
+import { cardsOf, cardsTold } from "./cards";
 import { askedLately, keptOfUser, remembered } from "./kept";
 import { modelsNow } from "./models";
-import { blocksOf, bytesOf, filesSaid, keptFiles, withBytes } from "./papers";
+import { blocksOf, bytesOf, filesSaid, goesOn, keptFiles, withBytes } from "./papers";
+import { showOwed } from "./owed";
 import { newSince, type Since } from "./since";
 import { carriedOut, deskOf, doingOf, type Desk } from "./tools";
 
@@ -40,6 +41,7 @@ const TALK_MOST = 150_000;
 const LATELY_LETTERS = 120;
 const BEAT_MS = 30_000;
 
+const SHORTER = "That was too long to be taken, so nothing of it was. Prepare the papers again two at a time, and go on until all of them are prepared.";
 const LAST = "This was the last thing you could look up. Answer now with what you have, and say what is missing.";
 const again = (wrong: readonly string[]) => `The app could not show this answer. ${wrong.join(" ")} Write the whole answer again, with the symbols, and nothing about this.`;
 
@@ -110,12 +112,13 @@ async function asked(ask: Ask, provider: Provider, stop: AbortSignal): Promise<v
   // what was said under other instructions, as after a release, is refused by the provider
   const same = talk.madeFor === made && talk.said.length < TALK_MOST;
   const kept = same ? (JSON.parse(talk.said) as Message[]) : [], files = keptFiles(ask.files);
-  // a talk whose photo is not kept any more begins anew
-  const before = (await bytesOf(talk.userId, [...kept, { role: "user", content: blocksOf(files) }])) ? kept : [];
+  const earlier = await prisma.assistantAsk.findMany({ where: { talkId: talk.id, id: { lt: ask.id } }, orderBy: { id: "asc" }, select: { files: true, question: true, answer: true, model: true } });
+  const waits = [...(await cardsOf(talk.userId, earlier.flatMap((a) => (a.answer as unknown as AssistantAnswer | null)?.cards ?? []))).values()].some((c) => c.state === "waiting");
+  // a talk whose photo is not kept any more, or whose many papers are done with, begins anew
+  const before = goesOn(kept, blocksOf(files).length, waits) && (await bytesOf(talk.userId, [...kept, { role: "user", content: blocksOf(files) }])) ? kept : [];
   const ledger = new Ledger(before.length ? (talk.ledger as unknown as LedgerKept) : null);
   const moved = before.length > 0 && talk.stamp !== stamp;
   if (moved) ledger.outdated();
-  const earlier = await prisma.assistantAsk.findMany({ where: { talkId: talk.id, id: { lt: ask.id } }, orderBy: { id: "asc" }, select: { files: true, question: true, answer: true, model: true } });
   const sent = [...new Map([...earlier.flatMap((a) => keptFiles(a.files)), ...files].map((f) => [f.id, f])).values()];
   const desk = await deskOf(ledger, now, talk.userId, wordsOf(earlier, ask.question), sent, ask.place.split("?")[0] === PHONE_PATH, [...earlier.map((a) => a.question), ask.question].join("\n"));
   const text = question(ask, desk, { runs: runsOn(provider, earlier[earlier.length - 1]?.model, desk), moved, more: ask.detailed && before.length > 0, cards: await lastCards(ask, desk), last: await newSince(talk.userId, now), papers: await filesSaid(desk, files), lately: before.length ? [] : await askedLately(talk.userId, talk.id), kept: keptAnew(keptSaid(await keptOfUser(talk.userId), (s) => desk.names.hidden(s, ledger)), before.flatMap(wordsIn), !!(earlier.findLast((a) => a.answer)?.answer as unknown as AssistantAnswer | null)?.noted) });
@@ -123,6 +126,7 @@ async function asked(ask: Ask, provider: Provider, stop: AbortSignal): Promise<v
   const reply = takenApart(await said(ask, provider, desk, messages, stop));
   const shown = (s: string) => (ledger.faults(s).length ? "" : ledger.filled(s).replace(/\s+/g, " ").trim());
   const title = talk.named ? "" : cutTo(shown(reply.title), TITLE_MOST);
+  await papersShown(desk);
   const named = ledger.namesIn(reply.words), models = named.filter((n) => n.k === "B").map((n) => n.label);
   // an item code of several models stands under the same letter and has no page of its own
   const known = models.length ? new Set((await modelsNow()).of.values()) : null, boms = models.filter((m) => known!.has(m));
@@ -147,14 +151,24 @@ async function asked(ask: Ask, provider: Provider, stop: AbortSignal): Promise<v
   });
 }
 
+/** Days whose papers are drawn under a batch. */
+const DAYS_MOST = 2;
+/** Under several papers the app shows what their days still lack (#1419), asked or not. */
+async function papersShown(desk: Desk): Promise<void> {
+  const papers = [...(await cardsOf(desk.userId, desk.cards.map((c) => c.id))).values()].flatMap((c) => c.paper ?? []);
+  if (papers.length > 1) for (const day of [...new Set(papers.map((p) => p.day))].sort().reverse().slice(0, DAYS_MOST)) showOwed(desk, day);
+}
+
 /** `messages` only ever grows: the provider refuses a talk whose past was changed. */
 async function said(ask: Ask, provider: Provider, desk: Desk, messages: Message[], stop: AbortSignal): Promise<string> {
   const bytes = await bytesOf(ask.talk.userId, messages);
   if (!bytes) throw new Ended("fault");
-  let rewritten = 0, spent = 0, broken = false, told = 0;
-  for (let step = 1; step <= STEPS_MOST; step++) {
+  // a shift's papers take more steps and more money than a question, by their number
+  const files = keptFiles(ask.files).length, stepsMost = STEPS_MOST + files, room = files * FILE_MOST;
+  let rewritten = 0, spent = 0, broken = false, told = 0, shorter = false;
+  for (let step = 1; step <= stepsMost; step++) {
     await stillOpen(ask);
-    if (spent >= ONE_END) throw new Ended("steps");
+    if (spent >= ONE_END + room) throw new Ended("steps");
     const got = await provider.say({ system: SYSTEM, tools: TOOLS, messages: withBytes(messages, bytes) }, stop).catch(async (e: unknown) => {
       // no answer, and paid for all the same
       if (e instanceof Away && e.used) await spend(costOf(provider.model, e.used), step === 1 ? 1 : 0);
@@ -169,11 +183,12 @@ async function said(ask: Ask, provider: Provider, desk: Desk, messages: Message[
     const empty = got.stop === "tool_use" ? !got.content.some((b) => b.type === "tool_use") : got.stop === "end_turn" && !got.content.some((b) => b.type === "text" && b.text?.trim());
     if ((got.stop === "schema_enforcement_failed" || empty) && !broken) { broken = true; continue; } // nothing of it is kept, and a second try often goes well
     if (empty) throw new Ended("fault");
+    if (got.stop === "max_tokens" && files > 1 && !shorter) { shorter = true; messages.push({ role: "user", content: SHORTER }); continue; }
     if (got.stop !== "tool_use" && got.stop !== "end_turn") throw new Ended(got.stop === "refusal" ? "declined" : got.stop === "max_tokens" ? "long" : "fault");
     messages.push({ role: "assistant", content: got.content });
     if (got.stop === "tool_use") {
       if (told >= LAST_SAID) throw new Ended("steps");
-      const last = told > 0 || step >= STEPS_MOST - 1 - AGAIN_MOST || spent >= ONE_MOST;
+      const last = told > 0 || step >= stepsMost - 1 - AGAIN_MOST || spent >= ONE_MOST + room;
       if (last) told++;
       messages.push({ role: "user", content: await lookedUp(ask, desk, got.content.filter((b) => b.type === "tool_use"), last, told < LAST_SAID) });
       continue;
@@ -199,7 +214,7 @@ async function stillOpen(ask: Ask): Promise<void> {
 async function lookedUp(ask: Ask, desk: Desk, calls: readonly Block[], last: boolean, open: boolean): Promise<unknown[]> {
   const out: unknown[] = [];
   for (const c of calls) {
-    await prisma.assistantAsk.updateMany({ where: { id: ask.id, state: "working" }, data: { doing: doingOf(c.name ?? "", c.input), seenAt: new Date() } });
+    await prisma.assistantAsk.updateMany({ where: { id: ask.id, state: "working" }, data: { doing: doingOf(c.name ?? "", c.input, desk.papers), seenAt: new Date() } });
     const r = open ? await carriedOut(desk, c.name ?? "", c.input) : { said: LAST, refused: true };
     out.push({ type: "tool_result", tool_use_id: c.id, content: r.said, is_error: r.refused });
   }

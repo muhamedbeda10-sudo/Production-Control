@@ -6,8 +6,8 @@ import { EXTRA_KINDS } from "@/lib/domain/extraKinds";
 import { PRODUCT_LINES } from "@/lib/domain/lines";
 import { XLSX_TYPE } from "@/lib/domain/aiFiles";
 
-/** Files of one question, and the kinds the model can look at. */
-export const FILES_MOST = 4;
+/** Files of one question (a shift's papers at once, #1419), and the kinds the model can look at. */
+export const FILES_MOST = 20;
 export const FILE_TYPES = `image/jpeg,image/png,image/webp,image/gif,application/pdf,${XLSX_TYPE}`;
 /** A file sent with a question, as it is kept beside it. */
 export interface AskFile { id: number; name: string; type: string }
@@ -74,36 +74,42 @@ export const EDITS: Readonly<Record<RowKind, readonly { key: string; label: stri
 };
 
 /** A row on the card: its cells, and what asks for a look (none: it is read clearly and is counted). */
-export interface RowShown { kind: RowKind; /** Its place among the rows of its kind. */ at: number; cells: Record<string, string>; looks: string[]; /** Its day and shift, when they are not the paper's. */ when?: { day: string; shift: string } }
+export interface RowShown { kind: RowKind; /** Its place among the rows of its kind. */ at: number; cells: Record<string, string>; looks: string[]; /** Why it is held back: it is recorded already (#1419). */ held?: string; /** Its day and shift, when they are not the paper's. */ when?: { day: string; shift: string } }
 export interface PaperShown { day: string; shift: string; rows: RowShown[]; /** Where the photo opens. */ photo?: string }
-export interface RowEdit { kind: RowKind; at: number; /** The cells as they should stand; none: the row is taken out. */ cells: Record<string, string> | null }
-/** What became of a row put right: the card anew, or why the person is asked first. */
-export type Mended<C> = { card: C } | { asks: string }
+export interface RowEdit { kind: RowKind; at: number; /** The cells as they should stand; none: the row is taken out. */ cells: Record<string, string> | null; /** It was held back, and is recorded all the same. */ back?: boolean }
 
 const text = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 
-/** The rows as they stand on the card. `said`: what the app's review said of each. */
-export function paperShown(input: Row, said: Partial<Record<RowKind, readonly (readonly string[])[]>>): PaperShown | null {
+type Beside<T> = Partial<Record<RowKind, readonly T[]>>;
+/** The rows as they stand on the card. `said`: what the app's review said of each; `held`: why it is held back. */
+export function paperShown(input: Row, said: Beside<readonly string[]>, held: Beside<string | null> = {}): PaperShown | null {
   const first = ROW_KINDS.flatMap((k) => (Array.isArray(input[k]) ? (input[k] as Row[]) : []))[0], day = text(first?.date), shift = text(first?.shift);
   const rows = ROW_KINDS.flatMap((kind) => (Array.isArray(input[kind]) ? (input[kind] as Row[]) : []).map((r, at): RowShown => ({
     kind, at, cells: Object.fromEntries(EDITS[kind].map(({ key }) => [key, text(r[key])])),
     looks: [...(r.sure === false ? [text(r.note) || "Hard to read"] : []), ...(said[kind]?.[at] ?? []).filter((w) => r.sure !== false || !/^hard to read/i.test(w))],
+    ...(held[kind]?.[at] && { held: held[kind]![at]! }),
     ...((text(r.date) !== day || text(r.shift) !== shift) && { when: { day: text(r.date), shift: text(r.shift) } }),
   })));
   return rows.length ? { day, shift, rows } : null;
 }
 
-/** The input with the person's yes on every row the review asked about; the review drops it where nothing was asked. */
-export const anyway = (input: Row): Row => ({ ...input, ...Object.fromEntries(ROW_KINDS.flatMap((k) => (Array.isArray(input[k]) ? [[k, (input[k] as Row[]).map((r) => ({ ...r, record_anyway: true, ...(k === "attendance" && { replace: true }) }))]] : []))) });
+const yesOn = (k: RowKind, r: Row): Row => ({ ...r, record_anyway: true, ...(k === "attendance" && { replace: true }) });
+/** The input with the person's yes on every row: a paper that is recorded already, recorded all the same. The review drops
+ *  it where nothing was asked. */
+export const anyway = (input: Row): Row => ({ ...input, ...Object.fromEntries(ROW_KINDS.flatMap((k) => (Array.isArray(input[k]) ? [[k, (input[k] as Row[]).map((r) => yesOn(k, r))]] : []))) });
 
-/** What the review asks, in words for the person: its own are for the one who prepares the card. */
-export const askedOf = (said: string): string | null => /^Flagged: ([\s\S]*?)\. Tell the person/.exec(said)?.[1].replace(/ \((record_anyway|replace)( and record_anyway)?\)/g, "") ?? null;
+/** How a paper stands before its rows are recorded. */
+export type PaperIs = "clear" | "look" | "again";
+/** `again`: every row of it is recorded already. */
+export const paperIs = (p: PaperShown): PaperIs => (p.rows.every((r) => r.held) ? "again" : p.rows.some((r) => !r.held && r.looks.length) ? "look" : "clear");
+export const newRows = (p: PaperShown): number => p.rows.filter((r) => !r.held).length;
 
 /** The card's input with one row put right or taken out; a sentence when it cannot be. A row a person set is read clearly. */
 export function edited(input: Row, e: RowEdit): Row | string {
   const rows = Array.isArray(input[e.kind]) ? [...(input[e.kind] as Row[])] : [], was = rows[e.at];
   if (!was) return "This row is not on the card any more.";
-  if (!e.cells) rows.splice(e.at, 1);
+  if (e.back) rows[e.at] = yesOn(e.kind, was);
+  else if (!e.cells) rows.splice(e.at, 1);
   else {
     const now: Row = { ...was };
     delete now.sure;

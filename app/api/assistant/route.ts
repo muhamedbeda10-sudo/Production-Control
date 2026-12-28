@@ -8,12 +8,15 @@ import { isPhoneReady } from "@/lib/domain/phone";
 import { phoneReady } from "@/lib/server/assistant/phoneReady";
 import { madeFile } from "@/lib/server/assistant/madeFile";
 import { keptOfUser } from "@/lib/server/assistant/kept";
+import { isProductLine } from "@/lib/domain/lines";
+import { mapShown } from "@/lib/server/assistant/chart";
+import { owedShown } from "@/lib/server/assistant/owed";
 import { movedSince } from "@/lib/server/assistant/since";
 import { keepPaper } from "@/lib/server/assistant/papers";
 import { askOf, assistantState, talkOf, talksOf } from "@/lib/server/assistant/talks";
 
 // What the assistant's panel reads (ADR 0142): `?ask=` how far a question is, `?talk=` one conversation, `?talks=` the
-// list of them (with words to find them by), `?since` what moved on the orders since this person asked last, `?kept=` what it keeps of this person (#1384), `?file=` an Excel file it made, `?ready=` an answer the app gives a phone by itself (#1375), and nothing = whether it can answer now. A plain read, so that it does not
+// list of them (with words to find them by), `?since` what moved on the orders since this person asked last, `?kept=` what it keeps of this person (#1384), `?owed=` the papers a day still owes, `?map=` the map of the stations on a day (#1419), `?file=` an Excel file it made, `?ready=` an answer the app gives a phone by itself (#1375), and nothing = whether it can answer now. A plain read, so that it does not
 // wait its turn behind a save as a server action does.
 
 export const dynamic = "force-dynamic";
@@ -27,6 +30,14 @@ export async function GET(request: Request): Promise<Response> {
   if (q.has("talks")) return Response.json(await talksOf(user, (q.get("talks") ?? "").slice(0, 100)), { headers: HEADERS });
   if (q.has("since")) return Response.json({ since: await movedSince(user) }, { headers: HEADERS });
   if (q.has("kept")) return Response.json(await keptOfUser(user), { headers: HEADERS });
+  if (q.has("owed")) {
+    const day = q.get("owed") ?? "", owed = /^\d{4}-\d{2}-\d{2}$/.test(day) ? await owedShown(user, day) : null;
+    return owed ? Response.json(owed, { headers: HEADERS }) : Response.json({ error: "The papers of that day could not be read.", code: "error" }, { status: 503, headers: HEADERS });
+  }
+  if (q.has("map")) {
+    const day = q.get("map") ?? "", line = q.get("line") ?? "", map = /^\d{4}-\d{2}-\d{2}$/.test(day) ? await mapShown(user, day, isProductLine(line) ? line : null) : null;
+    return map ? Response.json(map, { headers: HEADERS }) : Response.json({ error: "The map of that day could not be read.", code: "error" }, { status: 503, headers: HEADERS });
+  }
   if (q.has("file")) {
     const no = idOf(q.get("file")), file = no === null ? null : await madeFile(user, no);
     return file ? new Response(new Uint8Array(file.data), { headers: { ...HEADERS, "Content-Type": file.type, "Content-Disposition": contentDisposition(file.name), "X-Content-Type-Options": "nosniff" } }) : Response.json({ error: "This file is not kept any more. Ask for it again.", code: "stale" }, { status: 404, headers: HEADERS });

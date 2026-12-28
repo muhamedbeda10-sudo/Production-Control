@@ -1,0 +1,16 @@
+/* several papers sent together (#1419): one line a paper, its rows under it when it is opened */
+.new-papers { display: grid; grid-template-columns: minmax(0, 1fr); border: 1px solid var(--hd-border); border-radius: var(--hd-radius-block); background: var(--hd-surface); overflow: hidden; }
+.new-papers > :is(header, footer), .new-papers > .hd-progress { padding: var(--hd-space-3); }
+.new-papers > header { display: grid; gap: 2px; }
+.new-papers > header > b { font-size: 17px; }
+.new-papers > footer { display: grid; gap: var(--hd-space-2); border-block-start: 1px solid var(--hd-border); }
+.new-papers > footer .hd-btn { white-space: normal; }
+.new-papers > ul { margin: 0; padding: 0; list-style: none; }
+.new-papers > ul > li { border-block-start: 1px solid var(--hd-border); }
+.new-papers > ul > li > button { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--hd-space-2); inline-size: 100%; min-block-size: 52px; padding: var(--hd-space-2) var(--hd-space-3); border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.new-papers > ul > li > button:hover, .new-papers > ul > li[data-open] > button { background: var(--hd-quiet); }
+.new-papers > ul > li > button > span:first-child > * { display: block; overflow-wrap: anywhere; }
+.new-papers > ul > li > button > svg { color: var(--hd-muted); transition: rotate var(--hd-time) var(--hd-ease); }
+.new-papers > ul > li[data-open] > button > svg { rotate: 180deg; }
+.new-papers > ul > li > div { padding: 0 var(--hd-space-3) var(--hd-space-3); background: var(--hd-quiet); }
+.new-papers .hd-proposal { background: var(--hd-surface); }

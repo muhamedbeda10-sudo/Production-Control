@@ -332,6 +332,8 @@ const daysOf = (rows: readonly { cells: Cell[] }[]) => [...new Set(rows.map((r) 
 
 /** The machine list as an attendance note is read by (`noteMachines`): every machine, a switched-off one too. */
 const machineNames = (db: Pick<Tx, "machine">): Promise<MachineName[]> => db.machine.findMany({ select: { name: true, code: true } });
+/** The machine list, as an attendance row's note is read against it. */
+export const paperMachines = (): Promise<MachineName[]> => machineNames(prisma);
 
 /** The flags of rows under review, before Confirm: against the inputs in force and the papers recorded before. */
 export async function reviewPaperFlags(rows: Omit<PaperRows, "files"> & { hashes: readonly string[] }): Promise<PaperFlags | null> {

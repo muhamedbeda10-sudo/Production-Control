@@ -47,7 +47,7 @@ function Pile({ stop, room }: { stop: MapStop; room: number }) {
 const daysWord = (n: number) => { const x = n < QUEUE_LIMITS.long + 1 ? Math.round(n * 10) / 10 : Math.round(n); return `${formatFigure(x)} ${x === 1 ? "day" : "days"}`; };
 const hrefOf = (line: ProductLine, s: MapStop, d: PageDay) => dayHref(`${ordersHref("station", line)}&at=${s.station}${s.state !== "cut" && s.part ? `&find=${encodeURIComponent(s.part)}` : ""}`, d);
 
-function Stop({ line, stop: s, room, d }: { line: ProductLine; stop: MapStop; room: number; d: PageDay }) {
+function Stop({ line, stop: s, room, d }: { line: ProductLine; stop: MapStop; room: number; d: PageDay | null }) {
   const words = (
     <span className="fmap-words">
       <span className="fmap-name">{s.name}</span>
@@ -60,7 +60,7 @@ function Stop({ line, stop: s, room, d }: { line: ProductLine; stop: MapStop; ro
   );
   return (
     <li data-state={s.state} data-length={s.length ?? undefined}>
-      {s.state === "with" ? <div className="fmap-stop"><Pile stop={s} room={room} />{words}</div> : <Link className="fmap-stop" href={hrefOf(line, s, d)}><Pile stop={s} room={room} />{words}</Link>}
+      {s.state === "with" || !d ? <div className="fmap-stop"><Pile stop={s} room={room} />{words}</div> : <Link className="fmap-stop" href={hrefOf(line, s, d)}><Pile stop={s} room={room} />{words}</Link>}
     </li>
   );
 }
@@ -68,7 +68,7 @@ function Stop({ line, stop: s, room, d }: { line: ProductLine; stop: MapStop; ro
 /** Where work piles up (#1346, R023): each line's stations in the order of the work, a pile a station as high as the
  *  working days of work that wait there. A press opens the station beside the page. A phone shows the line picked, a card a
  *  station. */
-export function FactoryMap({ map, line, phone, d }: { map: MapLine[]; /** The line a phone shows. */ line: ProductLine; phone: boolean; d: PageDay }) {
+export function FactoryMap({ map, line, phone, d }: { map: MapLine[]; /** The line a phone shows. */ line: ProductLine; phone: boolean; /** None: the map alone, its stations open nothing. */ d: PageDay | null }) {
   const most = Math.max(...map.map((m) => m.stops.length));
   return (
     <div className="fmap" data-phone={phone || undefined}>

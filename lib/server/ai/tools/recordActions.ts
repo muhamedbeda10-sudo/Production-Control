@@ -1,9 +1,10 @@
 import "server-only";
 import { actorOf } from "@/lib/server/access";
 import { FIGURE_SCREENS } from "@/lib/server/refresh";
-import { dayPapers, extraRowFlags, attRowCells, inputsStamp, logRowCells, logView, mtrPageView, reviewInputsChange, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
+import { dayPapers, attRowCells, inputsStamp, logRowCells, logView, mtrPageView, reviewInputsChange, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
 import { intakeVocabInForce } from "@/lib/server/intakeVocab";
-import { addRecordingPaper, turnRecordingPaper, checkPaperRows, paperRowFlags, recordingPapers, paperRowWarnings, paperSourceOf, recordPaperRows, type PaperFile, type RowPlaces } from "@/lib/server/paperIntake";
+import { addRecordingPaper, turnRecordingPaper, checkPaperRows, recordingPapers, paperRowWarnings, paperSourceOf, recordPaperRows, type PaperFile, type RowPlaces } from "@/lib/server/paperIntake";
+import { foundOf, type Found } from "@/lib/server/paperHold";
 import { fixLines } from "@/lib/server/paperRights";
 import { apiFileExt, keptFile, type ApiFileKind } from "@/lib/server/ai/apiFiles";
 import { storePaper } from "@/lib/server/uploads";
@@ -148,7 +149,12 @@ interface RecordSnap {
   /** What asks for a look on each row, for a card that shows the rows themselves (#1372). */
   said?: { production: string[][]; attendance: string[][]; extra: string[][] };
   /** Who typed or read the rows, for their note; none: the API. */ source?: string;
+  /** Beside each row of the input, why it is held back (#1419): recorded already, here or on another paper. The rows kept
+   *  above are the others alone. */
+  held?: HeldBack;
 }
+/** By the kinds of the input; null: the row is recorded. */
+export interface HeldBack { production: (string | null)[]; attendance: (string | null)[]; extra: (string | null)[] }
 
 /** Where a typed row says it came from, in its note and the recording's source. */
 const SOURCE = "the API";
@@ -224,6 +230,20 @@ const ROW_FIELDS = {
 } as const;
 const SURE = { type: "boolean", description: "false when a figure or code of the row was hard to read or chosen by you (say what in note): Records tints it for a look." } as const;
 
+/** Why each row is left out of the recording, its yes given or not asked: null. */
+function heldOf(log: readonly LogDraft[], att: readonly AttDraft[], extra: readonly ExtraRow[], f: Found): HeldBack {
+  return {
+    production: log.map((r, i) => (r.anyway ? null : f.log[i] ? flagWords(f.log[i]!) : f.repeats[i])),
+    attendance: att.map((r, i) => (flagStops(f.att[i], r) ? flagWords(f.att[i]!) : null)),
+    extra: extra.map((r, i) => (f.extra[i] && !r.anyway ? flagWords(f.extra[i]!) : null)),
+  };
+}
+const placesOf = (rows: readonly unknown[], held?: readonly (string | null)[]): number[] => rows.flatMap((_, i) => (held?.[i] ? [] : [i]));
+/** What is said of the rows that are recorded, in the places they have on the card. */
+const spread = (all: readonly unknown[], at: readonly number[], of: (i: number) => string[]): string[][] => { const out: string[][] = all.map(() => []); at.forEach((place, i) => { out[place] = of(i); }); return out; };
+const heldLines = (h: HeldBack): AiActionChangeRow[] => ([["Production", h.production], ["Attendance", h.attendance], ["Extra work", h.extra]] as const)
+  .flatMap(([label, why]) => why.flatMap((w, i) => (w ? [{ label: `${label} ${i + 1}`, after: `Held back: ${w}` }] : [])));
+
 const recordPapers: ActionDef<RecordIn> = {
   name: "propose_record_papers", title: "Record production", access: "papers.record", screens: TRACKING_SCREENS,
   description: "PROPOSE recording production, attendance and / or extra work (a line on no plan: recut, repair, repaint, a part made extra) read off a paper (a paper's lines, a quantity made, a department's people), as Record papers records a paper — all three lines TR, LV and MB, by machine and Parts #. It changes nothing by itself: it shows the person an approval card with every row and the MOs whose figures move; the rows are recorded only when they tap Approve, as them, checked again then. Write each field exactly as get_recording_lists has it. A row the person gave no day or shift for takes the shift running now (the card shows it). A row ahead of the stage before (welding before cutting: papers come out of order) is recorded and marked on the card; the engine counts the earlier stage up to it until its paper comes. A refusal says which row and why: fix the row, or ask the person (a row already recorded or a possible re-read needs their yes in record_anyway; attendance: record each paper's OWN figures, one row per department per paper — never add another paper's people into it; the department's shift is the sum of its papers' rows (ADR 0120); a row that looks recorded already (the same machine in both notes, or the same figures) needs their yes in record_anyway, so name the machine at the start of the note; a figure typed on Records for it is replaced only with replace).",
@@ -286,34 +306,44 @@ const recordPapers: ActionDef<RecordIn> = {
     // the photo kept where Record papers keeps the papers it reads, under its hash (kept once, whatever the card becomes)
     if (paper) await storePaper(paper.sha256, paper.ext, paper.bytes);
     const files: PaperFile[] = paper ? [{ sha256: paper.sha256, name: paper.name, size: paper.size }] : [];
-    const { log, att, extra } = chatDrafts(input, ctx.now, paper !== null);
-    const { ahead } = await checkPaperRows(log, att, ctx.user, extra);
-    const flags = await paperRowFlags(log, att, files);
-    const extraFlagged = await extraRowFlags(extra);
-    const ask = [
-      ...extra.flatMap((r, i) => (extraFlagged[i] && !r.anyway ? [`extra work row ${i + 1}: ${extraFlagged[i]!.join(", ")} (record_anyway)`] : [])),
-      ...log.flatMap((r, i) => (flags?.log[i] && !r.anyway ? [`production row ${i + 1}: ${flagWords(flags.log[i]!)} (record_anyway)`] : [])),
-      ...att.flatMap((r, i) => (flagStops(flags?.att[i], r) ? [`attendance row ${i + 1}: ${flagWords(flags!.att[i]!)} (${[flags!.att[i]!.replaces && "replace", flags!.att[i]!.again && "record_anyway"].filter(Boolean).join(" and ")})`] : [])),
-    ];
-    if (ask.length) return `Flagged: ${ask.join("; ")}. Tell the person and ask whether to record them anyway; send their yes on the row, or leave the row out.`;
+    const { log: allLog, att: allAtt, extra: allExtra } = chatDrafts(input, ctx.now, paper !== null);
+    let { ahead } = await checkPaperRows(allLog, allAtt, ctx.user, allExtra);
+    const found = await foundOf({ log: allLog, att: allAtt, extra: allExtra }, files, ctx.papersBeside), held = ctx.papersBeside ? heldOf(allLog, allAtt, allExtra, found) : null;
+    if (!held) {
+      const ask = [
+        ...allExtra.flatMap((r, i) => (found.extra[i] && !r.anyway ? [`extra work row ${i + 1}: ${flagWords(found.extra[i]!)} (record_anyway)`] : [])),
+        ...allLog.flatMap((r, i) => (found.log[i] && !r.anyway ? [`production row ${i + 1}: ${flagWords(found.log[i]!)} (record_anyway)`] : [])),
+        ...allAtt.flatMap((r, i) => { const f = found.att[i]; return flagStops(f, r) ? [`attendance row ${i + 1}: ${flagWords(f!)} (${[f!.replaces && "replace", f!.again && "record_anyway"].filter(Boolean).join(" and ")})`] : []; }),
+      ];
+      if (ask.length) return `Flagged: ${ask.join("; ")}. Tell the person and ask whether to record them anyway; send their yes on the row, or leave the row out.`;
+    }
+    // the rows that will be recorded, and their places on the card
+    const at = { log: placesOf(allLog, held?.production), att: placesOf(allAtt, held?.attendance), extra: placesOf(allExtra, held?.extra) };
+    const log = at.log.map((i) => allLog[i]), att = at.att.map((i) => allAtt[i]), extra = at.extra.map((i) => allExtra[i]);
+    // a row held back closes no stage of the others
+    if (log.length < allLog.length) ahead = log.length ? (await checkPaperRows(log, [], ctx.user)).ahead : [];
+    // said on the row, also where the recording itself would not ask
+    const over = { log: at.log.map((i) => !!allLog[i].anyway && !!(found.log[i] || found.repeats[i])), extra: at.extra.map((i) => !!allExtra[i].anyway && !!found.extra[i]) };
     // a yes counts only for the flag the person was told of: a row flagged after the card refuses at the save
-    log.forEach((r, i) => { if (!flags?.log[i]) delete r.anyway; });
-    att.forEach((r, i) => { if (!flags?.att[i]?.again) delete r.anyway; if (!flags?.att[i]?.replaces) delete r.replace; });
-    extra.forEach((r, i) => { if (!extraFlagged[i]) delete r.anyway; });
-    const source = ctx.toolUseId?.startsWith("asst_") ? "the assistant" : SOURCE;
+    log.forEach((r, k) => { if (!found.log[at.log[k]]) delete r.anyway; });
+    att.forEach((r, k) => { const f = found.att[at.att[k]]; if (!f?.again) delete r.anyway; if (!f?.replaces) delete r.replace; });
+    extra.forEach((r, k) => { if (!found.extra[at.extra[k]]) delete r.anyway; });
+    const source = ctx.papersBeside ? "the assistant" : SOURCE;
     const cells = log.map((r, i) => logCells(r, paperSourceOf(files, r.file, source), ahead[i].length ? r.ahead : undefined));
     const review = cells.length ? await reviewInputsChange(`chat|${JSON.stringify(cells)}`, (inp) => ({ log: [...inp.log, ...cells] }), cells.length) : null;
-    // what only needs a look (brief 03: flag, keep the row): the intake's warnings and the engine's own check of the row
-    const looks = await paperRowWarnings(log);
+    // what only needs a look (brief 03: flag, keep the row): the intake's warnings, the same work on another paper, and the
+    // engine's own check of the row
+    const looks = (await paperRowWarnings(log)).map((w, k) => (found.repeats[at.log[k]] && !over.log[k] ? [...w, found.repeats[at.log[k]]!] : w));
     const rows: AiActionChangeRow[] = [
       ...log.map((r, i) => ({
-        label: `Production ${i + 1}`,
+        label: `Production ${at.log[i] + 1}`,
         after: [`${logRowWords(cells[i])} · ${[r.machine, r.mo || r.bom || r.fg, r.partsNo && `Parts # ${r.partsNo}`].filter(Boolean).join(" · ")}${r.anyway ? " (recorded anyway)" : ""}`,
           ...engineVerdict(review?.checks[i]), ...ahead[i].map((w) => `ahead: ${w}, the later stage closes the earlier one`), ...looks[i].map((w) => `check: ${w}`)].join(" · "),
       })),
-      ...att.map((r, i) => ({ label: `Attendance ${i + 1}`, after: `${attWords(r)}${r.replace ? " (replaces the figure typed on Records)" : ""}${r.anyway ? " (recorded anyway: its people are added to the shift)" : ""}` })),
-      ...extra.map((r, i) => ({ label: `Extra work ${i + 1}`, after: [`${r.qty} × ${r.item} · ${r.kind} · ${r.line} ${r.stage}${r.machine ? ` · ${r.machine}` : ""}${r.mo ? ` · for ${r.mo}` : ""}, ${r.date} ${r.shift}${r.anyway ? " (recorded anyway)" : ""}`,
+      ...att.map((r, i) => ({ label: `Attendance ${at.att[i] + 1}`, after: `${attWords(r)}${r.replace ? " (replaces the figure typed on Records)" : ""}${r.anyway ? " (recorded anyway: its people are added to the shift)" : ""}` })),
+      ...extra.map((r, i) => ({ label: `Extra work ${at.extra[i] + 1}`, after: [`${r.qty} × ${r.item} · ${r.kind} · ${r.line} ${r.stage}${r.machine ? ` · ${r.machine}` : ""}${r.mo ? ` · for ${r.mo}` : ""}, ${r.date} ${r.shift}${r.anyway ? " (recorded anyway)" : ""}`,
         "on no plan: moves no figure"].join(" · ") })),
+      ...(held ? heldLines(held) : []),
       ...movedLines(review?.moved ?? []),
       ...stageLines(review?.stages ?? []),
       ...(paper ? [{ label: "Paper", after: `The photo ${paper.name}, kept with the recording` }] : []),
@@ -321,24 +351,32 @@ const recordPapers: ActionDef<RecordIn> = {
     ];
     const what = [log.length && `${log.length} production row${log.length === 1 ? "" : "s"}`, att.length && `${att.length} attendance row${att.length === 1 ? "" : "s"}`, extra.length && `${extra.length} extra work row${extra.length === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
     return {
-      title: `Record ${what}`,
+      title: what ? `Record ${what}` : "Recorded already, nothing new",
       summary: `Recorded as Record papers records a paper, ${paper ? "read off the photo sent" : "typed"}, by ${ctx.user.name ?? "you"} through ${source}. ${review?.moved.length ? `${review.moved.length} MO${review.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."} A wrong row is fixed or voided on Records after.`,
       changes: rows, risk: "low",
       snapshot: { at: review?.at ?? (await inputsStamp()), log, att, extra, files, text: input.source_text?.trim() || undefined, into: input.into_recording, cells, sets: setsOf(review?.stages ?? []), source,
+        ...(held && { held }),
         said: {
-          production: log.map((r, i) => [...engineVerdict(review?.checks[i]).filter((w) => w.startsWith("not counted")), ...ahead[i].map((w) => `ahead: ${w}`), ...looks[i], ...(r.anyway ? ["Recorded anyway"] : [])]),
-          attendance: att.map((r) => (r.replace ? ["Replaces the figure typed on Records"] : r.anyway ? ["Added to the shift's people"] : [])),
-          extra: extra.map((r) => (r.anyway ? ["Recorded anyway"] : [])),
+          production: spread(allLog, at.log, (i) => [...engineVerdict(review?.checks[i]).filter((w) => w.startsWith("not counted")), ...ahead[i].map((w) => `ahead: ${w}`), ...looks[i], ...(over.log[i] ? ["Recorded anyway"] : [])]),
+          attendance: spread(allAtt, at.att, (i) => (att[i].replace ? ["Replaces the figure typed on Records"] : att[i].anyway ? ["Added to the shift's people"] : [])),
+          extra: spread(allExtra, at.extra, (i) => (over.extra[i] ? ["Recorded anyway"] : [])),
         },
-        ...(paper ? { places: { log: (input.production ?? []).map((r) => r.place ?? null), att: (input.attendance ?? []).map((r) => r.place ?? null), extra: (input.extra ?? []).map((r) => r.place ?? null) } } : {}) } satisfies RecordSnap as unknown as Record<string, unknown>,
+        ...(paper ? { places: { log: at.log.map((i) => input.production![i].place ?? null), att: at.att.map((i) => input.attendance![i].place ?? null), extra: at.extra.map((i) => input.extra![i].place ?? null) } } : {}) } satisfies RecordSnap as unknown as Record<string, unknown>,
     };
   },
   // the rows are checked again under the tracking lock when they are recorded (duplicates, the line, the clock); before
   // that, when other records came in since the card, the balances it showed are taken again: a stage left on other sets
   // makes the card stale, so the new figures are shown before they are recorded (brief 03)
-  async recheck(_input, snapshot) {
+  async recheck(input, snapshot) {
     const s = snapshot as unknown as RecordSnap;
-    if (!s.cells?.length || !s.sets || (await inputsStamp()) === s.at) return null;
+    if ((await inputsStamp()) === s.at) return null;
+    // a row of it was recorded meanwhile, from another paper or by hand: it is held back on the card made anew (#1419)
+    if (s.held) {
+      // the whole paper again, the rows held back too: each recorded row answers for one of them
+      const all = chatDrafts(input, new Date(), !!s.files?.length), now = heldOf(all.log, all.att, all.extra, await foundOf(all, s.files ?? [])), was = s.held;
+      if ((["production", "attendance", "extra"] as const).some((k) => now[k].some((why, i) => why && !was[k][i]))) return "Some of these rows were recorded since the card was made. Propose the rows again to leave them out.";
+    }
+    if (!s.cells?.length || !s.sets) return null;
     const review = await reviewInputsChange(`chat|${JSON.stringify(s.cells)}`, (inp) => ({ log: [...inp.log, ...s.cells!] }));
     if (!review || JSON.stringify(setsOf(review.stages)) === JSON.stringify(s.sets)) return null;
     return "Other records came in since the card was made and the balances it showed changed. Propose the rows again to show the new figures.";

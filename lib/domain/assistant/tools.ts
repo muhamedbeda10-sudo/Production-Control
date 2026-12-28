@@ -3,6 +3,7 @@
 import type { JsonSchema, ObjectSchema } from "@/lib/domain/aiInput";
 import { ASK_HOWS, ASK_OPS, ROWS_MOST } from "./ask";
 import { LOOK_LONG } from "./lookUp";
+import { chartSchema, mapSchema } from "./chart";
 import { madeBookSchema } from "./madeBook";
 import { ASK_SETS } from "./sets";
 import { APP_TOOLS } from "./appTools";
@@ -43,6 +44,16 @@ export const TOOLS: readonly ToolDef[] = [
     input_schema: madeBookSchema(ASK_ROWS.input_schema),
   },
   {
+    name: "chart",
+    description: "Draws a chart under your answer with the app's own charts, in its colours, to be taken as a picture. You name the rows (sql or ask) and the columns, and never type a figure. For any comparison, trend, share, spread or flow the person wants to see.",
+    input_schema: chartSchema(ASK_ROWS.input_schema, LOOK_LONG),
+  },
+  {
+    name: "station_map",
+    description: "Draws the map of the factory under your answer: each line's stations in the order of the work, a pile at each as high as the days of work that wait there.",
+    input_schema: mapSchema,
+  },
+  {
     name: "draw",
     description: `Draws in the chat, under your answer, whatever shape says it best: a plan of the floor, a flow, a timeline, a comparison, a card in the person's colours. html = plain HTML and inline SVG with style, no script. Every figure in its words is a symbol such as [[a7]]; a length follows a figure by its variable, such as width: calc(var(--a7) / max(var(--a7), var(--a9)) * 100%), also x, y, width and height in the style of an SVG rect. Colours of the page, right in light and dark: ${Object.keys(DRAWING_COLORS).map((k) => `var(--${k})`).join(", ")}. It is as wide as the chat, about 380 to 700 px: let it wrap, never a fixed width.`,
     input_schema: obj({ title: str("what it shows, in a few words without a figure"), html: { type: "string", maxLength: DRAWING_MOST } }, ["title", "html"]),
@@ -81,6 +92,11 @@ export const TOOLS: readonly ToolDef[] = [
     name: "paper_guide",
     description: "How a printed paper of a line is read and recorded: the factory's reading rules, its stages, machines, departments and components as the app writes them, and the line's paper forms with what each code on them stands for. Read it once before prepare_records.",
     input_schema: obj({ line: { type: "string", enum: ["TR", "LV", "MB"] } }, ["line"]),
+  },
+  {
+    name: "missing_papers",
+    description: "Which papers of a day have not come in: each department by its day and night shift, and the machines that work most days and wrote nothing, with the papers that wait here for the person's press counted apart. The app draws it under your answer.",
+    input_schema: obj({ day: str("year-month-day, or the symbol of a day; the last recorded day when left out") }),
   },
   {
     name: "open_page",

@@ -33,10 +33,10 @@ export const notedSchema = z.object({ id: id("This question is not there any mor
 /** The press on a change it prepared: saved, or left. */
 export const cardSchema = z.object({ id: id("This change is not there any more."), save: z.boolean() });
 
-/** A row of a paper on a card, put right or taken out; none: the card is looked at again. */
+/** A row of a paper on a card, put right, taken out or put back; none: the card is looked at again. */
 export const mendSchema = z.object({
-  id: id("This change is not there any more."), /** They were told what the review asks, and record it. */ yes: z.boolean().default(false),
-  edit: z.object({ kind: z.enum(ROW_KINDS), at: z.number().int().min(0).max(100), cells: z.record(z.string().max(20), z.string().max(300)).nullable() }).nullable(),
+  id: id("This change is not there any more."), /** Every row of it is recorded, the ones held back too. */ yes: z.boolean().default(false),
+  edit: z.object({ kind: z.enum(ROW_KINDS), at: z.number().int().min(0).max(100), cells: z.record(z.string().max(20), z.string().max(300)).nullable(), back: z.boolean().optional() }).nullable(),
 });
 
 /** One thing of a talk at a time. */

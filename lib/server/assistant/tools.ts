@@ -12,6 +12,7 @@ import { workedOut, type WorkIn } from "@/lib/domain/assistant/workOut";
 import { CARD_KINDS, CARD_PIECES, shippedPieces } from "@/lib/domain/cardPieces";
 import { CARD_NAME, PIECE_WORDS } from "@/lib/domain/cardPieceWords";
 import { cardLists } from "@/lib/server/cardPieces";
+import { chart, stationMap } from "./chart";
 import { drawingOf } from "@/lib/domain/assistant/drawing";
 import { KEPT_MOST, KEPT_WORD, keptOf, noteOn, NOTES_MOST, NOTICED, NOTICED_MOST, NOTICED_WORDS, sameName, type KeptKind, type NoteAsk } from "@/lib/domain/assistant/kept";
 import { Spoken } from "@/lib/domain/assistant/spoken";
@@ -38,6 +39,7 @@ import { listReports } from "@/lib/server/reports/store";
 import { sourceRead } from "@/lib/server/reports/view";
 import { goingOut, prepared } from "./cards";
 import { handOver } from "./handOver";
+import { missingPapers } from "./owed";
 import { keptOfUser } from "./kept";
 import { lookUp } from "./lookUp";
 import { howTo, prepareChange, readApp } from "./appTools";
@@ -301,10 +303,13 @@ async function remember(d: Desk, i: { kind: KeptKind; name: string; words?: stri
 }
 
 /** What the page says while a tool works. */
-export function doingOf(name: string, input: unknown): string {
+export function doingOf(name: string, input: unknown, papers?: Desk["papers"]): string {
   const set = name === "ask_rows" ? sourceOf(String((input as { set?: unknown })?.set ?? "")) : null;
+  // which of the papers it is at: a shift's papers take minutes (#1419)
+  const symbols = name === "prepare_records" ? [...(papers?.keys() ?? [])] : [], at = symbols.indexOf(String((input as { paper?: unknown })?.paper ?? ""));
+  if (at >= 0) return symbols.length > 1 ? `Checking paper ${at + 1} of ${symbols.length} against what is recorded` : "Checking the paper against what is recorded";
   if (name === "prepare_change" || CHANGES.some((c) => c.name === name)) return "Preparing the change";
-  return set ? `Reading ${set.title.replace(/^(Plan Tracker|Facts): /, "")}` : ({ look_up: "Working it out from the records", look_at_order: "Reading the order", work_out: "Working out", find: "Looking it up", explain: "Reading what it means", open_page: "Finding the page", hand_over: "Fetching it", remember: "Remembering it", make_excel: "Making the Excel file", read_file: "Reading the file", draw: "Drawing it", paper_guide: "Reading how the paper is read" }[name] ?? "Looking");
+  return set ? `Reading ${set.title.replace(/^(Plan Tracker|Facts): /, "")}` : ({ look_up: "Working it out from the records", look_at_order: "Reading the order", work_out: "Working out", find: "Looking it up", explain: "Reading what it means", open_page: "Finding the page", hand_over: "Fetching it", remember: "Remembering it", make_excel: "Making the Excel file", read_file: "Reading the file", missing_papers: "Looking at the papers of the day", draw: "Drawing it", chart: "Drawing the chart", station_map: "Drawing the map", paper_guide: "Reading how the paper is read" }[name] ?? "Looking");
 }
 
 /** One call of the model, carried out: what it is told, and whether it was refused. Never throws. */
@@ -315,7 +320,7 @@ export async function carriedOut(d: Desk, name: string, input: unknown): Promise
   if (!checked.ok) return { said: checked.error, refused: true };
   try {
     const i = checked.input, change = CHANGES.find((c) => c.name === name);
-    const said = change ? await prepared(d, change, i) : name === "ask_rows" ? await askRows(d, i) : name === "look_up" ? await lookUp(d, i) : name === "look_at_order" ? await lookAtOrder(d, i) : name === "work_out" ? workedOut(i as WorkIn, d.ledger) : name === "find" ? await find(d, i) : name === "explain" ? await explain(d, i) : name === "paper_guide" ? await paperGuide(d, i) : name === "hand_over" ? await handOver(d, i) : name === "make_excel" ? await makeExcel(d, i) : name === "draw" ? draw(d, i) : name === "remember" ? await remember(d, i) : name === "how_to" ? howTo(i) : name === "read_app" ? await readApp(d, i) : name === "prepare_change" ? await prepareChange(d, i) : name === "read_file" ? await readSent(d, i) : name === "card_pieces" ? await cardPieces() : openPage(d, i);
+    const said = change ? await prepared(d, change, i) : name === "ask_rows" ? await askRows(d, i) : name === "look_up" ? await lookUp(d, i) : name === "look_at_order" ? await lookAtOrder(d, i) : name === "work_out" ? workedOut(i as WorkIn, d.ledger) : name === "find" ? await find(d, i) : name === "explain" ? await explain(d, i) : name === "paper_guide" ? await paperGuide(d, i) : name === "hand_over" ? await handOver(d, i) : name === "make_excel" ? await makeExcel(d, i) : name === "chart" ? await chart(d, i) : name === "station_map" ? await stationMap(d, i) : name === "draw" ? draw(d, i) : name === "remember" ? await remember(d, i) : name === "how_to" ? howTo(i) : name === "read_app" ? await readApp(d, i) : name === "prepare_change" ? await prepareChange(d, i) : name === "read_file" ? await readSent(d, i) : name === "missing_papers" ? await missingPapers(d, i) : name === "card_pieces" ? await cardPieces() : openPage(d, i);
     return { said, refused: false };
   } catch (e) {
     if (e instanceof Refused) return { said: goingOut(d, e.message), refused: true }; // no real name, whatever the refusal quotes

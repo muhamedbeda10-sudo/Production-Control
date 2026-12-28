@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { askAssistant, changeAssistantTalk, decideAssistantCard, mendAssistantCard, stopAssistant, undoAssistantNoted } from "@/app/assistant/actions";
 import type { Kept } from "@/lib/domain/assistant/kept";
 import type { CardShown } from "@/lib/domain/assistant/changes";
-import type { RowEdit } from "@/lib/domain/assistant/records";
+import { newRows, paperIs, type RowEdit } from "@/lib/domain/assistant/records";
 import type { SinceShown } from "@/lib/server/assistant/since";
 import type { AskShown, AssistantState, TalkShown } from "@/lib/server/assistant/talks";
 import { keepFiles } from "./files";
@@ -20,15 +20,16 @@ export interface Held {
   /** A question still being answered in another conversation: the server takes one at a time. */ away: number | null;
   /** What it may still do this month. */ month: Pick<AssistantState, "blocked" | "near" | "trouble"> | null;
   /** What moved on the orders since this person asked last. */ since: SinceShown | null;
+  /** Papers being saved with one press (#1419): how far it is. */ saving: { done: number; of: number } | null;
 }
 
-const NOTHING: Held = { talk: null, title: "", asks: [], opening: false, away: null, month: null, since: null };
+const NOTHING: Held = { talk: null, title: "", asks: [], opening: false, away: null, month: null, since: null, saving: null };
 const LOST = "This may not have reached the server. Check your connection and ask again.", GONE = "The answer did not come. Reload the page and open the conversation again.";
 const NOT_STOPPED = "The connection is away, so it is not stopped yet. It stops once the connection is back.";
 const EVERY = 900, AFTER_A_FAULT = 3000;
 
-/** Why a card could not be made anew, or what the review asks first; null: it was. */
-export type Mend = { error: string } | { asks: string } | null;
+/** Why a card could not be made anew; null: it was. */
+export type Mend = { error: string } | null;
 
 let held = NOTHING, timer = 0, sent = 0;
 /** Moves on when another conversation is opened: what was asked for the one before is not put into it. */
@@ -52,6 +53,8 @@ const read = async <T,>(q: string): Promise<{ ok: true; data: T } | { ok: false;
   const body = await r.json().catch(() => null) as (T & { error?: string }) | null;
   return r.ok && body ? { ok: true, data: body } : { ok: false, status: r.status, error: body?.error ?? GONE };
 };
+/** Something under an answer that is read by itself. */
+export const readApart = read;
 type Talked = { id: number; title: string; asks: AskShown[] };
 export const readTalks = (words: string) => read<TalkShown[]>(`talks=${encodeURIComponent(words)}`);
 /** What it may still do this month: read when the panel opens, when an answer ended, and when the limit was changed. */
@@ -94,15 +97,17 @@ async function goingOn(): Promise<{ talk: number; ask: number } | null> {
   return last?.state === "working" ? { talk: busy.id, ask: last.id } : null;
 }
 
+const sending = (n: number, of: number): string => (of > 1 ? `Sending the files, ${n} of ${of} there` : "Sending the file");
+
 /** `again`: a question asked before, sent with the page and the rows it was asked on. */
 export async function send(q: { question: string; more?: boolean } & (Where | { again: number })): Promise<void> {
   if (isBusy(held) || held.opening || held.away !== null) return;
   const mine = turn, id = --sent, again = "again" in q ? q.again : null;
   const where: Where = "again" in q ? asked.get(q.again) ?? { place: "", picked: [], pickedOf: 0 } : { place: q.place, picked: q.picked, pickedOf: q.pickedOf, files: q.files };
-  const one: AskShown = { id, question: q.question, files: (where.files ?? []).map((f) => f.name), more: !!q.more, state: "working", doing: where.files?.length ? "Sending the files" : "", why: null, error: "", answer: null, cards: [], at: new Date().toISOString() };
+  const one: AskShown = { id, question: q.question, files: (where.files ?? []).map((f) => f.name), more: !!q.more, state: "working", doing: where.files?.length ? sending(0, where.files.length) : "", why: null, error: "", answer: null, cards: [], at: new Date().toISOString() };
   asked.set(id, where);
   set({ asks: [...held.asks, one] });
-  const { files, ...from } = where, talk = held.talk, kept = files?.length ? await keepFiles(files) : [];
+  const { files, ...from } = where, talk = held.talk, kept = files?.length ? await keepFiles(files, (n) => { if (mine === turn && n < files.length) put(id, { ...one, doing: sending(n, files.length) }); }) : [];
   const r = typeof kept === "string" ? { ok: false as const, error: kept, code: "invalid" } : await askAssistant({ talk, question: q.question, more: one.more, ...from, files: kept, again: again !== null && again > 0 ? again : null }).catch(() => null);
   const here = mine === turn;
   if (!r?.ok) {
@@ -163,6 +168,25 @@ export async function pressCard(card: CardShown, save: boolean): Promise<string 
   return r?.error ?? "The connection was lost. Look whether it says saved before you press again.";
 }
 
+const cardNow = (id: number): CardShown | undefined => held.asks.flatMap((a) => a.cards).find((c) => c.id === id);
+/** Papers saved with one press, one after the other in their order (#1419). One whose figures moved with the one before comes
+ *  back made anew: still clear, it is saved as it was asked; else it waits for a look. */
+export async function pressPapers(cards: readonly CardShown[]): Promise<void> {
+  if (held.saving) return;
+  const mine = turn;
+  set({ saving: { done: 0, of: cards.length } });
+  for (const [i, c] of cards.entries()) {
+    if (mine !== turn) break;
+    const answer = held.asks.find((a) => a.cards.some((x) => x.id === c.id)), at = answer?.cards.findIndex((x) => x.id === c.id) ?? -1, was = c.paper && paperIs(c.paper);
+    const now = cardNow(c.id);
+    if (now) await pressCard(now, true);
+    const anew = held.asks.find((a) => a.id === answer?.id)?.cards[at];
+    if (anew && anew.id !== c.id && anew.state === "waiting" && anew.paper && (paperIs(anew.paper) === "clear" || paperIs(anew.paper) === was) && newRows(anew.paper)) await pressCard(anew, true);
+    set({ saving: { done: i + 1, of: cards.length } });
+  }
+  set({ saving: null });
+}
+
 /** One thing it remembered under an answer, taken back; the words are why it was not. */
 export async function undoNoted(ask: number, at: number): Promise<string | null> {
   const r = await undoAssistantNoted({ id: ask, at }).catch(() => null);
@@ -171,14 +195,12 @@ export async function undoNoted(ask: number, at: number): Promise<string | null>
   return null;
 }
 
-/** A row of a paper put right on its card, or taken out; none: its figures taken again. The card comes anew, or says why
- *  not, or what the review asks the person first (`asks`). */
+/** A row of a paper put right on its card, or taken out; none: its figures taken again. The card comes anew, or says why not. */
 export async function mendCard(card: CardShown, edit: RowEdit | null, yes = false): Promise<Mend> {
   const r = await mendAssistantCard({ id: card.id, edit, yes }).catch(() => null);
   if (!r) return { error: "This did not reach the server. Check your connection and try again." };
   if (!r.ok) return { error: r.error };
-  if ("asks" in r.data) return r.data;
-  swapCard(card.id, r.data.card);
+  swapCard(card.id, r.data);
   return null;
 }
 
