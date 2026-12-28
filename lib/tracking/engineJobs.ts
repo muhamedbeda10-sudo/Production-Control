@@ -35,9 +35,9 @@ export function figuresOfRun(out: TrackOutput, rd: number): DayFigures {
 
 const hashOf = (f: unknown) => createHash("sha1").update(JSON.stringify(f)).digest("base64");
 /** The fingerprint of each table a day's facts fill: the same means the same rows, so a write touches only the tables
- *  that moved (#1187, #1420). */
+ *  that moved (#1187, #1423). */
 export type FactHashes = Record<string, string>;
-const hashesOf = (tables: object): FactHashes => Object.fromEntries(Object.entries(tables).map(([k, v]) => [k, hashOf(v)]));
+const hashesOf = (tables: object, of = ""): FactHashes => Object.fromEntries(Object.entries(tables).filter(([k]) => k !== "shift").map(([k, v]) => [of + k, hashOf(v)]));
 
 /** The jobs: `run` = the run itself; the others make a day's run and give only what is read of it (a run is 5 MB). */
 export interface EngineJobs {
@@ -56,12 +56,12 @@ const JOBS: { [K in EngineJobName]: (inp: TrackInputs, ask: EngineJobs[K]["ask"]
   figures: (inp, { rd }) => figuresOfRun(whole(inp, rd), rd),
   facts: (inp, { rd, rowNos }) => {
     const out = whole(inp, rd), facts = factsOf(out, inp.log as Cell[][], rd, rowNos, inp.pmap);
-    const { whole: { shift: _all, ...day }, ...rest } = facts;
-    return { facts, hashes: { ...hashesOf(rest), ...hashesOf(Object.fromEntries(Object.entries(day).map(([k, v]) => [`day.${k}`, v]))) }, figures: figuresOfRun(out, rd) };
+    const { whole: day, ...rest } = facts;
+    return { facts, hashes: { ...hashesOf(rest), ...hashesOf(day, "day.") }, figures: figuresOfRun(out, rd) };
   },
   shifts: (inp, { rd }) => {
     const shifts = ([["Day", 1], ["Night", 2]] as const).map(([word, i]) => shiftFactsOf(ENG.computeAll({ ...inp, rd, shift: SHIFTS[i].engine }), word, inp.pmap));
-    return { shifts, hashes: shifts.map(({ shift: _word, ...tables }) => hashesOf(tables)) };
+    return { shifts, hashes: shifts.map((f) => hashesOf(f)) };
   },
 };
 

@@ -13,7 +13,8 @@ import { argsFor, ctxOf, pageView, reportArgs, type ReportArgs, type SectionView
 import { queriesOf } from "@/lib/domain/reports/run";
 import { sourceOf } from "@/lib/domain/reports/sources";
 import type { PageSpec } from "@/lib/domain/reports/spec";
-import { pickKey, reportWorkbookOf, SHIFTS } from "./excel";
+import { bookOf } from "./bookThread";
+import { pickKey, SHIFTS } from "./excel";
 import { XLSX_TYPE } from "@/lib/excel/workbook";
 
 // A report's Excel export (ADR 0107, #802): the same views the screen shows, every page, made at once from the report
@@ -104,7 +105,7 @@ export async function exportReport(user: User, slug: string, sp: Search, base: s
     return { id: p.id, title: p.title, ...(p.sheet ? { sheet: p.sheet } : {}), sections, picks: { days, shifts, own: { day: days ? ownDay : "", shift: args.shift }, views, ...(queries(p).some((q) => sourceOf(q.source)?.grain === "now") ? { now: true } : {}) } };
   }));
   const by = user.name ?? user.email ?? null;
-  const bytes = await reportWorkbookOf({ title: report.title, slug, scope, filters: filters.join(" · "), pages, base, madeAt: now, by, ...(spec.look ? { look: spec.look } : {}),
+  const bytes = await bookOf({ title: report.title, slug, scope, filters: filters.join(" · "), pages, base, madeAt: now, by, ...(spec.look ? { look: spec.look } : {}),
     ...(spec.excelNav ? { nav: spec.excelNav } : {}), ...(period ? { period: { from: args.from, to: args.to } } : {}),
     slicers: spec.filters.flatMap((f) => (f.kind === "field" && f.field ? [{ param: f.param ?? f.field, field: f.field }] : [])) });
   const name = fileNameOf(spec.excelNav, { title: report.title, day: args.day, from: period ? args.from : args.day, to: period ? args.to : args.day, ...(variant ? { variant } : {}) });

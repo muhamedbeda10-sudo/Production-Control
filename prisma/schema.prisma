@@ -756,15 +756,15 @@ model ReportDef {
 
 // One recorded day's facts (the facts: the engine's own figures per day, the way to read production in SQL; the rules stay
 // in the engine, never repeat them in a query): the inputs' stamp they were built from. Current when "ver" equals
-// "TrackMeta"."importedAt"; the app rebuilds every day within about a minute of a write, a report rebuilds a stale day
-// before reading it. Figures "as of the day" (done, left) are read on one day; "made" figures sum over days.
+// "TrackMeta"."importedAt"; the app rebuilds every day within about a minute of a write; a report rebuilds first
+// a stale day the change can have moved, and reads an older one as it stands (#1423). Figures "as of the day" (done, left) are read on one day; "made" figures sum over days.
 model FactDay {
   day       DateTime @id @db.Date
   ver       DateTime
   engineVer String
   shiftVer  DateTime? // the stamp the Day / Night facts were built from (#1104); current when it equals ver
-  hash      String? // the whole day's facts as one fingerprint: a build that comes out the same keeps the rows (#1187)
-  shiftHash String? // the Day / Night facts' fingerprint (#1187)
+  hash      String? // the whole day's facts as fingerprints, one a table (JSON): a table that comes out the same keeps its rows (#1187, #1423)
+  shiftHash String? // the Day / Night facts' fingerprints, the same way (#1187)
   createdAt DateTime @default(now()) // when the day was built
   ms        Int
   rows      Int

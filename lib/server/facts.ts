@@ -18,7 +18,7 @@ import { FACTS_EAGER_DAYS, factsSource, inputsStamp, warmAfterWrites } from "@/l
 
 // The pass keeps the newest FACTS_EAGER_DAYS current (an older day is built when a reader asks for it) and fills the
 // Dashboard's day figures from the same runs (#976): it starts soon after a write, so those are ready when it opens. The
-// newest SHIFT_EAGER_DAYS also get their Day and Night facts (#1104: a run of each shift); an older day's when asked.
+// newest SHIFT_EAGER_DAYS also get their Day and Night facts anew each time (#1104: a run of each shift).
 const QUIET_MS = 30_000, GAP_MS = 250, SHIFT_EAGER_DAYS = 7;
 
 type FactsState = { timer: ReturnType<typeof setTimeout> | null; pass: Promise<void> | null; again: boolean; building: Map<string, Promise<void>>; /** The days read as they stood before the pass came to them, and how many of those it then changed. */ lent: Set<number>; epoch: number };
@@ -48,16 +48,17 @@ type Source = NonNullable<Awaited<ReturnType<typeof factsSource>>>;
 
 /** The days whose facts are current (ver = the stamp, this engine), and of those the days whose Day / Night facts are.
  *  `stand`: the days that are not, but that no change of the inputs since they were built can have reached (new papers
- *  move their own day on): read as they stand, never waited for (#1420). The one thing newer papers do move on an older
- *  day is where a piece that waits for its unit, or a paper that names a BoM two orders share, is shown; the pass puts
+ *  move their own day on): read as they stand, never waited for (#1423). The one thing newer papers do move on an older
+ *  day is where a piece that waits for its unit, or a paper that names only a BoM two orders share, is shown; the pass puts
  *  that right within the minute, and an Excel file waits for it (`factDaysExact`). */
-async function currentDays(src: Source): Promise<{ whole: Set<number>; shifts: Set<number>; stand: { whole: Set<number>; shifts: Set<number> } }> {
-  const held = await prisma.factDay.findMany({ select: { day: true, ver: true, engineVer: true, shiftVer: true } });
-  const got = { whole: new Set<number>(), shifts: new Set<number>(), stand: { whole: new Set<number>(), shifts: new Set<number>() } };
+async function currentDays(src: Source): Promise<{ /** Which rows stand for a day: it moves when they are written again. */ rev: Map<number, string>; whole: Set<number>; shifts: Set<number>; stand: { whole: Set<number>; shifts: Set<number> } }> {
+  const held = await prisma.factDay.findMany({ select: { day: true, ver: true, engineVer: true, shiftVer: true, createdAt: true } });
+  const got = { rev: new Map<number, string>(), whole: new Set<number>(), shifts: new Set<number>(), stand: { whole: new Set<number>(), shifts: new Set<number>() } };
   for (const d of held) {
     if (d.engineVer !== ENG.VER) continue;
     const rd = serialOf(d.day.toISOString().slice(0, 10))!, ver = d.ver.getTime(), shiftVer = d.shiftVer?.getTime();
     const whole = ver === src.at, stands = (v: number) => rd < src.movedSince(v);
+    got.rev.set(rd, `${d.createdAt.getTime()}|${shiftVer ?? ""}`);
     if (whole) got.whole.add(rd); else if (stands(ver)) got.stand.whole.add(rd);
     if (shiftVer === undefined) continue;
     if (whole && shiftVer === src.at) got.shifts.add(rd); else if (stands(shiftVer) && stands(ver)) got.stand.shifts.add(rd);
@@ -83,7 +84,9 @@ async function pass(): Promise<void> {
   if (!src) return;
   const done = await currentDays(src);
   for (const [i, rd] of src.days.slice(0, FACTS_EAGER_DAYS).entries()) {
-    const whole = !done.whole.has(rd), shifts = i < SHIFT_EAGER_DAYS && !done.shifts.has(rd);
+    // an older day's Day and Night facts are kept too, built again only once a change may have reached them: a report over
+    // the month reads them all (#1423)
+    const whole = !done.whole.has(rd), shifts = !done.shifts.has(rd) && (i < SHIFT_EAGER_DAYS || !done.stand.shifts.has(rd));
     if (!whole && !shifts) continue;
     if ((await inputsStamp()) !== src.at) return; // a newer write: its own pass starts over once the writes settle
     if (whole) { await buildDay(src, rd, "background"); await sleep(GAP_MS); }
@@ -119,7 +122,7 @@ function buildDay(src: Source, rd: number, turn: EngineTurn = "page"): Promise<v
 
 /** What a page shows of an older day beyond its papers: a change of one of these reaches what was read of it. */
 const FIGURES = ["stages", "parts", "day.summary", "day.stages", "day.depts", "day.machines", "day.attendance"];
-const hashesKept = (kept: string | null | undefined): FactHashes => { try { return JSON.parse(kept ?? "{}") as FactHashes; } catch { return {}; } }; // one fingerprint of the whole day, from before #1420
+const hashesKept = (kept: string | null | undefined): FactHashes => { try { return JSON.parse(kept ?? "{}") as FactHashes; } catch { return {}; } }; // one fingerprint of the whole day, from before #1423
 const WAIT = { timeout: 60_000, maxWait: 30_000 };
 
 async function save(rd: number, f: DayFacts, hashes: FactHashes, at: number, ms: number): Promise<void> {
@@ -299,14 +302,30 @@ export async function factDeptDays(from: string, to: string) {
   return days.length ? prisma.factDept.findMany({ where: { day: { in: days }, shift: "" }, orderBy: [{ day: "asc" }, { id: "asc" }], select: { day: true, group: true, dept: true, stage: true, component: true, label: true, units: true, pieces: true, target: true, achieved: true } }) : [];
 }
 
+/** What a day's rows were read as, kept a minute and shared by who asks meanwhile: the sources of one report, and an Excel
+ *  file's shifts, read the same day again and again (#1423). Nobody changes what it gives. */
+const KEEP_MS = 60_000, KEEP_READS = 40;
+const reads = new Map<string, Promise<unknown>>();
+function readOnce<T>(key: string, make: () => Promise<T>): Promise<T> {
+  const had = reads.get(key) as Promise<T> | undefined;
+  if (had) return had;
+  const got = make(), drop = () => { if (reads.get(key) === got) reads.delete(key); };
+  reads.set(key, got);
+  got.then(() => setTimeout(drop, KEEP_MS).unref(), drop);
+  if (reads.size > KEEP_READS) reads.delete(reads.keys().next().value as string);
+  return got;
+}
+
 /** A recorded day's MO facts (stages and parts, with their order key) in the run's order, current; null when the day is
  *  not recorded. What the Plan Tracker's sources of one day read (#1104). */
 export async function dayFacts(day: string) {
-  const [d] = await freshDays(day, day);
-  if (!d) return null;
-  const one = { where: { day: d }, orderBy: { id: "asc" as const }, omit: { id: true, day: true, createdAt: true } };
-  const [stages, parts] = await Promise.all([prisma.factStage.findMany(one), prisma.factPart.findMany(one)]);
-  return { stages, parts };
+  const [d] = await freshDays(day, day), src = await factsSource(), rd = serialOf(day);
+  if (!d || !src || rd === null) return null;
+  return readOnce(`${day}|orders|${(await currentDays(src)).rev.get(rd)}`, async () => {
+    const one = { where: { day: d }, orderBy: { id: "asc" as const }, omit: { id: true, day: true, createdAt: true } };
+    const [stages, parts] = await Promise.all([prisma.factStage.findMany(one), prisma.factPart.findMany(one)]);
+    return { stages, parts };
+  });
 }
 
 /** A recorded day's facts of a shift (#1104: '' = Day + Night), current (built first when stale); null when the day is
@@ -319,19 +338,24 @@ export async function shiftFacts(day: string, shift: FactShiftWord) {
     const src = await factsSource();
     if (!src || !src.days.includes(rd)) return null;
     const ready = (d: Awaited<ReturnType<typeof currentDays>>) => (shift ? d.shifts.has(rd) || d.stand.shifts.has(rd) : d.whole.has(rd) || d.stand.whole.has(rd));
-    const now = await currentDays(src);
+    let now = await currentDays(src);
     if (!ready(now)) {
       if (!now.whole.has(rd)) await buildDay(src, rd);
       if (shift) await buildShifts(src, rd);
-      if (!ready(await currentDays(src))) continue;
+      now = await currentDays(src);
+      if (!ready(now)) continue;
     } else if (!now.whole.has(rd)) F.lent.add(rd);
-    const one = { where: { day: dayDate(rd), shift }, orderBy: { id: "asc" as const }, omit: { id: true, day: true, shift: true, createdAt: true } };
-    // one read of the six (a rebuild of the day replaces them in one transaction)
-    const [summary, stages, depts, machines, records, attendance] = await prisma.$transaction([
-      prisma.factShift.findFirst(one), prisma.factShiftStage.findMany(one), prisma.factDept.findMany(one),
-      prisma.factMachine.findMany(one), prisma.factRecord.findMany(one), prisma.factAttendance.findMany(one),
-    ], { isolationLevel: "RepeatableRead" });
-    return summary ? { summary, stages, depts: depts.map((d) => ({ ...d, loose: (Array.isArray(d.loose) ? d.loose : []) as unknown as DeptPiece[], noOrder: (Array.isArray(d.noOrder) ? d.noOrder : []) as unknown as NoOrderUnits[] })), machines, records, attendance } : null;
+    return readOnce(`${day}|${shift}|${now.rev.get(rd)}`, () => shiftRows(rd, shift));
   }
   return null;
+}
+
+async function shiftRows(rd: number, shift: FactShiftWord) {
+  const one = { where: { day: dayDate(rd), shift }, orderBy: { id: "asc" as const }, omit: { id: true, day: true, shift: true, createdAt: true } };
+  // one read of the six (a rebuild of the day replaces them in one transaction)
+  const [summary, stages, depts, machines, records, attendance] = await prisma.$transaction([
+    prisma.factShift.findFirst(one), prisma.factShiftStage.findMany(one), prisma.factDept.findMany(one),
+    prisma.factMachine.findMany(one), prisma.factRecord.findMany(one), prisma.factAttendance.findMany(one),
+  ], { isolationLevel: "RepeatableRead" });
+  return summary ? { summary, stages, depts: depts.map((d) => ({ ...d, loose: (Array.isArray(d.loose) ? d.loose : []) as unknown as DeptPiece[], noOrder: (Array.isArray(d.noOrder) ? d.noOrder : []) as unknown as NoOrderUnits[] })), machines, records, attendance } : null;
 }

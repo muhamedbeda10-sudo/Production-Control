@@ -521,7 +521,7 @@ type Held = { at: number; inp: TrackInputs; days: number[]; runs: Map<string, Pr
 /** An order's status and due day as the engine reads them (by its plan key, as the Parts window's blocks carry it). */
 export type TrackerRun = { dashboard: DashLineView[]; stages: DashView["stages"]; tr: MasterTrackerRow[]; lv: LvTrackerRow[]; finsLeft: ReadonlyMap<string, number>; shot: ShotBlast; placed: EngineAllocation; log: Cell[][]; checks: LogCheck[]; /** Each Log row as the engine read it, in the order of `checks`. */ readAs: readonly LogRowRead[]; parts: readonly OrderParts[]; dues: ReadonlyMap<string, OrderDue>; pmap: Grid; mtrTo: string | null; papersTo: string | null; countedTo: string | null };
 type TrackerRows = { at: number; got: Promise<TrackerRun> };
-type TrackState = { ver: string; cache: Held | null; loading: { at: number; got: Promise<Held> } | null; /** The inputs loaded last and the changes seen since the server started (#1420). */ last: Pick<Held, "at" | "inp" | "dayFigures"> | null; moves: InputsMove[]; trackerRows: TrackerRows | null; seeding: Promise<boolean> | null; writing: Promise<unknown>; seedRefused?: boolean };
+type TrackState = { ver: string; cache: Held | null; loading: { at: number; got: Promise<Held> } | null; /** The inputs loaded last and the changes seen since the server started (#1423). */ last: Pick<Held, "at" | "inp" | "dayFigures"> | null; moves: InputsMove[]; trackerRows: TrackerRows | null; seeding: Promise<boolean> | null; writing: Promise<unknown>; seedRefused?: boolean };
 // One copy per server process: Next builds the pages, the API routes and the start-up hook as separate bundles, each
 // with its own copy of this file, and they must share what is loaded (a new engine version starts it afresh).
 const G = globalThis as { __tracking?: TrackState };
@@ -584,7 +584,7 @@ async function inputsInForce(): Promise<Held | null> {
   return S.loading.got;
 }
 
-/** What each new load of the inputs moved, against the one before it (#1420): a stored day it cannot have moved is read
+/** What each new load of the inputs moved, against the one before it (#1423): a stored day it cannot have moved is read
  *  as it stands (lib/server/facts.ts), and such a day's figures come over with no run of the engine, until the facts'
  *  pass puts its own in their place. */
 const MOVES_KEPT = 300;
@@ -654,9 +654,14 @@ export async function warmAfterWrites(): Promise<void> {
 export async function factsSource() {
   const held = await inputsInForce();
   if (!held) return null;
-  const rows = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: "log" }, select: { rowNo: true }, orderBy: { rowNo: "asc" } });
-  const rowNos = rows.length === held.inp.log.length ? rows.map((r) => r.rowNo) : [];
+  // read when a day is built, once for all of them: most readers find their days stored (#1423)
+  let rowNosRead: Promise<number[]> | undefined;
+  const rowNosNow = async () => {
+    const rows = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: "log" }, select: { rowNo: true }, orderBy: { rowNo: "asc" } });
+    return rows.length === held.inp.log.length ? rows.map((r) => r.rowNo) : [];
+  };
   const facts = async (rd: number, turn: EngineTurn) => {
+    const rowNos = await (rowNosRead ??= rowNosNow());
     const got = await timed("engine-day", () => engineJob("facts", held.inp, { rd, rowNos }, { base: held.inp, turn }));
     // the same run gives the day's figures Today reads (#976): one run of a day per inputs serves both
     held.dayFigures.set(rd, Promise.resolve(got.figures));

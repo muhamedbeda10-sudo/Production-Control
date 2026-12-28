@@ -66,7 +66,7 @@ describe.skipIf(!URL)("facts on a real database", () => {
     expect((await dayRow(newest)).ver.getTime()).toBe(stamp);
   }, 120_000);
 
-  it("a paper of the newest day leaves the days before it readable at once, exact when a file asks (#1420)", async () => {
+  it("a paper of the newest day leaves the days before it readable at once, exact when a file asks (#1423)", async () => {
     const { factsOf } = await import("@/lib/tracking/facts");
     const [newest, before] = days, was = (await dayRow(before)).ver.getTime(), stamp = await record(newest, 4), epoch = F.factsEpoch();
     const lent = await F.factStageRows(iso(before), iso(newest));

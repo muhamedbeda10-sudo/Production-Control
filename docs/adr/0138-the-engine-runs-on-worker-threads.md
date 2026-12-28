@@ -20,3 +20,7 @@ Beda 26-12 (#1314): make the app two to three times faster. A run of the engine 
 
 - The image holds one more built file (`npm run build:worker`, part of `npm run build`), and each thread keeps two sets of inputs in memory.
 - A run now crosses between threads as a copy: what it carries beside its result goes with it by name (`packRun`, `unpackRun`); a new such thing is added there, and `tests/enginePool.test.ts` compares the two ways.
+
+## A report's Excel file too (#1423, 28-12)
+
+A long report's file is seconds of writing (the Production report of a day holds 27,000 cells), and every page stood still for them. `lib/server/reports/bookThread.ts` gives the writer (`reportWorkbookOf`) a thread of its own for the one file (`scripts/book-worker.ts`), ended with it; one file at a time. What the writer is given (`ReportBook`) is plain values, so it crosses as a copy. With no built worker or a failed one the server writes it, as before (`tests/bookThread.test.ts` holds the two to the same file).

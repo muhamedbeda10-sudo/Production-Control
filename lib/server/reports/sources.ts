@@ -291,12 +291,12 @@ async function dayResult(a: SourceArgs) {
 }
 
 async function departments(a: SourceArgs): Promise<Row[]> {
-  const [f, needs] = await Promise.all([shiftFacts(a.day, FACT_SHIFT[a.shift]), planNeeds(a.day)]);
+  const f = await shiftFacts(a.day, FACT_SHIFT[a.shift]);
   return (f?.depts ?? []).map((d) => {
     const line = DASH_LINE[d.group as DashLine], shown = d.shownNum ?? d.shownText;
     return {
       line, lineName: lineName(line), dept: d.dept, stage: d.stage, component: d.component, label: d.label,
-      units: d.units, pieces: d.pieces || null, shown, shownFormat: typeof shown === "number" ? "int" : "text", target: d.target, needs: line ? needs(line, d.stage) : null, counted: d.counted, achieved: d.achieved,
+      units: d.units, pieces: d.pieces || null, shown, shownFormat: typeof shown === "number" ? "int" : "text", target: d.target, counted: d.counted, achieved: d.achieved,
       // a figure opens its paper rows only when it has some
       fig: d.fig || null, figTitle: d.figTitle, behind: d.figTitle ? "records" : d.stage === "Delivery" && shown !== null ? "mtr" : null,
       // the Sources table of its units (its pieces short of a whole unit are on day-pcs, Beda 21-12)
@@ -841,6 +841,15 @@ const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
   moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, delays, asks, dayThings: dayThingRows, monthCompare: monthCompareRows, targets,
   factStages, factParts, factPapers, bottlenecks, componentFinish, kitComponents, forecastChecks, missingParts,
   workedOrders, orderWork, finishedOrders: finished, orderFollow, bomTree: bomTreeRows, dayTree: dayTreeRows, looseParts: looseRows, monthPlans: plansOfMonths, planStations, planChanges, weekPlan: weekOfPlan,
+};
+
+/** What a source says as of one day over its rows, a run of that day (the whole day's plan needs): put on the rows read,
+ *  a period's on its last recorded day alone, never worked out for each of its days (#1423). */
+export const AS_OF: Partial<Record<SourceId, (rows: Row[], day: string) => Promise<Row[]>>> = {
+  departments: async (rows, day) => {
+    const needs = await planNeeds(day);
+    return rows.map((r) => ({ ...r, needs: r.line ? needs(r.line as ProductLine, String(r.stage)) : null }));
+  },
 };
 
 /** A source's rows for the report's filters; [] when the data cannot be read (the block says it is empty). */

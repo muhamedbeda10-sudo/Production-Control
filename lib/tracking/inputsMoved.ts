@@ -1,6 +1,6 @@
 import { ATT_COLS, LOG_COLS, MTR_COLS, ZERO_COLS, type Grid, type TrackInputs } from "./engine";
 
-// From which recorded day on a change of the inputs moves the figures (#1420). A day is read as it was recorded up to it
+// From which recorded day on a change of the inputs moves the figures (#1423). A day is read as it was recorded up to it
 // (ADR 0143), so new papers leave the days before their own as they were; what is no dated record (a plan, a parts map,
 // a setting, a floor count) may move any day.
 
