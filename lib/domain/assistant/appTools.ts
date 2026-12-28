@@ -34,7 +34,7 @@ export const APP_CHANGES: Readonly<Record<string, string>> = {
   propose_closing_rows: "the handover's rows", propose_quality_accept: "accept a finding of the checks with a reason",
   propose_plan_order: "add one order to the plan, put it right, or cancel it (quantity 0)",
   propose_ask: "ask a department for units by a day, or for something in words", propose_ask_end: "end such a request",
-  propose_macro: "keep, change or remove a macro", propose_table_look: "how a table of a page is laid out", propose_cards_shown: "turn the cards that open over a thing on or off",
+  propose_macro: "keep, change or remove a macro", propose_table_look: "how a table of a page is laid out", propose_cards_shown: "turn the cards that open over a thing on or off", propose_notices: "which notices come to the phone and at what hour",
 };
 
 /** What the button says where "Save it" would hide what it does. */

@@ -1,0 +1,3 @@
+/* the notices of this phone (#1429) */
+.new-notices { display: grid; gap: var(--hd-space-3); min-inline-size: 0; text-align: start; }
+.new-notices > .hd-btn { justify-self: start; }

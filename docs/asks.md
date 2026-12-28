@@ -55,3 +55,5 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A056 | The assistant learns from what is put right on the rows of a paper, and looks twice at the same writing on the next one | 2026-12-28 | #1427 |
 | A057 | Many paper photos in one message, saved with one press; what was recorded before held back, the missing papers named, any chart and a better Excel in the chat | 2026-12-28 | #1419 |
 | A058 | Photos shared from another application on the phone straight into the assistant | 2026-12-28 | #1424 |
+| A059 | A notice on the phone when the assistant has finished or papers are late | 2026-12-28 | #1429 |
+| A060 | A summary every morning: what was made, who is late, what is missing, in one drawing | 2026-12-28 | #1430 |

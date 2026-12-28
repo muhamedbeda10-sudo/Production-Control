@@ -7,6 +7,7 @@ export const OWN_ANSWERS = [
   { id: "today", ask: "إنتاج آخر يوم كام؟" },
   { id: "late", ask: "إيه الأوردرات المتأخرة؟" },
   { id: "owed", ask: "إيه الورق الناقص؟" },
+  { id: "morning", ask: "ملخص الصبح" },
   { id: "report", ask: "هات إكسيل تقرير الإنتاج" },
 ] as const;
 export type OwnAnswer = (typeof OWN_ANSWERS)[number]["id"];
@@ -25,6 +26,7 @@ const MADE = words("انتاج الانتاج انتاجيه الانتاجيه 
 const LATE = words("المتاخر المتاخره المتاخرين متاخره متاخرين"), ORDERS = words("اوردرات الاوردرات"), COUNTED = "كام اوردر متاخر";
 const FILE = words("اكسيل الاكسيل excel ملف"), REPORT = words("تقرير التقرير ريبورت report"), GIVE = words("هات هاتلي ابعت ابعتلي نزل نزلي");
 const PAPERS = words("ورق الورق ورقه"), MISSING = words("ناقص الناقص ناقصه لسه فيه في");
+const SUM = words("ملخص الملخص"), MORNING = words("الصبح صباح");
 /** One letter in its several ways of writing is one. */
 const plain = (s: string): string[] => s.toLowerCase().replace(/[\u064B-\u065F\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 /** Asked over rows that are ticked, beside one thing or on one order: it is about those. */
@@ -38,6 +40,7 @@ export function ownFor(question: string, place = ""): OwnAnswer | null {
   if (has(LATE) && only(SMALL, LATE, ORDERS)) return "late";
   if (said.join(" ").includes(COUNTED) && only(SMALL, words(COUNTED))) return "late";
   if (has(PAPERS) && said.some((w) => w.includes("ناقص")) && only(SMALL, PAPERS, MISSING)) return "owed";
+  if (has(SUM) && has(MORNING) && only(SMALL, GIVE, SUM, MORNING)) return "morning";
   if ((has(FILE) || has(REPORT)) && has(MADE) && only(SMALL, GIVE, FILE, REPORT, MADE)) return "report";
   return null;
 }

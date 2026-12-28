@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Deploy note: a migration that only adds (`PushDevice`, two columns of `AppState`). The server sends to the browsers' push services (fcm.googleapis.com for Android).
+- **Notices on the phone** (#1429, ADR 0149): turned on in the phone's menu, Notices on this phone. An answer that took a while or had papers with it is ready; at 10:00 the last working day's papers that are missing. A press opens the thing itself. Each can be turned off or moved to another hour there, or by asking the assistant.
+- **The morning's summary** (#1430): at 07:00 on working days, one notice, and behind it one drawing: each line's finished units beside its target, the late orders, the papers still missing. Also by asking for "ملخص الصبح", with or without the assistant.
 - **A shift's papers at once** (#1419): up to twenty photos in one message to the assistant, a line a paper, one press for all that are clear. What was recorded already with the same quantity, from the same paper or another, is held back by itself and can be put back; another quantity, another crew or a line that only may be the same is marked and stays; pieces above an order are recorded as they are; the papers a day still owes stand under it, by asking too, also when the assistant cannot answer.
 - **Charts and Excel in the chat** (#1419): any chart by words, the map of the stations, and an Excel file shown as a sheet with its charts; each opens over the screen and is kept as a picture.
 - **The assistant learns from what is put right on a paper** (#1427): a part, a part number, a stage, a machine or a department changed on a paper's rows is kept once they are recorded, and looked at twice when the next paper is read. A line under the paper says it; the list of what it keeps shows it and takes it away. It swaps nothing by itself and changes no code of Setup › Forms.

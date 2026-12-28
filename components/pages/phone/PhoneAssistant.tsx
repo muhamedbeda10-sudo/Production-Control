@@ -11,6 +11,7 @@ import { MORE, READ, SINCE, sinceTurn, turnsOf } from "@/components/pages/assist
 import { useTalks } from "@/components/pages/assistant/useTalks";
 import { FILE_TYPES } from "@/lib/domain/assistant/records";
 import { readyFor } from "@/lib/domain/assistant/ready";
+import { openedBy, type Opened } from "@/lib/domain/notices";
 import { PHONE_PATH } from "@/lib/domain/phone";
 import { takeShared, wasLost } from "./shared";
 import { draftKept, keepDraft, keepTalk, talkKept } from "./draft";
@@ -21,10 +22,17 @@ import { draftKept, keepDraft, keepTalk, talkKept } from "./draft";
 export default function PhoneAssistant({ online }: { online: boolean }) {
   const held = useHeld(), busy = isBusy(held), last = held.asks.at(-1), toast = useToast(), talks = useTalks(), { month } = held, empty = !held.asks.length;
   const own = useOwnAnswers(held.talk, held.asks);
-  const back = useRef(false);
+  const back = useRef(false), askOwn = useRef(own.ask);
+  useEffect(() => { askOwn.current = own.ask; });
   useEffect(() => {
-    void takeUp().then(async () => { const id = talkKept(); if (id !== null) await openTalkQuietly(id); back.current = true; });
-    return takeDropped();
+    // a notice pressed while the app was closed names it in the address; while it was open the worker says it
+    const go = async (to: Opened) => { if ("talk" in to) { if (await openTalk(to.talk)) fresh(); } else askOwn.current(to.ready, to.day); };
+    const named = openedBy(window.location.href), said = (e: MessageEvent) => { const to = typeof e.data?.open === "string" ? openedBy(e.data.open) : null; if (to) void go(to); };
+    if (named) window.history.replaceState(window.history.state, "", PHONE_PATH);
+    void takeUp().then(async () => { const id = talkKept(); if (named && "talk" in named) await go(named); else { if (id !== null && !named) await openTalkQuietly(id); if (named) await go(named); } back.current = true; });
+    navigator.serviceWorker?.addEventListener("message", said);
+    const drop = takeDropped();
+    return () => { navigator.serviceWorker?.removeEventListener("message", said); drop(); };
   }, []);
   useEffect(() => { if (back.current || held.talk !== null) keepTalk(held.talk); }, [held.talk, busy]);
   useEffect(() => { if (empty) void readSince(); }, [empty]);
@@ -40,7 +48,7 @@ export default function PhoneAssistant({ online }: { online: boolean }) {
   const done = last?.state === "done" && !!last.answer;
   const shut = month?.blocked ?? (held.away !== null ? <>It is still answering in another conversation, which is in Chats. <Button onClick={stop}>Stop that answer</Button></> : undefined);
   // a service that refuses ends a question, not the month: the app's own answers stand ready then too
-  const away = shutOf(month, last), ready = away.ready && !busy ? <OwnReady why={shut ?? away.why} onAsk={own.ask} busy={own.busy} /> : null;
+  const away = shutOf(month, last), ready = away.ready && !busy ? <OwnReady why={shut ?? away.why} onAsk={(id) => own.ask(id)} busy={own.busy} /> : null;
 
   return (
     <Assistant

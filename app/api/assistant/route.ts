@@ -8,6 +8,7 @@ import { isOwnAnswer } from "@/lib/domain/assistant/ownAnswers";
 import { ownAnswer } from "@/lib/server/assistant/ownAnswers";
 import { madeFile } from "@/lib/server/assistant/madeFile";
 import { keptOfUser } from "@/lib/server/assistant/kept";
+import { noticeKey, noticesOfUser } from "@/lib/server/notices";
 import { isProductLine } from "@/lib/domain/lines";
 import { mapShown } from "@/lib/server/assistant/chart";
 import { owedShown } from "@/lib/server/assistant/owed";
@@ -16,7 +17,7 @@ import { keepPaper } from "@/lib/server/assistant/papers";
 import { askOf, assistantState, talkOf, talksOf } from "@/lib/server/assistant/talks";
 
 // What the assistant's panel reads (ADR 0142): `?ask=` how far a question is, `?talk=` one conversation, `?talks=` the
-// list of them (with words to find them by), `?since` what moved on the orders since this person asked last, `?kept=` what it keeps of this person (#1384), `?owed=` the papers a day still owes, `?map=` the map of the stations on a day (#1419), `?file=` an Excel file it made, `?ready=` an answer the app gives by itself (#1375), and nothing = whether it can answer now. A plain read, so that it does not
+// list of them (with words to find them by), `?since` what moved on the orders since this person asked last, `?kept=` what it keeps of this person (#1384), `?owed=` the papers a day still owes, `?map=` the map of the stations on a day (#1419), `?file=` an Excel file it made, `?ready=` an answer the app gives by itself (#1375; `&day=` = of that day), `?notices` which notices this person's phones get and the key a browser is asked with (#1429), and nothing = whether it can answer now. A plain read, so that it does not
 // wait its turn behind a save as a server action does.
 
 export const dynamic = "force-dynamic";
@@ -43,7 +44,9 @@ export async function GET(request: Request): Promise<Response> {
     return file ? new Response(new Uint8Array(file.data), { headers: { ...HEADERS, "Content-Type": file.type, "Content-Disposition": contentDisposition(file.name), "X-Content-Type-Options": "nosniff" } }) : Response.json({ error: "This file is not kept any more. Ask for it again.", code: "stale" }, { status: 404, headers: HEADERS });
   }
   const ready = q.get("ready");
-  if (ready !== null) return isOwnAnswer(ready) ? Response.json(await ownAnswer(may.user, ready), { headers: HEADERS }) : Response.json({ error: "There is no such answer.", code: "invalid" }, { status: 404, headers: HEADERS });
+  if (q.has("notices")) return Response.json({ key: await noticeKey(), set: await noticesOfUser(user) }, { headers: HEADERS });
+  const day = q.get("day") ?? "";
+  if (ready !== null) return isOwnAnswer(ready) ? Response.json(await ownAnswer(may.user, ready, /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : undefined), { headers: HEADERS }) : Response.json({ error: "There is no such answer.", code: "invalid" }, { status: 404, headers: HEADERS });
   if (!q.has("ask") && !q.has("talk")) return Response.json(await assistantState(), { headers: HEADERS });
   const id = idOf(q.get("ask") ?? q.get("talk"));
   const got = id === null ? null : q.has("ask") ? await askOf(user, id) : await talkOf(user, id);

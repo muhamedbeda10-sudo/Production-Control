@@ -6,6 +6,7 @@ import type { LookAsk } from "@/lib/domain/look";
 import type { ProductLine } from "@/lib/domain/lines";
 import type { Button, SourceRead } from "./ledger";
 import type { Choice } from "./reply";
+import type { MorningShown } from "@/lib/domain/notices";
 
 export interface AssistantAnswer {
   /** Its words with the real figures and names in them (Hadi's `readAnswer` takes them apart). */
@@ -48,7 +49,9 @@ export type Given =
   /** The map of the stations on a day (#1419), read by the page itself. */
   | { kind: "map"; day: string; line: ProductLine | null }
   /** What each department of a day made, by line (#1425). */
-  | { kind: "dayMade"; day: string; lines: LineMade[] };
+  | { kind: "dayMade"; day: string; lines: LineMade[] }
+  /** The morning's summary (#1430). */
+  | { kind: "morning"; of: MorningShown };
 
 /** A line's day: its whole units finished, and its departments in the order the work goes through them. */
 export interface LineMade { line: ProductLine; made: number; target: number | null; depts: DeptMade[] }

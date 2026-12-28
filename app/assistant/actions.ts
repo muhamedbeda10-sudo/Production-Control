@@ -1,9 +1,10 @@
 "use server";
 
-import { askIdSchema, askSchema, cardSchema, keepSchema, limitSchema, mendSchema, notedSchema, talkSchema } from "@/lib/schemas/assistant";
+import { askIdSchema, askSchema, cardSchema, keepSchema, limitSchema, mendSchema, notedSchema, phoneGoneSchema, phoneSchema, talkSchema } from "@/lib/schemas/assistant";
 import { action } from "@/lib/server/action";
 import { decideCard, mendCard } from "@/lib/server/assistant/cards";
 import { forget, keep, takeBack } from "@/lib/server/assistant/kept";
+import { dropPhone, keepPhone } from "@/lib/server/notices";
 import { ask, askOf, changeTalk, setLimit, stop } from "@/lib/server/assistant/talks";
 
 // What a person does with the assistant beside the pages (ADR 0142). What they read of it is app/api/assistant.
@@ -27,3 +28,8 @@ export const forgetAssistant = action(askIdSchema, { can: "assistant.use" }, ({ 
 export const undoAssistantNoted = action(notedSchema, { can: "assistant.use" }, async ({ id, at }, { user }) => { await takeBack(user.id, id, at); return (await askOf(user.id, id))!; }, "take it back");
 
 export const setAssistantLimit = action(limitSchema, { can: "assistant.limit" }, ({ most }) => setLimit(most), "set the assistant's limit");
+
+/** The notices on this phone (#1429, ADR 0149): turned on, and off again. */
+export const keepNoticePhone = action(phoneSchema, { can: "assistant.use" }, ({ first, ...at }, { user }) => keepPhone(user.id, at, first), "turn the notices on");
+
+export const dropNoticePhone = action(phoneGoneSchema, { can: "assistant.use" }, ({ endpoint }, { user }) => dropPhone(user.id, endpoint), "turn the notices off");
