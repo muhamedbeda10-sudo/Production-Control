@@ -37,13 +37,14 @@ const held = (s: string) => `\u2068${s}\u2069`;
 const day = (iso: string) => held(formatDayShort(iso));
 const MOST_NAMED = 4;
 
-export interface MissingShown { /** Department shifts whose paper is missing. */ count: number; /** A department each, "Cutting Day", "Welding Day + Night". */ named: string[]; /** No department's paper of the day is in yet. */ none: boolean }
+export interface MissingShown { /** Department shifts whose paper is missing. */ count: number; /** Those not in and not asked about yet: said to be coming, or their shift is not over. */ awaited: number; /** A department each, "Cutting Day", "Welding Day + Night". */ named: string[]; /** No department's paper of the day is in yet. */ none: boolean }
 export function missingOf(owed: Pick<OwedShown, "rows">): MissingShown {
   const by = owed.rows.map((r) => ({ dept: r.dept, shifts: OWED_SHIFTS.filter((s) => r[s] === "missing") })).filter((r) => r.shifts.length);
-  return { count: by.reduce((n, r) => n + r.shifts.length, 0), named: by.map((r) => `${r.dept} ${r.shifts.join(" + ")}`), none: by.length > 0 && !owed.rows.some((r) => OWED_SHIFTS.some((s) => r[s] === "in" || r[s] === "waiting")) };
+  return { count: by.reduce((n, r) => n + r.shifts.length, 0), awaited: owed.rows.reduce((n, r) => n + OWED_SHIFTS.filter((s) => r[s] === "coming" || r[s] === "later").length, 0), named: by.map((r) => `${r.dept} ${r.shifts.join(" + ")}`), none: by.length > 0 && !owed.rows.some((r) => OWED_SHIFTS.some((s) => r[s] === "in" || r[s] === "waiting")) };
 }
 const some = (list: readonly string[]) => list.slice(0, MOST_NAMED).map(held).join("، ") + (list.length > MOST_NAMED ? ` و${formatFigure(list.length - MOST_NAMED)} كمان` : "");
-const owedSaid = (m: MissingShown, iso: string) => (m.none ? `ورق ${day(iso)} لسه ما اتسجلش` : `ناقص ${formatFigure(m.count)} من ورق ${day(iso)}`);
+/** How the papers of a day stand, in one line; "all in" only when nothing is missing and nothing is awaited. */
+export const owedSaid = (m: MissingShown, iso: string): string => (m.none ? `ورق ${day(iso)} لسه ما اتسجلش` : m.count ? `ناقص ${formatFigure(m.count)} من ورق ${day(iso)}` : m.awaited ? `مستنيين ${formatFigure(m.awaited)} من ورق ${day(iso)}` : `ورق ${day(iso)} كله وصل`);
 
 /** An answer is told when the person is likely to have left the phone: it had files, or it took this long. */
 export const SLOW_MS = 20_000;
@@ -63,7 +64,7 @@ export function papersNotice(owed: OwedShown): Notice | null {
 
 /** The morning's summary (#1430): what was made on the newest recorded day, who is late, and what the last working day still owes. */
 export interface MorningShown {
-  day: string; lines: { line: ProductLine; made: number; target: number | null; /** Why there is no figure to speak of. */ none: "paper" | "off" | "work" | null }[];
+  day: string; lines: { line: ProductLine; made: number; target: number | null; /** Why there is no figure to speak of. */ none: "paper" | "off" | "work" | "unread" | null }[];
   late: { count: number; first: { bom: string; mo: string; line: ProductLine; daysLate: number }[] } | null;
   owed: { day: string; missing: MissingShown } | null;
 }
@@ -71,7 +72,7 @@ export function morningNotice(m: MorningShown): Notice {
   const made = m.lines.map((l) => held(`${l.line} ${l.none ? "–" : formatFigure(l.made)}${l.target ? ` / ${formatFigure(l.target)}` : ""}`)).join("، ");
   return {
     title: `ملخص الصبح، إنتاج ${day(m.day)}`,
-    body: [made, m.late && (m.late.count ? `متأخر ${formatFigure(m.late.count)} أوردر` : "مفيش أوردرات متأخرة"), m.owed && (m.owed.missing.count ? owedSaid(m.owed.missing, m.owed.day) : "الورق كله وصل")].filter(Boolean).join("\n"),
+    body: [made, m.late && (m.late.count ? `متأخر ${formatFigure(m.late.count)} أوردر` : "مفيش أوردرات متأخرة"), m.owed && owedSaid(m.owed.missing, m.owed.day)].filter(Boolean).join("\n"),
     url: "/ask?ready=morning", tag: "morning",
   };
 }

@@ -1,7 +1,7 @@
 // The worker of the app on a phone (#1375). It keeps one screen for a phone with no connection, public/offline.html, and
 // nothing else: no page, no figure and no file of the factory is kept on the phone. What is shared to the app from another
 // one (#1424) waits here until the assistant's box takes it, a moment later (components/pages/phone/shared.ts).
-// A notice (ADR 0149) is shown as it came, unless the app is open in front of the person; a press on it opens what it names.
+// A notice (ADR 0149) is shown as it came, but an answer the person is looking at is not told; a press on it opens what it names.
 const KEPT = "atc-offline-1", FILES = ["/offline.html", "/icons/icon-192.png"];
 const SHARED = "atc-shared-1", SHARE = "/ask/share";
 
@@ -31,7 +31,7 @@ self.addEventListener("push", (event) => {
     let n = {};
     try { n = event.data.json(); } catch { /* one that cannot be read still says that something came */ }
     const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    if (n.tag !== "on" && open.some((c) => c.visibilityState === "visible" && c.focused)) return;
+    if (String(n.tag).startsWith("talk-") && open.some((c) => c.visibilityState === "visible" && c.focused)) return;
     await self.registration.showNotification(n.title || "ATC", { body: n.body || "", tag: n.tag || "atc", renotify: true, lang: "ar", dir: "rtl", icon: "/icons/icon-192.png", badge: "/icons/badge-96.png", data: { url: n.url || "/ask" } });
   })());
 });

@@ -70,7 +70,9 @@ describe.skipIf(!URL)("the notices of a phone, sent", () => {
     expect(got).toHaveLength(2);
   });
   it("is quiet on a day off, when it is turned off, and on the day a phone said yes", async () => {
-    expect(await N.sendDue(at("07:00", new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10)), send)).toBe(0);
+    await db.pushDevice.deleteMany({}); vi.useFakeTimers({ now: at("08:00"), toFake: ["Date"] });
+    try { await N.keepPhone(owner, p.address, false, send); } finally { vi.useRealTimers(); }
+    expect(await db.pushDevice.findFirstOrThrow()).toMatchObject({ morningDay: "2026-12-28", papersDay: "" });
     await fresh();
     plant.off = true; expect(await N.sendDue(at("07:00"), send)).toBe(0);
     plant.off = null; expect(await N.sendDue(at("07:00"), send)).toBe(0);
@@ -87,8 +89,16 @@ describe.skipIf(!URL)("the notices of a phone, sent", () => {
     await fresh(); await db.pushDevice.updateMany({ data: { seenAt: new Date(Date.now() - 31 * 86_400_000) } });
     expect(await N.sendDue(at("10:00"), send)).toBe(0);
     await db.pushDevice.updateMany({ data: { seenAt: new Date() } });
+    answers = 503; expect(await N.sendDue(at("10:00"), send)).toBe(0); expect((await db.pushDevice.findFirstOrThrow()).papersDay).toBe("");
     answers = 410; expect(await N.sendDue(at("10:00"), send)).toBe(0);
     expect(await db.pushDevice.count()).toBe(0);
+  });
+  it("tells a phone nothing more once the account's password changed", async () => {
+    const u = await db.user.create({ data: { email: `n${Date.now()}@x.co`, name: "N", passwordHash: "x:y" } });
+    await N.keepPhone(u.id, phone("two").address, false, send);
+    await (await import("@/lib/server/users")).setAccountPassword(u.id, "x:z");
+    expect(await db.pushDevice.count({ where: { userId: u.id } })).toBe(0);
+    await db.user.delete({ where: { id: u.id } });
   });
   it("tells of an answer asked on the phone that had papers or took its time", async () => {
     const talk = await db.assistantTalk.create({ data: { userId: owner, title: "t" } }), now = new Date();

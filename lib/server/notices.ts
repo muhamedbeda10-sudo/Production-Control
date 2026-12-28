@@ -40,13 +40,13 @@ export interface PhoneAddress { endpoint: string; p256dh: string; auth: string }
 export async function keepPhone(userId: number, a: PhoneAddress, first: boolean, send: Sender = overTheNet): Promise<{ sent: boolean }> {
   if (!isPushAddress(a.endpoint)) throw new UserError("This browser gives no address the app can send to. Open the app in Chrome.");
   // one that says yes after the hour is not told of the day that began without it
-  const today = factoryDayISO(new Date()), now = new Date();
+  const now = new Date(), clock = factoryClockHHMM(now), set = await noticesOfUser(userId), past = (hour: string | null) => (hour !== null && clock >= hour ? factoryDayISO(now) : "");
   const d = await prisma.pushDevice.upsert({
-    where: { endpoint: a.endpoint }, create: { userId, ...a, papersDay: today, morningDay: today }, update: { userId, p256dh: a.p256dh, auth: a.auth, seenAt: now },
+    where: { endpoint: a.endpoint }, create: { userId, ...a, papersDay: past(set.papers), morningDay: past(set.morning) }, update: { userId, p256dh: a.p256dh, auth: a.auth, seenAt: now },
   });
   const over = await prisma.pushDevice.findMany({ where: { userId }, orderBy: { seenAt: "desc" }, skip: DEVICES_MOST, select: { id: true } });
   if (over.length) await prisma.pushDevice.deleteMany({ where: { id: { in: over.map((x) => x.id) } } });
-  return { sent: first && await sendTo([d], { title: "الإشعارات اشتغلت", body: "هتوصلك هنا الإجابات والورق الناقص وملخص الصبح.", url: PHONE_PATH, tag: "on" }, send) > 0 };
+  return { sent: first && (await sendTo([d], { title: "الإشعارات اشتغلت", body: "هتوصلك هنا الإجابات والورق الناقص وملخص الصبح.", url: PHONE_PATH, tag: "on" }, send)).took > 0 };
 }
 export const dropPhone = async (userId: number, endpoint: string): Promise<void> => { await prisma.pushDevice.deleteMany({ where: { userId, endpoint } }); };
 
@@ -60,21 +60,22 @@ type Device = PhoneAddress & { id: number };
 export type Sender = (to: string, message: { method: string; headers: Record<string, string>; body: Buffer }) => Promise<number>;
 const overTheNet: Sender = async (to, m) => (await fetch(to, { method: m.method, headers: m.headers, body: new Uint8Array(m.body), redirect: "error", signal: AbortSignal.timeout(SEND_MS) })).status;
 
-/** Sends one notice to these phones; how many took it. A phone that is gone (the app was taken off it) is forgotten. */
-async function sendTo(devices: readonly Device[], notice: Notice, send: Sender): Promise<number> {
-  if (!devices.length) return 0;
+/** Sends one notice to these phones: how many took it, and the ones it can be tried on again. A phone that is gone (the app
+ *  was taken off it) is forgotten. */
+async function sendTo(devices: readonly Device[], notice: Notice, send: Sender): Promise<{ took: number; again: number[] }> {
+  if (!devices.length) return { took: 0, again: [] };
   const { pub, priv } = await keys(), subject = process.env.APP_URL?.startsWith("https://") ? process.env.APP_URL : "https://localhost";
-  const took = await Promise.all(devices.map(async (d) => {
+  const ends = await Promise.all(devices.map(async (d) => {
     try {
       const m = generateRequestDetails({ endpoint: d.endpoint, keys: { p256dh: d.p256dh, auth: d.auth } }, JSON.stringify(notice), { vapidDetails: { subject, publicKey: pub, privateKey: priv }, TTL: KEPT_S, urgency: "high" });
       const status = await send(d.endpoint, { method: m.method, headers: Object.fromEntries(Object.entries(m.headers).filter(([k]) => k.toLowerCase() !== "content-length").map(([k, v]) => [k, String(v)])), body: m.body as Buffer });
-      if (status === 404 || status === 410) { await prisma.pushDevice.deleteMany({ where: { id: d.id } }); return false; }
+      if (status === 404 || status === 410) { await prisma.pushDevice.deleteMany({ where: { id: d.id } }); return "gone"; }
       // the address is a secret of the phone: the log names the service's answer alone
       if (status >= 300) logError("a notice to a phone", new Error(`the push service answered ${status}`));
-      return status < 300;
-    } catch (e) { logError("a notice to a phone", new Error(e instanceof Error ? `${e.name} in sending` : "sending failed")); return false; }
+      return status < 300 ? "took" : status === 429 || status >= 500 ? "again" : "refused";
+    } catch (e) { logError("a notice to a phone", new Error(e instanceof Error ? `${e.name} in sending` : "sending failed")); return "again"; }
   }));
-  return took.filter(Boolean).length;
+  return { took: ends.filter((e) => e === "took").length, again: devices.filter((_, i) => ends[i] === "again").map((d) => d.id) };
 }
 
 const inUse = () => ({ seenAt: { gte: new Date(Date.now() - UNSEEN_DAYS * 86_400_000) } });
@@ -82,8 +83,8 @@ const inUse = () => ({ seenAt: { gte: new Date(Date.now() - UNSEEN_DAYS * 86_400
 /** An answer asked for on a phone is ready: told when it is one that is waited for with the phone put away. Never throws. */
 export async function tellAnswer(askId: number, send: Sender = overTheNet): Promise<void> {
   try {
-    const a = await prisma.assistantAsk.findUnique({ where: { id: askId }, select: { question: true, place: true, files: true, state: true, answer: true, createdAt: true, doneAt: true, talkId: true, talk: { select: { userId: true } } } });
-    if (!a || (a.state !== "done" && a.state !== "failed") || a.place.split("?")[0] !== PHONE_PATH) return;
+    const a = await prisma.assistantAsk.findUnique({ where: { id: askId }, select: { question: true, place: true, files: true, state: true, answer: true, createdAt: true, doneAt: true, talkId: true, talk: { select: { userId: true, user: true } } } });
+    if (!a || (a.state !== "done" && a.state !== "failed") || a.place.split("?")[0] !== PHONE_PATH || !a.talk.user.active || !userCan(a.talk.user, "assistant.use")) return;
     const files = Array.isArray(a.files) ? a.files.length : 0;
     if (!files && (a.doneAt ?? new Date()).getTime() - a.createdAt.getTime() < SLOW_MS) return;
     const devices = await prisma.pushDevice.findMany({ where: { userId: a.talk.userId, ...inUse() } });
@@ -113,14 +114,13 @@ export async function sendDue(now = new Date(), send: Sender = overTheNet): Prom
       const mine: typeof due = [];
       for (const d of due) if ((await prisma.pushDevice.updateMany({ where: { id: d.id, [k.field]: { not: day } }, data: { [k.field]: day } })).count) mine.push(d);
       if (!mine.length) continue;
+      // what could not be read or sent is tried again the next minute, while its time lasts
+      let again: number[] = [];
       try {
-        const notice = await k.make(user.id, now);
-        if (notice) went += await sendTo(mine, notice, send);
-      } catch (e) {
-        // what could not be read is tried again the next minute, while its time lasts
-        logError("a notice of the day", e);
-        for (const d of mine) await prisma.pushDevice.updateMany({ where: { id: d.id }, data: { [k.field]: d[k.field] } });
-      }
+        const notice = await k.make(user.id, now), end = notice && await sendTo(mine, notice, send);
+        if (end) { went += end.took; again = end.again; }
+      } catch (e) { logError("a notice of the day", e); again = mine.map((d) => d.id); }
+      for (const d of mine) if (again.includes(d.id)) await prisma.pushDevice.updateMany({ where: { id: d.id }, data: { [k.field]: d[k.field] } });
     }
   }
   return went;

@@ -27,7 +27,7 @@ export async function morningOf(user: User, now = new Date()): Promise<MorningSh
     day,
     lines: lines.map((r) => {
       const line = r.line as ProductLine, n = Number(r.madeOnDay ?? 0);
-      return { line, made: n, target: Number(r.target) || null, none: n ? null : made?.get(line)?.find((d) => d.key === "paint")?.none ?? null };
+      return { line, made: n, target: Number(r.target) || null, none: n ? null : made ? made.get(line)?.find((d) => d.key === "paint")?.none ?? null : "unread" };
     }),
     late: mine ? { count: mine.length, first: mine.slice(0, LATE_FIRST).map((o) => ({ bom: bom.get(o.mo.toUpperCase()) || o.mo, mo: o.mo, line: o.line, daysLate: o.daysLate })) } : null,
     owed: owed && { day: owed.day, missing: missingOf(owed) },

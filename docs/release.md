@@ -64,3 +64,5 @@
 - تكلفة جديدة: مفيش.
 - مفتاح أو صلاحية جديدة: مفيش. حساب المشاهدة اتوافق عليه واتعمل 24-12.
 - تغيير في طريقة وصول التعديلات للمصنع: مفيش. قفل `master` عمله صاحب التطبيق 24-12، ومن 26-12 شرطه نجاح الاختبارات بدل `hadi-gate`.
+
+A trial copy made from the live database: `DELETE FROM "PushDevice"` in the copy before the app starts on it, or it sends notices to the real phones (ADR 0149).

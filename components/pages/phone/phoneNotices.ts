@@ -48,13 +48,12 @@ export async function onThisPhone(): Promise<{ state: NoticeState; error: string
 
 /** Off here, and gone from the server; never keeps the person waiting on a phone with no connection. */
 export async function offThisPhone(): Promise<void> {
-  try {
+  const off = async () => {
     const s = await mine();
-    if (!s) return;
-    const { endpoint } = s;
-    await s.unsubscribe();
-    await Promise.race([dropNoticePhone({ endpoint }), new Promise((done) => setTimeout(done, 3000))]);
-  } catch { /* an address that is unsubscribed takes nothing, and the server drops it with the next notice */ }
+    // each on its own: one that fails does not keep the other
+    if (s) await Promise.allSettled([s.unsubscribe(), dropNoticePhone({ endpoint: s.endpoint })]);
+  };
+  await Promise.race([off().catch(() => undefined), new Promise((done) => setTimeout(done, 3000))]);
 }
 
 /** The app opened: the server hears that this phone is still in use, and a new address when the browser gave one. */
