@@ -78,17 +78,18 @@ export interface RowShown { kind: RowKind; /** Its place among the rows of its k
 export interface PaperShown { day: string; shift: string; rows: RowShown[]; /** Where the photo opens. */ photo?: string }
 export interface RowEdit { kind: RowKind; at: number; /** The cells as they should stand; none: the row is taken out. */ cells: Record<string, string> | null; /** It was held back, and is recorded all the same. */ back?: boolean }
 
-const text = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
+/** A cell of a row as it is written. */
+export const cellText = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
 
 type Beside<T> = Partial<Record<RowKind, readonly T[]>>;
 /** The rows as they stand on the card. `said`: what the app's review said of each; `held`: why it is held back. */
 export function paperShown(input: Row, said: Beside<readonly string[]>, held: Beside<string | null> = {}): PaperShown | null {
-  const first = ROW_KINDS.flatMap((k) => (Array.isArray(input[k]) ? (input[k] as Row[]) : []))[0], day = text(first?.date), shift = text(first?.shift);
+  const first = ROW_KINDS.flatMap((k) => (Array.isArray(input[k]) ? (input[k] as Row[]) : []))[0], day = cellText(first?.date), shift = cellText(first?.shift);
   const rows = ROW_KINDS.flatMap((kind) => (Array.isArray(input[kind]) ? (input[kind] as Row[]) : []).map((r, at): RowShown => ({
-    kind, at, cells: Object.fromEntries(EDITS[kind].map(({ key }) => [key, text(r[key])])),
-    looks: [...(r.sure === false ? [text(r.note) || "Hard to read"] : []), ...(said[kind]?.[at] ?? []).filter((w) => r.sure !== false || !/^hard to read/i.test(w))],
+    kind, at, cells: Object.fromEntries(EDITS[kind].map(({ key }) => [key, cellText(r[key])])),
+    looks: [...(r.sure === false ? [cellText(r.note) || "Hard to read"] : []), ...(said[kind]?.[at] ?? []).filter((w) => r.sure !== false || !/^hard to read/i.test(w))],
     ...(held[kind]?.[at] && { held: held[kind]![at]! }),
-    ...((text(r.date) !== day || text(r.shift) !== shift) && { when: { day: text(r.date), shift: text(r.shift) } }),
+    ...((cellText(r.date) !== day || cellText(r.shift) !== shift) && { when: { day: cellText(r.date), shift: cellText(r.shift) } }),
   })));
   return rows.length ? { day, shift, rows } : null;
 }
@@ -122,10 +123,10 @@ export function edited(input: Row, e: RowEdit): Row | string {
       now[key] = n ?? v;
     }
     // the product went with the order that stood there
-    const changed = (key: string) => text(now[key]) !== text(was[key]);
+    const changed = (key: string) => cellText(now[key]) !== cellText(was[key]);
     if ((changed("bom") || changed("mo")) && !changed("fg")) delete now.fg;
     // another figure is another row: a yes that was given to the one before does not hold
-    if (EDITS[e.kind].some(({ key }) => text(now[key]) !== text(was[key]))) { delete now.record_anyway; delete now.replace; }
+    if (EDITS[e.kind].some(({ key }) => cellText(now[key]) !== cellText(was[key]))) { delete now.record_anyway; delete now.replace; }
     rows[e.at] = now;
   }
   const next: Row = { ...input, [e.kind]: rows };

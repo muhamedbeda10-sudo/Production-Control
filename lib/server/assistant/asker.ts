@@ -7,6 +7,8 @@ import { TITLE_MOST } from "@/lib/domain/assistant/answer";
 import { NOT_REACHED, ownFor } from "@/lib/domain/assistant/ownAnswers";
 import { Ledger, type LedgerKept } from "@/lib/domain/assistant/ledger";
 import { costOf, FILE_MOST, modelName, ONE_END, ONE_MOST, priced } from "@/lib/domain/assistant/money";
+import { papersKept } from "@/lib/domain/assistant/corrections";
+import { isSheetFile } from "@/lib/domain/assistant/records";
 import { keptAnew, keptSaid } from "@/lib/domain/assistant/kept";
 import { PHONE_PATH } from "@/lib/domain/phone";
 import { placeSaid } from "@/lib/domain/assistant/places";
@@ -134,7 +136,8 @@ async function asked(ask: Ask, provider: Provider, stop: AbortSignal): Promise<v
   if (moved) ledger.outdated();
   const sent = [...new Map([...earlier.flatMap((a) => keptFiles(a.files)), ...files].map((f) => [f.id, f])).values()];
   const desk = await deskOf(ledger, now, talk.userId, wordsOf(earlier, ask.question), sent, ask.place.split("?")[0] === PHONE_PATH, [...earlier.map((a) => a.question), ask.question].join("\n"));
-  const text = question(ask, desk, { runs: runsOn(provider, earlier[earlier.length - 1]?.model, desk), moved, more: ask.detailed && before.length > 0, cards: await lastCards(ask, desk), last: await newSince(talk.userId, now), papers: await filesSaid(desk, files), lately: before.length ? [] : await askedLately(talk.userId, talk.id), kept: keptAnew(keptSaid(await keptOfUser(talk.userId), (s) => desk.names.hidden(s, ledger)), before.flatMap(wordsIn), !!(earlier.findLast((a) => a.answer)?.answer as unknown as AssistantAnswer | null)?.noted) });
+  const keeps = await keptOfUser(talk.userId), hide = (s: string) => desk.names.hidden(s, ledger);
+  const text = question(ask, desk, { taught: files.some((f) => !isSheetFile(f)) ? papersKept(keeps, hide) : "", runs: runsOn(provider, earlier[earlier.length - 1]?.model, desk), moved, more: ask.detailed && before.length > 0, cards: await lastCards(ask, desk), last: await newSince(talk.userId, now), papers: await filesSaid(desk, files), lately: before.length ? [] : await askedLately(talk.userId, talk.id), kept: keptAnew(keptSaid(keeps, hide), before.flatMap(wordsIn), !!(earlier.findLast((a) => a.answer)?.answer as unknown as AssistantAnswer | null)?.noted) });
   const messages: Message[] = [...before, { role: "user", content: files.length ? [...blocksOf(files), { type: "text", text }] : text }];
   const reply = takenApart(await said(ask, provider, desk, messages, stop));
   const shown = (s: string) => (ledger.faults(s).length ? "" : ledger.filled(s).replace(/\s+/g, " ").trim());
@@ -253,7 +256,7 @@ function runsOn({ model, effort }: Provider, before: string | undefined, desk: D
 
 /** What stands around the question. A talk can go on after midnight and its past is never changed, so the day is said
  *  every time. */
-function question(ask: Ask, desk: Desk, { runs, moved, more, cards, last, papers, lately, kept }: { runs: string; moved: boolean; more: boolean; cards: string; last: Since | null; papers: string; lately: readonly string[]; kept: string }): string {
+function question(ask: Ask, desk: Desk, { runs, moved, more, cards, last, papers, lately, kept, taught }: { runs: string; moved: boolean; more: boolean; cards: string; last: Since | null; papers: string; lately: readonly string[]; kept: string; taught: string }): string {
   const c = factoryClock(desk.now);
   const around = [
     `Now it is ${c.weekday} ${c.year}-${c.month}-${c.day} ${c.hour}:${c.minute} at the factory.`,
@@ -267,5 +270,5 @@ function question(ask: Ask, desk: Desk, { runs, moved, more, cards, last, papers
     ask.talk.named || ask.talk.madeFor ? "" : "The talk has no title yet.",
   ].filter(Boolean).join(" ");
   const other = lately.length ? `\n\nAsked lately in their other talks, the newest first. They are not to be answered; they show what this person comes back to:\n${lately.map((q) => `- ${cutWord(desk.names.hidden(q, desk.ledger), LATELY_LETTERS)}`).join("\n")}` : "";
-  return `${around}${kept && `\n\n${kept}`}${other}\n\n${other && "The question now:\n"}${desk.names.hidden(ask.question, desk.ledger)}`;
+  return `${around}${kept && `\n\n${kept}`}${taught && `\n\n${taught}`}${other}\n\n${other && "The question now:\n"}${desk.names.hidden(ask.question, desk.ledger)}`;
 }

@@ -6,6 +6,7 @@ import type { AiActionStatus } from "@/lib/domain/aiActions";
 import { DELAY_REASONS, RECOVERY_MAX } from "@/lib/domain/delayNotes";
 import { DOWNTIME_REASONS, MAX_STOP_HOURS, STOP_STEP } from "@/lib/domain/downtime";
 import { CARD_KINDS, PIECE_MOST } from "@/lib/domain/cardPieces";
+import type { KeptIn } from "./kept";
 import { FILES_MOST, RECORDS_INPUT, type PaperShown } from "./records";
 import { ROSTER_DEPTS, WORK_CENTRES } from "@/lib/domain/shifts";
 
@@ -69,7 +70,7 @@ export const CHANGES: readonly ChangeDef[] = [
 export const CARDS_MOST = 5, PAPERS_MOST = FILES_MOST;
 
 /** A card under an answer, as the panel draws it. */
-export interface CardShown { id: number; title: string; changes: { field: string; before?: string; after: string }[]; state: CardState; save: string; error: string; /** The rows of a paper, to be put right in their place. */ paper?: PaperShown }
+export interface CardShown { id: number; title: string; changes: { field: string; before?: string; after: string }[]; state: CardState; save: string; error: string; /** The rows of a paper, to be put right in their place. */ paper?: PaperShown; /** What was put right on them and is kept for the next paper (#1427). */ learned?: KeptIn[] }
 export type CardState = "waiting" | "busy" | "done" | "discarded" | "failed" | "old";
 export const CARD_STATE: Readonly<Record<AiActionStatus, CardState>> = { proposed: "waiting", executing: "busy", executed: "done", rejected: "discarded", failed: "failed", stale: "old", expired: "old", undone: "old" };
 /** What became of it, as the model is told with the next question. */

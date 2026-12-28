@@ -6,6 +6,7 @@ import { actionCard } from "@/lib/domain/aiActions";
 import { Refused } from "@/lib/domain/assistant/ask";
 import { CARD_STATE, CARD_TOLD, CARDS_MOST, CHANGES, PAPERS_MOST, type CardShown, type ChangeDef } from "@/lib/domain/assistant/changes";
 import { anyway, edited, isSheetFile, newRows, paperIs, paperShown, recordsOf, ROW_KINDS, type RowEdit } from "@/lib/domain/assistant/records";
+import { fixedAfter, learnedOf, type Fixed } from "@/lib/domain/assistant/corrections";
 import { APP_SAVE } from "@/lib/domain/assistant/appTools";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { formatDayShort } from "@/lib/domain/format";
@@ -19,6 +20,7 @@ import { paperMoved } from "@/lib/server/ai/tools/recordActions";
 import { NO_ROWS, type Beside, type By, type Rows } from "@/lib/server/paperHold";
 import { paperUrl } from "@/lib/server/uploads";
 import { paperDay } from "@/lib/server/tracking";
+import { learn } from "./kept";
 import type { Desk } from "./tools";
 
 // The changes the assistant prepares (ADR 0142): the API's own cards (ADR 0061), so the page's review makes one and the
@@ -130,6 +132,10 @@ export async function waitingPapers(userId: number, also: readonly number[] = []
   return papersIn(userId, ids.filter((id) => shown.has(id)));
 }
 
+/** What the person put right on a paper's rows, and what it teaches: off a photo alone, typed rows were not read. */
+const fixedOf = (snapshot: unknown): readonly Fixed[] => (snapshot as { fixed?: readonly Fixed[] } | null)?.fixed ?? [];
+const taught = (a: Pick<AiAction, "input" | "snapshot">) => ((a.snapshot as { files?: unknown[] } | null)?.files?.length ? learnedOf(fixedOf(a.snapshot), a.input as Record<string, unknown>) : []);
+
 /** The papers after one that changed, compared again: one whose rows are held back or marked otherwise now is made anew
  *  by the same review. `swap` puts the new card in the place of the old. */
 async function relook(user: User, cards: readonly number[], after: number, now: Date, swap: (was: number, made: number) => Promise<void>): Promise<void> {
@@ -140,7 +146,7 @@ async function relook(user: User, cards: readonly number[], after: number, now: 
     const near = await around(user.id, ids, i);
     if (!(await paperMoved(was.input, was.snapshot, near.papersBeside, near.papersApart))) continue;
     const checked = checkToolInput(tool, was.input as Record<string, unknown>);
-    const got = checked.ok ? await tool.run(checked.input, { user, hidden, now, todayISO: factoryDayISO(now), toolUseId: `${MARK}${randomUUID()}`, ...near }) : null;
+    const got = checked.ok ? await tool.run(checked.input, { user, hidden, now, todayISO: factoryDayISO(now), toolUseId: `${MARK}${randomUUID()}`, ...near, fixed: fixedOf(was.snapshot) }) : null;
     // it stays as it was, and its press looks once more
     if (!got?.ok || !got.action) continue;
     await swap(ids[i], got.action.id);
@@ -197,6 +203,7 @@ const shownOf = (a: AiAction, now: Date, photo: string | null): CardShown => {
   return {
     id: c.id, title: dayed(c.title), changes: c.changes.filter((x) => !paper || (!ROW_LINE.test(x.label) && x.before !== x.after)).map((x) => ({ field: dayed(x.label), after: dayed(paper ? x.after.split(" · #")[0] : x.after), ...(x.before ? { before: dayed(x.before) } : {}) })), state,
     ...(paper && { paper: { ...paper, ...(photo && { photo }) } }),
+    ...(paper && state === "done" && taught(a).length && { learned: taught(a).map((l) => l.kept) }),
     save: CHANGES.find((x) => x.card === a.tool)?.save ?? APP_SAVE[a.tool] ?? "Save it",
     error: state === "failed" || state === "old" ? c.error ?? "It was prepared on an earlier day. Ask for it again." : "",
   };
@@ -242,12 +249,14 @@ export async function decideCard(user: User, id: number, save: boolean): Promise
     }
   }
   const r = await decideAiAction(user, id, save, AI_ACTIONS);
-  const now = await prisma.aiAction.findFirst({ where: { id, userId: user.id }, select: { tool: true, status: true } });
+  const now = await prisma.aiAction.findFirst({ where: { id, userId: user.id }, select: { tool: true, status: true, input: true, snapshot: true } });
   if (save && now?.tool === RECORDS && (now.status === "stale" || now.status === "expired")) {
     const anew = await mendCard(user, id, null).catch(() => null);
     if (anew) return { ...anew, error: "Other records came in since, so the figures were taken again. Look at them and press once more." };
   }
   if (!r.ok) throw new UserError(r.error);
+  // recorded stands whatever comes of it
+  if (save && now?.tool === RECORDS && now.status === "executed") await learn(user.id, taught(now)).catch((e) => logError("what a paper taught", new Error(e instanceof Error ? e.name : "it was not kept")));
   const card = (await cardsOf(user.id, [id])).get(id)!;
   if (shown.paper && (card.state === "discarded" || (card.state === "done" && (await another(user.id, id))))) await after(user, id, new Date(), card.state === "done");
   return card;
@@ -302,7 +311,8 @@ export async function mendCard(user: User, id: number, edit: RowEdit | null, { y
   const hidden = hiddenTabsOf(user);
   if (!toolOpen(tool, hidden) || !toolAllowed(tool, user, checked.input)) throw new UserError("Your account may not record papers.");
   const near = await around(user.id, under.cards, under.cards.indexOf(id));
-  const got = await tool.run(checked.input, { user, hidden, now, todayISO: factoryDayISO(now), toolUseId: `${MARK}${randomUUID()}`, ...near, ...(alone && { papersBeside: [] }) });
+  const input = was.input as Record<string, unknown>, fixed = edit ? fixedAfter(fixedOf(was.snapshot), input, edit, next) : fixedOf(was.snapshot);
+  const got = await tool.run(checked.input, { user, hidden, now, todayISO: factoryDayISO(now), toolUseId: `${MARK}${randomUUID()}`, ...near, fixed, ...(alone && { papersBeside: [] }) });
   if (!got.ok || !got.action) throw new UserError(got.text);
   const made = got.action.id;
   try { await put(under.id, was, made, now); } catch (e) { await replaced(prisma, made, now); throw e; }

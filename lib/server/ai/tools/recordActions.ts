@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import "server-only";
+import type { Fixed } from "@/lib/domain/assistant/corrections";
 import { actorOf } from "@/lib/server/access";
 import { FIGURE_SCREENS } from "@/lib/server/refresh";
 import { dayPapers, attRowCells, inputsStamp, logRowCells, logView, mtrPageView, reviewInputsChange, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
@@ -156,6 +157,7 @@ interface RecordSnap {
   /** What was only marked to be looked at. */ looks?: ByKind<string[]>;
   /** The rows the person said are another work than what they look like; and those of the papers after this one. */
   another?: Rows; apart?: Rows;
+  /** What the person put right on the rows, learned when they are recorded (#1427). */ fixed?: readonly Fixed[];
 }
 /** By the kinds of the input; null: the row is recorded. */
 type HeldBack = ByKind<string | null>;
@@ -370,6 +372,7 @@ const recordPapers: ActionDef<RecordIn> = {
       snapshot: { at: review?.at ?? (await inputsStamp()), log: yes("production", log, at.log), att: yes("attendance", att, at.att).map((x, i) => (near && found.att[at.att[i]]?.replaces ? { ...x, replace: true } : x)), extra: yes("extra", extra, at.extra), files, text: input.source_text?.trim() || undefined, into: input.into_recording, cells, sets: setsOf(review?.stages ?? []), source,
         ...(near && held && { held, by: near.by, looks: near.looks, apart: ctx.papersApart ?? NO_ROWS,
           another: { log: allLog.filter((_, i) => input.production![i].record_anyway), att: allAtt.filter((_, i) => input.attendance![i].record_anyway), extra: allExtra.filter((_, i) => input.extra![i].record_anyway) } }),
+        ...(ctx.fixed?.length && { fixed: ctx.fixed }),
         said: {
           production: spread(allLog, at.log, (i) => [...engineVerdict(review?.checks[i]).filter((w) => w.startsWith("not counted")), ...ahead[i].map((w) => `ahead: ${w}`), ...looks[i], ...(over.log[i] ? ["Recorded anyway"] : [])]),
           attendance: spread(allAtt, at.att, (i) => (att[i].replace ? ["Replaces the figure typed on Records", ...besides("attendance", at.att[i], att[i].anyway).filter((w) => !w.includes("replaces it"))] : att[i].anyway ? ["Added to the shift's people"] : besides("attendance", at.att[i]))),

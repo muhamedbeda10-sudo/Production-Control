@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { BookmarkCheck, List, Undo2 } from "lucide-react";
 import { Dialog, IconButton, useToast } from "hadi-ui";
-import type { Noted } from "@/lib/domain/assistant/kept";
+import type { KeptIn, Noted } from "@/lib/domain/assistant/kept";
 import { undoNoted } from "./conversation";
 import KeptList from "./KeptList";
 import "./noted.css";
@@ -38,6 +38,26 @@ export default function NotedLines({ ask, noted, last }: { /** The question it s
           </li>
         );
       })}</ul>
+      {open && <Dialog open onClose={() => setOpen(false)} title="What it keeps of you"><KeptList /></Dialog>}
+    </>
+  );
+}
+
+const LINES = 3;
+/** What it learned from the rows put right on papers that are recorded now (#1427), and the way to the list. */
+export function LearnedLines({ of }: { of: readonly KeptIn[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <ul className="new-noted" dir="rtl" lang="ar"><li>
+        <BookmarkCheck size={16} aria-hidden />
+        <span role="status">
+          اتعلمت من تصليحك، هبص عليها مرتين في الورق الجاي
+          {of.slice(0, LINES).map((k) => <small key={k.name}><bdi>{k.name}</bdi> طلعت <b><bdi>{k.words}</bdi></b></small>)}
+          {of.length > LINES && <small>وكمان {of.length - LINES}</small>}
+        </span>
+        <IconButton label="What it keeps of you" icon={<List aria-hidden />} onClick={() => setOpen(true)} />
+      </li></ul>
       {open && <Dialog open onClose={() => setOpen(false)} title="What it keeps of you"><KeptList /></Dialog>}
     </>
   );

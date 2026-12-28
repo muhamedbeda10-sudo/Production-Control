@@ -14,7 +14,7 @@ import { CARD_NAME, PIECE_WORDS } from "@/lib/domain/cardPieceWords";
 import { cardLists } from "@/lib/server/cardPieces";
 import { chart, stationMap } from "./chart";
 import { drawingOf } from "@/lib/domain/assistant/drawing";
-import { KEPT_MOST, KEPT_WORD, keptOf, noteOn, NOTES_MOST, NOTICED, NOTICED_MOST, NOTICED_WORDS, sameName, type KeptKind, type NoteAsk } from "@/lib/domain/assistant/kept";
+import { crowdOf, isFull, KEPT_MOST, KEPT_WORD, keptOf, noteOn, NOTES_MOST, NOTICED_WORDS, sameName, type KeptKind, type NoteAsk } from "@/lib/domain/assistant/kept";
 import { Spoken } from "@/lib/domain/assistant/spoken";
 import { CHANGES } from "@/lib/domain/assistant/changes";
 import type { Given } from "@/lib/domain/assistant/answer";
@@ -288,11 +288,12 @@ async function remember(d: Desk, i: { kind: KeptKind; name: string; words?: stri
   } else {
     const k = keptOf({ kind: i.kind, name, words: await keptWords(d, i.words ?? "") });
     if (typeof k === "string") throw new Refused(k);
-    if (NOTICED.has(k.kind) && k.words.length > NOTICED_WORDS) throw new Refused(`What you notice is kept in ${NOTICED_WORDS} letters at most.`);
+    const crowd = crowdOf(k.kind);
+    if (crowd && k.words.length > NOTICED_WORDS) throw new Refused(`This is kept in ${NOTICED_WORDS} letters at most.`);
     if (i.old !== undefined && !old) throw new Refused(`Nothing is kept under "${i.old}".`);
     if (was && old && !sameName(was.name, old)) throw new Refused("Both names are kept. Forget the old one, and put the new words under the other.");
-    const makesRoom = NOTICED.has(k.kind) && all.filter((x) => NOTICED.has(x.kind)).length >= NOTICED_MOST;
-    if (!was && !makesRoom && all.length + d.notes.length >= KEPT_MOST) throw new Refused(`${KEPT_MOST} things are kept already. Say so, and that one has to be removed first.`);
+    const makesRoom = !!crowd && all.filter((x) => crowd.kinds.includes(x.kind)).length >= crowd.most;
+    if (!was && !makesRoom && isFull(all, k.kind, d.notes.length)) throw new Refused(`${KEPT_MOST} things are kept already. Say so, and that one has to be removed first.`);
     if (was && was.kind === k.kind && sameName(was.name, k.name) && was.words === k.words) return "It is kept with these words already.";
     Object.assign(note, k);
   }

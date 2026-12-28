@@ -1,5 +1,5 @@
 import "server-only";
-import { KEPT_KINDS, KEPT_MOST, KEPT_NAME, KEPT_WORD, KEPT_WORDS, keptOf, type KeptIn, type KeptKind } from "@/lib/domain/assistant/kept";
+import { isFull, KEPT_KINDS, KEPT_MOST, KEPT_NAME, KEPT_WORD, KEPT_WORDS, keptOf, type KeptIn, type KeptKind } from "@/lib/domain/assistant/kept";
 import { forget, keep, keptNamed, keptOfUser } from "@/lib/server/assistant/kept";
 import { UserError } from "@/lib/server/errors";
 import { proposeTool } from "../actions";
@@ -11,12 +11,12 @@ import type { ActionDef, ReadTool } from "./types";
 
 export const getAssistantKept: ReadTool<Record<string, never>> = {
   kind: "read", name: "get_assistant_kept", title: "Reading what is kept", access: "assistant.use",
-  description: "What the app's assistant keeps of this account and is told in every talk: how to answer (manner), named ways of working (way), the person's own words for things (word), what they decided (decision), what it noticed of them by itself (habit) and what they follow now (follow), each with its name, words and the day it was last said.",
+  description: "What the app's assistant keeps of this account and is told in every talk: how to answer (manner), named ways of working (way), the person's own words for things (word), what they decided (decision), what it noticed of them by itself (habit) what they follow now (follow) and what was read wrong on their papers (paper: the name says how it was read and where, the words what it is), each with its name, words and the day it was last said.",
   schema: { type: "object", additionalProperties: false, properties: {} },
   run: guarded(async (_i, { user }) => json(await keptOfUser(user.id)), "read what the assistant keeps"),
 };
 
-const KIND = { type: "string", enum: [...KEPT_KINDS], description: "manner = how to answer them; way = a way of working, followed when they say its name; word = their own word for a thing; decision = what they decided, to be reminded of; habit = what they come back to or put right; follow = what they are after now" } as const;
+const KIND = { type: "string", enum: [...KEPT_KINDS], description: "manner = how to answer them; way = a way of working, followed when they say its name; word = their own word for a thing; decision = what they decided, to be reminded of; habit = what they come back to or put right; follow = what they are after now; paper = a code on their papers that is easy to read wrong" } as const;
 const NAME = { type: "string", minLength: 1, maxLength: KEPT_NAME, description: "A few words it is known by; for a word, the word itself." } as const;
 
 const keepCard: ActionDef<KeptIn> = {
@@ -27,7 +27,7 @@ const keepCard: ActionDef<KeptIn> = {
   async prepare(i, { user }) {
     const all = await keptOfUser(user.id), was = keptNamed(all, i.kind, i.name);
     if (was && was.words === i.words) return `"${was.name}" is kept with these words already: nothing to change.`;
-    if (!was && all.length >= KEPT_MOST) return `${KEPT_MOST} things are kept already: one has to be removed first.`;
+    if (!was && isFull(all, i.kind)) return `${KEPT_MOST} things are kept already: one has to be removed first.`;
     return {
       title: `${was ? "Change" : "Keep"} "${was?.name ?? i.name}"`, summary: "The assistant is told it in every talk.",
       changes: [{ label: KEPT_WORD[i.kind], ...(was && { before: was.words }), after: i.words }], risk: "low", snapshot: { was: was?.words ?? null },

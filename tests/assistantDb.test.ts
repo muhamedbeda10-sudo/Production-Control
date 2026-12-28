@@ -361,6 +361,39 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", { timeout: 40_000
     }
   }, 60_000);
 
+  it("keeps a code put right on a paper once its rows are recorded, and is told it with the next paper alone (#1427)", async () => {
+    const { decideCard, mendCard } = await import("@/lib/server/assistant/cards"), { keepPaper } = await import("@/lib/server/assistant/papers"), { actingAs } = await import("@/lib/server/auth"), { keptOfUser } = await import("@/lib/server/assistant/kept");
+    const me = (await actingAs(owner, async (user) => user))!, day = new Date(Date.now() - 4 * 86_400_000).toISOString().slice(0, 10), stamp = Date.now();
+    const photo = (n: number) => keepPaper(me, Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.from(`learn ${stamp} ${n}`)]), `l${n}.png`);
+    const send = async (p: Provider, question: string, files: number[]) => {
+      const { ask: a } = await T.ask(owner, { talk: null, question, more: false, place: "", files }, p);
+      await vi.waitFor(async () => expect((await T.askOf(owner, a.id))!.state).not.toBe("working"), { timeout: 15_000 });
+      return (await T.askOf(owner, a.id))!;
+    };
+    const row = (item: string, stage: string) => ({ line: "TR", stage, item, qty: 3, kind: "Extra part" }), papers = async () => (await keptOfUser(owner)).filter((k) => k.kind === "paper");
+    const press = (id: number) => actingAs(owner, (user) => decideCard(user, id, true));
+    try {
+      const cells = (stage: string) => ({ qty: "3", item: "Learn plate", kind: "Extra part", line: "TR", stage, machine: "", mo: "", note: "" });
+      const a = await send(model(call("prepare_records", { day, shift: "Day", paper: "P1", extra: [row("Taken out", "Cutting"), row("Learn plate", "Welding")] }), text("Ready.")), "سجل", [(await photo(1)).id]);
+      const one = await mendCard(me, a.cards[0].id, { kind: "extra", at: 1, cells: cells("Painting") });
+      // the row above it goes, another look is taken, and the correction stays with its row
+      const two = await mendCard(me, one.id, { kind: "extra", at: 0, cells: null }), three = await mendCard(me, two.id, null);
+      expect(three.learned).toBeUndefined();
+      expect(await papers()).toEqual([]);
+      expect(await press(three.id)).toMatchObject({ state: "done", learned: [{ name: "Stage Welding", words: "Painting" }] });
+      expect(await papers()).toMatchObject([{ name: "Stage Welding", words: "Painting" }]);
+      await send(model(text("Fine.")), "عامل إيه", []);
+      expect(JSON.stringify(asked.at(-1))).not.toContain("Stage Welding");
+      // told with a paper; put right the other way round, it was no rule
+      const b = await send(model(call("prepare_records", { day, shift: "Night", paper: "P1", extra: [row("Learn plate", "Painting")] }), text("Ready.")), "سجل", [(await photo(2)).id]);
+      expect(JSON.stringify(asked.at(-1))).toContain("Stage Welding: it was Painting");
+      await press((await mendCard(me, b.cards[0].id, { kind: "extra", at: 0, cells: cells("Welding") })).id);
+      expect(await papers()).toEqual([]);
+    } finally {
+      await db.assistantKept.deleteMany({ where: { userId: owner, kind: "paper" } });
+    }
+  }, 60_000);
+
   it("reads the open columns of production alone, whatever the query is written like (#1384)", async () => {
     const { aiRows } = await import("@/lib/server/ai/reader");
     // past the check on purpose: what the database itself holds back

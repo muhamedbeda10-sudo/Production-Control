@@ -1,6 +1,7 @@
 import "server-only";
 import type { User } from "@prisma/client";
 import type { Beside, Rows } from "@/lib/server/paperHold";
+import type { Fixed } from "@/lib/domain/assistant/corrections";
 import type { AiDomain } from "@/lib/domain/aiGuides";
 import type { ObjectSchema } from "@/lib/domain/aiInput";
 import type { ProductLine } from "@/lib/domain/lines";
@@ -32,6 +33,7 @@ export interface ToolCtx {
    *  wait beside it are compared with it too. */
   papersBeside?: readonly Beside[];
   /** Rows recorded from the papers after it that the person said are another work than its own. */ papersApart?: Rows;
+  /** What the person put right on this paper so far (#1427). */ fixed?: readonly Fixed[];
 }
 
 export interface ReadResult {

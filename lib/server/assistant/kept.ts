@@ -2,7 +2,8 @@ import "server-only";
 import { Prisma } from "@prisma/client";
 import type { AssistantAnswer } from "@/lib/domain/assistant/answer";
 import { prisma } from "@/lib/db";
-import { KEPT_MOST, KEPT_WORD, NOTICED, NOTICED_MOST, noteOn, sameKept, sameName, type Kept, type KeptIn, type KeptKind, type NoteAsk, type Noted } from "@/lib/domain/assistant/kept";
+import type { Learned } from "@/lib/domain/assistant/corrections";
+import { crowdOf, isFull, KEPT_MOST, KEPT_WORD, noteOn, sameKept, sameName, type Kept, type KeptIn, type KeptKind, type NoteAsk, type Noted } from "@/lib/domain/assistant/kept";
 import { factoryDayISO } from "@/lib/domain/dates";
 import { UserError, isUniqueViolation } from "@/lib/server/errors";
 import { logError } from "@/lib/server/errorLog";
@@ -24,7 +25,8 @@ export const keptNamed = (all: readonly Kept[], kind: KeptKind, name: string): K
 export async function keep(userId: number, k: KeptIn, id: number | null = null, db: Prisma.TransactionClient = prisma): Promise<Kept[]> {
   const all = await keptOfUser(userId, db), was = id === null ? keptNamed(all, k.kind, k.name) : all.find((x) => x.id === id);
   if (id !== null && !was) throw new UserError(GONE, "stale");
-  if (!was && all.length >= KEPT_MOST) throw new UserError(`${KEPT_MOST} things are kept already: remove one first.`);
+  if (!was && isFull(all, k.kind)) throw new UserError(`${KEPT_MOST} things are kept already: remove one first.`);
+  if (!was && k.kind === "paper") await makeRoom(db, userId, k.kind);
   try {
     if (was) {
       const { count } = await db.assistantKept.updateMany({ where: { id: was.id, userId }, data: k });
@@ -36,6 +38,27 @@ export async function keep(userId: number, k: KeptIn, id: number | null = null, 
   }
   return keptOfUser(userId, db);
 }
+
+/** Of the kinds that make room by themselves the oldest goes when they are full. */
+async function makeRoom(db: Prisma.TransactionClient, userId: number, kind: KeptKind): Promise<KeptIn | null> {
+  const crowd = crowdOf(kind), seen = crowd ? await db.assistantKept.findMany({ where: { userId, kind: { in: [...crowd.kinds] } }, orderBy: [{ updatedAt: "asc" }, { id: "asc" }] }) : [];
+  if (!crowd || seen.length < crowd.most) return null;
+  const [gone] = seen;
+  await forget(userId, gone.id, db);
+  return { kind: gone.kind as KeptKind, name: gone.name, words: gone.words };
+}
+
+/** What the person put right on a paper that was recorded (#1427), kept for the next one. */
+export const learn = (userId: number, learned: readonly Learned[]): Promise<void> => prisma.$transaction(async (tx) => {
+  // two papers of one person at once, one after the other
+  await tx.$queryRaw`SELECT 1 FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
+  for (const { kept, back } of learned) {
+    // the other way round was learned before, so it was no rule
+    const wrong = (await keptOfUser(userId, tx)).find((k) => k.kind === "paper" && sameName(k.name, back.name) && sameName(k.words, back.words));
+    if (wrong) await forget(userId, wrong.id, tx);
+    else await keep(userId, kept, null, tx);
+  }
+});
 
 export async function forget(userId: number, id: number, db: Prisma.TransactionClient = prisma): Promise<Kept[]> {
   const { count } = await db.assistantKept.deleteMany({ where: { id, userId } });
@@ -70,12 +93,9 @@ async function rememberedOne(tx: Prisma.TransactionClient, userId: number, n: No
     return { did: "removed", id: was.id, now: null, was: bare(was) };
   }
   const now: KeptIn = { kind: n.kind, name: n.name, words: n.words };
-  // of what it noticed the oldest makes room
-  const seen = was || !NOTICED.has(n.kind) ? [] : await tx.assistantKept.findMany({ where: { userId, kind: { in: [...NOTICED] } }, orderBy: [{ updatedAt: "asc" }, { id: "asc" }] });
-  const gone = seen.length >= NOTICED_MOST ? seen[0] : null;
-  if (gone) await forget(userId, gone.id, tx);
+  const out = was ? null : await makeRoom(tx, userId, n.kind);
   const { id } = keptNamed(await keep(userId, now, was?.id ?? null, tx), n.kind, n.name)!;
-  return { did: was ? "changed" : "kept", id, now, was: was ? bare(was) : null, ...(gone && { out: { kind: gone.kind as KeptKind, name: gone.name, words: gone.words } }) };
+  return { did: was ? "changed" : "kept", id, now, was: was ? bare(was) : null, ...(out && { out }) };
 }
 
 const MOVED = "This was changed since. Open the list to put it right.";

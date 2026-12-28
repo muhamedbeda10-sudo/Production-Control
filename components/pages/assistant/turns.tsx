@@ -17,6 +17,7 @@ const Handed = dynamic(() => import("./Handed"), { ssr: false });
 const Papers = dynamic(() => import("./Papers"), { ssr: false });
 const Choices = dynamic(() => import("./Choices"), { ssr: false });
 const NotedLines = dynamic(() => import("./Noted"), { ssr: false });
+const LearnedLines = dynamic(() => import("./Noted").then((m) => m.LearnedLines), { ssr: false });
 const AnswerTable = dynamic(() => import("./Drawn").then((m) => m.AnswerTable), { ssr: false });
 const AnswerLook = dynamic(() => import("./Drawn").then((m) => m.AnswerLook), { ssr: false });
 
@@ -58,7 +59,7 @@ export function sinceTurn(s: SinceShown, bare = false): Turn {
 export function turnsOf(asks: readonly AskShown[], onCard: (card: CardShown, save: boolean) => void, onMend: (card: CardShown, edit: RowEdit | null, yes?: boolean) => Promise<Mend>, bare = false, /** The press on a choice it asked for (#1384); none while the box is closed. */ onChoose?: (words: string) => void): Turn[] {
   return asks.flatMap((a, at): Turn[] => {
     // an answer kept from an earlier release may miss a part that is new
-    const said = a.answer, cards = a.cards ?? [], papers = cards.flatMap((c) => (c.paper ? [{ ...c, paper: c.paper }] : [])), many = papers.length > 1, sources = said?.sources ?? [], buttons = bare ? [] : said?.buttons ?? [], given = said?.given ?? [], noted = said?.noted ?? [], choices = said?.choices ?? [], after = asks[at + 1];
+    const said = a.answer, cards = a.cards ?? [], papers = cards.flatMap((c) => (c.paper ? [{ ...c, paper: c.paper }] : [])), many = papers.length > 1, learned = papers.flatMap((c) => c.learned ?? []), sources = said?.sources ?? [], buttons = bare ? [] : said?.buttons ?? [], given = said?.given ?? [], noted = said?.noted ?? [], choices = said?.choices ?? [], after = asks[at + 1];
     return [
       { id: `q${a.id}`, from: "person", text: a.question, ...(a.files?.length && { files: a.files }) },
       {
@@ -73,6 +74,7 @@ export function turnsOf(asks: readonly AskShown[], onCard: (card: CardShown, sav
             {said.own && <p className="new-own-why" lang="ar" dir="rtl">الإجابة دي من التطبيق نفسه. {WHY_SAID[said.own]}</p>}
             {many && <Papers cards={papers} onCard={onCard} onMend={onMend} />}
             {cards.map((c) => c.paper ? many ? null : <PaperCard key={c.id} card={c} paper={c.paper} onCard={onCard} onMend={onMend} /> : <div key={c.id} className={c.state === "failed" ? "new-card-over" : undefined}><Proposal title={c.title} changes={c.changes.map(inOwnWay)} state={c.state} applyLabel={c.save} onApply={() => onCard(c, true)} onDiscard={() => onCard(c, false)} result={c.error || undefined} /></div>)}
+            {learned.length > 0 && <LearnedLines of={learned} />}
             {choices.length > 0 && <Choices asks={said.text} choices={choices} said={after?.question} onChoose={after ? undefined : onChoose} />}
             {given.length > 0 && <Handed given={given} papers={papers.map((c) => `${c.id}${c.state}`).join()} bare={bare} />}
             {buttons.length > 0 && <div className="hd-row new-ask-ways">{buttons.map((b) => <PageLink key={b.href + b.label} href={b.href} className="hd-btn"><span dir="auto">{b.label}</span></PageLink>)}</div>}
