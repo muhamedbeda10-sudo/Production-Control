@@ -54,11 +54,15 @@ export function proposeTool<I>(def: ActionDef<I>): ReadTool<I> & { action: Actio
   };
 }
 
-let last: Promise<unknown> = Promise.resolve();
+// on the process: the pages and the API are bundled apart, and each would have a turn of its own
+const turn = globalThis as unknown as { cardTurn?: Promise<unknown> };
+/** The longest a card waits for the one before it: one that never ends does not stop the papers after it. */
+const TURN_MS = 60_000;
 /** After the one before it, whether that one was saved or refused. */
 function inTurn<T>(run: () => Promise<T>): Promise<T> {
-  const mine = last.then(run);
-  last = mine.catch(() => undefined);
+  const mine = (turn.cardTurn ?? Promise.resolve()).then(run);
+  let bell: ReturnType<typeof setTimeout>;
+  turn.cardTurn = Promise.race([mine.catch(() => undefined), new Promise((go) => { bell = setTimeout(go, TURN_MS); })]).finally(() => clearTimeout(bell));
   return mine;
 }
 

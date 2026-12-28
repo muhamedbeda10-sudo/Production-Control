@@ -66,6 +66,12 @@ describe("the same production on another paper (#1419)", () => {
     for (const x of [row({ qty: 40 }), row({ qty: 140, machine: "B5-22" }), row({ qty: 40, machine: "B5-22", shift: "Night" })]) expect(met([x], [total])[0].total).toBeNull();
     expect(met([one, row({ qty: 60, machine: "B5-23" })], [total]).map((m) => m.total)).toEqual([null, null]);
   });
+  it("marks a figure with no part number beside lines that name theirs, and holds none of them", () => {
+    const total = row({ qty: 30, machine: "B5-22" }), lines = [10, 20].map((qty) => row({ qty, partsNo: "1-2", machine: "B5-22" }));
+    expect(met([total], lines)[0]).toMatchObject({ same: null, total: { qty: 10 } });
+    expect(met(lines, [total]).map((m) => [m.same, !!m.total])).toEqual([[null, true], [null, true]]);
+    expect(met([row({ qty: 40, partsNo: "1-2" })], [total])[0].total).toBeNull();
+  });
   it("needs the part: a row that names none is compared with nothing", () => expect(held([row({ part: "" })], [row({ part: "" })])).toEqual([false]));
   it("says beside what it is held", () => expect(repeatSaid([row({ where: "Final report" }), row({ where: "Final report" })])).toBe("Recorded already: Final report"));
 });

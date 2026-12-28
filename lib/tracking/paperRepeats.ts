@@ -48,9 +48,11 @@ function stands(a: WorkRow, f: Free): "one" | "inside" | "maybe" | null {
 /** How much both of them say, the same: the fuller match is taken first. */
 const closeness = (a: WorkRow, b: WorkRow): number =>
   [a.mo && b.mo, a.bom && b.bom, a.fg && b.fg, a.machine && b.machine, a.partsNo && b.partsNo, key(a.stage) === key(b.stage)].filter(Boolean).length;
-/** A figure with no machine and a smaller one of a machine, all else the same: the one may be the total the other is in.
- *  Their sum is met where all its lines stand together; here some stand on another paper, or were left. */
-const within = (a: WorkRow, f: Free): boolean => f.whole && !!key(a.machine) !== !!key(f.row.machine) && (key(a.machine) ? a.qty < f.row.qty : a.qty > f.row.qty) && ["one", "inside"].includes(stands(a, f) ?? "");
+/** Whether `a` names what `b` leaves empty: its machine or its part numbers. */
+const finer = (a: WorkRow, b: WorkRow): boolean => (!!key(a.machine) && !key(b.machine)) || (!!key(a.partsNo) && !key(b.partsNo));
+/** A figure with no machine or no part number and a smaller one that names it, all else the same: the one may be the total
+ *  the other is in. Their sum is met where all its lines stand together; here some stand on another paper, or were left. */
+const within = (a: WorkRow, f: Free): boolean => { const b = f.row; return f.whole && finer(a, b) !== finer(b, a) && (finer(a, b) ? a.qty < b.qty : a.qty > b.qty) && ["one", "inside"].includes(stands(a, f) ?? ""); };
 /** A quantity is of each part number its row names, so only lines of the same numbers (or of none) add up to one. */
 const sameNumbers = (a: WorkRow, b: WorkRow): boolean => { const n = (r: WorkRow) => { const of = partNos(r.partsNo); return of?.length ? [...new Set(of)].sort((x, y) => x - y).join() : key(r.partsNo); }; return n(a) === n(b); };
 const sum = (rows: readonly WorkRow[]) => rows.reduce((n, r) => n + r.qty, 0);
