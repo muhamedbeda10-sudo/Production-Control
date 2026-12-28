@@ -82,7 +82,7 @@ export function programUnitsOf({ RD, rdNum, calc, programs, log, logX }: Program
       const mos = [...new Set(cuts.map(function (c) { return moOf(c.order); }))];
       return [{
         fg: str(cuts[0].fg), line: str(cuts[0].order.lineLabel), from: p.from, units: st.units, mos,
-        over: [...new Set((given.get(p) ?? []).map(function (e) { return e.rows![0]; }))].reduce(function (n, i) { return n + (placedRow[i]?.notPlaced ?? 0); }, 0),
+        over: [...new Set((given.get(p) ?? []).map(function (e) { return e.rows![0]; }))].filter(function (i) { return (slotOf(log[i]) ?? Infinity) <= end; }).reduce(function (n, i) { return n + (placedRow[i]?.notPlaced ?? 0); }, 0),
         written: [...new Set(r.rows.map(function (i) { return str(log[i].part); }))],
         programs: p.programs.map(function (x, i) { return { no: x.no, name: x.name, thickness: x.thickness, minutes: x.minutes, machine: x.machine, runs: st.runs[i], lacking: lacks.has(i) }; }),
         days: days.map(function (d) { return { day: d, units: through(p, rows, d * 2 + 1).units - through(p, rows, d * 2 - 1).units, said: saidOn(said, d) }; }),

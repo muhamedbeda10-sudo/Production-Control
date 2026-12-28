@@ -99,6 +99,11 @@ describe("ADR 0150: a panel project's cut units come from its cutting programs",
     const out = run(withRuns([...at(a, FIRST, RD - 1, "Day"), ...at(rest, SECOND, RD - 1, "Night"), ...at(rest, FIRST, RD, "Day"), ...at(a, SECOND, RD, "Night")], isoDay(RD - 1)));
     expect([cutOf(out, FIRST).ENCLOSURE[0], cutOf(out, SECOND).ENCLOSURE[0], cutProgramsOf(out)[0].units, cutProgramsOf(out)[0].over]).toEqual([3, 3, 6, 0]);
   });
+  it("an older day knows no run after it: nothing is over the orders yet", () => {
+    const every = (qty: number, date: number) => NAMES.map(([part]) => cut({ part, qty, date })), rows = withRuns([...every(3, RD - 1), ...every(50, RD)]);
+    expect(cutProgramsOf(run({ ...rows, rd: RD - 1 }))[0]).toMatchObject({ units: 3, over: 0 });
+    expect(cutProgramsOf(run(rows))[0].over).toBeGreaterThan(0);
+  });
   it("rows by Parts # are pieces: kept, on no figure and in no comparison", () => {
     const out = run(withRuns([...night, ...rest(1), cut({ part: "ENCLOSURE", partsNo: "1, 2", qty: 20 })]));
     expect(out.logIJ[n + 10][0]).toBe(COMPARED);
