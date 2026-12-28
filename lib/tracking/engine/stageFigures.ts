@@ -106,7 +106,7 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
       const list = (byZ[z] || []).slice().sort(function (a, b) { return a.seq - b.seq; }), cap = list.map(function (c) { return c.placedAll || 0; });
       const es = byZe[z].slice().sort(function (a, b) { return slotE(a) - slotE(b); }), left = es.map(function (e) { return e.qty as number; });
       function take(k: number, ok: (c: OrderStage) => boolean, rt?: Route) { const e = es[k]; list.forEach(function (c, j) { if (left[k] <= 0 || cap[j] <= 0 || !ok(c)) return; const u = Math.min(left[k], cap[j]); cap[j] -= u; left[k] -= u; credit(e, moLbl(c), u, rt, c.order);
-        if (e.row !== undefined && !e.mirrored) { const wk = lc(c.moKey) + '|' + str(c.stage) + '|' + str(c.part); (wholeU[wk] = wholeU[wk] || []).push([slotE(e), u]); } }); } // whole-component rows: units made with all their parts (nkCut)
+        if (e.row !== undefined ? !e.mirrored : e.programs) { const wk = lc(c.moKey) + '|' + str(c.stage) + '|' + str(c.part); (wholeU[wk] = wholeU[wk] || []).push([slotE(e), u]); } }); } // whole-component rows: units made with all their parts (nkCut)
       es.forEach(function (e, k) { if (e.pinMO) take(k, function (c) { return lc(c.moKey) === e.pinMO; }); });
       es.forEach(function (e, k) { // what its MO did not need: the other MOs of the same BoM (any MO on a line without BoMs)
         if (!e.pinMO) return; const own = list.filter(function (c) { return lc(c.moKey) === e.pinMO; })[0]; if (!own) return;
@@ -142,11 +142,12 @@ export function stageFiguresOf(ctx: StageFiguresOfDeps) {
         else if (!g && x.countedByCut) t = 'TX bending = cutting: production counts by the cutting paper; on the plan it counts only where it shows more than the cutting papers';
         else if (x.noOrder) t = 'no order for its model yet';
         else if (g) {
-          const per = x.partNos.length ? ' units' : (x.pcsPerUnit ? ' units (' + x.pcsPerUnit + ' pcs each)' : '');
+          const per = x.partNos.length || x.programs ? ' units' : (x.pcsPerUnit ? ' units (' + x.pcsPerUnit + ' pcs each)' : '');
           // the orders the text names, by name (#277): the MOs it was put on, with their units
           logPlaced[i] = { placements: g.labels.map(function (l) { return placementOf(l, g.qtyBy[l]); }), byUnits: g.labels.length > 0 && per !== '' };
           t = g.labels.map(function (l) { return l + ' ×' + fmtInt(g.qtyBy[l]) + per; }).join(' · ') + (g.notPlaced > 0 ? (g.labels.length ? ' · ' : '') + fmtInt(g.notPlaced) + (g.rows ? ' units' : '') + ' not placed' : '') + (x.countedByCut ? ' · ' + fmtInt(x.countedByCut) + ' counted by the cutting paper (TX bending = cutting)' : '');
         } else if (x.partNos.length && !x.map) t = 'not counted: no parts map';
+        else if (x.programs) t = 'unit not complete yet: a program of it has not run';
         else if (x.partNos.length || x.pcsPerUnit) t = nextMO(i);
         else t = 'not placed';
       }

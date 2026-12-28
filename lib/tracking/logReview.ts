@@ -166,11 +166,12 @@ export function nextToReview<T extends { id: number }>(papers: readonly T[], rev
 
 /** Whether a row counts in the figures, in one word, and why (the Log's "Counted?" column, #1003). */
 export type CountedWord = "Counted" | "Over plan" | "Extra" | "Not counted" | "Voided";
-export function countedOf(e: { voided: { reason: string | null } | null; extra?: string; placed: string; placedOk: boolean; review?: readonly string[] }): { word: CountedWord; why: string } {
+export function countedOf(e: { voided: { reason: string | null } | null; extra?: string; placed: string; placedOk: boolean; review?: readonly string[]; went?: { at: string } }): { word: CountedWord; why: string } {
   if (e.voided) return { word: "Voided", why: e.voided.reason ? `Voided: ${e.voided.reason}` : "Voided: counted nowhere" };
   if (e.extra !== undefined) return { word: "Extra", why: "Extra work: kept with its paper, on no plan, in no figure" };
   const over = e.review?.find((r) => r.startsWith("More than the plan needs"));
   if (over) return { word: "Over plan", why: over };
+  if (!e.placed && e.went?.at === "already") return { word: "Not counted", why: "Compared only: its project counts by its cutting programs" };
   if (!e.placed) return { word: "Not counted", why: "The engine placed it on no order" };
   if (!e.placedOk) return { word: "Not counted", why: e.review?.length ? e.review.join(" · ") : "The engine flagged it" };
   return { word: "Counted", why: `Counted on ${e.placed}` };

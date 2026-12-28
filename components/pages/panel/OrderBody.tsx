@@ -10,6 +10,7 @@ import { ordersHref, partsMapHref, planHref, traceHref } from "@/lib/domain/link
 import { LINE_NAME } from "@/lib/domain/lines";
 import type { OrderPanel } from "@/lib/server/panel/order";
 import type { OrderFinish } from "@/lib/server/orderPage";
+import { programsDiffer, programsSay } from "@/lib/tracking/cutPrograms";
 import { type NeedRow, type NeedStage } from "@/lib/tracking/orderNeeds";
 import { endWords, holdOf, pushOf, stagesOf, STATION_OF, type Tone } from "@/lib/tracking/panelSays";
 import { endSays, expectedSays } from "@/lib/domain/orderEnd";
@@ -93,6 +94,10 @@ export function OrderBody({ feed, href, frame }: { feed: OrderPanel; href: strin
           <Card title="Units still to finish"><LyingRows rows={making.slice(0, 6).map((r) => ({ key: r.key, label: r.name, n: r.left, tone: leftTone(r) }))} /></Card>
         </Row>
         {grid}
+        {f.left > 0 && one.programs.map((p) => <Card key={p.fg} title="Cutting programs" note={`since ${formatDayShort(p.from)}`}>
+          <LyingRows wide least={p.needed || 1} rows={p.programs.map((x) => ({ key: `${x.no}`, label: x.name, n: x.runs, tone: x.lacking ? "bad" : "ok" }))} />
+          <p className="thing-note">{[programsSay(p), programsDiffer(p)].filter(Boolean).join(". ")}.</p>
+        </Card>)}
         {f.left > 0 && finish && <Ends rows={making} expected={finish.expected} day={day} due={row?.due ?? null} paceDays={finish.paceDays} />}
       </>}
       {!mend && <Card title="What happened last" end={papers.length > 0 && <Button variant="quiet" onClick={() => go("papers")}>All papers</Button>}>

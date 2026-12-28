@@ -460,6 +460,12 @@ export const REPORT_SOURCES = [
     columns: [...LINE, c("month", "Plan month"), c("station", "Station"), c("mo", "MO"), c("bom", "BoM"), c("type", "Type"), c("units", "Units", "int")],
   },
   {
+    id: "cutPrograms", title: "Cutting programs of the panels", grain: "day", takes: ["day"],
+    about: "The panel projects counted by their cutting programs (ADR 0150), a row a program: how many times it ran since the project's first day, the runs its orders need, and whether the next unit waits for it. Units = the runs of the program run least.",
+    columns: [...LINE, c("fg", "Project"), c("since", "Counts from", "day"), c("units", "Units cut", "int"), c("said", "Units the cutting messages say", "int", "empty where none was written"), c("no", "No.", "int"), c("program", "Program"), c("runs", "Runs", "int"), c("needed", "Runs the orders need", "int"),
+      c("lacking", "The next unit waits for it", "text", "yes or empty"), c("machine", "Machine"), c("sheet", "Sheet (mm)", "num"), c("minutes", "Minutes a run", "num"), c("mos", "Orders")],
+  },
+  {
     id: "planChanges", title: "Changes of the month plans", grain: "day", takes: ["day"],
     about: "Plans › Every plan: each order added to a month plan, corrected, cancelled in it or moved to it up to the day, with the day and what changed. The orders the first sheet brought have no day and no row.",
     columns: [...LINE, c("month", "Plan month"), c("day", "Day", "day"), c("mo", "MO"), c("change", "Change", "text", "added, changed, cancelled or moved"), c("units", "Units", "int"), c("was", "Units before", "int"), c("fields", "Fields changed"), c("what", "What changed"), c("from", "Came from", "text", "file or typed"), c("reason", "Reason")],
