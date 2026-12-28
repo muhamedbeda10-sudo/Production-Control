@@ -30,8 +30,7 @@ export async function getCloseoutData(scope: CloseoutScope): Promise<CloseoutPag
   const DAY_MS = 24 * 60 * 60 * 1000;
   const from = scope.kind === "day" ? parseISODate(scope.iso) : scope.kind === "range" ? parseISODate(scope.from) : null;
   const to = scope.kind === "day" ? parseISODate(scope.iso) : scope.kind === "range" ? parseISODate(scope.to) : null;
-  // the page lists what still waits on the ERP: a row ticked Done has left it for
-  // the Closed dashboard (getClosedDashboard)
+  // the page lists what still waits on the ERP: a row ticked Done has left it
   const where = { ...NOT_DONE, ...(from && to ? { date: { gte: from, lt: new Date(to.getTime() + DAY_MS) } } : {}) };
 
   // both product lines together — each row carries its own
