@@ -73,7 +73,11 @@ async function sendTo(devices: readonly Device[], notice: Notice, send: Sender):
       // the address is a secret of the phone: the log names the service's answer alone
       if (status >= 300) logError("a notice to a phone", new Error(`the push service answered ${status}`));
       return status < 300 ? "took" : status === 429 || status >= 500 ? "again" : "refused";
-    } catch (e) { logError("a notice to a phone", new Error(e instanceof Error ? `${e.name} in sending` : "sending failed")); return "again"; }
+    } catch (e) {
+      logError("a notice to a phone", new Error(e instanceof Error ? `${e.name} in sending` : "sending failed"));
+      // no answer in time may be a notice that was taken: better missed than rung again every minute
+      return e instanceof Error && e.name === "TimeoutError" ? "refused" : "again";
+    }
   }));
   return { took: ends.filter((e) => e === "took").length, again: devices.filter((_, i) => ends[i] === "again").map((d) => d.id) };
 }

@@ -30,7 +30,8 @@ export default function Notices() {
   const turn = async (on: boolean) => {
     setBusy(true); setError(""); setSent(false);
     if (on) { const r = await onThisPhone(); setState(r.state); setError(r.error || (r.state === "on" && !r.sent ? "It is on, but the first notice did not go out. Turn it off and on again." : "")); setSent(r.sent); }
-    else { await offThisPhone(); setState("off"); }
+    else if (await offThisPhone()) setState("off");
+    else { setState(await noticeState()); setError(LOST); }
     setBusy(false);
   };
   if (!state) return <Loading rows={3} />;

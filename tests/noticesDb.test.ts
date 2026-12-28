@@ -90,6 +90,10 @@ describe.skipIf(!URL)("the notices of a phone, sent", () => {
     expect(await N.sendDue(at("10:00"), send)).toBe(0);
     await db.pushDevice.updateMany({ data: { seenAt: new Date() } });
     answers = 503; expect(await N.sendDue(at("10:00"), send)).toBe(0); expect((await db.pushDevice.findFirstOrThrow()).papersDay).toBe("");
+    // no answer in time may be a notice that was taken: it is not rung again
+    const slow = async () => { throw Object.assign(new Error("slow"), { name: "TimeoutError" }); };
+    expect(await N.sendDue(at("10:00"), slow)).toBe(0); expect(await N.sendDue(at("10:01"), send)).toBe(0);
+    await db.pushDevice.updateMany({ data: { papersDay: "" } });
     answers = 410; expect(await N.sendDue(at("10:00"), send)).toBe(0);
     expect(await db.pushDevice.count()).toBe(0);
   });
