@@ -7,7 +7,7 @@ import { engineTracker, extraRecorded, extraRowFlags, paperMachines, paperRecord
 import type { Cell } from "@/lib/tracking/engine";
 import { EXTRA_AGAIN, extraCells, extraFlags, extraLineKey, type ExtraDraft } from "@/lib/tracking/extraWork";
 import { attCells, logCells, logDraftOf, PAPER_AGAIN, paperFlags, samePeople, type AttDraft, type LogDraft, type RowFlag } from "@/lib/tracking/intake";
-import { maybeSaid, repeatSaid, workPool, type WorkRow } from "@/lib/tracking/paperRepeats";
+import { maybeSaid, meetRows, repeatSaid, type WorkRow } from "@/lib/tracking/paperRepeats";
 
 // What of a paper is recorded already (#1419): the recording's own flags (the same line, the same file), and the same
 // production written another way on another paper, recorded or waiting beside this one under the same answer. The same
@@ -19,11 +19,11 @@ const BESIDE = " beside it";
 
 /** The rows under review, by their kinds. */
 export interface Rows { log: readonly LogDraft[]; att: readonly AttDraft[]; extra: readonly ExtraDraft[] }
-/** A paper of the same answer: its card, its name, the rows it will record (none once they are recorded), and its rows
- *  held back: what they repeat answers for no row of this one. */
-export interface Beside extends Rows { id: number; name: string; held: Pick<Rows, "log" | "extra"> }
+/** A paper of the same answer: its card, its name, the rows it will record (none once they are recorded), and its
+ *  extra work held back: what that repeats answers for no row of this one. */
+export interface Beside extends Rows { id: number; name: string; held: readonly ExtraDraft[] }
 /** A paper that was saved without these rows, because the one under review has them: here they are recorded or nowhere. */
-export interface Gave extends Rows { name: string }
+export interface Gave extends Rows { name: string; /** Its card. */ card?: number }
 /** By the kinds of the input. */
 export interface ByKind<T> { production: T[]; attendance: T[]; extra: T[] }
 /** Beside each row, what the recording asks about it (its flag). */
@@ -74,16 +74,16 @@ async function logStands(log: readonly LogDraft[], beside: readonly Beside[], ga
   if (!log.length && !gave.some((g) => g.log.length)) return [];
   const days = new Set(log.map((r) => r.date)), [recorded, run] = await Promise.all([recordedRows(), engineTracker()]);
   const boms = new Map([...(run?.tr ?? []), ...(run?.lv ?? [])].map((r) => [normMo(r.mo), r.bom])), bomOf = (mo: string) => (mo ? boms.get(normMo(mo)) ?? "" : "");
-  const mine = log.map((r) => workOf(r, bomOf)), given = new Set<WorkRow>(), own = workPool(mine);
-  for (const g of gave) for (const m of own.take(g.log.map((r) => workOf(r, bomOf)))) { m.same?.forEach((r) => given.add(r)); if (!m.same) lost.add(g.name); }
-  const pool = workPool(recorded.filter((e) => !e.voided && !e.extra && e.qty !== null && days.has(e.day)).map((e) => workOf(logDraftOf({ ...e, date: e.day }), bomOf, paperOf(e.source))));
-  // in the papers' order: what one of them repeats is taken, and what it records can be repeated by the next
-  for (const b of beside) { pool.take(b.held.log.map((r) => workOf(r, bomOf))); pool.add(b.log.map((r) => workOf(r, bomOf, `${b.name}${BESIDE}`, b.id))); }
+  const mine = log.map((r) => workOf(r, bomOf)), given = new Set<WorkRow>();
+  for (const g of gave) for (const m of meetRows(mine)(g.log.map((r) => workOf(r, bomOf)))) { m.same?.forEach((r) => given.add(r)); if (!m.same) lost.add(g.name); }
+  const known = recorded.filter((e) => !e.voided && !e.extra && e.qty !== null && days.has(e.day)).map((e) => workOf(logDraftOf({ ...e, date: e.day }), bomOf, paperOf(e.source)));
+  // what a paper before this one repeats stands for this one too: three papers may write one piece of work
+  const meet = meetRows([...known, ...beside.flatMap((b) => b.log.map((r) => workOf(r, bomOf, `${b.name}${BESIDE}`, b.id)))]);
   // a row the person said is another work takes nothing from the others
   const out: Stand[] = log.map((_, i) => (given.has(mine[i]) ? { mine: true } : {}));
   for (const sure of [false, true]) {
     const at = log.flatMap((r, i) => (!given.has(mine[i]) && !!r.anyway === sure ? [i] : []));
-    pool.take(at.map((i) => mine[i])).forEach((m, k) => { out[at[k]] = m.same ? { held: { why: repeatSaid(m.same), by: m.same.find((r) => r.card !== undefined)?.card ?? null } } : m.maybe ? { maybe: maybeSaid(m.maybe) } : {}; });
+    meet(at.map((i) => mine[i])).forEach((m, k) => { out[at[k]] = m.same ? { held: { why: repeatSaid(m.same), by: m.same.find((r) => r.card !== undefined)?.card ?? null } } : m.maybe ? { maybe: maybeSaid(m.maybe) } : {}; });
   }
   return out;
 }
@@ -94,7 +94,7 @@ async function extraStands(extra: readonly (ExtraDraft & { anyway?: boolean })[]
   for (const g of gave) for (const r of g.extra) { const i = keys.findIndex((k, j) => k === key(r) && !given.has(j)); if (i < 0) lost.add(g.name); else given.add(i); }
   const free = (extra.length ? await extraRecorded(extra) : []).map((c): { key: string; on: Beside | null } => ({ key: extraLineKey(c), on: null }));
   const take = (k: string) => { const i = free.findIndex((f) => f.key === k); return i < 0 ? null : free.splice(i, 1)[0]; };
-  for (const b of beside) { b.held.extra.forEach((r) => take(key(r))); free.push(...b.extra.map((r) => ({ key: key(r), on: b }))); }
+  for (const b of beside) { b.held.forEach((r) => take(key(r))); free.push(...b.extra.map((r) => ({ key: key(r), on: b }))); }
   const out: Stand[] = extra.map((_, i) => (given.has(i) ? { mine: true } : {}));
   for (const sure of [false, true]) extra.forEach((r, i) => {
     const f = given.has(i) || !!r.anyway !== sure ? null : take(keys[i]);

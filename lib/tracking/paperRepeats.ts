@@ -1,8 +1,8 @@
 // The same production on another paper (#1419). A department's sheet and the day's final report, or a message and the
 // paper after it, write one piece of work in two ways: another step name, no machine, the order in place of the model. A
 // row that says nothing against one recorded already, its quantity the same, is held back and shown with it; the person
-// puts it back with a press. What only may be the same is recorded and marked. One recorded row answers for one piece of
-// work over the whole message. The same line of the same paper is `paperFlags`' (intake.ts); nothing here changes a figure.
+// puts it back with a press. What only may be the same is recorded and marked. Within a paper one recorded row
+// answers for one row: a paper does not write a piece of work twice. For another paper it answers again. The same line of the same paper is `paperFlags`' (intake.ts); nothing here changes a figure.
 
 import { partNos } from "@/lib/domain/rules/partNumbers";
 import { machineKeys, planStageOf } from "@/lib/domain/rules/routing";
@@ -50,38 +50,35 @@ const closeness = (a: WorkRow, b: WorkRow): number =>
   [a.mo && b.mo, a.bom && b.bom, a.fg && b.fg, a.machine && b.machine, a.partsNo && b.partsNo, key(a.stage) === key(b.stage)].filter(Boolean).length;
 const sum = (rows: readonly WorkRow[]) => rows.reduce((n, r) => n + r.qty, 0);
 
-/** The rows that can be repeated: what is recorded, then paper by paper what waits. `take` meets a paper's rows with
- *  them, and what a row was met with answers for no other: a second real piece of work of the same size is not lost. */
-export function workPool(recorded: readonly WorkRow[]): { add(rows: readonly WorkRow[]): void; take(rows: readonly WorkRow[]): Met[] } {
-  let free = recorded.map(freeOf);
+/** Meets rows of one paper with those that can be repeated: what a row was met with answers for no other row of it, so a
+ *  second real piece of work of the same size is not lost. Another paper is met by a function of its own. */
+export function meetRows(known: readonly WorkRow[]): (rows: readonly WorkRow[]) => Met[] {
+  let free = known.map(freeOf);
   const spend = (f: Free, by?: WorkRow) => {
     const taken = by && f.left ? partNos(by.partsNo) ?? [] : [];
     f.left = taken.length ? f.left!.filter((n) => !taken.includes(n)) : f.left; f.whole = false;
     if (!taken.length || !f.left!.length) free = free.filter((x) => x !== f);
   };
-  return {
-    add: (rows) => { free.push(...rows.map(freeOf)); },
-    take(rows) {
-      const same: (WorkRow[] | null)[] = rows.map(() => null);
-      const pairs = rows.flatMap((r, i) => free.flatMap((f, j) => (r.qty === f.row.qty && stands(r, f) === "one" ? [{ i, j, f, by: closeness(r, f.row) }] : []))).sort((a, b) => b.by - a.by || a.i - b.i || a.j - b.j);
-      for (const { i, f } of pairs) if (!same[i] && free.includes(f) && stands(rows[i], f) === "one") { same[i] = [f.row]; spend(f, rows[i]); }
-      rows.forEach((r, i) => {
-        if (same[i]) return;
-        // one line whose part numbers the other paper wrote line by line, each with this quantity
-        const own = partNos(r.partsNo) ?? [], got: Free[] = [];
-        for (const f of free) if (f.row.qty === r.qty && stands(r, f) === "inside" && !got.some((g) => g.left!.some((n) => f.left!.includes(n)))) got.push(f);
-        // or that is the sum of all the lines of the other paper
-        const lines = free.filter((f) => f.whole && ["one", "inside"].includes(stands(r, f) ?? ""));
-        const of = got.length > 1 && got.reduce((n, f) => n + f.left!.length, 0) === new Set(own).size ? got : lines.length > 1 && sum(lines.map((f) => f.row)) === r.qty ? lines : [];
-        if (of.length) { same[i] = of.map((f) => f.row); of.forEach((f) => spend(f)); }
-      });
-      // and the lines whose sum the other paper wrote
-      for (const f of [...free]) {
-        const of = f.whole ? rows.flatMap((r, i) => (!same[i] && ["one", "inside"].includes(stands(r, f) ?? "") ? [i] : [])) : [];
-        if (of.length > 1 && sum(of.map((i) => rows[i])) === f.row.qty) { for (const i of of) same[i] = [f.row]; spend(f); }
-      }
-      return rows.map((r, i) => ({ same: same[i], maybe: same[i] ? null : free.find((f) => f.row.qty === r.qty && ["maybe", "inside"].includes(stands(r, f) ?? ""))?.row ?? null }));
-    },
+  return (rows) => {
+    const same: (WorkRow[] | null)[] = rows.map(() => null);
+    const pairs = rows.flatMap((r, i) => free.flatMap((f, j) => (r.qty === f.row.qty && stands(r, f) === "one" ? [{ i, j, f, by: closeness(r, f.row) }] : []))).sort((a, b) => b.by - a.by || a.i - b.i || a.j - b.j);
+    for (const { i, f } of pairs) if (!same[i] && free.includes(f) && stands(rows[i], f) === "one") { same[i] = [f.row]; spend(f, rows[i]); }
+    rows.forEach((r, i) => {
+      if (same[i]) return;
+      // one line whose part numbers the other paper wrote line by line, each with this quantity
+      const own = partNos(r.partsNo) ?? [], got: Free[] = [];
+      for (const f of free) if (f.row.qty === r.qty && stands(r, f) === "inside" && !got.some((g) => g.left!.some((n) => f.left!.includes(n)))) got.push(f);
+      // or that is the sum of all the lines of the other paper
+      const lines = free.filter((f) => f.whole && ["one", "inside"].includes(stands(r, f) ?? ""));
+      const of = got.length > 1 && got.reduce((n, f) => n + f.left!.length, 0) === new Set(own).size ? got : lines.length > 1 && sum(lines.map((f) => f.row)) === r.qty ? lines : [];
+      if (of.length) { same[i] = of.map((f) => f.row); of.forEach((f) => spend(f)); }
+    });
+    // and the lines whose sum the other paper wrote
+    for (const f of [...free]) {
+      const of = f.whole ? rows.flatMap((r, i) => (!same[i] && ["one", "inside"].includes(stands(r, f) ?? "") ? [i] : [])) : [];
+      if (of.length > 1 && sum(of.map((i) => rows[i])) === f.row.qty) { for (const i of of) same[i] = [f.row]; spend(f); }
+    }
+    return rows.map((r, i) => ({ same: same[i], maybe: same[i] ? null : free.find((f) => f.row.qty === r.qty && ["maybe", "inside"].includes(stands(r, f) ?? ""))?.row ?? null }));
   };
 }
 

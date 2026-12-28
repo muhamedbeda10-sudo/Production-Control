@@ -173,12 +173,12 @@ export async function pressCard(card: CardShown, save: boolean): Promise<string 
   return r?.error ?? "The connection was lost. Look whether it says saved before you press again.";
 }
 
-/** The papers beside one that changed, as the server has them now; the one itself stays with what was said of it. */
+/** The papers beside one that changed, as the server has them now; each stays with what was said of it. */
 async function besides(one: CardShown): Promise<void> {
   const on = held.asks.find((a) => a.cards.some((x) => x.id === one.id));
   if (!on || on.cards.filter((c) => c.paper).length < 2) return;
   const now = await read<AskShown>(`ask=${on.id}`);
-  if (now.ok) put(on.id, { ...now.data, cards: now.data.cards.map((c) => (c.id === one.id ? one : c)) });
+  if (now.ok) put(on.id, { ...now.data, cards: now.data.cards.map((c) => (c.id === one.id ? one : { ...c, error: c.error || (c.state === "waiting" && on.cards.find((x) => x.id === c.id)?.error) || "" })) });
 }
 /** Papers saved with one press, one after the other in their order (#1419). One whose figures moved with the one before comes
  *  back made anew: still clear, it is saved as it was asked; else it waits for a look. */

@@ -23,6 +23,8 @@ describe("a chart in the chat (#1419)", () => {
     expect(() => draw(ask({ form: "heatmap", series: "part" }), n(41, (i) => ({ machine: "M1", part: `p${i}`, pieces: 1 })))).toThrow(/up to 40 in series, and there are 41/);
     expect(() => draw(ask({ form: "radar" }), n(13))).toThrow(/up to 12 on x/);
     expect(() => draw(ask({ form: "radar", series: "part" }), n(4, (i) => ({ part: `p${i}`, pieces: 1 })))).toThrow(/up to 3 in series/);
+    for (const form of ["pie", "heatmap", "boxplot", "histogram", "scatter"] as const) expect(() => draw(ask({ form, series: form === "heatmap" ? "part" : undefined }), rows([{ machine: "M1", part: "a", pieces: 4 }, { machine: "M2", part: "b", pieces: null }])), form).toThrow(/1 rows have no figure/);
+    expect(() => draw(ask({ form: "pie" }), rows([{ machine: "M1", pieces: 4 }, { machine: "M2", pieces: -1 }]))).toThrow(/below zero/);
     expect(() => draw(ask({ form: "progress" }), rows([{ machine: "M1", pieces: 4 }, { machine: "M1", pieces: 5 }]))).toThrow(/more than once/);
     expect(() => draw(ask({ form: "sankey", series: "part" }), n(81, (i) => ({ machine: `M${i % 3}`, part: `p${i % 7}`, pieces: 1 })))).toThrow(/up to 80 rows/);
     expect(() => draw(ask({ form: "sankey", series: "part" }), rows([{ machine: "A", part: "B", pieces: 5 }, { machine: "B", part: "A", pieces: 5 }]))).toThrow(/go back/);

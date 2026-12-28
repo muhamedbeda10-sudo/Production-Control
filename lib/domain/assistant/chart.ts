@@ -58,7 +58,7 @@ export function chartOf(i: ChartIn, { columns, rows }: Rows, title: string, name
   if (side && kinds > side) throw new Refused(`A ${i.form} draws up to ${side} in series, and there are ${kinds}. Take the first ones and say so in the title, or another form.`);
   if (i.form === "sankey") { const ends = new Set(rows.flatMap((r) => [String(r[i.x] ?? ""), String(r[i.series!] ?? "")])).size; if (ends > MOST.sankeyNodes) throw new Refused(`A sankey draws up to ${MOST.sankeyNodes} places, and there are ${ends}. Group the small ones.`); }
   // a mark with no figure, or a share below nothing, would be left out of the drawing
-  const needs = i.form === "scatter" || i.form === "dumbbell" ? i.y.slice(0, 2) : NAMED.includes(i.form) || i.form === "treemap" ? i.y.slice(0, 1) : [];
+  const needs = ["scatter", "dumbbell"].includes(i.form) ? i.y.slice(0, 2) : NAMED.includes(i.form) || ["treemap", "sankey", "heatmap", "histogram", "boxplot"].includes(i.form) ? i.y.slice(0, 1) : [];
   const bare = rows.filter((r) => needs.some((id) => typeof r[id] !== "number")).length;
   if (bare) throw new Refused(`${bare} rows have no figure for ${needs.join(" or ")}. Leave them out and say so.`);
   if (["pie", "pareto", "treemap"].includes(i.form) && rows.some((r) => (r[i.y[0]] as number) < 0)) throw new Refused(`A ${i.form} draws no figure below zero. Take bars.`);

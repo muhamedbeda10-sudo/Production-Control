@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { maybeSaid, repeatSaid, workPool, type WorkRow } from "./paperRepeats";
+import { maybeSaid, meetRows, repeatSaid, type WorkRow } from "./paperRepeats";
 
 const row = (x: Partial<WorkRow>): WorkRow => ({ day: "2026-12-26", shift: "Day", stage: "Welding", machine: "", part: "BODY", partsNo: "", qty: 10, mo: "", bom: "", fg: "", where: "a sheet", ...x });
-const met = (rows: WorkRow[], others: WorkRow[]) => workPool(others).take(rows);
+const met = (rows: WorkRow[], others: WorkRow[]) => meetRows(others)(rows);
 const held = (rows: WorkRow[], others: WorkRow[]) => met(rows, others).map((r) => !!r.same);
 
 describe("the same production on another paper (#1419)", () => {
@@ -48,11 +48,9 @@ describe("the same production on another paper (#1419)", () => {
     expect(look({ partsNo: "4" }, { partsNo: "1-3" })).toEqual([false, false]);
     expect(maybeSaid(row({ where: "Final report" }))).toBe("May be the same work as Final report");
   });
-  it("lets one recorded row answer once over all the papers of a message", () => {
-    const pool = workPool([row({})]), take = () => pool.take([row({})]).map((m) => !!m.same)[0];
-    expect([take(), take()]).toEqual([true, false]);
-    pool.add([row({ card: 7 })]);
-    expect(pool.take([row({})])[0].same).toMatchObject([{ card: 7 }]);
+  it("lets one recorded row answer once for a paper asked about in turns, and again for the next paper", () => {
+    const paper = () => { const meet = meetRows([row({})]); return () => meet([row({})]).map((m) => !!m.same)[0]; }, one = paper();
+    expect([one(), one(), paper()()]).toEqual([true, false, true]);
   });
   it("needs the part: a row that names none is compared with nothing", () => expect(held([row({ part: "" })], [row({ part: "" })])).toEqual([false]));
   it("says beside what it is held", () => expect(repeatSaid([row({ where: "Final report" }), row({ where: "Final report" })])).toBe("Recorded already: Final report"));

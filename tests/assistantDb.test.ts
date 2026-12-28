@@ -240,7 +240,7 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", { timeout: 40_000
   });
 
   it("reads a photo, shows its rows, takes one put right, and records them with the photo at the press (#1372)", async () => {
-    const { decideCard, mendCard } = await import("@/lib/server/assistant/cards"), { keepPaper } = await import("@/lib/server/assistant/papers"), { actingAs } = await import("@/lib/server/auth");
+    const { cardsOf, decideCard, mendCard } = await import("@/lib/server/assistant/cards"), { keepPaper } = await import("@/lib/server/assistant/papers"), { actingAs } = await import("@/lib/server/auth");
     const me = (await actingAs(owner, async (user) => user))!, png = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.from(`paper ${Date.now()}`)]);
     const file = await keepPaper(me, png, "night.png"), day = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
     await expect(T.ask(other, { talk: null, question: "x", more: false, place: "", files: [file.id] }, model())).rejects.toThrow(/not kept/);
@@ -326,6 +326,7 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", { timeout: 40_000
       expect(await press(pair.cards[1].id)).toMatchObject({ state: "done" });
       const less = await mendCard(me, pair.cards[0].id, { kind: "extra", at: 0, cells: { qty: "20" } });
       expect(less.error).toMatch(/night\.png was saved without a row/);
+      expect((await cardsOf(owner, [less.id])).get(less.id)!.error).toBe(less.error); // it stays said
       const whole = await mendCard(me, less.id, { kind: "extra", at: 0, cells: { qty: "21" } });
       expect([whole.error, whole.paper!.rows[0].held]).toEqual(["", undefined]);
       let last = (await press(whole.id))!;
