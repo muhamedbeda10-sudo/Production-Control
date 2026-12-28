@@ -82,6 +82,7 @@ export const AUDIT_TABLE_LABEL: Record<string, string> = {
   Machine: "Machine",
   WorkerMachine: "Machine crew",
   AiAction: "AI action",
+  PushDevice: "Phone that gets notices",
   AssistantSetup: "Assistant's limit",
   TrackRow: "Recorded row",
   TrackRecording: "Recording's paper",
@@ -149,7 +150,7 @@ const FIELD_LABEL: Record<string, string> = {
   empId: "Worker ID", jobTitle: "Job title", stamp: "Stamp", depts: "Sections", vacationUntil: "On vacation until", usualShift: "Usual shift",
   enabled: "On", chatModel: "Chat model", chatEffort: "Chat effort", fileModel: "File model", autoModel: "Automations model",
   autoEffort: "Automations effort", monthlyUsd: "Monthly cap (USD)", dailyUsd: "Daily cap (USD)", maxCalls: "Steps per question",
-  chatKeepDays: "Chats kept (days)", updatedBy: "Changed by", apiKeyEnc: "API key", dbPassword: "Database password", tickSecretHash: "Clock secret",
+  chatKeepDays: "Chats kept (days)", updatedBy: "Changed by", apiKeyEnc: "API key", dbPassword: "Database password", pushPublic: "Notices key", pushPrivate: "Notices secret key", endpoint: "Phone address", p256dh: "Phone key", auth: "Phone secret", tickSecretHash: "Clock secret",
   lines: "Lines", onMachines: "Lines put on a machine", orders: "Orders", ovenDays: "Oven days", startDate: "Start",
   hint: "Token (last 4)", expiresAt: "Valid until", revokedAt: "Revoked",
 };

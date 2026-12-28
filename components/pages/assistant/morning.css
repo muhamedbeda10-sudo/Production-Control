@@ -1,0 +1,23 @@
+/* the morning's summary (#1430) */
+.new-morning { padding: var(--hd-space-3); border: 1px solid var(--hd-border); border-radius: var(--hd-radius-block); background: var(--hd-surface); }
+.new-morning > header { display: flex; align-items: baseline; justify-content: space-between; gap: var(--hd-space-2); }
+.new-morning > header:not(:first-child) { margin-block-start: var(--hd-space-3); padding-block-start: var(--hd-space-3); border-block-start: 1px solid var(--hd-border); }
+.new-morning > header > b { font-size: 17px; }
+.new-morning > header > span { color: var(--hd-muted); }
+.new-morning > header > strong { color: var(--hd-success); }
+.new-morning > header > strong[data-left] { color: var(--hd-danger); }
+.new-morning ul { display: grid; gap: var(--hd-space-2); margin: var(--hd-space-2) 0 0; padding: 0; list-style: none; }
+.new-morning li { display: grid; grid-template-columns: 2.6em minmax(24px, 1fr) 5.4em; align-items: center; gap: var(--hd-space-2); }
+.new-morning ul[data-of="late"] li { grid-template-columns: minmax(0, 10em) minmax(24px, 1fr) 3.6em; }
+.new-morning li > b { overflow-wrap: anywhere; }
+.new-morning li > b > small { display: block; color: var(--hd-muted); font-weight: 400; }
+.new-morning li > em { color: var(--hd-danger); font-style: normal; }
+.new-morning li > span { text-align: end; font-weight: 600; font-variant-numeric: tabular-nums; }
+.new-morning li > span > small { color: var(--hd-muted); font-weight: 400; }
+.new-morning li > i { block-size: 10px; border-radius: 5px; background: var(--hd-quiet); overflow: hidden; }
+.new-morning li > i > i { display: block; block-size: 100%; border-radius: inherit; background: var(--hd-warning-fill); }
+.new-morning li > i[data-tone="met"] > i { background: var(--hd-success-fill); }
+.new-morning li > i[data-tone="late"] > i { background: var(--hd-danger); }
+.new-morning > p { margin: var(--hd-space-2) 0 0; color: var(--hd-muted); }
+.new-morning > div { display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: var(--hd-space-2); }
+.new-morning > div > span { padding: 2px 8px; border-radius: 6px; color: var(--hd-danger); background: var(--hd-danger-tint); }

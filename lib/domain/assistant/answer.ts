@@ -6,6 +6,7 @@ import type { Noted } from "./kept";
 import type { LookAsk } from "@/lib/domain/look";
 import type { Button, SourceRead } from "./ledger";
 import type { Choice } from "./reply";
+import type { MorningShown } from "@/lib/domain/notices";
 
 export interface AssistantAnswer {
   /** Its words with the real figures and names in them (Hadi's `readAnswer` takes them apart). */
@@ -41,8 +42,12 @@ export type Given =
   | { kind: "drawing"; title: string; html: string; rtl: boolean }
   /** What it keeps of the person (#1384), read by the page itself. */
   | { kind: "kept"; href: string }
+  /** The papers a day still owes (#1419), read by the page itself. */
+  | { kind: "owed"; day: string }
   /** What each department of a day made, by line (#1425). */
-  | { kind: "dayMade"; day: string; lines: LineMade[] };
+  | { kind: "dayMade"; day: string; lines: LineMade[] }
+  /** The morning's summary (#1430). */
+  | { kind: "morning"; of: MorningShown };
 
 /** A line's day: its whole units finished, and its departments in the order the work goes through them. */
 export interface LineMade { line: ProductLine; made: number; target: number | null; depts: DeptMade[] }

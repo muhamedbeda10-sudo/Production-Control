@@ -52,6 +52,8 @@ const read = async <T,>(q: string): Promise<{ ok: true; data: T } | { ok: false;
   const body = await r.json().catch(() => null) as (T & { error?: string }) | null;
   return r.ok && body ? { ok: true, data: body } : { ok: false, status: r.status, error: body?.error ?? GONE };
 };
+/** Something under an answer that is read by itself. */
+export const readApart = read;
 type Talked = { id: number; title: string; asks: AskShown[] };
 export const readTalks = (words: string) => read<TalkShown[]>(`talks=${encodeURIComponent(words)}`);
 /** What it may still do this month: read when the panel opens, when an answer ended, and when the limit was changed. */

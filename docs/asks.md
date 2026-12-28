@@ -52,3 +52,5 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A053 | The app several times faster: opening a page, moving between pages, scrolling long tables; nothing else changes | 2026-12-27 | #1414 |
 | A054 | Look again for what slows the application, and take out the code nothing uses | 2026-12-28 | #1414, #1418, #1423 |
 | A055 | The last day's production in the assistant: a line with no finished unit says why, and what each department made stands under it | 2026-12-28 | #1425 |
+| A059 | A notice on the phone when the assistant has finished or papers are late | 2026-12-28 | #1429 |
+| A060 | A summary every morning: what was made, who is late, what is missing, in one drawing | 2026-12-28 | #1430 |

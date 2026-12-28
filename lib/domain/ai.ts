@@ -7,7 +7,7 @@
  *  ai_assistant migration); of User it reads these columns alone. */
 export const AI_PRIVATE_TABLES = [
   "Session", "LoginFailure", "UserPref",
-  "AppState", "AiAction",
+  "AppState", "AiAction", "PushDevice",
   "AiFile",
   "AuditLog",
   "MtrSyncRun", "ApiToken",

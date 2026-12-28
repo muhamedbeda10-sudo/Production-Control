@@ -19,6 +19,7 @@ import { factoryClock, factoryDayISO } from "@/lib/domain/dates";
 import { userCan } from "@/lib/server/access";
 import { logError } from "@/lib/server/errorLog";
 import { inputsStamp } from "@/lib/server/tracking";
+import { tellAnswer } from "@/lib/server/notices";
 import { monthOf, spend, trouble } from "./month";
 import { Away, type Block, type Message, type Provider } from "./provider";
 import { cardsTold } from "./cards";
@@ -107,6 +108,7 @@ export async function answer(id: number, provider: Provider): Promise<void> {
   } finally {
     clearInterval(beat);
     going.delete(id);
+    void tellAnswer(id);
   }
 }
 

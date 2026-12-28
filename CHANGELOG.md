@@ -4,6 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- Deploy note: a migration that only adds (`PushDevice`, two columns of `AppState`). The server sends to the browsers' push services (fcm.googleapis.com for Android).
+- **Notices on the phone** (#1429, ADR 0149): turned on in the phone's menu, Notices on this phone. An answer that took a while or had papers with it is ready; at 10:00 the last working day's papers that are missing. A press opens the thing itself. Each can be turned off or moved to another hour there, or by asking the assistant.
+- **The morning's summary** (#1430): at 07:00 on working days, one notice, and behind it one drawing: each line's finished units beside its target, the late orders, the papers still missing. Also by asking for "ملخص الصبح", with or without the assistant.
+- **The papers a day still owes** (#1419, a part of it): a press or "إيه الورق الناقص؟" shows each department by its two shifts, from the app itself.
+
 ## 2026-12-28 morning 130, Riyadh (the last day's answer says what each department made #1425)
 
 - Deploy note: no migration, no figure, rule or right changed; the relay is not touched. Way back: release 129, master `b9c658d6`.

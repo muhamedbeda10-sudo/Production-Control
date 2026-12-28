@@ -1,13 +1,18 @@
 import "server-only";
 import type { User } from "@prisma/client";
 import type { AssistantAnswer, LineMade } from "@/lib/domain/assistant/answer";
+import { OWED_SHIFTS } from "@/lib/domain/assistant/owed";
 import { finishedSaid, type OwnAnswer } from "@/lib/domain/assistant/ownAnswers";
+import { isoOf } from "@/lib/domain/dates";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { isProductLine, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import { userCan } from "@/lib/server/access";
+import { recordedDays } from "@/lib/server/tracking";
 import { lateList } from "@/lib/server/ordersByStation";
 import { listReports } from "@/lib/server/reports/store";
 import { sourceRead } from "@/lib/server/reports/view";
+import { morningOf } from "./morning";
+import { owedShown } from "./owed";
 import { deptsMade } from "@/lib/server/todayPage";
 
 // The few answers that still come when the month's limit is over or the assistant's service refuses (#1375, #1420). The app
@@ -19,10 +24,20 @@ const plain = (text: string, given?: AssistantAnswer["given"]): AssistantAnswer 
 const dayWords = (d: string) => `\u2066${formatDayShort(d)}\u2069`;
 const NONE = "مفيش إنتاج متسجل لسه.", NOT_HERE = "الحساب ده ما يشوفش الأرقام دي.";
 
-export async function ownAnswer(user: User, what: OwnAnswer): Promise<AssistantAnswer> {
+export async function ownAnswer(user: User, what: OwnAnswer, /** The day a notice spoke of, where it is not the newest one. */ of?: string): Promise<AssistantAnswer> {
   if (what === "report") {
     const r = userCan(user, "report.read") ? (await listReports()).find((x) => x.slug === REPORT && x.spec) : null;
     return r ? plain("ملف الإكسيل جاهز.", [{ kind: "report", href: `/api/reports/run/${r.slug}`, title: r.title, note: "" }]) : plain("التقرير مش متاح للحساب ده.");
+  }
+  if (what === "morning") {
+    const m = await morningOf(user);
+    return m ? plain(`صباح الخير. ده ملخص الشغل، والإنتاج ليوم ${dayWords(m.day)}.`, [{ kind: "morning", of: m }]) : plain(NONE);
+  }
+  if (what === "owed") {
+    const newest = of ? undefined : (await recordedDays())?.[0], day = of ?? (newest === undefined ? null : isoOf(newest)), owed = day && await owedShown(day);
+    if (!owed) return plain(NONE);
+    const n = owed.rows.reduce((s, r) => s + OWED_SHIFTS.filter((x) => r[x] === "missing").length, 0);
+    return plain(n ? `ناقص ${formatFigure(n)} من ورق الأقسام يوم ${dayWords(owed.day)}.` : `ورق الأقسام كله وصل يوم ${dayWords(owed.day)}.`, [{ kind: "owed", day: owed.day }]);
   }
   if (what === "today") {
     const got = await sourceRead("lines", {});

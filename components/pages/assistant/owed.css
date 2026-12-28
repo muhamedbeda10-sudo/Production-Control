@@ -1,0 +1,17 @@
+/* the papers a day still owes (#1419) */
+.new-owed { border: 1px solid var(--hd-border); border-radius: var(--hd-radius-block); background: var(--hd-surface); overflow: hidden; }
+.new-owed > header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--hd-space-2); padding: var(--hd-space-3); }
+.new-owed > header > b { font-size: 17px; }
+.new-owed > header > span { color: var(--hd-success); font-weight: 600; }
+.new-owed > header > span[data-left] { color: var(--hd-danger); }
+.new-owed > .new-scroll { overflow-x: auto; }
+.new-owed table { inline-size: 100%; border-collapse: collapse; }
+.new-owed :is(th, td) { padding: var(--hd-space-2) var(--hd-space-3); border-block-start: 1px solid var(--hd-border); text-align: start; font-weight: 400; }
+.new-owed thead th { color: var(--hd-muted); font-size: var(--hd-fs-note); }
+.new-owed tbody th { font-weight: 600; }
+.new-owed td > span { display: inline-block; padding: 2px 8px; border-radius: 6px; }
+.new-owed [data-is="in"] { color: var(--hd-success); background: var(--hd-success-tint); }
+.new-owed [data-is="missing"] { color: var(--hd-danger); background: var(--hd-danger-tint); font-weight: 600; }
+.new-owed [data-is="waiting"] { color: var(--hd-warning); background: var(--hd-warning-tint); }
+.new-owed :is([data-is="coming"], [data-is="later"], [data-is="none"]) { color: var(--hd-muted); }
+.new-owed > p { margin: 0; padding: var(--hd-space-3); border-block-start: 1px solid var(--hd-border); color: var(--hd-muted); }

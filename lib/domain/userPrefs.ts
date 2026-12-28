@@ -7,7 +7,7 @@ export type UserPrefKey = `${typeof NEW_PREFIX}${string}`;
 /** How many of them a page reads: a table or a menu each, far under it. */
 export const MAX_NEW_PREFS = 200;
 
-export const isUserPrefKey = (k: string): k is UserPrefKey => /^new:((table|views|view|zoom\.table|panel)\.[a-z0-9.-]{1,60}|menu\.narrow|sizes|cards|speaks)$/.test(k);
+export const isUserPrefKey = (k: string): k is UserPrefKey => /^new:((table|views|view|zoom\.table|panel)\.[a-z0-9.-]{1,60}|menu\.narrow|sizes|cards|speaks|notices)$/.test(k);
 
 /** The size of the words and the room between the rows, as Hadi's `SizeDialog` gives them. */
 export interface ChosenSizes { text: "usual" | "large" | "larger"; density: "comfortable" | "compact" }
@@ -21,6 +21,9 @@ export function sizesOf(kept: unknown): ChosenSizes {
 /** Whether the cards that open over what the mouse rests on are shown (#1380): they are, until the person turns them off. */
 export const CARDS_KEY = "cards";
 export const cardsShown = (kept: unknown): boolean => kept !== false;
+
+/** Which notices the person's phones get, and when (lib/domain/notices.ts). */
+export const NOTICES_KEY = "notices";
 
 /** The most text a setting may hold. */
 export const USER_PREF_MAX = 12_000;
