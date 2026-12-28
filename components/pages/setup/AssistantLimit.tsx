@@ -37,8 +37,8 @@ export function AssistantLimit({ month, kept, tabs, here }: { month: AssistantSt
           <Section title="Limit" note="At the limit the assistant stops answering until the first of the next month. The rest of the app is not touched.">
             <div className="new-fix"><Field label="Dollars a month" hint={`${MONTH_CEILING} at most, 0 stops it`}><NumberInput min={0} max={MONTH_CEILING} step={1} disabled={busy} value={most} onChange={setMost} /></Field></div>
           </Section>
-          {month.blocked && <Notice tone="warning">{month.blocked}</Notice>}
-          {month.trouble && <Notice tone="warning">{month.trouble}</Notice>}
+          {month.blocked && <Notice tone="warning"><span lang="ar" dir="auto">{month.blocked}</span></Notice>}
+          {month.trouble && <Notice tone="warning"><span lang="ar" dir="auto">{month.trouble}</span></Notice>}
           {refused && <Notice tone="danger">{refused.error}</Notice>}
           <Button type="submit" variant="main" busy={busy} disabled={!dirty || most === null} title={most === null ? "Give the limit" : !dirty ? "Nothing is changed yet" : undefined}>Save</Button>
         </form>

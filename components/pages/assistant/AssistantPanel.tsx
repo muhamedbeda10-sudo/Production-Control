@@ -12,6 +12,7 @@ import { fresh, isBusy, mendCard, pressCard, readSince, send, stopIt, takeUp, us
 import { takeDropped } from "./files";
 import { pickedRows, usePickedCount } from "./pickedRows";
 import { MORE, READ, SINCE, sinceTurn, turnsOf } from "./turns";
+import { OwnReady, shutOf, useOwnAnswers } from "./OwnAnswers";
 import Speak from "./Speak";
 import { useTalks } from "./useTalks";
 
@@ -48,26 +49,29 @@ export default function AssistantPanel({ page, onClose }: { /** The page on scre
     return () => { off(); document.removeEventListener("looked", onLooked); document.removeEventListener("click", onLink); };
   }, []);
 
-  const closed = !!month?.blocked || held.away !== null;
+  const own = useOwnAnswers(held.talk, held.asks), closed = !!month?.blocked || held.away !== null;
   const ask = useCallback((question: string, more = false, files: readonly File[] = []) => void send({ question: question || READ, more, files, place: sees ? address : "", picked: picked ? pickedRows() : [], pickedOf: picked }), [sees, address, picked]);
   const stop = () => void stopIt().then((why) => { if (why) toast(why); });
-  const turns = useMemo(() => turnsOf(held.asks, (c, save) => void pressCard(c, save).then((why) => { if (why) toast(why); else if (save) { router.refresh(); macrosChanged(); } }), mendCard, false, closed ? undefined : (words) => ask(words)), [held.asks, toast, router, closed, ask]), done = last?.state === "done" && !!last.answer;
+  const turns = useMemo(() => turnsOf(own.asks, (c, save) => void pressCard(c, save).then((why) => { if (why) toast(why); else if (save) { router.refresh(); macrosChanged(); } }), mendCard, false, closed ? undefined : (words) => ask(words)), [own.asks, toast, router, closed, ask]), done = last?.state === "done" && !!last.answer;
+
+  const shut = month?.blocked ?? (held.away !== null ? <>It is still answering in another conversation, which is in Chats. <Button onClick={stop}>Stop that answer</Button></> : undefined);
+  const away = shutOf(month, last), ready = away.ready && !busy ? <OwnReady why={shut ?? away.why} onAsk={own.ask} busy={own.busy} /> : null;
 
   return (
     <Assistant
-      turns={empty && held.since && !held.opening ? [sinceTurn(held.since)] : turns} busy={busy || held.opening} accept={FILE_TYPES} onSend={(text, files) => ask(text, false, files)} onStop={stop} onClose={onClose} onNew={fresh}
+      turns={empty && !own.any && held.since && !held.opening ? [sinceTurn(held.since)] : turns} busy={busy || held.opening} accept={FILE_TYPES} onSend={(text, files) => ask(text, false, files)} onStop={stop} onClose={onClose} onNew={() => { own.clear(); fresh(); }}
       title={held.title || undefined}
       about={sees ? { label: seesSaid(page, picked, lookOf(`?${query}`)?.thing.kind), onRemove: () => setUnseen(path) } : undefined}
       suggestions={held.asks.length || held.opening ? [] : [...readyFor(sees ? address : "/today", picked)]}
       next={done ? last.answer!.next ?? [] : []}
-      blocked={month?.blocked ?? (held.away !== null ? <>It is still answering in another conversation, which is in Chats. <Button onClick={stop}>Stop that answer</Button></> : undefined)}
-      note={month?.trouble || (month?.near ? "Most of this month's limit is used. Setup shows how much." : undefined)}
+      blocked={shut && (ready ?? shut)}
+      note={(!shut && ready) || (month?.near ? "Most of this month's limit is used. Setup shows how much." : undefined)}
       {...talks}
       full={full} onFull={setFull}
-      onRetry={closed ? undefined : (t) => { if (t.id === SINCE) return void readSince(); const a = held.asks.find((x) => `a${x.id}` === t.id); if (a) void send({ question: a.question, more: a.more, again: a.id }); }}
+      onRetry={closed ? undefined : (t) => { if (t.id === SINCE) return void readSince(); if (own.again(t.id)) return; const a = held.asks.find((x) => `a${x.id}` === t.id); if (a) void send({ question: a.question, more: a.more, again: a.id }); }}
       extra={(t) => <>
         <ReadAloud text={plainAnswer(t.answer ?? t.text ?? "")} />
-        {done && t.id === `a${last.id}` && !last.more && !last.answer!.choices && !last.cards.length && !busy && !closed && <Button onClick={() => ask(MORE, true)}><span lang="ar">{MORE}</span></Button>}
+        {done && t.id === `a${last.id}` && !last.more && !last.answer!.own && !last.answer!.choices && !last.cards.length && !busy && !closed && <Button onClick={() => ask(MORE, true)}><span lang="ar">{MORE}</span></Button>}
       </>}
       tools={(box) => <Speak {...box} />}
     />

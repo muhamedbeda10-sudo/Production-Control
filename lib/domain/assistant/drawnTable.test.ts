@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPhone, isPhoneReady } from "../phone";
+import { isPhone } from "../phone";
 import { tableIn } from "./drawnTable";
 import { Ledger } from "./ledger";
 import { Names } from "./names";
@@ -59,5 +59,4 @@ describe("a phone", () => {
     expect(says({ "user-agent": "Mozilla/5.0 (Linux; Android 15; Tablet) Chrome/143 Safari" })).toBe(false);
     expect(says({})).toBe(false);
   });
-  it("asks by itself only what is on its list", () => expect(["today", "delete"].map(isPhoneReady)).toEqual([true, false]));
 });

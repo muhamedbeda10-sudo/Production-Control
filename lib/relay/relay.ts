@@ -16,12 +16,13 @@ const TOKENS_MOST = 12_000;
  *  before the app itself stops waiting (lib/server/assistant/provider.ts). */
 const WAIT_MS = 60_000, ALL_MS = 270_000, TRIES_AGAIN = 2, /* a talk with the photos sent in it */ BODY_MOST = 30_000_000;
 
-export type Why = "away" | "key" | "credit" | "fault";
+export type Why = "away" | "key" | "credit" | "limit" | "fault";
 /** What the provider's refusal means for the app. */
 export function whyOf(status: number, said: string): Why {
   if (status === 401 || status === 403) return "key";
-  // the balance is used up, or the limit set at the provider itself
-  if (status === 402 || (status === 400 && /credit balance|usage limit/i.test(said))) return "credit";
+  // the limit set at the provider itself is raised there; a balance that is used up is topped up
+  if ((status === 400 || status === 402) && /usage limit/i.test(said)) return "limit";
+  if (status === 402 || (status === 400 && /credit balance/i.test(said))) return "credit";
   // it did not take what was sent; anything else is not about the question
   return status === 400 || status === 413 || status === 422 ? "fault" : "away";
 }
