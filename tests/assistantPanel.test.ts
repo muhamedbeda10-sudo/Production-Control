@@ -56,7 +56,7 @@ describe("the turns of a conversation", () => {
     ]);
   });
   it("say why there is no answer", () => {
-    expect(turnsOf([asked({ state: "failed", error: "Ask for a part of it." })])[1]).toMatchObject({ state: "failed", error: "Ask for a part of it." });
+    expect(turnsOf([asked({ state: "failed", error: "Ask for a part of it." })])[1]).toMatchObject({ state: "failed", error: { props: { children: "Ask for a part of it." } } });
   });
   it("take the answer apart, with what it was read from", () => {
     const [, a] = turnsOf([asked({ answer: { text: "71001 متأخر.\n\n= ناقص | 5 | وحدة", next: [], buttons: [{ label: "Open Orders", href: "/orders" }], sources: [{ title: "Orders", said: "status is Delayed", href: "/orders" }, { title: "Rules", said: "", href: null }], orders: ["71001"] } })]);

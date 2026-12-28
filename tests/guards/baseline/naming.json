@@ -33,7 +33,6 @@
   "env switch": {},
   "extra units": {},
   "follow-up": {
-    "lib/server/ai/guides/core.ts": 2,
     "lib/server/ai/guides/planning.ts": 2,
     "lib/server/ai/tools/floorActions.ts": 1,
     "lib/tracking/sheetInputs.ts": 1
