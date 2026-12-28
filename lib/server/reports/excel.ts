@@ -4,7 +4,6 @@ import { shareStyles } from "@/lib/excel/shareStyles";
 import { fixSheetPr } from "@/lib/excel/sheetPr";
 import { addNativeCharts, type NativeChart, type NativeSeries, type NativeShape, type NativeSparks, type SheetDrawing } from "@/lib/excel/nativeCharts";
 import { columnLetter } from "@/lib/domain/sheetStyle";
-import { formatDateTime } from "@/lib/domain/format";
 import { isProductLine } from "@/lib/domain/lines";
 import type { BlockView, Cell, CellTone, ChartView, ColumnView, DrawingView, TableView, TileView, TreeNode, TreeView } from "@/lib/domain/reports/run";
 import type { Accent, CellRule, ExcelNav, Format, PrintSpec, Query, ReportLook, SheetSpec, XlColor, XlStyle } from "@/lib/domain/reports/spec";
@@ -353,6 +352,11 @@ class Book {
 const UNIT_TABLES = ["units-mos", "shot-units"], PCS_TABLE = "day-pcs";
 /** The sheet of the figures' own rows, after the report's pages. */
 const FIGURE_SHEET = "Figure rows";
+const LEFT = { horizontal: "left", vertical: "middle" } as const, CENTER = { horizontal: "center", vertical: "middle" } as const;
+/** The empty rows between two blocks of it (#1438): more than a screen holds, so a figure opens on its own block alone. */
+const FIGURE_GAP = 40;
+/** The day and shift a figure's title ends with (the file's own); its block in another pick says that pick's instead. */
+const FIGURE_WHEN = /\s+·\s+(?:Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d{2}-\d{2}-\d{4}(?:\s+·\s+(?:Day \+ Night|Day|Night))?\s*$/;
 
 /** Each Daily Report figure's own rows (Beda 21-12: "like the app: a click gives a table of the units on top and the
  *  pieces under it, for what I clicked"): a block per figure and Day / Shift pick on the sheet Figure rows, its units
@@ -364,6 +368,8 @@ class FigureRows {
   private cols = 1;
   /** Blocks already written, by their words: the same rows in two picks are one block. */
   private made = new Map<string, string>();
+  private widths: number[] = [];
+  private width(col: number, text: string) { this.widths[col] = Math.max(this.widths[col] ?? 14, Math.min(48, text.length + 3)); }
   constructor(private readonly wb: ExcelJS.Workbook, private readonly book: Book, private readonly slicer: Map<string, string>) {}
 
   /** The link location of the figure's blocks (a CHOOSE over its sheet's pick), or null: not such a figure. */
@@ -403,7 +409,7 @@ class FigureRows {
   private block(d: Drill, page: BookPage, key: string | null): string {
     const units = d.hash === PCS_TABLE ? null : this.rowsOf(d, this.tables(page, key, d.hash)), pcs = this.rowsOf(d, this.tables(page, key, PCS_TABLE));
     const title = d.params.find(([k]) => k === "fig")?.[1] ?? d.t;
-    const pick = key ? key.split("|") : null, when = pick ? `${pick[0] || ALL_DAYS} · ${pick[1] || "Day + Night"}` : "";
+    const pick = key ? key.split("|") : null, when = pick ? `${pick[0] ? dayWord(pick[0]) : ALL_DAYS}  ·  ${SHIFT_WORD[pick[1] as keyof typeof SHIFT_WORD] ?? SHIFT_WORD.full}` : "";
     const parts = [units && { name: "Units", ...units }, pcs && { name: units ? "Pieces short of a whole unit" : "Pieces", ...pcs }].filter((x): x is NonNullable<typeof x> => !!x);
     const words = JSON.stringify([title, parts.map((p) => [p.name, p.rows.map((r) => r.cells.map((c) => c.t))])]);
     const had = this.made.get(words);
@@ -411,30 +417,36 @@ class FigureRows {
     const ws = this.ws ??= this.wb.addWorksheet(FIGURE_SHEET, { views: [{ showGridLines: false }], properties: { tabColor: { argb: argb("9CA3AF") } } });
     const L = this.book.look, start = this.row;
     const t = ws.getCell(this.row++, 1);
-    t.value = `${title}${when ? ` · ${when}` : ""}`;
-    t.font = { bold: true, size: L.size + 2, color: { argb: argb(L.brandDark) } };
+    t.value = when ? `${title.replace(FIGURE_WHEN, "")}  ·  ${when}` : title;
+    t.alignment = LEFT;
+    t.font = { name: L.font, bold: true, size: L.size + 2, color: { argb: argb(L.brandDark) } };
     for (const p of parts) {
       const cols = p.t.columns.map((c, k) => ({ c, k })).filter(({ c }) => !c.screenOnly);
       this.cols = Math.max(this.cols, cols.length);
       const h = ws.getCell(this.row++, 1);
       h.value = `${p.name} (${p.rows.length})`;
-      h.font = { bold: true, size: L.size + 1, color: { argb: argb(L.brand) } };
+      h.alignment = LEFT;
+      h.font = { name: L.font, bold: true, size: L.size + 1, color: { argb: argb(L.brand) } };
       const head = this.row++;
       cols.forEach(({ c }, i) => {
         const x = ws.getCell(head, i + 1);
         x.value = c.label;
-        x.font = { bold: true, size: L.size, color: { argb: argb(L.brandDark) } };
+        this.width(i + 1, c.label);
+        x.alignment = CENTER;
+        x.font = { name: L.font, bold: true, size: L.size, color: { argb: argb(L.brandDark) } };
         x.fill = solid(L.band);
         x.border = { bottom: ruleOf(L.brand) };
       });
-      if (!p.rows.length) { const x = ws.getCell(this.row++, 1); x.value = "none"; x.font = { italic: true, color: { argb: argb(MUTED) } }; }
+      if (!p.rows.length) { const x = ws.getCell(this.row++, 1); x.value = "none"; x.alignment = CENTER; x.font = { name: L.font, size: L.size, italic: true, color: { argb: argb(MUTED) } }; }
       const first = this.row;
       for (const r of p.rows) {
         cols.forEach(({ c, k }, i) => {
           const cell = r.cells[k], x = ws.getCell(this.row, i + 1);
           x.value = typeof cell?.v === "number" ? cell.v : cell?.t || null;
           if (typeof cell?.v === "number") { const nf = fmtOf(L, c.format); if (nf) x.numFmt = nf; }
-          x.font = { size: L.size };
+          this.width(i + 1, cell?.t ?? "");
+          x.alignment = CENTER;
+          x.font = { name: L.font, size: L.size };
           x.border = { bottom: { style: "hair", color: { argb: argb("D1D5DB") } } };
         });
         this.row++;
@@ -445,7 +457,8 @@ class FigureRows {
           const x = ws.getCell(this.row, i + 1), tot = p.t.total![k];
           if (i === 0) x.value = "Total";
           else if (c.numeric && tot && typeof tot.v === "number") x.value = { formula: `SUM(${columnLetter(i + 1)}${first}:${columnLetter(i + 1)}${this.row - 1})`, result: p.rows.reduce((a, r) => a + (typeof r.cells[k]?.v === "number" ? (r.cells[k].v as number) : 0), 0) } as ExcelJS.CellFormulaValue;
-          x.font = { bold: true, size: L.size, color: { argb: argb(L.brandDark) } };
+          x.alignment = CENTER;
+          x.font = { name: L.font, bold: true, size: L.size, color: { argb: argb(L.brandDark) } };
           x.fill = solid(L.total);
         });
         this.row++;
@@ -453,8 +466,8 @@ class FigureRows {
       this.row++;
     }
     const range = `A${start}:${columnLetter(Math.max(this.cols, 1))}${this.row - 2}`;
-    this.row++;
-    for (let i = 1; i <= this.cols; i++) ws.getColumn(i).width = Math.max(ws.getColumn(i).width ?? 10, i === 1 ? 26 : 14);
+    this.row += FIGURE_GAP - 1;
+    this.widths.forEach((w, i) => { ws.getColumn(i).width = w; });
     this.made.set(words, range);
     return range;
   }
@@ -475,6 +488,9 @@ class SheetWriter {
   wrapped = new Set<number>();
   /** Table rows, sized once the sheet is written (a compact table's a little lower). */
   bodyRows: { r: number; compact: boolean }[] = [];
+  /** Columns the definition folds, and the last column a table shows unfolded (#1438). */
+  folds = new Set<number>();
+  shown = 0;
   /** Columns a definition gave a width (characters): they keep it. */
   fixed: number[] = [];
   /** A finding's words, spread from their column to the sheet's last and wrapped (its lines counted then). */
@@ -490,9 +506,9 @@ class SheetWriter {
   constructor(readonly ws: ExcelJS.Worksheet, readonly book: Book, public page: string) { this.L = book.look; this.frame = frameOf(this.L); }
 
   /** The Day cell (#1212: All days or one recorded day, its list on the hidden Lists sheet) and the Shift cell (#1099:
-   *  Day + Night / Day / Night) on the blank row under the title; the tables below follow them. */
+   *  Day + Night / Day / Night) on the row under the title; the tables below follow them. */
   pickCells(p: PagePicks, list: string | null) {
-    const r = 3, L = this.L;
+    const r = this.row++, L = this.L;
     let col = 1;
     const put = (name: string, value: string, formula: string, error: string) => {
       const label = this.ws.getCell(r, col), x = this.ws.getCell(r, col + 1);
@@ -528,20 +544,18 @@ class SheetWriter {
 
   width(col: number, text: string, cap = 48) { this.widths[col] = Math.max(this.widths[col] ?? 8, Math.min(cap, text.length + 2)); }
 
-  title(text: string, note: string) {
+  /** The title band; `back` = an empty band under it, for the way back to the index. Nothing says when the file was made
+   *  or by whom (Beda 28-12, #1438): Change history keeps it. */
+  title(text: string, back: boolean) {
     const c = this.ws.getCell(this.row, 1);
     c.value = text;
     c.font = { bold: true, size: this.L.titleSize, color: { argb: argb(this.L.headInk) } };
     c.alignment = this.L.titleAlign === "center" ? { horizontal: "center", vertical: "middle" } : { vertical: "middle", indent: 1 };
     this.ws.getRow(this.row).height = Math.max(24, this.L.titleSize * 1.9);
     this.bands.push({ r: this.row++, kind: "title" });
-    const n = this.ws.getCell(this.row, 1);
-    n.value = note;
-    n.font = { size: this.L.size - 1, color: { argb: argb(this.L.brandDark) } };
-    n.alignment = { vertical: "middle", indent: 1 };
+    if (!back) return;
     this.ws.getRow(this.row).height = 18;
     this.bands.push({ r: this.row++, kind: "sub" });
-    this.row++;
   }
 
   section(text: string, note?: string, accent?: string) {
@@ -806,6 +820,7 @@ class SheetWriter {
     }
     const head = this.row;
     this.head(head, cols.map(({ c, sub }) => (sub ? `${c.label} · detail` : c.label)));
+    cols.forEach(({ c }, i) => { if (c.folded) this.folds.add(i + 1); else this.shown = Math.max(this.shown, i + 1); });
     cols.forEach(({ c, sub }, i) => { if (c.width && !sub) this.fixed[i + 1] = Math.max(this.fixed[i + 1] ?? 0, c.width); });
     const written: Written = { page: this.page, id: v.id, params: v.filters.map((f) => f.param), head, cols: cols.length, rows: [], ...(day ? { moves: v.rows.some((r) => movesOf(day.alts.get(r)!)) } : {}) };
     this.book.tables.push(written);
@@ -1304,6 +1319,13 @@ class SheetWriter {
     for (const b of this.bodyRows) if (!this.wrapped.has(b.r)) this.ws.getRow(b.r).height = b.compact ? Math.max(12, this.L.rowHeight - 3) : this.L.rowHeight;
     // one font on every cell
     this.ws.eachRow((row) => row.eachCell((c) => { if (!c.font?.name) c.font = { ...c.font, name: this.L.font }; }));
+    // the folded columns (#1438), none that another table of the sheet shows: the + stands over the column before them
+    const folds = [...this.folds].filter((i) => i > this.shown);
+    if (folds.length) {
+      this.ws.properties.outlineLevelCol = 1;
+      this.ws.properties.outlineProperties = { summaryBelow: this.ws.properties.outlineProperties?.summaryBelow ?? true, summaryRight: false };
+      for (const i of folds) { const c = this.ws.getColumn(i); c.outlineLevel = 1; c.hidden = true; }
+    }
     // the way back to the index (#948), at the right end of the band under the title
     if (o.back) {
       const x = this.ws.getCell(2, last);
@@ -1321,7 +1343,7 @@ class SheetWriter {
     this.ws.pageSetup.printArea = `A1:${columnLetter(last)}${Math.max(1, this.ws.rowCount)}`;
     if (pr.header) this.ws.headerFooter.oddHeader = headerFooterOf(pr.header, title);
     this.ws.headerFooter.oddFooter = headerFooterOf(pr.footer ?? "ATC Production Control | {title} | Page {page} of {pages}", title);
-    this.ws.pageSetup.printTitlesRow = "1:2";
+    this.ws.pageSetup.printTitlesRow = o.back ? "1:2" : "1:1";
   }
 }
 
@@ -1407,6 +1429,7 @@ export async function reportWorkbookOf(a: ReportBook): Promise<Uint8Array> {
   const wb = new ExcelJS.Workbook();
   wb.creator = "ATC Production Control";
   wb.created = a.madeAt;
+  if (a.by) wb.lastModifiedBy = a.by;
   wb.calcProperties.fullCalcOnLoad = true; // the formulas (#883) read afresh when Excel opens the file
   const rowsOf = new Map(a.pages.flatMap((p) => p.sections.flatMap((s) => [...(s.data ?? new Map<Query, Row[]>())])));
   const book = new Book(a.base, a.slug, look, rowsOf, a.slicers ?? []);
@@ -1429,20 +1452,22 @@ export async function reportWorkbookOf(a: ReportBook): Promise<Uint8Array> {
   hosts.forEach((host, i) => {
     const guests = order.filter((p) => p !== host && hostOf(p) === host.id);
     const picks = [host, ...guests].find((p) => p.picks)?.picks;
-    const sheet = host.sheet ?? {}, rows = sheet.freeze?.rows ?? (picks ? 3 : 2), cols = sheet.freeze?.cols ?? 0;
+    const sheet = host.sheet ?? {}, back = indexName !== null && nav.back !== false, top = back ? 2 : 1, rows = sheet.freeze?.rows ?? (picks ? top + 1 : top), cols = sheet.freeze?.cols ?? 0;
     const ws = wb.addWorksheet(names[i], {
       views: [rows || cols ? { state: "frozen", ySplit: rows, xSplit: cols, showGridLines: false } : { showGridLines: false }],
       properties: { tabColor: { argb: argb(sheet.color ?? (i === 0 ? look.brand : "9CA3AF")) } },
       pageSetup: { margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.3, footer: 0.3 } },
     });
     const w = new SheetWriter(ws, book, host.id);
-    const title = `${a.title}${many ? ` · ${sheet.name ?? host.title}` : ""} — ${a.scope}`;
-    // the sheet's own Shift cell says the shift
-    w.title(title, `${picks?.shifts ? a.filters.replace(/^(Full day|Day shift|Night shift)( · |$)/, "") : a.filters} · made ${formatDateTime(a.madeAt)}${a.by ? ` by ${a.by}` : ""} · ATC Production Control`);
+    // what narrows the file stands in its title (a line, a plan month, a shift the sheet has no cell for)
+    const narrow = a.filters.split(" · ").filter((f) => f && !WHOLE.has(f) && !(picks?.shifts && f.endsWith(" shift"))).join(" · ");
+    const head = `${a.title}${many ? ` · ${sheet.name ?? host.title}` : ""} — `, tail = narrow ? ` · ${narrow}` : "", title = `${head}${a.scope}${tail}`;
+    w.title(title, back);
     if (picks) w.pickCells(picks, picks.days ? dayList(wb, picks.days) : null);
     // the title says the day the sheet shows (#1241)
-    if (picks?.days) w.ws.getCell(1, 1).value = { formula: `${literal(title.slice(0, title.length - a.scope.length))}&IF($B$3=${literal(ALL_DAYS)},${literal(picks.own.day ? ALL_DAYS : a.scope)},$B$3)`,
-      result: title.slice(0, title.length - a.scope.length) + (picks.own.day ? dayWord(picks.own.day) : a.scope) } as ExcelJS.CellFormulaValue;
+    if (picks?.days) w.ws.getCell(1, 1).value = { formula: `${literal(head)}&IF($B$${top + 1}=${literal(ALL_DAYS)},${literal(picks.own.day ? ALL_DAYS : a.scope)},$B$${top + 1})${tail ? `&${literal(tail)}` : ""}`,
+      result: `${head}${picks.own.day ? dayWord(picks.own.day) : a.scope}${tail}` } as ExcelJS.CellFormulaValue;
+    if (!picks) w.row++;
     for (const p of [host, ...guests]) {
       w.page = p.id;
       if (p !== host) w.section(p.title);
@@ -1466,10 +1491,13 @@ export async function reportWorkbookOf(a: ReportBook): Promise<Uint8Array> {
     w.finish(title, { ...(Object.keys(print).length ? { print } : {}), ...(indexName && nav.back !== false ? { back: indexName } : {}) });
     charts.set(names[i], { charts: w.charts, shapes: w.shapes, sparks: w.sparks });
   });
-  if (index) writeIndex(index, { title: a.title, scope: a.scope, note: `${a.filters} · made ${formatDateTime(a.madeAt)}${a.by ? ` by ${a.by}` : ""}`, period,
+  if (index) writeIndex(index, { title: a.title, scope: a.scope, note: a.filters, period,
     sheets: hosts.map((h, i) => ({ name: names[i], holds: [h, ...order.filter((p) => p !== h && hostOf(p) === h.id)] })) }, look);
   book.resolve(wb);
   const pageSheets = names.map((n) => wb.getWorksheet(n)!);
+  // a figure's rows stand beside the sheet they are opened from (#1438)
+  const rowsSheet = wb.getWorksheet(FIGURE_SHEET), from = Math.min(...book.drills.map((d) => names.indexOf(d.ws.name)).filter((i) => i >= 0));
+  if (rowsSheet && Number.isFinite(from)) putAfter(wb, rowsSheet, pageSheets[from]);
   if (book.searches.length) writeSearch(wb, book, pageSheets, look);
   // the inputs the figures read, last (#890)
   // hidden (Beda 20-12, #1212: the file opens on the report; Excel's Unhide shows it)
@@ -1480,6 +1508,16 @@ export async function reportWorkbookOf(a: ReportBook): Promise<Uint8Array> {
   shareStyles(wb);
   const bytes = new Uint8Array(await wb.xlsx.writeBuffer());
   return addNativeCharts(await fixSheetPr(bytes), charts);
+}
+
+/** What a file that is not narrowed says of its filters. */
+const WHOLE = new Set(["Full day", "All lines"]);
+
+/** A sheet moved to stand right after another (Excel shows them by `orderNo`). */
+function putAfter(wb: ExcelJS.Workbook, ws: ExcelJS.Worksheet, before: ExcelJS.Worksheet) {
+  const all = wb.worksheets.filter((x) => x !== ws);
+  all.splice(all.indexOf(before) + 1, 0, ws);
+  all.forEach((x, i) => { (x as unknown as { orderNo: number }).orderNo = i + 1; });
 }
 
 /** Whether a day table's row holds another row in some pick: its first cell's words differ, or one of its links leads

@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **The Report's Excel file opens simpler** (#1438): on the plan sheets Qty, Done, Remaining and Achievement start folded, and the + over the columns shows them; the line saying when the file was made and by whom is gone, and a filter that narrows the file stands in its title; on Figure rows every block stands alone with its title whole, naming the day and shift it is for, and the sheet stands beside Daily Report. The Production report's own definition (a card after the release): the file opens on Daily Report, its sheets run from the day to the orders to what was supplied, and Between departments and Plan Tracker leave it (they stay in the app). No figure, rule or right changed.
+
 ## 2026-12-28 afternoon 133, Riyadh (the assistant opens calm #1436)
 
 - Deploy note: no migration, no figure moves, the relay is not touched. Way back: release 132, master `de751da9`.

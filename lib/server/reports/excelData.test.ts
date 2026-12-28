@@ -136,7 +136,7 @@ describe("#900 the file's Search sheet (the old report file's): formulas only", 
     const band = wb.getWorksheet("Orders")!.getColumn(1).values.findIndex((v) => v === "ORDERS");
     expect(band).toBeGreaterThan(0);
     // type the word, then let LibreOffice work the formulas out as Excel would
-    const input = wb.getWorksheet("Search")!.getCell("B4");
+    const input = wb.getWorksheet("Search")!.getCell("B3");
     input.value = "M1";
     const dir = mkdtempSync(join(tmpdir(), "rep900-"));
     writeFileSync(join(dir, "r.xlsx"), Buffer.from(await wb.xlsx.writeBuffer()));
@@ -151,8 +151,8 @@ describe("#900 the file's Search sheet (the old report file's): formulas only", 
     const val = (a: string) => { const v = ws.getCell(a).value; return v && typeof v === "object" && "formula" in v ? (v as { result?: unknown }).result ?? "" : v; };
     const orders = after.getWorksheet("Orders")!;
     const m1 = orders.getColumn(1).values.findIndex((v) => v === "M1");
-    expect(val("A8")).toBe("1 rows");
-    expect(String(val("A9"))).toMatch(new RegExp(`^row ${m1}\\s+M1`));
-    expect(val("A10")).toBe("");
+    expect(val("A7")).toBe("1 rows");
+    expect(String(val("A8"))).toMatch(new RegExp(`^row ${m1}\\s+M1`));
+    expect(val("A9")).toBe("");
   }, 180_000);
 });

@@ -185,7 +185,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
 
   const column = (c: unknown, fields: Set<string>, at: string): ColumnSpec | null => {
     if (!isObj(c)) { err(at, "must be {field, label?, …}"); return null; }
-    unknownKeys(c, at, ["field", "label", "format", "tone", "badge", "link", "pick", "sub", "width", "empty", "hint", "meter", "screenOnly", "show", "group", "rules", "xl", "dots", "sign"]);
+    unknownKeys(c, at, ["field", "label", "format", "tone", "badge", "link", "pick", "sub", "width", "empty", "hint", "meter", "screenOnly", "show", "group", "rules", "xl", "folded", "dots", "sign"]);
     const field = fieldIn(c.field, fields, `${at}.field`);
     if (!field) return null;
     const out: ColumnSpec = { field };
@@ -211,6 +211,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
     const pk = pickOf(c.pick, `${at}.pick`); if (pk) out.pick = pk;
     const rules = list(c.rules, `${at}.rules`, 4).flatMap((r, i) => rule(r, fields, `${at}.rules[${i}]`) ?? []); if (rules.length) out.rules = rules;
     const xl = xlStyle(c.xl, `${at}.xl`); if (xl && Object.keys(xl).length) out.xl = xl;
+    if (bool(c.folded, `${at}.folded`)) out.folded = true;
     const dots = list(c.dots, `${at}.dots`, 4).flatMap((d, i) => {
       const a = `${at}.dots[${i}]`;
       if (!isObj(d)) { err(a, "must be {field, accent}"); return []; }

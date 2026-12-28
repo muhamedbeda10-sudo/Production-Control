@@ -94,6 +94,8 @@ export interface ColumnSpec {
   rules?: CellRule[];
   /** Its cells' own look in the Excel file (#999): fill, font, alignment, border. */
   xl?: XlStyle;
+  /** Folded in the Excel file when it opens (#1438): the + over the columns shows it; the screen shows it as ever. */
+  folded?: boolean;
   /** A dot for each one of these number fields' count, in its colour (who came, who was absent), in place of the figure
    *  (#1343, the screen only: the file writes the field's figure). */
   dots?: { field: string; accent: Accent }[];
