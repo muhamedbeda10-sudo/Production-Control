@@ -9,7 +9,7 @@ import { LVP, LV_PANELS, LV_PANELS_ALWAYS, MBP, PLAN, STAGES, STAGES4, isWStep, 
 import { LOG_COLS, inputRecords } from "./inputs/tables";
 import { mtrCounted, mtrSupplyOf, soiBomsOf } from "./mtr";
 import { ek, fgBomS, onLine, pctTxt, stack } from "./report/format";
-import type { ClosedNoPaper, OrderStage, Order, OrderParts, MtrReview, WeekCompDue, TrackInputs, Sums, CalcNum, PlanLinks, MonthScope, DashRaw, ReportDay, LogView, LineFigures, DashBlock, DashLine } from "./types";
+import type { ClosedNoPaper, CutPrograms, OrderStage, Order, OrderParts, MtrReview, WeekCompDue, TrackInputs, Sums, CalcNum, PlanLinks, MonthScope, DashRaw, ReportDay, LogView, LineFigures, DashBlock, DashLine } from "./types";
 import { machineLogsReport } from "./report/machineLogs";
 import { dashLayoutReport } from "./report/dashLayout";
 import { weeklyPlanOf } from "./weeklyPlan";
@@ -39,7 +39,7 @@ import { mtrReport } from "./report/mtrTab";
 
 // The rules' version: stamped on every stored day (raw.v). A stored day of another version is computed again before a
 // month adds it up (Report.gs rsMonths_). Raise it whenever a rule changes what a day's numbers mean.
-const VER = '2026-12-27 B29';
+const VER = '2026-12-28 B30';
 // ---------- main: the steps of one run, in order ----------
 function computeAll(inp: TrackInputs) {
   const RD = inp.rd as number, rdNum = isNum(RD); // RD is '' when there is no report day: every use below is guarded by rdNum
@@ -54,7 +54,7 @@ function computeAll(inp: TrackInputs) {
   const { calc, txTwins, naCells } = orderStagesOf({ newKeys, orderByKey, perUnit, routing, stageIn });
   const { applyCounts, heldTo } = countsOf({ ...day, MS, counts: I.count });
   applyCounts(calc); // the counts on the floor (ADR 0055): openings, and the papers they hold
-  const { partStages, eff, effBP, pBucketList, pBuckets, doneIn, log, wholeU, logX, isOk, logIJ, PCS_ONLY, partsLabel, bucketState, cumThrough, cumWin, legKey, legName, pmap, PCS_R0, cutAsBent, MB_CUT_PARTS, findMO } = logRecordsOf({ ...day, I, calc, heldTo, fgTab, inp, lvParts, orders, routing, txParts });
+  const { partStages, eff, effBP, pBucketList, pBuckets, doneIn, log, wholeU, logX, isOk, logIJ, PCS_ONLY, partsLabel, bucketState, cumThrough, cumWin, legKey, legName, pmap, PCS_R0, cutAsBent, MB_CUT_PARTS, findMO, cutPrograms } = logRecordsOf({ ...day, I, calc, heldTo, fgTab, inp, lvParts, orders, routing, txParts });
   const logView: LogView = { log, logIJ, logX };
   const { sBefore, sOnDay, sOn, allocZ, sAll, sOnDayE, pinME, pinBE, pinZE, sOnE, sBeforeM, bpS, bpM, bpB, bpZ, lineShift, noOrderUnits } = cutSumsOf({ ...day, doneIn, eff, effBP, pBucketList, pBuckets, routeOf, tally });
   const mtr = mtrCounted(I.mtr, mtrItems, soiBomsOf(orders).soiBoms); // the MTR lines in component units, the one reading every count uses (ADR 0108)
@@ -300,7 +300,7 @@ function computeAll(inp: TrackInputs) {
   // each Log row as the engine read it (#974, the paper facts): its stage (a meter box's Pressing = Bending) and its pieces
   const logRows: LogRowRead[] = log.map(function (r, i) { return { stage: str(logX[i].stage), pieces: isNum(r.qty) ? paperPieces(N(r.qty), logX[i].partNos) : 0 }; });
   const closed = closedListOf({ ...day, SHF, rollGrp, placedRow, routing, fgBom, log, logX, pmap, planOut, partStages, legName, nkClosed }, result.plans.TX);
-  const details: RunDetails = { figures: calc.map((c) => traceFigureOf(c, rdNum ? c.placedDay : c.placedAll)), parts: orderParts(), pieceRows, mtr: mtrDetails, logRows, weekComps, closed };
+  const details: RunDetails = { figures: calc.map((c) => traceFigureOf(c, rdNum ? c.placedDay : c.placedAll)), parts: orderParts(), pieceRows, mtr: mtrDetails, logRows, weekComps, closed, cutPrograms: cutPrograms(placedRow) };
   Object.defineProperty(out, DETAILS, { value: details });
   return out;
 }
@@ -325,7 +325,7 @@ export interface MtrDetails {
 }
 /** A Log row as the run read it (#974): the stage it counts at and its pieces (qty x the Parts # it names). */
 export interface LogRowRead { stage: string; pieces: number }
-interface RunDetails { figures: TraceFigure[]; parts: OrderParts[]; pieceRows: PieceSource[]; mtr: MtrDetails; logRows: LogRowRead[]; weekComps: WeekCompDue[]; closed: ClosedNoPaper[] }
+interface RunDetails { figures: TraceFigure[]; parts: OrderParts[]; pieceRows: PieceSource[]; mtr: MtrDetails; logRows: LogRowRead[]; weekComps: WeekCompDue[]; closed: ClosedNoPaper[]; cutPrograms: CutPrograms[] }
 function detailsOf(out: object) {
   return (out as { [DETAILS]?: RunDetails })[DETAILS];
 }
@@ -363,6 +363,11 @@ function mtrDetailsOf(out: object): MtrDetails | null {
   return detailsOf(out)?.mtr ?? null;
 }
 
+/** The panel projects counted by their cutting programs (ADR 0150). */
+function cutProgramsOf(out: object): readonly CutPrograms[] {
+  return detailsOf(out)?.cutPrograms ?? [];
+}
+
 /** Each TX order's components as the weekly sheet in force dates them (#1083). */
 function weekCompsOf(out: object): readonly WeekCompDue[] {
   return detailsOf(out)?.weekComps ?? [];
@@ -379,4 +384,4 @@ function logDays(inp: { log?: Grid }, today?: number, max?: number) {
   return Object.keys(seen).map(Number).sort(function (a, b) { return b - a; }).slice(0, max || 1e9);
 }
 
-export { closedNoPaperOf, computeAll, logDays, logRowsOf, mtrDetailsOf, orderPartsOf, traceFiguresOf, weekCompsOf, VER };
+export { closedNoPaperOf, computeAll, cutProgramsOf, logDays, logRowsOf, mtrDetailsOf, orderPartsOf, traceFiguresOf, weekCompsOf, VER };

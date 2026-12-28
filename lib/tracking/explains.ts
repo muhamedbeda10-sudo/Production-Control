@@ -114,6 +114,7 @@ const ON: Record<Exclude<SaidOn, "outside">, Words> = {
     "Notes": { counts: "Every note written on the order, the older ones too." },
   },
   trace: {
+    "Runs": { counts: "How many times the cutting program ran: one sheet on the paper is one run.", rule: "Every program run once cuts one unit, so the program run least says the units.", source: PAPERS },
     "Left": { counts: "Whole units still to finish.", source: BOTH },
     "Finished": { counts: "Whole units with every component through its last step here.", source: BOTH },
     "Ordered": { counts: "The units its plan asks for.", source: PLANS },

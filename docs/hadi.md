@@ -18,6 +18,7 @@ Product: `docs/product.md`. Pages: `docs/design-system.md`. System: `docs/system
 | 2026-12-26 | `hadi-gate` is taken out (#1312); `master` asks for the job `Lint, types and tests` in its place. Way back: a PR that reverts the merge, and the rule on `master` set to `hadi-gate` again | Keeping it beside the tests | The owner's answer on 26-12: agreed once in the conversation, the work goes on to the merge. The rows of 24-12 on the check are past |
 | 2026-12-24 | The papers keep their names here: pages in `docs/design-system.md`, tests in `docs/testing.md` and the release notes, tasks as GitHub Issues | A second set (`docs/design.md`, `docs/tests.md`, `docs/tasks/`) | One place for each thing |
 | 2026-12-27 | One expected finish for an order, read by every page (R035); the plan's need a day beside the target, which stays; one queue limit (R023) | Two calculations for one question; the plan's need in the target's place | The owner's yes to the review of the pages (A047) |
+| 2026-12-28 | An LV project with a list of cutting programs counts its cut units from their runs alone (R038, ADR 0150) | Counting the whole-unit cutting message beside them: it is compared, and a difference is said | The owner's own rule and his yes to the plan (A061). Even sharing of runs written with no program number is assumed |
 
 ## Its own remarks
 

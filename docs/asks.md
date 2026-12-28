@@ -54,3 +54,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A055 | The last day's production in the assistant: a line with no finished unit says why, and what each department made stands under it | 2026-12-28 | #1425 |
 | A059 | A notice on the phone when the assistant has finished or papers are late | 2026-12-28 | #1429 |
 | A060 | A summary every morning: what was made, who is late, what is missing, in one drawing | 2026-12-28 | #1430 |
+| A061 | In LV each cutting program run once is one whole unit: units, and the program that lacks, from the programs' runs; a list for each project; a printed cutting paper with the programs' names | 2026-12-28 | #1432 |
