@@ -82,6 +82,16 @@ export const WHY_SAID: Readonly<Record<Why, string>> = {
   steps: "السؤال ده محتاج بحث كتير أوي. اسأل عن جزء منه.",
   fault: "حصلت مشكلة عندنا. اسأل تاني.",
 };
+/** The same in one short line, where it stands over a screen all the time, and the page where it is put right (`then`: what follows from it). */
+export const WHY_SHORT: Readonly<Partial<Record<Why, { said: string; fix?: { label: string; href: string; then?: string } }>>> = {
+  month: { said: "حد الشهر خلص.", fix: { label: "ارفعه من الإعدادات", href: "/admin/library?table=assistant", then: "أو استنى أول الشهر" } },
+  away: { said: "المساعد مش بيرد دلوقتي." },
+  key: { said: "مفتاح المساعد محتاج يتظبط على السيرفر." },
+  credit: { said: "رصيد المساعد خلص.", fix: { label: "اشحنه", href: "https://platform.claude.com/settings/billing", then: "ويرجع يجاوب" } },
+  limit: { said: "المساعد وصل لحد الصرف.", fix: { label: "ارفعه", href: "https://platform.claude.com/settings/limits", then: "ويرجع يجاوب" } },
+  off: { said: "المساعد لسه مش متوصل." },
+  right: { said: "الحساب ده ما يستخدمش المساعد." },
+};
 /** These end no question alone: the box is closed until somebody puts them right. */
 export const BLOCKS: ReadonlySet<Why> = new Set(["month", "key", "credit", "limit", "off", "right"]);
 

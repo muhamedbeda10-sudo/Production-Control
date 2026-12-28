@@ -6,8 +6,6 @@ import { tableIn } from "@/lib/domain/assistant/drawnTable";
 import type { CardShown } from "@/lib/domain/assistant/changes";
 import type { RowEdit } from "@/lib/domain/assistant/records";
 import { withOrders } from "@/lib/domain/assistant/links";
-import { formatDayShort, formatFigure } from "@/lib/domain/format";
-import type { SinceShown } from "@/lib/server/assistant/since";
 import type { AskShown } from "@/lib/server/assistant/talks";
 import type { Mend } from "./conversation";
 import { PaperCard } from "./PaperRows";
@@ -38,19 +36,6 @@ function partsOf(said: AssistantAnswer, bare: boolean): AnswerParts {
     ...(of.figures && { figures: of.figures.map((f) => ({ ...f, ...(f.note && { note: linked(f.note) }) })) }),
     ...(of.why && { why: of.why.map((w) => ({ ...w, text: linked(w.text) })) }),
     ...(of.step && { step: { ...of.step, text: linked(of.step.text) } }),
-  };
-}
-
-/** The words the empty panel opens on: what moved since the person asked last, each figure with the page it stands on. The
- *  app counted it; no model wrote it. */
-export const SINCE = "since";
-export function sinceTurn(s: SinceShown, bare = false): Turn {
-  // an English day among Arabic words is held together, or its parts change places
-  const day = (d: string) => `\u2066${formatDayShort(d)}\u2069`, figures: [string, number][] = [["اشتغلنا عليه", s.worked], ["خلص", s.finished], ["واقف، مفيش ورق عليه آخر يومين", s.stopped], ["متأخر", s.late], ["لسه ما اتأخرش وهيتأخر", s.willBeLate]];
-  return {
-    id: SINCE, from: "assistant", state: "done",
-    answer: { says: `${s.asked ? "من آخر مرة سألتني، " : ""}${s.from === s.to ? `الأوردرات يوم ${day(s.to)}` : `الأوردرات من ${day(s.from)} لحد ${day(s.to)}`}`, figures: figures.map(([label, n]) => ({ label, value: formatFigure(n) })) },
-    body: !bare && <div className="hd-row new-ask-ways">{[["Working now", "/orders?view=now"], ["Finished", "/orders?view=finished"], ["Orders to push", "/orders"]].map(([label, href]) => <PageLink key={href} href={href} className="hd-btn">{label}</PageLink>)}</div>,
   };
 }
 

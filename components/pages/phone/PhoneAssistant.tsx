@@ -5,9 +5,10 @@ import { Camera } from "lucide-react";
 import { Assistant, Button, IconButton, ReadAloud, plainAnswer, useToast } from "hadi-ui";
 import { fresh, isBusy, mendCard, openTalk, pressCard, readSince, send, stopIt, takeUp, useHeld } from "@/components/pages/assistant/conversation";
 import { putFiles, takeDropped } from "@/components/pages/assistant/files";
-import { OwnReady, shutOf, useOwnAnswers } from "@/components/pages/assistant/OwnAnswers";
+import { ShutLine, shutOf, useOwnAnswers } from "@/components/pages/assistant/OwnAnswers";
+import Opening from "@/components/pages/assistant/Opening";
 import Speak from "@/components/pages/assistant/Speak";
-import { MORE, READ, SINCE, sinceTurn, turnsOf } from "@/components/pages/assistant/turns";
+import { MORE, READ, turnsOf } from "@/components/pages/assistant/turns";
 import { useTalks } from "@/components/pages/assistant/useTalks";
 import { FILE_TYPES, FILES_MOST } from "@/lib/domain/assistant/records";
 import { readyFor } from "@/lib/domain/assistant/ready";
@@ -35,7 +36,13 @@ export default function PhoneAssistant({ online }: { online: boolean }) {
     return () => { navigator.serviceWorker?.removeEventListener("message", said); drop(); };
   }, []);
   useEffect(() => { if (back.current || held.talk !== null) keepTalk(held.talk); }, [held.talk, busy]);
-  useEffect(() => { if (empty) void readSince(); }, [empty]);
+  useEffect(() => {
+    if (!empty) return;
+    // an installed app stays open for days: its figures are read again when the person comes back to it
+    const seen = () => { if (document.visibilityState === "visible") void readSince(); };
+    seen(); document.addEventListener("visibilitychange", seen);
+    return () => document.removeEventListener("visibilitychange", seen);
+  }, [empty]);
   useEffect(() => { if (empty && held.since) document.querySelector(".hd-assistant-list")?.scrollTo({ top: 0 }); }, [empty, held.since]);
 
   const closed = !!month?.blocked || held.away !== null;
@@ -48,20 +55,20 @@ export default function PhoneAssistant({ online }: { online: boolean }) {
   const done = last?.state === "done" && !!last.answer;
   const shut = month?.blocked ?? (held.away !== null ? <>It is still answering in another conversation, which is in Chats. <Button onClick={stop}>Stop that answer</Button></> : undefined);
   // a service that refuses ends a question, not the month: the app's own answers stand ready then too
-  const away = shutOf(month, last), ready = away.ready && !busy ? <OwnReady why={shut ?? away.why} onAsk={(id) => own.ask(id)} busy={own.busy} /> : null;
+  const why = busy ? null : shutOf(month, last), opens = empty && !own.any && !held.opening, line = why && <ShutLine bare why={why} onAsk={opens ? undefined : own.ask} busy={own.busy} />;
 
   return (
     <Assistant
       pictures
-      turns={empty && !own.any && held.since && !held.opening ? [sinceTurn(held.since, true)] : turns} busy={busy || held.opening} accept={FILE_TYPES}
-      onSend={(text, files) => ask(text, false, files)} onStop={stop} onClose={() => undefined} onNew={() => { own.clear(); fresh(); }}
+      turns={opens ? [{ id: "opening", from: "assistant", state: "done", body: <Opening since={held.since} bare onAsk={why ? own.ask : undefined} busy={own.busy} /> }] : turns} busy={busy || held.opening} accept={FILE_TYPES}
+      onSend={(text, files) => ask(text, false, files)} onStop={stop} onClose={() => undefined} onNew={() => { own.clear(); fresh(); void readSince(); }}
       title={held.title || undefined}
-      suggestions={held.asks.length || held.opening ? [] : [...readyFor(PHONE_PATH)]}
+      suggestions={!opens || why ? [] : [...readyFor(PHONE_PATH)]}
       next={done ? last.answer!.next ?? [] : []}
-      blocked={shut && (ready ?? shut)}
-      note={(!shut && ready) || (month?.near ? "Most of this month's limit is used." : undefined)}
+      blocked={month?.blocked ? line ?? shut : shut}
+      note={(!shut && line) || (month?.near ? "Most of this month's limit is used." : undefined)}
       {...talks}
-      onRetry={closed ? undefined : (t) => { if (t.id === SINCE) return void readSince(); if (own.again(t.id)) return; const a = held.asks.find((x) => `a${x.id}` === t.id); if (a) void send({ question: a.question, more: a.more, again: a.id }); }}
+      onRetry={closed ? undefined : (t) => { if (own.again(t.id)) return; const a = held.asks.find((x) => `a${x.id}` === t.id); if (a) void send({ question: a.question, more: a.more, again: a.id }); }}
       extra={(t) => <>
         <ReadAloud text={plainAnswer(t.answer ?? t.text ?? "")} />
         {done && t.id === `a${last.id}` && !last.more && !last.answer!.own && !last.answer!.choices && !last.cards.length && !busy && !closed && <Button onClick={() => ask(MORE, true)}><span lang="ar">{MORE}</span></Button>}

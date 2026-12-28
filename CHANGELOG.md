@@ -9,6 +9,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 - **The assistant learns from what is put right on a paper** (#1427): a part, a part number, a stage, a machine or a department changed on a paper's rows is kept once they are recorded, and looked at twice when the next paper is read. A line under the paper says it; the list of what it keeps shows it and takes it away. It swaps nothing by itself and changes no code of Setup › Forms.
 - **Photos shared from WhatsApp into the assistant** (#1424): on Android, Share, then the app, and the photos stand in the assistant's box, up to twenty, ready to be sent. A phone that has the app installed gets it once Chrome renews the app, or by installing it again.
 
+## 2026-12-28 afternoon 133, Riyadh (the assistant opens calm #1436)
+
+- Deploy note: no migration, no figure moves, the relay is not touched. Way back: release 132, master `de751da9`.
+- **The assistant opens calm** (#1436): what needs a look in three equal tiles, what moved in one line, and three questions as wide as each other; while it is out, one short line under the box with its link, and only the questions the app answers itself, the others one press away. The same beside the pages and on the phone.
+
 ## 2026-12-28 midday 132, Riyadh (a panel's cut units from its cutting programs #1432, #1433)
 
 - Deploy note: a migration that only adds (`CutProgram`); the rule R038 is agreed 28-12 and counts for a project only once its list is typed, so no figure moves at the release; the stored figures are built again behind the pages (engine B30). The relay is not touched. Way back: release 131, master `d82e88bf`.
