@@ -33,6 +33,13 @@ describe("the same production on another paper (#1419)", () => {
     expect(held([row({ qty: 90 })], lines)).toEqual([false]);
     expect(held([...lines, row({ qty: 5, part: "Case" })], [row({ qty: 100 })])).toEqual([true, true, false]);
   });
+  it("adds up only lines of the same part numbers: a quantity is of each number a row names", () => {
+    const at = (partsNo: string, qty: number) => row({ partsNo, qty });
+    expect(held([at("1", 10), at("2", 20)], [at("1-2", 30)])).toEqual([false, false]);
+    expect(held([at("1-3", 30)], ["1", "2", "3"].map((n) => at(n, 10)))).toEqual([false]);
+    expect(held([row({ qty: 30 })], [at("1", 15), at("2", 15)])).toEqual([false]);
+    expect(held([at("1-2", 30)], [at("1, 2", 10), at("1-2", 20)])).toEqual([true]);
+  });
   it("knows a grouped row written line by line, and the lines written as one row", () => {
     const group = [row({ partsNo: "1-3" })], lines = ["1", "2", "3"].map((partsNo) => row({ partsNo }));
     expect(held(lines, group)).toEqual([true, true, true]);

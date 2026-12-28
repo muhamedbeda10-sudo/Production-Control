@@ -54,6 +54,14 @@ export function proposeTool<I>(def: ActionDef<I>): ReadTool<I> & { action: Actio
   };
 }
 
+let last: Promise<unknown> = Promise.resolve();
+/** After the one before it, whether that one was saved or refused. */
+function inTurn<T>(run: () => Promise<T>): Promise<T> {
+  const mine = last.then(run);
+  last = mine.catch(() => undefined);
+  return mine;
+}
+
 type Decided = { ok: true; card: AiActionCard } | { ok: false; error: string };
 
 /** The person's tap on a card: Approve runs the change as them, Reject closes it.
@@ -90,11 +98,15 @@ export async function decideAiAction(user: User, id: number, approve: boolean, d
   if (!(await claim({ status: "executing", decidedAt: now }))) return card((await find()) ?? row);
   const snapshot = (row.snapshot ?? {}) as Record<string, unknown>;
   let result: string;
-  try {
+  const run = async (): Promise<{ changed: string } | { result: string }> => {
     const changed = def.recheck ? await def.recheck(checked.input, snapshot) : null;
-    if (changed) return await finish({ status: "stale", error: changed.slice(0, 1000) });
     // the screen's own write, as this person, marked in Change history as made through the assistant (ADR 0061)
-    result = await runViaAi(() => def.execute(checked.input, user, snapshot));
+    return changed ? { changed } : { result: await runViaAi(() => def.execute(checked.input, user, snapshot)) };
+  };
+  try {
+    const end = await (def.alone ? inTurn(run) : run());
+    if ("changed" in end) return await finish({ status: "stale", error: end.changed.slice(0, 1000) });
+    result = end.result;
   } catch (e) {
     // the save's own stale check: the data moved since the card was made
     const stale = e instanceof UserError && e.code === "stale";

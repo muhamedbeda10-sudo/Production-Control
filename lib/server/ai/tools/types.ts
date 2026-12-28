@@ -107,6 +107,9 @@ export interface ActionDef<I = Record<string, unknown>> extends Omit<ToolBase<I>
   screens?: readonly string[];
   /** null while the data reads as the snapshot; else what changed. Left out: the save's own stale check decides. */
   recheck?(input: I, snapshot: Record<string, unknown>): Promise<string | null>;
+  /** One press of it at a time, its recheck and its save together: what the first one saves, the second one's recheck
+   *  sees (two devices, one paper, #1419). */
+  alone?: true;
   /** Make the change as this person, on the data of the snapshot: what it did, in one sentence. A refusal throws; a
    *  UserError with code "stale" (the data moved since the card) puts the card out of date. */
   execute(input: I, by: User, snapshot: Record<string, unknown>): Promise<string>;

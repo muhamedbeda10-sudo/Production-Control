@@ -51,6 +51,8 @@ const closeness = (a: WorkRow, b: WorkRow): number =>
 /** A figure with no machine and a smaller one of a machine, all else the same: the one may be the total the other is in.
  *  Their sum is met where all its lines stand together; here some stand on another paper, or were left. */
 const within = (a: WorkRow, f: Free): boolean => f.whole && !!key(a.machine) !== !!key(f.row.machine) && (key(a.machine) ? a.qty < f.row.qty : a.qty > f.row.qty) && ["one", "inside"].includes(stands(a, f) ?? "");
+/** A quantity is of each part number its row names, so only lines of the same numbers (or of none) add up to one. */
+const sameNumbers = (a: WorkRow, b: WorkRow): boolean => { const n = (r: WorkRow) => { const of = partNos(r.partsNo); return of?.length ? [...new Set(of)].sort((x, y) => x - y).join() : key(r.partsNo); }; return n(a) === n(b); };
 const sum = (rows: readonly WorkRow[]) => rows.reduce((n, r) => n + r.qty, 0);
 
 /** Meets rows of one paper with those that can be repeated: what a row was met with answers for no other row of it, so a
@@ -72,13 +74,13 @@ export function meetRows(known: readonly WorkRow[]): (rows: readonly WorkRow[]) 
       const own = partNos(r.partsNo) ?? [], got: Free[] = [];
       for (const f of free) if (f.row.qty === r.qty && stands(r, f) === "inside" && !got.some((g) => g.left!.some((n) => f.left!.includes(n)))) got.push(f);
       // or that is the sum of all the lines of the other paper
-      const lines = free.filter((f) => f.whole && ["one", "inside"].includes(stands(r, f) ?? ""));
+      const lines = free.filter((f) => f.whole && sameNumbers(r, f.row) && stands(r, f) === "one");
       const of = got.length > 1 && got.reduce((n, f) => n + f.left!.length, 0) === new Set(own).size ? got : lines.length > 1 && sum(lines.map((f) => f.row)) === r.qty ? lines : [];
       if (of.length) { same[i] = of.map((f) => f.row); of.forEach((f) => spend(f)); }
     });
     // and the lines whose sum the other paper wrote
     for (const f of [...free]) {
-      const of = f.whole ? rows.flatMap((r, i) => (!same[i] && ["one", "inside"].includes(stands(r, f) ?? "") ? [i] : [])) : [];
+      const of = f.whole ? rows.flatMap((r, i) => (!same[i] && sameNumbers(r, f.row) && stands(r, f) === "one" ? [i] : [])) : [];
       if (of.length > 1 && sum(of.map((i) => rows[i])) === f.row.qty) { for (const i of of) same[i] = [f.row]; spend(f); }
     }
     return rows.map((r, i) => ({ same: same[i], maybe: same[i] ? null : free.find((f) => f.row.qty === r.qty && ["maybe", "inside"].includes(stands(r, f) ?? ""))?.row ?? null, total: same[i] ? null : free.find((f) => within(r, f))?.row ?? null }));

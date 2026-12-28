@@ -9,7 +9,7 @@ import { OwnReady, shutOf, useOwnAnswers } from "@/components/pages/assistant/Ow
 import Speak from "@/components/pages/assistant/Speak";
 import { MORE, READ, SINCE, sinceTurn, turnsOf } from "@/components/pages/assistant/turns";
 import { useTalks } from "@/components/pages/assistant/useTalks";
-import { FILE_TYPES } from "@/lib/domain/assistant/records";
+import { FILE_TYPES, FILES_MOST } from "@/lib/domain/assistant/records";
 import { readyFor } from "@/lib/domain/assistant/ready";
 import { openedBy, type Opened } from "@/lib/domain/notices";
 import { PHONE_PATH } from "@/lib/domain/phone";
@@ -95,7 +95,8 @@ function Shared({ add }: { add: (words: string) => void }) {
     if (wasLost()) toast("What you shared did not arrive. Share it once more.");
     void takeShared().then(({ files, words }) => {
       if (words) add(words);
-      if (here.current) putFiles(here.current, files);
+      if (files.length > FILES_MOST) toast(`${FILES_MOST} go in one message: the first ${FILES_MOST} are here. Share the rest after it.`);
+      if (here.current) putFiles(here.current, files.slice(0, FILES_MOST));
     });
   }, [add, toast]);
   return <span ref={here} hidden />;

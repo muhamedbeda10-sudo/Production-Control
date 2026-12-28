@@ -159,4 +159,22 @@ describe("ADR 0061: the person's own rights", () => {
     expect(await decideAiAction(sara, id, true, keyedDefs, new Date("2026-12-04T10:00:00Z"))).toMatchObject({ ok: true, card: { status: "executed" } });
     expect(ran).toEqual(["Sara:2 via ai"]);
   });
+
+  it("runs a card marked alone after the one before it: its recheck sees what that one saved (#1419)", async () => {
+    let kept = 0;
+    const slow = () => new Promise((done) => setTimeout(done, 5));
+    const alone = (on: boolean): AnyActionDef => ({
+      ...def, ...(on && { alone: true as const }),
+      recheck: async () => { const seen = kept; await slow(); return seen ? "It is recorded already." : null; },
+      execute: async () => { await slow(); kept++; return "Recorded."; },
+    });
+    const both = async (on: boolean) => {
+      kept = 0;
+      const cards = await Promise.all([1, 2].map((n) => tool.run({ n }, ctx))), one = new Map([[def.name, alone(on)]]);
+      await Promise.all(cards.map((c) => decideAiAction(sara, c.action!.id, true, one, ctx.now)));
+      return kept;
+    };
+    expect(await both(false)).toBe(2);
+    expect(await both(true)).toBe(1);
+  });
 });
