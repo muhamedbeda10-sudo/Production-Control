@@ -45,10 +45,11 @@ export function baseOf(req: Request): string {
 /** How many recorded days a one-day file's Day cell lists: its day and those before it (the facts keep a week's shifts). */
 const DAY_CELL_DAYS = 7;
 
-/** The sources that read the stored days of a period; the component flow's read FLOW_DAYS before theirs too. */
+/** The sources that read the stored days of a period; the component flow's read FLOW_DAYS before theirs too, what moved on
+ *  the orders the recorded day before it, a month beside the one before it both. */
 const OF_PERIOD = new Set(["factStages", "factParts", "factPapers", "orderFollow"]), OF_FLOW = new Set(["bottlenecks", "componentFinish", "forecastChecks"]);
 
-/** A file is kept and sent, so the days it reads are made exact first: a page may show an older day as it stood a minute
+/** A file is kept and sent, so the stored days it reads are made exact first: a page may show an older day as it stood a minute
  *  before the last paper (lib/server/facts.ts). */
 async function exactDays(queries: ReturnType<typeof queriesOf>, args: ReportArgs, byShift: boolean, now: Date): Promise<void> {
   const days = new Set<string>();
@@ -56,7 +57,9 @@ async function exactDays(queries: ReturnType<typeof queriesOf>, args: ReportArgs
   for (const q of queries) {
     const src = sourceOf(q.source), flow = OF_FLOW.has(q.source);
     if (!src || (!flow && !OF_PERIOD.has(q.source) && src.grain !== "day")) continue;
-    const s = argsFor(q, args, now), from = flow ? addDaysISO(s.from, -FLOW_DAYS) : s.from;
+    const s = argsFor(q, args, now), before = args.days.filter((d) => d < s.from).sort().at(-1);
+    const from = flow ? addDaysISO(s.from, -FLOW_DAYS) : q.source === "orderFollow" && before ? before
+      : q.source === "monthCompare" ? `${addDaysISO(`${s.from.slice(0, 7)}-01`, -1).slice(0, 7)}-01` : s.from;
     for (const d of args.days) if (d >= from && d <= s.to) days.add(d);
     shifts ||= byShift && src.takes.includes("shift");
   }

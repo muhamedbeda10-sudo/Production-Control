@@ -105,6 +105,32 @@ describe.skipIf(!URL)("facts on a real database", () => {
     expect(d.shiftVer?.getTime()).toBe(d.ver.getTime());
   }, 120_000);
 
+  it("what was read of a day that then came out otherwise is read again, and its shifts are built with it (#1423)", async () => {
+    const [newest, before] = days, day = new Date(`${iso(before)}T00:00:00Z`);
+    await F.factDaysExact(new Set([iso(before)]), true);
+    // a day stored otherwise than the coming build makes it, as when a newer paper takes the place of an older one's
+    const spoil = async (table: string) => { const d = await dayRow(before); await db.factDay.update({ where: { day }, data: { hash: JSON.stringify({ ...JSON.parse(d.hash!), [table]: "other" }) } }); };
+    await spoil("papers");
+    await record(newest, 12);
+    let epoch = F.factsEpoch();
+    await F.factPaperRows(iso(before), iso(before));
+    await F.factDaysExact(new Set([iso(before)]), false);
+    expect(F.factsEpoch()).toBe(epoch + 1);
+    expect((await dayRow(before)).shiftVer).not.toBeNull(); // only where a paper went: the shifts stand
+    await F.factDaysExact(new Set([iso(before)]), true);
+    await spoil("day.records");
+    await record(newest, 14);
+    epoch = F.factsEpoch();
+    await F.shiftFacts(iso(before), "Day");
+    await F.shiftFacts(iso(before), "");
+    await F.factDaysExact(new Set([iso(before)]), false);
+    expect(F.factsEpoch()).toBe(epoch + 1);
+    expect((await dayRow(before)).shiftVer).toBeNull(); // never beside a whole day that moved
+    await F.shiftFacts(iso(before), "Day");
+    const d = await dayRow(before);
+    expect(d.shiftVer?.getTime()).toBe(d.ver.getTime());
+  }, 120_000);
+
   it("a shift's facts are its own run's (#1104), and the whole day's come with the day", async () => {
     const { shiftFactsOf } = await import("@/lib/tracking/facts");
     const [newest] = days;

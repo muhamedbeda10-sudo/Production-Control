@@ -13,13 +13,17 @@ import { reportWorkbookOf, type ReportBook } from "./excel";
 const FILE = path.join(/* turbopackIgnore: true */ process.cwd(), "scripts/dist/book-worker.cjs");
 const HAS_THREAD = process.env.NODE_ENV === "production" && existsSync(FILE);
 
+/** A thread that gave nothing for so long is ended: the next file must not wait behind it. */
+const LONGEST_MS = 5 * 60_000;
+
 function onThread(book: ReportBook): Promise<Uint8Array> {
   return new Promise((done, failed) => {
     const worker = new Worker(FILE, { workerData: book });
+    const late = setTimeout(() => { failed(new Error("the thread gave no file")); void worker.terminate(); }, LONGEST_MS);
     worker.once("message", (bytes: Uint8Array) => { done(bytes); void worker.terminate(); });
     worker.once("error", failed);
     // after a message this says nothing: the promise is settled
-    worker.once("exit", () => failed(new Error("the thread ended before the file")));
+    worker.once("exit", () => { clearTimeout(late); failed(new Error("the thread ended before the file")); });
   });
 }
 

@@ -21,9 +21,9 @@ import { FACTS_EAGER_DAYS, factsSource, inputsStamp, warmAfterWrites } from "@/l
 // newest SHIFT_EAGER_DAYS also get their Day and Night facts anew each time (#1104: a run of each shift).
 const QUIET_MS = 30_000, GAP_MS = 250, SHIFT_EAGER_DAYS = 7;
 
-type FactsState = { timer: ReturnType<typeof setTimeout> | null; pass: Promise<void> | null; again: boolean; building: Map<string, Promise<void>>; /** The days read as they stood before the pass came to them, and how many of those it then changed. */ lent: Set<number>; epoch: number };
+type FactsState = { timer: ReturnType<typeof setTimeout> | null; pass: Promise<void> | null; again: boolean; building: Map<string, Promise<boolean>>; /** The days (`shifts`: their Day and Night facts) read as they stood before the pass came to them, and how many of those it then changed. */ lent: Set<number>; lentShifts: Set<number>; epoch: number };
 const G = globalThis as { __facts?: FactsState };
-const F = (G.__facts ??= { timer: null, pass: null, again: false, building: new Map(), lent: new Set(), epoch: 0 });
+const F = (G.__facts ??= { timer: null, pass: null, again: false, building: new Map(), lent: new Set(), lentShifts: new Set(), epoch: 0 });
 
 const dayDate = (rd: number) => new Date(`${isoOf(rd)}T00:00:00Z`);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -50,14 +50,15 @@ type Source = NonNullable<Awaited<ReturnType<typeof factsSource>>>;
  *  `stand`: the days that are not, but that no change of the inputs since they were built can have reached (new papers
  *  move their own day on): read as they stand, never waited for (#1423). The one thing newer papers do move on an older
  *  day is where a piece that waits for its unit, or a paper that names only a BoM two orders share, is shown; the pass puts
- *  that right within the minute, and an Excel file waits for it (`factDaysExact`). */
+ *  that right within the minute, and an Excel file waits for it (`factDaysExact`). Only a day the pass comes to stands. */
 async function currentDays(src: Source): Promise<{ /** Which rows stand for a day: it moves when they are written again. */ rev: Map<number, string>; whole: Set<number>; shifts: Set<number>; stand: { whole: Set<number>; shifts: Set<number> } }> {
   const held = await prisma.factDay.findMany({ select: { day: true, ver: true, engineVer: true, shiftVer: true, createdAt: true } });
   const got = { rev: new Map<number, string>(), whole: new Set<number>(), shifts: new Set<number>(), stand: { whole: new Set<number>(), shifts: new Set<number>() } };
+  const passed = new Set(src.days.slice(0, FACTS_EAGER_DAYS));
   for (const d of held) {
     if (d.engineVer !== ENG.VER) continue;
     const rd = serialOf(d.day.toISOString().slice(0, 10))!, ver = d.ver.getTime(), shiftVer = d.shiftVer?.getTime();
-    const whole = ver === src.at, stands = (v: number) => rd < src.movedSince(v);
+    const whole = ver === src.at, stands = (v: number) => passed.has(rd) && rd < src.movedSince(v);
     got.rev.set(rd, `${d.createdAt.getTime()}|${shiftVer ?? ""}`);
     if (whole) got.whole.add(rd); else if (stands(ver)) got.stand.whole.add(rd);
     if (shiftVer === undefined) continue;
@@ -83,14 +84,23 @@ async function pass(): Promise<void> {
   const src = await factsSource();
   if (!src) return;
   const done = await currentDays(src);
+  const older: number[] = [];
   for (const [i, rd] of src.days.slice(0, FACTS_EAGER_DAYS).entries()) {
-    // an older day's Day and Night facts are kept too, built again only once a change may have reached them: a report over
-    // the month reads them all (#1423)
-    const whole = !done.whole.has(rd), shifts = !done.shifts.has(rd) && (i < SHIFT_EAGER_DAYS || !done.stand.shifts.has(rd));
-    if (!whole && !shifts) continue;
+    const whole = !done.whole.has(rd);
+    let shifts = !done.shifts.has(rd) && i < SHIFT_EAGER_DAYS;
+    if (!whole && done.shifts.has(rd)) continue;
     if ((await inputsStamp()) !== src.at) return; // a newer write: its own pass starts over once the writes settle
-    if (whole) { await buildDay(src, rd, "background"); await sleep(GAP_MS); }
+    // a day whose shift figures moved has its Day and Night facts anew with it
+    if (whole) { shifts = (await buildDay(src, rd, "background")) || shifts; await sleep(GAP_MS); }
     if (shifts) { await buildShifts(src, rd, "background"); await sleep(GAP_MS); }
+    else if (!done.stand.shifts.has(rd)) older.push(rd);
+  }
+  // an older day's Day and Night facts are kept too, after every day's own, and only once a change may have reached them:
+  // a report over the month reads them all (#1423)
+  for (const rd of older) {
+    if ((await inputsStamp()) !== src.at) return;
+    await buildShifts(src, rd, "background");
+    await sleep(GAP_MS);
   }
   // a day no longer recorded (all its papers voided) keeps no facts
   const recorded = new Set(src.days.map((d) => isoOf(d)));
@@ -105,27 +115,27 @@ async function pass(): Promise<void> {
   ]);
 }
 
-/** Builds one day's facts and replaces its rows (one at a time per day and stamp). */
-function buildDay(src: Source, rd: number, turn: EngineTurn = "page"): Promise<void> {
+/** Builds one day's facts and replaces its rows (one at a time per day and stamp): whether its shift figures moved, so
+ *  that its Day and Night facts wait for a build of their own. */
+function buildDay(src: Source, rd: number, turn: EngineTurn = "page"): Promise<boolean> {
   const k = `${src.at}|${rd}`;
   let got = F.building.get(k);
   if (!got) {
     got = (async () => {
       const t0 = Date.now();
       const { facts, hashes } = await src.facts(rd, turn);
-      await save(rd, facts, hashes, src.at, Date.now() - t0);
+      return save(rd, facts, hashes, src.at, Date.now() - t0);
     })().finally(() => F.building.delete(k));
     F.building.set(k, got);
   }
   return got;
 }
 
-/** What a page shows of an older day beyond its papers: a change of one of these reaches what was read of it. */
-const FIGURES = ["stages", "parts", "day.summary", "day.stages", "day.depts", "day.machines", "day.attendance"];
 const hashesKept = (kept: string | null | undefined): FactHashes => { try { return JSON.parse(kept ?? "{}") as FactHashes; } catch { return {}; } }; // one fingerprint of the whole day, from before #1423
+const OF_SHIFT = (table: string) => table.startsWith("day.");
 const WAIT = { timeout: 60_000, maxWait: 30_000 };
 
-async function save(rd: number, f: DayFacts, hashes: FactHashes, at: number, ms: number): Promise<void> {
+async function save(rd: number, f: DayFacts, hashes: FactHashes, at: number, ms: number): Promise<boolean> {
   const day = dayDate(rd), ver = new Date(at);
   const moved = await prisma.$transaction(async (tx) => {
     // the day's row is locked: two builds of one day never interleave, and an older stamp never replaces a newer one
@@ -138,13 +148,15 @@ async function save(rd: number, f: DayFacts, hashes: FactHashes, at: number, ms:
     if (moved.includes("parts")) { await tx.factPart.deleteMany({ where: { day } }); await tx.factPart.createMany({ data: f.parts.map((p) => ({ day, ...p })) }); }
     if (moved.includes("papers")) { await tx.factPaper.deleteMany({ where: { day } }); await tx.factPaper.createMany({ data: f.papers.map((p) => ({ day, ...p })) }); }
     await saveShift(tx, day, f.whole, (table) => moved.includes(`day.${table}`));
-    // the Day / Night facts stand as they are till their own build (none of another engine)
-    const built = { ver, engineVer: ENG.VER, hash: JSON.stringify(hashes), shiftVer: same ? had.shiftVer : null, shiftHash: same ? had.shiftHash : null, ms, rows: f.stages.length + f.parts.length + f.papers.length + rowsOf(f.whole) };
+    // the Day / Night facts stand till their own build: not those of another engine, nor beside a whole day that moved
+    const shiftVer = same && !moved.some(OF_SHIFT) ? had.shiftVer : null;
+    const built = { ver, engineVer: ENG.VER, hash: JSON.stringify(hashes), shiftVer, shiftHash: same ? had.shiftHash : null, ms, rows: f.stages.length + f.parts.length + f.papers.length + rowsOf(f.whole) };
     await tx.factDay.upsert({ where: { day }, create: { day, ...built }, update: { ...built, ...(moved.length ? { createdAt: new Date() } : {}) } });
     return moved;
   }, WAIT);
   // after the rows stand: a page that read the day before them asks again
-  if (F.lent.delete(rd) && moved.some((k) => FIGURES.includes(k))) F.epoch++;
+  if (F.lent.delete(rd) && moved.length) F.epoch++;
+  return moved.some(OF_SHIFT);
 }
 
 type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
@@ -164,23 +176,27 @@ async function saveShift(tx: Tx, day: Date, f: ShiftFacts, moved: (table: ShiftT
 }
 
 /** Builds one day's Day and Night facts (a run of each shift), once its whole-day facts are of the same stamp. */
-function buildShifts(src: Source, rd: number, turn: EngineTurn = "page"): Promise<void> {
+function buildShifts(src: Source, rd: number, turn: EngineTurn = "page"): Promise<boolean> {
   const k = `${src.at}|${rd}|shifts`;
   let got = F.building.get(k);
   if (!got) {
     got = (async () => {
       const { shifts: all, hashes } = await src.shifts(rd, turn), day = dayDate(rd);
-      await prisma.$transaction(async (tx) => {
+      const moved = await prisma.$transaction(async (tx) => {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(974, ${rd}::int)`;
         const had = await tx.factDay.findUnique({ where: { day }, select: { ver: true, shiftHash: true } });
-        if (!had || had.ver.getTime() !== src.at) return; // the day's facts moved on (or are not built): its next build makes them
+        if (!had || had.ver.getTime() !== src.at) return false; // the day's facts moved on (or are not built): its next build makes them
         const was = hashesKept(had.shiftHash) as Record<string, string | FactHashes>;
+        let any = false;
         for (const [i, f] of all.entries()) {
           const kept = was[f.shift], now = hashes[i];
-          await saveShift(tx, day, f, (table) => typeof kept !== "object" || kept[table] !== now[table]);
+          await saveShift(tx, day, f, (table) => { const moved = typeof kept !== "object" || kept[table] !== now[table]; any ||= moved; return moved; });
         }
         await tx.factDay.update({ where: { day }, data: { shiftVer: new Date(src.at), shiftHash: JSON.stringify(Object.fromEntries(all.map((f, i) => [f.shift, hashes[i]]))) } });
+        return any;
       }, WAIT);
+      if (F.lentShifts.delete(rd) && moved) F.epoch++;
+      return moved;
     })().finally(() => F.building.delete(k));
     F.building.set(k, got);
   }
@@ -188,7 +204,7 @@ function buildShifts(src: Source, rd: number, turn: EngineTurn = "page"): Promis
 }
 
 /** Two days at a time: as many as the engine's threads take side by side on the server. */
-async function eachOf(days: number[], build: (rd: number) => Promise<void>): Promise<void> {
+async function eachOf(days: number[], build: (rd: number) => Promise<unknown>): Promise<void> {
   const rest = [...days], one = async () => { for (let rd = rest.shift(); rd !== undefined; rd = rest.shift()) await build(rd); };
   await Promise.all([one(), one()]);
 }
@@ -227,7 +243,9 @@ export async function factShiftsBuilt(from: string, to: string): Promise<void> {
   const days = await freshDays(from, to), src = await factsSource();
   if (!days.length || !src) return;
   const { whole, shifts, stand } = await currentDays(src);
-  await eachOf(missing(within(src, from, to), shifts, stand.shifts), async (rd) => { if (!whole.has(rd)) await buildDay(src, rd); await buildShifts(src, rd); });
+  const want = within(src, from, to);
+  for (const rd of want) if (!shifts.has(rd) && stand.shifts.has(rd)) F.lentShifts.add(rd);
+  await eachOf(missing(want, shifts, stand.shifts), async (rd) => { if (!whole.has(rd)) await buildDay(src, rd); await buildShifts(src, rd); });
 }
 
 const PERIOD = (days: Date[]) => ({ where: { day: { in: days } }, orderBy: [{ day: "asc" as const }, { id: "asc" as const }] });
@@ -344,7 +362,7 @@ export async function shiftFacts(day: string, shift: FactShiftWord) {
       if (shift) await buildShifts(src, rd);
       now = await currentDays(src);
       if (!ready(now)) continue;
-    } else if (!now.whole.has(rd)) F.lent.add(rd);
+    } else if (shift) { if (!now.shifts.has(rd)) F.lentShifts.add(rd); } else if (!now.whole.has(rd)) F.lent.add(rd);
     return readOnce(`${day}|${shift}|${now.rev.get(rd)}`, () => shiftRows(rd, shift));
   }
   return null;

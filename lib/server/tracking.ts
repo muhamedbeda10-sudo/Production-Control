@@ -594,7 +594,7 @@ function noteMove(h: Held): void {
   if (was) {
     const day = movedFrom(was.inp, h.inp);
     S.moves = [...S.moves, { from: was.at, at: h.at, day }].slice(-MOVES_KEPT);
-    for (const [rd, got] of was.dayFigures) if (rd < day) h.dayFigures.set(rd, got);
+    for (const [rd, got] of was.dayFigures) if (rd < day) { h.dayFigures.set(rd, got); got.catch(() => { if (h.dayFigures.get(rd) === got) h.dayFigures.delete(rd); }); }
   }
   S.last = { at: h.at, inp: h.inp, dayFigures: h.dayFigures };
 }
