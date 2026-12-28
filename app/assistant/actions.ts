@@ -14,7 +14,7 @@ export const stopAssistant = action(askIdSchema, { can: "assistant.use" }, ({ id
 
 export const decideAssistantCard = action(cardSchema, { can: "assistant.use" }, ({ id, save }, { user }) => decideCard(user, id, save), "save the change");
 
-export const mendAssistantCard = action(mendSchema, { can: "assistant.use" }, ({ id, edit, yes }, { user }) => mendCard(user, id, edit, yes), "put the row right");
+export const mendAssistantCard = action(mendSchema, { can: "assistant.use" }, ({ id, edit, yes }, { user }) => mendCard(user, id, edit, { yes }), "put the row right");
 
 export const changeAssistantTalk = action(talkSchema, { can: "assistant.use" }, (c, { user }) => changeTalk(user.id, c), "change the conversation");
 

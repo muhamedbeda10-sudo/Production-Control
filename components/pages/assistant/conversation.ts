@@ -161,8 +161,8 @@ export async function pressCard(card: CardShown, save: boolean): Promise<string 
   const r = await decideAssistantCard({ id: card.id, save }).catch(() => null);
   if (r?.ok) {
     swapCard(card.id, r.data);
-    // left, or made anew: the papers after it may hold other rows back now
-    if (card.paper && (!save || r.data.id !== card.id)) await besides(r.data);
+    // the papers beside it may hold other rows back now
+    if (card.paper) await besides(r.data);
     return r.data.error || null;
   }
   // it may have been saved although its reply was lost: the server says how it stands
@@ -178,7 +178,10 @@ async function besides(one: CardShown): Promise<void> {
   const on = held.asks.find((a) => a.cards.some((x) => x.id === one.id));
   if (!on || on.cards.filter((c) => c.paper).length < 2) return;
   const now = await read<AskShown>(`ask=${on.id}`);
-  if (now.ok) put(on.id, { ...now.data, cards: now.data.cards.map((c) => (c.id === one.id ? one : { ...c, error: c.error || (c.state === "waiting" && on.cards.find((x) => x.id === c.id)?.error) || "" })) });
+  if (now.ok) put(on.id, { ...now.data, cards: now.data.cards.map((c) => {
+    const was = on.cards.find((x) => x.id === c.id);
+    return c.id === one.id ? one : was && was.state !== "waiting" ? was : { ...c, error: c.error || was?.error || "" };
+  }) });
 }
 /** Papers saved with one press, one after the other in their order (#1419). One whose figures moved with the one before comes
  *  back made anew: still clear, it is saved as it was asked; else it waits for a look. */

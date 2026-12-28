@@ -240,7 +240,7 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", { timeout: 40_000
   });
 
   it("reads a photo, shows its rows, takes one put right, and records them with the photo at the press (#1372)", async () => {
-    const { cardsOf, decideCard, mendCard } = await import("@/lib/server/assistant/cards"), { keepPaper } = await import("@/lib/server/assistant/papers"), { actingAs } = await import("@/lib/server/auth");
+    const { decideCard, mendCard } = await import("@/lib/server/assistant/cards"), { keepPaper } = await import("@/lib/server/assistant/papers"), { actingAs } = await import("@/lib/server/auth");
     const me = (await actingAs(owner, async (user) => user))!, png = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), Buffer.from(`paper ${Date.now()}`)]);
     const file = await keepPaper(me, png, "night.png"), day = new Date(Date.now() - 3 * 86_400_000).toISOString().slice(0, 10);
     await expect(T.ask(other, { talk: null, question: "x", more: false, place: "", files: [file.id] }, model())).rejects.toThrow(/not kept/);
@@ -303,7 +303,7 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", { timeout: 40_000
       expect(many.cards[1].paper!.rows[0].held).toBeUndefined();
       expect(many.answer!.given).toMatchObject([{ kind: "owed", day }]);
       // a press on a paper with nothing new records nothing
-      const back = await mendCard(me, many.cards[0].id, null, true);
+      const back = await mendCard(me, many.cards[0].id, null, { yes: true });
       expect(back.paper!.rows[0].held).toBeUndefined();
       expect(await db.trackRow.count({ where: { tab: "extra" } })).toBe(before + 2);
       // the same row on two papers of one message waits on the first; what becomes of the first moves the second (#1419)
@@ -320,25 +320,31 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", { timeout: 40_000
       await leave((await cardsNow(trio.id))[0].id);
       expect((await cardsNow(trio.id)).map((x) => [x.state, !!x.paper!.rows[0].held])).toEqual([["discarded", false], ["waiting", false]]);
       await leave((await cardsNow(trio.id))[1].id);
-      // the later paper saved first: the row stays on the first one, and taken off it, it is said that it is recorded nowhere
-      const [w1, w2] = await Promise.all(["8", "9"].map((x) => keepPaper(me, Buffer.concat([png, Buffer.from(x)]), "night.png")));
-      const pair = await send(model(plate("P1", 21), call("prepare_records", { ...rows, paper: "P2", extra: [extra(21, "Side plate"), extra(3, "Lid")] }), text("Ready.")), `سجل ${ORDER}`, [w1.id, w2.id]);
-      expect(await press(pair.cards[1].id)).toMatchObject({ state: "done" });
-      const less = await mendCard(me, pair.cards[0].id, { kind: "extra", at: 0, cells: { qty: "20" } });
-      expect(less.error).toMatch(/night\.png was saved without a row/);
-      expect((await cardsOf(owner, [less.id])).get(less.id)!.error).toBe(less.error); // it stays said
-      const whole = await mendCard(me, less.id, { kind: "extra", at: 0, cells: { qty: "21" } });
-      expect([whole.error, whole.paper!.rows[0].held]).toEqual(["", undefined]);
-      let last = (await press(whole.id))!;
-      if (last.state === "waiting") last = (await press(last.id))!;
-      expect(last.state).toBe("done");
+      // the paper that is saved first has the row, and the other is compared again; so for a third
+      const [w1, w2, w3] = await Promise.all(["8", "9", "10"].map((x) => keepPaper(me, Buffer.concat([png, Buffer.from(x)]), "night.png"))), lid = (paper: string, qty: number, ...with_: object[]) => call("prepare_records", { ...rows, paper, extra: [...with_, extra(qty, "Lid")] });
+      const pair = await send(model(lid("P1", 5, extra(21, "Side plate")), lid("P2", 3, extra(21, "Side plate")), lid("P3", 6, extra(21, "Side plate")), text("Ready.")), `سجل ${ORDER}`, [w1.id, w2.id, w3.id]);
+      expect(await heldNow(pair.id)).toEqual([false, true, true]);
+      const taken = (await press(pair.cards[1].id))!;
+      expect(taken).toMatchObject({ state: "done", paper: { rows: [{}, {}] } });
+      expect(taken.paper!.rows[0].held).toBeUndefined();
       expect(await db.trackRow.count({ where: { tab: "extra" } })).toBe(before + 4);
+      expect(await heldNow(pair.id)).toEqual([true, false, true]);
+      for (const x of [2, 0]) expect(await press((await cardsNow(pair.id))[x].id)).toMatchObject({ state: "done" });
+      expect(await db.trackRow.count({ where: { tab: "extra" } })).toBe(before + 6);
+      // said to be another work and saved first, it leaves the same row of the paper before it alone
+      const [v1, v2] = await Promise.all(["11", "12"].map((x) => keepPaper(me, Buffer.concat([png, Buffer.from(x)]), "night.png")));
+      const both = await send(model(lid("P1", 8, extra(31, "Side plate")), lid("P2", 9, extra(31, "Side plate")), text("Ready.")), `سجل ${ORDER}`, [v1.id, v2.id]);
+      const other2 = await mendCard(me, both.cards[1].id, { kind: "extra", at: 0, cells: null, back: true });
+      expect(await press(other2.id)).toMatchObject({ state: "done" });
+      expect(await heldNow(both.id)).toEqual([false, false]);
+      expect(await press((await cardsNow(both.id))[0].id)).toMatchObject({ state: "done" });
+      expect(await db.trackRow.count({ where: { tab: "extra" } })).toBe(before + 10);
       // prepared once more by the model itself, the one after it is looked at again too, and the replaced card waits no more
       const redo = await send(model(plate("P1"), plate("P2"), plate("P1", 13), text("Ready.")), "سجل دول", [q3.id, q2.id]);
       expect(await heldNow(redo.id)).toEqual([false, false]);
       expect(redo.cards.map((x) => x.paper!.rows[0].cells.qty)).toEqual(["13", "11"]);
       expect((await waitingPapers(owner)).filter((p) => p.extra.some((x) => x.item === "Side plate"))).toHaveLength(2);
-      expect(await db.trackRow.count({ where: { tab: "extra" } })).toBe(before + 4);
+      expect(await db.trackRow.count({ where: { tab: "extra" } })).toBe(before + 10);
       // sent once more, it is said that this very file is recorded; and the talk goes on letter for letter
       await send(model(text("It is recorded already.")), "متسجلة ولا لأ؟", [file.id], r.talk);
       expect(JSON.stringify(asked.at(-1)!.at(-1))).toMatch(/P1 is the very file of a paper recorded on/);

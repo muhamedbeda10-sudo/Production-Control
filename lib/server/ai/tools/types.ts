@@ -1,6 +1,6 @@
 import "server-only";
 import type { User } from "@prisma/client";
-import type { Beside, Gave } from "@/lib/server/paperHold";
+import type { Beside, Rows } from "@/lib/server/paperHold";
 import type { AiDomain } from "@/lib/domain/aiGuides";
 import type { ObjectSchema } from "@/lib/domain/aiInput";
 import type { ProductLine } from "@/lib/domain/lines";
@@ -31,7 +31,7 @@ export interface ToolCtx {
   /** A paper whose card shows its rows (#1419): what is recorded already is held back on it, not refused; the papers that
    *  wait beside it are compared with it too. */
   papersBeside?: readonly Beside[];
-  /** The papers that were saved without rows this one has. */ paperGave?: readonly Gave[];
+  /** Rows recorded from the papers after it that the person said are another work than its own. */ papersApart?: Rows;
 }
 
 export interface ReadResult {
