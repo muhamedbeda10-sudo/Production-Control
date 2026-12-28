@@ -43,7 +43,7 @@ export const RECORDS_INPUT: ObjectSchema = obj({
   attendance: {
     type: "array", maxItems: 30, description: "a row for each department", items: obj({
       dept: str("as paper_guide lists it"), present: count("people present"), absent: count("people absent"), vacation: count("people on vacation"), rental: count("rented workers"),
-      overtime: count("hours of overtime"), leadman: count("leadmen"), note: NAMES.note, sure: NAMES.sure, place: NAMES.place, record_anyway: NAMES.record_anyway, ...ELSEWHERE,
+      overtime: count("hours of overtime"), leadman: count("leadmen"), note: str("the machine first when the paper is of one machine, then one short line only for what is not in the row", 300), sure: NAMES.sure, place: NAMES.place, record_anyway: NAMES.record_anyway, ...ELSEWHERE,
       replace: { type: "boolean", description: "only after the person said to replace the department's typed figure" },
     }, ["dept", "present"]),
   },

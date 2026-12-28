@@ -1,6 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import type { AiAction, User } from "@prisma/client";
+import type { AiAction, Prisma, User } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { actionCard } from "@/lib/domain/aiActions";
 import { Refused } from "@/lib/domain/assistant/ask";
@@ -16,7 +16,7 @@ import { toolAllowed, toolOpen } from "@/lib/server/ai/tools/types";
 import { UserError } from "@/lib/server/errors";
 import { logError } from "@/lib/server/errorLog";
 import { paperMoved } from "@/lib/server/ai/tools/recordActions";
-import type { Beside } from "@/lib/server/paperHold";
+import type { Beside, Gave } from "@/lib/server/paperHold";
 import { paperUrl } from "@/lib/server/uploads";
 import { paperDay } from "@/lib/server/tracking";
 import type { Desk } from "./tools";
@@ -107,14 +107,16 @@ export function asWhoAsked(d: Desk, tool: (typeof AI_TOOLS)[number], input: Reco
 const nameIn = (snapshot: unknown): string => (snapshot as { files?: { name: string }[] } | null)?.files?.[0]?.name ?? "the typed rows";
 /** The cards that hold a row of this paper back, while they wait to be recorded. */
 const holdersIn = (snapshot: unknown): number[] => ROW_KINDS.flatMap((k) => (snapshot as { by?: Partial<Record<string, (number | null)[]>> } | null)?.by?.[k] ?? []).filter((x): x is number => x !== null);
+/** The papers saved without a row that this one has. */
+const gaveIn = (snapshot: unknown): Gave[] => (snapshot as { gave?: Gave[] } | null)?.gave ?? [];
 /** The papers among these cards, in their order, with the rows each will record: a new one is compared with them, so one
  *  piece of work on two papers of one message is recorded once (#1419). One that was left or replaced has no say. */
 async function papersIn(userId: number, ids: readonly number[]): Promise<Beside[]> {
   const rows = ids.length ? await prisma.aiAction.findMany({ where: { id: { in: [...ids] }, userId, tool: RECORDS, status: { in: ["proposed", "executing", "executed"] } }, select: { id: true, status: true, snapshot: true } }) : [];
   return ids.flatMap((id) => {
-    const r = rows.find((x) => x.id === id), s = r?.snapshot as unknown as (Partial<Beside> & { left?: Beside["held"] }) | undefined;
+    const r = rows.find((x) => x.id === id), s = r?.snapshot as unknown as (Partial<Omit<Beside, "held">> & { left?: Beside["held"] }) | undefined;
     // what is recorded already stands among the recorded rows
-    return r && s ? [{ id, name: nameIn(s), held: s.left ?? [], ...(r.status === "executed" ? { log: [], att: [], extra: [] } : { log: s.log ?? [], att: s.att ?? [], extra: s.extra ?? [] }) }] : [];
+    return r && s ? [{ id, name: nameIn(s), held: s.left ?? { log: [], extra: [] }, ...(r.status === "executed" ? { log: [], att: [], extra: [] } : { log: s.log ?? [], att: s.att ?? [], extra: s.extra ?? [] }) }] : [];
   });
 }
 /** Every paper whose rows wait for this person's press: under an answer they were shown, or among `also`. */
@@ -135,7 +137,7 @@ async function relook(user: User, cards: readonly number[], after: number, now: 
     const papersBeside = await papersIn(user.id, ids.slice(0, i));
     if (!(await paperMoved(was.input, was.snapshot, papersBeside))) continue;
     const checked = checkToolInput(tool, was.input as Record<string, unknown>);
-    const got = checked.ok ? await tool.run(checked.input, { user, hidden, now, todayISO: factoryDayISO(now), toolUseId: `${MARK}${randomUUID()}`, papersBeside }) : null;
+    const got = checked.ok ? await tool.run(checked.input, { user, hidden, now, todayISO: factoryDayISO(now), toolUseId: `${MARK}${randomUUID()}`, papersBeside, paperGave: gaveIn(was.snapshot) }) : null;
     // it stays as it was, and its press looks once more
     if (!got?.ok || !got.action) continue;
     await swap(ids[i], got.action.id);
@@ -231,9 +233,10 @@ export async function decideCard(user: User, id: number, save: boolean): Promise
     if (anew) return { ...anew, error: "Other records came in since, so the figures were taken again. Look at them and press once more." };
   }
   if (!r.ok) throw new UserError(r.error);
-  const card = (await cardsOf(user.id, [id])).get(id)!, left = card.state === "discarded" && !!shown.paper, lost = left ? await heldFor(user.id, under.cards, id) : "";
+  const card = (await cardsOf(user.id, [id])).get(id)!, left = card.state === "discarded" && !!shown.paper, lost = left ? await heldFor(user.id, id) : "";
   if (left) await after(user, id, new Date());
-  return lost ? { ...card, error: `${lost} was saved without the rows that this paper has too. They are recorded nowhere now: send it again to record them.` } : card;
+  if (card.state === "done" && shown.paper) await passOn(user.id, id);
+  return lost ? { ...card, error: nowhere(lost) } : card;
 }
 
 const papersNow = (userId: number, ids: readonly number[]) => prisma.aiAction.findMany({ where: { id: { in: [...ids] }, userId, tool: RECORDS }, select: { id: true, status: true, snapshot: true } });
@@ -243,10 +246,17 @@ async function freed(userId: number, id: number): Promise<boolean> {
   return holders.length > 0 && (await papersNow(userId, holders)).some((p) => !["proposed", "executing", "executed"].includes(p.status));
 }
 /** The paper that was saved without its rows because this one had them. */
-const heldFor = async (userId: number, cards: readonly number[], id: number): Promise<string> => {
-  const one = (await papersNow(userId, cards)).find((p) => p.status === "executed" && holdersIn(p.snapshot).includes(id));
-  return one ? nameIn(one.snapshot) : "";
-};
+const heldFor = async (userId: number, id: number): Promise<string> => gaveIn((await papersNow(userId, [id]))[0]?.snapshot).map((g) => g.name).join(", ");
+const nowhere = (name: string): string => `${name} was saved without a row that this paper had too. It is recorded nowhere now: put it back here, or send that paper again.`;
+/** A paper saved without the rows that another card has: said on that card, so they are recorded there whatever comes. */
+async function passOn(userId: number, id: number): Promise<void> {
+  const saved = (await papersNow(userId, [id]))[0]?.snapshot as { leftTo?: ({ card: number } & Omit<Gave, "name">)[] } | null;
+  for (const { card, ...rows } of saved?.leftTo ?? []) await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT 1 FROM "AiAction" WHERE "id" = ${card} FOR UPDATE`;
+    const to = await tx.aiAction.findFirst({ where: { id: card, userId, tool: RECORDS, status: { not: "executed" } }, select: { snapshot: true } });
+    if (to) await tx.aiAction.update({ where: { id: card }, data: { snapshot: { ...(to.snapshot as object), gave: [...gaveIn(to.snapshot), { name: nameIn(saved), ...rows }] } as unknown as Prisma.InputJsonValue } });
+  });
+}
 
 /** The card in the answer it stands under, in the place of the old one; two of one answer at once, one after the other. */
 async function put(under: number, was: { id: number; status: string }, made: number, now: Date): Promise<void> {
@@ -283,12 +293,13 @@ export async function mendCard(user: User, id: number, edit: RowEdit | null, yes
   if (!toolOpen(tool, hidden) || !toolAllowed(tool, user, checked.input)) throw new UserError("Your account may not record papers.");
   // the papers before it keep their rows; the ones after it gave way to it when they were made
   const papersBeside = await papersIn(user.id, under.cards.slice(0, under.cards.indexOf(id)));
-  const got = await tool.run(checked.input, { user, hidden, now, todayISO: factoryDayISO(now), toolUseId: `${MARK}${randomUUID()}`, papersBeside });
+  const got = await tool.run(checked.input, { user, hidden, now, todayISO: factoryDayISO(now), toolUseId: `${MARK}${randomUUID()}`, papersBeside, paperGave: gaveIn(was.snapshot) });
   if (!got.ok || !got.action) throw new UserError(got.text);
   const made = got.action.id;
   try { await put(under.id, was, made, now); } catch (e) { await replaced(prisma, made, now); throw e; }
   await after(user, made, now);
-  return (await cardsOf(user.id, [made])).get(made)!;
+  const card = (await cardsOf(user.id, [made])).get(made)!, lost = ((await papersNow(user.id, [made]))[0]?.snapshot as { lost?: string[] } | null)?.lost ?? [];
+  return lost.length ? { ...card, error: nowhere(lost.join(", ")) } : card;
 }
 
 /** What became of the cards of this talk, for the model: it does not see the presses. */

@@ -190,7 +190,8 @@ export async function pressPapers(cards: readonly CardShown[]): Promise<void> {
   const places = cards.map((c) => { const on = held.asks.find((a) => a.cards.some((x) => x.id === c.id)); return { c, now: () => held.asks.find((a) => a.id === on?.id)?.cards[on!.cards.findIndex((x) => x.id === c.id)] }; });
   for (const [i, { c, now }] of places.entries()) {
     if (mine !== turn) break;
-    const asked = (x: CardShown | undefined): x is CardShown => !!x && x.state === "waiting" && (x.id === c.id || (!!x.paper && (paperIs(x.paper) === "clear" || (!!c.paper && paperIs(x.paper) === paperIs(c.paper))) && newRows(x.paper) > 0));
+    // made anew it is still what was asked for when nothing on it asks for a look that was not seen
+    const asked = (x: CardShown | undefined): x is CardShown => !!x && x.state === "waiting" && (x.id === c.id || (!!x.paper && (paperIs(x.paper) === "clear" || JSON.stringify(x.paper.rows) === JSON.stringify(c.paper?.rows)) && newRows(x.paper) > 0));
     const first = now();
     if (asked(first)) await pressCard(first, true);
     const anew = now();

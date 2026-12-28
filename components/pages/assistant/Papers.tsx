@@ -27,7 +27,13 @@ export function paperName(p: PaperShown): string {
 const howMany = (n: number, one: string, many: string): string => `${formatFigure(n)} ${n === 1 ? one : many}`;
 
 export default function Papers({ cards, onCard, onMend }: { cards: readonly PaperOf[]; onCard: (card: CardShown, save: boolean) => void; onMend: (card: CardShown, edit: RowEdit | null, yes?: boolean) => Promise<Mend> }) {
-  const { saving } = useHeld(), [at, setAt] = useState<number | null>(null);
+  const { saving } = useHeld(), [at, setAt] = useState<number | null>(null), [typing, setTyping] = useState<readonly number[]>([]), [told, setTold] = useState(false);
+  // what is typed in an open row is not on its card yet, and would be lost with the press
+  const press = (of: readonly PaperOf[]) => {
+    const row = typing.find((i) => cards[i] && of.includes(cards[i]));
+    setTold(row !== undefined);
+    if (row === undefined) void pressPapers(of); else setAt(row);
+  };
   const waits = cards.filter((c) => c.state === "waiting"), clear = waits.filter((c) => paperIs(c.paper) === "clear"), look = waits.filter((c) => paperIs(c.paper) === "look");
   const rows = (of: readonly PaperOf[]) => of.reduce((n, c) => n + newRows(c.paper), 0);
   const saved = cards.filter((c) => c.state === "done"), held = cards.reduce((n, c) => n + c.paper.rows.length - newRows(c.paper), 0);
@@ -48,14 +54,15 @@ export default function Papers({ cards, onCard, onMend }: { cards: readonly Pape
                 <ChevronDown size={16} aria-hidden />
               </button>
               {/* what is typed in a row stays while its paper is folded */}
-              <div hidden={!open}><PaperCard card={c} paper={c.paper} onCard={onCard} onMend={onMend} /></div>
+              <div hidden={!open}><PaperCard card={c} paper={c.paper} onCard={onCard} onMend={onMend} onTyping={(on) => { setTyping((was) => (on ? [...was, i] : was.filter((x) => x !== i))); if (!on) setTold(false); }} /></div>
             </li>
           );
         })}
       </ul>
       {saving ? <Progress value={saving.done} of={saving.of} label="Recording the papers" /> : (clear.length > 0 || look.length > 0) && <footer>
-        {clear.length > 0 && <Button variant="main" onClick={() => void pressPapers(clear)}>Record {howMany(clear.length, "clear paper", "clear papers")}, {howMany(rows(clear), "row", "rows")}</Button>}
-        {look.length > 0 && <Button onClick={() => void pressPapers([...clear, ...look])}>{clear.length ? `Record all ${formatFigure(clear.length + look.length)}, also those to look at` : `Record ${howMany(look.length, "paper", "papers")} to look at, ${howMany(rows(look), "row", "rows")}`}</Button>}
+        {told && <p role="alert">A row of the open paper is being changed. Check it again or leave it, then record.</p>}
+        {clear.length > 0 && <Button variant="main" onClick={() => press(clear)}>Record {howMany(clear.length, "clear paper", "clear papers")}, {howMany(rows(clear), "row", "rows")}</Button>}
+        {look.length > 0 && <Button onClick={() => press(waits.filter((c) => clear.includes(c) || look.includes(c)))}>{clear.length ? `Record all ${formatFigure(clear.length + look.length)}, also those to look at` : `Record ${howMany(look.length, "paper", "papers")} to look at, ${howMany(rows(look), "row", "rows")}`}</Button>}
       </footer>}
     </section>
   );

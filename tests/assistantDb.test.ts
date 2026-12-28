@@ -320,12 +320,24 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", { timeout: 40_000
       await leave((await cardsNow(trio.id))[0].id);
       expect((await cardsNow(trio.id)).map((x) => [x.state, !!x.paper!.rows[0].held])).toEqual([["discarded", false], ["waiting", false]]);
       await leave((await cardsNow(trio.id))[1].id);
+      // the later paper saved first: the row stays on the first one, and taken off it, it is said that it is recorded nowhere
+      const [w1, w2] = await Promise.all(["8", "9"].map((x) => keepPaper(me, Buffer.concat([png, Buffer.from(x)]), "night.png")));
+      const pair = await send(model(plate("P1", 21), call("prepare_records", { ...rows, paper: "P2", extra: [extra(21, "Side plate"), extra(3, "Lid")] }), text("Ready.")), `سجل ${ORDER}`, [w1.id, w2.id]);
+      expect(await press(pair.cards[1].id)).toMatchObject({ state: "done" });
+      const less = await mendCard(me, pair.cards[0].id, { kind: "extra", at: 0, cells: { qty: "20" } });
+      expect(less.error).toMatch(/night\.png was saved without a row/);
+      const whole = await mendCard(me, less.id, { kind: "extra", at: 0, cells: { qty: "21" } });
+      expect([whole.error, whole.paper!.rows[0].held]).toEqual(["", undefined]);
+      let last = (await press(whole.id))!;
+      if (last.state === "waiting") last = (await press(last.id))!;
+      expect(last.state).toBe("done");
+      expect(await db.trackRow.count({ where: { tab: "extra" } })).toBe(before + 4);
       // prepared once more by the model itself, the one after it is looked at again too, and the replaced card waits no more
       const redo = await send(model(plate("P1"), plate("P2"), plate("P1", 13), text("Ready.")), "سجل دول", [q3.id, q2.id]);
       expect(await heldNow(redo.id)).toEqual([false, false]);
       expect(redo.cards.map((x) => x.paper!.rows[0].cells.qty)).toEqual(["13", "11"]);
       expect((await waitingPapers(owner)).filter((p) => p.extra.some((x) => x.item === "Side plate"))).toHaveLength(2);
-      expect(await db.trackRow.count({ where: { tab: "extra" } })).toBe(before + 2);
+      expect(await db.trackRow.count({ where: { tab: "extra" } })).toBe(before + 4);
       // sent once more, it is said that this very file is recorded; and the talk goes on letter for letter
       await send(model(text("It is recorded already.")), "متسجلة ولا لأ؟", [file.id], r.talk);
       expect(JSON.stringify(asked.at(-1)!.at(-1))).toMatch(/P1 is the very file of a paper recorded on/);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { Button, Field, Fold, NumberInput, Proposal, Select, TextInput } from "hadi-ui";
 import type { CardShown } from "@/lib/domain/assistant/changes";
@@ -33,11 +33,13 @@ type OnCard = (card: CardShown, save: boolean) => void;
 type OnMendCard = (card: CardShown, edit: RowEdit | null, yes?: boolean) => Promise<Mend>;
 
 /** The card of a paper: its new rows, those recorded before, what moves on the orders, then the press that records them. */
-export function PaperCard({ card, paper, onCard, onMend }: { card: CardShown; paper: PaperShown; onCard: OnCard; onMend: OnMendCard }) {
+export function PaperCard({ card, paper, onCard, onMend, onTyping }: { card: CardShown; paper: PaperShown; onCard: OnCard; onMend: OnMendCard; /** A row of it is open. */ onTyping?: (on: boolean) => void }) {
   const [at, setAt] = useState<string | null>(null), [told, setTold] = useState(false);
   const mend: OnMend = (e, yes) => onMend(card, e, yes), open = card.state === "waiting", over = card.state === "old" || card.state === "failed";
   // nothing new on it: its rows are put back first, then recorded as any other
   const all = useMend(mend), again = open && paperIs(paper) === "again";
+  const typing = open && at !== null;
+  useEffect(() => { onTyping?.(typing); }, [typing]); // eslint-disable-line react-hooks/exhaustive-deps -- told when a row opens or closes alone
   return (
     <div>
       <div className={over ? "new-card-over" : undefined}><Proposal title={card.title} changes={card.changes} state={all.busy ? "busy" : card.state} applyLabel={again ? "Put the rows back" : card.save} onDiscard={() => onCard(card, false)}

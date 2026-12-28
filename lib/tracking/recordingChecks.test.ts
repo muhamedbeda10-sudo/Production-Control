@@ -53,10 +53,18 @@ describe("LOG-1: two lines of one paper are two lines; a paper read again is cau
     expect(f.log.map(why)).toEqual([null, null, null, ["twice in this review"]]);
   });
 
+  it("tells the same work from another quantity or crew (#1419)", () => {
+    const was = { ...EMPTY, log: [logCells(tx(), "a.jpg")], att: [attCells(att({ note: "B4-09" }), "a.jpg")], machines: [{ name: "Bodor 1 (B4-09)", code: "B4-09" }] };
+    const same = (l: Partial<LogDraft>, a: Partial<AttDraft>, file = false) => { const f = paperFlags(was, [logCells(tx(l), "b.jpg")], [attCells(att(a), "b.jpg")], { log: [file], att: [file] }); return [!!f.log[0]?.same, !!f.att[0]?.same]; };
+    expect(same({}, { note: "B4-09 crew" })).toEqual([true, true]);
+    expect(same({ qty: 5 }, {})).toEqual([false, false]);
+    expect(same({ qty: 5 }, {}, true)).toEqual([false, true]);
+    expect(same({}, { note: "B4-09", present: 3 }, true)).toEqual([true, false]);
+  });
   it("a paper recorded before flags each of its rows; a flagged row needs its own tick", () => {
     const f = paperFlags(EMPTY, [logCells(tx(), "p.jpg"), logCells(lv(), "q.jpg")], [attCells(att(), "p.jpg")], { log: [true, false], att: [true] });
     expect(f.log.map(why)).toEqual([[PAPER_AGAIN], null]);
-    expect(f.att[0]).toEqual({ why: [PAPER_AGAIN], again: true, replaces: false, same: true });
+    expect(f.att[0]).toEqual({ why: [PAPER_AGAIN], again: true, replaces: false });
     expect(flagStops(f.log[0], {})).toBe(true);
     expect(flagStops(f.log[0], { anyway: true })).toBe(false);
     expect(flagStops(f.log[1], {})).toBe(false);

@@ -1544,12 +1544,16 @@ export async function machineOutputView(from: string | null, to: string | null):
 
 /** The extra-work rows already recorded (live) on the rows' days, or twice among them: flagged as Confirm flags them. */
 export async function extraRowFlags(extra: readonly ExtraDraft[]): Promise<(string[] | null)[]> {
-  if (!extra.length) return [];
-  const cells = extra.map((r) => extraCells(r, ""));
-  const days = [...new Set(cells.map((c) => c[0]).filter((c): c is number => typeof c === "number"))];
-  const held = await prisma.trackRow.findMany({ where: { ...COUNTED, tab: EXTRA_TAB, voidedAt: null }, select: { cells: true } });
-  return extraFlags(held.map((r) => r.cells as Cell[]).filter((c) => days.includes(Math.floor(Number(c[0])))), cells);
+  return extra.length ? extraFlags(await extraRecorded(extra), extra.map((r) => extraCells(r, ""))) : [];
 }
+/** The live extra-work lines of these rows' days. */
+export async function extraRecorded(extra: readonly ExtraDraft[]): Promise<Cell[][]> {
+  const days = [...new Set(extra.map((r) => extraCells(r, "")[0]).filter((c): c is number => typeof c === "number"))];
+  const held = days.length ? await prisma.trackRow.findMany({ where: { ...COUNTED, tab: EXTRA_TAB, voidedAt: null }, select: { cells: true } }) : [];
+  return held.map((r) => r.cells as Cell[]).filter((c) => days.includes(Math.floor(Number(c[0]))));
+}
+/** Whether one of these files is the paper of a recording that still counts. */
+export const paperRecorded = async (hashes: readonly string[]): Promise<boolean> => hashes.length > 0 && (await recordedPapers(prisma, hashes)).size > 0;
 
 /** Extra work (ADR 0090) of a period (days as YYYY-MM-DD, both ends kept), voided rows left out. */
 export async function extraWorkOf(from: string, to: string): Promise<LogEntry[]> {

@@ -11,7 +11,7 @@ const h = vi.hoisted(() => ({
   ahead: [] as string[][],
   flags: null as null | { log: unknown[]; att: unknown[] },
   recorded: [] as unknown[],
-  was: [] as unknown[],
+  was: [] as unknown[], extraWas: [] as unknown[][], fileWas: false,
   logReview: null as unknown,
   logSaved: [] as unknown[],
   logRow: null as unknown[] | null,
@@ -34,7 +34,7 @@ vi.mock("@/lib/server/auth", () => ({ hiddenTabsOf: () => new Set(), hasPerm: (_
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 vi.mock("@/lib/server/tracking", () => ({
   inputsStamp: async () => h.stamp,
-  extraRowFlags: async (extra: unknown[]) => extra.map(() => null),
+  extraRowFlags: async (extra: unknown[]) => extra.map(() => null), extraRecorded: async () => h.extraWas, paperRecorded: async () => h.fileWas,
   recordedRows: async () => h.was, engineTracker: async () => null, paperMachines: async () => [],
   logRowCells: async () => h.logRow,
   attRowCells: async () => h.attRow,
@@ -198,14 +198,35 @@ describe("ADR 0061: propose_record_papers", () => {
     expect([s.log.map((r) => !!r.anyway), s.att.map((r) => [!!r.anyway, !!r.replace])]).toEqual([[true, false], [[true, false], [true, true]]]);
   });
   it("holds a row back for a paper beside it, and one recorded row for one row over the message (#1419)", async () => {
-    const row = input.production[0], draft = chatDrafts({ production: [row] }, ctx.now, false).log[0], beside = (more: object) => ({ ...ctx, papersBeside: [{ id: 5, name: "a.jpg", log: [], att: [], extra: [], held: [], ...more }] });
+    const row = input.production[0], draft = chatDrafts({ production: [row] }, ctx.now, false).log[0], beside = (more: object) => ({ ...ctx, papersBeside: [{ id: 5, name: "a.jpg", log: [], att: [], extra: [], held: { log: [], extra: [] }, ...more }] });
     h.flags = null;
     const by = async (c: object) => ((await rec.prepare({ production: [row] }, c as ToolCtx)) as Proposal).snapshot as unknown as { by: { production: unknown[] }; held: { production: unknown[] } };
     expect(await by(beside({ log: [draft] }))).toMatchObject({ by: { production: [5] }, held: { production: [expect.stringMatching(/a\.jpg beside it/)] } });
     h.was = [{ day: draft.date, shift: draft.shift, stage: draft.stage, machine: draft.machine, part: draft.part, partsNo: draft.partsNo, qty: draft.qty, mo: draft.mo, bom: "", fg: "", note: "", source: "r.jpg", voided: null }];
     expect(await by(beside({}))).toMatchObject({ by: { production: [null] }, held: { production: [expect.stringMatching(/r\.jpg/)] } });
-    expect(await by(beside({ held: [draft] }))).toMatchObject({ held: { production: [null] } });
+    expect(await by(beside({ held: { log: [draft], extra: [] } }))).toMatchObject({ held: { production: [null] } });
+    // a paper that was saved without this row, because it is here: it is not held back, whatever is recorded
+    const gave = [{ name: "c.jpg", log: [draft], att: [], extra: [] }];
+    expect(await by({ ...beside({}), paperGave: gave })).toMatchObject({ held: { production: [null] }, lost: [] });
     h.was = [];
+    // and taken off this one it is recorded nowhere
+    expect(((await rec.prepare({ production: [{ ...row, qty: 3 }] }, { ...beside({}), paperGave: gave } as ToolCtx)) as Proposal).snapshot).toMatchObject({ lost: ["c.jpg"] });
+  });
+  it("extra work: one recorded line answers for one row over the message, and a file recorded before marks its new rows (#1419)", async () => {
+    const e = { line: "TR", stage: "Cutting", item: "Plate", qty: 5, kind: "Recut", date: "2026-12-12", shift: "Day" }, d = chatDrafts({ extra: [e] } as never, ctx.now, false).extra[0], held = (await import("@/lib/tracking/extraWork")).extraCells(d, "");
+    const run = async (near: object[]) => ((await rec.prepare({ extra: [e] } as never, { ...ctx, papersBeside: near } as ToolCtx)) as Proposal).snapshot as unknown as { held: { extra: unknown[] }; said: { extra: string[][] } };
+    h.flags = null; h.extraWas = [held];
+    expect((await run([])).held.extra).toEqual([expect.stringMatching(/^Recorded already/)]);
+    expect((await run([{ id: 5, name: "a.jpg", log: [], att: [], extra: [], held: { log: [], extra: [d] } }])).held.extra).toEqual([null]);
+    h.extraWas = []; h.fileWas = true;
+    expect(await run([])).toMatchObject({ held: { extra: [null] }, said: { extra: [["This paper was recorded before"]] } });
+    h.fileWas = false;
+  });
+  it("half a yes to a typed attendance figure still says that it is replaced (#1419)", async () => {
+    h.flags = { log: [], att: [{ why: ["already typed on Shifts: 9 present, recording this paper's replaces it", "possible repeat: x"], again: true, replaces: true }] };
+    const s = ((await rec.prepare({ attendance: [{ day: "2026-12-12", shift: "Day", dept: "Welding TX", present: 12, record_anyway: true }] } as never, { ...ctx, papersBeside: [] })) as Proposal).snapshot as unknown as { said: { attendance: string[][] } };
+    expect(s.said.attendance[0].join()).toMatch(/replaces it/);
+    h.flags = null;
   });
   it("attendance: each question asks for its own tick, and the card says which happens (ADR 0133)", async () => {
     const row = { day: "2026-12-12", shift: "Day", dept: "Welding TX", present: 12 }, yes = (t: object) => rec.prepare({ attendance: [{ ...row, ...t }] }, ctx);

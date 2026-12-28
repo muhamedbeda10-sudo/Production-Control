@@ -332,8 +332,8 @@ const blankCell = (c: Cell | undefined) => c === "" || c === null || c === undef
 
 /** Why a reviewed row is not simply recorded: the reasons, and which of the two ticks each asks for (ADR 0133): `again` =
  *  "record anyway" (it looks recorded already), `replaces` = "replace the typed figure" (it takes the place of a figure
- *  typed on Shifts). A tick passes its own question only. `same`: its very work is recorded with these figures, or its
- *  paper was, and no other quantity or crew stands beside it (#1419). Null: clean. */
+ *  typed on Shifts). A tick passes its own question only. `same`: its very work is recorded with these figures, not
+ *  another quantity or crew (#1419). Null: clean. */
 export interface RowFlag { why: string[]; again: boolean; replaces: boolean; same?: true }
 export interface PaperFlags { log: (RowFlag | null)[]; att: (RowFlag | null)[]; /** extra work (ADR 0090), set by the recording */ extra?: (RowFlag | null)[] }
 /** The rows already recorded that a review is checked against (live rows only: a voided row counts for nothing). */
@@ -367,6 +367,8 @@ export function noteMachines(cells: readonly Cell[], machines: readonly MachineN
 }
 const ATT_FIGURE_COLS = [ATT.present, ATT.absent, ATT.vacation, ATT.rental, ATT.overtime, ATT.leadman] as const;
 const figuresOf = (cells: readonly Cell[]) => ATT_FIGURE_COLS.map((i) => Number(cells[i]) || 0).join("|");
+/** One department shift with the same figures. */
+export const samePeople = (a: readonly Cell[], b: readonly Cell[]): boolean => attKeyOf(a) === attKeyOf(b) && figuresOf(a) === figuresOf(b);
 const presentWords = (cells: readonly Cell[]) => `${blankCell(cells[ATT.present]) ? "no" : cells[ATT.present]} present`;
 /** Why an attendance row looks like another one of its department's shift, or null (the one rule: a paper recorded, a row
  *  typed, put back or fixed): one of them typed on Shifts (it stands for the whole shift, papers add up beside it); the
@@ -423,7 +425,7 @@ export function paperFlags(held: HeldRows, log: readonly (readonly Cell[])[], at
     if (!why.length && overlap.length) why.push(`check repeated parts # ${overlap.join(", ")} with the same quantity`);
     inLog.add(f);
     if (samePaper.log[i]) why.push(PAPER_AGAIN);
-    return flag(why, full.has(f) || !!samePaper.log[i]);
+    return flag(why, full.has(f));
   });
   const attHeld = new Map<string, (readonly Cell[])[]>(), asked = new Set(att.map(attKeyOf));
   for (const r of held.att) {
@@ -437,8 +439,9 @@ export function paperFlags(held: HeldRows, log: readonly (readonly Cell[])[], at
     if (inAtt.has(k)) why.push("this department's shift is twice in this review");
     inAtt.add(k);
     if (samePaper.att[i]) why.push(PAPER_AGAIN);
-    // the same people, not another crew of the department or a figure put right
-    const again = samePaper.att[i] || same.some((r) => figuresOf(r) === figuresOf(c) && (isTypedAtt(r) || attRepeat(c, r, held.machines ?? []) !== null));
+    // the same people: typed with these figures, on this very paper, or of a machine both notes name. Two crews of a
+    // department are often of one size, so equal figures alone say nothing
+    const mine = noteMachines(c, held.machines ?? []), again = same.some((r) => figuresOf(r) === figuresOf(c) && (isTypedAtt(r) || samePaper.att[i] || [...noteMachines(r, held.machines ?? [])].some((m) => mine.has(m))));
     return flag(why, again, typed && `already typed on Shifts: ${presentWords(typed)}, recording this paper's replaces it`);
   });
   return { log: logFlags, att: attFlags };

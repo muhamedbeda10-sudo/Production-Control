@@ -4,7 +4,7 @@ import { FIGURE_SCREENS } from "@/lib/server/refresh";
 import { dayPapers, attRowCells, inputsStamp, logRowCells, logView, mtrPageView, reviewInputsChange, reviewLogChange, saveLogChange, trackingInputs } from "@/lib/server/tracking";
 import { intakeVocabInForce } from "@/lib/server/intakeVocab";
 import { addRecordingPaper, turnRecordingPaper, checkPaperRows, recordingPapers, paperRowWarnings, paperSourceOf, recordPaperRows, type PaperFile, type RowPlaces } from "@/lib/server/paperIntake";
-import { flagsOf, foundOf, type Beside, type ByKind, type Found } from "@/lib/server/paperHold";
+import { flagsOf, foundOf, type Beside, type ByKind, type Found, type Gave } from "@/lib/server/paperHold";
 import { fixLines } from "@/lib/server/paperRights";
 import { apiFileExt, keptFile, type ApiFileKind } from "@/lib/server/ai/apiFiles";
 import { storePaper } from "@/lib/server/uploads";
@@ -153,8 +153,11 @@ interface RecordSnap {
    *  above are the others alone. `by`: the card of the answer that has the row, where it only waits. */
   held?: HeldBack; by?: ByKind<number | null>;
   /** What was only marked to be looked at. */ looks?: ByKind<string[]>;
-  /** The production rows held back, and those of the papers beside it: what they repeat answers for no other row. */
-  left?: LogDraft[]; taken?: LogDraft[];
+  /** The rows held back, and those of the papers beside it: what they repeat answers for no other row. */
+  left?: Beside["held"]; taken?: Beside["held"];
+  /** The rows held back for a card that only waits, by that card; the papers that were saved without a row of this one
+   *  (written on it when they are), and those among them whose row is not on it any more. */
+  leftTo?: ({ card: number } & Omit<Gave, "name">)[]; gave?: Gave[]; lost?: string[];
 }
 /** By the kinds of the input; null: the row is recorded. */
 type HeldBack = ByKind<string | null>;
@@ -237,9 +240,15 @@ const SURE = { type: "boolean", description: "false when a figure or code of the
 const heldOf = (log: readonly LogDraft[], att: readonly AttDraft[], extra: readonly ExtraRow[], { held }: Found): HeldBack => ({
   production: held.production.map((w, i) => (log[i].anyway ? null : w)), attendance: held.attendance.map((w, i) => (att[i].anyway || att[i].replace ? null : w)), extra: held.extra.map((w, i) => (extra[i].anyway ? null : w)),
 });
+/** The rows held back for a card that only waits, by that card. */
+function leftTo(all: { log: readonly LogDraft[]; att: readonly AttDraft[]; extra: readonly ExtraRow[] }, held: HeldBack, by: Found["by"]): NonNullable<RecordSnap["leftTo"]> {
+  const cards = [...new Set([...by.production, ...by.attendance, ...by.extra])].filter((x): x is number => x !== null);
+  const of = <T,>(rows: readonly T[], k: keyof HeldBack, card: number): T[] => rows.filter((_, i) => held[k][i] && by[k][i] === card);
+  return cards.map((card) => ({ card, log: of(all.log, "production", card), att: of(all.att, "attendance", card), extra: of(all.extra, "extra", card) }));
+}
 /** Whether a waiting paper would be held back or marked otherwise now that a paper before it changed (#1419). */
 export async function paperMoved(input: unknown, snapshot: unknown, beside: readonly Beside[]): Promise<boolean> {
-  const s = snapshot as RecordSnap, { log, att, extra } = chatDrafts(input as RecordIn, new Date(), !!s.files?.length), now = await foundOf({ log, att, extra }, s.files ?? [], beside);
+  const s = snapshot as RecordSnap, { log, att, extra } = chatDrafts(input as RecordIn, new Date(), !!s.files?.length), now = await foundOf({ log, att, extra }, s.files ?? [], beside, s.gave);
   return JSON.stringify([heldOf(log, att, extra, now), now.by, now.looks]) !== JSON.stringify([s.held, s.by, s.looks]);
 }
 const placesOf = (rows: readonly unknown[], held?: readonly (string | null)[]): number[] => rows.flatMap((_, i) => (held?.[i] ? [] : [i]));
@@ -312,7 +321,7 @@ const recordPapers: ActionDef<RecordIn> = {
     const files: PaperFile[] = paper ? [{ sha256: paper.sha256, name: paper.name, size: paper.size }] : [];
     const { log: allLog, att: allAtt, extra: allExtra } = chatDrafts(input, ctx.now, paper !== null);
     let { ahead } = await checkPaperRows(allLog, allAtt, ctx.user, allExtra);
-    const all = { log: allLog, att: allAtt, extra: allExtra }, near = ctx.papersBeside ? await foundOf(all, files, ctx.papersBeside) : null, held = near && heldOf(allLog, allAtt, allExtra, near);
+    const all = { log: allLog, att: allAtt, extra: allExtra }, near = ctx.papersBeside ? await foundOf(all, files, ctx.papersBeside, ctx.paperGave) : null, held = near && heldOf(allLog, allAtt, allExtra, near);
     const found = near?.flags ?? (await flagsOf(all, files));
     if (!held) {
       const ask = [
@@ -331,7 +340,9 @@ const recordPapers: ActionDef<RecordIn> = {
     const over = { log: at.log.map((i) => !!allLog[i].anyway && !!(found.log[i] || near?.held.production[i])), extra: at.extra.map((i) => !!allExtra[i].anyway && !!(found.extra[i] || near?.held.extra[i])) };
     // a yes counts only for the flag the person was told of: a row flagged after the card refuses at the save
     log.forEach((r, k) => { if (!found.log[at.log[k]]) delete r.anyway; });
-    att.forEach((r, k) => { const f = found.att[at.att[k]]; if (!f?.again) delete r.anyway; if (!f?.replaces) delete r.replace; });
+    att.forEach((r, k) => { const f = found.att[at.att[k]]; if (!f?.again) delete r.anyway; if (!f?.replaces) delete r.replace;
+      // half a yes: the card says what is still asked, and its press is the yes to all of it
+      if (near && f?.replaces && !r.replace) delete r.anyway; });
     extra.forEach((r, k) => { if (!found.extra[at.extra[k]]) delete r.anyway; });
     const source = ctx.papersBeside ? "the assistant" : SOURCE;
     const cells = log.map((r, i) => logCells(r, paperSourceOf(files, r.file, source), ahead[i].length ? r.ahead : undefined));
@@ -363,7 +374,8 @@ const recordPapers: ActionDef<RecordIn> = {
       summary: `Recorded as Record papers records a paper, ${paper ? "read off the photo sent" : "typed"}, by ${ctx.user.name ?? "you"} through ${source}. ${review?.moved.length ? `${review.moved.length} MO${review.moved.length === 1 ? "" : "s"} move.` : "No MO's figures move."} A wrong row is fixed or voided on Records after.`,
       changes: rows, risk: "low",
       snapshot: { at: review?.at ?? (await inputsStamp()), log: yes("production", log, at.log), att: yes("attendance", att, at.att).map((x, i) => (near && found.att[at.att[i]]?.replaces ? { ...x, replace: true } : x)), extra: yes("extra", extra, at.extra), files, text: input.source_text?.trim() || undefined, into: input.into_recording, cells, sets: setsOf(review?.stages ?? []), source,
-        ...(near && held && { held, by: near.by, looks: near.looks, left: allLog.filter((_, i) => held.production[i]), taken: ctx.papersBeside!.flatMap((b) => b.held) }),
+        ...(near && held && { held, by: near.by, looks: near.looks, left: { log: allLog.filter((_, i) => held.production[i]), extra: allExtra.filter((_, i) => held.extra[i]) }, leftTo: leftTo(all, held, near.by),
+          taken: { log: ctx.papersBeside!.flatMap((b) => b.held.log), extra: ctx.papersBeside!.flatMap((b) => b.held.extra) }, ...(ctx.paperGave?.length && { gave: [...ctx.paperGave], lost: near.lost }) }),
         said: {
           production: spread(allLog, at.log, (i) => [...engineVerdict(review?.checks[i]).filter((w) => w.startsWith("not counted")), ...ahead[i].map((w) => `ahead: ${w}`), ...looks[i], ...(over.log[i] ? ["Recorded anyway"] : [])]),
           attendance: spread(allAtt, at.att, (i) => (att[i].replace ? ["Replaces the figure typed on Records"] : att[i].anyway ? ["Added to the shift's people"] : besides("attendance", at.att[i]))),
@@ -381,8 +393,11 @@ const recordPapers: ActionDef<RecordIn> = {
     // a row of it was recorded meanwhile, from another paper or by hand: it is held back on the card made anew (#1419)
     if (s.held) {
       // the whole paper again, the rows held back too, here and on the papers beside it: each recorded row answers for one
-      const all = chatDrafts(input, new Date(), !!s.files?.length), now = heldOf(all.log, all.att, all.extra, await foundOf(all, s.files ?? [], [{ id: 0, name: "", log: [], att: [], extra: [], held: s.taken ?? [] }])), was = s.held;
-      if ((["production", "attendance", "extra"] as const).some((k) => now[k].some((why, i) => why && !was[k][i]))) return "Some of these rows were recorded since the card was made. Propose the rows again to leave them out.";
+      const all = chatDrafts(input, new Date(), !!s.files?.length), found = await foundOf(all, s.files ?? [], [{ id: 0, name: "", log: [], att: [], extra: [], held: s.taken ?? { log: [], extra: [] } }], s.gave), now = heldOf(all.log, all.att, all.extra, found), was = s.held;
+      const kinds = ["production", "attendance", "extra"] as const, asked = { production: all.log, attendance: all.att, extra: all.extra };
+      if (kinds.some((k) => now[k].some((why, i) => why && !was[k][i]))) return "Some of these rows were recorded since the card was made. Propose the rows again to leave them out.";
+      // something stands beside a row now that nobody was shown
+      if (kinds.some((k) => found.looks[k].some((w, i) => w.length && !was[k][i] && !s.looks?.[k][i].length && !asked[k][i].anyway)) || found.flags.att.some((f, i) => f?.replaces && !was.attendance[i] && !all.att[i].replace && !s.looks?.attendance[i].some((w) => w.includes("replaces")))) return "Other records stand beside these rows since the card was made. Propose the rows again to show them.";
     }
     if (!s.cells?.length || !s.sets) return null;
     const review = await reviewInputsChange(`chat|${JSON.stringify(s.cells)}`, (inp) => ({ log: [...inp.log, ...s.cells!] }));
