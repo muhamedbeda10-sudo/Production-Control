@@ -51,7 +51,7 @@ export type Given =
 export interface CellSeen { t: string; fill?: string; ink?: string; bold?: boolean; align?: "left" | "center" | "right"; wide?: number }
 export interface SheetSeen { name: string; rtl: boolean; rows: (CellSeen | null)[][]; more: boolean; /** Titles of its charts. */ charts: string[]; /** Its charts as the chat draws them. */ drawn?: ChartSeen[]; /** Its columns by their letter and width, and its rows by their number (#1419). */ cols?: { n: string; w: number }[]; nums?: number[] }
 /** What the chart kit reads, with the colours of the file. */
-export interface ChartSeen { input: string; fill: string[]; ink: string[] }
+export interface ChartSeen { input: string; fill: string[]; ink: string[]; /** The chat draws a part of it: the file has it whole. */ cut?: true }
 
 export type AskState = "working" | "done" | "failed" | "stopped";
 export type Why = "month" | "away" | "key" | "credit" | "limit" | "off" | "right" | "unsure" | "long" | "declined" | "steps" | "fault";

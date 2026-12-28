@@ -306,6 +306,26 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", { timeout: 40_000
       const back = await mendCard(me, many.cards[0].id, null, true);
       expect(back.paper!.rows[0].held).toBeUndefined();
       expect(await db.trackRow.count({ where: { tab: "extra" } })).toBe(before + 2);
+      // the same row on two papers of one message waits on the first; what becomes of the first moves the second (#1419)
+      const { waitingPapers } = await import("@/lib/server/assistant/cards"), leave = (card: number) => actingAs(owner, (user) => decideCard(user, card, false));
+      const cardsNow = async (id: number) => (await T.askOf(owner, id))!.cards, heldNow = async (id: number) => (await cardsNow(id)).map((x) => !!x.paper!.rows[0].held);
+      const [q1, q2, q3] = await Promise.all(["5", "6", "7"].map((x) => keepPaper(me, Buffer.concat([png, Buffer.from(x)]), "night.png"))), plate = (paper: string, qty = 11) => call("prepare_records", { ...rows, paper, extra: [extra(qty, "Side plate")] });
+      const trio = await send(model(plate("P1"), plate("P2"), text("Ready.")), "سجل دول", [q1.id, q2.id]);
+      expect(await heldNow(trio.id)).toEqual([false, true]);
+      expect((await waitingPapers(owner)).map((p) => p.id)).toEqual(expect.arrayContaining(trio.cards.map((x) => x.id)));
+      await mendCard(me, trio.cards[0].id, { kind: "extra", at: 0, cells: { qty: "12" } });
+      expect(await heldNow(trio.id)).toEqual([false, false]);
+      await mendCard(me, (await cardsNow(trio.id))[0].id, { kind: "extra", at: 0, cells: { qty: "11" } });
+      expect(await heldNow(trio.id)).toEqual([false, true]);
+      await leave((await cardsNow(trio.id))[0].id);
+      expect((await cardsNow(trio.id)).map((x) => [x.state, !!x.paper!.rows[0].held])).toEqual([["discarded", false], ["waiting", false]]);
+      await leave((await cardsNow(trio.id))[1].id);
+      // prepared once more by the model itself, the one after it is looked at again too, and the replaced card waits no more
+      const redo = await send(model(plate("P1"), plate("P2"), plate("P1", 13), text("Ready.")), "سجل دول", [q3.id, q2.id]);
+      expect(await heldNow(redo.id)).toEqual([false, false]);
+      expect(redo.cards.map((x) => x.paper!.rows[0].cells.qty)).toEqual(["13", "11"]);
+      expect((await waitingPapers(owner)).filter((p) => p.extra.some((x) => x.item === "Side plate"))).toHaveLength(2);
+      expect(await db.trackRow.count({ where: { tab: "extra" } })).toBe(before + 2);
       // sent once more, it is said that this very file is recorded; and the talk goes on letter for letter
       await send(model(text("It is recorded already.")), "متسجلة ولا لأ؟", [file.id], r.talk);
       expect(JSON.stringify(asked.at(-1)!.at(-1))).toMatch(/P1 is the very file of a paper recorded on/);

@@ -159,7 +159,12 @@ export async function pressCard(card: CardShown, save: boolean): Promise<string 
   if (card.state !== "waiting") return null;
   putCard({ ...card, state: "busy" });
   const r = await decideAssistantCard({ id: card.id, save }).catch(() => null);
-  if (r?.ok) { swapCard(card.id, r.data); return r.data.error || null; }
+  if (r?.ok) {
+    swapCard(card.id, r.data);
+    // left, or made anew: the papers after it may hold other rows back now
+    if (card.paper && (!save || r.data.id !== card.id)) await besides(r.data);
+    return r.data.error || null;
+  }
   // it may have been saved although its reply was lost: the server says how it stands
   const on = held.asks.find((a) => a.cards.some((x) => x.id === card.id));
   const now = on && await settled(on.id, card.id);
@@ -168,20 +173,28 @@ export async function pressCard(card: CardShown, save: boolean): Promise<string 
   return r?.error ?? "The connection was lost. Look whether it says saved before you press again.";
 }
 
-const cardNow = (id: number): CardShown | undefined => held.asks.flatMap((a) => a.cards).find((c) => c.id === id);
+/** The papers beside one that changed, as the server has them now; the one itself stays with what was said of it. */
+async function besides(one: CardShown): Promise<void> {
+  const on = held.asks.find((a) => a.cards.some((x) => x.id === one.id));
+  if (!on || on.cards.filter((c) => c.paper).length < 2) return;
+  const now = await read<AskShown>(`ask=${on.id}`);
+  if (now.ok) put(on.id, { ...now.data, cards: now.data.cards.map((c) => (c.id === one.id ? one : c)) });
+}
 /** Papers saved with one press, one after the other in their order (#1419). One whose figures moved with the one before comes
  *  back made anew: still clear, it is saved as it was asked; else it waits for a look. */
 export async function pressPapers(cards: readonly CardShown[]): Promise<void> {
   if (held.saving) return;
   const mine = turn;
   set({ saving: { done: 0, of: cards.length } });
-  for (const [i, c] of cards.entries()) {
+  // each by its place under its answer: a paper made anew behind another has another number there
+  const places = cards.map((c) => { const on = held.asks.find((a) => a.cards.some((x) => x.id === c.id)); return { c, now: () => held.asks.find((a) => a.id === on?.id)?.cards[on!.cards.findIndex((x) => x.id === c.id)] }; });
+  for (const [i, { c, now }] of places.entries()) {
     if (mine !== turn) break;
-    const answer = held.asks.find((a) => a.cards.some((x) => x.id === c.id)), at = answer?.cards.findIndex((x) => x.id === c.id) ?? -1, was = c.paper && paperIs(c.paper);
-    const now = cardNow(c.id);
-    if (now) await pressCard(now, true);
-    const anew = held.asks.find((a) => a.id === answer?.id)?.cards[at];
-    if (anew && anew.id !== c.id && anew.state === "waiting" && anew.paper && (paperIs(anew.paper) === "clear" || paperIs(anew.paper) === was) && newRows(anew.paper)) await pressCard(anew, true);
+    const asked = (x: CardShown | undefined): x is CardShown => !!x && x.state === "waiting" && (x.id === c.id || (!!x.paper && (paperIs(x.paper) === "clear" || (!!c.paper && paperIs(x.paper) === paperIs(c.paper))) && newRows(x.paper) > 0));
+    const first = now();
+    if (asked(first)) await pressCard(first, true);
+    const anew = now();
+    if (anew?.id !== first?.id && asked(anew)) await pressCard(anew, true);
     set({ saving: { done: i + 1, of: cards.length } });
   }
   set({ saving: null });
@@ -201,6 +214,7 @@ export async function mendCard(card: CardShown, edit: RowEdit | null, yes = fals
   if (!r) return { error: "This did not reach the server. Check your connection and try again." };
   if (!r.ok) return { error: r.error };
   swapCard(card.id, r.data);
+  await besides(r.data);
   return null;
 }
 

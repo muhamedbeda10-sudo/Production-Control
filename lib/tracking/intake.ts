@@ -332,8 +332,9 @@ const blankCell = (c: Cell | undefined) => c === "" || c === null || c === undef
 
 /** Why a reviewed row is not simply recorded: the reasons, and which of the two ticks each asks for (ADR 0133): `again` =
  *  "record anyway" (it looks recorded already), `replaces` = "replace the typed figure" (it takes the place of a figure
- *  typed on Shifts). A tick passes its own question only. Null: clean. */
-export interface RowFlag { why: string[]; again: boolean; replaces: boolean }
+ *  typed on Shifts). A tick passes its own question only. `same`: its very work is recorded with these figures, or its
+ *  paper was, and no other quantity or crew stands beside it (#1419). Null: clean. */
+export interface RowFlag { why: string[]; again: boolean; replaces: boolean; same?: true }
 export interface PaperFlags { log: (RowFlag | null)[]; att: (RowFlag | null)[]; /** extra work (ADR 0090), set by the recording */ extra?: (RowFlag | null)[] }
 /** The rows already recorded that a review is checked against (live rows only: a voided row counts for nothing). */
 export interface HeldRows { log: readonly (readonly Cell[])[]; att: readonly (readonly Cell[])[]; /** the machine list, read off the attendance notes */ machines?: readonly MachineName[] }
@@ -411,7 +412,7 @@ export function paperFlags(held: HeldRows, log: readonly (readonly Cell[])[], at
     const k = lineOf(r), list = qtys.get(k);
     if (list) list.push(r[LOG_QTY]); else qtys.set(k, [r[LOG_QTY]]);
   }
-  const flag = (why: string[], replaces?: string): RowFlag | null => (why.length || replaces ? { why: replaces ? [replaces, ...why] : why, again: why.length > 0, replaces: !!replaces } : null);
+  const flag = (why: string[], same: boolean, replaces?: string): RowFlag | null => (why.length || replaces ? { why: replaces ? [replaces, ...why] : why, again: why.length > 0, replaces: !!replaces, ...(same && { same }) } : null);
   const inLog = new Set<string>();
   const logFlags = log.map((c, i) => {
     const why: string[] = [], f = fullOf(c), was = qtys.get(lineOf(c));
@@ -422,7 +423,7 @@ export function paperFlags(held: HeldRows, log: readonly (readonly Cell[])[], at
     if (!why.length && overlap.length) why.push(`check repeated parts # ${overlap.join(", ")} with the same quantity`);
     inLog.add(f);
     if (samePaper.log[i]) why.push(PAPER_AGAIN);
-    return flag(why);
+    return flag(why, full.has(f) || !!samePaper.log[i]);
   });
   const attHeld = new Map<string, (readonly Cell[])[]>(), asked = new Set(att.map(attKeyOf));
   for (const r of held.att) {
@@ -436,7 +437,9 @@ export function paperFlags(held: HeldRows, log: readonly (readonly Cell[])[], at
     if (inAtt.has(k)) why.push("this department's shift is twice in this review");
     inAtt.add(k);
     if (samePaper.att[i]) why.push(PAPER_AGAIN);
-    return flag(why, typed && `already typed on Shifts: ${presentWords(typed)}, recording this paper's replaces it`);
+    // the same people, not another crew of the department or a figure put right
+    const again = samePaper.att[i] || same.some((r) => figuresOf(r) === figuresOf(c) && (isTypedAtt(r) || attRepeat(c, r, held.machines ?? []) !== null));
+    return flag(why, again, typed && `already typed on Shifts: ${presentWords(typed)}, recording this paper's replaces it`);
   });
   return { log: logFlags, att: attFlags };
 }

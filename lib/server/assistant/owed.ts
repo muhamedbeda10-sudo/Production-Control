@@ -13,8 +13,8 @@ import type { Desk } from "./tools";
 // The papers a day still owes, as the chat shows them (#1419): what the pages say (R025), and beside it the papers whose
 // rows wait for this person's press. Read anew each time it is looked at, so a press moves it.
 
-export async function owedShown(userId: number, day: string): Promise<OwedShown | null> {
-  const [owed, chips, inputs, papers] = await Promise.all([owedPapers(day), papersOfDay(day), trackingInputs(), waitingPapers(userId)]);
+export async function owedShown(userId: number, day: string, also: readonly number[] = []): Promise<OwedShown | null> {
+  const [owed, chips, inputs, papers] = await Promise.all([owedPapers(day), papersOfDay(day), trackingInputs(), waitingPapers(userId, also)]);
   if (!owed || !chips) return null;
   const mos = inputs ? moLines(inputs) : new Map(), waits = new Set<string>(), machines = new Set<string>();
   for (const p of papers) for (const r of [...p.log.map((x) => ({ ...x, line: paperRowLine(x, mos) })), ...p.extra.map((x) => ({ ...x, part: x.item }))]) {
@@ -43,7 +43,7 @@ export async function missingPapers(d: Desk, i: { day?: string }): Promise<strin
   const day = i.day ? (f?.f === "day" ? String(f.v) : i.day) : newest === undefined ? "" : isoOf(newest);
   if (!day) return "No production is recorded in the app yet.";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || serialOf(day) === null) throw new Refused("day is written year-month-day, or as the symbol of a day.");
-  const owed = await owedShown(d.userId, day);
+  const owed = await owedShown(d.userId, day, d.cards.map((c) => c.id));
   if (!owed) return "The papers of that day could not be read just now. Say so.";
   showOwed(d, day);
   const of = (state: OwedCell) => owed.rows.flatMap((r) => OWED_SHIFTS.flatMap((s) => (r[s] === state ? [`${r.dept} ${s}`] : [])));

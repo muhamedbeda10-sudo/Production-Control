@@ -88,10 +88,33 @@ describe("papers saved with one press (#1419)", () => {
     expect(look().asks[0].cards.map((x) => x.state)).toEqual(["done", "failed", "done"]);
   });
   it("made anew behind the one before are saved once more only while they are clear", async () => {
-    actions.decideAssistantCard.mockImplementation(async ({ id }: { id: number }) => ({ ok: true, data: id === 1 ? paper(11, [row()]) : id === 2 ? paper(12, [row(["look at it"])]) : id === 3 ? paper(13, [row([], "on another paper")]) : paper(id, [row()], "done") }));
+    const made: Record<number, ReturnType<typeof paper>> = { 1: paper(11, [row()]), 2: paper(12, [row(["look at it"])]), 3: paper(13, [row([], "on another paper")]) };
+    actions.decideAssistantCard.mockImplementation(async ({ id }: { id: number }) => {
+      const data = made[id] ?? paper(id, [row()], "done");
+      asks[5] = { ...asks[5], cards: asks[5].cards.map((x) => (x.id === id ? data : x)) };
+      return { ok: true, data };
+    });
     await c.pressPapers(await open([paper(1, [row()]), paper(2, [row()]), paper(3, [row()])]));
     expect(pressed()).toEqual([1, 11, 2, 3]);
     expect(look().asks[0].cards.map((x) => [x.id, x.state])).toEqual([[11, "done"], [12, "waiting"], [13, "waiting"]]);
+  });
+});
+
+describe("papers beside one that changed (#1419)", () => {
+  const paper = (id: number, held?: string, state = "waiting") => ({ ...CARD, id, state, paper: { day: "2026-12-08", shift: "Day", rows: [{ kind: "production", at: 0, cells: {}, looks: [], ...(held && { held }) }] } }) as unknown as import("@/lib/domain/assistant/changes").CardShown;
+  const open = async () => { asks[5] = ask5({ state: "done", cards: [paper(1), paper(2, "on a.jpg beside it")] }); talks = [{ id: 1, title: "x", asks: [5] }]; await c.openTalk(1); return look().asks[0].cards; };
+  it("stand as the server has them once it is left, and are saved in the same press by their new number", async () => {
+    const [a, b] = await open();
+    actions.decideAssistantCard.mockImplementation(async ({ id, save }: { id: number; save: boolean }) => {
+      const data = paper(id, undefined, save ? "done" : "discarded");
+      asks[5] = ask5({ state: "done", cards: save ? [paper(1, undefined, "discarded"), data] : [data, paper(22)] });
+      return { ok: true, data };
+    });
+    await c.pressCard(a, false);
+    expect(look().asks[0].cards.map((x) => [x.id, x.state])).toEqual([[1, "discarded"], [22, "waiting"]]);
+    expect(b.id).toBe(2);
+    await c.pressPapers(look().asks[0].cards.slice(1));
+    expect(look().asks[0].cards.map((x) => [x.id, x.state])).toEqual([[1, "discarded"], [22, "done"]]);
   });
 });
 

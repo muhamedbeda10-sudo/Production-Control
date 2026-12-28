@@ -1,7 +1,7 @@
 import "server-only";
 import type { AskIn } from "@/lib/domain/assistant/ask";
 import { Refused } from "@/lib/domain/assistant/ask";
-import { parseAiChart } from "@/lib/domain/aiChart";
+import { AI_CHART_LIMITS, parseAiChart } from "@/lib/domain/aiChart";
 import type { CellSeen, ChartSeen, SheetSeen } from "@/lib/domain/assistant/answer";
 import { LOOK_LONG, SHEET_ROWS } from "@/lib/domain/assistant/lookUp";
 import { inkOn, planBook, type MadeBlock, type MadeBookIn, type PlanSheet, type Rows } from "@/lib/domain/assistant/madeBook";
@@ -91,5 +91,7 @@ function drawnChart(s: PlanSheet, all: readonly PlanSheet[], c: NativeChart): Ch
     ? { ...base, type: "scatter", xLabel: text(series[0].nameRow, series[0].xCol!), yLabel: names[0], points: rows.map((r) => ({ name: text(r, c.catCol), x: num(r, series[0].xCol!), y: num(r, series[0].col), size: null, group: "" })) }
     : { ...base, type: c.form === "doughnut" ? "pie" : c.form, data: rows.map((r) => ({ name: text(r, c.catCol, c.catFmt), ...Object.fromEntries(series.map((y, i) => [names[i], of(num(r, y.col))])) })), series: c.form === "combo" ? series.map((y, i) => ({ key: names[i], kind: y.kind })) : names, stacked: c.stacked ?? false, horizontal: c.horizontal ?? false, labels: c.labels ?? true };
   const said = JSON.stringify(input), fill = c.colors ?? series.map((y) => y.color);
-  return "error" in parseAiChart(said) ? null : { input: said, fill: fill.map((x) => `#${x}`), ink: fill.map((x) => `#${inkOn(x)}`) };
+  const most = c.form === "scatter" ? AI_CHART_LIMITS.scatter : c.form === "radar" ? AI_CHART_LIMITS.radarAxes : c.form === "doughnut" ? Infinity : AI_CHART_LIMITS.points;
+  const cut = rows.length > most || series.length > (c.form === "scatter" ? 1 : c.form === "radar" ? AI_CHART_LIMITS.overlapping : AI_CHART_LIMITS.series);
+  return "error" in parseAiChart(said) ? null : { ...(cut && { cut }), input: said, fill: fill.map((x) => `#${x}`), ink: fill.map((x) => `#${inkOn(x)}`) };
 }

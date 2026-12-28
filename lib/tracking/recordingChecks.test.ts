@@ -56,7 +56,7 @@ describe("LOG-1: two lines of one paper are two lines; a paper read again is cau
   it("a paper recorded before flags each of its rows; a flagged row needs its own tick", () => {
     const f = paperFlags(EMPTY, [logCells(tx(), "p.jpg"), logCells(lv(), "q.jpg")], [attCells(att(), "p.jpg")], { log: [true, false], att: [true] });
     expect(f.log.map(why)).toEqual([[PAPER_AGAIN], null]);
-    expect(f.att[0]).toEqual({ why: [PAPER_AGAIN], again: true, replaces: false });
+    expect(f.att[0]).toEqual({ why: [PAPER_AGAIN], again: true, replaces: false, same: true });
     expect(flagStops(f.log[0], {})).toBe(true);
     expect(flagStops(f.log[0], { anyway: true })).toBe(false);
     expect(flagStops(f.log[1], {})).toBe(false);

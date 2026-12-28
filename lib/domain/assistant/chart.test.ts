@@ -19,5 +19,13 @@ describe("a chart in the chat (#1419)", () => {
     expect(() => draw(ask({}), rows(many))).toThrow(/up to 60 on x, and there are 61/);
     expect(() => draw(ask({}), rows([{ machine: "M1", pieces: 4 }, { machine: "M1", pieces: 5 }]))).toThrow(/more than once/);
     expect(() => draw(ask({ form: "heatmap" }), rows([{ machine: "M1", pieces: 4 }]))).toThrow(/takes series/);
+    const n = (k: number, more = (i: number): object => ({ pieces: i + 1 })) => rows(Array.from({ length: k }, (_, i) => ({ machine: `M${i}`, ...more(i) })));
+    expect(() => draw(ask({ form: "heatmap", series: "part" }), n(41, (i) => ({ machine: "M1", part: `p${i}`, pieces: 1 })))).toThrow(/up to 40 in series, and there are 41/);
+    expect(() => draw(ask({ form: "radar" }), n(13))).toThrow(/up to 12 on x/);
+    expect(() => draw(ask({ form: "radar", series: "part" }), n(4, (i) => ({ part: `p${i}`, pieces: 1 })))).toThrow(/up to 3 in series/);
+    expect(() => draw(ask({ form: "progress" }), rows([{ machine: "M1", pieces: 4 }, { machine: "M1", pieces: 5 }]))).toThrow(/more than once/);
+    expect(() => draw(ask({ form: "sankey", series: "part" }), n(81, (i) => ({ machine: `M${i % 3}`, part: `p${i % 7}`, pieces: 1 })))).toThrow(/up to 80 rows/);
+    expect(() => draw(ask({ form: "sankey", series: "part" }), rows([{ machine: "A", part: "B", pieces: 5 }, { machine: "B", part: "A", pieces: 5 }]))).toThrow(/go back/);
+    expect(() => draw(ask({ form: "gantt", y: ["a", "b"] }), rows(Array.from({ length: 31 }, (_, i) => ({ machine: `M${i}`, a: "2026-12-01", b: "2026-12-02" })), { a: "day", b: "day" }))).toThrow(/up to 30 on x/);
   });
 });

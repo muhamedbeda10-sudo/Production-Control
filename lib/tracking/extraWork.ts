@@ -112,13 +112,15 @@ export function extraEntries(rows: readonly LogSourceRow[]): LogEntry[] {
  *  and its kind, which may have been changed since (#1327); two kinds on one paper are two lines. */
 const keyOf = (cells: readonly Cell[]) => cells.slice(0, EXTRA_COLS.note).map((c, i) => (i === EXTRA_COLS.kind ? "" : i === EXTRA_COLS.date && typeof c === "number" ? String(Math.floor(c)) : text(c).toLowerCase())).join("|");
 
+/** The very line stands among the recorded ones. */
+export const EXTRA_AGAIN = "already recorded";
 /** Why an extra-work row is not simply recorded (Beda 14-12: never the same work twice): the same line already recorded
  *  (live rows only), or twice in this review. Null: clean; else recorded only when "record anyway" is ticked on it. */
 export function extraFlags(held: readonly (readonly Cell[])[], rows: readonly (readonly Cell[])[]): (string[] | null)[] {
   const was = new Set(held.map(keyOf)), seen = new Set<string>();
   return rows.map((c) => {
     const k = keyOf(c), own = `${k}|${extraKindOf(c).toLowerCase()}`, why: string[] = [];
-    if (was.has(k)) why.push("already recorded");
+    if (was.has(k)) why.push(EXTRA_AGAIN);
     if (seen.has(own)) why.push("twice in this review");
     seen.add(own);
     return why.length ? why : null;

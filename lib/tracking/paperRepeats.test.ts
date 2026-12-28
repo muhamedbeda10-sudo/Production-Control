@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { repeatsOf, repeatSaid, type WorkRow } from "./paperRepeats";
+import { maybeSaid, repeatSaid, workPool, type WorkRow } from "./paperRepeats";
 
 const row = (x: Partial<WorkRow>): WorkRow => ({ day: "2026-12-26", shift: "Day", stage: "Welding", machine: "", part: "BODY", partsNo: "", qty: 10, mo: "", bom: "", fg: "", where: "a sheet", ...x });
-const held = (rows: WorkRow[], others: WorkRow[]) => repeatsOf(rows, others).map((r) => !!r);
+const met = (rows: WorkRow[], others: WorkRow[]) => workPool(others).take(rows);
+const held = (rows: WorkRow[], others: WorkRow[]) => met(rows, others).map((r) => !!r.same);
 
 describe("the same production on another paper (#1419)", () => {
   // the shapes of real papers, with figures made up
@@ -31,6 +32,27 @@ describe("the same production on another paper (#1419)", () => {
     expect(held([row({ qty: 100 })], lines)).toEqual([true]);
     expect(held([row({ qty: 90 })], lines)).toEqual([false]);
     expect(held([...lines, row({ qty: 5, part: "Case" })], [row({ qty: 100 })])).toEqual([true, true, false]);
+  });
+  it("knows a grouped row written line by line, and the lines written as one row", () => {
+    const group = [row({ partsNo: "1-3" })], lines = ["1", "2", "3"].map((partsNo) => row({ partsNo }));
+    expect(held(lines, group)).toEqual([true, true, true]);
+    expect(held([...lines, row({ partsNo: "2" })], group)).toEqual([true, true, true, false]);
+    expect(held(group, lines)).toEqual([true]);
+  });
+  it("marks what only may be the same: numbers that overlap, or a model here and an FG there", () => {
+    const look = (a: Partial<WorkRow>, b: Partial<WorkRow>) => met([row(a)], [row(b)]).map((m) => [!!m.same, !!m.maybe])[0];
+    expect(look({ partsNo: "2-5" }, { partsNo: "1-3" })).toEqual([false, true]);
+    expect(look({ partsNo: "1-4" }, { partsNo: "1-3" })).toEqual([false, true]);
+    expect(look({ bom: "X" }, { fg: "FG-A" })).toEqual([false, true]);
+    expect(look({ bom: "X", fg: "FG-A" }, { fg: "FG-A" })).toEqual([true, false]);
+    expect(look({ partsNo: "4" }, { partsNo: "1-3" })).toEqual([false, false]);
+    expect(maybeSaid(row({ where: "Final report" }))).toBe("May be the same work as Final report");
+  });
+  it("lets one recorded row answer once over all the papers of a message", () => {
+    const pool = workPool([row({})]), take = () => pool.take([row({})]).map((m) => !!m.same)[0];
+    expect([take(), take()]).toEqual([true, false]);
+    pool.add([row({ card: 7 })]);
+    expect(pool.take([row({})])[0].same).toMatchObject([{ card: 7 }]);
   });
   it("needs the part: a row that names none is compared with nothing", () => expect(held([row({ part: "" })], [row({ part: "" })])).toEqual([false]));
   it("says beside what it is held", () => expect(repeatSaid([row({ where: "Final report" }), row({ where: "Final report" })])).toBe("Recorded already: Final report"));
