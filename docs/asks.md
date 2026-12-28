@@ -55,3 +55,8 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A059 | A notice on the phone when the assistant has finished or papers are late | 2026-12-28 | #1429 |
 | A060 | A summary every morning: what was made, who is late, what is missing, in one drawing | 2026-12-28 | #1430 |
 | A061 | In LV each cutting program run once is one whole unit: units, and the program that lacks, from the programs' runs; a list for each project; a printed cutting paper with the programs' names | 2026-12-28 | #1432 |
+| A062 | In the Report's Excel, the plan sheets' quantity, done, remaining and achievement columns start hidden (assumed: on the four plan sheets, TX, LV, MB and CT) | 2026-12-28 | #1438 |
+| A063 | Take out the line that says when the file was made and by whom | 2026-12-28 | #1438 |
+| A064 | Take the sheets Between departments and Plan Tracker out of the file | 2026-12-28 | #1438 |
+| A065 | Wider spaces between the blocks behind the figures | 2026-12-28 | #1438 |
+| A066 | The sheets at the bottom in a logical order | 2026-12-28 | #1438 |

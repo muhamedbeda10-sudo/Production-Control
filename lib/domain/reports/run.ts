@@ -177,7 +177,9 @@ export interface ColumnView { key: string; label: string; format: Format; hint?:
   /** How it derives from other columns of its row (#883): the Excel file writes it as a formula over them. */
   calc?: Calc;
   /** Its cells' own look in the Excel file (#999). */
-  xl?: XlStyle }
+  xl?: XlStyle;
+  /** Folded in the Excel file when it opens (#1438). */
+  folded?: boolean }
 export interface TableFilterView { param: string; label: string; options: { value: string; label: string }[] }
 /** A table's row: its cells, what its filters and search read, its group (an index of `groups`), a delay note's row. */
 export interface TableRow { cells: Cell[]; f: Record<string, string>; s: string; g?: number; action?: Row }
@@ -453,7 +455,7 @@ function colView(c: ColumnSpec, q: Query, formats: Record<string, Format>): Colu
   const calc = calcsOf(q)[c.field];
   // a column of dots stands beside the figure's own: a name of its own, and nothing to add up
   return { key: c.dots ? `${c.field}:dots` : c.field, label: c.label ?? labelOf(q, c.field), format, numeric: !c.dots && NUMERIC.includes(format), ...(c.hint ? { hint: c.hint } : {}), ...(c.meter ? { meter: true } : {}), ...(c.screenOnly ? { screenOnly: true } : {}), ...(c.width ? { width: c.width } : {}),
-    ...(c.group ? { group: c.group } : {}), ...(c.rules ? { rules: c.rules } : {}), ...(calc ? { calc } : {}), ...(c.xl ? { xl: c.xl } : {}), ...(c.sign ? { sign: c.sign } : {}) };
+    ...(c.group ? { group: c.group } : {}), ...(c.rules ? { rules: c.rules } : {}), ...(calc ? { calc } : {}), ...(c.xl ? { xl: c.xl } : {}), ...(c.folded ? { folded: true } : {}), ...(c.sign ? { sign: c.sign } : {}) };
 }
 
 function tilesView(b: TilesBlock, rowsOf: RowsOf, ctx: Ctx, trace: Trace): BlockView {

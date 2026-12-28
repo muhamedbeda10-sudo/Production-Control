@@ -101,14 +101,14 @@ describe("#1099 a Shift cell the sheet's tables follow", () => {
     const wb = await load(await reportWorkbookOf({ title: "Production", slug: "production", scope: "15 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-16T08:00:00Z"), by: null,
       pages: [{ id: "daily", title: "Daily", sections: views("full"), picks: { days: null, shifts: true, own: { day: "", shift: "full" }, views: { "|full": views("full"), "|day": views("day"), "|night": views("night") } } }] }));
     const ws = wb.getWorksheet("Daily")!;
-    expect(ws.getCell("B3").value).toBe("Day + Night");
-    expect(ws.getCell("B3").dataValidation?.formulae).toEqual(['"Day + Night,Day,Night"']);
-    expect(ws.views[0]).toMatchObject({ ySplit: 3 });
+    expect(ws.getCell("B2").value).toBe("Day + Night");
+    expect(ws.getCell("B2").dataValidation?.formulae).toEqual(['"Day + Night,Day,Night"']);
+    expect(ws.views[0]).toMatchObject({ ySplit: 2 });
     const f: string[] = [];
     ws.eachRow((r) => r.eachCell((c) => { const v = c.value as { formula?: string }; if (v?.formula?.startsWith("CHOOSE")) f.push(v.formula); }));
     // the pick's number stands once, unseen, beside the cell
-    expect((ws.getCell("C3").value as { formula?: string }).formula).toBe('MATCH($B$3,{"Day + Night","Day","Night"},0)');
-    const pick = "CHOOSE($C$3";
+    expect((ws.getCell("C2").value as { formula?: string }).formula).toBe('MATCH($B$2,{"Day + Night","Day","Night"},0)');
+    const pick = "CHOOSE($C$2";
     // Cutting's made and qty differ by shift; Welding made nothing at night (empty), its figures the same day and full
     expect(f).toEqual([`${pick},"3 units + 2 pcs",2,"1 units + 2 pcs")`, `${pick},5,3,2)`, `${pick},4,4,"")`, `${pick},4,4,"")`]);
   });
@@ -134,15 +134,15 @@ describe("#1212 a Day cell beside the Shift cell: the sheet's tables follow both
   it("lists All days and each day on a hidden sheet, and picks each figure by day x shift", async () => {
     const wb = await load(await file());
     const ws = wb.getWorksheet("Daily")!;
-    expect([ws.getCell("A3").value, ws.getCell("B3").value, ws.getCell("C3").value, ws.getCell("D3").value]).toEqual(["Day", "All days", "Shift", "Day + Night"]);
-    expect(ws.getCell("B3").dataValidation?.formulae).toEqual(["'Lists'!$A$1:$A$3"]);
+    expect([ws.getCell("A2").value, ws.getCell("B2").value, ws.getCell("C2").value, ws.getCell("D2").value]).toEqual(["Day", "All days", "Shift", "Day + Night"]);
+    expect(ws.getCell("B2").dataValidation?.formulae).toEqual(["'Lists'!$A$1:$A$3"]);
     const lists = wb.getWorksheet("Lists")!;
     expect(lists.state).toBe("hidden");
     expect([1, 2, 3].map((r) => lists.getCell(r, 1).value)).toEqual(["All days", "Mon 14-12", "Tue 15-12"]);
     const f: string[] = [];
-    ws.eachRow((r) => r.eachCell((c) => { const v = c.value as { formula?: string }; if (v?.formula?.startsWith("CHOOSE") && c.address !== "E3") f.push(v.formula); }));
-    expect((ws.getCell("E3").value as { formula?: string }).formula).toBe(`(MATCH($B$3,'Lists'!$A$1:$A$3,0)-1)*3+MATCH($D$3,{"Day + Night","Day","Night"},0)`);
-    const pick = "CHOOSE($E$3";
+    ws.eachRow((r) => r.eachCell((c) => { const v = c.value as { formula?: string }; if (v?.formula?.startsWith("CHOOSE") && c.address !== "E2") f.push(v.formula); }));
+    expect((ws.getCell("E2").value as { formula?: string }).formula).toBe(`(MATCH($B$2,'Lists'!$A$1:$A$3,0)-1)*3+MATCH($D$2,{"Day + Night","Day","Night"},0)`);
+    const pick = "CHOOSE($E$2";
     // a day x shift with no paper says so on the table's first row, never another day's department
     expect(f[0]).toBe(`${pick},"Cutting","Cutting","Cutting","Cutting","Cutting","Nothing to show for these filters","Cutting","Cutting","Cutting")`);
     expect(f[1]).toBe(`${pick},"5 units + 2 pcs",3,"2 units + 2 pcs",2,2,"","3 units + 2 pcs",1,"2 units + 2 pcs")`);
@@ -155,8 +155,8 @@ describe("#1212 a Day cell beside the Shift cell: the sheet's tables follow both
     const ws = wb.getWorksheet("Daily")!;
     let at = "";
     ws.eachRow((r) => r.eachCell((c) => { const v = c.value as { formula?: string }; if (!at && v?.formula?.includes(",9,6,3,")) at = c.address; }));
-    ws.getCell("B3").value = "Tue 15-12";
-    ws.getCell("D3").value = "Night";
+    ws.getCell("B2").value = "Tue 15-12";
+    ws.getCell("D2").value = "Night";
     writeFileSync(join(dir, "r.xlsx"), Buffer.from(await wb.xlsx.writeBuffer()));
     const user = join(dir, "lo", "user");
     mkdirSync(user, { recursive: true });
@@ -196,12 +196,12 @@ describe("#1212 a Day cell beside the Shift cell: the sheet's tables follow both
       pages: [{ id: "x", title: "Extra", sections: v("|full"), picks: { days: ["2026-12-14", "2026-12-15"], shifts: false, own: { day: "", shift: "full" }, views: Object.fromEntries(Object.keys(rowsBy).map((k) => [k, v(k)])) } }] }));
     const ws = wb.getWorksheet("Extra")!;
     const rows: unknown[][] = [];
-    ws.eachRow((r, n) => { if (n > 4) rows.push([r.getCell(1).value, (r.getCell(2).value as { formula?: string })?.formula ?? r.getCell(2).value]); });
-    const pick = "$C$3";
+    ws.eachRow((r, n) => { if (n > 3) rows.push([r.getCell(1).value, (r.getCell(2).value as { formula?: string })?.formula ?? r.getCell(2).value]); });
+    const pick = "$C$2";
     // a day shows its own rows from the top, in its order: the 14th its Recut then Old MO, the 15th its one Recut and
     // nothing under it (#1241)
     expect(rows.slice(0, 2)).toEqual([["Recut", `CHOOSE(${pick},4,4,6)`], [{ formula: `CHOOSE(${pick},"Recut","Old MO","")`, result: "Recut" }, `CHOOSE(${pick},6,2,"")`]]);
-    expect(rows[2]).toEqual(["Total", "SUBTOTAL(9,B5:B6)"]);
+    expect(rows[2]).toEqual(["Total", "SUBTOTAL(9,B4:B5)"]);
   });
 
   it("opens each day's own order from a row the days share, and keeps a month of long words out of the formula (#1241)", async () => {
@@ -212,10 +212,10 @@ describe("#1212 a Day cell beside the Shift cell: the sheet's tables follow both
     const wb = await load(await reportWorkbookOf({ title: "Production", slug: "production", scope: "1-30 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-16T08:00:00Z"), by: null,
       pages: [{ id: "x", title: "Late", sections: v("|full"), picks: { days, shifts: false, own: { day: "", shift: "full" }, views: Object.fromEntries(Object.keys(rowsBy).map((k) => [k, v(k)])) } }] }));
     const ws = wb.getWorksheet("Late")!, f = (a: string) => (ws.getCell(a).value as { formula: string }).formula;
-    expect(f("B5")).toMatch(/^HYPERLINK\(CHOOSE\(/);
-    expect(f("B5")).toContain("MO+2");
-    expect(ws.getCell("C5").numFmt).toContain("%");
-    expect(f("D5")).toBe("INDEX('Day picks'!$A$1:$AE$1,$C$3)");
+    expect(f("B4")).toMatch(/^HYPERLINK\(CHOOSE\(/);
+    expect(f("B4")).toContain("MO+2");
+    expect(ws.getCell("C4").numFmt).toContain("%");
+    expect(f("D4")).toBe("INDEX('Day picks'!$A$1:$AE$1,$C$2)");
     expect(wb.getWorksheet("Day picks")!.state).toBe("hidden");
   });
 
@@ -230,11 +230,60 @@ describe("#1212 a Day cell beside the Shift cell: the sheet's tables follow both
     const wb = await load(await reportWorkbookOf({ title: "Production", slug: "production", scope: "14-15 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-16T08:00:00Z"), by: null,
       pages: [{ id: "x", title: "Loose", sections: v("|full"), picks: { days: ["2026-12-14", "2026-12-15"], shifts: false, own: { day: "", shift: "full" }, views: Object.fromEntries(Object.keys(rowsBy).map((k) => [k, v(k)])) } }] }));
     const rows: unknown[][] = [];
-    wb.getWorksheet("Loose")!.eachRow((r, n) => { if (n > 4) rows.push([1, 2].map((c) => (r.getCell(c).value as { formula?: string })?.formula ?? r.getCell(c).value)); });
-    const pick = "$C$3";
+    wb.getWorksheet("Loose")!.eachRow((r, n) => { if (n > 3) rows.push([1, 2].map((c) => (r.getCell(c).value as { formula?: string })?.formula ?? r.getCell(c).value)); });
+    const pick = "$C$2";
     expect(rows.slice(0, 4)).toEqual([
       ["A1 (1)", ""], ["Tank", `CHOOSE(${pick},3,1,3)`],
       [`CHOOSE(${pick},"","B2 (1)","")`, ""], [`CHOOSE(${pick},"","Core","")`, `CHOOSE(${pick},"",2,"")`],
     ]);
+  });
+});
+
+describe("#1438 the file opens simple: folded columns, no made-by line, a figure's rows alone on the screen", () => {
+  const plan: Block = { kind: "table", id: "plan", query: { source: "papers" }, columns: [{ field: "mo" }, { field: "qty", label: "Qty", folded: true }, { field: "left", label: "Left", folded: true }] };
+  const wide: Block = { kind: "table", id: "wide", query: { source: "papers" }, columns: [{ field: "mo" }, { field: "stage" }] };
+  const rows: Row[] = [{ mo: "M1", qty: 3, left: 1, stage: "Cutting" }];
+  const file = async (blocks: Block[], filters = "Full day · All lines") => load(await reportWorkbookOf({ title: "Production", slug: "production", scope: "15 Dec", filters, base: "https://atc.test", madeAt: new Date("2026-12-16T08:00:00Z"), by: "Someone",
+    pages: [{ id: "x", title: "Plan", sections: [{ views: blocks.flatMap((b, i) => blockViews(b, () => rows, ctx, `v${i}`, false)), failed: [] }] }] }));
+
+  it("folds the columns the definition names, the + over the column before them, and none another table shows", async () => {
+    const ws = (await file([plan])).getWorksheet("Plan")!;
+    expect([1, 2, 3].map((i) => [!!ws.getColumn(i).hidden, ws.getColumn(i).outlineLevel ?? 0])).toEqual([[false, 0], [true, 1], [true, 1]]);
+    expect(ws.properties.outlineProperties).toMatchObject({ summaryRight: false });
+    const both = (await file([plan, wide])).getWorksheet("Plan")!;
+    expect([2, 3].map((i) => !!both.getColumn(i).hidden)).toEqual([false, true]);
+  });
+
+  it("says nowhere on the sheet when it was made or by whom, and names a filter that narrows it in its title", async () => {
+    const words = (wb: ExcelJS.Workbook) => { const t: string[] = []; wb.getWorksheet("Plan")!.eachRow((r) => r.eachCell((c) => { if (typeof c.value === "string") t.push(c.value); })); return t; };
+    const whole = words(await file([plan]));
+    expect(whole[0]).toBe("Production — 15 Dec");
+    expect(whole.join(" ")).not.toMatch(/made |Someone|All lines|Full day/);
+    expect(words(await file([plan], "Night shift · Transformers"))[0]).toBe("Production — 15 Dec · Night shift · Transformers");
+  });
+
+  it("gives each figure its own block, a screen of empty rows after it, its title the pick's day; its sheet beside the figure's", async () => {
+    const fig = (c: string) => `${c}  ·  TX  ·  Cutting  ·  Tue 15-12-2026  ·  Day + Night`;
+    const day: Block = { kind: "table", id: "dept", query: { source: "papers" }, columns: [{ field: "component" }, { field: "made", link: { screen: "report", page: "records", hash: "units-mos", fig: "{fig}" } }] };
+    const units: Block = { kind: "table", id: "units-mos", query: { source: "papers" }, columns: [{ field: "fig" }, { field: "made" }] }, pcs: Block = { ...units, id: "day-pcs" };
+    const by = (n: number) => ["Core", "Tank"].map((c, i) => ({ component: c, fig: fig(c), made: n + i }));
+    const v = (b: Block[], n: number) => [{ views: b.flatMap((x) => blockViews(x, () => by(n), ctx, "x", false)), failed: [] }];
+    const picks = (b: Block[]) => ({ days: ["2026-12-14", "2026-12-15"], shifts: false, own: { day: "2026-12-15", shift: "full" as const }, views: { "|full": v(b, 9), "2026-12-14|full": v(b, 4), "2026-12-15|full": v(b, 9) } }); // the 15th holds the same rows as All days: a block of its own all the same
+    const wb = await load(await reportWorkbookOf({ title: "Production", slug: "production", scope: "15 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-16T08:00:00Z"), by: null, slicers: [{ param: "fig", field: "fig" }],
+      pages: [{ id: "daily", title: "Daily", sections: v([day], 9), picks: picks([day]) }, { id: "records", title: "Sources", sections: v([units, pcs], 9), picks: picks([units, pcs]) }] }));
+    expect(wb.worksheets.filter((w) => w.state === "visible").map((w) => w.name)).toEqual(["Daily", "Figure rows", "Sources"]);
+    const ws = wb.getWorksheet("Figure rows")!, titles: { r: number; t: string }[] = [];
+    ws.getColumn(1).eachCell((c, r) => { if (typeof c.value === "string" && /^(Core|Tank)  ·/.test(c.value) && c.alignment?.horizontal === "left") titles.push({ r, t: c.value }); });
+    expect(titles.map((x) => x.t).slice(0, 3)).toEqual(["Core  ·  TX  ·  Cutting  ·  All days  ·  Day + Night", "Core  ·  TX  ·  Cutting  ·  Mon 14-12  ·  Day + Night", "Core  ·  TX  ·  Cutting  ·  Tue 15-12  ·  Day + Night"]);
+    // each link leads to a whole block: it begins at a title, and at least 40 rows are empty after it
+    const links = new Set<string>();
+    wb.getWorksheet("Daily")!.eachRow((r) => r.eachCell((c) => { for (const m of ((c.value as { formula?: string })?.formula ?? "").matchAll(/#'Figure rows'!(A\d+:[A-Z]+\d+)/g)) links.add(m[1]); }));
+    expect(links.size).toBe(6);
+    for (const at of links) {
+      const [, from, to] = /^A(\d+):[A-Z]+(\d+)$/.exec(at)!.map(Number);
+      expect(titles.map((x) => x.r)).toContain(from);
+      expect(titles.every((x) => x.r <= from || x.r > to + 40)).toBe(true);
+      expect(ws.getRow(to).hasValues).toBe(true);
+    }
   });
 });
