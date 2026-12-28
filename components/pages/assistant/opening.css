@@ -1,0 +1,17 @@
+/* What the empty assistant opens on: three tiles, a line, three questions; the same whether it answers or not (#1436). */
+.new-opening { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--hd-space-3); }
+.new-opening :is(h3, p, ul) { margin: 0; padding: 0; }
+.new-opening h3 { font-size: 15px; font-weight: 600; }
+.new-opening p { color: var(--hd-soft); }
+.new-opening p b { color: var(--hd-text); }
+.new-opening-look { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--hd-space-2); list-style: none; }
+.new-opening-look li > * { display: grid; gap: 2px; padding: 10px 12px; border-radius: var(--hd-radius-control); background: var(--hd-quiet); }
+.new-opening-look span { color: var(--hd-soft); font-size: var(--hd-fs-table); white-space: nowrap; }
+.new-opening-look b { font-size: 22px; line-height: 1.2; }
+.hd-root .new-opening a { color: inherit; text-decoration: none; }
+.hd-root .new-opening a:hover { text-decoration: underline; }
+.new-opening .hd-asks { margin-block-start: var(--hd-space-2); }
+.new-opening-more { justify-self: start; min-block-size: 32px; }
+/* questions stand as wide as each other, their words from their own side */
+.hd-root .hd-assistant .hd-asks { display: grid; justify-items: stretch; }
+.hd-root .hd-assistant .hd-asks button { inline-size: 100%; }

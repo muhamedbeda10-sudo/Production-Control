@@ -18,7 +18,7 @@ export interface Held {
   talk: number | null; title: string; asks: readonly AskShown[];
   /** Being read from the server. */ opening: boolean;
   /** A question still being answered in another conversation: the server takes one at a time. */ away: number | null;
-  /** What it may still do this month. */ month: Pick<AssistantState, "blocked" | "near" | "trouble"> | null;
+  /** What it may still do this month. */ month: Pick<AssistantState, "blocked" | "near" | "why"> | null;
   /** What moved on the orders since this person asked last. */ since: SinceShown | null;
 }
 

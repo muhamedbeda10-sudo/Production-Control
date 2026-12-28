@@ -109,12 +109,12 @@ export async function changeTalk(userId: number, c: { id: number; title?: string
   if (!count) throw new UserError(GONE, "stale");
 }
 
-export interface AssistantState { blocked: string | null; near: boolean; spent: number; most: number; asks: number; trouble: string }
+export interface AssistantState { blocked: string | null; near: boolean; spent: number; most: number; asks: number; trouble: string; /** Why it answers nothing now; null: it does. */ why: Why | null }
 /** What the panel and Setup say of it. A key or credit that failed closes no box: the next question tries it again. */
 export async function assistantState(): Promise<AssistantState> {
   const [m, setup] = await Promise.all([monthOf(), prisma.assistantSetup.findUniqueOrThrow({ where: { id: 1 }, select: { trouble: true } })]);
   const why = setup.trouble as Why;
-  return { blocked: m.blocked && WHY_SAID[m.blocked], near: m.state === "near", spent: m.spent, most: m.most, asks: m.asks, trouble: BLOCKS.has(why) ? WHY_SAID[why] : "" };
+  return { blocked: m.blocked && WHY_SAID[m.blocked], near: m.state === "near", spent: m.spent, most: m.most, asks: m.asks, trouble: BLOCKS.has(why) ? WHY_SAID[why] : "", why: m.blocked || (BLOCKS.has(why) ? why : null) };
 }
 
 export async function setLimit(most: number): Promise<void> {
