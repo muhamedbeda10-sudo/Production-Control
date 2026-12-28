@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **The app's own answer on the last day says what each department made** (#1425): under the whole units of each line stand its departments with what each component came to against the target, the Daily Report's own figures; a line with nothing painted says why (the paper is missing, its rows were taken off, nothing recorded) instead of a bare 0. No figure, rule or right changed.
+
 ## 2026-12-28 morning 128, Riyadh (the app answers when the assistant cannot #1420)
 
 - Deploy note: no migration, no figure changed. The relay (`atc-assistant`) is redeployed by hand after it, so that it tells the limit from the balance. Way back: release 127, master `85fad5c1`.
