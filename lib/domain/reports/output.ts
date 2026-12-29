@@ -27,9 +27,10 @@ export function specFor<S extends Pick<ReportSpec, "pages">>(spec: S, out: Outpu
         if (b.kind !== "table") return [b];
         const kept = b.columns.some((c) => c.show) ? b.columns.filter(shows) : b.columns, columns = out === "excel" ? kept.map(forFile) : kept;
         if (columns.length === b.columns.length && columns.every((c, i) => c === b.columns[i])) return [b];
-        // a pivot names the columns that stand after its own: one left out here is left out there too (#1395)
-        const gone = new Set(b.columns.filter((c) => !columns.some((k) => k.field === c.field)).map((c) => c.field)), after = b.pivot?.after?.filter((f) => !gone.has(f));
-        const pivot = b.pivot && gone.size ? { ...b.pivot, ...(after ? { after } : {}) } : b.pivot;
+        // a pivot names the columns that stand beside its own: one left out here is left out there too (#1395)
+        const gone = new Set(b.columns.filter((c) => !columns.some((k) => k.field === c.field)).map((c) => c.field)), left = (fields?: string[]) => fields?.filter((f) => !gone.has(f));
+        const after = left(b.pivot?.after), before = left(b.pivot?.before);
+        const pivot = b.pivot && gone.size ? { ...b.pivot, ...(after ? { after } : {}), ...(before ? { before } : {}) } : b.pivot;
         return columns.length ? [{ ...b, columns, ...(pivot ? { pivot } : {}) }] : [];
       });
       return blocks.length || !s.blocks.length ? [{ ...s, blocks }] : [];

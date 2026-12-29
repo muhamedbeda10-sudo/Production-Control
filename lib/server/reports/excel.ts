@@ -261,6 +261,8 @@ class Book {
   /** The search blocks as written (#900): their sheet and the row of their input, filled once every sheet is. */
   searches: { ws: ExcelJS.Worksheet; r: number }[] = [];
   sheets = new Map<string, string>();
+  /** The names of the sheets whose tab is hidden (#1440): Excel follows no link into one, so none is written. */
+  hidden = new Set<string>();
   /** The report's pages as written (their views in every Day / Shift pick): a figure's own rows are read off them. */
   pages: readonly BookPage[] = [];
   readonly data: DataSheet;
@@ -338,6 +340,12 @@ class Book {
         continue;
       }
       const x = d.ws.getCell(d.r, d.col), to = `#${quoted(sheet)}!${at}`;
+      if (this.hidden.has(sheet)) {
+        // the figure stays in its own look: no link, nor a link's ink
+        x.value = d.expr ? { formula: d.expr, result: typeof d.v === "number" ? d.v : isEmpty(d.v) ? "" : d.t } as ExcelJS.CellFormulaValue : typeof d.v === "number" ? d.v : d.t;
+        if (x.font?.color?.argb === argb(this.look.brandDark)) { const font = { ...x.font }; delete font.color; x.font = font; }
+        continue;
+      }
       // the rows of a day table hold other rows in the other picks: the link leads to them in the file's own pick, else to the table
       const loc = d.pick && (d.ownOnly || t?.moves) ? `IF(${d.pick.index}=${d.pick.keys.indexOf(d.pick.own) + 1},${literal(to)},${literal(`#${quoted(sheet)}!A${t?.head ?? 1}`)})` : literal(to);
       // a formula's text is at most 255 characters: a longer one (a finding) stays a link of the cell
@@ -350,7 +358,7 @@ class Book {
 /** The tables a figure's own rows are read from (Beda 21-12): its units (by MO; shot blasting by paper) and its pieces
  *  that made no whole unit (`day-pcs`, the source deptPieces). */
 const UNIT_TABLES = ["units-mos", "shot-units"], PCS_TABLE = "day-pcs";
-/** The sheet of the figures' own rows, beside the first sheet that opens one. */
+/** The sheet of the figures' own rows, the last one that shows. */
 const FIGURE_SHEET = "Figure rows";
 const LEFT = { horizontal: "left", vertical: "middle" } as const, CENTER = { horizontal: "center", vertical: "middle" } as const;
 /** The empty rows between two blocks of it (#1438): more than a screen holds, so a figure opens on its own block alone. */
@@ -1101,7 +1109,7 @@ class SheetWriter {
     if (v.title) this.heading(v.title);
     const top = this.row - 1; // 0-based row of the block's first row
     for (const s of v.items) {
-      const go = s.go ? this.book.sheets.get(s.go) : undefined;
+      const to = s.go ? this.book.sheets.get(s.go) : undefined, go = to && !this.book.hidden.has(to) ? to : undefined;
       const none = (c: XlColor | "none" | undefined, d: string | null) => (c === "none" ? null : c ? this.hex(c) : d);
       this.shapes.push({
         shape: s.shape, at: { col: s.at.col, row: top + s.at.row, cols: s.at.cols, rows: s.at.rows },
@@ -1440,13 +1448,16 @@ export async function reportWorkbookOf(a: ReportBook): Promise<Uint8Array> {
   const order = [...a.pages].map((p, i) => ({ p, k: p.sheet?.order ?? i + 1, own: p.sheet?.order === undefined ? 1 : 0, i }))
     .sort((x, y) => x.k - y.k || x.own - y.own || x.i - y.i).map((x) => x.p);
   const hostOf = (p: BookPage) => { const to = p.sheet?.into; return to && to !== p.id && order.some((x) => x.id === to && !x.sheet?.into) ? to : p.id; };
-  const hosts = order.filter((p) => hostOf(p) === p.id);
+  // the hidden sheets last, so the file opens on one that shows (a variant of hidden ones alone shows them)
+  const own = order.filter((p) => hostOf(p) === p.id), shows = own.filter((p) => !p.sheet?.hidden);
+  const hosts = shows.length ? [...shows, ...own.filter((p) => p.sheet?.hidden)] : own;
   const period = nav.period && a.period ? a.period : null;
   const indexName = nav.index || period ? sheetName(nav.index ?? "Index", used) : null;
   const index = indexName ? wb.addWorksheet(indexName, { views: [{ showGridLines: false }], properties: { tabColor: { argb: argb(look.brandDark) } } }) : null;
   if (index && period) book.data.period = { from: `${quoted(indexName!)}!$B$4`, to: `${quoted(indexName!)}!$B$5` };
   const names = hosts.map((p) => sheetName(p.sheet?.name ?? p.title, used));
   hosts.forEach((p, i) => book.sheets.set(p.id, names[i]));
+  if (shows.length) hosts.slice(shows.length).forEach((p) => book.hidden.add(book.sheets.get(p.id)!));
   for (const p of order) if (hostOf(p) !== p.id) book.sheets.set(p.id, book.sheets.get(hostOf(p))!);
   const many = a.pages.length > 1;
   hosts.forEach((host, i) => {
@@ -1454,6 +1465,7 @@ export async function reportWorkbookOf(a: ReportBook): Promise<Uint8Array> {
     const picks = [host, ...guests].find((p) => p.picks)?.picks;
     const sheet = host.sheet ?? {}, back = indexName !== null && nav.back !== false, top = back ? 2 : 1, rows = sheet.freeze?.rows ?? (picks ? top + 1 : top), cols = sheet.freeze?.cols ?? 0;
     const ws = wb.addWorksheet(names[i], {
+      ...(book.hidden.has(names[i]) ? { state: "hidden" as const } : {}),
       views: [rows || cols ? { state: "frozen", ySplit: rows, xSplit: cols, showGridLines: false } : { showGridLines: false }],
       properties: { tabColor: { argb: argb(sheet.color ?? (i === 0 ? look.brand : "9CA3AF")) } },
       pageSetup: { margins: { left: 0.4, right: 0.4, top: 0.5, bottom: 0.6, header: 0.3, footer: 0.3 } },
@@ -1492,13 +1504,13 @@ export async function reportWorkbookOf(a: ReportBook): Promise<Uint8Array> {
     charts.set(names[i], { charts: w.charts, shapes: w.shapes, sparks: w.sparks });
   });
   if (index) writeIndex(index, { title: a.title, scope: a.scope, note: a.filters, period,
-    sheets: hosts.map((h, i) => ({ name: names[i], holds: [h, ...order.filter((p) => p !== h && hostOf(p) === h.id)] })) }, look);
+    sheets: hosts.flatMap((h, i) => (book.hidden.has(names[i]) ? [] : [{ name: names[i], holds: [h, ...order.filter((p) => p !== h && hostOf(p) === h.id)] }])) }, look);
   book.resolve(wb);
-  const pageSheets = names.map((n) => wb.getWorksheet(n)!);
-  // a figure's rows stand beside the sheet they are opened from (#1438)
-  const rowsSheet = wb.getWorksheet(FIGURE_SHEET), from = Math.min(...book.drills.map((d) => names.indexOf(d.ws.name)).filter((i) => i >= 0));
-  if (rowsSheet && Number.isFinite(from)) putAfter(wb, rowsSheet, pageSheets[from]);
-  if (book.searches.length) writeSearch(wb, book, pageSheets, look);
+  const pageSheets = names.map((n) => wb.getWorksheet(n)!), inView = pageSheets.filter((w) => !book.hidden.has(w.name));
+  // the figures' rows feed the presses alone: their sheet stands last (Beda 29-12, #1440), shown because Excel opens no hidden sheet
+  const rowsSheet = wb.getWorksheet(FIGURE_SHEET);
+  if (rowsSheet) putAfter(wb, rowsSheet, inView[inView.length - 1]);
+  if (book.searches.length) writeSearch(wb, book, inView, look);
   // the inputs the figures read, last (#890)
   // hidden (Beda 20-12, #1212: the file opens on the report; Excel's Unhide shows it)
   book.writeLong(wb);

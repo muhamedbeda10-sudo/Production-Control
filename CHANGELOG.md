@@ -4,6 +4,12 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-29 morning 135, Riyadh (the plan sheets show what is left first, the source sheets are hidden #1440)
+
+- Deploy note: no migration, no figure, rule or right changed; the relay is not touched. After it the Production report's definition is changed by its card. Way back: release 134, master `309635d9`; the definition before it is in Change history.
+- **An order's quantity and what is left stand before its stages** (#1440): on the four plan sheets of the Production report Qty, Done, Remaining and Achievement are visible right after the order's own columns, on the screen and in the file. A report's pivot takes `before`, the fields it shows ahead of its value columns.
+- **The sheets the figures are read from are out of sight** (#1440): the Production report's Sources sheet has its tab hidden (Excel's Unhide shows it) and the Search sheet no longer lists it; Figure rows stands last, still shown because Excel opens no link into a hidden sheet. A page's `sheet` takes `hidden`. The app's own pages did not change.
+
 ## 2026-12-28 evening 134, Riyadh (the Report's Excel file opens simpler #1438)
 
 - Deploy note: no migration, no figure, rule or right changed; the relay is not touched. After it the Production report's definition is changed by its card. Way back: release 133, master `8401da70`; the definition before it is in Change history.

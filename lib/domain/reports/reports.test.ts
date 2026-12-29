@@ -494,6 +494,45 @@ describe("#1094: a pivot's row total", () => {
   });
 });
 
+describe("#1440: a pivot's fields shown before its value columns", () => {
+  const block = { kind: "table" as const, query: { source: "planLines" as const }, columns: [{ field: "mo" }, { field: "planned", label: "Qty" }, { field: "achievement" }, { field: "done" }],
+    pivot: { rows: ["mo"], cols: "stageShort", group: "partLabel", value: "cell", before: ["planned", "achievement"], after: ["done"], spark: {} } };
+  const rows = [{ mo: "M1", partLabel: "Tank", stageShort: "Cut", cell: 3, planned: 10, achievement: 0.3, done: 3 }, { mo: "M1", partLabel: "Tank", stageShort: "Weld", cell: 1, planned: 10, achievement: 0.3, done: 3 }, { mo: "M2", partLabel: "Tank", stageShort: "Weld", cell: 5, planned: 5, achievement: 1, done: 5 }];
+  it("puts them after the row fields, each value still under its own column, the trend over the values alone", () => {
+    const c = checkReportSpec(spec([block]));
+    if (!c.ok) throw new Error(c.errors.join(" "));
+    const v = tableView(c.spec.pages[0].sections[0].blocks[0] as TableBlock, rows, ctx, "t");
+    expect(v.columns.map((x) => x.key)).toEqual(["mo", "planned", "achievement", "col:Tank · Cut", "col:Tank · Weld", "done"]);
+    expect(v.columns[1].label).toBe("Qty");
+    expect(v.rows.map((r) => r.cells.map((x) => x.v))).toEqual([["M1", 10, 0.3, 3, 1, 3], ["M2", 5, 1, null, 5, 5]]);
+    expect(v.spark).toMatchObject({ from: 3, to: 4 });
+  });
+  it("colours the value cells, not the ones before them", () => {
+    const b = { ...block, pivot: { ...block.pivot, rules: [{ kind: "when", op: "gte", value: 3, accent: "ok" }] } } as unknown as TableBlock;
+    expect(tableView(b, rows, ctx, "t").rows.map((r) => r.cells.map((x) => x.x?.accent))).toEqual([[undefined, undefined, undefined, "ok", undefined, undefined], [undefined, undefined, undefined, undefined, "ok", undefined]]);
+  });
+  it("leaves one out where its column does not show, and refuses a field named twice", () => {
+    const hid = { pages: [{ id: "p", title: "P", sections: [{ blocks: [{ ...block, columns: [{ field: "mo" }, { field: "planned", show: "screen" as const }, { field: "achievement" }] }] }] }] };
+    expect((specFor(hid, "excel").pages[0].sections[0].blocks[0] as { pivot: { before: string[] } }).pivot.before).toEqual(["achievement"]);
+    const twice = checkReportSpec(spec([{ ...block, pivot: { ...block.pivot, before: ["done"] } }]));
+    expect(!twice.ok && twice.errors.join(" ")).toContain("done stands in the table already");
+    const same = checkReportSpec(spec([{ ...block, pivot: { ...block.pivot, before: ["planned", "planned"] } }]));
+    expect(!same.ok && same.errors.join(" ")).toContain("planned stands in the table already");
+  });
+});
+
+describe("#1440: a sheet of the file with its tab hidden", () => {
+  it("is kept, and refused when no sheet would show", () => {
+    const page = (id: string, hidden?: boolean) => ({ id, title: id, ...(hidden ? { sheet: { hidden: true } } : {}), sections: [{ blocks: [{ kind: "table", query: { source: "papers" }, columns: [{ field: "day" }] }] }] });
+    const ok = checkReportSpec({ ...spec([]), pages: [page("a"), page("b", true)] });
+    expect(ok.ok && ok.spec.pages[1].sheet).toEqual({ hidden: true });
+    const no = checkReportSpec({ ...spec([]), pages: [page("a", true), page("b", true)] });
+    expect(!no.ok && no.errors.join(" ")).toContain("one at least shows");
+    const guest = checkReportSpec({ ...spec([]), pages: [page("a"), { ...page("b"), sheet: { into: "a", hidden: true } }] });
+    expect(!guest.ok && guest.errors.join(" ")).toContain("hide that page's sheet");
+  });
+});
+
 describe("pageFilters (Beda 16-12: only the filters a page uses)", () => {
   it("keeps the day, and a shift, plan month, line or slicer only where a source of the page reads it", () => {
     const filters = [{ kind: "day" as const }, { kind: "shift" as const }, { kind: "planMonth" as const }, { kind: "line" as const },
