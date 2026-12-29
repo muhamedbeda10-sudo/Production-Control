@@ -48,12 +48,14 @@ export function StationBody({ feed, frame }: { feed: StationPanel; frame: FrameO
     {feed.made && <Card title={`What was ${DONE_LABEL[stage]}, last days`} note={madeNote(plural(feed.made.part, 2), feed.made.days)}><Made days={feed.made.days} /></Card>}
   </>);
 }
-/** What its bars count, and what the dashed line is. */
-export const madeNote = (what: string, rows: readonly { pieces: boolean; target: number | null }[]) => [what, rows[0]?.pieces ? "pieces" : "units", rows.at(-1)?.target && `dashed line = target ${formatFigure(rows.at(-1)!.target!)}`].filter(Boolean).join(", ");
-/** A cell of the Daily report over its days, against its target. */
+/** What its bars count, and what the dashed line is: one target, or each day's own where it changed. */
+export const madeNote = (what: string, rows: readonly { pieces: boolean; target: number | null }[]) => {
+  const now = rows.at(-1)?.target, one = new Set(rows.map((x) => x.target).filter(Boolean)).size < 2;
+  return [what, rows[0]?.pieces ? "pieces" : "units", now && `dashed line = ${one ? "target" : "the day's target, now"} ${formatFigure(now)}`].filter(Boolean).join(", ");
+};
+/** A cell of the Daily report over its days, each against its own target. */
 export function Made({ days: rows, now = true }: { days: { day: string; n: number; pieces: boolean; target: number | null }[]; now?: boolean }) {
-  const target = rows.at(-1)?.target ?? null;
-  return <Bars high={105} unit={rows[0]?.pieces ? "pieces" : "units"} line={target} now={now ? rows.length - 1 : undefined} rows={rows.map((x) => ({ label: x.day.slice(8), n: x.n, tone: x.target ? (x.n >= x.target ? "ok" : x.n >= x.target / 2 ? "mid" : "bad") : undefined }))} />;
+  return <Bars high={105} unit={rows[0]?.pieces ? "pieces" : "units"} now={now ? rows.length - 1 : undefined} rows={rows.map((x) => ({ label: x.day.slice(8), n: x.n, target: x.target, tone: x.target ? (x.n >= x.target ? "ok" : x.n >= x.target / 2 ? "mid" : "bad") : undefined }))} />;
 }
 
 /** A type of a line beside the page: how much of it is made, whose units are left, and what each order still misses. */
