@@ -4,6 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-29 midday 139, Riyadh (transformer cutting counted on the Fast Action Meeting sheet #1448)
+
+- Deploy note: no migration, right or engine rule changed; the relay is not touched. Way back: release 138, master `0e618b68`.
+- **Transformer cutting on the Fast Action Meeting sheet is counted as the Daily Report counts it** (#1448, R039): the department's Achieved in units a day (40% of 30 = 12), with every component in the note; bending and channels follow it, and nothing on the sheet is typed by hand any more unless wanted. Where a row's figure is one component of several (transformer welding, blasting and painting; meter box welding and painting) its note names the others. No other page's figure moves.
+
 ## 2026-12-29 morning 138, Riyadh (a figure's panel compares like with like #1445)
 
 - Deploy note: no migration, no figure, rule or right changed; the relay is not touched. Way back: release 137, master `fdb03f7a`.

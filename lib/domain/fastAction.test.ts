@@ -40,10 +40,26 @@ describe("the Fast Action Meeting sheet", () => {
     expect(Object.values(none).filter((r) => r.cells.actual !== "").map((r) => [r.id, r.cells.actual])).toEqual([["fp-cutting", "-"], ["ct-welding", "-"], ["lv-painting", "-"]]);
     expect(Object.values(none).every((r) => r.cells.note === "")).toBe(true);
   });
-  it("asks for transformer cutting, and the bending and channels follow what is typed", () => {
-    expect([sheet()["tx-laser"].toType, sheet()["tx-bending"].cells.actual]).toEqual([true, ""]);
+  it("gives transformer cutting the Daily Report's Achieved in units, every component in the note", () => {
+    // 28-12: 40% of 30 over six components; the channels and the bending are the same pieces
+    const cut = (label: string, units: number | null, pieces = 0): FastDept => ({ ...d("TR", "Cutting / Bending", label, units, pieces), target: 30, achieved: 0.4 });
+    const depts = [...DAY.depts, cut("Core Frame", 50, 20), cut("Top Cover", 12, 99), cut("Tank", 0, 126), cut("Cable Box", 36, 44), cut("Mono Box", 0), cut("Arrester Bracket", 0, 12), cut("Fins", null)];
+    const s = sheet([], "2026-12-28", { ...DAY, depts }), note = "50 Core , 36 Cable Box , 12 Top Cover , 126 pcs Tank , 12 pcs Arrester";
+    for (const id of ["tx-laser", "tx-channels", "tx-bending"]) expect([s[id].cells.actual, s[id].cells.note]).toEqual(["12", note]);
+    expect(sheet()["tx-laser"].cells.actual).toBe("");
+    expect(sheet([], "2026-12-28", { ...DAY, entries: [e("TR", "Cutting", "Tank", 3)], depts })["tx-laser"].cells.actual).toBe("12");
+    // 17-12: 87 units over six are 14.5; a component with no target is out of it, and with no target at all there is no figure
+    const day = (achieved: number | null, targets: (number | null)[]) => sheet([], "2026-12-17", { ...DAY, entries: [e("TR", "Cutting", "Tank", 3)], depts: targets.map((target, i) => ({ ...d("TR", "Cutting / Bending", `P${i}`, 5, 0), target, achieved })) })["tx-laser"].cells.actual;
+    expect([day(87 / 180, Array(6).fill(30)), day(1, [30, 30, 30, 30, 30, null]), day(0, Array(6).fill(30)), day(null, [null, null])]).toEqual(["15", "30", "0", ""]);
+  });
+  it("names what else a station made where its figure is one component", () => {
+    const depts = [...DAY.depts, d("TR", "Welding", "Core Frame", 8), d("TR", "Welding", "Cable Box", 12), d("MB", "Welding", "BODY", 440), d("MB", "Welding", "M. D.", 163), d("MB", "Welding", "HNG COV", null, 3350)];
+    const s = sheet([], "2026-12-28", { ...DAY, depts });
+    expect([s["tx-welding"].cells.note, s["mb-welding"].cells.note, s["tx-blasting"].cells.note]).toEqual(["26 Tank , 12 Cable Box , 8 Core", "241 Box , 163 M.D , 3350 pcs Hinge Cover", ""]);
+  });
+  it("lets the bending and channels follow what is typed over the cutting", () => {
     const s = sheet([typed("2026-12-28", "tx-laser", "actual", "14")]);
-    expect([s["tx-laser"].toType, s["tx-laser"].cells.actual, s["tx-bending"].cells.actual, s["tx-channels"].cells.actual]).toEqual([false, "14", "14", "14"]);
+    expect([s["tx-laser"].cells.actual, s["tx-bending"].cells.actual, s["tx-channels"].cells.actual]).toEqual(["14", "14", "14"]);
   });
   it("carries a remark and a target on until they change, and a figure never", () => {
     const cells = [typed("2026-12-24", "tx-laser", "production", "1 Laser Machine Breakdown"), typed("2026-12-24", "tx-laser", "actual", "24"), typed("2026-12-24", "skid", "target", "5"), typed("2026-12-27", "skid", "target", "10"), typed("2026-12-29", "tx-laser", "production", "")];
