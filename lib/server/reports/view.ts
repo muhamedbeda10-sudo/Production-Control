@@ -97,6 +97,8 @@ export function ctxOf(a: ReportArgs, slug: string, page: string): Ctx {
 // a period's days are kept one by one (#1212), and an Excel file asks for its days in each shift: a week of the Production
 // report is some 250 reads, each made once (#1423)
 const TTL = 60_000, KEEP = 500;
+/** What a person types on the report itself: read each time, so a cell saved shows at once. */
+const TYPED: ReadonlySet<string> = new Set(["fastAction"]);
 const kept = new Map<string, { at: number; rows: Promise<Row[]> }>();
 
 /** What a query reads: its days, shift and month. */
@@ -130,6 +132,7 @@ export async function rowsOf(q: Query, a: ReportArgs, now: Date, dayOfPeriod = f
   const rows = (days
     ? Promise.all(days.map(async (d) => ({ day: d, rows: await rowsOf({ ...q, offset: undefined }, { ...a, day: d, from: d, to: d }, now, true) }))).then((per) => sumDays(src, per) ?? [])
     : loadSource(src.id as SourceId, s)).then((got) => (asOf && !dayOfPeriod ? asOf(got, days?.length ? days.reduce((x, y) => (x > y ? x : y)) : s.day) : got)).catch((e: unknown) => { logError(`report source ${src.id} failed`, e); kept.delete(k); throw e; });
+  if (TYPED.has(src.id)) return rows;
   kept.set(k, { at: t, rows });
   setTimeout(() => { if (kept.get(k)?.rows === rows) kept.delete(k); }, TTL).unref(); // let go once nobody may read it
   if (kept.size > KEEP) kept.delete(kept.keys().next().value!);

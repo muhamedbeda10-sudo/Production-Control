@@ -16,7 +16,9 @@ import { HeadSigns } from "@/components/pages/HeadSigns";
 import { Cell, cellWords } from "./Cell";
 import { BehindFigures } from "./behind";
 import { cardOf } from "./cards";
+import type { SheetRow } from "./FastRowForm";
 
+const FastRowForm = dynamic(() => import("./FastRowForm").then((m) => m.FastRowForm), { ssr: false });
 const LateNote = dynamic(() => import("@/components/pages/LateNote").then((m) => m.LateNote), { ssr: false });
 
 /** A table this long gets its own foot with the zoom; a short one is read as it stands. */
@@ -62,7 +64,7 @@ const ofReach = (k: number) => (r: Row) => { const c = r.cells[k], v = made(c); 
  *  its definition names (the screen only narrows what is shown; the Excel file holds every row), its heads grouped, its
  *  rows under heads that fold (#828) and a late order's note. */
 export function ReportTable({ view, day, canNote, when }: { view: TableView; day: string; canNote: boolean; when: { from: string; to: string } }) {
-  const [word, setWord] = useAddressWords(), router = useRouter(), [editing, setEditing] = useState<NoteOf | null>(null), [leave, asks] = useLeave();
+  const [word, setWord] = useAddressWords(), router = useRouter(), [editing, setEditing] = useState<NoteOf | null>(null), [typing, setTyping] = useState<SheetRow | null>(null), [leave, asks] = useLeave();
   const { groups, columns: cols } = view, q = view.search ? word(view.search.param) : "";
   const picks = view.filters.map((f) => ({ f, v: word(f.param) })), want = picks.map((p) => p.v);
   const rowsOf = () => {
@@ -71,7 +73,7 @@ export function ReportTable({ view, day, canNote, when }: { view: TableView; day
   };
   const rows = rowsOf();
   const card = { when, behind: use(BehindFigures), pieces: { figure: usePieces("figure"), name: usePieces("name") }, columns: cols, rows, title: view.title, ...(groups ? { groups } : {}) };
-  const noting = canNote && view.rowAction === "delayNote";
+  const noting = canNote && view.rowAction === "delayNote", sheet = canNote && view.rowAction === "fastAction";
   const columnsOf = () => {
     // the sum of a column over the rows shown: the definition's total, or a group's own where only the groups have one
     const sums = view.total ?? groups?.find((g) => g.total)?.total ?? null;
@@ -109,6 +111,11 @@ export function ReportTable({ view, day, canNote, when }: { view: TableView; day
     const a = r.action as Partial<NoteOf & { status: string }> | undefined;
     return a?.status === "Delayed" && a.moKey ? <IconButton label={`Why ${a.mo || a.moKey} is late`} icon={<PenLine size={16} aria-hidden />} onClick={() => setEditing(a as NoteOf)} /> : null;
   } });
+  // beside the row's name: at the table's far end it stands out of sight
+  if (sheet) columns.splice(1, 0, { id: "write", header: "Write", value: () => null, sortable: false, filterable: false, width: 80, cell: (r) => {
+    const a = r.action as unknown as SheetRow;
+    return <IconButton label={`Write on ${a.work}, ${a.centreName}`} icon={<PenLine size={16} aria-hidden />} onClick={() => setTyping(a)} />;
+  } });
   const narrowed = !!q || picks.some((p) => p.v), long = view.rows.length > LONG;
   const clear = () => setWord(Object.fromEntries([...(view.search ? [view.search.param] : []), ...view.filters.map((f) => f.param)].map((k) => [k, ""])));
   const table = (
@@ -131,6 +138,7 @@ export function ReportTable({ view, day, canNote, when }: { view: TableView; day
       <HeadSigns columns={heads} />
       {view.title ? <Section title={view.title} level={3}>{table}</Section> : table}
       {asks}
+      {typing && <Dialog open title={`${typing.work}, ${typing.centreName}`} onClose={() => leave(() => setTyping(null))}><FastRowForm day={day} row={typing} done={() => { setTyping(null); router.refresh(); }} /></Dialog>}
       {editing && <Dialog open title={`Why is ${editing.mo || editing.moKey} late?`} onClose={() => leave(() => setEditing(null))}><LateNote day={day} of={editing} done={() => { setEditing(null); router.refresh(); }} /></Dialog>}
     </div>
   );

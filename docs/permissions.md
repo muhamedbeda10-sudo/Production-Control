@@ -36,6 +36,7 @@
 | `shifts.noProduction` | Tick or untick a department shift's No production in Records (the department's attendance right; the API's propose_no_production) | `/shifts` | none | TR, LV, MB |
 | `shifts.stops` | Record, end, fix or delete a machine stop in Records (the department's shift key; the API's propose_machine_stop / propose_stop_end / propose_stop_fix / propose_stop_delete) | `/shifts` | none | TR, LV, MB |
 | `shifts.read` | Read the attendance and the machines' stops (the assistant's shift reads) | `/shifts` | none | TR, LV, MB |
+| `report.fastAction` | Type on the Fast Action Meeting sheet: a figure, a target, a note or a remark of a day (the API's propose_fast_action) | `/reports` | `report.delays` | TR, LV, MB |
 | `orders.ask` | Ask a department for units of an order by a day, ask again or cancel it (the API's propose_ask / propose_ask_end) | `/orders` | `report.delays` | TR, LV, MB |
 | `report.read` | Read the reports (every report, their Excel and PDF; the API's get_reports, run_report) | `/reports` | none | TR, LV, MB |
 | `report.delays` | Type a delayed MO's delay reason, recovery plan and expected date on a report's orders table | `/reports` | `report.delays` | TR, LV, MB |

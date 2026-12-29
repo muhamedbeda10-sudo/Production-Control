@@ -9,7 +9,7 @@ import { EXCEL_ALIGNS, EXCEL_GRIDS, EXCEL_HEADS, EXCEL_ZEROS, LOOK_COLORS, LOOK_
 import { badParams, isLinkTarget, LINK_TARGETS } from "./links";
 import { specFor } from "./output";
 import { sourceOf } from "./sources";
-import {
+import { EXCEL_FORMS, ROW_ACTIONS, type RowAction,
   ACCENTS, AGGS, BLOCK_KINDS, CONDITION_OPS, FILTER_KINDS, FORMATS, ICON_SETS, OUTPUTS, NEWEST_DAY, PERIOD_DEFAULTS, REPORT_KINDS, REPORT_LIMITS as L, REPORT_SPEC_V, RESERVED_SLUGS, RULE_KINDS, SCHEDULE_EVERY, SEND_TO, SLUG_RE, TILE_ICONS, TONES, WEEKDAYS,
   type Block, type FilterKind, type PresetSpec, type ScheduleSpec, type CellRule, type ColumnSpec, type Condition, type FilterSpec, type LinkSpec, type Measure, type PageSpec, type Query, type ReportLook, type ReportSpec, type SectionSpec, type SheetSpec, type ExcelNav, type PrintSpec, type VariantSpec, PAPERS, OPEN_CELLS, DATE_FORMATS,
   SHAPES, SPARK_KINDS, XL_ALIGNS, XL_BORDERS, XL_VALIGNS, type ShapeSpec, type SparkSpec, type XlColor, type XlStyle, COLUMN_SIGNS,
@@ -421,9 +421,9 @@ export function checkReportSpec(raw: unknown): CheckResult {
         });
         if (filters.length) out.filters = filters;
         if (v.rowAction !== undefined) {
-          if (v.rowAction !== "delayNote") err(`${at}.rowAction`, "the one row action is delayNote");
-          else if (q.q.source !== "orders" || q.q.measures) err(`${at}.rowAction`, "a delay note is typed on the orders source's own rows");
-          else out.rowAction = "delayNote";
+          const act = oneOf(v.rowAction, Object.keys(ROW_ACTIONS) as RowAction[], `${at}.rowAction`);
+          if (act && (q.q.source !== ROW_ACTIONS[act] || q.q.measures)) err(`${at}.rowAction`, `${act} is typed on the ${ROW_ACTIONS[act]} source's own rows`);
+          else if (act) out.rowAction = act;
         }
         const ps = int(v.pageSize, `${at}.pageSize`, 5, L.pageSize); if (ps) out.pageSize = ps;
         const split = fieldIn(v.splitBy, q.fields, `${at}.splitBy`, false); if (split) out.splitBy = split;
@@ -766,7 +766,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
   }
 
   // ---- the definition
-  unknownKeys(raw, "definition", ["v", "title", "about", "audience", "kind", "look", "excelNav", "variants", "filters", "pages", "presets", "schedules"]);
+  unknownKeys(raw, "definition", ["v", "title", "about", "audience", "kind", "look", "excelNav", "form", "variants", "filters", "pages", "presets", "schedules"]);
   if (raw.v !== REPORT_SPEC_V) err("v", `must be ${REPORT_SPEC_V}`);
   const title = text(raw.title, "title", L.title, true) ?? "";
   const about = text(raw.about, "about", L.text);
@@ -802,6 +802,8 @@ export function checkReportSpec(raw: unknown): CheckResult {
     return [out];
   });
   if (kinds.has("day") && kinds.has("period")) err("filters", "a report reads one day or a period, not both");
+  const form = oneOf(raw.form, EXCEL_FORMS, "form");
+  if (form && !kinds.has("day")) err("form", "the form is of one day: offer the day filter");
   if (excelNav?.shift && !kinds.has("shift")) err("excelNav.shift", "a Shift cell needs a shift filter");
   const pageIds = new Set<string>();
   let blocks = 0;
@@ -916,7 +918,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
   });
   // a day source on a period report reads its last day; a period source on a day report its one day (or its window)
   if (errors.length) return { ok: false, errors };
-  return { ok: true, spec: { v: REPORT_SPEC_V, title, ...(about ? { about } : {}), ...(audience?.trim() ? { audience: audience.trim() } : {}), ...(kind ? { kind } : {}), ...(look ? { look } : {}), ...(excelNav ? { excelNav } : {}), ...(variants.length ? { variants } : {}), filters, pages, ...(presets.length ? { presets } : {}), ...(schedules.length ? { schedules } : {}) } };
+  return { ok: true, spec: { v: REPORT_SPEC_V, title, ...(about ? { about } : {}), ...(audience?.trim() ? { audience: audience.trim() } : {}), ...(kind ? { kind } : {}), ...(look ? { look } : {}), ...(excelNav ? { excelNav } : {}), ...(form ? { form } : {}), ...(variants.length ? { variants } : {}), filters, pages, ...(presets.length ? { presets } : {}), ...(schedules.length ? { schedules } : {}) } };
 }
 
 /** A report's address word and title as the API hands them in. */
