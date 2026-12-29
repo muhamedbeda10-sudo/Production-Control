@@ -60,3 +60,5 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A064 | Take the sheets Between departments and Plan Tracker out of the file | 2026-12-28 | #1438 |
 | A065 | Wider spaces between the blocks behind the figures | 2026-12-28 | #1438 |
 | A066 | The sheets at the bottom in a logical order | 2026-12-28 | #1438 |
+| A067 | Quantity, done, remaining and achievement visible on every plan sheet, at the start of the table and not at its end | 2026-12-29 | #1440 |
+| A068 | Hide the Sources tab and the sheets figures are only worked out from | 2026-12-29 | #1440 |

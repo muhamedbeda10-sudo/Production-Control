@@ -356,13 +356,15 @@ export function checkReportSpec(raw: unknown): CheckResult {
           const p = v.pivot, a = `${at}.pivot`;
           if (!isObj(p)) err(a, "must be {rows, cols, value, …}");
           else {
-            unknownKeys(p, a, ["rows", "cols", "value", "format", "formatField", "tone", "sub", "meter", "link", "colLabel", "after", "rules", "group", "values", "nest", "rowTotal", "spark"]);
+            unknownKeys(p, a, ["rows", "cols", "value", "format", "formatField", "tone", "sub", "meter", "link", "colLabel", "after", "before", "rules", "group", "values", "nest", "rowTotal", "spark"]);
             const rows = strings(p.rows, `${a}.rows`, PIVOT_ROWS).filter((f, i) => fieldIn(f, q.fields, `${a}.rows[${i}]`));
             const after = p.after === undefined ? [] : strings(p.after, `${a}.after`, 4).filter((f, i) => fieldIn(f, q.fields, `${a}.after[${i}]`));
+            const before = p.before === undefined ? [] : strings(p.before, `${a}.before`, 4).filter((f, i) => fieldIn(f, q.fields, `${a}.before[${i}]`));
+            before.forEach((f, i) => { if (after.includes(f) || rows.includes(f)) err(`${a}.before[${i}]`, `${f} stands in the table already: name it once, in rows, before or after`); });
             const cols = fieldIn(p.cols, q.fields, `${a}.cols`), value = fieldIn(p.value, q.fields, `${a}.value`);
             if (!rows.length) err(`${a}.rows`, "names at least one field");
             if (rows.length && cols && value) {
-              out.pivot = { rows, cols, value, ...(after.length ? { after } : {}) };
+              out.pivot = { rows, cols, value, ...(after.length ? { after } : {}), ...(before.length ? { before } : {}) };
               const f = format(p.format, `${a}.format`); if (f) out.pivot.format = f;
               const ff = fieldIn(p.formatField, q.fields, `${a}.formatField`, false); if (ff) out.pivot.formatField = ff;
               const tn = tone(p.tone, `${a}.tone`); if (tn) out.pivot.tone = tn;
@@ -689,13 +691,14 @@ export function checkReportSpec(raw: unknown): CheckResult {
   /** A page's sheet in the Excel file (#948). */
   function sheetOf(v: unknown, at: string): SheetSpec | undefined {
     if (v === undefined) return undefined;
-    if (!isObj(v)) { err(at, "must be {name?, into?, order?, color?, freeze?, print?}"); return undefined; }
-    unknownKeys(v, at, ["name", "into", "order", "color", "freeze", "print"]);
+    if (!isObj(v)) { err(at, "must be {name?, into?, order?, color?, hidden?, freeze?, print?}"); return undefined; }
+    unknownKeys(v, at, ["name", "into", "order", "color", "hidden", "freeze", "print"]);
     const out: SheetSpec = {};
     const name = sheetText(v.name, `${at}.name`); if (name) out.name = name;
     if (v.into !== undefined) { if (typeof v.into === "string" && v.into) out.into = v.into; else err(`${at}.into`, "must be a page's id"); }
     const order = int(v.order, `${at}.order`, 1, 99); if (order !== undefined) out.order = order;
     const color = hex(v.color, `${at}.color`); if (color) out.color = color;
+    if (bool(v.hidden, `${at}.hidden`)) out.hidden = true;
     if (v.freeze !== undefined) {
       if (!isObj(v.freeze)) err(`${at}.freeze`, "must be {rows?, cols?}");
       else {
@@ -838,6 +841,9 @@ export function checkReportSpec(raw: unknown): CheckResult {
     if (!to || to === p) err(`pages[${i}].sheet.into`, `"${into}" is no other page of the report`);
     else if (to.sheet?.into) err(`pages[${i}].sheet.into`, `"${into}" is itself written on another sheet`);
   }
+  // a file shows one sheet at least
+  const inFile = pages.filter((p) => p.show !== "screen" && !p.sheet?.into);
+  if (inFile.length && inFile.every((p) => p.sheet?.hidden)) err("pages", "every sheet of the Excel file is hidden: one at least shows");
   for (const g of gos) if (!pageIds.has(g.page)) err(g.at, `"${g.page}" is no page of the report`);
   for (const o of OUTPUTS) if (pages.length && !specFor({ pages }, o).pages.length) err("pages", `none shows in ${o === "screen" ? "the screen" : "the Excel file"}`);
   if (blocks > L.blocks * 3) err("pages", `holds ${blocks} blocks; at most ${L.blocks * 3}`);

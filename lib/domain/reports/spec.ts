@@ -143,6 +143,8 @@ export interface TableBlock {
   pivot?: { rows: string[]; cols: string; value: string; format?: Format; formatField?: string; tone?: Tone; sub?: string; meter?: boolean; link?: LinkSpec; colLabel?: string;
     /** Fields of the row shown after the value columns (its group's first row: a department's target and achievement), drawn as `columns` name them. */
     after?: string[];
+    /** The same, shown between the row fields and the value columns (#1440: an order's quantity and what is left of it, before its stages). */
+    before?: string[];
     /** Colouring rules over all the value cells as one range: a scale makes a heat map (#832). */
     rules?: CellRule[];
     /** A heading over the value columns that share this field's value (#900: a plan's component over its stages). */
@@ -305,8 +307,9 @@ export interface SectionSpec { id?: string; title?: string; note?: string; span?
 /** A page's sheet in the Excel file (#948): the screen ignores it. `into` = another page's id: this page's sections are
  *  written on that page's sheet, after its own (several pages, one sheet); `order` = the sheet's place in the file
  *  (lower first; else the page's place, one that names its order first); `freeze` = the rows from the top (2 = the title band, the default; 0 = none)
- *  and the columns from the left kept in view; `color` = its tab's colour (RRGGBB). */
-export interface SheetSpec { name?: string; into?: string; order?: number; color?: string; freeze?: { rows?: number; cols?: number }; print?: PrintSpec }
+ *  and the columns from the left kept in view; `color` = its tab's colour (RRGGBB); `hidden` = the file holds the sheet with its tab hidden (Excel's
+ *  Unhide shows it), and nothing in the file leads into it (#1440). */
+export interface SheetSpec { name?: string; into?: string; order?: number; color?: string; hidden?: boolean; freeze?: { rows?: number; cols?: number }; print?: PrintSpec }
 
 export const PAPERS = ["A4", "A3", "letter"] as const;
 /** A sheet's print (#948): its paper and way round, how many pages wide / tall it is fitted to (0 = not fitted that

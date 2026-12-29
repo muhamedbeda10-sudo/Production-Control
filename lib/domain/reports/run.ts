@@ -300,7 +300,9 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
       if (g) g.push(r); else groups.set(k, [r]);
     }
     const head = p.rows.map((f) => b.columns.find((c) => c.field === f));
-    const tail = (p.after ?? []).map((f) => b.columns.find((c) => c.field === f) ?? { field: f });
+    // the fields of the row beside the value columns: before them (#1440) and after them
+    const beside = (fields: readonly string[] = []) => fields.map((f) => b.columns.find((c) => c.field === f) ?? { field: f });
+    const lead = beside(p.before), tail = beside(p.after), at = p.rows.length + lead.length;
     // a value's own look (#1097): its width, Excel look and rules (read over its own column), else the pivot's shared rules
     const valueCols: ColumnView[] = cols.map((c) => ({ key: `col:${p.values ? `${c.field}:` : ""}${c.slot.replace("\u0000", " · ")}`, label: c.label, format: c.format, meter: p.meter, numeric: NUMERIC.includes(c.format), ...(c.group ? { group: c.group } : {}),
       ...(c.val.rules ? { rules: c.val.rules } : p.rules ? { rules: p.rules, shared: true } : {}), ...(c.val.width ? { width: c.val.width } : {}), ...(c.val.xl ? { xl: c.val.xl } : {}) }));
@@ -308,12 +310,19 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
     const rowTotal: ColumnView[] = p.rowTotal ? [{ key: "rowTotal", label: p.rowTotal, format: "int", numeric: true, calc: { op: "sum", of: valueCols.filter((c) => c.numeric).map((c) => c.key) } }] : [];
     columns = [
       ...p.rows.map((f, i) => ({ key: f, label: head[i]?.label ?? labelOf(b.query, f), format: head[i]?.format ?? formats[f] ?? "text", numeric: false })),
+      ...lead.map((c) => colView(c, b.query, formats)),
       ...valueCols, ...rowTotal,
       ...tail.map((c) => colView(c, b.query, formats)),
     ];
+    // a department's share is the same one on another day by what it is capped over
+    const besideCell = (c: ColumnSpec, i: number, first: Row): Cell => {
+      const by = trace ? undefined : capOf(b.query, c.field)?.by;
+      return { ...cellOf(first[c.field], columns[i].format, first, ctx, formats, c, src(first, c.field)), ...(by ? { k: keyOf(first, by) } : {}) };
+    };
     body = [...groups.values()].map((g) => {
       const first = g[0];
       const cells = p.rows.map((f, i) => cellOf(first[f], head[i]?.format ?? formats[f] ?? "text", first, ctx, formats, { link: head[i]?.link, tone: head[i]?.tone }));
+      lead.forEach((c, i) => cells.push(besideCell(c, p.rows.length + i, first)));
       for (const c of cols) {
         const r = g.find((x) => slotOf(x) === c.slot);
         // a nested value with nothing in it stays empty (#1097, Beda 16-12: a component not late shows no dash)
@@ -323,15 +332,13 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
         cells.push({ ...cellOf(r[c.field], f, r, ctx, formats, { tone: p.tone, link: p.link, sub: p.sub, badge: c.val.badge }, src(r, c.field)), ...(f !== c.format ? { f } : {}), ...(reach ? { k: keyOf(r, reach.key) } : {}) });
       }
       if (rowTotal.length) {
-        const at = p.rows.length, sum = valueCols.reduce((t, c, j) => (c.numeric && typeof cells[at + j].v === "number" ? t + (cells[at + j].v as number) : t), 0);
+        const sum = valueCols.reduce((t, c, j) => (c.numeric && typeof cells[at + j].v === "number" ? t + (cells[at + j].v as number) : t), 0);
         cells.push(cellOf(sum, "int", first, ctx, formats, {}));
       }
-      tail.forEach((c, i) => cells.push(cellOf(first[c.field], columns[p.rows.length + cols.length + rowTotal.length + i].format, first, ctx, formats, c, src(first, c.field))));
-      // a department's share is the same one on another day by what it is capped over
-      if (!trace) tail.forEach((c, i) => { const by = capOf(b.query, c.field)?.by; if (by) cells[cells.length - tail.length + i].k = keyOf(first, by); });
+      tail.forEach((c, i) => cells.push(besideCell(c, at + cols.length + rowTotal.length + i, first)));
       return { cells, ...keysOf(first) };
     });
-    const gs = [...groups.values()], at = p.rows.length;
+    const gs = [...groups.values()];
     // each cell read with the row it came from
     const cellsOf = (js: number[]) => body.flatMap((r, i) => js.flatMap((j) => {
       const src = gs[i].find((x) => slotOf(x) === cols[j].slot);
@@ -386,7 +393,7 @@ export function tableView(b: TableBlock, rows: readonly Row[], ctx: Ctx, at: str
     search: b.search?.length ? { param: b.searchParam ?? "q" } : null, ...(b.rowAction ? { rowAction: b.rowAction } : {}),
     pageSize: b.pageSize ?? 100, empty: b.empty ?? "Nothing to show for these filters", ...(b.density === "compact" ? { density: "compact" as const } : {}),
     ...(groups ? { groups: groups.groups, rows: groups.body, ...(b.groupRows?.band ? { band: true as const } : {}) } : {}), ...(b.columnFilters ? { autoFilter: true } : {}),
-    ...(b.pivot?.spark ? { spark: { ...b.pivot.spark, from: b.pivot.rows.length, to: columns.length - 1 - (b.pivot.after?.length ?? 0) } } : {}),
+    ...(b.pivot?.spark ? { spark: { ...b.pivot.spark, from: b.pivot.rows.length + (b.pivot.before?.length ?? 0), to: columns.length - 1 - (b.pivot.after?.length ?? 0) } } : {}),
   };
 }
 
