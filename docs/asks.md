@@ -62,5 +62,7 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A066 | The sheets at the bottom in a logical order | 2026-12-28 | #1438 |
 | A067 | Quantity, done, remaining and achievement visible on every plan sheet, at the start of the table and not at its end | 2026-12-29 | #1440 |
 | A068 | Hide the Sources tab and the sheets figures are only worked out from | 2026-12-29 | #1440 |
-| A069 | The daily Fast Action Meeting sheet as a report of its own, filled in by the app, and its export | 2026-12-29 | #1443 |
-| A070 | The sheet's remarks come out ready as they are written by hand, and the exported sheet has exactly the same look | 2026-12-29 | #1443 |
+| A069 | Tidy the card beside a figure: what it is made of, drawn, with its paper; pictures first | 2026-12-29 | #1441 |
+| A070 | See an item's name there, not its code | 2026-12-29 | #1441 |
+| A071 | The daily Fast Action Meeting sheet as a report of its own, filled in by the app, and its export | 2026-12-29 | #1443 |
+| A072 | The sheet's remarks come out ready as they are written by hand, and the exported sheet has exactly the same look | 2026-12-29 | #1443 |

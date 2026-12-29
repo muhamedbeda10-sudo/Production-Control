@@ -4,7 +4,15 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-29 morning 137, Riyadh (the daily Fast Action Meeting sheet as a report #1443)
+
+- Deploy note: a migration that only adds (`FastActionCell`); no figure of another page, right or rule of the engine moves; the relay is not touched. After it the report `fast-action` is added by its card. Way back: release 136, master `dd76b859`.
 - **The daily Fast Action Meeting sheet is a report** (#1443, R039): every station against its target off the recorded papers, its note worded as the sheet's owner words it, and its Excel is the meeting's own form. The pen on a row types over any cell; a target or a remark stays for the days after until it is changed. A new table (`FastActionCell`) that only adds; no figure of another page moves. A report's definition takes `form` (its Excel file is a form of its own look) and the row action `fastAction`. The assistant reads the sheet and prepares what is typed on it (`propose_fast_action`).
+
+## 2026-12-29 morning 136, Riyadh (a figure's side panel names its items #1441)
+
+- Deploy note: no migration, no figure, rule or right changed; the relay is not touched. Way back: release 135, master `5c082661`.
+- **A figure's side panel names what it is made of** (#1441): each item by its name (Double meter box, CT meter box, USS panel; a transformer by its BoM) with one bar for the day and the night, its order small under it; a press on a part of the bar opens the paper it came on, and the recorded rows stand behind a button. The days' chart draws each day's own target, on the station's panel too. Put right with it: an LV panel whose paper reads as a transformer's stands as a panel, and a stage with two departments (a meter box bent and pressed) is one bar a day, no longer two. No figure, rule or right changed.
 
 ## 2026-12-29 morning 135, Riyadh (the plan sheets show what is left first, the source sheets are hidden #1440)
 
