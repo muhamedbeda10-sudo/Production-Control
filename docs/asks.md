@@ -64,3 +64,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A068 | Hide the Sources tab and the sheets figures are only worked out from | 2026-12-29 | #1440 |
 | A069 | Tidy the card beside a figure: what it is made of, drawn, with its paper; pictures first | 2026-12-29 | #1441 |
 | A070 | See an item's name there, not its code | 2026-12-29 | #1441 |
+| A071 | Have the fixes of the figure's card read by someone else, mend what is found, and let the target line on hover step with the day | 2026-12-29 | #1445 |

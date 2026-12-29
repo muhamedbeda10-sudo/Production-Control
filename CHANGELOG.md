@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **The panel of a figure compares like with like** (#1445): a figure in pieces is held against its target by the whole units those pieces make, as the report's own Achieved is; the meter box Pressing figure lists the pressed boxes alone and says how many pieces of other parts it left out; where the report's units and the recorded pieces differ, both are said; the part of a bar that was pressed is ringed, and the photo no longer marks another item's row; an order list opens and folds.
+- **The dashed line on the cards that open over a figure steps with the day** (#1445): each day's own target, in the report's card and in a line's plan, as in the panel.
+
 ## 2026-12-29 morning 136, Riyadh (a figure's side panel names its items #1441)
 
 - Deploy note: no migration, no figure, rule or right changed; the relay is not touched. Way back: release 135, master `5c082661`.

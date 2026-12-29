@@ -45,13 +45,13 @@ export async function figureDays(a: ReportArgs, now = new Date()): Promise<Figur
       Promise.all(days.map((d) => read("departments", { ...a, day: d, from: d, to: d }))),
       read("departments"), oneDay ? read("moStages", whole) : [], split ? read("deptPieces", whole) : [], oneDay ? read("records", whole) : [],
     ]);
-    const made: FigureDays["made"] = {}, share: FigureDays["share"] = {}, pcs: FigureDays["pcs"] = {}, target: FigureDays["target"] = {};
+    const made: FigureDays["made"] = {}, share: FigureDays["share"] = {}, pcs: FigureDays["pcs"] = {}, targets: FigureDays["targets"] = {}, held = new Set<string>();
     const size = new Map<string, number>(), units = new Map<string, string[]>(), shot = new Map<string, string>(), loose = new Map<string, number>();
     for (const r of own) {
       const k = keyOf(r, FIGURE);
       // a figure of pieces alone is drawn in pieces on each of its days, and held to no target of whole units
       if (typeof r.units !== "number") { if (typeof r.pieces === "number") pcs[k] = true; }
-      else if (oneDay && typeof r.target === "number" && r.counted === r.units) target[k] = r.target;
+      else if (oneDay && typeof r.target === "number" && r.counted === r.units) held.add(k);
       size.set(k, pcs[k] ? n(r.pieces) : n(r.units));
       if (r.drill === "shot-units") shot.set(String(r.fig), k);
       else if (r.drill === "units-mos") { const s = keyOf(r, STAGE); units.set(s, [...(units.get(s) ?? []), k]); }
@@ -61,6 +61,7 @@ export async function figureDays(a: ReportArgs, now = new Date()): Promise<Figur
     per.forEach((rows, i) => rows.forEach((r) => {
       const k = keyOf(r, FIGURE);
       put(made, k, i, pcs[k] ? r.pieces : r.units);
+      if (held.has(k)) put(targets, k, i, r.counted === r.units ? r.target : null);
       put(share, keyOf(r, DEPT), i, r.achieved);
     }));
     // the units go on orders, shot blasting on what its papers name
@@ -73,7 +74,7 @@ export async function figureDays(a: ReportArgs, now = new Date()): Promise<Figur
     // said only when it adds up to the figure it stands under, and says more than the figure's own name
     const keep = (of: Record<string, Went[]>, whole: ReadonlyMap<string, number>) => { for (const [k, w] of Object.entries(of)) if (Math.abs(sum(w) - (whole.get(k) ?? 0)) > 0.01 || (w.length === 1 && k.endsWith(`|${w[0].to}`))) delete of[k]; };
     keep(went, size); keep(parts, loose);
-    return { days, made, share, pcs, target, went, parts };
+    return { days, made, share, pcs, targets, went, parts };
   } catch (e) { logError("the days behind a report's figures", e); return null; }
 }
 const FIGURE = ["line", "dept", "label"], DEPT = ["line", "dept"], STAGE = ["line", "stage", "component"];

@@ -55,6 +55,8 @@
 .look-days [data-now] > small { color: var(--hd-text); font-weight: 700; }
 /* the part of a day that is asked about stands dark in its bar */
 .look-days [data-mark] { position: absolute; inset-inline: 0; inset-block-end: calc(17px + var(--at) * var(--room)); border-block-start: 2px dashed var(--hd-edge); }
+/* a day's own target, over its bar alone */
+.look-days span > [data-mark] { inset-inline: -3px; inset-block-end: calc(var(--at) * var(--room)); }
 
 .look-shares > div { display: flex; gap: 2px; block-size: 14px; margin-block: 4px 6px; }
 .look-shares i { min-inline-size: 4px; border-radius: 3px; background: color-mix(in srgb, var(--hd-brand) calc(100% - var(--step) * 17%), var(--hd-track)); }

@@ -20,6 +20,13 @@ export function madeOf(boxes: readonly { mo: string; bom: string; fgCode?: strin
   for (const r of boxes) for (const k of [r.mo, r.bom, r.fgCode]) if (k && r.product && !products.has(norm(k))) products.set(norm(k), r.product);
   return (e) => { const at = bomOf(e), code = at.bom || e.bom || e.fg; return { line: at.line, code, item: itemName(at.line, products.get(norm(e.placedMo || e.mo)) ?? products.get(norm(code)) ?? products.get(norm(e.fg)), code) }; };
 }
+/** The rows a figure of pieces counts. Two departments can share a stage's title (a box is pressed, its brackets are bent):
+ *  the figure names the parts it counted, so the rest are left out, and only where what stays adds up to it. */
+export function countedRows<T extends { part: string; partsNo: string; pieces: number }>(rows: readonly T[], cell: { pieces: number; loose: readonly { part: string }[] }): readonly T[] {
+  const parts = new Set(cell.loose.map((p) => norm(p.part))), kept = rows.filter((r) => parts.has(norm(r.partsNo ? `Part ${r.partsNo}` : r.part)));
+  if (!cell.pieces && !cell.loose.length) return [];
+  return kept.length && kept.reduce((n, r) => n + r.pieces, 0) === cell.pieces ? kept : rows;
+}
 /** The papers to show: those behind the parts of the first items, then the ones with the most pieces. */
 export const papersFirst = (items: readonly FigureItem[], papers: readonly Sum[], most: number): number[] =>
   [...new Set([...items.flatMap((x) => x.parts.flatMap((p) => (p.recording === null ? [] : [p.recording]))), ...papers.map(([id]) => Number(id))])].slice(0, most);

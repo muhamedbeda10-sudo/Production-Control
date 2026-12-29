@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { Button, Link } from "hadi-ui";
 import { useCopy } from "@/components/pages/useCopy";
+import { targetSaid } from "@/lib/domain/dayTargets";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_NAME } from "@/lib/domain/lines";
 import { queueLength, type QueueLength } from "@/lib/domain/rules/queues";
@@ -50,8 +51,8 @@ export function StationBody({ feed, frame }: { feed: StationPanel; frame: FrameO
 }
 /** What its bars count, and what the dashed line is: one target, or each day's own where it changed. */
 export const madeNote = (what: string, rows: readonly { pieces: boolean; target: number | null }[]) => {
-  const now = rows.at(-1)?.target, one = new Set(rows.map((x) => x.target).filter(Boolean)).size < 2;
-  return [what, rows[0]?.pieces ? "pieces" : "units", now && `dashed line = ${one ? "target" : "the day's target, now"} ${formatFigure(now)}`].filter(Boolean).join(", ");
+  const said = targetSaid(rows.map((x) => x.target));
+  return [what, rows[0]?.pieces ? "pieces" : "units", said && `dashed line = ${said}`].filter(Boolean).join(", ");
 };
 /** A cell of the Daily report over its days, each against its own target. */
 export function Made({ days: rows, now = true }: { days: { day: string; n: number; pieces: boolean; target: number | null }[]; now?: boolean }) {

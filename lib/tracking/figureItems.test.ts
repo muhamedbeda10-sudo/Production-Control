@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { itemsOf, madeOf, papersFirst, type ItemRow } from "./figureItems";
+import { countedRows, itemsOf, madeOf, papersFirst, type ItemRow } from "./figureItems";
 
 const row = (item: string, code: string, mo: string, shift: string, pieces: number, recording: number | null): ItemRow => ({ item, code, line: "MB", mo, shift, pieces, recording });
 
@@ -24,6 +24,23 @@ describe("the rows behind a figure, by item (#1441)", () => {
   it("shows the paper of a small first item before the many of a large one", () => {
     const items = itemsOf([row("A", "F", "1", "Day", 9, 5), row("A", "F", "1", "Day", 8, 6), row("B", "G", "2", "Day", 1, 7)]);
     expect(papersFirst(items, [["5", 9], ["6", 8], ["7", 1]], 2)).toEqual([5, 7]);
+  });
+});
+
+describe("the rows a figure of pieces counts", () => {
+  const rows = [{ part: "BODY", partsNo: "1", pieces: 721 }, { part: "BODY", partsNo: "8", pieces: 760 }];
+  it("keeps the pressed box and leaves its bent brackets out", () => {
+    expect(countedRows(rows, { pieces: 721, loose: [{ part: "Part 1" }] })).toEqual([rows[0]]);
+  });
+  it("keeps every row when the parts named do not add up to the figure", () => {
+    expect(countedRows(rows, { pieces: 700, loose: [{ part: "Part 1" }] })).toEqual(rows);
+    expect(countedRows(rows, { pieces: 721, loose: [] })).toEqual(rows);
+  });
+  it("keeps none where the figure counted nothing: the brackets are not its pieces", () => {
+    expect(countedRows(rows, { pieces: 0, loose: [] })).toEqual([]);
+  });
+  it("reads a row with no Parts # by its component", () => {
+    expect(countedRows([{ part: "HNG COV", partsNo: "", pieces: 5 }], { pieces: 5, loose: [{ part: "HNG COV" }] })).toHaveLength(1);
   });
 });
 

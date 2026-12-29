@@ -3,6 +3,7 @@
 import { createContext, Fragment, Suspense, use, type ReactNode } from "react";
 import { Spark } from "hadi-ui";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
+import { targetSaid } from "@/lib/domain/dayTargets";
 import type { CardPiece } from "@/lib/domain/cardPieces";
 import { foldWent, type FigureDays, type Went } from "@/lib/domain/reports/figureDays";
 
@@ -22,13 +23,13 @@ export function ShareDays({ at, what }: { at: string; what: string }) {
   return of ? <Suspense fallback={null}><Line of={of} at={at} what={what} /></Suspense> : null;
 }
 
-/** Bars standing side by side, the day on the page the full one, the target a line over them. */
-function Days({ days, values, target, share }: { days: string[]; values: (number | null)[]; target?: number; share?: boolean }) {
-  const top = Math.max(target ?? 0, ...values.map((v) => v ?? 0), 1e-9);
+/** Bars standing side by side, the day on the page the full one, each day's target a line over it. */
+function Days({ days, values, targets, share }: { days: string[]; values: (number | null)[]; targets?: (number | null)[]; share?: boolean }) {
+  const top = Math.max(...(targets ?? []).map((t) => t ?? 0), ...values.map((v) => v ?? 0), 1e-9);
   return (
-    <div className="fig-days" style={{ "--target": target ? `${(target / top) * 100}%` : undefined } as React.CSSProperties} data-target={target ? "" : undefined}>
+    <div className="fig-days">
       {values.map((v, i) => (
-        <span key={days[i]} data-now={i === values.length - 1 || undefined}>
+        <span key={days[i]} data-now={i === values.length - 1 || undefined} data-target={targets?.[i] ? "" : undefined} style={{ "--target": `${((targets?.[i] ?? 0) / top) * 100}%` } as React.CSSProperties}>
           <b>{v === null ? "–" : share ? Math.round(v * 100) : figure(v)}</b>
           <span className="fig-room"><i style={{ blockSize: `${((v ?? 0) / top) * 100}%` }} /></span>
           <small>{formatDayShort(days[i]).split(" ")[0]}</small>
@@ -39,12 +40,12 @@ function Days({ days, values, target, share }: { days: string[]; values: (number
 function Drawn({ of, at, kind, pieces }: { of: Behind; at: string; kind: "made" | "share"; pieces: readonly CardPiece[] }) {
   const d = use(of), v = d?.[kind][at];
   if (!d || !v) return null;
-  const target = kind === "made" ? d.target[at] : undefined, went = kind === "made" ? d.went[at] ?? [] : [], parts = kind === "made" ? d.parts[at] ?? [] : [], loose = parts.reduce((t, w) => t + w.n, 0), longest = (of: readonly Went[]) => Math.max(1, ...of.map((w) => w.n));
+  const targets = kind === "made" ? d.targets[at] : undefined, went = kind === "made" ? d.went[at] ?? [] : [], parts = kind === "made" ? d.parts[at] ?? [] : [], loose = parts.reduce((t, w) => t + w.n, 0), longest = (of: readonly Went[]) => Math.max(1, ...of.map((w) => w.n));
   const draw = (p: CardPiece): ReactNode => {
-    const { id } = p, n = p.most ?? 0;
+    const { id } = p, n = p.most ?? 0, said = targetSaid(targets?.slice(-n) ?? []);
     if (id === "days") return v.filter((x) => x !== null).length > 1 && v.some((x) => x) && <>
-      <small>{kind === "share" ? "% of the target" : d.pcs[at] ? "Pieces" : "Whole units"}, its last {Math.min(n, d.days.length)} recorded days{target ? `. The line is the target, ${figure(target)}` : ""}</small>
-      <Days days={d.days.slice(-n)} values={v.slice(-n)} target={target} share={kind === "share"} />
+      <small>{kind === "share" ? "% of the target" : d.pcs[at] ? "Pieces" : "Whole units"}, its last {Math.min(n, d.days.length)} recorded days{said && `. The line is ${said.replace(/^target/, "the target,")}`}</small>
+      <Days days={d.days.slice(-n)} values={v.slice(-n)} targets={targets?.slice(-n)} share={kind === "share"} />
     </>;
     if (id === "went") return went.length > 0 && <><small>{parts.length ? "Orders of the whole units" : "Where it went"}</small>{foldWent(went, n).map((w) => <Bar key={w.to} label={w.to} n={w.n} of={longest(foldWent(went, n))} />)}</>;
     if (id === "parts") return parts.length > 0 && <><small>{loose === 1 ? "The piece" : `The ${figure(loose)} pieces`}, by part</small>{foldWent(parts, n).map((w) => <Bar key={w.to} label={w.to} n={w.n} of={longest(foldWent(parts, n))} />)}</>;

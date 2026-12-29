@@ -18,8 +18,8 @@ export interface FigureDays {
   share: Record<string, (number | null)[]>;
   /** The figures drawn in pieces. */
   pcs: Record<string, true>;
-  /** A day's target, where the units drawn are what it counts; empty over a period. */
-  target: Record<string, number>;
+  /** Each day's own target, where the units drawn are what it counts; empty over a period. */
+  targets: Record<string, (number | null)[]>;
   /** The orders the whole units went on. */
   went: Record<string, Went[]>;
   /** The parts the pieces are, those beside the whole units or the figure's own; together they are those pieces. */
