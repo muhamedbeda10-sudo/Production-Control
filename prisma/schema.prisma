@@ -1214,3 +1214,18 @@ model DeptAsk {
   @@index([mo])
   @@index([endedAt])
 }
+
+/// A cell typed on the daily Fast Action Meeting sheet (#1443), over what the app fills in. Which rows and fields there are,
+/// and which stay for the days after until they are changed: lib/domain/fastAction.ts. value '' = left empty on purpose.
+model FastActionCell {
+  id        Int      @id @default(autoincrement())
+  day       DateTime @db.Date
+  row       String
+  field     String
+  value     String
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([day, row, field])
+}

@@ -165,8 +165,9 @@ export interface TableBlock {
   searchParam?: string;
   /** A filter per field, its choices the values the rows hold. */
   filters?: TableFilterSpec[];
-  /** The one input a table may carry: a Delayed MO's delay note (right report.delays, ADR 0101's rule). */
-  rowAction?: "delayNote";
+  /** The input a table's rows may carry: a Delayed MO's delay note (right report.delays, ADR 0101's rule), or a row of the
+   *  Fast Action Meeting sheet (#1443). */
+  rowAction?: RowAction;
   /** Rows shown before "more" (the screen); the Excel file holds them all. */
   pageSize?: number;
   /** Its rows' height: compact, or comfortable (the default). */
@@ -368,6 +369,8 @@ export interface ReportSpec {
   kind?: ReportKind;
   look?: ReportLook;
   excelNav?: ExcelNav;
+  /** Its Excel file is this form, not its pages' sheets (#1443). */
+  form?: ExcelForm;
   variants?: VariantSpec[];
   filters: FilterSpec[];
   pages: PageSpec[];
@@ -376,6 +379,13 @@ export interface ReportSpec {
   /** When its Excel file goes out by itself (#832): read by Hermes over the API, which sends it on. */
   schedules?: ScheduleSpec[];
 }
+
+/** What a table's row may take in, and the source its rows are of. */
+export const ROW_ACTIONS = { delayNote: "orders", fastAction: "fastAction" } as const;
+export type RowAction = keyof typeof ROW_ACTIONS;
+/** A report whose Excel file is a form of its own look (#1443), filled in from its source in place of the pages' sheets. */
+export const EXCEL_FORMS = ["fastAction"] as const;
+export type ExcelForm = (typeof EXCEL_FORMS)[number];
 
 /** How a report is used (#953): followed on the screen, sent as its Excel file (by Beda, by hand), or both. */
 export const REPORT_KINDS = ["follow", "send", "both"] as const;

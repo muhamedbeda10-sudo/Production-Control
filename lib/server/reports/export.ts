@@ -12,8 +12,9 @@ import { fileNameOf, specFor, variantOf } from "@/lib/domain/reports/output";
 import { argsFor, ctxOf, pageView, reportArgs, type ReportArgs, type SectionView } from "./view";
 import { queriesOf } from "@/lib/domain/reports/run";
 import { sourceOf } from "@/lib/domain/reports/sources";
-import type { PageSpec } from "@/lib/domain/reports/spec";
+import type { PageSpec, ReportSpec } from "@/lib/domain/reports/spec";
 import { bookOf } from "./bookThread";
+import { formBook } from "./formBook";
 import { pickKey, SHIFTS } from "./excel";
 import { XLSX_TYPE } from "@/lib/excel/workbook";
 
@@ -79,6 +80,7 @@ export async function exportReport(user: User, slug: string, sp: Search, base: s
   if (args.missingDay) return { ok: false, status: 404, error: `No production recorded on ${formatDate(args.missingDay)}.` };
   const period = spec.filters.some((f) => f.kind === "period");
   const { scope, filters } = scopeOf(args, period);
+  if (spec.form) return formFile(user, spec, args, { slug, title: report.title, scope }, now);
   // a Shift cell (#1099): a page whose sources read a shift holds the other shifts' views too; a Day cell (#1212): a page
   // whose sources follow the period, or read a day's state (delayed MOs, the plans: as they stood that day, All days = the
   // last one, #1241), holds each recorded day's views; its tables' figures follow the cells
@@ -119,5 +121,18 @@ export async function exportReport(user: User, slug: string, sp: Search, base: s
     entity: "ReportExport", id: slug, action: "insert", subject: `${report.title} · ${scope}`,
     after: { report: report.title, slug, from: args.from, to: args.to, day: args.day, shift: SHIFT[args.shift], month: args.month, line: args.line, picks: args.picks, pages: spec.pages.length, ...(variant ? { variant } : {}), file: name, dataAt: args.importedAt, failed },
   }, { id: user.id, name: by });
+  return { ok: true, name, bytes };
+}
+
+/** The file of a report that is a form of its own look (#1443): that form for the day, logged as any export. */
+async function formFile(user: User, spec: ReportSpec, args: ReportArgs, of: { slug: string; title: string; scope: string }, now: Date): Promise<ReportExport> {
+  await factDaysExact(new Set([args.day]), false);
+  const bytes = await formBook(spec.form!, args.day);
+  if (!bytes) return { ok: false, status: 404, error: `No production recorded on ${formatDate(args.day)}.` };
+  const name = fileNameOf(spec.excelNav, { title: of.title, day: args.day, from: args.day, to: args.day });
+  await audited(prisma, {
+    entity: "ReportExport", id: of.slug, action: "insert", subject: `${of.title} · ${of.scope}`,
+    after: { report: of.title, slug: of.slug, day: args.day, form: spec.form, file: name, madeAt: now.toISOString() },
+  }, { id: user.id, name: user.name ?? user.email ?? null });
   return { ok: true, name, bytes };
 }
