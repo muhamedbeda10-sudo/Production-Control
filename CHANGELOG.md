@@ -4,6 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-29 morning 136, Riyadh (a figure's side panel names its items #1441)
+
+- Deploy note: no migration, no figure, rule or right changed; the relay is not touched. Way back: release 135, master `5c082661`.
+- **A figure's side panel names what it is made of** (#1441): each item by its name (Double meter box, CT meter box, USS panel; a transformer by its BoM) with one bar for the day and the night, its order small under it; a press on a part of the bar opens the paper it came on, and the recorded rows stand behind a button. The days' chart draws each day's own target, on the station's panel too. Put right with it: an LV panel whose paper reads as a transformer's stands as a panel, and a stage with two departments (a meter box bent and pressed) is one bar a day, no longer two. No figure, rule or right changed.
+
 ## 2026-12-29 morning 135, Riyadh (the plan sheets show what is left first, the source sheets are hidden #1440)
 
 - Deploy note: no migration, no figure, rule or right changed; the relay is not touched. After it the Production report's definition is changed by its card. Way back: release 134, master `309635d9`; the definition before it is in Change history.

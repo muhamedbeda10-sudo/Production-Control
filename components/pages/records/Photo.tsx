@@ -21,7 +21,7 @@ export type Band = { file: number; top: number; bottom: number } | null;
 
 export const photoBy = (p: PhotoSet) => [p.by, p.at && formatDateTime(p.at), p.holds].filter(Boolean).join(", ");
 /** A file's name in a few words: without its day, its shift and its ending. */
-export const photoShort = (name: string | undefined) => (name ?? "").replace(/\.[a-z0-9]+$/i, "").replace(/^\d{4}-\d{2}-\d{2}[ _-]*/, "").replace(/[ _-]*(day|night)\b/gi, "").replace(/_/g, " ").trim();
+export const photoShort = (name: string | undefined) => (name ?? "").replace(/\.[a-z0-9]+$/i, "").replace(/^\d{4}-\d{2}-\d{2}[ _-]*/, "").replace(/[ _-]*(day|night)\b/gi, "").replace(/[ _-]+(0[1-9]|[12]\d|3[01])-(0[1-9]|1[0-2])(-\d{2,4})?$/, "").replace(/_/g, " ").trim();
 
 export function Photo({ recording, set, band, keepTurn, take }: { recording: number; set: PhotoSet; band?: Band; /** may keep a photo's turn, so it opens upright next time */ keepTurn: boolean; /** the ways out of the place it is opened in, where its own Download stands otherwise */ take?: React.ReactNode }) {
   const items = [...set.files.map((f, i) => ({ value: String(i), label: photoShort(f.name) || f.name })), ...(set.text?.trim() ? [{ value: "words", label: "Words" }] : [])];

@@ -56,15 +56,15 @@ export function Dial({ value, of, unit, tone }: { value: number; of: number; uni
   const round = Math.PI * 70, part = of > 0 ? Math.min(1, value / of) : 0;
   return <div className="thing-dial" data-tone={tone}><svg viewBox="0 0 170 92" aria-hidden><path d="M15 85a70 70 0 0 1 140 0" className="thing-rest" />{part > 0 && <path d="M15 85a70 70 0 0 1 140 0" className="thing-part" strokeDasharray={`${round * part} ${round}`} />}</svg><b>{f(value)}</b><small>{unit}, target {f(of)}</small></div>;
 }
-export interface Bar { label: string; /** Null = nothing was recorded. */ n: number | null; tone?: Tone }
+export interface Bar { label: string; /** Null = nothing was recorded. */ n: number | null; tone?: Tone; /** Its own target, drawn over it alone: the target of a day is not the next one's. */ target?: number | null }
 /** Days side by side; `line` = a target or the usual, drawn across; the card's note names it. */
 export function Bars({ rows, line, high = 120, now, unit, onPick }: { rows: readonly Bar[]; line?: number | null; high?: number; /** The one on screen. */ now?: number; unit: string; onPick?: (i: number) => void }) {
-  const most = Math.max(...rows.map((r) => r.n ?? 0), line ?? 0, 1);
+  const most = Math.max(...rows.map((r) => Math.max(r.n ?? 0, r.target ?? 0)), line ?? 0, 1);
   return (
     <div className="thing-bars" style={{ "--high": `${high}px` } as CSSProperties} data-many={rows.length > 10 || undefined}>
       {!!line && <em style={{ insetBlockEnd: 24 + (line / most) * high }} />}
       {rows.map((r, i) => {
-        const inside = <><b>{r.n === null ? "–" : f(r.n)}</b><i style={{ blockSize: r.n ? Math.max(3, (r.n / most) * high) : 0 }} /><small>{r.label}</small></>;
+        const inside = <>{!!r.target && <em style={{ insetBlockEnd: 24 + (r.target / most) * high }} />}<b>{r.n === null ? "–" : f(r.n)}</b><i style={{ blockSize: r.n ? Math.max(3, (r.n / most) * high) : 0 }} /><small>{r.label}</small></>;
         return onPick ? <button type="button" key={i} data-tone={r.tone} data-now={i === now || undefined} aria-label={`${r.label}: ${r.n === null ? "nothing recorded" : `${f(r.n)} ${unit}`}`} onClick={() => onPick(i)}>{inside}</button> : <span key={i} data-tone={r.tone} data-now={i === now || undefined}>{inside}</span>;
       })}
     </div>

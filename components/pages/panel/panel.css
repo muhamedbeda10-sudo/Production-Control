@@ -51,6 +51,8 @@
 .thing-bars [data-now] i { outline: 2px solid var(--hd-text); outline-offset: 2px; }
 .thing-bars [data-now] small { color: var(--hd-text); font-weight: 700; }
 .thing-bars em { position: absolute; inset-inline: 0; border-block-start: 2px dashed var(--hd-text); opacity: .7; z-index: 1; pointer-events: none; }
+.thing-bars > :is(span, button):has(> em) { position: relative; }
+.thing-bars > :is(span, button) > em { inset-inline: -4px; }
 .thing-bars[data-many] { gap: 5px; }
 .thing-bars[data-many] b { font-size: 14px; }
 
@@ -91,6 +93,33 @@ button.thing-cell:hover { box-shadow: 0 0 0 3px color-mix(in srgb, var(--thing-b
 .thing-log { display: grid; }
 .thing-log > div { display: grid; grid-template-columns: 62px 112px 1fr auto; gap: 10px; padding-block: 8px; border-block-start: 1px solid var(--hd-border); align-items: baseline; }
 .thing-log > div:first-child { border-block-start: 0; padding-block-start: 0; }
+/* what a figure is made of (#1441): a bar an item, light for the day and deep for the night */
+.thing-items { display: grid; gap: 18px; --night: var(--viz-1); --on-night: var(--viz-1-ink); --day: color-mix(in srgb, var(--viz-1) 38%, white); --on-day: color-mix(in srgb, var(--viz-1) 22%, black); }
+.thing-items [data-shift] { background: var(--hd-track); color: var(--hd-text); }
+.thing-items [data-shift="Day"] { background: var(--day); color: var(--on-day); }
+.thing-items [data-shift="Night"] { background: var(--night); color: var(--on-night); }
+.thing-items > .thing-note { display: flex; align-items: center; gap: 7px; margin-block-end: -6px; }
+.thing-items > .thing-note i { inline-size: 14px; block-size: 14px; border-radius: 4px; }
+.thing-items > .thing-note i + i, .thing-items > .thing-note i:last-of-type { margin-inline-start: 10px; }
+.thing-items > div { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px 10px; }
+.thing-items > div > span:nth-child(2) { display: grid; overflow-wrap: anywhere; }
+.thing-items > div > span > b { font-size: 18px; line-height: 1.2; }
+.thing-items > div > strong, .thing-items > p strong { font-size: 28px; line-height: 1; }
+.thing-items > div > div { grid-column: 1 / -1; display: flex; gap: 3px; block-size: 42px; min-inline-size: 4px; }
+.thing-items > div > small { grid-column: 1 / -1; color: var(--hd-muted); }
+.thing-items small button { border: 0; padding: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.thing-items > div > div > * { flex: 1 1 0; min-inline-size: 3px; overflow: hidden; display: grid; place-items: center; border: 0; border-radius: 6px; padding: 0; font: inherit; font-size: 18px; font-weight: 700; }
+.thing-items > div > div > :first-child { border-start-start-radius: 12px; border-end-start-radius: 12px; }
+.thing-items > div > div > :last-child { border-start-end-radius: 12px; border-end-end-radius: 12px; }
+.thing-items button[data-shift] { cursor: pointer; }
+.thing-items button[aria-pressed="true"] { box-shadow: inset 0 -4px 0 currentColor; }
+.thing-items button[data-shift]:hover { filter: brightness(1.08); }
+.thing-items > p:last-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; padding-block-start: 12px; border-block-start: 1px solid var(--hd-border); color: var(--hd-muted); }
+.thing-items > p:last-child :is(b, strong) { margin-inline-start: 4px; color: var(--hd-text); }
+.thing-items > p:last-child b { font-size: 18px; }
+.thing-items > p:last-child > span:last-child { margin-inline-start: auto; }
+.thing-paper { display: grid; gap: 10px; margin-block: 18px 8px; }
+.thing-against { display: grid; justify-items: center; gap: 6px; text-align: center; }
 .thing-days { display: flex; align-items: center; gap: 12px; }
 .thing-days input { flex: 1; accent-color: var(--thing-ok); min-inline-size: 0; block-size: 32px; }
 .thing-form { display: grid; gap: 12px; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; }
