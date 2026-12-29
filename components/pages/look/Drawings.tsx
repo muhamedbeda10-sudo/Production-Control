@@ -2,6 +2,7 @@
 
 import { useState, type CSSProperties } from "react";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
+import { targetSaid } from "@/lib/domain/dayTargets";
 import type { Glance, LookDays, LookList } from "@/lib/domain/look";
 
 // The small drawings of a look (#1355): a ring, an order's way through its stations, the last days, the parts of what is
@@ -37,18 +38,20 @@ export function Road({ of: r }: { of: NonNullable<Glance["road"]> }) {
   );
 }
 
-/** The last days as bars, the day asked last. The dashed line is the usual day or the target. */
+/** The last days as bars, the day asked last. The dashed line is the usual day or the target, each day's own where the days have theirs. */
 export function Days({ of: d, small = false, says = true }: { of: LookDays; /** Several stand under each other. */ small?: boolean; /** It says what its line is: once is enough. */ says?: boolean }) {
-  const most = Math.max(1, d.mark?.value ?? 0, ...d.days.map((x) => x.n ?? 0)), high = (n: number) => Math.round((n / most) * 100) / 100;
+  const own = d.days.some((x) => x.target), said = d.mark && ((own && targetSaid(d.days.map((x) => x.target))) || `${d.mark.label}, ${formatFigure(d.mark.value)}${d.percent ? "%" : ""}`);
+  const most = Math.max(1, d.mark?.value ?? 0, ...d.days.map((x) => Math.max(x.n ?? 0, x.target ?? 0))), high = (n: number) => Math.round((n / most) * 100) / 100;
   return (
     <figure className="look-days" data-small={small || undefined}>
-      <figcaption>{d.label}{d.mark && says && <>. The dashed line: {d.mark.label}, {formatFigure(d.mark.value)}{d.percent ? "%" : ""}</>}</figcaption>
+      <figcaption>{d.label}{says && said && <>. The dashed line: {said}</>}</figcaption>
       <div>
-        {d.mark && <span data-mark style={css({ "--at": high(d.mark.value) })} aria-hidden />}
+        {d.mark && !own && <span data-mark style={css({ "--at": high(d.mark.value) })} aria-hidden />}
         {d.days.map((x, i) => {
           const held = x.target ?? d.mark?.value ?? null, tone = x.n === null || !held ? undefined : x.n < held / 2 ? "danger" : x.n >= held ? "success" : "warning";
           return (
             <span key={x.day} data-now={i === d.days.length - 1 || undefined} data-tone={tone}>
+              {own && x.target ? <span data-mark style={css({ "--at": high(x.target) })} aria-hidden /> : null}
               <b>{x.n === null ? "–" : brief(x.n)}</b>
               <i style={css({ "--high": high(x.n ?? 0) })}>{x.mine ? <i style={css({ "--high": Math.min(1, x.mine / Math.max(1, x.n ?? 1)) })} /> : null}</i>
               <small>{formatDayShort(x.day).split(" ")[0]}</small>

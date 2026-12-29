@@ -10,7 +10,7 @@ import { factRowNos, shiftFacts } from "@/lib/server/facts";
 import { photosFeed, recordsFeed } from "@/lib/server/recordsPage";
 import { planBomOf } from "@/lib/server/planBoms";
 import { engineTracker, type RecordingPapers } from "@/lib/server/tracking";
-import { itemsOf, madeOf, papersFirst, sumBy, type FigureItem, type Made, type Sum } from "@/lib/tracking/figureItems";
+import { countedRows, itemsOf, madeOf, papersFirst, sumBy, type FigureItem, type Made, type Sum } from "@/lib/tracking/figureItems";
 import type { LogEntry } from "@/lib/tracking/recordingLog";
 import { rowsNamed, type RowWords } from "@/lib/tracking/rowFilter";
 import { cellDays, lineOfGroup, type CellDay } from "./cellDays";
@@ -22,7 +22,7 @@ export interface FigureRow { id: number; day: string; shift: string; stage: stri
 export interface FigurePanel {
   kind: "figure" | "rows"; day: string; to: string; line: ProductLine | null; stage: string; component: string;
   /** The report's own figure: its units, the pieces short of a unit, its target. Null = the rows alone. */
-  value: { n: number; unit: "units" | "pieces"; loose: number; target: number | null } | null;
+  value: { n: number; unit: "units" | "pieces"; loose: number; target: number | null; /** What the target is held against: the whole units a figure of pieces makes. */ counted: number | null; /** Pieces of the day's rows it does not count. */ left: number } | null;
   shift: "" | "Day" | "Night"; byShift: { Day: number; Night: number }; /** The same two in the figure's own unit. */ days: CellDay[];
   /** What all its rows add up to, each list the most first. */ sums: { rows: number; pieces: number; items: FigureItem[]; /** The papers they came on, by their recording. */ papers: Sum[]; parts: Sum[]; machines: Sum[] };
   /** The rows, the first ones of a long list. */ rows: FigureRow[]; photos: Record<number, RecordingPapers>;
@@ -56,15 +56,17 @@ export async function figurePanel(q: URLSearchParams, d: PageDay, photos: boolea
   const [rowNos, feed, itemOf] = await Promise.all([factRowNos(day, records.map((r) => r.logRow)), recordsFeed(day, day), itemsNamed(day)]);
   // every origin: the numbers come off the facts, which hold only what the engine read
   const ids = new Set((await prisma.trackRow.findMany({ where: { tab: "log", rowNo: { in: rowNos } }, select: { id: true } })).map((r) => r.id));
-  const rows = (feed?.entries ?? []).filter((e) => ids.has(e.id)).map((e) => rowOf(e, itemOf));
+  const own = (feed?.entries ?? []).filter((e) => ids.has(e.id)), part = new Map(own.map((e) => [e.id, e.part]));
+  const all = own.map((e) => rowOf(e, itemOf)), kept = cell && cell.units === null ? new Set(countedRows(all.map((r) => ({ ...r, part: part.get(r.id) ?? r.part })), cell).map((r) => r.id)) : null;
+  const rows = kept ? all.filter((r) => kept.has(r.id)) : all;
   const line = cell ? lineOfGroup(cell.group) : machine ? screenLineOf(machine.line) : only(rows.map((r) => r.line)), stage = cell?.stage ?? machine?.stage ?? only(rows.map((r) => r.stage)) ?? "", component = componentName(cell?.label ?? machine?.part ?? "") || only(rows.map((r) => r.part)) || "";
-  const shown = cell && typeof cell.shownNum === "number" ? cell.shownNum : cell?.units ?? null, sum = rows.reduce((n, r) => n + r.pieces, 0);
+  const shown = cell && cell.units !== null && typeof cell.shownNum === "number" ? cell.shownNum : cell?.units ?? null, sum = rows.reduce((n, r) => n + r.pieces, 0);
   // each shift's share in the figure's own unit is the run of that shift
   const [byDay, byNight] = cell && shown !== null && !at.shift ? await Promise.all((["Day", "Night"] as const).map(async (s) => (await shiftFacts(day, s))?.depts.find((x) => x.group === cell.group && x.stage === cell.stage && x.component === cell.component && x.dept === cell.dept)?.units ?? null)) : [null, null];
   return {
     kind: "figure", day, to: day, line, stage, component, shift: at.shift,
-    value: cell ? { n: shown ?? cell.pieces, unit: shown !== null ? "units" : "pieces", loose: shown !== null ? cell.pieces : 0, target: cell.target } : { n: machine ? machine.dayPcs + machine.nightPcs : sum, unit: "pieces", loose: 0, target: null },
-    byShift: byDay !== null && byNight !== null ? { Day: byDay, Night: byNight } : { Day: piecesOf(rows, "day"), Night: piecesOf(rows, "night") },
+    value: cell ? { n: shown ?? cell.pieces, unit: shown !== null ? "units" : "pieces", loose: shown !== null ? cell.pieces : 0, target: cell.target, counted: cell.counted, left: all.reduce((n, r) => n + r.pieces, 0) - sum } : { n: machine ? machine.dayPcs + machine.nightPcs : sum, unit: "pieces", loose: 0, target: null, counted: null, left: 0 },
+    byShift: cell && shown !== null && at.shift ? { Day: at.shift === "Day" ? shown : 0, Night: at.shift === "Night" ? shown : 0 } : byDay !== null && byNight !== null ? { Day: byDay, Night: byNight } : { Day: piecesOf(rows, "day"), Night: piecesOf(rows, "night") },
     days: cell && line ? await cellDays({ line, stage: cell.stage, component: cell.component, dept: cell.dept }, addDaysISO(day, -9), day) : [], ...listed(rows), photos: photos ? await photosOf(rows) : {},
   };
 }

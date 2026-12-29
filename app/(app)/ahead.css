@@ -70,7 +70,7 @@
 .fig-room { position: relative; display: flex; align-items: flex-end; inline-size: 100%; block-size: 70px; }
 .fig-room i { inline-size: 100%; border-radius: 4px 4px 0 0; background: color-mix(in srgb, var(--hd-success-fill) 50%, var(--hd-surface)); }
 .fig-days [data-now] .fig-room i { background: var(--hd-success-fill); }
-.fig-days[data-target] .fig-room::after { content: ""; position: absolute; inset-inline: -3px; inset-block-end: var(--target); border-block-start: 2px dashed var(--hd-text); opacity: .7; }
+.fig-days > [data-target] .fig-room::after { content: ""; position: absolute; inset-inline: -3px; inset-block-end: var(--target); border-block-start: 2px dashed var(--hd-text); opacity: .7; }
 .fig-bar { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(28px, auto); align-items: center; gap: 8px; }
 .fig-bar > span { overflow-wrap: anywhere; }
 .fig-bar > i { block-size: 8px; border-radius: 8px; background: var(--hd-track); overflow: hidden; }
