@@ -360,7 +360,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
             const rows = strings(p.rows, `${a}.rows`, PIVOT_ROWS).filter((f, i) => fieldIn(f, q.fields, `${a}.rows[${i}]`));
             const after = p.after === undefined ? [] : strings(p.after, `${a}.after`, 4).filter((f, i) => fieldIn(f, q.fields, `${a}.after[${i}]`));
             const before = p.before === undefined ? [] : strings(p.before, `${a}.before`, 4).filter((f, i) => fieldIn(f, q.fields, `${a}.before[${i}]`));
-            before.forEach((f, i) => { if (after.includes(f) || rows.includes(f)) err(`${a}.before[${i}]`, `${f} stands in the table already: name it once, in rows, before or after`); });
+            before.forEach((f, i) => { if (after.includes(f) || rows.includes(f) || before.indexOf(f) < i) err(`${a}.before[${i}]`, `${f} stands in the table already: name it once, in rows, before or after`); });
             const cols = fieldIn(p.cols, q.fields, `${a}.cols`), value = fieldIn(p.value, q.fields, `${a}.value`);
             if (!rows.length) err(`${a}.rows`, "names at least one field");
             if (rows.length && cols && value) {
@@ -707,6 +707,7 @@ export function checkReportSpec(raw: unknown): CheckResult {
         out.freeze = { ...(rows !== undefined ? { rows } : {}), ...(cols !== undefined ? { cols } : {}) };
       }
     }
+    if (out.hidden && out.into) err(`${at}.hidden`, "a page written on another's sheet shows with it: hide that page's sheet");
     const print = printOf(v.print, `${at}.print`); if (print) out.print = print;
     return Object.keys(out).length ? out : undefined;
   }

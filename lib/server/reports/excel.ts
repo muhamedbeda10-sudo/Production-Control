@@ -341,9 +341,9 @@ class Book {
       }
       const x = d.ws.getCell(d.r, d.col), to = `#${quoted(sheet)}!${at}`;
       if (this.hidden.has(sheet)) {
-        // the figure stays, plain: no link, nor a link's ink
+        // the figure stays in its own look: no link, nor a link's ink
         x.value = d.expr ? { formula: d.expr, result: typeof d.v === "number" ? d.v : isEmpty(d.v) ? "" : d.t } as ExcelJS.CellFormulaValue : typeof d.v === "number" ? d.v : d.t;
-        if (x.font?.color?.argb === argb(this.look.brandDark)) x.font = { size: this.look.size };
+        if (x.font?.color?.argb === argb(this.look.brandDark)) { const font = { ...x.font }; delete font.color; x.font = font; }
         continue;
       }
       // the rows of a day table hold other rows in the other picks: the link leads to them in the file's own pick, else to the table

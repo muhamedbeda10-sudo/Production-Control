@@ -516,6 +516,8 @@ describe("#1440: a pivot's fields shown before its value columns", () => {
     expect((specFor(hid, "excel").pages[0].sections[0].blocks[0] as { pivot: { before: string[] } }).pivot.before).toEqual(["achievement"]);
     const twice = checkReportSpec(spec([{ ...block, pivot: { ...block.pivot, before: ["done"] } }]));
     expect(!twice.ok && twice.errors.join(" ")).toContain("done stands in the table already");
+    const same = checkReportSpec(spec([{ ...block, pivot: { ...block.pivot, before: ["planned", "planned"] } }]));
+    expect(!same.ok && same.errors.join(" ")).toContain("planned stands in the table already");
   });
 });
 
@@ -526,6 +528,8 @@ describe("#1440: a sheet of the file with its tab hidden", () => {
     expect(ok.ok && ok.spec.pages[1].sheet).toEqual({ hidden: true });
     const no = checkReportSpec({ ...spec([]), pages: [page("a", true), page("b", true)] });
     expect(!no.ok && no.errors.join(" ")).toContain("one at least shows");
+    const guest = checkReportSpec({ ...spec([]), pages: [page("a"), { ...page("b"), sheet: { into: "a", hidden: true } }] });
+    expect(!guest.ok && guest.errors.join(" ")).toContain("hide that page's sheet");
   });
 });
 

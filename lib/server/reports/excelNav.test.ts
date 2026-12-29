@@ -263,9 +263,9 @@ describe("#1438 the file opens simple: folded columns, no made-by line, a figure
   });
 
   it("hides a sheet's tab, leads nothing into it and searches the others; the file opens on one that shows (#1440)", async () => {
-    const list: Block = { kind: "table", id: "rows", query: { source: "papers" }, columns: [{ field: "stage" }, { field: "qty", link: { screen: "report", page: "records", hash: "rows" } }] };
+    const list: Block = { kind: "table", id: "rows", query: { source: "papers" }, columns: [{ field: "stage" }, { field: "qty", link: { screen: "report", page: "records", hash: "rows" }, xl: { size: 16, bold: true } }] };
     const v = (b: Block) => [{ views: blockViews(b, () => [{ stage: "Cutting", qty: 7 }], ctx, "x", false), failed: [] }];
-    const make = async (hidden: boolean, only = false) => load(await reportWorkbookOf({ title: "Production", slug: "production", scope: "15 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-16T08:00:00Z"), by: null, nav: { index: "Index" },
+    const make = async (hidden: boolean, only = false, index = true) => load(await reportWorkbookOf({ title: "Production", slug: "production", scope: "15 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-16T08:00:00Z"), by: null, nav: index ? { index: "Index" } : {},
       pages: [{ id: "records", title: "Sources", sheet: { order: 1, ...(hidden ? { hidden } : {}) }, sections: v(list) }, ...(only ? [] : [{ id: "day", title: "Daily", sections: v(list) }, { id: "find", title: "Search", sections: v({ kind: "search" }) }])] }));
     const all = (wb: ExcelJS.Workbook) => wb.worksheets.filter((w) => w.state === "visible").flatMap((w) => { const t: string[] = []; w.eachRow((r) => r.eachCell((c) => { t.push(JSON.stringify(c.value)); })); return t; }).join(" ");
     const open = await make(false), wb = await make(true);
@@ -273,10 +273,25 @@ describe("#1438 the file opens simple: folded columns, no made-by line, a figure
     expect(wb.worksheets.filter((w) => w.state === "visible").map((w) => w.name)).toEqual(["Index", "Daily", "Search"]);
     expect(wb.getWorksheet("Sources")!.state).toBe("hidden");
     expect(all(wb)).not.toContain("Sources");
-    const cell = (await make(true)).getWorksheet("Daily")!.getColumn(2).values.flat();
-    expect(cell).toContain(7);
+    // the figure stays, in its own look
+    const seven = (b: ExcelJS.Workbook) => { let f: Partial<ExcelJS.Font> | null = null; b.getWorksheet("Daily")!.getColumn(2).eachCell((c) => { if (c.value === 7 || (c.value as { result?: unknown })?.result === 7) f = c.font; }); return f; };
+    expect(seven(wb)).toMatchObject({ size: 16, bold: true, name: (seven(open) as unknown as ExcelJS.Font).name });
+    // with no index the first sheet of the file is one that shows
+    expect((await make(true, false, false)).worksheets.map((w) => `${w.name} ${w.state}`).slice(0, 3)).toEqual(["Daily visible", "Search visible", "Sources hidden"]);
     // a file of hidden sheets alone (a variant) shows them
     expect((await make(true, true)).getWorksheet("Sources")!.state).toBe("visible");
+  });
+
+  it("keeps the figures' own rows, and the presses into them, when the page they are read from is hidden (#1440)", async () => {
+    const day: Block = { kind: "table", id: "dept", query: { source: "papers" }, columns: [{ field: "component" }, { field: "made", link: { screen: "report", page: "records", hash: "units-mos", fig: "{fig}" } }] };
+    const units: Block = { kind: "table", id: "units-mos", query: { source: "papers" }, columns: [{ field: "fig" }, { field: "made" }] };
+    const v = (...bs: Block[]) => [{ views: bs.flatMap((b) => blockViews(b, () => [{ component: "Core", fig: "Core", made: 9 }], ctx, "x", false)), failed: [] }];
+    const wb = await load(await reportWorkbookOf({ title: "Production", slug: "production", scope: "15 Dec", filters: "", base: "https://atc.test", madeAt: new Date("2026-12-16T08:00:00Z"), by: null, slicers: [{ param: "fig", field: "fig" }],
+      pages: [{ id: "daily", title: "Daily", sections: v(day) }, { id: "records", title: "Sources", sheet: { hidden: true }, sections: v(units, { ...units, id: "day-pcs" }) }] }));
+    expect(wb.worksheets.map((w) => `${w.name} ${w.state}`)).toEqual(["Daily visible", "Figure rows visible", "Sources hidden"]);
+    const links: string[] = []; wb.getWorksheet("Daily")!.eachRow((r) => r.eachCell((c) => { const f = (c.value as { formula?: string })?.formula; if (f?.includes("HYPERLINK")) links.push(f); }));
+    expect(links).toHaveLength(1);
+    expect(links[0]).toContain("#'Figure rows'!A1");
   });
 
   it("gives each figure its own block, a screen of empty rows after it, its title the pick's day; its sheet the last that shows", async () => {
