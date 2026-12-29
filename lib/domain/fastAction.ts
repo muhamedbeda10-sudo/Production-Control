@@ -20,41 +20,60 @@ export const isFigure = (f: FastField): boolean => f === "target" || f === "actu
 export const FAST_MAX = 200;
 
 export interface FastEntry { line: string; stage: string; machine: string; fg: string; part: string; partsNo: string; qty: number | null }
-export interface FastDept { line: string; dept: string; label: string; units: number | null; pieces: number | null }
+export interface FastDept { line: string; dept: string; label: string; units: number | null; pieces: number | null; /** Its target a day, and the share of it the department made. */ target?: number | null; achieved?: number | null }
 export interface FastFrom {
   /** The day's recorded rows and its extra work, voided ones left out. */ entries: readonly FastEntry[]; extra: readonly FastEntry[];
   /** The Daily Report's department cells of the whole day. */ depts: readonly FastDept[];
   /** The FGs the plans make as CT meter boxes. */ ct: ReadonlySet<string>;
 }
-interface Made { qty: number; note?: string }
+interface Made { /** Null = there is nothing to say it by. */ qty: number | null; note?: string }
 
 interface Count {
-  /** What it made; none = the app does not count it, a person types it. */ made?: (f: FastFrom) => Made;
+  /** What it made. */ made?: (f: FastFrom) => Made;
   /** The recorded rows that say its papers are in: with none the cell stays empty, never 0. */ papers?: (f: FastFrom) => boolean;
   /** Written where it made nothing. */ none?: string;
-  /** It shows the figure of another row: the same pieces, one station on. */ as?: string;
+  /** It shows the figure of another row, and the note the app gives it: the same pieces, one station on. */ as?: string;
 }
 type RowDef = (typeof FORM_ROWS)[number] & Count;
 
 const sum = (rows: readonly FastEntry[]) => rows.reduce((n, r) => n + (r.qty ?? 0), 0);
 const of = (f: FastFrom, line: string, stage: string) => f.entries.filter((e) => e.line === line && e.stage === stage);
 const came = (line: string, stage: string) => (f: FastFrom) => f.entries.some((e) => e.line === line && planStageOf(e.stage) === stage);
-/** Whole units of a department's component, as the Daily Report has them. */
-const units = (line: string, dept: string, label: string) => (f: FastFrom): Made => ({ qty: f.depts.find((d) => d.line === line && d.dept === dept && d.label === label)?.units ?? 0 });
-
-/** A meter box's parts in the words of the sheet. */
-const PART_SAID: Readonly<Record<string, string>> = { BODY: "Box", "M. D.": "M.D", "IN. D. T": "I.T.D", "IN. D. B": "I.B.D", Glass: "G.H", "HNG COV": "Hinge Cover", BOTT: "Bottom Cover", Aluminum: "insulation cover" };
+/** The parts in the words of the sheet. */
+const PART_SAID: Readonly<Record<string, string>> = { BODY: "Box", "M. D.": "M.D", "IN. D. T": "I.T.D", "IN. D. B": "I.B.D", Glass: "G.H", "HNG COV": "Hinge Cover", BOTT: "Bottom Cover", Aluminum: "insulation cover", "Core Frame": "Core", "Arrester Bracket": "Arrester" };
+const wordOf = (d: FastDept) => PART_SAID[d.label] ?? d.label;
+/** What a department made of each component but `own`, the most first: whole units, or the pieces of one with no unit. */
+const madeOf = (f: FastFrom, line: string, dept: string, own: readonly string[] = []) => f.depts.filter((d) => d.line === line && d.dept === dept && !own.includes(d.label) && ((d.units ?? 0) > 0 || (d.pieces ?? 0) > 0))
+  .sort((a, b) => Number(!a.units) - Number(!b.units) || (b.units || b.pieces || 0) - (a.units || a.pieces || 0)).map((d) => `${d.units ? d.units : `${d.pieces} pcs`} ${wordOf(d)}`);
+/** A figure of one component, with the others the department made beside it; alone, it needs no words. */
+const withRest = (f: FastFrom, qty: number, word: string, line: string, dept: string, own: readonly string[]): Made => {
+  const rest = madeOf(f, line, dept, own);
+  return { qty, note: rest.length ? [...(qty ? [`${qty} ${word}`] : []), ...rest].join(" , ") : "" };
+};
+/** Whole units of a department's component, as the Daily Report has them. `rest` = the note names its other components too,
+ *  those with a row of their own (`apart`) left out. */
+const units = (line: string, dept: string, label: string, rest = false, apart: readonly string[] = []) => (f: FastFrom): Made => {
+  const qty = f.depts.find((d) => d.line === line && d.dept === dept && d.label === label)?.units ?? 0;
+  return rest ? withRest(f, qty, PART_SAID[label] ?? label, line, dept, [label, ...apart]) : { qty };
+};
+/** A whole department in one figure: the share of its target the Daily Report gives it (Achieved: each component up to its
+ *  own target), in units a day. 40% of 30 = 12. The note says what it is made of. */
+const department = (line: string, dept: string) => (f: FastFrom): Made => {
+  const cells = f.depts.filter((d) => d.line === line && d.dept === dept && d.units !== null && (d.target ?? 0) > 0), share = cells.find((d) => typeof d.achieved === "number")?.achieved ?? null;
+  // the units first, to a millionth: a share is a rounded fraction, and 87 units over six must read 14.5
+  const made = Math.round((share ?? 0) * cells.reduce((n, d) => n + d.target!, 0) * 1e6) / 1e6;
+  return { qty: share === null ? null : Math.round(made / cells.length), note: madeOf(f, line, dept).join(" , ") };
+};
 /** The figure is the part made most, the glass holder aside (small, and in its thousands); the note names every part, that
  *  one first and the glass holder last. One part alone is named with no figure. */
 function partsOf(dept: string) {
   return (f: FastFrom): Made => {
     const made = f.depts.filter((d) => d.line === "MB" && d.dept === dept && (d.pieces ?? 0) > 0)
       .sort((a, b) => Number(a.label === "Glass") - Number(b.label === "Glass") || (b.pieces ?? 0) - (a.pieces ?? 0));
-    const said = (d: FastDept) => PART_SAID[d.label] ?? d.label;
-    return { qty: made[0]?.pieces ?? 0, note: made.length === 1 ? said(made[0]) : made.map((d) => `${d.pieces} ${said(d)}`).join(" , ") };
+    return { qty: made[0]?.pieces ?? 0, note: made.length === 1 ? wordOf(made[0]) : made.map((d) => `${d.pieces} ${wordOf(d)}`).join(" , ") };
   };
 }
-const boxes = (ct: boolean) => (f: FastFrom): Made => ({ qty: sum(of(f, "MB", "Welding").filter((e) => e.part === "BODY" && f.ct.has(e.fg) === ct)) });
+const boxes = (f: FastFrom, ct: boolean) => sum(of(f, "MB", "Welding").filter((e) => e.part === "BODY" && f.ct.has(e.fg) === ct));
 const onLaser = (f: FastFrom): Made => {
   // a row of the blanking laser with no Parts # is the box itself
   const body = (no: string) => of(f, "MB", "Cutting").filter((e) => e.part === "BODY" && e.partsNo.trim() === no);
@@ -69,7 +88,7 @@ const onPunch = (f: FastFrom): Made => {
 const beside = (stage: string, part: RegExp) => (f: FastFrom): Made => ({ qty: sum(f.extra.filter((e) => e.stage === stage && part.test(e.part))) });
 
 const COUNTS: Readonly<Record<string, Count>> = {
-  "tx-laser": {},
+  "tx-laser": { made: department("TR", "Cutting / Bending"), papers: came("TR", "Cutting") },
   "fp-cutting": { made: () => ({ qty: 0 }), none: "-" },
   "mb-laser": { made: onLaser, papers: came("MB", "Cutting") },
   "lv-cutting": { made: units("LV", "Cutting", "ENCLOSURE"), papers: came("LV", "Cutting") },
@@ -81,14 +100,14 @@ const COUNTS: Readonly<Record<string, Count>> = {
   "lv-bending": { as: "lv-cutting" },
   "tx-fins": { made: units("TR", "Welding", "Fins"), papers: (f) => f.entries.some((e) => e.line === "TR" && e.part === "Fins") },
   "mb-pressing": { made: partsOf("Pressing") },
-  "tx-welding": { made: units("TR", "Welding", "Tank"), papers: (f) => f.entries.some((e) => e.line === "TR" && e.stage === "Welding" && e.part !== "Fins") },
+  "tx-welding": { made: units("TR", "Welding", "Tank", true, ["Fins"]), papers: (f) => f.entries.some((e) => e.line === "TR" && e.stage === "Welding" && e.part !== "Fins") },
   "lv-welding": { made: units("LV", "Welding", "ENCLOSURE"), papers: came("LV", "Welding") },
-  "mb-welding": { made: boxes(false), papers: came("MB", "Welding") },
-  "ct-welding": { made: boxes(true), none: "-" },
+  "mb-welding": { made: (f) => withRest(f, boxes(f, false), PART_SAID.BODY, "MB", "Welding", ["BODY"]), papers: came("MB", "Welding") },
+  "ct-welding": { made: (f) => ({ qty: boxes(f, true) }), none: "-" },
   "skid": { made: beside("Shot Blasting", /skid base/i), papers: came("TR", "Shot Blasting") },
-  "tx-blasting": { made: units("TR", "Shot Blasting", "Tank"), papers: came("TR", "Shot Blasting") },
-  "tx-painting": { made: units("TR", "Painting", "Tank"), papers: came("TR", "Painting") },
-  "mb-painting": { made: units("MB", "Painting", "BODY"), papers: came("MB", "Painting") },
+  "tx-blasting": { made: units("TR", "Shot Blasting", "Tank", true), papers: came("TR", "Shot Blasting") },
+  "tx-painting": { made: units("TR", "Painting", "Tank", true), papers: came("TR", "Painting") },
+  "mb-painting": { made: units("MB", "Painting", "BODY", true), papers: came("MB", "Painting") },
   "lv-painting": { made: units("LV", "Painting", "ENCLOSURE"), none: "-" },
   "fp-doors": { made: beside("Painting", /\b(5|five)[\s-]*w(ay)?\b(?!.*\b(lock|support|handle|bracket)).*door/i) },
 };
@@ -102,7 +121,6 @@ export interface FastRow {
   /** What stands in each cell. */ cells: FastCells;
   /** What each cell would hold with nothing typed on this very day: the app's figure, or a remark that stayed. */ own: FastCells;
   /** The cells typed on this day. */ typed: FastField[];
-  /** Its figure is one the app does not count and nobody typed. */ toType: boolean;
 }
 
 /** The sheet of a day. `typed` = every cell typed on the day or before it. */
@@ -112,10 +130,14 @@ export function fastSheet(day: string, from: FastFrom, typed: readonly TypedCell
     .reduce<TypedCell | null>((a, c) => (!a || c.day > a.day ? c : a), null);
   for (const def of FAST_ROWS) {
     const app = { target: def.target, actual: "", kva: "", note: "", production: "", action: "", material: "", maintenance: "", quality: "" };
-    if (def.as) app.actual = at.get(def.as)?.cells.actual ?? "";
+    if (def.as) {
+      const first = at.get(def.as);
+      app.actual = first?.cells.actual ?? "";
+      app.note = first?.own.note ?? "";
+    }
     else if (def.made) {
       const made = def.made(from);
-      app.actual = made.qty ? String(made.qty) : def.none ?? (def.papers?.(from) ? "0" : "");
+      app.actual = made.qty ? String(made.qty) : def.none ?? (made.qty !== null && def.papers?.(from) ? "0" : "");
       app.note = made.note ?? "";
     }
     const own = { ...app }, cells = { ...app }, today: FastField[] = [];
@@ -126,7 +148,7 @@ export function fastSheet(day: string, from: FastFrom, typed: readonly TypedCell
       cells[f] = now ? now.value : own[f];
       if (now) today.push(f);
     }
-    at.set(def.id, { id: def.id, section: def.section, centre: def.centre, name: def.name, work: def.work, cells, own, typed: today, toType: !def.made && cells.actual === "" });
+    at.set(def.id, { id: def.id, section: def.section, centre: def.centre, name: def.name, work: def.work, cells, own, typed: today });
   }
   return [...at.values()];
 }

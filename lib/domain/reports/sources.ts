@@ -306,12 +306,12 @@ export const REPORT_SOURCES = [
   },
   {
     id: "fastAction", title: "Fast Action Meeting sheet", grain: "day", takes: ["day"],
-    about: "The daily Fast Action Meeting sheet (#1443): 22 fixed rows of stations in the sheet's order, each with its own target, what it made on the day off the recorded papers, a note of what that is and the remarks a person typed. Any cell may be typed over (propose_fast_action): the figure and its note for their own day, the target and the remarks until they are changed. The transformers' cutting (row tx-laser) is typed by hand; their bending and channels follow it. Its targets are the sheet's own, not Setup's.",
+    about: "The daily Fast Action Meeting sheet (#1443): 22 fixed rows of stations in the sheet's order, each with its own target, what it made on the day off the recorded papers, a note of what that is and the remarks a person typed. Any cell may be typed over (propose_fast_action): the figure and its note for their own day, the target and the remarks until they are changed. The transformers' cutting (row tx-laser) is the Daily Report's Achieved of the department in units a day (40% of 30 = 12) with every component in the note; their bending and channels follow it. Its targets are the sheet's own, not Setup's.",
     columns: [c("row", "Row", "text", "the row's id"), c("section", "Section"), c("centre", "Cost center #"), c("centreName", "Cost center"), c("work", "Work center"), c("station", "Station", "text", "the work center with its cost center: unique in the sheet"),
       c("target", "Target", "text", "a number or a dash"), c("actual", "Actual", "text", "a number, a dash, or empty while its papers are not in"), c("asked", "Target figure", "int"), c("made", "Actual figure", "int"),
       c("share", "Of the target", "pct", undefined, { op: "div", of: ["made", "asked"] }), c("kva", "Average KVA", "text"), c("note", "Dual / single average", "text", "what the figure is: the parts, by the words of the sheet"),
       c("production", "Production / plan remarks"), c("action", "Action"), c("material", "Material shortage"), c("maintenance", "Maintenance"), c("quality", "Quality"),
-      c("typed", "Typed today", "text", "the cells a person typed on this day"), c("toType", "To type", "text", "\"To type\" where the app does not count the figure and nobody typed it")],
+      c("typed", "Typed today", "text", "the cells a person typed on this day")],
   },
   {
     id: "asks", title: "Asked of departments", grain: "now", takes: [],

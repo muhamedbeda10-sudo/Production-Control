@@ -27,7 +27,7 @@ export async function fastActionSheet(day: string): Promise<FastRow[] | null> {
   const typed: TypedCell[] = cells.map((c) => ({ ...c, day: toISODate(c.day) }));
   return fastSheet(day, {
     entries: log.entries.filter((e) => !e.voided), extra,
-    depts: facts.depts.map((d) => ({ line: LINE[d.group] ?? d.group, dept: d.dept, label: d.label, units: d.units, pieces: d.pieces })),
+    depts: facts.depts.map((d) => ({ line: LINE[d.group] ?? d.group, dept: d.dept, label: d.label, units: d.units, pieces: d.pieces, target: d.target, achieved: d.achieved })),
     ct: new Set((rep?.out.result?.plans.MB ?? []).filter((o) => isCt(o.product)).map((o) => String(o.fg ?? ""))),
   }, typed);
 }

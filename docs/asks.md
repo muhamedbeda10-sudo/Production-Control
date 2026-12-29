@@ -67,3 +67,5 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A071 | The daily Fast Action Meeting sheet as a report of its own, filled in by the app, and its export | 2026-12-29 | #1443 |
 | A072 | The sheet's remarks come out ready as they are written by hand, and the exported sheet has exactly the same look | 2026-12-29 | #1443 |
 | A073 | Have the fixes of the figure's card read by someone else, mend what is found, and let the target line on hover step with the day | 2026-12-29 | #1445 |
+| A074 | Transformer cutting on the Fast Action Meeting sheet counted exactly as the app counts it, with the detail in the notes | 2026-12-29 | #1448 |
+| A075 | The drawing at the top of the Fast Action Meeting page taken off | 2026-12-29 | #1448 |

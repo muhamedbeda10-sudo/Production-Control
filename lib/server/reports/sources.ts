@@ -292,7 +292,7 @@ async function fastAction(a: SourceArgs): Promise<Row[]> {
     const n = (v: string) => { const x = figureOf(v); return typeof x === "number" ? x : null; }, asked = n(r.cells.target), made = n(r.cells.actual);
     return {
       row: r.id, section: r.section, centre: r.centre, centreName: r.name, work: r.work, station: `${r.work} · ${r.name.replace(/^SF-(LV|MB) /, "")}`, ...Object.fromEntries(FAST_FIELD_IDS.map((f) => [f, r.cells[f] || null])),
-      asked, made, share: asked && made !== null ? made / asked : null, typed: r.typed.map((f) => FAST_FIELDS[f]).join(", ") || null, toType: r.toType ? "To type" : null,
+      asked, made, share: asked && made !== null ? made / asked : null, typed: r.typed.map((f) => FAST_FIELDS[f]).join(", ") || null,
       own: JSON.stringify(r.own),
     };
   });
