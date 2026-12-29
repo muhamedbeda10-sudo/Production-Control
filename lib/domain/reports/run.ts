@@ -7,7 +7,7 @@ import { chartInputOf, NATIVE_FORMS, type ChartForm } from "./charts";
 import { hrefOf, pickHref } from "./links";
 import { sourceOf, type Calc, type Reach } from "./sources";
 import { progressTone } from "@/lib/domain/tone";
-import type { Accent, Block, CardsBlock, CellRule, ChartBlock, ColumnSign, ColumnSpec, Condition, Format, LinkSpec, MetersBlock, NotesBlock, Query, ShapeSpec, SparkSpec, TableBlock, TileIcon, TilesBlock, TileSpec, Tone, TreeBlock, XlStyle } from "./spec";
+import type { Accent, Block, CardsBlock, CellRule, ChartBlock, ColumnSign, ColumnSpec, Condition, Format, LinkSpec, MetersBlock, NotesBlock, Query, RowAction, ShapeSpec, SparkSpec, TableBlock, TileIcon, TilesBlock, TileSpec, Tone, TreeBlock, XlStyle } from "./spec";
 import { fill, fillRaw, formatValue, holds, isEmpty, type Ctx, type Row } from "./template";
 import { totalOf } from "./total";
 import { resolvedWhere, type Src } from "./formulas";
@@ -187,7 +187,7 @@ export interface TableRow { cells: Cell[]; f: Record<string, string>; s: string;
 export interface RowGroup { label: string; open: boolean; total: Cell[] | null }
 export interface TableView {
   kind: "table"; id: string; title?: string; columns: ColumnView[]; rows: TableRow[];
-  total: Cell[] | null; filters: TableFilterView[]; search: { param: string } | null; rowAction?: "delayNote"; pageSize: number; empty: string;
+  total: Cell[] | null; filters: TableFilterView[]; search: { param: string } | null; rowAction?: RowAction; pageSize: number; empty: string;
   density?: "compact";
   groups?: RowGroup[];
   /** Every other group's rows tinted (`groupRows.band`, #1051). */

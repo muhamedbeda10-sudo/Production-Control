@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **The daily Fast Action Meeting sheet is a report** (#1443, R039): every station against its target off the recorded papers, its note worded as the sheet's owner words it, and its Excel is the meeting's own form. The pen on a row types over any cell; a target or a remark stays for the days after until it is changed. A new table (`FastActionCell`) that only adds; no figure of another page moves. A report's definition takes `form` (its Excel file is a form of its own look) and the row action `fastAction`. The assistant reads the sheet and prepares what is typed on it (`propose_fast_action`).
+
 ## 2026-12-29 morning 135, Riyadh (the plan sheets show what is left first, the source sheets are hidden #1440)
 
 - Deploy note: no migration, no figure, rule or right changed; the relay is not touched. After it the Production report's definition is changed by its card. Way back: release 134, master `309635d9`; the definition before it is in Change history.

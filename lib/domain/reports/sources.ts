@@ -305,6 +305,15 @@ export const REPORT_SOURCES = [
       c("lateDue", "Days late vs due", "int"), c("lateExpected", "Days late vs expected", "int"), c("by", "Noted by")],
   },
   {
+    id: "fastAction", title: "Fast Action Meeting sheet", grain: "day", takes: ["day"],
+    about: "The daily Fast Action Meeting sheet (#1443): 22 fixed rows of stations in the sheet's order, each with its own target, what it made on the day off the recorded papers, a note of what that is and the remarks a person typed. Any cell may be typed over (propose_fast_action): the figure and its note for their own day, the target and the remarks until they are changed. The transformers' cutting (row tx-laser) is typed by hand; their bending and channels follow it. Its targets are the sheet's own, not Setup's.",
+    columns: [c("row", "Row", "text", "the row's id"), c("section", "Section"), c("centre", "Cost center #"), c("centreName", "Cost center"), c("work", "Work center"), c("station", "Station", "text", "the work center with its cost center: unique in the sheet"),
+      c("target", "Target", "text", "a number or a dash"), c("actual", "Actual", "text", "a number, a dash, or empty while its papers are not in"), c("asked", "Target figure", "int"), c("made", "Actual figure", "int"),
+      c("share", "Of the target", "pct", undefined, { op: "div", of: ["made", "asked"] }), c("kva", "Average KVA", "text"), c("note", "Dual / single average", "text", "what the figure is: the parts, by the words of the sheet"),
+      c("production", "Production / plan remarks"), c("action", "Action"), c("material", "Material shortage"), c("maintenance", "Maintenance"), c("quality", "Quality"),
+      c("typed", "Typed today", "text", "the cells a person typed on this day"), c("toType", "To type", "text", "\"To type\" where the app does not count the figure and nobody typed it")],
+  },
+  {
     id: "asks", title: "Asked of departments", grain: "now", takes: [],
     about: "What was asked of the departments (Orders › Asked for, #1345), now: units of a component at a station of an order by a day, or a plain sentence, each with the units that came since, what is short, and how it stands: Open, Due today, Waits for a paper (its day is over, that day's papers of the department are not in), Missed (they are in and it is short), Past its day (a sentence), Done, Asked again, Cancelled, Not in the plan now.",
     columns: [...LINE, c("askedOn", "Asked on", "day", "The last day with papers when it was asked"), c("to", "Department"), c("mo", "MO"), c("bom", "BoM"), c("component", "Component"), c("qty", "Asked", "int"), c("words", "In words"),

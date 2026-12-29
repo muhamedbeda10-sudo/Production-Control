@@ -31,6 +31,7 @@ Who: Beda, planner and the only person in the app. Claude records the day's pape
 | Today | What did each machine do, and what is still owed to the day | Four questions with their answers in place: which paper has not come in (by machine and shift, R025), which rows need an answer, which shift has no attendance, what was made on no order. Under them every machine, day and night, beside its usual day, with its stops and its work outside; then what the day added up to by department. The rows and the people one press away (ADR 0141) | #1326 | Built, not live |
 | Orders, the handover (was a page) | What do I ask the next area to receive | What is painted and still here, the late first, with Copy, in a group of Orders; To log, the closing log whole, what was closed and the MTR's rows one press away | 3 | Live |
 | Report, Data quality | Send it; what to correct at the source | The sheet and its Excel identical; only the frame round it is new | 4 | Live |
+| Report, Fast Action Meeting | What to hand to the daily meeting: each station against its target; the pen on a row writes a figure or a remark | The meeting's own Excel form | 1 | Live |
 | Setup | Correct what the figures read | Same functions with the library's parts | 4 | Live |
 | API, Excel | Claude's work, the manager's file | Untouched: same answers, the file identical by cells | | Kept |
 

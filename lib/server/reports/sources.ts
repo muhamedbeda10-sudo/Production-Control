@@ -15,6 +15,8 @@ import { componentName, componentWords } from "@/lib/domain/componentName";
 import { moWaitsOn } from "@/lib/domain/rules/stageWaits";
 import { LV_PANELS, RECORD_STAGES, routingOf } from "@/lib/domain/rules/routing";
 import { partsOfBom } from "@/lib/tracking/orderParts";
+import { FAST_FIELD_IDS, FAST_FIELDS, figureOf } from "@/lib/domain/fastAction";
+import { fastActionSheet } from "@/lib/server/fastAction";
 import { designOf, designStages, FACT_SHIFT, reportBending } from "@/lib/tracking/facts";
 import { mappedModels, partsNamesOf } from "@/lib/tracking/partsMap";
 import type { PlanOrderLine, TrackingResult } from "@/lib/tracking/engine/result";
@@ -282,6 +284,18 @@ async function extraWork(a: SourceArgs): Promise<Row[]> {
   return (await extraWorkOf(a.from, a.to)).filter((e) => !e.voided && shiftKept(a, e.shift)).map((e) => ({
     day: e.day, shift: e.shift, line: e.line, lineName: lineName(e.line), kind: e.extra ?? "", stage: e.stage, machine: e.machine, fg: e.fg, part: e.part, partsNo: e.partsNo, qty: e.qty, mo: e.mo, note: e.note,
   }));
+}
+
+/** The Fast Action Meeting sheet (#1443); `cells` and `own` go with the row to the form that types over it. */
+async function fastAction(a: SourceArgs): Promise<Row[]> {
+  return ((await fastActionSheet(a.day)) ?? []).map((r) => {
+    const n = (v: string) => { const x = figureOf(v); return typeof x === "number" ? x : null; }, asked = n(r.cells.target), made = n(r.cells.actual);
+    return {
+      row: r.id, section: r.section, centre: r.centre, centreName: r.name, work: r.work, station: `${r.work} · ${r.name.replace(/^SF-(LV|MB) /, "")}`, ...Object.fromEntries(FAST_FIELD_IDS.map((f) => [f, r.cells[f] || null])),
+      asked, made, share: asked && made !== null ? made / asked : null, typed: r.typed.map((f) => FAST_FIELDS[f]).join(", ") || null, toType: r.toType ? "To type" : null,
+      own: JSON.stringify(r.own),
+    };
+  });
 }
 
 /** The whole day's run of the day asked, or null when the day has no run of its own. */
@@ -842,7 +856,7 @@ async function weekOfPlan(a: SourceArgs): Promise<Row[]> {
 
 const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
   lines, shiftStages, shiftRun, unitsByDay, closedNoPaper, orders, delayedBoms, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
-  departments, deptPieces, deptAttendance, machineLog, records, mtrWeek, checks, quality,
+  departments, deptPieces, fastAction, deptAttendance, machineLog, records, mtrWeek, checks, quality,
   moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, delays, asks, dayThings: dayThingRows, monthCompare: monthCompareRows, targets,
   factStages, factParts, factPapers, bottlenecks, componentFinish, kitComponents, forecastChecks, missingParts,
   workedOrders, orderWork, finishedOrders: finished, orderFollow, bomTree: bomTreeRows, dayTree: dayTreeRows, looseParts: looseRows, monthPlans: plansOfMonths, planStations, cutPrograms: cutProgramRows, planChanges, weekPlan: weekOfPlan,
