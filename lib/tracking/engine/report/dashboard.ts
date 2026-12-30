@@ -77,11 +77,11 @@ export function dashboardReport(ctx: DashboardReportDeps) {
       const mine = parts.filter(function (p) { return (calcByKey[lc(o.key)] || []).some(function (c) { return eq(c.part, p); }); });
       mine.forEach(function (p, k: number) {
         const t = stages.map(function (s0, i): Cell {
-          const s = reportStageOf(o.lineLabel, s0), v = cell(o, s, p, TF); if (isNum(v)) tot[i] += v; // USS: BEND = its CUT in the report (ADR 0104)
+          const s = reportStageOf(o.lineLabel, s0, RD), v = cell(o, s, p, TF); if (isNum(v)) tot[i] += v; // USS: BEND = its CUT on the days before 29-12 (ADR 0104, 0151)
           const lp = piecesOn(o, s, p);
           return lp ? pcsLink(pcsCell(v, lp), ls[0], s, p, o.key) : v;
         });
-        const d = stages.map(function (s) { return cell(o, reportStageOf(o.lineLabel, s), p, 'pcsDayEnd'); });
+        const d = stages.map(function (s) { return cell(o, reportStageOf(o.lineLabel, s, RD), p, 'pcsDayEnd'); });
         const fgb = fgBom(o);
         const lead: Cell[] = k === 0 ? ([o.soi, detLink(o, o.mo), fgb + (ls.length > 1 ? '  ·  ' + str(o.lineLabel) : '')] as Cell[]).concat(mh) : ['', '', '', '', '', ''];
         out.push(([k === 0 ? 'P' : 'Q'] as Cell[]).concat(lead, [(label && label[p]) || p], t, d));
@@ -164,7 +164,7 @@ export function dashboardReport(ctx: DashboardReportDeps) {
       let done = 0, need = 0;
       const cells: Parameters<typeof deptRow>[5] = [], tg = tgtOrBlank(tl, { stage: s });
       const rs = str(planStageOf(s)); // MB press = the Bending slot of BODY / BOTT (planStageOf)
-      const st = function (l: Cell) { return reportStageOf(l, rs); }; // USS: the Bending row reads its Cutting (ADR 0104); PSS its own bending
+      const st = function (l: Cell) { return reportStageOf(l, rs, RD); }; // USS: the Bending row reads its Cutting on the days before 29-12 (ADR 0104, 0151); PSS its own bending
       const v = items.map(function (p): Cell {
         const tg = tgtOrBlank(tl, { stage: s, component: p }), na = { component: p, label: p, units: null, pieces: 0, shown: null, counted: null, fig: '', tg, ...NO_OVER };
         if (tl === 'MB' && (s === 'Pressing' ? !routing.pressed('MB', p) : (s === 'Bending' && routing.pressed('MB', p)))) { cells.push(na); return '-'; }

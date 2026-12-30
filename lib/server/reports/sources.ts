@@ -13,6 +13,7 @@ import { delayedBomRows } from "@/lib/tracking/delayedBoms";
 import { mtrLive } from "@/lib/tracking/mtrView";
 import { componentName, componentWords } from "@/lib/domain/componentName";
 import { moWaitsOn } from "@/lib/domain/rules/stageWaits";
+import { lvBendingIsCutting } from "@/lib/domain/rules/lvBending";
 import { LV_PANELS, RECORD_STAGES, routingOf } from "@/lib/domain/rules/routing";
 import { partsOfBom } from "@/lib/tracking/orderParts";
 import { FAST_FIELD_IDS, FAST_FIELDS, figureOf } from "@/lib/domain/fastAction";
@@ -484,12 +485,12 @@ async function moStages(a: SourceArgs): Promise<Row[]> {
     const k = [st.orderKey, st.component].join("\u0000");
     if (st.stage && st.left > 0 && !waits.has(k)) waits.set(k, `${st.stage} (${st.left} left)`);
   }
-  // the LV rows as the Daily Report counts them (USS bending = its cutting); an order's line is read off the newest day's
+  // the LV rows as the Daily Report counts them (USS bending = its cutting before 29-12, R040); an order's line is read off the newest day's
   // run, the one every day of a period shares, never a run a day
   let stages = f.stages;
-  if (stages.some((st) => st.line === "LV" && (st.stage === "Cutting" || st.stage === "Bending") && (st.madeDay || st.madeNight))) {
+  if (lvBendingIsCutting(a.day) && stages.some((st) => st.line === "LV" && (st.stage === "Cutting" || st.stage === "Bending") && (st.madeDay || st.madeNight))) {
     const label = new Map(((await reportFor(null, "full"))?.out.result?.orders ?? []).map((o) => [String(o.key), String(o.lineLabel ?? "")]));
-    if (label.size) stages = reportBending(stages, (k) => label.get(k) ?? "");
+    if (label.size) stages = reportBending(stages, (k) => label.get(k) ?? "", a.day);
   }
   const ofDesign = designStages(stages);
   const rows: Row[] = stages.map((st) => {

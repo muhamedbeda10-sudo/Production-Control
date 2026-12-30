@@ -5,10 +5,12 @@ import { readInputsFile } from "../numberLock";
 import { balParse, moKey, partNos } from "./inputs/text";
 import { ATT_COLS, CALC_COLS, COUNT_COLS, LOG_COLS, MTR_COLS, PMAP_COLS, mtrLines as mtrLinesOf, partsMapLines, stageRows, weeklyPlanLines } from "./inputs/tables";
 import { PLAN } from "./layout";
-import { lineGrp } from "./report/format";
+import { lineGrp, reportStageOf } from "./report/format";
 import { shownText } from "../days";
 import { eq, isNum } from "./values";
 import { msnBom, mtrCounted, mtrItemsOf, near1 } from "./mtr";
+import { serialOf } from "../../domain/dates";
+import { LV_BENDS_ALONE_FROM } from "../../domain/rules/lvBending";
 import { DEFAULT_ROUTING, routingOf } from "../../domain/rules/routing";
 const txFinish = (p: string) => routingOf(DEFAULT_ROUTING).finishOf("TX", p);
 import { eomonth, isoDay, monthValue } from "./dates";
@@ -325,6 +327,15 @@ describe("what the report tabs show", () => {
     expect(row("Bending").some((v) => Number(v) > 0)).toBe(true);
     const uss = ordersOf(baseOut).filter((o) => o.line === "USS");
     expect(uss.some((o) => cellOf(baseOut, o.key, "Bending", "ENCLOSURE") !== cellOf(baseOut, o.key, "Cutting", "ENCLOSURE"))).toBe(true);
+  });
+
+  it("ADR 0151: from 29-12 on the USS Bending is its bending papers'", () => {
+    expect([serialOf(LV_BENDS_ALONE_FROM)! - 1, serialOf(LV_BENDS_ALONE_FROM)!].map((d) => ["USS", "PSS", "TX"].map((l) => reportStageOf(l, "Bending", d)))).toEqual([["Cutting", "Bending", "Cutting"], ["Bending", "Bending", "Cutting"]]);
+    // the owner's case: 15 USS cut and 5 PSS bent on a day, no USS bending paper
+    const from = serialOf(LV_BENDS_ALONE_FROM)!, row = (rd: number, stage: string, fg: string, mo: string, qty: number) => [rd, "Day", stage, "", fg, "ENCLOSURE", qty, "", "", mo, ""];
+    const read = (rd: number) => ENG.computeAll({ ...base, rd, shift: "", log: [...base.log, row(rd, "Cutting", "FG-SUSA-8567020", "SF01/MO/16452", 15), row(rd, "Bending", "FG-LIB-PSC-AQ-AF-001", "SF01/MO/21442", 5)] })
+      .result.production.depts.filter((d) => d.group === "LV" && d.component === "ENCLOSURE" && /^(Cutting|Bending)$/.test(d.dept)).map((d) => [d.dept, d.units]);
+    expect([read(from - 1), read(from)]).toEqual([[["Cutting", 15], ["Bending", 20]], [["Cutting", 15], ["Bending", 5]]]);
   });
 });
 

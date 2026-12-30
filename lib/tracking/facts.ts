@@ -9,6 +9,7 @@ import { DAY_STEPS, dashView } from "./dashboard";
 import { partsNamesOf } from "./partsMap";
 import type { DashLine } from "./engine/types";
 import type { DeptPiece, NoOrderUnits } from "./engine";
+import { serialOf } from "@/lib/domain/dates";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 
 /** An MO x component x stage of the day: whole units to date and what the day added. Stage '' = the component is done
@@ -121,11 +122,11 @@ export function factsOf(out: TrackOutput, log: readonly unknown[][], rd: number,
 }
 
 
-/** An MO's stage rows as the Daily Report counts them: where its line's bending is read off its cutting (USS, ADR 0104),
+/** An MO's stage rows as the Daily Report counts them: where its line's bending is read off its cutting (USS on the days before 29-12, ADR 0104, 0151),
  *  its Bending row carries what its Cutting added on the day, so the rows a Bending figure opens sum to it (#1243).
- *  `labelOf` = the order's plan line. TR keeps its rows: its one Cutting / Bending department opens its Cutting. */
-export function reportBending<T extends Pick<StageFact, "orderKey" | "component" | "stage" | "madeDay" | "madeNight"> & { line: string | null }>(stages: readonly T[], labelOf: (orderKey: string) => string): T[] {
-  const reads = (st: T) => st.line !== "TR" && reportStageOf(labelOf(st.orderKey), "Bending") === "Cutting";
+ *  `labelOf` = the order's plan line, `day` = the day read (YYYY-MM-DD). TR keeps its rows: its one Cutting / Bending department opens its Cutting. */
+export function reportBending<T extends Pick<StageFact, "orderKey" | "component" | "stage" | "madeDay" | "madeNight"> & { line: string | null }>(stages: readonly T[], labelOf: (orderKey: string) => string, day: string): T[] {
+  const reads = (st: T) => st.line !== "TR" && reportStageOf(labelOf(st.orderKey), "Bending", serialOf(day) ?? "") === "Cutting";
   const key = (st: T) => JSON.stringify([st.orderKey, st.component]);
   const cut = new Map(stages.filter((st) => st.stage === "Cutting" && reads(st)).map((st) => [key(st), st]));
   const own = new Set(stages.filter((st) => st.stage === "Bending").map(key));
