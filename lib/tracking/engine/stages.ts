@@ -42,10 +42,13 @@ export function fillUnits(c: OrderStage) { // whole units of each 'pieces done' 
   c.unitsOpening = st(Math.min(c.pcsOpening, c.pcsDayStart)); c.unitsDayStart = st(c.pcsDayStart); c.unitsDayShift = st(c.pcsDayShift); c.unitsDayEnd = st(c.pcsDayEnd); c.unitsDayStartInclParts = c.unitsDayStart; c.unitsDayShiftInclParts = st(c.pcsDayShiftInclParts); c.unitsDayEndInclParts = st(c.pcsDayEndInclParts); c.unitsDayShiftRec = st(c.pcsDayShiftRec); c.unitsDayEndRec = st(c.pcsDayEndRec); c.unitsMonthStart = st(c.pcsMonthStart);
   c.unitsDayEndPreMtr = st(c.pcsDayEndPreMtr); c.unitsMtrOnlyOpening = st(c.mtrOnlyOpening); c.unitsMtrOnlyDayEnd = st(c.mtrOnlyDayEnd);
 }
+/** Made on the press machine: a paper of the Pressing stage, or a machine named so. The one reading of what counts as
+ *  Pressing (Beda 30-12): a pressed component's part bent on a press brake is bending, whatever its route says. */
+export function onPress(r: { machine: Cell; press?: boolean }): boolean { return !!r.press || lc(trimS(r.machine)).indexOf('press') >= 0; }
 export function deptOf(r: Pick<LogRow, "stage" | "machine" | "part" | "press">, line: Cell) { // the Attendance department a Log row belongs to (the same reading as tools/inbox/att_carry.py, D127)
   const st = lc(trimS(r.stage)), m = lc(trimS(r.machine)), tx = line === 'TX';
   if (st === 'cutting') return m.indexOf('bodor') >= 0 ? 'Laser Cutting TX' : (m.indexOf('gf') === 0 ? 'Laser Cutting LV/MB' : (m || !tx ? 'Punching LV/MB' : 'Laser Cutting TX'));
-  if (st === 'bending') return r.press || m.indexOf('press') >= 0 ? 'Robot Press Machine' : (tx ? 'Bending TX' : 'Bending LV/MB');
+  if (st === 'bending') return onPress(r) ? 'Robot Press Machine' : (tx ? 'Bending TX' : 'Bending LV/MB');
   if (st === 'welding') return m.indexOf('fin') >= 0 || lc(trimS(r.part)).indexOf('fin') === 0 ? 'Fin Folding' : (tx ? 'Welding TX' : 'Welding USS/LV');
   if (isWStep(r.stage)) return 'Welding USS/LV';
   if (st === lc(SHOT)) return SHOT;

@@ -39,7 +39,7 @@ import { mtrReport } from "./report/mtrTab";
 
 // The rules' version: stamped on every stored day (raw.v). A stored day of another version is computed again before a
 // month adds it up (Report.gs rsMonths_). Raise it whenever a rule changes what a day's numbers mean.
-const VER = '2026-12-30 B31';
+const VER = '2026-12-30 B32';
 // ---------- main: the steps of one run, in order ----------
 function computeAll(inp: TrackInputs) {
   const RD = inp.rd as number, rdNum = isNum(RD); // RD is '' when there is no report day: every use below is guarded by rdNum
@@ -188,7 +188,7 @@ function computeAll(inp: TrackInputs) {
     partSection('METER BOXES  (SMB / DMB)' + SHT, ['MB'], MBP, STAGES4), E,
     partSection('LV PANELS  (USS / PSS)' + SHT, [...LV_PANELS], LVP, STAGES4)]);
   const body = drB.body;
-  const { mcMach, mcTop, mc, machineCells } = machineLogsReport({ ...logView, ...day, PCS_ONLY, SHF, SHT, isOk, partsLabel, pieceWork, routing });
+  const { mcMach, mcTop, mc, machineCells } = machineLogsReport({ ...logView, ...day, PCS_ONLY, SHF, SHT, isOk, partsLabel, pieceWork });
 
   // The lines the Delayed MOs list covers: the blocks of the old management report (Tank, USS / PSS, Meter Box; Feeder
   // Pillar dropped, Beda 06-12 13:33). SOI_NAME: the product names of the weekly plan vs supplied table.

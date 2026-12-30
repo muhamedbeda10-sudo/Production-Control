@@ -4,6 +4,8 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **Pressing counts what the press machine made** (R041, ADR 0152, #1454): a meter box part bent on a press brake (top plates, bottom width members) is no longer under Pressing: 29-12 reads 683 Box, not 933 pcs. It holds on every recorded day; in the Machine Logs those rows stand under Bending. No order's units move.
+
 ## 2026-12-30 morning 141, Riyadh (LV bending counted by its own papers #1452)
 
 - Deploy note: no migration, right or relay change; the engine's version moves (B31), so each day's facts are built again. After it the Production report's note on LV bending is changed by its card (the definition before it is in Change history). Way back: release 140, master `e8231931`.

@@ -71,4 +71,27 @@ describe("the meter box press cell says what was pressed (ADR 0127, #1305)", () 
     expect(cellOf("1", "3")).toMatchObject({ shown: "100 Box", counted: 100 });
     expect(cellOf("1,3")).toMatchObject({ shown: "100 Box", counted: 100 });
   });
+  it("ADR 0152: counts what the press machine made alone: a plate bent on a press brake is bending (Beda 30-12)", () => {
+    const row = (stage: string, machine: string, part: string, no: string, qty: number) => [rd, "Day", stage, machine, "FG-LV-B-DMB-000002", part, qty, "", no, "", ""];
+    const log = inp.log.filter((r) => !(r[0] === rd && /^(pressing|bending)$/i.test(String(r[2])) && /^(BODY|BOTT)$/.test(String(r[5]))));
+    const run = (...rows: ReturnType<typeof row>[]) => (ENG.computeAll({ ...inp, rd, shift: "", log: [...log, ...rows] }) as TrackOutput).result.production;
+    const box = row("Pressing", "MB Press", "BODY", "1", 100), plate = row("Bending", "B5-23", "BODY", "2", 40);
+    const p = run(box, plate, row("Bending", "MB Press", "BODY", "2", 30), row("Bending", "B5-19", "BOTT", "2", 25));
+    const cell = (component: string) => p.depts.find((d) => d.group === "MB" && d.dept === "Pressing" && d.component === component);
+    expect(cell("BODY")).toMatchObject({ shown: "130 pcs", pieces: 130, counted: 130 }); // the press by its name too, as the first papers wrote it
+    expect(cell("BOTT")).toMatchObject({ pieces: 0, counted: 0 });
+    // the rows behind the figure add up to it, and each machine stands under its own stage
+    expect(p.records.filter((r) => r.kind === "dept" && r.fig === cell("BODY")!.fig).reduce((n, r) => n + r.pieces, 0)).toBe(130);
+    const stageOf = (machine: string, part: string) => [...new Set(p.machines.filter((m) => m.line === "MB" && m.machine === machine && m.part === part).map((m) => m.stage))];
+    expect([stageOf("MB Press", "BODY"), stageOf("B5-23", "BODY"), stageOf("B5-19", "BOTT")]).toEqual([["Pressing"], ["Bending"], ["Bending"]]);
+  });
+  it("a plate bent on a press brake still makes its order's units with its box", () => {
+    const units = (stage: string, machine: string) => {
+      const row = (no: string, s: string, m: string) => [rd, "Day", s, m, "FG-LV-B-DMB-000002", "BODY", 100, "", no, "", ""];
+      const log = inp.log.filter((r) => !(r[0] === rd && /^(pressing|bending)$/i.test(String(r[2])) && r[5] === "BODY"));
+      const out = ENG.computeAll({ ...inp, rd, shift: "", log: [...log, row("1", "Pressing", "MB Press"), row("2", stage, machine)] }) as TrackOutput;
+      return JSON.stringify(out.result.orders);
+    };
+    expect(units("Bending", "B5-23")).toBe(units("Pressing", "MB Press"));
+  });
 });
