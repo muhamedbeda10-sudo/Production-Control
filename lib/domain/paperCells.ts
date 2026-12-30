@@ -18,7 +18,7 @@ export type MarkLine = "" | ProductLine;
 export const MARK_LINE: Record<MarkLine, string> = { "": "", TR: "Transformers", LV: "Panels only", MB: "Meter boxes only" };
 
 /** Said before one line is marked: rows of the shift that may be its own. */
-export const noLineSaid = (n: number) => `${n} ${n === 1 ? "row names" : "rows name"} no line: look at ${n === 1 ? "it" : "them"} first.`;
+export const noLineSaid = (n: number) => `${n} ${n === 1 ? "row names" : "rows name"} no line, look at ${n === 1 ? "it" : "them"} first`;
 
 /** A cell of the grid as the address keeps it ("Laser Cutting TX~Night"). */
 export const paperKey = (dept: string, shift: string) => `${dept}~${shift}`;

@@ -7,6 +7,7 @@ import { answerMark, machineAsks, shiftEnded, type MachineAsk, type Quiet } from
 import type { PaperChip } from "@/lib/tracking/paperChecks";
 import { zeroMarks } from "@/lib/tracking/zeroPapers";
 import { papersOfDayOf, type MissingPaper, type PapersOfDay } from "@/lib/tracking/papersNudge";
+import { logError } from "./errorLog";
 import { UserError } from "./errors";
 import { noProductionOf } from "./zeroPapers";
 import { papersOfDay, recordedRows, trackingInputs } from "./tracking";
@@ -32,7 +33,7 @@ export async function owedPapers(day: string, shift: PageShift = "full", now = n
   const papers = papersOfDayOf(day, shift === "full" ? chips : chips.map((c) => ({ ...c, [shift === "day" ? "night" : "day"]: "none" as const }))), marks = new Set(answers.map((a) => a.mark));
   const state = (c: PaperChip, s: ShiftName) => (s === "Day" ? c.day : c.night), at = factoryNow(now);
   const halves = papers.missing.map((m) => ({ ...m, half: chips.some((c) => c.dept === m.dept && c.line !== m.line && state(c, m.shift) === "ok") }));
-  const shifts = new Map(await Promise.all([...new Set(halves.filter((m) => m.half).map((m) => m.shift))].map(async (s) => [s, (await noProductionOf(day, s))?.rows ?? []] as const)));
+  const shifts = new Map(await Promise.all([...new Set(halves.filter((m) => m.half).map((m) => m.shift))].map(async (s) => [s, (await noProductionOf(day, s).catch((e: unknown) => { logError("[papers] the rows that name no line were not read", e); return null; }))?.rows ?? []] as const)));
   const all = halves.map((m): OwedDept => ({ ...m, noLine: m.half ? shifts.get(m.shift)?.find((r) => r.dept === m.dept)?.noLine ?? 0 : 0 }));
   const missing = all.filter((m) => shiftEnded(day, m.shift, at));
   // a department, or a line of it, said to have made nothing speaks for the machines that write its paper

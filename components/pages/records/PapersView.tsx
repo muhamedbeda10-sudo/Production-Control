@@ -111,7 +111,7 @@ export function PapersView({ d, feed, canFix, floor, noProduction }: Omit<RowsVi
             {rows.length > 0 && <Figures label="Where its pieces went">
               {(["orders", "waiting", "outside", "nothing", ...(["step", "already"] as const).filter((k) => went[k] > 0)] as const).map((k) => <Figure key={k} value={formatFigure(went[k])} label={WENT_LABEL[k].toLowerCase()} tone={k === "nothing" && went[k] > 0 ? "danger" : undefined} note={k === "nothing" ? "should be 0" : undefined} how={{ counts: HOW[k], rule: "Pieces as the papers write them, each row where the app counted it. The parts add up to the paper.", source: "Recorded papers" }} />)}
             </Figures>}
-            <NoProductionTick key={key} rows={quiet} day={feed.to} shift={picked!.shift as "Day" | "Night"} onSaved={() => router.refresh()} />
+            <NoProductionTick key={`tick ${key}`} rows={quiet} day={feed.to} shift={picked!.shift as "Day" | "Night"} onSaved={() => router.refresh()} />
             {rows.length > 0 ? <DataTable key={key} onShown={onShown} fill full phone="cards" name="records-papers" label={`Rows of ${now?.label}`} noun={{ one: "row", other: "rows" }} columns={columns} rows={rows} rowKey={(e) => String(e.id)} openKey={at === null ? null : String(at)} onOpen={open}
               rowTone={(e) => (e.went?.at === "nothing" ? "danger" : undefined)} />
               : <Empty title={now?.word || "No paper of it yet"} action={floor ? <Link href={href("attendance", { type: picked?.shift.toLowerCase() ?? "" })}>Type its attendance</Link> : undefined}>{now?.word ? "Nothing is expected from it." : "Send its photo to be recorded, type its rows in All rows, or say it made nothing."}</Empty>}
@@ -141,6 +141,6 @@ export function NoProductionTick({ rows, day, shift, onSaved }: { /** Of one dep
   return <>
     {said.map((r) => <Notice key={r.line} tone="neutral" action={button(r, "Take it back") || undefined}>{r.line && <b>{MARK_LINE[r.line]}: </b>}Said to have made nothing on this shift: no paper is expected.</Notice>)}
     {open.length > 0 && <Notice tone="warning" action={open[0].can ? <span className="new-answers">{open.map((r) => button(r, one || !r.line ? "It made nothing" : MARK_LINE[r.line]))}</span> : undefined}>
-      {one?.line && <b>{MARK_LINE[one.line]}: </b>}No production is recorded on this shift.{noLine > 0 && ` ${noLineSaid(noLine)}`}</Notice>}
+      {one?.line && <b>{MARK_LINE[one.line]}: </b>}No production is recorded on this shift.{noLine > 0 && ` ${noLineSaid(noLine)}.`}</Notice>}
   </>;
 }
