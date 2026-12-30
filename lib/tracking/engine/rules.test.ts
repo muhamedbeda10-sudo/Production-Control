@@ -331,6 +331,11 @@ describe("what the report tabs show", () => {
 
   it("ADR 0151: from 29-12 on the USS Bending is its bending papers'", () => {
     expect([serialOf(LV_BENDS_ALONE_FROM)! - 1, serialOf(LV_BENDS_ALONE_FROM)!].map((d) => ["USS", "PSS", "TX"].map((l) => reportStageOf(l, "Bending", d)))).toEqual([["Cutting", "Bending", "Cutting"], ["Bending", "Bending", "Cutting"]]);
+    // the owner's case: 15 USS cut and 5 PSS bent on a day, no USS bending paper
+    const from = serialOf(LV_BENDS_ALONE_FROM)!, row = (rd: number, stage: string, fg: string, mo: string, qty: number) => [rd, "Day", stage, "", fg, "ENCLOSURE", qty, "", "", mo, ""];
+    const read = (rd: number) => ENG.computeAll({ ...base, rd, shift: "", log: [...base.log, row(rd, "Cutting", "FG-SUSA-8567020", "SF01/MO/16452", 15), row(rd, "Bending", "FG-LIB-PSC-AQ-AF-001", "SF01/MO/21442", 5)] })
+      .result.production.depts.filter((d) => d.group === "LV" && d.component === "ENCLOSURE" && /^(Cutting|Bending)$/.test(d.dept)).map((d) => [d.dept, d.units]);
+    expect([read(from - 1), read(from)]).toEqual([[["Cutting", 15], ["Bending", 20]], [["Cutting", 15], ["Bending", 5]]]);
   });
 });
 

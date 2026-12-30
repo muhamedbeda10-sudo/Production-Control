@@ -5,7 +5,7 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 ## Unreleased (on `dev`)
 
 - **An LV panel's bending is counted by its own papers** (R040, ADR 0151): from 29-12 on the reports no longer read the USS panels' bending off their cutting: 29-12 reads 15 cut and 5 bent. The days before keep their figures, and no order's stage moves. The Production report, its Excel, Today, the figures' cards and the Fast Action Meeting sheet follow the one rule; the channels row of that sheet still follows the cutting.
-- A panel's recorded row whose FG code has an unfamiliar shape reads as LV on Records and Today, no longer as a transformer's.
+- A panel's recorded row whose FG code has an unfamiliar shape reads as LV, no longer as a transformer's, on every day: on Records and Today, and where a line's recorded days are looked at (stopped work, the lines' last days, a station of the Fast Action Meeting sheet with its papers in). No engine figure moves.
 
 ## 2026-12-30 morning 140, Riyadh (the Excel of a day with no papers yet #1450)
 
