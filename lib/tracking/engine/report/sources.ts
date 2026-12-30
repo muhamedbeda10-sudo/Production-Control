@@ -188,7 +188,7 @@ export function sourcesReport(ctx: SourcesReportDeps) {
   function srcDept(lines: string[], stage: string, part: Cell, label: string, v: Cell, shot?: boolean, press?: boolean) {
     const day = rdNum ? DWD[ymd(RD)[3]] + ' ' + fmtDMY(RD) : '';
     const { asCut, cb } = asCutOf(lines, stage, shot);
-    const title = label.toUpperCase() + '  ·  ' + lines.join(' / ') + '  ·  ' + (cb ? 'Cutting = Bending' : stage) + '  ·  ' + day + '  ·  ' + srcShTxt(); // the item first, plain to see (Beda 09-12 08:36)
+    const title = label.toUpperCase() + '  ·  ' + lines.join(' / ') + '  ·  ' + (cb ? 'Cutting = Bending' : press ? 'Pressing' : stage) + '  ·  ' + day + '  ·  ' + srcShTxt(); // the item first, plain to see (Beda 09-12 08:36)
     const note = cb || (asCut.length && eq(stage, 'Bending')) ? asCut.map(function (l) { return l === 'TX' ? 'TX Bending = the Cutting figure (D148)' : l + ' Bending = its Cutting figure in this report (ADR 0104)'; }).join(', ') + (cb ? ': the rows are the cutting records. ' : ': its rows are the cutting records. ') : '';
     const how = shot ? 'Shot blasting: whole components (pieces when Parts # are given) recorded on this day.' : note + SRC_HOW;
     if (cb) stage = 'Cutting';

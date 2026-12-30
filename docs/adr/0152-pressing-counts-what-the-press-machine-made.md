@@ -10,4 +10,4 @@ It holds on every recorded day, so earlier days move too. ADR 0127 stands otherw
 
 - An order's units do not move: a plate bent on a press brake still completes its box at the plan's one slot for pressing and bending, so no order waits for it.
 - The Machine Logs show the press brakes' rows of these components under Bending.
-- The Daily Report's Bending row still shows a dash for them, as it always did for the box's brackets: their pieces are in the Machine Logs and Records.
+- The Daily Report's Bending row still shows a dash for them, as it always did for the box's brackets. So a plate bent on a press brake, shown under Pressing before, is now in no department figure: its pieces are in the Machine Logs and Records.

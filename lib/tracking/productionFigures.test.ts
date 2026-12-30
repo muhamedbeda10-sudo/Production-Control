@@ -82,6 +82,7 @@ describe("the meter box press cell says what was pressed (ADR 0127, #1305)", () 
     expect(cell("BOTT")).toMatchObject({ pieces: 0, counted: 0 });
     // the rows behind the figure add up to it, and each machine stands under its own stage
     expect(p.records.filter((r) => r.kind === "dept" && r.fig === cell("BODY")!.fig).reduce((n, r) => n + r.pieces, 0)).toBe(130);
+    expect(p.records.find((r) => r.fig === cell("BODY")!.fig)!.title).toContain("Pressing");
     const stageOf = (machine: string, part: string) => [...new Set(p.machines.filter((m) => m.line === "MB" && m.machine === machine && m.part === part).map((m) => m.stage))];
     expect([stageOf("MB Press", "BODY"), stageOf("B5-23", "BODY"), stageOf("B5-19", "BOTT")]).toEqual([["Pressing"], ["Bending"], ["Bending"]]);
   });

@@ -188,7 +188,7 @@ function computeAll(inp: TrackInputs) {
     partSection('METER BOXES  (SMB / DMB)' + SHT, ['MB'], MBP, STAGES4), E,
     partSection('LV PANELS  (USS / PSS)' + SHT, [...LV_PANELS], LVP, STAGES4)]);
   const body = drB.body;
-  const { mcMach, mcTop, mc, machineCells } = machineLogsReport({ ...logView, ...day, PCS_ONLY, SHF, SHT, isOk, partsLabel, pieceWork });
+  const { mcMach, mcTop, mc, machineCells } = machineLogsReport({ ...logView, ...day, PCS_ONLY, SHF, SHT, isOk, partsLabel, pieceWork, routing });
 
   // The lines the Delayed MOs list covers: the blocks of the old management report (Tank, USS / PSS, Meter Box; Feeder
   // Pillar dropped, Beda 06-12 13:33). SOI_NAME: the product names of the weekly plan vs supplied table.
