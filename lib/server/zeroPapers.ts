@@ -4,7 +4,7 @@ import { COUNTED } from "@/lib/tracking/inputs";
 import { APP_ROW0, type ShiftName } from "@/lib/tracking/intake";
 import { serialOf } from "@/lib/domain/dates";
 import { auditLineOf } from "@/lib/tracking/recordingLog";
-import { chipsAsExpected, noProductionRows, tickRefusal, zeroCells, zeroKeyOf, zeroSubject, type NoProductionRow, type NoProductionTick } from "@/lib/tracking/zeroPapers";
+import { chipsAsExpected, markLineOf, noProductionRows, tickRefusal, zeroCells, zeroKeyOf, zeroSubject, type NoProductionRow, type NoProductionTick } from "@/lib/tracking/zeroPapers";
 import { inputsChanged, papersOfDay, reportFor, trackingInputs, trackingWrite } from "@/lib/server/tracking";
 import { audited } from "@/lib/server/audited";
 import { canTypeAtt } from "@/lib/server/attTyping";
@@ -42,36 +42,43 @@ export async function noProductionOf(dayISO: string, shift: ShiftName): Promise<
 
 export type NoProductionSave = { changed: boolean } | { error: string };
 
-/** Ticks (writes the department's Zero Papers row) or unticks (voids it). A tick is checked against the day's papers
+/** Ticks (writes the department's Zero Papers row, or its one line's) or unticks (voids it). A tick is checked against the day's papers
  *  (a department with production rows on the shift is refused) and taken only when the inputs did not move between
  *  that check and the lock (checked again once if they did). Already as asked: nothing written. The caller checks the
  *  person's right and the day + shift (noProductionIssue). */
 export async function saveNoProduction(t: NoProductionTick, by: { id: number | null; name: string | null }): Promise<NoProductionSave> {
-  const key = zeroKeyOf(zeroCells(t.date, t.shift, t.dept));
   for (let attempt = 0; attempt < 2; attempt++) {
-    let at: number | null = null, dept = t.dept.trim();
-    if (t.on) {
+    let at: number | null = null, dept = t.dept.trim(), listed = [""], line = t.line;
+    if (t.on || t.line) {
       const view = await noProductionOf(t.date, t.shift);
       if (!view) return { error: "The tracking data is not loaded yet — try again in a minute." };
       const row = view.rows.find((r) => r.dept.toLowerCase() === dept.toLowerCase());
-      const refused = tickRefusal(row, t.shift);
-      if (refused) return { error: refused };
-      dept = row!.dept; // the list's own spelling
-      at = view.at;
+      line = markLineOf(row, t.line);
+      if (t.on) {
+        const refused = tickRefusal(row, t.shift, line);
+        if (refused) return { error: refused };
+        dept = row!.dept; // the list's own spelling
+        listed = line ? row!.byLine.find((x) => x.line === line)!.listed : [""];
+        at = view.at;
+      }
     }
+    const key = zeroKeyOf(zeroCells(t.date, t.shift, dept, line)), whole = zeroKeyOf(zeroCells(t.date, t.shift, dept));
     const res = await trackingWrite(async (tx, { prev, now }): Promise<NoProductionSave | "moved"> => {
       if (prev === null) return { error: "The tracking data is not loaded yet — try again in a minute." };
       if (at !== null && prev !== at) return "moved";
-      const live = (await tx.trackRow.findMany({ where: { ...COUNTED, tab: "zero", voidedAt: null }, select: { id: true, cells: true } }))
-        .filter((r) => zeroKeyOf(r.cells as Cell[]) === key);
+      const marks = (await tx.trackRow.findMany({ where: { ...COUNTED, tab: "zero", voidedAt: null }, select: { id: true, cells: true } }))
+        .map((r) => ({ ...r, key: zeroKeyOf(r.cells as Cell[]) })), live = marks.filter((r) => r.key === key);
       if (t.on) {
-        if (live.length) return { changed: false };
+        // a line of a department marked whole is marked already
+        if (marks.some((r) => r.key === key || r.key === whole)) return { changed: false };
         // every origin: a new row's rowNo comes after every stored one
         const last = await tx.trackRow.aggregate({ where: { tab: "zero", rowNo: { gte: APP_ROW0 } }, _max: { rowNo: true } });
-        const cells = zeroCells(t.date, t.shift, dept);
-        const row = await tx.trackRow.create({ data: { tab: "zero", rowNo: (last._max.rowNo ?? APP_ROW0 - 1) + 1, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile: "ticked on Shifts" } });
-        await audited(tx, { entity: "TrackRow", id: row.id, action: "insert", subject: zeroSubject(cells), after: { cells }, line: auditLineOf("zero", cells) }, by);
-        await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: 1 } } });
+        for (const [i, name] of listed.entries()) {
+          const cells = zeroCells(t.date, t.shift, dept, name);
+          const row = await tx.trackRow.create({ data: { tab: "zero", rowNo: (last._max.rowNo ?? APP_ROW0 - 1) + 1 + i, cells, origin: "app", recordedBy: by.name, recordedAt: now, fromFile: "ticked on Shifts" } });
+          await audited(tx, { entity: "TrackRow", id: row.id, action: "insert", subject: zeroSubject(cells), after: { cells }, line: auditLineOf("zero", cells) }, by);
+        }
+        await tx.trackMeta.update({ where: { id: 1 }, data: { importedAt: now, rows: { increment: listed.length } } });
       } else {
         if (!live.length) return { changed: false };
         await tx.trackRow.updateMany({ where: { id: { in: live.map((r) => r.id) } }, data: { voidedAt: now, voidedBy: by.name, voidReason: VOID_REASON } });

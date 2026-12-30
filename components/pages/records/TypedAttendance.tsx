@@ -100,7 +100,7 @@ export function TypeShift({ feed, groups, day, shift, onShift, onClose, onSaved 
             <td className="hd-muted">{open && changed(dept) ? (x.present !== null ? "Not saved" : p ? "Will be cleared" : "Present is needed") : feed.onPaper.includes(key(shift, dept)) ? "On its paper: change it in the list" : p ? p.from : "Not recorded"}</td></tr>;
         })])}</tbody>
       </table></div>}
-      {!wait && quiet.length > 0 && <section className="new-moved"><h3>Made nothing on this shift?</h3>{quiet.map((r) => <div key={r.dept}><b>{r.dept}</b><NoProductionTick row={r} day={day} shift={shift} onSaved={onSaved} /></div>)}</section>}
+      {!wait && quiet.length > 0 && <section className="new-moved"><h3>Made nothing on this shift?</h3>{[...new Set(quiet.map((r) => r.dept))].map((dept) => <div key={dept}><b>{dept}</b><NoProductionTick rows={quiet.filter((r) => r.dept === dept)} day={day} shift={shift} onSaved={onSaved} /></div>)}</section>}
       {error && <Notice tone="danger">{error}</Notice>}
     </Dialog>
   );

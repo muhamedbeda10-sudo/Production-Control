@@ -4,6 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-30 morning 143, Riyadh ("No production" for one line #1457)
+
+- Deploy note: no migration, figure or right changed; the relay is not touched. Way back: release 142, master `d827f805`.
+- **"No production" can be said for the panels or the meter boxes alone** (R042, #1457): a department that hands in a paper of each (welding, painting, punching) is marked for one of them while the other has its rows: on Today, in Records, by the assistant and through the API (`propose_no_production`, `line`). Its paper is then missing nowhere. A mark with no line still means every line; no figure moves.
+
 ## 2026-12-30 morning 142, Riyadh (Pressing counts what the press machine made #1454)
 
 - Deploy note: no migration, right or relay change; the engine's version moves (B32), so each day's facts are built again. Way back: release 141, master `9d2d6d47`.

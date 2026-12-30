@@ -13,7 +13,7 @@ const DAYS = ["01", "02", "03", "04", "05", "07", "08", "09", "10", "11", "12"].
 
 describe("the paper a machine owes (R025)", () => {
   const other = DAYS.map((d) => row(d, 5, { machine: "B2" })), wrote = (n: number) => BEFORE.slice(0, n).map((d) => row(d, 5));
-  const ask = (rows: Row[], more: Partial<Parameters<typeof machineAsks>[0]> = {}) => machineAsks({ day: DAY, rows: [...other, ...rows], offDays: "0000100", missing: [], marks: new Set(), now: { today: "2026-03-14", hhmm: "09:00" }, ...more });
+  const ask = (rows: Row[], more: Partial<Parameters<typeof machineAsks>[0]> = {}) => machineAsks({ day: DAY, rows: [...other, ...rows], offDays: "0000100", missing: [], none: [], marks: new Set(), now: { today: "2026-03-14", hhmm: "09:00" }, ...more });
   it("asks about a machine that wrote the shift on 8 of the last 10 working days with papers, not on 7", () => {
     expect(ask(wrote(8)).asks).toMatchObject([{ machine: "B1", shift: "Day", worked: 8, of: 10, coming: false }]);
     expect(ask(wrote(7)).asks).toEqual([]);
@@ -29,6 +29,10 @@ describe("the paper a machine owes (R025)", () => {
     const { asks: [mine] } = ask(wrote(10)), both = ask(wrote(10), { missing: [{ dept: mine.dept, shift: "Day" } as never] });
     expect(both.asks).toEqual([]);
     expect(both.under).toMatchObject([{ machine: "B1" }]);
+  });
+  it("asks nothing of a machine whose department, or whose line of it, was said to have made nothing", () => {
+    const { asks: [{ dept: who }] } = ask(wrote(10)), said = (more: object) => ask(wrote(10), { none: [{ who, shift: "Day", ...more }] }).asks.length;
+    expect([said({}), said({ line: "" }), said({ line: "MB" }), said({ line: "LV" }), said({ shift: "Night" })]).toEqual([0, 0, 0, 1, 1]);
   });
 });
 
@@ -57,6 +61,16 @@ describe("what the day added up to (R026)", () => {
     expect(x.cells.LV).toMatchObject([{ state: "nopaper", share: null }]);
     expect(x.held).toContain("tank 15 whole units of 30");
     expect(x.held).toContain("No painting paper of the LV panels");
+  });
+  it("a line said to have made nothing did not work, while the department's other line still owes its paper (#1457)", () => {
+    const facts = [fact({ group: "LV", units: 0, achieved: 0 }), fact({ group: "MB", units: 0, achieved: 0 })];
+    const [x] = dayDepts({ day: DAY, facts, lines: ["LV", "MB"], came: came({ papers: [], missing: ["USS/MB Painting"], none: [{ who: "USS/MB Painting", line: "LV" }] }), waits: [], mtrTo: null, works: true });
+    expect([x.cells.LV[0].state, x.cells.MB[0].state]).toEqual(["nowork", "nopaper"]);
+  });
+  it("one department's mark never hides the paper another owes for the same figure", () => {
+    const c = came({ papers: [], missing: ["Punching LV/MB"], none: [{ who: "Bending LV/MB", line: "LV" }] });
+    const [x] = dayDepts({ day: "2026-12-28", facts: [fact({ group: "LV", dept: "Bending", units: 0, achieved: 0 })], lines: ["LV"], came: c, waits: [], mtrTo: null, works: true });
+    expect(x.cells.LV[0].state).toBe("nopaper");
   });
   it("nothing in and nothing asked for: it did not work", () => expect(of([fact({ units: 0, achieved: 0 })], came({ papers: [] }))).toMatchObject({ held: "", cells: { TR: [{ state: "nowork" }] } }));
   it("names the components with nothing made before the ones furthest under", () => {

@@ -5,7 +5,7 @@ import { ENG, type ExpectedPaper, type TrackInputs, type TrackOutput } from "./e
 import { APP_ROW0 } from "./intake";
 import { fromRows, toRows, type InputRow } from "./inputs";
 import { isoOf } from "@/lib/domain/dates";
-import { ZERO_NOTE, chipsAsExpected, noProductionIssue, noProductionRows, tickRefusal, zeroCells, zeroKeyOf, zeroSubject } from "./zeroPapers";
+import { ZERO_NOTE, chipsAsExpected, noProductionIssue, noProductionOffers, noProductionRows, tickRefusal, zeroCells, zeroKeyOf, zeroMarks, zeroSubject } from "./zeroPapers";
 
 // "No production" on Shifts (#269, FLOW-6): the tick's Zero Papers row, read by the engine's Paper gaps as a zero paper.
 const inp = JSON.parse(gunzipSync(readFileSync(new URL("../../tests/fixtures/tracking/inputs-2026-12-09.json.gz", import.meta.url))).toString("utf8")) as TrackInputs;
@@ -50,7 +50,7 @@ describe("a ticked shift drops out of Paper gaps (through the engine)", () => {
 
   it("the Shifts rows show the tick", () => {
     const day0 = noProductionRows(after.result.papers.expected, withTicks(false).zero, rd, "Day");
-    expect(day0.find((r) => r.dept === "Shot Blasting")).toEqual({ dept: "Shot Blasting", lines: ["TR"], rows: 0, state: "zero", ticked: true });
+    expect(day0.find((r) => r.dept === "Shot Blasting")).toEqual({ dept: "Shot Blasting", lines: ["TR"], rows: 0, state: "zero", ticked: true, byLine: [], noLine: 0 });
     expect(day0.find((r) => r.dept === "USS/MB Painting")).toMatchObject({ lines: ["LV", "MB"], state: "received", ticked: true });
   });
 
@@ -61,6 +61,32 @@ describe("a ticked shift drops out of Paper gaps (through the engine)", () => {
     expect(slots(back, "Shot Blasting", "day")).toEqual(["TX:missing"]);
     expect(back.result.papers.expected).toEqual(before.result.papers.expected);
     expect(noProductionRows(back.result.papers.expected, voided.zero, rd, "Day").find((r) => r.dept === "Shot Blasting")).toMatchObject({ state: "missing", ticked: false });
+  });
+});
+
+describe("one line of a department alone (#1457)", () => {
+  const mark = (dept: string, shift: "Day" | "Night", line: string) => {
+    const { meta, rows } = toRows(noShot);
+    return fromRows(meta, [...rows, { tab: "zero", rowNo: APP_ROW0, cells: zeroCells(day, shift, dept, line), origin: "app", voidedAt: null }], noShot.settings);
+  };
+  const offers = (out: TrackOutput, zero: TrackInputs["zero"], dept: string) => noProductionRows(out.result.papers.expected, zero, rd, "Day").filter((r) => r.dept === dept).flatMap(noProductionOffers).map((o) => [o.line, o.ticked, o.rows]);
+
+  it("the panels' paper is closed beside the boxes' rows, no figure moves", () => {
+    expect(offers(before, [], "USS/MB Painting")).toEqual([["LV", false, 0]]);
+    const inputs = mark("USS/MB Painting", "Day", "USS"), out = run(inputs);
+    expect(slots(out, "USS/MB Painting", "day")).toEqual(["MB:received", "USS:zero"]);
+    expect(out.result.dashboard).toEqual(before.result.dashboard);
+    expect(offers(out, inputs.zero, "USS/MB Painting")).toEqual([["LV", true, 0]]);
+    expect(zeroMarks(inputs.zero, day)).toContainEqual({ who: "USS/MB Painting", shift: "Day", line: "LV" });
+  });
+
+  it("with nothing recorded the whole department is offered, and each line of it; a line said leaves the other to say, still missing", () => {
+    const none = { state: "missing", rows: 0 } as const, off = { state: "notExpected", rows: 0 } as const;
+    const exp = ["MB", "USS"].map((line): ExpectedPaper => ({ dept: "Welding USS/LV", line, listed: true, day: none, night: off }));
+    expect(noProductionRows(exp, [], rd, "Day").flatMap(noProductionOffers).map((o) => o.line)).toEqual(["", "LV", "MB"]);
+    const said = noProductionRows([exp[0], { ...exp[1], day: { state: "zero", rows: 0 } }], [zeroCells(day, "Day", "Welding USS/LV", "USS")], rd, "Day");
+    expect(said[0]).toMatchObject({ state: "missing", ticked: false });
+    expect(said.flatMap(noProductionOffers).map((o) => [o.line, o.ticked])).toEqual([["LV", true], ["MB", false]]);
   });
 });
 
@@ -101,7 +127,7 @@ describe("the tick's cells and checks", () => {
       e("Punching LV/MB", "USS", { state: "missing", rows: 0 }),
       e("Punching LV/MB", "no FG", { state: "received", rows: 2 }, false),
     ];
-    expect(noProductionRows(exp, [], rd, "Day")).toEqual([{ dept: "Punching LV/MB", lines: ["LV", "MB"], rows: 2, state: "received", ticked: false }]);
+    expect(noProductionRows(exp, [], rd, "Day")).toEqual([{ dept: "Punching LV/MB", lines: ["LV", "MB"], rows: 2, state: "received", ticked: false, noLine: 2, byLine: [{ line: "LV", listed: ["USS"], rows: 0, ticked: false }, { line: "MB", listed: ["MB"], rows: 0, ticked: false }] }]);
     expect(noProductionRows(exp, [zeroCells(day, "Day", "Robot Press Machine")], rd, "Day").map((r) => [r.dept, r.state, r.ticked])).toEqual([
       ["Robot Press Machine", "zero", true], ["Punching LV/MB", "received", false],
     ]);

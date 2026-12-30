@@ -17,7 +17,7 @@ import { factoryNow, SHIFT_NAMES, SHIFT_START, shiftStarted, type AttFigures, ty
 import type { Reviewed } from "@/lib/tracking/logReview";
 import type { AttEntry, LogEntry } from "@/lib/tracking/recordingLog";
 import { outsideOf } from "@/lib/tracking/rowPlaces";
-import type { NoProductionRow } from "@/lib/tracking/zeroPapers";
+import { noProductionOffers, type NoProductionOffer } from "@/lib/tracking/zeroPapers";
 import type { User } from "@prisma/client";
 
 // What the new Records page reads (#1287, ADR 0134): the Log's own view of the day or period, the words of what a
@@ -81,13 +81,13 @@ export async function attendanceFeed(day: string, me: User): Promise<AttendanceF
   };
 }
 
-type NoProduction = Partial<Record<ShiftName, (NoProductionRow & { can: boolean })[]>>;
-/** Which departments made nothing on each shift of the day, and which of them this person may say it for. */
+type NoProduction = Partial<Record<ShiftName, (NoProductionOffer & { can: boolean })[]>>;
+/** Which departments, or a line of one, made nothing on each shift of the day, and which of them this person may say it for. */
 export async function noProductionFeed(day: string, me: User): Promise<NoProduction> {
   const now = factoryNow(new Date());
   return Object.fromEntries(await Promise.all(SHIFT_NAMES.map(async (s) => {
     const rows = shiftStarted(day, s, now) ? (await noProductionOf(day, s).catch(() => null))?.rows ?? [] : [];
-    return [s, rows.map((r) => ({ ...r, can: canTypeAtt(me, r.dept) && (r.ticked || r.rows === 0) }))];
+    return [s, rows.flatMap(noProductionOffers).map((r) => ({ ...r, can: canTypeAtt(me, r.dept) }))];
   })));
 }
 

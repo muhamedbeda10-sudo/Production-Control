@@ -31,11 +31,11 @@ export function rowSubject(tab: string, cells: readonly Cell[]): string {
 }
 
 /** The line a recorded row's Change history row is on (AuditLog.line): a production row's (lineOfLog, by its FG or
- *  machine), an attendance or "No production" row's shop (LV for the box shop), a Parts Map row's line, else none. */
+ *  machine), an attendance or "No production" row's shop (LV for the box shop; a mark of one line: that line), a Parts Map row's line, else none. */
 export function auditLineOf(tab: string, cells: readonly Cell[]): ProductLine | null {
   if (tab === "log") return lineOfLog(cells, undefined);
   if (tab === "att") return lineOfDept(text(cells[ATT_COL.dept]));
-  if (tab === "zero") return lineOfDept(text(cells[ZERO.dept]));
+  if (tab === "zero") return screenLineOf(cells[ZERO.line]) ?? lineOfDept(text(cells[ZERO.dept]));
   if (tab === "pmap") return screenLineOf(cells[PMAP_COLS.line]);
   if (tab === EXTRA_TAB) return extraLineOf(cells);
   if (tab === "mtr") return "TR"; // the MTR is the transformers' supply
@@ -474,7 +474,7 @@ export function attEntries(rows: readonly LogSourceRow[]): AttEntry[] {
 }
 
 /** A department shift ticked "No production" on Shifts (its Zero Papers row, lib/tracking/zeroPapers.ts), as the Log
- *  lists it beside the attendance. `line` blank: every line of the department. Ticked and unticked on Shifts only. */
+ *  lists it beside the attendance. `line` blank: every line of the department; else that line's paper alone. Ticked and unticked on Shifts only. */
 export interface ZeroEntry extends ReturnType<typeof recordedOf> {
   id: number;
   day: string;
