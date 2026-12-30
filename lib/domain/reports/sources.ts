@@ -176,7 +176,7 @@ export const REPORT_SOURCES = [
   {
     id: "machineLog", title: "Machine logs", grain: "day", takes: ["day", "shift"],
     days: { kind: "sum", key: ["stage", "machine", "line", "sub", "fgBom", "mo", "component", "parts"], add: ["day", "night"] },
-    about: "What each machine / station made on the day (the engine's Machine Logs): per stage (MB pressed parts under Pressing), machine, line, FG / BoM, MO, component and Parts # (whole = all parts), the pieces of the day and night shifts. Only work done by the piece on a machine.",
+    about: "What each machine / station made on the day (the engine's Machine Logs): per stage (Pressing = what the meter box press machine made; its parts bent on a press brake are under Bending), machine, line, FG / BoM, MO, component and Parts # (whole = all parts), the pieces of the day and night shifts. Only work done by the piece on a machine.",
     columns: [c("stage", "Stage"), c("machine", "Machine"), ...LINE, c("sub", "Plan line", "text", "the plan's own line word"), c("fgBom", "FG / BoM"), c("mo", "MO"), c("component", "Component"),
       c("parts", "Parts #", "text", "whole = all parts"), c("partNames", "Parts", "text", "the Parts # by their names on the parts map (empty = the whole unit)"),
       c("item", "Item", "text", "component · the parts by name, no drawing codes (whole = the whole unit)"),

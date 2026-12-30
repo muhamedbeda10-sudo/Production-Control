@@ -3,7 +3,7 @@ import { blank, eq, isNum, lc, padRow, str, trimS, fmtInt, type Cell, type Grid,
 import { WEEKDAY_SHORT as DWD } from "../../../domain/rules/calendar";
 import { fmtDMY, ymd } from "../dates";
 import { msnBom, type MtrItems } from "../mtr";
-import { isNK, numsOf } from "../stages";
+import { isNK, numsOf, onPress } from "../stages";
 import { SRC_GID, linkAt } from "./links";
 import { reportStageOf } from "./format";
 import type { Bucket, BucketState, OrderStage, Order, PartsMap, Placed, PcsGot, PiecesView, PartsProgress, Shift, ReportDay, LogView } from "../types";
@@ -72,11 +72,11 @@ export function sourcesReport(ctx: SourcesReportDeps) {
   }
   // Log rows of the report day (+ shift) behind one table cell: line group, plan stage (a line's Bending its Cutting rows where
   // the report reads it so: TX D148, USS before 29-12 ADR 0104; reportStageOf), component
-  function srcLogRows(lines: string[], stage: Cell, part: Cell, shot?: boolean) {
+  function srcLogRows(lines: string[], stage: Cell, part: Cell, shot?: boolean, press?: boolean) {
     const out: number[] = []; if (!rdNum) return out;
     log.forEach(function (r, i) {
       if (r.date !== RD || !isNum(r.qty) || (SHF && !eq(r.shift, SHF)) || !(logX[i].programs ? logX[i].programs.parts.some(function (p) { return eq(p, part); }) : eq(r.part, part))) return;
-      if (!lines.some(function (l) { return eq(logIJ[i][1], l); })) return;
+      if (!lines.some(function (l) { return eq(logIJ[i][1], l); }) || (press && !onPress(r))) return; // a pressing figure: the press machine's rows alone
       if (shot ? !logX[i].shot : (logX[i].shot || !eq(logX[i].stage, reportStageOf(logIJ[i][1], stage, RD)) || (logX[i].step && !eq(logX[i].stage, 'Welding')))) return;
       out.push(i);
     });
@@ -185,14 +185,14 @@ export function sourcesReport(ctx: SourcesReportDeps) {
     const k = deptKey(lines, asCutOf(lines, stage, shot).cb ? 'Cutting' : stage, part, shot);
     return k in srcAt ? k : '';
   }
-  function srcDept(lines: string[], stage: string, part: Cell, label: string, v: Cell, shot?: boolean) {
+  function srcDept(lines: string[], stage: string, part: Cell, label: string, v: Cell, shot?: boolean, press?: boolean) {
     const day = rdNum ? DWD[ymd(RD)[3]] + ' ' + fmtDMY(RD) : '';
     const { asCut, cb } = asCutOf(lines, stage, shot);
-    const title = label.toUpperCase() + '  ·  ' + lines.join(' / ') + '  ·  ' + (cb ? 'Cutting = Bending' : stage) + '  ·  ' + day + '  ·  ' + srcShTxt(); // the item first, plain to see (Beda 09-12 08:36)
+    const title = label.toUpperCase() + '  ·  ' + lines.join(' / ') + '  ·  ' + (cb ? 'Cutting = Bending' : press ? 'Pressing' : stage) + '  ·  ' + day + '  ·  ' + srcShTxt(); // the item first, plain to see (Beda 09-12 08:36)
     const note = cb || (asCut.length && eq(stage, 'Bending')) ? asCut.map(function (l) { return l === 'TX' ? 'TX Bending = the Cutting figure (D148)' : l + ' Bending = its Cutting figure in this report (ADR 0104)'; }).join(', ') + (cb ? ': the rows are the cutting records. ' : ': its rows are the cutting records. ') : '';
     const how = shot ? 'Shot blasting: whole components (pieces when Parts # are given) recorded on this day.' : note + SRC_HOW;
     if (cb) stage = 'Cutting';
-    const idx = srcLogRows(lines, stage, part, shot), recs = srcLogRecs(idx); if (!recs.length && (v === 0 || v === '0')) return v; // a 0 with no record: no block
+    const idx = srcLogRows(lines, stage, part, shot, press), recs = srcLogRecs(idx); if (!recs.length && (v === 0 || v === '0')) return v; // a 0 with no record: no block
     const key = deptKey(lines, stage, part, shot);
     if (!(key in srcAt)) figs.push({ key, title, rows: idx });
     return srcLink(v, srcBlock(key, title, v, how, SRC_HEAD, recs, shot ? null : srcMissing(lines, stage, part), shot ? null : srcMade(lines, stage, part, v)));

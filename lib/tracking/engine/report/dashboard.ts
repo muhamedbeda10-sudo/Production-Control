@@ -5,6 +5,7 @@ import { N, blank, eq, isNum, lc, stableSort, str, fmtInt, type Cell, type Grid,
 import type { MtrCounted } from "../mtr";
 import { fmtDM } from "../dates";
 import { LVP, LV_PANELS, MBP, SHOT, STAGES, STAGES4, TXP, planStageOf } from "../layout";
+import { onPress } from "../stages";
 import type { Routing } from "../../../domain/rules/routing";
 import { bandPQ, bandRows, onLine, pcsCell, pctTxt, reportStageOf, DASH_DEL, DONE_W, dashPad } from "./format";
 import type { OrderStage, Order, Sums, Rows, UnitField, CalcNum, MonthScope, LineFigures, DashBlock, PartsProgress, Shift, ReportDay, LogView, DashLine, DashStageShares, DashHeat, DashHeatRow, DashDelayedList, DashDelayedMo } from "../types";
@@ -47,7 +48,7 @@ export interface DashboardReportDeps extends ReportDay, LogView {
   qSh: (q: number[]) => number;
   so: (f: keyof Order, ls: Cell[], pred?: (o: Order) => boolean) => number;
   srcDelivery: (part: Cell, label: string, v: Cell) => Cell;
-  srcDept: (lines: string[], stage: string, part: Cell, label: string, v: Cell, shot?: boolean) => Cell;
+  srcDept: (lines: string[], stage: string, part: Cell, label: string, v: Cell, shot?: boolean, press?: boolean) => Cell;
   srcDeptKey: (lines: string[], stage: string, part: Cell, shot?: boolean) => string;
   /** The department tables' cells by name (the production report's, #802): filled as the tables are made. */
   deptCells: DeptCell[];
@@ -178,7 +179,7 @@ export function dashboardReport(ctx: DashboardReportDeps) {
         // the pieces as on the day's papers; the target counts boxes, so Achieved reads the units those pieces make by themselves
         const cutBend = tl === 'MB' && (eq(s, 'Cutting') || eq(s, 'Bending')), cv = cutBend || (tl === 'MB' && MB_CUT_PARTS.has(lc(p)));
         if (cutBend) q = Math.max(0, pp.reduce(function (t, x) { return t - x.units + x.unitsDay; }, q));
-        // the press (Beda 21-12): the pieces pressed on the day's papers, a BODY key part one box each ("751 Box"), never units made
+        // the press (Beda 21-12, 30-12): the pieces the press machine made on the day's papers (never what a press brake bent of the same part), a BODY key part one box each ("751 Box"), never units made
         // with pieces of earlier days; its Achieved reads them too
         const press = tl === 'MB' && s === 'Pressing', box = press && eq(p, 'BODY');
         // a box = the BODY's key part pressed (the DM box itself); its other Parts # (brackets, members) are no box (Beda 21-12)
@@ -187,11 +188,11 @@ export function dashboardReport(ctx: DashboardReportDeps) {
         // with no Parts #); a top plate (#2, a key part too) in the cell makes it "N pcs"; a bracket is not counted, so not named (#1305)
         const isBox = function (i: number) { const x = logX[i]; return !x.partNos.length || x.counts.every(function ([n]) { return Number(n) === 1 || !(x.map && x.map[n] && x.map[n].key); }); };
         if (cv || press) { let pc = 0, boxes = box; const its: DeptPiece[] = []; log.forEach(function (r, i) {
-          if (!(isOk(i) && rdNum && r.date === RD && isNum(r.qty) && !logX[i].step && eq(logX[i].stage, rs) && eq(r.part, p) && eq(logIJ[i][1], 'MB') && (!SHF || eq(r.shift, SHF)))) return;
+          if (!(isOk(i) && rdNum && r.date === RD && isNum(r.qty) && !logX[i].step && eq(logX[i].stage, rs) && eq(r.part, p) && eq(logIJ[i][1], 'MB') && (!press || onPress(r)) && (!SHF || eq(r.shift, SHF)))) return;
           const n = box ? boxPieces(i, N(r.qty)) : N(r.qty); pc += n;
           if (n && !isBox(i)) boxes = false;
           if (n) its.push({ ref: str(r.mo) || str(r.fg), part: blank(logX[i].partsNo) ? str(r.part) : 'Part ' + str(logX[i].partsNo), pcs: n }); // the cell's pieces by paper row (Beda 21-12)
-        }); const word = boxes ? ' Box' : ' pcs', shown = pc ? fmtInt(pc) + word : 0, c = srcDept(ls, rs, p, p, shown);
+        }); const word = boxes ? ' Box' : ' pcs', shown = pc ? fmtInt(pc) + word : 0, c = srcDept(ls, rs, p, p, shown, false, press);
           const counted = press ? pc : q; done += Math.min(counted, N(tg) || counted);
           cells.push({ component: p, label: p, units: null, pieces: pc, shown, counted, fig: srcDeptKey(ls, rs, p), tg, ...NO_OVER, loose: its }); return c; }
         done += Math.min(q, N(tg) || q);

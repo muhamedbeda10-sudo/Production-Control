@@ -14,4 +14,6 @@ screen locks re-taken: only the report's MB Pressing cells moved.
 with no Parts #); the top plate (Parts #2) is a key part too, so a day that pressed plates read "740 Box" and now reads
 "740 pcs". Label only: the pieces counted and Achieved are as before.
 
+30-12 (ADR 0152): only what the press machine made; a part bent on a press brake is not in the cell.
+
 _The word: lib/tracking/productionFigures.test.ts. No other rule test: the number and screen locks pin the cell (lib/tracking/numberLock.test.ts, screenLock.test.ts)._

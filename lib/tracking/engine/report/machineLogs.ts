@@ -2,6 +2,7 @@
 import { paperPieces } from "../../../domain/rules/partNumbers";
 import { N, blank, col, eq, isNum, lc, str, type Cell, type Grid } from "../values";
 import { LINE_ORDER, PLAN, STAGE_ORDER } from "../layout";
+import { onPress } from "../stages";
 import type { Routing } from "../../../domain/rules/routing";
 import { bandRows, byName, fgBomS } from "./format";
 import type { McRow, Shift, LogRow, ReportDay, LogView } from "../types";
@@ -27,7 +28,7 @@ export function machineLogsReport(ctx: MachineLogsReportDeps) {
     if (!isOk(i) || !rdNum || r.date !== RD || !isNum(r.qty)) return;
     let st = str(r.stage); const m = blank(r.machine) ? '(no machine)' : str(r.machine), night = eq(r.shift, 'Night') ? 1 : 0;
     if (SHF && (night ? 'Night' : 'Day') !== SHF) return; // report shift filter (Beda 16:23: every report tab)
-    if (eq(st, 'Bending') && eq(logIJ[i][1], 'MB') && routing.pressed('MB', r.part)) st = 'Pressing';
+    if (eq(st, 'Bending') && eq(logIJ[i][1], 'MB') && routing.pressed('MB', r.part) && onPress(r)) st = 'Pressing'; // as the Daily Report's Pressing: what the press made, not its parts bent on a press brake
     if (!pieceWork(r, i)) return; // Machine Logs = only work done by the piece on a machine / station (Beda 05-12 16:53)
     const pl = logX[i].partNos.length ? partsLabel(r.part, logX[i].partNos) : logX[i].programs ? 'program runs' : (logIJ[i][0].indexOf(PCS_ONLY) === 0 ? 'pieces' : 'whole');
     if (mcStages.indexOf(st) < 0) mcStages.push(st);
