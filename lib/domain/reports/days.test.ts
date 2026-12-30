@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { madeCell, sumDays } from "./days";
+import { onRecordedDay, madeCell, sumDays } from "./days";
 import { sourceOf } from "./sources";
 
 describe("ADR 0126: #1212 a day source over a period adds up its days", () => {
@@ -41,5 +41,14 @@ describe("ADR 0126: #1212 a day source over a period adds up its days", () => {
     expect(madeCell(5, null)).toBe(5);
     expect(madeCell(1200, 3)).toBe("1,200 units + 3 pcs");
     expect(madeCell(0, 4)).toBe("4 pcs");
+  });
+});
+
+describe("#1450 the day a report stands on", () => {
+  it("a single day with no production is read on the recorded day its figures are of", () => {
+    expect(onRecordedDay({ day: "2026-12-29", from: "2026-12-30", to: "2026-12-30", shift: "night" })).toEqual({ day: "2026-12-29", from: "2026-12-29", to: "2026-12-29", shift: "night" });
+  });
+  it("a recorded day and a period of several days stay as asked", () => {
+    for (const a of [{ day: "2026-12-29", from: "2026-12-29", to: "2026-12-29" }, { day: "2026-12-29", from: "2026-12-28", to: "2026-12-30" }]) expect(onRecordedDay(a)).toBe(a);
   });
 });

@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // Day cell on that day, and is named by it.
 
 const DAYS = ["2026-12-29", "2026-12-28", "2026-12-27"];
-const h = vi.hoisted(() => ({ book: vi.fn<(b: unknown) => Promise<Uint8Array>>(), view: vi.fn<(...a: unknown[]) => Promise<unknown[]>>(), days: [] as string[], args: {} as Record<string, unknown> }));
+const h = vi.hoisted(() => ({ book: vi.fn<(b: unknown) => Promise<Uint8Array>>(), view: vi.fn<(...a: unknown[]) => Promise<unknown[]>>(), days: [] as string[] }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db", () => ({ prisma: {} }));
 vi.mock("@/lib/server/audited", () => ({ audited: vi.fn() }));

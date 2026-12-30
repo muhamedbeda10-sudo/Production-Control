@@ -1,4 +1,5 @@
 import "server-only";
+import { onRecordedDay } from "@/lib/domain/reports/days";
 import { checkReportSpec, checkSlug } from "@/lib/domain/reports/check";
 import { scheduleTimes } from "@/lib/domain/reports/presets";
 import { reportCatalog } from "@/lib/domain/reports/guide";
@@ -97,7 +98,7 @@ export const runReport: ReadTool<RunIn> = {
     }
     spec = specFor(spec, i.output ?? "screen");
     const sp = Object.fromEntries(Object.entries({ day: i.day, from: i.from, to: i.to, shift: i.shift, month: i.month, line: i.line }).filter(([, v]) => v !== undefined)) as Record<string, string>;
-    const a = await reportArgs(spec, sp, ctx.now);
+    const asked = await reportArgs(spec, sp, ctx.now), a = asked && onRecordedDay(asked);
     if (!a) return { ok: true, text: "No production is recorded in the app yet." };
     if (a.missingDay) return { ok: false, text: `No production recorded on ${a.missingDay} (newest: ${a.days[0]}).` };
     const pages = spec.pages.filter((p) => !i.page || p.id === i.page);
@@ -106,7 +107,7 @@ export const runReport: ReadTool<RunIn> = {
       page: p.id, title: p.title,
       sections: (await pageView(p, a, ctxOf(a, slug, p.id), ctx.now)).map((s) => ({ title: s.title, ...(s.failed.length ? { failed: s.failed } : {}), views: s.views.map(compact) })),
     })));
-    return json({ filters: { day: a.day, from: a.from, to: a.to, shift: a.shift, month: a.month, line: a.line }, pages: out });
+    return json({ filters: { ...(asked!.to !== a.to ? { note: `No production recorded on ${asked!.to}: these are of ${a.day}, as the page and the file show.` } : {}), day: a.day, from: a.from, to: a.to, shift: a.shift, month: a.month, line: a.line }, pages: out });
   }, "run the report"),
 };
 
