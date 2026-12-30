@@ -8,6 +8,7 @@ import { audited } from "@/lib/server/audited";
 import { FLOW_DAYS } from "@/lib/server/componentFlow";
 import { factDaysExact } from "@/lib/server/facts";
 import { getReport } from "./store";
+import { onRecordedDay } from "@/lib/domain/reports/days";
 import { fileNameOf, specFor, variantOf } from "@/lib/domain/reports/output";
 import { argsFor, ctxOf, pageView, reportArgs, type ReportArgs, type SectionView } from "./view";
 import { queriesOf } from "@/lib/domain/reports/run";
@@ -75,7 +76,7 @@ export async function exportReport(user: User, slug: string, sp: Search, base: s
   const spec = variantOf(specFor(report.spec, "excel"), variant);
   if (!spec) return { ok: false, status: 404, error: `${report.title} has no variant "${variant}"${report.spec.variants?.length ? ` (${report.spec.variants.map((v) => v.id).join(", ")})` : ""}.` };
   if (!spec.pages.length) return { ok: false, status: 404, error: `The variant "${variant}" holds no page of the Excel file.` };
-  const args = await reportArgs(spec, sp, now);
+  const asked = await reportArgs(spec, sp, now), args = asked && onRecordedDay(asked);
   if (!args) return { ok: false, status: 404, error: "No production data yet." };
   if (args.missingDay) return { ok: false, status: 404, error: `No production recorded on ${formatDate(args.missingDay)}.` };
   const period = spec.filters.some((f) => f.kind === "period");

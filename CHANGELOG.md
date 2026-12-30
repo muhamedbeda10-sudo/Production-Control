@@ -4,6 +4,11 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2026-12-30 morning 140, Riyadh (the Excel of a day with no papers yet #1450)
+
+- Deploy note: no migration, no figure, rule or right changed; the relay is not touched. Way back: release 139, master `c9e98d79`.
+- **A report's Excel downloads on a day with no papers yet** (#1450): the page and its file both stand on the last day with production papers, and the page says so (rows of that day that are no production, such as its MTR, show in Records and in a period that holds the day). Before it the button answered "The file could not be made" from the Production report on such a day.
+
 ## 2026-12-29 midday 139, Riyadh (transformer cutting counted on the Fast Action Meeting sheet #1448)
 
 - Deploy note: no migration, right or engine rule changed; the relay is not touched. Way back: release 138, master `0e618b68`.
