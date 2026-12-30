@@ -5,6 +5,7 @@ import { downtimeLabel } from "@/lib/domain/downtime";
 import { componentName } from "@/lib/domain/componentName";
 import { screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import type { PageDay } from "@/lib/domain/pageDay";
+import type { MarkLine } from "@/lib/domain/paperCells";
 import { machineWorkCentre, WORK_CENTRE_LABEL } from "@/lib/domain/shifts";
 import { rowsOfLine } from "@/lib/domain/lv";
 import { norm } from "@/lib/tracking/partsMap";
@@ -69,13 +70,18 @@ export interface TodaySees { lines: readonly ProductLine[]; records: boolean; fl
 const blank = (f: RecordsFeed): RecordsFeed => ({ at: f.at, from: f.from, to: f.to, days: f.days, entries: [], att: [], zero: [], extra: [], stops: [], files: {}, texts: {}, reviewed: {}, missing: [], grid: [], tabs: { prod: 0, att: 0, stops: 0, byPaper: {} }, waits: {} });
 
 type Shown = Pick<PageDay, "day" | "shift">;
+/** Who was said to have made nothing on the shift shown: a department, or one line of it. */
+const marksOf = (d: Shown, feed: RecordsFeed): (Quiet & { line: MarkLine })[] =>
+  feed.zero.flatMap((z) => (!z.voided && z.day === d.day && (d.shift === "full" || z.shift.toLowerCase() === d.shift) && (z.shift === "Day" || z.shift === "Night") ? [{ who: z.dept.trim(), shift: z.shift, line: screenLineOf(z.line) ?? "" }] : []));
 /** What the day added up to by department, on the shift asked: Today's own rows, and those the card over one of them reads. */
 function deptRows(d: Shown, lines: readonly ProductLine[], { run, feed, owed, facts, offDays }: { run: TrackerRun; feed: RecordsFeed; owed: OwedPapers | null; facts: Awaited<ReturnType<typeof shiftFacts>>; offDays: string }): DeptDayRow[] {
   const shown = [...feed.entries, ...feed.extra].filter((e) => !e.voided && (d.shift === "full" || e.shift.toLowerCase() === d.shift));
+  // one line of a department made nothing, and owes no paper of the day's other shift
+  const none = marksOf(d, feed).filter((q) => !owed?.missing.some((m) => m.dept === q.who && screenLineOf(m.line) === q.line));
   return dayDepts({
     day: d.day,
     facts: facts?.depts ?? [], lines, mtrTo: run.mtrTo, works: !isOff(serialOf(d.day)!, offDays),
-    came: { papers: shown.filter((e) => !isExtraRow(e)), missing: owed?.missing.map((m) => m.dept) ?? [], mtr: (facts?.summary.mtrLines ?? 0) > 0 },
+    came: { papers: shown.filter((e) => !isExtraRow(e)), missing: owed?.missing.map((m) => m.dept) ?? [], none, mtr: (facts?.summary.mtrLines ?? 0) > 0 },
     waits: shown.flatMap((e) => (e.went?.at === "waiting" && e.placedMo && feed.waits[e.id] ? [{ line: e.line, stage: e.stage, component: e.part, mo: e.placedMo, says: feed.waits[e.id] }] : [])),
   });
 }
@@ -128,9 +134,8 @@ export async function todayPage(d: PageDay, { lines, records, floor }: TodaySees
   if (!run || !feed || !view) return null;
   const centres = new Map(machines.map((m) => { const c = machineWorkCentre(m.dept, m.center); return [machineName(m.name).toLowerCase(), c ? WORK_CENTRE_LABEL[c] : m.dept]; }));
   const own = [...feed.entries, ...feed.extra];
-  const zero = feed.zero.filter((z) => !z.voided && z.day === d.day && (d.shift === "full" || z.shift.toLowerCase() === d.shift));
   return {
-    feed: records ? feed : blank(feed), owed: records ? owed : null, noAttendance, quiet: records ? zero.flatMap((z) => (z.shift === "Day" || z.shift === "Night" ? [{ who: z.dept.trim(), shift: z.shift }] : [])) : [], stopsUnread: stops === null, stops: stops ?? [], shift: view.shift, mtrTo: run.mtrTo,
+    feed: records ? feed : blank(feed), owed: records ? owed : null, noAttendance, quiet: records ? marksOf(d, feed) : [], stopsUnread: stops === null, stops: stops ?? [], shift: view.shift, mtrTo: run.mtrTo,
     lines: view.lines.filter((l) => lines.includes(l.line)),
     machines: records ? dayMachines([...(log?.entries ?? []), ...(log?.extra ?? [])], own, days, (m) => centres.get(m.toLowerCase()) ?? "", stops ?? []) : [],
     waiting: waitingOf(run).filter((w) => lines.includes(w.line)).sort((a, b) => b.pieces - a.pieces),

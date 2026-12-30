@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PRODUCT_LINES } from "@/lib/domain/lines";
 import { SHIFT_NAMES, type AttSeen } from "@/lib/tracking/intake";
 
 // The Shifts page's writes (app/records/attendanceActions.ts, app/records/noProductionActions.ts). The day, the department and
@@ -24,4 +25,4 @@ export const typedAttSchema = z.object({
     .max(60, { error: "Too many departments in one save — reload the page." }),
 });
 
-export const noProductionSchema = z.object({ date: z.string({ error: "Pick the day." }), shift, dept: z.string({ error: "Pick the department." }).trim(), on: z.boolean() });
+export const noProductionSchema = z.object({ date: z.string({ error: "Pick the day." }), shift, dept: z.string({ error: "Pick the department." }).trim(), line: z.enum(["", ...PRODUCT_LINES], { error: "Pick the line, or none for the whole department." }).default(""), on: z.boolean() });

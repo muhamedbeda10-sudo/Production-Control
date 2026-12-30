@@ -11,11 +11,13 @@ import { changeRows, guardRows } from "@/lib/server/closeoutWrites";
 import { cancelRefused } from "@/lib/server/closeoutNotes";
 import { DELAY_REASONS } from "@/lib/domain/delayNotes";
 import { delayNoteSchema } from "@/lib/schemas/managementReport";
+import type { ProductLine } from "@/lib/domain/lines";
 import { noProductionSchema } from "@/lib/schemas/shifts";
 import { actorOf } from "@/lib/server/access";
 import { refusalOf, UserError } from "@/lib/server/errors";
 import { saveDelayNote } from "@/lib/server/managementReport";
 import { reportFor } from "@/lib/server/tracking";
+import { markLineOf, tickRefusal } from "@/lib/tracking/zeroPapers";
 import { assertMayTickNoProduction, noProductionOf, saveNoProduction } from "@/lib/server/zeroPapers";
 import { SHIFT_NAMES, type ShiftName } from "@/lib/tracking/intake";
 import { proposeTool } from "../actions";
@@ -30,18 +32,18 @@ const SHIFT = { type: "string", enum: [...SHIFT_NAMES], description: "The shift.
 
 // ---------------------------------------------------------------- No production on Records
 
-interface NoProdIn { day: string; shift: ShiftName; dept: string; on: boolean }
+interface NoProdIn { day: string; shift: ShiftName; dept: string; line?: ProductLine; on: boolean }
 
 const noProductionCard: ActionDef<NoProdIn> = {
   name: "propose_no_production", title: "Mark a shift with no production", access: "shifts.noProduction", screens: FIGURE_SCREENS,
-  description: "PROPOSE ticking (on: true) or unticking (on: false) \"No production\" for a department's shift, as the Records page does: a department shift that made nothing (its paper says so, or it did not work), so its missing paper is not a gap. A department with production rows on that shift is refused; untick voids the mark (kept in Change history). The person must type that department's attendance (its shift key). It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve, as them.",
+  description: "PROPOSE ticking (on: true) or unticking (on: false) \"No production\" for a department's shift, as the Records page does: a department shift that made nothing (its paper says so, or it did not work), so its missing paper is not a gap. A department that hands in a paper of the LV panels and one of the meter boxes can be marked for one of them alone (line: LV or MB); without line the whole department is marked. One with production rows on that shift is refused; untick voids the mark (kept in Change history). The person must type that department's attendance (its shift key). It changes nothing by itself: it shows the person an approval card; saved only when they tap Approve, as them.",
   schema: {
     type: "object", additionalProperties: false, required: ["day", "shift", "dept", "on"],
-    properties: { day: DAY, shift: SHIFT, dept: { type: "string", maxLength: 120, description: "The department as Records names it (get_shift_day)." }, on: { type: "boolean", description: "true = no production; false = take the mark off." } },
+    properties: { day: DAY, shift: SHIFT, dept: { type: "string", maxLength: 120, description: "The department as Records names it (get_shift_day)." }, line: { type: "string", enum: ["LV", "MB"], description: "Only that line's paper of the department; left out = the whole department." }, on: { type: "boolean", description: "true = no production; false = take the mark off." } },
   },
   parse(raw) {
     const i = raw as unknown as NoProdIn;
-    const t = noProductionSchema.safeParse({ date: i.day, shift: i.shift, dept: i.dept, on: i.on });
+    const t = noProductionSchema.safeParse({ date: i.day, shift: i.shift, dept: i.dept, line: i.line, on: i.on });
     return t.success ? { ...i, dept: t.data.dept } : t.error.issues[0]?.message ?? "Check the day, shift and department.";
   },
   async prepare(i, ctx) {
@@ -51,21 +53,27 @@ const noProductionCard: ActionDef<NoProdIn> = {
     if (!view) return "The tracking data is not loaded yet: try again in a minute.";
     const row = view.rows.find((r) => r.dept.toLowerCase() === i.dept.toLowerCase());
     if (!row) return `${i.dept} sends no paper on ${i.day} ${i.shift} (Records lists ${view.rows.map((r) => r.dept).join(", ") || "none"}).`;
-    if (row.ticked === i.on) return `${row.dept} on ${i.day} ${i.shift} is already ${i.on ? "marked no production" : "not marked"}.`;
-    if (i.on && row.rows > 0) return `${row.dept} has ${row.rows} production rows on ${i.day} ${i.shift}: it made something, so it cannot be marked no production.`;
+    const line = markLineOf(row, i.line ?? ""), own = line ? row.byLine.find((x) => x.line === line)?.ticked ?? false : row.ticked, name = `${row.dept}${line && ` (${line} only)`}`;
+    if (line && row.ticked) return i.on ? `${row.dept} on ${i.day} ${i.shift} is already marked no production, every line of it.` : `${row.dept} on ${i.day} ${i.shift} is marked whole: take that mark off without a line.`;
+    const marked = row.byLine.filter((x) => x.ticked).map((x) => x.line);
+    if (!i.on && !own && !line && marked.length) return `${row.dept} on ${i.day} ${i.shift} is marked for ${marked.join(" and ")} alone: name the line to take it off.`;
+    if (own === i.on) return `${name} on ${i.day} ${i.shift} is already ${i.on ? "marked no production" : "not marked"}.`;
+    const no = i.on ? tickRefusal(row, i.shift, line) : null;
+    if (no) return no;
+    const unread = i.on && line && row.noLine > 0 ? ` ${row.noLine} of the department's rows on this shift name no line: look that none of them is ${line}.` : "";
     return {
-      title: `${i.on ? "Mark" : "Unmark"} ${row.dept}, ${i.day} ${i.shift}: no production`,
-      summary: `As the Records page's "No production" tick, by the person: ${i.on ? "the shift's missing paper stops being a gap" : "the mark is voided (kept in Change history), the paper is expected again"}.`,
-      changes: [{ label: `No production · ${row.dept} · ${i.day} ${i.shift}`, before: row.ticked ? "ticked" : "not ticked", after: i.on ? "ticked" : "not ticked" }],
+      title: `${i.on ? "Mark" : "Unmark"} ${name}, ${i.day} ${i.shift}: no production`,
+      summary: `As the Records page's "No production" tick, by the person: ${i.on ? "the shift's missing paper stops being a gap" : "the mark is voided (kept in Change history), the paper is expected again"}.${unread}`,
+      changes: [{ label: `No production · ${name} · ${i.day} ${i.shift}`, before: own ? "ticked" : "not ticked", after: i.on ? "ticked" : "not ticked" }],
       risk: "low",
       snapshot: { dept: row.dept },
     };
   },
   async execute(i, by, snapshot) {
     assertMayTickNoProduction(by, { date: i.day, shift: i.shift, dept: i.dept }, new Date());
-    const res = await saveNoProduction({ date: i.day, shift: i.shift, dept: snapshot.dept as string, on: i.on }, actorOf(by));
+    const res = await saveNoProduction({ date: i.day, shift: i.shift, dept: snapshot.dept as string, line: i.line ?? "", on: i.on }, actorOf(by));
     if ("error" in res) throw new UserError(res.error, "stale");
-    return `${snapshot.dept} ${i.day} ${i.shift}: ${i.on ? "no production" : "mark taken off"}, by ${by.name}.`;
+    return `${snapshot.dept}${i.line ? ` (${i.line})` : ""} ${i.day} ${i.shift}: ${i.on ? "no production" : "mark taken off"}, by ${by.name}.`;
   },
 };
 

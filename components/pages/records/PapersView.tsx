@@ -15,12 +15,12 @@ import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { lineParam } from "@/lib/domain/lines";
 import { partsMapHref, traceHref } from "@/lib/domain/links";
 import { dayHref } from "@/lib/domain/pageDay";
-import { deptLabel, missingCells, paperKey, paperOfKey } from "@/lib/domain/paperCells";
+import { MARK_LINE, noLineSaid, type MarkLine, deptLabel, missingCells, paperKey, paperOfKey } from "@/lib/domain/paperCells";
 import { recordedPieces } from "@/lib/domain/rules/partNumbers";
 import type { LogEntry } from "@/lib/tracking/recordingLog";
 import { inSheets } from "@/lib/tracking/machineDays";
 import { sumWent, WENT_LABEL, type Went } from "@/lib/tracking/rowPlaces";
-import type { NoProductionRow } from "@/lib/tracking/zeroPapers";
+import type { NoProductionOffer } from "@/lib/tracking/zeroPapers";
 import { PhotoPanel } from "./PhotoPanel";
 import { useViewHref } from "./RecordsViews";
 import { DayTabs, RowsInside } from "@/components/pages/today/DayTabs";
@@ -40,7 +40,7 @@ const HOW: Record<Went, string> = {
   outside: "Beyond what the orders need, and work on no plan.", nothing: "The app knows no order or part for them. Nothing recorded should stay here.", step: "A step on the way (stud, blasting): its part is counted when the stage is done.",
   already: "Transformer bending is counted by its cutting paper, and a paper older than a count on the floor is inside that count: neither is added again.",
 };
-export type NoProduction = Partial<Record<"Day" | "Night", (NoProductionRow & { can: boolean })[]>>;
+export type NoProduction = Partial<Record<"Day" | "Night", (NoProductionOffer & { can: boolean })[]>>;
 
 /** Records, Papers (#1287, R021): the papers of the day, a department and shift each, and where the pieces of the one
  *  picked went: no piece is lost between the paper and the orders. */
@@ -87,7 +87,7 @@ export function PapersView({ d, feed, canFix, floor, noProduction }: Omit<RowsVi
     { id: "words", header: "In words", value: (e) => feed.waits[e.id] ?? e.placed ?? null, width: 300, cell: (e) => <span className="new-wrap">{words(e)}</span> },
   ];
   const { onShown, shown } = useShown(rows, (e) => String(e.id)), excel = (shown: LogEntry[]) => downloadXlsx(shown.map((e) => ({ Part: componentName(e.part), "Parts #": e.partsNo, BoM: e.bom || e.fg, Machine: e.machine, Pieces: isExtra(e) ? e.qty : recordedPieces(e) ?? e.qty, "Where they went": e.went ? WENT_LABEL[e.went.at] : "", Order: e.placedMo, "In words": feed.waits[e.id] ?? e.placed })), `Paper ${now?.label} ${feed.to}`, "Paper");
-  const set = photo === null ? undefined : r.photos[photo], quiet = noProduction[picked?.shift as "Day" | "Night"]?.find((x) => x.dept.trim().toLowerCase() === picked?.dept.trim().toLowerCase());
+  const set = photo === null ? undefined : r.photos[photo], quiet = (noProduction[picked?.shift as "Day" | "Night"] ?? []).filter((x) => x.dept.trim().toLowerCase() === picked?.dept.trim().toLowerCase() && (!line || !x.line || x.line === line) && (x.ticked || rows.length === 0 || rows.some((e) => !isExtra(e))));
   return (<>{dialog}
     <DataPage
       title="Papers of the day"
@@ -111,7 +111,7 @@ export function PapersView({ d, feed, canFix, floor, noProduction }: Omit<RowsVi
             {rows.length > 0 && <Figures label="Where its pieces went">
               {(["orders", "waiting", "outside", "nothing", ...(["step", "already"] as const).filter((k) => went[k] > 0)] as const).map((k) => <Figure key={k} value={formatFigure(went[k])} label={WENT_LABEL[k].toLowerCase()} tone={k === "nothing" && went[k] > 0 ? "danger" : undefined} note={k === "nothing" ? "should be 0" : undefined} how={{ counts: HOW[k], rule: "Pieces as the papers write them, each row where the app counted it. The parts add up to the paper.", source: "Recorded papers" }} />)}
             </Figures>}
-            {quiet && (rows.length === 0 || quiet.ticked) && <NoProductionTick row={quiet} day={feed.to} shift={picked!.shift as "Day" | "Night"} onSaved={() => router.refresh()} />}
+            <NoProductionTick key={`tick ${key}`} rows={quiet} day={feed.to} shift={picked!.shift as "Day" | "Night"} onSaved={() => router.refresh()} />
             {rows.length > 0 ? <DataTable key={key} onShown={onShown} fill full phone="cards" name="records-papers" label={`Rows of ${now?.label}`} noun={{ one: "row", other: "rows" }} columns={columns} rows={rows} rowKey={(e) => String(e.id)} openKey={at === null ? null : String(at)} onOpen={open}
               rowTone={(e) => (e.went?.at === "nothing" ? "danger" : undefined)} />
               : <Empty title={now?.word || "No paper of it yet"} action={floor ? <Link href={href("attendance", { type: picked?.shift.toLowerCase() ?? "" })}>Type its attendance</Link> : undefined}>{now?.word ? "Nothing is expected from it." : "Send its photo to be recorded, type its rows in All rows, or say it made nothing."}</Empty>}
@@ -128,14 +128,19 @@ export function PapersView({ d, feed, canFix, floor, noProduction }: Omit<RowsVi
 
 /** A department that made nothing on a shift hands in no paper: said here, its paper is missing no more (#269). Taking
  *  the word back voids it, never deletes it. */
-export function NoProductionTick({ row, day, shift, onSaved }: { row: NoProductionRow & { can: boolean }; day: string; shift: "Day" | "Night"; onSaved: () => void }) {
-  const [busy, start] = useTransition(), [error, setError] = useState("");
-  const tick = (on: boolean) => start(async () => {
-    const r = await tickNoProduction({ date: day, shift, dept: row.dept, on }).catch(() => ({ ok: false as const, error: "Not saved: check your connection and try again." }));
+export function NoProductionTick({ rows, day, shift, onSaved }: { /** Of one department. */ rows: (NoProductionOffer & { can: boolean })[]; day: string; shift: "Day" | "Night"; onSaved: () => void }) {
+  const [busy, start] = useTransition(), [asked, setAsked] = useState<MarkLine>(""), [error, setError] = useState("");
+  const tick = (row: NoProductionOffer) => { setAsked(row.line); start(async () => {
+    const r = await tickNoProduction({ date: day, shift, dept: row.dept, line: row.line, on: !row.ticked }).catch(() => ({ ok: false as const, error: "Not saved: check your connection and try again." }));
     setError(r.ok ? "" : r.error);
     if (r.ok) onSaved();
-  });
+  }); };
   if (error) return <Notice tone="danger">{error}</Notice>;
-  return <Notice tone={row.ticked ? "neutral" : "warning"} action={row.can ? <Button busy={busy} onClick={() => tick(!row.ticked)}>{row.ticked ? "Take it back" : "It made nothing"}</Button> : undefined}>
-    {row.ticked ? "Said to have made nothing on this shift: no paper is expected." : row.rows > 0 ? "It wrote production on this shift." : "No paper of this shift is recorded."}</Notice>;
+  const said = rows.filter((r) => r.ticked), open = rows.filter((r) => !r.ticked), one = open.length === 1 ? open[0] : undefined, noLine = open[0]?.noLine ?? 0;
+  const button = (r: (typeof rows)[number], words: string) => r.can && <Button key={r.line} busy={busy && asked === r.line} disabled={busy} onClick={() => tick(r)}>{words}</Button>;
+  return <>
+    {said.map((r) => <Notice key={r.line} tone="neutral" action={button(r, "Take it back") || undefined}>{r.line && <b>{MARK_LINE[r.line]}: </b>}Said to have made nothing on this shift: no paper is expected.</Notice>)}
+    {open.length > 0 && <Notice tone="warning" action={open[0].can ? <span className="new-answers">{open.map((r) => button(r, one || !r.line ? "It made nothing" : MARK_LINE[r.line]))}</span> : undefined}>
+      {one?.line && <b>{MARK_LINE[one.line]}: </b>}No production is recorded on this shift.{noLine > 0 && ` ${noLineSaid(noLine)}.`}</Notice>}
+  </>;
 }

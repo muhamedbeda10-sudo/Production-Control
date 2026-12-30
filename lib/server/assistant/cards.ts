@@ -86,7 +86,7 @@ export async function prepared(d: Desk, def: ChangeDef, raw: Record<string, unkn
   if (!checked.ok) throw new Refused(checked.error);
   // an order has one reason and a shift one mark: put right, it stands in the place of the one before. Two stops are two,
   // unless they are the same letter for letter
-  const what = def.card === "propose_machine_stop" ? JSON.stringify(given) : def.card === "propose_delay_note" ? String(input.mo) : def.name === "prepare_records" ? String(input.photo_file_id ?? JSON.stringify(ROW_KINDS.map((k) => input[k]))) : def.card === "propose_no_production" ? `${input.day} ${input.shift} ${input.dept}` : `${input.kind} ${input.name ?? ""}`, key = `${def.card} ${what}`;
+  const what = def.card === "propose_machine_stop" ? JSON.stringify(given) : def.card === "propose_delay_note" ? String(input.mo) : def.name === "prepare_records" ? String(input.photo_file_id ?? JSON.stringify(ROW_KINDS.map((k) => input[k]))) : def.card === "propose_no_production" ? `${input.day} ${input.shift} ${input.dept} ${input.line ?? ""}` : `${input.kind} ${input.name ?? ""}`, key = `${def.card} ${what}`;
   return filed(d, tool, checked.input as Record<string, unknown>, key, def.name === "prepare_records" ? input : undefined);
 }
 

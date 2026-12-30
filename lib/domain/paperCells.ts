@@ -1,6 +1,6 @@
 // The papers of a day as a grid, department by shift (#1257): its shapes and names, for the server that builds it
 // (lib/tracking/paperGrid.ts) and the screen that draws it. Pure.
-import type { ShopLine } from "@/lib/domain/lines";
+import type { ProductLine, ShopLine } from "@/lib/domain/lines";
 
 /** One department shift: how many papers it owes and how many are in; `word` = why none is owed or how it was closed. */
 export interface PaperCell { due: number; got: number; rows: number; word: "" | "No production" | "Day off" }
@@ -12,6 +12,13 @@ export function deptLabel(dept: string): string {
   const s = dept.replace(/^Transformer\s+/i, "").replace(/\bUSS\/MB\b/i, "").replace(/\s+(TX|TR|LV\/MB|USS\/LV)$/i, "").replace(/\s+Machine$/i, "").trim() || dept;
   return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 }
+
+/** What a "No production" mark is about: the whole department, or its panels' or its boxes' paper alone. */
+export type MarkLine = "" | ProductLine;
+export const MARK_LINE: Record<MarkLine, string> = { "": "", TR: "Transformers", LV: "Panels only", MB: "Meter boxes only" };
+
+/** Said before one line is marked: rows of the shift that may be its own. */
+export const noLineSaid = (n: number) => `${n} ${n === 1 ? "row names" : "rows name"} no line, look at ${n === 1 ? "it" : "them"} first`;
 
 /** A cell of the grid as the address keeps it ("Laser Cutting TX~Night"). */
 export const paperKey = (dept: string, shift: string) => `${dept}~${shift}`;

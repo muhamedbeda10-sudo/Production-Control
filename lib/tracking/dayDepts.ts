@@ -12,7 +12,7 @@ import { rowDept } from "./paperGrid";
 
 export interface DeptFact { group: string; dept: string; stage: string; component: string; units: number | null; pieces: number; target: number | null; achieved: number | null }
 /** What came in: the day's paper rows, the departments whose paper is still missing, and whether the MTR has rows of it. */
-export interface CameIn { papers: readonly { line: ProductLine; stage: string; machine: string }[]; missing: readonly string[]; mtr: boolean }
+export interface CameIn { papers: readonly { line: ProductLine; stage: string; machine: string }[]; missing: readonly string[]; /** Said to have made nothing: a department, or one line of it. */ none?: readonly { who: string; line?: string }[]; mtr: boolean }
 /** A row whose pieces wait for another part: the words the page says it in. */
 export interface DayWait { line: ProductLine; stage: string; component: string; mo: string; says: string }
 
@@ -49,6 +49,8 @@ export function stateOf(line: ProductLine, dept: string, came: CameIn, day: stri
   const stages = deptStages(line, dept, day).map((s) => s.toLowerCase()), press = /press/i;
   if (came.papers.some((p) => p.line === line && stages.includes(p.stage.toLowerCase()) && (dept !== "Pressing" || press.test(p.stage) || press.test(p.machine)) && (dept !== "Bending" || line !== "MB" || !press.test(p.machine)))) return "made";
   const owed = new Set(deptStages(line, dept, day).map((stage) => rowDept({ stage, machine: dept === "Pressing" ? "MB Press" : "", part: "", line })));
+  // a department whose paper of this line was said to be nothing owes none; another behind the same figure still may
+  for (const n of came.none ?? []) if (n.line === line) owed.delete(n.who.trim());
   return came.missing.some((z) => owed.has(z.trim())) ? "nopaper" : "nowork";
 }
 

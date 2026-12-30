@@ -10,10 +10,10 @@ import { LINE_DRAWN, LineSign, workDrawing } from "@/components/pages/PartSign";
 import { useViewHref } from "@/components/pages/records/RecordsViews";
 import { DayBars, Gauge, Slots, Tile, TileBars, Tiles } from "@/components/pages/Tile";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
-import { LINE_NAME } from "@/lib/domain/lines";
+import { LINE_NAME, screenLineOf } from "@/lib/domain/lines";
 import { plansHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
-import { deptLabel } from "@/lib/domain/paperCells";
+import { MARK_LINE, deptLabel, noLineSaid, type MarkLine } from "@/lib/domain/paperCells";
 import type { TodayPage as Feed } from "@/lib/server/todayPage";
 import { machineToLookAt, standing, type DayGlance } from "@/lib/tracking/dayGlance";
 import { reviewCounts } from "@/lib/tracking/logReview";
@@ -98,12 +98,12 @@ function Papers({ page, d, canAnswer, wide }: { page: Feed; d: PageDay; canAnswe
   if (!owed) return <Tile size={wide ? "wide" : undefined} title="The papers could not be read" asks><p>Refresh the page to try again.</p></Tile>;
   // a department that hands in a paper for two lines is asked about once
   const depts = [...new Map(owed.missing.map((m) => [`${m.dept}|${m.shift}`, m])).values()].map((m) => ({
-    key: `${m.dept}|${m.shift}`, who: m.dept, shift: m.shift, dept: true, half: m.half, name: deptName(m.dept), coming: owed.coming.some((c) => c.dept === m.dept && c.shift === m.shift),
+    key: `${m.dept}|${m.shift}`, who: m.dept, shift: m.shift, dept: true, line: (m.half ? screenLineOf(m.line) ?? "" : "") as MarkLine, name: deptName(m.dept), coming: owed.coming.some((c) => c.dept === m.dept && c.shift === m.shift),
     // the other line of the department handed its paper in: only this one is asked about
-    note: [m.half && `Only its paper of the ${m.line === "MB" ? "meter boxes" : "panels"}`, owed.under.filter((u) => u.dept === m.dept && u.shift === m.shift).map((u) => u.machine).join(", ")].filter(Boolean).join(": "),
+    note: [m.half && `Only its paper of the ${m.line === "MB" ? "meter boxes" : "panels"}`, m.noLine > 0 && noLineSaid(m.noLine), owed.under.filter((u) => u.dept === m.dept && u.shift === m.shift).map((u) => u.machine).join(", ")].filter(Boolean).join(": "),
   }));
-  const items = [...depts, ...owed.machines.map((m) => ({ key: `${m.machine}|${m.shift}`, who: m.machine, shift: m.shift, dept: false, half: false, name: m.machine, coming: m.coming, note: `Worked ${m.worked} of the last ${m.of} ${m.shift === "Day" ? "days" : "nights"}` }))].sort((a, b) => Number(a.coming) - Number(b.coming));
-  const quiet = [...owed.quiet.map((q) => ({ ...q, tick: false })), ...page.quiet.map((q) => ({ ...q, tick: true }))].map((q) => ({ ...q, key: `${q.who}|${q.shift}|${q.tick}`, name: q.tick || / TX$|LV|MB|USS/.test(q.who) ? deptName(q.who) : q.who }));
+  const items = [...depts, ...owed.machines.map((m) => ({ key: `${m.machine}|${m.shift}`, who: m.machine, shift: m.shift, dept: false, line: "" as MarkLine, name: m.machine, coming: m.coming, note: `Worked ${m.worked} of the last ${m.of} ${m.shift === "Day" ? "days" : "nights"}` }))].sort((a, b) => Number(a.coming) - Number(b.coming));
+  const quiet = [...owed.quiet.map((q) => ({ ...q, tick: false })), ...page.quiet.map((q) => ({ ...q, tick: true }))].map((q) => ({ ...q, key: `${q.who}|${q.shift}|${q.tick}|${q.line ?? ""}`, line: q.line ?? "", name: q.tick || / TX$|LV|MB|USS/.test(q.who) ? deptName(q.who) : q.who }));
   const shown = all ? items : items.slice(0, ASKED), later = Math.max(0, owed.expected - owed.received - owed.missing.length);
   const run = (key: string, fn: () => Promise<{ ok: true } | { ok: false; error: string }>, said: string, undo: () => void) => { setAsked(key); start(async () => {
     const r = await fn().catch(() => ({ ok: false as const, error: "Not saved: check your connection and try again." }));
@@ -114,12 +114,12 @@ function Papers({ page, d, canAnswer, wide }: { page: Feed; d: PageDay; canAnswe
   const say = (x: (typeof items)[number], answer: PaperAnswer) => {
     const of = { day: d.day, shift: x.shift, who: x.who }, words = `${x.name}, ${x.shift.toLowerCase()}: ${ANSWER_SAID[answer].button.toLowerCase()}`;
     // a department that made nothing is the engine's own "No production", as on its paper
-    if (x.dept && !x.half && answer === "nowork") run(x.key + answer, () => tickNoProduction({ date: d.day, shift: x.shift, dept: x.who, on: true }), words, () => back(() => tickNoProduction({ date: d.day, shift: x.shift, dept: x.who, on: false })));
+    if (x.dept && answer === "nowork") run(x.key + answer, () => tickNoProduction({ date: d.day, shift: x.shift, dept: x.who, line: x.line, on: true }), words, () => back(() => tickNoProduction({ date: d.day, shift: x.shift, dept: x.who, line: x.line, on: false })));
     else run(x.key + answer, () => sayOfPaper({ ...of, say: answer }), words, () => back(() => askOfPaper(of)));
   };
   // an answer taken back later on: the paper is asked about again
-  const again = (x: { key: string; who: string; shift: ShiftName; name: string }, tick: boolean) => {
-    const of = { day: d.day, shift: x.shift, who: x.who }, ticked = (on: boolean) => tickNoProduction({ date: d.day, shift: x.shift, dept: x.who, on });
+  const again = (x: { key: string; who: string; shift: ShiftName; line: MarkLine; name: string }, tick: boolean) => {
+    const of = { day: d.day, shift: x.shift, who: x.who }, ticked = (on: boolean) => tickNoProduction({ date: d.day, shift: x.shift, dept: x.who, line: x.line, on });
     run(`${x.key}ask`, () => (tick ? ticked(false) : askOfPaper(of)), `${x.name}, ${x.shift.toLowerCase()}: asked about again`, () => back(() => (tick ? ticked(true) : sayOfPaper({ ...of, say: items.some((i) => i.key === x.key) ? "coming" : "nowork" }))));
   };
   return (
@@ -136,7 +136,7 @@ function Papers({ page, d, canAnswer, wide }: { page: Feed; d: PageDay; canAnswe
       </ul>
       {items.length > ASKED && <button type="button" className="new-link" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show ${formatFigure(items.length - ASKED)} more`}</button>}
       {owed.later.length > 0 && <p className="hd-muted">{some(new Set(owed.later.map((m) => `${m.dept}|${m.shift}`)).size, "paper")} more once {owed.later.some((m) => m.shift === "Day") ? "their shifts are" : "the night shift is"} over</p>}
-      {quiet.length > 0 && <details className="day-quiets"><summary>{formatFigure(quiet.length)} did not work</summary><ul className="day-asks">{quiet.map((q) => <li key={q.key}><span><b>{q.name}, {q.shift.toLowerCase()}</b></span>{canAnswer && <Button busy={busy && asked === `${q.key}ask`} onClick={() => again(q, q.tick)}>Ask again</Button>}</li>)}</ul></details>}
+      {quiet.length > 0 && <details className="day-quiets"><summary>{formatFigure(quiet.length)} did not work</summary><ul className="day-asks">{quiet.map((q) => <li key={q.key}><span><b>{q.name}, {q.shift.toLowerCase()}</b>{q.line && <span className="hd-muted">{MARK_LINE[q.line]}</span>}</span>{canAnswer && <Button busy={busy && asked === `${q.key}ask`} onClick={() => again(q, q.tick)}>Ask again</Button>}</li>)}</ul></details>}
       {error && <Notice tone="danger">{error}</Notice>}
     </Tile>
   );

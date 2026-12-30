@@ -31,8 +31,8 @@ export const CHANGES: readonly ChangeDef[] = [
   },
   {
     name: "prepare_no_production", card: "propose_no_production", save: "Save it", days: ["day"],
-    description: "Prepares the mark that a department made nothing in a shift, so that its paper is not asked for; on = false takes the mark off.",
-    input_schema: obj({ day: { type: "string", description: DAY }, shift: SHIFT, dept: { type: "string", maxLength: 120, description: "the department as a set writes it" }, on: { type: "boolean" } }, ["day", "shift", "dept", "on"]),
+    description: "Prepares the mark that a department made nothing in a shift, so that its paper is not asked for; line = only when it hands in a paper of the panels (LV) and one of the meter boxes (MB) and the person means one of them; on = false takes the mark off.",
+    input_schema: obj({ day: { type: "string", description: DAY }, shift: SHIFT, dept: { type: "string", maxLength: 120, description: "the department as a set writes it" }, line: { type: "string", enum: ["LV", "MB"] }, on: { type: "boolean" } }, ["day", "shift", "dept", "on"]),
   },
   {
     name: "prepare_machine_stop", card: "propose_machine_stop", save: "Record the stop", days: ["day", "end_day"],
