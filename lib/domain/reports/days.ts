@@ -11,6 +11,12 @@ import { isEmpty, type Row } from "./template";
 /** One recorded day's rows of a source. */
 export interface DayRows { day: string; rows: readonly Row[] }
 
+/** The one day a report and its file stand on: a period of a single day with no papers yet is read on its last recorded day
+ *  (`day`), so the page, its Excel file and their words name the same day (#1450). A period of several days stays as asked. */
+export function onRecordedDay<T extends { day: string; from: string; to: string }>(a: T): T {
+  return a.from === a.to && a.day !== a.to ? { ...a, from: a.day, to: a.day } : a;
+}
+
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 const fmt = (n: number) => formatNumber(Math.round(n));
 

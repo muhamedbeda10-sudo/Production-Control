@@ -5,6 +5,7 @@ import { Empty, Failed, Loading, Page, PageHead, Section, Status } from "@/compo
 import { ready } from "@/components/pages/opened";
 import { formatPeriod } from "@/lib/domain/dateSlicer";
 import { formatDate, formatDateTime, formatDayShort } from "@/lib/domain/format";
+import { onRecordedDay } from "@/lib/domain/reports/days";
 import { pageFilters, specFor } from "@/lib/domain/reports/output";
 import { presetLinks } from "@/lib/domain/reports/presets";
 import type { SectionSpec } from "@/lib/domain/reports/spec";
@@ -34,7 +35,7 @@ export async function ReportPage({ slug, sp }: { slug: string; sp: Search }) {
   const report = reports.find((r) => r.slug === slug);
   if (!report) notFound();
   if (!report.spec) return <Page><PageHead title={report.title} named /><Failed title={`${report.title} cannot be shown`}>Its definition no longer passes the check: {report.errors.slice(0, 3).join(" · ")}</Failed></Page>;
-  const spec = specFor(report.spec, "screen"), args = await reportArgs(spec, sp);
+  const spec = specFor(report.spec, "screen"), asked = await reportArgs(spec, sp), args = asked && onRecordedDay(asked);
   if (!args) return <Page><PageHead title={report.title} named /><Empty title="No production data yet">The recorded production and the plans could not be loaded.</Empty></Page>;
   const page = spec.pages.find((p) => p.id === sp.page) ?? spec.pages[0], ctx = { ...ctxOf(args, slug, page.id), pages: spec.pages.map((p) => p.id).join(" ") };
   const offers = spec.filters.map((f) => f.kind), period = offers.includes("period"), dated = period || offers.includes("day");
@@ -56,7 +57,7 @@ export async function ReportPage({ slug, sp }: { slug: string; sp: Search }) {
     <ReportBody behind={behind}>
       <NewCounts d={d} />
       <ReportFilters title={report.title} about={report.spec.about} slug={slug} reports={reports.map((r) => ({ value: r.slug, label: r.title }))}
-        sub={[dated && `The file for ${when}`, args.importedAt && `updated ${formatDateTime(args.importedAt)}`].filter(Boolean).join(", ")}
+        sub={`${asked && asked.to !== args.to ? `No papers on ${formatDayShort(asked.to)}, so the last day with papers is shown. ` : ""}${[dated && `The file for ${when}`, args.importedAt && `updated ${formatDateTime(args.importedAt)}`].filter(Boolean).join(", ")}`}
         excel={`/api/reports/run/${slug}${query.size ? `?${query}` : ""}`} scope={[scope.scope, ...scope.filters].join(" · ")}
         offers={shown.map((f) => f.kind)} d={d} months={args.months} slicers={slicers} presets={presetLinks(spec, slug, args.today)}
         value={{ from: args.from, to: args.to, shift: args.shift, month: args.month ?? "", line: args.line ?? "" }} defaults={{ from: plain?.from ?? "", to: plain?.to ?? "", shift: plain?.shift ?? "full" }}

@@ -69,3 +69,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A073 | Have the fixes of the figure's card read by someone else, mend what is found, and let the target line on hover step with the day | 2026-12-29 | #1445 |
 | A074 | Transformer cutting on the Fast Action Meeting sheet counted exactly as the app counts it, with the detail in the notes | 2026-12-29 | #1448 |
 | A075 | The drawing at the top of the Fast Action Meeting page taken off | 2026-12-29 | #1448 |
+| A076 | The Excel button of the Production report failed in the morning, on a day with no papers yet | 2026-12-30 | #1450 |
