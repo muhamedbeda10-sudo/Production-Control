@@ -61,6 +61,12 @@ describe("the Fast Action Meeting sheet", () => {
     const s = sheet([typed("2026-12-28", "tx-laser", "actual", "14")]);
     expect([s["tx-laser"].cells.actual, s["tx-bending"].cells.actual, s["tx-channels"].cells.actual]).toEqual(["14", "14", "14"]);
   });
+  it("counts the panels' bending by itself from 29-12 on, their channels still with the cutting (ADR 0151)", () => {
+    const day = { ...DAY, depts: [...DAY.depts, d("LV", "Bending", "ENCLOSURE", 5)] }, bent = { ...day, entries: [...DAY.entries, e("LV", "Bending", "ENCLOSURE", 5)] };
+    const at = (on: string, from: FastFrom) => { const s = sheet([typed(on, "lv-cutting", "actual", "12")], on, from); return [s["lv-channels"].cells.actual, s["lv-bending"].cells.actual]; };
+    expect([at("2026-12-28", bent), at("2026-12-29", bent)]).toEqual([["12", "12"], ["12", "5"]]);
+    expect([sheet([], "2026-12-29")["lv-bending"].cells.actual, at("2026-12-29", { ...bent, depts: DAY.depts })[1]]).toEqual(["", "0"]);
+  });
   it("carries a remark and a target on until they change, and a figure never", () => {
     const cells = [typed("2026-12-24", "tx-laser", "production", "1 Laser Machine Breakdown"), typed("2026-12-24", "tx-laser", "actual", "24"), typed("2026-12-24", "skid", "target", "5"), typed("2026-12-27", "skid", "target", "10"), typed("2026-12-29", "tx-laser", "production", "")];
     const s = sheet(cells);

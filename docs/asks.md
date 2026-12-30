@@ -70,3 +70,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A074 | Transformer cutting on the Fast Action Meeting sheet counted exactly as the app counts it, with the detail in the notes | 2026-12-29 | #1448 |
 | A075 | The drawing at the top of the Fast Action Meeting page taken off | 2026-12-29 | #1448 |
 | A076 | The Excel button of the Production report failed in the morning, on a day with no papers yet | 2026-12-30 | #1450 |
+| A077 | LV bending no longer follows the cutting: from 29-12 on it is counted by itself | 2026-12-30 | #1452 |

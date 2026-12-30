@@ -71,13 +71,13 @@ export function sourcesReport(ctx: SourcesReportDeps) {
     }).join('; ')];
   }
   // Log rows of the report day (+ shift) behind one table cell: line group, plan stage (a line's Bending its Cutting rows where
-  // the report reads it so: TX D148, USS ADR 0104; reportStageOf), component
+  // the report reads it so: TX D148, USS before 29-12 ADR 0104; reportStageOf), component
   function srcLogRows(lines: string[], stage: Cell, part: Cell, shot?: boolean) {
     const out: number[] = []; if (!rdNum) return out;
     log.forEach(function (r, i) {
       if (r.date !== RD || !isNum(r.qty) || (SHF && !eq(r.shift, SHF)) || !(logX[i].programs ? logX[i].programs.parts.some(function (p) { return eq(p, part); }) : eq(r.part, part))) return;
       if (!lines.some(function (l) { return eq(logIJ[i][1], l); })) return;
-      if (shot ? !logX[i].shot : (logX[i].shot || !eq(logX[i].stage, reportStageOf(logIJ[i][1], stage)) || (logX[i].step && !eq(logX[i].stage, 'Welding')))) return;
+      if (shot ? !logX[i].shot : (logX[i].shot || !eq(logX[i].stage, reportStageOf(logIJ[i][1], stage, RD)) || (logX[i].step && !eq(logX[i].stage, 'Welding')))) return;
       out.push(i);
     });
     return out.sort(function (a, b) { return ((eq(log[a].shift, 'Night') ? 1 : 0) - (eq(log[b].shift, 'Night') ? 1 : 0)) || a - b; });
@@ -110,7 +110,7 @@ export function sourcesReport(ctx: SourcesReportDeps) {
     const out: Grid = []; if (!rdNum) return out;
     const hi = SHF === 'Day' ? RD * 2 : RD * 2 + 1, at = piecesTab().at, pg = ctx.pcsGotR || {};
     partsProgress().forEach(function (x) {
-      if (!x.leftPcs || !qSh(x.q) || !eq(x.stage, reportStageOf(x.line, stage)) || !eq(x.part, part) || !lines.some(function (l) { return eq(x.line, l); })) return;
+      if (!x.leftPcs || !qSh(x.q) || !eq(x.stage, reportStageOf(x.line, stage, RD)) || !eq(x.part, part) || !lines.some(function (l) { return eq(x.line, l); })) return;
       const b = pBuckets[x.bk]; if (!b || b.conv) return;
       const nums = numsOf(b).sort(function (a, c) { return a - c; }), all = cumThrough(b, hi), whole = bucketState(b, hi).units, have: Record<number, number> = {}; let k = 0;
       nums.forEach(function (n) { have[n] = Math.max(0, (all[n] || 0) - whole * b.map[n].pcs); k = Math.max(k, Math.ceil(have[n] / b.map[n].pcs)); });
@@ -144,7 +144,7 @@ export function sourcesReport(ctx: SourcesReportDeps) {
     const out: Grid = []; if (!rdNum) return out;
     const lo = SHF === 'Night' ? RD * 2 : RD * 2 - 1, hi = SHF === 'Day' ? RD * 2 : RD * 2 + 1; let tot = 0;
     partsProgress().forEach(function (x) {
-      if (!x.units || !eq(x.stage, reportStageOf(x.line, stage)) || !eq(x.part, part) || !lines.some(function (l) { return eq(x.line, l); })) return;
+      if (!x.units || !eq(x.stage, reportStageOf(x.line, stage, RD)) || !eq(x.part, part) || !lines.some(function (l) { return eq(x.line, l); })) return;
       const b = pBuckets[x.bk]; if (!b || b.conv) return;
       const nums = numsOf(b).slice().sort(function (a, c) { return a - c; }), z = cumThrough(b, lo), all = cumThrough(b, hi), s0 = bucketState(b, lo).units, u = x.units, mos: string[] = [];
       tot += u;
@@ -171,10 +171,10 @@ export function sourcesReport(ctx: SourcesReportDeps) {
     if (!r || v === '-' || v === '' || v === null || v === undefined) return v;
     return '=HYPERLINK("' + linkAt(SRC_GID, r, srcEnd[r]) + '","' + str(v).replace(/"/g, '""') + '")';
   }
-  // the cell's lines whose Bending the report reads as their Cutting (reportStageOf: TX D148, USS ADR 0104); all of them:
+  // the cell's lines whose Bending the report reads as their Cutting (reportStageOf: TX D148, USS before 29-12 ADR 0104); all of them:
   // one block for the Cutting and Bending cells (TX); some (USS beside PSS): the Bending block says which rows are cut
   function asCutOf(lines: string[], stage: Cell, shot?: boolean) {
-    const asCut = shot || !(eq(stage, 'Bending') || eq(stage, 'Cutting')) ? [] : lines.filter(function (l) { return reportStageOf(l, 'Bending') === 'Cutting'; });
+    const asCut = shot || !(eq(stage, 'Bending') || eq(stage, 'Cutting')) ? [] : lines.filter(function (l) { return reportStageOf(l, 'Bending', RD) === 'Cutting'; });
     return { asCut, cb: asCut.length > 0 && asCut.length === lines.length };
   }
   function deptKey(lines: string[], stage: string, part: Cell, shot?: boolean) { return lc(lines.join('|') + '|' + stage + '|' + part + '|' + (shot ? 'shot' : '')); }

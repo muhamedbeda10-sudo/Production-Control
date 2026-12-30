@@ -1,4 +1,6 @@
 // Formatting helpers of the report grids (H5 S2; the grids themselves move to the Excel writer in S4).
+import { isoDay } from "../dates";
+import { lvBendingIsCutting } from "../../../domain/rules/lvBending";
 import { blank, eq, fmtInt, lc, padRow, str, trimS, isNum, type Cell, type Grid } from "../values";
 import type { Order, PartsMap, Rows } from "../types";
 import { isNK } from "../stages";
@@ -19,10 +21,12 @@ export function pcsCell(units: Cell, lefts: { q: number; nm: string }[]) {
   return (isNum(units) && units > 0 ? fmtInt(units) + ' units + ' : '') + fmtInt(tot) + ' pcs'; // counts only, no part names (Beda 06-12 04:35)
 }
 // The stage whose figure the report shows for a line's `stage`: Bending reads the Cutting on a line whose bending is its
-// cutting in the report: TX (the engine's own rule, ADR 0018: its Bending is the Cutting copy already) and USS (the report
-// only, Beda 15-12, ADR 0104: the screens keep the USS bending papers). PSS and MB keep their own bending.
-const REPORT_BEND_IS_CUT: ReadonlySet<string> = new Set(['TX', 'USS']);
-export function reportStageOf(line: Cell, stage: Cell): string { return eq(stage, 'Bending') && REPORT_BEND_IS_CUT.has(str(line).toUpperCase()) ? 'Cutting' : str(stage); }
+// cutting in the report: TX (the engine's own rule, ADR 0018: its Bending is the Cutting copy already) and, on the report days
+// before 29-12, USS (ADR 0104; its own papers since, ADR 0151). PSS and MB keep their own bending. `day` = the report day.
+export function reportStageOf(line: Cell, stage: Cell, day: Cell): string {
+  const asCut = eq(stage, 'Bending') && (eq(line, 'TX') || (eq(line, 'USS') && !(isNum(day) && !lvBendingIsCutting(isoDay(day)))));
+  return asCut ? 'Cutting' : str(stage);
+}
 export function lineGrp(l: Cell) { return l === 'TX' || l === 'MB' ? l : 'LV'; } // a line's section on the Pieces tab
 // ---------- aggregates used by reports ----------
 export function onLine(o: Order, ls: Cell[]) { return ls.some(function (l) { return eq(o.lineLabel, l); }); }

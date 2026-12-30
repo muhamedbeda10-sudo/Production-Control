@@ -73,6 +73,7 @@ type Shown = Pick<PageDay, "day" | "shift">;
 function deptRows(d: Shown, lines: readonly ProductLine[], { run, feed, owed, facts, offDays }: { run: TrackerRun; feed: RecordsFeed; owed: OwedPapers | null; facts: Awaited<ReturnType<typeof shiftFacts>>; offDays: string }): DeptDayRow[] {
   const shown = [...feed.entries, ...feed.extra].filter((e) => !e.voided && (d.shift === "full" || e.shift.toLowerCase() === d.shift));
   return dayDepts({
+    day: d.day,
     facts: facts?.depts ?? [], lines, mtrTo: run.mtrTo, works: !isOff(serialOf(d.day)!, offDays),
     came: { papers: shown.filter((e) => !isExtraRow(e)), missing: owed?.missing.map((m) => m.dept) ?? [], mtr: (facts?.summary.mtrLines ?? 0) > 0 },
     waits: shown.flatMap((e) => (e.went?.at === "waiting" && e.placedMo && feed.waits[e.id] ? [{ line: e.line, stage: e.stage, component: e.part, mo: e.placedMo, says: feed.waits[e.id] }] : [])),
@@ -103,7 +104,7 @@ export async function deptsMade(day: string, lines: readonly ProductLine[], now 
     const line = !e.voided ? null : planned.get(norm(e.mo)) ?? planned.get(norm(e.fg)) ?? (e.line === "TR" && (e.bom || /^(FG-\d|TX-)/i.test(e.fg)) ? e.line : null);
     return line ? [{ ...e, line }] : [];
   });
-  const off = dayDepts({ facts: facts.depts, lines, mtrTo: null, works: true, waits: [], came: { papers: gone, missing: [], mtr: false } });
+  const off = dayDepts({ day, facts: facts.depts, lines, mtrTo: null, works: true, waits: [], came: { papers: gone, missing: [], mtr: false } });
   return new Map(lines.map((line) => [line, rows.flatMap((r, i) => (r.key === "deliver" ? [] : r.cells[line].map((c, at): DeptMade => ({
     key: r.key, name: c.word ? STEP_NAME[c.word] ?? r.label : r.label,
     none: c.state === "made" ? null : off[i].cells[line][at].state === "made" ? "off" : c.state === "nopaper" ? "paper" : "work",

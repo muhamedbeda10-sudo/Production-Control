@@ -50,7 +50,7 @@ describe("the day's machines", () => {
 describe("what the day added up to (R026)", () => {
   const fact = (more: Partial<DeptFact>): DeptFact => ({ group: "TX", dept: "Painting", stage: "Painting", component: "Tank", units: 15, pieces: 60, target: 30, achieved: 0.5, ...more });
   const came = (more: Partial<CameIn> = {}): CameIn => ({ papers: [{ line: "TR", stage: "Painting", machine: "" }], missing: [], mtr: false, ...more });
-  const of = (facts: DeptFact[], c: CameIn, works = true) => dayDepts({ facts, lines: ["TR", "LV"], came: c, waits: [], mtrTo: null, works })[0];
+  const of = (facts: DeptFact[], c: CameIn, works = true) => dayDepts({ day: DAY, facts, lines: ["TR", "LV"], came: c, waits: [], mtrTo: null, works })[0];
   it("a zero is a zero only where a paper came in", () => {
     const x = of([fact({}), fact({ group: "LV", units: 0, pieces: 0, achieved: 0 })], came({ missing: ["USS/MB Painting"] }));
     expect(x.cells.TR).toMatchObject([{ state: "made", share: 50 }]);
@@ -66,12 +66,15 @@ describe("what the day added up to (R026)", () => {
   it("says no whole unit of pieces that are counted in no unit (ADR 0129)", () => expect(of([fact({ units: null })], came()).held).toBe(""));
   it("a line with one step's paper is told which other step has none", () => {
     const steps = ["Cutting", "Bending"].map((dept) => fact({ group: "MB", dept, stage: dept, units: null }));
-    const [x] = dayDepts({ facts: steps, lines: ["MB"], came: came({ papers: [{ line: "MB", stage: "Cutting", machine: "GF" }], missing: [rowDept({ stage: "Bending", machine: "", part: "", line: "MB" })] }), waits: [], mtrTo: null, works: true });
+    const [x] = dayDepts({ day: DAY, facts: steps, lines: ["MB"], came: came({ papers: [{ line: "MB", stage: "Cutting", machine: "GF" }], missing: [rowDept({ stage: "Bending", machine: "", part: "", line: "MB" })] }), waits: [], mtrTo: null, works: true });
     expect(x.held).toBe("No bending paper of the meter boxes");
   });
   it("a figure's rows are found by every stage behind it", () => {
-    const [cut] = dayDepts({ facts: [fact({ group: "MB", dept: "Pressing" }), fact({ group: "LV", dept: "Bending" })], lines: ["LV", "MB"], came: came(), waits: [], mtrTo: null, works: true });
+    const on = (day: string) => dayDepts({ day, facts: [fact({ group: "MB", dept: "Pressing" }), fact({ group: "LV", dept: "Bending" })], lines: ["LV", "MB"], came: came({ papers: [{ line: "LV", stage: "Cutting", machine: "" }] }), waits: [], mtrTo: null, works: true })[0], cut = on("2026-12-28");
     expect([cut.cells.MB[0].rows, cut.cells.LV[0].rows]).toEqual([{ stage: "Pressing,Bending", q: "press" }, { stage: "Cutting,Bending", q: "" }]);
+    // from 29-12 on a panel's bending has its own papers (ADR 0151): its cutting's say nothing of it
+    expect(cut.cells.LV[0].state).toBe("made");
+    expect(on("2026-12-29").cells.LV[0]).toMatchObject({ rows: { stage: "Bending", q: "" }, state: "nowork" });
   });
   it("a share opens its components, the furthest under its target first, one with no target last (#1333)", () => {
     const { parts } = of([fact({ component: "Fins", units: 8, target: null }), fact({}), fact({ component: "Core", units: 3 }), fact({ component: "Cable Box", units: null, pieces: 0 })], came()).cells.TR[0];

@@ -86,6 +86,7 @@ describe("the Log's rows", () => {
     expect(lineOfLog(cells, "TX")).toBe("TR");
     expect(lineOfLog(["", "", "", "GF", "", "Logo plate"], "")).toBe("LV");
     expect(lineOfLog(["", "", "", "Bodor 1", "FG-10017"], "")).toBe("TR");
+    for (const l of ["USS", "PSS", "LSS"]) expect(lineOfLog(["", "", "", "", "FG-LIB-PSC-1"], l)).toBe("LV");
   });
   it("a row's lines for the Log's fix / void (#635): the MO's plan, else the FG; attendance by its shop; else none", () => {
     const mos = new Map([["16503-001", "MB" as const]]);

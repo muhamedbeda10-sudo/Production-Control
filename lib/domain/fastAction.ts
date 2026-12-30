@@ -1,4 +1,5 @@
 import FORM_ROWS from "./fastActionForm.json";
+import { LV_BENDS_ALONE_FROM } from "@/lib/domain/rules/lvBending";
 import { planStageOf } from "@/lib/domain/rules/routing";
 
 // The daily Fast Action Meeting sheet (#1443): 22 fixed rows of stations, each with its target, what it made on the day, a
@@ -33,6 +34,7 @@ interface Count {
   /** The recorded rows that say its papers are in: with none the cell stays empty, never 0. */ papers?: (f: FastFrom) => boolean;
   /** Written where it made nothing. */ none?: string;
   /** It shows the figure of another row, and the note the app gives it: the same pieces, one station on. */ as?: string;
+  /** The first day it no longer does, and counts by its own `made`. */ alone?: string;
 }
 type RowDef = (typeof FORM_ROWS)[number] & Count;
 
@@ -97,7 +99,7 @@ const COUNTS: Readonly<Record<string, Count>> = {
   "tx-channels": { as: "tx-laser" },
   "tx-bending": { as: "tx-laser" },
   "mb-bending": { made: partsOf("Bending"), papers: (f) => f.entries.some((e) => e.line === "MB" && e.stage === "Bending") },
-  "lv-bending": { as: "lv-cutting" },
+  "lv-bending": { as: "lv-cutting", alone: LV_BENDS_ALONE_FROM, made: units("LV", "Bending", "ENCLOSURE"), papers: came("LV", "Bending") },
   "tx-fins": { made: units("TR", "Welding", "Fins"), papers: (f) => f.entries.some((e) => e.line === "TR" && e.part === "Fins") },
   "mb-pressing": { made: partsOf("Pressing") },
   "tx-welding": { made: units("TR", "Welding", "Tank", true, ["Fins"]), papers: (f) => f.entries.some((e) => e.line === "TR" && e.stage === "Welding" && e.part !== "Fins") },
@@ -130,7 +132,7 @@ export function fastSheet(day: string, from: FastFrom, typed: readonly TypedCell
     .reduce<TypedCell | null>((a, c) => (!a || c.day > a.day ? c : a), null);
   for (const def of FAST_ROWS) {
     const app = { target: def.target, actual: "", kva: "", note: "", production: "", action: "", material: "", maintenance: "", quality: "" };
-    if (def.as) {
+    if (def.as && !(def.alone && day >= def.alone)) {
       const first = at.get(def.as);
       app.actual = first?.cells.actual ?? "";
       app.note = first?.own.note ?? "";
