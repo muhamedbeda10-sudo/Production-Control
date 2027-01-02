@@ -61,7 +61,7 @@ export function appNav(a: NavAccess, at: NavLocation): AppNav {
   const pages = [
     ...only({ id: "today", href: a.canSee("/today") ? "/today" : papers ? "/records" : "/records?view=attendance", label: "Today", icon: "today", title: "Is the day recorded right and what did each machine make; its rows and papers, the people and the stops", open: a.canSee("/today") || papers || floor, on: under("/today", "/records") }),
     ...only({ id: "orders", href: orders ? "/orders" : handoverHref(), label: "Orders", icon: "orders", title: "Which orders to push and who to call; what Area 2 has to take, the closing and the delay notes", open: orders !== null || a.canSee("/handover"), on: under("/orders", "/trace") }),
-    ...only({ id: "plans", href: "/plans", label: "Plans", icon: "plans", title: "Will the month finish, what is left by type, the queue of each station, what changed in the plans, the week", open: orders !== null, on: under("/plans") }),
+    ...only({ id: "plans", href: "/plans", label: "Plans", icon: "plans", title: "Each month plan with its orders and how far they have got, will the month finish, what changed in the plans, the week", open: orders !== null, on: under("/plans") }),
     ...only({ id: "report", href: "/reports", label: "Report", icon: "report", title: "What to check before the report goes out, and the report as Excel opens it", open: a.canSee("/reports"), on: under("/reports") }),
   ];
 
@@ -81,6 +81,7 @@ export function appNav(a: NavAccess, at: NavLocation): AppNav {
   const search: SearchPage[] = [
     ...pages.map((p) => ({ href: p.href, label: p.label, group: "Pages", ...(p.id === "orders" ? { also: "Plan Tracker" } : p.id === "report" ? { also: "Reports" } : {}) })),
     ...face("/plans?view=week", "Weekly plan", "Plans Plan Tracker", a.canSee(hrefWithLine("/plans", "TR"))),
+    ...face("/plans?view=month", "Will the month finish", "Plans pace queue stations map", orders !== null),
     ...face("/plans?view=all", "Every plan", "Plans months added cancelled", orders !== null),
     ...face("/plans?view=compare", "Compare with a list", "Plans", orders !== null),
     ...face(ordersNowHref("now"), "Working now", "Orders in work today", orders !== null),

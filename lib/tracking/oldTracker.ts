@@ -2,6 +2,7 @@
 // speed, with the new logic inside"). The numbers are the engine's plan tabs (TX / MB / LV), so
 // every page and report shows one count. Pure: the engine's inputs and result in, the old rows out.
 import { planRowKey } from "@/lib/domain/orderBoard";
+import type { PlanSteps } from "@/lib/domain/planGrid";
 import { PLAN_PARTS } from "@/lib/domain/componentName";
 import { LOG_COLS, MTR_COLS, TX_PART, attendanceRecords, logLines, productionRecords, type Cell, type LogLine, type PlanCell, type PlanOrderLine, type PlanStage, type TrackInputs, type TrackOutput } from "./engine";
 import { isoOf, MONTH_NAMES, MONTH_SHORT } from "@/lib/domain/dates";
@@ -143,6 +144,25 @@ export function finsLeftOf(out: TrackOutput): ReadonlyMap<string, number> {
     const c = stagesOf(line, "Fins").find((s) => s.stage === "Welding"), left = c && c.mark === null ? n(line.qty) - c.done : 0;
     return left > 0 && line.status !== "Finished" ? [[planRowKey(cellText(line.mo), monthName(line.month)), left] as const] : [];
   }));
+}
+
+const TR_STEP: Partial<Record<PlanStage, string>> = { Cutting: "Cut", Welding: "Welding", Painting: "Painting", Delivery: "Delivered" };
+const BOX_STEP: Partial<Record<PlanStage, string>> = { Cutting: "Punching", Pressing: "Pressing", Bending: "Bending", Welding: "Welding", Painting: "Painting" };
+/** What each order's plan row asks for, by the board's own names (`planRowKey`, lib/domain/planGrid.ts): a component's
+ *  stages without those the plan marks '-' or does not write, which the tracker's rows carry at the stage before; and the
+ *  fins, welded of those asked for. */
+export function planStepsOf(out: TrackOutput): ReadonlyMap<string, PlanSteps> {
+  const all = new Map<string, PlanSteps>(), partOf = new Map((Object.entries(TX_ITEM_PART) as [Item, string][]).map(([it, part]) => [part, it as string]));
+  for (const code of ["TX", "LV", "MB"] as const) for (const line of out.result.plans[code]) {
+    const key = planRowKey(cellText(line.mo), monthName(line.month)), word = code === "TX" ? TR_STEP : BOX_STEP, parts: Record<string, readonly string[]> = { ...all.get(key)?.parts };
+    for (const { part, stages } of line.parts) {
+      const own = code === "TX" ? partOf.get(part) : PART_OF[partKey(part)];
+      if (own) parts[own] = [...new Set([...(parts[own] ?? []), ...stages.flatMap((c) => (c.mark === "none" || !word[c.stage] ? [] : [word[c.stage]!]))])];
+    }
+    const c = code === "TX" ? stagesOf(line, "Fins").find((s) => s.stage === "Welding") : undefined, need = n(line.qty);
+    all.set(key, { parts, fins: !c || c.mark === "none" ? null : c.mark === "osp" ? "outside" : { need, done: Math.min(c.done, need) } });
+  }
+  return all;
 }
 
 // The MB / LV plans' parts as the old tracker's parts (lib/domain/componentName.ts), by the part name's letters

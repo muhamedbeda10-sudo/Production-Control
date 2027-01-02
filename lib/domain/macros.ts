@@ -28,7 +28,7 @@ export const isPageStep = (s: MacroStep): s is PageStep => s.do === "open";
 export const MACRO_PAGES: readonly { path: string; label: string; views?: Readonly<Record<string, string>> }[] = [
   { path: "/today", label: "Today", views: { outside: "Work on no order" } },
   { path: "/orders", label: "Who to call", views: { order: "All orders", station: "By station", now: "Working now", finished: "Finished", asked: "Asked for", handover: "Handover", delays: "Delay record" } },
-  { path: "/plans", label: "Plans, will it finish", views: { all: "Every plan", week: "The week's plan", compare: "Compare with a list" } },
+  { path: "/plans", label: "The month plan", views: { month: "Will it finish", months: "Month against month", all: "Every plan", week: "The week's plan", compare: "Compare with a list" } },
   { path: "/records", label: "Records", views: { look: "To look at", rows: "All rows", papers: "Papers", attendance: "Attendance", stops: "Machine stops" } },
   { path: "/trace", label: "Order" },
   { path: "/reports/checks", label: "Checks" },
@@ -172,7 +172,7 @@ const open = (to: string, more: Pick<PageStep, "when" | "file"> = {}): PageStep 
 const lines = (to: string): PageStep[] => (["TR", "LV", "MB"] as const).map((l) => open(`${to}&line=${l}`));
 const ready = (id: string, name: string, steps: PageStep[]): Macro => ({ id: `ready-${id}`, name, steps });
 
-const MORNING = ready("morning", "Morning round", [open("/today"), open("/records?view=look"), open("/orders"), open("/plans")]);
+const MORNING = ready("morning", "Morning round", [open("/today"), open("/records?view=look"), open("/orders"), open("/plans?view=month")]);
 const CLOSE = ready("close", "Close the day", [open("/records?view=look"), open("/records?view=attendance"), open("/records?view=stops"), open("/reports/checks")]);
 const EXCEL = ready("excel", "Day's Excel", [open("/reports/production", { file: true })]);
 const LATE = ready("late", "Late, each line", lines("/orders?view=order&only=late"));
@@ -182,7 +182,7 @@ const NEAR = ready("near", "Nearly finished", lines("/orders?view=order&by=near"
 const READY: Readonly<Record<string, readonly Macro[]>> = {
   "/today": [MORNING, CLOSE, EXCEL],
   "/orders": [LATE, UNSAID, NEAR],
-  "/plans": [ready("plans", "Month and week", [open("/plans"), open("/plans?view=week"), open("/plans?view=all")]), ready("week", "Week's orders", [open("/plans?view=week"), open("/orders?view=order&line=TR&only=week")]), LATE],
+  "/plans": [ready("plans", "Month and week", [open("/plans"), open("/plans?view=month"), open("/plans?view=week")]), ready("week", "Week's orders", [open("/plans?view=week"), open("/orders?view=order&line=TR&only=week")]), LATE],
   "/records": [CLOSE, ready("before", "The day before", [open("/records?view=rows", { when: { back: 1 } }), open("/records?view=attendance", { when: { back: 1 } }), open("/records?view=stops", { when: { back: 1 } })]), ready("stops", "Week's stops", [open("/records?view=stops&span=7")])],
   "/reports": [EXCEL, ready("excel-lines", "Excel, each line", (["TR", "LV", "MB"] as const).map((l) => open(`/reports/production?line=${l}`, { file: true }))), ready("excel-before", "Excel, day before", [open("/reports/production", { when: { back: 1 }, file: true })])],
 };

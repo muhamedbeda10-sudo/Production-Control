@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { handoverHref, machineHref, orderHref, planHref, planKeyOf, plansHref, orderLanding, ordersAddress, trackerFindHref, trackerHref, traceHref } from "./links";
+import { handoverHref, machineHref, orderHref, planHistoryHref, planHref, planKeyOf, plansHref, orderLanding, ordersAddress, trackerFindHref, trackerHref, traceHref } from "./links";
 
 describe("trackerHref", () => {
   it("sends a weekly reader back to the WEEKLY table, not the monthly one", () => {
@@ -141,6 +141,8 @@ describe("the plans have a page of their own (#1325)", () => {
     expect(ordersAddress({ line: "TR", view: "week", plan: "50" })).toBe("/plans?view=week&line=TR&plan=50");
     expect(ordersAddress({ view: "plans", month: "December 2026", rows: "1" })).toBe("/plans?view=all&month=December+2026&rows=1");
     expect(plansHref()).toBe("/plans");
+    expect(plansHref("plan", "MB")).toBe("/plans?line=MB");
+    expect(plansHref("month")).toBe("/plans?view=month");
     expect(plansHref("all", "MB")).toBe("/plans?view=all&line=MB");
   });
 });
@@ -162,6 +164,7 @@ describe("the chain's two ends (#1400)", () => {
   const of = (href: string) => Object.fromEntries(new URL(href, "http://x").searchParams);
   it("a machine opens its own day, a plan opens by the key the plans' history gives it", () => {
     expect(of(machineHref("P&S 1", "2026-12-26"))).toEqual({ day: "2026-12-26", open: "m:P&S 1" });
-    expect(of(planHref("TR", "December 2026"))).toEqual({ view: "all", month: "December 2026", plan: planKeyOf("TR", "December 2026") });
+    expect(of(planHref("TR", "December 2026"))).toEqual({ line: "TR", month: "December 2026" });
+    expect(of(planHistoryHref("TR", "December 2026"))).toEqual({ view: "all", month: "December 2026", plan: planKeyOf("TR", "December 2026") });
   });
 });

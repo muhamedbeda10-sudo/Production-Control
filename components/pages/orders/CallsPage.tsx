@@ -83,7 +83,7 @@ export function CallsPage({ feed: first, later, lines, d, canNote, handover }: P
       </div>} />
       <div className="new-today new-calls">
         {!feed.dated && <p className="hd-muted">What will be late is being worked out.</p>}
-        {boxesLine && <Section title={boxes.length > 1 ? "LV panels and meter boxes" : LINE_NAME[boxes[0]]} note={boxesLine} end={<Link href={dayHref(`${plansHref()}?of=${boxes[0]}`, d)}>Open Plans</Link>} />}
+        {boxesLine && <Section title={boxes.length > 1 ? "LV panels and meter boxes" : LINE_NAME[boxes[0]]} note={boxesLine} end={<Link href={dayHref(plansHref("plan", boxes[0]), d)}>Open Plans</Link>} />}
         {painted && painted.length > 0 && <Folded title="Painted, ask Area 2 to take them" note={`${some(painted.length, "order")}, ${some(painted.reduce((n, o) => n + o.pieces, 0), "component")}`} {...fold("painted")}
           end={<Button icon={<Copy size={16} aria-hidden />} onClick={() => void copyPainted(painted).then((x) => toast(x.text))}>Copy the list</Button>}>
           <DataTable label="Painted, ask Area 2 to take them" zoom={false} phone="cards" noun={{ one: "order", other: "orders" }} columns={paintedColumns(d)} rows={paintedKey(painted)} rowKey={(o) => o.key} rowTone={(o) => (o.daysLate === null ? undefined : "danger")} />

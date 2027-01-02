@@ -78,7 +78,7 @@ function GlanceCards({ of, d }: { of: GlanceSoon; d: PageDay }) {
         foot={late.first && <><b>{late.first.title}: {formatFigure(late.first.orders)} of them</b><small>{some(late.first.units, "unit")} left on those</small></>} action={<Link href={dayHref("/orders", d)}>{late.orders ? "See who to call" : "See the orders"}</Link>}>
         {late.types.length > 0 && <TileBars tone="danger" says={(n) => some(n, "order")} items={late.types.map((t) => ({ key: t.label, label: t.label, value: t.orders, quiet: t.rest }))} />}
       </Tile>
-      <Tile size="wide" title={roadsTitle(roads)} note={left > 0 ? `${some(left, "working day")} left` : undefined} action={<Link href={dayHref(plansHref(), d)}>See the plans</Link>}>
+      <Tile size="wide" title={roadsTitle(roads)} note={left > 0 ? `${some(left, "working day")} left` : undefined} action={<Link href={dayHref(plansHref("month"), d)}>See the plans</Link>}>
         {plans.length > 0 && <div className="tile-gauges">{plans.map((r) => (
           <Gauge key={r.line} share={r.planned > 0 ? r.done / r.planned : null} color={lineColor(r.line)}>
             <strong><LineSign line={r.line} size={34} />{LINE_NAME[r.line]}</strong>

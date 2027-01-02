@@ -16,7 +16,7 @@ import { useAddress } from "@/components/pages/useAddress";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { hrefWithLine, LINE_NAME, lineParam, type ProductLine } from "@/lib/domain/lines";
 import { HELD_LABEL } from "@/lib/domain/orderBoard";
-import { ordersHref, plansHref } from "@/lib/domain/links";
+import { planHistoryHref, planHref, plansHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import type { PlanCard, PlansOverview } from "@/lib/server/plansPage";
 import type { KindRow } from "@/lib/tracking/workRules";
@@ -27,10 +27,10 @@ import { Strip } from "@/components/pages/strip/Strip";
 
 const NONE = "–";
 const some = (n: number, one: string) => `${formatFigure(n)} ${one}${n === 1 ? "" : "s"}`;
-/** A plan's row under Every plan, with all that happened to it open beside it. */
-const planHref = (r: { line: ProductLine; month: string }, d: PageDay, key: string) => dayHref(`${plansHref("all")}&month=${encodeURIComponent(r.month)}&plan=${encodeURIComponent(key)}`, d);
-/** The plan's own orders, in one list. */
-const ordersOf = (r: { line: ProductLine; month: string }, d: PageDay) => dayHref(`${ordersHref("order", r.line)}&month=${encodeURIComponent(r.month)}`, d);
+/** What happened to a plan, beside its row under Every plan. */
+const historyOf = (r: { line: ProductLine; month: string }, d: PageDay) => dayHref(planHistoryHref(r.line, r.month), d);
+/** The plan itself, its orders and how far each has got. */
+const gridOf = (r: { line: ProductLine; month: string }, d: PageDay) => dayHref(planHref(r.line, r.month), d);
 
 /** Plans (#1325, ADR 0141, R016, R022, R023): will each line's month finish, what is left of the work by type, which
  *  station has the longest queue, and how the week goes. `late` = the late orders by day, `ended` = the weeks before:
@@ -53,12 +53,12 @@ export function MonthPage({ plan: first, later, d, late, ended }: { plan: PlansO
         <Section title={roadsTitle(plan.roads)} note={over ? "No working day of the month is left" : `${some(plan.workDays, "working day")} left after ${formatDayShort(d.day)}`}>
           <div className="plan-lines">{plan.roads.map((r) => <LineCard key={r.line} road={r} over={over} end={plan.monthEnd} d={d} />)}</div>
           <p className="hd-muted new-foot">Made counts the month&apos;s own plan to date, the units the MTR took with no paper too. The pace is what the line finished over its last 7 recorded days, any order.</p>
-          {plan.older.length > 0 && <p className="new-foot">Other months still open: {plan.older.map((p, i) => <span key={p.key}>{i > 0 && ", "}<Link href={planHref(p, d, p.key)}>{LINE_NAME[p.line]}, {p.month || "no month"}</Link> {formatFigure(p.left)} left</span>)}.</p>}
+          {plan.older.length > 0 && <p className="new-foot">Other months still open: {plan.older.map((p, i) => <span key={p.key}>{i > 0 && ", "}<Link href={gridOf(p, d)}>{LINE_NAME[p.line]}, {p.month || "no month"}</Link> {formatFigure(p.left)} left</span>)}.</p>}
         </Section>
         {grew.length > 0 && (
           <Section title="How the plans came to what they ask for" note="Units on the month's plan, a step a day it changed">
             <div className="plan-lines">{grew.map(({ r, plan: p, g }) => (
-              <article key={r.line} className="plan-card"><Bridge title={g.title} from={g.from} steps={g.steps} to={{ label: "The plan now", value: g.to }} better="less" /><p><Link href={planHref(r, d, p.key)}>What came, order by order</Link></p></article>
+              <article key={r.line} className="plan-card"><Bridge title={g.title} from={g.from} steps={g.steps} to={{ label: "The plan now", value: g.to }} better="less" /><p><Link href={historyOf(r, d)}>What came, order by order</Link></p></article>
             ))}</div>
           </Section>
         )}
@@ -91,14 +91,14 @@ function LineCard({ road: r, over, end, d }: { road: PlanCard; /** No working da
   const s = STATE[r.state], name = LINE_NAME[r.line], says = Math.round(r.end ?? r.done), share = (n: number) => `${Math.min(100, (n / Math.max(1, r.planned)) * 100)}%`;
   return (
     <article className="plan-card" data-look-line={r.line}>
-      <h3><span className="sign-two"><LineSign line={r.line} size={40} /><span><Link href={ordersOf(r, d)}>{name}</Link></span></span><Status tone={s.tone}>{over && r.state === "short" ? "Not finished" : s.word}</Status></h3>
+      <h3><span className="sign-two"><LineSign line={r.line} size={40} /><span><Link href={gridOf(r, d)}>{name}</Link></span></span><Status tone={s.tone}>{over && r.state === "short" ? "Not finished" : s.word}</Status></h3>
       {r.state === "none" ? <p className="hd-muted">No order of this line is on the plan of {r.month}.</p> : (
         <>
           <p className="plan-end"><b>{formatFigure(says)}</b> <span className="hd-muted">of {formatFigure(r.planned)} {r.end === null || over ? "made to date" : `by ${formatDayShort(end)}, at this pace`}</span></p>
           {/* the line under it says the same in words */}
           <div className="plan-bar" aria-hidden style={{ "--plan": lineColor(r.line) } as CSSProperties}><i style={{ inlineSize: share(r.done) }} /><i data-expected style={{ inlineSize: share(Math.max(0, says - r.done)) }} /></div>
           <p>{r.left <= 0 ? "Every unit of the plan is made." : <>Made {formatFigure(r.done)}. {r.needs === null ? <>{formatFigure(r.left)} left and no working day</> : <>Needs <b>{perDay(r.needs)}</b> a working day</>}{r.pace === null || over ? "." : <>, makes <b>{perDay(r.pace)}</b>.</>}{r.ends && <> At this pace it finishes <b>{formatDayShort(r.ends)}</b>.</>}</>}</p>
-          {r.plan && <p><Link href={planHref(r, d, r.plan.key)}>{r.plan.changes}</Link></p>}
+          {r.plan && <p><Link href={historyOf(r, d)}>{r.plan.changes}</Link></p>}
         </>
       )}
     </article>

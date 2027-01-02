@@ -11,6 +11,8 @@ export const DelayRecord = dynamic(() => import("./DelayRecord").then((m) => m.D
 export const WorkingPage = dynamic(() => import("./orders/WorkingPage").then((m) => m.WorkingPage));
 export const FinishedPage = dynamic(() => import("./orders/FinishedPage").then((m) => m.FinishedPage));
 export const AskedPage = dynamic(() => import("./orders/AskedPage").then((m) => m.AskedPage));
+export const PlanGridPage = dynamic(() => import("./plans/PlanGridPage").then((m) => m.PlanGridPage));
+export const MonthPage = dynamic(() => import("./plans/MonthPage").then((m) => m.MonthPage));
 export const WeekView = dynamic(() => import("./plans/WeekView").then((m) => m.WeekView));
 export const PlansView = dynamic(() => import("./plans/PlansView").then((m) => m.PlansView));
 export const WeekPlans = dynamic(() => import("./plans/PlansView").then((m) => m.WeekPlans));
