@@ -157,8 +157,10 @@ describe("ADR 0153: an approved day (R046)", () => {
     expect(days(plan([h, late], { approved: new Map([[approvedKey("L1", DAYS[0]), [kept(h, 100)]]]) }))).toEqual([["H", 100, 100, 100, 0], ["N", 0, 0, 0, 100]]);
     expect(days(plan([h, late], { placed: new Map([["L1", [{ work: late.key, parts: "" }]]]), approved: new Map([[approvedKey("L1", DAYS[0]), [kept(h, 100)]]]) }))).toEqual([["H", 100, 0, 100, 100], ["N", 0, 100, 0, 0]]);
   });
-  it("takes what was made off an approved job's parts, in their turn", () => {
-    expect(stillOf({ ...kept(a, 100), each: [["1", 60], ["2", 40]] }, 70)).toMatchObject({ amount: 30, each: [["1", 0], ["2", 30]] });
+  it("holds no more and no less than a half-read day still owes, whichever parts its papers showed first", () => {
+    // approved: 60 walls and 40 lugs; the day's paper has 30 walls and 40 lugs, the night's is out
+    const w = work("A", 0, { parts: [{ key: "1", name: "Wall", left: 30 }, { key: "2", name: "Lug", left: 0 }] });
+    expect(plan([w], { awaited: [stillOf({ ...kept(a, 100), each: [["1", 60], ["2", 40]] }, 70)] }).resources[0].jobs).toEqual([]);
   });
   it("shows what was approved on a machine that left the list, and plans it on no other", () => {
     const p = plan([a], { resources: [machine("L2"), machine("L1", { gone: true })], mayOf: () => ["L2"], routeOf: () => ["L2"], approved: new Map([[approvedKey("L1", DAYS[0]), [kept(a, 130)]]]) });

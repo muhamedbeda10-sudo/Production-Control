@@ -94,9 +94,9 @@ export function machinePlanOf(p: PlanInput): MachinePlan {
   const left = new Map(p.works.map((w) => [w.key, new Map(w.parts.map((x) => [x.key, x.left]))]));
   const take = (j: ApprovedJob) => {
     const of = left.get(j.work);
-    // just the parts it was approved with: what was made of them since is no more of the other parts
-    if (j.each) { for (const [key, n] of j.each) if (of?.has(key)) of.set(key, Math.max(0, of.get(key)! - n)); return; }
     let n = j.amount;
+    // just the parts it was approved with, none past what it was given of each: what was made of them since is no more of others
+    if (j.each) { for (const [key, most] of j.each) { const has = of?.get(key) ?? 0, got = Math.min(has, most, n); of?.set(key, has - got); n -= got; } return; }
     const own = new Set(partKeys(j.parts));
     for (const key of of ? [...of.keys()].filter((x) => !own.size || own.has(x)) : []) { const has = of!.get(key) ?? 0, got = Math.min(has, n); of!.set(key, has - got); n -= got; }
   };
@@ -210,11 +210,8 @@ function jobOf(resource: string, w: Work, d: Draft, parts: readonly WorkPart[], 
   };
 }
 
-/** What of an approved job its papers have not shown yet: what was made comes off its parts in their turn. */
-export function stillOf<J extends ApprovedJob>(j: J, made: number): J {
-  let gone = made;
-  return { ...j, amount: Math.max(0, j.amount - made), ...(j.each && { each: j.each.map(([key, n]): [string, number] => { const off = Math.min(gone, n); gone -= off; return [key, n - off]; }) }) };
-}
+/** What of an approved job its papers have not shown yet. Which parts they did show is seen in what is left of each. */
+export const stillOf = <J extends ApprovedJob>(j: J, made: number): J => ({ ...j, amount: Math.max(0, j.amount - made) });
 
 /** What approving a day keeps, by machine: its jobs as they stand on that day, those with nothing on it left out. */
 export function dayJobs(plan: MachinePlan, day: string): { resource: string; jobs: ApprovedJob[] }[] {
