@@ -320,6 +320,12 @@ export const REPORT_SOURCES = [
       c("due", "Needed by", "day"), c("came", "Came since", "int"), c("short", "Short", "int"), c("state", "State"), c("reached", "Reached on", "day"), c("beside", "Why"), c("by", "Asked by")],
   },
   {
+    id: "machinePlan", title: "Plan of the machines", grain: "now", takes: [],
+    about: "What each machine and station is to work on in the next 5 working days (Plans › Machines, ADR 0153), now: a row for each job on each day it is worked on, and one row with no day for what comes after them. state: Approved (the day was approved and does not move), Proposed, After these days, No days (its speed is not known, or the machine stands still). planned is in pieces at a machine whose parts are on the parts map, else in whole units (unit). Counted from what is ready there now at the machine's usual day; the transformers' bending is in their cutting, and no sheet or steel is looked at.",
+    columns: [c("machine", "Machine"), c("centre", "Work center"), c("turn", "Turn", "int"), c("day", "Day", "day"), c("state", "State"), ...LINE, c("bom", "BoM"), c("mo", "MO"), c("component", "Component"), c("stage", "Stage"), c("parts", "Parts"), c("planned", "Planned", "int"), c("unit", "Unit", "text", "pieces or units"),
+      c("left", "Left on the machine", "int", "The whole job's, the same on each of its rows"), c("daysLate", "Days late", "int"), c("due", "Due", "day"), c("crewDay", "People by day", "int"), c("crewNight", "People by night", "int"), c("stopped", "Stands still since", "day")],
+  },
+  {
     id: "dayThings", title: "The three things of the day", grain: "day", takes: ["day"],
     about: "What to hear first on the day (R033), at most three rows in this order: the department that holds the most late orders, the request to a department most past its day and not done (as it stands now), the longest queue whose days are known, the papers not in. Each with its figure, its words and the page it opens.",
     columns: [c("rank", "Place", "int"), c("kind", "Kind", "text", "late, ask, queue or paper"), ...LINE, c("to", "Department"), c("bom", "BoM"), c("mo", "MO"), c("figure", "Figure", "num"), c("unit", "Unit", "text", "orders, units, days or papers"),

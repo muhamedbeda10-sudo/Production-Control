@@ -16,6 +16,7 @@ import { FLOW_TOOLS } from "./flow";
 import { QUALITY_TOOLS } from "./quality";
 import { FLOOR_ACTION_TOOLS } from "./floorActions";
 import { DEPT_ASK_TOOLS } from "./deptAsks";
+import { MACHINE_PLAN_TOOLS } from "./machinePlan";
 import { FAST_ACTION_TOOLS } from "./fastAction";
 import { REPORT_TOOLS } from "./reports";
 import { ASSISTANT_KEPT_TOOLS } from "./assistantKept";
@@ -48,7 +49,7 @@ export const AI_TOOL_GROUPS: readonly { domain: AiDomain; tools: readonly AiTool
   },
   {
     domain: "floor",
-    tools: [...PRODUCTION_REPORT_TOOLS, ...WATCH_TOOLS, ...QUALITY_TOOLS, ...FLOOR_READ_TOOLS, ...SHIFT_TOOLS, ...MACHINE_STOP_TOOLS, ...FLOOR_ACTION_TOOLS, ...DEPT_ASK_TOOLS, ...FAST_ACTION_TOOLS, ...REPORT_TOOLS],
+    tools: [...PRODUCTION_REPORT_TOOLS, ...WATCH_TOOLS, ...QUALITY_TOOLS, ...FLOOR_READ_TOOLS, ...SHIFT_TOOLS, ...MACHINE_STOP_TOOLS, ...FLOOR_ACTION_TOOLS, ...DEPT_ASK_TOOLS, ...MACHINE_PLAN_TOOLS, ...FAST_ACTION_TOOLS, ...REPORT_TOOLS],
   },
   { domain: "records", tools: [...RECORD_TOOLS, ...PARTS_TOOLS, ...PLAN_FILE_TOOLS] },
 ];

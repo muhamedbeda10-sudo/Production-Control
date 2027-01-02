@@ -146,6 +146,18 @@ td:has(> .new-stages, > * > .new-stages) { text-overflow: clip; }
   .hd-root .plan-grid .hd-table td:has(.plan-waits) { background: linear-gradient(var(--hd-text), var(--hd-text)) !important; }
   .hd-root .plan-grid .hd-table [data-reach]:not(:has(.plan-waits)) { background: linear-gradient(to right, color-mix(in srgb, var(--hd-success-fill) 15%, transparent) var(--hd-reach, 100%), transparent 0) !important; }
 } }
+/* the parts of a machine's job: one line, the whole of it on the title */
+.machine-parts { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the plan of the machines: a work centre a row, its machines beside each other */
+.machine-plan .lanes { grid-auto-flow: row; grid-auto-columns: auto; }
+.machine-plan .lanes ul { grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); }
+.machine-plan.drawn { padding-block-start: 10px; }
+.machine-plan .lanes header { min-block-size: 0; }
+.load-days { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.load-days > span { display: grid; gap: 3px; justify-items: center; }
+.load-days i { inline-size: 100%; block-size: 34px; border-radius: 6px; background: linear-gradient(to top, var(--hd-success-fill) var(--part), var(--hd-track) var(--part)); print-color-adjust: exact; }
+.machine-due { justify-items: end; }
+@media print { .drawn-ask > .hd-segmented { display: none; } .machine-parts { white-space: normal; } .machine-plan { zoom: .8; } }
 .new-day-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-1) var(--hd-space-3); }
 .new-link { padding: 0; text-align: start; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .new-says { margin: 0; padding: var(--hd-space-2) var(--hd-gutter) 0; }

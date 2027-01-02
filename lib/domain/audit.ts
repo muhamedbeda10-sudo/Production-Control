@@ -120,6 +120,7 @@ export const AUDIT_TABLE_LABEL: Record<string, string> = {
   CardList: "What a card holds",
   DeptAsk: "Asked of a department",
   FastActionCell: "Fast Action Meeting sheet",
+  MachineQueue: "Machine's queue", MachineDayPlan: "Machine plan of a day",
   QualityAccepted: "Data quality finding accepted",
   ViewSetting: "Screen look (table view, colour limits)",
   Request: "Request (its screen left the app 22-12, #1252)",

@@ -4,6 +4,9 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+- **Plans, Machines** (#1465, ADR 0153): what each machine and station works on today and on the next 5 working days, for the three lines. A card a machine says how full each day is and how many days of work wait; one pressed opens its jobs in their turn with the parts, what is left and how much on each day. A job goes up, down, first, or to another machine of its route; the crew is a number by day and by night. The app proposes, a person approves the day, and an approved day stays as it was; once its papers are in it is read beside them, and what was not finished is planned again. Print, Excel, the assistant, the API and a report read the same.
+- Two new tables (`MachineQueue`, `MachineDayPlan`); no figure, rule or right of the other pages changed.
+
 ## 2027-01-02 afternoon 145, Riyadh (Today and Orders in plain words #1462, #1463)
 
 - Deploy note: no migration, figure, rule or right changed; the relay is not touched. Way back: release 144, master `2bb82d91`.

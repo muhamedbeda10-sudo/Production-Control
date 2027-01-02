@@ -20,6 +20,7 @@ export const APP_READS: Readonly<Record<string, string>> = {
   get_closeout_open_rows: "the handover's rows that are still open",
   get_data_quality: "what is to be checked in the records, with the key each finding is accepted by",
   get_asks: "what was asked of the departments, with ids",
+  get_machine_plan: "what each machine works on for the next days, with the id of each job",
   get_macros: "the macros, own and ready ones, and what a step can be",
   get_table_looks: "how the tables of the pages are laid out, and which there are",
   get_library_table: "a table of Setup",
@@ -34,12 +35,13 @@ export const APP_CHANGES: Readonly<Record<string, string>> = {
   propose_closing_rows: "the handover's rows", propose_quality_accept: "accept a finding of the checks with a reason",
   propose_plan_order: "add one order to the plan, put it right, or cancel it (quantity 0)",
   propose_ask: "ask a department for units by a day, or for something in words", propose_ask_end: "end such a request",
+  propose_machine_queue: "the turn of a machine's jobs", propose_machine_move: "give a job to another machine of its route", propose_machine_crew: "how many people a machine takes", propose_machine_day: "approve a day of the machines' plan, or take its approval back",
   propose_fast_action: "type on the daily Fast Action Meeting sheet: a figure, a target of the sheet, a note or a remark of a row",
   propose_macro: "keep, change or remove a macro", propose_table_look: "how a table of a page is laid out", propose_cards_shown: "turn the cards that open over a thing on or off", propose_notices: "which notices come to the phone and at what hour",
 };
 
 /** What the button says where "Save it" would hide what it does. */
-export const APP_SAVE: Readonly<Record<string, string>> = { propose_stop_delete: "Delete the stop", propose_ask: "Ask for it", propose_quality_accept: "Accept it" };
+export const APP_SAVE: Readonly<Record<string, string>> = { propose_stop_delete: "Delete the stop", propose_ask: "Ask for it", propose_machine_move: "Move it", propose_quality_accept: "Accept it" };
 
 const listed = (x: Readonly<Record<string, string>>) => Object.entries(x).map(([n, of]) => `${n} = ${of}`).join("; ");
 const obj = (properties: Record<string, JsonSchema>, required: string[]): ObjectSchema => ({ type: "object", additionalProperties: false, properties, required });
