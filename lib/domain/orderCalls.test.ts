@@ -3,7 +3,7 @@ import type { BoardCell, BoardColumn } from "./orderBoard";
 import type { OrderRow } from "./orderList";
 import { formatDayShort } from "./format";
 import type { OrderEnd } from "./orderEnd";
-import { boxesSays, barsOf, callOf, callRow, callsOf, callTypes, holdsWords, type CallRow, type CallTo } from "./orderCalls";
+import { boxesSays, barsOf, callOf, callRow, callsOf, callTypes, holdsWords, needOf, type CallRow, type CallTo } from "./orderCalls";
 import { MB_PART_LABEL } from "./boxParts";
 import type { OrderPart, OrderParts } from "@/lib/tracking/engine";
 
@@ -56,6 +56,18 @@ describe("an order's components, a bar each", () => {
     expect(short.slice(0, 8)).toEqual(["BO", "MD", "BC", "IT", "IB", "HC", "DG", "IC"]);
     expect(new Set(short).size).toBe(short.length);
   });
+});
+
+describe("the one thing to ask for (#1463)", () => {
+  it("names the short parts, with what is cut only where something is", () => {
+    expect(needOf(order("A"), COLUMNS, tankCut([part(1, 30, false), part(3, 27, true), part(4, 0, true)]))).toEqual({ part: "Tank", does: "cut parts 3 (27 of 30 cut) and 4", more: 0 });
+    expect(needOf(order("A"), COLUMNS, tankCut([part(1, 30, false), part(3, 0, true), part(4, 0, true), part(5, 0, true)])).does).toBe("cut parts 3, 4 and 1 more");
+  });
+  it("counts the units, and the other components that wait at the same station", () => {
+    expect(needOf(order("A"), COLUMNS)).toEqual({ part: "Tank", does: "cut 3", more: 0 });
+    expect(needOf(order("A", { held: "Welding", cells: { TN: cell(30, [["Cut", 30], ["Welding", 29]], "Welding"), CB: cell(30, [["Cut", 30], ["Welding", 20]]) } }), COLUMNS)).toEqual({ part: "Tank", does: "weld 1", more: 1 });
+  });
+  it("says where an order with no station stands", () => expect(needOf(order("A", { held: "hold" }), COLUMNS)).toEqual({ part: "", does: "On hold", more: 0 }));
 });
 
 describe("what holds an order, in one line", () => {

@@ -23,7 +23,7 @@ export const metadata = { title: "Records — ATC" };
 export const dynamic = "force-dynamic";
 
 type Query = Partial<Record<"view" | "day" | "shift" | "from" | "to" | "output" | "q" | "cell" | "kind" | "paper" | "span" | "row" | "stage" | "show" | "as", string>>;
-const VIEWS: Record<string, Exclude<RecordsTab, "machines" | "outside">> = { look: "look", rows: "rows", papers: "papers", attendance: "attendance", stops: "stops", downtime: "stops" };
+const VIEWS: Record<string, Exclude<RecordsTab, "factory" | "machines" | "outside">> = { look: "look", rows: "rows", papers: "papers", attendance: "attendance", stops: "stops", downtime: "stops" };
 
 /** Records, built anew (#1287, ADR 0134): what of the day's papers asks for an answer, every row, each paper and where its
  *  pieces went, the attendance and the stops. The parts "All rows" and "People and stops" of Today (#1326). */
@@ -33,9 +33,9 @@ async function page({ searchParams }: { searchParams: Promise<Query> }) {
   const sp = await searchParams;
   // the machines and the work on no order stand on Today itself (#1326)
   if (sp.view === "machines" || sp.view === "outside") {
-    const on = new URLSearchParams(sp.view === "outside" ? { view: "outside" } : {});
+    const on = new URLSearchParams({ view: sp.view });
     for (const k of ["day", "shift", ...(sp.view === "outside" ? ["kind"] as const : [])] as const) { const v = sp[k]; if (typeof v === "string") on.set(k, v); }
-    redirect(on.size ? `/today?${on}` : "/today");
+    redirect(`/today?${on}`);
   }
   const narrowed = sp.output || sp.q || sp.from || sp.cell || sp.kind;
   const view = VIEWS[sp.view ?? ""] ?? (narrowed ? "rows" : "look"), floor = view === "attendance" || view === "stops";

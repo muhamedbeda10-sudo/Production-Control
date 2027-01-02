@@ -69,7 +69,7 @@ function WaitingPanel({ page, d, onClose }: { page: Feed; d: PageDay; onClose: (
 /** The shift's attendance, stops, machines and deliveries. */
 function ShiftPanel({ page, d, onClose }: { page: Feed; d: PageDay; onClose: () => void }) {
   const v = page.shift;
-  const to = (view: string) => dayHref(`${view === "machines" ? "/today" : `/records?view=${view}`}`, d);
+  const to = (view: string) => dayHref(`${view === "machines" ? "/today?view=machines" : `/records?view=${view}`}`, d);
   return (
     <SidePanel panelKey="shift" title="The shift in figures" sub={`${formatDayShort(d.day)}, ${d.shift === "full" ? "both shifts" : `${d.shift} shift`}`} onClose={onClose}>
       {!v ? <Empty title="No paper is recorded on this day yet" /> : (

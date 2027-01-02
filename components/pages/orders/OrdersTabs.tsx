@@ -10,9 +10,9 @@ import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 export type OrdersTab = "push" | "now" | "asked" | "finished" | "order" | "station" | "delays" | "handover";
 
 /** The five views of Orders (#1400); what one question splits into stands inside its view: the requests and the delay
- *  record in To push, what each station can take in All orders. */
+ *  record in Late, what each station can take in All orders. */
 const INSIDE = { push: ["push", "asked", "delays"], order: ["order", "station"] } as const satisfies Partial<Record<OrdersTab, readonly OrdersTab[]>>;
-const LABEL: Record<OrdersTab, string> = { push: "To push", now: "Working now", asked: "Asked for", finished: "Finished", order: "All orders", station: "By station", delays: "Delay record", handover: "Handover" };
+const LABEL: Record<OrdersTab, string> = { push: "Late", now: "Worked on", asked: "Asked for", finished: "Finished", order: "All orders", station: "By station", delays: "Delay record", handover: "To hand over" };
 const TOGETHER: readonly OrdersTab[] = ["push", "now", "asked", "finished", "delays", "handover"];
 
 /** Where each view is. A line picked goes along; so do the BoMs, on the views that narrow by them; a type goes between the
@@ -39,9 +39,9 @@ export function OrdersTabs({ here, d }: { /** None on one order's own page. */ h
   return <ViewTabs label="Orders" value={on} tabs={tabs.map((value) => ({ value, label: LABEL[value], href: href(value) }))} />;
 }
 
-/** The lists inside To push, or inside All orders. */
+/** The lists inside Late, or inside All orders. */
 export function OrdersInside({ here, d }: { here: OrdersTab; d: PageDay }) {
   const sees = useCanSee(), href = useOrdersHref(here, d), of = here === "order" || here === "station" ? INSIDE.order : INSIDE.push;
-  const words: Partial<Record<OrdersTab, string>> = { push: "Who to call", order: "What holds each" };
-  return <SubViews label={of === INSIDE.order ? "All orders" : "To push"} value={here} views={of.filter((v) => v !== "delays" || sees("/orders/delays")).map((value) => ({ value, label: words[value] ?? LABEL[value], href: href(value) }))} />;
+  const words: Partial<Record<OrdersTab, string>> = { push: "Late orders", order: "What holds each" };
+  return <SubViews label={of === INSIDE.order ? "All orders" : "Late"} value={here} views={of.filter((v) => v !== "delays" || sees("/orders/delays")).map((value) => ({ value, label: words[value] ?? LABEL[value], href: href(value) }))} />;
 }

@@ -24,7 +24,7 @@ import { ATT_FIGURES, attFixIssue, type AttEntry, type AttFix } from "@/lib/trac
 import type { FixAsks } from "./AttendanceFix";
 import { photoShort } from "./Photo";
 import { PhotoPanel } from "./PhotoPanel";
-import { DayTabs } from "@/components/pages/today/DayTabs";
+import { DayTabs, RowsInside } from "@/components/pages/today/DayTabs";
 import { rowsOf, useMarks } from "./useRecords";
 import { RowKey, Ticked, usePastedRows, useRowWork, useTyped } from "./useRowWork";
 import { LineFilter, Strip } from "@/components/pages/strip/Strip";
@@ -133,7 +133,7 @@ export function AttendanceView({ d, feed, papers, shots, byPaper, canFix, canRec
       <DataPage
         title="Attendance"
         strip={<>
-          <Strip label="Attendance" views={<DayTabs here="attendance" records={papers} floor />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
+          <Strip label="Attendance" views={<DayTabs here="attendance" records={papers} floor />} sub={<RowsInside here="attendance" records={papers} floor />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
             filters={<Choice label="Which rows" all="Rows that count" value={gone ? "voided" : ""} onChange={setShow} options={[{ value: "voided", label: "Voided" }]} />}
             find={{ label: "Search in these rows", placeholder: "Filter rows", value: q, onChange: setQ }} on={[line, needle, gone].filter(Boolean).length} onClear={reset}
             actions={<>{canRecord && <Button icon={<Plus size={16} aria-hidden />} onClick={() => add((k) => [blankAttTyped(k, { shift: d.shift === "night" ? "Night" : d.shift === "day" ? "Day" : "" })])}>Type a row</Button>}{canType && <Button variant="main" onClick={() => setType(d.shift === "night" ? "night" : "day")}>Type a whole shift</Button>}</>}

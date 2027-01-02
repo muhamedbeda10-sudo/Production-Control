@@ -46,19 +46,33 @@ function lackOf(label: string, left: number, parts: Pick<OrderParts, "components
   return { name, words: `missing ${said}`, also: `${name} ${said}` };
 }
 
+/** The components of an order that wait at a station: the one that holds it first, then the most units first. */
+const waitsAt = (r: Pick<OrderRow, "cells">, to: CallTo, columns: readonly BoardColumn[]) => columns.flatMap((c) => {
+  const cell = r.cells[c.key], at = cell && atStations(cell).find((s) => s.station === to && s.ready > 0);
+  if (!at) return [];
+  const i = cell.segments.findIndex((s) => (s.stage === "Punching" ? "Cut" : s.stage) === to);
+  return [{ label: c.label, units: at.ready, first: !!cell.holds, before: DONE_WORD[cell.segments[i - 1]?.stage] ?? "" }];
+}).sort((a, b) => Number(b.first) - Number(a.first) || b.units - a.units);
+
+/** What to ask for on an order (#1463): one component and what to do with it, in the words said on the phone; the other
+ *  components that wait at the same station are counted. */
+export interface CallNeed { /** "" when the order waits at no station. */ part: string; does: string; more: number }
+export function needOf(r: Pick<OrderRow, "held" | "cells" | "after" | "facts" | "heldPart" | "left">, columns: readonly BoardColumn[], parts?: Pick<OrderParts, "components">): CallNeed {
+  const to = callOf(r), [first, ...others] = to === "start" || to === "hold" || to === "made" ? [] : waitsAt(r, to, columns);
+  if (!first) return { part: "", does: holdsWords(r, columns, parts), more: 0 };
+  const short = to === "Cut" ? partsShort("Cut", first.label, parts) : null, verb = TO_DO[to as HeldAt];
+  if (!short) return { part: first.label, does: `${verb} ${formatFigure(first.units)}`, more: others.length };
+  const at = short.slice(0, NAMED).map((p) => `${p.no === null ? p.name : p.no}${p.done >= 1 ? ` (${formatFigure(Math.floor(p.done))} of ${formatFigure(p.needed)} cut)` : ""}`), left = short.length - NAMED;
+  return { part: first.label, does: `cut ${short.length === 1 ? "part" : "parts"} ${list([...at, ...(left > 0 ? [`${formatFigure(left)} more`] : [])])}`, more: others.length };
+}
+
 /** What holds an order, in one line: the components waiting at the station it is held at. */
 export function holdsWords(r: Pick<OrderRow, "held" | "heldPart" | "cells" | "after" | "facts" | "left">, columns: readonly BoardColumn[], parts?: Pick<OrderParts, "components">): string {
   const to = callOf(r);
   if (to === "start") return nothingDone(r.cells) ? "Nothing cut yet" : "Waits at no station: open it";
   if (to === "hold") return r.facts.find((f) => f.label === "Hold")?.value ?? "On hold";
   if (to === "made") return r.after ? `${formatFigure(r.after.units)} made, not delivered` : "All made";
-  // the component that holds it first, then the others waiting at the same station, the most units first
-  const waits = columns.flatMap((c) => {
-    const cell = r.cells[c.key], at = cell && atStations(cell).find((s) => s.station === to && s.ready > 0);
-    if (!at) return [];
-    const i = cell.segments.findIndex((s) => (s.stage === "Punching" ? "Cut" : s.stage) === to);
-    return [{ label: c.label, units: at.ready, first: !!cell.holds, before: DONE_WORD[cell.segments[i - 1]?.stage] ?? "" }];
-  }).sort((a, b) => Number(b.first) - Number(a.first) || b.units - a.units);
+  const waits = waitsAt(r, to, columns);
   if (!waits.length) return `Waits for ${HELD_LABEL[to].toLowerCase()}`;
   if (to === "Cut") {
     const [first, ...others] = waits.map((w) => ({ ...w, ...lackOf(w.label, w.units, parts) })), more = others.length - NAMED;
@@ -88,7 +102,7 @@ export interface CallRow {
   left: number; required: number; due: string | null; daysLate: number | null;
   /** The day it is expected, null when not known or not read yet, and its words. */
   expected: string | null; expectedSays: string;
-  held: HeldAt; holds: string; bars: OrderBar[]; /** The component that holds it, by its bar's name. */ holdsBar: string | null; reason: string | null; words: string; recovery: string; urgent: boolean; noMap: boolean;
+  held: HeldAt; holds: string; need: CallNeed; bars: OrderBar[]; /** The component that holds it, by its bar's name. */ holdsBar: string | null; reason: string | null; words: string; recovery: string; urgent: boolean; noMap: boolean;
   group: "late" | "soon" | "rest";
 }
 export const typeOf = (line: ProductLine, kva: string) => (!kva ? "Not written" : line === "TR" && /^\d/.test(kva) ? `${kva} kVA` : kva);
@@ -100,7 +114,7 @@ export function callRow(r: OrderRow, x: { line: ProductLine; columns: readonly B
   return {
     key: `${x.line}|${rowKeyOf(r)}`, mo: r.mo, moKey: r.late?.moKey ?? null, bom: r.bom, soi: r.soi, customer: r.customer, line: x.line, type: typeOf(x.line, r.kva), months: r.months,
     left: r.left, required: r.required, due: r.due, daysLate: r.late?.daysLate ?? null, expected: f?.day ?? null, expectedSays: f === undefined ? "" : endSays(f),
-    held: r.held, holds: holdsWords(r, x.columns, x.parts), ...barsOf(r, x.line, x.columns), reason: r.late?.reason ?? null, words: r.late?.words ?? "", recovery: r.recovery, urgent: r.urgent || r.priority, noMap: r.noMap, group,
+    held: r.held, holds: holdsWords(r, x.columns, x.parts), need: needOf(r, x.columns, x.parts), ...barsOf(r, x.line, x.columns), reason: r.late?.reason ?? null, words: r.late?.words ?? "", recovery: r.recovery, urgent: r.urgent || r.priority, noMap: r.noMap, group,
   };
 }
 
@@ -138,6 +152,7 @@ export function boxesSays(rows: readonly Pick<CallRow, "line" | "due" | "group">
   const late = open.filter((r) => r.group === "late").length, dues = [...new Set(open.map((r) => r.due))];
   const due = late ? `${formatFigure(late)} of ${formatFigure(open.length)} ${late === 1 ? "is" : "are"} past ${late === 1 ? "its" : "their"} due day` : `None is past its due day${dues.length === 1 && dues[0] ? `, all are due on ${formatDayShort(dues[0])}` : ""}`;
   const wont = lines.filter((p) => p.finishes === false), will = lines.filter((p) => p.finishes === true);
-  const plan = !wont.length ? (will.length === lines.length ? (lines.length > 1 ? "Both plans finish at this pace" : "The plan finishes at this pace") : "") : wont.length === lines.length ? (lines.length > 1 ? "Neither plan will finish at this pace" : "The plan will not finish at this pace") : `The plan of the ${LINE_NAME[wont[0].line]} will not finish at this pace`;
+  // once every one of them is past its day, whether the month would finish answers nothing
+  const plan = late === open.length ? "" : !wont.length ? (will.length === lines.length ? (lines.length > 1 ? "Both plans finish at this pace" : "The plan finishes at this pace") : "") : wont.length === lines.length ? (lines.length > 1 ? "Neither plan will finish at this pace" : "The plan will not finish at this pace") : `The plan of the ${LINE_NAME[wont[0].line]} will not finish at this pace`;
   return `${due}.${plan ? ` ${plan}.` : ""}`;
 }

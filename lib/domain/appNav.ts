@@ -59,7 +59,7 @@ export function appNav(a: NavAccess, at: NavLocation): AppNav {
   const floor = a.canSee("/shifts"), papers = a.canSee("/records");
 
   const pages = [
-    ...only({ id: "today", href: a.canSee("/today") ? "/today" : papers ? "/records" : "/records?view=attendance", label: "Today", icon: "today", title: "Is the day recorded right and what did each machine make; its rows and papers, the people and the stops", open: a.canSee("/today") || papers || floor, on: under("/today", "/records") }),
+    ...only({ id: "today", href: a.canSee("/today") ? "/today" : papers ? "/records" : "/records?view=attendance", label: "Today", icon: "today", title: "How each line stands against its target and what to do now; the machines, and what was recorded", open: a.canSee("/today") || papers || floor, on: under("/today", "/records") }),
     ...only({ id: "orders", href: orders ? "/orders" : handoverHref(), label: "Orders", icon: "orders", title: "Which orders to push and who to call; what Area 2 has to take, the closing and the delay notes", open: orders !== null || a.canSee("/handover"), on: under("/orders", "/trace") }),
     ...only({ id: "plans", href: "/plans", label: "Plans", icon: "plans", title: "Each month plan with its orders and how far they have got, will the month finish, what changed in the plans, the week", open: orders !== null, on: under("/plans") }),
     ...only({ id: "report", href: "/reports", label: "Report", icon: "report", title: "What to check before the report goes out, and the report as Excel opens it", open: a.canSee("/reports"), on: under("/reports") }),
@@ -84,14 +84,14 @@ export function appNav(a: NavAccess, at: NavLocation): AppNav {
     ...face("/plans?view=month", "Will the month finish", "Plans pace queue stations map", orders !== null),
     ...face("/plans?view=all", "Every plan", "Plans months added cancelled", orders !== null),
     ...face("/plans?view=compare", "Compare with a list", "Plans", orders !== null),
-    ...face(ordersNowHref("now"), "Working now", "Orders in work today", orders !== null),
+    ...face(ordersNowHref("now"), "Worked on", "Orders in work today", orders !== null),
     ...face(ordersNowHref("finished"), "Finished orders", "Orders done completed handed over", orders !== null),
     ...face(ordersNowHref("asked"), "Asked for", "Orders requests departments needed by", orders !== null),
     ...face("/orders?view=delays", "Delay notes", "Orders late MOs Log Delays"),
     ...face("/orders?view=order&by=bom", "Active BoMs", "Orders Trace"),
     ...face("/records?view=rows", "All rows", "Records Log Today papers", papers),
     ...face("/records?view=look", "Rows to answer", "Records Log needs a look", papers),
-    ...face("/today", "Machines", "Today Records usual day", a.canSee("/today")),
+    ...face("/today?view=machines", "Machines", "Today usual day papers not in", a.canSee("/today")),
     ...face("/today?view=outside", "Outside the orders", "Today Records extra work rework repair", papers),
     ...face("/records?view=attendance", "Attendance", "Records Log Shifts", floor),
     ...face("/records?view=stops", "Machine stops", "Records Log Shifts downtime", floor),

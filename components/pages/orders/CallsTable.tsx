@@ -20,7 +20,7 @@ const NONE = "–", UNSAID = "No reason yet";
 /** The rows a group shows at a time. */
 const SHOWN = 10;
 
-/** A group of To push as a table, behind its drawing. */
+/** A group of the late orders, or of the others, as a table. */
 export function CallsTable({ label, rows, d, moved, same, all, lines, tone, late = false, byStep = false, foot }: { label: string; rows: CallRow[]; d: PageDay; moved: MovedOf<CallRow>["cell"]; same: ReadonlyMap<string, number>; /** Every row, for the printer. */ all: boolean; lines: number; tone?: "danger" | "warning"; late?: boolean; byStep?: boolean; foot?: ReactNode }) {
   return (
     <>

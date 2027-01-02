@@ -10,6 +10,7 @@ const PICKED: Ready["ask"] = ["اشرحلي السطور دي", "فيه حاجة
 
 export const READY: readonly Ready[] = [
   { path: PHONE_PATH, ask: ["إيه الجديد في الأوردرات من آخر مرة؟", "إيه المتأخر، ومين أكلمه؟", "ابعتلي إكسيل تقرير الإنتاج"] },
+  { path: "/today", when: { view: "machines" }, ask: ["أنهي ماكينة عملت أقل من العادي، وليه؟", "فيه ورق لسه ما وصلش؟", "أنهي قسم أقل من التارجت، وليه؟"] },
   { path: "/today", ask: ["إيه الجديد في الأوردرات من آخر مرة؟", "أبدأ بإيه النهارده؟", "أنهي قسم أقل من التارجت، وليه؟"] },
   { path: "/plans", when: { view: "week" }, ask: ["خطة الأسبوع ماشية إزاي؟", "إيه اللي ناقص عن خطة الأسبوع؟", "أنهي أوردرات في الأسبوع ده مش هتلحق؟"] },
   { path: "/plans", when: { view: "all" }, ask: ["إيه اللي اتضاف على الخطة، وإمتى؟", "إيه اللي اتلغى من الخطة؟", "أنهي خطة قديمة لسه مفتوحة؟"] },
@@ -31,7 +32,7 @@ export const READY: readonly Ready[] = [
   { path: "/admin", ask: ["الصفحة دي بتعمل إيه؟", "أغيّر التارجت منين؟", "أغيّر مواعيد الورديات منين؟"] },
 ];
 
-const HOME = READY.find((r) => r.path === "/today")!;
+const HOME = READY.find((r) => r.path === "/today" && !r.when)!;
 
 /** The ready questions of a page by its address; the rows picked on it come before all. */
 export function readyFor(address: string, picked = 0): readonly string[] {

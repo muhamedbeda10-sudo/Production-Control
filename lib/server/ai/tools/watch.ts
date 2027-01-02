@@ -1,4 +1,5 @@
 import "server-only";
+import { machinesHref } from "@/lib/domain/links";
 import { PRODUCT_LINES, isProductLine, type ProductLine } from "@/lib/domain/lines";
 import { countOn, onLines } from "@/lib/tracking/watchList";
 import { STUCK_PAPER_DAYS } from "@/lib/tracking/stuckWork";
@@ -97,7 +98,7 @@ export const getMissingPapers: ReadTool<{ day?: string }> = {
     const owed = day ? await owedPapers(day, "full", ctx.now) : null;
     if (!day || !owed) return { ok: true, text: NOTHING_YET };
     const { under: _under, later: _later, quiet: _quiet, ...papers } = owed;
-    return json({ ...papers, missing: notIn(owed) }, [{ label: "Today", href: `/today?day=${day}` }]);
+    return json({ ...papers, missing: notIn(owed) }, [{ label: "Today", href: machinesHref(day) }]);
   }, "check the papers"),
 };
 

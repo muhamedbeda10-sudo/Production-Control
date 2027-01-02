@@ -163,7 +163,7 @@ describe("the handover's lists and the stations inside Orders (ADR 0141)", () =>
 describe("the chain's two ends (#1400)", () => {
   const of = (href: string) => Object.fromEntries(new URL(href, "http://x").searchParams);
   it("a machine opens its own day, a plan opens by the key the plans' history gives it", () => {
-    expect(of(machineHref("P&S 1", "2026-12-26"))).toEqual({ day: "2026-12-26", open: "m:P&S 1" });
+    expect(of(machineHref("P&S 1", "2026-12-26"))).toEqual({ view: "machines", day: "2026-12-26", open: "m:P&S 1" });
     expect(of(planHref("TR", "December 2026"))).toEqual({ line: "TR", month: "December 2026" });
     expect(of(planHistoryHref("TR", "December 2026"))).toEqual({ view: "all", month: "December 2026", plan: planKeyOf("TR", "December 2026") });
   });
