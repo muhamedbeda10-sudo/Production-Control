@@ -12,6 +12,7 @@ export function PlansTabs({ here, d, week }: { here: PlansView; d: PageDay; /** 
   return (
     <ViewTabs label="Plans" value={here === "compare" || here === "all" ? "plan" : here} tabs={[
       { value: "plan", label: "The plan", href: to("plan") },
+      { value: "machines", label: "Machines", href: to("machines") },
       { value: "month", label: "Will it finish", href: to("month") },
       ...(week ? [{ value: "week", label: "The week", href: to("week") }] : []),
       { value: "months", label: "Month against month", href: to("months") },

@@ -3,8 +3,9 @@ import { opened, ready } from "@/components/pages/opened";
 import { DayPick } from "@/components/pages/DayPick";
 import { NewCounts } from "@/components/pages/NewCounts";
 import { Empty, Loading, Page, PageHead } from "@/components/pages/kit";
-import { ComparePage, EndedAt, EndedCard, LateDays, MonthPage, MonthsPage, PlanGridPage, PlansView, WeekPlans, WeekView } from "@/components/pages/OrdersLazyViews";
+import { ComparePage, EndedAt, EndedCard, LateDays, MachineDay, MachinesPlan, MonthPage, MonthsPage, PlanGridPage, PlansView, WeekPlans, WeekView } from "@/components/pages/OrdersLazyViews";
 import { lineParam, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
+import { serialOf } from "@/lib/domain/dates";
 import type { PageDay } from "@/lib/domain/pageDay";
 import { canSeePath, trackerPartsSeen } from "@/lib/domain/tabs";
 import { getCurrentUser, guardTab, hiddenTabsOf } from "@/lib/server/auth";
@@ -16,6 +17,8 @@ import { planGrid } from "@/lib/server/planGrid";
 import { monthPlans, weekPlan, weekPlans } from "@/lib/server/planViews";
 import { weekRealityOf } from "@/lib/server/weekReality";
 import { logError } from "@/lib/server/errorLog";
+import { userCan } from "@/lib/server/access";
+import { machineDay, machinePlan } from "@/lib/server/machinePlan";
 import { timed } from "@/lib/server/timing";
 
 export const metadata = { title: "Plans — ATC" };
@@ -26,10 +29,10 @@ const NOTHING = <Page><PageHead title="Plans" /><Empty title="No tracking data y
 /** Plans (#1325, ADR 0141): opens on one month plan of a line as a grid (#1459: `?line=`, `?month=`). `?view=month` will
  *  the month finish, what is left and what holds it, `?view=all` every plan and what
  *  happened to it, `?view=week` one week's promises by oven day (the transformers' alone), `?view=months` this month beside the one before (#1348), `?view=compare` a list somebody
- *  sent beside the plan. */
-export default function PlansPage(props: { searchParams: Promise<{ day?: string; shift?: string; view?: string; plan?: string; line?: string; month?: string; of?: string }> }) { return opened(page(props)); }
+ *  sent beside the plan, `?view=machines` what each machine works on day by day (ADR 0153; `?went=` an approved day beside its papers). */
+export default function PlansPage(props: { searchParams: Promise<{ day?: string; shift?: string; view?: string; plan?: string; line?: string; month?: string; of?: string; went?: string }> }) { return opened(page(props)); }
 
-async function page({ searchParams }: { searchParams: Promise<{ day?: string; shift?: string; view?: string; plan?: string; line?: string; month?: string; of?: string }> }) {
+async function page({ searchParams }: { searchParams: Promise<{ day?: string; shift?: string; view?: string; plan?: string; line?: string; month?: string; of?: string; went?: string }> }) {
   const sp = await searchParams, d = await pageDay(sp), hidden = hiddenTabsOf(await getCurrentUser());
   const lines = PRODUCT_LINES.filter((l) => canSeePath(hidden, "/plans", l)), top = <><DayPick d={d} /><NewCounts d={d} /></>;
   if (!lines.length) await guardTab("/plans", await getActiveLine());
@@ -47,6 +50,13 @@ async function page({ searchParams }: { searchParams: Promise<{ day?: string; sh
   if (sp.view === "all") {
     const plans = await timed("new.plans", () => monthPlans(d.day));
     return <>{top}{plans ? <PlansView plans={plans.filter((p) => lines.includes(p.line))} d={d} week={lines.includes("TR")}>{lines.includes("TR") && await ready(Weeks({ day: d.day }), <Loading />)}</PlansView> : NOTHING}</>;
+  }
+  if (sp.view === "machines") {
+    // the plan is of the days ahead: the day of the other pages moves nothing in it
+    const went = sp.went && serialOf(sp.went) !== null ? await timed("new.plans.machineday", () => machineDay(sp.went!)) : null;
+    if (went) return <MachineDay key={went.day} went={went} lines={lines} d={d} />;
+    const user = await getCurrentUser(), feed = await timed("new.plans.machines", () => machinePlan());
+    return !feed ? NOTHING : <MachinesPlan feed={feed} lines={lines} canPlan={!!user && userCan(user, "plans.machines")} d={d} />;
   }
   if (sp.view === "months") {
     // the departments follow: each recorded day of both sides is of today's inputs first

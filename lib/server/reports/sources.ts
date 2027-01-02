@@ -52,6 +52,7 @@ import { missingPartsOf } from "@/lib/tracking/missingParts";
 import { ASK_STATE_LABEL } from "@/lib/domain/deptAsks";
 import { delaysView } from "@/lib/server/delays";
 import { deptAsks } from "@/lib/server/deptAsks";
+import { machinePlan } from "@/lib/server/machinePlan";
 import { followedOrders } from "@/lib/server/orderFollow";
 import { bomTrees } from "@/lib/server/bomTree";
 import { dayTree } from "@/lib/server/dayTree";
@@ -727,6 +728,16 @@ async function delays(): Promise<Row[]> {
     lateDue: r.lateDue, lateExpected: r.lateExpected, by: r.by,
   }));
 }
+async function machinePlanRows(): Promise<Row[]> {
+  const plan = (await machinePlan())?.plan;
+  return (plan?.resources ?? []).flatMap((r) => r.jobs.flatMap((j, i) => {
+    const row = (day: string | null, state: string, planned: number) => ({
+      machine: r.key, centre: r.centre, turn: i + 1, day, state, ...withLine(j.line), bom: j.bom, mo: j.mo, component: j.component, stage: j.stage, parts: j.partNames, planned, unit: j.unit === "pcs" ? "pieces" : "units",
+      left: j.amount, daysLate: j.daysLate, due: j.due, crewDay: r.crew.day, crewNight: r.crew.night, stopped: r.stopped,
+    });
+    return [...plan!.days.flatMap((day, n) => (j.days[n] ? [row(day, j.fixed[n] ? "Approved" : "Proposed", j.days[n])] : [])), ...(j.later ? [row(null, j.noSpeed ? "No days" : "After these days", j.later)] : [])];
+  }));
+}
 async function asks(): Promise<Row[]> {
   return (await deptAsks()).rows.map((r) => ({
     ...withLine(r.line), askedOn: r.askedOn, to: r.to, mo: r.mo, bom: r.bom, component: r.part, qty: r.qty, words: r.words, due: r.due,
@@ -868,7 +879,7 @@ async function weekOfPlan(a: SourceArgs): Promise<Row[]> {
 const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
   lines, shiftStages, shiftRun, unitsByDay, closedNoPaper, orders, delayedBoms, delivery, kpis, stageDone, componentProgress, papers, attendance, stops, mtr, extraWork,
   departments, deptPieces, fastAction, deptAttendance, machineLog, records, mtrWeek, checks, quality,
-  moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, delays, asks, dayThings: dayThingRows, monthCompare: monthCompareRows, targets,
+  moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, delays, asks, machinePlan: machinePlanRows, dayThings: dayThingRows, monthCompare: monthCompareRows, targets,
   factStages, factParts, factPapers, bottlenecks, componentFinish, kitComponents, forecastChecks, missingParts,
   workedOrders, orderWork, finishedOrders: finished, orderFollow, bomTree: bomTreeRows, dayTree: dayTreeRows, looseParts: looseRows, monthPlans: plansOfMonths, planGrid: planGridRows, planStations, cutPrograms: cutProgramRows, planChanges, weekPlan: weekOfPlan,
 };

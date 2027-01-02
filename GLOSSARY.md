@@ -465,6 +465,11 @@ Units of a component asked of a department for an order by a day, or a plain sen
 _Avoid_: task, ticket, order (that is a manufacturing order)
 _Arabic_: طلب من قسم
 
+**Machine plan**:
+What each machine and station is to work on in the next working days, in its turn and at its usual day. Worked out each time; only the turn set by hand, the crew and the approved days are kept (`MachineQueue`, `MachineDayPlan`, ADR 0153).
+_Avoid_: machine schedule
+_Arabic_: خطة الماكينات
+
 **Macro**:
 A name and its steps in order, run by one press in the round menu or the search: each step opens a page as it was set up and may take a report's Excel file. It saves no record
 _Avoid_: round, shortcut, script

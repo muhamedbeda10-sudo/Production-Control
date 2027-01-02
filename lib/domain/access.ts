@@ -54,6 +54,7 @@ export const ACTIONS = {
   "shifts.read": { label: "Read the attendance and the machines' stops (the assistant's shift reads)", screen: "/shifts" },
   "report.fastAction": { label: "Type on the Fast Action Meeting sheet: a figure, a target, a note or a remark of a day (the API's propose_fast_action)", screen: "/reports", key: "report.delays" },
   "orders.ask": { label: "Ask a department for units of an order by a day, ask again or cancel it (the API's propose_ask / propose_ask_end)", screen: "/orders", key: "report.delays" },
+  "plans.machines": { label: "Arrange the machines' queues, set their crews, and approve a day's machine plan or take it back (the API's propose_machine_queue, propose_machine_crew and propose_machine_day)", screen: "/orders", who: "admin" },
   // ---- Reports (ADR 0107) ----
   "report.read": { label: "Read the reports (every report, their Excel and PDF; the API's get_reports, run_report)", screen: "/reports" },
   "report.delays": { label: "Type a delayed MO's delay reason, recovery plan and expected date on a report's orders table", screen: "/reports", key: "report.delays" },

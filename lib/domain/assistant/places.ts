@@ -22,6 +22,7 @@ export const PLACES = {
   month_plan: { about: "one month plan of a line: every BoM and order of it, and how many units have passed each stage of each component", path: "/plans", takes: { day: "day", line: "line", month: "month", search: "find" } },
   plans: { about: "will each month plan finish, what is left by type, the queues of the stations", path: "/plans", takes: { day: "day", line: "of" }, fixed: { view: "month" } },
   week_plan: { about: "the transformers' plan of the week, day by day", path: "/plans", takes: { day: "day" }, fixed: { view: "week" } },
+  machine_plan: { about: "what each machine and station is to work on in the next working days, in its turn, and how full each day is", path: "/plans", takes: { line: "line", machine: "on", search: "find" }, fixed: { view: "machines" } },
   working_now: { about: "the orders the papers of the day worked on, by which machine and how many pieces", path: "/orders", takes: { day: "day", shift: "shift", line: "line" }, fixed: { view: "now" } },
   finished_orders: { about: "the finished orders, and which finished: made, or handed over", path: "/orders", takes: { day: "day", line: "line" }, fixed: { view: "finished" } },
   month_against_month: { about: "is the factory better or worse than before: what was handed over and what each department made, beside the same number of working days before", path: "/plans", takes: { day: "day" }, fixed: { view: "months" } },
@@ -61,7 +62,7 @@ export function hrefOfPlace(id: PlaceId, with_: Readonly<Record<string, string |
 
 const OPENS: Partial<Record<SourceId, PlaceId>> = {
   orders: "orders", lines: "orders", moStages: "orders", missingParts: "orders", atRisk: "orders", componentFinish: "orders", cutPrograms: "orders", stuckWork: "orders", wipAging: "orders", delays: "delay_notes",
-  workedOrders: "working_now", orderWork: "working_now", finishedOrders: "finished_orders", orderFollow: "orders", monthPlans: "plans", planGrid: "month_plan", planChanges: "every_plan", weekPlan: "week_plan", monthCompare: "month_against_month",
+  workedOrders: "working_now", orderWork: "working_now", finishedOrders: "finished_orders", orderFollow: "orders", monthPlans: "plans", planGrid: "month_plan", machinePlan: "machine_plan", planChanges: "every_plan", weekPlan: "week_plan", monthCompare: "month_against_month",
   papers: "records", extraWork: "records", attendance: "attendance", deptAttendance: "attendance", stops: "stops", mtr: "deliveries", checks: "checks", quality: "checks", dayTree: "day_by_bom", looseParts: "loose_parts",
 };
 /** The page where the rows of a read stand, for the sources under an answer. */

@@ -19,7 +19,7 @@ export function trackerHref(planNo = 0, view?: string, line?: ProductLine): stri
 
 /** The Plans page (ADR 0141): one month plan as a grid, which it opens on (#1459), will the month finish, every plan and
  *  what happened to it, one week's promises, or a list beside the plan. A line is named only where a view opens on one. */
-export type PlansView = "plan" | "month" | "all" | "week" | "months" | "compare";
+export type PlansView = "plan" | "month" | "all" | "week" | "months" | "compare" | "machines";
 export const plansHref = (view: PlansView = "plan", line?: ProductLine): string => (view === "plan" ? (line ? `/plans?${LINE_PARAM}=${line}` : "/plans") : `/plans?view=${view}${line ? `&${LINE_PARAM}=${line}` : ""}`);
 
 /** The Orders page of a line: its open orders by who to call, all of them in one list, what each station can take now,

@@ -13,6 +13,8 @@ export const WorkingPage = dynamic(() => import("./orders/WorkingPage").then((m)
 export const FinishedPage = dynamic(() => import("./orders/FinishedPage").then((m) => m.FinishedPage));
 export const AskedPage = dynamic(() => import("./orders/AskedPage").then((m) => m.AskedPage));
 export const PlanGridPage = dynamic(() => import("./plans/PlanGridPage").then((m) => m.PlanGridPage));
+export const MachinesPlan = dynamic(() => import("./plans/MachinesPlan").then((m) => m.MachinesPlan));
+export const MachineDay = dynamic(() => import("./plans/MachineDay").then((m) => m.MachineDay));
 export const MonthPage = dynamic(() => import("./plans/MonthPage").then((m) => m.MonthPage));
 export const WeekView = dynamic(() => import("./plans/WeekView").then((m) => m.WeekView));
 export const PlansView = dynamic(() => import("./plans/PlansView").then((m) => m.PlansView));

@@ -11,7 +11,7 @@ export interface Said extends Pick<How, "counts" | "rule" | "source"> { tone?: "
 type Words = Record<string, Said>;
 
 /** A page as the words know it: its view, where one word means another thing there. */
-export type SaidOn = "today" | "calls" | "now" | "asked" | "finished" | "station" | "order" | "plan" | "month" | "week" | "plans" | "delays" | "trace" | "records" | "outside" | "handover" | "checks";
+export type SaidOn = "today" | "calls" | "now" | "asked" | "finished" | "station" | "order" | "plan" | "month" | "week" | "plans" | "machines" | "delays" | "trace" | "records" | "outside" | "handover" | "checks";
 
 const PAPERS = "Shift papers", PLANS = "Plan files", BOTH = "Plan files, shift papers and the MTR", LOG = "Closing log";
 
@@ -123,6 +123,14 @@ const ON: Record<Exclude<SaidOn, "outside">, Words> = {
     "Cancelled": { counts: "Orders whose quantity was set to 0.", source: "Change history" },
     "Kept": { counts: "How many of the components the week asked for were finished, with what earlier weeks left.", rule: "A week that is over is read on its own last recorded day.", source: "The weekly sheet and shift papers" },
   },
+  machines: {
+    "Turn": { counts: "The job's place on its machine. ✓ = put there by hand.", rule: "The app's own order: urgent first, then the latest, then what is due first, what was begun, and the plan's order.", source: "The turn set here, plan files and the weekly plan" },
+    "Left here": { counts: "What is ready at this machine now and not made on it: pieces where the parts are on the parts map, else whole units.", source: BOTH },
+    "After": { counts: "What does not fit in the days shown, at the machine's usual day.", source: PAPERS },
+    "Planned": { counts: "What the day was given when it was approved.", source: "The approval" },
+    "Made": { counts: "What the papers of the day say the machine made of it.", source: PAPERS },
+    "How it went": { counts: "Done = all that was planned was made on that machine that day.", rule: "What is left of it is planned again.", source: PAPERS },
+  },
   delays: {
     "The plan": { counts: "How it recovers, in the words of the newest note that says it.", source: "The notes typed here" },
     "Notes": { counts: "Every note written on the order, the older ones too." },
@@ -185,7 +193,7 @@ export function saidOn(path: string, query: URLSearchParams): SaidOn | null {
   const [, page, sub] = path.split("/");
   if (page === "today" && query.get("view") === "outside") return "outside";
   if (page === "orders") return ({ now: "now", asked: "asked", finished: "finished", order: "order", station: "station", delays: "delays", handover: "handover" } as const)[query.get("view") ?? ""] ?? "calls";
-  if (page === "plans") { const view = query.get("view"); return view === "all" ? "plans" : view === "week" ? "week" : view === "compare" ? null : view === "month" ? "month" : "plan"; }
+  if (page === "plans") { const view = query.get("view"); return view === "all" ? "plans" : view === "week" ? "week" : view === "compare" ? null : view === "machines" ? "machines" : view === "month" ? "month" : "plan"; }
   if (page === "reports") return sub === "checks" ? "checks" : null;
   return page === "today" || page === "trace" || page === "records" || page === "handover" ? page : null;
 }

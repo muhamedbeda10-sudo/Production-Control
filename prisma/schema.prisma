@@ -1229,3 +1229,30 @@ model FastActionCell {
 
   @@unique([day, row, field])
 }
+
+/// What a person arranged on a machine, or on a station that writes no machine ("Welding TR"): its jobs in their turn
+/// (`Placed[]`, lib/domain/machinePlan.ts) and the crew it takes a shift (ADR 0153, R045). `version` refuses a stale save.
+model MachineQueue {
+  id        Int      @id @default(autoincrement())
+  machine   String   @unique
+  jobs      Json     @default("[]")
+  crewDay   Int?
+  crewNight Int?
+  version   Int      @default(1)
+  updatedBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// An approved day of a machine (ADR 0153, R046): its jobs as they stood at the approval (`ApprovedJob[]`), never worked
+/// out again; held against the day's papers once they are in (R047).
+model MachineDayPlan {
+  id         Int      @id @default(autoincrement())
+  day        DateTime @db.Date
+  machine    String
+  jobs       Json
+  approvedBy String?
+  createdAt  DateTime @default(now())
+
+  @@unique([day, machine])
+}

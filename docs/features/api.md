@@ -42,6 +42,8 @@ curl -s -X POST https://atc.bedaaps.tech/api/v1/cards/123 -H 'content-type: appl
 
 **One plan order by hand (#625):** `propose_plan_order` `{plan, mo, qty, month?, reason?, bom?, fg?, soi?, kva?, kv?, type?, remark?, product?, design?, sec?}`: a new order (month like `Dec-2026`, MO, quantity, its model: `bom` for TX, `product` + `fg` for LV / MB), or an order of the list by its MO: its quantity (0 = cancelled), a TX remark, or its model corrected; a cancel or a model corrected needs `reason`. Right: that line's plan import key.
 
+**The plan of the machines (#1465, ADR 0153):** `get_machine_plan` `{machine?, line?, approved_day?}` (with neither, the machines and their load; each job has its `work`, the id the changes take), `propose_machine_queue` `{machine, first: [work…]}` (an empty list = back to the app's order), `propose_machine_move` `{work, from, to}`, `propose_machine_crew` `{machine, day?, night?}`, `propose_machine_day` `{day, as: approve | take_back}`. A card whose machine or day moved since is refused at the press.
+
 **What is asked of the departments (#1345, ADR 0146):** `get_asks` `{line?, mo?, all?}` (each with its id, how it stands and `message`, the words to pass on), `propose_ask` `{line, by, qty?, mo?, component?, department?, words?, again_of?}` (no qty = a plain sentence), `propose_ask_end` `{id, as: done | cancelled | open, reason?}`.
 
 **The Fast Action Meeting sheet (#1443):** read it as the report source `fastAction` (or `reports/fast-action.xlsx?day=`), type on it with `propose_fast_action` `{day, cells: [{row, field, value}]}` (`value` null = back to what the app has; `report.delays`).

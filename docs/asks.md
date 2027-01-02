@@ -74,3 +74,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A078 | LV welding made nothing on 29-12: said for the panels alone, beside the meter boxes welded that shift | 2026-12-30 | #1457 |
 | A079 | Plans had no simple table that says, for each plan, its orders and how far each has got; the old tracker's grid is the example | 2027-01-02 | #1459 |
 | A080 | The app's look is vague and hard to understand: Today and Orders say one thing first, in plain words, with what to do now | 2027-01-02 | #1462, #1463 |
+| A081 | A production plan for each machine and its crew: what to do today and on the next days, in which order, and how the day went | 2027-01-02 | #1465 |

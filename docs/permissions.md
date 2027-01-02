@@ -38,6 +38,7 @@
 | `shifts.read` | Read the attendance and the machines' stops (the assistant's shift reads) | `/shifts` | none | TR, LV, MB |
 | `report.fastAction` | Type on the Fast Action Meeting sheet: a figure, a target, a note or a remark of a day (the API's propose_fast_action) | `/reports` | `report.delays` | TR, LV, MB |
 | `orders.ask` | Ask a department for units of an order by a day, ask again or cancel it (the API's propose_ask / propose_ask_end) | `/orders` | `report.delays` | TR, LV, MB |
+| `plans.machines` | Arrange the machines' queues, set their crews, and approve a day's machine plan or take it back (the API's propose_machine_queue, propose_machine_crew and propose_machine_day) | `/orders` | an admin | TR, LV, MB |
 | `report.read` | Read the reports (every report, their Excel and PDF; the API's get_reports, run_report) | `/reports` | none | TR, LV, MB |
 | `report.delays` | Type a delayed MO's delay reason, recovery plan and expected date on a report's orders table | `/reports` | `report.delays` | TR, LV, MB |
 | `report.define` | Add, change, order or remove a report: its definition (the API's propose_report / propose_report_remove cards) | `/reports` | the owner only | TR, LV, MB |
