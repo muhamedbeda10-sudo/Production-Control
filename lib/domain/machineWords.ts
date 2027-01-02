@@ -42,9 +42,11 @@ type Queued = Pick<Job, "work" | "parts" | "byHand"> & { held?: boolean };
  *  comes up. */
 export function queueAfter(jobs: readonly Queued[], work: string, to: number): Placed[] {
   const keep = (xs: readonly Queued[]) => xs.map(({ work, parts }) => ({ work, parts })), open = jobs.filter((j) => !j.held), from = open.findIndex((j) => j.work === work);
-  if (from < 0) return keep(jobs.filter((j) => j.byHand));
+  // what is left of an approved job can only go first
+  if (from < 0) { const held = jobs.filter((j) => j.held && j.work === work); return keep([...held, ...jobs.filter((j) => j.byHand && !held.includes(j))]); }
   const at = Math.max(0, Math.min(to, open.length - 1)), rest = open.filter((j) => j.work !== work), next = [...rest.slice(0, at), open[from], ...rest.slice(at)];
-  return keep([...jobs.filter((j) => j.held && j.byHand), ...next.slice(0, Math.max(at + 1, next.reduce((n, j, i) => (j.byHand ? i + 1 : n), 0)))]);
+  const kept = next.slice(0, Math.max(at + 1, next.reduce((n, j, i) => (j.byHand ? i + 1 : n), 0))), held = jobs.filter((j) => j.held && j.byHand);
+  return keep(at === 0 ? [kept[0], ...held, ...kept.slice(1)] : [...held, ...kept]);
 }
 
 /** How a job of an approved day went. */

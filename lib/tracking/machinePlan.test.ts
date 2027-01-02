@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isRough, workKey, type ApprovedJob, type Placed, type Resource, type Speed, type Work } from "@/lib/domain/machinePlan";
-import { approvedKey, byProposal, dayJobs, machinePlanOf, makersOf, outcomeOf, routeMachines, speedsOf, type MadeRow, type PlanInput } from "./machinePlan";
+import { approvedKey, byProposal, dayJobs, machinePlanOf, makersOf, outcomeOf, routeMachines, speedsOf, stillOf, type MadeRow, type PlanInput } from "./machinePlan";
 
 // Orders, models and quantities are made up.
 const DAYS = ["2027-01-03", "2027-01-04", "2027-01-05"];
@@ -42,10 +42,15 @@ describe("ADR 0153: which machine takes it (R044)", () => {
   it("is one of its route that did make the part; a part none made goes to any of them", () => {
     const may = makersOf([made("2027-01-01", "L1", 60), made("2027-01-01", "L2", 40), made("2027-01-01", "Saw", 2)]);
     expect(may({ line: "TR", component: "Tank", part: "1" }, ["L1", "L2", "Saw", "Tube"])).toEqual(["L1", "L2"]);
-    expect(may({ line: "TR", component: "Tank", part: "9" }, ["L1", "Saw"])).toEqual(["L1", "Saw"]);
+    expect(may({ line: "TR", component: "Core", part: "9" }, ["L1", "Saw"])).toEqual(["L1", "Saw"]);
   });
   it("reads a route's words as the papers write a machine", () => {
     expect(routeMachines(["Laser 1", "B4-10"], ["Laser 1 (B4-09)", "Laser 2 (B4-10)", "Saw"])).toEqual(["Laser 1 (B4-09)", "Laser 2 (B4-10)"]);
+  });
+  it("goes, where nobody made the part yet, to who made its component", () => {
+    const may = makersOf([made("2027-01-01", "L1", 60), made("2027-01-01", "L2", 40)]), route = ["L1", "L2", "Saw"];
+    expect(may({ line: "TR", component: "Tank", part: "9" }, route)).toEqual(["L1", "L2"]);
+    expect(may({ line: "TR", component: "Core", part: "9" }, route)).toEqual(route);
   });
   it("goes to the machine that has it finished first", () => {
     const p = plan([work("A", 300, { rank: 1 }), work("B", 100, { rank: 2 }), work("C", 50, { rank: 3 })], { resources: [machine("L1"), machine("L2")], speed: { L1: 100, L2: 50 } });
@@ -59,11 +64,11 @@ describe("ADR 0153: which machine takes it (R044)", () => {
     expect(alone.resources[0].daysToClear).toBeNull();
   });
   it("gives a stopped machine's work to the rest of its route, though no other made it lately (R044)", () => {
-    const makers = makersOf([made("2027-01-01", "L1", 95), made("2027-01-01", "L2", 5)]), route = ["L1", "L2"], a = work("A", 100, { parts: [{ key: "1", name: "Wall", left: 100 }] });
-    const on = (stopped: string | null, placed = new Map<string, Placed[]>()) => plan([a], { resources: [machine("L1", { stopped }), machine("L2")], routeOf: () => route, mayOf: (_, x) => makers({ line: "TR", component: "Tank", part: x.key }, route), placed }).resources.map((r) => r.jobs.length);
-    expect(on(null)).toEqual([1, 0]);
-    expect(on("2027-01-02")).toEqual([0, 1]);
-    expect(on("2027-01-02", new Map([["L1", [{ work: a.key, parts: "" }]]]))).toEqual([0, 1]);
+    const makers = makersOf([made("2027-01-01", "L1", 95), made("2027-01-01", "L2", 5)]), route = ["L1", "L2", "Fast"], a = work("A", 100, { parts: [{ key: "1", name: "Wall", left: 100 }] });
+    const on = (stopped: string | null, placed = new Map<string, Placed[]>()) => plan([a], { resources: [machine("L1", { stopped }), machine("L2"), machine("Fast")], speed: { L1: 100, L2: 50, Fast: 900 }, routeOf: () => route, mayOf: (_, x, among) => makers({ line: "TR", component: "Tank", part: x.key }, among ?? route), placed }).resources.map((r) => r.jobs.length);
+    expect(on(null)).toEqual([1, 0, 0]);
+    expect(on("2027-01-02")).toEqual([0, 1, 0]);
+    expect(on("2027-01-02", new Map([["L1", [{ work: a.key, parts: "" }]]]))).toEqual([0, 1, 0]);
   });
   it("keeps a component together where its parts may go to one machine", () => {
     const w = work("A", 0, { parts: [{ key: "1", name: "Wall", left: 50 }, { key: "2", name: "Lug", left: 30 }] });
@@ -131,12 +136,29 @@ describe("ADR 0153: an approved day (R046)", () => {
   const kept = (w: Work, amount: number): ApprovedJob => ({ work: w.key, line: "TR", mo: w.mo, bom: w.bom, component: w.component, stage: w.stage, parts: "", partNames: "", amount, unit: "pcs" });
   it("stays as it was approved when a later order comes, and the days after it go around it", () => {
     const p = plan([a, b], { approved: new Map([[approvedKey("L1", DAYS[0]), [kept(a, 100)]]]) });
-    expect(days(p)).toEqual([["A", 100, 0, 30, 0], ["B", 0, 100, 0, 0]]);
+    expect(days(p)).toEqual([["A", 100, 30, 0, 0], ["B", 0, 70, 30, 0]]);
     expect(p.resources[0].jobs[0].fixed).toEqual([true, false, false]);
   });
   it("can give what is left of a job to another machine, the approved part staying", () => {
     const p = plan([a], { resources: [machine("L1"), machine("L2")], approved: new Map([[approvedKey("L1", DAYS[0]), [kept(a, 100)]]]), placed: new Map([["L2", [{ work: a.key, parts: "" }]]]) });
     expect([days(p, 0), days(p, 1)]).toEqual([[["A", 100, 0, 0, 0]], [["A", 0, 30, 0, 0]]]);
+  });
+  it("adds up when one part's days are approved on two machines, whichever stands first", () => {
+    const w = work("A", 0, { parts: [{ key: "1", name: "Wall", left: 150 }, { key: "2", name: "Lug", left: 230 }] });
+    for (const names of [["L1", "L2"], ["L2", "L1"]]) {
+      const resources = names.map((n) => machine(n)), on = (m: string) => new Map<string, Placed[]>([[m, [{ work: w.key, parts: "" }]]]), total = (p: ReturnType<typeof plan>) => p.resources.flatMap((r) => r.jobs).reduce((n, j) => n + j.amount, 0);
+      const one = dayJobs(plan([w], { resources, placed: on("L1") }), DAYS[0]).find((r) => r.resource === "L1")!.jobs, first = new Map([[approvedKey("L1", DAYS[0]), one]]), moved = plan([w], { resources, placed: on("L2"), approved: first });
+      const two = dayJobs(moved, DAYS[1]).find((r) => r.resource === "L2")!.jobs, both = plan([w], { resources, placed: on("L2"), approved: new Map([...first, [approvedKey("L2", DAYS[1]), two]]) });
+      expect([total(moved), total(both)]).toEqual([380, 380]);
+    }
+  });
+  it("finishes what is left of an approved job before a later order", () => {
+    const late = work("N", 100, { daysLate: 90 }), h = work("H", 300);
+    expect(days(plan([h, late], { approved: new Map([[approvedKey("L1", DAYS[0]), [kept(h, 100)]]]) }))).toEqual([["H", 100, 100, 100, 0], ["N", 0, 0, 0, 100]]);
+    expect(days(plan([h, late], { placed: new Map([["L1", [{ work: late.key, parts: "" }]]]), approved: new Map([[approvedKey("L1", DAYS[0]), [kept(h, 100)]]]) }))).toEqual([["H", 100, 0, 100, 100], ["N", 0, 100, 0, 0]]);
+  });
+  it("takes what was made off an approved job's parts, in their turn", () => {
+    expect(stillOf({ ...kept(a, 100), each: [["1", 60], ["2", 40]] }, 70)).toMatchObject({ amount: 30, each: [["1", 0], ["2", 30]] });
   });
   it("shows what was approved on a machine that left the list, and plans it on no other", () => {
     const p = plan([a], { resources: [machine("L2"), machine("L1", { gone: true })], mayOf: () => ["L2"], routeOf: () => ["L2"], approved: new Map([[approvedKey("L1", DAYS[0]), [kept(a, 130)]]]) });

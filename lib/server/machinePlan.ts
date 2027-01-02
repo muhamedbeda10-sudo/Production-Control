@@ -6,7 +6,7 @@ import { componentName, PLAN_PARTS } from "@/lib/domain/componentName";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { factoryDayISO, isoOf, parseISODate, serialOf, toISODate } from "@/lib/domain/dates";
 import { formatDayShort } from "@/lib/domain/format";
-import { PRODUCT_LINES, screenLineOf, shopOf, type ProductLine } from "@/lib/domain/lines";
+import { PRODUCT_LINES, screenLineOf, type ProductLine } from "@/lib/domain/lines";
 import { PLAN_DAYS, stationKey, workKey, type ApprovedJob, type DayOutcome, type MachinePlan, type Measure, type Placed, type Resource, type Speed, type Work, type WorkPart } from "@/lib/domain/machinePlan";
 import { planRowKey } from "@/lib/domain/orderBoard";
 import { mbKindOfProduct, mbPiecesOfPlanPart } from "@/lib/domain/rules/meterBoxPieces";
@@ -19,7 +19,7 @@ import { FINS, stationListOf, type Station } from "@/lib/domain/stationList";
 import type { CrewInput, MoveInput, QueueInput } from "@/lib/schemas/machinePlan";
 import { isOff } from "@/lib/tracking/engine";
 import { machineName } from "@/lib/tracking/machineDays";
-import { approvedKey, dayJobs, machinePlanOf, makersOf, outcomeOf, routeMachines, speedsOf, type DayMade, type MadeRow } from "@/lib/tracking/machinePlan";
+import { approvedKey, dayJobs, machinePlanOf, makersOf, outcomeOf, routeMachines, speedsOf, stillOf, type DayMade, type MadeRow } from "@/lib/tracking/machinePlan";
 import { monthName } from "@/lib/tracking/oldTracker";
 import { rowDept } from "@/lib/tracking/paperGrid";
 import { paperPartOf, RECORDED_AS, STATION_STAGE } from "@/lib/tracking/panelSays";
@@ -68,7 +68,7 @@ function madeOf(e: LogEntry): MadeRow[] {
 interface Base {
   today: string; papersTo: string | null; days: string[]; works: Work[]; machines: { name: string; centre: string }[];
   stations: { key: string; stage: string; line: ProductLine }[];
-  mayOf: (w: Work, x: WorkPart) => string[]; routeOf: (w: Work, x: WorkPart) => string[];
+  mayOf: (w: Work, x: WorkPart, among?: readonly string[]) => string[]; routeOf: (w: Work, x: WorkPart) => string[];
   speeds: (machine: string, line?: string) => Record<Measure, Speed | null>; paceOf: (w: Work) => Speed | null;
 }
 
@@ -126,7 +126,7 @@ const baseOf = oncePerInputs(async (): Promise<Base | null> => {
   const paces = new Map((queues?.rows ?? []).map((q) => [`${q.line}|${lc(q.component)}|${lc(String(planStageOf(q.stage)))}`, q]));
   return {
     today, papersTo, days, works, machines, stations: [...stations.values()], routeOf,
-    mayOf: (w, x) => { const route = routeOf(w, x); return isStation(w) ? route : makers({ line: w.line, component: w.component, part: x.key }, route); },
+    mayOf: (w, x, among) => { const route = among ? [...among] : routeOf(w, x); return isStation(w) ? route : makers({ line: w.line, component: w.component, part: x.key }, route); },
     // a target set for the machine itself, never its line's: a machine's target counts pieces as the papers write them
     speeds: speedsOf(made, (m) => TARGET_LINES.map((line) => targetRowOn(targets, { line, machine: m }, days[0])).find((r) => r?.machine && r.perDay)?.perDay ?? null),
     paceOf: (w) => { const q = paces.get(`${w.line}|${lc(w.component)}|${lc(String(planStageOf(w.stage)))}`); return q?.pace && (q.byTarget || q.paperDays >= PAPER_DAYS.enough) ? { perDay: q.pace, days: q.paperDays, byTarget: q.byTarget } : null; },
@@ -158,15 +158,15 @@ const PAPERS_BACK = 7;
 async function planNow(tx: Pick<typeof prisma, "machineQueue" | "machineDayPlan" | "machineDowntime"> = prisma) {
   const base = await baseOf();
   if (!base) throw new UserError("The tracking data is not loaded yet: try again in a minute.");
-  const first = base.days[0], papersTo = base.papersTo ?? "2000-01-01", [queues, all, stops] = await Promise.all([
+  const papersTo = base.papersTo ?? "2000-01-01", [queues, all, stops] = await Promise.all([
     tx.machineQueue.findMany(), tx.machineDayPlan.findMany({ where: { day: { gt: day0(addDaysISO(papersTo, -PAPERS_BACK)) } }, orderBy: [{ day: "asc" }, { id: "asc" }] }),
     tx.machineDowntime.findMany({ where: { isOpen: true }, select: { date: true, customName: true, machine: { select: { name: true } } }, orderBy: { date: "asc" } }),
   ]);
   // a day some department's papers are still out on: what they have not shown yet counts as made, as on a day with none in
   const kept = all.filter((k) => toISODate(k.day) > papersTo), began = Map.groupBy(all.filter((k) => toISODate(k.day) <= papersTo), (k) => toISODate(k.day));
-  const out = (await Promise.all([...began].map(([day, rows]) => wentOfDay(day, rows)))).flatMap((d) => d?.jobs.filter((j) => j.waits).map((j) => ({ ...j, amount: j.amount - j.made })) ?? []);
+  const out = (await Promise.all([...began].map(async ([day, rows]) => { const owed = await owedPapers(day); return owed && notIn(owed).length ? wentOfDay(day, rows) : null; }))).flatMap((d) => d?.jobs.filter((j) => j.waits).map((j) => stillOf(j, j.made)) ?? []);
   // an approved day is shown though it was made a day off since
-  const days = [...new Set([...base.days, ...kept.map((k) => toISODate(k.day)).filter((d) => d >= first)])].sort();
+  const days = [...new Set([...base.days, ...kept.map((k) => toISODate(k.day)).filter((d) => d >= base.today)])].sort();
   const of = new Map(queues.map((q) => [q.machine, q])), stood = new Map<string, string>();
   for (const s of stops) { const k = lc(machineName(s.machine?.name ?? s.customName ?? "")); if (!stood.has(k)) stood.set(k, toISODate(s.date)); }
   const resources: Resource[] = [
@@ -186,7 +186,7 @@ async function planNow(tx: Pick<typeof prisma, "machineQueue" | "machineDayPlan"
     speedOf: (r, w) => (r.kind === "station" ? base.paceOf(w) : base.speeds(r.key, w.line)[w.unit]),
     placed: new Map(queues.map((q) => [q.machine, placedOf(q.jobs)])),
     approved: new Map(kept.filter((k) => shown.has(toISODate(k.day))).map((k) => [approvedKey(k.machine, toISODate(k.day)), approvedOf(k.jobs)])),
-    awaited: [...out, ...kept.filter((k) => toISODate(k.day) < first).flatMap((k) => approvedOf(k.jobs))],
+    awaited: [...out, ...kept.filter((k) => !shown.has(toISODate(k.day))).flatMap((k) => approvedOf(k.jobs))],
   });
   return { base, queues, kept, plan };
 }
@@ -239,7 +239,7 @@ async function wentOfDay(day: string, kept: readonly MachineDayPlan[]): Promise<
   // the papers name a machine without what stands in brackets behind it
   const names = new Map(planned.map((p) => [lc(machineName(p.resource)), p.resource])), { jobs, beside } = outcomeOf(planned.map((p) => ({ ...p, jobs: p.jobs.map((j) => ({ ...j, stage: stageWord(j.stage) })) })), made.flatMap((m) => { const r = names.get(lc(machineName(m.resource))); return r ? [{ ...m, resource: r }] : []; }));
   const owed = read && jobs.some((j) => j.made < j.amount) ? await owedPapers(day) : null, missing = owed ? notIn(owed) : [];
-  const waits = (j: (typeof jobs)[number]) => read && j.made < j.amount && missing.some((m) => { const line = screenLineOf(m.line); return (!line || shopOf(line) === shopOf(j.line)) && m.dept === rowDept({ stage: j.stage, machine: j.resource === stationKey(j.stage, j.line) ? "" : j.resource, part: j.component, line: j.line }); });
+  const waits = (j: (typeof jobs)[number]) => read && j.made < j.amount && missing.some((m) => { const line = screenLineOf(m.line); return (!line || line === j.line) && m.dept === rowDept({ stage: j.stage, machine: j.resource === stationKey(j.stage, j.line) ? "" : j.resource, part: j.component, line: j.line }); });
   return { day, read, approvedBy: kept[0].approvedBy, approvedAt: kept[0].createdAt.toISOString(), jobs: jobs.map((j) => ({ ...j, waits: waits(j) })), beside };
 }
 /** A box's Pressing stands in its Bending, as the plans count it. */
@@ -256,7 +256,7 @@ const jsonOf = (x: readonly unknown[]) => x as unknown as Prisma.InputJsonValue;
 
 /** Puts a machine's jobs in the turn a person gave them; an empty list gives the queue back to the app's own order. */
 export async function arrangeQueue(q: QueueInput, by: By): Promise<{ version: number }> {
-  await baseOf();
+  await planNow(); // the engine's runs, before the lock
   return locked(async (tx) => {
     const { plan } = await planNow(tx), r = resourceOf(plan, q.machine);
     if (!r) throw new UserError(`${q.machine} is not in the plan: refresh the page.`, "stale");
@@ -265,13 +265,15 @@ export async function arrangeQueue(q: QueueInput, by: By): Promise<{ version: nu
     if (q.jobs.length && !jobs.length) throw new UserError("None of these jobs is on the machine now: refresh the page.", "stale");
     const was = await tx.machineQueue.findUnique({ where: { machine: q.machine } });
     if ((was?.version ?? 0) !== q.version) throw new UserError(STALE, "conflict");
+    // what stands on it by hand and works elsewhere while it stands still keeps its place behind
+    if (r.stopped && jobs.length) jobs.push(...placedOf(was?.jobs ?? []).filter((j) => !here.has(j.work)));
     return tx.machineQueue.upsert({ where: { machine: q.machine }, create: { machine: q.machine, jobs: jsonOf(jobs), updatedBy: by.name }, update: { jobs: jsonOf(jobs), version: { increment: 1 }, updatedBy: by.name }, select: { version: true } });
   });
 }
 
 /** Gives a job to another machine of its route, first in its queue; it leaves the one it was on. */
 export async function moveJob(m: MoveInput, by: By): Promise<void> {
-  await baseOf();
+  await planNow(); // the engine's runs, before the lock
   await locked(async (tx) => {
     const { plan } = await planNow(tx), from = resourceOf(plan, m.from), to = resourceOf(plan, m.to), job = from?.jobs.find((j) => j.work === m.job.work);
     if (!from || !to || !job) throw new UserError("That job is not on the machine now: refresh the page.", "stale");
@@ -279,6 +281,7 @@ export async function moveJob(m: MoveInput, by: By): Promise<void> {
     const i = plan.days.findIndex((_, n) => job.fixed[n] && job.days[n] > 0);
     if (i >= 0 && !job.leftParts.length) throw new UserError(`All of it is approved on ${m.from} for ${formatDayShort(plan.days[i])}: take that day back first.`);
     if (m.from === m.to || !job.may.includes(m.to)) throw new UserError(`${m.to} is not on the route of this work.`);
+    if (to.stopped) throw new UserError(`${m.to} stands still since ${formatDayShort(to.stopped)}.`);
     const rows = new Map((await tx.machineQueue.findMany({ where: { machine: { in: [m.from, m.to] } } })).map((r) => [r.machine, r])), there = placedOf(rows.get(m.to)?.jobs ?? []), same = there.find((j) => j.work === job.work);
     // the parts of it that stand there already come along with it
     const parts = job.parts === "" || same?.parts === "" ? "" : [...new Set([...(same?.parts.split(",") ?? []), ...job.parts.split(",")])].filter(Boolean).join(",");
@@ -290,7 +293,7 @@ export async function moveJob(m: MoveInput, by: By): Promise<void> {
 
 /** How many people a machine or a station takes, by day and by night. */
 export async function setCrew(c: CrewInput, by: By): Promise<void> {
-  await baseOf();
+  await planNow(); // the engine's runs, before the lock
   await locked(async (tx) => {
     if (!resourceOf((await planNow(tx)).plan, c.machine)) throw new UserError(`${c.machine} is not in the plan: refresh the page.`, "stale");
     await tx.machineQueue.upsert({ where: { machine: c.machine }, create: { machine: c.machine, crewDay: c.day, crewNight: c.night, updatedBy: by.name }, update: { crewDay: c.day, crewNight: c.night, updatedBy: by.name } });
@@ -299,7 +302,7 @@ export async function setCrew(c: CrewInput, by: By): Promise<void> {
 
 /** Approves a day as the page showed it: its jobs are kept as they stand and the plan goes on around them. */
 export async function approveDay(a: { day: string; stamp: string }, by: By): Promise<{ machines: number; jobs: number }> {
-  await baseOf(); // the engine's run, before the lock
+  await planNow(); // the engine's runs, before the lock
   return locked(async (tx) => {
     const { kept, plan } = await planNow(tx), has = new Set(kept.map((k) => toISODate(k.day))), next = plan.days.find((d) => !has.has(d));
     if (has.has(a.day)) throw new UserError(`${formatDayShort(a.day)} is approved already.`, "conflict");

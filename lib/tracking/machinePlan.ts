@@ -39,20 +39,21 @@ export function speedsOf(rows: readonly MadeRow[], target: (machine: string) => 
 /** A machine that made under this share of a part's pieces is not one that makes it. */
 const MAKES = 0.1;
 /** The machines that may take a part: those its route names that are in use, narrowed to the ones that did make it. A part
- *  none of them made yet may go to any. */
+ *  none of them made yet goes by who made its component, and with none of that either it may go to any. */
 export function makersOf(rows: readonly MadeRow[]): (at: { line: string; component: string; part: string }, route: readonly string[]) => string[] {
   const made = new Map<string, Map<string, number>>();
-  for (const r of rows) {
-    const k = [r.line, lc(r.component), r.part].join("|"), on = made.get(k) ?? new Map<string, number>(), m = lc(machineName(r.machine));
+  for (const r of rows) for (const part of [r.part, null]) {
+    const k = JSON.stringify([r.line, lc(r.component), part]), on = made.get(k) ?? new Map<string, number>(), m = lc(machineName(r.machine));
     on.set(m, (on.get(m) ?? 0) + r.amount);
     made.set(k, on);
   }
   return (at, route) => {
-    const on = made.get([at.line, lc(at.component), at.part].join("|"));
-    if (!on) return [...route];
-    const of = (m: string) => on.get(lc(machineName(m))) ?? 0, all = route.reduce((n, m) => n + of(m), 0);
-    const did = route.filter((m) => of(m) > 0 && of(m) >= all * MAKES);
-    return did.length ? did : [...route];
+    for (const part of [at.part, null]) {
+      const on = made.get(JSON.stringify([at.line, lc(at.component), part])), of = (m: string) => on?.get(lc(machineName(m))) ?? 0, all = route.reduce((n, m) => n + of(m), 0);
+      const did = route.filter((m) => of(m) > 0 && of(m) >= all * MAKES);
+      if (did.length) return did;
+    }
+    return [...route];
   };
 }
 /** The machines in use that a route's words name ("Bodor 1 (B4-09)" is also "Bodor 1" or "B4-09"). */
@@ -72,7 +73,7 @@ export const byProposal = (a: Work, b: Work): number =>
 export interface PlanInput {
   /** The working days shown, the first first. */ days: readonly string[];
   resources: readonly Resource[]; works: readonly Work[];
-  /** The machines a part may go to; for a station's work, that station. */ mayOf: (w: Work, part: WorkPart) => string[];
+  /** The machines a part may go to, of its route or `among` those given; for a station's work, that station. */ mayOf: (w: Work, part: WorkPart, among?: readonly string[]) => string[];
   /** Every machine on the part's route, for one moved there by hand. */ routeOf: (w: Work, part: WorkPart) => string[];
   speedOf: (resource: Resource, w: Work) => Speed | null;
   /** A machine's speeds, for its head. */ speeds: (resource: Resource) => Record<Measure, Speed | null>;
@@ -93,6 +94,8 @@ export function machinePlanOf(p: PlanInput): MachinePlan {
   const left = new Map(p.works.map((w) => [w.key, new Map(w.parts.map((x) => [x.key, x.left]))]));
   const take = (j: ApprovedJob) => {
     const of = left.get(j.work);
+    // just the parts it was approved with: what was made of them since is no more of the other parts
+    if (j.each) { for (const [key, n] of j.each) if (of?.has(key)) of.set(key, Math.max(0, of.get(key)! - n)); return; }
     let n = j.amount;
     const own = new Set(partKeys(j.parts));
     for (const key of of ? [...of.keys()].filter((x) => !own.size || own.has(x)) : []) { const has = of!.get(key) ?? 0, got = Math.min(has, n); of!.set(key, has - got); n -= got; }
@@ -134,7 +137,7 @@ export function machinePlanOf(p: PlanInput): MachinePlan {
     const free = w.parts.filter((x) => !taken.get(w.key)?.has(x.key)), groups = new Map<string, { may: string[]; parts: WorkPart[] }>();
     for (const x of free) {
       // the machines that made it; where all of them stand still, any other of its route
-      const made = p.mayOf(w, x).filter((m) => at.has(m)), on = made.filter(runs), other = on.length ? on : elsewhere(w, x), may = other.length ? other : made, k = may.join("\n"), g = groups.get(k);
+      const made = p.mayOf(w, x).filter((m) => at.has(m)), on = made.filter(runs), rest = on.length ? [] : elsewhere(w, x), known = rest.length ? p.mayOf(w, x, rest).filter((m) => rest.includes(m)) : [], other = on.length ? on : known.length ? known : rest, may = other.length ? other : made, k = may.join("\n"), g = groups.get(k);
       if (g) g.parts.push(x); else groups.set(k, { may, parts: [x] });
     }
     // a component stays together where it can: the parts with the fewest machines first, the others join them
@@ -151,7 +154,9 @@ export function machinePlanOf(p: PlanInput): MachinePlan {
 
   // 3. the days: each machine works its queue at its speed, past the days that are approved
   const resources = p.resources.map((r): ResourcePlan => {
-    const mine = drafts.filter((d) => d.resource === r.key), open = p.days.map((_, i) => i).filter((i) => !frozen.get(r.key)![i]), time = new Map<string, number>(), seen = new Set<string>();
+    // what is left of a job a day of which is approved is finished before another one starts, but for those a person put first
+    const begunOn = (d: Draft) => { const i = (fixed.get(`${r.key}\n${d.work.key}`) ?? []).findIndex((n) => n > 0); return i < 0 ? p.days.length : i; };
+    const mine = drafts.filter((d) => d.resource === r.key).sort((a, b) => Number(b.byHand) - Number(a.byHand) || (a.byHand ? 0 : begunOn(a) - begunOn(b))), open = p.days.map((_, i) => i).filter((i) => !frozen.get(r.key)![i]), time = new Map<string, number>(), seen = new Set<string>();
     const speeds = p.speeds(r), load = p.days.map(() => 0);
     let known = 0, noDays = 0;
     const jobs = mine.map((d): Job => {
@@ -205,11 +210,17 @@ function jobOf(resource: string, w: Work, d: Draft, parts: readonly WorkPart[], 
   };
 }
 
+/** What of an approved job its papers have not shown yet: what was made comes off its parts in their turn. */
+export function stillOf<J extends ApprovedJob>(j: J, made: number): J {
+  let gone = made;
+  return { ...j, amount: Math.max(0, j.amount - made), ...(j.each && { each: j.each.map(([key, n]): [string, number] => { const off = Math.min(gone, n); gone -= off; return [key, n - off]; }) }) };
+}
+
 /** What approving a day keeps, by machine: its jobs as they stand on that day, those with nothing on it left out. */
 export function dayJobs(plan: MachinePlan, day: string): { resource: string; jobs: ApprovedJob[] }[] {
   const i = plan.days.indexOf(day);
   return i < 0 ? [] : plan.resources.flatMap((r) => {
-    const jobs = r.jobs.filter((j) => j.days[i] > 0).map((j): ApprovedJob => { const parts = partsOfDay(j, i); return { work: j.work, line: j.line, mo: j.mo, bom: j.bom, component: j.component, stage: j.stage, parts: partsText(parts.map((x) => x.key)), partNames: namesOf(parts), amount: j.days[i], unit: j.unit }; });
+    const jobs = r.jobs.filter((j) => j.days[i] > 0).map((j): ApprovedJob => { const parts = partsOfDay(j, i); return { work: j.work, line: j.line, mo: j.mo, bom: j.bom, component: j.component, stage: j.stage, parts: partsText(parts.map((x) => x.key)), partNames: namesOf(parts), amount: j.days[i], unit: j.unit, each: parts.map((x) => [x.key, x.left]) }; });
     return jobs.length ? [{ resource: r.key, jobs }] : [];
   });
 }

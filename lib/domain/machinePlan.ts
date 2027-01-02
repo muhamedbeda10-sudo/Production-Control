@@ -36,7 +36,7 @@ export interface Resource {
 /** A job as a person put it on a machine: which work, and which of its parts ("" = all of them). */
 export interface Placed { work: string; parts: string }
 /** A job on an approved day, kept as it was approved. */
-export interface ApprovedJob { work: string; line: ProductLine; mo: string; bom: string; component: string; stage: string; parts: string; partNames: string; amount: number; unit: Measure }
+export interface ApprovedJob { work: string; line: ProductLine; mo: string; bom: string; component: string; stage: string; parts: string; partNames: string; amount: number; unit: Measure; /** How much of each part, by its key. */ each?: [string, number][] }
 
 export interface Job {
   /** The machine and the work: one row of the page. */ key: string; resource: string; work: string;

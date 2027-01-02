@@ -95,7 +95,8 @@ const moveCard: ActionDef<{ work: string; from: string; to: string }> = {
     if (!j) return `That job is not on ${from.key} now. Read get_machine_plan again.`;
     const to = j.may.find((m) => m !== from.key && m.toLowerCase() === i.to.trim().toLowerCase()), still = feed.still.find((s) => s.machine === to);
     if (!to) return `${i.to} is not on the route of this work. It may go to: ${j.may.filter((m) => m !== from.key).join(", ") || "no other machine"}.`;
-    return { title: `${j.bom || j.mo} to ${to}`, summary: `${jobWords(j)}. First on ${to}${still ? `, which stands still since ${formatDayShort(still.since)}` : ""}.`, changes: [{ label: `${doWord(j)} ${componentName(j.component)} of ${j.bom || j.mo}`, before: from.key, after: to }], risk: "low", snapshot: { job: { work: j.work, parts: j.parts }, from: from.key, to } };
+    if (still) return `${to} stands still since ${formatDayShort(still.since)}.`;
+    return { title: `${j.bom || j.mo} to ${to}`, summary: `${jobWords(j)}. First on ${to}.`, changes: [{ label: `${doWord(j)} ${componentName(j.component)} of ${j.bom || j.mo}`, before: from.key, after: to }], risk: "low", snapshot: { job: { work: j.work, parts: j.parts }, from: from.key, to } };
   },
   async execute(_i, by, snapshot) {
     const m = moveSchema.parse(snapshot);
