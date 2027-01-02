@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import "@/tests/in2026";
 import type { WeeklyPlanTracker } from "@/lib/domain/weeklyPlanView";
 import type { MonthPlan } from "./planHistory";
 import { lateLines, lateTitle, perDay, planChanges, planGrew, planRoad, roadsTitle, weekDaysTitle, weekSays, weekTitle, type LinePlan } from "./planRoads";

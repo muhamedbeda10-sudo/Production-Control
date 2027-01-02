@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import "@/tests/in2026";
 import type { FinishRow } from "./componentFlow";
 import type { NeedPart, NeedRow, NeedStage } from "./orderNeeds";
 import type { OrderEnd } from "@/lib/domain/orderEnd";

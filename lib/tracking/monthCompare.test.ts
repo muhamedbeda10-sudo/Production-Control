@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import "@/tests/in2026";
 import { addDaysISO } from "@/lib/domain/dateSlicer";
 import { deptTitle, deptsCompared, handedOver, handedTitle, lastSides, leftWords, monthSides, sideNames, sidesOf, sidesWords } from "./monthCompare";
 

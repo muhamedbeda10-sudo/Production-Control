@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { HadiProvider } from "hadi-ui";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import "@/tests/in2026";
 import { needsLook, sinceSays } from "@/components/pages/assistant/Opening";
 import { shutOf } from "@/components/pages/assistant/OwnAnswers";
 import { turnsOf as turns } from "@/components/pages/assistant/turns";

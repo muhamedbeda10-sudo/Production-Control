@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import "@/tests/in2026";
 import { auditLine, restoreData, restoreRefusal, VIA_RESTORE, type AuditRow } from "./audit";
 
 const row = (over: Partial<AuditRow>): AuditRow => ({
