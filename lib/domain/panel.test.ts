@@ -16,7 +16,8 @@ describe("ADR 0145: what opens beside a page", () => {
     expect(besideOf(order, "/trace?mo=PF01/MO/1&day=2026-01-02")).toBeNull();
     expect(besideOf(order, "/trace?mo=PF01/MO/2")?.kind).toBe("order");
     expect(besideOf("/records", "/records?q=Saw")).toBeNull();
-    expect(besideOf("/today", "/today?open=m:Saw")).toBeNull();
+    expect(besideOf("/today?view=machines", "/today?view=machines&open=m:Saw")).toBeNull();
+    expect(besideOf("/today", "/today?view=machines&open=m:Saw")).toMatchObject({ kind: "machine" });
     expect(besideOf("/orders?view=station", "/orders?line=TR&view=station&at=Painting")).toBeNull();
   });
   it("stands in the page's address and comes out of it whole", () => {

@@ -63,7 +63,7 @@ export function DayTreePage({ d, floor }: { d: PageDay; floor: boolean }) {
   return (
     <Beside name="day-tree" panel={paper?.recording ? <PaperBeside key={paper.recording} of={paper} day={d.day} onClose={() => setPaper(null)} /> : undefined}>
       <QuietHead>What did the day&apos;s papers come to?</QuietHead>
-      <Strip label="Records" views={<DayTabs here="rows" records floor={floor} />} sub={<RowsInside here="rows" counts={counts} />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
+      <Strip label="Records" views={<DayTabs here="rows" records floor={floor} />} sub={<RowsInside here="rows" records floor={floor} counts={counts} />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
         on={(line ? 1 : 0) + (needle ? 1 : 0)} onClear={() => { setLine(""); setQ(""); }} find={{ label: "Search a BoM", placeholder: "BoM or component", value: q, onChange: setQ }} print={{ run: print, off: !boms.length }} excel={{ run: excel, off: !boms.length }} />
       <RowsOrTree tree day={d.day} />
       <Page>{body()}</Page>

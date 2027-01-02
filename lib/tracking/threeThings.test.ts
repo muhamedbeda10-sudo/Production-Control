@@ -16,7 +16,7 @@ const all: ThingsFrom = {
 describe("the three things of the day (R033, made-up figures)", () => {
   it("in their order: who holds the most late orders, the request most past its day, the longest known queue", () => {
     expect(threeThings(all).map((t) => [t.kind, t.line, t.to, t.bom, t.figure, t.title, t.says, t.href])).toEqual([
-      ["late", "TR", "Welding", "B7", 2, "Ask welding: 2 late orders", "The latest is B7, 12 days late, 4 left", "/orders?line=TR"],
+      ["late", "TR", "Welding", "B7", 2, "Ask welding: 2 late orders", "The oldest is B7, 12 days late, 4 left", "/orders?line=TR"],
       ["ask", "TR", "Painting", "B2", 4, "Painting did not bring 6 tanks", "B2, asked for by 6 Dec, 2 of 6 came, and 1 more request past its day", "/orders?view=asked"],
       ["queue", "MB", "Bending", "", 48.2, "Bending has 48 days of work waiting", "Meter boxes: 9 cases, papers on 9 of 10 days", "/orders?line=MB&view=station&at=Bending"],
     ]);

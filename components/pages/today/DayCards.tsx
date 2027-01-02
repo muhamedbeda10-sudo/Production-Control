@@ -1,25 +1,22 @@
 "use client";
 
-import { Suspense, use, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Link, Loading, Notice, Status, useToast } from "hadi-ui";
+import { Button, Link, Notice, Status, useToast } from "hadi-ui";
 import { tickNoProduction } from "@/app/records/noProductionActions";
 import { askOfPaper, sayOfPaper } from "@/app/today/actions";
-import { lineColor } from "@/components/pages/report/look";
-import { LINE_DRAWN, LineSign, workDrawing } from "@/components/pages/PartSign";
+import { workDrawing } from "@/components/pages/PartSign";
 import { useViewHref } from "@/components/pages/records/RecordsViews";
-import { DayBars, Gauge, Slots, Tile, TileBars, Tiles } from "@/components/pages/Tile";
+import { DayBars, Slots, Tile, TileBars, Tiles } from "@/components/pages/Tile";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
-import { LINE_NAME, screenLineOf } from "@/lib/domain/lines";
-import { plansHref } from "@/lib/domain/links";
-import { dayHref, type PageDay } from "@/lib/domain/pageDay";
+import { screenLineOf } from "@/lib/domain/lines";
+import { type PageDay } from "@/lib/domain/pageDay";
 import { MARK_LINE, deptLabel, noLineSaid, type MarkLine } from "@/lib/domain/paperCells";
 import type { TodayPage as Feed } from "@/lib/server/todayPage";
-import { machineToLookAt, standing, type DayGlance } from "@/lib/tracking/dayGlance";
+import { machineToLookAt, standing } from "@/lib/tracking/dayGlance";
 import { reviewCounts } from "@/lib/tracking/logReview";
 import { ANSWER_SAID, type PaperAnswer } from "@/lib/domain/paperAnswers";
 import type { ShiftName } from "@/lib/tracking/intake";
-import { perDay, roadsTitle } from "@/lib/tracking/planRoads";
 import type { LogEntry } from "@/lib/tracking/recordingLog";
 import { OUTSIDE, OUTSIDE_LABEL, outsideOf } from "@/lib/tracking/rowPlaces";
 
@@ -30,20 +27,16 @@ const hours = (h: number) => `${formatFigure(Math.round(h * 100) / 100)} h`;
 /** Before "Show more". */
 const SHOWN = 4, ASKED = 2;
 
-/** The late orders and the month: here with the page, or on their way. */
-export type GlanceSoon = { is: DayGlance | null } | Promise<DayGlance | null>;
-/** The head of Today: what asks, one drawing each. Late orders and the month follow the page; the papers, the machines and
- *  what is recorded right stand with it. */
-export function DayCards({ page, glance, d, rows, look, canAnswer, floor, onMachine }: { page: Feed; glance: GlanceSoon; d: PageDay; rows: readonly LogEntry[]; look: readonly LogEntry[]; canAnswer: boolean; floor: boolean; onMachine: (key: string) => void }) {
+/** The head of Machines: what asks, one drawing each: the papers, the machines and what is recorded right. */
+export function DayCards({ page, d, rows, look, canAnswer, floor, onMachine }: { page: Feed; d: PageDay; rows: readonly LogEntry[]; look: readonly LogEntry[]; canAnswer: boolean; floor: boolean; onMachine: (key: string) => void }) {
   const href = useViewHref(), kinds = reviewCounts(look).kinds, outside = OUTSIDE.map((k) => ({ k, n: rows.filter((e) => outsideOf(e) === k).length }));
   const nobody = page.noAttendance.map((a) => `${deptName(a.dept)}, ${a.shift.toLowerCase()}`), off = outside.reduce((n, x) => n + x.n, 0);
   const machine = machineToLookAt(page.machines), stood = standing(page.machines), people = page.shift;
   return (
     <Tiles label="The day at a glance">
-      {page.lines.length > 0 && <Suspense fallback={<><Tile size="tall" title="Late orders"><Loading rows={5} label="Reading the late orders" /></Tile><Tile size="wide" title="The month"><Loading rows={3} label="Reading the plans" /></Tile></>}><GlanceCards of={glance} d={d} /></Suspense>}
       <Papers page={page} d={d} canAnswer={canAnswer} wide={!machine} />
-      {machine && <Tile sign={workDrawing(machine.machine, machine.centre)} title={`${machine.machine}, last 7 days`} note={`Usual day ${formatFigure(Math.round(machine.usual!))} pieces`} action={<Button onClick={() => onMachine(machine.key)}>See its days</Button>}>
-        <DayBars line={machine.usual!} days={machine.days.slice(-7).map((x) => ({ day: x.day, value: x.pieces, low: x.far === "under" }))} />
+      {machine && <Tile size="wide" sign={workDrawing(machine.machine, machine.centre)} title={`${machine.machine}, last 7 days`} note={`Usual day ${formatFigure(Math.round(machine.usual!))} pieces`} action={<Button onClick={() => onMachine(machine.key)}>See its days</Button>}>
+        <DayBars days={machine.days.slice(-7).map((x) => ({ line: machine.usual!, day: x.day, value: x.pieces, low: x.far === "under" }))} />
       </Tile>}
       {floor && <Tile size="small" sign={stood.machines[0] ? workDrawing(stood.machines[0].machine) : "press"} title={page.stopsUnread ? "Machine stops" : stood.machines.length ? "Machines that stood" : "No machine stood"} note={page.stopsUnread ? "They could not be read just now" : stood.machines.length ? `${hours(stood.hours)} in 7 days` : "In the last 7 days"} action={<Link href={href("stops", { span: "7", shift: "" })}>See the stops</Link>}>
         {stood.machines.length > 0 && <TileBars tone="warning" says={hours} items={stood.machines.slice(0, SHOWN).map((m) => ({ key: m.key, label: m.machine, value: m.hours }))} />}
@@ -65,31 +58,6 @@ export function DayCards({ page, glance, d, rows, look, canAnswer, floor, onMach
 
 /** The most of them named, the rest summed as one, so the bars add up to the title. */
 const topOf = (xs: { key: string; label: string; value: number }[]) => (xs.length <= SHOWN ? xs : [...xs.slice(0, SHOWN - 1), { key: "rest", label: "Other", value: xs.slice(SHOWN - 1).reduce((n, x) => n + x.value, 0), quiet: true }]);
-
-/** The late orders and the month's plans, as Orders and Plans say them. */
-function GlanceCards({ of, d }: { of: GlanceSoon; d: PageDay }) {
-  const g = "is" in of ? of.is : use(of);
-  if (!g) return <Tile size="wide" title="The late orders and the plans could not be read"><p>Refresh the page to try again.</p></Tile>;
-  const { late, roads } = g, plans = roads.filter((r) => r.state !== "none"), left = plans[0]?.workDays ?? 0;
-  return (
-    <>
-      <Tile size="tall" sign={LINE_DRAWN[late.lines[0]?.line ?? roads[0]?.line ?? "TR"]} title="Late orders" note={late.orders ? `${late.lines.map((l) => (late.lines.length > 1 ? `${LINE_NAME[l.line]} ${formatFigure(l.orders)}` : LINE_NAME[l.line])).join(", ")}, oldest ${some(late.oldest, "day")}` : "None is past its due day"}
-        figure={{ value: formatFigure(late.orders), of: late.orders ? `${some(late.units, "unit")} left${late.noReason ? `, ${formatFigure(late.noReason)} with no reason yet` : ""}` : "late", ...(late.orders ? { tone: "danger" } : {}) }}
-        foot={late.first && <><b>{late.first.title}: {formatFigure(late.first.orders)} of them</b><small>{some(late.first.units, "unit")} left on those</small></>} action={<Link href={dayHref("/orders", d)}>{late.orders ? "See who to call" : "See the orders"}</Link>}>
-        {late.types.length > 0 && <TileBars tone="danger" says={(n) => some(n, "order")} items={late.types.map((t) => ({ key: t.label, label: t.label, value: t.orders, quiet: t.rest }))} />}
-      </Tile>
-      <Tile size="wide" title={roadsTitle(roads)} note={left > 0 ? `${some(left, "working day")} left` : undefined} action={<Link href={dayHref(plansHref("month"), d)}>See the plans</Link>}>
-        {plans.length > 0 && <div className="tile-gauges">{plans.map((r) => (
-          <Gauge key={r.line} share={r.planned > 0 ? r.done / r.planned : null} color={lineColor(r.line)}>
-            <strong><LineSign line={r.line} size={34} />{LINE_NAME[r.line]}</strong>
-            <span>{formatFigure(r.done)} of {formatFigure(r.planned)} made</span>
-            {r.state !== "finished" && r.needs !== null && <span data-short={r.state === "short" || undefined}>Needs {perDay(r.needs)} a day{r.pace !== null && `, makes ${perDay(r.pace)}`}</span>}
-          </Gauge>
-        ))}</div>}
-      </Tile>
-    </>
-  );
-}
 
 /** The papers the day owes: a department's, or a machine's that works the shift most days (R025). */
 function Papers({ page, d, canAnswer, wide }: { page: Feed; d: PageDay; canAnswer: boolean; /** No machine stands beside it. */ wide: boolean }) {

@@ -46,12 +46,17 @@ export function Slots({ filled, owed, later = 0 }: { filled: number; owed: numbe
   return <div className="tile-slots" aria-hidden>{[...Array(filled).fill("in"), ...Array(owed).fill("owed"), ...Array(later).fill("later")].map((s: string, i) => <i key={i} data-is={s} />)}</div>;
 }
 
-/** Days side by side, each figure over its bar; a line across at the usual. */
-export function DayBars({ days, line }: { days: readonly { day: string; value: number | null; low?: boolean }[]; line?: number }) {
-  const top = Math.max(line ?? 0, 1, ...days.map((x) => x.value ?? 0));
+/** Days side by side, each figure over its bar; a line across at what the day is held against: its target, the usual. */
+export function DayBars({ days }: { days: readonly { day: string; value: number | null; low?: boolean; line?: number }[] }) {
+  const top = Math.max(1, ...days.flatMap((x) => [x.value ?? 0, x.line ?? 0]));
   return (
-    <ol className="tile-days" data-line={line ? "" : undefined} style={{ "--line": line ? line / top : 0 } as CSSProperties}>
-      {days.map((x, i) => <li key={x.day} data-now={i === days.length - 1 || undefined} data-low={x.low || undefined}><b>{x.value === null ? "–" : formatFigure(x.value)}</b><i aria-hidden><u style={{ blockSize: share(x.value ?? 0, top) }} /></i><span>{Number(x.day.slice(8))}</span></li>)}
+    <ol className="tile-days">
+      {days.map((x, i) => <li key={x.day} data-now={i === days.length - 1 || undefined} data-low={x.low || undefined} data-line={x.line ? "" : undefined} style={{ "--line": x.line ? x.line / top : 0 } as CSSProperties}><b>{x.value === null ? "–" : formatFigure(x.value)}</b><i aria-hidden><u style={{ blockSize: share(x.value ?? 0, top) }} /></i><span>{Number(x.day.slice(8))}</span></li>)}
     </ol>
   );
 }
+
+/** How far something has got: what it is, its two figures, a lying bar and a few words under it. */
+export const TileShare = ({ label, done, of, says }: { label: ReactNode; done: number; of: number; says: ReactNode }) => (
+  <div className="tile-share"><p><span>{label}</span><b>{formatFigure(done)} of {formatFigure(of)}</b></p><i aria-hidden><u style={{ inlineSize: share(done, of) }} /></i><small>{says}</small></div>
+);

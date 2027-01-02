@@ -73,3 +73,4 @@ What the owner asked for, a row each, in neutral words (the repository is public
 | A077 | LV bending no longer follows the cutting: from 29-12 on it is counted by itself | 2026-12-30 | #1452 |
 | A078 | LV welding made nothing on 29-12: said for the panels alone, beside the meter boxes welded that shift | 2026-12-30 | #1457 |
 | A079 | Plans had no simple table that says, for each plan, its orders and how far each has got; the old tracker's grid is the example | 2027-01-02 | #1459 |
+| A080 | The app's look is vague and hard to understand: Today and Orders say one thing first, in plain words, with what to do now | 2027-01-02 | #1462, #1463 |

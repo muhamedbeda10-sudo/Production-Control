@@ -14,7 +14,7 @@ import { traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { outsideGroups, type OutsideGroup, type OutsideRow } from "@/lib/tracking/outsideGroups";
 import { OUTSIDE, OUTSIDE_LABEL } from "@/lib/tracking/rowPlaces";
-import { DayTabs } from "./DayTabs";
+import { DayTabs, RowsInside } from "./DayTabs";
 import { LineFilter, Strip } from "@/components/pages/strip/Strip";
 import { Choice } from "@/components/pages/strip/Choice";
 import { useShown } from "@/components/pages/strip/useShown";
@@ -59,7 +59,7 @@ export function OutsidePage({ d, rows: all, from, span, floor, canFix }: { /** W
   return (
     <>
     {put && <ChangeDialog change={put} onClose={() => setPut(null)} onDone={(c) => { setBack(put === back ? null : undoOf(c)); setPut(null); router.refresh(); }} />}
-    <DataPage title="Outside the orders" strip={<Strip label="Outside the orders" views={<DayTabs here="machines" records floor={floor} />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
+    <DataPage title="Outside the orders" strip={<Strip label="Outside the orders" views={<DayTabs here="outside" records floor={floor} />} sub={<RowsInside here="outside" records floor={floor} />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
           filters={<Choice label="Over" all={OUTSIDE_SPANS.day} value={span === "day" ? "" : span} onChange={(v) => go({ span: v })} options={Object.entries(OUTSIDE_SPANS).filter(([value]) => value !== "day").map(([value, label]) => ({ value, label }))} />}
           on={[line, kind, span !== "day"].filter(Boolean).length} onClear={() => { setLine(""); setKind(""); }} drops={["span"]} excel={{ run: () => excel(shown()), off: !groups.length }} />}
       table={<div className="new-list">

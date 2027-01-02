@@ -26,7 +26,7 @@ export const isPageStep = (s: MacroStep): s is PageStep => s.do === "open";
 
 /** The pages a step may open, each with the views its address may name. */
 export const MACRO_PAGES: readonly { path: string; label: string; views?: Readonly<Record<string, string>> }[] = [
-  { path: "/today", label: "Today", views: { outside: "Work on no order" } },
+  { path: "/today", label: "The factory today", views: { machines: "Machines", outside: "Work on no order" } },
   { path: "/orders", label: "Who to call", views: { order: "All orders", station: "By station", now: "Working now", finished: "Finished", asked: "Asked for", handover: "Handover", delays: "Delay record" } },
   { path: "/plans", label: "The month plan", views: { month: "Will it finish", months: "Month against month", all: "Every plan", week: "The week's plan", compare: "Compare with a list" } },
   { path: "/records", label: "Records", views: { look: "To look at", rows: "All rows", papers: "Papers", attendance: "Attendance", stops: "Machine stops" } },

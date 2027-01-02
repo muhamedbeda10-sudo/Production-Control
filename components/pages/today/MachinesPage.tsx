@@ -20,7 +20,6 @@ import { WORK_CENTRE_LABEL } from "@/lib/domain/shifts";
 import type { TodayPage as Feed } from "@/lib/server/todayPage";
 import type { DeptDayRow } from "@/lib/tracking/dayDepts";
 import { machinesTitle, rowMachine, type DayMachine } from "@/lib/tracking/dayMachines";
-import type { GlanceSoon } from "./DayCards";
 import { STOOD } from "@/lib/tracking/workRules";
 import { DayTabs } from "./DayTabs";
 import { FINISHED, finishedWords, mostWords, outsideWords, shareWords, STATE } from "./dayWords";
@@ -36,9 +35,9 @@ const NONE = <span className="hd-muted">–</span>;
 const hours = (h: number) => `${formatFigure(Math.round(h * 10) / 10)} h`;
 const percent = (x: number) => { const n = Math.round(x * 100); return `${n > 0 ? "+" : n < 0 ? "−" : ""}${formatFigure(Math.abs(n))}%`; };
 
-/** Today (#1326, ADR 0141): is the day recorded right, and what did each machine make. The cards ask, the machines stand
+/** Today's machines (#1326, ADR 0141): is the day recorded right, and what did each machine make. The cards ask, the machines stand
  *  against their usual day, and under them what the day added up to. */
-export function TodayPage({ page, glance, d, canAnswer, records, floor }: { page: Feed; glance: GlanceSoon; d: PageDay; canAnswer: boolean; records: boolean; floor: boolean }) {
+export function MachinesPage({ page, d, canAnswer, records, floor }: { page: Feed; d: PageDay; canAnswer: boolean; records: boolean; floor: boolean }) {
   const r = useRecords(page.feed, d), href = useViewHref(), [open, setOpen] = useAddress("open"), [every, setEvery] = useAddress("machines");
   const goTo = useOpen(), phone = useMedia("(max-width: 640px)");
   const live = r.rows.filter((e) => !e.voided), quiet = page.machines.filter((m) => m.state === "none"), machines = every === "all" ? page.machines : page.machines.filter((m) => m.state !== "none");
@@ -70,7 +69,7 @@ export function TodayPage({ page, glance, d, canAnswer, records, floor }: { page
         <QuietHead>Is the day recorded right, and what did each machine make?</QuietHead>
         <Strip label="Today" views={<DayTabs here="machines" records={records} floor={floor} />} shift={d.shift} excel={{ run: excel }} />
         <div className="new-today">
-          {records && <DayCards page={page} glance={glance} onMachine={(key) => setOpen(`m:${key}`)} d={d} rows={live} look={live.filter(r.needsLook)} canAnswer={canAnswer} floor={floor} />}
+          {records && <DayCards page={page} onMachine={(key) => setOpen(`m:${key}`)} d={d} rows={live} look={live.filter(r.needsLook)} canAnswer={canAnswer} floor={floor} />}
           {r.error && <Notice tone="danger">{r.error}</Notice>}
           {records && (
             <Section title={machinesTitle(page.machines)} note="Pieces as the papers write them, both shifts. A cell is full at the machine's usual day">

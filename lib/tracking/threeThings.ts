@@ -4,7 +4,7 @@
 import type { AskState } from "@/lib/domain/deptAsks";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import { LINE_NAME, type ProductLine } from "@/lib/domain/lines";
-import { ordersHref, ordersNowHref } from "@/lib/domain/links";
+import { machinesHref, ordersHref, ordersNowHref } from "@/lib/domain/links";
 import { CALL_TITLE, type CallGroup, type CallTo } from "@/lib/domain/orderCalls";
 import type { MapLine } from "./factoryMap";
 import type { MissingPaper } from "./papersNudge";
@@ -28,7 +28,7 @@ function lateThing([first]: ThingsFrom["late"]): Thing | null {
   if (!first?.rows.length) return null;
   const top = first.rows[0], lines = new Set(first.rows.map((r) => r.line)), n = first.rows.length;
   return { kind: "late", line: lines.size === 1 ? top.line : null, to: DEPT[first.to] ?? "", bom: top.bom, mo: top.mo, figure: n, unit: "orders",
-    title: `${CALL_TITLE[first.to]}: ${some(n, "late order")}`, says: `The latest is ${top.bom || top.mo}, ${some(top.daysLate ?? 0, "day")} late, ${formatFigure(top.left)} left`, href: lines.size === 1 ? ordersHref("orders", top.line) : "/orders" };
+    title: `${CALL_TITLE[first.to]}: ${some(n, "late order")}`, says: `The oldest is ${top.bom || top.mo}, ${some(top.daysLate ?? 0, "day")} late, ${formatFigure(top.left)} left`, href: lines.size === 1 ? ordersHref("orders", top.line) : "/orders" };
 }
 function askThing(asks: ThingsFrom["asks"]): Thing | null {
   const missed = asks.filter((a) => a.state === "missed" || a.state === "past").sort((a, b) => a.due.localeCompare(b.due)), a = missed[0];
@@ -49,7 +49,7 @@ function paperThing(papers: ThingsFrom["papers"]): Thing | null {
   // a department's paper of a shift once, whatever lines it is for
   const owed = [...new Set(papers.missing.map((m) => `${m.dept}, ${m.shift.toLowerCase()} shift`)), ...papers.machines.map((m) => `${m.machine}, ${m.shift.toLowerCase()} shift`)];
   return { kind: "paper", line: null, to: papers.missing[0]?.dept ?? "", bom: "", mo: "", figure: owed.length, unit: "papers",
-    title: `${some(owed.length, "paper")} of ${formatDayShort(papers.day)} not in`, says: `${owed.slice(0, 3).join("; ")}${owed.length > 3 ? `; and ${owed.length - 3} more` : ""}`, href: `/today?day=${papers.day}` };
+    title: `${some(owed.length, "paper")} of ${formatDayShort(papers.day)} not in`, says: `${owed.slice(0, 3).join("; ")}${owed.length > 3 ? `; and ${owed.length - 3} more` : ""}`, href: machinesHref(papers.day) };
 }
 
 export const threeThings = (x: ThingsFrom): Thing[] => [lateThing(x.late), askThing(x.asks), queueThing(x.map), paperThing(x.papers)].filter((t) => t !== null).slice(0, 3);

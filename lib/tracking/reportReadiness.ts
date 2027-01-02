@@ -4,7 +4,7 @@
 // Everything else warns and the export goes on. No rule of its own: the findings are the engine's run, the Data quality
 // feed (lib/tracking/dataQuality.ts), the day's expected papers (papersNudge.ts) and the day's orders. Pure.
 
-import { handoverHref } from "@/lib/domain/links";
+import { handoverHref, machinesHref } from "@/lib/domain/links";
 import type { DataQuality } from "./dataQuality";
 import type { PapersOfDay } from "./papersNudge";
 import { reasonOf, NO_REASON, type MgmtRow } from "./managementReport";
@@ -65,7 +65,7 @@ export function reportReadiness(x: ReadinessInputs): Readiness {
   if (x.papers) warn("Production papers", x.papers.missing.length, `${x.papers.missing.length} of ${x.papers.expected} expected papers of ${day} not recorded: ${list(x.papers.missing.map((m) => `${m.dept} ${m.shift}`))}`, `/records?day=${x.day}`,
     { title: `${some(x.papers.missing.length, "paper")} of ${x.papers.expected} missing`, detail: list(x.papers.missing.map((m) => `${m.dept} ${m.shift}`)), go: "See them" });
   const quiet = x.machines ?? [], quietWords = list(quiet.map((m) => `${m.machine} ${m.shift}`));
-  warn("Production papers", quiet.length, `Machines that usually work and wrote nothing on ${day}: ${quietWords}`, `/today?day=${x.day}`,
+  warn("Production papers", quiet.length, `Machines that usually work and wrote nothing on ${day}: ${quietWords}`, machinesHref(x.day),
     { title: `${some(quiet.length, "machine")} with no paper`, detail: `They work this shift most days: ${quietWords}`, go: "Answer on Today" });
   warn("Attendance", x.noAttendance.length, `Production with no attendance paper (counts 0 man-hours): ${list(x.noAttendance.map((a) => `${a.dept} ${a.shift}`))}`, shifts,
     { title: `${some(x.noAttendance.length, "shift")} with no attendance`, detail: `Counts 0 man-hours: ${list(x.noAttendance.map((a) => `${a.dept} ${a.shift}`))}`, go: "Type it" });

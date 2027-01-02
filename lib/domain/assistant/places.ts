@@ -15,7 +15,8 @@ interface Place { about: string; path: string; takes: Readonly<Record<string, st
 
 /** `takes`: the word the model sets and the address's own. */
 export const PLACES = {
-  today: { about: "the day's state", path: "/today", takes: { day: "day", shift: "shift" } },
+  today: { about: "the factory on a day: each line against its target, its plan and its late orders, what to do first", path: "/today", takes: { day: "day" } },
+  machines: { about: "what each machine made on a day beside its usual day, the papers not in yet, each department against its target", path: "/today", takes: { day: "day", shift: "shift" }, fixed: { view: "machines" } },
   orders: { about: "the open orders of a line", path: "/orders", takes: { line: "line", search: "find" }, fixed: { view: "order" } },
   late_orders: { about: "the late orders by who to call, and what will be late", path: "/orders", takes: { line: "line" } },
   month_plan: { about: "one month plan of a line: every BoM and order of it, and how many units have passed each stage of each component", path: "/plans", takes: { day: "day", line: "line", month: "month", search: "find" } },

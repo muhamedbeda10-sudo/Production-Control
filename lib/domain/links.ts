@@ -32,8 +32,10 @@ export const recordsHref = (at: Record<string, string>): string => `/records?${n
 /** One recorded row among its day's rows, its photo beside it when it has one. */
 export const rowHref = (r: { id: number; day: string; recording: number | null }): string => recordsHref({ day: r.day, paper: r.recording === null ? "" : String(r.recording), row: String(r.id) });
 
+/** Today's machines, and over them the papers the day still owes. */
+export const machinesHref = (day?: string): string => `/today?view=machines${day ? `&day=${day}` : ""}`;
 /** A machine's day on Today, open beside it. */
-export const machineHref = (machine: string, day?: string): string => `/today?${new URLSearchParams({ ...(day ? { day } : {}), open: `m:${machine}` })}`;
+export const machineHref = (machine: string, day?: string): string => `/today?${new URLSearchParams({ view: "machines", ...(day ? { day } : {}), open: `m:${machine}` })}`;
 
 /** One month plan of a line: its BoMs, its orders and how far each has got. */
 export const planHref = (line: ProductLine, month: string): string => `/plans?${new URLSearchParams({ [LINE_PARAM]: line, month: month || "none" })}`;

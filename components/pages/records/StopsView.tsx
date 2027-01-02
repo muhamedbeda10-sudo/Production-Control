@@ -19,7 +19,7 @@ import type { DowntimeDay, DowntimeRowDTO } from "@/lib/server/downtime";
 import { stopBars } from "@/lib/tracking/stopBars";
 import type { FloorProps } from "./AttendanceView";
 import { PhotoPanel } from "./PhotoPanel";
-import { DayTabs } from "@/components/pages/today/DayTabs";
+import { DayTabs, RowsInside } from "@/components/pages/today/DayTabs";
 import { useMarks } from "./useRecords";
 import { RowKey, Ticked, useRowWork } from "./useRowWork";
 import { LineFilter, Strip } from "@/components/pages/strip/Strip";
@@ -104,7 +104,7 @@ export function StopsView({ d, data, span, papers, shots, byPaper, canFix, edita
       <DataPage
         title="Machine stops"
         strip={<>
-          <Strip label="Machine stops" views={<DayTabs here="stops" records={papers} floor />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
+          <Strip label="Machine stops" views={<DayTabs here="stops" records={papers} floor />} sub={<RowsInside here="stops" records={papers} floor />} line={<LineFilter value={line} onPick={setLine} />} shift={d.shift}
             filters={<>
               <Choice label="Days" all="This day" value={span === 1 ? "" : String(span)} onChange={(v) => go({ span: v })} options={[{ value: "7", label: "7 days" }, { value: "30", label: "30 days" }]} />
             </>}

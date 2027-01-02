@@ -48,7 +48,7 @@ export function besideOf(here: string, to: string): Thing | null {
   if (t.kind === "station" && path === "/orders" && view === "station") return null;
   if (t.kind === "type" && path === "/orders" && !view) return null;
   if (t.kind === "rows" && path === "/records") return null;
-  if (t.kind === "machine" && path === "/today" && !view) return null;
+  if (t.kind === "machine" && path === "/today" && view === "machines") return null;
   return t;
 }
 
