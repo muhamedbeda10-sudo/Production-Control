@@ -39,7 +39,7 @@ function LineCard({ l, d }: { l: FactoryLine; d: PageDay }) {
       <p className="factory-made"><b>{l.last ? formatFigure(l.last.made ?? 0) : "–"}</b><span>{lastSays(l.last)}{l.last?.target != null && <small>target {formatFigure(l.last.target)}</small>}</span></p>
       <DayBars days={l.days.map((x) => ({ day: x.day, value: x.made, line: x.target ?? undefined }))} />
       {l.plan ? <TileShare done={l.plan.done} of={l.plan.planned} says={planSays(l.plan)}
-        label={<Link href={dayHref(planHref(l.line, l.plan.month), d)}>{l.plan.month || "Plan with no month"}{!l.plan.now && l.plan.left > 0 && ", still open"}</Link>} /> : <p className="hd-muted">No plan yet</p>}
+        label={<Link href={dayHref(planHref(l.line, l.plan.month), d)}>{l.plan.month || "Plan with no month"}{!l.plan.now && l.plan.left > 0 && ", still open"}</Link>} /> : <p className="hd-muted">No plan for this month yet</p>}
     </article>
   );
 }

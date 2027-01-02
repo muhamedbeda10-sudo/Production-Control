@@ -65,7 +65,7 @@ export function CallsPage({ feed: first, later, lines, d, canNote, handover }: P
     <Page>
       <Strip label="Orders" views={<OrdersTabs here="push" d={d} />} line={pickLine} filters={pickType} on={on} onClear={clear}
         print={{ run: print, off: !rows.length }} excel={{ run: async () => (await import("./callsExcel")).callsExcel(calls, d.day), off: !rows.length }} />
-      <div className="plan-head factory-head"><h1>{callsTitle(calls.late)}</h1><span className="hd-muted">{at ? "Each late order stands at one station. Press a station to see its orders" : "What will be late stands under this"}</span></div>
+      <div className="plan-head factory-head"><h1>{callsTitle(calls.late)}</h1><span className="hd-muted">{at && !asTable ? "Each late order stands at one station. Press a station to see its orders" : at ? "" : "What will be late stands under this"}</span></div>
       {moved.bar}
       {at && !asTable && <LateFirst groups={calls.late} at={at} onAt={setAsk} d={d} moved={moved.cell} action={reasonOf(at)} foot={<>{stationOf(at)}<button type="button" className="new-link" onClick={() => setView("table")}>All the late orders as a table</button></>} />}
       <div className="new-today new-calls">

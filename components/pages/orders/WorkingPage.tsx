@@ -27,7 +27,7 @@ const STATIONS = ["Cutting", "Bending", "Welding", "Shot Blasting", "Painting", 
 const laneOf = (stage: string): (typeof STATIONS)[number] => { const s = String(planStageOf(stage)); return STATIONS.find((x) => x === s) ?? (/weld|stud|grind/i.test(s) ? "Welding" : "Other"); };
 const by = (w: WorkBy) => (w.machine ? `${w.machine}, ${w.stage.toLowerCase()}` : w.stage);
 
-/** Orders › Working now (#1324): the orders the day's papers worked on, by whom, how much, what is left, where each goes next. */
+/** Orders › Worked on (#1324): the orders the day's papers worked on, by whom, how much, what is left, where each goes next. */
 export function WorkingPage({ feed, lines, d }: { feed: WorkingOn; lines: readonly ProductLine[]; d: PageDay }) {
   const { shown, type, rows: listed, on, clear, pickLine, pickType } = useLinePicks(feed.rows, lines), moved = useMoved(listed, d), rows = moved.rows, late = rows.filter((r) => r.daysLate !== null).length, when = `${formatDayShort(d.day)}${d.shift === "full" ? "" : `, ${d.shift} shift`}`;
   const reads = useCanSee();

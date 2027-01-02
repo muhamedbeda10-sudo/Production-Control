@@ -13,7 +13,7 @@ export function useViewHref() {
   const sp = useSearchParams();
   return (view: RecordsTab, more: Record<string, string> = {}) => {
     const own = view === "factory" || view === "machines" || view === "outside", q = new URLSearchParams(view === "factory" ? {} : { view });
-    for (const k of CARRY) { const v = own && k !== "day" && k !== "shift" ? null : sp.get(k); if (v) q.set(k, v); }
+    for (const k of CARRY) { const v = (own && k !== "day" && k !== "shift") || (view === "factory" && k === "shift") ? null : sp.get(k); if (v) q.set(k, v); }
     for (const [k, v] of Object.entries(more)) if (v) q.set(k, v); else q.delete(k);
     return `${own ? "/today" : "/records"}${q.size ? `?${q}` : ""}`;
   };

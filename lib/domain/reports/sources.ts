@@ -416,14 +416,14 @@ export const REPORT_SOURCES = [
   // ── the Orders and Plans pages' own reads (#1332): what is worked on, what finished, how the plans stand ──
   {
     id: "workedOrders", title: "Orders worked on", grain: "day", takes: ["day", "shift"],
-    about: "Orders › Working now: each order that a production paper of the day (and shift) was placed on, with its pieces that day, the whole units finished that day, what is left of it and the station it needs next.",
+    about: "Orders › Worked on: each order that a production paper of the day (and shift) was placed on, with its pieces that day, the whole units finished that day, what is left of it and the station it needs next.",
     columns: [...LINE, c("mo", "MO"), c("bom", "BoM"), c("soi", "SOI"), c("customer", "Customer"), c("type", "Type"), c("pieces", "Pieces on the day", "int"), c("made", "Units finished on the day", "int"),
       c("planned", "Planned", "int"), c("left", "Left", "int"), c("due", "Due", "day"), c("daysLate", "Days late", "int"), c("urgent", "Urgent", "text", "yes or empty"),
       c("next", "Next station", "text", "with nothing left: Finished, or Made, to deliver"), c("holds", "What holds it there")],
   },
   {
     id: "orderWork", title: "Work on the orders by machine", grain: "day", takes: ["day", "shift"],
-    about: "Orders › Working now, a row for each order and the machine (or the station that writes no machine) that worked on it on the day; the pieces on no one order stand on rows with no MO, with why.",
+    about: "Orders › Worked on, a row for each order and the machine (or the station that writes no machine) that worked on it on the day; the pieces on no one order stand on rows with no MO, with why.",
     columns: [...LINE, c("mo", "MO"), c("stage", "Stage"), c("machine", "Machine"), c("pieces", "Pieces", "int"), c("noOrder", "On no order because they", "text", "empty on an order's row")],
   },
   {

@@ -40,14 +40,20 @@ async function page({ searchParams }: { searchParams: Promise<Asked> }) {
     const rows = await timed("new.today.outside", () => outsideFeed(from, d.day));
     return <>{top}<OutsidePage key={`${d.day}|${span}`} d={d} rows={rows} from={from} span={span} floor={may.floor} canFix={userCan(user, "papers.fix")} /></>;
   }
-  // an address of a machine is the machines', whatever it says of the view
-  if (sp.view === "machines" || sp.open || !lines.length) {
+  const factory = sp.view !== "machines" && lines.length > 0;
+  // an address of a machine is the machines'; the factory counts the whole day, so a shift does not stay on its links
+  if (factory && (sp.open || (sp.shift && sp.shift !== "full"))) {
+    const q = new URLSearchParams(Object.entries(sp).filter((x): x is [string, string] => typeof x[1] === "string" && x[0] !== "view" && (!!sp.open || x[0] !== "shift")));
+    if (sp.open) q.set("view", "machines");
+    redirect(q.size ? `/today?${q}` : "/today");
+  }
+  if (!factory) {
     const feed = await timed("new.today", () => todayPage(d, { lines, ...may }));
     return feed ? <>{top}<MachinesPage key={`${d.day}|${d.shift}`} page={feed} d={d} canAnswer={userCan(user, "quality.accept")} {...may} /></> : none;
   }
   const things = ready(Things({ d, lines }), <section className="tile"><Loading rows={5} label="Reading what to do now" /></section>), complete = may.records ? ready(Complete({ d, floor: may.floor }), <section className="tile"><Loading rows={4} label="Reading the day's record" /></section>) : null;
-  const factory = await timed("new.factory", () => factoryDay(d.day, lines));
-  return factory ? <>{top}<FactoryPage key={d.day} lines={factory} d={d} {...may} things={await things} complete={await complete} /></> : none;
+  const feed = await timed("new.factory", () => factoryDay(d.day, lines));
+  return feed ? <>{top}<FactoryPage key={d.day} lines={feed} d={d} {...may} things={await things} complete={await complete} /></> : none;
 }
 async function Things({ d, lines }: { d: PageDay; lines: readonly ProductLine[] }) { return <ThingsNow of={await timed("new.factory.things", () => dayThings(d.day, lines))} d={d} />; }
 async function Complete({ d, floor }: { d: PageDay; floor: boolean }) { return <RecordAsks of={await timed("new.factory.record", () => toComplete(d.day, floor))} day={formatDayShort(d.day)} floor={floor} />; }

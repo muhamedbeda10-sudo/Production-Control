@@ -39,7 +39,7 @@ function LateRow({ r, d, moved }: { r: CallRow; d: PageDay; moved: ReactNode }) 
     <li>
       {sign ? <PartSign of={sign} size={40} /> : <LineSign line={r.line} size={40} />}
       <span className="late-name"><Link href={dayHref(traceHref({ mo: r.mo, line: r.line }), d)}>{r.bom || r.mo}</Link><small>{[r.bom && r.mo, r.type].filter(Boolean).join(", ")}</small></span>
-      <span className="late-need"><span>{r.need.part && <b>{r.need.part}: </b>}{r.need.does}{r.need.more > 0 && <small>and {formatFigure(r.need.more)} more {r.need.more === 1 ? "component" : "components"}</small>}</span>
+      <span className="late-need"><span>{r.need.part && <b>{r.need.part}: </b>}{r.need.does}{r.need.more > 0 && <> <small>and {formatFigure(r.need.more)} more {r.need.more === 1 ? "component" : "components"}</small></>}</span>
         {(r.reason || r.urgent || moved) && <span className="late-also">{r.urgent && <Badge>Urgent</Badge>}{r.reason && <small title={r.words || undefined}>Why late: {r.reason}</small>}{moved}</span>}</span>
       <span className="late-done"><span><b>{formatFigure(done)}</b> of {formatFigure(r.required)} finished</span><i aria-hidden><u style={{ inlineSize: `${r.required > 0 ? (done / r.required) * 100 : 0}%` }} /></i></span>
       <span className="late-days"><b>{formatFigure(days)}</b> {days === 1 ? "day" : "days"} late</span>

@@ -1,5 +1,6 @@
 import "server-only";
 import { monthTitle } from "@/lib/domain/dateSlicer";
+import { monthLabelSortKey } from "@/lib/domain/dates";
 import type { ProductLine } from "@/lib/domain/lines";
 import { gridMonth } from "@/lib/domain/planGrid";
 import { factoryLine, type FactoryLine, FACTORY_DAYS, type OpenPlan } from "@/lib/tracking/factoryDay";
@@ -21,8 +22,9 @@ export async function factoryDay(day: string, lines: readonly ProductLine[]): Pr
   if (!run || !trend || !got) return null;
   return lines.map((line) => factoryLine(line, trend.find((t) => t.line === line)?.points ?? [], got.late, openPlan(line, boardOfRun(run, line, day, true).board.rows, day), got.roads.find((r) => r.line === line)));
 }
-function openPlan(line: ProductLine, rows: Parameters<typeof gridMonth>[0], day: string): OpenPlan | undefined {
-  const month = gridMonth(rows, "", monthTitle(day));
+/** The plan the line works on that day: a month still to come is not open yet, so it is no plan to be behind on. */
+function openPlan(line: ProductLine, all: Parameters<typeof gridMonth>[0], day: string): OpenPlan | undefined {
+  const now = monthTitle(day), rows = all.filter((r) => monthLabelSortKey(r.months[0] ?? "") <= monthLabelSortKey(now)), month = gridMonth(rows, "", now);
   if (month === null) return undefined;
   const mine = rows.filter((r) => r.required > 0 && (r.months[0] ?? "") === month), planned = mine.reduce((n, r) => n + r.required, 0), left = mine.filter((r) => r.held !== "closed").reduce((n, r) => n + r.left, 0);
   return { line, month, planned, left, done: Math.max(0, planned - left) };
