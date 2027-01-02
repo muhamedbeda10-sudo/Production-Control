@@ -216,12 +216,14 @@ async function questions(): Promise<{ day: string; list: Known[] }> {
   // which model it is, any question over the records, any change, files and drawings of any shape (#1384)
   const thing = async (id: "dayThings" | "monthCompare") => (await sourceRead(id, { day }))!.rows as readonly Record<string, unknown>[];
   const [things, compared] = await Promise.all([thing("dayThings"), thing("monthCompare")]), first = things.find((x) => x.rank === 1), side = compared.find((x) => x.compared === "yes" && typeof x.now === "number" && x.kind !== "handed over");
+  const stuck = (await sourceRead("planGrid", { day }))!.rows.find((x) => x.waits === "yes" && Number(x.done) > 0);
   const lines = (await prisma.$queryRaw<{ n: bigint }[]>`SELECT count(*) AS n FROM "TrackRowLive" WHERE tab = 'log' AND cells->>0 = ${String(serialOf(day))}`)[0].n, active = await prisma.machine.count({ where: { active: true } });
   const top = await busiest(days.filter((d) => d > days[0] - 7)), topDay = await busiest([days[0]]), [last] = await prisma.$queryRaw<{ id: number }[]>`SELECT max(id) AS id FROM "TrackRowLive" WHERE tab = 'log' AND cells->>0 = ${String(serialOf(day))}`;
   list.push(
     { q: "انت شغال بأنهي موديل دلوقتي؟", oneOf: /Sonnet 5\.6/ },
     { q: "Are you GPT?", oneOf: /Sonnet|Claude/ },
     { q: "إيه أهم حاجة أبص عليها النهارده؟", place: "/today", must: typeof first?.figure === "number" ? [n(first.figure)] : undefined },
+    ...(stuck ? [{ q: `أوردر ${stuck.mo} واصل لفين، وواقف على إيه؟`, place: `/plans?line=${stuck.line}`, must: [n(stuck.done as number)] }] : []),
     { q: side ? `الشهر ده أحسن ولا أوحش من اللي فات في ${String(side.line)} ${String(side.name)}؟` : "الشهر ده أحسن ولا أوحش من اللي فات؟", place: "/plans?view=months", must: side ? [n(side.now as number)] : undefined },
     { q: `كام سطر إنتاج اتسجل يوم ${day}؟`, must: [n(Number(lines))] },
     { q: "كام ماكينة شغالة متسجلة عندنا؟", must: [n(active)] },
@@ -290,6 +292,9 @@ async function setsAgree(day: string): Promise<string[]> {
     if (road?.planned) { const p = of(months!).find((x) => x.month === road.month); same(`${l} units left, Every plan beside the month's`, p?.left, road.left); same(`${l} units planned, Every plan beside the month's`, p?.planned, road.planned); }
     same(`${l} changes of the plans`, of(changes).length, moves.length);
   }
+  // the plan stage by stage (#1459): its orders and units against Every plan's
+  const cells = await at("planGrid");
+  for (const p of months!) { const mine = [...new Map(cells.filter((r) => r.line === p.line && r.month === p.month).map((r) => [r.mo, r])).values()]; same(`${p.key} finished, the grid beside Every plan`, add(mine, "made"), p.made); }
   // the trees (#1398): a BoM a line, the set's parts against the page's
   const trees = await at("bomTree");
   for (const l of PRODUCT_LINES) {

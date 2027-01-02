@@ -1,3 +1,4 @@
+import { STAGE_HEAD } from "@/lib/domain/planGrid";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -13,7 +14,8 @@ describe("the words of the pages", () => {
     expect(on("/orders?line=MB&view=station")).toBe("station");
     expect(on("/orders?view=handover&step=mtr")).toBe("handover");
     expect(on("/orders?view=now")).toBe("now");
-    expect(on("/plans")).toBe("month");
+    expect(on("/plans")).toBe("plan");
+    expect(on("/plans?view=month&of=MB")).toBe("month");
     expect(on("/plans?view=all&line=MB")).toBe("plans");
     expect(on("/plans?view=compare")).toBeNull();
     expect(on("/records?view=stops")).toBe("records");
@@ -33,7 +35,7 @@ describe("the words of the pages", () => {
   });
   it("explains only words a page still draws", () => {
     const files = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(join(dir, f.name)) : /\.tsx?$/.test(f.name) ? [readFileSync(join(dir, f.name), "utf8")] : []));
-    const drawn = files("components/pages").join("\n"), stages = [...Object.values(WENT_LABEL), ...Object.values(ASK_STATE_LABEL)] as string[];
+    const drawn = files("components/pages").join("\n"), stages = [...Object.values(WENT_LABEL), ...Object.values(ASK_STATE_LABEL), ...Object.values(STAGE_HEAD)] as string[];
     expect(allSaid().map((s) => s.word).filter((w) => !stages.includes(w) && !drawn.includes(`"${w}"`) && !drawn.includes(`>${w}<`))).toEqual([]);
   });
 });

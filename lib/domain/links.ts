@@ -17,10 +17,10 @@ export function trackerHref(planNo = 0, view?: string, line?: ProductLine): stri
   return s ? `${path}?${s}` : path;
 }
 
-/** The Plans page (ADR 0141): will the month finish, every plan and what happened to it, one week's promises, or a list
- *  beside the plan. A line is named only where a view opens on one. */
-export type PlansView = "month" | "all" | "week" | "months" | "compare";
-export const plansHref = (view: PlansView = "month", line?: ProductLine): string => (view === "month" ? "/plans" : `/plans?view=${view}${line ? `&${LINE_PARAM}=${line}` : ""}`);
+/** The Plans page (ADR 0141): one month plan as a grid, which it opens on (#1459), will the month finish, every plan and
+ *  what happened to it, one week's promises, or a list beside the plan. A line is named only where a view opens on one. */
+export type PlansView = "plan" | "month" | "all" | "week" | "months" | "compare";
+export const plansHref = (view: PlansView = "plan", line?: ProductLine): string => (view === "plan" ? (line ? `/plans?${LINE_PARAM}=${line}` : "/plans") : `/plans?view=${view}${line ? `&${LINE_PARAM}=${line}` : ""}`);
 
 /** The Orders page of a line: its open orders by who to call, all of them in one list, what each station can take now,
  *  or every delay noted. */
@@ -35,8 +35,10 @@ export const rowHref = (r: { id: number; day: string; recording: number | null }
 /** A machine's day on Today, open beside it. */
 export const machineHref = (machine: string, day?: string): string => `/today?${new URLSearchParams({ ...(day ? { day } : {}), open: `m:${machine}` })}`;
 
-/** One month plan of a line, open among every plan: where it stands and all that happened to it. */
-export const planHref = (line: ProductLine, month: string): string => `/plans?${new URLSearchParams({ view: "all", month, plan: planKeyOf(line, month) })}`;
+/** One month plan of a line: its BoMs, its orders and how far each has got. */
+export const planHref = (line: ProductLine, month: string): string => `/plans?${new URLSearchParams({ [LINE_PARAM]: line, month: month || "none" })}`;
+/** All that happened to a plan, open among every plan. */
+export const planHistoryHref = (line: ProductLine, month: string): string => `/plans?${new URLSearchParams({ view: "all", month, plan: planKeyOf(line, month) })}`;
 /** A month plan's key, as the plans' history names it. */
 export const planKeyOf = (line: ProductLine, month: string): string => `${line}|${month}`;
 

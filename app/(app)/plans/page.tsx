@@ -1,10 +1,10 @@
+import { redirect } from "next/navigation";
 import { opened, ready } from "@/components/pages/opened";
 import { DayPick } from "@/components/pages/DayPick";
 import { NewCounts } from "@/components/pages/NewCounts";
 import { Empty, Loading, Page, PageHead } from "@/components/pages/kit";
-import { ComparePage, EndedAt, EndedCard, LateDays, MonthsPage, PlansView, WeekPlans, WeekView } from "@/components/pages/OrdersLazyViews";
-import { MonthPage } from "@/components/pages/plans/MonthPage";
-import { PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
+import { ComparePage, EndedAt, EndedCard, LateDays, MonthPage, MonthsPage, PlanGridPage, PlansView, WeekPlans, WeekView } from "@/components/pages/OrdersLazyViews";
+import { lineParam, PRODUCT_LINES, type ProductLine } from "@/lib/domain/lines";
 import type { PageDay } from "@/lib/domain/pageDay";
 import { canSeePath, trackerPartsSeen } from "@/lib/domain/tabs";
 import { getCurrentUser, guardTab, hiddenTabsOf } from "@/lib/server/auth";
@@ -12,6 +12,7 @@ import { getActiveLine } from "@/lib/server/line";
 import { pageDay } from "@/lib/server/pageDay";
 import { lateOfMonth, planOrders, plansOpening } from "@/lib/server/plansPage";
 import { deptsCompare, handedCompare } from "@/lib/server/monthCompare";
+import { planGrid } from "@/lib/server/planGrid";
 import { monthPlans, weekPlan, weekPlans } from "@/lib/server/planViews";
 import { weekRealityOf } from "@/lib/server/weekReality";
 import { logError } from "@/lib/server/errorLog";
@@ -22,12 +23,13 @@ export const dynamic = "force-dynamic";
 
 const NOTHING = <Page><PageHead title="Plans" /><Empty title="No tracking data yet">The plans show once they are in.</Empty></Page>;
 
-/** Plans (#1325, ADR 0141): will the month finish, what is left and what holds it. `?view=all` every plan and what
+/** Plans (#1325, ADR 0141): opens on one month plan of a line as a grid (#1459: `?line=`, `?month=`). `?view=month` will
+ *  the month finish, what is left and what holds it, `?view=all` every plan and what
  *  happened to it, `?view=week` one week's promises by oven day (the transformers' alone), `?view=months` this month beside the one before (#1348), `?view=compare` a list somebody
  *  sent beside the plan. */
-export default function PlansPage(props: { searchParams: Promise<{ day?: string; shift?: string; view?: string; plan?: string }> }) { return opened(page(props)); }
+export default function PlansPage(props: { searchParams: Promise<{ day?: string; shift?: string; view?: string; plan?: string; line?: string; month?: string; of?: string }> }) { return opened(page(props)); }
 
-async function page({ searchParams }: { searchParams: Promise<{ day?: string; shift?: string; view?: string; plan?: string }> }) {
+async function page({ searchParams }: { searchParams: Promise<{ day?: string; shift?: string; view?: string; plan?: string; line?: string; month?: string; of?: string }> }) {
   const sp = await searchParams, d = await pageDay(sp), hidden = hiddenTabsOf(await getCurrentUser());
   const lines = PRODUCT_LINES.filter((l) => canSeePath(hidden, "/plans", l)), top = <><DayPick d={d} /><NewCounts d={d} /></>;
   if (!lines.length) await guardTab("/plans", await getActiveLine());
@@ -55,6 +57,12 @@ async function page({ searchParams }: { searchParams: Promise<{ day?: string; sh
   if (sp.view === "compare") {
     const orders = await timed("new.plans.orders", () => planOrders(d.day, lines));
     return <>{top}{orders ? <ComparePage orders={orders} lines={lines} d={d} /> : NOTHING}</>;
+  }
+  // an address kept from when Plans opened on Will it finish names its line so
+  if (!sp.view && sp.of) redirect(`/plans?${new URLSearchParams({ view: "month", of: sp.of, ...(sp.day ? { day: sp.day } : {}) })}`);
+  if (sp.view !== "month") {
+    const line = lines.find((l) => l === lineParam(sp.line)) ?? lines[0], feed = await timed("new.plans.grid", () => planGrid(d.day, line, sp.month));
+    return <>{top}{feed ? <PlanGridPage key={`${line}|${feed.grid?.month}|${d.day}`} {...feed} line={line} lines={lines} d={d} /> : NOTHING}</>;
   }
   const got = await timed("new.plans.month", () => plansOpening(d.day, lines));
   if (!got) return <>{top}{NOTHING}</>;

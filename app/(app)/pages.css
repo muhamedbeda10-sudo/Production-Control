@@ -117,6 +117,35 @@ td:has(> .new-stages, > * > .new-stages) { text-overflow: clip; }
 .new-week[data-full] .hd-table [data-kind="number"] > .hd-th { justify-content: center; }
 .new-week td:has(.new-not-due) { background: var(--hd-quiet); }
 .new-week small { white-space: nowrap; }
+/* a month plan: a column a stage of a component. The cell an order waits at stands out of the done ones on both grounds */
+.plan-grid .hd-table :is(th, td) { padding-inline: 3px; }
+.plan-grid .hd-table tbody :is(th, td) { padding-block: 2px; line-height: 1.25; }
+.plan-grid .hd-table tr > :first-child { padding-inline-start: var(--hd-space-3); }
+.plan-grid .hd-table tr > :last-child { padding-inline-end: 8px; }
+.plan-grid .hd-table .hd-groups th { text-align: center; }
+.plan-grid .hd-table [data-kind="number"] { text-align: center; }
+.plan-grid .hd-table .hd-th-menu { display: none; }
+.plan-grid .hd-table [data-kind="number"] > .hd-th { justify-content: center; }
+.plan-grid td:has(.plan-waits) { background: var(--hd-text); color: var(--hd-surface); font-weight: 700; }
+.plan-grid .plan-late { color: var(--hd-danger); font-weight: 600; }
+.plan-grid[data-tight] .hd-table [data-kind="number"] { padding-inline: 1px; }
+.plan-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--hd-space-2) var(--hd-space-5); padding: var(--hd-space-3) var(--hd-gutter) 0; }
+.plan-head > h2 { margin: 0; font-size: var(--hd-fs-title); }
+.plan-head > span { display: flex; flex-wrap: wrap; gap: var(--hd-space-2) var(--hd-space-4); }
+.plan-head i { display: inline-block; inline-size: 26px; block-size: 14px; margin-inline-end: 8px; border-radius: 4px; vertical-align: -2px; border: 1px solid var(--hd-border); }
+.plan-head i[data-is="done"] { background: color-mix(in srgb, var(--hd-success-fill) 15%, transparent); }
+[data-theme="dark"] .plan-head i[data-is="done"] { background: color-mix(in srgb, var(--hd-success-fill) 30%, transparent); }
+.plan-head i[data-is="waits"] { background: var(--hd-text); }
+/* on paper the colours that carry the meaning are printed, and a wide plan stands whole on the sheet */
+.plan-head i, .plan-grid td { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+@media print {
+  .plan-grid { zoom: .8; } .plan-grid[data-tight] { zoom: .72; }
+}
+/* the library clears every cell's ground on paper, in its own layer: only a rule of that layer puts one back */
+@layer hadi { @media print {
+  .hd-root .plan-grid .hd-table td:has(.plan-waits) { background: linear-gradient(var(--hd-text), var(--hd-text)) !important; }
+  .hd-root .plan-grid .hd-table [data-reach]:not(:has(.plan-waits)) { background: linear-gradient(to right, color-mix(in srgb, var(--hd-success-fill) 15%, transparent) var(--hd-reach, 100%), transparent 0) !important; }
+} }
 .new-day-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hd-space-1) var(--hd-space-3); }
 .new-link { padding: 0; text-align: start; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .new-says { margin: 0; padding: var(--hd-space-2) var(--hd-gutter) 0; }

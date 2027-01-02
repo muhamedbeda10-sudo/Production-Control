@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import "@/tests/in2026";
 
 // The orders followed over a period (#1362) on a real PostgreSQL: the figures are the pages' own, also right after new
 // papers, when the stored days are not built yet. Runs only with TRACKING_TEST_DATABASE_URL (docs/testing.md).

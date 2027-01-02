@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import "@/tests/in2026";
 import type { Block, Message, Provider, Said } from "@/lib/server/assistant/provider";
 
 // The assistant from a question to its answer (ADR 0142) on a real PostgreSQL, with a stand-in for the model: what goes
@@ -44,7 +45,7 @@ describe.skipIf(!URL)("ADR 0142: a question to the assistant", { timeout: 40_000
     process.env.ASSISTANT_URL = "http://relay"; process.env.ASSISTANT_SECRET = "x";
     db = (await import("@/lib/db")).prisma;
     T = await import("@/lib/server/assistant/talks");
-    const make = async (name: string, isOwner: boolean) => (await db.user.create({ data: { email: `${name}-${Date.now()}@x.co`, name, passwordHash: "x:y", isOwner, isAdmin: isOwner } })).id;
+    const make = async (name: string, isOwner: boolean) => (await db.user.create({ data: { email: `${name}-${crypto.randomUUID()}@x.co`, name, passwordHash: "x:y", isOwner, isAdmin: isOwner } })).id;
     owner = (await db.user.findFirst({ where: { isOwner: true } }))?.id ?? (await make("Owner", true));
     other = await make("Other", false);
     // an empty database holds no inputs yet, and a paper is recorded beside them

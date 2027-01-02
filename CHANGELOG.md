@@ -4,6 +4,13 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2027-01-02 midday 144, Riyadh (Plans opens on the month plan as one grid #1459)
+
+- Deploy note: no migration, figure, rule or right changed; the relay is not touched. Way back: release 143, master `20d4178f`.
+- **Plans opens on the month plan as one grid** (#1459): for the transformers, the panels and the meter boxes, a row a BoM with its orders inside: needed, finished, the fins, then the whole units that passed each stage of each component. A full cell is green, the cell an order waits at stands out, an empty one is not needed; the late ones come first, the whole plan is at the foot; search, Excel (a row an order) and Print. The figures are the Orders page's own. "Will it finish" is its own tab (`/plans?view=month`) and Every plan stands inside The plan. The assistant reads it (`planGrid`), and so can a report.
+- Under "Where it stands" a BoM of several orders says how many of its units are not cut yet beside where its begun orders wait.
+- The tests whose words hold a day of 2026 stand on a fixed day (#1460); no page changes.
+
 ## 2026-12-30 morning 143, Riyadh ("No production" for one line #1457)
 
 - Deploy note: no migration, figure or right changed; the relay is not touched. Way back: release 142, master `d827f805`.

@@ -1,5 +1,6 @@
 import ExcelJS from "exceljs";
 import { describe, expect, it } from "vitest";
+import "@/tests/in2026";
 import { bookSeen } from "./bookSeen";
 import { shownAs } from "./shownAs";
 

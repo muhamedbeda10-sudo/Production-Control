@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import "@/tests/in2026";
 import { readInputsFile } from "./numberLock";
 import { diffScreenLocks, takeScreenLock, type ScreenLock } from "./screenLock";
 

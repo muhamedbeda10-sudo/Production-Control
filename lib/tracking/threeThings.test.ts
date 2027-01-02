@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import "@/tests/in2026";
 import type { MapStop } from "./factoryMap";
 import { threeThings, type ThingsFrom } from "./threeThings";
 

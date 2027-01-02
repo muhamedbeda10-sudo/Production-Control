@@ -62,6 +62,8 @@ import { finishedOrders, workingOn } from "@/lib/server/ordersNow";
 import { plansOverview } from "@/lib/server/plansPage";
 import { STATION_LABEL } from "@/lib/domain/stationList";
 import { queueLength } from "@/lib/domain/rules/queues";
+import { GRID_STATE } from "@/lib/domain/planGrid";
+import { planGrids } from "@/lib/server/planGrid";
 import { monthPlans, planNeeds, weekPlan } from "@/lib/server/planViews";
 import { weekRealityOf } from "@/lib/server/weekReality";
 import { realityKey } from "@/lib/domain/weekReality";
@@ -829,6 +831,14 @@ async function plansOfMonths(a: SourceArgs): Promise<Row[]> {
     };
   });
 }
+const GRID_STAGE: Readonly<Record<string, string>> = { Cut: "Cutting", Punching: "Cutting", ShotBlast: "Shot Blasting", Delivered: "Delivery" };
+async function planGridRows(a: SourceArgs): Promise<Row[]> {
+  const grids = (await Promise.all(PRODUCT_LINES.map((l) => planGrids(a.day, l)))).flat();
+  return grids.flatMap((g) => g.rows.flatMap((r) => (r.orders.length ? r.orders : [r])).flatMap((o) => g.steps.flatMap((s) => {
+    const cell = o.cells[s.id];
+    return cell ? [{ ...withLine(g.line), month: g.month, bom: o.bom || null, mo: o.mo, type: o.type, component: s.label, stage: GRID_STAGE[s.stage] ?? s.stage, needed: cell.need, done: cell.done, left: cell.need - cell.done, required: o.required, made: o.made, state: GRID_STATE[o.state], daysLate: o.daysLate, notCut: yes(o.idle > 0), waits: yes(o.waits === s.id), due: o.due }] : [];
+  })));
+}
 async function planStations(a: SourceArgs): Promise<Row[]> {
   return ((await monthPlans(a.day)) ?? []).flatMap((p) => p.at.flatMap((x) => x.orders.map((o) => ({ ...withLine(p.line), month: p.month, station: STATION_LABEL[x.station], mo: o.mo, bom: o.bom || null, type: o.kva || null, units: o.units }))));
 }
@@ -860,7 +870,7 @@ const LOADERS: Record<SourceId, (a: SourceArgs) => Promise<Row[]>> = {
   departments, deptPieces, fastAction, deptAttendance, machineLog, records, mtrWeek, checks, quality,
   moStages, moParts, bomParts, planLines, atRisk, stuckWork, wipAging, notSupplied, assembly, machineOutput: machineOutputRows, mtrAlloc, delays, asks, dayThings: dayThingRows, monthCompare: monthCompareRows, targets,
   factStages, factParts, factPapers, bottlenecks, componentFinish, kitComponents, forecastChecks, missingParts,
-  workedOrders, orderWork, finishedOrders: finished, orderFollow, bomTree: bomTreeRows, dayTree: dayTreeRows, looseParts: looseRows, monthPlans: plansOfMonths, planStations, cutPrograms: cutProgramRows, planChanges, weekPlan: weekOfPlan,
+  workedOrders, orderWork, finishedOrders: finished, orderFollow, bomTree: bomTreeRows, dayTree: dayTreeRows, looseParts: looseRows, monthPlans: plansOfMonths, planGrid: planGridRows, planStations, cutPrograms: cutProgramRows, planChanges, weekPlan: weekOfPlan,
 };
 
 /** What a source says as of one day over its rows, a run of that day (the whole day's plan needs): put on the rows read,

@@ -464,6 +464,12 @@ export const REPORT_SOURCES = [
       c("came", "Came on", "day"), c("added", "Orders added", "int"), c("changed", "Orders corrected", "int"), c("cancelled", "Orders cancelled", "int"), c("later", "Orders that came after the day", "int")],
   },
   {
+    id: "planGrid", title: "The plan, stage by stage", grain: "day", takes: ["day"],
+    about: "Plans › The plan (#1459): each order of each month plan, a row for each stage of each component it needs, in whole units. What is bought outside or not needed has no row, nor have the fins.",
+    columns: [...LINE, c("month", "Plan month"), c("bom", "BoM"), c("mo", "MO"), c("type", "Type"), c("component", "Component"), c("stage", "Stage"), c("needed", "Needed", "int"), c("done", "Done", "int"), c("left", "Left", "int"),
+      c("required", "Units of the order", "int"), c("made", "Units finished", "int"), c("state", "State", "text", "Late, In work, Not cut yet or Finished"), c("daysLate", "Days late", "int"), c("waits", "The order waits here", "text", "yes or empty"), c("notCut", "Nothing cut yet", "text", "yes or empty, a late order too"), c("due", "Due", "day")],
+  },
+  {
     id: "planStations", title: "Where the plans stand", grain: "day", takes: ["day"],
     about: "Plans › Every plan: the units of each month plan not made yet, by the station they wait at, a row for each order at a station. A unit waits where its least finished component is. Units of a plan's rows + its made = its planned.",
     columns: [...LINE, c("month", "Plan month"), c("station", "Station"), c("mo", "MO"), c("bom", "BoM"), c("type", "Type"), c("units", "Units", "int")],

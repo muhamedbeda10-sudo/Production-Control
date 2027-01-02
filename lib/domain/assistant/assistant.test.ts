@@ -251,7 +251,8 @@ describe("the answer's parts, the pages and the money", () => {
     expect(said).not.toContain("40999");
     expect(placeSaid("/orders?view=order&line=LV", l, names)).toMatch(/orders.*LV/);
     expect(placeSaid("/orders?view=handover&step=mtr", l, names)).toMatch(/deliveries/);
-    expect(placeSaid("/plans?of=MB", l, names)).toMatch(/"plans".*The line on it is MB/);
+    expect(placeSaid("/plans?view=month&of=MB", l, names)).toMatch(/"plans".*The line on it is MB/);
+    expect(placeSaid("/plans?line=LV", l, names)).toMatch(/"month_plan".*The line on it is LV/);
     for (const no of ["https://example.com/today", "//example.com/today", "/nothing", "::"]) expect(placeSaid(no, l, names)).toBe("");
   });
   it("links the models an answer names beside its orders", () => {

@@ -10,12 +10,12 @@ import { downloadXlsx } from "@/components/downloadXlsx";
 import { LINE_HUE, LineSign } from "@/components/pages/PartSign";
 import { LateBar, ShareBar } from "@/components/pages/orders/Bars";
 import { StandsBar, StationsOf } from "@/components/pages/plans/PlanStations";
-import { PlansTabs } from "@/components/pages/plans/PlansTabs";
+import { PlanLists, PlansTabs } from "@/components/pages/plans/PlansTabs";
 import { useAddress } from "@/components/pages/useAddress";
 import { monthLabelSortKey } from "@/lib/domain/dates";
 import { formatDayShort, formatFigure } from "@/lib/domain/format";
 import type { ProductLine } from "@/lib/domain/lines";
-import { ordersHref, plansHref, traceHref } from "@/lib/domain/links";
+import { planHref, plansHref, traceHref } from "@/lib/domain/links";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 import { PLAN_HISTORY_FROM, planDayWords, type PlanMove } from "@/lib/domain/planDays";
 import { planStandsAt, type PlanAt } from "@/lib/domain/planStations";
@@ -51,7 +51,7 @@ export function PlansView({ plans, d, week, children }: { plans: MonthPlan[]; d:
     <DataPage
       title="Every plan"
       panel={picked && <PlanPanel plan={picked} d={d} steps={steps} byRow={rows === "1"} onByRow={(on) => setRows(on ? "1" : "")} onClose={() => show("")} />}
-      strip={<Strip label="Plans" views={<PlansTabs here="all" d={d} week={week} />}
+      strip={<Strip label="Plans" views={<PlansTabs here="all" d={d} week={week} />} sub={<PlanLists here="all" d={d} />}
         filters={<Choice label="Plan month" all="Open plans" value={month} onChange={(m) => { setMonth(m); show(""); }} options={[...months.map((m) => ({ value: m, label: m })), { value: ALL, label: "Every plan" }]} />}
         on={month ? 1 : 0} onClear={() => { setMonth(""); show(""); }}
         actions={<Button icon={<GitCompareArrows size={16} aria-hidden />} onClick={() => router.push(dayHref(plansHref("compare"), d))}>Compare with a list</Button>}
@@ -84,10 +84,10 @@ const sheetRow = (p: MonthPlan) => ({ Line: LINE_NAME[p.line], "Month plan": nam
 
 /** All that happened to one plan, the newest day first; with `byRow` each order under its day. */
 function PlanPanel({ plan: p, d, steps, byRow, onByRow, onClose }: { plan: MonthPlan; d: PageDay; steps: Steps; byRow: boolean; onByRow: (on: boolean) => void; onClose: () => void }) {
-  const orders = dayHref(`${ordersHref("order", p.line)}&status=${ALL}&closed=1&month=${encodeURIComponent(p.month || "—")}`, d);
+  const orders = dayHref(planHref(p.line, p.month), d);
   return (
     <SidePanel panelKey={p.key} steps={steps} title={`${LINE_NAME[p.line]}, ${nameOf(p)}`} sub="Where it stands, then all that happened to it" onClose={onClose}
-      actions={<><Link href={orders}>Open its orders</Link>{p.days.length > 0 && <Button aria-pressed={byRow} onClick={() => onByRow(!byRow)}>What changed, row by row</Button>}</>}>
+      actions={<><Link href={orders}>Open the plan</Link>{p.days.length > 0 && <Button aria-pressed={byRow} onClick={() => onByRow(!byRow)}>What changed, row by row</Button>}</>}>
       {p.at.length > 0 && <Section level={3} title="Where it stands" note="A unit stands where its least finished part waits"><StationsOf plan={p} d={d} /></Section>}
       {p.days.map((day) => (
         <Section key={`${day.day}|${day.file}`} level={3} title={formatDayShort(day.day)} note={day.file ? `File ${day.file}` : undefined}>

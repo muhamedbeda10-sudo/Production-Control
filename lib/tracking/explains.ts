@@ -11,7 +11,7 @@ export interface Said extends Pick<How, "counts" | "rule" | "source"> { tone?: "
 type Words = Record<string, Said>;
 
 /** A page as the words know it: its view, where one word means another thing there. */
-export type SaidOn = "today" | "calls" | "now" | "asked" | "finished" | "station" | "order" | "month" | "week" | "plans" | "delays" | "trace" | "records" | "outside" | "handover" | "checks";
+export type SaidOn = "today" | "calls" | "now" | "asked" | "finished" | "station" | "order" | "plan" | "month" | "week" | "plans" | "delays" | "trace" | "records" | "outside" | "handover" | "checks";
 
 const PAPERS = "Shift papers", PLANS = "Plan files", BOTH = "Plan files, shift papers and the MTR", LOG = "Closing log";
 
@@ -80,6 +80,20 @@ const ON: Record<Exclude<SaidOn, "outside">, Words> = {
     "Which finished": { counts: "Made and still in our area, or handed to Area 2 in full by the MTR.", rule: "A panel or a meter box is on no MTR: it is finished once made.", source: BOTH },
     "Handed over on": { counts: "The first recorded day the MTR had every unit of it.", source: "The MTR sheet" },
     "Closing": { counts: "Where its closing stands: not logged, on the closing log, or closed on the ERP.", source: LOG },
+  },
+  plan: {
+    "Needed": { counts: "Units the plan asks for.", source: PLANS },
+    "Finished": { counts: "Whole units with every component through its last step here.", source: BOTH },
+    "%": { counts: "Finished of what is needed." },
+    "Fins": { counts: "Units whose fins are welded.", rule: "OSP = bought outside.", source: PAPERS },
+    "Cut": { counts: "Units with every piece of the component cut.", source: BOTH },
+    "Press": { counts: "Units with every piece of the component pressed.", source: BOTH },
+    "Bend": { counts: "Units with every piece of the component bent.", source: BOTH },
+    "Weld": { counts: "Units with the component welded.", source: BOTH },
+    "Blast": { counts: "Units with the component shot blasted.", rule: "Painting closes it.", source: PAPERS },
+    "Paint": { counts: "Units with the component painted.", source: BOTH },
+    "Sent": { counts: "Units of the component handed over.", source: "The MTR sheet" },
+    "Where it stands": { counts: "The stage the order waits at: the first one not full of its least finished component.", rule: "A BoM of several orders stands where the most units of its begun orders wait; what is not cut yet is said under it.", source: BOTH },
   },
   month: {
     "Planned": { counts: "Units the open orders of the type ask for.", source: PLANS },
@@ -171,7 +185,7 @@ export function saidOn(path: string, query: URLSearchParams): SaidOn | null {
   const [, page, sub] = path.split("/");
   if (page === "today" && query.get("view") === "outside") return "outside";
   if (page === "orders") return ({ now: "now", asked: "asked", finished: "finished", order: "order", station: "station", delays: "delays", handover: "handover" } as const)[query.get("view") ?? ""] ?? "calls";
-  if (page === "plans") { const view = query.get("view"); return view === "all" ? "plans" : view === "week" ? "week" : view === "compare" ? null : "month"; }
+  if (page === "plans") { const view = query.get("view"); return view === "all" ? "plans" : view === "week" ? "week" : view === "compare" ? null : view === "month" ? "month" : "plan"; }
   if (page === "reports") return sub === "checks" ? "checks" : null;
   return page === "today" || page === "trace" || page === "records" || page === "handover" ? page : null;
 }
