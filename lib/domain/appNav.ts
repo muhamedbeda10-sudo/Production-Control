@@ -84,7 +84,7 @@ export function appNav(a: NavAccess, at: NavLocation): AppNav {
     ...face("/plans?view=month", "Will the month finish", "Plans pace queue stations map", orders !== null),
     ...face("/plans?view=all", "Every plan", "Plans months added cancelled", orders !== null),
     ...face("/plans?view=compare", "Compare with a list", "Plans", orders !== null),
-    ...face(ordersNowHref("now"), "Working now", "Orders in work today", orders !== null),
+    ...face(ordersNowHref("now"), "Worked on", "Orders in work today", orders !== null),
     ...face(ordersNowHref("finished"), "Finished orders", "Orders done completed handed over", orders !== null),
     ...face(ordersNowHref("asked"), "Asked for", "Orders requests departments needed by", orders !== null),
     ...face("/orders?view=delays", "Delay notes", "Orders late MOs Log Delays"),

@@ -18,7 +18,7 @@ export const PLACES = {
   today: { about: "the factory on a day: each line against its target, its plan and its late orders, what to do first", path: "/today", takes: { day: "day" } },
   machines: { about: "what each machine made on a day beside its usual day, the papers not in yet, each department against its target", path: "/today", takes: { day: "day", shift: "shift" }, fixed: { view: "machines" } },
   orders: { about: "the open orders of a line", path: "/orders", takes: { line: "line", search: "find" }, fixed: { view: "order" } },
-  late_orders: { about: "the late orders by who to call, and what will be late", path: "/orders", takes: { line: "line" } },
+  late_orders: { about: "the late orders by who to call, and what will be late; waits_at = one station's: start, Cut, Bending, Welding, Painting, made or hold", path: "/orders", takes: { line: "line", waits_at: "ask" } },
   month_plan: { about: "one month plan of a line: every BoM and order of it, and how many units have passed each stage of each component", path: "/plans", takes: { day: "day", line: "line", month: "month", search: "find" } },
   plans: { about: "will each month plan finish, what is left by type, the queues of the stations", path: "/plans", takes: { day: "day", line: "of" }, fixed: { view: "month" } },
   week_plan: { about: "the transformers' plan of the week, day by day", path: "/plans", takes: { day: "day" }, fixed: { view: "week" } },
@@ -43,7 +43,7 @@ export const PLACES = {
 export type PlaceId = keyof typeof PLACES;
 export const isPlace = (x: string): x is PlaceId => Object.hasOwn(PLACES, x);
 
-const OK: Readonly<Record<string, RegExp>> = { day: /^\d{4}-\d{2}-\d{2}$/, line: /^(TR|LV|MB)$/, shift: /^(full|day|night)$/ };
+const OK: Readonly<Record<string, RegExp>> = { day: /^\d{4}-\d{2}-\d{2}$/, line: /^(TR|LV|MB)$/, shift: /^(full|day|night)$/, waits_at: /^[A-Za-z]{3,12}$/ };
 
 export function hrefOfPlace(id: PlaceId, with_: Readonly<Record<string, string | undefined>>): string {
   const p: Place = PLACES[id], qs = new URLSearchParams({ ...p.fixed, ...p.opens });
@@ -84,7 +84,7 @@ const VIEWS: readonly { path: string; when?: Readonly<Record<string, string>>; a
   { path: "/admin/users", about: "Setup, the accounts" }, { path: "/admin/history", about: "Setup, the history of every change" },
 ];
 /** The words of an address that say how the page is narrowed; one that is not here is not told. */
-const NARROWS = new Set("late closed by plan kind output size span cell type stage machine status reason dept component work state month group cause".split(" "));
+const NARROWS = new Set("late closed by plan kind output size span cell type stage machine status reason dept component work state month group cause ask".split(" "));
 /** What stands in the side panel, and the words of its address that name it. */
 const BESIDE: Readonly<Record<PanelKind, string>> = { order: "an order", station: "a station with its orders", type: "a type of product with its orders", rows: "the recorded rows of", figure: "a figure of the report", machine: "a machine" };
 const besideName = (kind: PanelKind, of: URLSearchParams): string =>

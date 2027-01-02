@@ -134,8 +134,9 @@
 .tile-share u { display: block; block-size: 100%; border-radius: 11px; background: var(--hd-success-fill); }
 .tile-share small { color: var(--hd-muted); font-size: 15px; }
 /* the factory: a card a line, what to do now beside what the record asks for */
+.factory-head { padding-inline: 0; }
 .factory-head > h1 { margin: 0; font-size: 28px; line-height: 1.25; }
-.factory { container: tiles / inline-size; display: grid; gap: var(--hd-space-3); padding: var(--hd-space-3) var(--hd-gutter) var(--hd-space-5); }
+.factory { container: tiles / inline-size; display: grid; gap: var(--hd-space-3); padding-block: var(--hd-space-3) var(--hd-space-5); }
 .factory-lines { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--hd-space-3); }
 .factory-asks { display: grid; grid-template-columns: minmax(0, 3fr) minmax(300px, 1fr); gap: var(--hd-space-3); }
 .factory .tile { grid-column: auto; }
@@ -159,6 +160,39 @@
 @container tiles (max-width: 900px) { .factory-asks { grid-template-columns: minmax(0, 1fr); } }
 @container tiles (max-width: 1150px) { .tile, .tile[data-size="small"] { grid-column: span 6; } .tile[data-size="wide"] { grid-column: span 6; } }
 @container tiles (max-width: 700px) { .tile, .tile[data-size] { grid-column: 1 / -1; grid-row: auto; } .tile { padding: 16px; } .tile footer > a { display: inline-flex; align-items: center; min-block-size: 44px; } }
+
+/* Orders opens on who to ask first (#1463): the stations as wide as their late orders, then an order a line */
+.late-first { container: late / inline-size; display: flex; flex-direction: column; gap: var(--hd-space-3); padding-block-start: var(--hd-space-3); }
+.late-stations { display: flex; flex-wrap: wrap; gap: 8px; }
+.late-stations button { display: grid; flex: 1 1 130px; min-block-size: 78px; padding: 10px 16px; border: var(--hd-frame) solid var(--hd-card-line); border-radius: 14px; background: var(--hd-surface); color: var(--hd-text); font: inherit; text-align: start; cursor: pointer; }
+.late-stations button:hover { border-color: var(--hd-muted); }
+.late-stations button[aria-pressed="true"] { border-color: var(--hd-text); background: var(--hd-text); color: var(--hd-surface); }
+.late-stations b { font-size: 30px; line-height: 1.15; }
+.late-stations span { font-size: 16px; }
+.late-ask { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--hd-space-2) var(--hd-space-4); }
+.late-ask h2 { margin: 0; font-size: 22px; }
+.late-rows { display: block; margin: 0; padding-block: 4px; list-style: none; }
+.late-rows li { position: relative; display: grid; grid-template-columns: 44px minmax(170px, 1.1fr) minmax(220px, 3.2fr) minmax(150px, 1.1fr) 125px 125px; align-items: center; gap: 4px 20px; padding-block: 9px; }
+.late-rows li + li { border-block-start: 1px solid var(--hd-border); }
+.late-rows small { color: var(--hd-muted); font-size: 15px; }
+.late-name, .late-need, .late-expected { display: grid; min-inline-size: 0; }
+.late-name a { font-size: 18px; font-weight: 700; }
+/* the whole line is the press */
+.late-name a::after { content: ""; position: absolute; inset: 0; }
+.late-rows li:hover { background: color-mix(in srgb, var(--hd-text) 4%, transparent); }
+.late-need { font-size: 17px; }
+.late-need > span:not(.late-also) > small { margin-inline-start: 12px; }
+.late-also { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; }
+.late-also .moved-words { flex-flow: row wrap; gap: 2px 14px; }
+.late-done { display: grid; gap: 6px; }
+.late-done i { block-size: 9px; border-radius: 9px; background: var(--hd-track); overflow: hidden; }
+.late-done u { display: block; block-size: 100%; background: var(--hd-success-fill); }
+.late-days { color: var(--hd-danger); }
+.late-days b { font-size: 22px; }
+.late-more { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; padding-block: 12px; }
+.late-foot { margin: 0; }
+@container late (max-width: 1000px) { .late-rows li { grid-template-columns: 44px minmax(0, 1fr) 125px 125px; } .late-need { grid-area: 2 / 2 / auto / -1; } .late-done { display: none; } }
+@container late (max-width: 560px) { .late-rows li { grid-template-columns: 44px minmax(0, 1fr) auto; } .late-expected { display: none; } }
 
 /* a machine or an order by its drawing, a figure with its bar under or beside it */
 .sign-two { display: flex; align-items: center; gap: 8px; min-inline-size: 0; }

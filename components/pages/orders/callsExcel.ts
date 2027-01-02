@@ -2,7 +2,7 @@ import { downloadXlsx } from "@/components/downloadXlsx";
 import { LINE_NAME } from "@/lib/domain/lines";
 import type { CallRow, Calls } from "@/lib/domain/orderCalls";
 
-// The Excel file of To push, loaded with its press (docs/performance.md 3).
+// The Excel file of Orders' first page, loaded with its press (docs/performance.md 3).
 
 export const callsExcel = (calls: Calls, day: string) => downloadXlsx(excelRows(calls), `Orders to push ${day}`, "Orders");
 

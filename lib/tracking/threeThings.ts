@@ -28,7 +28,7 @@ function lateThing([first]: ThingsFrom["late"]): Thing | null {
   if (!first?.rows.length) return null;
   const top = first.rows[0], lines = new Set(first.rows.map((r) => r.line)), n = first.rows.length;
   return { kind: "late", line: lines.size === 1 ? top.line : null, to: DEPT[first.to] ?? "", bom: top.bom, mo: top.mo, figure: n, unit: "orders",
-    title: `${CALL_TITLE[first.to]}: ${some(n, "late order")}`, says: `The oldest is ${top.bom || top.mo}, ${some(top.daysLate ?? 0, "day")} late, ${formatFigure(top.left)} left`, href: lines.size === 1 ? ordersHref("orders", top.line) : "/orders" };
+    title: `${CALL_TITLE[first.to]}: ${some(n, "late order")}`, says: `The oldest is ${top.bom || top.mo}, ${some(top.daysLate ?? 0, "day")} late, ${formatFigure(top.left)} left`, href: `/orders?${lines.size === 1 ? `line=${top.line}&` : ""}ask=${first.to}` };
 }
 function askThing(asks: ThingsFrom["asks"]): Thing | null {
   const missed = asks.filter((a) => a.state === "missed" || a.state === "past").sort((a, b) => a.due.localeCompare(b.due)), a = missed[0];

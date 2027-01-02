@@ -2,9 +2,10 @@
 
 import dynamic from "next/dynamic";
 
-// The views of Orders and Plans beside their first: each comes with its first use, so the page opens light
+// The views of Orders and Plans: each comes with its first use, so the page opens light
 // (docs/performance.md).
 
+export const CallsPage = dynamic(() => import("./orders/CallsPage").then((m) => m.CallsPage));
 export const OrderList = dynamic(() => import("./OrderList").then((m) => m.OrderList));
 export const StationList = dynamic(() => import("./StationList").then((m) => m.StationList));
 export const DelayRecord = dynamic(() => import("./DelayRecord").then((m) => m.DelayRecord));

@@ -4,6 +4,15 @@ What reached production (`master`), newest first. Each merge of `dev` into `mast
 
 ## Unreleased (on `dev`)
 
+## 2027-01-02 afternoon 145, Riyadh (Today and Orders in plain words #1462, #1463)
+
+- Deploy note: no migration, figure, rule or right changed; the relay is not touched. Way back: release 144, master `2bb82d91`.
+- **Today opens on the factory** (#1462): one sentence says whether the lines keep to their plan, then a card a line: what it finished on its last working days against its target, its late orders, and the month's plan with what it needs a day. Under them the three things to do now and, small, what the day's record still asks for. A day off is not drawn, and no line's units are added to another's.
+- The machines of the day are **Machines** (`/today?view=machines`), as they were; the rows, the papers, the work on no order, the attendance and the stops stand together in **What was recorded**. Old addresses open what they opened.
+- **Orders opens on who to ask first** (#1463): "17 of the 34 late orders wait for cutting", the stations as wide as their late orders, and the picked station's orders, those over a week late first: what to cut, weld or paint in words, how many are finished, the days late and the expected day. One press copies the list for the station. The letters of the components (CF, TC, TN) left this page; the table with everything is one press away and is what Print takes.
+- The views of Orders read Late, Worked on, Finished, All orders, To hand over. What moved since the last look is a quiet line, and green no longer means "moved".
+- Where every panel or box is past its due day, the line under it no longer says that the plan finishes at this pace.
+
 ## 2027-01-02 midday 144, Riyadh (Plans opens on the month plan as one grid #1459)
 
 - Deploy note: no migration, figure, rule or right changed; the relay is not touched. Way back: release 143, master `20d4178f`.
