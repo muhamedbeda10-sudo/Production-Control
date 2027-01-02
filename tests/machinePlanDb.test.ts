@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 // Runs only with TRACKING_TEST_DATABASE_URL set to an EMPTY, migrated database (it writes rows): skipped otherwise.
 const URL = process.env.TRACKING_TEST_DATABASE_URL;
 vi.mock("server-only", () => ({}));
-let papersTo = "2027-01-05", stamp = 0, left: Record<string, number> = {};
+let papersTo = "2027-01-05", stamp = 0, left: Record<string, number> = {}, owed: { dept: string; line: string; shift: string }[] = [];
 const DAYS = ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-02", "2027-01-04"];
 /** L1 cuts 10 panels a day and L2 cuts 5, each on six days. */
 const row = (day: string, machine: string, qty: number, mo = "0") => ({ id: 0, day, shift: "Day", stage: "Cutting", machine, fg: "", part: "ENCLOSURE", partsNo: "", qty, mo: `9-${mo}`, bom: `B${mo}`, note: "", line: "LV", placed: "", placedOk: true, placedMo: `9-${mo}`, origin: "app", by: null, at: null, source: "", voided: false });
@@ -19,6 +19,7 @@ vi.mock("@/lib/server/orderBoard", () => ({ boardOfRun: (_: unknown, line: strin
 vi.mock("@/lib/server/componentFlow", () => ({ bottlenecksView: async () => ({ rows: [] }) }));
 vi.mock("@/lib/server/ordersByStation", () => ({ lateList: async () => [], wordsOf: () => new Map() }));
 vi.mock("@/lib/server/planBoms", () => ({ planBomOf: () => (e: { line: string; bom: string }) => ({ line: e.line, bom: e.bom }) }));
+vi.mock("@/lib/server/machinePapers", () => ({ owedPapers: async () => ({}), notIn: () => owed }));
 vi.mock("@/lib/server/facts", async (original) => ({ ...(await original<typeof import("@/lib/server/facts")>()), factsEpoch: () => 0, factStageRows: async () => [] }));
 vi.mock("@/lib/domain/stationList", async (original) => ({
   ...(await original<typeof import("@/lib/domain/stationList")>()),
@@ -44,7 +45,7 @@ describe.skipIf(!URL)("the plan of the machines on a real database", () => {
   beforeEach(async () => {
     await db.$executeRawUnsafe(`TRUNCATE "MachineQueue", "MachineDayPlan", "MachineDowntime", "Machine", "AuditLog" RESTART IDENTITY CASCADE`);
     await db.machine.createMany({ data: ["L1", "L2"].map((name, i) => ({ name, dept: "LV Cutting", sortOrder: i })) });
-    papersTo = "2027-01-05"; stamp++; left = { 1: 40, 2: 20, 3: 10 };
+    papersTo = "2027-01-05"; stamp++; left = { 1: 40, 2: 20, 3: 10 }; owed = []; log = log.filter((e) => e.day < "2027-01-06");
   });
   afterAll(async () => { vi.useRealTimers(); await db?.$disconnect(); });
 
@@ -101,7 +102,9 @@ describe.skipIf(!URL)("the plan of the machines on a real database", () => {
     const after = (await feed()).plan.resources.find((r) => r.key === "L1")!;
     expect(after.jobs.find((j) => j.bom === "B1")!.days[0]).toBe(before.days[0]);
     expect(after.jobs.find((j) => j.bom === "B3")!.days.slice(0, 2)).toEqual([0, 10]);
-    await expect(P.moveJob({ job: await job("L1", "B1"), from: "L1", to: "L2" }, by)).rejects.toThrow(/take that day back/);
+    await expect(P.moveJob({ job: await job("L1", "B1"), from: "L1", to: "L2" }, by)).resolves.toBeUndefined();
+    expect((await feed()).plan.resources.map((r) => [r.key, r.jobs.find((j) => j.bom === "B1")?.days.slice(0, 3)])).toEqual([["L1", [10, 0, 0]], ["L2", [0, 5, 5]]]);
+    await expect(P.moveJob({ job: await job("L1", "B1"), from: "L1", to: "L2" }, by)).rejects.toThrow(/All of it is approved/);
   });
 
   it("refuses a day that moved since the page opened, and one of two approvals at once", async () => {
@@ -121,6 +124,30 @@ describe.skipIf(!URL)("the plan of the machines on a real database", () => {
     expect(await db.auditLog.count({ where: { table: "MachineDayPlan", action: "delete", reason: "Approval taken back" } })).toBeGreaterThan(0);
   });
 
+  it("keeps an approved day whose machine was switched off, and one made a day off since", async () => {
+    await approve();
+    const before = (await feed()).plan.resources.flatMap((r) => r.jobs.filter((j) => j.bom === "B1")).map((j) => j.days[0]);
+    await db.machine.updateMany({ where: { name: "L1" }, data: { active: false } }); stamp++;
+    const { plan } = await feed(), gone = plan.resources.find((r) => r.key === "L1")!;
+    expect([gone.gone, gone.jobs.map((j) => j.days[0])]).toEqual([true, before]);
+    expect(plan.resources.find((r) => r.key === "L2")!.jobs.find((j) => j.bom === "B1")!.amount).toBe(40 - before[0]);
+    await db.machineDayPlan.updateMany({ data: { day: new Date("2027-01-08") } });
+    expect((await feed()).plan.days).toContain("2027-01-08");
+  });
+
+  it("holds what a day's missing papers may still show, and gives it back once they are in", async () => {
+    await approve();
+    papersTo = "2027-01-06"; stamp++; left = { 1: 36, 2: 20, 3: 10 };
+    log = [...log, row("2027-01-06", "L1", 4, "1")];
+    const { rowDept } = await import("@/lib/tracking/paperGrid");
+    owed = [{ dept: rowDept({ stage: "Cutting", machine: "L1", part: "ENCLOSURE", line: "LV" }), line: "LV", shift: "Night" }];
+    expect((await P.machineDay("2027-01-06"))!.jobs.map((j) => [j.bom, j.made, j.waits])).toEqual([["B1", 4, true], ["B2", 0, true]]);
+    const b1 = async () => (await feed()).plan.resources.flatMap((r) => r.jobs.filter((j) => j.bom === "B1")).reduce((n, j) => n + j.amount, 0);
+    expect([await b1(), (await feed()).last!.waits]).toEqual([30, 2]);
+    owed = [];
+    expect([await b1(), (await feed()).last!.waits]).toEqual([36, 0]);
+  });
+
   it("reads an approved day beside its papers, and plans again what was not finished", async () => {
     await approve();
     papersTo = "2027-01-06"; stamp++; left = { 1: 36, 2: 15, 3: 10 };
@@ -130,7 +157,7 @@ describe.skipIf(!URL)("the plan of the machines on a real database", () => {
     expect(went.jobs.map((j) => [j.resource, j.bom, j.amount, j.made])).toEqual([["L1", "B1", 10, 4], ["L2", "B2", 5, 5]]);
     expect(went.beside).toMatchObject([{ resource: "L1", amount: 2 }]);
     const now = await feed();
-    expect([now.last, now.plan.days[0]]).toEqual([{ day: "2027-01-06", planned: 2, met: 1 }, "2027-01-07"]);
+    expect([now.last, now.plan.days[0]]).toEqual([{ day: "2027-01-06", planned: 2, met: 1, waits: 0 }, "2027-01-07"]);
     expect(now.plan.resources.find((r) => r.key === "L1")!.jobs.find((j) => j.bom === "B1")!.amount).toBe(36);
     await expect(P.takeBackDay("2027-01-06")).rejects.toThrow(/papers of that day are in/);
   });

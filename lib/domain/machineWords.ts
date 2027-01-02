@@ -12,11 +12,12 @@ export const PLAN_STAGES = ["Cutting", "Pressing", "Bending", "Welding", "Shot B
 export const STAGE_WORD: Record<string, string> = { Cutting: "Cut", Pressing: "Press", Bending: "Bend", Welding: "Weld", "Shot Blasting": "Blast", Painting: "Paint" };
 export const doWord = (j: Pick<Job, "stage" | "component">): string => (j.component === "Fins" ? "Fold" : STAGE_WORD[j.stage] ?? j.stage);
 
-/** What stands first on the page. */
-export function planSays(day: string | null, machines: number, jobs: number, late: number): string {
+/** What stands first on the page. `only` = the machine picked; `narrowed` = some filter is on. */
+export function planSays(day: string | null, machines: number, jobs: number, late: number, only?: string, narrowed = false): string {
   if (!day) return "Every day of this plan is approved";
-  if (!jobs) return `No machine has work it can start on ${formatDayShort(day)}`;
-  return `${formatDayShort(day)} has ${many(jobs, "job")} on ${many(machines, "machine or station", "machines and stations")}${late ? `, ${formatFigure(late)} of them late` : ""}`;
+  const on = formatDayShort(day);
+  if (!jobs) return only ? `${only} has nothing to start on ${on}` : narrowed ? `No job here on ${on}` : `No machine has work it can start on ${on}`;
+  return `${on} has ${many(jobs, "job")} on ${only ?? many(machines, "machine or station", "machines and stations")}${!late ? "" : late === jobs ? (jobs === 1 ? ", late" : ", all late") : `, ${formatFigure(late)} late`}`;
 }
 
 /** How fast a machine is taken to be, and how far that can be trusted. */
@@ -31,19 +32,22 @@ export const loadTone = (r: Pick<ResourcePlan, "stopped" | "load">, days: number
 
 /** Why a job stands on no day. */
 export const noDayWords = (j: Pick<Job, "noSpeed" | "unit" | "line" | "stage">, stopped: string | null): string =>
-  (stopped ? `Stopped since ${formatDayShort(stopped)}` : j.line === "TR" && j.stage === "Cutting" && j.unit === "units" ? "No parts map, so no days" : "Too few papers for its days");
+  (stopped ? `Stopped since ${formatDayShort(stopped)}` : j.line === "TR" && j.stage === "Cutting" && j.unit === "units" ? "No parts map" : "Few papers");
 
-/** The queue as it is to be kept after one job went to another place: what stands above its new place, or was arranged
- *  already, is arranged; the rest goes on by the app's own order, so that a new late order still comes up. */
-export function queueAfter(jobs: readonly Pick<Job, "work" | "parts" | "byHand">[], work: string, to: number): Placed[] {
-  const from = jobs.findIndex((j) => j.work === work);
-  if (from < 0) return jobs.filter((j) => j.byHand).map(({ work, parts }) => ({ work, parts }));
-  const at = Math.max(0, Math.min(to, jobs.length - 1)), rest = jobs.filter((j) => j.work !== work), next = [...rest.slice(0, at), jobs[from], ...rest.slice(at)];
-  const kept = Math.max(at + 1, next.reduce((n, j, i) => (j.byHand ? i + 1 : n), 0));
-  return next.slice(0, kept).map(({ work, parts }) => ({ work, parts }));
+/** A job with a day of it approved keeps its place, ahead of the others. */
+export const isHeld = (j: Pick<Job, "days" | "fixed">): boolean => j.days.some((n, i) => n > 0 && j.fixed[i]);
+type Queued = Pick<Job, "work" | "parts" | "byHand"> & { held?: boolean };
+/** The queue as it is to be kept after one job went to another place among those not approved yet: what stands above its new
+ *  place, or was arranged already, is arranged; the rest goes on by the app's own order, so that a new late order still
+ *  comes up. */
+export function queueAfter(jobs: readonly Queued[], work: string, to: number): Placed[] {
+  const keep = (xs: readonly Queued[]) => xs.map(({ work, parts }) => ({ work, parts })), open = jobs.filter((j) => !j.held), from = open.findIndex((j) => j.work === work);
+  if (from < 0) return keep(jobs.filter((j) => j.byHand));
+  const at = Math.max(0, Math.min(to, open.length - 1)), rest = open.filter((j) => j.work !== work), next = [...rest.slice(0, at), open[from], ...rest.slice(at)];
+  return keep([...jobs.filter((j) => j.held && j.byHand), ...next.slice(0, Math.max(at + 1, next.reduce((n, j, i) => (j.byHand ? i + 1 : n), 0)))]);
 }
 
 /** How a job of an approved day went. */
-export type Went = "met" | "short" | "none";
-export const wentOf = (j: Pick<JobOutcome, "made" | "amount">): Went => (j.made >= j.amount ? "met" : j.made > 0 ? "short" : "none");
-export const WENT_WORD: Record<Went, string> = { met: "Done", short: "Part of it", none: "Not done" };
+export type Went = "met" | "waits" | "short" | "none";
+export const wentOf = (j: Pick<JobOutcome, "made" | "amount" | "waits">): Went => (j.made >= j.amount ? "met" : j.waits ? "waits" : j.made > 0 ? "short" : "none");
+export const WENT_WORD: Record<Went, string> = { met: "Done", waits: "Papers not in", short: "Part of it", none: "Not done" };

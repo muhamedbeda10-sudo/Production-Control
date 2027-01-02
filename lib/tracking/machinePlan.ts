@@ -13,23 +13,25 @@ const DUST = 1e-9;
 /** What a machine made on a day, in one measure. */
 export interface MadeRow { day: string; machine: string; unit: Measure; line: string; component: string; part: string; amount: number }
 
-/** Each machine's speed in pieces and in units: the middle one of its last ten worked days up to `day`, each measure on the
- *  days it made something in it. `target` stands in where no paper gives one. */
-export function speedsOf(rows: readonly MadeRow[], target: (machine: string) => number | null = () => null): (machine: string) => Record<Measure, Speed | null> {
-  const by = new Map<string, Map<string, number>>();
+/** Each machine's speed in pieces and in units: the middle one of its last ten worked days, each measure on the days it made
+ *  something in it. A unit is a line's own (a panel's case is no fin), so units are asked for by line; with none, the line it
+ *  made units of on the most days. `target` stands in where no paper gives the pieces. */
+export function speedsOf(rows: readonly MadeRow[], target: (machine: string) => number | null = () => null): (machine: string, line?: string) => Record<Measure, Speed | null> {
+  const by = new Map<string, Map<string, number>>(), lines = [...new Set(rows.map((r) => r.line))];
   for (const r of rows) {
     if (r.amount <= 0) continue;
-    const k = `${lc(machineName(r.machine))}|${r.unit}`, days = by.get(k) ?? new Map<string, number>();
+    const k = `${lc(machineName(r.machine))}|${r.unit === "pcs" ? "pcs" : r.line}`, days = by.get(k) ?? new Map<string, number>();
     days.set(r.day, (days.get(r.day) ?? 0) + r.amount);
     by.set(k, days);
   }
-  const speed = (machine: string, unit: Measure): Speed | null => {
-    const days = [...(by.get(`${lc(machineName(machine))}|${unit}`) ?? [])].sort((a, b) => b[0].localeCompare(a[0])).slice(0, USUAL.days).map(([, n]) => n), own = unit === "pcs" ? target(machine) : null;
+  const speed = (machine: string, of: string): Speed | null => {
+    const days = [...(by.get(`${lc(machineName(machine))}|${of}`) ?? [])].sort((a, b) => b[0].localeCompare(a[0])).slice(0, USUAL.days).map(([, n]) => n), own = of === "pcs" ? target(machine) : null;
     if (days.length < USUAL.least && own) return { perDay: own, days: days.length, byTarget: true };
     const mid = medianOf(days);
     return mid ? { perDay: mid, days: days.length, byTarget: false } : null;
   };
-  return (machine) => ({ pcs: speed(machine, "pcs"), units: speed(machine, "units") });
+  const most = (machine: string) => lines.map((l) => speed(machine, l)).reduce((a, b) => (b && (!a || b.days > a.days) ? b : a), null);
+  return (machine, line) => ({ pcs: speed(machine, "pcs"), units: line === undefined ? most(machine) : speed(machine, line) });
 }
 
 // ---------- which machine (R044) ----------
@@ -92,7 +94,8 @@ export function machinePlanOf(p: PlanInput): MachinePlan {
   const take = (j: ApprovedJob) => {
     const of = left.get(j.work);
     let n = j.amount;
-    for (const key of of ? (j.parts ? partKeys(j.parts) : [...of.keys()]) : []) { const has = of!.get(key) ?? 0, got = Math.min(has, n); of!.set(key, has - got); n -= got; }
+    const own = new Set(partKeys(j.parts));
+    for (const key of of ? [...of.keys()].filter((x) => !own.size || own.has(x)) : []) { const has = of!.get(key) ?? 0, got = Math.min(has, n); of!.set(key, has - got); n -= got; }
   };
   p.awaited?.forEach(take);
   // a day is approved for every machine, one that was given nothing on it too
@@ -108,11 +111,14 @@ export function machinePlanOf(p: PlanInput): MachinePlan {
   }
   const rest = (w: Work, parts: readonly WorkPart[]) => parts.map((x) => ({ ...x, left: left.get(w.key)!.get(x.key) ?? 0 }));
 
-  // 1. what a person placed stays where it was put, as long as the work and the machine are there
+  const runs = (m: string) => at.has(m) && !at.get(m)!.stopped, elsewhere = (w: Work, x: WorkPart) => p.routeOf(w, x).filter(runs);
+
+  // 1. what a person placed stays where it was put, as long as the work and the machine are there; while that machine stands
+  //    still its work goes on another one, and comes back to its place when it runs
   const drafts: Draft[] = [], taken = new Map<string, Set<string>>(), nowhere: MachinePlan["nowhere"] = [];
   for (const r of p.resources) for (const pl of p.placed.get(r.key) ?? []) {
     const w = works.get(pl.work), own = new Set(partKeys(pl.parts)), gone = taken.get(pl.work) ?? new Set<string>();
-    const parts = w?.parts.filter((x) => (!pl.parts || own.has(x.key)) && !gone.has(x.key) && p.routeOf(w, x).includes(r.key)) ?? [];
+    const parts = w?.parts.filter((x) => (!pl.parts || own.has(x.key)) && !gone.has(x.key) && p.routeOf(w, x).includes(r.key) && !(r.stopped && elsewhere(w, x).length)) ?? [];
     if (!w || !parts.length) continue;
     for (const x of parts) gone.add(x.key);
     taken.set(pl.work, gone);
@@ -127,14 +133,15 @@ export function machinePlanOf(p: PlanInput): MachinePlan {
   for (const w of [...p.works].sort(byProposal)) {
     const free = w.parts.filter((x) => !taken.get(w.key)?.has(x.key)), groups = new Map<string, { may: string[]; parts: WorkPart[] }>();
     for (const x of free) {
-      const may = p.mayOf(w, x).filter((m) => at.has(m)), k = may.join("\n"), g = groups.get(k);
+      // the machines that made it; where all of them stand still, any other of its route
+      const made = p.mayOf(w, x).filter((m) => at.has(m)), on = made.filter(runs), other = on.length ? on : elsewhere(w, x), may = other.length ? other : made, k = may.join("\n"), g = groups.get(k);
       if (g) g.parts.push(x); else groups.set(k, { may, parts: [x] });
     }
     // a component stays together where it can: the parts with the fewest machines first, the others join them
     const on = new Set(drafts.filter((d) => d.work.key === w.key).map((d) => d.resource));
     for (const { may, parts } of [...groups.values()].sort((a, b) => a.may.length - b.may.length)) {
       if (!may.length) { nowhere.push({ work: { ...w, parts }, why: "No machine in use is on its route" }); continue; }
-      const runs = may.filter((m) => !at.get(m)!.stopped), from = runs.length ? runs : may, known = from.filter((m) => speed(m, w)), able = known.length ? known : from, near = able.filter((m) => on.has(m)), pool = near.length ? near : able;
+      const known = may.filter((m) => speed(m, w)), able = known.length ? known : may, near = able.filter((m) => on.has(m)), pool = near.length ? near : able;
       const best = [...pool].sort((a, b) => (clock.get(lane(a, w)) ?? 0) + takes(a, w, parts) - (clock.get(lane(b, w)) ?? 0) - takes(b, w, parts) || order.get(a)! - order.get(b)!)[0];
       const same = drafts.find((d) => d.resource === best && d.work.key === w.key), d: Draft = { resource: best, work: w, parts, byHand: false };
       put(d); on.add(best);
@@ -146,10 +153,12 @@ export function machinePlanOf(p: PlanInput): MachinePlan {
   const resources = p.resources.map((r): ResourcePlan => {
     const mine = drafts.filter((d) => d.resource === r.key), open = p.days.map((_, i) => i).filter((i) => !frozen.get(r.key)![i]), time = new Map<string, number>(), seen = new Set<string>();
     const speeds = p.speeds(r), load = p.days.map(() => 0);
+    let known = 0, noDays = 0;
     const jobs = mine.map((d): Job => {
       const w = d.work, parts = rest(w, d.parts), todo = sum(parts.map((x) => x.left)), v = r.stopped ? null : p.speedOf(r, w), k = `${r.key}\n${w.key}`, kept = fixed.get(k) ?? p.days.map(() => 0), days = [...kept];
       seen.add(k);
       let done = 0;
+      if (todo > 0) { if (v) known++; else noDays++; }
       if (v && todo > 0) {
         const l = lane(r.key, w), t0 = time.get(l) ?? 0;
         open.forEach((i, n) => { const upTo = Math.min(todo, Math.floor(Math.max(0, n + 1 - t0) * v.perDay + DUST)), now = Math.max(0, upTo - done); days[i] += now; done += now; });
@@ -166,22 +175,32 @@ export function machinePlanOf(p: PlanInput): MachinePlan {
       if (seen.has(k)) continue;
       seen.add(k);
       const w = works.get(a.work), days = fixed.get(k)!;
-      jobs.unshift({ key: `${r.key}|${a.work}`, resource: r.key, work: a.work, line: a.line, mo: a.mo, month: w?.month ?? a.work.split("|")[2] ?? "", bom: a.bom, component: a.component, stage: a.stage, unit: a.unit, parts: a.parts, partNames: a.partNames, leftNames: "", units: w?.units ?? 0, coming: w?.coming ?? 0, amount: sum(days), daysLate: w?.daysLate ?? null, due: w?.due ?? null, urgent: w?.urgent ?? false, byHand: false, days, later: 0, fixed: frozen.get(r.key)!, may: [r.key], noSpeed: false });
+      jobs.unshift({ key: `${r.key}|${a.work}`, resource: r.key, work: a.work, line: a.line, mo: a.mo, month: w?.month ?? a.work.split("|")[2] ?? "", bom: a.bom, component: a.component, stage: a.stage, unit: a.unit, parts: a.parts, partNames: a.partNames, units: w?.units ?? 0, coming: w?.coming ?? 0, amount: sum(days), daysLate: w?.daysLate ?? null, due: w?.due ?? null, urgent: w?.urgent ?? false, byHand: false, days, later: 0, fixed: frozen.get(r.key)!, may: [r.key], noSpeed: false, leftParts: [] });
       const v = speeds[a.unit];
       if (v) days.forEach((n, at) => { if (at >= i) load[at] += n / v.perDay; });
     }
-    jobs.splice(0, jobs.length, ...jobs.filter((j) => j.amount > 0));
-    const lanes = [...time.values()], noDays = jobs.filter((j) => j.noSpeed).length;
-    return { ...r, speed: speeds, jobs, load: load.map((x) => (r.kind === "station" ? x / Math.max(1, new Set(jobs.map((j) => j.component)).size) : x)), daysToClear: noDays && noDays === jobs.length ? null : Math.max(0, ...lanes) + frozen.get(r.key)!.filter(Boolean).length, noDays, byHand: jobs.filter((j) => j.byHand).length };
+    // what is approved stands first, in the order of its days: nothing that came later goes before it
+    const first = (j: Job) => { const i = j.days.findIndex((n, d) => n > 0 && j.fixed[d]); return i < 0 ? p.days.length : i; };
+    jobs.splice(0, jobs.length, ...jobs.filter((j) => j.amount > 0).sort((a, b) => first(a) - first(b)));
+    // a station works its components side by side, so its day is full when each one whose pace is known is
+    const lanes = [...time.values()], beside = Math.max(1, new Set(jobs.filter((j) => !j.noSpeed).map((j) => j.component)).size);
+    return { ...r, speed: speeds, jobs, load: load.map((x) => (r.kind === "station" ? x / beside : x)), daysToClear: r.stopped || (noDays && !known) ? null : Math.max(0, ...lanes) + frozen.get(r.key)!.filter(Boolean).length, noDays, byHand: jobs.filter((j) => j.byHand).length };
   });
   return { days: [...p.days], resources, nowhere };
 }
 
+const namesOf = (parts: readonly WorkPart[]) => parts.filter((x) => x.name).map((x) => `${x.name} ${x.left}`).join(", ");
+/** The parts a day makes of a job: its parts one after the other, from where the days before it stopped. */
+function partsOfDay(j: Job, i: number): WorkPart[] {
+  let skip = sum(j.days.filter((_, n) => n < i && !j.fixed[n])), n = j.days[i];
+  return j.leftParts.flatMap((x) => { const gone = Math.min(skip, x.left), now = Math.min(n, x.left - gone); skip -= gone; n -= now; return now > 0 ? [{ ...x, left: now }] : []; });
+}
+
 function jobOf(resource: string, w: Work, d: Draft, parts: readonly WorkPart[], approved: readonly string[], more: Pick<Job, "days" | "later" | "amount" | "noSpeed" | "fixed" | "may">): Job {
-  const leftNames = parts.filter((x) => x.left > 0 && x.name).map((x) => `${x.name} ${x.left}`).join(", "), whole = d.parts.length === w.parts.length;
+  const turn = new Map(w.parts.map((x, i) => [x.key, i])), leftParts = parts.filter((x) => x.left > 0).sort((a, b) => turn.get(a.key)! - turn.get(b.key)!), whole = d.parts.length === w.parts.length;
   return {
     key: `${resource}|${w.key}`, resource, work: w.key, line: w.line, mo: w.mo, month: w.month, bom: w.bom, component: w.component, stage: w.stage, unit: w.unit,
-    parts: whole ? "" : partsText(d.parts.map((x) => x.key)), partNames: [...approved, leftNames].filter(Boolean).join("; then "), leftNames, units: w.units, coming: w.coming,
+    parts: whole ? "" : partsText(d.parts.map((x) => x.key)), partNames: [...approved, namesOf(leftParts)].filter(Boolean).join("; then "), leftParts, units: w.units, coming: w.coming,
     daysLate: w.daysLate, due: w.due, urgent: w.urgent, byHand: d.byHand, ...more,
   };
 }
@@ -190,7 +209,7 @@ function jobOf(resource: string, w: Work, d: Draft, parts: readonly WorkPart[], 
 export function dayJobs(plan: MachinePlan, day: string): { resource: string; jobs: ApprovedJob[] }[] {
   const i = plan.days.indexOf(day);
   return i < 0 ? [] : plan.resources.flatMap((r) => {
-    const jobs = r.jobs.filter((j) => j.days[i] > 0).map((j): ApprovedJob => ({ work: j.work, line: j.line, mo: j.mo, bom: j.bom, component: j.component, stage: j.stage, parts: j.parts, partNames: j.leftNames, amount: j.days[i], unit: j.unit }));
+    const jobs = r.jobs.filter((j) => j.days[i] > 0).map((j): ApprovedJob => { const parts = partsOfDay(j, i); return { work: j.work, line: j.line, mo: j.mo, bom: j.bom, component: j.component, stage: j.stage, parts: partsText(parts.map((x) => x.key)), partNames: namesOf(parts), amount: j.days[i], unit: j.unit }; });
     return jobs.length ? [{ resource: r.key, jobs }] : [];
   });
 }
@@ -214,7 +233,7 @@ export function outcomeOf(planned: readonly { resource: string; jobs: readonly A
   for (const p of planned) for (const j of p.jobs) {
     const k = id(j, p.resource), n = asked.get(k)!, has = got.get(k) ?? 0, take = n === 1 ? has : Math.min(has, j.amount);
     asked.set(k, n - 1); got.set(k, has - take);
-    jobs.push({ ...j, resource: p.resource, made: take });
+    jobs.push({ ...j, resource: p.resource, made: take, waits: false });
   }
   return { jobs, beside: [...rest.values()].filter((x) => x.amount > 0).sort((a, b) => a.resource.localeCompare(b.resource) || b.amount - a.amount) };
 }

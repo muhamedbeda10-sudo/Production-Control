@@ -30,7 +30,7 @@ export interface Work {
 /** A machine, or a station that writes no machine ("Welding TR"). */
 export interface Resource {
   key: string; kind: "machine" | "station"; centre: string; /** The lines of a station; a machine takes what its routes give it. */ line: ProductLine | null; stage: string;
-  crew: { day: number | null; night: number | null }; /** Since when it stands, null when it runs. */ stopped: string | null;
+  crew: { day: number | null; night: number | null }; /** Since when it stands, null when it runs. */ stopped: string | null; /** Not in the plant's list any more: it is here for what was approved on it. */ gone?: boolean;
 }
 
 /** A job as a person put it on a machine: which work, and which of its parts ("" = all of them). */
@@ -41,7 +41,7 @@ export interface ApprovedJob { work: string; line: ProductLine; mo: string; bom:
 export interface Job {
   /** The machine and the work: one row of the page. */ key: string; resource: string; work: string;
   line: ProductLine; mo: string; month: string; bom: string; component: string; stage: string; unit: Measure;
-  parts: string; partNames: string; /** Those not approved on a day yet. */ leftNames: string; units: number; coming: number;
+  parts: string; partNames: string; /** Its parts not approved on a day yet, in the order they are made. */ leftParts: WorkPart[]; units: number; coming: number;
   /** What is left here now, approved days included. */ amount: number;
   daysLate: number | null; due: string | null; urgent: boolean;
   /** Put in its place by hand. */ byHand: boolean;
@@ -67,5 +67,5 @@ export const partKeys = (text: string): string[] => text.split(",").map((x) => x
 export const stationKey = (stage: string, line: ProductLine): string => `${stage} ${line}`;
 
 /** How an approved day went on one job. */
-export interface JobOutcome extends ApprovedJob { resource: string; made: number }
+export interface JobOutcome extends ApprovedJob { resource: string; made: number; /** Short of what was planned while its department's papers of the day are not in. */ waits: boolean }
 export interface DayOutcome { day: string; /** The day's papers are in. */ read: boolean; approvedBy: string | null; approvedAt: string; jobs: JobOutcome[]; /** Made on those machines and on no job of the day. */ beside: { resource: string; what: string; amount: number; unit: Measure }[] }

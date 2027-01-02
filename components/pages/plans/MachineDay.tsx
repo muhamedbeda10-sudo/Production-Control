@@ -15,7 +15,7 @@ import type { DayOutcome, JobOutcome } from "@/lib/domain/machinePlan";
 import { amountWords, doWord, WENT_WORD, wentOf } from "@/lib/domain/machineWords";
 import { dayHref, type PageDay } from "@/lib/domain/pageDay";
 
-const TONE = { met: "success", short: "warning", none: "danger" } as const;
+const TONE = { met: "success", waits: "info", short: "warning", none: "danger" } as const;
 type Row = JobOutcome & { key: string };
 
 /** Plans, Machines, an approved day beside its papers (R047): what each job was given and what was made of it. */

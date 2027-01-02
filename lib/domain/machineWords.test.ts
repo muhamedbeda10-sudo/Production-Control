@@ -13,6 +13,11 @@ describe("ADR 0153: a queue after a job was moved (R045)", () => {
     expect(names(queueAfter(q("a*", "b*", "c", "d"), "d", 0))).toBe("dab");
     expect(names(queueAfter(q("a*", "b*", "c*", "d"), "a", 1))).toBe("bac");
   });
+  it("leaves what is approved at the head, kept only when it was put there by hand", () => {
+    const jobs = [{ work: "a", parts: "", byHand: true, held: true }, { work: "b", parts: "", byHand: false, held: true }, ...q("c", "d")];
+    expect(names(queueAfter(jobs, "d", 0))).toBe("ad");
+    expect(names(queueAfter(jobs, "b", 3))).toBe("a");
+  });
   it("stays inside the queue, and forgets a job that left it", () => {
     expect(names(queueAfter(q("a", "b"), "a", 9))).toBe("ba");
     expect(names(queueAfter(q("a*", "b"), "x", 0))).toBe("a");
@@ -22,7 +27,8 @@ describe("ADR 0153: a queue after a job was moved (R045)", () => {
 describe("the plan of the machines in words", () => {
   const speed = (perDay: number, days: number, byTarget = false) => ({ perDay, days, byTarget });
   it("says the day, the work and what is late", () => {
-    expect(planSays("2027-01-03", 1, 2, 1)).toMatch(/has 2 jobs on 1 machine or station, 1 of them late$/);
+    expect(planSays("2027-01-03", 1, 2, 1)).toMatch(/has 2 jobs on 1 machine or station, 1 late$/);
+    expect([planSays("2027-01-03", 1, 1, 1, "L1"), planSays("2027-01-03", 0, 0, 0, "L1"), planSays("2027-01-03", 0, 0, 0, undefined, true)].map((w) => w.replace(/3 Jan( 2027)?/, "D"))).toEqual(["D has 1 job on L1, late", "L1 has nothing to start on D", "No job here on D"]);
     expect(planSays(null, 0, 0, 0)).toBe("Every day of this plan is approved");
   });
   it("says how far a speed can be trusted", () => {
@@ -31,10 +37,10 @@ describe("the plan of the machines in words", () => {
     expect(speedWords({ kind: "machine", speed: { pcs: null, units: null } })).toBe("Its speed is not known");
   });
   it("says why a job has no day", () => {
-    expect(noDayWords({ noSpeed: true, unit: "units", line: "TR", stage: "Cutting" }, null)).toBe("No parts map, so no days");
-    expect(noDayWords({ noSpeed: true, unit: "pcs", line: "MB", stage: "Bending" }, null)).toBe("Too few papers for its days");
+    expect(noDayWords({ noSpeed: true, unit: "units", line: "TR", stage: "Cutting" }, null)).toBe("No parts map");
+    expect(noDayWords({ noSpeed: true, unit: "pcs", line: "MB", stage: "Bending" }, null)).toBe("Few papers");
   });
   it("calls a job done only when all of it was made", () => {
-    expect([wentOf({ made: 5, amount: 5 }), wentOf({ made: 4, amount: 5 }), wentOf({ made: 0, amount: 5 })]).toEqual(["met", "short", "none"]);
+    expect([[5, false], [4, false], [0, false], [4, true], [5, true]].map(([made, waits]) => wentOf({ made: Number(made), amount: 5, waits: !!waits }))).toEqual(["met", "short", "none", "waits", "met"]);
   });
 });

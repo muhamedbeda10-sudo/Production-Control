@@ -22,6 +22,10 @@ describe("ADR 0153: how fast a machine goes (R043)", () => {
     const rows = [90, 100, 110, 400, 95].flatMap((n, i) => [made(`2027-01-0${i + 1}`, "L1", n - 10), made(`2027-01-0${i + 1}`, "L1 (big)", 10)]);
     expect(speedsOf(rows)("L1")).toEqual({ pcs: { perDay: 100, days: 5, byTarget: false }, units: null });
   });
+  it("counts units by line, so that one line's never stand in for another's", () => {
+    const of = speedsOf([made("2027-01-01", "L1", 40, { unit: "units", line: "LV" }), made("2027-01-02", "L1", 50, { unit: "units", line: "LV" })]);
+    expect([of("L1", "LV").units?.perDay, of("L1", "TR").units, of("L1").units?.perDay]).toEqual([45, null, 45]);
+  });
   it("is rough under five days, a target's where one is set, and not known with neither", () => {
     const rows = [made("2027-01-01", "L1", 80)];
     expect(isRough(speedsOf(rows)("L1").pcs)).toBe(true);
@@ -54,13 +58,20 @@ describe("ADR 0153: which machine takes it (R044)", () => {
     expect(alone.resources[0].jobs[0]).toMatchObject({ days: [0, 0, 0], later: 100, noSpeed: true });
     expect(alone.resources[0].daysToClear).toBeNull();
   });
+  it("gives a stopped machine's work to the rest of its route, though no other made it lately (R044)", () => {
+    const makers = makersOf([made("2027-01-01", "L1", 95), made("2027-01-01", "L2", 5)]), route = ["L1", "L2"], a = work("A", 100, { parts: [{ key: "1", name: "Wall", left: 100 }] });
+    const on = (stopped: string | null, placed = new Map<string, Placed[]>()) => plan([a], { resources: [machine("L1", { stopped }), machine("L2")], routeOf: () => route, mayOf: (_, x) => makers({ line: "TR", component: "Tank", part: x.key }, route), placed }).resources.map((r) => r.jobs.length);
+    expect(on(null)).toEqual([1, 0]);
+    expect(on("2027-01-02")).toEqual([0, 1]);
+    expect(on("2027-01-02", new Map([["L1", [{ work: a.key, parts: "" }]]]))).toEqual([0, 1]);
+  });
   it("keeps a component together where its parts may go to one machine", () => {
     const w = work("A", 0, { parts: [{ key: "1", name: "Wall", left: 50 }, { key: "2", name: "Lug", left: 30 }] });
     const p = plan([work("Z", 10, { urgent: true }), w], { resources: [machine("L1"), machine("L2")], mayOf: (_, x) => (x.key === "1" ? ["L1"] : ["L1", "L2"]) });
     expect(p.resources.map((r) => r.jobs.filter((j) => j.mo === "A").map((j) => j.amount))).toEqual([[80], []]);
   });
   it("says so where no machine in use is on the route", () => {
-    expect(plan([work("A", 100)], { mayOf: () => [] }).nowhere.map((x) => x.work.mo)).toEqual(["A"]);
+    expect(plan([work("A", 100)], { mayOf: () => [], routeOf: () => [] }).nowhere.map((x) => x.work.mo)).toEqual(["A"]);
   });
   it("splits a component whose parts go to different machines", () => {
     const w = work("A", 0, { parts: [{ key: "1", name: "Wall", left: 50 }, { key: "6", name: "Angle", left: 30 }] });
@@ -99,6 +110,15 @@ describe("ADR 0153: the days", () => {
     const p = plan([work("A", 7, { rank: 1 }), work("B", 11, { rank: 2 }), work("C", 50, { rank: 3 })], { speed: { L1: 8.5 } });
     for (const j of p.resources[0].jobs) { expect(j.days.reduce((a, b) => a + b, 0) + j.later).toBe(j.amount); expect(j.days.every(Number.isInteger)).toBe(true); }
   });
+  it("says no days of work where nothing says how long it takes", () => {
+    const first = { approved: new Map([[approvedKey("L1", DAYS[0]), [{ ...dayJobs(plan([work("X", 10)]), DAYS[0])[0].jobs[0] }]]]) };
+    expect(plan([work("A", 50)], { resources: [machine("L1", { stopped: "2027-01-02" })], ...first }).resources[0].daysToClear).toBeNull();
+    expect(plan([work("A", 50)], { speed: {}, ...first }).resources[0]).toMatchObject({ daysToClear: null, noDays: 1 });
+  });
+  it("calls a station's day full when every component whose pace is known is", () => {
+    const station = machine("Painting MB", { kind: "station", stage: "Painting", line: "MB" }), part = (component: string) => work("A", 30, { unit: "units", component, stage: "Painting" });
+    expect(plan([part("BODY"), part("BOTT")], { resources: [station], speedOf: (_, w) => (w.component === "BODY" ? at(10) : null) }).resources[0].load).toEqual([1, 1, 1]);
+  });
   it("a station runs its components side by side, each at its own pace", () => {
     const station = machine("Welding TR", { kind: "station", stage: "Welding", line: "TR" });
     const p = plan([work("A", 30, { unit: "units", component: "Tank", stage: "Welding" }), work("A", 10, { unit: "units", component: "Top Cover", stage: "Welding" })], { resources: [station], speedOf: (_, w) => at(w.component === "Tank" ? 20 : 10) });
@@ -111,8 +131,16 @@ describe("ADR 0153: an approved day (R046)", () => {
   const kept = (w: Work, amount: number): ApprovedJob => ({ work: w.key, line: "TR", mo: w.mo, bom: w.bom, component: w.component, stage: w.stage, parts: "", partNames: "", amount, unit: "pcs" });
   it("stays as it was approved when a later order comes, and the days after it go around it", () => {
     const p = plan([a, b], { approved: new Map([[approvedKey("L1", DAYS[0]), [kept(a, 100)]]]) });
-    expect(days(p)).toEqual([["B", 0, 100, 0, 0], ["A", 100, 0, 30, 0]]);
+    expect(days(p)).toEqual([["A", 100, 0, 30, 0], ["B", 0, 100, 0, 0]]);
     expect(p.resources[0].jobs[0].fixed).toEqual([true, false, false]);
+  });
+  it("can give what is left of a job to another machine, the approved part staying", () => {
+    const p = plan([a], { resources: [machine("L1"), machine("L2")], approved: new Map([[approvedKey("L1", DAYS[0]), [kept(a, 100)]]]), placed: new Map([["L2", [{ work: a.key, parts: "" }]]]) });
+    expect([days(p, 0), days(p, 1)]).toEqual([[["A", 100, 0, 0, 0]], [["A", 0, 30, 0, 0]]]);
+  });
+  it("shows what was approved on a machine that left the list, and plans it on no other", () => {
+    const p = plan([a], { resources: [machine("L2"), machine("L1", { gone: true })], mayOf: () => ["L2"], routeOf: () => ["L2"], approved: new Map([[approvedKey("L1", DAYS[0]), [kept(a, 130)]]]) });
+    expect(p.resources.map((r) => r.jobs.map((j) => [j.mo, ...j.days]))).toEqual([[], [["A", 130, 0, 0]]]);
   });
   it("holds for a machine that was given nothing on it too", () => {
     const p = plan([a, b], { resources: [machine("L1"), machine("L2")], approved: new Map([[approvedKey("L1", DAYS[0]), [kept(a, 100)]]]) });
@@ -120,9 +148,9 @@ describe("ADR 0153: an approved day (R046)", () => {
   });
   it("still names the parts of what was approved, and the next day keeps only its own", () => {
     const w = work("A", 0, { parts: [{ key: "1", name: "Wall", left: 100 }, { key: "2", name: "Lug", left: 30 }] }), all = plan([w]), first = dayJobs(all, DAYS[0])[0].jobs;
-    expect(first[0].partNames).toBe("Wall 100, Lug 30");
+    expect(first[0]).toMatchObject({ partNames: "Wall 100", parts: "1", amount: 100 });
     const p = plan([w], { approved: new Map([[approvedKey("L1", DAYS[0]), first]]) });
-    expect(p.resources[0].jobs[0].partNames).toBe("Wall 100, Lug 30; then Lug 30");
+    expect(p.resources[0].jobs[0].partNames).toBe("Wall 100; then Lug 30");
     expect(dayJobs(p, DAYS[1])[0].jobs[0].partNames).toBe("Lug 30");
   });
   it("takes an approved day whose papers are not in as made, so that nothing is given twice", () => {
